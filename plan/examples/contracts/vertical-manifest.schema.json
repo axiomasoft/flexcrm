@@ -1,0 +1,289 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.flexcrm.internal/crm-core/v1/vertical-manifest.schema.json",
+  "title": "VerticalHostManifest",
+  "description": "Declarative manifest validated by crm-core VerticalHost during module registration and CI gate checks. Requires explicit SemVer version and rls_posture='enable_force_rls', composition over inheritance (distinct contract_class implementing VerticalModuleContract and extension_plugin_class implementing Packman ExtensionPlugin), slug-derived schema_name ('vert_<slug>'), schema_set_name ('vert-<kebab-slug>'), tariff_slot ('app:<slug>'), and rest_prefix ('/api/v1/apps/<kebab-slug>'), namespace-owned permissions/feature_flags/quota_metrics/2-segment MCP tools (collision-checked against core and sibling verticals at registration), and zero_runtime_ddl = true (all vertical DDL ships strictly via SchemaSet / cp_fleet_migrations; live PG RLS posture is verified independently by V4/V5).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "slug",
+    "version",
+    "schema_name",
+    "schema_set_name",
+    "tariff_slot",
+    "contract_class",
+    "extension_plugin_class",
+    "permissions",
+    "mcp_tools",
+    "drive_profiles",
+    "discussion_entity_types",
+    "rls_posture",
+    "zero_runtime_ddl"
+  ],
+  "properties": {
+    "slug": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{1,30}$",
+      "description": "Canonical vertical module slug (e.g. construction). Registration validator enforces schema_name === 'vert_' + slug, schema_set_name === 'vert-' + kebab(slug), tariff_slot === 'app:' + slug, and rest_prefix === '/api/v1/apps/' + kebab(slug)."
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)$",
+      "description": "Mandatory explicit SemVer release version (never dev-main)."
+    },
+    "display_name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+    },
+    "owner_cell": {
+      "type": "string",
+      "enum": [
+        "crm-core",
+        "office-files",
+        "comms-social",
+        "ai-gateway"
+      ],
+      "default": "crm-core"
+    },
+    "schema_name": {
+      "type": "string",
+      "pattern": "^vert_[a-z][a-z0-9_]{1,30}$",
+      "description": "Dedicated PostgreSQL 19 tenant database schema derived from slug ('vert_' + slug, e.g. vert_construction)."
+    },
+    "schema_set_name": {
+      "type": "string",
+      "pattern": "^vert-[a-z][a-z0-9-]{1,30}$",
+      "description": "Kebab-case Packman SchemaSet identifier derived from slug tracked by cp_fleet_migrations (e.g. vert-construction)."
+    },
+    "tariff_slot": {
+      "type": "string",
+      "pattern": "^app:[a-z][a-z0-9_]+$",
+      "maxLength": 64,
+      "description": "Tariffler application slot derived from slug ('app:' + slug, e.g. app:construction)."
+    },
+    "contract_class": {
+      "$ref": "#/$defs/PhpFqcn",
+      "description": "PHP FQCN implementing VerticalModuleContract (composition only; MUST NOT extend ExtensionPlugin and MUST NOT equal extension_plugin_class — enforced at registration)."
+    },
+    "extension_plugin_class": {
+      "$ref": "#/$defs/PhpFqcn",
+      "description": "Distinct PHP FQCN implementing Packman ExtensionPlugin (registered separately to avoid PHP manifest() return-type collision; MUST NOT equal contract_class — enforced at registration)."
+    },
+    "rest_prefix": {
+      "type": "string",
+      "pattern": "^/api/v1/apps/[a-z][a-z0-9_-]{1,30}$",
+      "description": "REST route prefix derived from slug ('/api/v1/apps/' + kebab(slug))."
+    },
+    "event_prefix": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{1,15}\\.$",
+      "description": "Unique event namespace prefix owned exclusively by this vertical (collision-checked at registration)."
+    },
+    "feature_flags": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^vert\\.[a-z][a-z0-9_]*(?:\\.[a-z][a-z0-9_]+)+$",
+        "maxLength": 120
+      },
+      "description": "Tariffler Class A feature flags strictly under vert.<slug>.* namespace."
+    },
+    "quota_metrics": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^vert\\.[a-z][a-z0-9_]*(?:\\.[a-z][a-z0-9_]+)+$",
+        "maxLength": 120
+      },
+      "description": "Tariffler quota metric keys strictly under vert.<slug>.* namespace."
+    },
+    "permissions": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]*(?:\\.[a-z][a-z0-9_]+)+$",
+        "maxLength": 120
+      },
+      "description": "AzGuard capabilities registered into access.acc_role_permissions catalog under the vertical's owned permission prefix (e.g. cns.*)."
+    },
+    "mcp_tools": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "maxLength": 64,
+        "pattern": "^[a-z][a-z0-9]{1,15}\\.[a-z][a-z0-9_]{2,47}$"
+      },
+      "description": "Strict 2-segment canonical MCP tools (<slug>.<verb>_<noun>) contributed by this vertical to ai-gateway CanonicalToolRegistry; prefix ownership and non-collision verified at registration."
+    },
+    "drive_profiles": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/DriveProfile"
+      },
+      "description": "Vaulter entity drive templates provisioned lazily in apps/office-files when vertical entities are created."
+    },
+    "discussion_entity_types": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]{1,47}$"
+      },
+      "description": "Entity types registered for Chatom chatom_ent_* entity discussions in apps/comms-social."
+    },
+    "rls_posture": {
+      "type": "string",
+      "const": "enable_force_rls",
+      "description": "Mandatory RLS posture declaration; verified independently against live PG 19 pg_class/pg_policies by V4/V5 gates."
+    },
+    "zero_runtime_ddl": {
+      "const": true,
+      "description": "Hard architectural invariant: MUST be true. Vertical enable/disable/uninstall MUST NEVER execute runtime CREATE/ALTER/DROP DDL; schema migrations run strictly offline/fleet via Laravel migrations + SchemaSet (ddl_mode='schema_set_managed')."
+    }
+  },
+  "$defs": {
+    "PhpFqcn": {
+      "type": "string",
+      "minLength": 5,
+      "maxLength": 255,
+      "pattern": "^[A-Z][A-Za-z0-9_]*(?:\\\\[A-Z][A-Za-z0-9_]*)+$"
+    },
+    "DriveProfile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "profile_code",
+        "entity_type",
+        "root_folder_template",
+        "retention_legal_hold_capable"
+      ],
+      "properties": {
+        "profile_code": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{1,63}$"
+        },
+        "entity_type": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{1,47}$"
+        },
+        "root_folder_template": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "default_folders": {
+          "type": "array",
+          "uniqueItems": true,
+          "maxItems": 32,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          }
+        },
+        "inherit_grants_default": {
+          "type": "boolean",
+          "default": false,
+          "description": "False enables Limited Access (inherit_grants=false) via v_node_ancestors closure table for subcontractor isolation."
+        },
+        "retention_legal_hold_capable": {
+          "type": "boolean",
+          "description": "True enables 402-FZ doc_legal_holds protection via Vaulter NodeDeletionGuard (HTTP 423)."
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "slug": "construction",
+      "version": "1.0.0",
+      "display_name": "Construction & KS-2/KS-3 Vertical",
+      "owner_cell": "crm-core",
+      "schema_name": "vert_construction",
+      "schema_set_name": "vert-construction",
+      "tariff_slot": "app:construction",
+      "contract_class": "FlexCrm\\Verticals\\Construction\\ConstructionVerticalModule",
+      "extension_plugin_class": "FlexCrm\\Verticals\\Construction\\ConstructionExtensionPlugin",
+      "rest_prefix": "/api/v1/apps/construction",
+      "event_prefix": "cns.",
+      "feature_flags": [
+        "vert.construction.enabled",
+        "vert.construction.ks_acts",
+        "vert.construction.smeta_ai",
+        "vert.construction.subcontractor_portal",
+        "vert.construction.external_submit"
+      ],
+      "quota_metrics": [
+        "vert.construction.objects.max",
+        "vert.construction.smeta_runs.monthly"
+      ],
+      "permissions": [
+        "cns.object.view",
+        "cns.object.create",
+        "cns.object.edit",
+        "cns.request.create",
+        "cns.request.approve",
+        "cns.work_order.view",
+        "cns.work_order.create",
+        "cns.work.record",
+        "cns.estimate.view",
+        "cns.estimate.validate",
+        "cns.estimate.edit",
+        "cns.estimate.approve",
+        "cns.ks_act.view",
+        "cns.ks_act.create",
+        "cns.ks_act.sign",
+        "cns.subcontractor.manage",
+        "cns.external.view",
+        "cns.external.submit"
+      ],
+      "mcp_tools": [
+        "construction.list_objects",
+        "construction.get_object_budget",
+        "construction.list_work_orders",
+        "construction.get_validation_report",
+        "construction.get_overbilling_headroom",
+        "construction.search_normatives",
+        "construction.reconcile_submission",
+        "construction.create_request_draft",
+        "construction.create_work_order_draft",
+        "construction.log_work_progress",
+        "construction.assemble_ks2_draft",
+        "construction.validate_estimate_421pr",
+        "construction.propose_smeta_repair",
+        "construction.apply_smeta_repair",
+        "construction.approve_estimate",
+        "construction.submit_ks_act",
+        "construction.submit_external_package"
+      ],
+      "drive_profiles": [
+        {
+          "profile_code": "cns_object_drive",
+          "entity_type": "cns_object",
+          "root_folder_template": "Objects/{object_code}",
+          "default_folders": [
+            "Estimates",
+            "KS-2_KS-3",
+            "Design_Docs",
+            "Daily_Logs"
+          ],
+          "inherit_grants_default": false,
+          "retention_legal_hold_capable": true
+        }
+      ],
+      "discussion_entity_types": [
+        "work_order",
+        "vertical_record"
+      ],
+      "rls_posture": "enable_force_rls",
+      "zero_runtime_ddl": true
+    }
+  ]
+}

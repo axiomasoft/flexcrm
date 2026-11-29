@@ -1,0 +1,169 @@
+# ЦЕЛЬ DEEP RESEARCH АУДИТА
+
+Провести исчерпывающий архитектурно-инженерный аудит для **Wave 1.5 Цифрового офиса FlexCRM** (`apps/crm-core`, PostgreSQL-схема `office_ops`, `Phase 09`), охватывающий две тесно связанные операционные подсистемы:
+1. **Корпоративный календарь, бронирование переговорных/ресурсов и внешняя синхронизация (`Calendar`):**
+   - RFC 5545 RRULE master + overrides (`this_only | this_and_following | all`) с сохранением локального настенного времени (DST wall-clock preservation);
+   - материализованный горизонт (`cal_event_instances`, 12 мес.), управляемый единым платформенным `WakeupDriver` (0 per-module cron);
+   - sweep-line FreeBusy (`<= 20` участников, `view_busy < view < edit`) и публичные/внутренние ссылки бронирования (`cal_booking_types`);
+   - анти-овербукинг переговорных/оборудования строго на уровне PG 19 `EXCLUDE USING gist` с полуоткрытым `[)` `tstzrange`;
+   - атомарная синхронизация клиентских встреч с CRM (`MeetingPairService` → `crm_activities` + `TimelineWriter`);
+   - двусторонняя синхронизация CalDAV (`sabre/dav`, RFC 4791/6578) в v1 + чистый адаптер под Google Calendar API v3 / Microsoft Graph в v1.1.
+2. **Учёт рабочего времени и отсутствий по ТК РФ (`Attendance`):**
+   - 4 типа графиков (`fixed | shift | summed | part_time`), версионируемый производственный календарь РФ (`att_production_calendar_years`);
+   - FSM рабочего дня (`StateMachine::fire`), 16-часовое автозакрытие через `WakeupDriver`, 72-часовое grace-окно коррекций (`att_correction_requests`);
+   - PG 19 `EXCLUDE USING gist` анти-пересечение согласованных отсутствий (`att_absences`);
+   - ночной расчёт табеля (`att_timesheet_daily`) и экспорт унифицированной формы **Т-13** в `Vaulter` (с Legal Hold 402-ФЗ) + чистая граница экспорта в будущую бухгалтерию `AiFina` и 1С:ЗУП;
+   - read-only мост к `tsk_time_logs` (`tsk.timelog.added`) и жёсткие правовые/архитектурные границы ТК РФ / 152-ФЗ (абсолютный запрет surveillance, opt-in гео/IP строго с фиксацией ЛНА).
+
+Итоговый отчёт напрямую потребляется ИИ-агентом-архитектором для финализации PostgreSQL 19 DDL, FSM-таблиц, REST/Wire/MCP контрактов и механических карточек задач `Phase 09`.
+
+---
+
+# КОНТЕКСТ ПРОЕКТА FLEXCRM И ЭКОСИСТЕМЫ ПАКЕТОВ
+
+## 1. Стек, макро-клеточная топология и 2-уровневый Multi-Tenancy
+- **Целевой стек:** `PHP ^8.6`, `Laravel ^13.8` (`extra.laravel.dont-discover: ["*"]`, `withEvents(discover: false)`), `PostgreSQL 19` (`btree_gist`, `ltree`, `pg_trgm`, нативный `DEFAULT uuidv7()`), `Redis 7` (`--appendonly yes --appendfsync everysec --maxmemory-policy noeviction`), `axiomasoft/packman 0.1.2`.
+- **5 макро-клеток монорепозитория:**
+  - `apps/control-plane` (Plane 1: центральная БД `flexcrm_control` — `Provisioning`, `GlobalIdentity`, `Tariffler`, `Billium`, `ControLLM`);
+  - `apps/crm-core` (Plane 2: выделенная БД аккаунта `acc_<hex>` — `OrgStructure`, `AccessControl`, `Crm`, `Tasks`, `DynamicProcesses`, **`Calendar`**, **`Attendance`**, `TenantCommerce`, `VerticalHost`);
+  - `apps/office-files` (Plane 2: та же БД `acc_<hex>`, схема `files` — `Vaulter*` + Node 26 sidecars + `DocumentTemplates` / PDF);
+  - `apps/comms-social` (Plane 2: та же БД `acc_<hex>`, схемы `comms`/`social`/`audit` — `Chatom`, `SocKit`, `sys_audit_log`, Reverb WS);
+  - `apps/ai-gateway` (Hybrid — `knowkit/mcp-bridge` MCP `2026-03-26`, `AgenTools`, `vaulter-ai`, `KnowKit` RAG, `Proxyma`, Rust `AgentHub`).
+- **2-уровневый Multi-Tenancy и PG 19 RLS:**
+  - **L1 (физический):** выделенная БД PostgreSQL на купленный аккаунт (`axiomasoft/tenant` + `tenant-postgres`); кросс-аккаунтная идентичность строго по `identity_id = org.org_users.id` (нормативы `Н1–Н4`, запрет авто-слияния по телефону/email).
+  - **L2 (логический внутри БД аккаунта):** дерево холдинга/компаний (`org.org_companies` `ltree`) и отделов (`org.org_departments` `ltree`, N:M `org.org_department_members`).
+  - Все таблицы схемы `office_ops` защищены **`ENABLE + FORCE ROW LEVEL SECURITY`** с InitPlan-предикатом через `TenantSqlTransaction` (`SET LOCAL flexcrm.account_id / flexcrm.company_id / flexcrm.company_mode / flexcrm.actor_id`), проверяемым строго под non-superuser ролью `crm_core_runtime` (`NOBYPASSRLS`).
+
+## 2. Архитектурные инварианты ядра и смежные швы
+- **Clean Architecture + 0-baseline Deptrac:** `Contracts → []`, `Domain → [Contracts]`, `Application → [Domain, Contracts]`, `Infrastructure → [Application, Domain, Contracts]`, `Presentation`. Межмодульные вызовы внутри `apps/crm-core` разрешены строго через `Contracts/`.
+- **Транзакции, идемпотентность и планирование:**
+  - Ноль сетевого/файлового I/O внутри `DB::transaction()` (`WireClient::refuseInsideTransaction()`);
+  - RFC 8785 (JCS) `jcs-sha256-v1:` в `varchar(96)`, `pg_try_advisory_xact_lock` → `409 command_in_progress`, ноль сессионных `pg_advisory_lock` (PgBouncer-ready), `StateMachine::fire` — единственный мутатор статусов;
+  - Единый платформенный **`WakeupDriver` (`tasks.sys_wakeups`)** — строгий запрет per-module cron (обслуживает `cal_reminders.next_fire_at`, горизонт `cal_event_instances`, sweep `cal_resource_bookings.held_until`, retry `cal_sync_connections` и 16ч auto-close `att_day_sessions`).
+- **Смежные домены:**
+  - `Crm` (`crm` схема): `MeetingPairService` атомарно синхронизирует пару `cal_event` ↔ `crm_activity` (`type = 'meeting'`) + синхронный `TimelineWriter` в `crm_timeline`/`crm_timeline_targets`.
+  - `Tasks` (`tasks` схема): `Attendance` читает строго read-only события `tsk.timelog.added` (сводка «над чем работал сегодня», ноль влияния на табель).
+  - `OfficeFiles` (`apps/office-files`): экспорт Т-13 шлёт замороженный JSON-снапшот по Wire RPC `office-files.templates.render_from_snapshot` и получает `vaulter:{nodeId}:{revisionId}:{blobRef}` под Legal Hold 402-ФЗ ст. 29.
+  - `CommsSocial` (`apps/comms-social`): групповые календари связаны с `sck_groups` (`member_of_group`); напоминания и согласования уходят через Outbox в Reverb WS.
+  - `AiGateway` (`apps/ai-gateway`): stateless MCP `2026-03-26` (`knowkit/mcp-bridge`, boundary-free схемы без `tenantId`/`companyId`/`actorId`/`activeRoleId`) + `AgenTools` 2-фазный `ConfirmationGate` (TTL 5 мин, HITL требует целевого доменного права, 0 супер-прав `ai.*`, JCS `at1:` dedupe 24 ч).
+
+## 3. Предварительный инвентарь схемы `office_ops` (19 таблиц) и контракты
+
+| Таблица (`office_ops.*`) | Модуль | Предварительное назначение и ключевые ограничения |
+|---|---|---|
+| `cal_calendars` | Calendar | Личные/групповые/компанейские календари (`kind: personal\|group\|company`, `owner_id`, RLS `company_id`). |
+| `cal_calendar_shares` | Calendar | ACL-шаринг календаря с упорядочением `view_busy < view < edit`. |
+| `cal_events` | Calendar | Master-событие (`rrule` RFC 5545 nullable, `timezone` IANA, `paired_crm_activity_id`). |
+| `cal_event_overrides` | Calendar | Исключения и модификации серии (`this_only` / cancelled / rescheduled по `RECURRENCE-ID`). |
+| `cal_event_instances` | Calendar | Материализованные слоты на 12-месячный горизонт (`rlanvin/php-rrule`, расширение через `WakeupDriver`). |
+| `cal_attendees` | Calendar | Участники (`user\|contact\|email`), RSVP `partstat` (`needs_action\|accepted\|declined\|tentative`). |
+| `cal_reminders` | Calendar | Относительные/абсолютные напоминания (`next_fire_at` планируется в `WakeupDriver`). |
+| `cal_resources` | Calendar | Бронируемые активы (`kind: meeting_room\|equipment\|vehicle`, метаданные, доступность). |
+| `cal_resource_bookings` | Calendar | Бронирования: **`EXCLUDE USING gist (resource_id WITH =, slot WITH &&) WHERE (status IN ('held','confirmed'))`**, `[)` `tstzrange`, `held_until` sweep. |
+| `cal_sync_connections` | Calendar | Подключения CalDAV (`sabre/dav` RFC 6578) / Google / MS Graph; шифрованные секреты (ротация 180д / алерт 365д). |
+| `cal_sync_event_map` | Calendar | Идемпотентный маппинг `UNIQUE (connection_id, external_uid)` + `etag`/`last_synced_hash`. |
+| `cal_booking_types` | Calendar | Профили ссылок бронирования (длительность, буферы, min notice, daily cap, round-robin). |
+| `att_production_calendar_years` | Attendance | Версионируемый производственный календарь РФ (переносы, предпраздничные `-1 ч`, региональные праздники). |
+| `att_work_schedules` | Attendance | Графики (`schedule_type: fixed\|shift\|summed\|part_time`, `control_mode: both_marks\|start_only`). |
+| `att_schedule_assignments` | Attendance | Назначение графиков на сотрудника или отдел (`org_departments` `ltree`) с периодом действия. |
+| `att_day_sessions` | Attendance | FSM рабочего дня (`open\|auto_closed\|pending_confirmation\|confirmed\|rejected`, `auto_close_at = start + 16h`). |
+| `att_correction_requests` | Attendance | Заявки на правку дня в 72-часовом grace-окне (согласование руководителем). |
+| `att_absences` | Attendance | Отсутствия (`vacation\|sick_leave\|day_off\|business_trip`), **`EXCLUDE USING gist (user_id WITH =, period WITH &&) WHERE (status = 'approved')`**. |
+| `att_timesheet_daily` | Attendance | Ночной расчёт табеля (коды Т-13, `worked_minutes int`, строго из подтверждённых дней). |
+
+- **Уже зафиксированные поверхности REST / Wire / Events / MCP:**
+  - **REST v1:** `/api/v1/calendars{,/{id}/shares}`, `/api/v1/calendar/{events,events/{id}/rsvp,free-busy,resources,bookings,sync-connections}`, `/caldav/*`; `/api/v1/attendance/{schedules,days/{start,pause,resume,stop,confirm,reject},corrections,absences,timesheets,timesheets/export-t13}`.
+  - **Internal Wire RPC:** `crm-core.calendar.create_crm_meeting_pair`, `crm-core.attendance.check_user_absence`, `office-files.templates.render_from_snapshot`.
+  - **Domain Events:** `cal.event.{created,updated,cancelled}`, `cal.attendee.{invited,responded}`, `cal.resource.{booked,booking_released}`, `cal.reminder.fired`, `cal.sync.{completed,failed}`; `att.day.{started,paused,resumed,stopped,auto_closed,confirmed,rejected}`, `att.correction.{requested,approved,rejected}`, `att.absence.{requested,approved,rejected}`, `att.schedule.assigned`.
+  - **Базовые MCP-инструменты:** Direct Read — `cal.get_free_busy`, `cal.list_events`, `att.get_my_timesheet`, `att.get_team_availability`; HITL Confirm Mutate — `cal.create_event`, `cal.book_resource`, `att.request_absence`, `att.request_correction`.
+
+## 4. Тарифы (`Tariffler`), права (`AzGuard` + Active Role Switching) и 12 Release-Blocker Safety-инвариантов
+- **Тарифное гейтирование (`TariffRestriction(exemptsSuperAdmin: false)`):**
+  - Calendar: `calendar.resource_booking` (bool), `calendar.external_sync` (bool), `calendar.max_sync_connections` (`5`), `calendar.max_attendees_per_event` (`50`), `calendar.max_freebusy_participants` (`20`).
+  - Attendance: `slot = 'app:attendance'` (`attendance.core.enabled`), `att.timesheet_history_months` (`12` std / `36` pro / `unlimited` ent), `att.work_schedules_max` (`20`).
+- **Права `AzGuard` и переключение активной роли (`active_role_id`):**
+  - Пользователь с несколькими ролями (напр., «Руководитель отдела» + «Сотрудник» или «Админ» + «Бухгалтер») работает строго в правах выбранной `active_role_id` (`ActiveRoleGrantCondition` подавляет неактивные роли).
+  - Calendar: `cal.resource.manage`; `cal.calendar.share` — self-service для владельца/носителя `edit`; эффективный доступ = `MAX(owner | company | group_membership | cal_calendar_shares)` при `view_busy < view < edit`.
+  - Attendance: `att.day_session.confirm`, `att.correction.approve`, `att.absence.approve`, `att.schedule.manage`, `att.timesheet.view_others`, `att.timesheet.export`; собственный день/правка/отсутствие/табель — self-service (`principal.userId == target.userId`).
+- **12 безусловных Safety-инвариантов (нарушение = блокер релиза):**
+  - `#9` Анти-double-booking ресурсов строго через PG `EXCLUDE USING gist` (гонка = constraint violation).
+  - `#10` Идемпотентный `UPSERT` внешнего sync по `(connection_id, external_uid)` / cursor.
+  - `#11` DST wall-clock preservation: экспансия RRULE не сдвигает локальное настенное время при переходах часового пояса.
+  - `#12` Секреты `cal_sync_connections` шифруются at rest (`ext-sodium`); ротация 180д (soft), алерт > 365д.
+  - `#13` Бронирование ресурса на recurring-серию запрещено валидатором в v1 (не DDL-ограничением, сохраняя путь в v2).
+  - `#44` Единственный мутатор статуса `att_day_sessions` — `StateMachine::fire`.
+  - `#45` Гео/IP-контроль выключен по умолчанию; включение per-tenant требует фиксации ЛНА-дисклеймера.
+  - `#46` **Абсолютный запрет surveillance:** скриншоты, кейлоггеры, трекинг мыши/камеры/окон не реализуются в коде вообще (не прячутся за флагом).
+  - `#47` Анти-overlap согласованных отсутствий строго через PG `EXCLUDE USING gist`.
+  - `#48` 0 кросс-аккаунтных и кросс-компанейских утечек по всем таблицам `att_*`.
+  - `#49` Неподтверждённый рабочий день никогда не попадает в `att_timesheet_daily` и Т-13.
+  - `#50` Отсутствие (`att_absences`) никогда не порождает запись `att_day_sessions`. Глобальные ops-константы: `att.auto_close_threshold_hours = 16`, `att.correction_grace_hours = 72`.
+
+---
+
+# ОБЯЗАТЕЛЬНЫЙ КОНКУРЕНТНЫЙ И SOTA-БЕНЧМАРК
+
+Провести предметный инженерный анализ (схемы данных, алгоритмы, известные провалы и как FlexCRM их закрывает):
+1. **Google Calendar & Microsoft Exchange / Graph API:** RFC 5545 / RFC 5546 (iTIP/iMIP), `RECURRENCE-ID`, разрыв серии `this_and_following`, DST transitions (spring-forward gap / fall-back fold), инкрементальные `syncToken`/`deltaLink`, auto-decline переговорных, FreeBusy-приватность (`view_busy`).
+2. **Cal.com & Cronofy:** движок ссылок бронирования (`cal_booking_types`: буферы до/после, min notice, daily cap, round-robin / collective availability), race-free hold → confirm, двусторонний sync reconciliation, подавление echo-loop и устойчивость к протухшим токенам и webhook-штормам.
+3. **Bitrix24 (Календарь + Учёт рабочего времени / Графики):** сильные стороны (связка встреч с CRM-сделками, групповые календари, start/pause/stop дня) и системные провалы (дубликаты при двустороннем CalDAV/Google sync, разъезжающиеся повторения при DST, рассинхрон календаря и CRM-дел, смешение табельного учёта с таск-трекером).
+4. **1С:ЗУП (эталон ТК РФ / форма Т-13):** коды Т-13 (`Я`, `Н`, `РВ`, `С`, `ОТ`, `ОД`, `Б`, `К`, `ДО`, `В`, `ПР`, `НН` и составные дневные коды `Я/Н`, `Я/С`, `РВ/Н`), ст. 91 (40-час неделя), ст. 95 (предпраздничный `-1 ч`), ст. 96 (ночные 22:00–06:00), ст. 99/152 (сверхурочные первые 2ч ×1.5 / далее ×2), ст. 104 (суммированный учёт: месяц/квартал/год и расчёт нормы), ст. 108 (перерывы 30м–2ч), ст. 113/153 (выходные/праздники `РВ`), ст. 124 (перенос/продление отпуска при больничном), переходящие через полночь смены.
+5. **Odoo Attendances & Clockify / Tempo:** чистое разделение HR-присутствия (payroll/compliance) и проектного учёта времени (`tsk_time_logs`), защита от двойного счёта, лёгкие API-потоки согласования и аудита.
+
+Оформить сравнительной таблицей: `Критерий | Google/MS | Cal.com/Cronofy | Bitrix24 | 1С:ЗУП | Odoo/Clockify | Решение FlexCRM`.
+
+---
+
+# КОНКРЕТНЫЕ ВОПРОСЫ И ОБЯЗАТЕЛЬНЫЕ ВЫХОДНЫЕ АРТЕФАКТЫ
+
+## Часть A. Enterprise Calendar & Resource Booking на PostgreSQL 19
+1. **RFC 5545 RRULE Master + Overrides + DST Wall-Clock Preservation:**
+   - Точный алгоритм мутаций `this_only`, `this_and_following` (вычисление нового `UNTIL` в UTC vs пересчёт `COUNT`, порождение дочернего master-события, перепривязка существующих будущих `cal_event_overrides`, сохранность `UID` и `RECURRENCE-ID`), `all`.
+   - Детерминированные правила DST-экспансии: несуществующее локальное время (spring-forward gap, напр. 02:30) и неоднозначное время (fall-back fold, два 01:30) для международных филиалов/клиентов (`Europe/Berlin`, `America/New_York` рядом с `Europe/Moscow`) + стратегия перематериализации при обновлении системной `tzdata`.
+   - Защита от RRULE DoS (`FREQ=SECONDLY`, `INTERVAL=1`, бесконечные генерации) и контракт 12-месячного горизонта `cal_event_instances` через `WakeupDriver` (ленивое расширение на чтении vs проактивный wakeup, точечная пересборка затронутого диапазона).
+2. **FreeBusy Sweep-Line и Booking Links (`cal_booking_types`):**
+   - Алгоритм sweep-line для `<= 20` участников за `O((N+M) log(N+M))` с учётом `view_busy < view < edit`, разных таймзон, буферов, рабочих часов из `att_work_schedules` и утверждённых `att_absences` (опциональный read-only фильтр).
+   - Публичные/внутренние ссылки бронирования: защита от перебора приватных событий, анти-enumeration, rate-limit, 152-ФЗ согласие внешнего гостя, двухфазное бронирование `held (held_until) → confirmed`.
+3. **PG 19 `EXCLUDE USING gist` для ресурсов (`cal_resource_bookings`):**
+   - Точный DDL с `btree_gist`, полуоткрытым `[)` `tstzrange`, partial predicate `WHERE (status IN ('held', 'confirmed'))`, обработка `SQLSTATE 23P01` → RFC 9457 `409 Conflict` без утечки приватного названия чужой встречи, sweep истёкших `held_until` через `WakeupDriver`.
+   - Эволюционный дизайн схемы: как при валидаторном запрете `#13` в v1 заложить безболезненный переход к recurring resource bookings в v2 (строки по экземплярам vs агрегатные ограничения).
+4. **`MeetingPairService` (атомарная пара `cal_event` ↔ `crm_activity` + `TimelineWriter`):**
+   - Строгий порядок блокировок (`cal_events` ↔ `crm_activities`) против дедлоков при параллельном редактировании из календаря и из сделки; сценарии отмены/переноса одного экземпляра recurring-встречи, отвязки/удаления сделки, смены ответственного и соблюдения L2 RLS.
+5. **Двусторонняя внешняя синхронизация (`sabre/dav` CalDAV v1 + Google/MS Graph v1.1):**
+   - Полная схема **нулевого сетевого I/O внутри PG TX**: Pull → локальный diff/UPSERT по `UNIQUE (connection_id, external_uid)` + `etag`/`sync_token` → Push через `carrier_intents` / `WakeupDriver`.
+   - Подавление echo-loop (`last_synced_hash` + `sync_origin`), разрешение конфликтов (field-level merge vs LWW + `412`), шифрование `cal_sync_connections` (`ext-sodium`) и политика ротации/алертов 180д/365д.
+
+## Часть B. RU Time & Attendance Compliance (ТК РФ / форма Т-13)
+6. **Графики (`fixed | shift | summed | part_time`) и производственный календарь РФ:**
+   - Схема `att_production_calendar_years` (версии Постановлений Правительства РФ, переносы выходных, региональные праздники субъектов РФ, предпраздничные дни `-1 ч` ст. 95) и детерминированный расчёт нормы часов для `summed` (ст. 104: месяц/квартал/полугодие/год) с учётом `part_time` доли ставки и неполного периода приёма/увольнения.
+7. **FSM рабочего дня (`att_day_sessions`), смены через полночь и блокировка табеля:**
+   - Полная матрица переходов `StateMachine::fire` (`open | auto_closed | pending_confirmation | confirmed | rejected`), хранение пауз (`att_day_pauses` vs JSONB с разделением оплачиваемых/неоплачиваемых перерывов по ст. 108 ТК РФ).
+   - **Ночная смена через полночь (напр., 20:00–08:00):** правило привязки `work_date` сессии, расщепление минут на сутки `D` и `D+1`, точный подсчёт ночных часов (22:00–06:00, ст. 96) в `att_timesheet_daily`.
+   - 16-часовой `auto_close_at` через `WakeupDriver`, 72-часовое grace-окно (`att_correction_requests`), поведение `control_mode` (`both_marks | start_only`) и заморозка закрытого месяца табеля (`att_timesheet_locks` + корректирующие табели).
+8. **Отсутствия (`att_absences`) и PG `EXCLUDE USING gist`:**
+   - Точный DDL `EXCLUDE USING gist (user_id WITH =, period WITH &&) WHERE (status = 'approved')` на полуоткрытом `[)` `daterange`.
+   - Разрешение коллизий ТК РФ: (a) больничный поверх утверждённого отпуска (ст. 124 — атомарный split/перенос отпуска без нарушения GIST), (b) отзыв из отпуска, (c) почасовые отгулы/неполный день, (d) конфликт с уже открытой/подтверждённой `att_day_sessions` при безусловном соблюдении `#50`.
+9. **Ночной расчёт `att_timesheet_daily`, экспорт Т-13 и швы к `Tasks` / `Vaulter` / `AiFina`:**
+   - Детерминированный алгоритм в целых минутах (`int`, 0 `float`): приоритеты кодов Т-13 (`Я`, `Н`, `РВ`, `С`, `ОТ`, `ОД`, `Б`, `К`, `ДО`, `В`, `ПР`, `НН`), составные коды дня (`Я/Н`, `Я/С`, `РВ/Н`), сверхурочные (ст. 99/152: первые 2ч vs >2ч; для `summed` — по закрытию учётного периода).
+   - Read-only проекция `tsk.timelog.added` рядом с рабочим днём без смешивания с табелем.
+   - Контракт передачи замороженного снапшота Т-13 в `apps/office-files` (генерация XLSX/PDF в `Vaulter` + Legal Hold 402-ФЗ) и чистая схема экспорта в будущую бухгалтерию **`AiFina`** / 1С:ЗУП.
+10. **Правовые границы ТК РФ / 152-ФЗ (Anti-Surveillance & Opt-in Geo/ЛНА) и Active Role Switching:**
+    - Модель фиксации ЛНА-дисклеймера (`lna_policy_version`, `employee_ack_at`, хранение/маскирование IP/Geo, TTL/erasure), архитектурная гарантия `#46` (0 surveillance) и влияние переключения `active_role_id` на видимость чужих календарей, табелей и доступных MCP-инструментов.
+
+## Обязательные выходные артефакты отчёта
+1. **Полный production-ready PostgreSQL 19 DDL** всей схемы `office_ops` (19 базовых таблиц + необходимые вспомогательные таблицы: паузы, блокировки закрытых периодов, составные коды Т-13 и др.), включая `UUIDv7` PK, `EXCLUDE USING gist`, `CHECK`, индексы и `ENABLE + FORCE ROW LEVEL SECURITY` с InitPlan-политиками.
+2. **Mermaid-диаграммы (строго валидный синтаксис):**
+   - `erDiagram` схемы `office_ops` + логические связи с `org`, `crm`, `tasks`, `files`;
+   - `stateDiagram-v2` для `att_day_sessions` и `cal_resource_bookings`;
+   - `sequenceDiagram` для `MeetingPairService` и для двустороннего CalDAV sync без I/O в TX.
+3. **Матрица граничных случаев (минимум 20 кейсов):** `ID | Подсистема | Сценарий | Ожидаемое поведение | Защитный механизм (SQL / FSM / Wakeup / ACL)` (обязательно покрыть: DST gap/fold, RRULE split `this_and_following`, GIST race `23P01` на переговорную, CalDAV echo-loop, переключение `active_role_id`, ночная смена через полночь, больничный поверх отпуска ст. 124, ретро-правка после закрытия Т-13, неподтверждённый день в Т-13, запрет surveillance).
+4. **Каталог boundary-free MCP-инструментов (`2026-03-26`)** для `Calendar` и `Attendance` (`cal.*` / `att.*`): схема параметров (0 `tenantId`/`companyId`/`actorId`/`activeRoleId`), `Read` vs `Mutate`, `Direct` vs `HITL ConfirmationGate`, требуемые `AzGuard` permissions и `Tariffler` ключи.
+
+---
+
+# ЖЁСТКИЕ ТРЕБОВАНИЯ К ФОРМАТУ ОТЧЁТА (СТРОГО ДЛЯ ИИ-АГЕНТА)
+
+1. **Только чистый GitHub-Flavored Markdown + валидные Mermaid-диаграммы** (`flowchart`, `sequenceDiagram`, `erDiagram`, `stateDiagram-v2`, `classDiagram`; все метки со скобками/спецсимволами брать в двойные кавычки).
+2. **СТРОГО ЗАПРЕЩЕНА любая интерактивная графика**, HTML/JS-виджеты, встроенные SVG, интерактивные графики, дашборды, канвасы и любые элементы, не являющиеся чистым Markdown-текстом.
+3. **Ноль воды и вводных фраз:** запрещены маркетинговые вступления, банальности про «важность тайм-трекинга» и пересказ контекста. Каждый абзац, таблица, DDL-блок и диаграмма обязаны нести максимальную инженерную плотность для ИИ-агента, переводящего отчёт напрямую в миграции, PHP 8.6 код, FSM и тесты.
+4. **Явная фиксация решений и рисков:** для каждого нетривиального выбора приводить `Решение | Почему | Отклонённая альтернатива | Failure Mode`. Все временные и денежные величины — строго целые (`int` минуты/секунды, `bigint` minor units), **ноль `float`**.

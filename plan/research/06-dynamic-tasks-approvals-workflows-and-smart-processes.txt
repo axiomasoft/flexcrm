@@ -1,0 +1,162 @@
+# ЦЕЛЬ DEEP RESEARCH АУДИТА
+
+Провести исчерпывающий архитектурно-инженерный аудит подсистемы **Динамических задач, Настраиваемых процессов согласования, Smart Processes (Пользовательских сущностей) и Лёгкого DAG Workflow Engine** для backend-first, AI-native платформы **FlexCRM**, реализующей ключевой продуктовый принцип брифа: **«CRM подстраивается под компанию, а не компания под CRM»**.
+
+Главная задача аудита — выдать готовые к прямому переносу в спецификацию, PG 19 DDL и код инженерные решения для модулей `modules/crm-core/Tasks` и `modules/crm-core/DynamicProcesses` (PG-схема `tasks` внутри макро-клетки `apps/crm-core`). Центральные технические развилки, требующие математически строгого и бенчмарк-обоснованного решения:
+1. Модель **динамических типов задач** и кастомных схем полей с наследованием для CRM и отраслевых вертикалей (напр. «Строительство»).
+2. Конфигурируемый **движок многошаговых цепочек согласований** (sequential, parallel ALL/ANY, quorum M-of-N, динамическое разрешение ролей/руководителей по `ltree`, замещение при отпуске из `Attendance`, делегирование, циклы возврата на доработку, SLA-эскалация).
+3. **Архитектурный shootout хранения Smart Processes / Custom Entities на PostgreSQL 19:** чистый `JSONB` + partial/expression/GIN индексы vs гибрид EAV + управляемый concurrent DDL (`fld_ddl_ops`, `cst_<slug>`) vs zero-DDL metadata index engine — с учётом DB-per-account, Golden Template DB, rolling fleet migrations и `ENABLE + FORCE RLS`.
+4. **Лёгкий DB-backed DAG Workflow Engine** с пиннингом версий (`GraphValidator`, единый `WakeupDriver`) и формальным **чистым швом роста к внешнему Temporal** (строго без внедрения Temporal на старте!).
+5. Строгая реализация **DAG зависимостей задач (`FS|SS|FF|SF`)**, чек-листов, иерархических шаблонов, instance-first RRULE и KPI/приёмки строго по `assignee_id`.
+
+---
+
+# КОНТЕКСТ ПРОЕКТА FLEXCRM И ЭКОСИСТЕМЫ ПАКЕТОВ
+
+## 1. Технологический стек, макро-клетка и границы модулей
+- **Стек:** `PHP 8.6` (PHP-FPM + Nginx, без Octane/Fibers на старте), `Laravel 13.8` (`"dont-discover": ["*"]`), `PostgreSQL 19` (`ltree`, `btree_gist`, `pg_trgm`, `pgvector`, native `DEFAULT uuidv7()`), `Redis 7` (`AOF everysec`, `noeviction`), `axiomasoft/packman 0.1.2` (`packman-modules`, `packman-panels`), `rlanvin/php-rrule`.
+- **Макро-клетка и PG-схема:** оба модуля (`modules/crm-core/Tasks`, `modules/crm-core/DynamicProcesses`) живут в `apps/crm-core` (Tenant Data Plane, выделенная БД аккаунта `acc_<hex>`), разделяют PG-схему `tasks`, но изолированы горизонтальным Deptrac (0 baseline): общение между `Tasks`, `DynamicProcesses`, `Crm`, `OrgStructure`, `AccessControl`, `Calendar`, `Attendance`, `VerticalHost` — **строго через `Contracts/`**, 0 кросс-схемных SQL FK (гейт `V3`).
+- **Что переиспользуем из `packman` и чего НЕ берём из `corex`:**
+  - Переиспользуем `packman-panels` (`sys_saved_view_scopes`, `sys_saved_views` — Notion-style сохранённые представления канбана/списка/таблицы, `owner_id NULL` = общие) и `packman-modules` (`mod_modules`, `mod_records` для трекинга владения записями).
+  - **Осознанно НЕ подключаем из `corex`:** `corex-tasks` (жёсткие FK на `users`/`wsp_workspaces`), `corex-workflow` (не является движком — лишь 1 таблица `sys_workflow_intents` + SPI), `corex-custom-fields` (7 таблиц + прямой не-пулированный `Pdo\Pgsql` DDL-транспорт — чрезмерная церемония для обычных запросов).
+
+## 2. 2-уровневый Tenant, Fleet Migrations, Доступ и Тарифы
+- **L1 + Golden Template + Rolling Fleet Upgrades:** каждая клиентская БД `acc_<hex>` клонируется мгновенно из `template_flexcrm_vN` (`CREATE DATABASE ... TEMPLATE ...`). Обновление существующего флота (100–5 000 БД) идёт через `cp_fleet_migrations` батчами с `lock_timeout = 2s`, `statement_timeout = 60s` под `*_migrator`. **Критическое ограничение для Smart Processes:** любые runtime-таблицы `cst_<slug>` в отдельных tenant-БД не должны ломать Golden Template, `pg_dump`/восстановление, схему-верификатор `tools/bin/db verify` и rolling fleet-миграции!
+- **L2 Оргструктура и PG 19 RLS:** `org.org_companies` (`ltree`), `org.org_departments` (`ltree`, `head_user_id`), `org.org_department_members` (**N:M**, `role: member|head|deputy`, `is_primary`). Все таблицы схемы `tasks` имеют `company_id uuid` и **`ENABLE + FORCE ROW LEVEL SECURITY`** с InitPlan `SET LOCAL` в `TenantSqlTransaction` (`flexcrm.company_id`, `flexcrm.company_mode`, `flexcrm.actor_id`), проверяемые под `crm_core_runtime`.
+- **Ролевой доступ (`AzGuard` + Active Role):** динамические DB-роли (`acc_roles`), переключение активной роли (`active_role_id`), data scope (`none|own|department|department_tree|company|holding_tree`), аддитивный скоуп `member_of_group` для проектных задач (`tsk_projects.group_id` → `SocKit` группы), разделение обязанностей (`wfl.definition.edit` ≠ `wfl.definition.publish`), динамические права `sp.<slug>.move_stage`, `sp.entity.{create,manage}`, `tsk.task.accept`, `core.view.manage_shared`. Авторизация строго в Tx0 (вне `DB::transaction()`).
+- **Тарифное гейтирование (`Tariffler`):** `tasks.dynamic_workflows` (Pro+), `tasks.approvals` (Pro+), `tasks.recurrence_dependencies_kpi` (Pro+), `attributes.entities.custom_create` (Pro: 5 / Enterprise: unlimited), квоты Class C: `tasks.max_coassignees = 20`, `tasks.max_checklist_items = 200`, `tasks.dependency_graph_max_edges = 500 / проект`, ops-окно `tasks.recurrence_window_days = 30`.
+
+## 3. Предварительный контур таблиц, контрактов, Safety-инвариантов и связей
+- **Предварительный состав таблиц схемы `tasks` (база для проверки, доработки и финализации DDL):**
+  - Задачи (`Tasks`): `tsk_projects` (с логическим `group_id` к `SocKit`), `tsk_stages` (`auto_status`), `tsk_sprints`, `tsk_tasks` (`open|in_progress|waiting|review|done|cancelled`, `priority: low|normal|high|urgent`, `task_type_id`, `proc_instance_id`, `author_id`, `assignee_id`), `tsk_task_targets`, `tsk_task_coassignees`, `tsk_task_watchers`, `tsk_checklist_items`, `tsk_task_dependencies` (`FS|SS|FF|SF`), `tsk_templates`, `tsk_template_children` (`manual|vertical`), `tsk_recurrence_rules` (`materialized_until`), `tsk_time_logs`, `tsk_timers`, `tsk_user_performance_daily`.
+  - Динамические процессы, согласования и Smart Processes (`DynamicProcesses`): `proc_definitions` (`task_approval|dag_workflow|smart_process`), `proc_versions` (`draft|published|retired`, JSONB DAG), `proc_instances` (`running|waiting_approval|completed|rejected|failed|cancelled`, pinned `version_id`), `proc_steps`, `proc_approval_steps` (`single|all|quorum`), `proc_drafts`, `proc_templates`, `proc_custom_entities`, `proc_field_schemas`, `proc_entity_records` (либо `fld_*` + `cst_<slug>` по итогам shootout в Блоке 3), `sys_saved_view_scopes`, `sys_saved_views`, `sys_wakeups`.
+- **Поверхность контрактов (`Tasks` + `DynamicProcesses`):**
+  - **REST v1:** `CRUD /api/v1/tasks/{projects,stages,sprints,tasks,templates,recurrence}`, `POST /api/v1/tasks/{id}/{submit,accept,reject,complete}`, `POST/DELETE /api/v1/tasks/{id}/{coassignees,watchers,checklist,dependencies}`, `POST /api/v1/tasks/{id}/timers/{start,stop}`, `CRUD /api/v1/processes/{definitions,drafts,templates}`, `POST /api/v1/processes/definitions/{id}/publish`, `POST /api/v1/processes/approvals/{stepId}/{approve,reject,delegate}`, `CRUD /api/v1/smart-processes/{slug}/records`, `POST /api/v1/smart-processes/{slug}/records/{id}/stage`, `CRUD /api/v1/views`.
+  - **Internal Wire RPC (`packages/wire`):** `crm-core.tasks.create_from_template`, `crm-core.tasks.trigger_approval_chain`, `crm-core.processes.signal_instance`.
+  - **Domain Events (`packages/outbox`):** `tsk.task.{created,assigned,status_changed,submitted_for_review,accepted,rejected,completed,overdue}`, `tsk.timelog.added`, `tsk.coassignee.{added,removed}`, `tsk.dependency.{linked,unlinked}`, `tsk.recurrence.instance_created`, `wfl.{draft.saved,version.published,instance.completed}`, `sp.<slug>.created`, `cst.<slug>.stage_changed`, `core.saved_view.{created,deleted}`.
+- **Безусловные Safety-инварианты (Release Blockers):**
+  - **Safety #1 (DAG Tasks):** цикл в `tsk_task_dependencies` (`FS|SS|FF|SF`) отклоняется до записи в БД.
+  - **Safety #2 (Single FSM Mutator):** `StateMachine::fire` — единственный путь изменения статусов задач, согласований, процессов и Smart Processes (проверяется PHPStan `ast-facts` + `SingleWritePathTest`).
+  - **Safety #3 (KPI Integrity):** `tsk_user_performance_daily` считается исключительно по `assignee_id`, никогда по соисполнителю (`coassignee`); `task.submit` и `task.complete` разрешены **строго `assignee_id`** (соисполнитель отмечает чек-лист и трекает время, но не закрывает задачу); приёмка проходит гейт `author_id ∨ tsk.task.accept`.
+  - **Safety #4 (Instance-First Recurrence):** правки правила повторения не переписывают прошлые инстансы задач; сохраняется DST wall-clock.
+  - **Safety #19–#23 (Process Studio & Smart Processes):** (#19) 0 пользовательского DDL в обход управляемого пайплайна `fld_ddl_ops` (если выбран гибрид DDL); (#20) публикация процесса строго через `GraphValidator`; (#21) MCP-мутации стадий строго через `StageTransitioner`; (#22) запущенные `proc_instances` **никогда не мигрируют** на новую `proc_version`; (#23) установка `proc_templates` никогда не авто-публикует процесс.
+- **Инварианты ядра (`I-4`, `I-5`, `I-6`) и вертикальная расширяемость:**
+  - 0 сетевого/файлового I/O в `DB::transaction()`; RFC 8785 JCS `input_hash`; 0 сессионных `pg_advisory_lock` (только табличные лизы `clock_timestamp()` + `WHERE EXISTS` fence — PgBouncer-ready).
+  - **Вертикальные приложения (`modules/verticals/Construction`):** отраслевой пакет поставляет собственные типы задач, шаблоны `tsk_templates` (`source = 'vertical'`), шаблоны цепочек согласования (прораб → ПТО → снабжение → финдир) и привязывает `cns_work_orders` через `tsk_task_targets`, при этом в коде `Tasks`/`DynamicProcesses` действует тест `ChassisProductLiteralTest` — **ноль** упоминаний конкретных отраслей!
+- **Сквозные связи в Цифровом офисе:**
+  - `tsk_task_targets` привязывает задачи к `crm_deal`, `crm_request`, `cns_work_order`, `v_node` (документ `Vaulter`).
+  - Контекстные обсуждения задачи/процесса → `apps/comms-social` (`Chatom` `msg_entity_channels`, `withoutMembers()`).
+  - Событие `tsk.timelog.added` → строго read-only в `Attendance` (ТК РФ); обратная интеграция с `Attendance` (`att_absences` через `Contracts`) — для авто-замещения согласующего в отпуске/больничном.
+  - Единый платформенный **`WakeupDriver` (`sys_wakeups`)** (запрет per-module cron) обслуживает `tsk_recurrence_rules`, таймауты согласований и workflow, `crm_rotten_queue`, `Calendar` (`cal_reminders`, `cal_event_instances`, `cal_resource_bookings.held_until`), `Attendance` (16ч auto-close); в boxed-профиле деградирует в `local_sweep`.
+- **AI-native и MCP-инварианты (`knowkit/mcp-bridge` `2026-03-26` + `AgenTools`):**
+  - `CanonicalToolRegistry` строго запрещает `tenantId`, `accountId`, `companyId`, `actorId`, `activeRoleId`, `grants` в JSON Schema аргументов LLM (контекст поступает только из `McpScopeAuthenticator`);
+  - `wfl.create_draft_from_prompt` пишет строго в `proc_drafts` (**никогда** не вызывает `publish`!);
+  - `wfl.submit_approval_decision`, `tsk.submit_task`, `tsk.accept_task` и `sp.move_record_stage` проходят через 2-фазный HITL `ConfirmationGate` (TTL 5 мин, JCS `at1:` 24ч dedupe), требуют личной целевой `capability` (запрет супер-ключа `ai.*`) и исполняются строго через `StateMachine::fire` / `StageTransitioner`.
+  - Маскирование ПДн по 152-ФЗ (`ai_pii_map` локально в БД) обязательно до передачи описаний задач, комментариев и полей согласования во внешнюю LLM.
+- **Целевые масштабы на крупный tenant-аккаунт:** до `1 000 000` задач, `50` Smart Processes × `50` кастомных полей, `500 000` записей Smart Process, `100 000` активных/завершённых `proc_instances`, p95 фильтрации/канбана `sys_saved_views` `< 150 ms` под `ENABLE + FORCE RLS` + `Visibility::visibleTo()` + `ActiveRoleGrantCondition`.
+
+---
+
+# ОБЯЗАТЕЛЬНЫЙ КОНКУРЕНТНЫЙ И SOTA-БЕНЧМАРК
+
+Проведи глубокий инженерный разбор (схемы хранения, алгоритмы, ограничения при масштабировании, антипаттерны) для **9 эталонных систем**:
+1. **Bitrix24 Tasks & Smart Processes (SPA) & BizProc:** роли в задаче (постановщик/ответственный/соисполнитель/наблюдатель), Смарт-процессы (динамические таблицы `b_crm_dynamic_items_<id>`, проблемы с производительностью и миграциями), Роботы vs Бизнес-процессы.
+2. **Jira / Linear / Plane:** Issue Types & Field Configurations, Workflow Schemes (статусы + переходы + валидаторы/пост-функции), циклы/спринты, связи-зависимости, быстрые фильтры и сохранённые представления (Saved Views).
+3. **ClickUp / Asana:** кастомные поля, шаблоны задач с относительными дедлайнами (`+3 рабочих дня`), встроенные Approvals (рецензирование/согласование задач и документов), мульти-хоуминг задач.
+4. **Odoo Studio & EspoCRM Entity Manager:** runtime-конструктор сущностей и полей (прямой DDL `ALTER TABLE`/`CREATE TABLE` vs ORM-метаданные, проблемы блокировок и multi-tenant обновлений).
+5. **Notion Databases / Airtable / Salesforce Custom Objects:** схемы поверх метаданных/JSONB/index-проекций без runtime DDL на каждый клик пользователя, типизированные формулы и rollup-поля.
+6. **Temporal / Camunda 8 (Zeebe) / n8n:** детерминированное исполнение долгоживущих процессов, версионирование running workflows (pinning vs patching), таймеры, сигналы, retry/compensation, границы применимости (когда DB-backed DAG достаточен, а когда неизбежен внешний оркестратор).
+
+Для каждой системы зафиксируй: (а) **конкретные паттерны для переноса в FlexCRM**, (б) **фатальные архитектурные антипаттерны, которых нужно избежать**.
+
+---
+
+# КОНКРЕТНЫЕ ВОПРОСЫ И ОБЯЗАТЕЛЬНЫЕ ВЫХОДНЫЕ АРТЕФАКТЫ
+
+Ответь исчерпывающе, с точными алгоритмами, SQL, таблицами сравнения и диаграммами на все **7 инженерных блоков**:
+
+## Блок 1. Динамические типы задач и схемы пользовательских полей
+- Спроектируй модель **`tsk_task_types`** и привязку кастомных схем полей (`proc_field_schemas`), чтобы компания могла создавать собственные типы задач (напр., «Заявка на закупку», «Согласование договора», «Строительный наряд» из вертикали `Construction`) поверх единого ядра `tsk_tasks`:
+  - Наследование базовых полей + композиция пользовательских полей (типы: `string`, `text`, `integer`, `decimal/money_minor`, `boolean`, `date`, `timestamptz`, `enum`, `multi_enum`, `user_ref`, `dept_ref`, `entity_ref`, `file_ref`), JSON Schema / типизированная валидация.
+  - Stage-dependent validation (обязательность полей при переходе задачи в `review` или `done`), привязка типа задачи к конкретному `proc_definition` (автозапуск согласования) и к `tsk_stages` (канбан-колонки с `auto_status`).
+  - Совместимость с `packman-panels` (`sys_saved_views`): фильтрация, сортировка и группировка канбана по кастомным полям типа задачи.
+
+## Блок 2. Конфигурируемый движок многошаговых согласований (`proc_approval_steps`)
+- Спроектируй полную модель, DDL и алгоритм исполнения цепочек согласования, покрывающую все корпоративные сценарии:
+  - **Топологии шагов:** `sequential` (последовательный), `parallel_all` (единогласный), `parallel_any` (первый откликнувшийся), `quorum` (`M из N` или взвешенные голоса), условные переходы по атрибутам сущности/задачи (напр. `amount_minor > 500_000_00` добавляет шаг Финдира — с безопасным не-Turing-complete DSL выражений, защита от code injection!).
+  - **Динамическое разрешение согласующих (Dynamic Approver Resolution):**
+    - `explicit_user`, `role_in_company` (`acc_roles`), `initiator_dept_head` (`org_departments.head_user_id` с обходом `ltree` вверх, если руководитель не задан ИЛИ инициатор сам является руководителем отдела!), `entity_field_user` (напр. `deal.owner_user_id`), `dept_deputy`.
+    - Как обрабатывать **многоотделовое членство N:M** (`org_department_members.is_primary` vs `company_id` контекст задачи)?
+    - Запрет самосогласования (SoD policy) и правило пропуска дублирующего согласующего (если один и тот же человек стоит на шаге 1 и шаге 3).
+  - **Делегирование, замещение (Out-of-Office) и Rework-циклы:**
+    - Прозрачная интеграция с `Attendance` (`att_absences` через `Contracts`): автоматическая маршрутизация на заместителя (`deputy` / `delegated_to_user_id`) при отпуске/больничном с полным аудитом «действовал по замещению за X».
+    - Ручное делегирование с защитой от циклов делегирования (`A → B → A`) и сохранением границ полномочий.
+    - **Возврат на доработку (`reject_to_rework` vs `reject_final`):** как чисто моделировать повторные раунды согласования (`round_no`), не перезаписывая историю предыдущих решений и позволяя настроить политику «пересогласовать все шаги» vs «возобновить с отклонившего шага»?
+  - **SLA и эскалация через `WakeupDriver`:** рабочие часы (с учётом календаря РФ), мягкое напоминание → эскалация руководителю выше по `ltree` → авто-делегирование или авто-отклонение; защита от race-condition между решением пользователя и срабатыванием таймера эскалации.
+
+## Блок 3. Smart Processes / Custom Entities: Архитектурный Shootout на PostgreSQL 19
+Проведи **жёсткое инженерное сравнение 3 стратегий хранения** пользовательских сущностей (`Smart Processes`) и кастомных полей для FlexCRM на PG 19:
+- **Стратегия A (Pure JSONB + Expression/Partial/GIN Indexes):** `proc_entity_records(id, company_id, entity_def_id, stage_id, data jsonb, ...)` + `jsonb_path_ops` GIN + управляемые expression B-Tree индексы `(data->>'inn')` / `((data->>'amount_minor')::bigint)` с `WHERE entity_def_id = ...`.
+- **Стратегия B (Hybrid EAV + Managed Concurrent DDL `cst_<slug>` via `fld_ddl_ops`):** динамическое создание реальных PG-таблиц `cst_<slug>` и `cf_*` колонок через асинхронную очередь `fld_ddl_ops` (Safety #19) + `CREATE INDEX CONCURRENTLY`.
+- **Стратегия C (Zero-DDL Metadata + Typed Index Projections / Pivot Tables):** хранение документа в `jsonb` + синхронная (в той же TX) материализация индексируемых полей в узкие типизированные индексные таблицы (`proc_idx_text`, `proc_idx_numeric`, `proc_idx_timestamptz`, `proc_idx_uuid`) с составными B-Tree индексами (паттерн Salesforce/HubSpot).
+
+Оцени все 3 стратегии по **10 жёстким критериям** в сводной таблице (с конкретными оценками латентности/памяти/каталога PG 19 на 100k и 1M записей):
+1. Скорость фильтрации + сортировки + keyset-пагинации по 2–4 кастомным полям одновременно (`ORDER BY custom_date DESC`).
+2. Влияние на PG system catalog (`pg_class`, `pg_attribute`, `pg_statistic`) и кэш планов при 50 Smart Processes × 50 полей на аккаунт.
+3. Совместимость с **Golden Template DB + Rolling Fleet Migrations** (`cp_fleet_migrations`) и `tools/bin/db verify` (схема-дрейф между аккаунтами!).
+4. Совместимость с **`ENABLE + FORCE RLS`** (создание политик на динамических таблицах vs статических) и non-superuser ролью `crm_core_runtime` (отсутствие прав `CREATE TABLE`/`ALTER TABLE` у runtime-роли!).
+5. Совместимость с **PgBouncer transaction pooling** и блокировками (`ACCESS EXCLUSIVE` при `ALTER TABLE` vs online indexing).
+6. Поведение при смене типа поля, удалении поля, откате, экспорте/бэкапе (`pg_dump`) и агрегации (`SUM`/`GROUP BY` для воронки и канбана).
+7. Авто-генерация REST API (`/api/v1/smart-processes/{slug}/records`), динамических прав `sp.<slug>.move_stage` и MCP-инструментов `sp.*`.
+
+Дай **однозначный архитектурный вердикт** (какую стратегию выбрать для MVP и при каком измеренном пороге переходить/комбинировать).
+
+## Блок 4. Лёгкий DB-backed DAG Workflow Engine + `WakeupDriver` + Шов к Temporal
+- Спроектируй ядро `DynamicProcesses` (DB-backed DAG-движок на PG 19 без внешних брокеров на старте):
+  - Иммутабельные `proc_versions` с JSONB-графом узлов (`trigger`, `condition_branch`, `approval_step`, `create_task_from_template`, `move_entity_stage`, `wait_event`, `wait_timer`, `emit_outbox_command`, `parallel_fork`, `parallel_join`, `end`).
+  - **`GraphValidator` (Safety #20):** исчерпывающий список правил статической валидации перед `publish` (структурная валидность, проверка связности/достижимости, запрет неконтролируемых циклов / лимит итераций для rework-рёбер, валидация `parallel_fork`/`join` баланса, типизация выражений и переменных, проверка существования целевых ролей/шаблонов/стадий, потолок узлов и глубины, защита от бесконечной рекурсии триггеров «процесс А вызывает событие → триггерит процесс А»).
+  - **Пиннинг версий (Safety #22) и execution model:** как исполняются шаги (`proc_steps` + `proc_tokens` для параллельных веток), защита от двойного исполнения шага (`FOR UPDATE SKIP LOCKED` + fencing token + idempotency key), обработка ошибок (`proc_incidents` + retry с Equal Jitter + ручной resume/retry), запрет сетевого I/O внутри TX (`I-4`: внешние действия через `carrier_outbox` / `WireClient` intent).
+  - **Единый `WakeupDriver` (`sys_wakeups`):** точная схема таблицы, алгоритм выборки батча с табличным лизом (`clock_timestamp()` + `WHERE EXISTS` fence, 0 сессионных `pg_advisory_lock`), защита от «голодания» (fairness по `wakeup_type`), мониторинг лага, прозрачная деградация в `local_sweep` для boxed-профиля.
+  - **Формальный шов миграции на внешний Temporal (Trigger-Gated > 10 многонедельных кросс-клеточных саг):** проектирование `WorkflowRuntimePort` / `WorkflowSignalPort`, контракт идемпотентных Wire-команд (JCS `operation_id`), стратегия сосуществования (старые `proc_instances` доживают на DB-движке, новые `proc_versions` с флагом `engine = 'temporal'` запускаются на Temporal без переписывания доменных модулей).
+
+## Блок 5. Ядро задач: DAG-зависимости, Чек-листы, Шаблоны, RRULE, Приёмка и KPI
+- **DAG зависимостей (`tsk_task_dependencies`, `FS|SS|FF|SF`, Safety #1):**
+  - Точный алгоритм проверки ацикличности в PG 19 (`WITH RECURSIVE` обход предков/потомков с защитой от конкурентной гонки создания цикла `A→B` и `B→A` в двух параллельных TX через детерминированный `pg_advisory_xact_lock(project_or_company_graph_key)`!), контроль квоты `tasks.dependency_graph_max_edges = 500`, расчёт сдвига дат (`lag_minutes`) и обработка удаления промежуточной задачи.
+- **Чек-листы и иерархические шаблоны (`tsk_templates`, `tsk_template_children`):**
+  - Атомарная материализация дерева задач из шаблона с относительными сроками (`+N рабочих часов/дней` от даты запуска), плейсхолдерами из целевой сущности (`{{deal.title}}`), предустановленными зависимостями и защитой от циклических ссылок в шаблонах.
+- **Instance-First Recurrence (`tsk_recurrence_rules` + `rlanvin/php-rrule`, Safety #4):**
+  - Механика окна материализации `materialized_until` (30 дней) через `WakeupDriver`, DST wall-clock стабильность, семантика правок (`this_only` vs `future_template` без переписывания прошлых экземпляров), дедупликация генерации (`UNIQUE(rule_id, occurrence_key)`), корректное поведение при паузе/возобновлении/удалении правила.
+- **FSM задач, соисполнители, приёмка, таймеры и KPI (Safety #2, #3):**
+  - Точная FSM (`open | in_progress | waiting | review | done | cancelled`) с гардами: `task.submit` / `task.complete` = **только `assignee_id`**; `task.accept` / `task.reject` = `author_id ∨ tsk.task.accept`; права соисполнителя (`tsk_task_coassignees`, квота 20) vs наблюдателя (`tsk_task_watchers`).
+  - Конкурентная защита таймеров (`tsk_timers`: не более 1 активного таймера на пользователя или на `(user_id, task_id)` через partial unique index), конвертация остановки таймера в `tsk_time_logs` + событие `tsk.timelog.added` для `Attendance`, расчёт `tsk_user_performance_daily` строго по `assignee_id` (процент вовремя закрытых, просрочки, rework rate).
+
+## Блок 6. `sys_saved_views`, Компиляция динамических запросов и Протокол верификации
+- **Компиляция фильтров/сортировок для `packman-panels` (`sys_saved_views`) под RLS и `AzGuard`:**
+  - `Visibility::visibleTo()` не поддерживает `LIKE`, `ltree`, рекурсивные CTE и raw SQL. Спроектируй безопасный AST-компилятор пользовательских фильтров/сортировок/канбана (`SavedViewQueryCompiler`) по системным и кастомным полям задач и Smart Processes: строгий allowlist имён/типов полей из `proc_field_schemas` (0 SQL-инъекций), совмещение с `ActiveRoleGrantCondition`, аддитивным предикатом `member_of_group` (`tsk_projects.group_id`) и PG 19 RLS InitPlan, плюс keyset pagination без деградации при сортировке по nullable кастомному полю.
+- **Контракт подключения отраслевых вертикалей (`VerticalHost` → `Tasks`/`DynamicProcesses`):**
+  - Как вертикальный пакет (напр., `modules/verticals/Construction`) декларативно регистрирует свои типы задач, шаблоны `tsk_templates` (`source = 'vertical'`), шаблоны согласования (`proc_templates` без авто-публикации, Safety #23) и привязку `tsk_task_targets` при нулевой осведомлённости ядра `Tasks`/`DynamicProcesses` о конкретных отраслях (`ChassisProductLiteralTest`).
+- **Обязательная матрица Security/Concurrency/Negative тестов для приёмки (`Phase 04`):**
+  - PCNTL concurrency-тесты: параллельное добавление `A→B` и `B→A` в `tsk_task_dependencies` (Safety #1 — обязан сработать отказ по циклу!); гонка «решение согласующего vs SLA-эскалация `WakeupDriver`»; гонка старта 2 таймеров одного пользователя;
+  - Safety-тесты: `#2` (`SingleWritePathTest`), `#3` (соисполнитель получает `403` на `task.submit`/`task.complete` и не попадает в `tsk_user_performance_daily`), `#4` (правка RRULE + переход DST не меняет прошлые инстансы), `#19–#23` (запрет прямого DDL, отклонение невалидного графа `GraphValidator`, пиннинг версии бегущего инстанса после `publish`, не-автопубликация шаблона, прохождение MCP-мутации стадии строго через `StageTransitioner`);
+  - RLS-тесты под `crm_core_runtime` (в т.ч. для динамических Smart Processes и `sys_saved_views` с `owner_id NULL`).
+
+## Блок 7. Обязательные инженерные артефакты (DDL, ERD, FSM, Benchmarks, MCP)
+1. **Полный production-ready SQL DDL для PostgreSQL 19 (схема `tasks`):** все таблицы `tsk_*`, `proc_*`, `sys_wakeups` (и таблицы выбранной стратегии Smart Processes), UUIDv7 PK, partial/GIN/expression/B-Tree индексы, `CHECK`-ограничения, политики `ENABLE + FORCE ROW LEVEL SECURITY` с InitPlan `SET LOCAL`.
+2. **Mermaid-диаграммы:**
+   - Полная `erDiagram` модулей `Tasks` + `DynamicProcesses` + логические связи к `Crm`, `OrgStructure`, `Attendance`, `Chatom`, `Vaulter`;
+   - `stateDiagram-v2` для `tsk_tasks`, `proc_versions`, `proc_instances`, `proc_approval_steps`;
+   - `sequenceDiagram` сквозного сценария: переход сделки → запуск `proc_instance` → динамическое разрешение согласующих (с подстановкой заместителя из `Attendance`!) → кворум + rework → автосоздание задачи из шаблона → `WakeupDriver` SLA-эскалация.
+3. **Матрица граничных случаев и конкурентности:** гонка создания цикла в DAG зависимостей; гонка «решение согласующего vs SLA-эскалация `WakeupDriver`»; смена `org_departments.head_user_id` во время бегущего согласования; увольнение `assignee_id` или единственного согласующего; одновременная публикация 2 версий процесса; откат при превышении квот Class C.
+4. **Каталог Boundary-Free MCP-инструментов (`tsk.*`, `wfl.*`, `sp.*`):** таблица (инструмент, wire-имя, Read/Mutate, HITL `ConfirmationGate`, `AzGuard` capability, защита `wfl.create_draft_from_prompt` как draft-only, запрет обхода `StageTransitioner`).
+
+---
+
+# ЖЁСТКИЕ ТРЕБОВАНИЯ К ФОРМАТУ ОТЧЁТА (СТРОГО ДЛЯ ИИ-АГЕНТА)
+
+1. **Аудитория отчёта — Principal Architect ИИ-агент**, который будет программно разбирать этот файл в следующей сессии и генерировать из него финальные спецификации, SQL-миграции и исполнимые карточки задач.
+2. **ТОЛЬКО чистый GitHub-Flavored Markdown + валидные Mermaid-диаграммы** (`flowchart`, `sequenceDiagram`, `erDiagram`, `stateDiagram-v2`, `classDiagram`; всегда бери в кавычки лейблы со скобками/спецсимволами!).
+3. **СТРОГО ЗАПРЕЩЕНА любая интерактивная графика, HTML-виджеты, canvas/SVG-вставки, дашборды, артефакты рендеринга и внешние визуализаторы.**
+4. **НОЛЬ ВОДЫ, НОЛЬ вступлений, НОЛЬ маркетинговой прозы, НОЛЬ общих рассуждений.** Начинай сразу с `# 06. Deep Research Report: Dynamic Tasks, Approvals, Workflows & Smart Processes` и структурированных инженерных разделов.
+5. **Максимальная техническая плотность:** каждый тезис подкрепляется точным SQL DDL, алгоритмом, таблицей бенчмарков/trade-offs, кодом ошибки HTTP/RFC 9457, именем инварианта или Mermaid-диаграммой.
+6. **Язык:** плотный технический русский с точными английскими идентификаторами (таблицы, колонки, классы, SPI, события, SQL/PG 19 конструкции). Не выдумывай несуществующих классов в пакетах Axioma — явно разделяй существующий контракт (из раздела контекста) и новые компоненты FlexCRM.
+7. **В конце отчёта обязательно дай блок `## Финальные архитектурные решения (ADR-резюме для Сессии 2)`** — нумерованный чеклист однозначных вердиктов (включая итоговый выбор хранилища Smart Processes и архитектуру шва Temporal), критериев приёмки и остаточных рисков.

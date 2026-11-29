@@ -1,0 +1,161 @@
+# ЦЕЛЬ DEEP RESEARCH АУДИТА
+
+Спроектировать до уровня готовых PostgreSQL 19 DDL, PHP/SPI-контрактов, алгоритмов кэширования, SQL-компиляции видимости и протоколов инвалидации центральную подсистему авторизации и тарифного гейтирования FlexCRM: **единый fail-closed движок доступа `Tariffler × Tenant L1/L2 × AzGuard × DB Dynamic Roles × Active Role Switching × Field-Level Security × AI Dual-Narrowing`**. Исследование обязано разблокировать `03-ACCESS-TARIFFS-AND-ROLES.md` и `Phase 03`:
+1. Спроектировать гибридную модель **фиксированных системных ролей + пользовательских динамических ролей в БД** (clone-to-customize, матрица `role × module × entity × action × stage × field_scope × data_scope × condition_json`) поверх `axiomasoft/azguard` 2.0 без обхода ядра `AzGuard` и без повторения антипаттерна `corex-access`.
+2. Решить задачу **множественных ролей одного пользователя с жёстким переключением активной роли (Switchable Active Role)**:
+   - один сотрудник может иметь роли «Администратор компании» и «Бухгалтер» (или разные роли в разных компаниях холдинга);
+   - в каждый момент времени он работает строго в одной выбранной активной роли без смешивания прав, списков, меню, видимости папок `Vaulter` и каталога MCP-инструментов;
+   - гарантировать отсутствие отравления кэша `AzGuard` между ролями одного субъекта.
+3. Интегрировать **центральное ядро тарификации (`Tariffler`)** с 4 классами лимитов (A: Feature Flags, B: Occupancy/Seats, C: High-Cardinality Entity Caps, D: Storage/AI Consumables) в единый конвейер доступа с Ed25519-подписанным epoch-кэшем `EntitlementSnapshot` (исключая открытие `REPEATABLE READ` TX на центральной БД при каждом HTTP-запросе).
+4. Спроектировать **SQL-фильтрацию списков (`Visibility::visibleTo()`)**, **Field-Level Security (FLS)** без side-channel oracle-утечек, **Dual-Narrowing авторизацию ИИ-агентов/MCP**, защиту от **open-TX ловушки `AzGuard` (`invalid_configuration.authority_transaction`)** в DB-per-tenant и точный список продуктово-нейтральных upstream-PR в `azguard` и `tariffler` (переиспользуемых в `FlexCMS`).
+
+---
+
+# КОНТЕКСТ ПРОЕКТА FLEXCRM И ЭКОСИСТЕМЫ ПАКЕТОВ
+
+## Стек, макро-клетки и единый 6-ступенчатый fail-closed конвейер
+- **Стек:**
+  - PHP `^8.6` (shared-пакеты `>=8.4 <8.7`), Laravel `^13.8` (`"dont-discover": ["*"]`);
+  - PostgreSQL `19` (`btree_gist`, `ltree`, `pg_trgm`, native `DEFAULT uuidv7()`, `Pdo\Pgsql::ATTR_DISABLE_PREPARES => true`);
+  - Redis `7` (`--appendonly yes --appendfsync everysec --maxmemory-policy noeviction`);
+  - PHP-FPM + Nginx (без Octane/Fibers на старте); `axiomasoft/packman` `0.1.2` (`packman.schema.auto_load_migrations = false`).
+- **Контур 5 макро-клеток, участвующих в вычислении доступа:**
+  - `apps/control-plane` (Central PG DB `flexcrm_control`): `GlobalIdentity` (`cp_identities`, `cp_identity_accounts`, `cp_revocation_epochs`) + `Entitlements` (`Tariffler`, 29 таблиц `trf_*`, выпуск подписанных Ed25519 `EntitlementSnapshot`);
+  - `apps/crm-core` (Dedicated Tenant DB `acc_<hex>`, схемы `org`, `access`, `crm`, `tasks`, `office_ops`, `commerce`, `vert_<slug>`): `OrgStructure` (`org_companies` `ltree`, `org_departments` `ltree`, **N:M** `org_department_members` `member|head|deputy` + `is_primary`, `org_entitlement_cache`) + `AccessControl` (`azg_*` + `acc_*` динамические роли, назначения и активные сессии ролей);
+  - `apps/office-files` (`Vaulter*`, схема `files`), `apps/comms-social` (`Chatom` + `SocKit`, схемы `comms`, `social`, `audit`), `apps/ai-gateway` (`McpHub` `knowkit/mcp-bridge` + `AgenTools` + `ControLLM`, схема `ai`) — получают `(account_id, company_id, active_role_id, policy_epoch)` через `ExtensionRef` (`flexcrm:org_scope`) + `WireClient` / кэш.
+- **6-ступенчатый fail-closed конвейер (строго при `DB::transactionLevel() === 0`, в Tx0 `prepare()`):**
+  1. `Identity & Tenant Boundary` — членство Н1 (`cp_identity_accounts`) + `SafeTenantRuntime` L1/L2 (`ExtensionRef`);
+  2. `Central Tariff & Module Gate` — `Tariffler` `EntitlementSnapshot` (`slot='plan'`, `slot='app:*'`, `trf_overrides`; `exemptsSuperAdmin(): false`);
+  3. `Active Role Filter` — `ActiveRoleGrantCondition` подавляет все гранты с `role_id !== active_role_id`;
+  4. `Hybrid RBAC + ABAC` — `AzGuard` Pipeline (System & DB Dynamic Roles + Scope + Policies + FLS);
+  5. `Resource / Hierarchical ACL` — Entity scope + `member_of_group` + `Vaulter` Drive/Node ACL + Legal Hold;
+  6. `PG 19 RLS Defense-in-Depth` — `TenantSqlTransaction` `SET LOCAL` под non-superuser `*_runtime` (`ENABLE + FORCE ROW LEVEL SECURITY`).
+- **Инвариант AI/MCP Dual-Narrowing:**
+  `EffectiveAccess = Tariff(Account) ∩ AgentRole ∩ ToolAllowlist ∩ UserActiveRole(Company) ∩ ResourceACL`
+  - Даже `company_owner` / `SuperAdmin` **НЕ может** обойти тарифное ограничение (`exemptsSuperAdmin(): false`).
+  - Запрещён супер-ключ `ai.*` для HITL-одобрения (подтверждающий обязан владеть целевым доменным `capability`).
+  - Boundary-Free JSON-схемы MCP физически запрещают аргументы `tenantId`/`accountId`/`companyId`/`actorId`/`activeRoleId`/`grants`.
+
+## Точный аудит `axiomasoft/azguard` (2.0.x-dev) и выявленные ограничения
+- **Состав (5 пакетов):** `axiomasoft/azguard`, `azguard-scopes`, `azguard-audit`, `azguard-filament`, `azguard-devtools`.
+- **7 таблиц (`azg_`):** `azg_permissions` (opt-in динамические права через `DatabaseSource::make()->dynamicPermissions()`), `azg_role_grants` (`panel`, `tenant_{key,type,id}`, `role varchar(64)`, `subject_{type,id}`, `context_{key,type,id}`, `origin`, `expires_at`, `actor_*`, `meta`), `azg_permission_grants` (wildcard `posts.*`, `posts.**`), `azg_panel_state`, `azg_subject_revisions`, `azg_storage_state` (`host_keys: string|bigint|uuid|ulid`), `azg_audit_log`.
+- **7-стадийный пайплайн `AzGuard`:**
+  1. `Prepare` → 2. `Boundary` (`TenantRef` + `AssignmentScopeRef` + `ResourceScopeResolver`) → 3. `BeforeHook` (`Deny|Continue`) → 4. `Authority` (`#[PolicyOnly]` | `#[RequiresGrant]`: Sources + `GrantCondition` → `OR` → `#[Decides]` policy veto даже на SuperAdmin) → 5. `Restriction` (mandatory deny, `exemptsSuperAdmin(): bool`) → 6. `State consistency fence` (`subject_revisions` + `panel_state`) → 7. `AfterHook`.
+- **SQL-фильтрация `Visibility::visibleTo()`:**
+  - компилирует AST `AccessPredicate`: `pass`, `deny`, `unsupported`, `all`, `any`, `not`, `eq`, `in`, `isNull`, `notNull`, `gte`, `lt`, `exists`, `partition`, `beforePartition`, `branch`;
+  - **НЕ поддерживает:** `LIKE`, `ltree`, рекурсивные CTE, raw SQL, `GrantedAutomatically` роли, closure before-hooks и `resourceScopes()`.
+
+| Требование FlexCRM | Реальный статус `azguard` 2.0 | Критический риск / ограничение из аудита |
+|---|---|---|
+| **Динамические роли в БД (Admin UI)** | **ПРОБЕЛ** | Роли жёстко заданы как PHP-классы `BaseRole` (`docs/comparison.md`). Нужен `DatabaseDynamicRoleSource implements ProvidesGrants, FiltersQueries` (или upstream-пакет `azguard-dynamic-roles`). |
+| **Переключение активной роли** | **ПРОБЕЛ + РИСК КЭША** | Все роли субъекта в `(tenant, scope)` склеиваются через логическое `OR`. Подписанный кэш решений `AzGuard` не включает `active_role_id` в ключ (риск cache poisoning между «Админом» и «Бухгалтером»!). |
+| **Иерархические деревья + FLS** | **ПРОБЕЛ** | `AccessScope` строго плоский 2-уровневый `(TenantRef, AssignmentScopeRef)`. Нет `ltree`/деревьев и нет Field-Level Security. |
+| **Чтение прав внутри открытой DB TX** | **ОПАСНАЯ ЛОВУШКА** | `hasPermission()` внутри открытой TX на том же соединении падает с `source_error` (`invalid_configuration.authority_transaction`). Статический `AZGUARD_DB_CONNECTION=azguard` **не следует** за `tenant` в DB-per-tenant! |
+| **Тарифный гейтинг** | **ХОРОШО (SPI)** | Реализуется через `TariffEntitlementRestriction implements Restriction, FiltersAccessQueries` с `exemptsSuperAdmin(): false`. |
+| **Почему отклонён `corex-access`** | **ДИСКВАЛИФИЦИРОВАН** | Обходит `AzGuard` одним фиктивным `#[PolicyOnly]` `MatrixPermission::Evaluate`, хардкодит одиночный `users.department_id` (ломая N:M отделы), не поддерживает active role switching. |
+
+## Точный аудит `axiomasoft/tariffler` (4 пакета, 29 таблиц `trf_*`) и 4 класса лимитов
+- **Механизмы:** `trf_spaces`, `trf_plan_versions` (`base_version_id` одиночное наследование), `trf_plan_terms` (`denied|enabled|limited|unlimited`, `limit_minor numeric(38,0)`), битемпоральные `trf_assignment_revisions` (`valid tstzrange`, `known int8range` с `btree_gist`, ортогональные `slot`: `'plan'`, `'app:construction'`, `'app:tenant_commerce'`, `'app:attendance'`, `'addon:ai_pack'`), `trf_overrides` (`local_block|narrow_limit|replace_rule`), `trf_coverages` (спонсорство/холдинг), `trf_seat_allocations` (`PoolMode::Seats`), `trf_gauge_samples` (`StorageGauge`), `trf_grants`/`trf_reservations`/`trf_consents` (`FiniteGrants` + overage).
+
+| Класс лимита | Примеры ключей FlexCRM | Источник истины | Аудированное ограничение `Tariffler` и требуемое решение |
+|---|---|---|---|
+| **Класс A: Feature Flags** | `org.holding_mode`, `vaulter.sheets`, `vaulter.collab`, `vert.construction.enabled`, `commerce.b2b_quotes.enabled` | `Tariffler` (`FeatureKind::Boolean`) | `DecideAccess::decide()` открывает `REPEATABLE READ` TX на центральном primary PG (нет Laravel-кэша/middleware; запланирован `PR-2` `decideMany`). Нужен Ed25519 `EntitlementSnapshot` по `(space_id, policy_epoch, subject_ref)`. |
+| **Класс B: Occupancy / Capacity** | `org.seats.max` (5/50/unlim), `org.companies.max` (1/3/25), `ai.agents.max` | `Tariffler` `PoolMode::Seats` (`trf_seat_allocations`) | `UsageStore::outsideTransaction()` падает внутри хостовой TX → требуется `PR-7` split-phase `prepare*()`/`executePrepared*()` + D6 total lock order + 3-фазный Wire custody. |
+| **Класс C: Entity Caps (100k+)** | `crm.deals.max`, `crm.contacts.max`, `crm.pipelines.max`, `org.departments.max`, `tasks.max_coassignees` | Потолок `CoverageDecision::$limitMinor` в `Tariffler`; факт в Tenant DB | Нельзя писать 100k+ строк в `trf_seat_allocations` → проверка счётчика в БД аккаунта под `pg_try_advisory_xact_lock`. |
+| **Класс D: Consumables / Gauge** | `storage.gb.max` (`StorageGauge`), `ai.credits.monthly` (`ControLLM` + `FiniteGrants` + overage `Billium`) | `Tariffler` + `ControLLM` | Ловушка `authorize_dispatch` replay (`$result->replayed === false` check обязателен!); `GrantLedger::voidGrant()` списывает 100% остатка. |
+
+## Запланированные upstream-PR `Tariffler` (учитывать как базу, не переизобретать)
+- **PR-1:** `FeatureEvaluation::$attributes`, `CoverageDecision::$meterPolicyRef` & `$evaluatedAttributes`.
+- **PR-2:** `DecideAccess::decideMany(AccessBatchQuery)` — 1 `REPEATABLE READ` TX на весь батч фич (ключевой источник сборки `EntitlementSnapshot`).
+- **PR-3 / PR-4:** Ordered multi-pool spillover (`trf_pool_binding_pools`, `rank=1`) + иерархическая цепочка саблимитов и `coveragePath` (`exact_leaf | ancestor_hop`) для холдингов.
+- **PR-5 / PR-6 / PR-7:** `FundingCalendar` (`daily`, `weekly`, `monthly`, `quarterly`, `annual`), `PoolMode::Capacity`, split-phase `prepare*()`/`executePrepared*()` для 4 quota-команд + D6 total physical lock order.
+
+## Необсуждаемые доменные правила, карта прав и инварианты доступа
+- **3 типа принципалов:** `user`, `api_key`, `agent` (общая модель назначений с учётом Н1 `identity_id` и кросс-аккаунтного пользователя).
+- **Реальная поверхность пространств имён прав FlexCRM (для проектирования матрицы и DDL):**
+  - `org.*`: `org.company.{view,create,edit,archive}`, `org.department.{view,manage}`, `org.member.{view,invite,remove}`, `org.settings.{view,edit}`, `wsp.member.remove` (проверка на стороне тенанта до вызова Control Plane revoke);
+  - `crm.*`: компании, контакты, заявки, лиды, сделки (вкл. stage-level права по воронкам), экспорт/импорт, чувствительные поля (выручка/маржа/телефон/ИНН);
+  - `tsk.*`: проекты/задачи/спринты + `tsk.task.accept` (OR-авторизатор `author_id ∨ permission`), FSM guard `task.submit`/`complete` = только `assignee_id`;
+  - `soc.*`, `cal.*`, `mkg.*`, `sp.*`, `att.*`: `soc.post.publish_company` (`requires_ack`), `cal.resource.manage`, `mkg.campaign.launch` (строго отделён от `edit`), динамический `sp.<slug>.move_stage`, 6 ключей `att.*` (`att.day_session.confirm`, `att.correction.approve`, `att.absence.approve`, `att.schedule.manage`, `att.timesheet.view_others`, `att.timesheet.export`);
+  - `ai.*`: `ai.agent.{view,manage,publish}` (`publisher ≠ editor`), `ai.ledger.view`, жёсткий запрет супер-ключа `ai.*` для HITL;
+  - `vaulter.*`: делегирование активной роли `active_role_id` в `FlexCrmVaulterPermissionDriver` + мгновенная ревокация WS.
+- **Системные роли (неудаляемые, clone-to-customize):** `company_owner`, `company_admin`, `department_head`, `sales_manager`, `employee`, `accountant`, `external_auditor`, `ai_agent_service`.
+- **Операционные инварианты:** аддитивный скоуп `member_of_group` (`group_id IS NULL OR group_id IN (...)`); 0 сетевого I/O в `DB::transaction()`; 0 сессионных `pg_advisory_lock`; `revalidateCommand()` внутри TX при Wire-реплее (отозванные права никогда не возвращают устаревший `200`).
+
+---
+
+# ОБЯЗАТЕЛЬНЫЙ КОНКУРЕНТНЫЙ И SOTA-БЕНЧМАРК
+
+Провести глубокую инженерную деконструкцию и сравнение 6 эталонных систем авторизации:
+1. **Salesforce (Profiles + Permission Sets + Permission Set Groups + OWD + Role Hierarchy + Sharing Rules + Restriction Rules + FLS):**
+   - *Анализ:* разделение object CRUD, record sharing, Restriction Rules (прямой аналог `TariffEntitlementRestriction`) и FLS; стоимость пересчёта `Share`-таблиц при перестройке оргструктуры.
+2. **Bitrix24 (Матрица прав CRM + Раздельные права Задач / Диска / Групп):**
+   - *Сильные стороны:* понятная матрица `Сущность × Действие × Скоуп (Нет/Свои/Отдел/Подотделы/Все)` + stage-level права по воронкам.
+   - *Антипаттерны:* фрагментация прав между модулями, невозможность переключения роли при совмещении «Админ + Бухгалтер», сбои при N:M членстве в отделах.
+3. **Odoo (`ir.model.access` + `ir.rule` + `res.groups` + `allowed_company_ids`):**
+   - *Сильная сторона:* переключение активной компании (`current_company_id`/`allowed_company_ids`).
+   - *Антипаттерны:* непредсказуемое OR-слияние `ir.rule`, деградация SQL-планов на больших таблицах, риск отравления кэша `ormcache` при смене контекста.
+4. **AWS IAM / AWS STS `AssumeRole` & Session Policies (эталон Switchable Active Role):**
+   - *Анализ:* строгая изоляция активной сессионной роли, разделение Identity Policies vs Resource Policies vs Service Control Policies (SCP = аналог `Tariffler`!) vs Permission Boundaries (аналог `Dual-Narrowing` для ИИ-агентов!), обязательный аудит `AssumeRole`.
+5. **Google Zanzibar / OpenFGA / SpiceDB vs Hybrid Relational RBAC+ABAC+Policy на PG 19:**
+   - *Анализ:* «проблема списка» (`ListObjects` + SQL `JOIN`/`ORDER BY`/`LIMIT` пагинация на 1M сделок), латентность, транзакционная консистентность и эксплуатационная цена отдельного ReBAC-сервиса при 500–5,000 выделенных БД аккаунтов против гибрида `AzGuard + PG 19`.
+6. **Stripe / GitHub / Linear Entitlements & Policy Epoch Caching:**
+   - *Анализ:* подписанные снимки прав с монотонной эпохой (`policy_epoch`), pub/sub инвалидация, bounded staleness и fail-closed kill-switch при рассинхронизации Redis/Control Plane.
+
+---
+
+# КОНКРЕТНЫЕ ВОПРОСЫ И ОБЯЗАТЕЛЬНЫЕ ВЫХОДНЫЕ АРТЕФАКТЫ
+
+Исследование обязано выдать конкретные, готовые к реализации артефакты по 8 направлениям:
+
+1. **Матрица архитектурного выбора (Zanzibar/SpiceDB vs Pure RBAC vs Hybrid `AzGuard` + DB Dynamic Roles + PG 19 RLS):**
+   - Сравнение по **10 осям**: латентность `authorize()`, SQL-пагинация `visibleTo()` на 500k строк с сортировкой, мгновенная консистентность при смене роли/отдела, масштабируемость на 500–5,000 DB-per-account, поддержка FLS, переключение активной роли, интеграция с `Tariffler`, совместимость с `AzGuard` 2.0, тестируемость под `*_runtime`, операционный оверхед.
+2. **Полный PostgreSQL 19 DDL схемы `access` (совместимой с `azg_*` и L2 RLS):**
+   - Готовый SQL DDL таблиц:
+     - `access.acc_roles` (`company_id` nullable для account-wide, `is_system`, `cloned_from_role_id`, `role_revision bigint`, `scope_ceiling`, `deleted_at`);
+     - `access.acc_role_permissions` (`role_id`, `module_key`, `entity_key`, `action`, `data_scope CHECK(none|own|coassignee|department|department_tree|company|holding_subtree|holding_all)`, `stage_scope_json` для stage-level прав CRM, `field_policy_json` для FLS, `condition_json` ABAC);
+     - `access.acc_user_role_assignments` (`principal_type CHECK(user|api_key|agent)`, `principal_id`, `role_id`, `company_id`, `department_id` nullable, `is_default`, `expires_at`, `origin`);
+     - `access.acc_active_role_sessions` (привязка сессии/токена/WS к `active_role_id`, `company_id`, `session_epoch`) и `access.acc_principal_access_epochs`.
+   - Partial unique индексы (`is_default`), триггеры запрета удаления системных ролей и защиты от самоблокировки последнего `company_owner` (lockout prevention) + `ENABLE + FORCE ROW LEVEL SECURITY`.
+3. **Архитектура Switchable Active Role (Переключение активной роли) поверх `AzGuard`:**
+   - Протокол `POST /api/v1/auth/switch-role` и передача `active_role_id` для 4 клиентов: (a) REST API / Session, (b) API-ключ / OAuth, (c) очереди `QueueContextBoundary` (`ExtensionRef` `flexcrm:org_scope`), (d) MCP / ИИ-агент.
+   - Поведение при 1 роли (автовыбор), при >1 роли без заголовка (`is_default`, **НИКОГДА** OR-слияние!), при отзыве/архивации активной роли в процессе работы (`403 role_inactive` + мгновенный сброс WS/Reverb/`Vaulter`).
+   - Точный PHP/SPI дизайн:
+     - `DatabaseDynamicRoleSource implements ProvidesGrants, FiltersQueries`;
+     - `ActiveRoleGrantCondition implements GrantCondition, FiltersAccessQueries`;
+     - **Upstream-PR в `azguard` для контекстной соли ключа кэша** (математическое доказательство отсутствия cache poisoning между ролями одного `subject_id`!).
+   - *Выходной артефакт:* Mermaid `sequenceDiagram` переключения «Админ → Бухгалтер» со сквозным эффектом на REST, `AzGuard` cache, PG RLS (`company_mode`), `Vaulter` WS (`v_collaboration_permission_versions`) и каталог MCP-инструментов.
+4. **Компиляция иерархических скоупов и `Visibility::visibleTo()` на PG 19 (обход ограничений `AccessPredicate` AST):**
+   - Поскольку `AccessPredicate` **не поддерживает `ltree` и рекурсивные CTE**, формализовать паттерн **Pre-Resolved Scope Set**:
+     - в Tx0 `prepare()` предвычисляются плоские UUID-списки `visible_department_ids[]`, `visible_company_ids[]`, `member_group_ids[]` по маленькому дереву `org_departments`/`org_companies`;
+     - в `AccessPredicate::in(...)`/`exists(...)` передаются плоские массивы (100% совместимость с `AzGuard` AST и PG B-tree/GIN индексами).
+   - Edge cases N:M членства в отделах (`org_department_members`: пользователь `head` в Отделе А, `member` в Отделе Б, `deputy` в Отделе В) — семантика `department` и `department_tree` для каждой роли, защита от взрыва параметров при 500+ подотделах.
+5. **Field-Level Security (FLS) и защита от Side-Channel Oracle Leaks:**
+   - Структура `field_policy_json` (`hidden | masked | read_only | read_write`, wildcards, explicit deny) для чувствительных полей (выручка, себестоимость, маржа, телефоны, ИНН, зарплата).
+   - Единая точка исполнения в 4 местах:
+     - (1) write-валидация (защита от mass-assignment/PATCH → `422/403`);
+     - (2) сериализация REST-ответов (рекурсивный allowlist-проектор);
+     - (3) запрет `?filter[margin_gt]=...`, `?sort=salary`, агрегаций и FTS по скрытым полям (**защита от inference/oracle утечек!**);
+     - (4) фильтрация MCP tool outputs и RAG-фрагментов.
+6. **Интеграция `Tariffler` (Классы A–D) и отказоустойчивый кэш `EntitlementSnapshot`:**
+   - Полная JSON-схема и криптографический контракт Ed25519-подписанного `EntitlementSnapshot` (`account_id`, `space_id`, `policy_epoch`, `issued_at`, `expires_at`, `active_slots[]`, `boolean_features{}`, `entity_caps{}`, `pool_states{}`) в Redis + локальный fallback в `org.org_entitlement_cache`.
+   - Протокол инвалидации при апгрейде/даунгрейде или `trf_overrides` (`local_block` kill-switch): Control Plane `policy_epoch++` → Outbox + Redis Pub/Sub → tenant refresh + bounded staleness (`<= 30s` max TTL для fail-closed kill-switch).
+   - PHP-дизайн `TariffEntitlementRestriction implements Restriction, FiltersAccessQueries` (`exemptsSuperAdmin(): false`).
+   - Конкурентный контроль Класса C (`crm.deals.max`, `org.departments.max`) через счётчик-агрегат + `pg_try_advisory_xact_lock` (без TOCTOU-гонок `COUNT(*)`) и Класса B (`org.seats.max`, `org.companies.max`) через 3-фазный Wire custody + `PR-7` split-phase.
+7. **Устранение open-TX ловушки `AzGuard` (`authority_transaction`) и каталог системных ролей:**
+   - Сравнение 2 архитектур для DB-per-tenant: (A) строгий `Tx0 prepare()` (`DB::transactionLevel() === 0`) + `revalidateCommand()` vs (B) upstream-PR в `azguard` для динамического read-only connection resolver, синхронизированного с `DatabaseFacility` `tenant`. Чёткая финальная рекомендация + защита от stale-read внутри TX (`subject_revisions`).
+   - Эталонный каталог **8 системных ролей** FlexCRM (`company_owner`, `company_admin`, `department_head`, `sales_manager`, `employee`, `accountant`, `external_auditor`, `ai_agent_service`): матрица прав, `data_scope`, правила clone-to-customize и защита от **privilege escalation** (админ не может выдать право выше своего `scope_ceiling` и активного тарифа).
+8. **Точная граница Upstream-PR (`azguard` + `tariffler`) vs Host-модуль `apps/crm-core/AccessControl`:**
+   - Таблица распределения: продуктово-нейтральные PR/пакеты (`azguard-dynamic-roles`, контекстная соль кэша `AzGuard`, dynamic read-connection resolver, `Tariffler` `decideMany`/`FundingCalendar`/`PR-7`), которые на 100% переиспользуются в `FlexCMS`, vs FlexCRM-специфичные адаптеры (`FlexCrmAuthorityVerifier`, `TariffEntitlementRestriction`, `ActiveRoleGrantCondition`, `PreResolvedOrgScopeCompiler`).
+
+---
+
+# ЖЁСТКИЕ ТРЕБОВАНИЯ К ФОРМАТУ ОТЧЁТА (СТРОГО ДЛЯ ИИ-АГЕНТА)
+
+1. **Единственный потребитель отчёта — ИИ-агент** (главный архитектор следующей сессии проектирования FlexCRM), который напрямую перенесёт DDL, SPI-интерфейсы, кэш-ключи и state machines в спецификации и карточки задач `Phase 03`.
+2. **СТРОГО ТОЛЬКО чистый GitHub-Flavored Markdown и Mermaid-диаграммы** (`flowchart`, `sequenceDiagram`, `erDiagram`, `stateDiagram-v2`, `classDiagram`):
+   - обязательно заключайте в двойные кавычки любые метки узлов Mermaid со скобками или спецсимволами (`S1["Tx0 prepare() (Level 0)"]`);
+   - строго запрещены HTML-теги (`<br/>`, `<b>`, `<div>`, `<span>`).
+3. **АБСОЛЮТНО ЗАПРЕЩЕНА любая интерактивная графика**, виджеты, Canvas/SVG/HTML-чарты, веб-дашборды и декоративные вставки.
+4. **НОЛЬ ВОДЫ**, вводных/заключительных речей и базовых определений («RBAC означает...»). Сразу предельно плотный технический синтез: готовый PostgreSQL 19 SQL DDL, PHP 8.6 SPI-сигнатуры, алгоритмы кэширования/инвалидации, анализ гонок и side-channel атак, таблицы решений и проверяемые ссылки на документацию/RFC (AWS IAM/STS, Google Zanzibar paper, Salesforce Sharing Architecture, PostgreSQL 19 RLS).
+5. **Абсолютная точность к экосистеме FlexCRM:** используйте строго реальные имена классов, таблиц и ограничений `AzGuard` (`azg_*`, `ProvidesGrants`, `GrantCondition`, `Restriction`, `FiltersAccessQueries`, `AccessPredicate`, `Visibility::visibleTo()`, `authority_transaction`), `Tariffler` (`trf_*`, `DecideAccess`, `SeatOccupancy`, `StorageGauge`, `CoverageDecision::$limitMinor`, `slot`), `Tenant` (`ExtensionRef`, `SafeTenantRuntime`) и стека (`PHP 8.6`, `Laravel 13.8`, `PG 19`, `Redis 7`, `Packman 0.1.2`). Не предлагайте `corex-access` (уже дисквалифицирован аудитом).

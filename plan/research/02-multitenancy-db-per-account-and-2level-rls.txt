@@ -1,0 +1,177 @@
+# ЦЕЛЬ DEEP RESEARCH АУДИТА
+
+Спроектировать до уровня готовых PostgreSQL 19 DDL, PHP/SPI-контрактов, конфигураций пулинга, автоматов состояний и отказоустойчивых runbook-процедур подсистему **2-уровневой мультиарендности, кросс-аккаунтной идентичности (Н1–Н4), провижининга из `flex1.ru` и zero-downtime fleet-миграций FlexCRM**. Исследование обязано разблокировать `02-DATA-AND-TENANCY-TOPOLOGY.md`, `domains/01-provisioning-tenancy-and-org.md` и `Phase 02`:
+1. Разработать SOTA-архитектуру пулинга соединений и управления ресурсами PostgreSQL 19 при росте **от 10 до 5,000 выделенных БД аккаунтов** (DB-per-account L1) на PHP-FPM + Laravel 13.8:
+   - нулевой инфраструктурный оверхед в День 1 MVP (без PgBouncer на старте, но с 100% PgBouncer-совместимым кодом);
+   - бесшовное триггерное включение PgBouncer / Yandex Odyssey / Supavisor на рубежах 50 / 500 / 5,000 БД при строгом разделении pooled runtime vs direct DDL.
+2. Спроектировать **чистый продуктово-нейтральный upstream-PR `PR-T1` в `axiomasoft/tenant`** (`DatabaseFacility` с поддержкой multi-schema `search_path` макро-клеток при сохранении `public.tenant_binding` и запрета `rolbypassrls`) и эталонный **Level 2 контур** (Холдинг → Компании → Филиалы → Отделы на `ltree` + `ExtensionRef` + `product`-stage `Facility` + PG 19 `ENABLE + FORCE ROW LEVEL SECURITY` с InitPlan).
+3. Довести до production-идеала crash-safe идемпотентную сагу провижининга из **`flex1.ru`** (Golden Template DB cloning + CLI-симулятор `provision-sim`), zero-downtime **fleet-миграции** флота БД, перенос аккаунтов между PG-кластерами (`<=50 ГБ` и `>50 ГБ`) и **Backup Generation Fencing** (`recovery_generation` / `FileRecoveryAnchor`).
+4. Формализовать протокол **кросс-аккаунтной идентичности пользователя** (1 внешний бухгалтер работает в CRM нескольких разных компаний-клиентов без повторного логина, строгие инварианты **Н1–Н4**, мгновенный отзыв доступа `<= 60 с` даже при сбое async fan-out).
+
+---
+
+# КОНТЕКСТ ПРОЕКТА FLEXCRM И ЭКОСИСТЕМЫ ПАКЕТОВ
+
+## Стек и двухплоскостная топология баз данных
+- **Стек:**
+  - PHP `^8.6` (shared-пакеты `>=8.4 <8.7`), Laravel `^13.8` (`"dont-discover": ["*"]`);
+  - PostgreSQL `19` (`pgvector`, `ltree`, `btree_gist`, `pg_trgm`, native `DEFAULT uuidv7()`, `Pdo\Pgsql::ATTR_DISABLE_PREPARES => true`, Docker mount строго `/var/lib/postgresql`, `data_directory = /var/lib/postgresql/19/docker`);
+  - Redis `7` (`--appendonly yes --appendfsync everysec --maxmemory-policy noeviction`);
+  - PHP-FPM + Nginx (`SIGQUIT` drain / `SIGTERM` worker; Octane/FrankenPHP/Fibers запрещены на старте из-за poison-safety `tenant` v1);
+  - `axiomasoft/packman` `0.1.2` (`packman.schema.auto_load_migrations = false`).
+
+| Плоскость и БД | Макро-клетки (`apps/`) | PG-схемы и владение | Режим `tenant` и RLS |
+|---|---|---|---|
+| **Plane 1: Control Plane** (`flexcrm_control`, 1 central PG 19 DB) | `apps/control-plane` | `provisioning` (8 табл. `tenant_pg_*` + `cp_accounts`, `cp_domains`, `cp_provisioning_sagas`, `cp_fleet_migrations`, `cp_schema_states`, `cp_control_routes`), `identity` (`cp_identities`, `cp_identity_accounts`, `cp_idp_sessions`, `cp_oauth_clients`, `cp_refresh_tokens`, `cp_impersonation_grants`, `cp_revocation_epochs`), `entitlements` (`trf_*` 29 табл.), `billing` (`billium_*` 152 табл. + `cmz_*`), `ai_metering` (`cllm_*`), `integration` | `runtime_profile = 'laravel-scoped'` (`facilities.database = false`, **`tenant-postgres` запрещён** для multi-schema central!). Для `billium_*` — 8-групповая RLS-матрица `ENABLE` **без** `FORCE`. |
+| **Plane 2: Tenant Plane** (`acc_<hex>`, выделенная PG 19 DB per account) | `apps/crm-core`, `apps/office-files`, `apps/comms-social`, `apps/ai-gateway` | `public` (**СТРОГО ТОЛЬКО `public.tenant_binding`**, CI-гейт `V1`!), `org`, `access`, `crm`, `tasks`, `office_ops`, `commerce`, `files`, `comms`, `social`, `audit`, `ai`, `vert_<slug>`, `integration` | `runtime_profile = 'laravel-pg-database'` + `tenant-postgres` (L1) + `ExtensionRef` `flexcrm:org_scope` (L2) + **`ENABLE + FORCE ROW LEVEL SECURITY`** под `*_runtime`. |
+
+- **Single Max Codebase:** все БД `acc_<hex>` клонируются из Golden Template DB (`template_flexcrm_vN`) со всеми схемами сразу; тариф (`Tariffler`) гейтит API/модули в runtime без тяжёлого DDL при смене плана.
+- **Level 2 таблицы схемы `org` (`apps/crm-core/OrgStructure`):**
+  - `org_users` (`id === cp_identities.id`, `email` CI partial unique, `phone` без `UNIQUE`, `locale` резолвится локально с **0 запросами к Control Plane** в hot path);
+  - `org_companies` (`parent_company_id`, `path ltree` + GiST, `kind: holding_root|legal_entity|branch`, РФ `inn(12)/kpp(9)/ogrn(15)` **явно БЕЗ `UNIQUE`**, `is_holding_root`, `is_primary`);
+  - `org_company_members` (`UNIQUE(company_id, user_id)` — членство отделено от ролей);
+  - `org_departments` (`company_id`, `parent_id`, `path ltree` + GiST, `head_user_id`);
+  - `org_department_members` (**N:M**, `role: member|head|deputy`, `is_primary`, partial unique `(company_id, user_id) WHERE is_primary = true`);
+  - `org_invitations`, `org_settings` (каскад `user→company→account`, `is_sensitive`), `org_entitlement_cache` (Ed25519 снимок `Tariffler` + `policy_epoch`).
+
+## Контракт триггера провижининга из `flex1.ru` и CLI-симулятор MVP
+```json
+{
+  "operation_id": "0195f1a2-...",
+  "signup_key": "flex1:order:98421",
+  "owner": { "identity_id": "0195f1a0-...", "email": "ceo@stroygroup.ru", "full_name": "Иван Петров", "locale": "ru" },
+  "account": { "slug": "stroygroup", "org_mode": "holding", "initial_companies": [{ "name": "ООО СтройГрупп", "inn": "7707083893", "is_primary": true }] },
+  "entitlements": { "base_plan_version": "enterprise@2026.1", "vertical_slots": ["app:construction@1.0"], "quota_overrides": { "seats.max": 50, "companies.max": 10, "storage.gb": 500 } }
+}
+```
+- **CLI-симулятор MVP (`tools/bin/provision-sim`):**
+  - `solo_basic` — ИП, `org_mode=single`, 1 компания, запрет холдинга, 5 мест / 10 ГБ;
+  - `smb_pro` — 1 компания, 5 отделов, Pro-модули Vaulter/Chatom/Tasks;
+  - `holding_construction_ent` — холдинг 3 компании `ltree`, **кросс-аккаунтный бухгалтер в 2 разных БД**, Enterprise + `app:construction` + `app:tenant_commerce`;
+  - `verify <account_id>` — авто-прогон RLS-негативов под `*_runtime`, `403` по тарифу, `max_companies`, `public.tenant_binding`, повтор `signup_key`;
+  - `teardown <account_id>` — удаление через 4-факторный `TestResourceGuard`.
+
+## Точный аудит `axiomasoft/tenant` (`1.0.x-dev`) и реальные ограничения
+- **Состав (4 пакета):** `axiomasoft/tenant`, `tenant-laravel`, `tenant-postgres` (PG 16+, `ext-sodium`, `pg_dump`), `tenant-panels`. Запрещён `axiomasoft/corex-tenancy` (дублирует 19 `root_*` таблиц и навязывает фиксированный enum `company|branch|partner`).
+- **8 центральных таблиц `tenant-postgres` (`tenant_pg_catalog`):** `tenant_pg_clusters`, `tenant_pg_templates`, `tenant_pg_resources` (`signup_key`, `resource_ref`, `incarnation`, `database_name`, `route_revision`, `recovery_generation`, `capacity_released`), `tenant_pg_operations`, `tenant_pg_provision_attempts`, `tenant_pg_control` (singleton `id=1`, синхронизирован с внешним `FileRecoveryAnchor`), `tenant_pg_lifecycle_operations`, `tenant_pg_lifecycle_outbox` + маркер `public.tenant_binding` (`protocol='tenant.binding/1'`, `owner_id='tenant-postgres'`).
+- **Аудированные ограничения и ловушки runtime:**
+  1. **Блокер `PR-T1` (`DatabaseFacility`):** `tenant-guarded-pgsql` принудительно вырезает `url`/`read`/`write`/`connect_via_*`/`search_path`/`schema`/`server_options` и исполняет `SET search_path TO public` — это ломает multi-schema клетки FlexCRM (`org`, `access`, `crm`, `files`, `comms`, `ai`, `vert_*`)!
+  2. **Отсутствие встроенного RLS:** `PostgresBindingVerifier::verify()` проверяет лишь отсутствие `rolbypassrls`/`rolsuper`/`rolcreatedb`/`rolcreaterole`/`rolreplication` и запрет записи в `public.tenant_binding`. Поэтому L2 RLS реализуется в FlexCRM через `TenantSqlTransaction` (`SET LOCAL` строго **после** опционального `SET TRANSACTION ISOLATION LEVEL`, никогда не оборачивая сетевой I/O!):
+     ```sql
+     SELECT pg_catalog.set_config('flexcrm.account_id',   :account_uuid,  true);
+     SELECT pg_catalog.set_config('flexcrm.company_id',   :company_uuid,  true);
+     SELECT pg_catalog.set_config('flexcrm.company_mode', :mode,          true); -- 'scoped'|'holding_subtree'|'holding_all'|'system'
+     SELECT pg_catalog.set_config('flexcrm.actor_id',     :identity_uuid, true);
+     ```
+  3. **`ExtensionRef` + `product`-stage `Facility`:** `Selection::tenant($isolationIdentity, [$orgExt])` передаёт `ExtensionRef(type: 'flexcrm:org_scope', version: 1, required: true, refs: {companyId, activeRoleId, orgEpoch})` (1..16 camelCase пар `<=48B`; `Selection::central()` не принимает `$extensions`). Порядок `SafeTenantRuntime`: `resource` facilities → `verifyBinding()` → `product` facilities → `ExtensionDecoder::validate()`. `ExtensionRef` едет в очередях в `tenant.context/1` (`QueueContextBoundary`). `Facility` (`prepare → activate → restore → verify`) обязан быть fresh-instance per frame (`WeakMap`) с open-TX poison-on-restore (`previous()->kind === 'missing' && transactionLevel() > 0`, т.к. `ConnectionHygiene::resetAll()` пропускает активные TX).
+  4. **Poison-safety & FPM:** `SafeTenantRuntime` запрещает Octane/Fibers (`ConcurrentEntry`) и специфицирует `PHP-FPM pm.max_requests=1` в v1; для `StreamedResponse`/`BinaryFileResponse` обязателен `ContextRequestBoundary::send($request, $kernel)`.
+  5. **DDL, Archive & Stores:** `CREATE/DROP DATABASE` требуют прямого не-пулированного PDO (запрет PgBouncer transaction-mode); удаление живой БД в v1 требует предварительного `PgDumpArchiveStore`; `cache.default`, `central_cache_stores` и `session.store` обязаны быть 3 разными сторами; для кросс-аккаунтного SSO используется `tenant.facilities.session = false` (`shared.session` принадлежит `control-plane/GlobalIdentity`).
+- **4 роли БД на схему (`S07`) и базовый InitPlan-шаблон RLS (требует стресс-аудита для `holding_subtree`):**
+
+| Роль PG | Привилегии | Таймауты | Назначение |
+|---|---|---|---|
+| `<s>_owner` | `NOLOGIN`, владелец объектов схемы | — | Владение таблицами/индексами/функциями |
+| `<s>_migrator` | `DDL` на своей схеме | `statement_timeout=60s`, `lock_timeout=2s` | Миграции шаблона и батч-апгрейды флота (direct non-pooled PDO) |
+| `<s>_maintenance` | `VACUUM`/`ANALYZE`/архив | `statement_timeout=60s`, `lock_timeout=2s` | Обслуживание, sweep, реконсиляция |
+| `<s>_runtime` | `NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS`, только `DML` | `statement_timeout=5s`, `lock_timeout=1s`, `idle_in_transaction_session_timeout=10s` | Прикладной HTTP/Worker трафик (подчиняется `ENABLE + FORCE RLS`) |
+
+```sql
+-- Текущий предварительный шаблон L2 RLS в FlexCRM (требует расширения под holding_subtree и валидации EXPLAIN в PG 19):
+CREATE POLICY flexcrm_company_isolation ON org.org_departments
+  USING (
+    (SELECT pg_catalog.current_setting('flexcrm.company_mode', true)) = 'holding_all'
+    OR company_id = (SELECT NULLIF(pg_catalog.current_setting('flexcrm.company_id', true), '')::uuid)
+  )
+  WITH CHECK (
+    company_id = (SELECT NULLIF(pg_catalog.current_setting('flexcrm.company_id', true), '')::uuid)
+  );
+ALTER TABLE org.org_departments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE org.org_departments FORCE ROW LEVEL SECURITY;
+```
+
+- **Безусловные Safety-блокеры релиза (`Н1–Н4`, `К1–К5`, `#29–#38`, `#40`, `V1..V7`):**
+  - `Н1` (`#34`): единственный ключ связки `cp_identities ↔ org_users` — `identity_id` (`org_users.id === cp_identities.id`);
+  - `Н2` (`#35`): 🔴 абсолютный запрет авто-слияния или авто-привязки identity по телефону или email;
+  - `Н3`: `phone` без `UNIQUE` везде; `email` — case-insensitive partial unique `WHERE deleted_at IS NULL`;
+  - `Н4` (`#36`, `D40`): email приглашения = только транспорт доставки; 0 публичной саморегистрации `/register` в CRM;
+  - `#29–#33`: stateless контейнеры (0 durable-файлов на диске), `account_id`/`company_id` строго из `SafeTenantRuntime`/`ExtensionRef`, идемпотентность по `signup_key`, 3 ретрая сбойной саги → `DROP DATABASE` + чистый клон, resume саги `<=15 мин` (алерт `>1ч`);
+  - `#37–#38`, `#40` (`К1–К5`): 0 кросс-аккаунтных/кросс-компанейских утечек (доказывается прямыми PDO-негативами под `*_runtime`), отзыв SSO `<=60 с` даже при сбое fan-out, резолюция `locale` делает **0 запросов к Control Plane** в hot path;
+  - `V1..V7` + `TestResourceGuard`: 0 прикладных объектов в `public` (кроме `public.tenant_binding`), все `SECURITY DEFINER` функции с `SET search_path = ..., pg_temp`, 0 сессионных `pg_advisory_lock`, 0 I/O в TX, 4-факторный гард против `migrate:fresh` на dev-БД.
+
+---
+
+# ОБЯЗАТЕЛЬНЫЙ КОНКУРЕНТНЫЙ И SOTA-БЕНЧМАРК
+
+Разобрать и сравнить реальные production-архитектуры (документация, исходный код, постмортемы и бенчмарки):
+1. **Bitrix24 Cloud / Odoo Multi-DB / Salesforce Pods / Slack Cells / Linear / Shopify Pods:**
+   - Практические пределы DB-per-tenant на одном PostgreSQL 18/19 сервере: `pg_stat_*` overhead, catalog bloat (`pg_class`/`pg_attribute` × N баз), `autovacuum_max_workers`, `shared_buffers`, `max_locks_per_transaction`, файловые дескрипторы ОС, длительность checkpoint и PITR (`WAL-G` / `pgBackRest`) при 100 / 500 / 2,000 / 5,000 БД.
+2. **PostgreSQL Multi-Tenant Connection Pooling (PgBouncer vs Yandex Odyssey vs Supavisor vs Neon/Crunchy):**
+   - *PgBouncer:* wildcard `* = host=...`, `pool_mode = transaction`, `max_db_connections`, `default_pool_size`, `min_pool_size = 0`, `reserve_pool_size`, `server_idle_timeout`, проблема взрыва соединений `pool_size × N_databases`, однопоточность, `server_reset_query_always`, работа с PG 19 при `ATTR_DISABLE_PREPARES => true`.
+   - *Yandex Odyssey:* многопоточность, динамический routing, лимиты памяти/коннектов per-DB, online reload.
+   - *Supavisor (Supabase) / Neon Proxy / Crunchy Bridge:* маршрутизация тысяч спящих и активных БД; снятие стоимости TCP/TLS handshake при `PHP-FPM pm.max_requests=1` через локальный Unix-socket пулер на FPM-ноде.
+3. **PostgreSQL 18/19 `ENABLE + FORCE ROW LEVEL SECURITY` с InitPlan для иерархий холдинга:**
+   - Сравнение `EXPLAIN (ANALYZE, BUFFERS)` планов в PG 19 для `holding_subtree`: (a) `ltree <@` внутри RLS-политики, (b) предвычисленный массив `uuid[]` в GUC `flexcrm.visible_company_ids` + `company_id = ANY((SELECT ...)::uuid[])`, (c) `EXISTS` к таблице-проекции.
+   - Подводные камни `LEAKPROOF` функций, RLS на `INSERT ... ON CONFLICT DO UPDATE` / `RETURNING` / `JOIN`, `SECURITY DEFINER` с `SET search_path = ..., pg_temp`.
+4. **Zero-Downtime Fleet Migration Orchestrators (Shopify / Nile / Crunchy / Odoo Enterprise):**
+   - Атомарная пересборка и смена Golden Template DB (`template_flexcrm_vN` → `vN+1`) без блокировки параллельных `CREATE DATABASE ... TEMPLATE`.
+   - Батч-оркестрация expand/contract миграций (`lock_timeout = 2s`, IOPS throttling, канареечный раскат, спящие аккаунты, детектор дрейфа схемы) и перенос аккаунтов между PG-кластерами (`<= 50 ГБ` vs `> 50 ГБ` logical replication).
+5. **Cross-DB User Identity & Instant Revocation (Slack Enterprise Grid / WorkOS / Clerk / Auth0):**
+   - Бесшовное переключение аккаунтов при `tenant.facilities.session = false`, монотонные `cp_revocation_epochs`, гарантированная ревокация `<= 60 с` при сбое async fan-out, синхронизация профиля без hot-path запросов к Control Plane.
+
+---
+
+# КОНКРЕТНЫЕ ВОПРОСЫ И ОБЯЗАТЕЛЬНЫЕ ВЫХОДНЫЕ АРТЕФАКТЫ
+
+Исследование обязано выдать конкретные, готовые к имплементации инженерные спецификации по 8 пунктам:
+
+1. **Матрица масштабирования DB-per-Account на PG 19 (10 / 100 / 500 / 2,000 / 5,000 БД) и поэтапный пулинг:**
+   - Таблица предельной плотности БД на 1 PG 19 узел с точными формулами расчёта: RAM, `shared_buffers`, `max_connections`, `autovacuum_max_workers >= 10` (`vacuum_scale_factor = 0.02`), `max_locks_per_transaction`, file descriptors, WAL/checkpoint overhead, `pgBackRest`/`WAL-G` PITR.
+   - Поэтапный план пулинга с измеримыми триггерами включения:
+     - *Stage 0 (MVP, 1..50 БД):* прямой PG 19 без PgBouncer — готовые инварианты кода и Laravel connection hygiene;
+     - *Stage 1 (50..500 БД):* сравнение PgBouncer vs Yandex Odyssey + готовые конфиги `pgbouncer.ini` / `odyssey.conf`, разделение пулов `http-runtime` / `queue-worker` / `direct-ddl-migrator`;
+     - *Stage 2 (500..5,000 БД):* multi-cluster cell routing (`tenant_pg_clusters`), снятие стоимости `pm.max_requests=1` (локальный Unix-socket пулер vs эволюция `tenant` v2).
+2. **Точный дизайн Upstream-PR `PR-T1` в `axiomasoft/tenant` (`DatabaseFacility` Multi-Schema) и L2 `OrgScopeFacility`:**
+   - Продуктово-нейтральная спецификация `PR-T1`:
+     - декларативная конфигурация `search_path` (напр., `['org', 'access', 'crm', 'integration']`);
+     - regex-валидация имён схем и защита от `pg_temp` shadowing / SQL injection;
+     - квалифицированная проверка `public.tenant_binding` независимо от `search_path`, сброс в `restore()`, сохранение всех проверок `PostgresBindingVerifier::verify()`.
+   - Контракт и жизненный цикл `OrgScopeExtensionDecoder` (`tenant:extension/flexcrm:org_scope/1`) + `OrgScopeFacility` (`product`-stage `Facility`): псевдокод 4 фаз (`prepare/activate/restore/verify`), `WeakMap` fresh-instance, open-TX poison-on-restore, сериализация в `tenant.context/1` (`QueueContextBoundary`) и совместимость с `ContextRequestBoundary::send()`.
+3. **Полный PostgreSQL 19 DDL и RLS-фреймворк Level 2 (Холдинг → Компании → Филиалы → Отделы):**
+   - Готовый SQL DDL схемы `org`: `org_users`, `org_companies`, `org_company_members`, `org_departments`, `org_department_members`, `org_invitations`, `org_settings`, `org_entitlement_cache` (`DEFAULT uuidv7()`, `ltree` + GiST, `CHECK`, partial unique по Н3, 4 роли `<s>_{owner,migrator,maintenance,runtime}` и матрица `GRANT`/`REVOKE`).
+   - Эталонный SQL `TenantSqlTransaction` + `ENABLE + FORCE ROW LEVEL SECURITY` политики для всех 4 режимов (`scoped`, `holding_subtree`, `holding_all`, `system`) с анализом `EXPLAIN`-плана PG 19 (Index Scan без деградации при 1–50 компаниях).
+   - Edge cases: перемещение узла в `ltree` под `pg_try_advisory_xact_lock` без deadlock; апгрейд `single → holding`; даунгрейд тарифа при >1 компании (graceful read-only / block-create без потери данных).
+4. **Crash-Safe сага провижининга из `flex1.ru`, Golden Template и Backup Generation Fencing:**
+   - Готовый SQL DDL схемы `provisioning`: `cp_accounts`, `cp_domains`, `cp_provisioning_sagas`, `cp_fleet_migrations`, `cp_schema_states`, `cp_control_routes`.
+   - Детерминированный автомат саги (`stateDiagram-v2`):
+     - идемпотентный повтор `signup_key` (совпадение vs конфликт JCS `input_hash` → `409`);
+     - защита `CREATE DATABASE ... TEMPLATE` от активных соединений к шаблону (гарантия 0 сессий на template DB!);
+     - компенсация после 3 ретраев → `DROP DATABASE` + освобождение квот `Tariffler` (разграничение «недосозданная БД без `PgDumpArchiveStore`» vs «живая БД строго с `PgDumpArchiveStore`»), watchdog resume `<=15 мин`.
+   - Пошаговый механизм **Backup Generation Fencing** (`tenant_pg_control.recovery_generation` + `FileRecoveryAnchor` + `public.tenant_binding` + `cp_control_routes`), математически исключающий replay вебхуков/платежей из восстановленного бэкапа.
+5. **Zero-Downtime Fleet Migrations (50 → 5,000 БД) и перенос аккаунтов между PG-кластерами:**
+   - Алгоритм атомарной ротации Golden Template (`template_flexcrm_vN` → `vN+1`) параллельно с провижинингом новых клиентов.
+   - Батч-оркестратор `cp_fleet_migrations`: expand/contract, IOPS-лимитированный параллелизм, обработка `lock_timeout = 2s`, канареечный раскат (1% → 10% → 100%), пауза/отмена, `schema_digest` дрейф-детектор, авто-догонка «спящих» аккаунтов.
+   - Пошаговые runbook-протоколы переноса БД между кластерами: `<= 50 ГБ` (`pg_dump`/`pg_restore -j`, freeze `<= 30 мин`) vs `> 50 ГБ` (PG 19 Logical Replication + sequence sync + `route_revision`/`incarnation` cutover без split-brain).
+6. **Протокол кросс-аккаунтной идентичности (Н1–Н4), SSO-переключения и ревокации (`<= 60 с`):**
+   - Готовый SQL DDL схемы `identity`: `cp_identities`, `cp_identity_accounts`, `cp_idp_sessions`, `cp_oauth_clients`, `cp_refresh_tokens`, `cp_impersonation_grants`, `cp_revocation_epochs`.
+   - Mermaid `sequenceDiagram` 4 потоков:
+     - (a) Приглашение нового/существующего бухгалтера (Н1–Н4, email = только транспорт!);
+     - (b) Мгновенное переключение `acc_1 ↔ acc_2` без повторного логина (`tenant.facilities.session = false` + `shared.session`);
+     - (c) Отзыв доступа `wsp.member.remove` в `acc_1` → блокировка `<= 60 с` при сохранении сессии в `acc_2` (даже при сбое async outbox!);
+     - (d) Смена email/телефона пользователем без нарушения Н2 и синхронизация `org_users` с 0 запросов к Control Plane в hot path.
+7. **Матрица атак изоляции и обязательные негативные тесты (`db matrix` / Красная зона К1–К5):**
+   - Чек-лист >=12 векторов кросс-аккаунтных/кросс-компанейских утечек (Connection pool bleed, Redis key collision, Queue `ExtensionRef` spoofing, Open-TX restore bypass, Empty-GUC RLS bypass, `SECURITY DEFINER` search_path hijack, `StreamedResponse` early restore, Backup snapshot replay, Email/Phone account takeover по Н2, `pg_temp` shadowing в `search_path` и др.).
+   - *Выходной артефакт:* готовые автоматические PDO/SQL-негативы под `*_runtime` для CI-гейта `db verify` (`V1..V7`).
+8. **Граница Upstream (`axiomasoft/tenant` / `tenant-postgres`) vs FlexCRM Host:**
+   - Таблица распределения всех компонентов: чистые продуктово-нейтральные PR в `tenant`/`tenant-postgres` (переиспользуемые в `FlexCMS`) vs host-модули `apps/control-plane/{Provisioning,GlobalIdentity}` и `apps/crm-core/OrgStructure`.
+
+---
+
+# ЖЁСТКИЕ ТРЕБОВАНИЯ К ФОРМАТУ ОТЧЁТА (СТРОГО ДЛЯ ИИ-АГЕНТА)
+
+1. **Единственный потребитель отчёта — ИИ-агент** (главный архитектор следующей сессии проектирования FlexCRM), которому нужны готовые DDL, конфиги, алгоритмы и спецификации для генерации исполнимых карточек задач `Phase 02`.
+2. **СТРОГО ТОЛЬКО чистый GitHub-Flavored Markdown и Mermaid-диаграммы** (`flowchart`, `sequenceDiagram`, `erDiagram`, `stateDiagram-v2`, `classDiagram`):
+   - обязательно заключайте в двойные кавычки любые метки узлов Mermaid со скобками или спецсимволами (`P1["PgBouncer (Transaction Mode)"]`);
+   - строго запрещены HTML-теги (`<br/>`, `<b>`, `<div>`, `<span>`).
+3. **АБСОЛЮТНО ЗАПРЕЩЕНА любая интерактивная графика**, виджеты, SVG/Canvas/HTML-чарты, веб-дашборды и декоративные вставки.
+4. **НОЛЬ ВОДЫ**, вводных/заключительных речей и общих истин («мультитенантность важна для SaaS»). Только предельно плотная инженерная спецификация: готовый PostgreSQL 19 SQL DDL, точные параметры `postgresql.conf`/`pgbouncer.ini`/`odyssey.conf`, формулы расчёта ресурсов, автоматы состояний, PHP/SPI-контракты и проверяемые ссылки на документацию PostgreSQL 18/19, PgBouncer, Yandex Odyssey, Supavisor и RFC.
+5. **Строгая верность контексту FlexCRM:** опирайтесь исключительно на реальные пакеты и ограничения (`axiomasoft/tenant`, `tenant-postgres`, `DatabaseFacility`, `PostgresBindingVerifier`, `ExtensionRef`, `SafeTenantRuntime`, `TenantSqlTransaction`, `Tariffler`, PHP 8.6, Laravel 13.8, PG 19, Redis 7, PHP-FPM, Н1–Н4). Не предлагайте Kubernetes, Kafka или Octane как обязательное требование старта — для PgBouncer/Odyssey чётко разделяйте Stage 0 (MVP Day-1 readiness без демона) и Stage 1/2 (trigger-gated включение).

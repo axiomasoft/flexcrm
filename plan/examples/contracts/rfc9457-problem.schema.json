@@ -1,0 +1,305 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.flexcrm.internal/platform/v1/rfc9457-problem.schema.json",
+  "title": "FlexCrmProblemDetails",
+  "description": "RFC 9457 Problem Details (Content-Type: application/problem+json) canonical error payload returned by all 5 FlexCRM macro-cells across REST v1 and Internal Wire endpoints. Enforces strictly urn:flexcrm:error:<snake_case> type URNs, snake_case error_code (zero dots), boolean retryable, optional instance, and typed extension fields (retry_after, upgrade_slot, feature_key, quota_key, quota_class, limit_minor [string|null], current_minor, used_minor, upgrade_hint, policy_epoch, switchable_roles, hold_until, basis_code, legal_hold_id, violations). Raw SQL/PostgreSQL diagnostics, SQLSTATE strings, and stack traces MUST NEVER be emitted.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "type",
+    "title",
+    "status",
+    "detail",
+    "error_code",
+    "retryable",
+    "trace_id"
+  ],
+  "properties": {
+    "type": {
+      "type": "string",
+      "format": "uri",
+      "pattern": "^urn:flexcrm:error:[a-z][a-z0-9_]{1,95}$",
+      "description": "Canonical RFC 9457 problem type URN strictly matching urn:flexcrm:error:<error_code> (e.g. urn:flexcrm:error:quota_exceeded, urn:flexcrm:error:command_in_progress, urn:flexcrm:error:att_absence_overlap)."
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "Short, human-readable summary of the problem type."
+    },
+    "status": {
+      "type": "integer",
+      "minimum": 400,
+      "maximum": 599,
+      "description": "HTTP status code (e.g. 400, 401, 402, 403, 404, 409, 410, 412, 413, 422, 423, 429, 503, 504)."
+    },
+    "detail": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1000,
+      "description": "Safe, non-oracle explanation specific to this occurrence (never leaks hidden/masked FLS fields, SQL internals, or cross-tenant IDs)."
+    },
+    "instance": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512,
+      "description": "Optional URI reference identifying the specific failing request or operation instance."
+    },
+    "error_code": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 96,
+      "pattern": "^[a-z][a-z0-9_]*$",
+      "description": "Canonical machine-readable snake_case error code aligned with AzGuard RestrictionResult::deny() and S03 error taxonomy (strictly zero dots; e.g. quota_exceeded, att_absence_overlap, cal_resource_slot_conflict, legal_hold_active)."
+    },
+    "retryable": {
+      "type": "boolean",
+      "description": "True when the caller may safely retry the identical idempotent request after retry_after or jittered backoff (e.g. 409 command_in_progress, 429, 503)."
+    },
+    "trace_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{32}$",
+      "description": "W3C 128-bit trace identifier extracted from traceparent for end-to-end correlation."
+    },
+    "retry_after": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 86400,
+      "description": "Optional backoff delay in seconds mirroring HTTP Retry-After header (e.g. 1 for 409 command_in_progress)."
+    },
+    "upgrade_slot": {
+      "type": "string",
+      "pattern": "^(?:base|app|addon):[a-z][a-z0-9_]+$",
+      "maxLength": 64,
+      "description": "Optional Tariffler slot identifier suggested on 402/403 entitlement errors (e.g. base:enterprise, app:construction, addon:storage)."
+    },
+    "feature_key": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*(?:\\.[a-z][a-z0-9_]+)+$",
+      "maxLength": 120,
+      "description": "Optional Tariffler Class A feature key evaluated on 402/403 entitlement rejections (e.g. vert.construction.enabled, vaulter.collab)."
+    },
+    "quota_key": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*(?:\\.[a-z][a-z0-9_]+)+$",
+      "maxLength": 120,
+      "description": "Optional Tariffler quota metric key violated on HTTP 402 (e.g. org.seats.max, crm.deals.max, storage.active_bytes, ai.credits.monthly)."
+    },
+    "quota_class": {
+      "type": "string",
+      "enum": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "description": "Optional Tariffler quota enforcement class (A=boolean/tier param, B=CP capacity/seat, C=local entity counter, D=consumable/gauge/rate)."
+    },
+    "limit_minor": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^(?:0|[1-9][0-9]{0,37})$",
+      "description": "Optional effective quota ceiling encoded as an exact minor-unit decimal string (RuleState::Limited, zero JSON float) OR null (RuleState::Unlimited)."
+    },
+    "current_minor": {
+      "$ref": "#/$defs/MinorUnitsString",
+      "description": "Optional current live count or balance encoded as an exact minor-unit decimal string (zero JSON float)."
+    },
+    "used_minor": {
+      "$ref": "#/$defs/MinorUnitsString",
+      "description": "Optional consumed capacity encoded as an exact minor-unit decimal string (zero JSON float)."
+    },
+    "upgrade_hint": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "description": "Optional safe upgrade hint string emitted on 402/403 entitlement denials."
+    },
+    "policy_epoch": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Optional entitlement policy_epoch evaluated when rejecting the request."
+    },
+    "switchable_roles": {
+      "type": "array",
+      "maxItems": 50,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "role_id",
+          "company_id",
+          "code"
+        ],
+        "properties": {
+          "role_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "company_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        }
+      },
+      "description": "Optional list of active roles returned on 403 role_inactive or 409 active_role_selection_required."
+    },
+    "hold_until": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Optional RFC 3339 UTC retention deadline returned on HTTP 423 legal_hold_active / cns_legal_hold_402fz."
+    },
+    "basis_code": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 64,
+      "pattern": "^[a-z][a-z0-9_]*$",
+      "description": "Optional statutory retention basis code returned on HTTP 423 (e.g. fz402_art29, nk_art23, repair_5y, oks_permanent, gph_50y, t13_standard_5y, t13_hazardous_50y)."
+    },
+    "legal_hold_id": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+      "description": "Optional UUIDv7 identifier of the active files.doc_legal_holds record blocking deletion."
+    },
+    "violations": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 100,
+      "items": {
+        "$ref": "#/$defs/FieldViolation"
+      },
+      "description": "Optional structured field validation errors returned on HTTP 400/422."
+    }
+  },
+  "$defs": {
+    "MinorUnitsString": {
+      "type": "string",
+      "pattern": "^(?:0|[1-9][0-9]{0,37})$",
+      "description": "Exact non-negative integer minor-unit string avoiding IEEE-754 >2^53 precision loss."
+    },
+    "FieldViolation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "field",
+        "code",
+        "message"
+      ],
+      "properties": {
+        "field": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "pointer": {
+          "type": "string",
+          "pattern": "^(?:/(?:[^/~]|~0|~1)*)*$",
+          "description": "Optional RFC 6901 JSON Pointer locating the offending member."
+        },
+        "code": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64,
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "type": "urn:flexcrm:error:quota_exceeded",
+      "title": "Entity Quota Exceeded",
+      "status": 402,
+      "detail": "Active company has reached its plan ceiling for CRM deals; upgrade plan or archive closed deals.",
+      "instance": "/api/v1/crm/deals",
+      "error_code": "quota_exceeded",
+      "retryable": false,
+      "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736",
+      "upgrade_slot": "base:enterprise",
+      "feature_key": "crm.deals.enabled",
+      "quota_key": "crm.deals.max",
+      "quota_class": "C",
+      "limit_minor": "50000",
+      "current_minor": "50000",
+      "used_minor": "50000",
+      "upgrade_hint": "Upgrade base plan to Enterprise for unlimited CRM deals.",
+      "policy_epoch": 42
+    },
+    {
+      "type": "urn:flexcrm:error:command_in_progress",
+      "title": "Command Already In Progress",
+      "status": 409,
+      "detail": "An identical idempotent command is currently executing; retry after the indicated backoff.",
+      "instance": "/internal/v1/quotas/acquire-seat",
+      "error_code": "command_in_progress",
+      "retryable": true,
+      "trace_id": "9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d",
+      "retry_after": 1
+    },
+    {
+      "type": "urn:flexcrm:error:att_absence_overlap",
+      "title": "Absence Period Overlap",
+      "status": 409,
+      "detail": "The requested absence period overlaps an existing approved absence for this employee.",
+      "instance": "/api/v1/attendance/absences",
+      "error_code": "att_absence_overlap",
+      "retryable": false,
+      "trace_id": "223344556677889900aabbccddeeff01"
+    },
+    {
+      "type": "urn:flexcrm:error:legal_hold_active",
+      "title": "Resource Locked by Statutory Legal Hold",
+      "status": 423,
+      "detail": "Deletion is blocked by an active 402-FZ statutory retention legal hold.",
+      "instance": "/api/v1/files/0194f3a9-0000-7000-8000-000000000777",
+      "error_code": "legal_hold_active",
+      "retryable": false,
+      "trace_id": "3344556677889900aabbccddeeff0012",
+      "hold_until": "2032-01-01T00:00:00Z",
+      "basis_code": "fz402_art29",
+      "legal_hold_id": "0194f3a9-0001-7000-8000-000000000778"
+    },
+    {
+      "type": "urn:flexcrm:error:entitlement_snapshot_stale",
+      "title": "Entitlement Snapshot Stale",
+      "status": 503,
+      "detail": "Signed entitlement snapshot exceeded the staleness ceiling; retry once refreshed.",
+      "error_code": "entitlement_snapshot_stale",
+      "retryable": true,
+      "trace_id": "44556677889900aabbccddeeff001123",
+      "retry_after": 5,
+      "policy_epoch": 41
+    },
+    {
+      "type": "urn:flexcrm:error:validation_failed",
+      "title": "Request Validation Failed",
+      "status": 422,
+      "detail": "One or more request parameters failed schema validation.",
+      "instance": "/api/v1/crm/deals",
+      "error_code": "validation_failed",
+      "retryable": false,
+      "trace_id": "11223344556677889900aabbccddeeff",
+      "violations": [
+        {
+          "field": "amount_minor",
+          "pointer": "/amount_minor",
+          "code": "non_integer_number",
+          "message": "Monetary amounts must be supplied as exact minor-unit decimal strings."
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,180 @@
+# ЦЕЛЬ DEEP RESEARCH АУДИТА
+
+Спроектировать production-grade **AI-Native / MCP-First архитектуру, агентский рантайм, систему безопасности и корпоративный ACL-aware RAG** для новой модульной CRM + Цифрового офиса **FlexCRM**.
+
+Аудит должен дать исчерпывающие, готовые к реализации инженерные решения по 8 критическим задачам:
+1. **Унификация 7 реальных пакетов экосистемы** (`knowkit/mcp-bridge`, `corex-operations`/`corex-tools`, `AgenTools`, `vaulter-ai`, `KnowKit`, `ControLLM`+`Tariffler`, `AgentHub`) без дублирования бизнес-логики между REST OpenAPI 3.1 и MCP `2026-03-26`.
+2. **Progressive Tool Discovery для 100+ инструментов** (CRM, Задачи, Офис, Чат, Лента, Коммерция, Отраслевые вертикали), динамически фильтруемых по тарифу (`Tariffler`), L2-компании и активной роли пользователя (`active_role_id`), без раздувания контекстного окна LLM и без поломки Prompt Caching.
+3. **Dual-Narrowing авторизация и 2-фазный HITL `ConfirmationService`** (TTL 5 мин, `at1:` JCS 24ч дедупликация, обязательное наличие целевого доменного `capability` у подтверждающего, нулевая эскалация прав).
+4. **Защита от Direct и Indirect Prompt Injection / Exfiltration** в CRM-почте, омниканальном инбоксе, сообщениях `Chatom`, PDF/DOCX/Excel `Vaulter` и чанках RAG.
+5. **152-ФЗ PII Masking Gateway (`ai_pii_map` строго внутри tenant-БД)** с обработкой русской морфологии ФИО, токенизацией аргументов/результатов MCP-инструментов и потокового вывода SSE.
+6. **Корпоративный ACL-aware RAG (`KnowKit` + `Vaulter` + `CRM/Chatom`)** с мульти-резолюционной дистилляцией (R0/R1/R2), lexical GIN + `pgvector`, Docling/Tesseract OCR, кросс-тенантными `catalog_mounts` и перепроверкой прав в реальном времени при раскрытии цитат.
+7. **Многоходовое асинхронное делегирование воркерам (`v_ai_run_delegations`, TTL <= 900s)**, масштабирование SSE поверх PHP-FPM/PgBouncer (`Reverb`/`Centrifugo >= 6.9`) и сквозная интеграция биллинга AI-кредитов (`ControLLM` + `Tariffler` + `AgentHub` Rust sidecar).
+8. **Точные схемы БД PostgreSQL 19 (DDL с `ENABLE + FORCE RLS`), протокольные контракты JSON-RPC/MCP, диаграммы последовательностей, матрица отказов и граница upstream-PR vs host-адаптеров.**
+
+---
+
+# КОНТЕКСТ ПРОЕКТА FLEXCRM И ЭКОСИСТЕМЫ ПАКЕТОВ
+
+## 1. Архитектурная платформа, макро-клетки и инварианты FlexCRM
+- **Продукт:** AI-native CRM + Цифровой офис (Backend + REST OpenAPI 3.1 + MCP `2026-03-26`, без фронтенда на этапе MVP).
+- **Топология (5 макро-клеток в монорепо):**
+  - Plane 1 Control Plane (центральная PG 19 БД `flexcrm_control`): `apps/control-plane` (`Provisioning`, `GlobalIdentity`, `Entitlements/Tariffler`, `SaasBilling/Billium`, `AiMetering/ControLLM`).
+  - Plane 2 Tenant Data Plane (выделенная PG 19 БД `acc_<hex>` на каждый клиентский аккаунт): `apps/crm-core`, `apps/office-files`, `apps/comms-social`, **`apps/ai-gateway`** (`McpHub`, `AgentRuntime`, `OfficeAiBridge`, `KnowledgeRag`, `ExternalEgress`).
+- **Стек и runtime-инварианты:**
+  - PHP `^8.6` (**строго PHP-FPM + Nginx**, без Octane/Fibers из-за `SafeTenantRuntime` v1), Laravel `^13.8` (`dont-discover: ["*"]`), PostgreSQL `19` (`pgvector`, `ltree`, `btree_gist`, `pg_trgm`, native `DEFAULT uuidv7()`), Redis `7` (`AOF everysec`, `noeviction`), Node.js `>= 26.13.1`, Packman `0.1.2` (`packman.schema.auto_load_migrations = false`).
+  - Clean Architecture + Deptrac + Wire HTTP (RFC 8785 JCS `input_hash` в `varchar(96)`, `pg_try_advisory_xact_lock` → `409 command_in_progress`, запрет сетевого/файлового I/O внутри `DB::transaction()`, дедлайны `FlexCrm-Deadline-Remaining-Ms`, W3C `traceparent`, zero `float` в деньгах/токенах).
+- **2-уровневый Tenant, роли и 6-ступенчатый fail-closed конвейер доступа (выполняется в Tx0 до `DB::transaction()`):**
+  - L1 = физическая БД аккаунта (`axiomasoft/tenant` `laravel-pg-database`).
+  - L2 = холдинг/компании/отделы (`ltree` + `ExtensionRef` `flexcrm:org_scope` + `TenantSqlTransaction` `SET LOCAL` + `ENABLE + FORCE RLS` под non-superuser `*_runtime`).
+  - Кросс-аккаунтный пользователь (`identity_id` UUIDv7, запрет авто-слияния по phone/email).
+  - **Переключение активной роли (Role Switching):** один пользователь может иметь несколько ролей (напр., «Админ» и «Бухгалтер»), но в запросе активна ровно одна `active_role_id` (`ActiveRoleGrantCondition` подавляет остальные; никакого молчаливого `OR`).
+  - **Права управления агентами и Dual-Narrowing:** `ai.agent.view`, `ai.agent.manage`, `ai.agent.publish` (**разделение обязанностей:** `publisher != editor`), `ai.ledger.view`. Итоговый доступ агента:
+    `EffectiveAccess = Tariff(Account) ∩ AgentRole ∩ ToolAllowlist ∩ UserActiveRole(Company) ∩ ResourceACL`
+    Даже `SuperAdmin` не обходит тариф (`Restriction::exemptsSuperAdmin(): false`). Супер-ключ `ai.*` для HITL-одобрения **архитектурно запрещён**. Агентам v1 запрещён запуск/шедулинг маркетинговых кампаний и прямые финансовые мутации PSP/`AiFina`.
+
+## 2. Реальный инвентарь 7 AI/MCP-пакетов экосистемы Axioma (точные классы, таблицы, ограничения)
+
+| Пакет | Стек / Объём | Ключевые классы / Таблицы | Роль в `apps/ai-gateway` | Главные ограничения / Блокеры |
+|---|---|---|---|---|
+| **`knowkit/mcp-bridge`** | PHP `>=8.3`, 20 файлов | `StatelessMcpServer`, `CanonicalToolRegistry`, `McpScopeAuthenticator`, `McpToolCatalogLayer` | Единый stateless **MCP `2026-03-26`** сервер + Progressive Discovery | Требуется Packman MCP Slot для не-KB инструментов |
+| **`corex-operations` + `corex-tools`** | PHP `8.4–8.5`, L13 | `OperationInvoker`, `McpToolEndpoint`, `ToolPolicy`, `ToolExecutionGuard`, `sys_api_idempotency` | Паттерн единого REST+OpenAPI+MCP хендлера | Версия MCP `2025-11-25` (устарела vs `2026-03-26`); `requestSchema` без runtime-валидации |
+| **`AgenTools`** | PHP `>=8.3`, 758 файлов, 33+8+4 табл. | `ToolPort`, `ConfirmationService`, `IdempotencyCoordinator`, `BoundaryGuard`, `DisclosurePolicy`, `confirmation_*`, `action_submissions` | Внутренний AI Runtime: HITL 5 мин, `at1:` JCS 24ч, бюджеты, disclosure | `platform-laravel ^12` → bump `^13`; `model-adapter` только Anthropic; нет PHP MCP |
+| **`vaulter-ai`** | PHP `8.4–8.5`, L13, 20 `v_ai_*` | Office Protocol v1, `ApprovedCommandContextResolver`, `OfficeToolPort`, `v_ai_proposals`, `v_ai_text_blocks`, `v_ai_dispatches` | Безопасные предложения правок → `v_document_suggestions` и Sheets | Только 4 мутации; FTS `simple` только по `rich-text`; SSE держит FPM + PG `LISTEN/NOTIFY` |
+| **`KnowKit`** | PHP `>=8.3` + Py 3.12, 64 табл. | `GroundedAnswerService`, `CitationValidator`, `KnowKitDurableAgentHandler`, `catalog_mounts`, `vector_documents*`, `lexical_documents` | Корпоративный ACL-aware RAG (R0/R1/R2 + Docling/Tesseract OCR + `pgvector`) | `knowkit/laravel ^12` vs `chatom ^13`; capacity qualification negative |
+| **`ControLLM` + `Tariffler`** | PHP `^8.6`, PG 19, `cllm_*` + 29 `trf_*` | `RateCardSnapshot`, `OutputClampingCalculator`, `cllm_metering_records` (15 states), `FiniteGrants`, `trf_consents` | Ed25519 тарифные карты, clamping, резерв/овердрафт AI-кредитов | Обязательны `$result->replayed === false` + CAS, D6 lock order, split-phase PR-7 |
+| **`AgentHub`** | Rust Ed. 2024, Axum 0.8, 15 табл. PG 17 | `cli_accounts`, `account_leases`, `execution_jobs`, PAMWS, `bwrap`, `SmetaValidator` | Внешний пул CLI/HTTP LLM + `bwrap` парсер/валидатор документов | Не Laravel-пакет, не модульный MCP, не знает per-user CRM RBAC |
+
+1. **`knowkit/mcp-bridge` (`KnowKit\Bridge\Mcp\`, PHP `>=8.3`, 20 файлов):**
+   - Готовый **Stateless PHP MCP `2026-03-26` Server**: `StatelessMcpServer`, `CanonicalToolRegistry`, `McpScopeAuthenticator`, `ResourceTemplateHandler`, `DirectivePromptHandler`, плюс Progressive-Discovery MCP Client (`McpToolCatalogLayer`) и External MCP Source Connector.
+   - **Инвариант Boundary-Free Schemas:** `CanonicalToolRegistry` на уровне схемы **запрещает** наличие аргументов `tenantId`, `accountId`, `companyId`, `actorId`, `activeRoleId`, `scope`, `grants`, `hostScopeHash`, отклоняет `float` (`non_integer_number`), проверяет JCS и SHA-256 схем. `McpScopeAuthenticator` резолвит контекст субъекта/тенанта/роли строго до парсинга аргументов.
+2. **`corex-operations` + `corex-tools` (`axiomasoft/corex`, Laravel `^13`):**
+   - Единый `OperationInvoker` / `OperationHandler` → REST OpenAPI + MCP (`McpToolEndpoint`, `ToolPolicy::{discover,invoke}`, `ToolExecutionGuard` read-only default + approval hook, contract-hash fencing; таблицы `sys_api_idempotency`, `sys_api_bulk_operations`, `sys_api_budget_*`).
+   - **Конфликт протоколов для устранения:** `corex-tools` реализует MCP `2025-11-25` (только tools, `requestSchema` сейчас метаданные без runtime-валидации), а `knowkit/mcp-bridge` — `2026-03-26`. Нельзя держать два конкурирующих MCP-сервера: нужен единый контракт `OperationInvoker → Packman MCP Slot → knowkit/mcp-bridge`.
+3. **`AgenTools` (`agentools`, 6 PHP пакетов = 758 файлов, L3 spec `2026-09`, 33 core + 8 subsystem + 4 Laravel PG tables):**
+   - Внутренний AI Agent Runtime: `ToolPort`, `ToolDescriptorRegistry`, `LlmPort`, `ScenarioRunner`, 2-фазный `ConfirmationService` / `ConfirmationAuthorizer` / `CommitAuthorizer`, `IdempotencyCoordinator` (`at1:` JCS 24ч dedupe), `ActionReducer`/`ActionJournal`, `HostAuthorization`, `BoundaryGuard`, `DisclosureAuthority`/`DisclosurePolicy`/`DisclosureStream`, `Plugins` (строго untrusted `Fragment` в `Phase::ContextData`), `agentools/platform-chatom` (типизированные узлы `agentools.ai-citation` v3, `artifact-ref` v2, `action-ref` v2, `response` v1).
+   - **Реальные таблицы БД:** `inbox`, `sessions`, `turns`, `runs`, `run_steps`, `responses`, `action_submissions`, `invocation_{intents,results}`, `effect_intents`, `proposal_map`, `confirmation_{previews,proofs,consumed_tokens}`, `delivery_{controls,intents,receipts}`, `payload_{refs,holds,materializations,access_audit}`, `source_{fences,invalidation_receipts}`, `context_snapshots`, `source_tombstones`, `accounting_*`, `deployment_*`, `model_cache_*`.
+   - **Текущие блокеры/пробелы:** `agentools/platform-laravel` обновляется с Laravel `^12` → `^13`; `platform-model-adapter` сейчас имеет только `Anthropic\Transport` (нужен OpenAI-compatible / `AgentHub` `ModelTransport`); PHP MCP-сервера внутри нет (MCP только на Dart); очистить артефакт `Host/EducationApi.php`.
+4. **`vaulter-ai` (`packages/vaulter-ai`, 6 PHP, 20 `v_ai_*` таблиц) + `vaulter-collaboration`:**
+   - Office Protocol v1 (`POST /api/vaulter-ai/v1/operations`): `office.search` → `office.read` (20 строк/16 KiB, `read_token` 900с) → `office.describe` → `office.prepare` (AES-256-GCM+AAD в `v_ai_proposal_payloads`) → утверждение человеком (зеркалируется в `v_document_suggestions` tracked changes) → `office.commit` → `office.status`/`verify`. `ApprovedCommandContextResolver` исполняет commit строго с правами инициатора без эскалации прав ревьюера. Готовый мост `vaulter-ai-agentools` (`OfficeToolDescriptorRegistry`, `OfficeToolPort`, `AgenToolsOfficeExecutor`).
+   - В `vaulter-collaboration` для совместного редактирования Человек + ИИ обязателен **`strict_profile = true`** (отключает Redis для данных документа, делит Yjs `clientID` на `[1..2^31-1]` сервер/ИИ и `[2^31..2^32-1]` браузеры, L7 sticky routing по `hash(document_id)`).
+   - **Жёсткие ограничения и ловушки `vaulter-ai`:**
+     - `IndexText` (`v_ai_text_blocks`, GIN `to_tsvector('simple', search_text)`) индексирует только `paragraph`/`heading` в `vaulter/rich-text` — **не видит PDF, сканы, DOCX, XLSX/Sheets, Markdown, таблицы**.
+     - Всего 4 встроенные мутации (`text.replace_exact@1`, `text.insert_block@1`, `text.delete_block@1`, `sheet.fill_formula@1`); в live (`journal`) документах — только `text.replace_exact@1`; в live (`journal`) Sheets — 0 AI-записей.
+     - Таблица `v_ai_dispatches` не имеет столбца `tenant_id`; `VaulterPluginActivationGate` — process-global (для per-tenant гейтинга требуются 4 runtime-барьера: HTTP middleware, `HostPolicy` с обоими `input/outputCostMicrosPerMillion`, 2 декоратора `CollaborationProtocolDriver`, `LlmPort` + `ResumableOfficeExecutor`).
+     - SSE `GET /office/chat/sessions/{id}/events` держит 1 FPM worker на поток (таймаут 25с), а `ChatEventWakeup` использует PG `LISTEN/NOTIFY` (**несовместимо с PgBouncer transaction pooling**).
+     - Фоновый `ResumeOfficeRun` требует выделенной таблицы **`v_ai_run_delegations`** (TTL `<= 900s`; токен запрещено хранить в `v_ai_runs.input`!).
+5. **`KnowKit` (`packages/knowkit`, 11 PHP + Python 3.12 worker, 64 таблицы PG 16–19 + `pgvector`):**
+   - Иммутабельные источники/ревизии/IR (`knowledge_bases`, `collections`, `collection_closure`, `sources`, `source_versions`, `document_revisions`, `segments/pages/blocks/assets/chunks`), `knowkit/distill` (R0 Outline / R1 Digest / R2 Proposition + `@@ATOM_N@@`, `resolution_{manifests,artifacts}`), lexical GIN (`lexical_documents`) + `knowkit/pgvector` (`vector_documents`, `vector_documents_halfvec`, `vector_documents_binary` + итеративные сканы), `knowkit/answer` (`GroundedAnswerService`, `CitationValidator`), `knowkit/context-compilers` (`PromptCacheCompilerInterface`), `knowkit/chatom` (`KnowKitDurableAgentHandler` → Chatom `DurableAgentHandler`), `knowkit/agentools-bridge`, `python/knowkit-worker` (offline Docling + Tesseract EN/RU OCR), `catalog_mounts` (read-only cross-tenant монтирование общих справочников СНиП/ГОСТ/ГЭСН/регламентов без дублирования векторов), полное GDPR-удаление/tombstones.
+   - **Пробелы:** `knowkit/laravel` обновляется с `^12` → `^13`; capacity qualification сейчас **negative** (нужен план масштабирования, backpressure и HNSW/halfvec бюджетирования памяти).
+6. **`ControLLM` + `Tariffler` (`apps/control-plane`):**
+   - `ControLLM` (`cllm_rate_cards`, `cllm_metering_records`, `cllm_external_effect_intents`, `cllm_policy_accounts`): Ed25519 `RateCardSnapshot` (0 HMAC, GIST `valid_range`), dual BCMath (COGS `NUMERIC(30,8)` + credits `NUMERIC(38,0)`), `OutputClampingCalculator` (`visible + reasoning <= hardMaxOutputTokens`, fail-closed `UnprovableUpperBoundException`), 15-state intent-first ledger с PG `BEFORE UPDATE` триггером, `ReceiptStore` (`fsync` вне TX).
+   - `Tariffler`: `FiniteGrants`, `trf_consents` (overdraft), Wire v2 (`budget_preview → reserve_v2 → authorize_dispatch → capture_v2 / record_overdraft_v2 / release_v2 / refund_v2`), **обязательная проверка `$result->replayed === false` + локальный one-shot CAS до платного LLM-вызова**, D6 lock order, split-phase `prepare*`/`executePrepared*`.
+7. **`AgentHub` (Rust Edition 2024, Axum 0.8, 7 crates, 15 табл. PG 17 `sqlx`: `cli_accounts`, `account_leases`, `execution_jobs`, `attempt_usage_log`, `bwrap`):**
+   - Внешний пул CLI/HTTP LLM (`grok`, `codex`, `agy`, `claude`, `gemini` + OpenAI-compatible fallback с `[http_pricing]`), PAMWS-квоты (`w_7d=0.65`, `w_5h=0.35`, `urgency_cap=3.5`), `WarmWorkerRegistry`, `agenthub-ingest` (`bwrap --unshare-net`: `calamine`, `quick-xml`, `docling-ocr`, `SmetaValidator` 421/пр). Не является модульным MCP-сервером и не знает per-user CRM RBAC.
+
+---
+
+# ОБЯЗАТЕЛЬНЫЙ КОНКУРЕНТНЫЙ И SOTA-БЕНЧМАРК
+
+Провести предметный инженерный разбор (архитектура, конкретные механизмы, ограничения, что заимствовать и чего избегать в FlexCRM):
+1. **Anthropic Model Context Protocol (MCP `2025/2026` production patterns):** Streamable HTTP vs stateless JSON-RPC, OAuth 2.1 + Resource Indicators + per-request scope binding, **Progressive Tool Discovery / Dynamic Toolsets / Tool Search Tool** при 100–500+ инструментах, structured tool outputs, elicitation vs 2-phase confirmation, совместимость динамических каталогов инструментов с **LLM Prompt Caching**.
+2. **Salesforce Agentforce:** Atlas Reasoning Engine, Topics/Actions scoping, Einstein Trust Layer (PII masking/demasking, zero-data-retention, toxicity/injection guardrails), audit trail действий агента.
+3. **HubSpot Breeze (Copilot & Agents):** заземление агентов на CRM-объекты и таймлайн, разграничение автономных воркфлоу-агентов vs интерактивных ассистентов, защита от галлюцинаций в клиентских коммуникациях.
+4. **Attio AI & Twenty AI:** AI-native модели данных CRM, исследовательские агенты, пермиссии на уровне атрибутов/полей, официальные MCP-интеграции и UX работы с AI-предложениями.
+5. **Linear AI & Notion AI:** работа с workspace-контекстом, MCP-серверы для задач/документов, паттерн предложений правок (tracked suggestions) без неконтролируемой перезаписи живых документов, наследование прав папок в AI-поиске.
+6. **Glean & Enterprise ACL-aware RAG:** pre-filtering vs post-filtering vs hybrid security trimming в `pgvector`/гибридном поиске, борьба с устареванием ACL-кэша (permission lag), real-time перепроверка на раскрытии цитат, кросс-тенантные общие базы знаний (`catalog_mounts`), защита от утечки через summary/reranker.
+7. **Agentic Security SOTA (`2025/2026`):** OWASP Top 10 for LLM & Agentic Applications, CaMeL / Dual-LLM separation (Privileged vs Quarantined LLM), Spotlighting / Datamarking, защита от Indirect Prompt Injection в письмах/PDF/DOCX/формулах Excel и confused-deputy tool chaining.
+
+---
+
+# КОНКРЕТНЫЕ ВОПРОСЫ И ОБЯЗАТЕЛЬНЫЕ ВЫХОДНЫЕ АРТЕФАКТЫ
+
+## Блок 1. Унифицированная поверхность REST + OpenAPI + MCP `2026-03-26` (Zero Duplication)
+- Спроектировать единый конвейер **`Domain Use-Case (Application) → OperationDescriptor → REST /api/v1 & OpenAPI 3.1 + Packman MCP Slot (McpToolContributor) → knowkit/mcp-bridge StatelessMcpServer → AgenTools ToolPort`**.
+- Устранить конфликт между `corex-tools` (`2025-11-25`) и `knowkit/mcp-bridge` (`2026-03-26`): какие абстракции `corex-operations` заимствовать, как обеспечить runtime JSON Schema validation (включая запрет `float` и boundary-free lint-правила) и contract-hash fencing.
+- Спроектировать конвенцию именования `<module>.<verb>_<noun>` (wire `.` → `_`), классификацию рисков (`read`, `mutate_reversible`, `mutate_irreversible`, `external_egress`, `compute_metered`), а также интеграцию `vaulter-ai` Office Protocol v1 (`OfficeToolPort`) в тот же `StatelessMcpServer` без дублирования.
+- **Артефакт:** Архитектурная диаграмма (`flowchart`), PHP-интерфейсы (`OperationDescriptor`, `McpToolContributor`, `McpScopeAuthenticator`) и JSON-схема канонического дескриптора инструмента.
+
+## Блок 2. Progressive Tool Discovery для 100+ инструментов с учётом тарифа и активной роли
+- Как обслуживать каталог из 100–300 инструментов (`crm.*`, `tsk.*`, `vaulter.*`, `chatom.*`, `soc.*`, `commerce.*`, `construction.*` и др.) без сжигания 30–50k токенов системного промпта и деградации точности выбора инструментов LLM?
+- Сравнить и выбрать оптимальную гибридную стратегию для внешних MCP-клиентов (Claude/Cursor/Enterprise) и встроенного `AgenTools`:
+  1. `tools/list` со статическим минимумом мета-тулов (`discover_tools`, `describe_tool`, `invoke_tool` / `McpToolCatalogLayer`) vs
+  2. Role/Tariff-scoped toolsets (`?toolset=crm,tasks` + `notifications/tools/list_changed`) vs
+  3. Гибрид: базовые мета-инструменты + pinned core tools для текущей `active_role_id` + стабильный кэшируемый префикс (`knowkit/context-compilers`).
+- Описать точную реакцию MCP-сессии и `AgenTools` на смену `active_role_id` (`POST /api/v1/auth/switch-role`) или отзыв тарифа (`policy_epoch` bump) посреди многоходового диалога.
+- **Артефакт:** Сравнительная матрица стратегий (токены, latency, prompt caching hit rate, совместимость с внешними MCP-клиентами) + `sequenceDiagram` прогрессивного обнаружения и вызова.
+
+## Блок 3. Dual-Narrowing Authz, 2-Phase HITL `ConfirmationService` и `at1:` JCS Idempotency
+- Разработать полную машину состояний и последовательность 2-фазного подтверждения мутаций (`prepare → preview + confirmation_token [TTL 5m] → human approve → commit [at1: JCS 24h dedupe]`).
+- Закрыть все гонки (race conditions):
+  - Изменение целевой сущности (OCC `version` / ETag drift) между `prepare` и `approve`.
+  - Переключение `active_role_id` или отзыв прав у инициатора/подтверждающего между `prepare` и `commit`.
+  - Cross-user approval (менеджер инициировал, руководитель одобрил): как совместить `ApprovedCommandContextResolver` (`vaulter-ai`) и `AgenTools` `ConfirmationAuthorizer`/`CommitAuthorizer`, чтобы подтверждающий обязательно обладал целевым доменным `capability`, но без скрытой эскалации прав!
+  - Повторный вызов инструмента LLM с теми же или слегка изменёнными аргументами (`at1:` JCS canonicalization).
+- **Артефакт:** `stateDiagram-v2` жизненного цикла `tool_call / confirmation` + `sequenceDiagram` 2-фазного HITL с проверками в Tx0 и Tx1.
+
+## Блок 4. Защита от Prompt Injection, Indirect Injection и Exfiltration в CRM/DMS
+- Спроектировать многоуровневую защиту против атак через:
+  1. Входящие клиентские email/мессенджеры в омниканальном инбоксе CRM.
+  2. Сообщения `Chatom`, комментарии и посты корпоративной ленты.
+  3. Загруженные PDF/DOCX/XLSX в `Vaulter` (скрытый белый текст, формулы Excel, метаданные) и проиндексированные чанки `KnowKit`.
+- Формализовать границы доверия (`Phase::ContextData` в `AgenTools`, `DisclosurePolicy`, data/instruction separation, taint tracking для untrusted контента, запрет несанкционированных цепочек «прочитал untrusted PDF → вызвал `send_email` / `submit_external`», запрет Markdown-изображений/ссылок как канала эксфильтрации).
+- **Артефакт:** Threat Model & Mitigation Matrix (вектор атаки → точка входа → барьер в FlexCRM → остаточный риск и CI-тест).
+
+## Блок 5. 152-ФЗ PII Masking Gateway (`ai_pii_map` строго внутри Tenant DB)
+- Спроектировать архитектуру маскировки персональных данных РФ (ФИО с падежами/инициалами, телефоны, email, паспорт РФ, СНИЛС, ИНН физлица 12 знаков vs юрлица 10 знаков, номера карт/счетов, адреса) перед отправкой во внешние LLM и демаскировки в ответах и вызовах инструментов:
+  - Алгоритм гибридной детекции (структурированные поля из CRM-сущностей `crm_contacts`/`org.users` + детерминированный regex/NER-пайплайн на свободном тексте документов/писем; исключение ложных срабатываний на ИНН юрлиц 10 знаков, артикулы, номера договоров).
+  - Формат плейсхолдеров (напр. `[[PII:PERSON:p042]]`), область жизни маппинга (per-thread vs per-tenant, `hmac_blind_index`), демаскировка при **потоковой передаче SSE** (sliding buffer на границах токенов `[[PII:...]]`) и при передаче плейсхолдеров обратно в аргументы MCP-инструментов (`crm_update_contact(phone="[[PII:PHONE:p007]]")`).
+  - Исключение `ai_pii_map` из логов/трейсов OTel и соблюдение права на удаление (GDPR / 152-ФЗ уничтожение ПДн).
+- **Артефакт:** Полный PG 19 DDL таблицы `ai_pii_map` (с `ENABLE + FORCE RLS`, шифрованием значений `bytea`, TTL/retention) + алгоритм потоковой маскировки/демаскировки и обработки падежей ФИО.
+
+## Блок 6. Корпоративный ACL-aware RAG (`KnowKit` + `Vaulter` + `CRM/Chatom`)
+- Спроектировать полный цикл индексации и поиска поверх `KnowKit`:
+  - Outbox-инжест из `Vaulter` (`v_outbox`: PDF/DOCX/XLSX/Sheets/Markdown → `knowkit-worker` Python Docling + Tesseract RU/EN OCR → `KnowKit` IR + R0/R1/R2 + lexical GIN + `pgvector` `halfvec`/`binary`), `CRM` (карточки/таймлайн/договоры) и `Chatom` (треды). Чётко разделить, что идёт в `KnowKit` RAG, а что остаётся на оперативном PG FTS.
+  - **Real-Time ACL Trimming без permission lag:** комбинирование грубой пре-фильтрации (`company_id`, `drive_id`, `catalog_mount_id`) на уровне SQL/`pgvector` iterative scan + обязательная онлайн-перепроверка `Vaulter AccessResolver` + `AzGuard` (`active_role_id`) перед передачей чанков в LLM и в `DiscloseEvidenceTool` (защита от утечки удалённых/отозванных документов, включая скрытие самого факта существования документа).
+  - Архитектура **`KnowKit::catalog_mounts`** для read-only монтирования общих баз (СНиП/ГОСТ/ГЭСН/421/пр, корпоративные регламенты) в выделенные БД аккаунтов без дублирования векторов (в т.ч. маршрутизация запросов `apps/ai-gateway` к центральной БД каталогов + tenant-БД аккаунта).
+  - Снятие рисков capacity qualification `KnowKit` (очереди backpressure, лимиты размера/страниц OCR, HNSW vs IVFFlat бюджет RAM в PG 19 `halfvec`, партиционирование/autovacuum).
+- **Артефакт:** `flowchart` конвейера инжеста и ACL-aware retrieval + PG 19 DDL связки `ai_rag_source_bindings` + план capacity qualification.
+
+## Блок 7. Async Worker Delegation (`v_ai_run_delegations`), SSE/PgBouncer, `ControLLM` и `AgentHub`
+- Спроектировать безопасное асинхронное исполнение многоходовых агентских прогонов и `vaulter-ai` `ResumeOfficeRun`:
+  - Таблица **`v_ai_run_delegations`** (TTL `<= 900s`, одноразовый/ограниченный scope, криптографически привязанный к `(run_id, actor_id, company_id, active_role_id, policy_epoch)`, хранение вне `v_ai_runs.input`, мгновенная ревокация при смене роли/увольнении).
+  - Замена FPM-блокирующего SSE + PG `LISTEN/NOTIFY` (`ChatEventWakeup`) на PgBouncer-совместимую доставку событий (Redis Streams / Laravel Reverb / Centrifugo `>= 6.9` + HTTP cursor fallback).
+  - Точный сквозной цикл расчёта и списания AI-кредитов: `ControLLM` `OutputClampingCalculator` → Wire v2 `reserve_v2` → `authorize_dispatch` (`$result->replayed === false` + локальный CAS) → вызов LLM (`Anthropic` / OpenAI-compatible / **`AgentHub` Rust sidecar** с PAMWS и fallback) → `ReceiptStore` `fsync` → `capture_v2` / `record_overdraft_v2` / `release_v2` (и восстановление зависших `unknown` / `dispatching`).
+- **Артефакт:** PG 19 DDL `v_ai_run_delegations` + `ai_agent_runs_overlay` + `sequenceDiagram` полного цикла «MCP/Chat запрос → PII Mask → ControLLM Reserve → AgentHub/LLM → HITL → Capture».
+
+## Блок 8. Upstream PR vs Host Boundary, Обязательные граничные случаи и CI-гейты
+- Зафиксировать точную границу доработок: какие изменения вносятся как 100% продуктово-нейтральные upstream-PR в `agentools`, `knowkit`, `vaulter-ai`, `corex-tools`, а что живёт строго в хостовых адаптерах `apps/ai-gateway`.
+- **Обязательный чеклист граничных и адверсариальных сценариев (каждый должен иметь явное инженерное решение в отчёте):**
+  1. Пользователь переключает `active_role_id` («Админ» → «Бухгалтер») посреди многоходового агентского треда или между `prepare` и `approve`.
+  2. Целевая сущность CRM/документ изменена другим сотрудником (OCC `version` drift) до нажатия HITL-кнопки `approve`.
+  3. Cross-user approval: менеджер подготовил действие через агента, руководитель одобряет — как исключить эскалацию прав и обход `capability`?
+  4. Склонение русского ФИО («Иванову Петру Сергеевичу» / «П.С. Иванова») и разрыв плейсхолдера `[[PII:PERSON:p042]]` на границе чанков SSE-стрима.
+  5. У сотрудника отозвали доступ к папке `Vaulter` через 2 секунды после индексации документа, но до `DiscloseEvidenceTool` — гарантия нулевой утечки контента и факта существования файла.
+  6. Сетевой ретрай `authorize_dispatch` в `Tariffler` вернул `dispatch_authorized: true, replayed: true` — защита от двойного платного вызова LLM.
+  7. Обрыв соединения с LLM/AgentHub после отправки промпта (статус `unknown` в `cllm_metering_records`) и восстановление без двойного списания кредитов.
+  8. Истечение TTL `v_ai_run_delegations` (`<= 900s`) во время длинного ожидания фонового воркера `ResumeOfficeRun`.
+  9. Indirect Prompt Injection внутри скрытого белого текста PDF или формулы Excel, приказывающий агенту вызвать `crm_export_*` или `send_external_*`.
+  10. Пиковая массовая загрузка 500 PDF в `Vaulter` — backpressure для `knowkit-worker` (Docling OCR) и защита памяти PG 19 `pgvector` HNSW.
+- Перечислить 10+ критических антипаттернов внедрения AI/MCP в enterprise CRM и конкретные автоматизируемые CI-гейты (`apps/ai-gateway` тесты под non-superuser ролью, indirect injection harness, PII leak tests, ACL revocation tests, `replayed === false` CAS tests).
+
+---
+
+# ЖЁСТКИЕ ТРЕБОВАНИЯ К ФОРМАТУ ОТЧЁТА (СТРОГО ДЛЯ ИИ-АГЕНТА)
+
+1. **Аудитория отчёта — ИИ-агент-архитектор**, который будет напрямую компилировать твой ответ в спецификации `plan/` и исполнимые карточки задач `Phase 07`.
+2. **СТРОГО ЗАПРЕЩЕНА любая интерактивная графика, виджеты, React/HTML-вставки, Canvas, SVG, Chart.js, таблицы-приложения.** Используй **ИСКЛЮЧИТЕЛЬНО чистый GitHub-Flavored Markdown** и текстовые блоки **Mermaid** (`flowchart`, `sequenceDiagram`, `erDiagram`, `stateDiagram-v2`, `classDiagram` — всегда бери в кавычки `""` метки узлов со скобками/спецсимволами!).
+3. **НОЛЬ воды, ноль вступлений, ноль маркетинговых рассуждений и очевидных определений.** Начинай сразу с инженерной сути; каждый абзац, таблица и блок SQL/PHP/JSON должен нести конкретное архитектурное решение, инвариант, компромисс или схему.
+4. **Точность идентификаторов:** используй точные имена пакетов, классов, таблиц и протоколов FlexCRM/Axioma из раздела Контекст (`StatelessMcpServer`, `CanonicalToolRegistry`, `AgenTools`, `ConfirmationService`, `vaulter-ai`, `v_ai_run_delegations`, `ai_pii_map`, `KnowKit`, `catalog_mounts`, `ControLLM`, `Tariffler`, `AgentHub`, `ActiveRoleGrantCondition`, `TenantSqlTransaction`); не придумывай несуществующие поля существующих таблиц без явной пометки `[NEW/PROPOSED]` или `[UPSTREAM PR]`.
+5. **Обязательная структура ответа:**
+   - `## 1. Конкурентный и SOTA-бенчмарк (выжимка решений и антипаттернов)`
+   - `## 2. Единая архитектура REST + MCP 2026-03-26 + AgenTools + Vaulter-AI`
+   - `## 3. Progressive Tool Discovery (100+ инструментов × Tariff × ActiveRole)`
+   - `## 4. Dual-Narrowing Authz, 2-Phase HITL и at1: JCS Idempotency`
+   - `## 5. Защита от Direct/Indirect Prompt Injection и Exfiltration`
+   - `## 6. 152-ФЗ PII Masking Gateway (ai_pii_map)`
+   - `## 7. Корпоративный ACL-aware RAG (KnowKit + Vaulter + catalog_mounts)`
+   - `## 8. Async Delegation (v_ai_run_delegations), SSE/PgBouncer, ControLLM и AgentHub`
+   - `## 9. Полный PG 19 DDL и контракты (SQL + JSON-RPC/MCP)`
+   - `## 10. Матрица граничных случаев, отказов, upstream-PR и CI-гейтов`

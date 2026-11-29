@@ -1,0 +1,631 @@
+{
+  "$schema": "../../../architecture/schemas/tariff-catalog.schema.json",
+  "schema_version": 1,
+  "description": "Canonical Tariffler plan catalog, orthogonal slots, 4 quota enforcement classes (A/B/C/D), all 23 FLEX-2 quota keys plus core/vertical/commerce limits, StorageGauge dual series, Ed25519 EntitlementSnapshot staleness policy, and 14-day zero-deletion downgrade policy. Unlimited capacity is represented strictly as null (mapping natively to Tariffler RuleState::Unlimited with CoverageDecision::$limitMinor = null; zero negative sentinels).",
+  "snapshot_policy": {
+    "schema_version": "entitlement.snapshot.v1",
+    "signature_algorithm": "Ed25519",
+    "canonicalization": "RFC 8785 JCS (zero floats, non-negative decimal strings for finite NUMERIC(38,0) limits, null for RuleState::Unlimited)",
+    "unlimited_value": null,
+    "unlimited_rule_state": "RuleState::Unlimited",
+    "redis_ttl_seconds": 300,
+    "write_stale_seconds": 300,
+    "read_stale_until_seconds": 900,
+    "grace_states": ["none", "grace_over_quota", "restricted"],
+    "expired_http_status": 503,
+    "expired_error_code": "entitlement_snapshot_stale",
+    "unverifiable_http_status": 403,
+    "unverifiable_error_code": "entitlement_unverifiable",
+    "feature_disabled_http_status": 403,
+    "feature_disabled_error_code": "tariff_feature_disabled",
+    "exempts_super_admin": false,
+    "quota_exceeded_http_status": 402,
+    "quota_exceeded_error_code": "quota_exceeded",
+    "rate_limit_http_status": 429,
+    "rate_limit_error_code": "rate_limit_exceeded"
+  },
+  "downgrade_policy": {
+    "auto_data_deletion_forbidden": true,
+    "grace_period_days": 14,
+    "voluntary_downgrade_effective": "current_period_end",
+    "mid_cycle_upgrade_proration": "calendar_day_kopek_brick_math_round_half_up",
+    "ai_credit_upgrade_delta_rule": "max(0, new_monthly - old_monthly)",
+    "dunning_to_readonly_days": 14,
+    "readonly_to_cold_archive_days": 90,
+    "company_owner_never_frozen": true
+  },
+  "storage_gauge": {
+    "dedup_scope": "tenant",
+    "series": [
+      {
+        "key": "storage.active_bytes",
+        "enforces_upload_block": true,
+        "http_status_on_exceed": 402,
+        "description": "Operational committed/pending blobs not pinned by active 402-FZ doc_legal_holds."
+      },
+      {
+        "key": "storage.legal_hold_bytes",
+        "enforces_upload_block": false,
+        "http_status_on_delete": 423,
+        "description": "Blobs under active 402-FZ legal hold; excluded from operational upload block to prevent compliance deadlock."
+      }
+    ]
+  },
+  "quota_classes": {
+    "A": {
+      "name": "Boolean Feature Flags & Tier Parameters",
+      "source_of_truth": "Tariffler FeatureKind::Boolean / FeatureEvaluation::$attributes",
+      "hot_path": "Ed25519 EntitlementSnapshot (Redis 300s / write_stale 300s / read_stale_until 900s -> 503)",
+      "denial_http": 403,
+      "denial_code": "tariff_feature_disabled"
+    },
+    "B": {
+      "name": "Low/Mid-Cardinality Occupancy & Capacity",
+      "source_of_truth": "Tariffler SeatOccupancy (trf_seat_allocations) + PoolMode::Capacity (trf_capacity_allocations)",
+      "hot_path": "Synchronous Control Plane Wire RPC (fail-closed 503 on CP outage)",
+      "denial_http": 402,
+      "denial_code": "quota_exceeded"
+    },
+    "C": {
+      "name": "High-Cardinality Entity & Per-Parent Caps",
+      "source_of_truth": "Limit in EntitlementSnapshot (non-negative decimal string or null for RuleState::Unlimited); live counter in tenant access.acc_quota_counters",
+      "hot_path": "Atomic Tx1 ON CONFLICT DO SELECT FOR UPDATE or access.consume_entity_quota_v1() / pg_try_advisory_xact_lock (409)",
+      "denial_http": 402,
+      "denial_code": "quota_exceeded"
+    },
+    "D": {
+      "name": "Consumables, Gauges, Metered AI & Rate Limits",
+      "source_of_truth": "Tariffler StorageGauge + FiniteGrants + ControLLM Wire v2 + Redis/Proxyma GCRA",
+      "hot_path": "Fail-closed 503 on paid compute outage; 402 on credit/storage exhaustion; 429 on rate limits",
+      "denial_http": 402,
+      "rate_denial_http": 429
+    }
+  },
+  "slots": [
+    {
+      "slot": "plan",
+      "priority": 100,
+      "kind": "base_tier",
+      "plans": ["solo", "smb_pro", "enterprise"],
+      "feature_namespaces": ["org.*", "crm.*", "tasks.*", "attributes.*", "vaulter.*", "storage.*", "comms.*", "soc.*", "calendar.*", "mkg.*", "intl.*", "audit.*", "ai.*", "mcp.*"]
+    },
+    {
+      "slot": "app:construction",
+      "priority": 200,
+      "kind": "vertical",
+      "module": "modules/verticals/Construction",
+      "schema": "vert_construction",
+      "feature_namespaces": ["vert.construction.*"]
+    },
+    {
+      "slot": "app:tenant_commerce",
+      "priority": 200,
+      "kind": "vertical",
+      "module": "modules/crm-core/TenantCommerce",
+      "schema": "commerce",
+      "feature_namespaces": ["commerce.*"]
+    },
+    {
+      "slot": "app:attendance",
+      "priority": 200,
+      "kind": "vertical",
+      "module": "modules/crm-core/Attendance",
+      "schema": "office_ops",
+      "feature_namespaces": ["attendance.*"],
+      "legacy_namespace_alias": "att.*"
+    },
+    {
+      "slot": "addon:ai_pack",
+      "priority": 300,
+      "kind": "addon",
+      "feature_namespaces": ["ai.agents.max", "ai.credits.topup_pool", "ai.overdraft_consent"]
+    },
+    {
+      "slot": "addon:storage",
+      "priority": 300,
+      "kind": "addon",
+      "feature_namespaces": ["storage.gb.max", "storage.active_bytes"]
+    },
+    {
+      "slot": "addon:seats_extra",
+      "priority": 300,
+      "kind": "addon",
+      "feature_namespaces": ["org.seats.max", "org.companies.max"]
+    },
+    {
+      "slot": "addon:compliance_archive",
+      "priority": 300,
+      "kind": "addon",
+      "feature_namespaces": ["storage.legal_hold_bytes", "audit.retention_days"]
+    },
+    {
+      "slot": "trf_overrides",
+      "priority": 1000,
+      "kind": "override",
+      "modes": ["local_block", "narrow_limit", "replace_rule"]
+    }
+  ],
+  "plans": {
+    "solo": {
+      "display_name": "Solo (Standard)",
+      "base_plan": null,
+      "org_mode_default": "single",
+      "features": {
+        "org.holding_mode": false,
+        "crm.account_health.enabled": false,
+        "tasks.dynamic_workflows": false,
+        "tasks.approvals": false,
+        "tasks.recurrence_dependencies_kpi": false,
+        "attributes.entities.custom_create": false,
+        "vaulter.collab": false,
+        "vaulter.sheets": false,
+        "vaulter.doc_templates_pdf": false,
+        "comms.messenger.enabled": true,
+        "comms.voice_messages.enabled": false,
+        "comms.webhooks.enabled": false,
+        "soc.feed.enabled": true,
+        "soc.announcements.requires_ack": false,
+        "calendar.resource_booking": false,
+        "calendar.external_sync": false,
+        "intl.multicurrency": false,
+        "mcp.write.enabled": false,
+        "ai.overdraft_consent": false
+      }
+    },
+    "smb_pro": {
+      "display_name": "SMB Pro",
+      "base_plan": "solo",
+      "org_mode_default": "single",
+      "features": {
+        "org.holding_mode": true,
+        "crm.account_health.enabled": false,
+        "tasks.dynamic_workflows": true,
+        "tasks.approvals": true,
+        "tasks.recurrence_dependencies_kpi": true,
+        "attributes.entities.custom_create": true,
+        "vaulter.collab": true,
+        "vaulter.sheets": true,
+        "vaulter.doc_templates_pdf": true,
+        "comms.messenger.enabled": true,
+        "comms.voice_messages.enabled": true,
+        "comms.webhooks.enabled": true,
+        "soc.feed.enabled": true,
+        "soc.announcements.requires_ack": true,
+        "calendar.resource_booking": true,
+        "calendar.external_sync": true,
+        "intl.multicurrency": true,
+        "mcp.write.enabled": true,
+        "ai.overdraft_consent": false
+      }
+    },
+    "enterprise": {
+      "display_name": "Enterprise",
+      "base_plan": "smb_pro",
+      "org_mode_default": "holding",
+      "features": {
+        "org.holding_mode": true,
+        "crm.account_health.enabled": true,
+        "tasks.dynamic_workflows": true,
+        "tasks.approvals": true,
+        "tasks.recurrence_dependencies_kpi": true,
+        "attributes.entities.custom_create": true,
+        "vaulter.collab": true,
+        "vaulter.sheets": true,
+        "vaulter.doc_templates_pdf": true,
+        "comms.messenger.enabled": true,
+        "comms.voice_messages.enabled": true,
+        "comms.webhooks.enabled": true,
+        "soc.feed.enabled": true,
+        "soc.announcements.requires_ack": true,
+        "calendar.resource_booking": true,
+        "calendar.external_sync": true,
+        "intl.multicurrency": true,
+        "mcp.write.enabled": true,
+        "ai.overdraft_consent": false
+      }
+    }
+  },
+  "quota_keys": [
+    {
+      "key": "tasks.max_coassignees",
+      "legacy_alias": "tasks.max_coassignees",
+      "origin": "flex2_23",
+      "slot": "plan",
+      "class": "C",
+      "unit": "per_task",
+      "defaults": { "solo": "20", "smb_pro": "20", "enterprise": "50" },
+      "denial_http": 402,
+      "denial_code": "quota_exceeded"
+    },
+    {
+      "key": "tasks.max_checklist_items",
+      "legacy_alias": "tasks.max_checklist_items",
+      "origin": "flex2_23",
+      "slot": "plan",
+      "class": "C",
+      "unit": "per_task",
+      "defaults": { "solo": "200", "smb_pro": "200", "enterprise": "500" },
+      "denial_http": 402,
+      "denial_code": "quota_exceeded"
+    },
+    {
+      "key": "tasks.dependency_graph_max_edges",
+      "legacy_alias": "tasks.dependency_graph_max_edges",
+      "origin": "flex2_23",
+      "slot": "plan",
+      "class": "C",
+      "unit": "per_project",
+      "defaults": { "solo": "500", "smb_pro": "500", "enterprise": "2000" },
+      "denial_http": 402,
+      "denial_code": "quota_exceeded"
+    },
+    {
+      "key": "tasks.recurrence_window_days",
+      "legacy_alias": "tasks.recurrence_window_days",
+      "origin": "flex2_23",
+      "slot": "plan",
+      "class": "A",
+      "parameter_kind": "operational_param",
+      "unit": "days",
+      "defaults": { "solo": "30", "smb_pro": "30", "enterprise": "30" },
+      "denial_http": 422,
+      "denial_code": "validation_failed"
+    },
+    {
+      "key": "soc.groups_max",
+      "legacy_alias": "soc.groups_max",
+      "origin": "flex2_23",
+      "slot": "plan",
+      "class": "C",
+      "unit": "count",
+      "defaults": { "solo": "10", "smb_pro": "50", "enterprise": "500" },
+      "denial_http": 402,
+      "denial_code": "quota_exceeded"
+    },
+    {
+      "key": "soc.post_attachments_max",
+      "legacy_alias": "soc.post_attachments_max",
+      "origin": "flex2_23",
+      "slot": "plan",
+      "class": "C",
+      "unit": "per_post",
+      "defaults": { "solo": "10", "smb_pro": "10", "enterprise": "20" },
+      "denial_http": 402,
+      "denial_code": "quota_exceeded"
+    },
+    {
+      "key": "soc.poll_options_max",
+      "legacy_alias": "soc.poll_options_max",
+      "origin": "flex2_23",
+      "slot": "plan",
+      "class": "C",
+      "unit": "per_poll",
+      "physical_position_ceiling": 50,
+      "anonymous_poll_k_anonymity_min": 5,
+      "defaults": { "solo": "20", "smb_pro": "20", "enterprise": "50" },
+      "denial_http": 402,
+      "denial_code": "quota_exceeded"
+    },
+    {
+      "key": "soc.fanout_batch_size",
+      "legacy_alias": "soc.fanout_batch_size",
+      "origin": "flex2_23",
+      "slot": "plan",
+      "class": "A",
+      "parameter_kind": "ops_config_non_billable",
+      "unit": "rows_per_chunk",
+      "defaults": { "solo": "500", "smb_pro": "500", "enterprise": "500" },
+      "denial_http": null,
+      "denial_code": null
+    },
+    {
+      "key": "calendar.max_sync_connections",
+      "legacy_alias": "calendar.max_sync_connections",
+      "origin": "flex2_23",
+      "slot": "plan",
+      "class": "C",
+      "unit": "count",
+      "defaults": { "solo": "0", "smb_pro": "5", "enterprise": "25" },
+      "denial_http": 402,
+      "denial_code": "quota_exceeded"
+    },
+    {
+      "key": "calendar.max_attendees_per_event",
+      "legacy_alias": "calendar.max_attendees_per_event",
+      "origin": "flex2_23",
+      "slot": "plan",
+      "class": "C",
+      "unit": "per_event",
+      "defaults": { "solo": "50", "smb_pro": "50", "enterprise": "200" },
+      "denial_http": 402,
+      "denial_code": "quota_exceeded"
+    },
+    {
+      "key": "calendar.max_freebusy_participants",
+      "legacy_alias": "calendar.max_freebusy_participants",
+      "origin": "flex2_23",
+      "slot": "plan",
+      "class": "C",
+      "unit": "per_query",
+      "defaults": { "solo": "20", "smb_pro": "20", "enterprise": "50" },
+      "denial_http": 402,
+      "denial_code": "quota_exceeded"
+    },
+    {
+      "key": "mkg.emails_month",
+      "legacy_alias": "mkg.emails_month",
+      "origin": "flex2_23",
+      "slot": "plan",
+      "class": "D",
+      "unit": "per_month",
+      "defaults": { "solo": "0", "smb_pro": "50000", "enterprise": "250000" },
+      "denial_http": 402,
+      "denial_code": "quota_exceeded"
+    },
+    {
+      "key": "mkg.senders_max",
+      "legacy_alias": "mkg.senders_max",
+      "origin": "flex2_23",
+      "slot": "plan",
+      "class": "C",
+      "unit": "count",
+      "defaults": { "solo": "0", "smb_pro": "3", "enterprise": "15" },
+      "denial_http": 402,
+      "denial_code": "quota_exceeded"
+    },
+    {
+      "key": "mkg.daily_send_limit",
+      "legacy_alias": "mkg.daily_send_limit",
+      "origin": "flex2_23",
+      "slot": "plan",
+      "class": "D",
+      "rate_limited": true,
+      "unit": "per_day",
+      "defaults": { "solo": "0", "smb_pro": "5000", "enterprise": "25000" },
+      "denial_http": 429,
+      "denial_code": "rate_limit_exceeded"
+    },
+    {
+      "key": "mkg.chain_steps_month",
+      "legacy_alias": "mkg.chain_steps_month",
+      "origin": "flex2_23",
+      "slot": "plan",
+      "class": "D",
+      "unit": "per_month",
+      "defaults": { "solo": "0", "smb_pro": "200000", "enterprise": "1000000" },
+      "denial_http": 402,
+      "denial_code": "quota_exceeded"
+    },
+    {
+      "key": "ai.mcp_calls_per_hour",
+      "legacy_alias": "ai.mcp_calls_per_hour",
+      "origin": "flex2_23",
+      "slot": "plan",
+      "class": "D",
+      "rate_limited": true,
+      "unit": "per_hour_per_principal",
+      "defaults": { "solo": "1000", "smb_pro": "1000", "enterprise": "1000" },
+      "denial_http": 429,
+      "denial_code": "rate_limit_exceeded"
+    },
+    {
+      "key": "ai.tool_calls_per_day",
+      "legacy_alias": "ai.tool_calls_per_day",
+      "origin": "flex2_23",
+      "slot": "plan",
+      "class": "D",
+      "rate_limited": true,
+      "unit": "per_day_per_principal",
+      "defaults": { "solo": "5000", "smb_pro": "5000", "enterprise": "5000" },
+      "denial_http": 429,
+      "denial_code": "rate_limit_exceeded"
+    },
+    {
+      "key": "ai.agents.max",
+      "legacy_alias": "ai.agents_max",
+      "origin": "flex2_23",
+      "slot": "plan+addon:ai_pack",
+      "class": "B",
+      "unit": "count",
+      "defaults": { "solo": "1", "smb_pro": "5", "enterprise": "50" },
+      "denial_http": 402,
+      "denial_code": "quota_exceeded"
+    },
+    {
+      "key": "ai.confirm_token_ttl_minutes",
+      "legacy_alias": "ai.confirm_token_ttl_minutes",
+      "origin": "flex2_23",
+      "slot": "plan",
+      "class": "A",
+      "parameter_kind": "ops_security_non_loosening",
+      "unit": "minutes",
+      "defaults": { "solo": "5", "smb_pro": "5", "enterprise": "5" },
+      "denial_http": 403,
+      "denial_code": "confirmation_expired"
+    },
+    {
+      "key": "ai.tool_dedupe_ttl_hours",
+      "legacy_alias": "ai.tool_dedupe_ttl_hours",
+      "origin": "flex2_23",
+      "slot": "plan",
+      "class": "A",
+      "parameter_kind": "ops_security",
+      "unit": "hours",
+      "defaults": { "solo": "24", "smb_pro": "24", "enterprise": "24" },
+      "denial_http": null,
+      "denial_code": null
+    },
+    {
+      "key": "intl.dadata_requests_per_day",
+      "legacy_alias": "intl.dadata_requests_per_day",
+      "origin": "flex2_23",
+      "slot": "plan",
+      "class": "D",
+      "rate_limited": true,
+      "unit": "per_day_utc",
+      "defaults": { "solo": "1000", "smb_pro": "10000", "enterprise": "50000" },
+      "denial_http": 429,
+      "denial_code": "rate_limit_exceeded"
+    },
+    {
+      "key": "attendance.work_schedules.max",
+      "legacy_alias": "att.work_schedules_max",
+      "origin": "flex2_23",
+      "slot": "app:attendance",
+      "class": "C",
+      "unit": "count",
+      "defaults": { "solo": "20", "smb_pro": "20", "enterprise": "100" },
+      "denial_http": 402,
+      "denial_code": "quota_exceeded"
+    },
+    {
+      "key": "attendance.timesheet_history_months",
+      "legacy_alias": "att.timesheet_history_months",
+      "origin": "flex2_23",
+      "slot": "app:attendance",
+      "class": "A",
+      "parameter_kind": "tier_param",
+      "unit": "months",
+      "defaults": { "solo": "12", "smb_pro": "36", "enterprise": null },
+      "denial_http": 403,
+      "denial_code": "tariff_feature_disabled"
+    },
+    {
+      "key": "org.seats.max",
+      "origin": "platform_core",
+      "slot": "plan+addon:seats_extra",
+      "class": "B",
+      "unit": "seats",
+      "defaults": { "solo": "5", "smb_pro": "50", "enterprise": null },
+      "denial_http": 402,
+      "denial_code": "quota_seats_exceeded"
+    },
+    {
+      "key": "org.companies.max",
+      "origin": "platform_core",
+      "slot": "plan+addon:seats_extra",
+      "class": "B",
+      "unit": "companies",
+      "defaults": { "solo": "1", "smb_pro": "3", "enterprise": "25" },
+      "denial_http": 402,
+      "denial_code": "quota_exceeded"
+    },
+    {
+      "key": "org.departments.max",
+      "origin": "platform_core",
+      "slot": "plan",
+      "class": "C",
+      "unit": "departments",
+      "defaults": { "solo": "5", "smb_pro": "50", "enterprise": null },
+      "denial_http": 402,
+      "denial_code": "quota_exceeded"
+    },
+    {
+      "key": "crm.pipelines.max",
+      "origin": "platform_core",
+      "slot": "plan",
+      "class": "C",
+      "unit": "pipelines",
+      "defaults": { "solo": "1", "smb_pro": "10", "enterprise": null },
+      "denial_http": 402,
+      "denial_code": "quota_exceeded"
+    },
+    {
+      "key": "crm.deals.max",
+      "origin": "platform_core",
+      "slot": "plan",
+      "class": "C",
+      "unit": "deals",
+      "defaults": { "solo": "1000", "smb_pro": "50000", "enterprise": null },
+      "denial_http": 402,
+      "denial_code": "quota_exceeded"
+    },
+    {
+      "key": "crm.contacts.max",
+      "origin": "platform_core",
+      "slot": "plan",
+      "class": "C",
+      "unit": "contacts",
+      "defaults": { "solo": "5000", "smb_pro": "100000", "enterprise": null },
+      "denial_http": 402,
+      "denial_code": "quota_exceeded"
+    },
+    {
+      "key": "tasks.templates.max",
+      "origin": "platform_core",
+      "slot": "plan",
+      "class": "C",
+      "unit": "templates",
+      "defaults": { "solo": "10", "smb_pro": "100", "enterprise": null },
+      "denial_http": 402,
+      "denial_code": "quota_exceeded"
+    },
+    {
+      "key": "attributes.entities.custom_create.max",
+      "origin": "platform_core",
+      "slot": "plan",
+      "class": "C",
+      "unit": "smart_process_entities",
+      "defaults": { "solo": "0", "smb_pro": "5", "enterprise": null },
+      "denial_http": 402,
+      "denial_code": "quota_exceeded"
+    },
+    {
+      "key": "storage.gb.max",
+      "origin": "platform_core",
+      "slot": "plan+addon:storage",
+      "class": "D",
+      "gauge_series": "storage.active_bytes",
+      "unit": "gigabytes",
+      "defaults": { "solo": "10", "smb_pro": "100", "enterprise": "500" },
+      "defaults_bytes_minor": {
+        "solo": "10737418240",
+        "smb_pro": "107374182400",
+        "enterprise": "536870912000"
+      },
+      "denial_http": 402,
+      "denial_code": "quota_storage_exceeded"
+    },
+    {
+      "key": "audit.retention_days",
+      "origin": "platform_core",
+      "slot": "plan+addon:compliance_archive",
+      "class": "A",
+      "parameter_kind": "tier_param",
+      "unit": "days",
+      "defaults": { "solo": "90", "smb_pro": "365", "enterprise": "1825" },
+      "denial_http": 403,
+      "denial_code": "tariff_feature_disabled"
+    },
+    {
+      "key": "ai.credits.monthly",
+      "origin": "platform_core",
+      "slot": "plan+addon:ai_pack",
+      "class": "D",
+      "unit": "minor_credits",
+      "defaults": { "solo": "100000", "smb_pro": "2000000", "enterprise": "20000000" },
+      "denial_http": 402,
+      "denial_code": "ai_credits_exhausted"
+    },
+    {
+      "key": "vert.construction.objects.max",
+      "origin": "vertical_construction",
+      "slot": "app:construction",
+      "class": "B",
+      "unit": "objects",
+      "defaults": { "solo": "5", "smb_pro": "25", "enterprise": null },
+      "denial_http": 402,
+      "denial_code": "quota_exceeded"
+    },
+    {
+      "key": "vert.construction.smeta_runs.monthly",
+      "origin": "vertical_construction",
+      "slot": "app:construction",
+      "class": "D",
+      "unit": "runs_per_month",
+      "defaults": { "solo": "20", "smb_pro": "200", "enterprise": "2000" },
+      "denial_http": 402,
+      "denial_code": "quota_exceeded"
+    }
+  ]
+}

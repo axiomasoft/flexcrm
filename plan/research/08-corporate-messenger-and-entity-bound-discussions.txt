@@ -1,0 +1,160 @@
+# ЦЕЛЬ DEEP RESEARCH АУДИТА
+
+Провести исчерпывающий архитектурно-инженерный аудит подсистемы **Корпоративного мессенджера (1:1 DM, командные каналы, треды, вложения, голос, опросы, вебхуки) и Контекстных обсуждений сущностей (Задачи, Сделки, Заявки, Документы, Посты ленты, Отраслевые наряды)** для backend-first, AI-native платформы **FlexCRM** поверх production-ready пакета **`axiomasoft/chatom` 1.0** и **Laravel Reverb**.
+
+Главная задача аудита — выдать готовые к прямому переносу в спецификацию, PG 19 DDL и код инженерные решения для модулей `modules/comms-social/Messenger` и `modules/comms-social/EntityDiscussions` (PG-схема `comms` внутри макро-клетки `apps/comms-social`). Ключевые инженерные вызовы, требующие безупречного решения:
+1. Моделирование единой топологии `Chatom` Spaces: 1:1 ЛС (`openDirect` UUIDv5), командные каналы/треды, **контекстные обсуждения сущностей (`msg_entity_channels` в Space с `withoutMembers()`)** и **L2-изоляция компаний холдинга** поверх таблиц `chatom_*` (в которых нет `tenant_id`/`company_id` в SQL!).
+2. **Синхронизация ACL сущности ↔ канала и мгновенная ревокация открытых Laravel Reverb WS-соединений** при смене прав на сделку/задачу/документ, удалении из отдела/группы или **переключении `active_role_id`** («Админ → Бухгалтер»), плюс надёжный **reconnection recovery** без потери и дублирования сообщений.
+3. Масштабируемые **unread counters, read watermarks, presence и `@mention` fan-out** — особенно для `withoutMembers()` сущностных каналов, где у пользователя есть доступ к 50 000 сделок.
+4. **Омниканальные внешние коннекторы** (Telegram, WhatsApp, Email, Телефония, Webchat): архитектура мостов между внешними провайдерами (`Proxyma`), `crm_conversations` / `crm_timeline` (`apps/crm-core`) и `Chatom` (включая приватные whisper-заметки команды).
+5. **Durable AI Bot Reply Slots** (`agentools/chatom`, `knowkit/chatom`), host-pruner и **fail-closed оркестратор GDPR/152-ФЗ стирания субъекта** поверх per-message `MessagePurgeMemberV2`.
+
+---
+
+# КОНТЕКСТ ПРОЕКТА FLEXCRM И ЭКОСИСТЕМЫ ПАКЕТОВ
+
+## 1. Технологический стек, макро-клетка и границы
+- **Стек:** `PHP 8.6` (PHP-FPM + Nginx, без Octane/Fibers на старте), `Laravel 13.8` (`"dont-discover": ["*"]`), `PostgreSQL 19` (`ltree`, `btree_gist`, `pg_trgm`, `pgvector`, native `DEFAULT uuidv7()`), `Redis 7` (`AOF everysec`, `noeviction`), `axiomasoft/packman 0.1.2`, **`Laravel Reverb` (`:8081`)**, `ClamAV >= 1.5.5`, Zero-AGPL S3 (CAS, `If-None-Match: "*"`, потоковая выдача `StreamedResponse`/`X-Accel-Redirect`, `GC > PITR + 48ч`), `ffprobe`/`ffmpeg` в worker-образе (для `chatom-voice-message`).
+- **Макро-клетка `apps/comms-social` (Tenant Data Plane, выделенная БД аккаунта `acc_<hex>`):**
+  - Модули: `Messenger` и `EntityDiscussions` владеют PG-схемой `comms`; соседи `CompanyFeed` (`social`), `EventsAudit` и `Notifications` (`audit`) изолированы горизонтальным Deptrac (`Contracts`-only, 0 кросс-схемных SQL FK — гейт `V3`).
+  - Кросс-клеточная изоляция: классы `apps/crm-core`, `apps/office-files`, `apps/ai-gateway` физически отсутствуют в `vendor/` — проверка прав на родительские сущности (сделка, задача, заявка, документ `Vaulter`, наряд вертикали), получение событий отзыва прав и вызов AI-ботов идут строго через `WireClient` (`packages/wire`: RFC 8785 JCS, `pg_try_advisory_xact_lock` → `409`, `FlexCrm-Deadline-Remaining-Ms`, W3C `traceparent`, 0 сетевого I/O внутри TX `I-4`) и `OutboxWriter`/`FencedConsumer` (`packages/outbox`).
+  - Инвариант `S21`: `packman.schema.auto_load_migrations = false`; все `chatom_*` мигрируют через host-обёртки в схему `comms` (0 прикладных объектов в `public`, гейт `V1`).
+
+## 2. Верифицированный аудит пакета `axiomasoft/chatom` и AI-мостов
+- **Зрелость и состав (`axiomasoft/chatom` = строго `"1.0.0"` в `options.versions`, MIT, 5 382 теста, 90.17% line / 99.93% type cov):**
+  - Core (`Chatom\`, 15 таблиц): `chatom_space_state`, `chatom_schema_registry`, `chatom_channels`, `chatom_members`, `chatom_messages` (структурированный JSON `content` + `body`, `parent_id`, `thread_root_id`, `reply_to_id`, `quoted_message_id`, `revision`, `client_message_id`), `chatom_reactions`, `chatom_pins`, `chatom_mentions`, `chatom_message_hides`, `chatom_receipts`, `chatom_outbox`, `chatom_outbox_deliveries`, `chatom_agent_reply_slots`, `chatom_agent_reply_changes`, `chatom_audit_records`.
+  - Add-ons: `chatom-attachments` (`chatom_attachments`), `chatom-poll` (`chatom_polls`, `chatom_poll_votes`), `chatom-voice-message` (`ffprobe`/`ffmpeg`, 64 пика waveform, лимит `300s`), `chatom-webhooks` (`chatom_webhook_{endpoints,deliveries}`, Standard Webhooks + DLQ), опционально `chatom-forum` (16 таблиц).
+  - Префиксы таблиц настраиваются per-space; синхронизация схем — `chatom:schema:sync`; запрет `ALTER` чужих таблиц (O1–O8).
+- **Точные контракты и ограничения `Chatom` (проверено по коду):**
+  1. **Плагины:** старый `Chatom\Plugins\Contracts\Plugin` удалён → реализуется `Packman\Plugins\Contracts\Registry\ExtensionPlugin` + `Chatom\Plugins\Contracts\ChatomExtension` (`PluginManifest` без `name`).
+  2. **Конфиг `config/chatom.php`:** `spaces` — строго плоский список FQCN (для `config:cache`); `channel_types` — только массивы (кастомные классы через `PluginRegistrar::channelType()`); `route.endpoints` по умолчанию `[]` → явно включать `['presence', 'typing', 'search']`; ID-стратегия per space — **`uuid7`** (обязательна для детерминированного UUIDv5 `openDirect($actorA, $actorB)`).
+  3. **Tenancy:** `Chatom\Tenancy\TenantContext` изолирует кэш/WS/очереди, **НЕ добавляет `tenant_id` в SQL** (совместимо с L1 DB-per-account, но **не обеспечивает L2-изоляцию компаний холдинга** на уровне SQL — это задача host-слоя FlexCRM!).
+  4. **Spaces `withoutMembers()`:** позволяет создавать контекстные каналы без ведения списков в `chatom_members`, делегируя авторизацию кастомной `ChannelPolicy`, но в `Chatom` **нет встроенной полиморфной таблицы `(entity_type, entity_id) ↔ channel_id` и трейта `HasDiscussion`** — их создаёт FlexCRM (`comms.msg_entity_channels`).
+  5. **Realtime Reverb:** имена каналов строго через `Chatom\Realtime\Internal\DefaultChannelNamer`; `REVERB_APP_SECRET` хранится только в `apps/comms-social`. **Подтверждённая уязвимость без host-компенсации:** при отзыве участника/прав REST закрывается немедленно, но открытая WS-подписка Reverb продолжает получать broadcast до реконнекта или явного `disposition = 'clear'`.
+  6. **AI-боты:** нативные хуки `Agent`, `DurableAgentHandler`, `AgentTrigger` (`MentionTrigger`, `CommandTrigger`, `DirectChannelTrigger`). Подключаются `agentools/chatom` (`AgenTools\Chatom\`: типизированные узлы `agentools.ai-citation` v3, `artifact-ref` v2, `action-ref` v2, `response` v1) и `knowkit/chatom` (`KnowKitDurableAgentHandler implements DurableAgentHandler` → RAG с проверяемыми цитатами в `chatom_agent_reply_slots`/`changes`).
+  7. **Подтверждённые пробелы `Chatom` (требуют host-реализации или чистых upstream-PR):** нет pruner для `chatom_agent_reply_slots/changes`, нет TTL/retention политики сообщений, нет subject-level GDPR erasure оркестратора (`MessagePurgeMemberV2` — только per-message хук!).
+
+## 3. 2-уровневый Tenant, Базовый контур API/Событий, Тарифы и Безопасность
+- **L2 Холдинг (`org_companies` `ltree`, `org_departments` `ltree`) + PG 19 RLS:** host-таблицы в схеме `comms` (`msg_channel_scopes`, `msg_entity_channels`, `msg_entity_subscriptions`, `msg_realtime_publish_intents`, `msg_omnichannel_bindings`, `msg_erasure_jobs`) обязаны иметь `company_id uuid` и **`ENABLE + FORCE ROW LEVEL SECURITY`** с InitPlan `SET LOCAL` (`flexcrm.company_id`, `flexcrm.company_mode`, `flexcrm.actor_id`), проверяемые под non-superuser ролью `comms_runtime`.
+- **Поверхность контрактов (`Messenger` + `EntityDiscussions`):**
+  - **REST v1:** `POST /api/v1/comms/direct`, `GET/POST /api/v1/comms/channels`, `GET/POST /api/v1/comms/channels/{id}/messages`, `POST /api/v1/comms/messages/{id}/reactions`, `POST /api/v1/comms/channels/{id}/polls`, `GET/POST /api/v1/comms/discussions/{entityType}/{entityId}/messages`, `POST /api/v1/realtime/auth`.
+  - **Internal Wire RPC (`packages/wire`):** `POST /internal/v1/comms/{ensure_entity_channel,revoke_entity_channel_access,erase_subject_comms_data}` (с JCS `jcs-sha256-v1:`, `pg_try_advisory_xact_lock` → `409 command_in_progress`, `FlexCrm-Deadline-Remaining-Ms`, W3C `traceparent`).
+  - **AsyncAPI 3.0 Domain Events:**
+    - *Produces:* `comms.message.posted`, `comms.entity_discussion.created`.
+    - *Consumes:* `access.acl_revoked`, `access.active_role.switched`, `identity.membership.revoked`, `org.department.member_removed`, `crm.*`, `tsk.*`, `vaulter.node.permissions_changed`.
+- **Активная роль (`active_role_id`) и права `AzGuard`:** ключи `comms.channel.{create,manage,archive}` + делегированные права родительской сущности (`crm.*`, `tsk.*`, `vaulter.*`, `soc.*`, `vert.*`). Переключение роли («Админ → Бухгалтер») меняет видимость сущностей CRM/Tasks/Vaulter и мгновенно меняет доступ к привязанным `msg_entity_channels` (с отправкой `disposition = 'clear'` в Reverb). Авторизация в `AzGuard` строго в Tx0 вне `DB::transaction()` (из-за `authority_transaction`).
+- **Тарифы (`Tariffler`):** `comms.messenger.enabled` (Standard+), `comms.voice_messages.enabled` (Pro+), `comms.webhooks.enabled` (Pro+), квоты хранилища `Vaulter` (`storage.bytes`), лимиты AI-кредитов (`ControLLM` + `Tariffler`) для вызовов ботов.
+- **Инварианты и целевые SLO:**
+  - `I-4` (0 сетевого I/O в `DB::transaction()`), `I-6` (0 сессионных `pg_advisory_lock`), `Н1–Н4` (🔴 `Н2` запрет авто-слияния identity по телефону/email; `Н3` неуникальные телефоны).
+  - `UNIQUE(source_event_id, recipient_id, disposition)` в `msg_realtime_publish_intents` (`disposition: deliver|clear`).
+  - **MCP & AI-безопасность:**
+    - `CanonicalToolRegistry` (`knowkit/mcp-bridge` `2026-03-26`) жёстко запрещает `tenantId`, `accountId`, `companyId`, `actorId`, `activeRoleId`, `grants` в JSON Schema аргументов LLM;
+    - `comms.post_message` и `comms.open_direct` проходят через 2-фазный `ConfirmationGate` (`AgenTools`, TTL 5 мин, JCS `at1:` dedupe 24ч), за исключением прямой записи бота в собственный `chatom_agent_reply_slots` при явном вызове пользователем;
+    - `comms.read_messages`, `comms.search_messages` и `comms.get_entity_discussion` пропускают вывод через 152-ФЗ PII-маскирование (`ai_pii_map` локально в БД) и проверяют `ChannelPolicy` под текущей `active_role_id`.
+  - **Медиа- и вебхук-инварианты:** приватные вложения (`chatom-attachments`, `chatom-voice-message` 64 пика / 300s) хранятся в Zero-AGPL S3 CAS (`If-None-Match: "*"`, `GC > PITR + 48ч`), проходят `ClamAV >= 1.5.5` до публикации и отдаются строго через `StreamedResponse` / Nginx `location ^~ /_internal_files/` после онлайн-проверки прав; исходящие `chatom-webhooks` (Standard Webhooks + DLQ) соблюдают SSRF/IP-pinning.
+  - **Целевые масштабы и SLO:** до `10 000` пользователей и `500 000` сущностных каналов на аккаунт; p95 доставки сообщения через Reverb `< 250 ms`; ревокация открытой WS-подписки после отзыва прав или смены роли `<= 5 s` (и `0` утечек сообщений при channel rotation по `acl_version`); вычисление unread-бейджа пользователя `< 50 ms` независимо от общего числа сущностей в CRM.
+
+---
+
+# ОБЯЗАТЕЛЬНЫЙ КОНКУРЕНТНЫЙ И SOTA-БЕНЧМАРК
+
+Проведи глубокий инженерный разбор (модели данных, протоколы WS, синхронизация ACL, омниканальность, масштабирование, антипаттерны) для **7 эталонных систем**:
+1. **Bitrix24 Messenger + живые комментарии сущностей:** объединение корпоративного чата с комментариями задач/сделок/файлов, проблемы дублирования уведомлений, утечки доступа к чату задачи после снятия наблюдателя, разрыв между чатом и CRM-таймлайном.
+2. **Slack:** архитектура DM / групповых DM (MPDM) / публичных и приватных каналов / тредов, вычисление unread counters и mention badges, дебаунс typing/presence, reconnection sync, Slack Connect (аналог кросс-компанейских каналов в холдинге).
+3. **Mattermost / Rocket.Chat:** self-hosted multi-team изоляция (аналог L2 компаний холдинга), retention & compliance export, GDPR erasure в мессенджере без разрушения контекста тредов.
+4. **Zulip:** строго типизированные топики/потоки, чистота unread-модели и фокусированный поиск без информационного шума.
+5. **amoCRM (Kommo) / Intercom / Chatwoot:** эталонная омниканальная архитектура — единое окно оператора (Telegram/WhatsApp/Email/Telephony/Webchat), автоматическая маршрутизация в `crm_conversations`, внутренние приватные заметки команды (whispers) в одном треде с клиентом, защита от случайной отправки внутренней заметки внешнему клиенту!
+
+Для каждой системы зафиксируй: (а) **конкретные паттерны для переноса в FlexCRM**, (б) **фатальные баги и антипаттерны, которых нужно избежать**.
+
+---
+
+# КОНКРЕТНЫЕ ВОПРОСЫ И ОБЯЗАТЕЛЬНЫЕ ВЫХОДНЫЕ АРТЕФАКТЫ
+
+Ответь исчерпывающе, с точными алгоритмами, SQL и диаграммами на все **8 инженерных блоков**:
+
+## Блок 1. Топология `Chatom` Spaces, DM / Каналы / Треды и L2-изоляция холдинга
+- Спроектируй канонический набор Spaces в `config/chatom.php` (плоский список FQCN, стратегия `uuid7`):
+  - `MessengerSpace` (1:1 DM через детерминированный UUIDv5 `openDirect`, групповые DM, командные публичные/приватные каналы `team` preset, вложенные треды `thread_root_id`, цитаты `quoted_message_id`, реакции, пины, `chatom-attachments`, `chatom-poll`, `chatom-voice-message`, `chatom-webhooks`);
+  - `EntityDiscussionsSpace` (`withoutMembers()` для Задач, Сделок, Заявок, Лидов, Документов `Vaulter`, Постов `SocKit`, Нарядов вертикалей `Construction`);
+  - `OmnichannelSpace` (внешние клиентские диалоги, связанные с `crm_conversations`).
+- **Критическая задача L2-изоляции холдинга:** в таблицах `chatom_*` нет колонки `company_id` / `tenant_id` (`TenantContext` не добавляет `tenant_id` в SQL). Как обеспечить строгую L2-изоляцию между юрлицами холдинга (Компания А vs Компания Б в одной БД аккаунта), одновременно поддерживая **настраиваемую политику холдинга `org.cross_company_dm_enabled`** (разрешить или запретить ЛС и общие каналы между сотрудниками разных юрлиц холдинга)?
+  - Сравни: (а) отдельные таблицы per-space vs единая схема `comms` + host-таблица `msg_channel_scopes(chatom_channel_id PK, company_id NULLABLE, visibility_scope, ...)` + `ChannelPolicy` + PG RLS на host-таблицах; (б) влияние на `openDirect($userA, $userB)` (если userA и userB состоят в двух компаниях холдинга — 1 общий ЛС или 2 раздельных по `company_id`?).
+- Спроектируй безопасный пайплайн для `chatom-attachments` и `chatom-voice-message` (S3 CAS + ClamAV `>=1.5.5` до публикации/доставки, `ffprobe`/`ffmpeg` waveform в worker без блокировки FPM, потоковая выдача после онлайн-проверки `ChannelPolicy` — никаких вечных presigned URL!).
+
+## Блок 2. Контекстные обсуждения сущностей (`msg_entity_channels`) и Lazy Provisioning
+- Спроектируй `comms.msg_entity_channels` (`company_id`, `space_key`, `entity_type`, `entity_id`, `chatom_channel_id UNIQUE`, `acl_version`, `UNIQUE(company_id, space_key, entity_type, entity_id)`):
+  - **Идемпотентное ленивое создание (Race-Free Lazy Provisioning):** два сотрудника одновременно оставляют первый комментарий к одной новой сделке/задаче — как гарантировать создание ровно одного `chatom_channel` без ошибки `23505` для второго пользователя и без висячих orphan-каналов в `chatom_channels`? (Точный SQL паттерн с `pg_advisory_xact_lock` / `INSERT ... ON CONFLICT`).
+  - **Разделение ответственности с `Vaulter` и `Crm`:** как чётко развести общий чат документа (`Chatom` через `msg_entity_channels` для `entity_type = 'document'`) и inline range-комментарии/правки внутри текста (`vaulter-editor-pro` `v_document_comment_anchors`), а также внутренний чат сделки (`Chatom`) и клиентский таймлайн (`crm_timeline`)?
+  - **Мост комментариев к `SocKit` (`feed_post_discussions`):** транзакционная или event-driven привязка, синхронизация счётчика комментариев на посте и каскадная архивация/стирание при `Posts::erase`.
+
+## Блок 3. Синхронизация ACL, Active Role Switching и мгновенная ревокация Live Reverb WS
+- Спроектируй **end-to-end протокол контроля доступа и live-ревокации** между `apps/crm-core` / `apps/office-files` и `apps/comms-social` (`Chatom` + `Laravel Reverb`):
+  - **Fast-path авторизации `CrmEntityChannelPolicy`:** как не убить латентность каждого `POST /messages` и `POST /realtime/auth` синхронным Wire RPC в `crm-core`/`office-files`? Спроектируй кэш решений / подписанные краткоживущие capability-токены или локальную проекцию `acl_version` с мгновенной инвалидацией по доменным событиям (`access.acl_revoked`, `access.active_role.switched`, `identity.membership.revoked`, `org.department.member_removed`, `crm.deal.owner_changed`, `vaulter.node.permissions_changed`).
+  - **Мгновенный разрыв активной подписки Laravel Reverb:**
+    - Точная механика `msg_realtime_publish_intents` с `UNIQUE(source_event_id, recipient_id, disposition)` и `disposition = 'clear'`;
+    - Ограничения Laravel Reverb / Pusher protocol: может ли сервер принудительно отписать конкретный socket от конкретного private/presence канала без дропа всего WS-соединения (или через user-targeted `terminateUserConnections` / custom server command / короткий TTL auth + client-forced unsubscribe + server-side channel rotation по `acl_version` в имени канала!)? **Разбери детально паттерн версионирования имени канала `private-entity.<id>.v<acl_version>` vs `terminate` — какой даёт 100% криптографическую гарантию, что revoked-клиент не получит ни одного сообщения после отзыва прав?!**
+  - **Переключение `active_role_id` («Админ → Бухгалтер»):** точная последовательность действий при `POST /api/v1/auth/switch-role` для открытых WS-подписок сущностных каналов и обычных ЛС/каналов.
+  - **Reconnection Recovery (восстановление после обрыва сети/рестарта Reverb):** курсорная догрузка пропущенных сообщений (`after_message_id` / `revision`), проверка актуального `acl_version` и `client_message_id` дедупликация при ретраях отправки.
+
+## Блок 4. Unread Counters, Read Watermarks, Presence и `@mention` Fan-Out на масштабе
+- **Главная проблема `withoutMembers()`:** в корпоративном CRM у директора/менеджера есть право читать 50 000 сделок и задач с привязанными `msg_entity_channels`, но `chatom_members` для них пуста.
+  - Спроектируй **легковесную таблицу подписок/участия `comms.msg_entity_subscriptions`** (авто-подписка при создании сущности, назначении `assignee`/`owner`/`watcher`, отправке сообщения или `@mention`, с возможностью `mute`/`unfollow`), чтобы:
+    1. Считать точный бейдж непрочитанных обсуждений за `O(подписок пользователя)`, а не `O(50 000 сделок)`;
+    2. Хранить per-user read watermark (`last_read_message_id`, `last_read_at`, `unread_mentions_count`) без раздувания `chatom_members`.
+- **Масштабирование unread/presence/typing для обычных каналов (`MessengerSpace`):**
+  - Денормализованный счётчик vs сравнение `channel.last_message_seq - member.last_read_seq` (избегаем write amplification при отправке 1 сообщения в канал на 10 000 человек!).
+  - Typing indicators и online presence в Redis 7 (`noeviction`): TTL-ключи, throttling, защита от memory leak при обрывах WS.
+  - Батчевый fan-out `@mentions` (`@user`, `@here`, `@channel`, `@dept:<id>`): разрешение состава отдела через `WireClient`/проекцию, проверка, имеет ли упомянутый пользователь доступ к сущности (нельзя раскрывать приватную сделку случайным `@mention` — политика «уведомить автора, что у @user нет доступа к сделке»!), интеграция с `Notifications`.
+
+## Блок 5. Омниканальные внешние коннекторы (Telegram / WhatsApp / Email / Телефония / Webchat)
+- Спроектируй чистую архитектуру **Omnichannel Bridge** (`Connector SPI` + `Proxyma` egress + `crm_conversations` + `crm_timeline` + `Chatom`):
+  - **Поток входящего сообщения:** Webhook внешнего канала (Telegram Bot/MTProto, WhatsApp Business API, Email inbound, Webchat, транскрипт звонка) → валидация подписи и дедупликация по `(provider, external_message_id)` → антивирусное сканирование вложений `ClamAV` (недоставленные/заражённые файлы блокируются) → маршрутизация в `crm_conversations` (`apps/crm-core`: lookup контакта по нормализованному каналу **без авто-слияния по Н2** и с учётом неуникальности телефонов **Н3**, `match_confidence: exact|fuzzy|none`) → зеркалирование в `Chatom` `OmnichannelSpace` (для real-time работы операторов в одном интерфейсе) и запись в `crm_timeline` через `TimelineWriter`.
+  - **Поток исходящего ответа оператора и Приватные заметки (Whispers):**
+    - Строгое разделение типов сообщений в `OmnichannelSpace`: `external_reply` (уходит клиенту через `carrier_outbox` → `Proxyma` с GCRA-квотами, SSRF-pinning, delivery receipt `sent|delivered|read|failed`) vs **`internal_whisper`** (видна только сотрудникам внутри CRM, **архитектурно не может** попасть в исходящий коннектор — жёсткий инвариант на уровне схемы и кода!).
+  - **Обработка сбоев и ограничений провайдеров:** окно 24ч WhatsApp templates, редактирование/удаление сообщений на стороне клиента, rate-limits Telegram, ретраи без дублирования отправки (`external_idempotency_key`).
+
+## Блок 6. Durable AI Bot Reply Slots (`agentools/chatom`, `knowkit/chatom`) и GDPR Subject Erasure
+- **AI-боты в мессенджере и обсуждениях сущностей:**
+  - Полный поток: `MentionTrigger` / `CommandTrigger` / `DirectChannelTrigger` → проверка `Tariffler` (AI credits) + **Dual-Narrowing авторизация** (бот в обсуждении сделки видит только то, что разрешено **и** агенту, **и** `active_role_id` вызвавшего пользователя!) → 152-ФЗ PII-маскировка (`ai_pii_map`) → вызов `apps/ai-gateway` (`AgenTools` + `KnowKitDurableAgentHandler`) → создание и потоковое обновление `chatom_agent_reply_slots` / `chatom_agent_reply_changes` с типизированными блоками `agentools.ai-citation` v3 (перепроверка ACL каждой цитаты до показа в групповом канале — **критическая защита от утечки приватных документов в общий чат!**), `artifact-ref` v2 и `action-ref` v2 (интерактивное подтверждение мутации через 2-фазный `ConfirmationGate`).
+  - **Host-Pruner и Retention:** политика безопасной очистки `chatom_agent_reply_changes` (промежуточных дельт стриминга после финализации слота) и TTL-архивации старых сообщений.
+- **Fail-Closed GDPR / 152-ФЗ Subject Erasure Orchestrator:**
+  - Спроектируй пошаговый crash-safe оркестратор стирания данных пользователя по всем Spaces `Chatom` (восполняя пробел пакета, где `MessagePurgeMemberV2` — только per-message хук):
+    1. **Preflight-инвентаризация (Fail-Closed):** сверка всех зарегистрированных Spaces (`chatom_space_state`) и привязанных таблиц до первого физического удаления; отказ при недоступности любого Space.
+    2. **Режимы обработки сообщений:** анонимизация автора (`sender_id → deleted_user_sentinel`, сохранение делового контекста рабочих обсуждений сделок/задач) vs полное стирание тела (для ЛС / по юридическому требованию) через `MessagePurgeMemberV2`.
+    3. **Координация зависимостей:** очистка `chatom_mentions`, `chatom_reactions`, `chatom_receipts`, `chatom_pins`, `chatom_agent_reply_slots/changes`, `msg_entity_subscriptions`, отвязка `chatom_attachments` с проверкой **Legal Hold 402-ФЗ** в `Vaulter` (`NodeDeletionGuard`, HTTP 423 → partial hold receipt!), синхронный запрос на purge в `KnowKit` RAG и выдача подписанного **durable erasure receipt** в `audit.sys_audit_log`.
+
+## Блок 7. Безопасный полнотекстовый поиск, Upstream-границы `Chatom` и Протокол верификации
+- **Полнотекстовый поиск (`comms.search_messages`, `route.endpoints = ['search']`) без утечек ACL:**
+  - Как гарантировать, что поиск по сообщениям (PG FTS / `pg_trgm` по `chatom_messages.body`) никогда не вернёт сниппеты из: (1) каналов другого юрлица холдинга (L2); (2) сущностных каналов `msg_entity_channels`, к которым у текущей `active_role_id` пользователя нет доступа (в т.ч. только что отозванных!); (3) приватных `internal_whisper` при внешнем/клиентском доступе? Опиши двухфазный паттерн `candidate search → ACL re-filter / active subscription pre-filter` и индексы PG 19.
+- **Граница Host (`apps/comms-social`) vs Чистые продуктово-нейтральные Upstream-PR в `axiomasoft/chatom`:**
+  - Чётко разграничь, что остаётся в `apps/comms-social` (`msg_entity_channels`, `CrmEntityChannelPolicy`, омниканальный мост к `crm_conversations`), а что оформляется чистыми upstream-PR в `Chatom` (хелпер/SPI оркестрации subject-level GDPR erasure поверх `MessagePurgeMemberV2`, pruner `chatom_agent_reply_slots/changes`, опциональный SPI внешних омниканальных коннекторов, проверка PHP 8.6 + Packman `0.1.2`).
+- **Обязательная матрица Security/Concurrency/Negative тестов для приёмки (`Phase 06`):**
+  - PCNTL concurrency-тест первого комментария к новой сделке из 5 параллельных запросов → строго 1 `msg_entity_channels` и 1 `chatom_channels` (0 orphan-каналов, 0 ошибок `23505`);
+  - Live WS Security тест: открытая Reverb-подписка на обсуждение сделки → отзыв доступа / переключение `active_role_id` → отправка нового сообщения в сделку → доказательство, что revoked-сокет получил `disposition: clear` (или отрезан ротацией канала `v<acl_version>`) и **0 байт нового сообщения**;
+  - Omnichannel Whisper Barrier тест: попытка отправить `internal_whisper` через исходящий коннектор отклоняется архитектурно на уровне типа/очереди;
+  - AI Disclosure тест: вызов AI-бота в общем канале отдела со ссылкой на приватный договор в `Vaulter` → `KnowKitDurableAgentHandler` не раскрывает приватный документ участникам без ACL;
+  - GDPR Erasure + Legal Hold тест: префлайт падает fail-closed при недоступном Space; вложение с активным Legal Hold 402-ФЗ (HTTP 423) фиксируется в partial hold receipt, остальные ПДн и слоты очищены;
+  - RLS-тесты под `comms_runtime` для всех `comms.msg_*` таблиц + проверка L2-изоляции между Компаниями А и Б в холдинге.
+
+## Блок 8. Обязательные инженерные артефакты (DDL, ERD, Sequence Diagrams, Edge Cases, MCP)
+1. **Полный production-ready SQL DDL для PostgreSQL 19 (схема `comms`, host-таблицы поверх `chatom_*`):** `msg_channel_scopes`, `msg_entity_channels`, `msg_entity_subscriptions`, `msg_realtime_publish_intents` (`UNIQUE(source_event_id, recipient_id, disposition)`), `msg_omnichannel_bindings`, `msg_omnichannel_delivery_log`, `msg_erasure_jobs`/`msg_erasure_receipts` — с UUIDv7 PK, индексами, `CHECK`, политиками `ENABLE + FORCE ROW LEVEL SECURITY` под `comms_runtime`.
+2. **Mermaid-диаграммы:**
+   - Полная `erDiagram` связки `chatom_*` ↔ host-таблицы `comms.msg_*` ↔ логические мосты к `crm_conversations`, `tsk_tasks`, `v_nodes`, `sck_posts`;
+   - `sequenceDiagram` #1: Race-free Lazy Creation `msg_entity_channels` + Tx0 ACL проверка + отправка сообщения + Outbox → Reverb;
+   - `sequenceDiagram` #2: Live ACL Revocation / `active_role_id` Switch → bump `acl_version` + `disposition: clear` / channel rotation + Reconnection Recovery;
+   - `sequenceDiagram` #3: Омниканальное входящее сообщение (Telegram/WhatsApp) → `crm_conversations` → `Chatom` + приватная `internal_whisper` заметка + ответ AI-бота в `chatom_agent_reply_slots` с проверкой disclosure-ACL.
+3. **Матрица граничных случаев (минимум 12 кейсов):** гонка создания первого комментария; broadcast в момент отзыва прав (10мс гонка); утечка приватного документа через AI-бота в групповом канале; случайная отправка `internal_whisper` внешнему клиенту; переключение активной роли в одной из 2 открытых вкладок браузера; `@mention` пользователя без прав на сделку; удаление/архивация родительской сделки; GDPR-стирание при активном Legal Hold 402-ФЗ на вложении; падение Reverb во время пика; дубликат webhook от Telegram/WhatsApp; `openDirect` в холдинге; разрастание `chatom_agent_reply_changes`.
+4. **Каталог Boundary-Free MCP-инструментов (`comms.*`):** таблица (инструмент, wire-имя, Read/Mutate, 2-фазный HITL `ConfirmationGate`, `AzGuard` capability, 152-ФЗ PII-маскировка, исключение для записи бота в собственный `chatom_agent_reply_slot`).
+
+---
+
+# ЖЁСТКИЕ ТРЕБОВАНИЯ К ФОРМАТУ ОТЧЁТА (СТРОГО ДЛЯ ИИ-АГЕНТА)
+
+1. **Аудитория отчёта — Principal Architect ИИ-агент**, который будет программно разбирать этот файл в следующей сессии и генерировать из него финальные спецификации, SQL-миграции и исполнимые карточки задач.
+2. **ТОЛЬКО чистый GitHub-Flavored Markdown + валидные Mermaid-диаграммы** (`flowchart`, `sequenceDiagram`, `erDiagram`, `stateDiagram-v2`, `classDiagram`; всегда бери в кавычки лейблы со скобками/спецсимволами!).
+3. **СТРОГО ЗАПРЕЩЕНА любая интерактивная графика, HTML-виджеты, canvas/SVG-вставки, дашборды, артефакты рендеринга и внешние визуализаторы.**
+4. **НОЛЬ ВОДЫ, НОЛЬ вступлений, НОЛЬ маркетинговой прозы, НОЛЬ банальных рассуждений.** Начинай сразу с `# 08. Deep Research Report: Corporate Messenger & Entity-Bound Discussions` и структурированных инженерных разделов.
+5. **Максимальная техническая плотность:** каждый тезис подкрепляется точным SQL DDL, алгоритмом, таблицей trade-offs, кодом ошибки HTTP/RFC 9457, именем инварианта или Mermaid-диаграммой.
+6. **Язык:** плотный технический русский с точными английскими идентификаторами (таблицы, колонки, классы, SPI, события, конфиги, SQL/PG 19 конструкции). Не выдумывай несуществующих классов в `Chatom`/`AgenTools`/`KnowKit` — строго опирайся на факты из раздела контекста и явно разделяй существующий API пакетов, host-код `apps/comms-social` и кандидатов в продуктово-нейтральные upstream-PR.
+7. **В конце отчёта обязательно дай блок `## Финальные архитектурные решения (ADR-резюме для Сессии 2)`** — нумерованный чеклист однозначных вердиктов (включая L2-изоляцию `Chatom`, протокол мгновенной ревокации Reverb WS, модель подписок `withoutMembers()`, омниканальный whisper-барьер, AI disclosure-фильтр и GDPR orchestrator), критериев приёмки и остаточных рисков.

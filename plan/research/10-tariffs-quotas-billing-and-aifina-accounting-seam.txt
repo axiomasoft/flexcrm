@@ -1,0 +1,167 @@
+# ЦЕЛЬ DEEP RESEARCH АУДИТА
+
+Спроектировать production-grade **сквозную систему SaaS-тарификации, квот (4 класса A–D), кэширования entitlements между Control Plane и выделенными БД аккаунтов, биллинга по законодательству РФ 2026+ и чистой границы AR → GL (`Billium → AiFina`)** для платформы **FlexCRM** (и её витрины `flex1.ru`).
+
+Аудит должен дать исчерпывающие, готовые к реализации инженерные спецификации по 8 критическим задачам:
+1. **Единая архитектура 4 классов квот (`Tariffler` A–D)** с ортогональными слотами (`plan`, `app:*`, `addon:*`) и нулевой деградацией read-path через Ed25519-подписанные `EntitlementSnapshot` + `policy_epoch` синхронизацию на N выделенных PG 19 БД.
+2. **Семантика даунгрейда, grace-периодов, прорации и превышения квот (Over-Quota UX/API)** без потери данных клиента (лишние компании холдинга, лишние seats, отключённая вертикаль, переполненное хранилище, исчерпанный лимит сделок/AI-кредитов).
+3. **Протокол биллинга перерасхода и AI-кредитов (`ControLLM → Tariffler → Billium`)** — `BillableFeed`, Ed25519 `usage.window_closed` с Merkle/empty-window proof, `usage.fact.v2` (`unit = 'credit'`), возвраты с pre-PSP заморозкой (`E2E-14`), частичный возврат грантов (`voidGrant` + `issueGrant`).
+4. **Интеграция центральной витрины `Commerz` (`flex1.ru`) с `Billium`** без дублирования `billium-schedule` + multi-seller маркетплейс аддонов (`cart_placements`/`order_groups`) + отдельная тенантная коммерция `TenantCommerce` (`B2bQuotes` в выделенной БД клиента).
+5. **Налоги РФ 2026+, 54-ФЗ ФФД 1.2 и закрывающие документы (`Billium` Host Adapters):** переход на базовый НДС **22%** с `2026-01-01`, УСН с НДС **5% / 7% / exempt**, авансовые и закрывающие чеки 54-ФЗ, Акты / УПД / корректировочные УПД (УКД) / Проформы, операционный цикл `FinancialAdmissionToken` вне БД и 8-групповая RLS-матрица `Billium`.
+6. **Детальная архитектурная и бухгалтерская граница AR → GL (`Billium AccountingMapper` → будущая `AiFina`):** маппинг 5 строго непересекающихся категорий фактов на российский План счетов (Дт/Кт: `51`, `57`, `62.01`, `62.02`, `68.02`, `76.АВ`, `90.01`, `90.03`, `98`), авансы, УКД, возвраты, закрытие периода и двусторонняя сверка AR ↔ GL.
+7. **Поэтапное развёртывание (Staged Rollout Seam):** как `Phase 03 Tariffler` + `provision-sim` работают в M1 автономно без `Billium`/`Commerz`, и как `Phase 08` подключает `SaasBilling` + `TenantCommerce` + `AiFina` без переписывания ядра CRM.
+8. **Полный PG 19 DDL** (Control Plane `entitlements`/`billing` + Tenant `org_entitlement_cache`/Class C counters/`tcom_company_stores`), диаграммы, RFC 9457 коды, матрица отказов и граница upstream-PR vs host-адаптеров.
+
+---
+
+# КОНТЕКСТ ПРОЕКТА FLEXCRM И ЭКОСИСТЕМЫ ПАКЕТОВ
+
+## 1. Архитектурная платформа, плоскости, провижининг и поэтапность FlexCRM
+- **Продукт:** AI-native CRM + Цифровой офис (Backend + REST OpenAPI 3.1 + MCP `2026-03-26`, без фронтенда на MVP). Философия **Single Max Codebase, Tariff-Gated Runtime**: все модули и отраслевые вертикали всегда присутствуют в коде и Golden Template DB, а центральный `Tariffler` управляет доступом на уровне API/модулей/лимитов.
+- **Двухплоскостная топология БД:**
+  - **Plane 1 Control Plane (`apps/control-plane`, центральная PG 19 БД `flexcrm_control`, multi-schema):** схемы `provisioning`, `identity`, `entitlements` (`Tariffler`), `ai_metering` (`ControLLM`), `billing` (`Billium` + центральный `Commerz`).
+  - **Plane 2 Tenant Data Plane (выделенная PG 19 БД `acc_<hex>` на каждый аккаунт):** `apps/crm-core` (вкл. `TenantCommerce` в схеме `commerce` и `VerticalHost`), `apps/office-files` (`Vaulter*`), `apps/comms-social`, `apps/ai-gateway`. Внутри БД аккаунта действует L2-иерархия холдинга/компаний/отделов (`ltree` + `ENABLE + FORCE RLS` + `ActiveRoleGrantCondition`).
+- **Триггер провижининга из `flex1.ru` и симулятор MVP (`provision-sim`):** команда `ProvisionAccountCommand` принимает `operation_id`, `signup_key`, `owner`, `account` (`org_mode: single|holding`, `initial_companies`), `entitlements` (`base_plan_version`, `vertical_slots`, `quota_overrides`), `scenario_preset` — на этапе MVP вызывается вручную для генерации выделенных БД под разные тарифные и орг-сценарии.
+- **Стек:** PHP `^8.6` (PHP-FPM + Nginx), Laravel `^13.8` (`dont-discover: ["*"]`), PostgreSQL `19` (`btree_gist`, `ltree`, `pgvector`, `ATTR_DISABLE_PREPARES => true`, native `DEFAULT uuidv7()`), Redis `7` (`AOF everysec`, `noeviction`), Packman `0.1.2` (`packman.schema.auto_load_migrations = false`), Clean Architecture + Deptrac + Wire HTTP (RFC 8785 JCS `input_hash`, no-IO-in-TX, zero `float` в деньгах/квотах: `bigint` minor + `brick/money`, `NUMERIC(38,0)`/`(30,8)`/`(33,9)` + `ext-bcmath`, иммутабельный FX-снапшот при финализации финансовых документов).
+- **Поэтапность MVP:** `Tariffler` (`Phase 03`, M1 P0) обязателен с дня 1; `ControLLM` (`Phase 07`) — при запуске AI; `Billium`, витрина `Commerz` на `flex1.ru`, `TenantCommerce` и экспорт в `AiFina` (`Phase 08`, не блокируют M1, но все контракты, слоты и схемы закладываются заранее).
+
+## 2. Реальный инвентарь 4 пакетов монетизации и коммерции Axioma (точные классы, таблицы, инварианты)
+
+### Сводная матрица 4 классов квот FlexCRM поверх `Tariffler`
+
+| Класс лимита | Примеры ключей FlexCRM | Источник истины | Механизм исполнения и точка контроля |
+|---|---|---|---|
+| **Класс A: Feature Flags** | `org.holding_mode`, `vert.construction.enabled`, `vaulter.sheets` | `Tariffler` (`FeatureKind::Boolean`) | Ed25519 `EntitlementSnapshot` (`(account_id, policy_epoch)`) → Redis + `org.org_entitlement_cache` → HTTP/MCP Middleware + `AzGuard TariffRestriction(exemptsSuperAdmin: false)` |
+| **Класс B: Occupancy / Capacity** | `org.seats.max`, `org.companies.max`, `ai.agents.max`, `vert.construction.objects.max` | `Tariffler` `SeatOccupancy` (`trf_seat_allocations`) + PR-6 `PoolMode::Capacity` | Синхронный Wire-вызов в Control Plane на добавлении/деактивации юзера, компании, агента или объекта |
+| **Класс C: High-Cardinality Caps** | `crm.deals.max` (100k+), `crm.contacts.max`, `crm.pipelines.max`, `tasks.templates.max` | Лимит `CoverageDecision::$limitMinor` в `Tariffler`; факт в tenant-БД | Локальный агрегат-счётчик в БД аккаунта под `pg_advisory_xact_lock` + периодический drift-reconcile (0 млн строк в центральной БД!) |
+| **Класс D: Consumable & Gauge** | `storage.gb.max` (`Vaulter`), `ai.credits.monthly`, `vert.construction.smeta_runs.monthly` | `Tariffler` `StorageGauge` + `FiniteGrants` + `ControLLM` | Сэмплы хранилища `time_weighted_avg`/`peak`; AI-кредиты: 2-фазный резерв `ControLLM`+`Tariffler` (Wire v2) + овердрафт в `Billium` |
+
+### Сводная карта 8-групповой матрицы RLS `Billium` (`ENABLE ROW LEVEL SECURITY` БЕЗ `FORCE`!)
+
+| RLS-группа `Billium` | Кол-во таблиц (152) | Ключевые таблицы и GUC-предикат (`billing_runtime`, 0 прямых DML на ledger) |
+|---|---:|---|
+| **Group A** | 58 | `billium_invoice*`, `billium_obligation`, `billium_payment*`, `billium_fiscal_*`, root `billium_execution_*` → `installation_ref + seller_ref + environment` |
+| **Group B** | 50 | Все 11 `billium_document_*` (вкл. `billium_document_legal`, `billium_document_delivery`) + 10 `billium_usage_*` → **`seller_ref + environment` ONLY (НЕТ `installation_ref`!)** |
+| **Group C** | 5 | `billium_financial_session`, `billium_installation_state`, `billium_module_*`, `billium_feed_observation_command` → `installation_ref` ONLY |
+| **Group D1 / D2a / D2b / D3 / D4** | 11 / 3 / 2 / 20 / 3 | `D1`: `billium_rating_*`, 6 `billium_schedule_*` (`seller_ref`); `D2a`: JSONB `source_scope`; `D2b`: `routing_scope_key`; `D3`: parent-FK `EXISTS`; `D4`: global control-plane |
+
+1. **`axiomasoft/tariffler` (`core`, `quotas`, `sponsorship`, `testkit`; 29 `trf_*` таблиц, PG `btree_gist`):**
+   - **Таблицы:** `trf_spaces`, `trf_commands`, `trf_authority_heads`, `trf_plans`, `trf_features`, `trf_plan_versions` (одиночное наследование `base_version_id`), `trf_plan_terms`, `trf_assignments`, `trf_assignment_revisions` (битемпоральные `valid tstzrange` + `known int8range` с GiST `EXCLUDE`, **`slot`**, `priority`, `funding_mode: none|direct|self_pay`), `trf_overrides` (`local_block|narrow_limit|replace_rule`), `trf_coverages`, `trf_meters`, `trf_pools`, `trf_pool_bindings`, `trf_consents`, `trf_pool_balances`, `trf_grants`, `trf_movements`, `trf_reservations`, `trf_seat_allocations` (partial unique `WHERE released_at IS NULL`), `trf_gauge_samples`, `trf_outbox`, `trf_window_manifests`. Изоляция строго по `space_id uuid` + составные FK `(space_id, id)`.
+   - **Ортогональные слоты:** `slot = 'plan'` (`Solo → SMB Pro → Enterprise`), `slot = 'app:construction'`, `'app:tenant_commerce'`, `'app:attendance'`, `slot = 'addon:ai_pack'`.
+   - **4 класса квот в FlexCRM:**
+     - **Класс A (Feature Flags):** `FeatureKind::Boolean` (`org.holding_mode`, `vert.construction.enabled`, `vaulter.sheets`) → Ed25519 `EntitlementSnapshot` + `TariffEntitlementRestriction` в `AzGuard` (`exemptsSuperAdmin(): false`).
+     - **Класс B (Occupancy / Capacity):** `PoolMode::Seats` (`SeatOccupancy::acquireSeat/releaseSeat`) + `PoolMode::Capacity` (PR-6 `trf_capacity_allocations`) — пользователи (`org.seats.max`), компании холдинга (`org.companies.max`), активные AI-агенты, строительные объекты.
+     - **Класс C (High-Cardinality Entity Caps):** `crm.deals.max` (100k+), `crm.contacts.max`, `crm.pipelines.max` — лимит `CoverageDecision::$limitMinor` приходит в снимке, а счётчик проверяется в tenant-БД под `pg_advisory_xact_lock` (нельзя класть 100k сделок в центральную `trf_seat_allocations`!).
+     - **Класс D (Consumable & Gauge):** `StorageGauge` (`time_weighted_avg`/`peak` для `Vaulter`) + `FiniteGrants` (`trf_consents` overdraft, PR-3 ordered multi-pool spillover `trf_pool_binding_pools`, PR-4 иерархические саблимиты `coveragePath`).
+   - **Критические инварианты и ловушки `Tariffler`:**
+     - Нет встроенного кэша чтения/middleware; `DecideAccess::decide()` открывает `REPEATABLE READ` TX на центральной БД (PR-2 добавляет `decideMany()`).
+     - **Тотальный физический порядок блокировок D6** (0 дедлоков на 20 PG-соединениях): `1. pg_advisory_xact_lock → 2. trf_reservations.id ASC → 3. trf_pools/balances ASC → 4. trf_grants.id ASC → 5. trf_pool_bindings/windows ASC → 6. ancestor_sublimit_id ASC → 7. trf_consent_windows.id ASC → 8. Outbox append`.
+     - Split-phase `prepare*()` / `executePrepared*()` (PR-7, снимает `UsageStore::outsideTransaction()`); `GrantLedger::voidGrant()` списывает 100% остатка (частичный возврат = атомарные `voidGrant()` + `issueGrant(unused - R)`); `SweepReservations` освобождает только `held` (никогда `dispatching`); PR-5 `FundingCalendar` нужно расширить `quarterly`/`annual`.
+     - Денег и цен в `Tariffler` нет; `BillableFeed` отдаёт Ed25519-подписанный `usage.window_closed` с `producer_seq_watermark` и `facts_merkle_digest | empty_window_proof_digest` (пустой набор фактов ≠ нулевое потребление).
+2. **`axiomasoft/controllm` (`contracts`, `core`, `tariffler`, `testkit`; `cllm_*`, PG 19, Packman 0.1.2):**
+   - Ed25519 `RateCardSnapshot` (0 HMAC, GIST `valid_range`), dual BCMath COGS `NUMERIC(30,8)` + `billableCreditsMinor` `NUMERIC(38,0)` (префлайт-капы `<= 10^15` micros и `<= 10^28` credit minor, аудио через `DualValuationCalculator::ceilMs()`), 3 `ConversionMode` (`reference_model_anchor`, `cost_multiplier` аддитивный `10000 + markupBps`, `explicit_per_model_weights`), `OutputClampingCalculator`.
+   - **`cllm_metering_records` (15-состояний ledger + PG `BEFORE UPDATE` триггер):** `reserve_pending`, `reserve_denied`, `reserved`, `dispatching`, `settle_pending`, `overdraft_pending`, `release_pending`, `refund_pending`, `settled`, `settled_conservative`, `reconciled_overdraft`, `unknown`, `abandoned_unknown`, `platform_absorbed`, `released`. Плюс `cllm_external_effect_intents`, `cllm_policy_accounts` (`FOR UPDATE`), `ReceiptStore` (`fsync`), Wire v2 (`budget_preview → reserve_v2 → authorize_dispatch` с обязательным `$result->replayed === false` + CAS → `capture_v2 / record_overdraft_v2 / release_v2 / refund_v2`).
+3. **`axiomasoft/billium` (4 субпакета / 8 модулей: Platform, Ledger, Usage, Rating, Schedule, Documents, Execution, Collection; PHP `^8.6`, PG `>=19`, **152 `billium_*` таблицы** после PR-2):**
+   - Строго **AR subledger** (НЕ GL!); композиция `standalone-billium` в `apps/control-plane` (с сохранением `/billium/v1/*` шва `remote-billium`); `environment` строго `'test' | 'live'`; два PG-подключения (`connection` + `outbox.maintenance_connection`), `ATTR_DISABLE_PREPARES => true`; PR-0 переносит 2 214 ссылок `public.billium_*` (+ `LockSet.php:133,137`, `OnlineDdl.php:48,60,indexStatus()`) в схему `billing`.
+   - **8-групповая матрица PG RLS (`ENABLE ROW LEVEL SECURITY` БЕЗ `FORCE`!):** `billing_migrator` владеет таблицами и обходит RLS; `billing_runtime` имеет 0 прямых DML на ledger (только `SELECT` + `EXECUTE` на 20 `SECURITY DEFINER` `LedgerPrivileges`): Group A (58: `installation_ref + seller_ref + environment`), Group B (50: `seller_ref + environment` ONLY — все 11 `billium_document_*` и 10 `billium_usage_*` **не имеют `installation_ref`**), Group C (5), D1 (11), D2a (3 JSONB `source_scope`), D2b (2 `routing_scope_key`), D3 (20 parent-FK `EXISTS`), D4 (3 global).
+   - `DatabaseOperationRunner::run()` строго root-only (`transactionLevel() === 0`); 22-уровневый `LockRank` DAG; PR-1 spec `2027-01` (`unit = 'credit'`); PR-2 `DocumentType::Act`, `DocumentType::UniversalTransfer` (`billium_document_legal.id` — `BIGINT GENERATED ALWAYS AS IDENTITY`, не UUID!), опц. `DocumentType::Proforma`.
+   - Host Adapters: раздельные `TaxSnapshotPort` и `DocumentTaxSnapshotPort` (несовместимые `resolve()`) + `DocumentTaxArithmetic::calculate()`; `PaymentDriver` (9 методов), `FiscalDriver` (6 методов 54-ФЗ), `ProviderAbsenceVerifier` (404/timeout/`canceled` ≠ `AbsenceCertificate`, UTC микросекунды), `DocumentRenderer` + локальный binding до `StoreRenderBlob::store()`, `SecretRef` (`secret://<provider>/<path>`), **`FinancialAdmissionToken`** (TTL `<= 300s`, `deploymentGeneration`, `attachmentGeneration`, `authorityEpoch`, хранится в `FileSecrets` ВНЕ финансовой БД!).
+   - **`AccountingMapper` / `AccountingConsumer` → `AiFina`:** ровно 5 строго непересекающихся категорий фактов (`cash_in`, `cash_out`, `receivable`, `noncash_allocation`, `noncash_exposure`) с детерминированным SHA-256 `sourceFactRef`.
+4. **`axiomasoft/commerz` (10+2 субпакета, 113 `cmz_*` таблиц, ADR D6 без `tenant_id`):**
+   - **Central Storefront (`flex1.ru`, `schema_scope = central`):** строго `core + pricing + promotions + sales` (+ `ORD-01` `cart_placements`/`order_groups` для multi-seller аддонов). **ЖЁСТКИЙ ЗАПРЕТ `commerz-subscriptions` в Control Plane** (никакого дублирования `billium-schedule`!). `paid_at` читается строго из `cmz_order_events` (`type='payment_state_changed' AND data->>'to'='paid'`). Pre-PSP заморозка возврата (`E2E-14`) в `BilliumPaymentGateway::refund()` до вызова PSP.
+   - **Tenant Commerce (`apps/crm-core`, `schema_scope = tenant`):** клиентский каталог, прайс-листы, `B2bQuotes` (`QuoteRequest → StagedQuote → NegotiatedQuote` + `ApprovalFlows` + `PaymentTerms`), Draft Orders (`Carts kind=draft`), L2 мост `commerce.tcom_company_stores` (`ENABLE + FORCE RLS`), опц. склад/доставка/подписки.
+
+---
+
+# ОБЯЗАТЕЛЬНЫЙ КОНКУРЕНТНЫЙ И SOTA-БЕНЧМАРК
+
+Провести предметный инженерный анализ (конкретные механизмы, границы ответственности, антипаттерны):
+1. **Stripe Billing + Stripe Entitlements:** разделение подписки/биллинга и вычисленных `ActiveEntitlements`, Billing Meters, Credit Grants, привязка proration к invoice items, идемпотентность вебхуков и out-of-order events.
+2. **Lago, Orb, Metronome:** event-driven usage metering, idempotency keys на событиях потребления, prepaid credit burndown vs postpaid overage, закрытие биллинговых окон (completeness frontiers) и досыл опоздавших событий (`late-arriving usage` / credit notes).
+3. **Stigg & Schematic:** распространение entitlements к распределённым сервисам/тенантам, подписанные снапшоты, push vs pull инвалидация кэша, моделирование аддонов и кастомных enterprise overrides, soft-limits vs hard-limits.
+4. **Bitrix24, Odoo, amoCRM (SaaS-лицензирование и монетизация вертикалей):** квотирование пользователей (seats), сущностей (сделки/контакты), файлового хранилища, платных маркетплейс-модулей; поведение системы при даунгрейде или неоплате (freeze/read-only UX, выбор активных пользователей, хранение данных без удаления).
+5. **1С:Бухгалтерия, Контур (Бухгалтерия / Диадок), МоёДело, Odoo Accounting (AR → GL граница):** передача первичных фактов из биллинга/CRM в главную книгу по российским стандартам (ФСБУ/ПБУ), раздельный учёт авансов (`62.02`) и реализации (`62.01`/`90.01`), НДС с авансов (`76.АВ`) и его вычет при зачёте, признание доходов будущих периодов (`98`) для годовых SaaS-подписок, корректировочные УПД (УКД) и автоматическая сверка расчётов.
+
+---
+
+# КОНКРЕТНЫЕ ВОПРОСЫ И ОБЯЗАТЕЛЬНЫЕ ВЫХОДНЫЕ АРТЕФАКТЫ
+
+## Блок 1. Архитектура 4 классов квот (A–D) и распределённый кэш `EntitlementSnapshot`
+- Спроектировать полную схему выпуска, подписи (Ed25519), доставки и верификации **`EntitlementSnapshot`** между `apps/control-plane` (`Tariffler`) и N выделенными tenant-БД (`org.org_entitlement_cache` + Redis):
+  - Точная JSON-схема снапшота (`policy_epoch`, `account_id`, активные слоты `plan`/`app:*`/`addon:*`, boolean-флаги, лимиты `limit_minor` для Class C, метаданные grace-периода, `issued_at`, `expires_at`, `key_id`, `ed25519_sig`).
+  - Механизм push-инвалидации (Redis pub/sub + Outbox `entitlements.policy_epoch.bumped`) и fail-safe поведение клеток Tenant Plane при временной недоступности Control Plane (stale-while-revalidate окно для Class A vs fail-closed для Class B/D мутаций).
+  - Точная архитектура **Class C High-Cardinality Caps** (`crm.deals.max`, `crm.contacts.max`, `crm.pipelines.max`) внутри выделенной tenant-БД: агрегатная таблица счётчиков `org.org_entity_quota_counters` + `pg_advisory_xact_lock` против гонок при параллельном импорте 10k сделок + фоновый reconciliation drift без `COUNT(*)` на горячем пути.
+- **Артефакт:** JSON-схема `EntitlementSnapshot`, PG 19 DDL (`cp_entitlement_snapshots`, `org.org_entitlement_cache`, `org.org_entity_quota_counters`), `sequenceDiagram` sync/fallback.
+
+## Блок 2. Даунгрейд, Grace Period, Trial Expiry, Proration и Over-Quota UX/API Semantics
+- Построить исчерпывающую матрицу поведения системы при **любом нарушении квот** после даунгрейда тарифа, истечения триала, неоплаты (`dunning` → `suspended`) или отключения вертикального слота (`app:construction`, `app:tenant_commerce`):
+  1. `org.companies.max`: в холдинге 5 компаний, клиент перешёл на тариф с лимитом 1 (что происходит с L2 RLS, какими компаниями можно управлять, как выбирается primary?).
+  2. `org.seats.max`: 30 активных сотрудников → тариф на 10 (деактивация/заморозка, кто сохраняет доступ `company_owner`, сохранение авторства в аудите/задачах/сделках).
+  3. `storage.gb.max`: занято 120 ГБ в `Vaulter` → тариф 50 ГБ (блокировка новых загрузок `402/413`, разрешение чтения/скачивания/удаления, конфликт Legal Hold 402-ФЗ vs очистка места!).
+  4. `crm.deals.max` / `app:construction`: существующие данные (строгий запрет удаления! read-only режим, закрытие мутаций и MCP-инструментов, RFC 9457 Problem Details с точными кодами и `upgrade_hint`).
+  5. `ai.credits` + `overdraft_consent`: поведение при достижении soft/hard лимита, mid-cycle upgrade с прорацией в `Billium Schedule` и мгновенным перерасчётом грантов в `Tariffler`.
+- **Артефакт:** Полная матрица Over-Quota / Downgrade Semantics (сценарий × HTTP/RFC 9457 статус × поведение Read/Write/MCP/Workers × путь выхода) + `stateDiagram-v2` жизненного цикла подписки и grace-периодов аккаунта.
+
+## Блок 3. Сквозной контур `ControLLM → Tariffler → Billium` и возвраты (`E2E-14`)
+- Детализировать host-relay **`Tariffler::BillableFeed` → `Billium usage.fact.v2`** (`unit = 'credit'`, spec `2027-01`):
+  - Проверка Ed25519 `usage.window_closed`, `producer_seq_watermark`, `facts_merkle_digest` и `empty_window_proof_digest` (чтобы пустой батч никогда не был принят за нулевое потребление).
+  - Обработка опоздавших событий (`CorrectUsage` / `reconciled_overdraft` из `ControLLM` после закрытия биллингового окна): корректировочные строки следующего периода vs кредит-нота / УКД.
+  - Точная транзакционная механика **Pre-PSP Refund Freeze (`E2E-14`)** при полном и частичном возврате оплаченного тарифа / AI-пака (`Commerz Central → BilliumPaymentGateway::refund()` → проверка остатка в `Tariffler` → заморозка до PSP → при `RefundStatus::Succeeded` атомарные `voidGrant()` + `issueGrant(unused - R)`, при `Failed` — `releaseFreeze()`).
+- **Артефакт:** `sequenceDiagram` закрытия окна overage + `sequenceDiagram` частичного возврата с pre-PSP заморозкой.
+
+## Блок 4. Центральная витрина `Commerz` (`flex1.ru`) + `Billium` + РФ Налоги 2026+ и 54-ФЗ
+- Спроектировать чистую интеграцию `Commerz Central` (`core+pricing+promotions+sales` + `ORD-01` `cart_placements`/`order_groups`, 0 таблиц `commerz-subscriptions`) ↔ `Billium` (`standalone-billium`, 8-групповая RLS, схема `billing`, `FinancialAdmissionToken` в `FileSecrets`):
+  - Покупка базового тарифа + вертикального слота + AI-пака одной корзиной (включая сценарий стороннего продавца-партнёра отраслевой вертикали через `order_groups`).
+  - **Матрица налогообложения РФ 2026+ (Host Adapters `TaxSnapshotPort` + `DocumentTaxSnapshotPort`):**
+    - Базовый НДС **22%** с `2026-01-01` (вкл. переходные правила для предоплат/годовых подписок на стыке 2025/2026 и расчётную ставку `22/122`).
+    - УСН (`usn_6` / `usn_15`) с режимами НДС (`exempt` до порога / `usn_vat_5` / `usn_vat_7` / `standard 22%`), включая расчётные ставки `5/105`, `7/107` на авансы.
+    - B2B (ООО/ИП по счёту/УПД без ККТ при безналичном переводе с р/с) vs B2C / оплата корпоративной картой / СБП (обязательный чек **54-ФЗ ФФД 1.2**: чек «предоплата 100%» при оплате + чек «полный расчёт / зачёт аванса» при закрытии акта/периода + чек «возврат прихода»).
+  - Жизненный цикл `FinancialAdmissionToken` (генерация вне БД, ротация, поведение при восстановлении БД из PITR-бэкапа — гарантированное блокирование списаний PSP!) и практические правила работы с **8-групповой RLS `Billium`** (`ENABLE` без `FORCE`, `DatabaseOperationRunner::run()` root-only, Group B без `installation_ref`).
+- **Артефакт:** Налоговая и фискальная матрица РФ 2026+ + схема интеграции `Commerz Central ↔ Billium ↔ Tariffler` + checklist безопасности `FinancialAdmissionToken` / RLS.
+
+## Блок 5. Чистая граница AR → GL (`Billium AccountingMapper` → будущая `AiFina`)
+- Проектирование контракта экспорта и бухгалтерской модели для будущей российской бухгалтерии `AiFina`:
+  - Точная спецификация **5 строго непересекающихся категорий фактов (`AccountingFactKind`)**: `cash_in`, `cash_out`, `receivable`, `noncash_allocation`, `noncash_exposure` — полная JSON-схема конверта (AsyncAPI 3.0 + pull cursor `GET /api/v1/aifina/facts` по `cp_aifina_export_cursors`), структура детерминированного **SHA-256 `sourceFactRef`** (из каких неизменяемых полей строится хэш, гарантируя 0 двойных проводок при реплее и ре-экспорте).
+  - **Таблица типовых российских бухгалтерских проводок (Дт / Кт) в `AiFina`** на основе 5 категорий фактов `Billium`:
+    1. Поступление аванса по счёту/карте (`cash_in`: Дт `51`/`57` Кт `62.02`, начисление НДС с аванса Дт `76.АВ` Кт `68.02`).
+    2. Признание выручки за расчётный период / закрытие УПД или Акта (`receivable`: Дт `62.01` Кт `90.01`, НДС Дт `90.03` Кт `68.02`; либо признание через `98` «Доходы будущих периодов» для годовых SaaS-подписок).
+    3. Зачёт аванса / промо-кредитов (`noncash_allocation`: Дт `62.02` Кт `62.01`, вычет авансового НДС Дт `68.02` Кт `76.АВ`).
+    4. Возврат средств клиенту (`cash_out`: Дт `62.02`/`62.01` Кт `51`/`57`, восстановление/вычет НДС).
+    5. Начисленный незакрытый overage / резервы (`noncash_exposure`: управленческий/промежуточный учёт без искажения налоговой базы).
+    6. **Корректировочный УПД (УКД)** в сторону уменьшения и увеличения + сторно в закрытом vs открытом налоговом периоде.
+  - **Механизм закрытия бухгалтерского периода (Period Close Lock) и сверки AR ↔ GL:** что происходит, если в `Billium` возникает корректировка за уже закрытый в `AiFina` квартал, и как строится автоматическая сверка оборотно-сальдовой ведомости по счёту `62` между `Billium` и `AiFina`.
+- **Артефакт:** JSON Schema события `aifina.accounting_fact.v1` + полная матрица проводок РФ (5 категорий × сценарии × Дт/Кт × налоговый регистр) + протокол сверки AR ↔ GL и PG 19 DDL `cp_aifina_export_cursors`.
+
+## Блок 6. Staged Rollout Seam (`Phase 03` → `Phase 08`), `TenantCommerce`, Граничные случаи и Upstream PR
+- Зафиксировать чистую границу поэтапного внедрения: как `Phase 03` (`Tariffler` + `provision-sim`) работает без `Billium`/`Commerz`, и как `Phase 08` подключает `SaasBilling`, `TenantCommerce` (`commerce.tcom_company_stores` с `ENABLE + FORCE RLS`, гейтирование опциональных субмодулей `inventory`/`shipping`/`promotions`/`subscriptions`, иммутабельный FX-снапшот `NegotiatedQuote → Order`) и `AiFina` без breaking changes.
+- Развести требуемые доработки на 100% продуктово-нейтральные upstream-PR (`tariffler` PR-1..PR-7 + `quarterly`/`annual`, `billium` PR-0/PR-1/PR-2 + опц. `Proforma`, `commerz` `ORD-01` + `brick/math ^1.0`) vs хостовые адаптеры `apps/control-plane` (РФ налоги, PSP, 54-ФЗ, PDF, relay).
+- **Обязательный чеклист граничных и финансовых сценариев (каждый должен иметь явное решение в отчёте):**
+  1. Временная недоступность `apps/control-plane` при чтении Class A (`EntitlementSnapshot` stale window) vs попытке добавить сотрудника/резервировать AI-кредиты (Class B/D fail-closed).
+  2. Даунгрейд аккаунта с `Enterprise` (5 юрлиц в холдинге, 35 seats, `app:construction`) на `SMB Pro` (1 юрлицо, 10 seats, без `Construction`) — детерминированная последовательность перевода в read-only/grace без потери данных.
+  3. Переполнение `storage.gb.max` в `Vaulter` при наличии файлов под Legal Hold 402-ФЗ (невозможность удалить старые акты для освобождения квоты!).
+  4. Параллельный массовый импорт 10 000 сделок в двух воркерах при лимите `crm.deals.max = 5000` — предотвращение обхода Class C счётчика без блокировки всей таблицы `crm_deals`.
+  5. Приход пустого окна `usage.window_closed` в `BillableFeed`: валидация `empty_window_proof_digest` и защита от списания `0` при потере событий.
+  6. Поступление `reconciled_overdraft` из `ControLLM` уже после закрытия биллингового окна в `Billium` — доначисление vs корректировочный документ.
+  7. Частичный возврат AI-пака (`E2E-14`): 40% кредитов уже израсходованы, клиент требует возврат 60% — pre-PSP freeze + атомарные `voidGrant()` + `issueGrant(unused - R)` vs откат при `RefundStatus::Failed`.
+  8. Годовая SaaS-подписка, оплаченная авансом в декабре 2025 (НДС 20%) с оказанием услуг в 2026 (НДС 22%) — корректная обработка переходного периода в `TaxSnapshotPort`/`DocumentTaxSnapshotPort` и 54-ФЗ.
+  9. Попытка запуска `Billium Execution` на базе, восстановленной из вчерашнего PITR-бэкапа — доказательство срабатывания защиты `FinancialAdmissionToken` (0 двойных списаний PSP!).
+  10. Выпуск корректировочного УПД (УКД) в `Billium` к реализации за уже закрытый в `AiFina` прошлый квартал + сверка расхождений сальдо по счёту `62`.
+
+---
+
+# ЖЁСТКИЕ ТРЕБОВАНИЯ К ФОРМАТУ ОТЧЁТА (СТРОГО ДЛЯ ИИ-АГЕНТА)
+
+1. **Аудитория отчёта — ИИ-агент-архитектор**, который напрямую превратит твой ответ в финальные спецификации `domains/05`, `03-ACCESS-TARIFFS-AND-ROLES` и исполнимые карточки задач `Phase 03` и `Phase 08`.
+2. **СТРОГО ЗАПРЕЩЕНА любая интерактивная графика, виджеты, HTML/JS-графики, Canvas, SVG.** Используй **ИСКЛЮЧИТЕЛЬНО чистый GitHub-Flavored Markdown** и текстовые блоки **Mermaid** (`flowchart`, `sequenceDiagram`, `erDiagram`, `stateDiagram-v2` — всегда бери в кавычки `""` метки узлов со скобками/спецсимволами!).
+3. **НОЛЬ воды, ноль вступлений, ноль общих слов про важность монетизации.** Максимальная инженерная плотность: DDL, алгоритмы, JSON-схемы, SQL-предикаты, таблицы проводок, RFC 9457 коды, конкретные классы и edge cases.
+4. **Точность идентификаторов:** строго используй реальные имена из контекста (`Tariffler`, `trf_assignment_revisions`, `SeatOccupancy`, `StorageGauge`, `FiniteGrants`, `BillableFeed`, `EntitlementSnapshot`, `ControLLM`, `cllm_metering_records`, `Billium`, `DatabaseOperationRunner`, `LedgerPrivileges`, `FinancialAdmissionToken`, `AccountingMapper`, `Commerz`, `B2bQuotes`, `tcom_company_stores`, `AiFina`). Новые таблицы/поля явно маркируй `[NEW/PROPOSED]`, изменения в пакетах — `[UPSTREAM PR]`.
+5. **Обязательная структура ответа:**
+   - `## 1. Конкурентный и SOTA-бенчмарк (SaaS Entitlements, Usage Billing, RU AR→GL)`
+   - `## 2. Архитектура 4 классов квот (A–D) и Ed25519 EntitlementSnapshot`
+   - `## 3. Семантика даунгрейда, Grace Period, Proration и Over-Quota API`
+   - `## 4. Контур ControLLM → Tariffler → Billium и возвраты (E2E-14)`
+   - `## 5. Витрина Commerz (flex1.ru) + Billium + РФ Налоги 2026+ и 54-ФЗ`
+   - `## 6. Граница AR → GL (Billium AccountingMapper → AiFina) и проводки РФ`
+   - `## 7. Staged Rollout Seam (Phase 03 → Phase 08) и стык TenantCommerce (L2 RLS)`
+   - `## 8. Полный PG 19 DDL и JSON-контракты`
+   - `## 9. Матрица граничных случаев, отказов, upstream-PR и CI-гейтов`

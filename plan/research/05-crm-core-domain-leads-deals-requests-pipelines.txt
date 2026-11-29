@@ -1,0 +1,163 @@
+# ЦЕЛЬ DEEP RESEARCH АУДИТА
+
+Провести исчерпывающий архитектурно-инженерный аудит домена **Core CRM (Заявки, опциональные Лиды, Компании/Контрагенты, Контакты M2M, Сделки, Мультиворонки, КП/B2B Quotes, Таймлайн, Омниканальный инбокс, Дедупликация и Прогнозирование)** для проектирования backend-first, AI-native платформы **FlexCRM** с нуля.
+
+Главная задача аудита — выдать готовые к прямому переносу в спецификацию и код инженерные решения для модуля `modules/crm-core/Crm` (PG-схема `crm` внутри макро-клетки `apps/crm-core`), преодолев системные архитектурные болезни конкурентов (перегруженные карточки Bitrix24, отсутствие полноценного B2B-моделирования в amoCRM, жесткость конверсии Salesforce, фрагментацию таймлайна и EAV-тормоза). Особый фокус — **первоклассный сквозной процесс формирования и обработки входящих заявок (`crm_requests`)** в связке с переключаемым флагом `crm.lead_mode`, российскими B2B-реквизитами без `UNIQUE`, интеграцией B2B-коммерческих предложений поверх пакета `Commerz` (`B2bQuotes`) внутри тенантной БД, partition-ready полиморфным таймлайном (`TimelineWriter`), омниканальной маршрутизацией и безопасным fuzzy-поиском дубликатов без нарушения инварианта Н2.
+
+---
+
+# КОНТЕКСТ ПРОЕКТА FLEXCRM И ЭКОСИСТЕМЫ ПАКЕТОВ
+
+## 1. Технологический стек и макро-клеточная топология
+- **Продукт:** FlexCRM — модульная AI-native / MCP-first CRM + Цифровой офис (в MVP строго Backend + REST OpenAPI 3.1 + MCP `2026-03-26`, без фронтенда).
+- **Единый стек:** `PHP 8.6` (PHP-FPM + Nginx, без Octane/Fibers на старте), `Laravel 13.8` (`"dont-discover": ["*"]`), `PostgreSQL 19` (`pgvector`, `btree_gist`, `ltree`, `pg_trgm`, нативный `DEFAULT uuidv7()`), `Redis 7` (`AOF everysec`, `noeviction`), `axiomasoft/packman 0.1.2`, `brick/money` (`brick/math ^1.0`).
+- **5 макро-клеток (вместо 14 сервисов):**
+  - Plane 1 (Central PG DB `flexcrm_control`): `apps/control-plane` (`Provisioning`, `GlobalIdentity`, `Entitlements/Tariffler`, `SaasBilling/Billium`, `AiMetering/ControLLM`).
+  - Plane 2 (Dedicated PG DB на клиентский аккаунт `acc_<hex>`): `apps/crm-core`, `apps/office-files` (`Vaulter*`), `apps/comms-social` (`Chatom`, `SocKit`, `EventsAudit`, `Notifications`, `Reverb`), `apps/ai-gateway` (`McpHub`, `AgenTools`, `KnowKit`, `AgentHub`, `Proxyma`).
+- **Чистая архитектура модуля `modules/crm-core/Crm`:**
+  - Слои: `Contracts → []`; `Domain → [Contracts]`; `Application → [Domain, Contracts]`; `Infrastructure → [Application, Domain, Contracts]`; `Presentation → [Application, Domain, Contracts, Infrastructure]`.
+  - Горизонтальный Deptrac (0 baseline): взаимодействие с соседями по клетке (`OrgStructure`, `AccessControl`, `Tasks`, `DynamicProcesses`, `TenantCommerce`, `Calendar`, `VerticalHost`) **исключительно через `Contracts/`**; **0 кросс-схемных SQL FK** (гейт `V3`).
+  - Кросс-клеточные вызовы — строго `WireClient` (синхронный RPC с RFC 8785 JCS `input_hash` в `varchar(96)`, `pg_try_advisory_xact_lock` → `409 command_in_progress`, `FlexCrm-Deadline-Remaining-Ms`, W3C `traceparent`) и `OutboxWriter`/`FencedConsumer` (`packages/outbox`).
+
+## 2. 2-уровневый Tenant, PG 19 RLS, Роли и Тарифы
+- **Level 1 (Физический):** выделенная БД PostgreSQL на аккаунт (`acc_<hex>`, клонируется из Golden Template DB с полным набором схем — Single Max Codebase; `axiomasoft/tenant` профиль `laravel-pg-database` + `tenant-postgres`; в `public` живёт только `public.tenant_binding`).
+- **Level 2 (Логический):** дерево холдинга/группы компаний и отделов (`org.org_companies` `ltree`, `org.org_departments` `ltree`, `org.org_department_members` N:M) передаётся через `ExtensionRef` (`flexcrm:org_scope`). Все таблицы схемы `crm` имеют `company_id uuid` (nullable только для account-wide шаблонов вроде `crm_pipelines`) и **`ENABLE + FORCE ROW LEVEL SECURITY`** с InitPlan-предикатом через `TenantSqlTransaction` (`flexcrm.account_id`, `flexcrm.company_id`, `flexcrm.company_mode: scoped|holding_all|system`, `flexcrm.actor_id`), проверяемым под non-superuser ролью `crm_core_runtime`.
+- **Кросс-аккаунтные пользователи (инварианты Н1–Н4):** `Н1` — единственная связка `root ↔ tenant` строго по `identity_id`; `Н2` — 🔴 **жёсткий запрет авто-слияния/авто-привязки identity по телефону или email**; `Н3` — колонка `phone` без `UNIQUE`; `Н4` — email приглашения только транспорт.
+- **Гибридный доступ и тарифы:**
+  - `Tariffler` (Control Plane) → кэшируемый `EntitlementSnapshot` (`org.org_entitlement_cache`). Лимиты CRM: `crm.pipelines.max` (1/10/unlim), `crm.deals.max` (1k/50k/unlim), `crm.contacts.max`, `crm.account_health.enabled` (Enterprise). Высококардинальные лимиты (Class C) проверяются локально в БД аккаунта по `CoverageDecision::$limitMinor` под advisory xact lock (не через `trf_seat_allocations`).
+  - `AzGuard` + DB динамические роли (`access.acc_roles`) + **переключение активной роли** (`active_role_id` через `ActiveRoleGrantCondition`, `Visibility::visibleTo()`, data scope: `none|own|department|department_tree|company|holding_tree`). **Критическое ограничение `AzGuard`:** вызов авторизации внутри открытой DB-транзакции падает с `authority_transaction` → вся авторизация строго в Tx0 `prepare()` до `DB::transaction()`.
+
+## 3. Пакеты экосистемы, базовый контур API/Событий и жёсткие инварианты домена
+- **Осознанный отказ от `corex/flex-crm`:** пакет `flex/crm` в `corex` имеет статус `experimental`, не поддерживает тарифный гейтинг, переключение активной роли и AI/MCP-абстракции; `Crm` проектируется начисто с переносом проверенных доменных моделей и safety-инвариантов.
+- **Предварительный состав таблиц схемы `crm` (база для проверки, доработки и финализации DDL):**
+  - Справочники/воронки: `crm_sources`, `crm_lost_reasons`, `crm_pipelines` (`entity_type: request|lead|deal|both`, `company_id NULL` для account-wide шаблонов), `crm_stages` (`semantics: open|won|lost`, `win_probability 0..100`).
+  - Контрагенты/контакты: `crm_companies` (`inn(12)`, `kpp(9)`, `ogrn(15)` без `UNIQUE`), `crm_contacts`, `crm_contact_company` (M2M).
+  - Воронка продаж: `crm_requests` (`new|triage|qualified|converted|rejected|spam`), `crm_leads` (`open|converted|junk`, опционально по `crm.lead_mode`), `crm_deals` (`open|won|lost`, `forecast_category: pipeline|best_case|commit|omitted`, `amount_minor bigint`, `currency char(3)`), `crm_deal_items`, `crm_deal_contacts`, `crm_stage_history`.
+  - Связи/активности/таймлайн/инбокс: `crm_relations`, `crm_activities` (`call|email|meeting`, `planned|done|canceled|missed`, `in|out`), `crm_activity_targets`, `crm_timeline` + `crm_timeline_targets` (partition-ready), `crm_conversations`.
+  - Витрины/аналитика: `crm_deal_metrics_daily`, `crm_owner_pipeline_daily`, `crm_activity_rollups`, `crm_conversion_funnel_daily`, `crm_rotten_queue`, `crm_forecast_rollup`, `crm_account_health`, `crm_health_overrides`.
+- **Поверхность контрактов (`Crm`):**
+  - **REST v1:** `CRUD /api/v1/crm/{companies,contacts,requests,leads,deals,pipelines,stages,activities,relations}`, `POST /api/v1/crm/contacts/{id}/companies`, `POST /api/v1/crm/{requests,leads}/{id}/convert`, `POST /api/v1/crm/deals/{id}/stage`, `PUT /api/v1/crm/deals/{id}/items`, `GET/POST /api/v1/crm/timeline`, `POST /api/v1/crm/conversations/{id}/convert`, `GET /api/v1/crm/analytics/{forecast,rotten,funnel}`.
+  - **Internal Wire RPC (`packages/wire`):** `crm-core.crm.get_entity_summary`, `crm-core.crm.append_timeline_entry`, `crm-core.crm.attach_quote_items`.
+  - **Domain Events (`packages/outbox`):** `crm.{company,contact,request,lead,deal}.{created,updated,archived}`, `crm.request.converted`, `crm.lead.converted`, `crm.deal.{stage_changed,won,lost}`, `crm.activity.{created,completed}`, `crm.record.deleted`.
+  - **Ключи прав `AzGuard`:** `crm.{company,contact,request,lead,deal}.{view,create,edit,delete,move_stage}`, `crm.pipeline.manage`.
+- **Связка с `Commerz` (`modules/crm-core/TenantCommerce`, PG-схема `commerce`, `cmz_*`):** `axiomasoft/commerz` (113 таблиц, `schema_scope = tenant`, **ноль `tenant_id`** по ADR D6 — идеально ложится в DB-per-account!). Предоставляет `commerz-catalog` (PIM), `commerz-pricing` (`PriceLists`, `btree_gist`, B2B VAT), `commerz-sales` (`Carts` `draft`, `Orders`), **`commerz-b2b`** (`B2bQuotes`: 3-стадийный `QuoteRequest → StagedQuote → NegotiatedQuote` с `validUntil`, пересмотрами и `convertToOrder`; `BusinessUnits`, `ApprovalFlows`, `PaymentTermsCatalog`). Связь `crm_deal_items ↔ cmz_*` — строго без кросс-схемных SQL FK, через логический `product_ref` и адаптеры `CustomerDirectory`/`SellableProvider`.
+- **Интеграции в Цифровом офисе:**
+  - `Calendar` (`MeetingPairService`): атомарная пара клиентская встреча `cal_events` ↔ `crm_activities` + синхронный `TimelineWriter`.
+  - `apps/office-files` (`Vaulter`): Drive `profile = 'crm_entity'` + `DocumentTemplates` (генерация DOCX/PDF КП и договоров; для гео-справочника/подсказок РФ разрешён DaData/ГАР, **ODbL-датасеты запрещены** — Safety #43).
+  - `apps/comms-social` (`Chatom`): контекстные чаты заявок/сделок (`msg_entity_channels` в Space `withoutMembers()`); **Safety #8:** `SocKit` (лента компании) и сторонние модули никогда не пишут в `crm_timeline` напрямую.
+  - `apps/ai-gateway`: `knowkit/mcp-bridge` (`StatelessMcpServer` `2026-03-26`, `CanonicalToolRegistry` — boundary-free схемы без `tenantId`/`companyId`/`actorId`/`activeRoleId`/`grants`), `AgenTools` (2-фазный `ConfirmationGate` TTL 5 мин, `at1:` JCS dedupe 24ч, запрет супер-права `ai.*`), 152-ФЗ PII-маскировка (`ai_pii_map` локально в БД), `KnowKit` RAG.
+- **Безусловные Safety-, NFR- и инженерные инварианты:**
+  - `I-4`: 0 сетевого/файлового I/O внутри `DB::transaction()`.
+  - `I-6`: 0 сессионных `pg_advisory_lock` (PgBouncer transaction-pooling ready), единый планировщик `WakeupDriver` (`sys_wakeups`, запрет per-module cron).
+  - **Safety #2:** `StateMachine::fire` / `StageTransitioner` — единственный путь изменения статусов/стадий.
+  - **Safety #8:** `TimelineWriter` — единственная точка записи в `crm_timeline` / `crm_timeline_targets` (sync для комментариев/заметок/активностей, async queue для системных событий).
+  - **Safety #39, #41:** 0 `float` в деньгах (`bigint amount_minor` + ISO 4217 `currency`); иммутабельный FX-снапшот на финализированных документах.
+  - **РФ-инварианты:** `crm_companies.{inn(12), kpp(9), ogrn(15)}` **явно БЕЗ `UNIQUE`**; `crm_leads` всегда присутствует в схеме при `crm.lead_mode = false`; закладка `Q29` (partial unique на `crm_activities.email_meta->>'message_id'`).
+  - **Целевые масштабы на крупный tenant-аккаунт:** до `500 000` сделок, `2 000 000` контактов/компаний, `20M–200M` записей в `crm_timeline`, p95 чтения канбана/списка `< 150 ms` под `ENABLE + FORCE RLS` + `Visibility::visibleTo()`.
+
+---
+
+# ОБЯЗАТЕЛЬНЫЙ КОНКУРЕНТНЫЙ И SOTA-БЕНЧМАРК
+
+Проведи глубокий инженерный разбор (модель данных, паттерны, узкие места и архитектурные ошибки, которых обязан избежать FlexCRM) для **8 эталонных систем**:
+1. **Bitrix24 CRM:** классический режим (Лиды → Сделки/Контакты/Компании) vs простой режим (без Лидов), сквозной таймлайн, реквизиты юрлиц РФ (много реквизитов/адресов на 1 компанию), причины деградации производительности карточек и хаоса в воронках.
+2. **amoCRM (Kommo):** воронка «Неразобранное» (входящие заявки из мессенджеров/форм/звонков → принятие в сделку), отсутствие отдельной сущности лида, омниканальный таймлайн-чат, ограничения B2B-модели (нет сложных холдингов, слабые КП/позиции).
+3. **Pipedrive:** activity-first подход, детектор «протухающих» сделок (rotten deals), простота мультиворонок, перенос сделок между воронками, взвешенный прогноз.
+4. **HubSpot CRM:** гибкие типизированные M2M-ассоциации (Contacts ↔ Companies ↔ Deals ↔ Tickets с метками ролей и `is_primary`), lifecycle stages, multi-entity timeline roll-up (показ активностей контакта внутри сделки и компании).
+5. **Salesforce Sales Cloud:** строгий пайплайн Lead Conversion (атомарное сопоставление/создание Account + Contact + Opportunity + перенос активностей), `ForecastCategory` (`Pipeline | Best Case | Commit | Omitted | Closed`), Duplicate Rules / Matching Rules, Opportunity Products + Price Books + Quotes sync.
+6. **Twenty CRM:** современная open-source схема БД на PostgreSQL, стандартизация кастомных объектов/связей, чистый API/AI-friendly подход.
+7. **EspoCRM:** полиморфные связи, гибкие сущности, дедупликация, управление видимостью и командный скоуп.
+8. **Odoo CRM + Sales:** бесшовная связка Opportunity → Quotation → Sales Order (аналог нашей связки `crm_deals` ↔ `Commerz` `B2bQuotes` без смешивания схем).
+
+Для каждой системы зафиксируй: (а) **что заимствовать в FlexCRM**, (б) **какую архитектурную ошибку/антипаттерн категорически не повторять**.
+
+---
+
+# КОНКРЕТНЫЕ ВОПРОСЫ И ОБЯЗАТЕЛЬНЫЕ ВЫХОДНЫЕ АРТЕФАКТЫ
+
+Ответь исчерпывающе, с точными алгоритмами, SQL и диаграммами на все **10 инженерных блоков**:
+
+## Блок 1. Процесс формирования и обработки заявок (`crm_requests`) vs опциональные Лиды (`crm.lead_mode`)
+- Спроектируй эталонную доменную модель и жизненный цикл **Заявки (`crm_requests`)** как единой входной воронки для всех источников (веб-формы, виджеты, email, мессенджеры, телефония, API, внутренние заявки, передача из вертикалей): триаж, обогащение, проверка дублей, SLA первичного ответа, квалификация, авто-маршрутизация, отклонение/спам, конвертация.
+- Разработай точную семантику переключения **`crm.lead_mode`** (`false` default: `Request → Deal + Contact/Company`; `true`: `Request → Lead → Deal + Contact/Company`) при условии, что таблица `crm_leads` существует в схеме всегда:
+  - Как мигрировать/обрабатывать уже открытые `crm_leads` при выключении `lead_mode = true → false` и открытые `crm_requests` при включении `false → true` без потери истории, связей и аналитики воронки?
+- Как разделить `crm_requests` (входящие коммерческие/клиентские заявки) и `crm_conversations` (омниканальные треды переписки), чтобы 1 клиентский диалог мог порождать 0, 1 или N заявок/сделок без дублирования данных?
+- Опиши атомарную транзакцию конвертации `ConvertRequest` / `ConvertLead` (создание/привязка `crm_companies` + `crm_contacts` + `crm_contact_company` + `crm_deals` + перенос/fan-out `crm_timeline_targets` + копирование задач/документов + идемпотентность через RFC 8785 JCS + `pg_try_advisory_xact_lock` против двойной конвертации при клике двух менеджеров).
+
+## Блок 2. Сделки, Мультиворонки, Стадии и Stage Gates
+- Спроектируй модель `crm_pipelines` (`entity_type: request|lead|deal|both`, account-wide шаблоны при `company_id IS NULL` vs company-specific с корректной PG 19 RLS-политикой) и `crm_stages` (`semantics: open|won|lost`, `win_probability`, `rotten_after_hours`, `sort_order`).
+- Спроектируй **Stage Gates (гейты перехода стадий):**
+  - Обязательные системные и кастомные поля при входе/выходе со стадии;
+  - Условия-предикаты (напр. запрет `won` без привязанного КП/суммы, запрет `lost` без `lost_reason_id`);
+  - Интеграция с `DynamicProcesses` (переход на стадию запускает цепочку согласования или создаёт задачи из `tsk_templates`, либо блокирует переход до `proc_instance.state = 'completed'`);
+  - Строгий порядок стадий vs свободный переход (`StateMachine::fire` / `StageTransitioner` как единственный мутатор — Safety #2).
+- Спроектируй корректную модель **перемещения сделки между воронками** (pipeline transfer), **переоткрытия закрытой сделки** (`won|lost → open`) и неизменяемой `crm_stage_history` (расчёт `dwell_time_seconds`, защита от отрицательных длительностей и повторных входов в одну стадию).
+- Как в L2-холдинге обрабатывать сценарий: одна сделка продаёт услуги от Компании А (юрлицо 1), но клиент работает также с Компанией Б (юрлицо 2) — изоляция vs controlled sharing без ослабления RLS?
+
+## Блок 3. Контрагенты (РФ-реквизиты), Контакты (M2M) и Полиморфные связи
+- Спроектируй схему `crm_companies`, `crm_contacts`, `crm_contact_company`, `crm_deal_contacts`, `crm_relations` с учётом российской B2B-специфики:
+  - Неуникальные `inn(12)`, `kpp(9)`, `ogrn(15)` (несколько филиалов с одним ИНН и разными КПП, разные карточки одного контрагента в разных воронках/компаниях холдинга, ИП без КПП, нерезиденты).
+  - Множественные банковские реквизиты, юридический/фактический адреса, ЭДО-идентификаторы, несколько юрлиц у одной клиентской группы (холдинг клиента — parent/child `crm_companies`). Стоит ли выделять отдельную таблицу `crm_company_requisites` (по аналогии с Bitrix24) или хранить primary-поля на `crm_companies` + дочернюю таблицу реквизитов для КП/договоров/счетов? Обоснуй!
+  - Нормализация и индексация мультиканальных контактов (`phones`, `emails`, `messengers`): JSONB vs нормализованная индексная таблица `crm_contact_channels` (`channel_type`, `normalized_value`, `raw_value`, `is_primary`, `is_verified`) для быстрого `O(log N)` омниканального lookup при входящем звонке/Telegram-сообщении (при сохранении отсутствия `UNIQUE` по Н3!).
+  - Безопасная очистка полиморфных `crm_relations` при удалении/архивации сущности (`RecordDeleted` + integrity sweep).
+
+## Блок 4. Позиции сделки (`crm_deal_items`) и интеграция с `Commerz` (`B2bQuotes`)
+- Спроектируй точную синхронизацию между `crm.crm_deals` / `crm.crm_deal_items` и `commerce.cmz_*` (`Commerz` `B2bQuotes`: `QuoteRequest → StagedQuote → NegotiatedQuote → Order`) внутри одной tenant-БД при строгом запрете кросс-схемных SQL FK:
+  - Режимы работы сделки: (1) простая ручная сумма `amount_mode = 'manual'`, (2) расчёт из `crm_deal_items` (`amount_mode = 'items'`), (3) привязка к активному КП `Commerz` (`primary_quote_id`, паттерн Salesforce Syncing Quote: 1 сделка → N версий КП, но ровно 1 `is_synced = true` зеркалируется в `crm_deal_items` и `crm_deals.amount_minor`).
+  - Математика денег: `bigint amount_minor` + ISO 4217 `currency`, `numeric(18,4) quantity`, строго один тип скидки (`none|percent|fixed`), НДС РФ 2026 (22% / 10% / 5% / 7% / 0% / без НДС, включённый vs сверху), распределение скидки на документ (алгоритм `MoneyAllocator` без потерь копейки при округлении), мультивалютные сделки + иммутабельный FX-снапшот при закрытии (`won`) или выпуске КП (Safety #39, #41).
+  - Поведение при тарифе БЕЗ слота `app:tenant_commerce`: полная автономность `crm_deal_items` со свободными позициями (`product_ref IS NULL`).
+
+## Блок 5. Partition-Ready полиморфный Таймлайн (`crm_timeline`) и `TimelineWriter`
+- Спроектируй `crm_timeline` и `crm_timeline_targets` для масштаба 20M–200M+ строк на крупный аккаунт:
+  - Ключ партиционирования PG 19 (`RANGE (occurred_at)` с включением в составной PK `(id, occurred_at)` или `UUIDv7` range partitioning? Проанализируй плюсы/минусы для FK из `crm_timeline_targets` и `DETACH PARTITION CONCURRENTLY`!).
+  - Как эффективно читать объединённый таймлайн сделки (показывать события самой сделки + опционально события связанных контактов/компании — паттерн HubSpot roll-up) без N+1 и без тяжёлых `OR`/`DISTINCT`?
+  - Архитектура `TimelineWriter` (Safety #8): строгий единый контракт записи (sync path для заметок/звонков/писем/встреч/сообщений инбокса + async outbox path для системных событий смены стадий/задач/документов), идемпотентность (`source_event_id`), редактирование/скрытие заметок, фильтрация таймлайна по правам активной роли (`active_role_id` — например, скрытие приватных финансовых заметок от менеджера или чужих звонков).
+  - Взаимодействие `crm_activities` (`call|email|meeting`, `Q29` partial unique index на `email_meta->>'message_id'`) с `Calendar` (`MeetingPairService`) и `crm_timeline`.
+
+## Блок 6. Омниканальный инбокс (`crm_conversations`) и маршрутизация обращений
+- Спроектируй `crm_conversations` как единый слой маршрутизации входящих обращений (`email|chat|messenger|form|call|sms`) без дублирования тела сообщений (сообщения живут в `crm_timeline` с `entry_type = 'conversation_message'` и/или синхронизируются с `Chatom` в `apps/comms-social`):
+  - State machine `crm_conversations`: `unassigned → assigned | pending_review → linked → closed | spam`, переоткрытие закрытого диалога при новом входящем сообщении клиента (окно склейки vs новый тред).
+  - Алгоритм автоматического сопоставления (`match_confidence: exact|fuzzy|none`) и авто-маршрутизации операторов (sticky owner по активной сделке → ответственный за контакт/компанию → очередь отдела round-robin / least-busy с учётом расписания/отсутствий).
+  - Конкурентная защита «два оператора берут одно обращение из общей очереди» (`FOR UPDATE SKIP LOCKED` / optimistic version / `409`).
+
+## Блок 7. Дедупликация и Fuzzy Matching БЕЗ нарушения Н2 и Н3
+- Спроектируй безопасный движок поиска дубликатов для `crm_companies`, `crm_contacts` и `crm_requests` при жёстком соблюдении **Н2** (никакого авто-слияния!) и **Н3** (неуникальные телефоны и ИНН):
+  - Индексы PG 19: `pg_trgm` (GIN/GiST для ФИО/названий), нормализованные ключи (`phone_e164`, `email_lower`, `domain_root`, `inn`, `inn+kpp`), детерминированный скоринг совпадений (`exact` / `high_fuzzy` / `low_fuzzy` / `none`).
+  - Таблица кандидатов `crm_duplicate_candidates` (или on-the-fly check на `POST /requests` и `POST /contacts` с флагом `duplicate_policy: warn|block|allow`) и безопасная транзакция ручной склейки (survivor + victim: перепривязка сделок, заявок, контактов M2M, `crm_timeline_targets`, задач, документов, запись редиректа `merged_into_id` для внешних API/вебхуков, полный аудит и обратимость/snapshot).
+
+## Блок 8. Прогнозирование, Rotten-Deal аналитика, Витрины и Account Health
+- Спроектируй архитектуру аналитических витрин (без нагрузки на OLTP-карточки):
+  - Инкрементальное обновление vs ночной/интервальный расчёт `crm_deal_metrics_daily`, `crm_owner_pipeline_daily`, `crm_activity_rollups`, `crm_conversion_funnel_daily`.
+  - **`crm_rotten_queue`:** формула «протухания» (время в текущей стадии `stage_entered_at` ИЛИ отсутствие запланированной/выполненной активности > N рабочих часов), обслуживание через единый `WakeupDriver` (`sys_wakeups`), защита от ложных срабатываний на выходных/праздниках (производственный календарь РФ) и при наличии открытого шага согласования.
+  - **Forecast (`crm_forecast_rollup`):** матрица `forecast_category` (`pipeline|best_case|commit|omitted`) × `win_probability` × мультивалютная конвертация к базовой валюте компании (снапшоты истории прогноза на дату — «как выглядел прогноз на Q3 месяц назад»).
+  - **Account Health (`crm_account_health` + `crm_health_overrides`):** расчёт скоринга здоровья B2B-клиента (активность, динамика сделок, открытые заявки/претензии, оплаты) + временные ручные оверрайды с `expires_at` и аудитом.
+
+## Блок 9. `Visibility::visibleTo()`, PG 19 RLS и протокол верификации
+- **Ограничение `AzGuard` `AccessPredicate`:** `Visibility::visibleTo()` не поддерживает `LIKE`, `ltree`, рекурсивные CTE и raw SQL. Спроектируй эффективный паттерн компиляции data scope (`own | department | department_tree | company | holding_tree`) + `ActiveRoleGrantCondition` поверх `crm_companies`, `crm_contacts`, `crm_requests`, `crm_deals` и `crm_timeline` (предварительная резолюция `dept_ids` / closure table → `AccessPredicate::in(...)` + InitPlan PG 19 RLS `flexcrm.company_id`) без деградации планировщика PG 19 на 500k сделках и с учётом кейса, когда пользователь сменил `active_role_id`.
+- **Обязательная матрица Security/Concurrency/Negative тестов для приёмки (`Phase 04`):**
+  - RLS-изоляция под non-superuser ролью `crm_core_runtime` (включая account-wide шаблоны `crm_pipelines.company_id IS NULL` — защита от записи чужой компанией);
+  - `SingleWritePathTest` (Safety #2 — запрет прямого `UPDATE crm_deals SET stage_id/status`) и запрет прямой записи в `crm_timeline` в обход `TimelineWriter` (Safety #8);
+  - Конкурентные PCNTL-тесты: двойная конвертация одной заявки → `409 command_in_progress` / идемпотентный replay; одновременное взятие `crm_conversations` двумя операторами; гонка квоты Class C (`crm.deals.max`);
+  - Финансовые тесты: 0 `float`, точность `MoneyAllocator` при распределении скидки и НДС РФ 2026 (22%/10%/5%/7%), иммутабельность FX-снапшота (Safety #39, #41);
+  - Дедупликация и `Н2/Н3`: доказательство, что совпадение ИНН или телефона никогда не вызывает авто-слияние карточек или учёток.
+
+## Блок 10. Обязательные инженерные артефакты (DDL, ERD, FSM, Concurrency, MCP)
+1. **Полный production-ready SQL DDL для PostgreSQL 19 (схема `crm`):** все таблицы, UUIDv7 PK, составные уникальные/частичные/GIN/BRIN индексы, `CHECK`-ограничения, политики `ENABLE + FORCE ROW LEVEL SECURITY` с InitPlan `SET LOCAL` (включая корректную обработку `company_id IS NULL` для account-wide шаблонов воронок!), partition DDL для `crm_timeline` и `crm_timeline_targets`.
+2. **Mermaid-диаграммы:**
+   - Полная `erDiagram` схемы `crm` + логические мосты к `commerce` (`Commerz`), `tasks`, `comms` (`Chatom`), `files` (`Vaulter`);
+   - `stateDiagram-v2` для `crm_requests`, `crm_leads`, `crm_deals` (включая переоткрытие и Stage Gates), `crm_conversations`;
+   - `sequenceDiagram` для атомарной конвертации `Request → Deal + Company/Contact + TimelineWriter + Commerz Quote Sync` (с показом Tx0 authz, `pg_try_advisory_xact_lock`, 0 сетевого I/O в TX, Outbox fan-out).
+3. **Матрица конкурентности и граничных случаев:** двойная конвертация заявки, одновременная смена стадии + пересчёт `crm_deal_items`, смена `crm.lead_mode` на живых данных, одновременное взятие диалога из инбокса, удаление контрагента с активными сделками, откат/ретрай квоты Class C (`crm.deals.max`).
+4. **Каталог Boundary-Free MCP-инструментов (`crm.*`):** точная таблица (инструмент, wire-имя, Read/Mutate, обязательность 2-фазного HITL `ConfirmationGate`, требуемая `AzGuard` capability, JCS-идемпотентность, поля, маскируемые 152-ФЗ PII Gateway).
+
+---
+
+# ЖЁСТКИЕ ТРЕБОВАНИЯ К ФОРМАТУ ОТЧЁТА (СТРОГО ДЛЯ ИИ-АГЕНТА)
+
+1. **Аудитория отчёта — Principal Architect ИИ-агент**, который будет программно разбирать этот файл в следующей сессии и генерировать из него финальные спецификации, SQL-миграции и исполнимые карточки задач.
+2. **ТОЛЬКО чистый GitHub-Flavored Markdown + валидные Mermaid-диаграммы** (`flowchart`, `sequenceDiagram`, `erDiagram`, `stateDiagram-v2`, `classDiagram`; всегда бери в кавычки лейблы со скобками/спецсимволами!).
+3. **СТРОГО ЗАПРЕЩЕНА любая интерактивная графика, HTML-виджеты, canvas/SVG-вставки, дашборды, артефакты рендеринга и внешние визуализаторы.**
+4. **НОЛЬ ВОДЫ, НОЛЬ вступлений, НОЛЬ маркетинговой прозы, НОЛЬ банальных советов** («CRM важна для бизнеса», «PostgreSQL надёжная БД» и т.п.). Начинай сразу с `# 05. Deep Research Report: Core CRM Domain` и структурированных инженерных разделов.
+5. **Максимальная техническая плотность:** каждый тезис подкрепляется точным SQL DDL, алгоритмом, таблицей trade-offs, кодом ошибки HTTP/RFC 9457, именем инварианта или Mermaid-диаграммой.
+6. **Язык:** плотный технический русский с точными английскими идентификаторами (имена таблиц, колонок, классов, SPI, событий, конфигов, SQL/PG 19 конструкций). Не выдумывай несуществующих классов в пакетах Axioma — явно помечай, что является существующим SPI (из раздела контекста), а что предлагается создать в `modules/crm-core/Crm`.
+7. **В конце отчёта обязательно дай блок `## Финальные архитектурные решения (ADR-резюме для Сессии 2)`** — нумерованный чеклист однозначных рекомендаций с указанием рисков, критериев приёмки и списка открытых вопросов (если остались), чтобы агент Сессии 2 мог закрыть их без повторного ресерча.

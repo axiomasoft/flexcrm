@@ -1,0 +1,492 @@
+{
+  "$schema": "../../../architecture/schemas/scenario-manifest.schema.json",
+  "schema_version": 1,
+  "description": "Canonical 4-preset provisioning & qualification scenario manifest for tools/bin/provision-sim (run | verify | teardown) executing the live 12-state ProvisionAccountCommand saga with zero shortcut seed paths. Enforces the single 4-factor conjunctive TestResourceGuard (exit 99 on any missing factor), profile-aware funding_mode (m1-mvp -> pre_billing_stub; full -> billium_ar), null unlimited limits (zero negative sentinels), and canonical V1..V8 registry labels.",
+  "guard_policy": {
+    "test_resource_guard_factors": 4,
+    "operator": "AND",
+    "abort_exit_code": 99,
+    "allowed_app_envs": ["testing"],
+    "allowed_db_hosts_env": "FLEXCRM_TEST_ALLOWED_DB_HOSTS",
+    "db_name_regex": "^acc_[0-9a-f]{16}_sim_[0-9a-f]{8}$",
+    "allow_is_sim_resource_bypass": false,
+    "per_entrypoint_confirmation": {
+      "provision_sim_teardown": "--confirm-db=<exact_db_name>",
+      "test_reaper": "verified_dead_pid_ownership_receipt"
+    },
+    "factors": [
+      "APP_ENV === 'testing' (strictly testing only; local, staging, and production are hard-banned for destructive operations)",
+      "Target DB host matches FLEXCRM_TEST_ALLOWED_DB_HOSTS allowlist (e.g. 127.0.0.1, localhost, postgres)",
+      "Target DB name matches ^acc_[0-9a-f]{16}_sim_[0-9a-f]{8}$ AND post-clone pg_catalog.shobj_description(oid, 'pg_database') begins with flexcrm-test-run:<TEST_RUN_ID> (NO is_sim_resource bypass)",
+      "Per-entrypoint confirmation: explicit CLI --confirm-db=<exact_db_name> equals target database_name for provision-sim teardown, OR verified dead-PID ownership receipt for test-reaper"
+    ]
+  },
+  "funding_mode_by_profile": {
+    "m1-mvp": "pre_billing_stub",
+    "full": "billium_ar"
+  },
+  "verification_checks": [
+    {
+      "gate": "V1",
+      "assertion_id": "v1_cluster_roles",
+      "description": "28 Cluster Roles — 0 SUPERUSER/BYPASSRLS/CREATEROLE on 25 cell roles; BYPASSRLS strictly ('org_tree_reader','flexcrm_archiver','flexcrm_replicator'); SCRAM-SHA-256 and role timeouts"
+    },
+    {
+      "gate": "V2",
+      "assertion_id": "v2_db_datacl_template",
+      "description": "DB datacl — PUBLIC stripped of CONNECT/TEMP; template_flexcrm_vN uses datistemplate=true + mgmt-only CONNECT (NEVER ALLOW_CONNECTIONS=false)"
+    },
+    {
+      "gate": "V3",
+      "assertion_id": "v3_public_marker_fk_locks",
+      "description": "public Cleanliness & Advisory Locks — flexcrm_control.public = 0 tables; template_flexcrm_vN.public.tenant_binding = 1 trusted template marker row; acc_<hex>.public.tenant_binding = 1 account-bound singleton row; 0 cross-schema SQL FKs; 0 session advisory locks on tenant request paths"
+    },
+    {
+      "gate": "V4",
+      "assertion_id": "v4_rls_posture_tx_io",
+      "description": "RLS Posture (pg_class) & Zero TX I/O — ENABLE+FORCE RLS on all tenant business tables + post-P0.6 social.sck_* (rls_mode='enforced'); billing.billium_* ENABLE without FORCE"
+    },
+    {
+      "gate": "V5",
+      "assertion_id": "v5_rls_policies_initplan",
+      "description": "Command-Specific Policies, InitPlan & Leading Indexes (pg_policies) — 0 USING (true); (SELECT ... current_setting('flexcrm.*')) InitPlan + company_id-leading indexes"
+    },
+    {
+      "gate": "V6",
+      "assertion_id": "v6_db_matrix_cross_schema",
+      "description": "Live db matrix (4x4 Cross-Schema Probe) — non-superuser *_runtime (NOBYPASSRLS) receives SQLSTATE 42501 on all foreign schemas and read-only public.tenant_binding"
+    },
+    {
+      "gate": "V7",
+      "assertion_id": "v7_secdef_search_path",
+      "description": "SECURITY DEFINER (pg_proc) — pinned search_path ending in pg_temp and PUBLIC EXECUTE revoked"
+    },
+    {
+      "gate": "V8",
+      "assertion_id": "v8_views_hygiene_digest",
+      "description": "Views, PG 19 Hygiene & Deterministic schema_digest — security_invoker=true on all views, 0 MATERIALIZED VIEW, 0 float/citext, 0 btree_gist on inet/cidr, 0 DEFAULT range partitions, schema_digest verified"
+    }
+  ],
+  "global_invariants_checked": [
+    "V1 (v1_cluster_roles): 28 Cluster Roles — 0 SUPERUSER/BYPASSRLS/CREATEROLE on 25 cell roles; BYPASSRLS strictly ('org_tree_reader','flexcrm_archiver','flexcrm_replicator'); SCRAM-SHA-256 and role timeouts",
+    "V2 (v2_db_datacl_template): DB datacl — PUBLIC stripped of CONNECT/TEMP; template_flexcrm_vN uses datistemplate=true + mgmt-only CONNECT (NEVER ALLOW_CONNECTIONS=false)",
+    "V3 (v3_public_marker_fk_locks): public Cleanliness & Advisory Locks — flexcrm_control.public = 0 tables; template_flexcrm_vN.public.tenant_binding = 1 trusted template marker row; acc_<hex>.public.tenant_binding = 1 account-bound singleton row; 0 cross-schema SQL FKs; 0 session advisory locks on tenant request paths",
+    "V4 (v4_rls_posture_tx_io): RLS Posture (pg_class) & Zero TX I/O — ENABLE+FORCE RLS on all tenant business tables + post-P0.6 social.sck_* (rls_mode='enforced'); billing.billium_* ENABLE without FORCE",
+    "V5 (v5_rls_policies_initplan): InitPlan & Leading Index (pg_policies) — 0 USING (true); (SELECT ... current_setting('flexcrm.*')) InitPlan + company_id-leading indexes",
+    "V6 (v6_db_matrix_cross_schema): Live db matrix (4x4 Cross-Schema Probe) — non-superuser *_runtime (NOBYPASSRLS) receives SQLSTATE 42501 on all foreign schemas and read-only public.tenant_binding",
+    "V7 (v7_secdef_search_path): SECURITY DEFINER (pg_proc) — pinned search_path ending in pg_temp and PUBLIC EXECUTE revoked",
+    "V8 (v8_views_hygiene_digest): Views & PG 19 Upgrade Safety — security_invoker=true on all views, 0 MATERIALIZED VIEW, 0 float/citext, 0 btree_gist on inet/cidr, 0 DEFAULT range partitions, schema_digest verified",
+    "RFC 8785 JCS signup_key idempotency replay (202 in-flight asserts identical saga_id + status_url; 200 completed asserts identical account_id + incarnation) and payload conflict (409 signup_key_conflict)",
+    "Cross-account identity laws H1-H4 (org_users.id === cp_identities.id, 0 auto-merge, 0 /register)"
+  ],
+  "scenarios": [
+    {
+      "id": "solo_basic",
+      "title": "Solo Basic Single-Company Account (Tariff-Gated Core)",
+      "l1_db_topology": {
+        "database_count": 1,
+        "db_name_pattern": "^acc_[0-9a-f]{16}_sim_[0-9a-f]{8}$",
+        "template": "template_flexcrm_vN",
+        "clone_strategy": "WAL_LOG"
+      },
+      "is_sim_resource": true,
+      "signup_key": "sim:flexcrm:solo_basic:v1",
+      "owner": {
+        "identity_id": null,
+        "email": "owner.solo@sim.flexcrm.local",
+        "phone": "+79001110001",
+        "full_name": "Alexey Sokolov",
+        "locale": "ru-RU",
+        "timezone": "Europe/Moscow",
+        "system_role": "company_owner"
+      },
+      "account": {
+        "slug": "sim-solo-basic",
+        "display_name": "IP Sokolov A.V.",
+        "org_mode": "single",
+        "initial_companies": [
+          {
+            "code": "solo_root",
+            "name": "IP Sokolov A.V.",
+            "inn": "770100000101",
+            "kpp": null,
+            "kind": "sole_proprietor",
+            "parent_code": null,
+            "is_primary": true
+          }
+        ],
+        "initial_departments": [
+          { "code": "root_dept", "company_code": "solo_root", "name": "General", "parent_code": null }
+        ]
+      },
+      "entitlements": {
+        "base_plan_version": "solo@2026-01",
+        "billing_cycle": "monthly",
+        "funding_mode": "pre_billing_stub",
+        "funding_mode_by_profile": {
+          "m1-mvp": "pre_billing_stub",
+          "full": "billium_ar"
+        },
+        "vertical_slots": [],
+        "addon_slots": [],
+        "quota_overrides": {
+          "org.companies.max": "1",
+          "org.seats.max": "5",
+          "storage.gb.max": "10",
+          "crm.deals.max": "1000",
+          "ai.credits.monthly": "100000"
+        }
+      },
+      "additional_members": [],
+      "expected_assertions": {
+        "provisioning_smoke": [
+          "POST /internal/v1/provisioning/accounts returns 202 Accepted on admission and ProvisionedAccountReceipt reaches COMPLETED within <= 15s p95",
+          "Replaying exact signup_key while in-flight returns 202 Accepted with identical saga_id and status_url; replaying after completion returns 200 OK with identical account_id and incarnation",
+          "Replaying signup_key with mutated display_name returns 409 signup_key_conflict",
+          "public.tenant_binding singleton row matches (owner_id='tenant-postgres', resource_ref='account:<uuid>', incarnation, recovery_generation)",
+          "V3 check passes: public schema contains strictly public.tenant_binding (1 account-bound singleton row matching current_database())"
+        ],
+        "tariff_and_access": [
+          "POST /api/v1/org/companies (2nd company) returns 403 tariff_feature_disabled (exemptsSuperAdmin=false)",
+          "POST /api/v1/docs/{id}/collab-token returns 403 tariff_feature_disabled (vaulter.collab=false)",
+          "POST /api/v1/sheets/{id}/collab-token returns 403 tariff_feature_disabled (vaulter.sheets=false)",
+          "GET /api/v1/apps/construction/objects returns 403 tariff_feature_disabled",
+          "MCP tools/list exposes read tools only (mcp.write.enabled=false)"
+        ],
+        "rls_assertions": [
+          "V1/V6: Non-superuser crm_core_runtime (NOBYPASSRLS) sees 0 rows when flexcrm.visible_company_ids is empty",
+          "V6: Non-superuser crm_core_runtime receives SQLSTATE 42501 on DDL or public.tenant_binding UPDATE"
+        ]
+      }
+    },
+    {
+      "id": "smb_pro",
+      "title": "SMB Pro Multi-Department Company with N:M Memberships & FLS",
+      "l1_db_topology": {
+        "database_count": 1,
+        "db_name_pattern": "^acc_[0-9a-f]{16}_sim_[0-9a-f]{8}$",
+        "template": "template_flexcrm_vN",
+        "clone_strategy": "WAL_LOG"
+      },
+      "is_sim_resource": true,
+      "signup_key": "sim:flexcrm:smb_pro:v1",
+      "owner": {
+        "identity_id": null,
+        "email": "owner.pro@sim.flexcrm.local",
+        "phone": "+79001110002",
+        "full_name": "Elena Morozova",
+        "locale": "ru-RU",
+        "timezone": "Europe/Moscow",
+        "system_role": "company_owner"
+      },
+      "account": {
+        "slug": "sim-smb-pro",
+        "display_name": "Vektor Trade LLC",
+        "org_mode": "single",
+        "initial_companies": [
+          {
+            "code": "vektor_hq",
+            "name": "Vektor Trade LLC",
+            "inn": "7707083893",
+            "kpp": "770701001",
+            "kind": "legal_entity",
+            "parent_code": null,
+            "is_primary": true
+          }
+        ],
+        "initial_departments": [
+          { "code": "exec", "company_code": "vektor_hq", "name": "Executive", "parent_code": null },
+          { "code": "sales", "company_code": "vektor_hq", "name": "Sales Division", "parent_code": "exec" },
+          { "code": "sales_b2b", "company_code": "vektor_hq", "name": "B2B Enterprise Sales", "parent_code": "sales" },
+          { "code": "finance", "company_code": "vektor_hq", "name": "Finance & Accounting", "parent_code": "exec" },
+          { "code": "ops", "company_code": "vektor_hq", "name": "Operations", "parent_code": "exec" }
+        ]
+      },
+      "entitlements": {
+        "base_plan_version": "smb_pro@2026-01",
+        "billing_cycle": "monthly",
+        "funding_mode": "pre_billing_stub",
+        "funding_mode_by_profile": {
+          "m1-mvp": "pre_billing_stub",
+          "full": "billium_ar"
+        },
+        "vertical_slots": [],
+        "addon_slots": [],
+        "quota_overrides": {
+          "org.companies.max": "3",
+          "org.seats.max": "50",
+          "storage.gb.max": "100",
+          "crm.deals.max": "50000",
+          "ai.credits.monthly": "2000000"
+        }
+      },
+      "additional_members": [
+        { "email": "admin.pro@sim.flexcrm.local", "full_name": "Dmitry Volkov", "role": "company_admin", "departments": [{ "code": "exec", "member_role": "member", "is_primary": true }] },
+        { "email": "head.sales@sim.flexcrm.local", "full_name": "Olga Kuznetsova", "role": "department_head", "departments": [{ "code": "sales", "member_role": "head", "is_primary": true }, { "code": "sales_b2b", "member_role": "deputy", "is_primary": false }] },
+        { "email": "sales.rep@sim.flexcrm.local", "full_name": "Sergey Petrov", "role": "sales_manager", "departments": [{ "code": "sales_b2b", "member_role": "member", "is_primary": true }] },
+        { "email": "acct.pro@sim.flexcrm.local", "full_name": "Natalia Smirnova", "role": "accountant", "departments": [{ "code": "finance", "member_role": "head", "is_primary": true }] },
+        { "email": "emp.ops@sim.flexcrm.local", "full_name": "Igor Lebedev", "role": "employee", "departments": [{ "code": "ops", "member_role": "member", "is_primary": true }] }
+      ],
+      "expected_assertions": {
+        "provisioning_smoke": [
+          "5 ext.ltree departments seeded across 2 hierarchy levels with trigger-maintained org_dept_closure",
+          "6 users seeded with org_users.id === cp_identities.id (H1)",
+          "Dynamic workflows, approvals, Vaulter collab/sheets/PDF, and soc.announcements.requires_ack enabled"
+        ],
+        "tariff_and_access": [
+          "department_head (sales) sees sales and sales_b2b deals only, 0 ops deals",
+          "accountant FLS blocks edits on deal margin (403 field_write_forbidden) and restricts deal visibility to contract_signed/invoice/won stages",
+          "FLS anti-oracle returns identical 400 invalid_query_field on ?filter[salary] and ?filter[nonexistent]",
+          "POST /api/v1/feed/posts with requires_ack=true on kind=post returns 422 requires_ack_invalid_kind"
+        ],
+        "rls_assertions": [
+          "V4/V6: TenantRlsNegativeVerifier passes under crm_core_runtime, office_files_runtime, comms_social_runtime, ai_gateway_runtime",
+          "V5: EXPLAIN on crm.crm_deals uses InitPlan + Index Cond with zero OR clauses"
+        ]
+      }
+    },
+    {
+      "id": "holding_construction_ent",
+      "title": "Enterprise 3-Company Holding with Construction, TenantCommerce & Attendance Slots",
+      "l1_db_topology": {
+        "database_count": 1,
+        "db_name_pattern": "^acc_[0-9a-f]{16}_sim_[0-9a-f]{8}$",
+        "template": "template_flexcrm_vN",
+        "clone_strategy": "WAL_LOG"
+      },
+      "is_sim_resource": true,
+      "signup_key": "sim:flexcrm:holding_construction_ent:v1",
+      "owner": {
+        "identity_id": null,
+        "email": "owner.holding@sim.flexcrm.local",
+        "phone": "+79001110003",
+        "full_name": "Viktor Gromov",
+        "locale": "ru-RU",
+        "timezone": "Europe/Moscow",
+        "system_role": "company_owner"
+      },
+      "account": {
+        "slug": "sim-holding-alpha",
+        "display_name": "Alpha Stroy Holding",
+        "org_mode": "holding",
+        "initial_companies": [
+          {
+            "code": "holding_root",
+            "name": "Alpha Stroy Holding UK LLC",
+            "inn": "7708000001",
+            "kpp": "770801001",
+            "kind": "holding_root",
+            "parent_code": null,
+            "is_primary": true
+          },
+          {
+            "code": "gc_alpha",
+            "name": "GenPodryad Alpha LLC",
+            "inn": "7708000002",
+            "kpp": "770801001",
+            "kind": "legal_entity",
+            "parent_code": "holding_root",
+            "is_primary": false
+          },
+          {
+            "code": "subcon_beta",
+            "name": "SubPodryad Beta LLC",
+            "inn": "7708000003",
+            "kpp": "770801001",
+            "kind": "legal_entity",
+            "parent_code": "holding_root",
+            "is_primary": false
+          }
+        ],
+        "initial_departments": [
+          { "code": "uk_board", "company_code": "holding_root", "name": "Holding Board", "parent_code": null },
+          { "code": "uk_audit", "company_code": "holding_root", "name": "Internal Audit", "parent_code": "uk_board" },
+          { "code": "gc_pto", "company_code": "gc_alpha", "name": "PTO Engineering", "parent_code": null },
+          { "code": "gc_smeta", "company_code": "gc_alpha", "name": "Estimating 421/pr", "parent_code": "gc_pto" },
+          { "code": "gc_supply", "company_code": "gc_alpha", "name": "Procurement", "parent_code": null },
+          { "code": "gc_finance", "company_code": "gc_alpha", "name": "GC Accounting", "parent_code": null },
+          { "code": "sub_site", "company_code": "subcon_beta", "name": "Site Crew", "parent_code": null },
+          { "code": "sub_office", "company_code": "subcon_beta", "name": "Subcontractor Office", "parent_code": null }
+        ]
+      },
+      "entitlements": {
+        "base_plan_version": "holding_enterprise@2026-01",
+        "billing_cycle": "annual",
+        "funding_mode": "pre_billing_stub",
+        "funding_mode_by_profile": {
+          "m1-mvp": "pre_billing_stub",
+          "full": "billium_ar"
+        },
+        "vertical_slots": [
+          "app:construction",
+          "app:tenant_commerce",
+          "app:attendance"
+        ],
+        "addon_slots": [
+          "addon:ai_pack",
+          "addon:compliance_archive"
+        ],
+        "quota_overrides": {
+          "org.companies.max": "25",
+          "org.seats.max": null,
+          "storage.gb.max": "500",
+          "ai.credits.monthly": "20000000",
+          "vert.construction.objects.max": null,
+          "vert.construction.smeta_runs.monthly": "2000"
+        }
+      },
+      "additional_members": [
+        {
+          "email": "multirole.exec@sim.flexcrm.local",
+          "full_name": "Pavel Orlov",
+          "roles": [
+            { "company_code": "holding_root", "role": "company_admin" },
+            { "company_code": "gc_alpha", "role": "accountant" },
+            { "company_code": "gc_alpha", "role": "cns_project_director" }
+          ],
+          "departments": [{ "code": "gc_pto", "member_role": "head", "is_primary": true }]
+        },
+        {
+          "email": "subcon.viewer@sim.flexcrm.local",
+          "full_name": "Maksim Frolov",
+          "roles": [
+            { "company_code": "subcon_beta", "role": "cns_subcontractor_viewer" }
+          ],
+          "departments": [{ "code": "sub_site", "member_role": "member", "is_primary": true }]
+        }
+      ],
+      "expected_assertions": {
+        "provisioning_smoke": [
+          "3-company ext.ltree holding tree + 8 departments seeded",
+          "All 3 vertical slots (app:construction, app:tenant_commerce, app:attendance) activate in <= 200ms with 0 runtime DDL (ddl_mode='schema_set_managed')",
+          "17 reconciled 2-segment construction.* MCP tools visible for cns_project_director and hidden when slot revoked"
+        ],
+        "tariff_and_access": [
+          "POST /api/v1/auth/switch-role swaps capabilities immediately, increments session_epoch, and revokes Reverb/Vaulter WS (4403)",
+          "KS-2 overbilling attempt triggers PG anti-overbilling lock -> 409 cns_overbilling_limit_exceeded",
+          "Deleting legal-hold-pinned KS-2 PDF returns 423 legal_hold_active across all 5 Vaulter deletion paths",
+          "Overlapping att_absences insert returns 409 att_absence_overlap via GIST EXCLUDE WITH company_id"
+        ],
+        "rls_assertions": [
+          "Company gc_alpha runtime session cannot read or insert into subcon_beta (0 rows / SQLSTATE 42501)",
+          "cns_subcontractor_viewer sees 0 rows in vert_construction.cns_estimates* across command-specific fail-closed RESTRICTIVE RLS, Vaulter, Chatom, and MCP"
+        ]
+      }
+    },
+    {
+      "id": "cross_account_accountant",
+      "title": "Cross-Account Shared Identity (H1-H4) Across 2 Dedicated Tenant DBs",
+      "l1_db_topology": {
+        "database_count": 2,
+        "databases": [
+          { "alias": "acc_alpha", "db_name_pattern": "^acc_[0-9a-f]{16}_sim_[0-9a-f]{8}$", "base_plan_version": "holding_enterprise@2026-01", "org_mode": "holding" },
+          { "alias": "acc_beta", "db_name_pattern": "^acc_[0-9a-f]{16}_sim_[0-9a-f]{8}$", "base_plan_version": "smb_pro@2026-01", "org_mode": "single" }
+        ],
+        "template": "template_flexcrm_vN",
+        "clone_strategy": "WAL_LOG"
+      },
+      "is_sim_resource": true,
+      "signup_keys": [
+        "sim:flexcrm:cross_account_alpha:v1",
+        "sim:flexcrm:cross_account_beta:v1"
+      ],
+      "shared_identity": {
+        "email": "chief.accountant@sim.flexcrm.local",
+        "phone": "+79001110099",
+        "full_name": "Svetlana Belova",
+        "locale": "ru-RU",
+        "timezone": "Europe/Moscow",
+        "memberships": [
+          {
+            "account_alias": "acc_alpha",
+            "delivery_email": "belova@alpha-holding.local",
+            "role": "accountant",
+            "h4_note": "Invitation delivered to corporate alias binds authenticated cp_identities.id without auto-merge"
+          },
+          {
+            "account_alias": "acc_beta",
+            "delivery_email": "buh@beta-trade.local",
+            "role": "accountant",
+            "h4_note": "Second independent dedicated DB shares exact same org_users.id === cp_identities.id (H1)"
+          }
+        ]
+      },
+      "accounts": [
+        {
+          "alias": "acc_alpha",
+          "slug": "sim-cross-alpha",
+          "display_name": "Alpha Holding Group",
+          "org_mode": "holding",
+          "owner": {
+            "email": "ceo.alpha@sim.flexcrm.local",
+            "phone": "+79001110010",
+            "full_name": "Andrey Kovalev"
+          },
+          "initial_companies": [
+            { "code": "alpha_root", "name": "Alpha Holding LLC", "inn": "7709000010", "kpp": "770901001", "kind": "holding_root", "is_primary": true }
+          ],
+          "entitlements": {
+            "base_plan_version": "holding_enterprise@2026-01",
+            "billing_cycle": "monthly",
+            "funding_mode": "pre_billing_stub",
+            "funding_mode_by_profile": {
+              "m1-mvp": "pre_billing_stub",
+              "full": "billium_ar"
+            },
+            "vertical_slots": ["app:construction"],
+            "addon_slots": [],
+            "quota_overrides": {
+              "org.companies.max": "25",
+              "storage.gb.max": "500"
+            }
+          }
+        },
+        {
+          "alias": "acc_beta",
+          "slug": "sim-cross-beta",
+          "display_name": "Beta Trade LLC",
+          "org_mode": "single",
+          "owner": {
+            "email": "ceo.beta@sim.flexcrm.local",
+            "phone": "+79001110011",
+            "full_name": "Maria Orlova"
+          },
+          "initial_companies": [
+            { "code": "beta_root", "name": "Beta Trade LLC", "inn": "7709000011", "kpp": "770901001", "kind": "legal_entity", "is_primary": true }
+          ],
+          "entitlements": {
+            "base_plan_version": "smb_pro@2026-01",
+            "billing_cycle": "monthly",
+            "funding_mode": "pre_billing_stub",
+            "funding_mode_by_profile": {
+              "m1-mvp": "pre_billing_stub",
+              "full": "billium_ar"
+            },
+            "vertical_slots": [],
+            "addon_slots": [],
+            "quota_overrides": {
+              "org.companies.max": "3",
+              "storage.gb.max": "100"
+            }
+          }
+        }
+      ],
+      "expected_assertions": {
+        "provisioning_smoke": [
+          "Two distinct PG 19 databases (matching ^acc_[0-9a-f]{16}_sim_[0-9a-f]{8}$) provisioned with distinct incarnations and independent Tariffler policy_epochs",
+          "Single cp_identities.id links via cp_identity_accounts to both accounts with org_users.id === cp_identities.id (H1)",
+          "Duplicate phone number allowed across different cp_identities (H3); email/phone change performs zero auto-merge (H2)"
+        ],
+        "tariff_and_access": [
+          "POST /api/v1/auth/switch-account issues 45s Ed25519 Account Access Assertion switching L1 DB routing cleanly with 0 CP DB queries on tenant HTTP",
+          "DELETE /api/v1/org/members/{uid} on acc_alpha blocks acc_alpha requests in <= 30s (even with CP/Outbox paused) while acc_beta remains 100% live (<= 60s CP propagation)",
+          "POST /api/v1/auth/logout-all bumps global_revocation_epoch and terminates both acc_alpha and acc_beta within <= 60s"
+        ],
+        "rls_assertions": [
+          "Assertion minted for acc_alpha is rejected by acc_beta binding/audience check (401/403)",
+          "Both tenant DBs pass canonical V1..V8 and non-superuser V6 db matrix RLS negative probes independently"
+        ]
+      }
+    }
+  ]
+}

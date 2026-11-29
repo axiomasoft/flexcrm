@@ -1,0 +1,163 @@
+# ЦЕЛЬ DEEP RESEARCH АУДИТА
+
+Провести исчерпывающий системно-архитектурный аудит для **Phase 01 (Hardened Monorepo Chassis & Anti-Decay CI)** и **Phase 10 (E2E Qualification & Release Gate)** платформы FlexCRM, закрыв две критические инженерные задачи:
+1. **Бездефектная адаптация закалённого инженерного ядра Edufy (`S00..S18`) под топологию `5 макро-клеток + Control Plane DB + N выделенных БД аккаунтов`:**
+   - В Edufy шасси строилось на 14 приложениях поверх **одной** multi-schema БД PostgreSQL.
+   - В FlexCRM — **5 когезивных макро-клеток** и **2 физические плоскости БД**: центральная Control Plane DB (`flexcrm_control`) + **N выделенных физических БД клиентских аккаунтов (`acc_<hex>`)**, внутри каждой из которых живут выделенные PG-схемы макро-клеток и L2 PG 19 RLS по компаниям/холдингу.
+   - Необходимо доказать и спроектировать работу `packages/{kernel,wire,outbox,runtime,testing}`, `WireKernel`, `Relay`/`FencedConsumer`/`IntentWorker`, 4-ролевой модели PG 19, `ENABLE + FORCE RLS`, `TestResourceGuard`, `tools/bin/gate` и Docker/SBOM/SLSA-контура при масштабировании от 10 до 5 000 выделенных БД аккаунтов.
+2. **SOTA-инженерия против архитектурной деградации при разработке роем ИИ-агентов:**
+   - Расширение прогрессивного AI-контекста (`L0–L3`, PHPStan 2.3 AST-Facts, `ctx locate/slice`, `oasdiff`, Deptrac `Contracts → []` с нулевым baseline).
+   - Формализация отказоустойчивого протокола многоагентного исполнения (`executor != reviewer`, OS `:ro` песочницы, неизменяемый `CANDIDATE_SHA`, 5-осевой `Aspect-Slice`, `Adversarial Verifier` против ложных срабатываний, `Phase GREEN Auditor`, Double Review).
+
+Отчёт должен быть пригоден для прямого преобразования ИИ-агентом в код шасси `packages/*`, правила Deptrac/PHPStan, скрипты `tools/bin/*` и механические карточки задач `Phase 01` и `Phase 10`.
+
+---
+
+# КОНТЕКСТ ПРОЕКТА FLEXCRM И ЭКОСИСТЕМЫ ПАКЕТОВ
+
+## 1. Целевой стек, структура монорепозитория и 5 макро-клеток
+- **Runtime-стек:** `PHP ^8.6` (shared-пакеты `>=8.4 <8.7`), `Laravel ^13.8` (`extra.laravel.dont-discover: ["*"]`, `withEvents(discover: false)`), `PostgreSQL 19` (`pgvector/pgvector:pg19`, mount строго `/var/lib/postgresql`, `data_directory = /var/lib/postgresql/19/docker`, расширения `pgvector`, `ltree`, `btree_gist`, `pg_trgm`), `Redis 7` (`--appendonly yes --appendfsync everysec --maxmemory-policy noeviction`), `Node >= 26.13.1` + `libatomic1`, `ClamAV >= 1.5.5`, `axiomasoft/packman 0.1.2`.
+- **QA/Build стек (изолирован в `tools/`, не попадает в prod-образы):** `PHPStan 2.3.1`, `Larastan 3.13.0` (`noImplicitQueryBuilderCall: true`), `Deptrac 3.0.0`, `ShipMonk composer-dependency-analyser 1.8.4`, `Opis JSON Schema 2.6.0`, pinned `oasdiff`, Docker Compose `>= 2.24.4`.
+- **Топология apps-per-service монорепозитория (0 корневого Laravel/artisan, запрет `app/Modules/**`):**
+  - `apps/<cell>/` — 5 тонких composition roots (`service.json`, свой `composer.json/.lock`/`vendor/`, `bootstrap/{app,providers}.php`);
+  - `modules/<cell>/<Module>/` + `modules/verticals/<Vertical>/` — доменные Composer path-пакеты;
+  - `packages/{kernel,wire,outbox,runtime,testing}/` — продуктово-нейтральное шасси (0 доменной логики и 0 продуктовых литералов по `W3` + `ChassisProductLiteralTest`);
+  - `contracts/{_shared,<cell>,api/v1}/`, `architecture/{manifests,schemas,generated}/`, `docker/`, `tools/{deptrac,phpstan,bin,tests/static-arch}/`.
+- **5 макро-клеток вместо 14 сервисов Edufy:**
+  1. `apps/control-plane` (**Plane 1 — Central PG DB `flexcrm_control`**): схемы `provisioning`, `identity`, `entitlements`, `billing`, `ai_metering`, `integration` (`tenant-postgres`, `Tariffler`, `Billium`, central `Commerz`, `ControLLM`).
+  2. `apps/crm-core` (**Plane 2 — Dedicated Account DB `acc_<hex>`**): схемы `org`, `access`, `crm`, `tasks`, `office_ops`, `commerce`, `vert_*` (`Tenant`, `AzGuard`, `Commerz` tenant-scope, `VerticalHost` + отраслевые вертикали).
+  3. `apps/office-files` (**Plane 2 — та же БД `acc_<hex>`**): схема `files` (`Vaulter*` 74 табл. + `doc_legal_holds`/`doc_templates`/`doc_render_jobs`) + Zero-AGPL S3 + ClamAV + 3 Node 26 sidecars (`collab-hub :1234`, `sheets-runtime :3100`, `sheets-realtime :3101`) + встроенный CLI `@vaulter/editor-pro-docx` в PHP worker.
+  4. `apps/comms-social` (**Plane 2 — та же БД `acc_<hex>`**): схемы `comms` (`Chatom`), `social` (`SocKit`), `audit` (`sys_audit_log`, уведомления) + Laravel Reverb WS.
+  5. `apps/ai-gateway` (**Hybrid — контекст `acc_<hex>` схема `ai` + маршруты к `control-plane`**): `McpHub` (`knowkit/mcp-bridge` MCP `2026-03-26`), `AgentRuntime` (`AgenTools`), `OfficeAiBridge` (`vaulter-ai`), `KnowledgeRag` (`KnowKit` + Python 3.12 Docling worker), `ExternalEgress` (`Proxyma`) + Rust sidecar `AgentHub`.
+- **Trigger-Gated отказ на старте (закладываем ТОЛЬКО швы, НЕ запускаем в MVP):**
+
+| Технология | Подготовленный шов с дня 1 | Измеримый триггер включения |
+|---|---|---|
+| **NATS JetStream / Kafka** | `EventPublisher` / `Relay` / `FencedConsumer` + AsyncAPI 3.0 | `> 200–500 events/s` или деградация MVCC таблиц доставки |
+| **Temporal / BPM** | `carrier_intents` + `IntentWorker` + `*_effects` + Wire-команды доменов | `> 10` многонедельных ветвящихся кросс-клеточных саг (отдельный сервис `automation`) |
+| **PgBouncer (6432/5432)** | 0 сессионных замков, `SET LOCAL` RLS, `ATTR_DISABLE_PREPARES`, role timeouts | `pg_stat_activity > 70%` или рост активных БД аккаунтов `> 50–100` |
+| **Kubernetes** | Immutable digest, `read_only: true`, `/up`+`/ready`, `SIGQUIT`/`SIGTERM`, dir-mount секреты | `>= 3–4` вычислительных узла или требование multi-AZ HA |
+| **Octane / Centrifugo** | `scoped()` DI, абстракция `ChatEventWakeup`; на старте строго PHP-FPM (`tenant` v1 запрещает Fibers) | `> 200` одновременных SSE-стримов `vaulter-ai` (Centrifugo `>= 6.9`) или `tenant` v2 |
+| **Вынос модуля / `web-bff`** | Горизонтальный Deptrac `Contracts`-only + `service.json` + OpenAPI/MCP контракты | Независимое масштабирование модуля/вертикали или старт фронтенда |
+
+## 2. Полная карта переносимого ядра Edufy (`S00..S18`) и 5 пакетов шасси
+
+| Spec | Пакет шасси | Зафиксированный инженерный инвариант Edufy (база адаптации под multi-DB FlexCRM) |
+|---|---|---|
+| **`S00`** | `tools/` | Машиночитаемый DAG (`execution.json`) + непересекающиеся `write_scope` + валидируемые `evidence/TXX.json`; `skipped` ≠ `pass`. |
+| **`S01`** | `packages/wire` | Неблокирующий `pg_try_advisory_xact_lock` (seed `6051`) → `409 command_in_progress` (`Retry-After: 1`, 0 записи в `*_wire_commands`, 0 авторетраев); разделённые `observeReplay()` / `prepareCommand()` / `revalidateCommand()`. |
+| **`S02`** | `packages/wire` | **Сразу RFC 8785 (JCS)** `jcs-sha256-v1:<sha256>` в `varchar(96)` (0 legacy v0 dual-read), отказ на дубликатах ключей JSON, UTF-16BE сортировка. |
+| **`S03`** | `packages/wire` | `FlexCrm-Deadline-Remaining-Ms` (`hrtime(true)`, `connect=0.5s`/`default=2.0s`/`sensitive=8.0s`, `outbound = min(budget, remaining - 50ms)`, отказ при `< 100ms`), `SET LOCAL statement_timeout < HTTP budget`, `#[\NoDiscard]` на `WireClient::call()`, `curl_share_init_persistent([DNS, CONNECT])`, W3C `traceparent`. |
+| **`S04`** | `packages/outbox` | **0 сетевого/файлового I/O внутри `DB::transaction()`** (`WireClient::refuseInsideTransaction()` → `wire.in_transaction`); `*_effects` восстанавливает локальный эффект идемпотентно даже при `$receipt->replayed === true`. |
+| **`S05`** | `packages/outbox` | 3-фазный remote custody: `TX1` (UUIDv7 `operation_id` + sha256 input digest) → `Network` (не чистить custody на `unknown`/`409`) → `TX2` (compare-and-finalize). |
+| **`S06`** | `packages/outbox` | `FencedConsumer`: `MAX_ATTEMPTS = 12`, отдельный `out_of_order_deferrals`, Equal Jitter `[B/2, B]`; `IntentWorker` (`DEFAULT_LIMIT = 1`, просроченный `submitting → uncertain`); `/ready` `consumer_diagnostics_v1()` (`gap` ≠ 503). Ноль K1/K2 SQL-хаков! |
+| **`S07`** | `packages/runtime` | 4 PG-роли на схему (`owner/migrator/maintenance/runtime`, `NOBYPASSRLS`, role timeouts `5s/1s/10s` vs `60s/2s/30s`); транзакционный `SECURITY DEFINER` + `SET search_path = ..., pg_temp` (гейт `V7` через `array_to_json(p.proconfig)`). |
+| **`S08`** | `packages/kernel` | `TenantSqlTransaction`: `SET TRANSACTION ISOLATION LEVEL` строго до `pg_catalog.set_config(..., true)` (против `25001`), смена тенанта → `LogicException`; **`ENABLE + FORCE RLS`** + InitPlan (исключение: `Billium` в Control Plane — `ENABLE` без `FORCE`, 8-групповая матрица). |
+| **`S09`** | `packages/runtime` | Запрет сессионных `pg_advisory_lock`; только табличные `*_worker_leases` на `clock_timestamp()` + SQL `WHERE EXISTS` fence; `DETACH PARTITION CONCURRENTLY`. |
+| **`S10`** | `packages/runtime` | Docker: `read_only: true`, `cap_drop: [ALL]`, `volume.nocopy: true` + `flock` `init-storage.php`, `opcache.file_cache_read_only = 1`, `SIGQUIT` (HTTP) / `SIGTERM` (worker/scheduler), dir-mount `/run/secrets/<cell>:ro` + inode check, `ceil64(pm * php_mem + 256M)`, `TRUSTED_PROXY=local`, `cache.serializable_classes = false`. |
+| **`S12`** | `packages/runtime` | S3-first custody: `ConditionalFileWrite::putIfAbsent()` (`If-None-Match: "*"`), `StreamedResponse` / Nginx `location ^~ /_internal_files/` (`internal; Cache-Control: "private, no-store" always;`), `GC_retention_hours > PITR_window_hours + 48h`, онлайн-проверка прав при скачивании. |
+| **`S13`** | `tools/` | 12-шаговый `tools/bin/gate`: `W1..W11`, `V1..V7`, `db matrix`, гейт `S21` (0 `vendor/axiomasoft/*` в `Migrator::paths()`), `contracts + pinned oasdiff breaking`, Larastan `noImplicitQueryBuilderCall: true`, ShipMonk, Deptrac vertical (**`Contracts → []`**, 0 baseline) + horizontal (`modules-<cell>.yaml`), `static-arch/run.php`. |
+| **`S14`** | `tools/phpstan/` | PHPStan 2.3 5 Collectors (`WireHandlerBinding`, `ContainerPortBinding`, `EloquentTableAccess`, `CallEdge`, `CapabilityUse`) + `ExportAstFactsRule` → `architecture/generated/ast-facts/<cell>.json` (SHA-256 свежесть `<15ms`). |
+| **`S15`** | `tools/bin/` | L0 `AGENTS.md <= 2KB` → L1 `ctx locate` (`1–2.5KB`) → L2 `ctx slice` / `context-pack --compact` (`5–12KB`, `<150ms`, 5 `evidence_tier`) → L3 точечные `Reads` (противоядие от 1.94 MB context packs `FLEX-2`); `tools/bin/impact`; `docs-check`. |
+| **`S16`** | `docker/` + `tools/` | BuildKit **SPDX SBOM + SLSA v1 Provenance** через OCI layout / registry (запрет `docker --load`), автовыводимый `binding_mode` (`live\|double\|mixed\|unavailable`) + `receipt_binding` в `release-admit`. |
+| **`S17`** | `packages/kernel` | Нейтральный `ScopeDescriptor` (`account_id` + `company_id`/`department_id`) + ratchet-тест `ChassisProductLiteralTest` (0 продуктовых литералов в `packages/*`). |
+| **`S18`** | `packages/testing` | `TestResourceGuard` (`TEST_RUN_ID`, `COMMENT ON DATABASE = '<prefix>-test-run:<id>'`, `127.0.0.1:1` на unit-тестах — защита от постмортема `FLEX-2 P11.2` с `migrate:fresh` на dev-БД); `core-benchmark` + 15 fault-injection `F01..F15`. |
+
+- **Жёсткая Clean Architecture внутри каждого модуля (`modules/<cell>/<Module>/src/`, 0 Deptrac baseline с дня 1):**
+  - `Contracts/` → **`[]`** *(строже, чем в Edufy: чистые интерфейсы, DTO, исключения; 0 утечек Eloquent/Domain!)*;
+  - `Domain/` → `[Contracts]` *(UUIDv7 модели, Enums, ValueObjects, DomainEvents, FSM `NamedTransition`, Policies)*;
+  - `Application/` → `[Domain, Contracts]` *(use-cases `VerbObject` без суффикса `Action`, Consumer-owned `Ports/`, Jobs, MCP handlers)*;
+  - `Infrastructure/` → `[Application, Domain, Contracts]` *(единственный слой для адаптеров к `Tariffler\*`, `AzGuard\*`, `Vaulter\*`, `Billium\*`, `Commerz\*`, `Chatom\*`, `SocKit\*`, `WireClient`, `Unavailable/`)*;
+  - `Presentation/` → `[Application, Domain, Contracts, Infrastructure]` *(REST `Api/`, `Internal/` WireKernel handlers, `Mcp/`, `Console/`)*.
+  - Горизонтальный Deptrac (`tools/deptrac/modules-<cell>.yaml`): `ModuleA_Internal` обращается к `ModuleB` строго через `ModuleB_Contracts`; ацикличность `composer.json` модулей доказывается Kahn DAG тестом; `<Module>ServiceProvider` ограничен 80 строками (`ProviderSizeGate`).
+
+## 3. Протокол оркестрации роя ИИ-агентов (синтез Edufy `packs-int` + `FLEX-2`)
+
+| Роль в рое | Полномочия, режим песочницы и жёсткие запреты |
+|---|---|
+| **Supervisor-Orchestrator** | Управляет DAG, сам прогоняет гейты на `CANDIDATE_SHA`, собирает `:ro` архив, ведёт gitignored `PROGRESS.md`. **Никогда не правит продакшен-код руками.** |
+| **Senior Executor** | Инфра, PG/RLS, конкурентность, криптография, upstream PR, биллинг/тарифы (`workspace-write`, строго в рамках заблокированного `Write Set`). |
+| **Linear Executor** | Скаффолдинг, CRUD, REST/OpenAPI хендлеры, конфиги, адаптеры, тест-харнесы (`workspace-write`; после 2 провалов — эскалация на Senior + автосмена ревьюера). |
+| **Independent Reviewer (`:ro`)** | **Жёсткий инвариант `executor != reviewer` на КАЖДОЙ задаче.** Работает только поверх `git archive` от `CANDIDATE_SHA` без `.git` внутри OS-песочницы (`codex -s read-only`, `bwrap --ro-bind` или Docker `:ro` — т.к. `agy --mode plan` и `chmod a-w` не защищают от записи!). |
+| **Adversarial Verifier** | Анти-false-positive фильтр (из `FLEX-2`): пытается опровергнуть каждый `Blocker`/`Major` по первичным файлам до запуска fix-раунда (`isReal: true/false`); лимит `≤2` раунда правок. |
+| **Phase GREEN Auditor** | Независимый аудит закрытой фазы в чистом контексте (перепрогон тестов/гейтов, ловля no-op и дрейфа скоупа). На релизном гейте — **Double Review** (2 независимых ревьюера, 0 single-signer waiver). |
+
+- **Анатомия 6-секционной механической карточки `PX.Y`:**
+  1. `§1 Minimal Starting Reads` (разрешено читать вызываемые SPI/DDL; жёстко заблокирован только `Write Set`);
+  2. `§2 Exact Write Set` (`Create` / `Modify` / `DO NOT TOUCH`);
+  3. `§3 Step-by-Step Mechanical Instructions` (точные сигнатуры, SQL-ограничения, CLI);
+  4. `§4 Mandatory Tests & Invariants` (позитивные, негативные, конкурентные, RLS, crash-recovery);
+  5. `§5 Exact Acceptance Gate Commands` (child-process `bash -euo pipefail "$SCRIPT_SELF" --run-block "$n"`, запрет `set +e`, запрет `php -r 'assert(...)'` из-за `zend.assertions=-1`, проверка `contracts compat --base-dir` через `jq -e`);
+  6. `§6 Independent Reviewer Checklist` (бинарные P0/P1 чекбоксы).
+- **Железные правила git и остановки:** `parallel = 1` внутри монорепо `flexcrm`; префлайт-фиксация `BASE_SHA` всех репо; неизменяемый `CANDIDATE_SHA` (`git merge --ff-only`, 0 `git commit --amend`); 5-осевой `Aspect-Slice` до заморозки фазы; 5 `D6` Hard Stop триггеров (`tenant-isolation`/`money`/`load-bearing arch`, неустранённый `Blocker` после 2 раундов, `RED` от `Phase GREEN Auditor`, отсутствие `owner_gate`, исчерпание бюджета).
+
+---
+
+# ОБЯЗАТЕЛЬНЫЙ КОНКУРЕНТНЫЙ И SOTA-БЕНЧМАРК
+
+Провести предметный бенчмарк индустриальных систем с явным переносом решений в FlexCRM:
+1. **Modular Monolith vs Macro-Cell Architecture:** Shopify Packwerk / Modular Monolith, Deptrac (PHP), Spring Modulith, монорепозитории Bitrix24, Odoo, Twenty, Plane и enterprise Laravel — как удерживать границы модулей без сетевой цены 14+ сервисов и предотвращать скрытую транзакционную сцепку.
+2. **Idempotency, Outbox & Multi-DB Event Routing:** Stripe Idempotency Engine (lock/fingerprint/409), Uber/Temporal & Transactional Outbox / CDC vs polling relays, multi-DB pod/tenant fan-out (Shopify Pods, Slack Vitess, Neon, Citus) — как опрашивать и доставлять события из 100–5 000 выделенных БД без connection explosion и worker sprawl.
+3. **PG Multi-DB Role Governance, Fleet Migrations & Safe Test Isolation:** управление глобальными `pg_roles` на N БД, `CREATE DATABASE ... TEMPLATE ...` и rolling fleet-миграции (`cp_fleet_migrations`), защита dev-БД от тестового wipe.
+4. **SOTA Multi-Agent Software Engineering & Anti-Decay:** workflows Google / Anthropic / OpenAI для кодинговых роев — AST-индексированный прогрессивный контекст (L0–L3) против мегабайтных context packs, статические гейты против AI-дрейфа, OS-sandboxed review и подавление false-positive ревью-штормов.
+
+---
+
+# КОНКРЕТНЫЕ ВОПРОСЫ И ОБЯЗАТЕЛЬНЫЕ ВЫХОДНЫЕ АРТЕФАКТЫ
+
+## 1. Адаптация `packages/outbox`, `Relay`, `FencedConsumer` и `IntentWorker` под `Control Plane DB + N Dedicated Tenant DBs`
+- Развести и детально спроектировать **2 контура доставки событий**:
+  - **Intra-Account Cross-Cell:** `crm-core ↔ office-files ↔ comms-social ↔ ai-gateway` работают с одной БД `acc_<hex>` и могут делить локальную схему `integration` внутри `acc_<hex>`.
+  - **Cross-Plane:** `control-plane` (`flexcrm_control`) ↔ `acc_<hex>` (смена тарифа/`policy_epoch`, отзыв пользователя `Identity\MembershipRevoked`, провижининг, AI/Storage usage).
+- Решить задачу масштабирования на **N = 10..5 000 активных БД аккаунтов**:
+  - Почему наивный polling loop по N БД взрывает PG `max_connections`, CPU и `SafeTenantRuntime`?
+  - Сравнить 4 архитектуры: (1) Redis dirty-account set / wake-up ring + пул stateless tenant-switching воркеров (`SafeTenantRuntime` + `ConnectionHygiene::resetAll()`), (2) шардированный пул воркеров по `cluster_id / shard`, (3) `DB::afterCommit` non-blocking wake-up hint в Redis + редкий reconciliation sweep, (4) чистый шов `EventPublisher` → NATS JetStream при пороге `> 200–500 events/s`.
+  - Гарантия fault-isolation: битая/недоступная БД `acc_42` или `RuntimePoisoned` в `SafeTenantRuntime` **никогда** не стопорят доставку событий остальных N-1 аккаунтов!
+
+## 2. Адаптация `packages/wire` (`WireKernel` + `WireClient` + `AtomicIdempotencyRegistry`) на 2 плоскости
+- Формат передачи и криптографической валидации контекста `(account_id, incarnation, company_id, active_role_id, policy_epoch)` в Wire-заголовках / `ExtensionRef` на межклеточных вызовах (защита от спуфинга и replay устаревшего `incarnation`).
+- Размещение `*_wire_commands` (в схеме клетки внутри `acc_<hex>` vs `flexcrm_control`), защита `pg_try_advisory_xact_lock` (seed `6051`) от кросс-аккаунтных коллизий и **точное совмещение `WireKernel::observeReplay()` / `revalidateCommand()` с запретом `AzGuard` на чтение прав внутри открытой TX (`authority_transaction`)**.
+
+## 3. PG 19 4-ролевая модель, `ENABLE + FORCE RLS` и `db verify (V1..V7)` / `db matrix` на N БД + Golden Template
+- Роли в PostgreSQL кластерные (`pg_roles`), а БД — N штук: сравнить 3 модели (единые кластерные роли `<cell>_runtime`/`<cell>_migrator`/`<cell>_owner` vs per-DB роли vs смешанная модель) и доказать, как гарантировать, что `crm_core_runtime` в `acc_1` физически не читает схемы `files`/`comms`/`ai` внутри `acc_1` и не может работать без проверки `public.tenant_binding` (`PostgresBindingVerifier`).
+- Адаптация `tools/bin/db verify (V1..V7)` и `db matrix` для 3 мишеней: `flexcrm_control`, `template_flexcrm_vN` (Golden Template DB) и живой клонированной `acc_<hex>` (включая исключение ровно 1 объекта `public.tenant_binding` в `public` и rolling fleet-миграции `cp_fleet_migrations`).
+
+## 4. `TestResourceGuard` и быстрый `tools/bin/gate` для multi-DB провижининга
+- Учесть поведение PostgreSQL при `CREATE DATABASE acc_test_1 TEMPLATE template_test_v1` (наследование `COMMENT ON DATABASE` и прав): спроектировать непробиваемый протокол `TestResourceGuard` для `ProvisioningScenarioTestCase` (маркировка Control Plane DB + Golden Template DB + каждой динамической `acc_test_*` БД, гарантированный cleanup при падении, 100% исключение повторения постмортема `FLEX-2 P11.2`).
+- Оптимизация `tools/bin/gate` и `tools/bin/impact` на 5 макро-клетках: fast PR gate (`< 5–8 мин`) vs nightly qualification с fail-safe fallback на `full` при правках `packages/*`, `contracts/_shared/*`, `tools/*` или stale `ast-facts`.
+
+## 5. Clean Architecture (`Contracts → []`) и защита от скрытой транзакционной сцепки внутри макро-клетки
+- Как предотвратить превращение `apps/crm-core` (9 модулей в одной БД `acc_<hex>`) в скрытый «клубок» через общие `DB::transaction()` между `ModuleA` и `ModuleB`?
+- Формальное правило + статическая проверка (Deptrac + PHPStan `CallEdge` Collector): где допустим синхронный in-TX контракт (`MeetingPairService`), а где обязателен `Outbox`/независимая транзакция, чтобы вынос любого модуля (особенно `modules/verticals/*`) в отдельную макро-клетку сводился к замене 1 DI-биндинга `LocalPort → WireClientAdapter`.
+
+## 6. Hardened Docker, Sidecars, S3 Custody & Supply Chain (`S10`, `S12`, `S16`)
+- Единая спецификация `compose.prod.yaml` для 5 PHP-клеток + 3 Node 26 `vaulter` sidecars + Rust `AgentHub` + Python 3.12 `KnowKit` + `ClamAV >= 1.5.5` (`read_only: true`, dir-mount `/run/secrets/<cell>:ro`, `volume.nocopy: true`, `SIGQUIT`/`SIGTERM`, формула памяти, BuildKit SPDX SBOM + SLSA v1 через OCI layout без `docker --load`, `binding_mode` + `receipt_binding`).
+
+## 7. Расширение прогрессивного AI-контекста (L0–L3, PHPStan 2.3 AST-Facts) под FlexCRM
+- Спроектировать 4 новых PHPStan 2.3 Collector сверх 5 базовых Edufy (`WireHandlerBinding`, `ContainerPortBinding`, `EloquentTableAccess`, `CallEdge`, `CapabilityUse`):
+  1. `McpToolBindingCollector` (проверка boundary-free запрета `tenantId`/`companyId`/`actorId`/`activeRoleId`);
+  2. `TariffGateCollector` (трассировка маршрутов/операций к ключам `Tariffler`);
+  3. `AzGuardPermissionCollector` (сопоставление операций с правами и `active_role_id`);
+  4. `RlsMigrationCollector` (верификация `ENABLE + FORCE RLS` в каждой новой миграции).
+- Формат `architecture/generated/ast-facts/<cell>.json` и детерминированный `ctx slice <Module>` (`5–12KB`, `< 150ms`) с 5 уровнями `evidence_tier`.
+
+## 8. SOTA Multi-Agent Swarm Execution Protocol (`executor != reviewer`)
+- Формализовать непробиваемый протокол исполнения (синтез Edufy `packs-int` + `FLEX-2`), нейтрализующий 6 главных failure modes ИИ-роёв: (1) false-positive ревью-зацикливания (`Adversarial Verifier` + лимит `≤2` раунда), (2) тест-театральность (`skipped`, фейки вместо реального PG/RLS), (3) `git commit --amend` поверх `CANDIDATE_SHA`, (4) побег ревьюера из read-only режима (`bwrap --ro-bind` / Docker `:ro` без `.git`), (5) расползание `Write Set` и кросс-модульный дрейф контрактов (5-осевой `Aspect-Slice`), (6) деградация качества к концу фазы (`Phase GREEN Auditor` в чистом контексте + Double Review).
+
+## Обязательные выходные артефакты отчёта
+1. **3 Mermaid-диаграммы (строго валидный синтаксис):**
+   - `flowchart TB`: 2-плоскостная архитектура `Outbox / Wire / Tenant-Aware Workers` на `Control Plane DB + N Dedicated Tenant DBs`;
+   - `sequenceDiagram`: полный цикл жизни задачи `PX.Y` (`Supervisor → Executor → Gate → git archive :ro → Parallel Lenses → Adversarial Verifier → --ff-only → Phase GREEN Auditor`);
+   - `flowchart LR`: 12-шаговый конвейер `tools/bin/gate` с бюджетами времени и точками fail-closed остановки.
+2. **Trade-off Matrix** (с явным выбором и обоснованием) по 4 осям: Multi-DB Outbox fan-out (4 варианта), PG 19 роли на N БД (3 варианта), Cross-module TX coupling внутри макро-клетки, `TestResourceGuard` при template cloning.
+3. **Спецификация анти-деградационных CI-гейтов FlexCRM:** расширенные `W1..W12`, `V1..V8`, `S21`, YAML-скелет `tools/deptrac/layers.yaml` (`Contracts → []`) + `modules-crm-core.yaml`, контракты 4 новых PHPStan 2.3 Collectors и структура child-process acceptance harness (`flexcrm-acceptance.sh`).
+4. **Failure-Mode Checklist (минимум 20 режимов отказа):** `ID | Контур | Failure Mode | Ущерб | Детерминированная контрмера | Блокирующий тест/гейт` (обязательно покрыть: multi-DB outbox starvation, poison-worker одного тенанта, cross-account Wire replay, `AzGuard` `authority_transaction` в `revalidateCommand()`, наследование `COMMENT ON DATABASE` при template clone, `agy --mode plan` sandbox escape, AI false-positive loop, `docker --load` сброс SBOM/SLSA).
+
+---
+
+# ЖЁСТКИЕ ТРЕБОВАНИЯ К ФОРМАТУ ОТЧЁТА (СТРОГО ДЛЯ ИИ-АГЕНТА)
+
+1. **Только чистый GitHub-Flavored Markdown + валидные Mermaid-диаграммы** (`flowchart`, `sequenceDiagram`, `erDiagram`, `stateDiagram-v2`, `classDiagram`; все метки со скобками/спецсимволами заключать в двойные кавычки).
+2. **СТРОГО ЗАПРЕЩЕНА любая интерактивная графика**, HTML/JS-виджеты, встроенные SVG, интерактивные графики, дашборды и любые нетекстовые элементы.
+3. **Ноль воды и общих фраз:** запрещены введения про «плюсы Clean Architecture» или «роль CI/CD». Только проверяемые архитектурные механизмы, SQL/PHP/YAML-фрагменты, протоколы, точные пороги и fail-closed инварианты.
+4. **Машинная исполнимость:** каждое ключевое решение фиксировать по схеме `Вход → Инвариант → Отказ → Гейт верификации`, чтобы ИИ-агент без домыслов перевёл отчёт в карточки `Phase 01` и `Phase 10`.

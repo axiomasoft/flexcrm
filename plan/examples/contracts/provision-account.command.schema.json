@@ -1,0 +1,460 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.flexcrm.internal/control-plane/v1/provision-account.command.schema.json",
+  "title": "ProvisionAccountCommand",
+  "description": "Signed internal provisioning command sent by flex1.ru checkout or tools/bin/provision-sim to POST /internal/v1/provisioning/accounts in apps/control-plane. Returns HTTP 202 Accepted on durable admission (or in-flight replay) and HTTP 200 OK on completed replay. RFC 8785 JCS idempotency input_hash is computed over {signup_key, owner, account, entitlements, scenario_preset} strictly excluding operation_id; divergent replay under the same signup_key fails closed with HTTP 409 signup_key_conflict.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "operation_id",
+    "signup_key",
+    "owner",
+    "account",
+    "entitlements",
+    "scenario_preset"
+  ],
+  "properties": {
+    "operation_id": {
+      "$ref": "#/$defs/UuidV7",
+      "description": "Unique UUIDv7 command attempt identifier; excluded from RFC 8785 JCS input_hash so safe retries under the same signup_key succeed idempotently."
+    },
+    "signup_key": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 191,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9:._-]{2,190}$",
+      "description": "Caller-supplied business idempotency key (mirrored in Idempotency-Key header). Reusing the same signup_key with a differing RFC 8785 JCS input_hash yields HTTP 409 signup_key_conflict."
+    },
+    "is_sim_resource": {
+      "type": "boolean",
+      "default": false,
+      "description": "Informational marker set by tools/bin/provision-sim; NEVER bypasses the 4-factor conjunctive TestResourceGuard on teardown."
+    },
+    "owner": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "email",
+        "full_name"
+      ],
+      "description": "Initial account owner mapped to control-plane identity.cp_identities (H1-H4: zero auto-merge by email/phone; org_users.id === cp_identities.id; zero UNIQUE constraint on phone).",
+      "properties": {
+        "identity_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UuidV7"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Existing global cp_identities.id when provisioning an additional account for an authenticated identity, or null to create a new global identity."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 5,
+          "maxLength": 254
+        },
+        "phone": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^\\+[1-9][0-9]{7,14}$"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional E.164 phone number (non-unique per H3)."
+        },
+        "full_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "locale": {
+          "type": "string",
+          "pattern": "^[a-z]{2}(?:-[A-Z]{2})?$",
+          "default": "ru-RU"
+        },
+        "timezone": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_+.-]+(?:/[A-Za-z0-9_+.-]+){0,2}$",
+          "default": "Europe/Moscow"
+        }
+      }
+    },
+    "account": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "slug",
+        "display_name",
+        "org_mode",
+        "initial_companies"
+      ],
+      "description": "Dedicated PostgreSQL 19 tenant database (acc_<hex>) topology and initial L2 legal entities.",
+      "properties": {
+        "slug": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 63,
+          "pattern": "^[a-z0-9](?:[a-z0-9-]{1,61}[a-z0-9])$"
+        },
+        "display_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "org_mode": {
+          "type": "string",
+          "enum": [
+            "single",
+            "holding"
+          ],
+          "description": "single permits exactly one root company; holding enables ext.ltree multi-company hierarchy subject to org.holding_mode entitlement."
+        },
+        "initial_companies": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 50,
+          "items": {
+            "$ref": "#/$defs/InitialCompany"
+          }
+        },
+        "region_cell_hint": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{1,62}$",
+          "description": "Optional regional cluster placement hint (e.g. ru-msk-01)."
+        },
+        "default_currency": {
+          "type": "string",
+          "enum": [
+            "RUB",
+            "USD",
+            "EUR",
+            "KZT",
+            "BYN"
+          ],
+          "default": "RUB"
+        }
+      },
+      "if": {
+        "properties": {
+          "org_mode": {
+            "const": "single"
+          }
+        },
+        "required": [
+          "org_mode"
+        ]
+      },
+      "then": {
+        "properties": {
+          "initial_companies": {
+            "minItems": 1,
+            "maxItems": 1
+          }
+        }
+      }
+    },
+    "entitlements": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "base_plan_version",
+        "funding_mode",
+        "vertical_slots",
+        "quota_overrides"
+      ],
+      "description": "Initial Tariffler plan assignment, funding mode, vertical/addon slot bindings, and quota overrides (exact non-negative decimal strings for finite limits or null for RuleState::Unlimited — negative sentinels are strictly forbidden).",
+      "properties": {
+        "base_plan_version": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120,
+          "pattern": "^[a-z][a-z0-9_.-]*(?:@[A-Za-z0-9_.-]+)?$",
+          "description": "Pinned Tariffler base plan version identifier (e.g. solo@2026-01, smb_pro@2026-01, holding_enterprise@2026-01)."
+        },
+        "billing_cycle": {
+          "type": "string",
+          "enum": [
+            "monthly",
+            "quarterly",
+            "annual",
+            "custom"
+          ],
+          "default": "monthly"
+        },
+        "funding_mode": {
+          "type": "string",
+          "enum": [
+            "pre_billing_stub",
+            "billium_ar"
+          ],
+          "default": "pre_billing_stub",
+          "description": "pre_billing_stub for M1 MVP / provision-sim without Billium AR; billium_ar for Stage 2 live SaaS billing."
+        },
+        "vertical_slots": {
+          "type": "array",
+          "uniqueItems": true,
+          "maxItems": 32,
+          "items": {
+            "type": "string",
+            "pattern": "^app:[a-z][a-z0-9_]+$",
+            "maxLength": 64
+          },
+          "description": "Purchased vertical slots (e.g. app:construction, app:tenant_commerce, app:attendance)."
+        },
+        "addon_slots": {
+          "type": "array",
+          "uniqueItems": true,
+          "maxItems": 32,
+          "items": {
+            "type": "string",
+            "pattern": "^addon:[a-z][a-z0-9_]+$",
+            "maxLength": 64
+          },
+          "default": []
+        },
+        "quota_overrides": {
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^[a-z][a-z0-9_]*(?:\\.[a-z][a-z0-9_]+)+$",
+            "maxLength": 120
+          },
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/DecimalString"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "description": "Map of Tariffler quota metric keys to exact non-negative decimal strings (RuleState::Limited) OR null (RuleState::Unlimited; negative sentinels are forbidden)."
+        }
+      }
+    },
+    "scenario_preset": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64,
+          "pattern": "^[a-z][a-z0-9_.-]{1,63}$"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Optional seed preset applied during saga step SEEDED (e.g. solo_basic, smb_pro, holding_construction_ent, cross_account_accountant, or null). Included in RFC 8785 JCS input_hash because it affects tenant DB seeding."
+    }
+  },
+  "$defs": {
+    "UuidV7": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "DecimalString": {
+      "type": "string",
+      "pattern": "^(?:0|[1-9][0-9]{0,37})(?:\\.[0-9]{1,8})?$",
+      "description": "Exact non-negative decimal string avoiding JSON number float rounding and >2^53 integer precision loss."
+    },
+    "InitialCompany": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "kind"
+      ],
+      "properties": {
+        "code": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{1,47}$",
+          "description": "Optional local reference key used by parent_code when seeding a multi-company holding tree."
+        },
+        "parent_code": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{1,47}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "legal_entity",
+            "sole_proprietor",
+            "branch",
+            "holding_root"
+          ]
+        },
+        "inn": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^(?:[0-9]{10}|[0-9]{12})$"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "RU INN (non-unique across companies/accounts)."
+        },
+        "kpp": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[0-9]{9}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ogrn": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^(?:[0-9]{13}|[0-9]{15})$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "is_primary": {
+          "type": "boolean",
+          "default": false
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "operation_id": "0194f3a0-0000-7000-8000-000000000001",
+      "signup_key": "flex1:ord_2026_99184",
+      "is_sim_resource": false,
+      "owner": {
+        "identity_id": null,
+        "email": "ceo@acme.ru",
+        "phone": "+79991234567",
+        "full_name": "Ivan Petrov",
+        "locale": "ru-RU",
+        "timezone": "Europe/Moscow"
+      },
+      "account": {
+        "slug": "acme-holding",
+        "display_name": "Acme Holding LLC",
+        "org_mode": "single",
+        "region_cell_hint": "ru-msk-01",
+        "default_currency": "RUB",
+        "initial_companies": [
+          {
+            "code": "acme_hq",
+            "parent_code": null,
+            "name": "Acme LLC",
+            "kind": "legal_entity",
+            "inn": "7707083893",
+            "kpp": "770701001",
+            "ogrn": "1027700132195",
+            "is_primary": true
+          }
+        ]
+      },
+      "entitlements": {
+        "base_plan_version": "smb_pro@2026-01",
+        "billing_cycle": "monthly",
+        "funding_mode": "pre_billing_stub",
+        "vertical_slots": [
+          "app:construction"
+        ],
+        "addon_slots": [
+          "addon:storage"
+        ],
+        "quota_overrides": {
+          "org.seats.max": "50",
+          "storage.active_bytes": "107374182400"
+        }
+      },
+      "scenario_preset": null
+    },
+    {
+      "operation_id": "0194f3a0-0000-7000-8000-000000000002",
+      "signup_key": "flex1:ord_2026_99185",
+      "is_sim_resource": false,
+      "owner": {
+        "identity_id": null,
+        "email": "ceo@stroyholding.ru",
+        "phone": "+79991234568",
+        "full_name": "Viktor Gromov",
+        "locale": "ru-RU",
+        "timezone": "Europe/Moscow"
+      },
+      "account": {
+        "slug": "stroy-holding",
+        "display_name": "StroyHolding Group",
+        "org_mode": "holding",
+        "region_cell_hint": "ru-msk-01",
+        "default_currency": "RUB",
+        "initial_companies": [
+          {
+            "code": "hq",
+            "parent_code": null,
+            "name": "OOO StroyHolding UK",
+            "kind": "holding_root",
+            "inn": "7707083893",
+            "kpp": "770701001",
+            "ogrn": "1027700132195",
+            "is_primary": true
+          },
+          {
+            "code": "genpodryad",
+            "parent_code": "hq",
+            "name": "OOO StroyGenPodryad",
+            "kind": "legal_entity",
+            "inn": "7707083893",
+            "kpp": "770701002",
+            "ogrn": "1027700132195",
+            "is_primary": false
+          }
+        ]
+      },
+      "entitlements": {
+        "base_plan_version": "holding_enterprise@2026-01",
+        "billing_cycle": "annual",
+        "funding_mode": "billium_ar",
+        "vertical_slots": [
+          "app:construction",
+          "app:attendance"
+        ],
+        "addon_slots": [
+          "addon:storage"
+        ],
+        "quota_overrides": {
+          "org.seats.max": null,
+          "org.companies.max": "25",
+          "storage.active_bytes": "10995116277760",
+          "vert.construction.objects.max": null,
+          "ai.credits.monthly": "20000000"
+        }
+      },
+      "scenario_preset": "holding_construction_ent"
+    }
+  ]
+}

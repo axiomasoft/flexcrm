@@ -1,0 +1,945 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.flexcrm.internal/ai-gateway/v1/mcp-tool-descriptor.schema.json",
+  "title": "McpToolDescriptor",
+  "description": "Canonical MCP 2026-07-28 (with stateless 2025-11-25 backward-compatible shim) tool descriptor hosted by apps/ai-gateway StatelessMcpServer (KnowKit\\Bridge\\Mcp\\Server\\StatelessMcpServer). Enforces strict 2-segment canonical naming (<module>.<verb>_<noun> with underscore-free module segment and bijective wire_name derived at registration), mandatory contract_hash, unified FIDES risk_class taxonomy (read|compute_metered|mutate_reversible|mutate_irreversible|external_egress), mandatory requires_confirmation binding confirmation_ttl_seconds (1..300) + non-null required_capability + idempotency_required=true on every confirmed tool including mutate_reversible HITL tools, typed items (or closed prefixItems + items=false tuples) on every nested array, strictly string|integer|boolean|null literals in const/enum (zero JSON floats), closed typed nested object nodes, and recursive case-insensitive prohibition of boundary keys in input_schema.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "name",
+    "wire_name",
+    "description",
+    "risk_class",
+    "requires_confirmation",
+    "tariff_feature",
+    "required_capability",
+    "confirmation_ttl_seconds",
+    "idempotency_required",
+    "contract_hash",
+    "input_schema"
+  ],
+  "properties": {
+    "name": {
+      "type": "string",
+      "minLength": 4,
+      "maxLength": 64,
+      "pattern": "^[a-z][a-z0-9]{1,15}\\.[a-z][a-z0-9_]{2,47}$",
+      "description": "Strict 2-segment canonical MCP tool identifier (<module>.<verb>_<noun>; underscore-free module prefix matching S03; 3-segment names are forbidden)."
+    },
+    "wire_name": {
+      "type": "string",
+      "minLength": 4,
+      "maxLength": 64,
+      "pattern": "^[a-z][a-z0-9]{1,15}_[a-z][a-z0-9_]{2,47}$",
+      "description": "Bijective underscore wire/LLM function projection derived at registration by replacing the single dot in name with an underscore (zero dots; mismatches and collisions rejected by CanonicalToolRegistry)."
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+    },
+    "description": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1000
+    },
+    "protocol_versions": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "description": "Supported MCP protocol revisions: primary stateless 2026-07-28 plus stateless 2025-11-25 backward-compatible shim.",
+      "items": {
+        "type": "string",
+        "enum": [
+          "2026-07-28",
+          "2025-11-25"
+        ]
+      },
+      "default": [
+        "2026-07-28",
+        "2025-11-25"
+      ]
+    },
+    "cache_scope": {
+      "type": "string",
+      "enum": [
+        "global",
+        "tenant",
+        "principal",
+        "none"
+      ],
+      "default": "principal",
+      "description": "MCP 2026-07-28 closed top-level cacheScope enum emitted alongside ttlMs."
+    },
+    "mrtr_result_types": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "enum": [
+          "complete",
+          "input_required"
+        ]
+      },
+      "default": [
+        "complete"
+      ],
+      "description": "Supported MCP 2026-07-28 Multi Round-Trip Request (MRTR) resultType values."
+    },
+    "owner_cell": {
+      "type": "string",
+      "enum": [
+        "control-plane",
+        "crm-core",
+        "office-files",
+        "comms-social",
+        "ai-gateway"
+      ]
+    },
+    "risk_class": {
+      "type": "string",
+      "enum": [
+        "read",
+        "compute_metered",
+        "mutate_reversible",
+        "mutate_irreversible",
+        "external_egress"
+      ],
+      "description": "Unified FIDES & Dual-Narrowing risk taxonomy: read (zero mutation), compute_metered (ControLLM metered compute/draft), mutate_reversible (reversible mutation with HITL or enumerated self-service policy), mutate_irreversible (mandatory strict HITL <= 300s + at1: idempotency), external_egress (mandatory strict HITL <= 300s + FIDES P-T/P-F + Proxyma Joint Claim)."
+    },
+    "requires_confirmation": {
+      "type": "boolean",
+      "description": "True whenever 2-phase HITL ConfirmationGate is required (mandatory true on mutate_irreversible, external_egress, and HITL mutate_reversible tools such as org.create_department; forces confirmation_ttl_seconds 1..300, non-null required_capability, idempotency_required=true, and pinned=false)."
+    },
+    "tariff_feature": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120,
+          "pattern": "^[a-z][a-z0-9_]*(?:\\.[a-z][a-z0-9_]+)+$"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Tariffler Class A feature key required for tool visibility and invocation (exemptsSuperAdmin = false), or null for always-on base meta/self-service tools."
+    },
+    "required_capability": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120,
+          "pattern": "^[a-z][a-z0-9_]*(?:\\.[a-z][a-z0-9_]+)+$"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "AzGuard domain capability intersected across AgentRole and human active_role_id (wildcards such as ai.* are structurally impossible via pattern). MUST be non-null whenever requires_confirmation is true or for mutate_irreversible / external_egress tools; null permitted strictly for self-service meta tools."
+    },
+    "confirmation_ttl_seconds": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 300
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "2-phase HITL ConfirmationGate token TTL in seconds (strict ceiling <= 300s per Safety #24-#27). Mandatory integer 1..300 whenever requires_confirmation is true; MUST be null when requires_confirmation is false or risk_class is read."
+    },
+    "pinned": {
+      "type": "boolean",
+      "default": false,
+      "description": "True ONLY for the 8 pinned progressive-discovery core tools (3 meta + 5 role-core READ tools); mutating tools MUST set pinned=false and hydrate via append-only tail discovery."
+    },
+    "idempotency_required": {
+      "type": "boolean",
+      "description": "True when execution requires at1: Idempotency-Key + RFC 8785 JCS ArgumentsFingerprint 24h replay guard (mandatory true on every confirmed mutation, mutate_irreversible, and external_egress tool)."
+    },
+    "pii_redaction_mode": {
+      "type": "string",
+      "enum": [
+        "mask_152fz",
+        "passthrough_non_pii",
+        "strict_block"
+      ],
+      "default": "mask_152fz"
+    },
+    "annotations": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "readOnlyHint": {
+          "type": "boolean"
+        },
+        "destructiveHint": {
+          "type": "boolean"
+        },
+        "idempotentHint": {
+          "type": "boolean"
+        },
+        "openWorldHint": {
+          "type": "boolean"
+        }
+      }
+    },
+    "contract_hash": {
+      "type": "string",
+      "pattern": "^sha-256:[0-9a-f]{64}$",
+      "description": "Mandatory SHA-256 rug-pull fence digest derived from RFC 8785 JCS canonicalization of the tool contract; verified by CanonicalToolRegistry at registration and invocation."
+    },
+    "input_schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "additionalProperties",
+        "properties"
+      ],
+      "description": "JSON Schema 2020-12 input definition strictly closed (additionalProperties: false on root and every nested object node) and recursively prohibiting boundary keys case-insensitively.",
+      "properties": {
+        "$schema": {
+          "const": "https://json-schema.org/draft/2020-12/schema"
+        },
+        "type": {
+          "const": "object"
+        },
+        "additionalProperties": {
+          "const": false
+        },
+        "properties": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/AllowedPropertyName"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/BoundaryFreeSchemaNode"
+          }
+        },
+        "required": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/AllowedPropertyName"
+          }
+        },
+        "dependentRequired": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/AllowedPropertyName"
+          },
+          "additionalProperties": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "$ref": "#/$defs/AllowedPropertyName"
+            }
+          }
+        },
+        "$defs": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/BoundaryFreeSchemaNode"
+          }
+        },
+        "allOf": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BoundaryFreeSchemaNode"
+          }
+        },
+        "anyOf": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BoundaryFreeSchemaNode"
+          }
+        },
+        "oneOf": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BoundaryFreeSchemaNode"
+          }
+        },
+        "minProperties": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "maxProperties": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "output_schema": {
+      "type": "object",
+      "description": "Optional JSON Schema 2020-12 structuredContent response descriptor."
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "risk_class": {
+            "const": "read"
+          }
+        },
+        "required": [
+          "risk_class"
+        ]
+      },
+      "then": {
+        "properties": {
+          "requires_confirmation": {
+            "const": false
+          },
+          "confirmation_ttl_seconds": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "risk_class": {
+            "enum": [
+              "mutate_irreversible",
+              "external_egress"
+            ]
+          }
+        },
+        "required": [
+          "risk_class"
+        ]
+      },
+      "then": {
+        "required": [
+          "requires_confirmation",
+          "confirmation_ttl_seconds",
+          "required_capability",
+          "idempotency_required"
+        ],
+        "properties": {
+          "requires_confirmation": {
+            "const": true
+          },
+          "confirmation_ttl_seconds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 300
+          },
+          "required_capability": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 120,
+            "pattern": "^[a-z][a-z0-9_]*(?:\\.[a-z][a-z0-9_]+)+$"
+          },
+          "idempotency_required": {
+            "const": true
+          },
+          "pinned": {
+            "const": false
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "requires_confirmation": {
+            "const": true
+          }
+        },
+        "required": [
+          "requires_confirmation"
+        ]
+      },
+      "then": {
+        "required": [
+          "confirmation_ttl_seconds",
+          "required_capability",
+          "idempotency_required"
+        ],
+        "properties": {
+          "confirmation_ttl_seconds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 300
+          },
+          "required_capability": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 120,
+            "pattern": "^[a-z][a-z0-9_]*(?:\\.[a-z][a-z0-9_]+)+$"
+          },
+          "idempotency_required": {
+            "const": true
+          },
+          "pinned": {
+            "const": false
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "requires_confirmation": {
+            "const": false
+          }
+        },
+        "required": [
+          "requires_confirmation"
+        ]
+      },
+      "then": {
+        "properties": {
+          "confirmation_ttl_seconds": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "confirmation_ttl_seconds": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "confirmation_ttl_seconds"
+        ]
+      },
+      "then": {
+        "properties": {
+          "requires_confirmation": {
+            "const": true
+          },
+          "confirmation_ttl_seconds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 300
+          },
+          "required_capability": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 120,
+            "pattern": "^[a-z][a-z0-9_]*(?:\\.[a-z][a-z0-9_]+)+$"
+          },
+          "idempotency_required": {
+            "const": true
+          },
+          "pinned": {
+            "const": false
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "risk_class": {
+            "const": "mutate_reversible"
+          }
+        },
+        "required": [
+          "risk_class"
+        ]
+      },
+      "then": {
+        "properties": {
+          "pinned": {
+            "const": false
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "AllowedPropertyName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "not": {
+        "pattern": "^(?:(?:[tT][eE][nN][aA][nN][tT]|[aA][cC][cC][oO][uU][nN][tT]|[cC][oO][mM][pP][aA][nN][yY]|[aA][cC][tT][oO][rR]|[aA][cC][tT][iI][vV][eE]_?[rR][oO][lL][eE])_?[iI][dD]|[sS][cC][oO][pP][eE]|[gG][rR][aA][nN][tT][sS]|[hH][oO][sS][tT]_?[sS][cC][oO][pP][eE]_?[hH][aA][sS][hH])$"
+      },
+      "description": "Case-insensitive prohibition of boundary parameter names (tenantId/tenant_id, accountId/account_id, companyId/company_id, actorId/actor_id, activeRoleId/active_role_id, scope, grants, hostScopeHash/host_scope_hash) evaluated across root and nested schemas."
+    },
+    "AllowedPrimitiveType": {
+      "type": "string",
+      "enum": [
+        "string",
+        "integer",
+        "boolean",
+        "object",
+        "array",
+        "null"
+      ],
+      "description": "JSON number (floating-point) is disallowed in MCP tool input schemas; encode monetary/quota/decimal quantities as exact decimal strings."
+    },
+    "AllowedScalarLiteral": {
+      "type": [
+        "string",
+        "integer",
+        "boolean",
+        "null"
+      ],
+      "description": "Permitted literal values for const/enum/default in MCP schemas: strictly string, integer, boolean, or null (zero JSON floats/numbers or embedded untyped objects)."
+    },
+    "BoundaryFreeSchemaNode": {
+      "type": "object",
+      "additionalProperties": false,
+      "anyOf": [
+        { "required": ["type"] },
+        { "required": ["$ref"] },
+        { "required": ["const"] },
+        { "required": ["enum"] },
+        { "required": ["allOf"] },
+        { "required": ["anyOf"] },
+        { "required": ["oneOf"] }
+      ],
+      "allOf": [
+        {
+          "if": {
+            "anyOf": [
+              {
+                "properties": {
+                  "type": {
+                    "const": "object"
+                  }
+                },
+                "required": ["type"]
+              },
+              {
+                "properties": {
+                  "type": {
+                    "type": "array",
+                    "contains": {
+                      "const": "object"
+                    }
+                  }
+                },
+                "required": ["type"]
+              },
+              {
+                "required": ["properties"]
+              }
+            ]
+          },
+          "then": {
+            "required": [
+              "type",
+              "properties",
+              "additionalProperties"
+            ],
+            "properties": {
+              "additionalProperties": {
+                "const": false
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "anyOf": [
+              {
+                "properties": {
+                  "type": {
+                    "const": "array"
+                  }
+                },
+                "required": ["type"]
+              },
+              {
+                "properties": {
+                  "type": {
+                    "type": "array",
+                    "contains": {
+                      "const": "array"
+                    }
+                  }
+                },
+                "required": ["type"]
+              },
+              {
+                "required": ["prefixItems"]
+              }
+            ]
+          },
+          "then": {
+            "required": [
+              "type"
+            ],
+            "anyOf": [
+              {
+                "required": [
+                  "items"
+                ],
+                "properties": {
+                  "items": {
+                    "$ref": "#/$defs/BoundaryFreeSchemaNode"
+                  }
+                }
+              },
+              {
+                "required": [
+                  "prefixItems",
+                  "items"
+                ],
+                "properties": {
+                  "prefixItems": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "$ref": "#/$defs/BoundaryFreeSchemaNode"
+                    }
+                  },
+                  "items": {
+                    "const": false
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "properties": {
+        "$ref": {
+          "type": "string",
+          "pattern": "^#/\\$defs/[A-Za-z][A-Za-z0-9_]*$"
+        },
+        "title": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "type": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AllowedPrimitiveType"
+            },
+            {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "$ref": "#/$defs/AllowedPrimitiveType"
+              }
+            }
+          ]
+        },
+        "const": {
+          "$ref": "#/$defs/AllowedScalarLiteral"
+        },
+        "enum": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/AllowedScalarLiteral"
+          }
+        },
+        "default": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AllowedScalarLiteral"
+            },
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/AllowedScalarLiteral"
+              }
+            }
+          ]
+        },
+        "format": {
+          "type": "string",
+          "enum": [
+            "uuid",
+            "date-time",
+            "date",
+            "time",
+            "email",
+            "uri"
+          ]
+        },
+        "pattern": {
+          "type": "string"
+        },
+        "minLength": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "maxLength": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "minimum": {
+          "type": "integer"
+        },
+        "maximum": {
+          "type": "integer"
+        },
+        "minItems": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "maxItems": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "uniqueItems": {
+          "type": "boolean"
+        },
+        "items": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BoundaryFreeSchemaNode"
+            },
+            {
+              "const": false
+            }
+          ]
+        },
+        "prefixItems": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/BoundaryFreeSchemaNode"
+          }
+        },
+        "properties": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/AllowedPropertyName"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/BoundaryFreeSchemaNode"
+          }
+        },
+        "required": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/AllowedPropertyName"
+          }
+        },
+        "additionalProperties": {
+          "const": false
+        },
+        "minProperties": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "maxProperties": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "allOf": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BoundaryFreeSchemaNode"
+          }
+        },
+        "anyOf": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BoundaryFreeSchemaNode"
+          }
+        },
+        "oneOf": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BoundaryFreeSchemaNode"
+          }
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "name": "construction.list_objects",
+      "wire_name": "construction_list_objects",
+      "title": "List Construction Objects",
+      "description": "Lists construction objects visible within the caller's active company and role scope.",
+      "protocol_versions": [
+        "2026-07-28",
+        "2025-11-25"
+      ],
+      "cache_scope": "principal",
+      "mrtr_result_types": [
+        "complete"
+      ],
+      "owner_cell": "crm-core",
+      "risk_class": "read",
+      "requires_confirmation": false,
+      "tariff_feature": "vert.construction.enabled",
+      "required_capability": "cns.object.view",
+      "confirmation_ttl_seconds": null,
+      "pinned": false,
+      "idempotency_required": false,
+      "pii_redaction_mode": "mask_152fz",
+      "contract_hash": "sha-256:5683dc9ab59f0d2256c6b8fc90017b9dbb20a470674d1f61481075bfacb9668e",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "planned",
+              "active",
+              "suspended",
+              "completed"
+            ]
+          },
+          "cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 256
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "default": 25
+          }
+        }
+      }
+    },
+    {
+      "name": "crm.move_deal_stage",
+      "wire_name": "crm_move_deal_stage",
+      "title": "Move Deal Stage (HITL)",
+      "description": "Transitions a CRM deal to a target pipeline stage via StageTransitioner after 2-phase human confirmation (reopen transitions additionally require crm.deal.reopen).",
+      "protocol_versions": [
+        "2026-07-28",
+        "2025-11-25"
+      ],
+      "cache_scope": "principal",
+      "mrtr_result_types": [
+        "complete",
+        "input_required"
+      ],
+      "owner_cell": "crm-core",
+      "risk_class": "mutate_irreversible",
+      "requires_confirmation": true,
+      "tariff_feature": "crm.deals.enabled",
+      "required_capability": "crm.deal.move_stage",
+      "confirmation_ttl_seconds": 300,
+      "pinned": false,
+      "idempotency_required": true,
+      "pii_redaction_mode": "mask_152fz",
+      "contract_hash": "sha-256:e41d025f2e29057a84824f8075559b96222f76d9051d47bbe74c1b37d8d38d23",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "deal_id",
+          "stage_id"
+        ],
+        "properties": {
+          "deal_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "stage_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expected_amount_minor": {
+            "type": "string",
+            "pattern": "^(?:0|[1-9][0-9]{0,37})$"
+          },
+          "comment": {
+            "type": "string",
+            "maxLength": 500
+          }
+        }
+      }
+    },
+    {
+      "name": "org.create_department",
+      "wire_name": "org_create_department",
+      "title": "Create Department (HITL)",
+      "description": "Creates a company department inside the active L2 company tree after 2-phase human confirmation (enforcing Class C org.departments.max cap).",
+      "protocol_versions": [
+        "2026-07-28",
+        "2025-11-25"
+      ],
+      "cache_scope": "principal",
+      "mrtr_result_types": [
+        "complete",
+        "input_required"
+      ],
+      "owner_cell": "crm-core",
+      "risk_class": "mutate_reversible",
+      "requires_confirmation": true,
+      "tariff_feature": "org.holding_mode",
+      "required_capability": "org.department.create",
+      "confirmation_ttl_seconds": 300,
+      "pinned": false,
+      "idempotency_required": true,
+      "pii_redaction_mode": "mask_152fz",
+      "contract_hash": "sha-256:97b15982b502fb624dcafd522955a1b88b5a04c38e8534793c03a634362b17f6",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "parent_department_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "tags": {
+            "type": "array",
+            "maxItems": 10,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40
+            }
+          }
+        }
+      }
+    }
+  ]
+}

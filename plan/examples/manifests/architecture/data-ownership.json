@@ -1,0 +1,802 @@
+{
+  "$schema": "../../../architecture/schemas/data-ownership.schema.json",
+  "schema_version": 1,
+  "postgres_version": 19,
+  "data_directory": "/var/lib/postgresql/19/docker",
+  "volume_mount": "/var/lib/postgresql",
+  "locale_provider": "builtin",
+  "builtin_locale": "PG_UNICODE_FAST",
+  "default_toast_compression": "lz4",
+  "cell_database_cap": 500,
+  "cell_expansion_trigger_dbs": 420,
+  "banned_types": ["float4", "float8", "real", "double precision", "citext"],
+  "banned_constraints": ["cross_schema_foreign_key", "btree_gist_on_inet_or_cidr", "default_range_partition"],
+  "cluster_roles": {
+    "total_fixed_roles": 28,
+    "per_db_roles_forbidden": true,
+    "cell_prefixes": ["cp", "crm_core", "office_files", "comms_social", "ai_gateway"],
+    "cell_role_templates": [
+      {
+        "suffix": "_owner",
+        "login": false,
+        "bypassrls": false,
+        "purpose": "Schema, table, sequence, and SECURITY DEFINER function ownership"
+      },
+      {
+        "suffix": "_migrator",
+        "login": true,
+        "member_of": "<prefix>_owner",
+        "bypassrls": false,
+        "timeouts": {
+          "statement_timeout": "60s",
+          "lock_timeout": "2s",
+          "idle_in_transaction_session_timeout": "30s"
+        },
+        "purpose": "Direct :5432 Laravel PHP migrations and canary fleet migrations"
+      },
+      {
+        "suffix": "_maintenance",
+        "login": true,
+        "bypassrls": false,
+        "granted_system_rls_policy": true,
+        "timeouts": {
+          "statement_timeout": "60s",
+          "lock_timeout": "2s",
+          "idle_in_transaction_session_timeout": "30s"
+        },
+        "purpose": "Partition DETACH CONCURRENTLY, GC, vacuum, seed maintenance"
+      },
+      {
+        "suffix": "_runtime",
+        "login": true,
+        "bypassrls": false,
+        "attributes": ["NOSUPERUSER", "NOCREATEDB", "NOCREATEROLE", "NOINHERIT", "NOREPLICATION", "NOBYPASSRLS"],
+        "timeouts": {
+          "statement_timeout": "5s",
+          "lock_timeout": "1s",
+          "idle_in_transaction_session_timeout": "10s",
+          "transaction_timeout": "30s"
+        },
+        "purpose": "HTTP API and MCP runtime traffic"
+      },
+      {
+        "suffix": "_worker",
+        "login": true,
+        "bypassrls": false,
+        "attributes": ["NOSUPERUSER", "NOCREATEDB", "NOCREATEROLE", "NOINHERIT", "NOREPLICATION", "NOBYPASSRLS"],
+        "timeouts": {
+          "statement_timeout": "30s",
+          "lock_timeout": "2s",
+          "idle_in_transaction_session_timeout": "15s",
+          "transaction_timeout": "60s"
+        },
+        "purpose": "Queue, Outbox, WakeupDriver background workers"
+      }
+    ],
+    "narrow_utility_roles": [
+      {
+        "name": "org_tree_reader",
+        "login": false,
+        "bypassrls": true,
+        "purpose": "Owns SECURITY DEFINER org.resolve_visible_companies(p_actor_id uuid, p_root_company_id uuid, p_mode text), social.search_feed_ids_v1(), office_ops.resolve_public_booking_token(), and narrow authz/hierarchy maintenance helpers",
+        "schema_usage_granted_to_callers": ["org"],
+        "documented_definer_write_exceptions": [
+          "org.org_dept_closure (closure maintenance trigger)",
+          "org.org_tree_meta (org_scope_epoch bump via hierarchy mutation trigger)",
+          "access.acc_active_role_sessions (invalidation trigger on assignment revoke)",
+          "access.acc_epoch_fence (epoch bump trigger on assignment/role mutation)"
+        ]
+      },
+      {
+        "name": "flexcrm_archiver",
+        "login": true,
+        "bypassrls": true,
+        "select_only": true,
+        "explicit_grants": "USAGE ON ALL SCHEMAS + SELECT ON ALL TABLES/SEQUENCES + ALTER DEFAULT PRIVILEGES FOR FUTURE PARTITIONS",
+        "purpose": "pg_dump offboarding archives and <=50 GB cross-cell moves"
+      },
+      {
+        "name": "flexcrm_replicator",
+        "login": true,
+        "replication": true,
+        "bypassrls": true,
+        "select_only": true,
+        "explicit_grants": "USAGE ON ALL SCHEMAS + SELECT ON ALL TABLES/SEQUENCES + ALTER DEFAULT PRIVILEGES FOR FUTURE PARTITIONS",
+        "purpose": "PG 19 logical replication for >50 GB moves with unconditional REFRESH SEQUENCES"
+      }
+    ]
+  },
+  "planes": {
+    "control_plane": {
+      "database": "flexcrm_control",
+      "public_schema_tables_allowed": 0,
+      "schema_count": 6,
+      "schemas": [
+        {
+          "schema": "provisioning",
+          "owner_cell": "control-plane",
+          "owner_modules": ["Provisioning"],
+          "owner_role": "cp_owner",
+          "migration_order": 20,
+          "rls_mode": "app_scoped_runtime",
+          "key_tables": [
+            "tenant_pg_clusters",
+            "tenant_pg_templates",
+            "tenant_pg_resources",
+            "tenant_pg_operations",
+            "tenant_pg_provision_attempts",
+            "tenant_pg_control",
+            "tenant_pg_lifecycle_operations",
+            "tenant_pg_lifecycle_outbox",
+            "cp_accounts",
+            "cp_domains",
+            "cp_provisioning_sagas",
+            "cp_fleet_migrations",
+            "cp_schema_states",
+            "cp_control_routes",
+            "cp_ops_maintenance_jobs"
+          ]
+        },
+        {
+          "schema": "identity",
+          "owner_cell": "control-plane",
+          "owner_modules": ["GlobalIdentity"],
+          "owner_role": "cp_owner",
+          "migration_order": 10,
+          "rls_mode": "app_scoped_runtime",
+          "key_tables": [
+            "cp_identities",
+            "cp_identity_accounts",
+            "cp_idp_sessions",
+            "cp_oauth_clients",
+            "cp_refresh_tokens",
+            "cp_impersonation_grants",
+            "cp_revocation_epochs"
+          ]
+        },
+        {
+          "schema": "entitlements",
+          "owner_cell": "control-plane",
+          "owner_modules": ["Entitlements"],
+          "owner_role": "cp_owner",
+          "migration_order": 30,
+          "rls_mode": "app_scoped_runtime",
+          "package_table_counts": {
+            "tariffler_trf": 37
+          },
+          "key_tables": [
+            "trf_* (37 Tariffler tables)",
+            "cp_signing_keys",
+            "cp_entitlement_epoch_heads",
+            "cp_entitlement_snapshots",
+            "trf_grant_freezes",
+            "cp_vertical_catalog",
+            "cp_entitlement_outbox"
+          ]
+        },
+        {
+          "schema": "billing",
+          "owner_cell": "control-plane",
+          "owner_modules": ["SaasBilling"],
+          "owner_role": "cp_owner",
+          "migration_order": 40,
+          "rls_mode": "enable_only",
+          "package_table_counts": {
+            "billium": 152,
+            "billium_pre_pr2_baseline": 151,
+            "billium_pr2_delta": 1
+          },
+          "table_group_rls": [
+            {
+              "table_pattern": "billium_*",
+              "rls_mode": "enable_only",
+              "enable_rls": true,
+              "force_rls": false,
+              "migration_count": 30,
+              "gucs": [
+                "billium.installation_ref",
+                "billium.seller_ref",
+                "billium.environment"
+              ],
+              "forbidden_gucs": [
+                "app.billium_installation_ref",
+                "app.billium_seller_ref",
+                "app.billium_environment"
+              ],
+              "policy_groups": ["A", "B", "C", "D1", "D2a", "D2b", "D3", "D4"],
+              "policy_group_counts_pre_pr2": {
+                "A": 58,
+                "B": 59,
+                "C": 5,
+                "D1": 1,
+                "D2a": 3,
+                "D2b": 2,
+                "D3": 20,
+                "D4": 3
+              },
+              "policy_group_counts": {
+                "A": 58,
+                "B": 60,
+                "C": 5,
+                "D1": 1,
+                "D2a": 3,
+                "D2b": 2,
+                "D3": 20,
+                "D4": 3
+              },
+              "group_b_note": "59 pre-PR-2 + 1 PR-2 (billium_document_delivery) = 60 post-PR-2; seller_ref + environment scoped (no installation_ref).",
+              "group_d1_tables": ["billium_rating_commitment_term"],
+              "group_d2a_note": "3 tables scoped via source_scope::jsonb->>'installationRef', source_scope::jsonb->>'sellerRef', and source_scope::jsonb->>'environment'.",
+              "group_d2b_column": "scope_key",
+              "group_d2b_note": "2 tables scoped via RoutingScope::key() 4-field canonical key including intentOwnerNamespace.",
+              "group_d2b_tables": ["billium_authority_route", "billium_intent_binding"],
+              "group_d3_parent_fk_note": "20 parent-FK EXISTS tables, already including the 3 billium_usage_aggregate_{member,distinct_member,reproducibility_event} snapshot child tables lacking seller_ref/environment (L2-09).",
+              "group_d4_tables": ["billium_event_contract", "billium_money_commit_log", "billium_outbox_watermark"],
+              "security_definer_ledger_routines": 28
+            },
+            {
+              "table_pattern": "cmz_*",
+              "rls_mode": "app_scoped_runtime",
+              "note": "Central SaaS storefront only; zero commerz-subscriptions tables in control-plane."
+            },
+            {
+              "table_pattern": "cp_*",
+              "rls_mode": "enable_only",
+              "enable_rls": true,
+              "force_rls": false
+            }
+          ],
+          "key_tables": [
+            "billium_* (152 production Billium tables: 151 across 29 baseline migrations + billium_document_delivery in PR-2)",
+            "cmz_* (central storefront without subscriptions)",
+            "cp_tax_seller_profiles",
+            "cp_aifina_export_cursors",
+            "cp_aifina_reconciliation_runs"
+          ]
+        },
+        {
+          "schema": "ai_metering",
+          "owner_cell": "control-plane",
+          "owner_modules": ["AiMetering"],
+          "owner_role": "cp_owner",
+          "migration_order": 50,
+          "rls_mode": "app_scoped_runtime",
+          "key_tables": [
+            "cllm_rate_cards",
+            "cllm_metering_records",
+            "cllm_external_effect_intents",
+            "cllm_policy_accounts",
+            "cllm_usage_receipts",
+            "cp_ai_budget_routes"
+          ]
+        },
+        {
+          "schema": "integration",
+          "owner_cell": "control-plane",
+          "owner_modules": ["packages/outbox"],
+          "owner_role": "cp_owner",
+          "migration_order": 60,
+          "rls_mode": "security_definer_api",
+          "daily_partitioned_no_default": ["events", "deliveries"],
+          "key_tables": [
+            "events",
+            "deliveries",
+            "carrier_outbox",
+            "carrier_inbox",
+            "carrier_intents",
+            "carrier_audit",
+            "worker_leases"
+          ]
+        }
+      ]
+    },
+    "tenant_plane": {
+      "database_pattern": "acc_<32hex>",
+      "golden_template": "template_flexcrm_vN",
+      "template_protection": "REVOKE CONNECT FROM PUBLIC (NEVER ALLOW_CONNECTIONS=false)",
+      "dedicated_schema_count": 17,
+      "tenant_binding_public_schema": {
+        "schema": "public",
+        "owner_cell": "control-plane",
+        "owner_modules": ["Provisioning (tenant-postgres)"],
+        "owner_role": "cp_owner",
+        "rls_mode": "select_only_binding_singleton",
+        "allowed_tables": ["public.tenant_binding"],
+        "template_marker_cardinality": 1,
+        "account_bound_cardinality": 1,
+        "owner_id_literal": "tenant-postgres",
+        "v3_gate_assertion": "flexcrm_control.public = 0 tables; template_flexcrm_vN.public.tenant_binding = 1 trusted template marker row (owner_id='tenant-postgres', resource_ref='template:template_flexcrm_vN'); acc_<hex>.public.tenant_binding = 1 account-bound singleton row (resource_ref='account:<uuid>')"
+      },
+      "unified_session_gucs": [
+        "flexcrm.account_id",
+        "flexcrm.company_id",
+        "flexcrm.company_mode",
+        "flexcrm.visible_company_ids",
+        "flexcrm.actor_id",
+        "flexcrm.active_role_id"
+      ],
+      "schemas": [
+        {
+          "schema": "ext",
+          "owner_cell": "platform",
+          "owner_modules": ["PlatformExtensions"],
+          "owner_role": "postgres",
+          "migration_order": 0,
+          "rls_mode": "none_extensions_only",
+          "tables_allowed": 0,
+          "extensions": ["ltree", "btree_gist", "pg_trgm", "vector"]
+        },
+        {
+          "schema": "org",
+          "owner_cell": "crm-core",
+          "owner_modules": ["OrgStructure", "VerticalHost"],
+          "owner_role": "crm_core_owner",
+          "migration_order": 10,
+          "rls_mode": "enable_and_force",
+          "singleton_non_rls_allowlist": ["org_tree_meta", "org_entitlement_cache"],
+          "key_tables": [
+            "org_tree_meta",
+            "org_users",
+            "org_companies",
+            "org_company_members",
+            "org_departments",
+            "org_dept_closure",
+            "org_department_members",
+            "org_invitations",
+            "org_settings",
+            "org_entitlement_cache",
+            "mod_modules",
+            "mod_records",
+            "mod_lifecycle_log"
+          ]
+        },
+        {
+          "schema": "access",
+          "owner_cell": "crm-core",
+          "owner_modules": ["AccessControl"],
+          "owner_role": "crm_core_owner",
+          "migration_order": 20,
+          "rls_mode": "enable_and_force",
+          "package_table_counts": {
+            "azguard_azg": 7
+          },
+          "cross_cell_security_definer_routines": [
+            "access.begin_authz_read_ctx(...)",
+            "access.verify_epoch_fence_v1(p_actor_id uuid, p_company_id uuid, p_expected_epoch bigint)",
+            "access.consume_entity_quota_v1(p_company_id uuid, p_metric_key text, p_limit_minor bigint, p_delta bigint)"
+          ],
+          "key_tables": [
+            "azg_* (7 AzGuard tables)",
+            "acc_roles",
+            "acc_role_permissions",
+            "acc_user_role_assignments",
+            "acc_active_role_sessions",
+            "acc_resource_acls",
+            "acc_node_ancestors",
+            "acc_epoch_fence",
+            "acc_quota_counters"
+          ]
+        },
+        {
+          "schema": "crm",
+          "owner_cell": "crm-core",
+          "owner_modules": ["Crm"],
+          "owner_role": "crm_core_owner",
+          "migration_order": 30,
+          "rls_mode": "enable_and_force",
+          "monthly_partitioned_no_default": ["crm_timeline", "crm_timeline_targets"],
+          "key_tables": [
+            "crm_pipelines",
+            "crm_stages",
+            "crm_sources",
+            "crm_lost_reasons",
+            "crm_companies",
+            "crm_company_requisites",
+            "crm_company_bank_accounts",
+            "crm_contacts",
+            "crm_contact_company",
+            "crm_requests",
+            "crm_leads",
+            "crm_deals",
+            "crm_deal_items",
+            "crm_deal_contacts",
+            "crm_stage_history",
+            "crm_entity_shares",
+            "crm_relation_defs",
+            "crm_relations",
+            "crm_activities",
+            "crm_activity_targets",
+            "crm_timeline",
+            "crm_timeline_targets",
+            "crm_conversations",
+            "crm_deal_metrics_daily",
+            "crm_owner_pipeline_daily",
+            "crm_conversion_funnel_daily",
+            "crm_rotten_queue",
+            "crm_account_health",
+            "crm_health_overrides"
+          ]
+        },
+        {
+          "schema": "tasks",
+          "owner_cell": "crm-core",
+          "owner_modules": ["Tasks", "DynamicProcesses"],
+          "owner_role": "crm_core_owner",
+          "migration_order": 40,
+          "rls_mode": "enable_and_force",
+          "zero_ddl_strategy": "strategy_c_jsonb_and_typed_index_tables",
+          "key_tables": [
+            "tsk_projects",
+            "tsk_stages",
+            "tsk_sprints",
+            "tsk_tasks",
+            "tsk_task_targets",
+            "tsk_task_coassignees",
+            "tsk_task_watchers",
+            "tsk_checklist_items",
+            "tsk_dependencies",
+            "tsk_templates",
+            "tsk_template_children",
+            "tsk_recurrence_rules",
+            "tsk_time_logs",
+            "tsk_timers",
+            "tsk_user_performance_daily",
+            "proc_definitions",
+            "proc_versions",
+            "proc_instances",
+            "proc_approval_steps",
+            "proc_custom_entities",
+            "proc_field_schemas",
+            "proc_records",
+            "proc_idx_text",
+            "proc_idx_num",
+            "proc_idx_ts",
+            "proc_idx_uuid",
+            "sys_saved_view_scopes",
+            "sys_saved_views",
+            "sys_wakeups"
+          ]
+        },
+        {
+          "schema": "office_ops",
+          "owner_cell": "crm-core",
+          "owner_modules": ["Calendar", "Attendance"],
+          "owner_role": "crm_core_owner",
+          "migration_order": 50,
+          "rls_mode": "enable_and_force",
+          "gist_exclude_tables": [
+            "cal_resource_bookings",
+            "cal_booking_holds",
+            "att_schedule_assignments",
+            "att_absences (with company_id WITH =)"
+          ],
+          "key_tables": [
+            "cal_* (16 Calendar tables incl. cal_resource_bookings, cal_booking_consents)",
+            "att_* (16 RU Attendance tables incl. att_day_sessions, att_absences, att_timesheets)"
+          ]
+        },
+        {
+          "schema": "commerce",
+          "owner_cell": "crm-core",
+          "owner_modules": ["TenantCommerce"],
+          "owner_role": "crm_core_owner",
+          "migration_order": 60,
+          "rls_mode": "enable_and_force",
+          "package_table_counts": {
+            "commerz_cmz": 113
+          },
+          "table_group_rls": [
+            {
+              "table_pattern": "tcom_*",
+              "rls_mode": "enable_and_force"
+            },
+            {
+              "table_pattern": "cmz_*",
+              "rls_mode": "host_join_isolated",
+              "rationale": "Commerz has 0 tenant_id columns by design (schema_scope=tenant); company isolation enforced via INNER JOIN against ENABLE+FORCE tcom_company_stores."
+            }
+          ],
+          "key_tables": [
+            "cmz_* (113 Commerz tenant tables)",
+            "tcom_company_stores",
+            "tcom_deal_quote_links",
+            "tcom_order_fx_snapshots"
+          ]
+        },
+        {
+          "schema": "vert_construction",
+          "owner_cell": "crm-core",
+          "owner_modules": ["Construction"],
+          "owner_role": "crm_core_owner",
+          "migration_order": 98,
+          "rls_mode": "enable_and_force",
+          "additional_rls_policies": ["restrictive_subcontractor_access_command_specific_fail_closed"],
+          "physical_table_count": 17,
+          "subcontractor_rls_partition": {
+            "gc_commercial_hard_denied": 11,
+            "subcontractor_scoped": 6,
+            "subcontractor_scoped_tables": [
+              "cns_subcontractor_access",
+              "cns_objects",
+              "cns_work_orders",
+              "cns_works",
+              "cns_ks_acts",
+              "cns_ks_act_lines"
+            ]
+          },
+          "key_tables": [
+            "cns_objects",
+            "cns_wbs_nodes",
+            "cns_intercompany_contracts",
+            "cns_subcontractor_access",
+            "cns_estimates",
+            "cns_estimate_sections",
+            "cns_estimate_items",
+            "cns_estimate_resources",
+            "cns_estimate_coefficients",
+            "cns_change_orders",
+            "cns_requests",
+            "cns_request_items",
+            "cns_work_orders",
+            "cns_works",
+            "cns_ks_acts",
+            "cns_ks_act_lines",
+            "cns_external_submissions"
+          ],
+          "logical_projections": [
+            {
+              "name": "cns_ks3_certificates",
+              "backed_by": "vert_construction.cns_ks_acts (act_kind IN ('ks3', 'ks2_ks3_bundle'))"
+            },
+            {
+              "name": "cns_daily_logs",
+              "backed_by": "vert_construction.cns_works (KS-6a daily progress log)"
+            },
+            {
+              "name": "cns_smeta_audit_runs",
+              "backed_by": "vert_construction.cns_estimates.validation_report_json + ai.ai_agent_runs_overlay"
+            },
+            {
+              "name": "cns_material_balances",
+              "backed_by": "computed from vert_construction.cns_request_items (fulfilled procurement) minus vert_construction.cns_works / vert_construction.cns_estimate_resources consumption"
+            }
+          ]
+        },
+        {
+          "schema": "files",
+          "owner_cell": "office-files",
+          "owner_modules": ["DocumentVault", "OfficeCollab", "Spreadsheets", "DocumentTemplates"],
+          "owner_role": "office_files_owner",
+          "migration_order": 70,
+          "rls_mode": "enable_and_force",
+          "additional_session_gucs": ["vaulter.tenant_id"],
+          "package_table_counts": {
+            "vaulter_v": 74
+          },
+          "key_tables": [
+            "v_* (74 Vaulter tables: 31 core + 6 collab + 11 sheets + 6 editor-pro + 20 v_ai_*)",
+            "v_node_ancestors",
+            "v_ai_owner_routes",
+            "v_ai_run_delegations",
+            "ref_org_members",
+            "crm_entity_acl_entries",
+            "doc_templates",
+            "doc_template_versions",
+            "doc_render_jobs",
+            "doc_legal_holds"
+          ]
+        },
+        {
+          "schema": "comms",
+          "owner_cell": "comms-social",
+          "owner_modules": ["Messenger", "EntityDiscussions"],
+          "owner_role": "comms_social_owner",
+          "migration_order": 80,
+          "rls_mode": "enable_and_force",
+          "package_table_counts": {
+            "chatom": 36
+          },
+          "table_group_rls": [
+            {
+              "table_pattern": "msg_*",
+              "rls_mode": "enable_and_force"
+            },
+            {
+              "table_pattern": "webhook_*",
+              "rls_mode": "enable_and_force",
+              "note": "Governed customer outbound webhook tables (P6.6), physically distinct from vendor chatom_msg_webhook_* tables."
+            },
+            {
+              "table_pattern": "chatom_*",
+              "rls_mode": "host_join_isolated",
+              "rationale": "Chatom uses 3 static prefixed spaces (chatom_msg_*, chatom_ent_*, chatom_omni_*) without tenant_id; company isolation enforced via ENABLE+FORCE msg_* host tables."
+            }
+          ],
+          "key_tables": [
+            "chatom_msg_*",
+            "chatom_ent_*",
+            "chatom_omni_*",
+            "msg_channel_scopes",
+            "msg_channel_company_grants",
+            "msg_member_watermarks",
+            "msg_thread_subscriptions",
+            "msg_entity_channels",
+            "msg_entity_subscriptions",
+            "msg_realtime_publish_intents",
+            "msg_omnichannel_bindings",
+            "msg_omnichannel_delivery_log",
+            "msg_search_index",
+            "msg_erasure_jobs",
+            "msg_erasure_receipts",
+            "msg_retention_policies",
+            "webhook_subscriptions",
+            "webhook_deliveries",
+            "webhook_dlq"
+          ]
+        },
+        {
+          "schema": "social",
+          "owner_cell": "comms-social",
+          "owner_modules": ["CompanyFeed"],
+          "owner_role": "comms_social_owner",
+          "migration_order": 85,
+          "rls_mode": "enable_and_force",
+          "table_group_rls": [
+            {
+              "table_pattern": "sck_*",
+              "rls_mode": "enforced",
+              "upstream_bc_default": "disabled",
+              "capability_versioned": true,
+              "enable_rls": true,
+              "force_rls": true,
+              "rationale": "Post-P0.6 SocKit opt-in rls_mode='enforced' installs ENABLE+FORCE RLS tenant policies on social.sck_* verified by sockit:doctor --schema=social and V4/V5 (upstream default remains 'disabled' for BC)."
+            },
+            {
+              "table_pattern": "feed_*",
+              "rls_mode": "enable_and_force"
+            },
+            {
+              "table_pattern": "activity_stream_entries",
+              "rls_mode": "enable_and_force"
+            }
+          ],
+          "key_tables": [
+            "sck_* (10 SocKit tables; ENABLE+FORCE RLS under post-P0.6 rls_mode='enforced')",
+            "feed_stream_entries",
+            "feed_post_meta",
+            "feed_announcements_ack",
+            "feed_announcement_targets",
+            "feed_poll_participation",
+            "feed_poll_ballots",
+            "feed_poll_ephemeral_keys",
+            "feed_post_discussions",
+            "activity_stream_entries"
+          ]
+        },
+        {
+          "schema": "audit",
+          "owner_cell": "comms-social",
+          "owner_modules": ["EventsAudit", "Notifications"],
+          "owner_role": "comms_social_owner",
+          "migration_order": 90,
+          "rls_mode": "enable_and_force",
+          "monthly_partitioned_no_default": ["sys_audit_log"],
+          "worm_tables": ["sys_audit_log"],
+          "key_tables": [
+            "sys_audit_log",
+            "audit_merkle_roots",
+            "sys_audit_archive_manifest",
+            "sys_erasure_certificates",
+            "ntf_notifications",
+            "ntf_preferences",
+            "ntf_realtime_delivery_intents"
+          ]
+        },
+        {
+          "schema": "ai",
+          "owner_cell": "ai-gateway",
+          "owner_modules": ["McpHub", "AgentRuntime", "OfficeAiBridge", "KnowledgeRag"],
+          "owner_role": "ai_gateway_owner",
+          "migration_order": 94,
+          "rls_mode": "enable_and_force",
+          "key_tables": [
+            "ai_pii_map",
+            "ai_rag_source_bindings",
+            "ai_catalog_mounts",
+            "ai_agent_definitions_overlay",
+            "ai_agent_runs_overlay",
+            "ai_llm_dispatch_guards",
+            "ai_hitl_approval_overlays",
+            "ai_tool_policies",
+            "ai_taint_sessions",
+            "ai_tool_dedupe",
+            "ai_stream_events"
+          ]
+        },
+        {
+          "schema": "ai_agt",
+          "owner_cell": "ai-gateway",
+          "owner_modules": ["AgentRuntime"],
+          "owner_role": "ai_gateway_owner",
+          "migration_order": 95,
+          "rls_mode": "enable_and_force",
+          "key_tables": [
+            "agentools-postgres isolated schema (outbox/inbox isolated from ai_knk)"
+          ]
+        },
+        {
+          "schema": "ai_knk",
+          "owner_cell": "ai-gateway",
+          "owner_modules": ["KnowledgeRag"],
+          "owner_role": "ai_gateway_owner",
+          "migration_order": 96,
+          "rls_mode": "enable_and_force",
+          "additional_session_gucs": ["flexcrm.knowkit_tenant_ulid"],
+          "package_table_counts": {
+            "knowkit": 64
+          },
+          "key_tables": [
+            "knowkit + pgvector isolated schema (64 tables; persistent ext.halfvec(1024)/bit(1024) HNSW)"
+          ]
+        },
+        {
+          "schema": "ai_pxm",
+          "owner_cell": "ai-gateway",
+          "owner_modules": ["ExternalEgress"],
+          "owner_role": "ai_gateway_owner",
+          "migration_order": 97,
+          "rls_mode": "enable_and_force",
+          "package_table_counts": {
+            "proxyma_pxm": 32
+          },
+          "tenant_key_format": "<account_id>:<company_id>",
+          "cross_cell_security_definer_routines": [
+            "ai_pxm.claim_send_locked_v1(...)"
+          ],
+          "key_tables": [
+            "pxm_* (32 Proxyma governed egress tables)"
+          ]
+        },
+        {
+          "schema": "integration",
+          "owner_cell": "comms-social",
+          "owner_modules": ["packages/outbox"],
+          "owner_role": "comms_social_owner",
+          "migration_order": 92,
+          "rls_mode": "security_definer_api",
+          "daily_partitioned_no_default": ["events", "deliveries"],
+          "key_tables": [
+            "events",
+            "deliveries",
+            "carrier_outbox",
+            "carrier_inbox",
+            "carrier_intents",
+            "carrier_audit",
+            "worker_leases"
+          ]
+        }
+      ]
+    },
+    "auxiliary_databases": [
+      {
+        "database": "flexcrm_catalogs",
+        "schema": "knk_cat",
+        "owner_cell": "ai-gateway",
+        "access_mode": "read_only_federated_rag",
+        "role": "catalog_ro_runtime",
+        "rls_mode": "none_curated_public_normatives",
+        "note": "Curated normative catalogs (421/pr, 812/pr, 774/pr, FSNB-2022); zero tenant PII."
+      },
+      {
+        "database": "agenthub",
+        "schema": "public",
+        "owner_cell": "ai-gateway (agent-hub Rust sidecar)",
+        "access_mode": "isolated_sidecar_db",
+        "table_count": 15,
+        "rls_mode": "app_scoped_principal",
+        "note": "Isolated Rust SQLx state; zero network or DB credentials to tenant DBs or flexcrm_control."
+      }
+    ]
+  },
+  "qualification_gates": ["V1", "V2", "V3", "V4", "V5", "V6", "V7", "V8", "S21"]
+}

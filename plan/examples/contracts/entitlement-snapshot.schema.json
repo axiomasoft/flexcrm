@@ -1,0 +1,314 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.flexcrm.internal/control-plane/v1/entitlement-snapshot.schema.json",
+  "title": "EntitlementSnapshot",
+  "description": "Canonical flat Ed25519-signed Tariffler entitlement snapshot returned by GET /internal/v1/entitlements/{accountId}/snapshot (DecideAccess::decideMany), aligned 1:1 with contracts/01. Unsigned RFC 8785 JCS bytes cover all 16 top-level fields EXCEPT signature_ed25519. Cached in Redis (TTL 300s = expires_at, busted on policy_epoch pub/sub) with tenant PG fallback in org.org_entitlement_cache: writes fail closed past expires_at (issued_at + 300s -> 503 entitlement_snapshot_stale); reads survive up to read_stale_until (issued_at + 900s = 15m hard ceiling with X-Entitlement-Cache-State: stale, failing closed past read_stale_until -> 503); invalid signatures fail closed with 403 entitlement_unverifiable. All finite limits use exact non-negative decimal strings; unlimited limits use null (RuleState::Unlimited). Deterministic doc-test Ed25519 public key (from seed hash('sha256', 'flexcrm-doc-test-ed25519-key-v1', true)): 2vRRQbaIlqA4MQYidcoIr++fi0rSHCPw7Wq1DQXzhLM=.",
+  "$comment": "Doc-test Ed25519 verification public key (base64): 2vRRQbaIlqA4MQYidcoIr++fi0rSHCPw7Wq1DQXzhLM= (key_id=flexcrm:ed25519:2026-01:doc-test-v1). Both embedded examples carry distinct real sodium_crypto_sign_detached() signatures verifiable over their exact RFC 8785 JCS unsigned JSON.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "account_id",
+    "policy_epoch",
+    "policy_digest",
+    "issued_at",
+    "expires_at",
+    "read_stale_until",
+    "account_billing_state",
+    "grace_state",
+    "org_mode",
+    "grace_until",
+    "slots",
+    "features",
+    "limits",
+    "signing_alg",
+    "key_id",
+    "signature_ed25519"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "account_id": {
+      "$ref": "#/$defs/UuidV7"
+    },
+    "policy_epoch": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Monotonically increasing account entitlement version. org.org_entitlement_cache accepts EXCLUDED.policy_epoch > current.policy_epoch, OR same-epoch renewal strictly when EXCLUDED.policy_digest === current.policy_digest AND EXCLUDED.issued_at > current.issued_at."
+    },
+    "policy_digest": {
+      "type": "string",
+      "minLength": 78,
+      "maxLength": 96,
+      "pattern": "^jcs-sha256-v1:[0-9a-f]{64}$",
+      "description": "RFC 8785 JCS SHA-256 digest of {account_billing_state, grace_state, org_mode, grace_until, slots, features, limits} enabling safe same-epoch signed renewals."
+    },
+    "issued_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "RFC 3339 UTC timestamp when Control Plane signed this snapshot."
+    },
+    "expires_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Soft Redis TTL and hard fail-closed WRITE staleness ceiling (issued_at + 300s); mutations past expires_at MUST fail closed with HTTP 503 entitlement_snapshot_stale."
+    },
+    "read_stale_until": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Hard fail-closed READ survival ceiling (maximum issued_at + 900s = 15m); reads between expires_at and read_stale_until serve with X-Entitlement-Cache-State: stale, and reads past read_stale_until fail closed with HTTP 503 entitlement_snapshot_stale."
+    },
+    "account_billing_state": {
+      "type": "string",
+      "enum": [
+        "active",
+        "trial",
+        "grace_over_quota",
+        "read_only_suspended",
+        "archived_export_only"
+      ],
+      "default": "active"
+    },
+    "grace_state": {
+      "type": "string",
+      "enum": [
+        "none",
+        "grace_over_quota",
+        "restricted"
+      ],
+      "description": "Canonical over-quota / downgrade grace posture: none (within limits), grace_over_quota (14-day zero-deletion reconciliation window), or restricted (auto-frozen non-primary companies / excess seats / read-only vertical slots)."
+    },
+    "org_mode": {
+      "type": "string",
+      "enum": [
+        "single",
+        "holding"
+      ]
+    },
+    "grace_until": {
+      "anyOf": [
+        {
+          "type": "string",
+          "format": "date-time"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Optional 14-day over-quota/dunning grace deadline when grace_state is grace_over_quota (data is never auto-deleted on grace expiry)."
+    },
+    "slots": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "pattern": "^(?:base|app|addon):[a-z][a-z0-9_]+$",
+        "maxLength": 64
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/SlotEntitlement"
+      },
+      "description": "Active, grace, suspended, or revoked Tariffler plan/vertical/addon slots (e.g. base:plan, app:construction, app:tenant_commerce, app:attendance, addon:storage)."
+    },
+    "features": {
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9_]*(?:\\.[a-z][a-z0-9_]+)+$",
+        "maxLength": 120
+      },
+      "additionalProperties": {
+        "type": "boolean"
+      },
+      "description": "Class A boolean feature flags evaluated with exemptsSuperAdmin = false; disabled features return HTTP 403 tariff_feature_disabled."
+    },
+    "limits": {
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9_]*(?:\\.[a-z][a-z0-9_]+)+$",
+        "maxLength": 120
+      },
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/DecimalString"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "description": "Map of quota/limit keys (Class B/C/D) to exact non-negative decimal strings (RuleState::Limited, zero JSON numbers) OR null (RuleState::Unlimited; negative sentinels are forbidden)."
+    },
+    "signing_alg": {
+      "type": "string",
+      "const": "Ed25519"
+    },
+    "key_id": {
+      "type": "string",
+      "minLength": 4,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{3,127}$",
+      "description": "Ed25519 verification key identifier from the control-plane keyset."
+    },
+    "signature_ed25519": {
+      "type": "string",
+      "pattern": "^(?:[A-Za-z0-9+/]{86}==|[A-Za-z0-9_-]{86})$",
+      "description": "Base64 or base64url encoded 64-byte PureEdDSA Ed25519 signature over RFC 8785 JCS canonicalization of all top-level fields except signature_ed25519."
+    }
+  },
+  "$defs": {
+    "UuidV7": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "DecimalString": {
+      "type": "string",
+      "pattern": "^(?:0|[1-9][0-9]{0,37})(?:\\.[0-9]{1,8})?$",
+      "description": "Exact non-negative decimal string parsed via brick/math BigDecimal/BigInteger; zero JSON numbers."
+    },
+    "SlotEntitlement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "state",
+        "plan_version"
+      ],
+      "properties": {
+        "state": {
+          "type": "string",
+          "enum": [
+            "active",
+            "grace",
+            "suspended",
+            "revoked"
+          ]
+        },
+        "plan_version": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120,
+          "pattern": "^[a-z][a-z0-9_.-]*(?:@[A-Za-z0-9_.-]+)?$"
+        },
+        "effective_from": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "effective_until": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "schema_version": 1,
+      "account_id": "0194f3a0-0002-7000-8000-000000000003",
+      "policy_epoch": 42,
+      "policy_digest": "jcs-sha256-v1:3a9238d9da5ceb67e1e85b7e49d0b8039357a5d903afa01ed5d248eeb781ac5c",
+      "issued_at": "2026-11-29T18:00:00Z",
+      "expires_at": "2026-11-29T18:05:00Z",
+      "read_stale_until": "2026-11-29T18:15:00Z",
+      "account_billing_state": "active",
+      "grace_state": "none",
+      "org_mode": "holding",
+      "grace_until": null,
+      "slots": {
+        "base:plan": {
+          "state": "active",
+          "plan_version": "holding_enterprise@2026-01",
+          "effective_from": "2026-01-01T00:00:00Z",
+          "effective_until": null
+        },
+        "app:construction": {
+          "state": "active",
+          "plan_version": "construction_pro@2026-01",
+          "effective_from": "2026-03-01T00:00:00Z",
+          "effective_until": null
+        },
+        "app:tenant_commerce": {
+          "state": "active",
+          "plan_version": "commerce_b2b@2026-01",
+          "effective_from": "2026-03-01T00:00:00Z",
+          "effective_until": null
+        }
+      },
+      "features": {
+        "org.holding_mode": true,
+        "crm.leads.enabled": true,
+        "tasks.processes.enabled": true,
+        "vaulter.collab.enabled": true,
+        "vaulter.sheets.enabled": true,
+        "comms.omnichannel.enabled": true,
+        "comms.webhooks.enabled": true,
+        "soc.feed.enabled": true,
+        "commerce.b2b_quotes.enabled": true,
+        "vert.construction.enabled": true,
+        "vert.construction.smeta_ai": true,
+        "vert.construction.external_submit": true,
+        "attendance.enabled": false,
+        "ai.mcp.enabled": true
+      },
+      "limits": {
+        "org.seats.max": null,
+        "org.companies.max": "25",
+        "org.departments.max": null,
+        "crm.pipelines.max": null,
+        "crm.deals.max": null,
+        "storage.active_bytes": "10995116277760",
+        "storage.max_file_bytes": "5368709120",
+        "vert.construction.objects.max": null,
+        "vert.construction.smeta_runs.monthly": "2000",
+        "ai.agents.max": "50",
+        "ai.credits.monthly": "20000000"
+      },
+      "signing_alg": "Ed25519",
+      "key_id": "flexcrm:ed25519:2026-01:doc-test-v1",
+      "signature_ed25519": "7zwXLtGwOUwlHj2+y1BrED5cmxUySprsEBLgW+ffbV6OcqRBFdU9edjJDoGIlF5OC6slHhb715ad68DoxeBHDA=="
+    },
+    {
+      "schema_version": 1,
+      "account_id": "0194f3a0-0002-7000-8000-000000000009",
+      "policy_epoch": 17,
+      "policy_digest": "jcs-sha256-v1:03832e0671a8e9160610262bdda35ef2ce88ee74e40fa1093393a4e2cfeedf6f",
+      "issued_at": "2026-11-29T18:00:00Z",
+      "expires_at": "2026-11-29T18:05:00Z",
+      "read_stale_until": "2026-11-29T18:15:00Z",
+      "account_billing_state": "grace_over_quota",
+      "grace_state": "grace_over_quota",
+      "org_mode": "single",
+      "grace_until": "2026-12-13T18:00:00Z",
+      "slots": {
+        "base:plan": {
+          "state": "grace",
+          "plan_version": "solo@2026-01",
+          "effective_from": "2026-11-29T00:00:00Z",
+          "effective_until": null
+        }
+      },
+      "features": {
+        "org.holding_mode": false,
+        "vaulter.collab.enabled": false,
+        "soc.feed.enabled": true
+      },
+      "limits": {
+        "org.seats.max": "5",
+        "org.companies.max": "1",
+        "crm.deals.max": "1000",
+        "storage.active_bytes": "10737418240"
+      },
+      "signing_alg": "Ed25519",
+      "key_id": "flexcrm:ed25519:2026-01:doc-test-v1",
+      "signature_ed25519": "kVUCCyEtaaTZu/QlTfZ+JfLMf5gX3jlPfGjqUAT7ZGXI148FIk6fTO5YOdO09RdEjQ9KyRLakfzUc79px/f3AA=="
+    }
+  ]
+}

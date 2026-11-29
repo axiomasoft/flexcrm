@@ -1,0 +1,23 @@
+# Dependencies & caches
+/vendor/
+apps/*/vendor/
+packages/*/vendor/
+modules/**/vendor/
+node_modules/
+.phpunit.result.cache
+.phpstan/
+.ruff_cache/
+__pycache__/
+*.pyc
+target/
+
+# Local environment & runtime artifacts
+.env
+.env.*
+!.env.example
+storage/hybrid/flexcrm/
+plan/runtime/
+*.log
+.DS_Store
+.idea/
+.vscode/

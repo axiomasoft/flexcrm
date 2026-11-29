@@ -1,0 +1,156 @@
+# ЦЕЛЬ DEEP RESEARCH АУДИТА
+
+Провести исчерпывающий архитектурный аудит **экосистемы 19 собственных пакетов Axioma (`~/projects/packages/*`), стратегии конвергенции общего L1-ядра между `FlexCMS` и `FlexCRM` (аналогия Bitrix Site Manager ↔ Bitrix24 без монолитного легаси-долга) и паттернов продуктово-независимой кастомизации пакетов** (`Phase 00` и долгосрочное управление экосистемой).
+
+Три главные инженерные цели владельца экосистемы:
+1. Удержать **все 18+ PHP/Node пакетов Axioma** (`packman`, `corex`, `tenant`, `azguard`, `tariffler`, `billium`, `commerz`, `controllm`, `vaulter*` [5 репо], `chatom`, `sockit`, `agentools`, `knowkit`, `proxyma`) в форме **компактных, мощных, 100% продуктово-независимых ядер**, расширяемых исключительно через **Packman-плагины, типизированные SPI-порты и конфигурируемые классы** (абсолютный ноль строк `flexcrm`, `edufy`, `flexcms`, `school`, `construction` и регионального хардкода внутри upstream-пакетов!).
+2. Спроектировать **чистое общее L1-ядро для `FlexCRM` и `FlexCMS`** без слепого наследования жёстких и перегруженных прикладных модулей текущего `corex` (`corex-access`, `corex-tenancy`, `corex-custom-fields`, `corex-workflow`, `corex-search`, `products/flex-crm`).
+3. Выдать точные **PHP 8.6 SPI-интерфейсы, Packman-слоты, стратегию Composer/SemVer-дистрибуции и полный дизайн всех upstream-PR**, выявленных в нашем аудите кодовой базы пакетов.
+
+---
+
+# КОНТЕКСТ ПРОЕКТА FLEXCRM И ЭКОСИСТЕМЫ ПАКЕТОВ
+
+## 1. Продукты-потребители и целевой стек выравнивания (`Phase 00`)
+- **Продукты на общем пакетном фундаменте Axioma:**
+  - **FlexCRM:** AI-native CRM + Цифровой офис + отраслевые вертикали на 2-уровневом тенантинге (физическая БД на аккаунт + логический холдинг/компании/отделы + переключение активной роли `active_role_id`).
+  - **FlexCMS:** CMS, порталы, сайты и интернет-магазины (мультиязычные страницы/URL, DAM на `Vaulter`, коммерция на `Commerz`, права на `AzGuard` + динамические роли, тарифы на `Tariffler`, мультисайт/мультитенант на `Tenant`, панели на `packman-panels`).
+  - **Edufy:** EdTech-платформа (14 клеток в единой multi-schema PG 19 БД), уже сформировавшая бэклог продуктово-нейтральных upstream-PR (`packs-int/specs/05`), которые FlexCRM переиспользует без форков.
+- **Единый целевой стек:** `PHP ^8.6` в host-приложениях / `billium` / `controllm` и **`>=8.4 <8.7`** во всех shared-пакетах; `Laravel ^13.8` (`extra.laravel.dont-discover: ["*"]`); `PostgreSQL 19` (`pgvector`, `ltree`, `btree_gist`, `pg_trgm`, нативный `DEFAULT uuidv7()`); `Packman 0.1.2` (`packages/core` — НЕ `packages/packman`!); `brick/math ^1.0`; `Node >= 26.13.1` + `libatomic1`; `PHP-FPM + Nginx` (v1 `tenant` запрещает Fibers/Octane).
+
+## 2. Полная верифицированная матрица 19 репозиториев Axioma и 8 системных блокеров
+
+| # | Репозиторий | Текущие версии (факт) | Таблицы | Верифицированные блокеры, пробелы и целевые upstream-PR (`Phase 00`) |
+|---|---|---|---|---|
+| 1 | **`packman`** (8 pkgs) | `PHP ^8.4`, L12\|13, `v0.1.2` | 5 (`mod_*`, `sys_saved_view*`) | Эталон (4-уровневый DAG, 10 фасетов `With*`, 16 гейтов `bin/packman gate`, `#[Api]`/`#[Spi]`/`#[Internal]`). Формализовать ключ `packman.schema.auto_load_migrations = false` в `packman-schema.php`; `packman-panels` транзитивно тянет `packman-schema`. |
+| 2 | **`corex`** (22 pkgs + `flex/crm`) | `PHP >=8.4 <8.6`, L13, PG 16+ | 112 (L1: 14, L2: 86, `crm`: 12) | Сильные: L1 (`BaseModel`, `sys_settings`, `sys_audit_log`, `sys_departments` `ltree`, `OperationHandler`) + `corex-operations` (баг `RDY-04`: бюджет `user` vs `agent`) + `corex-tools` (MCP `2025-11-25` дублирует `knowkit/mcp-bridge` `2026-03-26`). Проблемные: `corex-access` (обходит `AzGuard` фиктивным `MatrixPermission::Evaluate`, 1 `users.department_id`), `corex-tenancy` (19 `root_*`), `corex-custom-fields` (`direct-v1` DDL), `corex-workflow` (1 табл.), `corex-search`, `flex/crm` (`experimental`), `NON-003` (сшитый L1), inline `type: package` пины, `RDY-01..RDY-10`. |
+| 3 | **`tenant`** (4 pkgs) | `PHP >=8.4 <8.6`, L12\|13, FPM-only | 8 `tenant_pg_*` + `public.tenant_binding` | **`PR-T1`:** `DatabaseFacility` вырезает `search_path`/`schema` и жёстко ставит `SET search_path TO public` (ломает мультисхемные БД аккаунтов!). Нужен PHP `<8.7` + PG 19 CI `tenant-postgres` + опциональный `search_path` при сохранении `public.tenant_binding` и `NOBYPASSRLS`. |
+| 4 | **`azguard`** (5 pkgs) | `PHP >=8.4 <8.6`, L13 ONLY | 7 (`azg_*`) | **`PR-A1`/`PR-A2`:** PHP `<8.7` + PG 19 CI; роли только PHP `BaseRole`; объединение ролей через `OR` (нет `active_role_id` и контекстной соли кэша решений); чтение в открытой TX падает с `authority_transaction` (нужен dynamic read-connection resolver); `auto_load_migrations = false`. |
+| 5 | **`tariffler`** (4 pkgs) | `PHP >=8.4 <8.6`, L13, PG 16+ | 29 (`trf_*`) | 3 грязных worktree (`work/E7.1`, `work/E4.2`, `work/E7.2`), `main` отстаёт; **3 провайдера игнорируют `auto_load_migrations = false`**; D6 lock order + Edufy `PR-1..PR-7` (`decideMany`, spillover, sublimits, `FundingCalendar`, `PoolMode::Capacity`, split-phase `prepare/executePrepared`) + `quarterly`/`annual`. |
+| 6 | **`billium`** (4 pkgs / 8 mods) | **`PHP ^8.6` ONLY**, L13, **`PG >=19`**, Packman `0.1.1` | 151→152 (`billium_*`) | **`PR-0` (P0):** не-`public` схема (2 214 ссылок + 2 скрытых класса `LockSet.php:133,137` и `OnlineDdl.php:48,60,indexStatus()`); **`PR-1`** (`2027-01` + unit `credit`); **`PR-2`** (`Act`/`UniversalTransfer` + `billium_document_delivery`); опц. `DocumentType::Proforma`; Packman `0.1.2`. |
+| 7 | **`commerz`** (10+2 pkgs) | `PHP >=8.4 <8.7`, L13, Packman `0.1.1` | 113 (`cmz_*`, 0 `tenant_id`) | `brick/math ^1.0`; multi-seller `cart_placements` + `order_groups` (`ORD-01`); Packman `0.1.2`; двойной режим (`schema_scope = tenant` vs `central`); будущие bridge-пакеты (`commerz-azguard`, `commerz-vaulter`, `commerz-billium`). |
+| 8 | **`controllm`** (4 pkgs, new) | **`PHP ^8.6`**, L13, PG 19, Packman `0.1.2` | `cllm_*` | Standalone-репо из Edufy Phase 2 (`contracts`, `core`, `tariffler`, `testkit`) — 100% переиспользование без форков. |
+| 9 | **`vaulter`** (7+1 PHP + Vue) | `PHP >=8.4 <8.6`, L13, PG 18/19, Node 26 | 33 (`v_*`, 31 без wh) | PHP `<8.7`; `NodeDeletionGuard` SPI (Legal Hold 402-ФЗ, HTTP 423 на 5 путях удаления); **`PR-V1`:** `SubjectEnumerator` (`EnumeratesRoleSubjects`) в `vaulter-azguard` (снимает `NonEnumeratingPermissionDriver`) + вердикт по `deny`-грантам в `AccessResolver`. |
+| 10 | **`vaulter-collaboration`** | `PHP >=8.4 <8.6`, L13, Node `>=26.13.1` | 6 (`v_collaboration_*`) | PHP `<8.7`; **8-файловый фикс `VAULTER_HOST_KEYS=uuid`** (`StrictRoomSchema`, `CollaborationSchema`, `CollaborationHub`, `CommandJournal`, `RoomOwnership`, `CommandActor`, `HubCommandController`, SQL — устраняет тихий даунгрейд со `strict` на `standard`). |
+| 11 | **`vaulter-sheets`** | `PHP >=8.4 <8.6`, L13, Node `>=26.13.1` | 11 (`v_sheets_*`) | PHP `<8.7`; **8-файловый фикс UUID** (`SheetsSchema`, 3 SQL, 3 писателя `?? 0`, 2 воркера `'0'`/`0`); проектор для 7 существующих таблиц `v_sheets_projection_*` + CWE-1236 нейтрализация CSV. |
+| 12 | **`vaulter-editor-pro`** | `PHP >=8.4 <8.6`, L13, Node `>=26.13.1` | 6 (`v_document_*`) | PHP `<8.7`; фикс non-int `tenant_id` в `ExchangeOperations.php:966-968`; SPI шаблонизатора (`DocumentTemplateRenderer`) и PDF-экспортера (`DocumentExporter`) + проверка `ContentProtectionPolicy` на write-пути. |
+| 13 | **`vaulter-ai`** | `PHP >=8.4 <8.6`, L13, Node `>=26.13.1` | 20 (`v_ai_*`) | PHP `<8.7`; **2 провайдера (`OfficeServiceProvider`, `DocumentsAiServiceProvider`) игнорируют `auto_load_migrations = false`**; `v_ai_dispatches` без `tenant_id`; расширение live-команд (`journal` текст и таблицы). |
+| 14 | **`chatom`** (7+1 PHP + 6 npm) | `PHP 8.4–8.5`, L13, Packman `0.1.1` | 36 (`chatom_*`) | PHP `<8.7`, Packman `0.1.2`, явный `"axiomasoft/chatom": "1.0.0"` в `options.versions`; опц. subject-level GDPR-оркестратор поверх `MessagePurgeMemberV2` + pruner `chatom_agent_reply_*`. |
+| 15 | **`sockit`** (5 PHP, headless) | `PHP 8.4`, L13, PG 16+, Packman `0.1.2` | 10/панель | Alpha (P6–P9 не закрыты); PHP `<8.7`; 4 Edufy PR (`Posts::readMany`, `OutboxResourceGuard`, `Posts::erase` `body=NULL`, non-`public` schema) + официальный мост комментариев `sockit ↔ chatom`. |
+| 16 | **`agentools`** (6 PHP + 2 Dart) | `PHP >=8.3`, **`Laravel ^12.0` (блокер!)** | 33 + 8 схем | **`PR-AG1`:** апгрейд `agentools/platform-laravel` на Laravel `^13.0` + PHP `<8.7`; очистка Edufy-артефакта `Host/EducationApi.php`; OpenAI-compatible/AgentHub `ModelTransport` (сейчас только Anthropic). |
+| 17 | **`knowkit`** (11 PHP + Py) | `PHP >=8.3`, **`knowkit/laravel ^12.0` vs `chatom ^13.0`** | 64 | **`PR-K1`:** апгрейд `knowkit/laravel` на `^13.0` + PHP `<8.7`; выделение `knowkit/mcp-bridge` (`StatelessMcpServer` MCP `2026-03-26` + boundary-free `CanonicalToolRegistry`) через Packman MCP Slot. |
+| 18 | **`proxyma`** (2 PHP) | `PHP ^8.4`, L13, PG 17, Packman `0.1.1`/`0.1.2` | 32 (`pxm_*`) | PHP `<8.7` + PG 19 квалификация + выравнивание Packman на `0.1.2`. |
+| 19 | **`agenthub`** (7 Rust crates) | Rust Ed. 2024, PG 17, `bwrap` | 15 | Внешний HTTP/SSE sidecar (CLI/LLM пул + `SmetaValidator` 421/пр) — не PHP-библиотека, подключается как `ModelTransport`/сервис. |
+
+## 3. Восемь системных блокеров, разбор `CoreX`, Governance `Packman 0.1.2` и Composer-дисциплина
+- **8 подтверждённых блокеров сборки (`Phase 00`):**
+  1. **PHP (`<8.6` vs `^8.6`):** `billium` и `controllm` требуют `^8.6`, тогда как 11 пакетов (`tenant`, `azguard`, `corex`, `tariffler`, 5×`vaulter*`, `chatom`, `sockit`, `proxyma`) блокируют 8.6.
+  2. **Laravel (`^12.0` vs `^13.0`):** `agentools/platform-laravel` и `knowkit/laravel` застряли на `^12.0` (конфликт даже внутри монорепо `knowkit` с `knowkit/chatom ^13.0`).
+  3. **PostgreSQL (16/17/18/19):** `billium` требует `PG >=19`, `vaulter*` требует PG 18+/19 (`DEFAULT uuidv7()`, `WaitForLsn`); в PG 19 Docker-том строго `/var/lib/postgresql`, `data_directory = /var/lib/postgresql/19/docker`.
+  4. **Packman (`0.1.1` vs `0.1.2`) и `brick/math`:** `chatom`/`billium`/`commerz` на `0.1.1`, `proxyma` смешивает `0.1.1`/`0.1.2`; ядро лежит в `packages/core` (НЕ `packages/packman`); унификация `brick/math ^1.0`.
+  5. **Worktrees `tariffler`:** 3 активных worktree (`work/E7.1` с 13 грязными файлами, `work/E4.2`, `work/E7.2` не смёржен), `main` отстаёт (`E2.3`, `E3.5`, `E4.4`, `E7.1`, `E7.2` отсутствуют).
+  6. **Пробел `packman.schema.auto_load_migrations = false` (`S21`):** ключ не объявлен в `packman-schema.php`, а 5 провайдеров (`Tariffler`, `Sponsorship`, `Quotas`, `vaulter-ai` `Office` + `DocumentsAi`) безусловно вызывают `loadMigrationsFrom()`.
+  7. **PHP-FPM vs Octane/Fibers & SSE:** `tenant` v1 (`SafeTenantRuntime`) запрещает Octane/Fibers (`pm.max_requests=1` для poison-safety), `corex`/`agentools` спроектированы под Octane, а `vaulter-ai` SSE держит 1 FPM worker на сессию + PG `LISTEN/NOTIFY`.
+  8. **Схемы PG и UUID-баги:** `tenant-postgres` жёстко ставит `SET search_path TO public`; `billium` хардкодит `public.billium_*`; сателлиты `vaulter*` имеют 8-файловые UUID-баги (`collaboration`, `sheets`) и null-tenant баг (`editor-pro`).
+- **Детальная ревизия `CoreX` (Adopt/Cherry-Pick vs Skip + остаточные `RDY-01..RDY-10`):**
+  - *Берём/эволюционируем:* L1-примитивы (`BaseModel` UUIDv7, `sys_settings`, `sys_audit_log` с `bigserial seq` + BRIN, `sys_feature_flags`, `sys_departments` `ltree`, `OperationHandler`, CloudEvents outbox, `WakeupScheduler`) + `corex-operations` (с фиксом `RDY-04`: коллизия ключа бюджета `user` vs `agent`) + паттерн REST↔MCP из `corex-tools`.
+  - *Отклоняем:* `corex-access` (фиктивный `MatrixPermission::Evaluate`, 1 `users.department_id`), `corex-tenancy` (19 `root_*`, жёсткий enum `wsp_workspaces.type`), `corex-custom-fields` (`direct-v1` DDL), `corex-workflow` (1 таблица intents, не движок), `corex-search` (5 таблиц + SHA на каждый хит), `corex-media`, `corex-tasks`, `products/flex-crm` (`experimental`).
+  - *Остаточные риски продюсера CoreX:* `RDY-02` (устаревшие релизные квитанции), `RDY-04` (коллизия бюджета), `RDY-05` (fail-closed при битом `installed.json`), `RDY-08` (маркеры отложенных тестов давали PASS без запуска).
+- **10 фасетов `Packman\Extensions` и 16 гейтов `bin/packman gate`:**
+  - Фасеты: `WithConfiguration`, `WithDatabaseSettings`, `WithDatabaseRegistration`, `WithSchema`, `WithCapabilities`, `WithSlots`, `WithPanels`, `WithLifecycleHooks`, `WithDiagnostics`, `WithFeatureFlags`.
+  - Гейты: `AttributesArchitectureGate`, `ModuleLayoutGate`, `OwnershipGate`, `PackageGraphGate`, `ConfigCompositionGate`, `ProviderSizeGate` (<=80 строк), `RuntimeGlobalsGate`, `TableOwnershipGate`, `TableWriteOwnershipGate`, `ErrorRegistryGate`, `ExtensionContractGate`, `PhpApiGate`, `SchemaGate`, `NamingGate`, `PackageDocsGate`, `QualityCeilingGuard`.
+- **Жёсткие инварианты Composer и `fetch-private`:** запрет `composer update --lock` (использовать `COMPOSER_MIRROR_PATH_REPOS=1 composer update <pkgs> --with-all-dependencies`), BFS-замыкание path-репо, явные SemVer в `options.versions` (обязательно `"axiomasoft/chatom": "1.0.0"`, 0 `'dev-main'` и 0 inline `type: package`), 5 fail-closed проверок `fetch-private` (path-traversal/symlink, отсутствие коммита, грязный source worktree, неверный `HEAD`, сверка `(subdir, package_name)` с `composer.json`).
+
+## 4. Матрица кросс-продуктового переиспользования (`FlexCRM` × `FlexCMS` × `Edufy`)
+
+| Слой / Группа пакетов | `FlexCRM` (CRM + Офис + Вертикали) | `FlexCMS` (CMS + Порталы + E-com) | `Edufy` (EdTech) | Требование чистоты ядра |
+|---|---|---|---|---|
+| **`packman 0.1.2`** | Spine, модули, плагины, схемы, 16 гейтов | 100% общий spine + `packman-panels` | 100% общий spine | 0 доменной логики, формализация `auto_load_migrations` |
+| **`packages/{kernel,wire,outbox,runtime,testing}`** | Шасси 5 макро-клеток (в монорепо на MVP) | Целевой потребитель после экстракции в `flex-chassis` | Первоисточник `S00..S18` | 0 продуктовых литералов (`ScopeDescriptor` + `W3`) |
+| **`tenant` + `azguard` + `tariffler`** | L1 DB-per-account + L2 RLS, динамические/активные роли, слоты вертикалей | Multi-site / SaaS-порталы, роли редакторов/клиентов, тарифы сайтов | `laravel-scoped`, тарифы/спонсорство/квоты | Чистые `PR-T1`, `PR-A1/A2`, `Tariffler PR-1..7` |
+| **`vaulter*` (5 репо)** | DMS, папки/ACL, Legal Hold, Sheets, Collab, DOCX/PDF | DAM/медиатека, редактор контента/лендингов, версионирование | Файлы, документы, Legal Hold, Office AI | 0 CRM-кода в `vaulter*`; SPI `SubjectEnumerator` + шаблоны/PDF |
+| **`commerz` + `billium` + `controllm`** | Tenant B2B Quotes + Central SaaS Billing + AI COGS | Витрины, каталоги, корзины, заказы, подписки, 54-ФЗ | Каталог курсов, AR-биллинг, AI-кредиты | `schema_scope = tenant\|central`, `Billium PR-0..2`, общий `controllm` |
+| **`chatom` + `sockit` + `knowkit` + `agentools` + `proxyma`** | Мессенджер, Entity Spaces, лента, RAG, MCP `2026-03-26`, агенты, egress | Комментарии/форум/поддержка, база знаний сайта, AI-ассистент контента | Чаты, лента, AI-тьютор (`agentools`), RAG | Единый MCP `2026-03-26` (`knowkit/mcp-bridge`), L13 upgrade |
+
+---
+
+# ОБЯЗАТЕЛЬНЫЙ КОНКУРЕНТНЫЙ И SOTA-БЕНЧМАРК
+
+Провести предметный инженерный анализ зрелых модульных PHP/CRM/CMS экосистем с прямым переносом выводов в экосистему Axioma:
+1. **Bitrix Framework (Bitrix Site Manager / CMS ↔ Bitrix24 / CRM):** как был построен общий фундамент (D7, ORM, Disk, IM, Social, Tasks, Catalog) между CMS и CRM и **какие системные ошибки породили монолитный долг** (разбухание `main`, нетипизированные события `OnBefore*`, смешение таблиц без контрактов, невозможность независимого версионирования и изолированного тестирования модулей).
+2. **Odoo Framework (Base + Addons / OCA):** модель композиции (`_inherit`, `ir.model`, `depends`), плюсы быстрой сборки CMS + CRM + ERP и критические антипаттерны (monkey-patching ядра, хрупкость апгрейдов, отсутствие статических `#[Api]`/`#[Spi]` контрактов).
+3. **Symfony / Sylius / API Platform / Spatie / Filament (Modern PHP Modular Ecosystems):** Hexagonal/SPI архитектура в PHP 8.4–8.6, Symfony Backward Compatibility Promise, декомпозиция `core` + headless `bridge`-пакеты, monorepo subtree-split (`packman split`), управление deprecation lifecycle.
+4. **Laravel 13 + Packman Plugin/SPI Governance:** защита 18+ разделяемых пакетов от протечки продуктовой логики (`zero-leakage` статические гейты, `dont-discover: ["*"]`, детерминированный Kahn sort в `PluginGraphCompiler`, запрет автозагрузки миграций `auto_load_migrations = false`).
+
+---
+
+# КОНКРЕТНЫЕ ВОПРОСЫ И ОБЯЗАТЕЛЬНЫЕ ВЫХОДНЫЕ АРТЕФАКТЫ
+
+## 1. Стратегия общего L1-ядра для `FlexCMS ↔ FlexCRM` и судьба `CoreX`
+- Провести строгий сравнительный анализ **3 стратегий**:
+  - **Стратегия A (Рефакторинг `corex`):** расщепление монолитного L1 (`NON-003`) на независимые микро-пакеты + официальная депрекация/архивация `corex-access`, `corex-tenancy`, `corex-custom-fields`, `corex-workflow`, `corex-search`, `products/flex-crm`.
+  - **Стратегия B (Новое чистое шасси поверх `Packman 0.1.2` + Edufy `packages/*`):** оставить `corex` в maintenance / selective cherry-pick, выделив при старте `FlexCMS` закалённое шасси `packages/{kernel,wire,outbox,runtime,testing}` в общий пакет `axiomasoft/flex-chassis` для `FlexCRM` + `FlexCMS` + `Edufy`.
+  - **Стратегия C (Гибридная 2-этапная конвергенция):** точное распределение примитивов между `packman 0.1.2`, `flex-chassis` и мигрируемыми кусками `corex` (`OperationInvoker`, `sys_audit_log`, `sys_settings`, `WakeupDriver`), сбалансированное под нужды **обоих** продуктов (`FlexCMS`: мультиязычные страницы/URL, DAM `Vaulter`, e-commerce `Commerz`, multi-site `Tenant`, панели `packman-panels`, динамические роли `AzGuard` ↔ `FlexCRM`: холдинг L2, активная роль, CRM/Tasks/DMS/Comms/AI/Verticals).
+- **Устранение дубля MCP-серверов (`corex-tools` `2025-11-25` vs `knowkit/mcp-bridge` `2026-03-26`):** спроектировать единый контракт `DomainOperation → REST/OpenAPI + Stateless MCP 2026-03-26` через Packman MCP Slot (включая фикс `RDY-04` по разделению ключей бюджета `user` vs `agent`).
+
+## 2. Точный дизайн продуктово-независимых Upstream-PR, PHP 8.6 SPI-интерфейсов и Packman-слотов
+Для каждого критичного PR спроектировать **чистый, минимальный, BC-совместимый контракт** (0 упоминаний продуктов):
+1. **`tenant` (`PR-T1` — multi-schema `search_path` в `DatabaseFacility`):**
+   - Безопасный конфиг/SPI `SearchPathPolicy`: строгий allowlist PG-идентификаторов схем (защита от SQL-инъекции в `SET search_path`), явная квалификация `public.tenant_binding` в `PostgresBindingVerifier`, полное восстановление в `restore()`/`verify()` и `ConnectionHygiene::resetAll()`, проверка `NOBYPASSRLS`.
+2. **`azguard` (`PR-A1`, `PR-A2` — PHP 8.6, контекстная соль кэша, DB динамические роли, read-connection):**
+   - SPI `DecisionCacheContextContributor`: криптографически чистая соль ключа кэша решений под `active_role_id` без взаимного загрязнения между ролями одного пользователя.
+   - Чистый опциональный сабпакет `axiomasoft/azguard-dynamic-roles` (`ProvidesGrants + FiltersQueries` + инвалидация через `azg_subject_revisions`, в противовес обходу `corex-access`) vs расширение `DatabaseSource`.
+   - SPI `AuthorityConnectionResolver` (динамический per-tenant read-connection clone), устраняющий ошибку `authority_transaction` в DB-per-tenant системах.
+3. **`vaulter*` (`PR-V1` + сателлиты):**
+   - SPI `SubjectEnumerator` (`EnumeratesRoleSubjects`) в `vaulter-azguard`, устраняющий `NonEnumeratingPermissionDriver` и разблокирующий гранты на отделы/компании/роли для FlexCRM и FlexCMS.
+   - Архитектурный вердикт по явным `deny`-грантам в `Vaulter\Drive\Access\AccessResolver` vs сохранение монотонной модели с `restrictInheritance` (влияние на производительность, кэш, обход дерева и `v_collaboration_permission_versions`).
+   - Продуктово-нейтральные SPI `DocumentTemplateRenderer` + `DocumentExporter` (PDF) в `vaulter-editor-pro`, и дизайн проектора 7 таблиц `v_sheets_projection_*` + CWE-1236 в `vaulter-sheets`.
+4. **Консолидация остальных PR `Phase 00`:**
+   - `tariffler`: безопасный порядок слияния 3 worktrees (`work/E7.1`, `work/E4.2`, `work/E7.2` → `main` `v0.1.0`), guard `auto_load_migrations` в 3 провайдерах, D6 total physical lock order, Edufy `PR-1..PR-7` (`decideMany`, spillover, sublimits, `FundingCalendar`, `PoolMode::Capacity`, split-phase `prepare/executePrepared`) + добавка `quarterly`/`annual`;
+   - `agentools` (`PR-AG1`): апгрейд `agentools/platform-laravel` на Laravel `^13.0` + PHP `<8.7`, удаление `Host/EducationApi.php`, добавление OpenAI/AgentHub `ModelTransport` в `agentools/platform-model-adapter`;
+   - `knowkit` (`PR-K1`): выравнивание `knowkit/laravel ^13.0` с `knowkit/chatom ^13.0` + PHP `<8.7`, выделение `McpToolContributor` слота поверх `StatelessMcpServer` (`2026-03-26`);
+   - `billium` (`PR-0` не-`public` схема включая `LockSet.php:133,137` и `OnlineDdl.php:48,60,indexStatus()`, `PR-1` `2027-01` + unit `credit`, `PR-2` `Act`/`UniversalTransfer` + `billium_document_delivery`, опц. `DocumentType::Proforma`);
+   - `commerz` (`brick/math ^1.0`, multi-seller `ORD-01` `cart_placements` + `order_groups`), `sockit` (4 Edufy PR + мост комментариев к `chatom`), `chatom` (Packman `0.1.2`, `"1.0.0"`, GDPR-оркестратор), `proxyma` (PHP 8.6 / PG 19 / Packman `0.1.2`).
+- **Граница Host-Only (строго НЕ выносится в upstream-пакеты):**
+  - Региональные и платёжные драйверы (`YooKassa`/`T-Bank`/`CloudPayments`, 54-ФЗ `АТОЛ`/`CloudKassir`, РФ НДС 22%/УСН 5%/7%, PDF-бланки счетов/УПД, СДЭК/Boxberry);
+  - Конкретная оргмодель L2 холдинга (`org_companies`/`org_departments` `ltree` + `product`-stage `Facility` с `SET LOCAL`);
+  - Хост-клей тарификации/биллинга `flex1.ru` (`FlexCrmAuthorityVerifier`, кэш `EntitlementSnapshot` по `policy_epoch`, локальные счётчики high-cardinality entity caps, релей `BillableFeed → Billium usage.fact.v2`);
+  - Специфичные CRM-связки (`msg_entity_channels`, профили дисков `crm_entity`/`vertical_object`, адаптеры `Commerz\CustomerDirectory`/`SellableProvider`, `Proxyma\OwnerAuthority` Joint Claim).
+
+## 3. Decision Tree: Upstream Core vs Optional Bridge/Plugin vs Host Adapter
+- Формализовать жёсткое дерево решений (с критериями переиспользования, инвариантами связности и стоимостью поддержки) и прогнать через него **10 реальных кейсов**:
+  1. РФ НДС 22% / 54-ФЗ / YooKassa;
+  2. 402-ФЗ Legal Hold (`NodeDeletionGuard`);
+  3. переключение активной роли (`active_role_id`);
+  4. DB-динамические роли (`azguard-dynamic-roles`);
+  5. шаблонизатор договоров + PDF-экспорт;
+  6. полиморфная привязка `Chatom` к сущностям (`HasDiscussion`);
+  7. L2 холдинг `ltree` + PG RLS;
+  8. строительные сметы 421/пр;
+  9. `Tariffler → Billium` overage relay;
+  10. `Commerz ↔ Vaulter/AzGuard/Billium` мосты.
+
+## 4. `Packman 0.1.2` Governance, `auto_load_migrations = false`, Composer & Cross-Product CI
+- Формализация `packman.schema.auto_load_migrations` непосредственно в `axiomasoft/packman-schema` + новый 17-й статический гейт `bin/packman gate` (запрет безусловного `$this->loadMigrationsFrom()` во всех пакетах экосистемы, дополняющий runtime-гейт `S21`).
+- Устранение разрыва 4 стадий готовности (`Producer source readiness ≠ Local candidate ≠ Cold-installed consumer qualification ≠ Stable release` из `FLEX-2 RDY-01..RDY-10`) через кросс-продуктовый CI-конвейер («1 upstream PR → smoke-тест FlexCRM + FlexCMS + Edufy»).
+- Стратегия Composer для 19 репо × 3+ продуктов: `private-packages.json` / Private Packagist / Satis, BFS-замыкание path-репо с явным SemVer в `options.versions` (`"axiomasoft/chatom": "1.0.0"`, запрет `'dev-main'`, `composer update --lock` и inline `type: package`), политика SemVer при массовых апгрейдах (PHP 8.6 / L13 / PG 19 / Packman 0.1.2) и правила безболезненного будущего выноса `packages/{kernel,wire,outbox,runtime,testing}` в общий пакет.
+
+## Обязательные выходные артефакты отчёта
+1. **Mermaid `flowchart TB` (Ациклический граф зависимостей всей экосистемы Axioma):** 4 уровня (`Packman 0.1.2` → `Shared L1/Chassis` → `19 Domain Packages + Optional Bridges` → `FlexCRM / FlexCMS / Edufy`), с явным тегом статуса каждого узла (`Adopt`, `Upgrade PR`, `Cherry-Pick`, `Deprecate/Skip`).
+2. **Точные PHP 8.6 кодовые сигнатуры SPI-интерфейсов и Packman-слотов** (`#[Api]`/`#[Spi]`, строгие типы, readonly DTO, 0 продуктовых литералов) для:
+   - `Tenant`: `SearchPathPolicy` / опция `DatabaseFacility`;
+   - `AzGuard`: `DecisionCacheContextContributor`, `DynamicRoleStore` / `DatabaseDynamicRoleSource`, `AuthorityConnectionResolver`;
+   - `Vaulter`: `SubjectEnumerator` (`vaulter-azguard`), `DocumentTemplateRenderer` (`vaulter-editor-pro`);
+   - `Packman/KnowKit`: единый `McpToolContributor` + `DomainOperationDescriptor` слот.
+3. **Мастер-таблица Upstream PR Backlog (`Phase 00`)**: `Репозиторий | PR ID | Точные файлы/классы/SPI | BC-совместимость | Выгодоприобретатели (FlexCRM/FlexCMS/Edufy) | Блокирующий CI-тест приёмки`.
+4. **Decision Matrix стратегий конвергенции `CoreX` / `FlexCMS ↔ FlexCRM` (A vs B vs C)** + **Decision Tree** «Core vs Optional Bridge vs Host Adapter» (с разобранными 10 кейсами).
+5. **Пошаговый регламент релиза и версионирования пакетов** (`Upstream PR → Packman Gates → SemVer Tag → Cold-Installed Qualification в FlexCRM/FlexCMS/Edufy`) с чек-листом запрещённых антипаттернов.
+
+---
+
+# ЖЁСТКИЕ ТРЕБОВАНИЯ К ФОРМАТУ ОТЧЁТА (СТРОГО ДЛЯ ИИ-АГЕНТА)
+
+1. **Только чистый GitHub-Flavored Markdown + валидные Mermaid-диаграммы** (`flowchart`, `sequenceDiagram`, `erDiagram`, `stateDiagram-v2`, `classDiagram`; все метки со скобками/спецсимволами брать в двойные кавычки).
+2. **СТРОГО ЗАПРЕЩЕНА любая интерактивная графика**, HTML/JS-виджеты, встроенные SVG, интерактивные диаграммы, канвасы и любые нетекстовые элементы.
+3. **Ноль воды и общих рассуждений:** запрещены маркетинговые вступления, банальности про «пользу модульности» и пересказ контекста. Максимальная инженерная плотность: точные PHP 8.6 интерфейсы, графы зависимостей, матрицы решений и проверяемые CI-инварианты.
+4. **Strict Zero-Leakage Audit:** любой предлагаемый PHP-интерфейс или Packman-слот для upstream-пакетов обязан пройти самопроверку на отсутствие продуктовых литералов (`flexcrm`, `edufy`, `flexcms`, `construction`, `school`) и соответствие 16 гейтам `Packman 0.1.2`.

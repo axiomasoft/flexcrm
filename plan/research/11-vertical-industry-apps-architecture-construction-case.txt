@@ -1,0 +1,177 @@
+# ЦЕЛЬ DEEP RESEARCH АУДИТА
+
+Спроектировать production-grade **двухуровневую архитектуру подключаемых отраслевых вертикальных приложений FlexCRM**:
+- **Часть A (Платформа `VerticalHost`):** универсальный плагинный механизм подключения, изоляции БД/кода, тарифного гейтирования (`Tariffler`), ролей (`AzGuard`), документов (`Vaulter`), чатов (`Chatom`), MCP-инструментов и безопасного жизненного цикла (активация/деактивация/даунгрейд/хранение данных/purge) для десятков будущих отраслевых решений без загрязнения ядра CRM.
+- **Часть B (Эталонный кейс — Вертикаль «Строительная компания» `vert_construction`):** исчерпывающий доменный и БД-блюпринт (PG 19 DDL, ERD, конечные автоматы, алгоритмы, MCP-инструменты), охватывающий полный производственный цикл российской строительной компании:
+  1. Объекты / стройплощадки, бюджеты (WBS) и L2-холдинговые сценарии (Генподрядчик ↔ Субподрядчик внутри группы компаний);
+  2. Внутренние заявки (материалы, техника, субподряд, услуги) с динамическими цепочками согласования и контролем сметного лимита;
+  3. Наряды-задания (Work Orders) для прорабов и внешних субподрядчиков с изолированным доступом;
+  4. Учёт выполненных работ (журнал КС-6а / объёмы) и формирование/подписание **КС-2 / КС-3** с математической защитой от переактирования;
+  5. Формирование, импорт и валидация **строительных смет по методике Минстроя РФ № 421/пр** (БИМ / РИМ, ГЭСН / ФЕР / ТЕР, `.xlsx` / `.gge` XML) с интеграцией `vaulter-sheets`, `AgentHub` Rust `SmetaValidator` и `KnowKit catalog_mounts`;
+  6. Управляемая отправка смет и актов во внешние сервисы (ЭДО Диадок/СБИС, Главгосэкспертиза, ГИС/ЕИС, порталы заказчиков/подрядчиков) через **`Proxyma`** с SSRF/TLS pinning, GCRA-квотами и атомарным `OwnerAuthority` Joint Claim.
+
+---
+
+# КОНТЕКСТ ПРОЕКТА FLEXCRM И ЭКОСИСТЕМЫ ПАКЕТОВ
+
+## 1. Архитектурная платформа и инварианты изоляции FlexCRM
+- **Продукт:** AI-native CRM + Цифровой офис (Backend + REST OpenAPI 3.1 + MCP `2026-03-26`, без фронтенда в MVP).
+- **Топология (5 макро-клеток):** `apps/control-plane` (Central PG 19 БД `flexcrm_control`) + 4 клетки Tenant Plane поверх выделенной PG 19 БД `acc_<hex>` на каждый клиентский аккаунт: `apps/crm-core` (вкл. `VerticalHost` + подключаемые пакеты `modules/verticals/*`), `apps/office-files`, `apps/comms-social`, `apps/ai-gateway`.
+- **Стек:** PHP `^8.6` (PHP-FPM + Nginx), Laravel `^13.8` (`dont-discover: ["*"]`), PostgreSQL `19` (`ltree`, `btree_gist`, `pgvector`, `pg_trgm`, native `DEFAULT uuidv7()`), Redis `7` (`AOF everysec`, `noeviction`), Node.js `>= 26.13.1`, Packman `0.1.2` (`packman.schema.auto_load_migrations = false`), Clean Architecture + Deptrac + Wire HTTP (RFC 8785 JCS, no-IO-in-TX, zero `float` в деньгах/объёмах: `bigint` minor + `numeric(18,4)`).
+- **2-уровневый Tenant и доступ:** L1 = физическая БД аккаунта; L2 = холдинг/компании/отделы (`company_id uuid NOT NULL` + `ENABLE + FORCE ROW LEVEL SECURITY` с InitPlan `TenantSqlTransaction` под non-superuser `crm_runtime`) + переключение активной роли (`active_role_id`, `ActiveRoleGrantCondition`).
+- **Стратегия вертикалей (Single Max Codebase + Extraction Seam):**
+  - В кодовой базе и Golden Template DB присутствуют аддитивные схемы `vert_<slug>` (покупка/отключение вертикали в `Tariffler` **не запускает runtime DDL** в боевой БД клиента).
+  - **Нулевое загрязнение ядра (`ChassisProductLiteralTest` + горизонтальный Deptrac + гейт `V3` запрет кросс-схемных PG FK):** ни один файл в `packages/*` или базовых модулях `modules/crm-core/{OrgStructure,AccessControl,Crm,Tasks,DynamicProcesses,TenantCommerce}` не имеет права упоминать `Construction`, `cns_*`, `smeta`, `ks2`. Зависимость строго однонаправленная: `modules/verticals/<Vertical> → Core Module Contracts`.
+  - **Шов выноса (по `FLEX-2 D37/D39`):** высоконагруженная вертикаль при необходимости выносится в независимое Solution Application (`apps/vertical-<slug>`), подключаемое к той же БД аккаунта `acc_<hex>`, без репликации и переписывания домена.
+
+## 2. Реальный инвентарь пакетов экосистемы Axioma, участвующих в `VerticalHost` и `Construction`
+
+### Карта интеграции эталонной вертикали `vert_construction` с платформенными модулями
+
+| Доменный агрегат `vert_construction` | Связанные модули / пакеты FlexCRM (строго через `Contracts` / Wire / логический UUID) | Ключевой инвариант |
+|---|---|---|
+| **`cns_objects`** (Объекты / WBS) | `Crm` (`crm_deals`, `crm_companies`), `Tariffler` (`vert.construction.objects.max`), `Vaulter` (Drive `'vertical_object'`) | 0 кросс-схемных PG FK; `ENABLE + FORCE RLS` по `company_id` |
+| **`cns_requests` / `_items`** (Внутренние заявки) | `DynamicProcesses` (цепочки согласования), `Tasks`, `Chatom` (`msg_entity_channels`), опц. `TenantCommerce` (`Commerz`) | Шаблоны процессов не авто-публикуются (`#23`); сверка с лимитом сметы |
+| **`cns_work_orders`** (Наряды-задания) | `Tasks`, `Chatom` (чат наряда), `Vaulter` (фотофиксация), `AzGuard` (`cns_subcontractor_viewer`) | Подрядчик видит строго свои `contractor_crm_company_id` наряды |
+| **`cns_works`** + **`cns_ks_acts` / `_lines`** | `DocumentTemplates` (DOCX/PDF КС-2/КС-3), `Vaulter NodeDeletionGuard` (Legal Hold 402-ФЗ), опц. `Billium`/`AiFina` | Анти-переактирование: `SUM(KS-2) <= estimate_item.qty` без `change_order_id` |
+| **`cns_estimates` / `_items` / `_resources`** | `vaulter-sheets` (Univer 1.5.2), `AgentHub` (`SmetaValidator` 421/пр + `SmetaRepairExecutor`), `KnowKit` (`catalog_mounts`) | Точная математика `bigint`/`numeric`/`rust_decimal`; утверждённая версия иммутабельна |
+| **`cns_external_submissions`** (ЭДО / ГИС / Экспертиза) | `Proxyma` (`OwnerAuthority` Joint Claim, `CommitLatch`, SSRF/TLS pinning, GCRA), `AgenTools` HITL `ConfirmationGate` | 0 HTTP/DNS внутри SQL TX; статус `unknown_reconcile` запрещает авто-ретрай |
+
+### Тарифные квоты слота `Tariffler` (`slot = 'app:construction'`)
+
+| Ключ фичи / квоты | Класс | Назначение и точка принудительного контроля |
+|---|---|---|
+| `vert.construction.enabled` | A (Boolean) | Главный шлагбаум REST `/api/v1/apps/construction/*`, MCP `construction.*` и воркеров (`exemptsSuperAdmin: false`) |
+| `vert.construction.objects.max` | B (Capacity / Seats) | Лимит активных стройобъектов (атомарный acquire/release в Control Plane) |
+| `vert.construction.smeta_ai` | A (Boolean) | Допуск к `AgentHub` `SmetaValidator` / `SmetaRepairExecutor` |
+| `vert.construction.smeta_runs.monthly` | D (Consumable) | Лимит запусков проверки/ремонта смет в месяц (`Tariffler` + `ControLLM`) |
+| `vert.construction.external_submit` | A + GCRA | Допуск к внешней отправке + rate-limit квоты в `Proxyma` (`pxm_budgets`/`pxm_quota_windows`) |
+
+1. **`axiomasoft/packman-modules` + `packman-plugins` + `packman-schema` (`0.1.2`):**
+   - `ModuleDiscovery`, `ModuleManifest`, закрытый 8-стадийный `RegistryCompiler` (`Entity → EntityField → Permissions → Api → Filament → Menu → Routes → Workflow`) → атомарный OPcache `bootstrap/cache/modules.php`, 9 AST-правил PHPStan, 16 гейтов `bin/packman gate`.
+   - `DatabaseModuleLifecycle` и 3 таблицы в tenant-БД: `mod_modules` (`state CHECK(enabled|disabled|archived|purged)`, `edition`, `config/meta jsonb`), `mod_records` (`record_type`, `reference`, `seq bigserial` — обеспечивает обратный purge без FK-каскадов!), `mod_lifecycle_log`.
+   - `PluginGraphCompiler` (Kahn sort + транзитивное владение предков), `SchemaSet(scope: Tenant, lifecycle: Module)`.
+2. **`Tariffler` (`apps/control-plane/Entitlements`, `slot = 'app:construction'`):**
+   - Ортогональный слот в `trf_assignment_revisions`: `vert.construction.enabled` (Class A bool, `TariffEntitlementRestriction` с `exemptsSuperAdmin: false`), `vert.construction.objects.max` (Class B `SeatOccupancy`/`Capacity`), `vert.construction.smeta_ai` (Class A bool), `vert.construction.smeta_runs.monthly` (Class D `FiniteGrants` + `ControLLM`), `vert.construction.external_submit` (Class A + GCRA).
+3. **`AzGuard` + Active Role Switching (`apps/crm-core/AccessControl`):**
+   - Стартовые clone-to-customize отраслевые роли в `access.acc_roles` (изолируемые `ActiveRoleGrantCondition` по `active_role_id`):
+     - `cns_project_director` (ГИП / Руководитель проекта: утверждение заявок, смет, КС-2/КС-3);
+     - `cns_foreman` (Прораб: заявки, наряды, фактические объёмы без финансовых марж/внешней отправки);
+     - `cns_pto_engineer` (Инженер ПТО: проверка объёмов `cns_works`, сборка КС-2/КС-3, исполнительная документация);
+     - `cns_estimator` (Инженер-сметчик: `cns_estimates`, `vaulter-sheets`, `SmetaValidator`/`SmetaRepairExecutor`, `cns.external.submit`);
+     - `cns_procurement` (Снабженец: обработка одобренных заявок `materials`/`equipment`, стык с `TenantCommerce`);
+     - `cns_subcontractor_viewer` (Внешний подрядчик: строго ограниченный просмотр и чат только по нарядам со своим `contractor_crm_company_id`).
+4. **Переиспользуемые сервисы Цифрового офиса (запрет велосипедов):**
+   - **`DynamicProcesses` + `Tasks` + `WakeupDriver`:** настраиваемые цепочки согласований заявок (Прораб → ПТО → Снабжение → Финдир). **Инвариант `#23`:** шаблоны процессов вертикали никогда не авто-публикуются при `onEnable()` — требуют явного `publish` через `GraphValidator`.
+   - **`Vaulter*` (`apps/office-files`):** `ProfileProvider` (`profile = 'vertical_object'`), **`NodeDeletionGuard` SPI** (Legal Hold 402-ФЗ, HTTP `423`), **`vaulter-sheets`** (Univer OSS 1.5.2, 17 `WorkbookCommand`, 11 `v_sheets_*` таблиц вкл. 7 `v_sheets_projection_*` — *важно: проектор ещё не реализован [UPSTREAM PR], есть Conditional Formatting Shift Gate, лимит 10k ячеек/команда, 32 MiB snapshot, CSV требует нейтрализации CWE-1236*), **`vaulter-editor-pro`** (DOCX-only — для печатных PDF КС-2/КС-3 и merge-шаблонов нужен `DocumentTemplates` + PDF-рендерер).
+   - **`Chatom` (`apps/comms-social`):** Entity Space `'vertical_discussions'` (`msg_entity_channels`) с синхронизацией ACL объекта/наряда.
+   - **`KnowKit` (`apps/ai-gateway`):** `knowkit/mcp-bridge` (`StatelessMcpServer` `2026-03-26`, boundary-free схемы, Progressive Tool Discovery скрывает `construction.*` при неактивном `slot = 'app:construction'`) + **`catalog_mounts`** (read-only cross-tenant монтирование СНиП/ГОСТ/ГЭСН/ФЕР/421/пр без дублирования векторов).
+5. **`AgentHub` (Rust Edition 2024 sidecar, `agenthub-ingest` в `bwrap --unshare-net`):**
+   - **Уже реализовано в коде пакета:** изолированный `ingest-worker` (ZIP/OLE/XXE-защита), `calamine =0.26.1` (`.xlsx/.xls/.xlsb` unmerge + `formula_audit.json`), `quick-xml` (`.xml/.gge`), `docling-ocr`, готовый **`SmetaValidator`** (валидация РФ стройсмет по 421/пр на точном **`rust_decimal`**, 0 `float`), `SmetaGuardrail` и **`SmetaRepairExecutor`**.
+6. **`axiomasoft/proxyma-core` (32 `pxm_*` таблицы, `safety.{admission,budgets,health} = 'mandatory'`):**
+   - **Ключевые таблицы:** `pxm_endpoints`, `pxm_routes`, `pxm_route_profiles`, `pxm_targets`, `pxm_policy_revisions`, `pxm_bindings`, `pxm_encrypted_secrets`, `pxm_operations`, `pxm_demands`, `pxm_permits` (`reserved → authorized → completed | unknown_after_authorization`), `pxm_attempts`, `pxm_budgets` (GCRA `tat`/`send_tat`, `max_inflight`), `pxm_quota_windows`, `pxm_reservations`, `pxm_reconcile_cursors`, `pxm_{profile,route,route_target,target}_health`.
+   - **Гарантии и ограничения:** одноразовый `PhysicalHttpTransport` (`ext-curl`, без авто-ретраев/редиректов, connect-time IP pinning против SSRF/DNS rebinding, SOCKS5h запрещён, TLS `origin_bundles`/`proxy_bundles`), `TransactionCoordinator` + `CommitLatch` (0 HTTP/DNS/секретов в SQL TX), **`OwnerAuthority` Joint Claim** (атомарный лок `cns_external_submissions` + квоты `Tariffler`/`Billium` + `pxm_permits` в одной PG TX). Квалификация PHP 8.6 + PG 19 + Packman `0.1.2` требуется в Phase 0; `pinnedCertificateSha256` сейчас отклоняется до отправки.
+
+---
+
+# ОБЯЗАТЕЛЬНЫЙ КОНКУРЕНТНЫЙ И SOTA-БЕНЧМАРК
+
+Провести предметный инженерный анализ по двум осям:
+1. **Платформы отраслевых расширений и вертикалей:**
+   - **Odoo (Modular Vertical Addons):** граф зависимостей модулей, отслеживание созданных записей (`ir.model.data`), опасности `uninstall`/миграций и как избежать проблем наследования таблиц ядра.
+   - **Salesforce AppExchange / Managed Packages:** изоляция неймспейсов/схем, governor limits, неразрушаемые апгрейды, защита контрактов ядра от поломки вертикалями.
+   - **Bitrix24 (Отраслевые решения / Маркет / Смарт-процессы):** чёткая граница между конфигурацией no-code Smart Process и полноценным кодовым отраслевым приложением; уроки производительности и деградации при смешении вертикалей с ядром.
+2. **Строительный софт (Global + РФ стандарты):**
+   - **Procore, PlanRadar, Buildertrend:** иерархия Project → WBS/Cost Codes → Budget → Commitments/Work Orders → Change Orders → Submittals/RFIs → Field Daily Logs; изоляция портала субподрядчиков.
+   - **1С:УСО (Управление строительной организацией), ГРАНД-Смета, Госстройсмета / Smeta.ru, ФГИС ЦС:** реальная структура российских локальных сметных расчётов (ЛСР) по **Приказу Минстроя РФ № 421/пр** (БИМ vs РИМ, базы ГЭСН/ФЕР/ТЕР, индексы изменения сметной стоимости, текущие цены ФГИС ЦС, накладные расходы **812/пр**, сметная прибыль **774/пр**, поправочные коэффициенты, лимитированные затраты), формат обмена **`.gge` XML (Главгосэкспертиза)**, учёт по формам **КС-6а / КС-2 / КС-3** (включая гарантийные удержания, зачёт авансов, допсоглашения) и обмен через российские системы ЭДО (Диадок / СБИС / ЕИС).
+
+---
+
+# КОНКРЕТНЫЕ ВОПРОСЫ И ОБЯЗАТЕЛЬНЫЕ ВЫХОДНЫЕ АРТЕФАКТЫ
+
+## Часть A. Универсальная платформа вертикальных приложений (`VerticalHost`)
+
+### Блок 1. Архитектура кода, БД и точка выноса (Single Max Codebase vs Dynamic Loading vs Solution App)
+- Провести строгий сравнительный анализ 3 моделей развёртывания для 10–30 вертикалей поверх N выделенных БД аккаунтов:
+  1. Single Max Codebase + аддитивные PG-схемы `vert_<slug>` в Golden Template DB (текущий выбор FlexCRM);
+  2. Динамическая загрузка пакетов / runtime DDL при покупке вертикали;
+  3. Независимые Solution Applications (`apps/vertical-<slug>` к той же БД аккаунта).
+- Определить конкретные меры контроля расхода RAM/OPcache/boot time при росте числа вертикалей в `apps/crm-core` (lazy route/provider compilation через `Packman` `RegistryCompiler`, `bootstrap/cache/modules.php`), стратегию rolling fleet migrations (`cp_fleet_migrations`) и измеримые пороги выноса вертикали в `apps/vertical-<slug>`.
+- **Артефакт:** Decision Matrix 3 моделей + чёткая **рубрика выбора «Когда делать Smart Process (`cst_<slug>`) vs Полная вертикаль (`vert_<slug>`)»**.
+
+### Блок 2. Формальный `VerticalModuleContract` и безопасный жизненный цикл (`DatabaseModuleLifecycle`)
+- Специфицировать PHP-контракт `VerticalModuleContract` (8 обязательных аспектов поверх `Packman` `ExtensionPlugin` + `ModuleManifest`): схема `vert_<slug>`, тарифный слот `app:<slug>`, clone-to-customize роли `AzGuard`, не-автопубликуемые шаблоны `DynamicProcesses` (инвариант `#23`), `Vaulter` Drive `ProfileProvider`, `Chatom` Entity Space + ACL resolver, `McpToolContributor` + `KnowKit catalog_mounts`, lifecycle hooks + межклеточные Wire/Event контракты (`crm-core ↔ office-files / comms-social / ai-gateway`).
+- Разработать полную машину состояний жизненного цикла вертикали в аккаунте (`not_installed → enabling → enabled → suspended_grace → disabled_readonly → archiving → purged`):
+  - Как `onDisable()` замораживает REST, MCP, воркеры и триггеры, сохраняя читаемость исторических ссылок в `crm_deals`, `tsk_tasks`, `v_drives`, `chatom_channels` (0 битых экранов, 0 `DROP TABLE`).
+  - Как `onPurge()` взаимодействует с **`Vaulter NodeDeletionGuard` (Legal Hold 402-ФЗ)** — блокировка purge при наличии подписанных КС-2/КС-3 или утверждённых смет — и безопасно очищает записи в порядке `mod_records.seq DESC` без FK-каскадов.
+  - Как решается повторная активация (`disabled_readonly → enabled`) после продления тарифа с расхождением версий схемы (`onUpgrade`).
+- **Артефакт:** `stateDiagram-v2` жизненного цикла вертикали + PHP-интерфейс `VerticalModuleContract` + перечень блокирующих CI-гейтов нулевого загрязнения ядра (`ChassisProductLiteralTest`, Deptrac, `V3`).
+
+---
+
+## Часть B. Эталонный домен и БД-блюпринт: Строительная компания (`vert_construction`)
+
+### Блок 3. Полная доменная модель: Объекты → Заявки → Наряды → Работы → КС-2 / КС-3
+- Спроектировать полную реляционную и поведенческую модель `vert_construction` (все таблицы: UUIDv7 PK, `company_id uuid NOT NULL`, `ENABLE + FORCE ROW LEVEL SECURITY`, 0 кросс-схемных PG FK, 0 `float`, статусы строго через `StateMachine::fire`):
+  1. **Объекты и WBS (`cns_objects`, разделы/этапы):** связь с `crm_deals` и `crm_companies`, лимит активных объектов по `vert.construction.objects.max`, авто-создание Drive `profile = 'vertical_object'` в `Vaulter` и структуры папок (ПД/РД, Сметы, Исполнительная, КС-2/КС-3). Учесть **L2-холдинговый сценарий** (Генподрядчик Компания А и внутренний Субподрядчик Компания Б в одной БД аккаунта с жёсткой изоляцией `company_id` RLS!).
+  2. **Внутренние заявки (`cns_requests`, `cns_request_items`):** материалы, спецтехника, субподряд, услуги; автоматическая сверка запрашиваемого объёма/цены с лимитной ведомостью утверждённой сметы (`cns_estimate_items`); динамическая маршрутизация согласования через `DynamicProcesses` (суммовые пороги: Прораб → ПТО → Снабжение → Финдир); опциональная конвертация в заявку снабжения / заказ `TenantCommerce` (`Commerz`) + `Chatom` обсуждение.
+  3. **Наряды-задания (`cns_work_orders`):** выдача на собственную бригаду или внешнего субподрядчика (`contractor_crm_company_id`), плановые/фактические сроки, чек-лист приёмки и фотофиксация (через `Vaulter`), жёсткий RLS/policy-скоуп для роли **`cns_subcontractor_viewer`** (видит строго свои наряды и их чат, никогда чужие цены/маржи/смету заказчика!).
+  4. **Учёт работ (`cns_works`, аналог КС-6а) и Акты КС-2 / Справка КС-3 (`cns_ks_acts`, `cns_ks_act_lines`, `cns_change_orders`):**
+     - Накопительный расчёт КС-3 с начала строительства и с начала года, удержания (гарантийный депозит, зачёт аванса, генподрядный процент).
+     - **Математический инвариант анти-переактирования:** как гарантировать на уровне PostgreSQL (транзакционная блокировка / триггер / `CHECK`) под конкурентной нагрузкой, что `SUM(accepted_qty)` по `estimate_item_id` в подписанных и `pending_sign` КС-2 никогда не превысит `cns_estimate_items.qty` без утверждённого допсоглашения (`cns_change_orders`).
+     - Генерация печатных форм КС-2/КС-3 (DOCX/PDF через `DocumentTemplates`) + автоматическая постановка на **Legal Hold 402-ФЗ (`NodeDeletionGuard`, HTTP `423`)** при подписании + опциональный финансовый мост к `Billium` / `AiFina`.
+- **Артефакт:** Полный Mermaid `erDiagram` схемы `vert_construction` + `stateDiagram-v2` для `cns_requests`, `cns_work_orders`, `cns_estimates`, `cns_ks_acts` и `cns_external_submissions`.
+
+### Блок 4. Сметы по приказу Минстроя 421/пр + `vaulter-sheets` + `AgentHub SmetaValidator` + `KnowKit`
+- Спроектировать точную модель хранения и обработки смет **421/пр** (`cns_estimates`, `cns_estimate_sections`, `cns_estimate_items`, `cns_estimate_resources`, `cns_estimate_coefficients`):
+  - Поддержка обоих методов расчёта: **БИМ** (базисно-индексный: базисные цены + индексы СМР/по элементам затрат) и **РИМ** (ресурсно-индексный: ГЭСН + текущие цены ФГИС ЦС + индексы по группам однородных строительных ресурсов).
+  - Точный расчёт прямых затрат (`labor` ФОТ, `machinery` ЭМ в т.ч. `machinery_labor` ЗПМ, `materials` МАТ), накладных расходов (**812/пр** от ФОТ+ЗПМ), сметной прибыли (**774/пр** от ФОТ+ЗПМ), поправочных коэффициентов, лимитированных затрат и **НДС 22% (с 2026)** строго в `bigint`/`numeric` и `rust_decimal`.
+  - **Сквозной конвейер `vaulter-sheets` ↔ `AgentHub` (`bwrap --unshare-net`, 0 I/O в SQL TX):**
+    1. Импорт `.xlsx`/`.gge` XML в `Vaulter` Drive → Wire-вызов `apps/ai-gateway` → `AgentHub` (`calamine`/`quick-xml` → `SmetaValidator` 421/пр) → структурированный `validation_report_json` (ошибки формул, несоответствие 812/пр и 774/пр, расхождения итогов, битые коды ГЭСН/ФЕР).
+    2. Интерактивное редактирование сметы в `vaulter-sheets` (Univer OSS 1.5.2) и двусторонняя синхронизация с `cns_estimate_items` (вкл. проекционные таблицы `v_sheets_projection_*` и обход Conditional Formatting Shift Gate).
+    3. AI-ремонт через `SmetaRepairExecutor` → строго как **HITL patch-proposal** в `vaulter-sheets` (человек-сметчик утверждает правку; утверждённая версия сметы иммутабельна и берётся под Legal Hold; правки создают `version + 1`).
+  - Интеграция **`KnowKit::catalog_mounts`** для read-only RAG-справок по методике 421/пр, 812/пр, 774/пр, СНиП, ГОСТ и каталогам ГЭСН/ФЕР без дублирования векторов в БД каждого клиента.
+- **Артефакт:** Точная структура JSON-отчёта валидации 421/пр и патча ремонта + `sequenceDiagram` импорта/валидации/ремонта/утверждения сметы.
+
+### Блок 5. Управляемая отправка во внешние сервисы через `Proxyma` (`OwnerAuthority` Joint Claim)
+- Спроектировать отказоустойчивую отправку пакетов (`.gge` XML сметы в Главгосэкспертизу/ГИС, КС-2/КС-3 XML/PDF с отсоединённой УКЭП-подписью в ЭДО Диадок/СБИС, заявки/сметы на порталы подрядчиков) поверх `axiomasoft/proxyma-core`:
+  - Контракт **`OwnerAuthority` Joint Claim**: как в одной PG-транзакции атомарно блокируются `cns_external_submissions`, квота `Tariffler` (`vert.construction.external_submit`) и сетевой permit `pxm_permits`, а `CommitLatch` гарантирует 0 HTTP/DNS/секретов внутри TX.
+  - Безопасность транспорта: SSRF connect-time IP pinning (запрет приватных CIDR/metadata IP, запрет SOCKS5h), TLS `origin_bundles` (вкл. российские корневые сертификаты Минцифры / ГОСТ TLS-шлюз через прокси-адаптер), GCRA rate-limits per provider/tenant, 4-уровневый Circuit Breaker.
+  - **Обработка неопределённости (`unknown_reconcile`):** детерминированный `idempotency_key` + `payload_sha256`, строгий запрет автоматического повторного `POST` при сетевом таймауте после `authorized`, протокол сверки (`reconcile_proxyma_submission`) и архивирование квитанции провайдера (`receipt_blob_ref`) в `Vaulter`.
+  - Хранение и проверка УКЭП (отсоединённая `.sig` подпись) как артефакта `Vaulter` без хранения приватных ключей КЭП на сервере (внешнее подписание КриптоПро на клиенте/шлюзе).
+- **Артефакт:** `sequenceDiagram` Joint Claim отправки + reconciliation протокол `unknown_reconcile`.
+
+### Блок 6. Полный PG 19 DDL (`vert_construction`), MCP-инструменты (`construction.*`) и Upstream PRs
+- Написать **полный, синтаксически валидный PostgreSQL 19 DDL** всех таблиц схемы `vert_construction` (`cns_objects`, `cns_requests`, `cns_request_items`, `cns_work_orders`, `cns_works`, `cns_estimates`, `cns_estimate_sections`, `cns_estimate_items`, `cns_estimate_resources`, `cns_estimate_coefficients`, `cns_ks_acts`, `cns_ks_act_lines`, `cns_change_orders`, `cns_external_submissions`), включая UUIDv7 PK (`DEFAULT uuidv7()`), `company_id uuid NOT NULL`, `ENABLE + FORCE ROW LEVEL SECURITY` + InitPlan политики (`flexcrm.company_id`, `flexcrm.company_mode`), составные/частичные индексы, `CHECK`-инварианты, триггер/механизм анти-переактирования КС-2, 0 кросс-схемных FK.
+- Специфицировать полный **Boundary-Free каталог MCP-инструментов `construction.*`** (Read / Mutate / Compute-Metered / Critical High-Stake): JSON-схемы параметров (без `tenantId`/`companyId`/`actorId`), привязка к тарифному слоту `app:construction`, `active_role_id`, HITL `ConfirmationGate` и `at1:` JCS dedupe.
+- Развести требуемые доработки на продуктово-нейтральные upstream-PR (`vaulter` `NodeDeletionGuard`, `vaulter-sheets` проектор `v_sheets_projection_*` + CWE-1236, `vaulter-editor-pro` шаблоны/PDF SPI, `proxyma` PHP 8.6 + PG 19 + Packman `0.1.2`) vs хостовый код `modules/verticals/Construction`.
+- **Обязательный чеклист граничных и производственных сценариев (каждый должен иметь явное инженерное решение в отчёте):**
+  1. Два инженера ПТО одновременно переводят два разных акта КС-2 по одной смете в `pending_sign`/`signed`, суммарно превышая `cns_estimate_items.qty` — доказательство защиты от race condition в PG 19.
+  2. Истечение/отключение слота `app:construction` (`onDisable()`) при наличии открытых согласований в `DynamicProcesses`, активных нарядов в `Tasks` и чатов в `Chatom` — graceful freeze без ошибок 500 в базовой CRM.
+  3. Запрос `onPurge()` вертикали при наличии в `Vaulter` подписанных КС-2/КС-3 или утверждённых смет под Legal Hold 402-ФЗ (`NodeDeletionGuard` HTTP `423`).
+  4. Пользователь с активной ролью `cns_subcontractor_viewer` пытается получить смету заказчика или маржу генподрядчика через REST, `Vaulter` Drive, `Chatom` или MCP `construction.*`.
+  5. Загрузка `.xlsx`/`.gge` сметы с повреждёнными формулами 812/пр и 774/пр, CSV/Excel formula injection (CWE-1236) или XXE/ZIP-бомбой (`AgentHub bwrap --unshare-net`).
+  6. Применение AI-патча `SmetaRepairExecutor` к таблице `vaulter-sheets`, содержащей условное форматирование (обход Conditional Formatting Shift Gate в Univer 1.5.2).
+  7. Сетевой таймаут `Proxyma` после `pxm_permits = authorized` при отправке `.gge` в Главгосэкспертизу/ЭДО — переход в `unknown_reconcile` и сверка статуса без дубликата документа у провайдера.
+  8. L2-холдинговый сценарий: Компания А (Генподрядчик) выдаёт наряд и принимает КС-2 от Компании Б (внутренний субподрядчик того же аккаунта) без нарушения `ENABLE + FORCE RLS` по `company_id`.
+  9. Повторное включение `app:construction` через 6 месяцев после деактивации, когда за это время вышли 3 миграции и изменились шаблоны ролей/процессов (`onUpgrade`).
+  10. Пошаговый план zero-downtime выноса переросшей вертикали `modules/verticals/Construction` из `apps/crm-core` в независимый контейнер `apps/vertical-construction`.
+
+---
+
+# ЖЁСТКИЕ ТРЕБОВАНИЯ К ФОРМАТУ ОТЧЁТА (СТРОГО ДЛЯ ИИ-АГЕНТА)
+
+1. **Аудитория отчёта — ИИ-агент-архитектор**, который напрямую превратит твой ответ в финальные спецификации `domains/06`, `04-AI-MCP-AND-EXTENSIBILITY` и исполнимые карточки задач `Phase 09`.
+2. **СТРОГО ЗАПРЕЩЕНА любая интерактивная графика, виджеты, HTML/JS-графики, Canvas, SVG.** Используй **ИСКЛЮЧИТЕЛЬНО чистый GitHub-Flavored Markdown** и текстовые блоки **Mermaid** (`flowchart`, `sequenceDiagram`, `erDiagram`, `stateDiagram-v2` — всегда бери в кавычки `""` метки узлов со скобками/спецсимволами!).
+3. **НОЛЬ воды, ноль вступлений, ноль общих фраз о пользе цифровизации стройки.** Максимальная инженерная плотность: валидный PG 19 DDL, точные формулы 421/пр, PHP-контракты, JSON-схемы MCP, конечные автоматы и граничные случаи.
+4. **Точность идентификаторов:** строго используй реальные имена из контекста (`VerticalHost`, `VerticalModuleContract`, `Packman`, `RegistryCompiler`, `DatabaseModuleLifecycle`, `mod_modules`, `mod_records`, `Tariffler`, `slot = 'app:construction'`, `AzGuard`, `ActiveRoleGrantCondition`, `DynamicProcesses`, `Vaulter`, `NodeDeletionGuard`, `vaulter-sheets`, `Chatom`, `KnowKit`, `catalog_mounts`, `AgentHub`, `SmetaValidator`, `SmetaRepairExecutor`, `Proxyma`, `OwnerAuthority`, `CommitLatch`, `vert_construction`, `cns_*`). Новые таблицы/поля помечай `[NEW/PROPOSED]`, доработки пакетов — `[UPSTREAM PR]`.
+5. **Обязательная структура ответа:**
+   - `## 1. Конкурентный бенчмарк (Vertical Platforms + Global & RU Construction/421/пр)`
+   - `## 2. Архитектура VerticalHost (Codebase/Schema Model, Smart Process vs Vertical Rubric)`
+   - `## 3. VerticalModuleContract и жизненный цикл (Enable/Disable/Downgrade/Purge + Legal Hold)`
+   - `## 4. Доменная модель Construction (ERD, State Machines, Anti-Overbilling KS-2/KS-3)`
+   - `## 5. Сметы 421/пр (БИМ/РИМ, vaulter-sheets, AgentHub SmetaValidator, KnowKit catalog_mounts)`
+   - `## 6. Управляемая отправка во внешние сервисы через Proxyma (Joint Claim, SSRF/TLS, Reconcile)`
+   - `## 7. Полный PostgreSQL 19 DDL схемы vert_construction (с ENABLE + FORCE RLS)`
+   - `## 8. Каталог Boundary-Free MCP-инструментов construction.* (JSON-схемы и HITL)`
+   - `## 9. Матрица граничных случаев, отказов, upstream-PR и CI-гейтов`

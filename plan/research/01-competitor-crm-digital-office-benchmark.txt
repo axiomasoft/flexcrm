@@ -1,0 +1,170 @@
+# ЦЕЛЬ DEEP RESEARCH АУДИТА
+
+Провести предельно глубокий инженерно-архитектурный бенчмарк ведущих мировых и российских систем класса **CRM + Цифровой офис (Digital Workplace)** для проектирования **FlexCRM** с нуля (исходный код старой версии не используется). Исследование должно разблокировать ключевые решения Фазы 2 планирования (`01-SYSTEM-ARCHITECTURE.md`, `domains/02`, `Phase 04`):
+1. Выработать эталонную декомпозицию доменов и ограниченных контекстов (Bounded Contexts) для единой платформы:
+   - базовое CRM-ядро (компании, контакты, заявки, опциональные лиды, сделки, воронки, таймлайн, омниканальный инбокс);
+   - структура компании / холдинга (`ltree`), динамические роли с переключением активной роли и центральное ядро тарификации;
+   - динамические задачи (DAG, соисполнители, шаблоны, повторы, KPI) и настраиваемые процессы согласования / смарт-процессы;
+   - корпоративный мессенджер, контекстные обсуждения сущностей, корпоративная лента новостей, события и аудит;
+   - документооборот с иерархическим ACL, Excel-таблицами, real-time соавторством и генерацией договоров/PDF;
+   - AI-native / MCP-first слой и подключаемые отраслевые вертикали (эталон — строительная компания).
+2. Вскрыть системные архитектурные ошибки, монолитные ловушки и легаси-болезни конкурентов (Bitrix24, amoCRM, Odoo, Twenty, EspoCRM, HubSpot, Salesforce, Plane/Linear, Notion), приводящие к деградации БД, неуправляемым связям, дублированию таймлайнов/чатов/файлов и поломке изоляции модулей при кастомизации под компанию.
+3. Спроектировать канонические границы владения данными (Data Ownership), универсальный слой сквозных связей (`Entity ↔ Timeline ↔ Discussion ↔ Files ↔ Tasks ↔ Approvals ↔ Verticals`) и модель **Single Max Codebase + Tariff-Gated Runtime** без комбинаторного взрыва кода.
+4. Зафиксировать архитектурные швы **AI-native / MCP-first** с Дня 1, **подключаемых отраслевых вертикальных приложений** и стратегию общего ядра с **FlexCMS** (аналогия Bitrix24 ↔ Bitrix без легаси-долга).
+
+---
+
+# КОНТЕКСТ ПРОЕКТА FLEXCRM И ЭКОСИСТЕМЫ ПАКЕТОВ
+
+## Продуктовая формула и жёсткие рамки MVP
+- **Backend & API-first MVP:** проектируется чистая серверная платформа (REST OpenAPI 3.1 + MCP `2026-03-26`). Фронтенд и `apps/web-bff` вынесены за рамки MVP и подключаются после стабилизации контрактов.
+- **Философия «CRM подстраивается под компанию»:** базовая эталонная модель гибко настраивается каждым клиентом:
+  - оргструктура — от одного ИП до холдинга / группы компаний и филиалов (по тарифу);
+  - пользовательские динамические роли в БД + множественные роли с переключением активной роли («Администратор» vs «Бухгалтер»);
+  - настраиваемые типы задач, динамические процессы согласования и смарт-процессы;
+  - гранулярная видимость папок/документов (компания / отдел / роль / конкретные люди / персональный);
+  - подключаемые отраслевые вертикальные приложения (первый эталон — Строительная компания: внутренние заявки, наряды, строительные работы, сметы 421/пр, отправка во внешние сервисы).
+- **Single Max Codebase, Tariff-Gated Runtime:** все модули и вертикали присутствуют в релизном образе; центральное ядро тарификации (`Tariffler`) через ортогональные слоты (`slot = 'plan'`, `slot = 'app:construction'`, `slot = 'app:tenant_commerce'`, `slot = 'app:attendance'`, `slot = 'addon:ai_pack'`) и квоты классов A–D управляет доступом к API, модулям и лимитам в runtime.
+- **Провижининг из `flex1.ru`:** корневой портал создаёт глобального пользователя, принимает оплату и вызывает триггер генерации выделенной БД аккаунта; в MVP реализован ручной CLI-симулятор сценариев (`tools/bin/provision-sim`).
+
+## Зафиксированный технологический стек и 5 макро-клеток
+- **Стек:**
+  - PHP `^8.6` (shared-пакеты Axioma `>=8.4 <8.7`), Laravel `^13.8` (`"dont-discover": ["*"]`);
+  - PostgreSQL `19` (`pgvector`, `ltree`, `btree_gist`, `pg_trgm`, нативный `DEFAULT uuidv7()`, `Pdo\Pgsql::ATTR_DISABLE_PREPARES => true`);
+  - Redis `7` (`--appendonly yes --appendfsync everysec --maxmemory-policy noeviction`);
+  - PHP-FPM + Nginx (`SIGQUIT` drain / `SIGTERM` worker; без Octane/FrankenPHP/Fibers на старте из-за `tenant` v1);
+  - Node.js `>=26.13.1` + `libatomic1` (3 sidecar-демона `Vaulter` + встроенный DOCX CLI в PHP worker);
+  - `axiomasoft/packman` `0.1.2` (`core`, `plugins`, `schema`, `modules`, `panels`, `devtools`, `testkit`; `packman.schema.auto_load_migrations = false`);
+  - ClamAV `>=1.5.5`, Zero-AGPL S3 (`If-None-Match: "*"`, MinIO дисквалифицирован).
+- **Изоляция кода:** apps-per-service монорепозиторий (`apps/`, `modules/`, `packages/`, `contracts/`), 0 кросс-клеточных PHP-импортов; внутри каждой клетки строгая Clean Architecture (`Contracts / Domain / Application / Infrastructure / Presentation`), вертикальный и горизонтальный Deptrac (`0 baseline`), ShipMonk, Larastan `noImplicitQueryBuilderCall`, `oasdiff`.
+
+| Макро-клетка (`apps/`) | БД и PG-схемы | Внутренние модули (`modules/`) | Подключаемые пакеты Axioma (факт аудита) |
+|---|---|---|---|
+| `apps/control-plane` | Central DB `flexcrm_control`: `provisioning`, `identity`, `entitlements`, `billing`, `ai_metering`, `integration` | `Provisioning`, `GlobalIdentity`, `Entitlements`, `SaasBilling` *(поэтапно)*, `AiMetering` | `packman*` (0.1.2), `tenant-postgres`, `tariffler*` (29 табл.), `billium*` (152 табл., AR + `AccountingMapper → AiFina`), `commerz*` (central storefront), `controllm*` (15-state AI ledger) |
+| `apps/crm-core` | Dedicated Tenant DB `acc_<hex>`: `org`, `access`, `crm`, `tasks`, `office_ops`, `commerce`, `vert_<slug>` | `OrgStructure`, `AccessControl`, `Crm`, `Tasks`, `DynamicProcesses`, `Calendar` + `Attendance` *(Wave 1.5)*, `TenantCommerce`, `VerticalHost` (`modules/verticals/Construction`) | `tenant` (`laravel-pg-database` + `ExtensionRef`), `azguard*` (2.0, 7 табл.), `commerz*` (`schema_scope=tenant`, 113 табл., `B2bQuotes`), cherry-pick L1-паттернов `corex` + `corex-operations`/`tools` |
+| `apps/office-files` | Tenant DB: `files` (74 активные табл. `v_*` + host `doc_*`) + S3 CAS + Node 26 sidecars | `DocumentVault`, `OfficeCollab`, `Spreadsheets`, `DocumentTemplates` | `vaulter*` (core/media/drive/docs, `ext-sodium` 4 MiB, ClamAV, Legal Hold), `vaulter-collaboration` (Hocuspocus v4/Yjs `strict_profile`), `vaulter-sheets` (Univer OSS 1.5.2), `vaulter-editor-pro` (DOCX CLI) |
+| `apps/comms-social` | Tenant DB: `comms`, `social`, `audit` + Reverb WS | `Messenger`, `EntityDiscussions`, `CompanyFeed`, `EventsAudit`, `Notifications` | `chatom*` (1.0 RC, 36 табл., DM/каналы/треды/Spaces), `sockit*` (pre-1.0 alpha, headless лента/группы/реакции, либо fallback на `chatom`), `laravel/reverb` |
+| `apps/ai-gateway` | Tenant DB: `ai` + Central AI metering + Sidecars | `McpHub`, `AgentRuntime`, `OfficeAiBridge`, `KnowledgeRag`, `ExternalEgress` | `knowkit*` (`mcp-bridge` stateless MCP `2026-03-26`, `pgvector`, Python Docling/Tesseract OCR), `agentools*` (`ToolPort`, 2-phase `ConfirmationGate`), `vaulter-ai`, `proxyma-core` (GCRA/SSRF/Joint Claim), Rust sidecar `agenthub` (LLM pool + `bwrap` + `SmetaValidator` 421/пр) |
+
+## Политика пакетов и необсуждаемые инженерные инварианты
+- **Критическое отношение к `corex`:**
+  - заимствуются только L1-паттерны (`sys_audit_log`, `sys_settings`, `BaseModel` UUIDv7) и идея `OperationInvoker` (`corex-operations`/`corex-tools`);
+  - жёстко **не устанавливаются**: `corex-access` (обходит `AzGuard`, хардкодит одиночный `users.department_id`), `corex-tenancy` (дублирует `tenant-postgres`), `corex-workflow`, `corex-custom-fields`, `corex-search`, `corex-tasks`, `products/flex-crm` (`experimental`).
+- **2-уровневый Tenant + PG 19 RLS:** L1 = физическая БД на аккаунт (`flex1.ru`); L2 = дерево компаний/отделов `ltree` внутри БД с `ENABLE + FORCE ROW LEVEL SECURITY` под non-superuser `*_runtime` ролями; в `public` строго только `public.tenant_binding`.
+- **Межклеточное шасси (`packages/{kernel,wire,outbox,runtime,testing}`):**
+  - 0 сетевого/файлового I/O внутри `DB::transaction()`; 0 сессионных `pg_advisory_lock`;
+  - `WireClient` (`#[\NoDiscard]`, `refuseInsideTransaction()`, RFC 8785 JCS `jcs-sha256-v1:` в `varchar(96)`, `pg_try_advisory_xact_lock` → `409 command_in_progress`, `FlexCrm-Deadline-Remaining-Ms`, W3C `traceparent`);
+  - Transactional Outbox + `FencedConsumer` (`MAX_ATTEMPTS = 12`, `out_of_order_deferrals`, Equal Jitter);
+  - отказ от Kafka/NATS, Temporal, K8s, Octane, PgBouncer на старте (только чистые интерфейсные швы).
+- **Доменные и safety-инварианты (Carry-Forward):**
+  - Н1–Н4: кросс-БД ключ строго `identity_id`; 🔴 запрет авто-слияния по телефону/email; `phone` и РФ-реквизиты `inn(12)/kpp(9)/ogrn(15)` явно БЕЗ `UNIQUE`; 0 `/register` внутри CRM (`D40`);
+  - `crm.lead_mode` выключен по умолчанию (таблица `crm_leads` есть всегда); `TimelineWriter` — единственный писатель `crm_timeline`; `WakeupDriver` — единый планировщик (0 per-module cron); `StateMachine::fire` — единственный мутатор статусов;
+  - Tasks: сдача/закрытие и KPI считаются строго по `assignee_id` (не соисполнителю), зависимости — ациклический DAG (`FS|SS|FF|SF`), повторы — `instance-first`;
+  - Attendance (ТК РФ / Т-13): абсолютный запрет surveillance (никаких скриншотов/кейлоггеров); деньги/токены — `bigint`/`numeric` + `bcmath`/`brick/math` (0 `float`);
+  - Zero-Royalty / Zero-AGPL: CI-запрет `@tiptap-pro/*`, `@univerjs-pro/*`, `xlsx`, `mammoth`, `minio/minio`, `dunglas/mercure`, ODbL гео-датасетов.
+
+## Чистые швы роста (Trigger-Gated — НЕ внедряются в MVP, не предлагать на старте!)
+| Технология | Подготовленный шов с Дня 1 | Измеримый триггер включения |
+|---|---|---|
+| **NATS JetStream / Kafka** | `EventPublisher` / `Relay` / `FencedConsumer` + AsyncAPI 3.0 | Устойчивый поток `> 200–500 events/s` или деградация MVCC таблиц доставки |
+| **Temporal / BPM-движок** | Лёгкий DAG-движок + `WakeupDriver`; внешний `automation` через идемпотентные Wire-команды | `> 10` многонедельных ветвящихся кросс-клеточных саг |
+| **PgBouncer / Odyssey** | 0 сессионных замков, `SET LOCAL` RLS, `ATTR_DISABLE_PREPARES`, direct PDO для DDL | `pg_stat_activity > 70%` или `> 50–100` активных БД аккаунтов |
+| **Kubernetes** | Immutable images, `read_only`, `/up`+`/ready`, `SIGQUIT`/`SIGTERM`, dir-mount секреты | `>= 3–4` вычислительных узла или требование multi-AZ HA |
+| **Octane / FrankenPHP / Centrifugo** | `scoped()` DI, `ChatEventWakeup` за интерфейсом, отдельный Reverb | `> 200` одновременных SSE-потоков `vaulter-ai` или снятие Fiber-барьера `tenant` v2 |
+
+---
+
+# ОБЯЗАТЕЛЬНЫЙ КОНКУРЕНТНЫЙ И SOTA-БЕНЧМАРК
+
+Провести глубокую инженерную деконструкцию (внутренняя модель БД, доменные границы, расширяемость, права, производительность и отказы на масштабе — без маркетинговых обзоров!) **9 референсных систем**:
+
+1. **Bitrix24** (российский эталон «CRM + Цифровой офис + Соцсеть + Диск + Задачи + Смарт-процессы»):
+   - *Сильные стороны:* цельная рабочая среда (живая лента, оргструктура, задачи, диск, CRM, мессенджер, SPA смарт-процессы, роботы/триггеры, двойная экосистема Bitrix CMS ↔ Bitrix24).
+   - *Антипаттерны для вскрытия:* монолитное легаси PHP/ORM (`b_uts_*`/`b_utm_*` EAV-взрыв и деградация JOIN), дублирование сущностей Лид/Сделка/Смарт-процесс/Дело CRM/Задача, 4 несовместимых движка прав (CRM ≠ Диск ≠ Задачи ≠ Живая лента), синхронный бизнес-процессор внутри HTTP TX, фрагментация чатов/комментариев/таймлайна.
+2. **amoCRM / Kommo** (эталон скорости воронок и омниканальной коммуникации):
+   - *Сильные стороны:* минимальный порог входа, единая карточка-таймлайн (звонки/чаты/заметки/стадии сделки в одной ленте), digital pipeline.
+   - *Антипаттерны:* отсутствие Цифрового офиса (нет холдинга/оргструктуры, DAG-задач, DMS/таблиц, согласований), жёсткие лимиты кастомных сущностей/связей, примитивные права (нет переключения активной роли и иерархического ACL), непригодность для сложных B2B/строительных вертикалей.
+3. **Odoo** (эталон модульной ERP/CRM с открытой моделью расширений):
+   - *Сильные стороны:* универсальный `mail.thread` (chatter + activities + followers на любой модели), сквозная цепочка CRM → Quotations/Sales → Projects/Tasks → Documents → Accounting, декларативная модульность.
+   - *Антипаттерны:* ORM monkey-patching (`_inherit`) разрушает границы владения таблицами и порождает конфликты между модулями/вертикалями (архитектурно запрещено в FlexCRM!), единая монолитная БД без строгих клеточных контрактов, болезненные мажорные миграции (OpenUpgrade), деградация PG-планов на сложных `ir.rule`.
+4. **Twenty CRM** (современный open-source SOTA CRM на PostgreSQL/GraphQL):
+   - *Сильные стороны:* чистая метамодель Objects/Fields/Relations, схема-на-воркспейс, минималистичный граф отношений, чистое разделение стандартных и кастомных объектов, API-first дисциплина.
+   - *Ограничения:* узкий охват (отсутствуют Цифровой офис, DMS/Sheets/Collab, мессенджер, оргструктура холдинга, процессы согласования, ТК РФ).
+5. **EspoCRM** (эталон PHP metadata-driven CRM):
+   - *Сильные стороны:* декларативные JSON-метаданные, Entity Manager (кастомные сущности и связи без monkey-patching), Stream (универсальная лента подписки), Role + Team + Portal ACL с Field-Level Security.
+   - *Ограничения:* монолитная БД без 2-уровневой мультиарендности и PG RLS, отсутствие real-time коллаборации и AI/MCP-нативности.
+6. **HubSpot** (эталон единого графа объектов и ортогональной модульной тарификации):
+   - *Сильные стороны:* модель `Objects + Labeled Associations` (типизированные M2M-связи между любыми объектами), единый Engagement/Timeline слой, ортогональные тарифные хабы (Sales/Service/Ops/Commerce Hubs — аналог слотов `Tariffler`).
+   - *Антипаттерны:* закрытая платформа, лимиты на кастомные ассоциации и вложенные процессы, слабость во внутреннем документообороте и производственных операциях.
+7. **Salesforce** (эталон Enterprise Data Model, Metadata Platform & Vertical Managed Packages):
+   - *Сильные стороны:* Core vs Custom Objects (`__c`), разделение Profiles / Permission Sets / OWD / Sharing Rules / Restriction Rules, Managed Packages с неймспейсами для вертикалей, единая модель Chatter + Files (`ContentDocument`/`ContentVersion`/`ContentDocumentLink`).
+   - *Антипаттерны:* экстремальная сложность администрирования, governor limits, legacy MT_DATA/MT_INDEXES (вынужденный компромисс shared-DB, который FlexCRM устраняет за счёт DB-per-account + PG 19).
+8. **Linear / Plane** (SOTA-эталон современных систем управления задачами и проектами):
+   - *Сильные стороны:* высокоскоростная модель Issue / Cycle / Project / Module / Saved View, типизированные группы FSM-статусов (`triage|backlog|unstarted|started|completed|canceled`), чистый DAG зависимостей, API/Webhook-first дисциплина.
+   - *Ограничения:* нет CRM-воронок, B2B КП/коммерции, холдинговой оргструктуры и корпоративного DMS.
+9. **Notion** (SOTA-эталон унифицированных документов, баз данных и гибких представлений):
+   - *Сильные стороны:* блочный документ + мультипредставления поверх одной коллекции (Table/Board/Timeline/Calendar), сохранённые виды (`Saved Views`), наследование прав по дереву Teamspaces/Pages.
+   - *Антипаттерны:* отсутствие строгих транзакционных FSM-инвариантов, реляционной целостности, финансовой точности и аудита (непригодно как core-система учёта сделок, смет, согласований и денег).
+
+---
+
+# КОНКРЕТНЫЕ ВОПРОСЫ И ОБЯЗАТЕЛЬНЫЕ ВЫХОДНЫЕ АРТЕФАКТЫ
+
+Исследование обязано выдать конкретные, готовые к переносу в спецификацию FlexCRM инженерные артефакты по 8 направлениям:
+
+1. **Сравнительная инженерная матрица 9 систем (Architecture & Domain Benchmark Matrix):**
+   - Таблица сравнения Bitrix24, amoCRM, Odoo, Twenty, EspoCRM, HubSpot, Salesforce, Plane/Linear, Notion по **14 осям**:
+     - (a) Доменная декомпозиция; (b) Изоляция модулей и владение таблицами; (c) Расширяемость и вертикали; (d) Унификация связей (Associations/Relations); (e) Разведение Timeline / Messenger / Comments / Audit; (f) Files/DMS vs Attachments; (g) Разведение CRM Activities / Tasks / Approvals / Workflows;
+     - (h) Кастомные поля и Смарт-процессы; (i) Оргструктура/Холдинг; (j) Модель прав; (k) Тарифное гейтирование; (l) AI/MCP-нативность; (m) Главный паттерн для заимствования; (n) Главный фатальный антипаттерн.
+2. **Каталог Топ-15 архитектурных антипаттернов конкурентов и жёсткие контрмеры FlexCRM:**
+   - Покрыть минимум 15 реальных провалов (EAV `b_uts_*`, ORM `_inherit` monkey-patching, «Дела CRM ≠ Задачи», фрагментированные чаты/комментарии, 4 несовместимых ACL-движка, синхронные workflow в HTTP TX, неиндексируемые EAV-фильтры, дублирование файлов в чатах и дисках, смешение audit и timeline, жёсткая привязка к лидам, монолитные миграции и др.).
+   - *Выходной артефакт:* структурированная таблица `Антипаттерн | Конкурент | Механизм отказа на масштабе (100k–10M строк, 50+ модулей) | Конкретный инвариант / пакет / CI-гейт FlexCRM`.
+3. **Критический аудит 5 макро-клеток FlexCRM и эталонная Context Map:**
+   - Провести стресс-тест границ `control-plane`, `crm-core`, `office-files`, `comms-social`, `ai-gateway`:
+     - проверка на скрытые циклические зависимости и «божественные» модули внутри `crm-core`;
+     - оценка межклеточного Wire fan-out (проверка прав сущности из `office-files` и `comms-social`, граница `vaulter-ai` между `office-files` и `ai-gateway`, связка `Crm ↔ TenantCommerce`).
+   - *Выходные артефакты:* Mermaid `flowchart` (Context Map с Upstream/Downstream, Wire RPC и Outbox-потоками) + таблица конкретных корректировок границ модулей (если выявлены дефекты).
+4. **Каноническая модель 5 сквозных «клеевых» примитивов (The Universal Glue Pattern):**
+   - Чётко развести 5 вечно конфликтующих слоёв:
+     - **CRM Timeline** (`crm.crm_timeline` + `crm_timeline_targets`, запись строго через `TimelineWriter`);
+     - **Entity Discussions** (`comms.msg_entity_channels` поверх `Chatom` Entity Spaces);
+     - **Company Feed** (`social.sck_posts` поверх `SocKit` + `requires_ack`);
+     - **System Audit Log** (`audit.sys_audit_log`, append-only, `timestamptz(6)`, `bigserial seq`, BRIN);
+     - **Files & Documents** (`files.v_drives` профилей `personal|company|crm_entity|vertical_object` vs `chatom_attachments`).
+   - *Выходные артефакты:* матрица владения (`Source of Truth | Write Path | Read Path | ACL Source | Retention/GDPR | Запрещённые прямые записи`) + Mermaid `sequenceDiagram` сквозного потока (`Заявка → Сделка → Задача/Согласование → Документ в Vaulter → Обсуждение в Chatom → КП в Commerz → Строительный наряд в vert_construction`).
+5. **Точная граница Core CRM vs Tasks vs CRM Activities vs Dynamic Processes / Approvals vs Calendar:**
+   - Спроектировать однозначные правила разграничения 7 сущностей:
+     - `crm_requests` (входящие/внутренние заявки до или вместо сделки);
+     - `crm_leads` (опциональный режим `crm.lead_mode`, по умолчанию выключен);
+     - `crm_deals` (коммерческая сделка в мультиворонке);
+     - `crm_activities` (внешнее клиентское касание: звонок, встреча, письмо);
+     - `tsk_tasks` (внутреннее исполнение: соисполнители, чек-листы, DAG `FS|SS|FF|SF`, шаблоны, RRULE, KPI по `assignee_id`);
+     - `proc_instances` / `proc_approval_steps` (многошаговые согласования и смарт-процессы);
+     - `cal_events` (связка через атомарный `MeetingPairService` с `crm_activities`).
+   - *Выходные артефакты:* Mermaid `erDiagram` связей между 7 сущностями + таблица правил создания, FSM-статусов и триггеров переходов.
+6. **Универсальная модель типизированных связей (`Labeled Associations`, синтез HubSpot + Salesforce + Twenty) на PostgreSQL 19:**
+   - Связывание произвольных сущностей разных схем и вертикалей (`crm_deal ↔ tsk_task ↔ v_node ↔ cmz_quote ↔ cns_work_order`) без кросс-схемных жёстких FK и без EAV-деградации.
+   - *Обязательные требования к DDL:* типизированная `relation_role`, каноническое упорядочивание симметричных пар, composite indexes для двустороннего чтения, `ENABLE + FORCE ROW LEVEL SECURITY` по `company_id`.
+   - *Выходные артефакты:* готовый PostgreSQL 19 SQL DDL (`crm_relations` / таблица ассоциаций) + протокол асинхронной очистки сирот по доменному событию `*.record_deleted` и `integrity_sweep_relations`.
+7. **Архитектура «Single Max Codebase + Tariff-Gated Runtime + Vertical Apps» vs Custom Smart Processes:**
+   - Сравнение с Salesforce Managed Packages, HubSpot Hubs и Odoo Modules:
+     - как гарантировать 0 упоминаний конкретных отраслей (`Construction`) в `packages/*` и `modules/crm-core/*` (`ChassisProductLiteralTest`);
+     - как вертикаль подключается к Задачам/Согласованиям, Папкам `Vaulter` (`vertical_object`), Чатам `Chatom`, Ролям `AzGuard`, Слотам `Tariffler` (`slot = 'app:<slug>'`) и `McpHub`.
+   - *Выходные артефакты:* Trade-off Matrix + дерево решений «Smart Process (`cst_<slug>`) vs JSONB/Custom Fields vs Изолированная вертикаль (`vert_<slug>` + `packman-modules`)».
+8. **AI-Native / MCP-First требования к каждому домену с Дня 1 и стратегия конвергенции с `FlexCMS`:**
+   - Инженерный разбор провала «прикрученных сбоку Copilot-ов» в Bitrix24/amoCRM/Salesforce (фрагментация контекста, обход прав, дублирование REST vs AI-логики, отсутствие HITL и 152-ФЗ).
+   - Обязательный доменный контракт **каждого** модуля FlexCRM: единый `OperationInvoker` REST ↔ MCP `2026-03-26`, Boundary-Free схемы, `Dual-Narrowing`, 2-фазный `ConfirmationGate`, 152-ФЗ `ai_pii_map`, события для `KnowKit` RAG, `vaulter-ai` proposals.
+   - *Выходной артефакт:* таблица распределения **Upstream Axioma SPI/Plugins (shared FlexCRM ↔ FlexCMS ↔ Edufy) vs FlexCRM Host Glue**.
+
+---
+
+# ЖЁСТКИЕ ТРЕБОВАНИЯ К ФОРМАТУ ОТЧЁТА (СТРОГО ДЛЯ ИИ-АГЕНТА)
+
+1. **Единственный потребитель отчёта — ИИ-агент** (главный системный архитектор следующей сессии проектирования FlexCRM), который напрямую перенесёт ваши таблицы, DDL, Context Map и инварианты в финальные спецификации и карточки задач.
+2. **СТРОГО ТОЛЬКО чистый GitHub-Flavored Markdown и Mermaid-диаграммы** (`flowchart`, `sequenceDiagram`, `erDiagram`, `stateDiagram-v2`, `classDiagram`):
+   - все метки узлов Mermaid, содержащие скобки `()`, квадратные скобки `[]` или спецсимволы, ОБЯЗАТЕЛЬНО заключайте в двойные кавычки (`C1["CRM Core (apps/crm-core)"]`);
+   - строго запрещены HTML-теги (`<br/>`, `<b>`, `<div>`, `<span>`).
+3. **АБСОЛЮТНО ЗАПРЕЩЕНА любая интерактивная графика**, HTML/SVG/Canvas-виджеты, веб-дашборды, JS-графики и декоративные визуальные вставки.
+4. **НОЛЬ ВОДЫ, НОЛЬ вступительных и заключительных речей**, ноль маркетинговых эпитетов и очевидных тезисов («CRM помогает бизнесу расти»). С первой строки — предельно плотная инженерная выжимка: таблицы, готовый PG 19 DDL, контракты, диаграммы, матрицы компромиссов, каталоги антипаттернов и проверяемые ссылки на документацию/исходники (Odoo, Twenty, EspoCRM, Plane, Linear), RFC и инженерные разборы.
+5. **Граница фактов:** для закрытых проприетарных систем (Bitrix24, amoCRM, HubSpot, Salesforce) явно отделяйте подтверждённые факты (официальная документация, API, инженерные публикации) от архитектурных выводов.
+6. **Точность идентификаторов FlexCRM:** используйте строго указанные имена клеток (`apps/control-plane`, `apps/crm-core`, `apps/office-files`, `apps/comms-social`, `apps/ai-gateway`), пакетов (`packman`, `tenant`, `azguard`, `tariffler`, `billium`, `commerz`, `controllm`, `vaulter*`, `chatom`, `sockit`, `knowkit`, `agentools`, `proxyma`, `agenthub`) и стека (`PHP 8.6`, `Laravel 13.8`, `PostgreSQL 19`, `Redis 7`, `Node 26.13.1`).

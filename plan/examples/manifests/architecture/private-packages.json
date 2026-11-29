@@ -1,0 +1,535 @@
+{
+  "$schema": "../../../architecture/schemas/private-packages.schema.json",
+  "schema_version": 1,
+  "description": "Canonical 19-repository Axioma private package registry for FlexCRM. All Composer path repositories declare options.reference='config' and explicit SemVer options.versions (floating branch refs prohibited). Zero 'flexcrm' strings allowed in any upstream package.",
+  "policy": {
+    "repository_count": 19,
+    "forbid_branch_versions": true,
+    "options_reference": "config",
+    "zero_product_literals_law": "0 lines containing flexcrm/FlexCrm/edufy/school_id/construction/smeta in ~/projects/packages/* or .private/agentools-platform",
+    "php_floor_shared_packages": ">=8.4 <8.7",
+    "php_floor_cells_and_php86_only_packages": "^8.6",
+    "laravel_floor": "^13.44",
+    "packman_version": "0.1.2",
+    "brick_math_version": "^1.0",
+    "s21_auto_load_migrations": false,
+    "forbidden_cell_packages": {
+      "all_cells": ["axiomasoft/corex", "axiomasoft/corex-tools"],
+      "control-plane": ["axiomasoft/commerz-subscriptions"],
+      "tenant_cells": ["axiomasoft/tenant-postgres"]
+    }
+  },
+  "repositories": [
+    {
+      "id": "packman",
+      "phase_task": "P0.6",
+      "status": "existing_qualified",
+      "local_path": "~/projects/packages/packman",
+      "url": "https://github.com/axiomasoft/packman.git",
+      "base_sha": "1732671cdb252f50a0338f83bdc413c1fb407354",
+      "commit": "<SHA_AFTER_P0.6_AUTO_LOAD_MIGRATIONS_AND_PANELS_FIX>",
+      "token_env": "PACKMAN_TOKEN",
+      "consumers": ["control-plane", "crm-core", "office-files", "comms-social", "ai-gateway"],
+      "options": {
+        "reference": "config",
+        "versions": {
+          "axiomasoft/packman": "0.1.2",
+          "axiomasoft/packman-schema": "0.1.2",
+          "axiomasoft/packman-plugins": "0.1.2",
+          "axiomasoft/packman-modules": "0.1.2",
+          "axiomasoft/packman-panels": "0.1.2",
+          "axiomasoft/packman-devtools": "0.1.2",
+          "axiomasoft/packman-testkit": "0.1.2"
+        }
+      },
+      "packages": [
+        { "name": "axiomasoft/packman", "subdir": "packages/core", "version": "0.1.2", "consumers": ["control-plane", "crm-core", "office-files", "comms-social", "ai-gateway"] },
+        { "name": "axiomasoft/packman-schema", "subdir": "packages/schema", "version": "0.1.2", "consumers": ["control-plane", "crm-core", "office-files", "comms-social", "ai-gateway"] },
+        { "name": "axiomasoft/packman-plugins", "subdir": "packages/plugins", "version": "0.1.2", "consumers": ["control-plane", "crm-core", "office-files", "comms-social", "ai-gateway"] },
+        { "name": "axiomasoft/packman-modules", "subdir": "packages/modules", "version": "0.1.2", "consumers": ["crm-core"] },
+        { "name": "axiomasoft/packman-panels", "subdir": "packages/panels", "version": "0.1.2", "consumers": ["crm-core"] },
+        { "name": "axiomasoft/packman-devtools", "subdir": "packages/devtools", "version": "0.1.2", "dev_only": true, "consumers": ["control-plane", "crm-core", "office-files", "comms-social", "ai-gateway"] },
+        { "name": "axiomasoft/packman-testkit", "subdir": "packages/testkit", "version": "0.1.2", "dev_only": true, "consumers": ["control-plane", "crm-core", "office-files", "comms-social", "ai-gateway"] }
+      ]
+    },
+    {
+      "id": "tenant",
+      "phase_task": "P0.2",
+      "status": "existing_pr_required",
+      "local_path": "~/projects/packages/tenant",
+      "url": "https://github.com/axiomasoft/tenant.git",
+      "base_sha": "6325c62d5a9c0afe1f7bce769b32b7b24c726294",
+      "commit": "<SHA_AFTER_P0.2_PR_T0_T1_T2_T2B_T2C>",
+      "token_env": "TENANT_TOKEN",
+      "consumers": ["control-plane", "crm-core", "office-files", "comms-social", "ai-gateway"],
+      "options": {
+        "reference": "config",
+        "versions": {
+          "axiomasoft/tenant": "1.0.0",
+          "axiomasoft/tenant-laravel": "1.0.0",
+          "axiomasoft/tenant-postgres": "1.0.0",
+          "axiomasoft/tenant-panels": "1.0.0"
+        }
+      },
+      "packages": [
+        { "name": "axiomasoft/tenant", "subdir": "packages/core", "version": "1.0.0", "consumers": ["control-plane", "crm-core", "office-files", "comms-social", "ai-gateway"] },
+        { "name": "axiomasoft/tenant-laravel", "subdir": "packages/laravel", "version": "1.0.0", "consumers": ["control-plane", "crm-core", "office-files", "comms-social", "ai-gateway"] },
+        { "name": "axiomasoft/tenant-postgres", "subdir": "packages/postgres", "version": "1.0.0", "consumers": ["control-plane"] },
+        { "name": "axiomasoft/tenant-panels", "subdir": "packages/panels", "version": "1.0.0", "consumers": ["crm-core"] }
+      ]
+    },
+    {
+      "id": "azguard",
+      "phase_task": "P0.3",
+      "status": "existing_pr_required",
+      "local_path": "~/projects/packages/azguard",
+      "url": "https://github.com/axiomasoft/azguard.git",
+      "base_sha": "42bdb639d3ab4ea2571c3026113cac7727c88b18",
+      "commit": "<SHA_AFTER_P0.3_PR_A0_A1_A2_A3>",
+      "token_env": "AZGUARD_TOKEN",
+      "consumers": ["crm-core", "office-files"],
+      "options": {
+        "reference": "config",
+        "versions": {
+          "axiomasoft/azguard": "2.0.0",
+          "axiomasoft/azguard-scopes": "2.0.0",
+          "axiomasoft/azguard-audit": "2.0.0"
+        }
+      },
+      "packages": [
+        { "name": "axiomasoft/azguard", "subdir": "packages/core", "version": "2.0.0", "consumers": ["crm-core", "office-files"] },
+        { "name": "axiomasoft/azguard-scopes", "subdir": "packages/scopes", "version": "2.0.0", "consumers": ["crm-core"] },
+        { "name": "axiomasoft/azguard-audit", "subdir": "packages/audit", "version": "2.0.0", "consumers": ["crm-core"] }
+      ]
+    },
+    {
+      "id": "tariffler",
+      "phase_task": "P0.1",
+      "status": "existing_pr_required",
+      "local_path": "~/projects/packages/tariffler",
+      "url": "https://github.com/axiomasoft/tariffler.git",
+      "base_sha": "18b6044103f86be9178147e533b6e89079f47ccd",
+      "commit": "<SHA_AFTER_P0.1_TAG_V0.1.0_PR1_TO_PR9>",
+      "token_env": "TARIFFLER_TOKEN",
+      "consumers": ["control-plane"],
+      "options": {
+        "reference": "config",
+        "versions": {
+          "axiomasoft/tariffler": "0.1.0",
+          "axiomasoft/tariffler-quotas": "0.1.0",
+          "axiomasoft/tariffler-sponsorship": "0.1.0",
+          "axiomasoft/tariffler-testkit": "0.1.0"
+        }
+      },
+      "packages": [
+        { "name": "axiomasoft/tariffler", "subdir": "packages/core", "version": "0.1.0", "consumers": ["control-plane"] },
+        { "name": "axiomasoft/tariffler-quotas", "subdir": "packages/quotas", "version": "0.1.0", "consumers": ["control-plane"] },
+        { "name": "axiomasoft/tariffler-sponsorship", "subdir": "packages/sponsorship", "version": "0.1.0", "consumers": ["control-plane"] },
+        { "name": "axiomasoft/tariffler-testkit", "subdir": "packages/testkit", "version": "0.1.0", "dev_only": true, "consumers": ["control-plane"] }
+      ]
+    },
+    {
+      "id": "billium",
+      "phase_task": "P0.7",
+      "status": "existing_pr_required",
+      "local_path": "~/projects/packages/billium",
+      "url": "https://github.com/axiomasoft/billium.git",
+      "base_sha": "4eec4883148da97310d3c8186dc9558a10386b9a",
+      "commit": "<SHA_AFTER_P0.7_PR0_PR1_PR2>",
+      "token_env": "BILLIUM_TOKEN",
+      "consumers": ["control-plane"],
+      "options": {
+        "reference": "config",
+        "versions": {
+          "axiomasoft/billium-contracts": "0.1.0",
+          "axiomasoft/billium-core": "0.1.0",
+          "axiomasoft/billium-testkit": "0.1.0"
+        }
+      },
+      "packages": [
+        { "name": "axiomasoft/billium-contracts", "subdir": "packages/contracts", "version": "0.1.0", "consumers": ["control-plane"] },
+        { "name": "axiomasoft/billium-core", "subdir": "packages/core", "version": "0.1.0", "consumers": ["control-plane"] },
+        { "name": "axiomasoft/billium-testkit", "subdir": "packages/testkit", "version": "0.1.0", "dev_only": true, "consumers": ["control-plane"] }
+      ]
+    },
+    {
+      "id": "commerz",
+      "phase_task": "P0.7",
+      "status": "existing_pr_required",
+      "local_path": "~/projects/packages/commerz",
+      "url": "https://github.com/axiomasoft/commerz.git",
+      "base_sha": "0113fa6b307cde9fb79cdc6142d4dfe2bff552a9",
+      "commit": "<SHA_AFTER_P0.7_BRICK_MATH_1_AND_ORD01>",
+      "token_env": "COMMERZ_TOKEN",
+      "consumers": ["control-plane", "crm-core"],
+      "options": {
+        "reference": "config",
+        "versions": {
+          "axiomasoft/commerz": "0.1.0",
+          "axiomasoft/commerz-catalog": "0.1.0",
+          "axiomasoft/commerz-pricing": "0.1.0",
+          "axiomasoft/commerz-promotions": "0.1.0",
+          "axiomasoft/commerz-sales": "0.1.0",
+          "axiomasoft/commerz-stored-value": "0.1.0",
+          "axiomasoft/commerz-b2b": "0.1.0",
+          "axiomasoft/commerz-inventory": "0.1.0",
+          "axiomasoft/commerz-shipping": "0.1.0",
+          "axiomasoft/commerz-subscriptions": "0.1.0",
+          "axiomasoft/commerz-testkit": "0.1.0"
+        }
+      },
+      "packages": [
+        { "name": "axiomasoft/commerz", "subdir": "packages/core", "version": "0.1.0", "consumers": ["control-plane", "crm-core"] },
+        { "name": "axiomasoft/commerz-catalog", "subdir": "packages/catalog", "version": "0.1.0", "consumers": ["control-plane", "crm-core"] },
+        { "name": "axiomasoft/commerz-pricing", "subdir": "packages/pricing", "version": "0.1.0", "consumers": ["control-plane", "crm-core"] },
+        { "name": "axiomasoft/commerz-promotions", "subdir": "packages/promotions", "version": "0.1.0", "consumers": ["control-plane", "crm-core"] },
+        { "name": "axiomasoft/commerz-sales", "subdir": "packages/sales", "version": "0.1.0", "consumers": ["control-plane", "crm-core"] },
+        { "name": "axiomasoft/commerz-stored-value", "subdir": "packages/stored-value", "version": "0.1.0", "consumers": ["control-plane", "crm-core"] },
+        { "name": "axiomasoft/commerz-b2b", "subdir": "packages/b2b", "version": "0.1.0", "consumers": ["crm-core"] },
+        { "name": "axiomasoft/commerz-inventory", "subdir": "packages/inventory", "version": "0.1.0", "consumers": ["crm-core"] },
+        { "name": "axiomasoft/commerz-shipping", "subdir": "packages/shipping", "version": "0.1.0", "consumers": ["crm-core"] },
+        { "name": "axiomasoft/commerz-subscriptions", "subdir": "packages/subscriptions", "version": "0.1.0", "consumers": ["crm-core"], "forbidden_consumers": ["control-plane"] },
+        { "name": "axiomasoft/commerz-testkit", "subdir": "packages/testkit", "version": "0.1.0", "dev_only": true, "consumers": ["control-plane", "crm-core"] }
+      ]
+    },
+    {
+      "id": "controllm",
+      "phase_task": "P0.7",
+      "status": "created_in_P0.7",
+      "base_sha": null,
+      "local_path": "~/projects/packages/controllm",
+      "url": "https://github.com/axiomasoft/controllm.git",
+      "commit": "<SHA_CREATED_IN_P0.7_AFTER_BOOTSTRAP>",
+      "token_env": "CONTROLLM_TOKEN",
+      "consumers": ["control-plane", "ai-gateway"],
+      "note": "Standalone repository does not yet exist on disk pre-P0.7; bootstrapped in P0.7 per Edufy specs/03-controllm-standalone-package.md on PHP ^8.6, Laravel ^13.44, PG 19, Packman 0.1.2.",
+      "options": {
+        "reference": "config",
+        "versions": {
+          "axiomasoft/controllm-contracts": "0.1.0",
+          "axiomasoft/controllm": "0.1.0",
+          "axiomasoft/controllm-tariffler": "0.1.0",
+          "axiomasoft/controllm-laravel": "0.1.0"
+        }
+      },
+      "packages": [
+        { "name": "axiomasoft/controllm-contracts", "subdir": "packages/contracts", "version": "0.1.0", "consumers": ["control-plane", "ai-gateway"] },
+        { "name": "axiomasoft/controllm", "subdir": "packages/core", "version": "0.1.0", "consumers": ["control-plane", "ai-gateway"] },
+        { "name": "axiomasoft/controllm-tariffler", "subdir": "packages/tariffler", "version": "0.1.0", "consumers": ["control-plane"] },
+        { "name": "axiomasoft/controllm-laravel", "subdir": "packages/laravel", "version": "0.1.0", "consumers": ["control-plane"] }
+      ]
+    },
+    {
+      "id": "vaulter",
+      "phase_task": "P0.4",
+      "status": "existing_pr_required",
+      "local_path": "~/projects/packages/vaulter",
+      "url": "https://github.com/axiomasoft/vaulter.git",
+      "base_sha": "6fe0edfa303c7b3d690b5e86df111dac2b815752",
+      "commit": "<SHA_AFTER_P0.4_PHP86_NODE_DELETION_GUARD_AND_ENUMERATOR>",
+      "token_env": "VAULTER_TOKEN",
+      "consumers": ["office-files"],
+      "options": {
+        "reference": "config",
+        "versions": {
+          "axiomasoft/vaulter-core": "1.0.0",
+          "axiomasoft/vaulter-media": "1.0.0",
+          "axiomasoft/vaulter-drive": "1.0.0",
+          "axiomasoft/vaulter-documents": "1.0.0",
+          "axiomasoft/vaulter-azguard": "1.0.0"
+        }
+      },
+      "packages": [
+        { "name": "axiomasoft/vaulter-core", "subdir": "packages/core", "version": "1.0.0", "consumers": ["office-files"] },
+        { "name": "axiomasoft/vaulter-media", "subdir": "packages/media", "version": "1.0.0", "consumers": ["office-files"] },
+        { "name": "axiomasoft/vaulter-drive", "subdir": "packages/drive", "version": "1.0.0", "consumers": ["office-files"] },
+        { "name": "axiomasoft/vaulter-documents", "subdir": "packages/documents", "version": "1.0.0", "consumers": ["office-files"] },
+        { "name": "axiomasoft/vaulter-azguard", "subdir": "packages/azguard", "version": "1.0.0", "consumers": ["office-files"] }
+      ]
+    },
+    {
+      "id": "vaulter-collaboration",
+      "phase_task": "P0.4",
+      "status": "existing_pr_required",
+      "local_path": "~/projects/packages/vaulter-collaboration",
+      "url": "https://github.com/axiomasoft/vaulter-collaboration.git",
+      "base_sha": "ce204323f88f05aa39ff644d01fa29bdd0d44688",
+      "commit": "<SHA_AFTER_P0.4_PHP86_UUID_8FILES_AND_4VEC_PV>",
+      "token_env": "VAULTER_TOKEN",
+      "consumers": ["office-files"],
+      "options": {
+        "reference": "config",
+        "versions": {
+          "axiomasoft/vaulter-collaboration": "1.0.0"
+        }
+      },
+      "packages": [
+        { "name": "axiomasoft/vaulter-collaboration", "subdir": "packages/collaboration", "version": "1.0.0", "consumers": ["office-files"] }
+      ]
+    },
+    {
+      "id": "vaulter-sheets",
+      "phase_task": "P0.4",
+      "status": "existing_pr_required",
+      "local_path": "~/projects/packages/vaulter-sheets",
+      "url": "https://github.com/axiomasoft/vaulter-sheets.git",
+      "base_sha": "f343cc168548bfe28ddc023dc7e32ab71b6dda91",
+      "commit": "<SHA_AFTER_P0.4_PHP86_UUID_8FILES_AND_REDIS_CONTROL>",
+      "token_env": "VAULTER_TOKEN",
+      "consumers": ["office-files"],
+      "options": {
+        "reference": "config",
+        "versions": {
+          "axiomasoft/vaulter-sheets": "1.0.0"
+        }
+      },
+      "packages": [
+        { "name": "axiomasoft/vaulter-sheets", "subdir": "packages/sheets", "version": "1.0.0", "consumers": ["office-files"] }
+      ]
+    },
+    {
+      "id": "vaulter-editor-pro",
+      "phase_task": "P0.4",
+      "status": "existing_pr_required",
+      "local_path": "~/projects/packages/vaulter-editor-pro",
+      "url": "https://github.com/axiomasoft/vaulter-editor-pro.git",
+      "base_sha": "ab58b5ab6a222ae2c7c08057581d96133ac2c84d",
+      "commit": "<SHA_AFTER_P0.4_PHP86_UUID_EXCHANGE_OPS>",
+      "token_env": "VAULTER_TOKEN",
+      "consumers": ["office-files"],
+      "options": {
+        "reference": "config",
+        "versions": {
+          "axiomasoft/vaulter-editor-pro-exchange": "1.0.0",
+          "axiomasoft/vaulter-editor-pro-review": "1.0.0"
+        }
+      },
+      "packages": [
+        { "name": "axiomasoft/vaulter-editor-pro-exchange", "subdir": "packages/exchange", "version": "1.0.0", "consumers": ["office-files"] },
+        { "name": "axiomasoft/vaulter-editor-pro-review", "subdir": "packages/review", "version": "1.0.0", "consumers": ["office-files"] }
+      ]
+    },
+    {
+      "id": "vaulter-ai",
+      "phase_task": "P0.4",
+      "status": "existing_pr_required",
+      "local_path": "~/projects/packages/vaulter-ai",
+      "url": "https://github.com/axiomasoft/vaulter-ai.git",
+      "base_sha": "b1d90d2799b8e75ca94776724f5c20d3a07a98fe",
+      "commit": "<SHA_AFTER_P0.4_PHP86_S21_DISPATCHES_AND_STREAMS>",
+      "token_env": "VAULTER_TOKEN",
+      "consumers": ["office-files", "ai-gateway"],
+      "options": {
+        "reference": "config",
+        "versions": {
+          "axiomasoft/vaulter-ai-core": "1.0.0",
+          "axiomasoft/vaulter-ai-documents": "1.0.0",
+          "axiomasoft/vaulter-ai-sheets": "1.0.0",
+          "axiomasoft/vaulter-ai-collaboration": "1.0.0",
+          "axiomasoft/vaulter-ai-agentools": "1.0.0",
+          "axiomasoft/vaulter-ai-laravel-ai": "1.0.0"
+        }
+      },
+      "packages": [
+        { "name": "axiomasoft/vaulter-ai-core", "subdir": "packages/core", "version": "1.0.0", "consumers": ["office-files"] },
+        { "name": "axiomasoft/vaulter-ai-documents", "subdir": "packages/documents", "version": "1.0.0", "consumers": ["office-files"] },
+        { "name": "axiomasoft/vaulter-ai-sheets", "subdir": "packages/sheets", "version": "1.0.0", "consumers": ["office-files"] },
+        { "name": "axiomasoft/vaulter-ai-collaboration", "subdir": "packages/collaboration", "version": "1.0.0", "consumers": ["office-files"] },
+        { "name": "axiomasoft/vaulter-ai-agentools", "subdir": "packages/agentools", "version": "1.0.0", "consumers": ["ai-gateway"] },
+        { "name": "axiomasoft/vaulter-ai-laravel-ai", "subdir": "packages/laravel-ai", "version": "1.0.0", "consumers": ["ai-gateway"] }
+      ]
+    },
+    {
+      "id": "chatom",
+      "phase_task": "P0.6",
+      "status": "existing_pr_required",
+      "local_path": "~/projects/packages/chatom",
+      "url": "https://github.com/axiomasoft/chatom.git",
+      "base_sha": "90f17f453c8a420912117b4c62c0064376e88137",
+      "commit": "<SHA_AFTER_P0.6_PHP86_PACKMAN012_PURGE_SPI>",
+      "token_env": "CHATOM_TOKEN",
+      "consumers": ["comms-social"],
+      "options": {
+        "reference": "config",
+        "versions": {
+          "axiomasoft/chatom": "1.0.0",
+          "axiomasoft/chatom-attachments": "1.0.0",
+          "axiomasoft/chatom-forum": "1.0.0",
+          "axiomasoft/chatom-poll": "1.0.0",
+          "axiomasoft/chatom-voice-message": "1.0.0",
+          "axiomasoft/chatom-webhooks": "1.0.0",
+          "axiomasoft/chatom-testkit": "1.0.0"
+        }
+      },
+      "packages": [
+        { "name": "axiomasoft/chatom", "subdir": "packages/core", "version": "1.0.0", "consumers": ["comms-social"] },
+        { "name": "axiomasoft/chatom-attachments", "subdir": "packages/attachments", "version": "1.0.0", "consumers": ["comms-social"] },
+        { "name": "axiomasoft/chatom-forum", "subdir": "packages/forum", "version": "1.0.0", "consumers": ["comms-social"] },
+        { "name": "axiomasoft/chatom-poll", "subdir": "packages/poll", "version": "1.0.0", "consumers": ["comms-social"] },
+        { "name": "axiomasoft/chatom-voice-message", "subdir": "packages/voice-message", "version": "1.0.0", "consumers": ["comms-social"] },
+        { "name": "axiomasoft/chatom-webhooks", "subdir": "packages/webhooks", "version": "1.0.0", "consumers": ["comms-social"] },
+        { "name": "axiomasoft/chatom-testkit", "subdir": "packages/testkit", "version": "1.0.0", "dev_only": true, "consumers": ["comms-social"] }
+      ]
+    },
+    {
+      "id": "sockit",
+      "phase_task": "P0.6",
+      "status": "existing_pr_required",
+      "local_path": "~/projects/packages/sockit",
+      "url": "https://github.com/axiomasoft/sockit.git",
+      "base_sha": "cdfc50ddf2e0547fda5e6396334698cb5532c9ec",
+      "commit": "<SHA_AFTER_P0.6_PR1_PR2_PR3_PG19>",
+      "token_env": "SOCKIT_TOKEN",
+      "consumers": ["comms-social"],
+      "options": {
+        "reference": "config",
+        "versions": {
+          "axiomasoft/sockit": "0.1.0",
+          "axiomasoft/sockit-groups": "0.1.0",
+          "axiomasoft/sockit-posts": "0.1.0",
+          "axiomasoft/sockit-reactions": "0.1.0",
+          "axiomasoft/sockit-testkit": "0.1.0"
+        }
+      },
+      "packages": [
+        { "name": "axiomasoft/sockit", "subdir": "packages/core", "version": "0.1.0", "consumers": ["comms-social"] },
+        { "name": "axiomasoft/sockit-groups", "subdir": "packages/groups", "version": "0.1.0", "consumers": ["comms-social"] },
+        { "name": "axiomasoft/sockit-posts", "subdir": "packages/posts", "version": "0.1.0", "consumers": ["comms-social"] },
+        { "name": "axiomasoft/sockit-reactions", "subdir": "packages/reactions", "version": "0.1.0", "consumers": ["comms-social"] },
+        { "name": "axiomasoft/sockit-testkit", "subdir": "packages/testkit", "version": "0.1.0", "dev_only": true, "consumers": ["comms-social"] }
+      ]
+    },
+    {
+      "id": "knowkit",
+      "phase_task": "P0.5",
+      "status": "existing_pr_required",
+      "local_path": "~/projects/packages/knowkit",
+      "url": "https://github.com/axiomasoft/knowkit.git",
+      "base_sha": "a84735fe9ba5f8ed6563bd32360a24be2dbe8e4b",
+      "commit": "<SHA_AFTER_P0.5_PR_KNK1_TO_KNK4>",
+      "token_env": "KNOWKIT_TOKEN",
+      "consumers": ["ai-gateway"],
+      "options": {
+        "reference": "config",
+        "versions": {
+          "knowkit/core": "0.1.0",
+          "knowkit/http": "0.1.0",
+          "knowkit/laravel": "0.1.0",
+          "knowkit/mcp-bridge": "0.1.0",
+          "knowkit/pgvector": "0.1.0",
+          "knowkit/answer": "0.1.0",
+          "knowkit/context-compilers": "0.1.0",
+          "knowkit/agentools-bridge": "0.1.0",
+          "knowkit/chatom": "0.1.0"
+        }
+      },
+      "packages": [
+        { "name": "knowkit/core", "subdir": "packages/core", "version": "0.1.0", "consumers": ["ai-gateway"] },
+        { "name": "knowkit/http", "subdir": "packages/http", "version": "0.1.0", "consumers": ["ai-gateway"] },
+        { "name": "knowkit/laravel", "subdir": "packages/laravel", "version": "0.1.0", "consumers": ["ai-gateway"] },
+        { "name": "knowkit/mcp-bridge", "subdir": "packages/mcp-bridge", "version": "0.1.0", "consumers": ["ai-gateway"] },
+        { "name": "knowkit/pgvector", "subdir": "packages/pgvector", "version": "0.1.0", "consumers": ["ai-gateway"] },
+        { "name": "knowkit/answer", "subdir": "packages/answer", "version": "0.1.0", "consumers": ["ai-gateway"] },
+        { "name": "knowkit/context-compilers", "subdir": "packages/context-compilers", "version": "0.1.0", "consumers": ["ai-gateway"] },
+        { "name": "knowkit/agentools-bridge", "subdir": "packages/agentools-bridge", "version": "0.1.0", "consumers": ["ai-gateway"] },
+        { "name": "knowkit/chatom", "subdir": "packages/chatom", "version": "0.1.0", "consumers": ["ai-gateway"] }
+      ]
+    },
+    {
+      "id": "agentools-platform",
+      "phase_task": "P0.5",
+      "status": "existing_pr_required",
+      "local_path": "~/projects/edufy/.private/agentools-platform",
+      "url": "https://github.com/axiomasoft/agentools-platform.git",
+      "base_sha": "c35c2762ee693eb75f29208806cb5e4665c97413",
+      "commit": "<SHA_AFTER_P0.5_PR_AGT1_TO_AGT4>",
+      "token_env": "AGENTOOLS_TOKEN",
+      "consumers": ["office-files", "ai-gateway"],
+      "options": {
+        "reference": "config",
+        "versions": {
+          "agentools/sdk": "1.0.0",
+          "agentools/platform-core": "0.1.0",
+          "agentools/platform-laravel": "0.1.0",
+          "agentools/platform-postgres": "0.1.0",
+          "agentools/platform-model-adapter": "0.1.0",
+          "agentools/platform-chatom": "0.1.0",
+          "agentools/platform-knowledge": "0.1.0",
+          "agentools/platform-testing": "0.1.0"
+        }
+      },
+      "packages": [
+        { "name": "agentools/sdk", "subdir": "php", "version": "1.0.0", "consumers": ["office-files", "ai-gateway"] },
+        { "name": "agentools/platform-core", "subdir": "packages/agentools-core", "version": "0.1.0", "consumers": ["ai-gateway"] },
+        { "name": "agentools/platform-laravel", "subdir": "packages/agentools-laravel", "version": "0.1.0", "consumers": ["ai-gateway"] },
+        { "name": "agentools/platform-postgres", "subdir": "packages/agentools-postgres", "version": "0.1.0", "consumers": ["ai-gateway"] },
+        { "name": "agentools/platform-model-adapter", "subdir": "packages/agentools-model-adapter", "version": "0.1.0", "consumers": ["ai-gateway"] },
+        { "name": "agentools/platform-chatom", "subdir": "packages/agentools-chatom", "version": "0.1.0", "consumers": ["ai-gateway"] },
+        { "name": "agentools/platform-knowledge", "subdir": "extensions/knowledge", "version": "0.1.0", "consumers": ["ai-gateway"] },
+        { "name": "agentools/platform-testing", "subdir": "packages/agentools-testing", "version": "0.1.0", "dev_only": true, "consumers": ["ai-gateway"] }
+      ]
+    },
+    {
+      "id": "agenthub",
+      "phase_task": "P0.5",
+      "status": "existing_pr_required",
+      "artifact_kind": "rust_oci_sidecar",
+      "local_path": "~/projects/packages/agenthub",
+      "url": "https://github.com/axiomasoft/agenthub.git",
+      "base_sha": "05681ec6e3d4ea46599f9183524f7f274dffc7fe",
+      "commit": "<SHA_AFTER_P0.5_PR_AH1_VAT22_BWRAP>",
+      "token_env": "AGENTHUB_TOKEN",
+      "consumers": ["ai-gateway"],
+      "options": {
+        "reference": "config",
+        "versions": {
+          "axiomasoft/agenthub-sidecar": "0.1.0"
+        }
+      },
+      "packages": [
+        { "name": "axiomasoft/agenthub-sidecar", "subdir": ".", "version": "0.1.0", "runtime": "rust-2024+bwrap", "consumers": ["ai-gateway"] }
+      ]
+    },
+    {
+      "id": "proxyma",
+      "phase_task": "P0.8",
+      "status": "existing_pr_required",
+      "local_path": "~/projects/packages/proxyma",
+      "url": "https://github.com/axiomasoft/proxyma.git",
+      "base_sha": "0e845e04800c2cb132fbe70eaed567e679f6405f",
+      "commit": "<SHA_AFTER_P0.8_PR_PX1_MTLS_PACKMAN012>",
+      "token_env": "PROXYMA_TOKEN",
+      "consumers": ["ai-gateway"],
+      "options": {
+        "reference": "config",
+        "versions": {
+          "axiomasoft/proxyma-core": "0.1.0"
+        }
+      },
+      "packages": [
+        { "name": "axiomasoft/proxyma-core", "subdir": "packages/core", "version": "0.1.0", "consumers": ["ai-gateway"] }
+      ]
+    },
+    {
+      "id": "corex",
+      "phase_task": "P0.8",
+      "status": "pattern_extract_only_monolith_forbidden",
+      "local_path": "~/projects/packages/corex",
+      "url": "https://github.com/axiomasoft/corex.git",
+      "base_sha": "84374d24600ddf9b76261a249f479024417a67a2",
+      "commit": "<SHA_AFTER_P0.8_RDY04_UPSTREAM_HYGIENE>",
+      "token_env": "COREX_TOKEN",
+      "consumers": [],
+      "note": "NEVER required in any apps/*/composer.json (monolith installation banned). Upstream RDY-04 (principal_type in budget key) fixed in P0.8 for ecosystem hygiene; L1 patterns cherry-picked cleanly into FlexCRM chassis.",
+      "options": {
+        "reference": "config",
+        "versions": {
+          "axiomasoft/corex-operations": "2.0.0"
+        }
+      },
+      "packages": [
+        { "name": "axiomasoft/corex-operations", "subdir": "packages/operations", "version": "2.0.0", "consumers": [], "install_forbidden": true }
+      ]
+    }
+  ]
+}

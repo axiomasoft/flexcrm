@@ -1,0 +1,160 @@
+# ЦЕЛЬ DEEP RESEARCH АУДИТА
+
+Спроектировать до уровня готовых PostgreSQL 19 DDL, алгоритмов разрешения иерархического ACL, протоколов мгновенной WS-ревокации, архитектуры шаблонизатора/PDF-рендерера и upstream-SPI полную подсистему **Цифрового документооборота и офисной коллаборации FlexCRM (`apps/office-files`) поверх экосистемы `Vaulter*`**. Исследование обязано разблокировать `03-ACCESS-TARIFFS-AND-ROLES.md`, `domains/03-digital-office-dms-vaulter-calendar-attendance.md` и `Phase 05`:
+1. Решить центральную задачу иерархического ACL папок и документов для корпоративного диска:
+   - публичные папки компании, папки отдела и поддерева отделов (`ltree`), доступ по активной роли, доступ конкретным людям, персональные документы, закрытые подпапки с разрывом наследования;
+   - **ключевая развилка Q3.1:** явный `deny` конкретному сотруднику внутри общей папки (upstream-PR `PR-V1` в `Vaulter`) vs модель Google Drive Limited Access (`restrictInheritance`) — со сравнением Closure Table (`v_node_ancestors`), Adjacency Recursive CTE, Materialized Path (`ltree`) и Zanzibar/ReBAC на PostgreSQL 19.
+2. Спроектировать **`FlexCrmVaulterPermissionDriver`** (устраняющий ловушку `NonEnumeratingPermissionDriver` в `vaulter-azguard`), его полную синхронизацию с **переключением активной роли (`active_role_id`)**, правами сущностей CRM/вертикалей (`crm_entity`/`vertical_object` drives) и **мгновенной ревокацией live-комнат** Hocuspocus Yjs (`vaulter-collaboration`) и Univer Sheets (`vaulter-sheets`).
+3. Выбрать оптимальную Zero-Royalty / Zero-AGPL архитектуру **серверного шаблонизатора договоров/актов/смет и генерации PDF** (`DocumentTemplates`, закрывающего пробелы `vaulter-editor-pro`), спроектировать Projection Builder для 7 пустых таблиц `v_sheets_projection_*` (`vaulter-sheets`) и чистую границу `vaulter-ai` между `apps/office-files` и `apps/ai-gateway`.
+4. Верифицировать протокол **Legal Hold (402-ФЗ ст. 29)** поверх `NodeDeletionGuard` SPI, крипто-безопасность **S3 CAS + `ext-sodium` 4 MiB шифрования + ClamAV + `X-Accel-Redirect`** (нулевая утечка приватных файлов через presigned URL) и границу upstream-PR в `vaulter*` vs host-клей FlexCRM.
+
+---
+
+# КОНТЕКСТ ПРОЕКТА FLEXCRM И ЭКОСИСТЕМЫ ПАКЕТОВ
+
+## Стек, макро-клетка `apps/office-files` и лицензионные ограничения
+- **Стек:**
+  - PHP `^8.6` (в `vaulter*` расширение с `>=8.4 <8.6` до `<8.7`), Laravel `^13.8` (`"dont-discover": ["*"]`);
+  - PostgreSQL `19` (`ltree`, `pg_trgm`, native `DEFAULT uuidv7()`, `WaitForLsn`);
+  - Redis `7` (`--appendonly yes --appendfsync everysec --maxmemory-policy noeviction`);
+  - PHP-FPM + Nginx (`ContextRequestBoundary::send($request, $kernel)` обязателен для `StreamedResponse`);
+  - Node.js `>=26.13.1` + `libatomic1` (3 sidecar-демона + embedded CLI `@vaulter/editor-pro-docx` в PHP worker);
+  - `axiomasoft/packman` `0.1.2` (`packman.schema.auto_load_migrations = false`, гейт `S21`), ClamAV `>=1.5.5`, Zero-AGPL S3 (`If-None-Match: "*"`, **MinIO дисквалифицирован** из-за AGPL/архивации).
+- **CI-запрет коммерческих/AGPL библиотек (Zero-Royalty):** `@tiptap-pro/*`, `@univerjs-pro/*`, `handsontable`, `hyperformula`, `exceljs`, `xlsx`, `mammoth`, `minio/minio`, `dunglas/mercure`, `libclamav`.
+- **Границы макро-клетки `apps/office-files` (Tenant Plane, выделенная БД аккаунта `acc_<hex>`, схема `files`):**
+  - 4 модуля: `DocumentVault`, `OfficeCollab`, `Spreadsheets`, `DocumentTemplates`;
+  - **74 активные таблицы `v_*`** (31 базовая при `vaulter.modules.webhooks = false` + 43 сателлитных) + host-таблицы `doc_legal_holds`, `doc_templates`, `doc_render_jobs` (`ENABLE + FORCE ROW LEVEL SECURITY` по `company_id`);
+  - **0 прямых PHP-импортов** из `apps/crm-core` (`OrgStructure`, `AccessControl`, `Crm`, `Verticals`) или `apps/comms-social` (`Chatom`). Орг- и ролевой контекст (`companyId`, `activeRoleId`, `orgEpoch`) приходит через `ExtensionRef` `flexcrm:org_scope`, `WireClient` (JCS `jcs-sha256-v1:`, 0 сетевого I/O в `DB::transaction()`) и Outbox-события;
+  - конфиги: `vaulter.php` (закрытые 11 ключей `rejectUnknownKeys()`), `vaulter-media.php` (`dedup.scope = 'tenant'`), `vaulter-drive.php`.
+
+## Точный аудит всех 5 репозиториев `Vaulter*` (реальные классы, таблицы и пробелы)
+
+### 1. `axiomasoft/vaulter` (`core`, `media`, `drive`, `documents`, `vaulter-azguard` — 31 активная табл. без webhooks)
+- **Таблицы:** `v_outbox*`/`v_idempotency_keys` (4), `v_blobs`/`v_blob_references` (2), `v_drives`, `v_nodes` (`parent_id`, `kind: folder|file|document|shortcut`, `inherit_grants`, `access_version`, `trashed_at`, `trash_root_id`), `v_files`, `v_file_revisions` (`keep_forever`, `scan_status`), `v_file_revision_blobs`, `v_scan_*` (5), `v_node_grants` (`Item|Subtree`, `expires_at`), `v_node_shares`, `v_upload_{sessions,parts}`, `v_drive_change*`, `v_documents` (`write_mode: snapshot|journal`, `collab_epoch`, `state_version`), `v_document_{revisions,payloads,sync_states}`.
+- **Хранение и криптография:** CAS (`Sha256ContentStore::stage()` → `ClamAvContentScanner` `clamd >= 1.5.5` по `zINSTREAM` → `BlobStore::commitStaged()` вне TX с `If-None-Match: "*"` → `BlobPins::pin()` в TX с порядком локов `owner → blob`); TUS resumable (8 MiB, до 5 GiB); `SegmentedSecretStreamCipher` (4 MiB сегменты, `ext-sodium` `XChaCha20-Poly1305` + AAD, `dedup.scope = 'tenant'`); `GC_retention_hours > PITR_window_hours + 48h`.
+- **Критические аудированные пробелы и ловушки:**
+  - `Vaulter\Drive\Access\AccessResolver` объявлен **`final`** (незаменяемый), 12 битовых прав (`View ≠ Download`), закрытый hardcoded `RoleRegistry` (`previewer`, `reader`, `commenter`, `writer`, `organizer`, `owner`), создатель узла не получает неявного `owner`;
+  - алгоритм `AccessResolver` — строго монотонное побитовое `OR` от узла до первого `inherit_grants = false`, **0 deny-грантов**; `PermissionDriver` SPI строго **node-blind** (получает только Drive-уровень `AccessScope`, `override()` тоже только на уровне Drive);
+  - `AzGuardPermissionDriver` реализует **`NonEnumeratingPermissionDriver`** и возвращает только `[Subject::ofModel($actor)]` → выдача прав отделу, компании или роли бросает `UnenumerableGrantSubjectException`!; `RegisteredSubjectType` требует реальной Eloquent-модели в morph map (запрещены синтетические строки типа `"everyone"`);
+  - `ContentDelivery::directUrl()` жёстко отклоняет зашифрованные блобы (`wrapped_dek !== null`) → только `stream_grant` (`1..300s`) + `EncryptedReadStream` / `StreamedResponse` либо Nginx `location ^~ /_internal_files/` (`internal; Cache-Control: "private, no-store" always; disable_symlinks on;`);
+  - `keep_forever` не блокирует `TrashNode`/`PurgeNode`/`DeleteDrive` → закрывается upstream SPI `NodeDeletionGuard` (HTTP `423`).
+
+### 2. `axiomasoft/vaulter-collaboration` (6 табл. `v_collaboration_*` + Node 26 `@vaulter/collaboration-hub`)
+- **Таблицы и стек:** `v_collaboration_{heads,updates,receipts,permission_versions,client_ids,commands}`; Hocuspocus v4 `>=4.9.0`, `yjs >=13.6.33`, WS `:1234`, mgmt `127.0.0.1:1235`.
+- **Механика `strict_profile = true`:** 0 данных документа в Redis, разделение Yjs `clientID` по `2^31` (`[1..2^31-1]` сервер/ИИ, `[2^31..2^32-1]` браузеры), L7 sticky routing `hash(document_id)`, PG writer lease 15s, Redis Control-Only Pub/Sub `vaulter:collab:control`, `drain.cache_store = 'redis'`, HS256 JWT `<=300s` (строго отдельный от `VAULTER_COLLAB_WEBHOOK_SECRET`), `createPresenceGuard`.
+- **Ловушки:** **8-файловый UUID-баг** (`bigint`/`(int)` касты тихо понижают UUID-тенантов со `strict` на `standard`, фикс в Phase 00); `PermissionVersions::current($driveId)` читает `['drive:<id>', 'global']` вместе; `revoke_subject` (close `4001/4403/4409/4412`) обязан триггериться при смене `active_role_id`, `MoveNode` и смене прав CRM-сделки.
+
+### 3. `axiomasoft/vaulter-sheets` (11 табл. `v_sheets_*` + Node 26 `@vaulter/sheets-runtime :3100` & `realtime :3101`)
+- **Механика:** Univer OSS 1.5.2, гибрид `<=512 KiB` inline (`v_document_payloads`) / `<=32 MiB` CAS (`v_blobs`); 17 `WorkbookCommand` (`exact_base|rebase_cells|revalidate_by_id`), RFC 8785 SHA-256 вне TX; `child_process.fork` рестарт каждые 50 задач (+ опц. IronCalc); лимиты 64 cmd/batch, 10k cells/cmd, 20s calc / 25s PHP, 32 peers/room, 1024 sockets/proc; `WorkbookReference` в TipTap.
+- **Пробелы и ловушки:** **7 таблиц `v_sheets_projection_{builds,heads,sheets,tables,columns,rows,cells}` созданы, но Projection Builder отсутствует** (чтение диапазонов декодирует весь JSON-снапшот!); `Conditional Formatting Shift Gate` в Univer 1.5.2 блокирует вставку строк/колонок при условном форматировании; CSV требует нейтрализации OWASP CWE-1236 (`=`, `+`, `-`, `@`, `\t`, `\r`); `vaulter-sheets.realtime.url` (публичный WSS) отличать от `:3101`; **8-файловый UUID-баг**.
+
+### 4. `axiomasoft/vaulter-editor-pro` (6 табл. `v_document_*` + embedded CLI `node packages/docx/dist/cli.js`)
+- **Механика:** `v_document_{revision_pins,comment_anchors,suggestions,comment_states,exchange_jobs,sections}`, `SuggestionJournalBridge`, `RunDocxExchangeJob` через `symfony/process` (без постоянного демона), 5 OOXML-профилей, `DocxZipArchiveGuard` (2k entries, 50 MiB, 100x ratio).
+- **Критичные пробелы для CRM:** нет merge-шаблонов (`{{deal.amount}}`, циклов позиций договора/сметы), нет экспорта в PDF/ODT (только DOCX), нет пагинации/разрывов страниц, `ContentProtectionPolicy` проверяется только в `vaulter-ai` (не для людей с `Edit`), баг `ExchangeOperations.php:966-968` обнуляет не-int `tenant_id`.
+
+### 5. `axiomasoft/vaulter-ai` (20 табл. `v_ai_*`, координируется с `apps/ai-gateway`)
+- **Механика:** Office Protocol v1 (`search`, `read <=20 rows / 16 KiB`, `read_token 900s`, `describe`, `prepare → v_document_suggestions`, `approve`, `commit`), cross-user approval строго с правами инициатора (`ApprovedCommandContextResolver`).
+- **Ловушки:** `AiDocumentsSchema::assertSameConnectionAsCore()` требует единого подключения с `vaulter`; **`v_ai_dispatches` НЕ имеет `tenant_id`**; `VaulterPluginActivationGate` process-global (требуются 4 runtime-барьера: HTTP middleware, `HostPolicy` с `input/outputCostMicrosPerMillion`, 2 декоратора `CollaborationProtocolDriver` для `yjs`/`univer-sheets`, `LlmPort`/`ResumableOfficeExecutor` + таблица `v_ai_run_delegations <=900s`); только 4 встроенных мутации (в live `journal` docs только `text.replace_exact@1`, в live Sheets — 0 AI-записей); FTS индексирует только `paragraph`/`heading` в `vaulter/rich-text` (нет PDF/DOCX/XLSX/Sheets → `KnowKit` + Docling OCR через `v_outbox`); SSE держит FPM-воркер + `LISTEN/NOTIFY` несовместим с PgBouncer.
+
+## Матрица целевых сценариев видимости FlexCRM и Legal Hold (402-ФЗ ст. 29)
+| Сценарий из брифа FlexCRM | Целевая модель поверх `Vaulter` | Открытый вопрос / требуемый компонент |
+|---|---|---|
+| Персональные документы сотрудника | Drive `profile = 'personal'` (`owner = org_user`) | Нативно через `ProfileProvider` |
+| Публичная папка всей компании | Drive `profile = 'company'` / subtree-грант `(org_company, $companyId)` | `FlexCrmVaulterPermissionDriver` + `EnumeratesRoleSubjects` |
+| Доступ отдела / поддерева отделов | Subtree-грант `(org_department, $deptId)` + `ltree` предки в `subjectsFor()` | Кастомный `subjectsFor()` + morphMap `org_department` |
+| Доступ по роли / конкретным людям | Прямой грант `(acc_role, $roleId)` или `(org_user, $userId)` | Строго только `active_role_id` (неактивные роли исключены!) |
+| Закрытая подпапка внутри общей | `access()->restrictInheritance($folder, Empty)` (`inherit_grants = false`) | Нативно + аудит цены `MoveNode` и `ListAccessibleNodes` |
+| Исключение 1 человека (Deny) | ⚠️ В `Vaulter` нет deny-грантов | **Арбитраж Q3.1:** `PR-V1` `effect='deny'` vs Limited Access |
+| Папка сделки / стройобъекта | Drive `profile = 'crm_entity' | 'vertical_object'` | Cross-cell права без PHP-импортов `Crm` + WS ревокация |
+| Legal Hold 402-ФЗ ст. 29 | `NodeDeletionGuard` (5 путей: `TrashNode`, `PurgeNode`, `DeleteDrive`, `PurgeDriveStepAction::finish`, `DeleteFileRevision`) | Лок-порядок `T → D → N(ASC) → F(ASC) → R(ASC) → H(ASC)`, `hold_until = (reportingYear + max(5, N) + 1)-01-01T00:00:00Z`, HTTP `423`, 0 `ON DELETE RESTRICT` FK |
+
+## Зафиксированные MCP-инструменты `apps/office-files` и тарифный контур
+- **Boundary-Free MCP-поверхность (`McpHub`):**
+  - Read: `vaulter.search_nodes`, `vaulter.read_document_excerpt` (`<=20` строк / `16 KiB`, `read_token` 900s), `vaulter.read_sheet_range` (онлайн ACL + проекции `v_sheets_projection_*`);
+  - Proposal: `vaulter.propose_document_edit` (`v_ai_proposals → v_document_suggestions`, коммит только после утверждения человеком с правами инициатора);
+  - Mutate (2-фазный `ConfirmationGate` TTL 5м): `vaulter.create_folder`, `vaulter.update_node_grant`, `vaulter.render_template`.
+- **Тарифные ключи `Tariffler`:** `storage.gb.max` (`StorageGauge`: 10 / 100 / 500+ ГБ), `vaulter.collab` (Boolean), `vaulter.sheets` (Boolean), `vaulter.doc_templates_pdf` (Boolean) — `TariffRestriction(exemptsSuperAdmin: false)` вкл. проверку при выдаче WS JWT.
+- **Контекст Phase 00 фиксов (`VAULTER_HOST_KEYS=uuid`):** в `vaulter-collaboration` (8 файлов: `StrictRoomSchema`, `CollaborationSchema`, `CollaborationHub`, `CommandJournal`, `RoomOwnership`, `CommandActor`, `HubCommandController`, SQL docs), в `vaulter-sheets` (8 файлов: `SheetsSchema`, 3 SQL-шаблона, 3 писателя без `?? 0`, `RunWorkbookCommand`/`RunWorkbookExchange` без `'0'`/`0`), в `vaulter-editor-pro` (`ExchangeOperations.php:966-968`).
+
+---
+
+# ОБЯЗАТЕЛЬНЫЙ КОНКУРЕНТНЫЙ И SOTA-БЕНЧМАРК
+
+Провести глубокий инженерный разбор 7 систем и стандартов:
+1. **Google Drive (Zanzibar ReBAC + Shared Drives + Limited Access Folders):**
+   - *Анализ:* почему Google отказался от произвольного хаотичного `deny` на подпапках в пользу **Limited Access Folders** (строгие границы наследования `inherit_grants = false`), как решаются перемещения поддеревьев (`MoveFolder`) и быстрый листинг с пагинацией.
+2. **Nextcloud vs ownCloud Infinite Scale (oCIS):**
+   - *Анализ:* классические SQL-шары Nextcloud (`oc_share` и деградация рекурсивных запросов при массовых групповых правах) vs гранулярные ACL в oCIS.
+3. **Bitrix24 Диск:**
+   - *Анализ:* корпоративные сценарии (Общий диск, Диски отделов/групп, Личный диск, Привязка к CRM/Задачам) и системные болезни (рассинхрон прав сделки и папки, дубликаты, тормоза при реорганизации отделов).
+4. **Notion (Teamspaces + Page Hierarchy Inheritance + Granular Overrides):**
+   - *Анализ:* сценарий «открытый Teamspace компании → закрытая подпапка Финансов → шаринг 1 файла внешнему аудитору» и мгновенная ревокация открытых real-time сокетов.
+5. **Paperless-ngx / Alfresco / SharePoint (Enterprise DMS & Compliance Legal Hold):**
+   - *Анализ:* WORM / Legal Hold 402-ФЗ поверх S3, иммутабельные ревизии, трассировка сгенерированных договоров/актов («версия шаблона + замороженный снапшот сделки → SHA-256 PDF»).
+6. **Real-Time Collaborative Editing + Instant Revocation (Hocuspocus v4 / Yjs + Univer OSS):**
+   - *Анализ:* защита от окна гонки между `revoke_subject` и буферизованным `onStoreDocument` / `CommitJournal` при (a) отзыве гранта на папку-предка, (b) `MoveNode` в закрытую папку, (c) **переключении активной роли («Админ → Бухгалтер»)**, (d) деактивации пользователя в Control Plane.
+7. **Server-Side Document Templating & Zero-Royalty PDF Rendering Benchmarks:**
+   - *Анализ:* сравнение **Typst** (MIT/Apache-2.0, миллисекундный детерминированный рендер, sandbox, 0 браузера) vs **Gotenberg (Chromium + LibreOffice)** (высокая точность DOCX→PDF/HTML→PDF, тяжёлая память, риски SSRF/RCE) vs **OOXML Direct Templating + LibreOffice headless** vs **WeasyPrint** на кейсах РФ договоров, актов, УПД, КС-2/КС-3 и многостраничных сметных таблиц.
+
+---
+
+# КОНКРЕТНЫЕ ВОПРОСЫ И ОБЯЗАТЕЛЬНЫЕ ВЫХОДНЫЕ АРТЕФАКТЫ
+
+Исследование обязано выдать конкретные, готовые к реализации артефакты по 8 направлениям:
+
+1. **Иерархический ACL на PG 19: Explicit `DENY` (`PR-V1`) vs `restrictInheritance` (Limited Access) и структура дерева (`Closure Table` vs `Adjacency CTE` vs `ltree`):**
+   - Глубокий арбитраж открытого вопроса **Q3.1**: вносить ли upstream-PR `PR-V1` в `Vaulter` `AccessResolver` (`v_node_grants.effect CHECK('allow'|'deny')` с приоритетом `closest-node-wins` vs `deny-always-wins`), ИЛИ стратегия Google Drive Limited Access (`inherit_grants = false` + динамические группы/роли) архитектурно надёжнее и быстрее?
+   - Trade-off матрица обоих подходов на **6 жёстких сценариях**:
+     - (1) папка компании открыта всем, кроме стажёров;
+     - (2) папка отдела открыта отделу, но 1 конкретный сотрудник исключён;
+     - (3) конфиденциальная подпапка «VIP-договоры» внутри папки продаж;
+     - (4) перемещение поддерева (`MoveNode` на 5,000 узлов — стоимость пересчёта и ревокации WS!);
+     - (5) **быстрый листинг и поиск по 100k файлам с пагинацией (`ListAccessibleNodes`)** без N+1 `AccessResolver`;
+     - (6) делегирование прав от `crm_deal`/`cns_object` в `crm_entity`/`vertical_object` Drive.
+   - *Выходные артефакты:* готовый PostgreSQL 19 SQL DDL (`v_node_ancestors` closure table или `ltree`/deny-индексы — по итогам выбора) + deadlock-free алгоритм `MoveNode` с точным порядком блокировок.
+2. **Точная спецификация `FlexCrmVaulterPermissionDriver` + Upstream-PR `SubjectEnumerator` в `vaulter-azguard`:**
+   - Продуктово-нейтральный PHP/SPI контракт upstream-PR в `vaulter-azguard` (снимает `NonEnumeratingPermissionDriver` и `UnenumerableGrantSubjectException`).
+   - Детальная архитектура `FlexCrmVaulterPermissionDriver implements PermissionDriver, EnumeratesRoleSubjects`:
+     - точный состав `subjectsFor($actor)`: `[org_user, active_role_id, org_company, active_departments(+ltree ancestors)]` (неактивные роли строго исключены!) + morph map (`RegisteredSubjectType`);
+     - как `crm_entity` / `vertical_object` профили дисков проверяют права на родительскую CRM-сущность, живя в отдельной макро-клетке `apps/office-files` (без прямых PHP-импортов `Crm`, с кэшем и мгновенной ревокацией при смене ответственного по сделке).
+3. **Протокол мгновенной ревокации Hocuspocus Yjs и Univer Sheets при смене ACL, `MoveNode` и `switch-role`:**
+   - Разбор race window: пользователь переключил роль «Админ → Бухгалтер» или потерял доступ к папке-предку во время активного редактирования Yjs/Univer и отправки буферизованного апдейта.
+   - Схема ключей `v_collaboration_permission_versions` (`drive:<id>`, `node:<id>`, `subject:<user_id>`, `global`), работа `ControlConsumer` / Redis `vaulter:collab:control` (`revoke_subject`, WS close `4403`) и серверный fail-closed отказ `onStoreDocument`/`CommitJournal` на устаревшем `permission_version`.
+   - Граница `apps/office-files ↔ apps/ai-gateway` для `vaulter-ai`: соблюдение `AiDocumentsSchema::assertSameConnectionAsCore()`, защита `v_ai_dispatches` (без `tenant_id`!) и 4 runtime-барьера `VaulterPluginActivationGate` + `v_ai_run_delegations <= 900s`.
+   - *Выходные артефакты:* Mermaid `sequenceDiagram` сквозного `switch-role → revoke_subject → fenced onStoreDocument` + таблица кодов закрытия WS (`4001/4403/4409/4412`) и поведения клиента.
+4. **Архитектура `DocumentTemplates` (Шаблонизатор договоров/актов/смет + Zero-Royalty PDF-рендерер):**
+   - Матрица сравнения 4 стеков (Typst vs Gotenberg/Chromium+LibreOffice vs OOXML Direct Merge + LibreOffice headless vs WeasyPrint) по **10 осям**: лицензия (Zero-AGPL/Zero-Royalty), точность РФ-договоров/УПД/КС-2/КС-3/многостраничных таблиц, защита от SSRF/XXE/SSTI/Formula Injection, RAM/CPU контейнера, латентность p95, клиентское редактирование шаблонов в Word/Vaulter.
+   - Целевой sandboxed пайплайн:
+     - хранение DOCX/TipTap-шаблона в `Vaulter` с безопасным декларативным синтаксисом (`{{deal.number}}`, `{{#each items}}`, условия, плейсхолдеры ЭП, **запрет произвольного кода/HTML**);
+     - рендер DOCX через изолированный Node 26 worker и рендер PDF в stateless-контейнере с `--network none`;
+     - запись иммутабельной ревизии `vaulter:{nodeId}:{revisionId}:{blobRef}` + аудит замороженного JSON-снапшота данных.
+   - *Выходные артефакты:* готовый PostgreSQL 19 SQL DDL `files.doc_templates`, `files.doc_template_versions`, `files.doc_render_jobs` (JCS-идемпотентность + RLS) + PHP/SPI-контракт расширения в upstream `vaulter-editor-pro`.
+5. **Дизайн Projection Builder для 7 таблиц `v_sheets_projection_*` (`vaulter-sheets`) и обход Univer 1.5.2 Shift Gate:**
+   - Архитектура проектора из `v_document_payloads`/`v_blobs` в `v_sheets_projection_{builds,heads,sheets,tables,columns,rows,cells}`:
+     - генерация версий `build_id` и атомарное переключение `heads`;
+     - консистентность при `exact_base|rebase_cells|revalidate_by_id` и защита от sparse-sheet bomb (лимит 10k ячеек/команда, 32 MiB snapshot);
+     - чтение диапазонов для MCP `vaulter.read_sheet_range` и RAG `KnowKit` без парсинга 32 MiB JSON на read-path.
+   - Инженерная стратегия работы с `Conditional Formatting Shift Gate` в Univer 1.5.2 (pre-flight обнаружение, безопасный авто-сдвиг правил или управляемая ошибка API).
+   - *Выходной артефакт:* Mermaid `flowchart` конвейера проектора + SQL-паттерн атомарного переключения `v_sheets_projection_heads`.
+6. **Legal Hold (402-ФЗ ст. 29) и сквозная крипто-безопасность S3 CAS + Delivery:**
+   - Готовый PostgreSQL 19 SQL DDL `files.doc_legal_holds` (RLS, без `ON DELETE RESTRICT` FK на `v_*`), формула `hold_until` по 402-ФЗ ст. 29, псевдокод `NodeDeletionGuard` для всех 5 путей удаления с доказательством deadlock-freedom для `T → D → N(ASC) → F(ASC) → R(ASC) → H(ASC)`.
+   - Полный контур доставки и крипто-гигиены:
+     - `Stage → ClamAV zINSTREAM → S3 If-None-Match: "*" (вне TX) → Pin (в TX)`;
+     - скачивание: `Online ACL + scan_status='clean' → stream_grant <=300s → EncryptedReadStream / StreamedResponse` vs готовый конфиг Nginx `location ^~ /_internal_files/` (`internal`, `Cache-Control: "private, no-store" always`, `disable_symlinks on`, `Range` support);
+     - ротация мастер-ключей KEK (`encryption_key_id` — re-wrap `wrapped_dek` без перешифровки блобов) и безопасный GC (`GC > PITR + 48h`, `!exists()` вне TX).
+7. **Синхронизация `Vaulter` ↔ `KnowKit` RAG / OCR (`v_outbox`) с онлайн-перепроверкой ACL и активной роли:**
+   - Event-driven пайплайн, закрывающий узкий FTS `vaulter-ai`: `v_outbox` → `knowkit-worker` (Docling + Tesseract OCR для PDF/DOCX/XLSX/сканов) → `KnowKit` (`pgvector` + R0/R1/R2) → обязательная live-перепроверка `FlexCrmVaulterPermissionDriver` (с учётом `active_role_id`!) в `DiscloseEvidenceTool` + мгновенная деиндексация при `Trash`/`Purge`/`MoveNode` в закрытую папку.
+8. **Точная матрица Upstream PRs в `vaulter*` vs Host-реализация в `apps/office-files`:**
+   - Разделение всех продуктово-нейтральных PRs (`vaulter`: `NodeDeletionGuard`, опционально `PR-V1` ACL/closure; `vaulter-azguard`: `SubjectEnumerator`; `vaulter-collaboration`/`vaulter-sheets`/`vaulter-editor-pro`: UUID-фиксы, `v_sheets_projection_*` builder, CWE-1236, Template/PDF Exporter SPI; `vaulter-ai`: `auto_load_migrations` guard, live commands) vs FlexCRM host glue.
+
+---
+
+# ЖЁСТКИЕ ТРЕБОВАНИЯ К ФОРМАТУ ОТЧЁТА (СТРОГО ДЛЯ ИИ-АГЕНТА)
+
+1. **Единственный потребитель отчёта — ИИ-агент** (главный архитектор следующей сессии проектирования FlexCRM), который интегрирует ваш отчёт напрямую в финальную спецификацию `apps/office-files` и карточки задач `Phase 05`.
+2. **СТРОГО ТОЛЬКО чистый GitHub-Flavored Markdown и Mermaid-диаграммы** (`flowchart`, `sequenceDiagram`, `erDiagram`, `stateDiagram-v2`, `classDiagram`):
+   - обязательно заключайте в двойные кавычки любые метки узлов Mermaid, содержащие скобки или спецсимволы (`N1["MoveNode (Lock Order)"]`);
+   - строго запрещены HTML-теги (`<br/>`, `<b>`, `<div>`, `<span>`).
+3. **АБСОЛЮТНО ЗАПРЕЩЕНА любая интерактивная графика**, виджеты, Canvas/SVG/HTML-чарты, веб-дашборды и декоративные вставки.
+4. **НОЛЬ ВОДЫ**, вводных/заключительных речей и очевидных тезисов («документооборот важен для бизнеса»). Только сверхплотная инженерная спецификация: готовый PostgreSQL 19 SQL DDL, алгоритмы обхода деревьев и локов, конфиги Nginx/Hocuspocus/PDF-worker, таблицы компромиссов, edge cases безопасности и проверяемые ссылки на RFC/документацию (Google Zanzibar / Drive Limited Access, OWASP CWE-1236, 402-ФЗ ст. 29, Yjs/Hocuspocus v4, Univer OSS, Typst, Gotenberg, libsodium `crypto_secretstream_xchacha20poly1305`).
+5. **Точное соблюдение контекста и ограничений FlexCRM:** опирайтесь строго на реальную архитектуру `Vaulter*` (`AccessResolver` `final`, `v_nodes`, `v_node_grants`, `NonEnumeratingPermissionDriver`, `EnumeratesRoleSubjects`, `v_collaboration_permission_versions`, `strict_profile=true`, `v_sheets_projection_*`, `RunDocxExchangeJob`, `v_ai_dispatches`, `AiDocumentsSchema::assertSameConnectionAsCore()`, Zero-AGPL/Zero-Royalty запреты, PHP 8.6, Laravel 13.8, PG 19, Redis 7, Node 26.13.1).

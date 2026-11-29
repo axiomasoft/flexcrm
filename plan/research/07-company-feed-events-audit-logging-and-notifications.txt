@@ -1,0 +1,160 @@
+# ЦЕЛЬ DEEP RESEARCH АУДИТА
+
+Провести исчерпывающий архитектурно-инженерный аудит подсистемы **Корпоративной ленты компании (Company Feed & Groups), Сквозной шины доменных событий (Transactional Outbox + `FencedConsumer`), Иммутабельного модуля логирования/аудита (`sys_audit_log`) и Crash-Safe движка уведомлений с Laravel Reverb fan-out** для backend-first, AI-native платформы **FlexCRM**.
+
+Главная задача аудита — выдать готовые к прямому переносу в спецификацию, PG 19 DDL и код инженерные решения для модулей `modules/comms-social/CompanyFeed` (PG-схема `social`), `modules/comms-social/EventsAudit` и `modules/comms-social/Notifications` (PG-схема `audit`) и общего шасси `packages/outbox` (PG-схема `integration`) в макро-клетке `apps/comms-social`. Ключевые инженерные развилки, требующие строгого обоснования:
+1. Оценка интеграции pre-1.0 headless-пакета **`SocKit`** (`0.1.x-dev`: posts/groups/reactions) vs **fallback-реализации поверх production-ready `Chatom 1.0`** (`announcement` channel type + `chatom-poll` + host `feed_announcements_ack` + опц. `chatom-forum`) за единым `CompanyFeed\Contracts\*`, плюс архитектура сводной кросс-групповой «Моей ленты».
+2. Проектирование governance-объявлений с обязательным ознакомлением (`requires_ack`), абсолютно анонимных опросов (`#5`), унифицированного потока активности сотрудника без загрязнения `crm_timeline` (`#8`).
+3. Сравнение **Event Sourcing vs Transactional Outbox** (`packages/outbox`: `FencedConsumer`, `out_of_order_deferrals`, Equal Jitter, `IntentWorker`) с чистым **швом миграции на NATS JetStream / Kafka** в мульти-БД топологии (N выделенных tenant-БД).
+4. Архитектура **иммутабельного compliance Audit Log на PostgreSQL 19** (`timestamptz(6)` + `seq IDENTITY`, BRIN, партиционирование с `DETACH PARTITION CONCURRENTLY`, tamper-evidence hash-chaining без глобального write bottleneck, PII redaction и разрешение юридического конфликта GDPR/152-ФЗ vs audit retention).
+5. Движок уведомлений с дайджестами, тихими часами, обязательным bypass для `requires_ack` и **crash-safe Laravel Reverb fan-out** с `UNIQUE(source_event_id, recipient_id)`.
+
+---
+
+# КОНТЕКСТ ПРОЕКТА FLEXCRM И ЭКОСИСТЕМЫ ПАКЕТОВ
+
+## 1. Технологический стек, макро-клетка и изоляция
+- **Стек:** `PHP 8.6` (PHP-FPM + Nginx, без Octane/Fibers на старте), `Laravel 13.8` (`"dont-discover": ["*"]`), `PostgreSQL 19` (`ltree`, `btree_gist`, `pg_trgm`, `pgvector`, native `DEFAULT uuidv7()`), `Redis 7` (`--appendonly yes --appendfsync everysec --maxmemory-policy noeviction`), `axiomasoft/packman 0.1.2`, **`Laravel Reverb` (`:8081`)**.
+- **Макро-клетка `apps/comms-social` (Tenant Data Plane, выделенная БД аккаунта `acc_<hex>`):**
+  - Внутренние модули: `Messenger`, `EntityDiscussions` (схема `comms`), `CompanyFeed` (схема `social`), `EventsAudit`, `Notifications` (схема `audit`). Совместная шина событий живёт в схеме `integration` (`packages/outbox`, доступ строго через `SECURITY DEFINER` с `SET search_path = pg_catalog, integration, pg_temp`).
+  - Clean Architecture + горизонтальный Deptrac (0 baseline): `CompanyFeed` общается с `EntityDiscussions` (мост комментариев) и `EventsAudit` строго через `Contracts/*`; все адаптеры к `SocKit\*`, `Chatom\*`, `Laravel\Reverb\*` живут строго в `Infrastructure/<Package>/`; **0 кросс-схемных SQL FK** (гейт `V3`); классы `apps/crm-core`, `apps/office-files`, `apps/ai-gateway` физически отсутствуют в `vendor/` — связь только через `WireClient` и `OutboxWriter`/`FencedConsumer`.
+  - Инвариант `S21`: `packman.schema.auto_load_migrations = false`; `Migrator::paths()` содержит 0 путей из `vendor/axiomasoft/*`; 0 прикладных таблиц в `public` (в `public` только `public.tenant_binding`, гейт `V1`).
+
+## 2. 2-уровневый Tenant, PG 19 RLS, Роли и Тарифы
+- **L1/L2 Tenancy:** физическая БД на аккаунт (`acc_<hex>`) + логический холдинг (`org_companies` `ltree`, `org_departments` `ltree`, `org_department_members` N:M). Все host-таблицы схем `social` и `audit` имеют UUIDv7 PK, `company_id uuid` (nullable для account-wide записей) и **`ENABLE + FORCE ROW LEVEL SECURITY`** с InitPlan `SET LOCAL` (`flexcrm.company_id`, `flexcrm.company_mode`, `flexcrm.actor_id`), проверяемые под non-superuser ролями `social_runtime` и `audit_runtime`.
+- **Ролевой доступ (`AzGuard` + Active Role):** ключи `soc.group.create`, `soc.group.manage` (`∨` group owner), `soc.post.moderate` (`∨` owner/moderator), `soc.post.publish_company` (governance `requires_ack`), `soc.post.create`, `audit.log.view`. Одобрение заявок на вступление в группу — доменная роль `sck_group_members.role`. Аддитивный скоуп-предикат `member_of_group`: `group_id IS NULL OR group_id IN (SELECT group_id FROM social.sck_group_members WHERE user_id = :u AND status = 'active')`. Переключение `active_role_id` мгновенно меняет доступ к `audit.log.view` и `soc.post.publish_company`. Авторизация строго в Tx0 вне `DB::transaction()`.
+- **Тарифное гейтирование (`Tariffler`):** `soc.feed.enabled` (Standard+), `soc.announcements.requires_ack` (**Pro+**), `soc.groups_max` (default 50), `soc.post_attachments_max` (10/пост), `soc.poll_options_max` (20), ops-параметр `soc.fanout_batch_size = 500`, `audit.retention_days` (`90 / 365 / 1825` по тиру).
+
+## 3. Верифицированный аудит реальных пакетов (`SocKit`, `Chatom`, `packages/outbox`)
+- **`axiomasoft/sockit` (`0.1.x-dev`, Pre-1.0 Alpha, PG 16+ required, ZERO HTTP/UI):**
+  - Модули: `sockit` (core), `sockit-groups` (`sockit.groups`), `sockit-posts` (`sockit.posts`), `sockit-reactions` (`sockit.reactions`). Consumer-owned генерация миграций и `PanelModel`: `sockit:make-panel --modules=sockit.posts,sockit.groups,sockit.reactions` + `sockit:panel:migrations`.
+  - 10 таблиц на панель (`sck_*`): `sck_surface_instances`, `sck_receipts`, `sck_outbox`, `sck_tombstones`, `sck_groups`, `sck_group_members`, `sck_posts`, `sck_post_revisions`, `sck_reactions`, `sck_reaction_counts`. `SurfaceKindId` строго dotted kebab-case без `_` (`company.feed`, `dept.feed`, `group.feed`).
+  - 8+ fail-closed host-SPI (`null` по умолчанию): `TenantResolver`, `ActorContextResolver`, `ActionAuthorizer`, `AudienceResolver`, `SurfaceAudiencePolicy`, `TargetResolver`, `TargetWriteFence` (на том же PG-соединении), `GroupMembershipResolver`, `MediaResolver`, `ContentSafety`.
+  - **Критические риски и пробелы `SocKit`:**
+    1. Upstream-фазы **P6** (real host qualification), **P7/P8** (мост комментариев в `Chatom`/`Forum`), **P9** (GDPR erasure & release sign-off) **НЕ закрыты**.
+    2. Требует 4 upstream-PR: `Posts::readMany()` с O(1) батч-проверкой, `OutboxResourceGuard` Packman-слот, физическое стирание `Posts::erase` (`body = NULL` под `CHECK ((body IS NOT NULL) = (content_state = 'retained'))` без перезаписи `post_revisions.action` + ревизия `'erase'`), поддержка не-`public` PG-схемы.
+    3. `ActionAuthorizer` обязан разрешать `'sockit.events.deliver'` строго для `ContextProvenance::Worker` + `ActorKind::Service|System` (иначе ломается `OutboxRelay`); `EventEnvelope` использует `$event->eventType` и `$event->payload['post']` (`ResourceRef`), ID событий — 36-символьные UUIDv7.
+    4. **Функциональные пробелы корпоративной ленты:** `Posts::feed()` строго хронологический по **одной** surface — **нет** сводной кросс-групповой «Моей ленты», **нет** закрепления постов (`pinned_until`), **нет** `requires_ack`, **нет** опросов, **нет** FTS и `@mentions`, **нет** HTTP/Reverb.
+- **Fallback-кандидат — `axiomasoft/chatom` (`1.0.0`, Production-ready MIT, 5 382 теста):** поддерживает `announcement` channel type (`PluginRegistrar::channelType()`), `chatom-poll`, `chatom-attachments`, `chatom-forum`, готовый Reverb-вещатель и поиск; может выступать временным адаптером `Infrastructure/ChatomFeed/` за единым `CompanyFeed\Contracts\*` при несрабатывании Decision Gate по `SocKit` к старту `Phase 06`.
+- **`packages/outbox` (инженерный стандарт из Edufy `S06/S07/S09`):**
+  - Таблицы в схеме `integration`: `carrier_outbox`, `carrier_inbox`, `carrier_intents`, `integration.events`, `integration.deliveries`.
+  - `Relay::publishPending()` (`FOR UPDATE SKIP LOCKED` вне TX → `integration.appendevt(...)`) → `FencedConsumer` (`MAX_ATTEMPTS = 12`, отдельный счётчик `out_of_order_deferrals`, НЕ сжигающий retry-попытки, Equal Jitter `[B/2, B]`) → `IntentWorker` (`DEFAULT_LIMIT = 1`, истёкший `submitting` переходит строго в `uncertain`, никогда слепо в `pending`).
+  - Диагностика через `SECURITY DEFINER` `integration.consumer_diagnostics_v1()`. Запрет сессионных `pg_advisory_lock` (`I-6`).
+
+## 4. Базовый контур таблиц, API/Событий, Safety-инварианты и SLO
+- **Предварительный состав host-таблиц схем `social`, `audit`, `integration`:**
+  - `social`: 10 таблиц `sck_*` (`SocKit` панель) + `feed_post_meta` (`kind: post|announcement|poll`, `requires_ack`, `pinned_until`, `CHECK (NOT requires_ack OR kind = 'announcement')`) + `feed_announcements_ack` (`PRIMARY KEY (post_id, user_id)`, `acknowledged_at timestamptz(6)`) + `feed_post_discussions` (`post_id PK`, `chatom_channel_id UNIQUE`) + `feed_polls`, `feed_poll_options`, `feed_poll_votes`.
+  - `audit`: `sys_audit_log` (UUIDv7 PK + `seq bigint GENERATED ALWAYS AS IDENTITY`, `created_at timestamptz(6)`, `company_id`, `actor_json`, `action`, `entity_type`, `entity_id`, `before_diff`, `after_diff`, `operation_id`, `traceparent`, BRIN `(created_at, seq)`), `ntf_notifications` (`UNIQUE(source_event_id, recipient_id)`), `ntf_preferences`, `ntf_realtime_delivery_intents` (`UNIQUE(source_event_id, recipient_id)`).
+  - `integration`: `carrier_outbox`, `carrier_inbox`, `carrier_intents`, `integration.events`, `integration.deliveries` (`attempts`, `out_of_order_deferrals`, `lease_token`, `lease_expires_at`, `state`), `integration.consumer_diagnostics_v1()`.
+- **Поверхность контрактов (`CompanyFeed`, `EventsAudit`, `Notifications`):**
+  - **REST v1:** `GET/POST /api/v1/feed/posts`, `POST /api/v1/feed/posts/{id}/ack`, `POST /api/v1/feed/polls/{id}/vote`, `GET/POST /api/v1/feed/groups`, `POST /api/v1/feed/groups/{id}/members`, `GET /api/v1/audit/events` (keyset-курсор `(created_at, seq)`), `GET /api/v1/notifications`, `POST /api/v1/notifications/{id}/read`, `PUT /api/v1/notifications/preferences`, `POST /api/v1/realtime/auth`.
+  - **Internal Wire RPC (`packages/wire`):** `POST /internal/v1/comms/{append_audit_record,dispatch_notification_batch}` (с JCS `jcs-sha256-v1:`, `pg_try_advisory_xact_lock` → `409`, `FlexCrm-Deadline-Remaining-Ms`).
+  - **AsyncAPI 3.0 Domain Events:**
+    - *Produces:* `soc.post.{published,acknowledged,mentioned}`, `soc.poll.voted` *(строго БЕЗ `voter_id` при `is_anonymous = true`!)*, `soc.group.{created,join_requested,member_joined,member_left}`.
+    - *Consumes:* `access.{acl_revoked,active_role.switched}`, `identity.membership.revoked`, `org.department.member_removed`, `crm.*`, `tsk.*`, `vaulter.node.permissions_changed`.
+- **Безусловные Safety-инварианты (Release Blockers):**
+  - **#5 (Poll Anonymity):** при `is_anonymous = true` `voter_id` физически не покидает `PollService` (0 утечек в REST, MCP, Outbox, Reverb, `sys_audit_log`).
+  - **#6 (Governance CHECK):** `CHECK (NOT requires_ack OR kind = 'announcement')` на уровне PG DDL и Application.
+  - **#7 (Idempotent Ack):** подтверждение ознакомления — строго ленивый `UPSERT` (`PRIMARY KEY (post_id, user_id)`), повтор не дублирует строку и не шлёт повторное событие.
+  - **#8 (Timeline Isolation):** `CompanyFeed` никогда не пишет в `crm.crm_timeline` напрямую (`TimelineWriter` в `crm-core` — единственный писатель).
+  - **Mandatory Digest Bypass:** объявления с `requires_ack = true` всегда доставляются немедленно (`is_mandatory_immediate = true`) и никогда не схлопываются в дайджесты.
+  - **Crash-Safe Reverb & I-4:** 0 сетевого I/O в `DB::transaction()`; таблица намерений уведомлений имеет **`UNIQUE(source_event_id, recipient_id)`** (запрет `UNIQUE(source_event_id)`); `REVERB_APP_SECRET` изолирован строго в `apps/comms-social`.
+  - **Audit Immutability (`DB-11`):** `audit.sys_audit_log` строго append-only (`REVOKE UPDATE, DELETE` + trigger), `timestamptz(6)`, `seq bigint GENERATED ALWAYS AS IDENTITY`, BRIN, `DETACH PARTITION CONCURRENTLY`.
+- **Операционные пороги и SLO:** autovacuum `vacuum_scale_factor = 0.02` на горячих таблицах `integration.*` и `ntf_*`; `soc.fanout_batch_size = 500`; доставка критичного уведомления/объявления p95 `< 2 s` при `10 000` сотрудников в аккаунте; распространение отзыва членства/прав `<= 60 s`; порог переключения на NATS JetStream / Kafka — устойчивые `> 200–500 events/s` или деградация MVCC `integration.deliveries`.
+
+---
+
+# ОБЯЗАТЕЛЬНЫЙ КОНКУРЕНТНЫЙ И SOTA-БЕНЧМАРК
+
+Проведи глубокий инженерный разбор (паттерны, модели данных, узкие места масштабирования, комплаенс и антипаттерны) для **5 технологических кластеров**:
+1. **Bitrix24 Живая лента (Activity Stream):** смешивание корпоративных новостей, объявлений «Я прочитал», опросов, рабочих групп и системных событий задач/CRM в одной ленте — почему это превращается в шумную «свалку» и создаёт проблемы с ACL/производительностью, и как сделать правильно.
+2. **Workplace from Meta / Microsoft Viva Engage / SharePoint Intranet News:** корпоративные сообщества, таргетинг аудитории (компания/филиал/отдел/группа), обязательное прочтение (Must-Read / Governance), закреплённые объявления, аналитика охвата.
+3. **Slack / Linear / Notion Activity & Notification Engines:** агрегация активности (Activity Feed vs Inbox Notifications), coalescing/grouping событий, умные дайджесты + quiet hours, защита от notification storm, идемпотентная доставка real-time.
+4. **Event Sourcing vs Transactional Outbox (PG Outbox, Watermill, Debezium, NATS JetStream, Apache Kafka):** почему полный Event Sourcing — антипаттерн для бизнес-CRUD CRM, как строить high-throughput Transactional Outbox на PG 19 без MVCC bloat, ordering/fencing при out-of-order доставке и паттерны миграции с PG-таблиц на NATS JetStream / Kafka для multi-DB флота.
+5. **Enterprise Compliance Audit Logs (Salesforce Shield / Event Monitoring, AWS CloudTrail, GitHub Audit Log, immudb / PG Tamper-Evident Audit):** партиционирование и холодный архив в S3, криптографическая доказуемость неизменности (hash-chaining / Merkle-деревья без сериализации всех записей!), PII-редакция и разрешение противоречия GDPR/152-ФЗ «право на удаление» vs требование неизменности логов.
+
+---
+
+# КОНКРЕТНЫЕ ВОПРОСЫ И ОБЯЗАТЕЛЬНЫЕ ВЫХОДНЫЕ АРТЕФАКТЫ
+
+Ответь исчерпывающе, с точными алгоритмами, SQL и диаграммами на все **7 инженерных блоков**:
+
+## Блок 1. Оценка `SocKit` (Pre-1.0) vs Fallback на `Chatom 1.0` и архитектура сводной ленты
+- Проведи объективный риск-анализ подключения **`SocKit` (`0.1.x-dev`)** против **Fallback-адаптера поверх `Chatom 1.0`** (`Infrastructure/ChatomFeed/`):
+  - Матрица сравнения (TCO разработки, риски pre-1.0 миграций/GDPR, производительность, сложность моста комментариев `feed_post_discussions`, обратная миграция `ChatomFeed → SocKit 1.0` без даунтайма и потерь `post_id`/реакций/ack).
+  - Формальные критерии Go/No-Go на Decision Gate перед стартом `Phase 06` и точный PHP-контракт `CompanyFeed\Contracts\*`, изолирующий домен от подложки.
+- Спроектируй **сводную кросс-групповую ленту «Моя лента»** (компания + отделы пользователя + его рабочие группы + личные упоминания) поверх per-surface `SocKit`:
+  - Сравнение **Fan-out-on-Read** (индексированный `UNION` / `WHERE surface_id = ANY(:allowed_surfaces)` с keyset pagination) vs **Fan-out-on-Write** (материализованная `feed_user_inbox`) vs **Гибрид (Materialized Surface Index `feed_stream_entries` + `member_of_group` фильтр)** для 50–50 000 сотрудников в аккаунте.
+  - Как корректно совместить **закреплённые объявления (`pinned_until`)**, непрочитанные **`requires_ack`** вверху ленты, полнотекстовый поиск (`pg_trgm`/PG FTS с учётом ACL!) и структурированные `@mentions`.
+
+## Блок 2. Governance `requires_ack`, Анонимные опросы и Унифицированный поток активности
+- **Обязательное ознакомление (`requires_ack`, Safety #6, #7):**
+  - Точная модель расчёта целевой аудитории объявления и отчёта «Ознакомлены X из Y / Список не ознакомившихся» при динамическом изменении оргструктуры: что происходит, если сотрудник уволен, переведён в другой отдел или нанят *после* публикации объявления? (Snapshot целевой аудитории vs live membership с `applicable_to_new_hires` флагом — обоснуй и дай SQL!).
+  - Повторные напоминания неознакомившимся через единый `WakeupDriver` (без дублирования и с `is_mandatory_immediate = true`).
+- **Анонимные опросы (`feed_polls` / `feed_poll_votes`, Safety #5):**
+  - Как гарантировать абсолютную анонимность `voter_id` (невозможность отзыва/раскрытия через REST, MCP, Outbox, Reverb, `sys_audit_log`, а также защиту от корреляционных side-channel атак по timestamp/порядку голосов при малом числе проголосовавших — `k-anonymity` порог или `shuffled/bucketed` агрегаты)?
+  - Запрет изменения голоса vs разрешённый перевыбор до `closes_at` без раскрытия голоса.
+- **Унифицированный «Поток активности» (Unified Activity Stream) без нарушения Safety #8:**
+  - Как агрегировать для пользователя ленту новостей (`social`) + ключевые события из `Crm`, `Tasks`, `Vaulter`, `DynamicProcesses` в единый API-поток `/api/v1/activity-stream`, **не смешивая хранилища** и строго запрещая `CompanyFeed` писать в `crm.crm_timeline`?
+
+## Блок 3. Доменная шина событий: Transactional Outbox (`packages/outbox`) → Шов NATS JetStream / Kafka
+- **Event Sourcing vs Transactional Outbox:** кратко и жёстко зафиксируй архитектурные критерии, почему в FlexCRM используется Transactional Outbox (сохраняя чистый OLTP CRUD в модулях), а не Event Sourcing.
+- **Закалка `packages/outbox` на PG 19:**
+  - Спроектируй точный жизненный цикл записи в `integration.events` и `integration.deliveries`: порядок доставки по `ordering_key` (напр., `entity_id` или `company_id`), обработка out-of-order через отдельный счётчик `out_of_order_deferrals` (без сжигания `MAX_ATTEMPTS = 12`), формула Equal Jitter `[B/2, B]`, fencing `lease_token`/`lease_expires_at` (`clock_timestamp()`, 0 сессионных `pg_advisory_lock`), `IntentWorker` (`submitting → uncertain`), перевод в DLQ и безопасный операторский replay.
+  - Защита от MVCC bloat и раздувания таблиц доставки в PG 19: партиционирование/ротация завершённых `integration.events`/`deliveries`, `autovacuum` тюнинг (`vacuum_scale_factor = 0.02`, `fillfactor`).
+- **Чистый шов миграции на NATS JetStream / Kafka (Trigger-Gated > 200–500 events/s):**
+  - Интерфейсы `EventPublisher` / `EventRelay` / `EventConsumerPort` + AsyncAPI 3.0 конверт.
+  - **Критическая задача топологии FlexCRM:** у нас **N выделенных БД аккаунтов** (`acc_<hex>`). Как спроектировать NATS JetStream subjects / Kafka topics (`flexcrm.<account_id>.<domain>.<event>` vs sharded stream с `account_id` в заголовке и partitioning key), чтобы один брокер безопасно обслуживал 5 000 выделенных БД без взрыва числа топиков и без кросс-тенантных утечек, и как выполнить zero-loss cutover с PG-доставки на брокер?
+
+## Блок 4. Иммутабельный Compliance Audit Log (`audit.sys_audit_log`) на PostgreSQL 19
+- **Схема, индексация и детерминированный курсор (`DB-11`):**
+  - `id uuid` (UUIDv7), `seq bigint GENERATED ALWAYS AS IDENTITY`, `created_at timestamptz(6)`, `company_id uuid` (RLS), `actor_json` (`identity_id`, `principal_type: user|api_key|agent|system`, `active_role_id`, `impersonator_id`, `ip_hash`, `user_agent_hash`), `action`, `entity_type`, `entity_id`, `before_diff`, `after_diff`, `operation_id`, `traceparent`, `redaction_version`.
+  - Почему курсор polling `(created_at, seq)` может пропустить незакоммиченные параллельные транзакции PG (snapshot visibility gap!), и как гарантировать **zero-gap audit export/SIEM streaming** (`pg_current_xact_id()` / `pg_snapshot_xmin(pg_current_snapshot())` watermark или delay buffer)!
+- **Партиционирование, `DETACH CONCURRENTLY` и холодный архив:**
+  - Автоматическое создание месячных/недельных партиций (`RANGE (created_at)`), тарифная ретенция (`audit.retention_days`: `90/365/1825`), безопасный алгоритм `ALTER TABLE ... DETACH PARTITION ... CONCURRENTLY` → экспорт в S3 (сжатый JSONL/Parquet + SHA-256 checksum в `archive_manifest`) → `DROP TABLE`, без блокировок живых записей.
+- **Tamper-Evidence (доказуемая неизменность) БЕЗ serial bottleneck:**
+  - Почему наивный глобальный `prev_hash = SELECT hash FROM sys_audit_log ORDER BY seq DESC LIMIT 1` убивает конкурентную запись в PG!
+  - Спроектируй масштабируемую альтернативу: **периодический / per-partition Merkle-Tree sealing** (воркер финализирует закрытые батчи/окна по `seq` диапазонам, вычисляет Merkle Root, подписывает Ed25519 и якорит root-хеш в Control Plane или WORM S3 Object Lock) + `REVOKE UPDATE, DELETE, TRUNCATE` для `audit_runtime` + PG `BEFORE UPDATE OR DELETE` trigger.
+- **Конфликт GDPR / 152-ФЗ (право на удаление ПДн) vs Compliance Audit Retention:**
+  - Сравни 3 промышленных подхода: (1) **Zero-PII / Pseudonymized Audit** (в `sys_audit_log` пишутся только `identity_id` и redacted diff без сырых ФИО/телефонов/паспортов); (2) **Per-Subject Crypto-Shredding** (шифрование PII-фрагментов в `payload_encrypted` ключом субъекта `DEK`, уничтожение `DEK` при erasure); (3) **Legal-Basis Exemption + Field Allowlist Redaction** (152-ФЗ ст. 6 / GDPR Art. 17(3)(b) для юридически значимых фактов + обязательный PII-фильтр на входе в `AuditPort`). Выбери оптимальную комбинацию для FlexCRM!
+
+## Блок 5. Движок уведомлений, Дайджесты и Crash-Safe Laravel Reverb Fan-Out
+- **Модель уведомлений и пользовательских предпочтений (`ntf_*`):**
+  - Категории и каналы (`in_app`, `realtime_ws`, `email`, `mobile_push`, `webhook`), `ntf_preferences` (`digest_mode: instant|hourly|daily|off`, `quiet_hours_json` в IANA timezone пользователя), **безусловный override** `is_mandatory_immediate = true` (для `requires_ack`, security/role alerts, HITL confirmations).
+  - Группировка/склейка (`coalescing_key`, напр. 15 комментариев в задаче → 1 обновляемое уведомление с счётчиком), дедупликация, rate-limiting против notification storm при массовых импортах/миграциях.
+- **Crash-Safe Laravel Reverb Fan-Out:**
+  - Объясни и докажи на сценарии сбоя, почему `ntf_realtime_delivery_intents` ОБЯЗАНА иметь **`UNIQUE(source_event_id, recipient_id)`** (а не `UNIQUE(source_event_id)`!), и как pre-ACK запись intents в одной транзакции с `ackdelivery` гарантирует at-least-once доставку при падении воркера/Reverb без сетевого I/O внутри TX (`I-4`).
+  - Батчевый фан-аут для объявлений на 10 000–50 000 сотрудников (`soc.fanout_batch_size = 500`): как не забить очередь Redis и не уронить Reverb (`channel-level broadcast` для всей компании/группы vs `per-user private channel` для личных упоминаний и счётчиков непрочитанных!).
+  - Безопасность Reverb: изоляция `REVERB_APP_SECRET` строго в `apps/comms-social`, авторизация каналов с учётом `active_role_id` и `company_id`, поведение при падении/перезапуске Reverb (backpressure, circuit breaker, ресинхронизация unread badge клиентом при реконнекте).
+
+## Блок 6. Upstream-контракт `SocKit` vs Fallback и Протокол верификации
+- **Чёткая спецификация 4 обязательных upstream-PR в `SocKit` (продуктово-нейтральных, 0 строк `flexcrm`):**
+  - Точные сигнатуры и SQL-гарантии для: (1) `Posts::readMany()` с O(1) батч-проверкой аудитории; (2) `OutboxResourceGuard` Packman-слота; (3) физического стирания `Posts::erase` (`body = NULL` под `CHECK ((body IS NOT NULL) = (content_state = 'retained'))`, очистка `post_revisions.body` без перезаписи `action` + ревизия `'erase'`, `SubjectEraser`); (4) параметризации не-`public` PG-схемы в `sockit:make-panel` и `sockit:panel:migrations`.
+  - Точная матрица паритета для fallback-адаптера `Infrastructure/ChatomFeed/` (чтобы переключение `ChatomFeed ↔ SocKit 1.0` не ломало REST/OpenAPI, MCP-схемы и `feed_announcements_ack`).
+- **Обязательная матрица Security/Resilience/Negative тестов для приёмки (`Phase 06`):**
+  - Safety #5: доказательство отсутствия `voter_id` анонимного опроса в REST-ответах, MCP-выводе, `integration.events`, Reverb-пакетах и `audit.sys_audit_log` (включая негативный тест админа компании!);
+  - Safety #6 & #7: отказ БД (`23514`) при попытке вставить `requires_ack = true` для `kind != 'announcement'`; PCNTL-тест двойного `POST /feed/posts/{id}/ack` → 1 строка, 1 событие;
+  - Safety #8: статический Deptrac + интеграционный тест, доказывающий 0 записей `CompanyFeed` в `crm.crm_timeline`;
+  - Outbox & Reverb resilience: out-of-order событие увеличивает `out_of_order_deferrals` без сжигания `MAX_ATTEMPTS = 12`; падение `IntentWorker` в состоянии `submitting` переводит запись строго в `uncertain`; сбой Reverb на 250-м получателе из 500 при ретрае не создаёт дублей благодаря `UNIQUE(source_event_id, recipient_id)`;
+  - Audit & SIEM: тест `REVOKE UPDATE, DELETE` под `audit_runtime`; тест параллельной долгой TX в PG 19 (доказательство zero-gap polling при экспорте аудита); тест `DETACH PARTITION CONCURRENTLY` под активной записью без блокировок.
+
+## Блок 7. Обязательные инженерные артефакты (DDL, ERD, Sequence Diagrams, Trade-offs, MCP)
+1. **Полный production-ready SQL DDL для PostgreSQL 19 (схемы `social`, `audit`, `integration`):** все host-таблицы (`feed_post_meta` с `CHECK`, `feed_announcements_ack`, `feed_post_discussions`, `feed_polls`/`options`/`votes`, проекция сводной ленты, партиционированный `audit.sys_audit_log` + Merkle-seal таблица + append-only триггеры, `ntf_notifications`, `ntf_preferences`, `ntf_realtime_delivery_intents` с `UNIQUE(source_event_id, recipient_id)`, `integration.events`/`deliveries` с `out_of_order_deferrals` и `SECURITY DEFINER` диагностикой), политики `ENABLE + FORCE RLS` с InitPlan `SET LOCAL`.
+2. **Mermaid-диаграммы:**
+   - Полная `erDiagram` схем `social`, `audit`, `integration`;
+   - `sequenceDiagram` #1: Публикация governance-объявления `requires_ack` → Outbox → `FencedConsumer` → батчевый fan-out `ntf_realtime_delivery_intents` → Reverb push + `sys_audit_log` + ленивый `UPSERT` ack;
+   - `sequenceDiagram` #2: Out-of-order событие в `FencedConsumer` (`out_of_order_deferrals` vs `MAX_ATTEMPTS`) + переход `IntentWorker` в `uncertain` при таймауте внешнего канала.
+3. **Сводные таблицы Trade-Offs:** `SocKit` vs `Chatom` fallback; Fan-out-on-Read vs Fan-out-on-Write для «Моей ленты»; подходы к Tamper-Evident Audit; разрешение конфликта GDPR vs Audit Retention; multi-DB стратегия NATS JetStream vs Kafka.
+4. **Каталог Boundary-Free MCP-инструментов (`soc.*`, `audit.*`, `ntf.*`):** таблица (инструмент, wire-имя, Read/Mutate, HITL `ConfirmationGate`, `AzGuard` capability, защита анонимности `#5`, защита `soc.publish_company_announcement` без `ai.*` обхода).
+
+---
+
+# ЖЁСТКИЕ ТРЕБОВАНИЯ К ФОРМАТУ ОТЧЁТА (СТРОГО ДЛЯ ИИ-АГЕНТА)
+
+1. **Аудитория отчёта — Principal Architect ИИ-агент**, который будет программно разбирать этот файл в следующей сессии и генерировать из него финальные спецификации, SQL-миграции и исполнимые карточки задач.
+2. **ТОЛЬКО чистый GitHub-Flavored Markdown + валидные Mermaid-диаграммы** (`flowchart`, `sequenceDiagram`, `erDiagram`, `stateDiagram-v2`, `classDiagram`; всегда бери в кавычки лейблы со скобками/спецсимволами!).
+3. **СТРОГО ЗАПРЕЩЕНА любая интерактивная графика, HTML-виджеты, canvas/SVG-вставки, дашборды, артефакты рендеринга и внешние визуализаторы.**
+4. **НОЛЬ ВОДЫ, НОЛЬ вступлений, НОЛЬ маркетинговой прозы, НОЛЬ банальных рассуждений.** Начинай сразу с `# 07. Deep Research Report: Company Feed, Domain Events, Audit Logging & Notifications` и структурированных инженерных разделов.
+5. **Максимальная техническая плотность:** каждый тезис подкрепляется точным SQL DDL, алгоритмом, таблицей trade-offs, кодом ошибки HTTP/RFC 9457, именем инварианта или Mermaid-диаграммой.
+6. **Язык:** плотный технический русский с точными английскими идентификаторами (таблицы, колонки, классы, SPI, события, конфиги, SQL/PG 19 конструкции). Не выдумывай несуществующих классов в `SocKit`/`Chatom` — строго опирайся на факты из раздела контекста и явно помечай новые host-компоненты и предлагаемые upstream-PR.
+7. **В конце отчёта обязательно дай блок `## Финальные архитектурные решения (ADR-резюме для Сессии 2)`** — нумерованный чеклист однозначных вердиктов (включая Decision Gate по `SocKit` vs `Chatom` fallback, схему сводной ленты, Merkle-sealing аудита, GDPR-модель и NATS/Kafka seam), критериев приёмки и остаточных рисков.

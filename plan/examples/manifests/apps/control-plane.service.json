@@ -1,0 +1,246 @@
+{
+  "$schema": "../../../architecture/schemas/service.schema.json",
+  "schema_version": 1,
+  "id": "control-plane",
+  "name": "FlexCRM Control Plane Cell",
+  "kind": "owner",
+  "runtime": {
+    "php": "^8.6",
+    "laravel": "^13.44",
+    "dont_discover": ["*"],
+    "discover_events": false,
+    "packman_auto_load_migrations": false,
+    "fpm_pm_max_requests": 1,
+    "octane_forbidden": true,
+    "redis_stores": {
+      "central": "redis-central",
+      "session": "redis-session"
+    }
+  },
+  "db": {
+    "plane": "control-plane",
+    "database": "flexcrm_control",
+    "postgres_version": 19,
+    "schemas": [
+      "provisioning",
+      "identity",
+      "entitlements",
+      "billing",
+      "ai_metering",
+      "integration"
+    ],
+    "public_tables_allowed": [],
+    "role_prefix": "cp",
+    "roles": {
+      "owner": "cp_owner",
+      "migrator": "cp_migrator",
+      "maintenance": "cp_maintenance",
+      "runtime": "cp_runtime",
+      "worker": "cp_worker"
+    },
+    "rls_posture": {
+      "default": "app_scoped_runtime",
+      "schema_overrides": {
+        "billing": {
+          "tables": "billium_*",
+          "rls_mode": "enable_only",
+          "force_rls": false,
+          "gucs": [
+            "billium.installation_ref",
+            "billium.seller_ref",
+            "billium.environment"
+          ],
+          "rationale": "cp_owner owns 28 SECURITY DEFINER ledger routines over 21 ledger tables; FORCE RLS would break ledger execution."
+        }
+      }
+    }
+  },
+  "modules": [
+    "Provisioning",
+    "GlobalIdentity",
+    "Entitlements",
+    "SaasBilling",
+    "AiMetering"
+  ],
+  "processes": {
+    "http": {
+      "stack": "php-8.6-fpm-nginx",
+      "stop_signal": "SIGQUIT",
+      "stop_grace_period": "30s",
+      "process_control_timeout": "25s",
+      "health": {
+        "liveness": "/up",
+        "readiness": "/ready"
+      },
+      "read_only": true,
+      "cap_drop": ["ALL"]
+    },
+    "worker": {
+      "stack": "php-8.6-cli",
+      "stop_signal": "SIGTERM",
+      "stop_grace_period": "35s",
+      "queues": [
+        "cp-provisioning",
+        "cp-entitlements",
+        "cp-billing",
+        "cp-aifina",
+        "cp-ai-metering",
+        "cp-outbox"
+      ],
+      "read_only": true,
+      "cap_drop": ["ALL"]
+    },
+    "scheduler": {
+      "stack": "php-8.6-cli",
+      "stop_signal": "SIGTERM",
+      "stop_grace_period": "30s",
+      "commands": [
+        "cp:provisioning:watchdog",
+        "cp:fleet:tick",
+        "cp:billing:schedule-tick",
+        "cp:aifina:reconcile",
+        "cp:metering:close-windows",
+        "outbox:reconcile"
+      ]
+    },
+    "console": {
+      "stack": "php-8.6-cli",
+      "stop_signal": "SIGTERM",
+      "commands": [
+        "cp:template:build",
+        "cp:template:rotate",
+        "cp:provision-sim:run",
+        "cp:provision-sim:verify",
+        "cp:provision-sim:teardown",
+        "cp:keys:rotate-ed25519"
+      ]
+    }
+  },
+  "rest_prefixes": [
+    "/api/v1/auth/login",
+    "/api/v1/auth/logout",
+    "/api/v1/auth/logout-all",
+    "/api/v1/auth/refresh",
+    "/api/v1/auth/me",
+    "/api/v1/auth/accounts",
+    "/api/v1/auth/switch-account",
+    "/api/v1/identity",
+    "/api/v1/store",
+    "/api/v1/billing",
+    "/api/v1/aifina"
+  ],
+  "forbidden_routes": [
+    "/api/v1/auth/register",
+    "/register"
+  ],
+  "wire_prefixes": [
+    "/internal/v1/provisioning",
+    "/internal/v1/identity",
+    "/internal/v1/entitlements",
+    "/internal/v1/quotas",
+    "/internal/v1/billing",
+    "/internal/v1/ai-metering"
+  ],
+  "provides": {
+    "http": [
+      "cp.provisioning.provision_account",
+      "cp.provisioning.get_saga",
+      "cp.identity.fetch_profile",
+      "cp.identity.revoke_membership",
+      "cp.identity.issue_invitation",
+      "cp.identity.mint_assertion",
+      "cp.entitlements.get_signed_snapshot",
+      "cp.entitlements.sync_snapshot",
+      "cp.entitlements.assign_vertical_slot",
+      "cp.entitlements.record_storage_sample",
+      "cp.quotas.acquire_seat",
+      "cp.quotas.release_seat",
+      "cp.quotas.acquire_capacity",
+      "cp.quotas.release_capacity",
+      "cp.billing.issue_closing_document",
+      "cp.billing.get_account_summary",
+      "cp.ai_metering.budget_preview",
+      "cp.ai_metering.reserve_v2",
+      "cp.ai_metering.authorize_dispatch",
+      "cp.ai_metering.capture_v2",
+      "cp.ai_metering.record_overdraft_v2",
+      "cp.ai_metering.release_v2",
+      "cp.ai_metering.refund_v2",
+      "cp.ai_metering.renew_v2",
+      "cp.ai_metering.status_v2"
+    ],
+    "events": [
+      "tenancy.account.activated",
+      "tenancy.account.suspended",
+      "tenancy.account.moved",
+      "tenancy.account.export_ready",
+      "identity.membership.granted",
+      "identity.membership.revoked",
+      "identity.profile.synced",
+      "identity.revocation_epoch.bumped",
+      "entitlements.policy_epoch.bumped",
+      "entitlements.slot.activated",
+      "entitlements.slot.suspended",
+      "entitlements.overquota.entered",
+      "metering.usage.window_closed",
+      "metering.credits.threshold_80",
+      "metering.credits.threshold_95",
+      "metering.credits.exhausted",
+      "billing.invoice.issued",
+      "billing.payment.succeeded",
+      "billing.payment.refunded",
+      "billing.closing_doc.issued",
+      "billing.aifina.fact_emitted"
+    ],
+    "mcp_modules": [
+      "entitlements",
+      "billing"
+    ]
+  },
+  "consumes": {
+    "http": [
+      "office-files.acl.bump_permission_version",
+      "office-files.legal_hold.place",
+      "comms-social.comms.append_audit_record",
+      "comms-social.comms.erase_subject_data"
+    ],
+    "events": []
+  },
+  "axioma_packages": [
+    "axiomasoft/packman",
+    "axiomasoft/packman-plugins",
+    "axiomasoft/packman-schema",
+    "axiomasoft/tenant",
+    "axiomasoft/tenant-laravel",
+    "axiomasoft/tenant-postgres",
+    "axiomasoft/tariffler",
+    "axiomasoft/tariffler-quotas",
+    "axiomasoft/tariffler-sponsorship",
+    "axiomasoft/billium-contracts",
+    "axiomasoft/billium-core",
+    "axiomasoft/commerz",
+    "axiomasoft/commerz-catalog",
+    "axiomasoft/commerz-pricing",
+    "axiomasoft/commerz-promotions",
+    "axiomasoft/commerz-sales",
+    "axiomasoft/commerz-stored-value",
+    "axiomasoft/controllm-contracts",
+    "axiomasoft/controllm",
+    "axiomasoft/controllm-tariffler",
+    "axiomasoft/controllm-laravel"
+  ],
+  "forbidden_packages": [
+    "axiomasoft/commerz-subscriptions",
+    "axiomasoft/corex"
+  ],
+  "security_invariants": {
+    "zero_io_in_db_transaction": true,
+    "jcs_rfc8785_input_hash": "varchar(96)",
+    "advisory_lock_contention_http": 409,
+    "cross_account_identity": ["H1", "H2", "H3", "H4"],
+    "ru_vat_bps": 2200,
+    "financial_admission_token_ttl_seconds": 300,
+    "account_assertion_ttl_seconds": 45,
+    "global_revocation_sla_seconds": 60
+  }
+}
