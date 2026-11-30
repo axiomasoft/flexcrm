@@ -368,7 +368,7 @@ final readonly class PostgresProvisioningCatalog implements ProvisionAccountStor
 
     public function lockedUnactivatedAccount(Connection $db, ProvisioningSaga $saga): object
     {
-        $account = $db->table(ProvisionAccountHandler::ACCOUNTS)->where('id', $saga->accountId)->lockForUpdate()->first();
+        $account = $db->table(self::ACCOUNTS)->where('id', $saga->accountId)->lockForUpdate()->first();
         ProvisioningSaga::assertUnactivated($account ?? throw new RuntimeException('Provisioning account disappeared.'));
 
         return $account;
@@ -376,7 +376,7 @@ final readonly class PostgresProvisioningCatalog implements ProvisionAccountStor
 
     private function owned(Connection $db, ProvisioningSaga $saga): Builder
     {
-        return $db->table(ProvisionAccountHandler::SAGAS)->where('id', $saga->id)
+        return $db->table(self::SAGAS)->where('id', $saga->id)
             ->where('lease_owner', $saga->leaseOwner)->where('state', $saga->state->value)
             ->where('lease_expires_at', '>', $db->raw('pg_catalog.clock_timestamp()'));
     }
