@@ -1,0 +1,66 @@
+{
+    "preset": {
+        "accounts": [
+            {
+                "account_key": "solo",
+                "departments": [
+                    {
+                        "code": "general",
+                        "company_code": "solo_ip",
+                        "name": "General Office",
+                        "parent_code": null,
+                        "sort_order": 1
+                    }
+                ],
+                "display_name": "Solo Studio IP",
+                "initial_companies": [
+                    {
+                        "code": "solo_ip",
+                        "inn": "770100100101",
+                        "is_primary": true,
+                        "kind": "sole_proprietor",
+                        "kpp": null,
+                        "name": "IP Petrov A.S.",
+                        "ogrn": "326774600000101",
+                        "parent_code": null
+                    }
+                ],
+                "members": [],
+                "org_mode": "single",
+                "owner": {
+                    "email": "owner.solo@sim.flexcrm.test",
+                    "full_name": "Alexey Petrov",
+                    "identity_id": null,
+                    "locale": "ru-RU",
+                    "phone": "+79991000001",
+                    "timezone": "Europe/Moscow"
+                },
+                "slug_prefix": "sim-solo",
+                "vertical_metadata": []
+            }
+        ],
+        "addon_slots": [],
+        "base_plan_version": "solo@2026-01",
+        "billing_cycle": "monthly",
+        "db_count": 1,
+        "funding_mode": "pre_billing_stub",
+        "name": "solo_basic",
+        "org_mode": "single",
+        "quota_overrides": {
+            "crm.companies.max": "1",
+            "org.departments.max": "1",
+            "org.seats.max": "1",
+            "storage.active_bytes": "5368709120"
+        },
+        "shared_actors": [],
+        "title": "Solo / Basic (single company, 1 owner, 1 department, zero vertical slots)",
+        "topology_summary": {
+            "companies": 1,
+            "departments": 1,
+            "users": 1
+        },
+        "vertical_slots": []
+    },
+    "profile": "m1-mvp",
+    "schema_version": "1.0.0"
+}

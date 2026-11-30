@@ -1,0 +1,147 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+use FlexChassis\Testing\LaravelDestructiveGuard;
+use FlexChassis\Testing\UnsafeDatabaseTargetException;
+use FlexCrm\Tools\ProvisionSim\PresetProjectionGenerator;
+use FlexCrm\Tools\ProvisionSim\PresetRegistry;
+use FlexCrm\Tools\ProvisionSim\ProvisionSimRunner;
+use FlexCrm\Tools\ProvisionSim\ProvisionSimTeardown;
+use FlexCrm\Tools\ProvisionSim\ProvisionSimVerifier;
+
+$root = dirname(__DIR__, 2);
+
+spl_autoload_register(static function (string $class) use ($root): void {
+    $map = [
+        'FlexCrm\\Modules\\Provisioning\\Infrastructure\\ProvisioningWireCodec' => '/modules/control-plane/Provisioning/src/Presentation/Http/ProvisionAccountRequest.php',
+        'FlexCrm\\Modules\\Provisioning\\Contracts\\ProvisioningProblem' => '/modules/control-plane/Provisioning/src/Contracts/ProvisionAccountCommand.php',
+        'FlexCrm\\Modules\\GlobalIdentity\\Infrastructure\\IdentityProblem' => '/modules/control-plane/GlobalIdentity/src/Infrastructure/IdentityHttpErrors.php',
+    ];
+    if (isset($map[$class])) {
+        require_once $root.$map[$class];
+
+        return;
+    }
+
+    $prefixes = [
+        'FlexCrm\\Tools\\ProvisionSim\\' => '/tools/provision-sim/src/',
+        'FlexCrm\\DbVerify\\' => '/tools/db-verify/src/',
+        'FlexCrm\\Modules\\Provisioning\\' => '/modules/control-plane/Provisioning/src/',
+        'FlexCrm\\Modules\\GlobalIdentity\\' => '/modules/control-plane/GlobalIdentity/src/',
+        'FlexCrm\\Modules\\OrgStructure\\' => '/modules/crm-core/OrgStructure/src/',
+    ];
+    foreach ($prefixes as $prefix => $dir) {
+        if (str_starts_with($class, $prefix)) {
+            $file = $root.$dir.str_replace('\\', '/', substr($class, strlen($prefix))).'.php';
+            if (is_file($file)) {
+                require_once $file;
+            }
+
+            return;
+        }
+    }
+});
+
+$argvList = array_slice($argv, 1);
+$command = $argvList[0] ?? '';
+$rest = array_slice($argvList, 1);
+
+$jsonMode = in_array('--json', $rest, true);
+$exportFlag = in_array('--export', $rest, true);
+$checkFlag = in_array('--check', $rest, true);
+$profileOpt = null;
+$confirmDb = null;
+$positional = [];
+
+foreach ($rest as $arg) {
+    if (str_starts_with($arg, '--profile=')) {
+        $profileOpt = substr($arg, 10);
+    } elseif (str_starts_with($arg, '--confirm-db=')) {
+        $confirmDb = substr($arg, 13);
+    } elseif (!str_starts_with($arg, '--')) {
+        $positional[] = $arg;
+    }
+}
+
+$emit = static function (array $payload, int $exitCode) use ($jsonMode): never {
+    if ($jsonMode) {
+        fwrite(STDOUT, json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)."\n");
+    } else {
+        $stream = $exitCode === 0 ? STDOUT : STDERR;
+        fwrite($stream, ($payload['error'] ?? json_encode($payload, JSON_UNESCAPED_SLASHES))."\n");
+    }
+    exit($exitCode);
+};
+
+try {
+    $registry = new PresetRegistry();
+    $presetsDir = $root.'/tools/provision-sim/presets';
+
+    if ($command === 'presets') {
+        $generator = new PresetProjectionGenerator($registry, $presetsDir);
+        if ($exportFlag === $checkFlag) {
+            $emit(['ok' => false, 'error' => 'Specify exactly one of --export or --check for presets.'], 2);
+        }
+        $result = $exportFlag ? $generator->export($profileOpt) : $generator->check($profileOpt);
+        $emit($result, ($result['ok'] ?? false) === true ? 0 : 1);
+    }
+
+    $bootstrap = $root.'/packages/runtime/src/bootstrap.php';
+    if (!is_file($bootstrap)) {
+        throw new RuntimeException('Chassis runtime bootstrap not found.');
+    }
+    require_once $bootstrap;
+
+    if ($command === 'run') {
+        $presetName = $positional[0] ?? '';
+        if ($presetName === '') {
+            $emit(['ok' => false, 'error' => 'Usage: provision-sim run <preset> [--json]'], 2);
+        }
+        $runner = new ProvisionSimRunner($root, $registry);
+        $result = $runner->run($presetName, $profileOpt);
+        $emit($result, ($result['ok'] ?? false) === true ? 0 : 1);
+    }
+
+    if ($command === 'verify') {
+        $accountId = $positional[0] ?? '';
+        if ($accountId === '') {
+            $emit(['ok' => false, 'error' => 'Usage: provision-sim verify <account_id> [--json]'], 2);
+        }
+        $verifier = new ProvisionSimVerifier($root);
+        $result = $verifier->verify($accountId);
+        $emit($result, ($result['ok'] ?? false) === true ? 0 : 1);
+    }
+
+    if ($command === 'teardown') {
+        $accountId = $positional[0] ?? '';
+        $teardown = new ProvisionSimTeardown($root);
+        $result = $teardown->teardown($accountId, $confirmDb);
+        $emit($result, ($result['ok'] ?? false) === true ? 0 : 1);
+    }
+
+    $emit([
+        'ok' => false,
+        'error' => 'Usage: provision-sim <presets --export|--check | run <preset> | verify <account_id> | teardown <account_id> --confirm-db=<db>> [--json]',
+    ], 2);
+} catch (UnsafeDatabaseTargetException $guardFailure) {
+    if ($jsonMode) {
+        fwrite(STDOUT, json_encode([
+            'ok' => false,
+            'exit_code' => UnsafeDatabaseTargetException::EXIT_CODE,
+            'error' => $guardFailure->getMessage(),
+        ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)."\n");
+    }
+    if (class_exists(LaravelDestructiveGuard::class)) {
+        LaravelDestructiveGuard::abort($guardFailure);
+    }
+    fwrite(STDERR, $guardFailure->getMessage()."\n");
+    exit(UnsafeDatabaseTargetException::EXIT_CODE);
+} catch (Throwable $failure) {
+    $emit([
+        'ok' => false,
+        'error' => $failure->getMessage(),
+        'exception' => $failure::class,
+    ], 1);
+}

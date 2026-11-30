@@ -1,0 +1,156 @@
+{
+    "preset": {
+        "accounts": [
+            {
+                "account_key": "smb",
+                "departments": [
+                    {
+                        "code": "exec",
+                        "company_code": "smb_hq",
+                        "name": "Executive",
+                        "parent_code": null,
+                        "sort_order": 1
+                    },
+                    {
+                        "code": "sales",
+                        "company_code": "smb_hq",
+                        "name": "Commercial Sales",
+                        "parent_code": "exec",
+                        "sort_order": 2
+                    },
+                    {
+                        "code": "sales_b2b",
+                        "company_code": "smb_hq",
+                        "name": "B2B Desk",
+                        "parent_code": "sales",
+                        "sort_order": 3
+                    },
+                    {
+                        "code": "accounting",
+                        "company_code": "smb_hq",
+                        "name": "Accounting",
+                        "parent_code": "exec",
+                        "sort_order": 4
+                    },
+                    {
+                        "code": "operations",
+                        "company_code": "smb_hq",
+                        "name": "Warehouse Ops",
+                        "parent_code": "exec",
+                        "sort_order": 5
+                    }
+                ],
+                "display_name": "StroySnab Pro LLC",
+                "initial_companies": [
+                    {
+                        "code": "smb_hq",
+                        "inn": "7707083893",
+                        "is_primary": true,
+                        "kind": "legal_entity",
+                        "kpp": "770701001",
+                        "name": "StroySnab Pro LLC",
+                        "ogrn": "1027700132195",
+                        "parent_code": null
+                    }
+                ],
+                "members": [
+                    {
+                        "company_code": "smb_hq",
+                        "company_role": "director",
+                        "department_code": "exec",
+                        "dept_role": "head",
+                        "email": "director.smb@sim.flexcrm.test",
+                        "full_name": "Olga Sokolova",
+                        "key": "director"
+                    },
+                    {
+                        "company_code": "smb_hq",
+                        "company_role": "manager",
+                        "department_code": "sales",
+                        "dept_role": "head",
+                        "email": "manager.smb@sim.flexcrm.test",
+                        "full_name": "Dmitry Morozov",
+                        "key": "manager"
+                    },
+                    {
+                        "company_code": "smb_hq",
+                        "company_role": "accountant",
+                        "department_code": "accounting",
+                        "dept_role": "head",
+                        "email": "accountant.smb@sim.flexcrm.test",
+                        "full_name": "Natalia Orlova",
+                        "key": "accountant"
+                    },
+                    {
+                        "company_code": "smb_hq",
+                        "company_role": "sales",
+                        "department_code": "sales_b2b",
+                        "dept_role": "member",
+                        "email": "sales1.smb@sim.flexcrm.test",
+                        "full_name": "Igor Kuzmin",
+                        "key": "sales_1"
+                    },
+                    {
+                        "company_code": "smb_hq",
+                        "company_role": "sales",
+                        "department_code": "operations",
+                        "dept_role": "member",
+                        "email": "sales2.smb@sim.flexcrm.test",
+                        "full_name": "Anna Lebedeva",
+                        "key": "sales_2"
+                    }
+                ],
+                "org_mode": "single",
+                "owner": {
+                    "email": "owner.smb@sim.flexcrm.test",
+                    "full_name": "Sergey Volkov",
+                    "identity_id": null,
+                    "locale": "ru-RU",
+                    "phone": "+79992000001",
+                    "timezone": "Europe/Moscow"
+                },
+                "slug_prefix": "sim-smb",
+                "vertical_metadata": [
+                    {
+                        "code": "default_5x2",
+                        "kind": "shift_schedule",
+                        "module_key": "app:attendance"
+                    },
+                    {
+                        "code": "smb_standard",
+                        "kind": "price_book",
+                        "module_key": "app:tenant_commerce"
+                    }
+                ]
+            }
+        ],
+        "addon_slots": [
+            "addon:storage"
+        ],
+        "base_plan_version": "smb_pro@2026-01",
+        "billing_cycle": "monthly",
+        "db_count": 1,
+        "funding_mode": "pre_billing_stub",
+        "name": "smb_pro",
+        "org_mode": "single",
+        "quota_overrides": {
+            "crm.companies.max": "1",
+            "org.departments.max": "25",
+            "org.seats.max": "25",
+            "storage.active_bytes": "107374182400"
+        },
+        "shared_actors": [],
+        "title": "SMB Pro (single company, 5 ltree departments, 6 users, active quotas)",
+        "topology_summary": {
+            "companies": 1,
+            "departments": 5,
+            "users": 6
+        },
+        "vertical_slots": [
+            "app:attendance",
+            "app:tenant_commerce"
+        ]
+    },
+    "profile": "m1-mvp",
+    "schema_version": "1.0.0"
+}

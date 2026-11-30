@@ -1,0 +1,60 @@
+{
+    "active_profile": "m1-mvp",
+    "funding_mode_by_profile": {
+        "full": "billium_ar",
+        "m1-mvp": "pre_billing_stub"
+    },
+    "generator": "PresetRegistry",
+    "presets": [
+        {
+            "base_plan_version": "solo@2026-01",
+            "db_count": 1,
+            "file": "solo_basic.json",
+            "funding_mode": "pre_billing_stub",
+            "name": "solo_basic",
+            "org_mode": "single",
+            "sha256": "406f3b8fe9a23e9ee449b13baf10360ab1ce6716ebb3163e639a5cd320566078",
+            "vertical_slots": []
+        },
+        {
+            "base_plan_version": "smb_pro@2026-01",
+            "db_count": 1,
+            "file": "smb_pro.json",
+            "funding_mode": "pre_billing_stub",
+            "name": "smb_pro",
+            "org_mode": "single",
+            "sha256": "50c20b7d993ee547bb1dd7e744525bc51c273ea684a49281c797b5f25b4b7d36",
+            "vertical_slots": [
+                "app:attendance",
+                "app:tenant_commerce"
+            ]
+        },
+        {
+            "base_plan_version": "holding_enterprise@2026-01",
+            "db_count": 1,
+            "file": "holding_construction_ent.json",
+            "funding_mode": "pre_billing_stub",
+            "name": "holding_construction_ent",
+            "org_mode": "holding",
+            "sha256": "e32aaf94c1b6d50d70fdf2666748aeb657dd2ba1b49fde356fd5e12ec7c402b3",
+            "vertical_slots": [
+                "app:construction",
+                "app:tenant_commerce",
+                "app:attendance"
+            ]
+        },
+        {
+            "base_plan_version": "smb_pro@2026-01",
+            "db_count": 2,
+            "file": "cross_account_accountant.json",
+            "funding_mode": "pre_billing_stub",
+            "name": "cross_account_accountant",
+            "org_mode": "single",
+            "sha256": "0ad85b32ff9900bde4494f1736462088114019891538cd345f1d4986ef390dd7",
+            "vertical_slots": [
+                "app:construction"
+            ]
+        }
+    ],
+    "schema_version": "1.0.0"
+}

@@ -1,0 +1,126 @@
+{
+    "preset": {
+        "accounts": [
+            {
+                "account_key": "acc_alpha",
+                "departments": [
+                    {
+                        "code": "alpha_acc",
+                        "company_code": "alpha_hq",
+                        "name": "Alpha Accounting",
+                        "parent_code": null,
+                        "sort_order": 1
+                    }
+                ],
+                "display_name": "Alpha Stroy LLC",
+                "initial_companies": [
+                    {
+                        "code": "alpha_hq",
+                        "inn": "7704000101",
+                        "is_primary": true,
+                        "kind": "legal_entity",
+                        "kpp": "770401001",
+                        "name": "Alpha Stroy LLC",
+                        "ogrn": "1027704000101",
+                        "parent_code": null
+                    }
+                ],
+                "members": [],
+                "org_mode": "single",
+                "owner": {
+                    "email": "owner.alpha@sim.flexcrm.test",
+                    "full_name": "Alexandr Alpha",
+                    "identity_id": null,
+                    "locale": "ru-RU",
+                    "phone": "+79994000001",
+                    "timezone": "Europe/Moscow"
+                },
+                "slug_prefix": "sim-alpha",
+                "vertical_metadata": []
+            },
+            {
+                "account_key": "acc_beta",
+                "departments": [
+                    {
+                        "code": "beta_acc",
+                        "company_code": "beta_hq",
+                        "name": "Beta Finance",
+                        "parent_code": null,
+                        "sort_order": 1
+                    }
+                ],
+                "display_name": "Beta Project LLC",
+                "initial_companies": [
+                    {
+                        "code": "beta_hq",
+                        "inn": "7704000202",
+                        "is_primary": true,
+                        "kind": "legal_entity",
+                        "kpp": "770401002",
+                        "name": "Beta Project LLC",
+                        "ogrn": "1027704000202",
+                        "parent_code": null
+                    }
+                ],
+                "members": [],
+                "org_mode": "single",
+                "owner": {
+                    "email": "owner.beta@sim.flexcrm.test",
+                    "full_name": "Boris Beta",
+                    "identity_id": null,
+                    "locale": "ru-RU",
+                    "phone": "+79994000002",
+                    "timezone": "Europe/Moscow"
+                },
+                "slug_prefix": "sim-beta",
+                "vertical_metadata": []
+            }
+        ],
+        "addon_slots": [],
+        "base_plan_version": "smb_pro@2026-01",
+        "billing_cycle": "monthly",
+        "db_count": 2,
+        "funding_mode": "pre_billing_stub",
+        "name": "cross_account_accountant",
+        "org_mode": "single",
+        "quota_overrides": {
+            "crm.companies.max": "1",
+            "org.departments.max": "10",
+            "org.seats.max": "15",
+            "storage.active_bytes": "53687091200"
+        },
+        "shared_actors": [
+            {
+                "email": "accountant.cross@sim.flexcrm.test",
+                "full_name": "Elena Smirnova",
+                "key": "external_accountant",
+                "memberships": {
+                    "acc_alpha": {
+                        "company_code": "alpha_hq",
+                        "company_role": "accountant_viewer",
+                        "department_code": "alpha_acc",
+                        "dept_role": "head"
+                    },
+                    "acc_beta": {
+                        "company_code": "beta_hq",
+                        "company_role": "account_admin",
+                        "department_code": "beta_acc",
+                        "dept_role": "head"
+                    }
+                },
+                "phone": "+79994000099"
+            }
+        ],
+        "title": "Cross-Account Accountant (2 physical DBs acc_alpha + acc_beta, shared cp_identities.id H1-H4)",
+        "topology_summary": {
+            "accounts": 2,
+            "cp_hotpath_queries": 0,
+            "shared_cp_identities": 1
+        },
+        "vertical_slots": [
+            "app:construction"
+        ]
+    },
+    "profile": "m1-mvp",
+    "schema_version": "1.0.0"
+}
