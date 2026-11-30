@@ -1,0 +1,288 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:flexcrm:crm-core:wire:org:v1",
+  "title": "Signed Org Structure Wire Payloads",
+  "x-required-headers": [
+    "FlexCrm-Context",
+    "FlexCrm-Context-Sig",
+    "FlexCrm-Operation-Id",
+    "X-FlexCrm-Content-Digest",
+    "FlexCrm-Deadline-Remaining-Ms",
+    "traceparent"
+  ],
+  "x-operations": {
+    "crm-core.org.get_company_tree": {
+      "method": "POST",
+      "path": "/internal/v1/org/get-company-tree",
+      "idempotencyRequired": false,
+      "request": {
+        "$ref": "#/$defs/get_company_tree_request"
+      },
+      "response": {
+        "$ref": "#/$defs/get_company_tree_response"
+      }
+    },
+    "crm-core.org.get_user_org_context": {
+      "method": "POST",
+      "path": "/internal/v1/org/get-user-context",
+      "idempotencyRequired": false,
+      "request": {
+        "$ref": "#/$defs/get_user_org_context_request"
+      },
+      "response": {
+        "$ref": "#/$defs/get_user_org_context_response"
+      }
+    },
+    "crm-core.org.accept_invitation": {
+      "method": "POST",
+      "path": "/internal/v1/org/accept-invitation",
+      "idempotencyRequired": true,
+      "request": {
+        "$ref": "#/$defs/accept_invitation_request"
+      },
+      "response": {
+        "$ref": "#/$defs/accept_invitation_response"
+      }
+    }
+  },
+  "$defs": {
+    "get_company_tree_request": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "root_company_id": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$"
+        }
+      },
+      "required": []
+    },
+    "get_company_tree_response": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "org_epoch": {
+          "type": "integer"
+        },
+        "companies": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$"
+              },
+              "parent_id": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "path_ltree": {
+                "type": "string",
+                "pattern": "^[a-z0-9_]+(\\.[a-z0-9_]+)*$"
+              },
+              "kind": {
+                "enum": [
+                  "holding_root",
+                  "legal_entity",
+                  "branch"
+                ]
+              },
+              "is_read_only": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "id",
+              "parent_id",
+              "path_ltree",
+              "kind",
+              "is_read_only"
+            ]
+          }
+        }
+      },
+      "required": [
+        "org_epoch",
+        "companies"
+      ]
+    },
+    "get_user_org_context_request": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "user_id": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$"
+        }
+      },
+      "required": [
+        "user_id"
+      ]
+    },
+    "get_user_org_context_response": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "org_epoch": {
+          "type": "integer"
+        },
+        "status": {
+          "enum": [
+            "invited",
+            "active",
+            "suspended",
+            "removed"
+          ]
+        },
+        "company_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$"
+          }
+        },
+        "department_memberships": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "department_id": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$"
+              },
+              "member_role": {
+                "enum": [
+                  "member",
+                  "head",
+                  "deputy"
+                ]
+              },
+              "is_primary": {
+                "type": "boolean"
+              },
+              "path_ltree": {
+                "type": "string",
+                "pattern": "^[a-z0-9_]+(\\.[a-z0-9_]+)*$"
+              }
+            },
+            "required": [
+              "department_id",
+              "member_role",
+              "is_primary",
+              "path_ltree"
+            ]
+          }
+        }
+      },
+      "required": [
+        "org_epoch",
+        "status",
+        "company_ids",
+        "department_memberships"
+      ]
+    },
+    "accept_invitation_request": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "invitation_id": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$"
+        },
+        "identity_id": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$"
+        },
+        "target_role_id": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$"
+        },
+        "profile": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "full_name": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "email": {
+              "type": "string",
+              "format": "email",
+              "maxLength": 254
+            },
+            "locale": {
+              "type": "string",
+              "maxLength": 24
+            },
+            "timezone": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "profile_version": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "required": [
+            "full_name",
+            "email",
+            "locale",
+            "timezone",
+            "profile_version"
+          ]
+        }
+      },
+      "required": [
+        "invitation_id",
+        "identity_id",
+        "target_role_id",
+        "profile"
+      ]
+    },
+    "accept_invitation_response": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "account_id": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$"
+        },
+        "company_id": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$"
+        },
+        "org_user_id": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$"
+        }
+      },
+      "required": [
+        "account_id",
+        "company_id",
+        "org_user_id"
+      ]
+    }
+  }
+}

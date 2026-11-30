@@ -1,0 +1,174 @@
+openapi: 3.1.0
+info:
+  title: CRM Core Global Search REST v1
+  version: 1.0.0
+x-flexcrm-cell: crm-core
+security:
+- AccountAssertion: []
+- InteractiveSession: []
+paths:
+  /api/v1/search:
+    get:
+      operationId: searchCrmGlobally
+      parameters:
+      - name: q
+        in: query
+        required: true
+        schema:
+          type: string
+          minLength: 2
+          maxLength: 128
+      - name: types
+        in: query
+        required: false
+        schema:
+          type: string
+          examples:
+          - company,department,user
+      - name: field
+        in: query
+        required: false
+        schema:
+          type: string
+          default: display_name
+      - $ref: '#/components/parameters/Cursor'
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 50
+          default: 20
+      responses:
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                          pattern: ^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$
+                        type:
+                          type: string
+                        display_name:
+                          type: string
+                        snippet:
+                          type: string
+                        company_name:
+                          type: string
+                        department_name:
+                          type: string
+                      required:
+                      - id
+                      - type
+                      - display_name
+                      - snippet
+                  meta:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      next_cursor:
+                        anyOf:
+                        - type: string
+                        - type: 'null'
+                      prev_cursor:
+                        anyOf:
+                        - type: string
+                        - type: 'null'
+                      has_more:
+                        type: boolean
+                      limit:
+                        type: integer
+                        minimum: 1
+                        maximum: 50
+                    required:
+                    - next_cursor
+                    - prev_cursor
+                    - has_more
+                    - limit
+                required:
+                - data
+                - meta
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '422':
+          $ref: '#/components/responses/Problem'
+        '429':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
+components:
+  securitySchemes:
+    AccountAssertion:
+      type: http
+      scheme: bearer
+    InteractiveSession:
+      type: apiKey
+      in: cookie
+      name: flexcrm_session
+  responses:
+    Problem:
+      description: RFC 9457 Problem Details
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+  parameters:
+    Cursor:
+      name: cursor
+      in: query
+      required: false
+      schema:
+        type: string
+        maxLength: 4096
+  schemas:
+    Problem:
+      type: object
+      additionalProperties: false
+      properties:
+        type:
+          type: string
+          pattern: ^urn:flexcrm:error:[a-z][a-z0-9_]{1,95}$
+        title:
+          type: string
+        status:
+          type: integer
+          minimum: 400
+          maximum: 599
+        detail:
+          type: string
+        error_code:
+          type: string
+          pattern: ^[a-z][a-z0-9_]+$
+        retryable:
+          type: boolean
+        trace_id:
+          type: string
+          pattern: ^[a-f0-9]{32}$
+        retry_after:
+          type: integer
+          minimum: 0
+          maximum: 86400
+      required:
+      - type
+      - title
+      - status
+      - detail
+      - error_code
+      - retryable
+      - trace_id

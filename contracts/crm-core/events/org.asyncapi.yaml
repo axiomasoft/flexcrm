@@ -1,0 +1,438 @@
+asyncapi: 3.0.0
+info:
+  title: CRM Core Organization Events
+  version: 1.0.0
+channels:
+  org_company_created:
+    address: org.company.created
+    messages:
+      org_company_created:
+        $ref: '#/components/messages/org_company_created'
+  org_company_updated:
+    address: org.company.updated
+    messages:
+      org_company_updated:
+        $ref: '#/components/messages/org_company_updated'
+  org_company_archived:
+    address: org.company.archived
+    messages:
+      org_company_archived:
+        $ref: '#/components/messages/org_company_archived'
+  org_department_created:
+    address: org.department.created
+    messages:
+      org_department_created:
+        $ref: '#/components/messages/org_department_created'
+  org_department_moved:
+    address: org.department.moved
+    messages:
+      org_department_moved:
+        $ref: '#/components/messages/org_department_moved'
+  org_department_archived:
+    address: org.department.archived
+    messages:
+      org_department_archived:
+        $ref: '#/components/messages/org_department_archived'
+  org_department_member_added:
+    address: org.department_member.added
+    messages:
+      org_department_member_added:
+        $ref: '#/components/messages/org_department_member_added'
+  org_department_member_role_changed:
+    address: org.department_member.role_changed
+    messages:
+      org_department_member_role_changed:
+        $ref: '#/components/messages/org_department_member_role_changed'
+  org_department_member_removed:
+    address: org.department_member.removed
+    messages:
+      org_department_member_removed:
+        $ref: '#/components/messages/org_department_member_removed'
+  org_user_activated:
+    address: org.user.activated
+    messages:
+      org_user_activated:
+        $ref: '#/components/messages/org_user_activated'
+  org_user_deactivated:
+    address: org.user.deactivated
+    messages:
+      org_user_deactivated:
+        $ref: '#/components/messages/org_user_deactivated'
+operations:
+  publish_org_company_created:
+    action: send
+    channel:
+      $ref: '#/channels/org_company_created'
+    messages:
+    - $ref: '#/channels/org_company_created/messages/org_company_created'
+  publish_org_company_updated:
+    action: send
+    channel:
+      $ref: '#/channels/org_company_updated'
+    messages:
+    - $ref: '#/channels/org_company_updated/messages/org_company_updated'
+  publish_org_company_archived:
+    action: send
+    channel:
+      $ref: '#/channels/org_company_archived'
+    messages:
+    - $ref: '#/channels/org_company_archived/messages/org_company_archived'
+  publish_org_department_created:
+    action: send
+    channel:
+      $ref: '#/channels/org_department_created'
+    messages:
+    - $ref: '#/channels/org_department_created/messages/org_department_created'
+  publish_org_department_moved:
+    action: send
+    channel:
+      $ref: '#/channels/org_department_moved'
+    messages:
+    - $ref: '#/channels/org_department_moved/messages/org_department_moved'
+  publish_org_department_archived:
+    action: send
+    channel:
+      $ref: '#/channels/org_department_archived'
+    messages:
+    - $ref: '#/channels/org_department_archived/messages/org_department_archived'
+  publish_org_department_member_added:
+    action: send
+    channel:
+      $ref: '#/channels/org_department_member_added'
+    messages:
+    - $ref: '#/channels/org_department_member_added/messages/org_department_member_added'
+  publish_org_department_member_role_changed:
+    action: send
+    channel:
+      $ref: '#/channels/org_department_member_role_changed'
+    messages:
+    - $ref: '#/channels/org_department_member_role_changed/messages/org_department_member_role_changed'
+  publish_org_department_member_removed:
+    action: send
+    channel:
+      $ref: '#/channels/org_department_member_removed'
+    messages:
+    - $ref: '#/channels/org_department_member_removed/messages/org_department_member_removed'
+  publish_org_user_activated:
+    action: send
+    channel:
+      $ref: '#/channels/org_user_activated'
+    messages:
+    - $ref: '#/channels/org_user_activated/messages/org_user_activated'
+  publish_org_user_deactivated:
+    action: send
+    channel:
+      $ref: '#/channels/org_user_deactivated'
+    messages:
+    - $ref: '#/channels/org_user_deactivated/messages/org_user_deactivated'
+components:
+  messages:
+    org_company_created:
+      name: org.company.created
+      contentType: application/json
+      x-ordering-key: org:company:{company_id}
+      payload:
+        type: object
+        additionalProperties: false
+        properties:
+          company_id:
+            type: string
+            format: uuid
+            pattern: ^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$
+          org_epoch:
+            type: integer
+          parent_company_id:
+            anyOf:
+            - type: string
+              format: uuid
+              pattern: ^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$
+            - type: 'null'
+          path:
+            type: string
+            pattern: ^[a-z0-9_]+(\.[a-z0-9_]+)*$
+          kind:
+            enum:
+            - holding_root
+            - legal_entity
+            - branch
+        required:
+        - company_id
+        - org_epoch
+        - parent_company_id
+        - path
+        - kind
+    org_company_updated:
+      name: org.company.updated
+      contentType: application/json
+      x-ordering-key: org:company:{company_id}
+      payload:
+        type: object
+        additionalProperties: false
+        properties:
+          company_id:
+            type: string
+            format: uuid
+            pattern: ^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$
+          org_epoch:
+            type: integer
+          parent_company_id:
+            anyOf:
+            - type: string
+              format: uuid
+              pattern: ^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$
+            - type: 'null'
+          old_path:
+            type: string
+            pattern: ^[a-z0-9_]+(\.[a-z0-9_]+)*$
+          new_path:
+            type: string
+            pattern: ^[a-z0-9_]+(\.[a-z0-9_]+)*$
+        required:
+        - company_id
+        - org_epoch
+        - parent_company_id
+        - old_path
+        - new_path
+    org_company_archived:
+      name: org.company.archived
+      contentType: application/json
+      x-ordering-key: org:company:{company_id}
+      payload:
+        type: object
+        additionalProperties: false
+        properties:
+          company_id:
+            type: string
+            format: uuid
+            pattern: ^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$
+          org_epoch:
+            type: integer
+        required:
+        - company_id
+        - org_epoch
+    org_department_created:
+      name: org.department.created
+      contentType: application/json
+      x-ordering-key: org:department:{department_id}
+      payload:
+        type: object
+        additionalProperties: false
+        properties:
+          company_id:
+            type: string
+            format: uuid
+            pattern: ^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$
+          department_id:
+            type: string
+            format: uuid
+            pattern: ^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$
+          org_epoch:
+            type: integer
+          parent_id:
+            anyOf:
+            - type: string
+              format: uuid
+              pattern: ^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$
+            - type: 'null'
+          path:
+            type: string
+            pattern: ^[a-z0-9_]+(\.[a-z0-9_]+)*$
+        required:
+        - company_id
+        - department_id
+        - org_epoch
+        - parent_id
+        - path
+    org_department_moved:
+      name: org.department.moved
+      contentType: application/json
+      x-ordering-key: org:department:{department_id}
+      payload:
+        type: object
+        additionalProperties: false
+        properties:
+          company_id:
+            type: string
+            format: uuid
+            pattern: ^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$
+          department_id:
+            type: string
+            format: uuid
+            pattern: ^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$
+          org_epoch:
+            type: integer
+          parent_id:
+            anyOf:
+            - type: string
+              format: uuid
+              pattern: ^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$
+            - type: 'null'
+          old_path:
+            type: string
+            pattern: ^[a-z0-9_]+(\.[a-z0-9_]+)*$
+          new_path:
+            type: string
+            pattern: ^[a-z0-9_]+(\.[a-z0-9_]+)*$
+        required:
+        - company_id
+        - department_id
+        - org_epoch
+        - parent_id
+        - old_path
+        - new_path
+    org_department_archived:
+      name: org.department.archived
+      contentType: application/json
+      x-ordering-key: org:department:{department_id}
+      payload:
+        type: object
+        additionalProperties: false
+        properties:
+          company_id:
+            type: string
+            format: uuid
+            pattern: ^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$
+          department_id:
+            type: string
+            format: uuid
+            pattern: ^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$
+          org_epoch:
+            type: integer
+        required:
+        - company_id
+        - department_id
+        - org_epoch
+    org_department_member_added:
+      name: org.department_member.added
+      contentType: application/json
+      x-ordering-key: org:department_member:{company_id}:{user_id}
+      payload:
+        type: object
+        additionalProperties: false
+        properties:
+          company_id:
+            type: string
+            format: uuid
+            pattern: ^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$
+          department_id:
+            type: string
+            format: uuid
+            pattern: ^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$
+          user_id:
+            type: string
+            format: uuid
+            pattern: ^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$
+          role:
+            enum:
+            - member
+            - head
+            - deputy
+          is_primary:
+            type: boolean
+        required:
+        - company_id
+        - department_id
+        - user_id
+        - role
+        - is_primary
+    org_department_member_role_changed:
+      name: org.department_member.role_changed
+      contentType: application/json
+      x-ordering-key: org:department_member:{company_id}:{user_id}
+      payload:
+        type: object
+        additionalProperties: false
+        properties:
+          company_id:
+            type: string
+            format: uuid
+            pattern: ^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$
+          department_id:
+            type: string
+            format: uuid
+            pattern: ^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$
+          user_id:
+            type: string
+            format: uuid
+            pattern: ^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$
+          role:
+            enum:
+            - member
+            - head
+            - deputy
+          is_primary:
+            type: boolean
+        required:
+        - company_id
+        - department_id
+        - user_id
+        - role
+        - is_primary
+    org_department_member_removed:
+      name: org.department_member.removed
+      contentType: application/json
+      x-ordering-key: org:department_member:{company_id}:{user_id}
+      payload:
+        type: object
+        additionalProperties: false
+        properties:
+          company_id:
+            type: string
+            format: uuid
+            pattern: ^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$
+          department_id:
+            type: string
+            format: uuid
+            pattern: ^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$
+          user_id:
+            type: string
+            format: uuid
+            pattern: ^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$
+        required:
+        - company_id
+        - department_id
+        - user_id
+    org_user_activated:
+      name: org.user.activated
+      contentType: application/json
+      x-ordering-key: org:user:{user_id}
+      payload:
+        type: object
+        additionalProperties: false
+        properties:
+          user_id:
+            type: string
+            format: uuid
+            pattern: ^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$
+          company_id:
+            type: string
+            format: uuid
+            pattern: ^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$
+          status:
+            const: active
+        required:
+        - user_id
+        - company_id
+        - status
+    org_user_deactivated:
+      name: org.user.deactivated
+      contentType: application/json
+      x-ordering-key: org:user:{user_id}
+      payload:
+        type: object
+        additionalProperties: false
+        properties:
+          user_id:
+            type: string
+            format: uuid
+            pattern: ^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$
+          company_id:
+            type: string
+            format: uuid
+            pattern: ^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$
+          status:
+            const: removed
+        required:
+        - user_id
+        - company_id
+        - status
