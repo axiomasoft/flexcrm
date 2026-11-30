@@ -1,0 +1,50 @@
+<?php
+
+declare(strict_types=1);
+
+namespace FlexCrm\Modules\Messenger\Presentation\Http\Controllers;
+
+use FlexCrm\Modules\Messenger\Application\Services\MessengerAttachments;
+use FlexCrm\Modules\Messenger\Domain\MessengerProblem;
+use FlexCrm\Modules\Messenger\Domain\AttachmentUpload;
+use FlexCrm\Modules\Messenger\Presentation\Http\Requests\MessengerRequest;
+use FlexCrm\Modules\Messenger\Presentation\Http\Resources\AttachmentResource;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Response;
+
+final readonly class AttachmentController
+{
+    public function __construct(private MessengerAttachments $attachments) {}
+
+    public function store(MessengerRequest $request, string $channel): JsonResponse
+    {
+        $file = $request->file('file');
+        $path = $file instanceof \Illuminate\Http\UploadedFile ? $file->getRealPath() : false;
+        if ($path === false) {
+            throw new MessengerProblem(422, 'unreadable_upload');
+        }
+
+        $voice = $request->boolean('voice');
+        $id = $this->attachments->upload($request->access(), new AttachmentUpload(
+            strtolower($request->validated('operation_id')), strtolower($channel),
+            strtolower($request->validated('message_id')), $path, $voice,
+        ));
+
+        return (new AttachmentResource($id))->response()->setStatusCode($voice ? 202 : 201);
+    }
+
+    public function show(MessengerRequest $request, string $attachment): Response
+    {
+        $access = $request->access();
+        $pointer = $this->attachments->authorizeDownload($access, strtolower($attachment));
+
+        // Nginx serves the bytes and determines whether the client range produces a 206 or 416.
+        return response('', 200, [
+            'X-Accel-Redirect' => '/_internal_files/'.$pointer->objectKey($access->scope->accountId),
+            'Cache-Control' => 'private, no-store',
+            'X-Content-Type-Options' => 'nosniff',
+            'Content-Type' => 'application/octet-stream',
+            'Content-Disposition' => 'attachment',
+        ]);
+    }
+}

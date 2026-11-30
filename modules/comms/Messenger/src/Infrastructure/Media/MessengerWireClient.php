@@ -1,0 +1,57 @@
+<?php
+
+declare(strict_types=1);
+
+namespace FlexCrm\Modules\Messenger\Infrastructure\Media;
+
+use FlexChassis\Runtime\FileSecrets;
+use FlexChassis\Runtime\Wire\MountedWireKeys;
+use FlexChassis\Wire\Client\CurlWireTransport;
+use FlexChassis\Wire\Client\WireClient;
+use FlexChassis\Wire\Signing\WireContext;
+use FlexChassis\Wire\Signing\WireHeaderConfig;
+use FlexChassis\Wire\WireOperation;
+use FlexChassis\Wire\WireProtocol;
+use FlexChassis\Wire\WireResult;
+use FlexCrm\Modules\Messenger\Domain\MessengerAccess;
+use FlexCrm\Modules\Messenger\Domain\MessengerProblem;
+use Illuminate\Database\DatabaseManager;
+use RuntimeException;
+
+final readonly class MessengerWireClient
+{
+    private WireClient $client;
+    private WireHeaderConfig $headers;
+
+    public function __construct(DatabaseManager $database)
+    {
+        $this->headers = new WireHeaderConfig('FlexCrm', 'comms', signatureSuffix: 'Context-Sig');
+        $keys = new MountedWireKeys(new FileSecrets((string) (getenv('COMMS_WIRE_KEY_DIR') ?: '/run/secrets/comms/wire')));
+        $transport = new CurlWireTransport([
+            'files' => (string) getenv('FLEXCRM_FILES_WIRE_ORIGIN'),
+            'crm' => (string) getenv('FLEXCRM_CRM_WIRE_ORIGIN'),
+        ], curl_init(...), curl_exec(...));
+        $this->client = new WireClient(new WireProtocol($this->headers, $keys), $transport, $database->getConnections(...));
+    }
+
+    /** @param array<string, mixed> $body */
+    public function call(
+        MessengerAccess $access,
+        string $audience,
+        WireOperation $operation,
+        string $operationId,
+        ?string $idempotencyKey,
+        array $body,
+    ): WireResult {
+        $claims = $access->wireClaims ?? throw new MessengerProblem(503, 'messenger_authority_unavailable');
+        $claims['audience_cell'] = $audience;
+        try {
+            $context = WireContext::fromClaims($claims, $this->headers);
+            $receipt = $this->client->call($operation, $context, $operationId, $idempotencyKey, json_encode($body, JSON_THROW_ON_ERROR));
+
+            return $receipt->result;
+        } catch (RuntimeException | \InvalidArgumentException) {
+            throw new MessengerProblem(503, 'messenger_authority_unavailable');
+        }
+    }
+}

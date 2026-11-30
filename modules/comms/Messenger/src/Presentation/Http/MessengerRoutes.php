@@ -1,0 +1,29 @@
+<?php
+
+declare(strict_types=1);
+
+namespace FlexCrm\Modules\Messenger\Presentation\Http;
+
+use FlexCrm\Modules\Messenger\Presentation\Http\Controllers\AttachmentController;
+use FlexCrm\Modules\Messenger\Presentation\Http\Controllers\ChannelController;
+use FlexCrm\Modules\Messenger\Presentation\Http\Controllers\MessageController;
+use Illuminate\Routing\Router;
+
+final class MessengerRoutes
+{
+    public static function register(Router $router): void
+    {
+        $router->group(['prefix' => 'api/v1/comms', 'middleware' => ['api', RequireMessengerAccess::class]], static function (Router $router): void {
+            $router->post('direct', [ChannelController::class, 'direct'])->name('comms.direct');
+            $router->get('channels', [ChannelController::class, 'index'])->name('comms.channels.index');
+            $router->post('channels', [ChannelController::class, 'store'])->name('comms.channels.store');
+            $router->get('channels/{channel}/messages', [MessageController::class, 'index'])->whereUuid('channel')->name('comms.messages.index');
+            $router->post('channels/{channel}/messages', [MessageController::class, 'store'])->whereUuid('channel')->name('comms.messages.store');
+            $router->post('messages/{message}/reactions', [MessageController::class, 'reaction'])->whereUuid('message')->name('comms.reactions.store');
+            $router->post('channels/{channel}/polls', [MessageController::class, 'poll'])->whereUuid('channel')->name('comms.polls.store');
+            $router->put('channels/{channel}/watermark', [MessageController::class, 'markRead'])->whereUuid('channel')->name('comms.messages.read');
+            $router->post('channels/{channel}/attachments', [AttachmentController::class, 'store'])->whereUuid('channel')->name('comms.attachments.store');
+            $router->get('attachments/{attachment}', [AttachmentController::class, 'show'])->whereUuid('attachment')->name('comms.attachments.show');
+        });
+    }
+}

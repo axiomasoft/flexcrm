@@ -1,0 +1,71 @@
+<?php
+
+declare(strict_types=1);
+
+namespace FlexCrm\Modules\Messenger\Domain;
+
+use FlexChassis\Kernel\Scope\ScopeContext;
+use Ramsey\Uuid\Uuid;
+
+/** Request attribute produced by the service's verified identity and org admission boundary. */
+final readonly class MessengerAccess
+{
+    public string $actorId;
+    public string $companyId;
+
+    /**
+     * @param list<string> $capabilities
+     * @param array<string, int|string|null>|null $wireClaims
+     * @param array<string, list<string>> $recipientCompanies
+     */
+    public function __construct(
+        public ScopeContext $scope,
+        public bool $crossCompanyDirectEnabled,
+        public array $capabilities,
+        public ?array $wireClaims = null,
+        public array $recipientCompanies = [],
+    ) {
+        if (!$scope->verifyBinding || $scope->binding === null || $scope->gucPrefix !== 'flexcrm'
+            || $scope->scopeGucNoun !== 'company' || $scope->scopeMode->isSystem()
+            || $scope->actorId === null || $scope->scopeId === null
+            || $scope->searchPath->schemas[0] !== 'comms'
+            || array_diff($scope->searchPath->schemas, ['comms', 'social', 'audit', 'integration', 'ext', 'pg_temp']) !== []
+            || !self::validUuid($scope->accountId) || !self::validUuid($scope->scopeId)
+            || !self::validUuid($scope->actorId) || !self::validUuid($scope->activeRoleId)
+            || !in_array($scope->scopeId, $scope->visibleScopeIds, true)) {
+            throw new MessengerProblem(403, 'messenger_access_denied');
+        }
+        $this->actorId = $scope->actorId;
+        $this->companyId = $scope->scopeId;
+
+        foreach (array_merge($scope->visibleScopeIds, ...array_values($recipientCompanies)) as $companyId) {
+            if (!self::validUuid($companyId)) {
+                throw new MessengerProblem(403, 'messenger_access_denied');
+            }
+        }
+        if ($wireClaims !== null) {
+            $expected = [
+                'account_id' => $scope->accountId, 'actor_id' => $scope->actorId, 'company_id' => $scope->scopeId,
+                'active_role_id' => $scope->activeRoleId, 'incarnation' => $scope->incarnation,
+                'company_mode' => $scope->scopeMode->value, 'issuer_cell' => 'comms',
+            ];
+            foreach ($expected as $claim => $value) {
+                if (($wireClaims[$claim] ?? null) !== $value) {
+                    throw new MessengerProblem(403, 'messenger_access_denied');
+                }
+            }
+        }
+    }
+
+    public function require(string $capability): void
+    {
+        if (!in_array($capability, $this->capabilities, true)) {
+            throw new MessengerProblem(403, 'messenger_access_denied');
+        }
+    }
+
+    private static function validUuid(?string $value): bool
+    {
+        return $value !== null && strtolower($value) === $value && Uuid::isValid($value) && strlen($value) === 36;
+    }
+}

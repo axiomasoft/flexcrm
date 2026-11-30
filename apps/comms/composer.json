@@ -11,14 +11,14 @@
         "axiomasoft/packman": "0.1.2",
         "axiomasoft/packman-plugins": "0.1.2",
         "axiomasoft/packman-schema": "0.1.2",
-        "axiomasoft/tenant": "1.0.0",
-        "axiomasoft/tenant-laravel": "1.0.0",
-        "axiomasoft/chatom": "1.0.0",
-        "axiomasoft/chatom-attachments": "1.0.0",
-        "axiomasoft/chatom-forum": "1.0.0",
-        "axiomasoft/chatom-poll": "1.0.0",
-        "axiomasoft/chatom-voice-message": "1.0.0",
-        "axiomasoft/chatom-webhooks": "1.0.0",
+        "axiomasoft/tenant": "^1.0",
+        "axiomasoft/tenant-laravel": "^1.0",
+        "axiomasoft/chatom": "^1.0",
+        "axiomasoft/chatom-attachments": "^1.0",
+        "axiomasoft/chatom-forum": "^1.0",
+        "axiomasoft/chatom-poll": "^1.0",
+        "axiomasoft/chatom-voice-message": "^1.0",
+        "axiomasoft/chatom-webhooks": "^1.0",
         "axiomasoft/sockit": "0.1.0",
         "axiomasoft/sockit-groups": "0.1.0",
         "axiomasoft/sockit-posts": "0.1.0",
@@ -211,5 +211,10 @@
         }
     },
     "minimum-stability": "stable",
-    "prefer-stable": true
+    "prefer-stable": true,
+    "autoload": {
+        "psr-4": {
+            "FlexCrm\\Modules\\Messenger\\": "../../modules/comms/Messenger/src/"
+        }
+    }
 }
