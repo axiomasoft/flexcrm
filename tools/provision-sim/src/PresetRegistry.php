@@ -4,10 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tools\ProvisionSim;
 
+use FlexCrm\Modules\AccessControl\Domain\SystemRoleCode;
 use InvalidArgumentException;
 
 /**
- * Authoritative registry for P2.8 simulation scenario presets.
+ * Authoritative registry for simulation scenario presets.
  *
  * Defines canonical account provisioning commands, multi-DB topologies,
  * L2/L3 organizational trees, quota overrides (decimal strings or null for unlimited),
@@ -31,6 +32,16 @@ final class PresetRegistry
         'holding_construction_ent',
         'cross_account_accountant',
     ];
+
+    /** @return list<string> */
+    public static function systemRoles(): array
+    {
+        if (!enum_exists(SystemRoleCode::class)) {
+            require_once dirname(__DIR__, 3).'/modules/crm-core/AccessControl/src/Domain/SystemRoleCode.php';
+        }
+
+        return array_column(SystemRoleCode::cases(), 'value');
+    }
 
     /**
      * Resolve and validate the active FlexCRM profile.
@@ -83,6 +94,17 @@ final class PresetRegistry
             )),
         };
 
+        $definition['system_roles'] = self::systemRoles();
+        foreach ($definition['accounts'] as &$account) {
+            $plan = $account['plan'] ?? $definition;
+            $slots = ['plan' => $plan['base_plan_version']];
+            foreach ($plan['vertical_slots'] as $slot) {
+                $slots[$slot] = str_replace(':', '.', $slot).'_enterprise@1';
+            }
+            $account['tariff_slots'] = $slots;
+            $account['owner_role'] = SystemRoleCode::CompanyOwner->value;
+        }
+        unset($account);
         $this->assertNoFloats($definition, $name);
 
         return $definition;
@@ -103,6 +125,8 @@ final class PresetRegistry
         string $slugSuffix,
         bool $isSimResource = true,
     ): array {
+        $this->assertNoFloats($preset, 'preset');
+        $this->assertNoFloats($accountSpec, 'account');
         $slug = trim(strtolower(substr($accountSpec['slug_prefix'].'-'.$slugSuffix, 0, 63)), '-');
 
         $owner = $accountSpec['owner'];
@@ -145,12 +169,15 @@ final class PresetRegistry
             'title' => 'Solo / Basic (single company, 1 owner, 1 department, zero vertical slots)',
             'db_count' => 1,
             'org_mode' => 'single',
-            'base_plan_version' => 'solo@2026-01',
+            'base_plan_version' => 'solo@1',
             'billing_cycle' => 'monthly',
             'funding_mode' => $funding,
             'vertical_slots' => [],
             'addon_slots' => [],
-            'quota_overrides' => ['crm.companies.max' => '1', 'org.departments.max' => '1', 'org.seats.max' => '1', 'storage.active_bytes' => '5368709120'],
+            'quota_overrides' => [
+                'org.companies.max' => '1', 'org.seats.max' => '5', 'storage.active_bytes' => '10737418240', 'crm.deals.max' => '1000',
+            ],
+            'expected_features' => ['org.holding_mode' => false, 'vaulter.collab' => false, 'vaulter.sheets' => false],
             'topology_summary' => ['companies' => 1, 'departments' => 1, 'users' => 1],
             'accounts' => [[
                 'account_key' => 'solo',
@@ -175,12 +202,19 @@ final class PresetRegistry
             'title' => 'SMB Pro (single company, 5 ltree departments, 6 users, active quotas)',
             'db_count' => 1,
             'org_mode' => 'single',
-            'base_plan_version' => 'smb_pro@2026-01',
+            'base_plan_version' => 'smb_pro@1',
             'billing_cycle' => 'monthly',
             'funding_mode' => $funding,
-            'vertical_slots' => ['app:attendance', 'app:tenant_commerce'],
-            'addon_slots' => ['addon:storage'],
-            'quota_overrides' => ['crm.companies.max' => '1', 'org.departments.max' => '25', 'org.seats.max' => '25', 'storage.active_bytes' => '107374182400'],
+            'vertical_slots' => [],
+            'addon_slots' => [],
+            'quota_overrides' => [
+                'org.companies.max' => '3', 'org.seats.max' => '50', 'storage.active_bytes' => '107374182400',
+                'crm.deals.max' => '50000', 'ai.credits.monthly' => '2000000',
+            ],
+            'expected_features' => [
+                'tasks.dynamic_workflows' => true, 'tasks.approvals' => true, 'vaulter.collab' => true,
+                'vaulter.sheets' => true, 'vaulter.doc_templates_pdf' => true, 'soc.announcements.requires_ack' => true,
+            ],
             'topology_summary' => ['companies' => 1, 'departments' => 5, 'users' => 6],
             'accounts' => [[
                 'account_key' => 'smb',
@@ -197,16 +231,13 @@ final class PresetRegistry
                     $this->dept('operations', 'smb_hq', 'exec', 'Warehouse Ops', 5),
                 ],
                 'members' => [
-                    $this->member('director', 'director.smb@sim.flexcrm.test', 'Olga Sokolova', 'smb_hq', 'exec', 'head', 'director'),
-                    $this->member('manager', 'manager.smb@sim.flexcrm.test', 'Dmitry Morozov', 'smb_hq', 'sales', 'head', 'manager') + ['extra_departments' => ['sales_b2b']],
+                    $this->member('director', 'director.smb@sim.flexcrm.test', 'Olga Sokolova', 'smb_hq', 'exec', 'head', 'company_admin'),
+                    $this->member('manager', 'manager.smb@sim.flexcrm.test', 'Dmitry Morozov', 'smb_hq', 'sales', 'head', 'department_head') + ['extra_departments' => ['sales_b2b']],
                     $this->member('accountant', 'accountant.smb@sim.flexcrm.test', 'Natalia Orlova', 'smb_hq', 'accounting', 'head', 'accountant'),
-                    $this->member('sales_1', 'sales1.smb@sim.flexcrm.test', 'Igor Kuzmin', 'smb_hq', 'sales_b2b', 'member', 'sales') + ['extra_departments' => ['sales']],
-                    $this->member('sales_2', 'sales2.smb@sim.flexcrm.test', 'Anna Lebedeva', 'smb_hq', 'operations', 'member', 'sales'),
+                    $this->member('sales_1', 'sales1.smb@sim.flexcrm.test', 'Igor Kuzmin', 'smb_hq', 'sales_b2b', 'member', 'sales_manager') + ['extra_departments' => ['sales']],
+                    $this->member('sales_2', 'sales2.smb@sim.flexcrm.test', 'Anna Lebedeva', 'smb_hq', 'operations', 'member', 'employee'),
                 ],
-                'vertical_metadata' => [
-                    ['module_key' => 'app:attendance', 'kind' => 'shift_schedule', 'code' => 'default_5x2'],
-                    ['module_key' => 'app:tenant_commerce', 'kind' => 'price_book', 'code' => 'smb_standard'],
-                ],
+                'vertical_metadata' => [],
             ]],
             'shared_actors' => [],
         ];
@@ -217,15 +248,18 @@ final class PresetRegistry
     {
         return [
             'name' => 'holding_construction_ent',
-            'title' => 'Holding Construction Enterprise (3 companies, 8 departments, 14 users, unlimited holding_mode)',
+            'title' => 'Holding Construction Enterprise (3 companies, 8 departments, 14 users)',
             'db_count' => 1,
             'org_mode' => 'holding',
-            'base_plan_version' => 'holding_enterprise@2026-01',
+            'base_plan_version' => 'enterprise@1',
             'billing_cycle' => 'annual',
             'funding_mode' => $funding,
             'vertical_slots' => ['app:construction', 'app:tenant_commerce', 'app:attendance'],
-            'addon_slots' => ['addon:storage', 'addon:holding_audit'],
-            'quota_overrides' => ['crm.companies.max' => null, 'org.departments.max' => null, 'org.holding_mode' => null, 'org.seats.max' => '250', 'storage.active_bytes' => null],
+            'addon_slots' => [],
+            'quota_overrides' => ['org.companies.max' => '25', 'storage.active_bytes' => '536870912000', 'crm.deals.max' => null],
+            'expected_features' => [
+                'org.holding_mode' => true, 'vert.construction.enabled' => true, 'commerce.enabled' => true, 'attendance.enabled' => true,
+            ],
             'topology_summary' => ['companies' => 3, 'departments' => 8, 'users' => 14],
             'accounts' => [[
                 'account_key' => 'holding',
@@ -249,19 +283,25 @@ final class PresetRegistry
                     $this->dept('ural_qa', 'company_beta_branch', 'ural_site', 'QA & PTO Control', 2),
                 ],
                 'members' => [
-                    $this->member('cfo', 'cfo.holding@sim.flexcrm.test', 'Marina Belova', 'holding_hq', 'hq_audit', 'head', 'director', ['company_alpha_build']),
-                    $this->member('pmo_lead', 'pmo.holding@sim.flexcrm.test', 'Andrey Tarasov', 'company_alpha_build', 'yug_pmo', 'head', 'pmo_lead'),
-                    $this->member('site_eng_1', 'eng1.holding@sim.flexcrm.test', 'Pavel Egorov', 'company_alpha_build', 'yug_concrete', 'head', 'foreman'),
-                    $this->member('site_eng_2', 'eng2.holding@sim.flexcrm.test', 'Roman Isaev', 'company_alpha_build', 'yug_mep', 'head', 'foreman'),
-                    $this->member('buyer_1', 'buyer1.holding@sim.flexcrm.test', 'Yulia Karpova', 'company_alpha_build', 'yug_procurement', 'head', 'procurement'),
-                    $this->member('ural_lead', 'urallead.holding@sim.flexcrm.test', 'Sergey Nikitin', 'company_beta_branch', 'ural_site', 'head', 'branch_director', ['holding_hq']),
-                    $this->member('qa_lead', 'qa.holding@sim.flexcrm.test', 'Tatiana Melnik', 'company_beta_branch', 'ural_qa', 'head', 'pto_engineer'),
-                    $this->member('sub_mep', 'sub.mep@sim.flexcrm.test', 'Subcontractor MEP Lead', 'company_alpha_build', 'yug_mep', 'member', 'subcontractor'),
-                    $this->member('sub_conc', 'sub.concrete@sim.flexcrm.test', 'Subcontractor Concrete Lead', 'company_alpha_build', 'yug_concrete', 'member', 'subcontractor'),
+                    $this->member('cfo', 'cfo.holding@sim.flexcrm.test', 'Marina Belova', 'holding_hq', 'hq_audit', 'head', 'company_admin', ['company_alpha_build'])
+                        + ['additional_roles' => ['accountant', 'cns_project_director']],
+                    $this->member('pmo_lead', 'pmo.holding@sim.flexcrm.test', 'Andrey Tarasov', 'company_alpha_build', 'yug_pmo', 'head', 'cns_project_director'),
+                    $this->member('site_eng_1', 'eng1.holding@sim.flexcrm.test', 'Pavel Egorov', 'company_alpha_build', 'yug_concrete', 'head', 'department_head'),
+                    $this->member('site_eng_2', 'eng2.holding@sim.flexcrm.test', 'Roman Isaev', 'company_alpha_build', 'yug_mep', 'head', 'department_head'),
+                    $this->member('buyer_1', 'buyer1.holding@sim.flexcrm.test', 'Yulia Karpova', 'company_alpha_build', 'yug_procurement', 'head', 'department_head'),
+                    $this->member('ural_lead', 'urallead.holding@sim.flexcrm.test', 'Sergey Nikitin', 'company_beta_branch', 'ural_site', 'head', 'company_admin', ['holding_hq']),
+                    $this->member('qa_lead', 'qa.holding@sim.flexcrm.test', 'Tatiana Melnik', 'company_beta_branch', 'ural_qa', 'head', 'department_head'),
+                    $this->member('sub_mep', 'sub.mep@sim.flexcrm.test', 'Subcontractor MEP Lead', 'company_alpha_build', 'yug_mep', 'member', 'cns_subcontractor_viewer'),
+                    $this->member('sub_conc', 'sub.concrete@sim.flexcrm.test', 'Subcontractor Concrete Lead', 'company_alpha_build', 'yug_concrete', 'member', 'cns_subcontractor_viewer'),
                     $this->member('acct_hq', 'acct.hq@sim.flexcrm.test', 'Irina Fedorova', 'holding_hq', 'hq_audit', 'deputy', 'accountant'),
                     $this->member('acct_ural', 'acct.ural@sim.flexcrm.test', 'Ksenia Titova', 'company_beta_branch', 'ural_site', 'member', 'accountant'),
-                    $this->member('pto_1', 'pto1.holding@sim.flexcrm.test', 'Oleg Zaytsev', 'company_beta_branch', 'ural_qa', 'member', 'pto_engineer'),
-                    $this->member('safety_1', 'safety.holding@sim.flexcrm.test', 'Denis Pavlov', 'holding_hq', 'hq_board', 'member', 'safety_officer'),
+                    $this->member('pto_1', 'pto1.holding@sim.flexcrm.test', 'Oleg Zaytsev', 'company_beta_branch', 'ural_qa', 'member', 'employee'),
+                    $this->member('safety_1', 'safety.holding@sim.flexcrm.test', 'Denis Pavlov', 'holding_hq', 'hq_board', 'member', 'cns_safety_officer'),
+                ],
+                'role_switch_actor' => 'cfo',
+                'cloned_roles' => [
+                    'cns_project_director' => 'department_head',
+                    'cns_safety_officer' => 'employee',
                 ],
                 'vertical_metadata' => [
                     ['module_key' => 'app:construction', 'kind' => 'subcontractor_registry', 'code' => 'subcontractor_mep_01'],
@@ -277,7 +317,8 @@ final class PresetRegistry
     {
         $holding = $this->holdingConstructionEnt($funding);
         $smb = $this->smbPro($funding);
-        $planKeys = array_flip(['base_plan_version', 'billing_cycle', 'funding_mode', 'vertical_slots', 'addon_slots', 'quota_overrides']);
+        $planKeys = array_flip(['base_plan_version', 'billing_cycle', 'funding_mode',
+            'vertical_slots', 'addon_slots', 'quota_overrides', 'expected_features']);
         $alpha = array_replace($holding['accounts'][0], [
             'account_key' => 'acc_alpha', 'slug_prefix' => 'sim-alpha',
             'plan' => array_intersect_key($holding, $planKeys),
@@ -301,9 +342,9 @@ final class PresetRegistry
                 'phone' => '+79994000099',
                 'full_name' => 'Elena Smirnova',
                 'memberships' => [
-                    'acc_alpha' => ['company_code' => 'company_alpha_build', 'department_code' => 'yug_pmo', 'dept_role' => 'head', 'company_role' => 'accountant_viewer'],
+                    'acc_alpha' => ['company_code' => 'company_alpha_build', 'department_code' => 'yug_pmo', 'dept_role' => 'head', 'company_role' => 'accountant_viewer', 'access_role' => 'accountant'],
                     'acc_beta' => ['company_code' => 'smb_hq', 'department_code' => 'accounting', 'dept_role' => 'head',
-                        'company_role' => 'account_admin', 'delivery_email' => 'accounting.invites@sim.flexcrm.test'],
+                        'company_role' => 'account_admin', 'access_role' => 'company_admin', 'delivery_email' => 'accounting.invites@sim.flexcrm.test'],
                 ],
             ]],
         ];

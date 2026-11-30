@@ -3,6 +3,10 @@
         "accounts": [
             {
                 "account_key": "acc_alpha",
+                "cloned_roles": {
+                    "cns_project_director": "department_head",
+                    "cns_safety_officer": "employee"
+                },
                 "departments": [
                     {
                         "code": "hq_board",
@@ -96,8 +100,12 @@
                 ],
                 "members": [
                     {
+                        "additional_roles": [
+                            "accountant",
+                            "cns_project_director"
+                        ],
                         "company_code": "holding_hq",
-                        "company_role": "director",
+                        "company_role": "company_admin",
                         "department_code": "hq_audit",
                         "dept_role": "head",
                         "email": "cfo.holding@sim.flexcrm.test",
@@ -109,7 +117,7 @@
                     },
                     {
                         "company_code": "company_alpha_build",
-                        "company_role": "pmo_lead",
+                        "company_role": "cns_project_director",
                         "department_code": "yug_pmo",
                         "dept_role": "head",
                         "email": "pmo.holding@sim.flexcrm.test",
@@ -118,7 +126,7 @@
                     },
                     {
                         "company_code": "company_alpha_build",
-                        "company_role": "foreman",
+                        "company_role": "department_head",
                         "department_code": "yug_concrete",
                         "dept_role": "head",
                         "email": "eng1.holding@sim.flexcrm.test",
@@ -127,7 +135,7 @@
                     },
                     {
                         "company_code": "company_alpha_build",
-                        "company_role": "foreman",
+                        "company_role": "department_head",
                         "department_code": "yug_mep",
                         "dept_role": "head",
                         "email": "eng2.holding@sim.flexcrm.test",
@@ -136,7 +144,7 @@
                     },
                     {
                         "company_code": "company_alpha_build",
-                        "company_role": "procurement",
+                        "company_role": "department_head",
                         "department_code": "yug_procurement",
                         "dept_role": "head",
                         "email": "buyer1.holding@sim.flexcrm.test",
@@ -145,7 +153,7 @@
                     },
                     {
                         "company_code": "company_beta_branch",
-                        "company_role": "branch_director",
+                        "company_role": "company_admin",
                         "department_code": "ural_site",
                         "dept_role": "head",
                         "email": "urallead.holding@sim.flexcrm.test",
@@ -157,7 +165,7 @@
                     },
                     {
                         "company_code": "company_beta_branch",
-                        "company_role": "pto_engineer",
+                        "company_role": "department_head",
                         "department_code": "ural_qa",
                         "dept_role": "head",
                         "email": "qa.holding@sim.flexcrm.test",
@@ -166,7 +174,7 @@
                     },
                     {
                         "company_code": "company_alpha_build",
-                        "company_role": "subcontractor",
+                        "company_role": "cns_subcontractor_viewer",
                         "department_code": "yug_mep",
                         "dept_role": "member",
                         "email": "sub.mep@sim.flexcrm.test",
@@ -175,7 +183,7 @@
                     },
                     {
                         "company_code": "company_alpha_build",
-                        "company_role": "subcontractor",
+                        "company_role": "cns_subcontractor_viewer",
                         "department_code": "yug_concrete",
                         "dept_role": "member",
                         "email": "sub.concrete@sim.flexcrm.test",
@@ -202,7 +210,7 @@
                     },
                     {
                         "company_code": "company_beta_branch",
-                        "company_role": "pto_engineer",
+                        "company_role": "employee",
                         "department_code": "ural_qa",
                         "dept_role": "member",
                         "email": "pto1.holding@sim.flexcrm.test",
@@ -211,7 +219,7 @@
                     },
                     {
                         "company_code": "holding_hq",
-                        "company_role": "safety_officer",
+                        "company_role": "cns_safety_officer",
                         "department_code": "hq_board",
                         "dept_role": "member",
                         "email": "safety.holding@sim.flexcrm.test",
@@ -228,20 +236,22 @@
                     "phone": "+79993000001",
                     "timezone": "Europe/Moscow"
                 },
+                "owner_role": "company_owner",
                 "plan": {
-                    "addon_slots": [
-                        "addon:storage",
-                        "addon:holding_audit"
-                    ],
-                    "base_plan_version": "holding_enterprise@2026-01",
+                    "addon_slots": [],
+                    "base_plan_version": "enterprise@1",
                     "billing_cycle": "annual",
+                    "expected_features": {
+                        "attendance.enabled": true,
+                        "commerce.enabled": true,
+                        "org.holding_mode": true,
+                        "vert.construction.enabled": true
+                    },
                     "funding_mode": "pre_billing_stub",
                     "quota_overrides": {
-                        "crm.companies.max": null,
-                        "org.departments.max": null,
-                        "org.holding_mode": null,
-                        "org.seats.max": "250",
-                        "storage.active_bytes": null
+                        "crm.deals.max": null,
+                        "org.companies.max": "25",
+                        "storage.active_bytes": "536870912000"
                     },
                     "vertical_slots": [
                         "app:construction",
@@ -249,7 +259,14 @@
                         "app:attendance"
                     ]
                 },
+                "role_switch_actor": "cfo",
                 "slug_prefix": "sim-alpha",
+                "tariff_slots": {
+                    "app:attendance": "app.attendance_enterprise@1",
+                    "app:construction": "app.construction_enterprise@1",
+                    "app:tenant_commerce": "app.tenant_commerce_enterprise@1",
+                    "plan": "enterprise@1"
+                },
                 "vertical_metadata": [
                     {
                         "code": "subcontractor_mep_01",
@@ -318,7 +335,7 @@
                 "members": [
                     {
                         "company_code": "smb_hq",
-                        "company_role": "director",
+                        "company_role": "company_admin",
                         "department_code": "exec",
                         "dept_role": "head",
                         "email": "director.smb@sim.flexcrm.test",
@@ -327,7 +344,7 @@
                     },
                     {
                         "company_code": "smb_hq",
-                        "company_role": "manager",
+                        "company_role": "department_head",
                         "department_code": "sales",
                         "dept_role": "head",
                         "email": "manager.smb@sim.flexcrm.test",
@@ -348,7 +365,7 @@
                     },
                     {
                         "company_code": "smb_hq",
-                        "company_role": "sales",
+                        "company_role": "sales_manager",
                         "department_code": "sales_b2b",
                         "dept_role": "member",
                         "email": "sales1.smb@sim.flexcrm.test",
@@ -360,7 +377,7 @@
                     },
                     {
                         "company_code": "smb_hq",
-                        "company_role": "sales",
+                        "company_role": "employee",
                         "department_code": "operations",
                         "dept_role": "member",
                         "email": "sales2.smb@sim.flexcrm.test",
@@ -377,37 +394,34 @@
                     "phone": "+79992000001",
                     "timezone": "Europe/Moscow"
                 },
+                "owner_role": "company_owner",
                 "plan": {
-                    "addon_slots": [
-                        "addon:storage"
-                    ],
-                    "base_plan_version": "smb_pro@2026-01",
+                    "addon_slots": [],
+                    "base_plan_version": "smb_pro@1",
                     "billing_cycle": "monthly",
+                    "expected_features": {
+                        "soc.announcements.requires_ack": true,
+                        "tasks.approvals": true,
+                        "tasks.dynamic_workflows": true,
+                        "vaulter.collab": true,
+                        "vaulter.doc_templates_pdf": true,
+                        "vaulter.sheets": true
+                    },
                     "funding_mode": "pre_billing_stub",
                     "quota_overrides": {
-                        "crm.companies.max": "1",
-                        "org.departments.max": "25",
-                        "org.seats.max": "25",
+                        "ai.credits.monthly": "2000000",
+                        "crm.deals.max": "50000",
+                        "org.companies.max": "3",
+                        "org.seats.max": "50",
                         "storage.active_bytes": "107374182400"
                     },
-                    "vertical_slots": [
-                        "app:attendance",
-                        "app:tenant_commerce"
-                    ]
+                    "vertical_slots": []
                 },
                 "slug_prefix": "sim-beta",
-                "vertical_metadata": [
-                    {
-                        "code": "default_5x2",
-                        "kind": "shift_schedule",
-                        "module_key": "app:attendance"
-                    },
-                    {
-                        "code": "smb_standard",
-                        "kind": "price_book",
-                        "module_key": "app:tenant_commerce"
-                    }
-                ]
+                "tariff_slots": {
+                    "plan": "smb_pro@1"
+                },
+                "vertical_metadata": []
             }
         ],
         "db_count": 2,
@@ -421,12 +435,14 @@
                 "key": "external_accountant",
                 "memberships": {
                     "acc_alpha": {
+                        "access_role": "accountant",
                         "company_code": "company_alpha_build",
                         "company_role": "accountant_viewer",
                         "department_code": "yug_pmo",
                         "dept_role": "head"
                     },
                     "acc_beta": {
+                        "access_role": "company_admin",
                         "company_code": "smb_hq",
                         "company_role": "account_admin",
                         "delivery_email": "accounting.invites@sim.flexcrm.test",
@@ -436,6 +452,17 @@
                 },
                 "phone": "+79994000099"
             }
+        ],
+        "system_roles": [
+            "company_owner",
+            "company_admin",
+            "department_head",
+            "employee",
+            "accountant",
+            "sales_manager",
+            "external_auditor",
+            "cns_subcontractor_viewer",
+            "ai_agent_service"
         ],
         "title": "Cross-Account Accountant (2 physical DBs acc_alpha + acc_beta, shared cp_identities.id H1-H4)",
         "topology_summary": {

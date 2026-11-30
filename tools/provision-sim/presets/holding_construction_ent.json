@@ -3,6 +3,10 @@
         "accounts": [
             {
                 "account_key": "holding",
+                "cloned_roles": {
+                    "cns_project_director": "department_head",
+                    "cns_safety_officer": "employee"
+                },
                 "departments": [
                     {
                         "code": "hq_board",
@@ -96,8 +100,12 @@
                 ],
                 "members": [
                     {
+                        "additional_roles": [
+                            "accountant",
+                            "cns_project_director"
+                        ],
                         "company_code": "holding_hq",
-                        "company_role": "director",
+                        "company_role": "company_admin",
                         "department_code": "hq_audit",
                         "dept_role": "head",
                         "email": "cfo.holding@sim.flexcrm.test",
@@ -109,7 +117,7 @@
                     },
                     {
                         "company_code": "company_alpha_build",
-                        "company_role": "pmo_lead",
+                        "company_role": "cns_project_director",
                         "department_code": "yug_pmo",
                         "dept_role": "head",
                         "email": "pmo.holding@sim.flexcrm.test",
@@ -118,7 +126,7 @@
                     },
                     {
                         "company_code": "company_alpha_build",
-                        "company_role": "foreman",
+                        "company_role": "department_head",
                         "department_code": "yug_concrete",
                         "dept_role": "head",
                         "email": "eng1.holding@sim.flexcrm.test",
@@ -127,7 +135,7 @@
                     },
                     {
                         "company_code": "company_alpha_build",
-                        "company_role": "foreman",
+                        "company_role": "department_head",
                         "department_code": "yug_mep",
                         "dept_role": "head",
                         "email": "eng2.holding@sim.flexcrm.test",
@@ -136,7 +144,7 @@
                     },
                     {
                         "company_code": "company_alpha_build",
-                        "company_role": "procurement",
+                        "company_role": "department_head",
                         "department_code": "yug_procurement",
                         "dept_role": "head",
                         "email": "buyer1.holding@sim.flexcrm.test",
@@ -145,7 +153,7 @@
                     },
                     {
                         "company_code": "company_beta_branch",
-                        "company_role": "branch_director",
+                        "company_role": "company_admin",
                         "department_code": "ural_site",
                         "dept_role": "head",
                         "email": "urallead.holding@sim.flexcrm.test",
@@ -157,7 +165,7 @@
                     },
                     {
                         "company_code": "company_beta_branch",
-                        "company_role": "pto_engineer",
+                        "company_role": "department_head",
                         "department_code": "ural_qa",
                         "dept_role": "head",
                         "email": "qa.holding@sim.flexcrm.test",
@@ -166,7 +174,7 @@
                     },
                     {
                         "company_code": "company_alpha_build",
-                        "company_role": "subcontractor",
+                        "company_role": "cns_subcontractor_viewer",
                         "department_code": "yug_mep",
                         "dept_role": "member",
                         "email": "sub.mep@sim.flexcrm.test",
@@ -175,7 +183,7 @@
                     },
                     {
                         "company_code": "company_alpha_build",
-                        "company_role": "subcontractor",
+                        "company_role": "cns_subcontractor_viewer",
                         "department_code": "yug_concrete",
                         "dept_role": "member",
                         "email": "sub.concrete@sim.flexcrm.test",
@@ -202,7 +210,7 @@
                     },
                     {
                         "company_code": "company_beta_branch",
-                        "company_role": "pto_engineer",
+                        "company_role": "employee",
                         "department_code": "ural_qa",
                         "dept_role": "member",
                         "email": "pto1.holding@sim.flexcrm.test",
@@ -211,7 +219,7 @@
                     },
                     {
                         "company_code": "holding_hq",
-                        "company_role": "safety_officer",
+                        "company_role": "cns_safety_officer",
                         "department_code": "hq_board",
                         "dept_role": "member",
                         "email": "safety.holding@sim.flexcrm.test",
@@ -228,7 +236,15 @@
                     "phone": "+79993000001",
                     "timezone": "Europe/Moscow"
                 },
+                "owner_role": "company_owner",
+                "role_switch_actor": "cfo",
                 "slug_prefix": "sim-holding",
+                "tariff_slots": {
+                    "app:attendance": "app.attendance_enterprise@1",
+                    "app:construction": "app.construction_enterprise@1",
+                    "app:tenant_commerce": "app.tenant_commerce_enterprise@1",
+                    "plan": "enterprise@1"
+                },
                 "vertical_metadata": [
                     {
                         "code": "subcontractor_mep_01",
@@ -243,25 +259,37 @@
                 ]
             }
         ],
-        "addon_slots": [
-            "addon:storage",
-            "addon:holding_audit"
-        ],
-        "base_plan_version": "holding_enterprise@2026-01",
+        "addon_slots": [],
+        "base_plan_version": "enterprise@1",
         "billing_cycle": "annual",
         "db_count": 1,
+        "expected_features": {
+            "attendance.enabled": true,
+            "commerce.enabled": true,
+            "org.holding_mode": true,
+            "vert.construction.enabled": true
+        },
         "funding_mode": "pre_billing_stub",
         "name": "holding_construction_ent",
         "org_mode": "holding",
         "quota_overrides": {
-            "crm.companies.max": null,
-            "org.departments.max": null,
-            "org.holding_mode": null,
-            "org.seats.max": "250",
-            "storage.active_bytes": null
+            "crm.deals.max": null,
+            "org.companies.max": "25",
+            "storage.active_bytes": "536870912000"
         },
         "shared_actors": [],
-        "title": "Holding Construction Enterprise (3 companies, 8 departments, 14 users, unlimited holding_mode)",
+        "system_roles": [
+            "company_owner",
+            "company_admin",
+            "department_head",
+            "employee",
+            "accountant",
+            "sales_manager",
+            "external_auditor",
+            "cns_subcontractor_viewer",
+            "ai_agent_service"
+        ],
+        "title": "Holding Construction Enterprise (3 companies, 8 departments, 14 users)",
         "topology_summary": {
             "companies": 3,
             "departments": 8,

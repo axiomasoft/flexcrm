@@ -7,36 +7,33 @@
     "generator": "PresetRegistry",
     "preset_details": [
         {
-            "base_plan_version": "solo@2026-01",
+            "base_plan_version": "solo@1",
             "db_count": 1,
             "file": "solo_basic.json",
             "funding_mode": "pre_billing_stub",
             "name": "solo_basic",
             "org_mode": "single",
-            "sha256": "406f3b8fe9a23e9ee449b13baf10360ab1ce6716ebb3163e639a5cd320566078",
+            "sha256": "596a638676fb710cd9cda7a8b202c1eb2e7edb3a1fec31cef82e4b80fa09a3bd",
             "vertical_slots": []
         },
         {
-            "base_plan_version": "smb_pro@2026-01",
+            "base_plan_version": "smb_pro@1",
             "db_count": 1,
             "file": "smb_pro.json",
             "funding_mode": "pre_billing_stub",
             "name": "smb_pro",
             "org_mode": "single",
-            "sha256": "ed619ca46f49f4a991ae5a2afaef00e61dc2ed711dc782c91b5ce35f4d7863bf",
-            "vertical_slots": [
-                "app:attendance",
-                "app:tenant_commerce"
-            ]
+            "sha256": "c59a0d2f5836802f0811281e802ad68fb6f70c775d1dc9556a15394138624318",
+            "vertical_slots": []
         },
         {
-            "base_plan_version": "holding_enterprise@2026-01",
+            "base_plan_version": "enterprise@1",
             "db_count": 1,
             "file": "holding_construction_ent.json",
             "funding_mode": "pre_billing_stub",
             "name": "holding_construction_ent",
             "org_mode": "holding",
-            "sha256": "0f6d0c6d2a2184035038222ff993cb69e3d96bad01805385dfc2a18a78874158",
+            "sha256": "f189668aeee1131de88f3019f555527f690ddc139f324288fbfd4545ff668184",
             "vertical_slots": [
                 "app:construction",
                 "app:tenant_commerce",
@@ -50,7 +47,7 @@
             "funding_mode": "pre_billing_stub",
             "name": "cross_account_accountant",
             "org_mode": "mixed",
-            "sha256": "4f5bbfe795b09e32a905f1bd4139c58ef621031650d62955b9991cbc01efe529",
+            "sha256": "482366683f185873697a4e16b3695b665fcff43d09f11e76835bf87933c626d9",
             "vertical_slots": []
         }
     ],
