@@ -3,25 +3,25 @@
 declare(strict_types=1);
 
 return [
-    'default' => env('CACHE_STORE', 'redis'),
+    'default' => 'tenant',
     'serializable_classes' => false,
     'stores' => [
         'array' => [
             'driver' => 'array',
             'serialize' => false,
         ],
-        'redis' => [
+        'tenant' => [
             'driver' => 'redis',
-            'connection' => env('REDIS_CACHE_CONNECTION', 'cache'),
-            'lock_connection' => env('REDIS_CACHE_LOCK_CONNECTION', 'default'),
+            'connection' => 'cache',
+            'lock_connection' => 'cache',
         ],
         'central' => [
             'driver' => 'redis',
-            'connection' => env('REDIS_CENTRAL_CONNECTION', 'central'),
+            'connection' => 'central',
         ],
         'flexcrm_session' => [
             'driver' => 'redis',
-            'connection' => env('REDIS_SESSION_CONNECTION', 'session'),
+            'connection' => 'session',
             'prefix' => 'sess:',
         ],
     ],
