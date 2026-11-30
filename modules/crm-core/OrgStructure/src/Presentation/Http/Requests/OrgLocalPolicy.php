@@ -5,15 +5,19 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\OrgStructure\Presentation\Http\Requests;
 
 use Brick\Math\BigInteger;
+use DateTimeImmutable;
 use FlexCrm\Modules\OrgStructure\Application\Ports\OrgTransactionPort;
 use FlexCrm\Modules\OrgStructure\Contracts\Data\OrgActorContext;
+use FlexCrm\Modules\OrgStructure\Infrastructure\Entitlements\Ed25519SnapshotVerifier;
 use FlexCrm\Modules\OrgStructure\Infrastructure\Persistence\PgConnectionResolver;
+use stdClass;
 
 final readonly class OrgLocalPolicy implements OrgMutationPolicy
 {
     public function __construct(
         private PgConnectionResolver $connections,
         private OrgTransactionPort $transactions,
+        private Ed25519SnapshotVerifier $snapshots,
     ) {}
 
     public function assertHolding(string $account): void
@@ -29,16 +33,14 @@ final readonly class OrgLocalPolicy implements OrgMutationPolicy
         // Phase 02 admission verifies the principal and active role before the transaction.
         // Here we recheck the tenant-owned policy and hierarchy revisions.
         $row = $this->connections->connection()->selectOne(
-            'SELECT e.policy_epoch, t.hierarchy_epoch
+            'SELECT e.payload_jcs, e.ed25519_sig, e.key_id, t.hierarchy_epoch
                FROM org.org_entitlement_cache e CROSS JOIN org.org_tree_meta t
-              WHERE e.id = 1 AND e.account_id = ? AND e.expires_at > pg_catalog.clock_timestamp() AND t.id = 1',
+              WHERE e.id = 1 AND e.account_id = ? AND t.id = 1',
             [$actor->accountId],
             false,
         );
-        if ($row === null) {
-            throw new OrgProblem('entitlement_snapshot_stale', 503, true);
-        }
-        if ((int) $row->policy_epoch !== $proof->policyEpoch || (int) $row->hierarchy_epoch !== $proof->orgEpoch) {
+        $claims = $this->verifySnapshot($actor->accountId, $row);
+        if ($claims->policy_epoch !== $proof->policyEpoch || (int) $row->hierarchy_epoch !== $proof->orgEpoch) {
             throw new OrgProblem('authorization_changed', 409, true);
         }
     }
@@ -84,13 +86,27 @@ final readonly class OrgLocalPolicy implements OrgMutationPolicy
 
     private function snapshot(string $account): array
     {
-        $payload = $this->connections->connection()->table('org.org_entitlement_cache')->where('id', 1)
-            ->where('account_id', $account)->whereRaw('expires_at > pg_catalog.clock_timestamp()')
-            ->value('payload_json');
-        if (!is_string($payload)) {
+        $row = $this->connections->connection()->table('org.org_entitlement_cache')->where('id', 1)
+            ->where('account_id', $account)->first(['payload_jcs', 'key_id', 'ed25519_sig']);
+        $claims = $this->verifySnapshot($account, $row);
+
+        return ['features' => (array) $claims->features, 'limits' => (array) $claims->limits];
+    }
+
+    private function verifySnapshot(string $account, ?stdClass $row): stdClass
+    {
+        if ($row === null) {
+            throw new OrgProblem('entitlement_snapshot_stale', 503, true);
+        }
+        $claims = $this->snapshots->verify($account, $row->payload_jcs, $row->ed25519_sig, $row->key_id);
+        $now = time();
+        if ((new DateTimeImmutable($claims->issued_at))->getTimestamp() > $now) {
+            throw $this->snapshots->unverifiable($account, 'snapshot_issued_in_future');
+        }
+        if ((new DateTimeImmutable($claims->expires_at))->getTimestamp() < $now) {
             throw new OrgProblem('entitlement_snapshot_stale', 503, true);
         }
 
-        return json_decode($payload, true, 32, JSON_THROW_ON_ERROR);
+        return $claims;
     }
 }

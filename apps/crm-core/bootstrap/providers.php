@@ -3,10 +3,13 @@
 declare(strict_types=1);
 
 use App\Tenancy\TenantRuntimeServiceProvider;
+use FlexCrm\Modules\OrgStructure\Infrastructure\OrgStructureServiceProvider;
 use Tenant\Laravel\TenantServiceProvider;
 
 // The scaffold's lockfile has no App namespace mapping.
 require_once dirname(__DIR__).'/app/Tenancy/TenantRuntimeServiceProvider.php';
+require_once dirname(__DIR__).'/app/Http/Middleware/EnsureFeatureLicensed.php';
+require_once dirname(__DIR__, 3).'/modules/crm-core/OrgStructure/src/Infrastructure/OrgStructureServiceProvider.php';
 
 spl_autoload_register(static function (string $class): void {
     if (str_starts_with($class, 'App\\Tenancy\\')) {
@@ -20,4 +23,5 @@ spl_autoload_register(static function (string $class): void {
 return [
     TenantRuntimeServiceProvider::class,
     TenantServiceProvider::class,
+    OrgStructureServiceProvider::class,
 ];

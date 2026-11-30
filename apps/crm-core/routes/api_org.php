@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Http\Middleware\EnsureFeatureLicensed;
 use FlexCrm\Modules\OrgStructure\Presentation\Http\Controllers\AuthContextController;
 use FlexCrm\Modules\OrgStructure\Presentation\Http\Controllers\AuthTokenController;
 use FlexCrm\Modules\OrgStructure\Presentation\Http\Controllers\CompanyController;
@@ -33,7 +34,8 @@ Route::prefix('api/v1')->name('org.')->middleware(['api', OrgHttpBoundary::class
         Route::post('auth/switch-account', [AuthContextController::class, 'switchAccount'])->name('auth.switch');
         Route::post('auth/tokens', [AuthTokenController::class, 'store'])->name('tokens.store');
         Route::delete('auth/tokens/{tokenId}', [AuthTokenController::class, 'destroy'])->name('tokens.destroy');
-        Route::post('org/companies', [CompanyController::class, 'store'])->name('companies.store');
+        Route::post('org/companies', [CompanyController::class, 'store'])
+            ->middleware(EnsureFeatureLicensed::class)->name('companies.store');
         Route::patch('org/companies/{id}', [CompanyController::class, 'update'])->name('companies.update');
         Route::post('org/companies/{id}/members', [CompanyController::class, 'addMember'])->name('companies.members.add');
         Route::delete('org/companies/{id}/members', [CompanyController::class, 'removeMember'])->name('companies.members.remove');

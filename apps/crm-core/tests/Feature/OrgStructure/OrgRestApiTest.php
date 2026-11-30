@@ -15,12 +15,16 @@ use FlexChassis\Testing\TestGuardConfig;
 use FlexChassis\Testing\TestRunJournal;
 use FlexChassis\Wire\Client\WireClient;
 use FlexChassis\Wire\Client\WireTransportInterface;
+use FlexChassis\Wire\Jcs\JcsCanonicalizer;
 use FlexChassis\Wire\Tests\Support\WireFixture;
 use FlexChassis\Wire\WireOperation;
 use FlexChassis\Wire\WireProtocol;
 use FlexChassis\Wire\WireRequest;
 use FlexChassis\Wire\WireResponse;
 use FlexChassis\Wire\WireResult;
+use FlexCrm\Modules\Entitlements\Application\Snapshot\SignedSnapshot;
+use FlexCrm\Modules\Entitlements\Application\Snapshot\SnapshotPolicy;
+use FlexCrm\Modules\Entitlements\Infrastructure\Snapshot\Ed25519SnapshotSigner;
 use FlexCrm\Modules\OrgStructure\Domain\OrgIdentifier;
 use FlexCrm\Modules\OrgStructure\Infrastructure\OrgStructureServiceProvider;
 use FlexCrm\Modules\OrgStructure\Infrastructure\Wire\ControlPlaneIdentityWireClient;
@@ -49,6 +53,9 @@ require_once dirname(__DIR__, 5).'/packages/wire/tests/Support/WireFixture.php';
 require_once dirname(__DIR__, 5).'/packages/outbox/database/migrations/integration_schema_installer.php';
 require_once dirname(__DIR__, 5).'/modules/crm-core/OrgStructure/src/Infrastructure/OrgStructureServiceProvider.php';
 require_once dirname(__DIR__, 5).'/modules/control-plane/Provisioning/src/Infrastructure/Postgres/ClusterRoleBootstrapper.php';
+require_once dirname(__DIR__, 5).'/modules/control-plane/Entitlements/src/Application/Snapshot/SignedSnapshot.php';
+require_once dirname(__DIR__, 5).'/modules/control-plane/Entitlements/src/Application/Snapshot/SnapshotPolicy.php';
+require_once dirname(__DIR__, 5).'/modules/control-plane/Entitlements/src/Infrastructure/Snapshot/Ed25519SnapshotSigner.php';
 
 /** Boots real routes and tenant transactions. Only admission and the outbound Wire transport are test boundaries. */
 abstract class OrgHttpPostgresTestCase extends RuntimeTestCase
@@ -66,6 +73,8 @@ abstract class OrgHttpPostgresTestCase extends RuntimeTestCase
     private string $adminPassword;
     private GuardedPostgresProvisioner $provisioner;
     private array $ownedDatabases = [];
+    private string $entitlementKeys;
+    private SignedSnapshot $entitlementSnapshot;
 
     protected function setUp(): void
     {
@@ -114,6 +123,7 @@ abstract class OrgHttpPostgresTestCase extends RuntimeTestCase
         $this->admin = $this->app['db']->connection('tenant_direct');
         (new IntegrationSchemaInstaller())->install($this->admin, ownerRole: 'crm_core_owner',
             executeRoles: ['crm_core_runtime'], workerRoles: ['crm_core_worker'], daysBefore: 0, daysAhead: 0);
+        $this->prepareEntitlementSnapshot();
         $this->seed();
     }
 
@@ -129,8 +139,30 @@ abstract class OrgHttpPostgresTestCase extends RuntimeTestCase
                 $this->provisioner->drop($database, $database);
             }
         } finally {
+            if (isset($this->entitlementKeys)) {
+                unlink($this->entitlementKeys.'/keys.json');
+                rmdir($this->entitlementKeys);
+            }
             parent::tearDown();
         }
+    }
+
+    private function prepareEntitlementSnapshot(): void
+    {
+        $this->entitlementKeys = sys_get_temp_dir().'/flexcrm-org-entitlements-'.bin2hex(random_bytes(8));
+        mkdir($this->entitlementKeys, 0700);
+        $keyId = 'org-http-fixture';
+        $pair = sodium_crypto_sign_keypair();
+        file_put_contents($this->entitlementKeys.'/keys.json', json_encode(['keys' => [
+            $keyId => ['status' => 'active', 'public_key' => base64_encode(sodium_crypto_sign_publickey($pair))],
+        ]], JSON_THROW_ON_ERROR));
+        $this->app['config']->set('org_structure.entitlement_public_keys', $this->entitlementKeys);
+        $policy = new SnapshotPolicy('active', 'none', 'holding', null,
+            ['base:plan' => ['state' => 'active', 'plan_version' => 'enterprise@1']],
+            ['org.holding_mode' => true], ['org.departments.max' => '3', 'org.seats.max' => '10']);
+        $this->entitlementSnapshot = (new Ed25519SnapshotSigner(new JcsCanonicalizer()))
+            ->sign(self::ACCOUNT, 1, new DateTimeImmutable(), $policy, $keyId, sodium_crypto_sign_secretkey($pair));
+        sodium_memzero($pair);
     }
 
     private function createDatabase(string $database): void
@@ -202,12 +234,12 @@ abstract class OrgHttpPostgresTestCase extends RuntimeTestCase
                 $db->table('org.org_departments')->insert(['id' => $department, 'company_id' => $company, 'label' => $label,
                     'path' => $label, 'name' => $company === self::COMPANY ? 'Mercury Operations' : 'Mercury Foreign Department']);
             }
-            $payload = json_encode(['features' => ['org.holding_mode' => true],
-                'limits' => ['org.departments.max' => '3', 'org.seats.max' => '10']], JSON_THROW_ON_ERROR);
+            $snapshot = $this->entitlementSnapshot->provisioningFields();
             $db->table('org.org_entitlement_cache')->insert(['id' => 1, 'account_id' => self::ACCOUNT, 'policy_epoch' => 1,
-                'base_plan_version' => 'v1', 'org_mode' => 'holding', 'payload_json' => $payload, 'payload_jcs' => $payload,
-                'key_id' => 'fixture', 'ed25519_sig' => str_repeat('0', 128), 'issued_at' => new DateTimeImmutable(),
-                'expires_at' => new DateTimeImmutable('+1 hour'), 'stale_until' => new DateTimeImmutable('+2 hours')]);
+                'base_plan_version' => 'enterprise@1', 'org_mode' => 'holding',
+                'payload_json' => $snapshot['payload'], 'payload_jcs' => $snapshot['payload'],
+                'key_id' => $snapshot['key_id'], 'ed25519_sig' => $snapshot['signature'], 'issued_at' => $snapshot['issued_at'],
+                'expires_at' => $snapshot['expires_at'], 'stale_until' => $snapshot['stale_until']]);
         });
     }
 
@@ -260,9 +292,9 @@ abstract class OrgHttpPostgresTestCase extends RuntimeTestCase
         $tenant = $fixture->protocol();
         $authority = $fixture->protocol('control-plane');
         $db = $this->app['db'];
-        $transport = new class($authority, $db, $reply(...)) implements WireTransportInterface {
+        $transport = new class($authority, $db, $reply(...), $this->entitlementSnapshot) implements WireTransportInterface {
             public function __construct(private WireProtocol $authority, private \Illuminate\Database\DatabaseManager $db,
-                private \Closure $reply) {}
+                private \Closure $reply, private SignedSnapshot $snapshot) {}
 
             public function send(WireRequest $request, string $audienceCell, int $timeoutMs): WireResponse
             {
@@ -270,6 +302,13 @@ abstract class OrgHttpPostgresTestCase extends RuntimeTestCase
                     \PHPUnit\Framework\Assert::assertSame(0, $connection->transactionLevel(), 'Wire transport entered with an open transaction');
                 }
                 $slug = basename($request->path);
+                if ($slug === 'snapshot') {
+                    $call = $this->authority->verifyRequest($request,
+                        new WireOperation('cp.entitlements.get_signed_snapshot', 'GET', $request->path, false, accountLevel: true));
+                    $data = json_decode($this->snapshot->envelope(new JcsCanonicalizer()), false, flags: JSON_THROW_ON_ERROR);
+
+                    return $this->authority->response($call, WireResult::applied($data, revision: $data->policy_epoch));
+                }
                 $call = $this->authority->verifyRequest($request,
                     new WireOperation('test.'.$slug, 'POST', $request->path, $slug !== 'list-tokens', accountLevel: true));
                 $result = ($this->reply)($slug, $call);
@@ -280,9 +319,10 @@ abstract class OrgHttpPostgresTestCase extends RuntimeTestCase
                 return $this->authority->response($call, WireResult::applied((object) $result));
             }
         };
+        $wire = new WireClient($tenant, $transport, $db->getConnections(...));
         $this->app->instance(WireProtocol::class, $tenant);
-        $this->app->instance(ControlPlaneIdentityWireClient::class,
-            new ControlPlaneIdentityWireClient(new WireClient($tenant, $transport, $db->getConnections(...)), $tenant->headers));
+        $this->app->instance(WireClient::class, $wire);
+        $this->app->instance(ControlPlaneIdentityWireClient::class, new ControlPlaneIdentityWireClient($wire, $tenant->headers));
 
         return $authority;
     }

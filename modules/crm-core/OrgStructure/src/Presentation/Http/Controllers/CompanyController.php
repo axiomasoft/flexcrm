@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\OrgStructure\Presentation\Http\Controllers;
 
 use DateTimeImmutable;
+use FlexChassis\Kernel\Entitlements\RequiresEntitlement;
 use FlexCrm\Modules\OrgStructure\Application\Ports\OrgOutboxPort;
 use FlexCrm\Modules\OrgStructure\Application\Ports\OrgTransactionPort;
 use FlexCrm\Modules\OrgStructure\Application\Ports\UuidGeneratorPort;
@@ -62,6 +63,7 @@ final readonly class CompanyController
         return new JsonResponse($receipt['body'], 200, ['ETag' => $receipt['etag']]);
     }
 
+    #[RequiresEntitlement('org.holding_mode')]
     public function store(Request $request): Response
     {
         $actor = $this->context->actor($request, 'org.company.create');
