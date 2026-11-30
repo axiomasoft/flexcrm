@@ -23,6 +23,7 @@ use FlexCrm\Modules\Entitlements\Infrastructure\Snapshot\SnapshotStore;
 use FlexCrm\Modules\Entitlements\Infrastructure\Snapshot\VerticalSlotChangeService;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Database\PostgresConnection;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Redis\Connections\Connection;
 use Illuminate\Routing\Router;
@@ -41,7 +42,7 @@ final readonly class EntitlementsInternalWireController
         private WireProtocol $wire,
         private DatabaseManager $connections,
         private CentralDatabase $database,
-        private Connection $nonceStore,
+        private Connection|Closure $nonceStore,
         private SnapshotWireAuthority $authority,
         private SnapshotStore $store,
         private SnapshotExportService $snapshots,
@@ -84,8 +85,13 @@ final readonly class EntitlementsInternalWireController
         } catch (WireError $error) {
             $result = $this->wire->failure($error, $call->traceparent);
         } catch (RuntimeException|JsonException|\RedisException|\Predis\Connection\ConnectionException $failure) {
-            $this->log->error('Entitlement Wire operation unavailable', ['operation_id' => $call->operationId, 'exception' => $failure]);
-            $result = $this->wire->failure(new WireError('entitlement_snapshot_stale', 503, 'Entitlement service is unavailable.', true), $call->traceparent);
+            if ($failure instanceof QueryException && in_array($failure->errorInfo[0] ?? null, ['55P03', '40P01', '40001'], true)) {
+                $error = new WireError('command_in_progress', 409, 'An entitlement command is in progress.', true);
+            } else {
+                $this->log->error('Entitlement Wire operation unavailable', ['operation_id' => $call->operationId, 'exception' => $failure]);
+                $error = new WireError('entitlement_snapshot_stale', 503, 'Entitlement service is unavailable.', true);
+            }
+            $result = $this->wire->failure($error, $call->traceparent);
         }
 
         return $this->http($this->wire->response($call, $result));
@@ -119,7 +125,8 @@ final readonly class EntitlementsInternalWireController
             throw new WireError('invalid_tenant_binding', 403, 'Wire context is outside the entitlement operation scope.');
         }
         $this->store->assertActiveBinding($this->database->verified(), $call);
-        if (!$this->nonceStore->set('ent:wire:nonce:'.$context->issuerCell.':'.$context->nonce, '1', 'EX', 65, 'NX')) {
+        $redis = $this->nonceStore instanceof Closure ? ($this->nonceStore)() : $this->nonceStore;
+        if (!$redis->set('ent:wire:nonce:'.$context->issuerCell.':'.$context->nonce, '1', 'EX', 65, 'NX')) {
             throw new WireError('wire_replay_detected', 409, 'Wire request nonce was already used.');
         }
     }
@@ -172,30 +179,30 @@ final readonly class EntitlementsInternalWireController
         if ($replay !== null) {
             return $replay;
         }
-        if (!$sync) {
-            $version = $body->action === 'assign' ? $this->authority->purchasedVersion($call, $body->slot) : null;
-            if ($body->action === 'assign' && ($version === null || preg_match('/\A[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\z/', $version) !== 1)) {
-                throw new WireError('slot_not_purchased', 402, 'The account has no purchased version for the slot.');
+        $commit = function (PostgresConnection $db, Closure $write) use ($call, $command, $grant, $body, $sync): WireResult {
+            $this->store->assertActiveBinding($db, $call, lock: true);
+            $replay = $this->observeReplay($db, $call, $command);
+            if ($replay !== null) {
+                return $replay;
             }
-            $effective = isset($body->effective_at) ? new DateTimeImmutable($body->effective_at) : null;
-            $this->slots->change($call, $grant, $body->slot, $version, $effective);
-        }
-
-        return $this->snapshots->export(
-            $grant,
-            $call->deadline,
-            function (PostgresConnection $db, Closure $write) use ($call, $command): WireResult {
-                $this->store->assertActiveBinding($db, $call, lock: true);
-                $replay = $this->observeReplay($db, $call, $command);
-                if ($replay !== null) {
-                    return $replay;
+            $this->grant($call);
+            // Earlier workers could commit the slot intent before signing the response.
+            if (!$sync && $this->store->wireIntent($db, $grant->accountId, $command, materialized: false) === null) {
+                $version = $body->action === 'assign' ? $this->authority->purchasedVersion($call, $body->slot) : null;
+                if ($body->action === 'assign' && $version === null) {
+                    throw new WireError('slot_not_purchased', 402, 'The account has no purchased version for the slot.');
                 }
-                $data = json_decode($write()->envelope($this->jcs), false, flags: JSON_THROW_ON_ERROR);
+                $effective = isset($body->effective_at) ? new DateTimeImmutable($body->effective_at) : null;
+                $this->slots->change($db, $call, $grant, $body->slot, $version, $effective);
+            }
+            $data = json_decode($write()->envelope($this->jcs), false, flags: JSON_THROW_ON_ERROR);
 
-                return WireResult::applied($data, revision: $data->policy_epoch);
-            },
-            $command,
-        );
+            return WireResult::applied($data, revision: $data->policy_epoch);
+        };
+
+        return $sync
+            ? $this->snapshots->export($grant, $call->deadline, $commit, $command)
+            : $this->snapshots->mutate($grant, $commit, $call->deadline, $command);
     }
 
     private function validateMutation(stdClass $body, bool $sync): void
@@ -234,7 +241,7 @@ final readonly class EntitlementsInternalWireController
 
     private function observeReplay(PostgresConnection $db, WireCall $call, SnapshotWireIdentity $command): ?WireResult
     {
-        $intent = $this->store->wireIntent($db, $call->context->accountId, $command, materialized: true);
+        $intent = $this->store->wireIntent($db, $call->context->accountId, $command);
         if ($intent === null) {
             return null;
         }

@@ -44,7 +44,12 @@ final readonly class TenantDatabaseCloner
         $app->alias(PostgresProvisioningCatalog::class, ProvisionAccountStore::class);
         $app->alias(PostgresProvisioningCatalog::class, SagaLeaseStore::class);
         $app->bind(ProvisioningSteps::class, PostgresProvisioningSteps::class);
-        $app->bindIf(EntitlementSeedingPort::class, NullEntitlementSeedingStub::class);
+        $app->bindIf(EntitlementSeedingPort::class, TarifflerEntitlementSeedingAdapter::class);
+        $app->when(TarifflerEntitlementSeedingAdapter::class)->needs('$spaceId')
+            ->giveConfig('tariffler.space_id');
+        if ($app->make('config')->get('database.connections.central.username') !== 'cp_worker') {
+            return;
+        }
         $schedule = static function (Schedule $schedule) use ($app): void {
             $schedule->call(static fn () => $app->make(SagaWatchdogService::class)->tick())
                 ->name('cp:provisioning:watchdog')->everyMinute();

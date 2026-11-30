@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Entitlements\Infrastructure\Tariffler;
 
+use DateTimeImmutable;
 use FlexCrm\Modules\Entitlements\Application\AuthorityContext;
 use FlexCrm\Modules\Entitlements\Application\AuthorityGrant;
 use FlexCrm\Modules\Entitlements\Contracts\EntitlementReader;
@@ -12,7 +13,9 @@ use FlexCrm\Modules\Entitlements\Domain\Limit;
 use FlexCrm\Modules\Entitlements\Domain\TariffCatalog;
 use FlexCrm\Modules\Entitlements\Infrastructure\Database\CentralDatabase;
 use Illuminate\Database\PostgresConnection;
+use LogicException;
 use Tariffler\Core\Access\DecideAccess;
+use Tariffler\Core\Contracts\AuthorityVerifier;
 use Tariffler\Core\Data\CoverageDecision;
 use Tariffler\Core\Data\DecisionBatch;
 use Tariffler\Core\Data\Ref;
@@ -28,9 +31,21 @@ final readonly class TarifflerEntitlementReader implements EntitlementReader
         private DecideAccess $decide,
         private AuthorityContext $authority,
         private TariffCatalog $catalog,
+        private AuthorityVerifier $verifier,
     ) {}
 
-    public function decideMany(AuthorityGrant $grant, array $featureKeys): array
+    public function decideMany(AuthorityGrant $grant, array $featureKeys, ?DateTimeImmutable $effectiveAt = null): array
+    {
+        return $this->evaluate($grant, $featureKeys, $effectiveAt);
+    }
+
+    /** Evaluate the uncommitted revisions under the host's native policy writer fence. */
+    public function decideWithinPolicyMutation(AuthorityGrant $grant, array $featureKeys, DateTimeImmutable $effectiveAt, int $epoch): array
+    {
+        return $this->evaluate($grant, $featureKeys, $effectiveAt, $epoch);
+    }
+
+    private function evaluate(AuthorityGrant $grant, array $featureKeys, ?DateTimeImmutable $effectiveAt, ?int $epoch = null): array
     {
         $db = $this->database->verified();
         $subject = new SubjectRef(
@@ -49,8 +64,9 @@ final readonly class TarifflerEntitlementReader implements EntitlementReader
             }
         }
 
-        $batch = $this->authority->withVerifiedGrant($grant, fn (): DecisionBatch =>
-            $this->decide->decideMany($subject, $keys, ['service_context' => $grant->serviceContext]),
+        $batch = $this->authority->withVerifiedGrant($grant, fn (): DecisionBatch => $epoch === null
+            ? $this->decide->decideMany($subject, $keys, ['service_context' => $grant->serviceContext, 'effective_at' => $effectiveAt])
+            : $this->onMutation($db, $subject, $grant, array_unique($keys), $effectiveAt, $epoch),
         );
         $decisions = [];
         foreach ($featureKeys as $key) {
@@ -74,6 +90,25 @@ final readonly class TarifflerEntitlementReader implements EntitlementReader
         }
 
         return $decisions;
+    }
+
+    private function onMutation(
+        PostgresConnection $db, SubjectRef $subject, AuthorityGrant $grant, array $keys, DateTimeImmutable $time, int $epoch,
+    ): DecisionBatch {
+        if ($db->transactionLevel() === 0) {
+            throw new LogicException('An entitlement mutation decision requires a policy transaction.');
+        }
+        // The public batch starts its own read-only transaction. Use Tariffler's
+        // evaluator on this connection so it can see the just-written revisions.
+        $anchor = $subject->toAccessQuery($keys[0] ?? '__batch__', $grant->serviceContext, $time);
+        $proof = $this->verifier->verify($anchor, DecideAccess::ACTION);
+        $decisions = [];
+        foreach ($keys as $key) {
+            $query = $subject->toAccessQuery($key, $grant->serviceContext, $time);
+            $decisions[$key] = $this->decide->onSnapshot($db, $query, $proof, DecideAccess::ACTION, required: true);
+        }
+
+        return new DecisionBatch($epoch, $time, $time, $decisions);
     }
 
     private function hasCapOverride(

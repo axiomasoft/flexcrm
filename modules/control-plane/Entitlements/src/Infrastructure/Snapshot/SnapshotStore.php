@@ -39,7 +39,7 @@ final readonly class SnapshotStore
         return (int) $row->policy_epoch;
     }
 
-    public function latest(PostgresConnection $db, string $space, string $account): ?SignedSnapshot
+    public function latest(PostgresConnection $db, string $space, string $account, bool $includeRevoked = false): ?SignedSnapshot
     {
         $row = $db->table('entitlements.cp_entitlement_epoch_heads as head')->useWritePdo()
             ->join('entitlements.cp_entitlement_snapshots as snapshot', static function ($join): void {
@@ -48,7 +48,7 @@ final readonly class SnapshotStore
             })
             ->join('entitlements.cp_signing_keys as key', 'key.key_id', '=', 'snapshot.key_id')
             ->where('head.space_id', $space)->where('head.account_id', $account)
-            ->whereIn('key.status', ['active', 'verify_only'])
+            ->when(!$includeRevoked, static fn ($query) => $query->whereIn('key.status', ['active', 'verify_only']))
             ->first(['snapshot.payload_jcs', 'snapshot.payload_sha256', 'snapshot.policy_epoch', 'snapshot.key_id',
                 'snapshot.ed25519_sig', 'key.public_key_hex']);
         if ($row === null) {
@@ -71,8 +71,8 @@ final readonly class SnapshotStore
 
     public function lockAccount(PostgresConnection $db, string $account, ?WireDeadlineBudget $deadline): void
     {
-        if ($db->getConfig('username') !== 'cp_worker' || $db->transactionLevel() === 0) {
-            throw new LogicException('Entitlement materialization requires a cp_worker transaction.');
+        if (!in_array($db->getConfig('username'), ['cp_runtime', 'cp_worker'], true) || $db->transactionLevel() === 0) {
+            throw new LogicException('Entitlement materialization requires a control-plane transaction.');
         }
         $db->selectOne("SELECT pg_catalog.set_config('statement_timeout', ?, true)", [(string) ($deadline?->statementTimeoutMs() ?? 2000)], false);
         $db->selectOne("SELECT pg_catalog.set_config('lock_timeout', '1ms', true)", [], false);
@@ -102,16 +102,31 @@ final readonly class SnapshotStore
 
     /** @param list<string> $blocked */
     public function persist(
-        PostgresConnection $db, string $space, SignedSnapshot $snapshot, array $blocked, ?SnapshotWireIdentity $command,
+        PostgresConnection $db, string $space, SignedSnapshot $snapshot, array $blocked, ?SnapshotWireIdentity $command, bool $renewal = false,
     ): string
     {
         $claims = $snapshot->claims();
-        $db->table('entitlements.cp_entitlement_snapshots')->insert([
-            'space_id' => $space, 'account_id' => $claims->account_id, 'policy_epoch' => $claims->policy_epoch,
+        $binding = ['space_id' => $space, 'account_id' => $claims->account_id, 'policy_epoch' => $claims->policy_epoch];
+        $fields = [
             'payload_jcs' => $snapshot->payload, 'payload_sha256' => hash('sha256', $snapshot->payload), 'key_id' => $claims->key_id,
             'ed25519_sig' => $snapshot->signature, 'issued_at' => $claims->issued_at,
             'expires_at' => $claims->expires_at, 'stale_until' => $claims->read_stale_until,
-        ]);
+        ];
+        $query = $db->table('entitlements.cp_entitlement_snapshots');
+        if (!$renewal) {
+            $query->insert($binding + $fields);
+        } elseif ($query->where($binding)->where('issued_at', '<', $claims->issued_at)
+            ->whereRaw("payload_jcs::jsonb ->> 'policy_digest' = ?", [$claims->policy_digest])->update($fields) !== 1) {
+            throw new WireError('command_in_progress', 409, 'The entitlement snapshot changed before renewal.', true);
+        }
+
+        return $this->enqueueSnapshot($db, $snapshot, $blocked, $command);
+    }
+
+    /** @param list<string> $blocked */
+    public function enqueueSnapshot(PostgresConnection $db, SignedSnapshot $snapshot, array $blocked, ?SnapshotWireIdentity $command): string
+    {
+        $claims = $snapshot->claims();
         $event = [
             'account_id' => $claims->account_id, 'policy_epoch' => $claims->policy_epoch, 'policy_digest' => $claims->policy_digest,
             'occurred_at' => $claims->issued_at, 'blocked_features' => $blocked,
@@ -137,10 +152,9 @@ final readonly class SnapshotStore
         }
     }
 
-    /** The immutable outbox record is also the replay fence for the corresponding stage. */
-    public function wireIntent(
-        PostgresConnection $db, string $account, SnapshotWireIdentity $command, bool $materialized = false,
-    ): ?stdClass {
+    /** The outbox stores signed responses for replay and older unfinished slot intents for recovery. */
+    public function wireIntent(PostgresConnection $db, string $account, SnapshotWireIdentity $command, bool $materialized = true): ?stdClass
+    {
         $query = $db->table('entitlements.cp_entitlement_outbox')->useWritePdo()
             ->where('account_id', $account)->whereRaw("payload_json #>> '{command,operation}' = ?", [$command->operation])
             ->whereRaw("payload_json #>> '{command,idempotency_key}' = ?", [$command->key])

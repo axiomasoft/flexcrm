@@ -7,12 +7,14 @@ namespace FlexCrm\Modules\Provisioning\Infrastructure;
 use Closure;
 use DateTimeImmutable;
 use FlexChassis\Wire\Signing\WireContext;
+use FlexChassis\Wire\WireError;
 use FlexCrm\Modules\Entitlements\Application\AuthorityGrant;
 use FlexCrm\Modules\Entitlements\Application\Snapshot\SnapshotExportService;
 use FlexCrm\Modules\Entitlements\Domain\Limit;
 use FlexCrm\Modules\Entitlements\Domain\TariffCatalog;
 use FlexCrm\Modules\Entitlements\Infrastructure\Database\CentralDatabase;
 use FlexCrm\Modules\Entitlements\Infrastructure\Snapshot\PolicyEpochPublisher;
+use FlexCrm\Modules\Entitlements\Infrastructure\Snapshot\SnapshotAuthorityGrants;
 use FlexCrm\Modules\Entitlements\Infrastructure\Snapshot\SnapshotStore;
 use FlexCrm\Modules\Entitlements\Infrastructure\Snapshot\TarifflerAssignmentCommands;
 use FlexCrm\Modules\Provisioning\Contracts\EntitlementSeedingPort;
@@ -24,7 +26,6 @@ use Tariffler\Core\Storage\CommandJournal;
 
 final readonly class TarifflerEntitlementSeedingAdapter implements EntitlementSeedingPort
 {
-    /** @param Closure(string, string): AuthorityGrant $provisioningReadGrant */
     public function __construct(
         private CentralDatabase $database,
         private TariffCatalog $catalog,
@@ -32,20 +33,21 @@ final readonly class TarifflerEntitlementSeedingAdapter implements EntitlementSe
         private TarifflerAssignmentCommands $commands,
         private SnapshotExportService $snapshots,
         private PolicyEpochPublisher $publisher,
+        private SnapshotAuthorityGrants $grants,
         private string $spaceId,
-        private Closure $provisioningReadGrant,
     ) {}
 
     public function reserve(ProvisionAccountCommand $command, string $accountId): void
     {
-        $db = $this->connection($command->operationId, $accountId);
         if ($command->entitlements->funding_mode !== 'pre_billing_stub') {
-            throw new RuntimeException('This provisioning adapter requires the pre-billing profile.');
+            throw ProvisionAccountCommand::problem('funding_mode_unavailable', 422, 'This funding mode is unavailable in M1.');
         }
-        $db->transaction(function () use ($db, $command, $accountId): void {
-            $this->store->lockAccount($db, $accountId, null);
+        $db = $this->connection($command->operationId, $accountId);
+        $db->selectOne('SELECT entitlements.initialize_snapshot_authority(?::uuid, ?::uuid, ?::uuid)',
+            [$this->spaceId, $command->operationId, $accountId], false);
+        $grant = $this->grant($command->operationId, $accountId);
+        $this->snapshots->mutate($grant, function (PostgresConnection $db, Closure $write) use ($command, $accountId): void {
             $from = $this->intent($db, $command->operationId, $accountId, ['RECEIVED', 'QUOTA_RESERVED']);
-            $this->store->nativeEpoch($db, $this->spaceId, lock: true, mutation: true);
             $storedHash = $db->table('provisioning.cp_provisioning_sagas')->where('operation_id', $command->operationId)
                 ->selectRaw("pg_catalog.encode(input_hash, 'hex') AS hash")->value('hash');
             if (!hash_equals('jcs-sha256-v1:'.$storedHash, $command->inputHash)) {
@@ -53,30 +55,43 @@ final readonly class TarifflerEntitlementSeedingAdapter implements EntitlementSe
             }
             $assignments = $this->assign($db, $command, $accountId, $from);
             $this->override($db, $command, $accountId, $from, $assignments);
+            $write();
         });
-        if ($this->store->latest($db, $this->spaceId, $accountId) === null) {
-            $grant = ($this->provisioningReadGrant)($command->operationId, $accountId);
-            if ($grant->accountId !== $accountId || $grant->spaceId !== $this->spaceId) {
-                throw new RuntimeException('Provisioning entitlement proof does not match its durable intent.');
-            }
-            $this->snapshots->export($grant, commit: function (PostgresConnection $db, Closure $write) use ($command, $accountId) {
-                $this->intent($db, $command->operationId, $accountId, ['RECEIVED', 'QUOTA_RESERVED']);
-
-                return $this->store->latest($db, $this->spaceId, $accountId) ?? $write();
-            });
-        }
     }
 
     public function snapshot(ProvisionAccountCommand $command, string $accountId): array
     {
         $db = $this->connection($command->operationId, $accountId);
         $this->intent($db, $command->operationId, $accountId, ['POST_CLONE_HARDENED'], lock: false);
-        $snapshot = $this->snapshots->read($this->spaceId, $accountId);
+        try {
+            $snapshot = $this->snapshots->read($this->spaceId, $accountId);
+        } catch (WireError $error) {
+            if ($error->errorCode !== 'entitlement_snapshot_stale') {
+                throw $error;
+            }
+            $snapshot = $this->snapshots->export($this->grant($command->operationId, $accountId),
+                commit: function (PostgresConnection $db, Closure $write) use ($command, $accountId) {
+                    $this->intent($db, $command->operationId, $accountId, ['POST_CLONE_HARDENED']);
+
+                    return $write();
+                },
+            );
+        }
         if ($snapshot->claims()->policy_epoch !== 1) {
             throw new RuntimeException('Tenant initialization requires the first entitlement epoch.');
         }
 
         return $snapshot->provisioningFields();
+    }
+
+    private function grant(string $operation, string $account): AuthorityGrant
+    {
+        $grant = $this->grants->forProvisioning($operation, $account);
+        if ($grant->accountId !== $account || $grant->spaceId !== $this->spaceId) {
+            throw new RuntimeException('Provisioning entitlement proof does not match its durable intent.');
+        }
+
+        return $grant;
     }
 
     public function release(string $operationId, string $accountId): void

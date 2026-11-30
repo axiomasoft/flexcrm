@@ -13,21 +13,18 @@ use FlexChassis\Runtime\FileSecrets;
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
 use FlexCrm\ControlPlane\Tests\Feature\Provisioning\ProvisioningPgFixture;
 use FlexCrm\ControlPlane\Tests\Feature\Provisioning\ProvisioningTestInput;
-use FlexCrm\Modules\Entitlements\Application\AuthorityGrant;
 use FlexCrm\Modules\Entitlements\Application\Snapshot\SnapshotExportService;
+use FlexCrm\Modules\Entitlements\Application\Snapshot\SnapshotPolicy;
 use FlexCrm\Modules\Entitlements\Application\TariffCatalogSeeder;
-use FlexCrm\Modules\Entitlements\Contracts\EntitlementReader;
-use FlexCrm\Modules\Entitlements\Domain\TariffCatalog;
 use FlexCrm\Modules\Entitlements\Infrastructure\Database\CentralDatabase;
-use FlexCrm\Modules\Entitlements\Infrastructure\EntitlementsServiceProvider;
+use FlexCrm\Modules\Entitlements\Infrastructure\Snapshot\AccountOverrideService;
 use FlexCrm\Modules\Entitlements\Infrastructure\Snapshot\Ed25519SnapshotSigner;
 use FlexCrm\Modules\Entitlements\Infrastructure\Snapshot\PolicyEpochPublisher;
-use FlexCrm\Modules\Entitlements\Infrastructure\Snapshot\SnapshotStore;
-use FlexCrm\Modules\Entitlements\Infrastructure\Snapshot\TarifflerAssignmentCommands;
-use FlexCrm\Modules\Entitlements\Infrastructure\Snapshot\TarifflerSnapshotPolicy;
+use FlexCrm\Modules\Entitlements\Presentation\Snapshot\EntitlementsInternalWireController;
 use FlexCrm\Modules\OrgStructure\Infrastructure\Entitlements\Ed25519SnapshotVerifier;
 use FlexCrm\Modules\OrgStructure\Infrastructure\Entitlements\TenantEntitlementCacheRepository;
 use FlexCrm\Modules\Provisioning\Contracts\EntitlementSeedingPort;
+use FlexCrm\Modules\Provisioning\Contracts\ProvisioningProblem;
 use FlexCrm\Modules\Provisioning\Infrastructure\TarifflerEntitlementSeedingAdapter;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Database\PostgresConnection;
@@ -39,7 +36,6 @@ use Tariffler\Core\Catalog\SetOverride;
 use Tariffler\Core\Data\AdminProof;
 use Tariffler\Core\Data\Ref;
 use Tariffler\Core\Enums\OverrideAction;
-use Tariffler\Core\Storage\CatalogStore;
 use Tariffler\Core\Storage\CommandJournal;
 
 require_once __DIR__.'/Ed25519SnapshotCryptoAndStalenessTest.php';
@@ -50,13 +46,9 @@ final class ProvisioningRealTarifflerWiringTest extends TestCase
 {
     public function test_saga_seeds_native_slots_and_a_verified_tenant_cache_then_materializes_a_kill_switch(): void
     {
-        $fixture = ProvisioningPgFixture::open();
+        $fixture = ProvisioningPgFixture::open(liveEntitlements: true);
         try {
             $app = $fixture->app;
-            $root = dirname(__DIR__, 5);
-            require_once $root.'/modules/control-plane/Entitlements/src/Infrastructure/EntitlementsServiceProvider.php';
-            require_once $root.'/modules/control-plane/Provisioning/src/Infrastructure/TarifflerEntitlementSeedingAdapter.php';
-            $app->register(EntitlementsServiceProvider::class);
             $manager = $app->make(DatabaseManager::class);
             $config = $app->make('config');
             $central = $config->get('database.connections.control_plane');
@@ -85,31 +77,35 @@ final class ProvisioningRealTarifflerWiringTest extends TestCase
             ]);
 
             $jcs = new JcsCanonicalizer();
-            $signer = new Ed25519SnapshotSigner($jcs);
             $database = new CentralDatabase($manager);
-            $store = new SnapshotStore($jcs);
             $redis = new SnapshotPublicationRecorder($centralDb);
             $publisher = new PolicyEpochPublisher($redis, $jcs, new NullLogger(), $database);
-            $snapshots = new SnapshotExportService(
-                $database, new TarifflerSnapshotPolicy($app->make(EntitlementReader::class), $app->make(CatalogStore::class)),
-                $store, $signer, $publisher, $config,
-            );
-            $grant = static function (string $operation, string $account) use ($centralDb, $space): AuthorityGrant {
-                $now = CommandJournal::now($centralDb);
-
-                return new AuthorityGrant($space, $account, 'service', 'provisioning', 'decide', null, null,
-                    1, 1, $now, $now->modify('+50 seconds'), hash('sha256', $operation));
-            };
-            $adapter = new TarifflerEntitlementSeedingAdapter(
-                $database, $app->make(TariffCatalog::class), $store, $app->make(TarifflerAssignmentCommands::class),
-                $snapshots, $publisher, $space, $grant,
-            );
-            $app->instance(EntitlementSeedingPort::class, $adapter);
+            $app->instance(PolicyEpochPublisher::class, $publisher);
+            $snapshots = $app->make(SnapshotExportService::class);
+            $routes = $app->make('router')->getRoutes();
+            foreach ([
+                'get_signed_snapshot' => 'internal/v1/entitlements/{accountId}/snapshot',
+                'sync_snapshot' => 'internal/v1/entitlements/sync-snapshot',
+                'assign_vertical_slot' => 'internal/v1/entitlements/assign-vertical-slot',
+            ] as $operation => $uri) {
+                self::assertSame($uri, $routes->getByName('cp.entitlements.'.$operation)?->uri());
+            }
+            self::assertInstanceOf(EntitlementsInternalWireController::class, $app->make(EntitlementsInternalWireController::class));
+            $adapter = $app->make(EntitlementSeedingPort::class);
+            self::assertInstanceOf(TarifflerEntitlementSeedingAdapter::class, $adapter);
             $body = $this->scenario();
+            $funded = $body;
+            $funded['entitlements']['funding_mode'] = 'billium_ar';
+            try {
+                $adapter->reserve(ProvisioningTestInput::decode(ProvisioningTestInput::json($funded)), SnapshotTestKeys::ACCOUNT);
+                self::fail('M1 accepted the unavailable funding mode.');
+            } catch (ProvisioningProblem $problem) {
+                self::assertSame('funding_mode_unavailable', $problem->errorCode);
+                self::assertFalse($problem->retryable);
+            }
             $admission = $fixture->admit($body);
             $account = $centralDb->table('provisioning.cp_provisioning_sagas')->where('id', $admission['saga_id'])->value('account_id');
             self::assertIsString($account);
-            $this->seedAuthority($maintenance, $space, $account);
 
             self::assertSame(1, $fixture->watchdog()->tick(id: $admission['saga_id']));
             $completed = $fixture->status($admission['saga_id']);
@@ -146,11 +142,15 @@ final class ProvisioningRealTarifflerWiringTest extends TestCase
                 self::assertTrue($claims->features->{'vert.construction.enabled'});
                 self::assertSame('900719925474099300', $claims->limits->{'crm.deals.max'});
 
-                $this->blockConstruction($app->make(SetOverride::class), $centralDb, $space, $subject);
-                $next = $snapshots->export($grant($body['operation_id'], $account));
+                $redis->available = false;
+                $this->blockConstruction($app->make(AccountOverrideService::class), $centralDb, $space, $subject);
+                $next = $snapshots->read($space, $account);
                 $updated = $verifier->verify($account, $next->payload, $next->signature);
                 self::assertSame(2, $updated->policy_epoch);
                 self::assertFalse($updated->features->{'vert.construction.enabled'});
+                self::assertSame(1, $centralDb->table('entitlements.cp_entitlement_outbox')->whereNull('published_at')->count());
+                $redis->available = true;
+                $publisher->drainPending();
                 self::assertContains('vert.construction.enabled', $redis->publications[1]['event']->blocked_features);
                 self::assertSame(2, $centralDb->table('entitlements.cp_entitlement_outbox')->whereNotNull('published_at')->count());
                 self::assertTrue($cache->store($account, $updated, $next->payload, $next->signature));
@@ -160,7 +160,7 @@ final class ProvisioningRealTarifflerWiringTest extends TestCase
                 unlink($publicDir.'/keys.json');
                 rmdir($publicDir);
             }
-            $this->exerciseCompensation($fixture, $centralDb, $maintenance, $space, $adapter);
+            $this->exerciseRenewalAndCompensation($fixture, $centralDb, $space, $adapter, $snapshots, $public);
         } finally {
             if (isset($manager)) {
                 foreach (['p32_tenant', 'p32_keys', 'central'] as $name) {
@@ -174,20 +174,40 @@ final class ProvisioningRealTarifflerWiringTest extends TestCase
         }
     }
 
-    private function exerciseCompensation(
-        ProvisioningPgFixture $fixture, PostgresConnection $db, PostgresConnection $maintenance, string $space,
-        TarifflerEntitlementSeedingAdapter $adapter,
+    private function exerciseRenewalAndCompensation(
+        ProvisioningPgFixture $fixture, PostgresConnection $db, string $space,
+        TarifflerEntitlementSeedingAdapter $adapter, SnapshotExportService $snapshots, string $public,
     ): void {
         $body = $this->scenario();
         $admission = $fixture->admit($body);
         $saga = $db->table('provisioning.cp_provisioning_sagas')->where('id', $admission['saga_id']);
         $account = $saga->value('account_id');
         self::assertIsString($account);
-        $this->seedAuthority($maintenance, $space, $account);
         $command = ProvisioningTestInput::decode(ProvisioningTestInput::json($body));
         $adapter->reserve($command, $account);
         $adapter->reserve($command, $account);
         self::assertSame(1, $db->table('entitlements.cp_entitlement_snapshots')->where('account_id', $account)->count());
+        $current = $snapshots->read($space, $account);
+        $claims = $current->claims();
+        $policy = new SnapshotPolicy($claims->account_billing_state, $claims->grace_state, $claims->org_mode, null,
+            array_map(static fn ($slot) => (array) $slot, (array) $claims->slots), (array) $claims->features, (array) $claims->limits);
+        $sign = (new Ed25519SnapshotSigner(new JcsCanonicalizer()))->prepare(
+            new FileSecrets($fixture->keys->directory), $claims->key_id, bin2hex($public),
+        );
+        $expired = $sign($account, 1, new DateTimeImmutable('-6 minutes'), $policy);
+        $fields = $expired->provisioningFields();
+        $db->table('entitlements.cp_entitlement_snapshots')->where('account_id', $account)->update([
+            'payload_jcs' => $fields['payload'], 'payload_sha256' => hash('sha256', $fields['payload']),
+            'ed25519_sig' => $fields['signature'], 'issued_at' => $fields['issued_at'],
+            'expires_at' => $fields['expires_at'], 'stale_until' => $fields['stale_until'],
+        ]);
+        self::assertSame(1, $saga->update(['state' => 'POST_CLONE_HARDENED']));
+        $renewed = json_decode($adapter->snapshot($command, $account)['payload'], flags: JSON_THROW_ON_ERROR);
+        self::assertSame(1, $renewed->policy_epoch);
+        self::assertSame($claims->policy_digest, $renewed->policy_digest);
+        self::assertGreaterThan($fields['issued_at'], $renewed->issued_at);
+        self::assertSame(1, (int) $db->table('provisioning.cp_accounts')->where('id', $account)->value('policy_epoch'));
+
         self::assertSame(1, $saga->update(['state' => 'COMPENSATING']));
         $adapter->release($command->operationId, $account);
         $adapter->release($command->operationId, $account);
@@ -218,20 +238,7 @@ final class ProvisioningRealTarifflerWiringTest extends TestCase
         return $body;
     }
 
-    private function seedAuthority(PostgresConnection $maintenance, string $space, string $account): void
-    {
-        $fields = [
-            'space_id' => $space, 'authority_ref' => (new Ref('flexcrm', 'authority', 'global_identity'))->key(),
-            'stream_scope_ref' => (new Ref('flexcrm', 'account', $account))->key(), 'epoch' => 1, 'observed_through' => 1,
-            'stream_gap' => false, 'blocked' => false, 'proof_policy_version' => '1',
-        ];
-        $maintenance->table('entitlements.trf_authority_heads')->insert([
-            $fields + ['head_kind' => 'stream', 'scope_key' => '*'],
-            $fields + ['head_kind' => 'subject', 'scope_key' => (new Ref('flexcrm', 'service', 'provisioning'))->key()],
-        ]);
-    }
-
-    private function blockConstruction(SetOverride $override, PostgresConnection $db, string $space, Ref $account): void
+    private function blockConstruction(AccountOverrideService $override, PostgresConnection $db, string $space, Ref $account): void
     {
         $name = 'p32:construction:local-block';
         $source = new Ref('flexcrm', 'service', 'test-control-plane');
@@ -241,8 +248,8 @@ final class ProvisioningRealTarifflerWiringTest extends TestCase
         $input = SetOverride::input($account, $feature, OverrideAction::LocalBlock, $now, null, $source, $source);
         $proof = new AdminProof($source, $source, $space, SetOverride::ACTION, $name, $name,
             AdminProof::digest($source, $source, $space, SetOverride::ACTION, $name, $name, 0, $input), $now->modify('+30 seconds'));
-        $result = $override->override(
-            $space, $name, $account, $feature, OverrideAction::LocalBlock, $now, null, 0, $name, $proof, $source, $source,
+        $result = $override->set(
+            $account->externalId, $name, $feature, OverrideAction::LocalBlock, $now, null, 0, $name, $proof, $source, $source,
         );
         self::assertNotNull($result->resultRef, $result->rejection ?? '');
     }
@@ -260,6 +267,7 @@ final class ProvisioningRealTarifflerWiringTest extends TestCase
 final class SnapshotPublicationRecorder extends Connection
 {
     public array $publications = [];
+    public bool $available = true;
 
     public function __construct(private readonly PostgresConnection $database) {}
 
@@ -270,6 +278,9 @@ final class SnapshotPublicationRecorder extends Connection
 
     public function eval(string $script, int $keyCount, string ...$arguments): int
     {
+        if (!$this->available) {
+            throw new \RuntimeException('Redis is unavailable.');
+        }
         TestCase::assertSame(0, $this->database->transactionLevel());
         TestCase::assertStringContainsString("redis.call('PUBLISH', 'entitlements.policy_epoch.bumped'", $script);
         $this->publications[] = ['event' => json_decode($arguments[$keyCount + 3], flags: JSON_THROW_ON_ERROR)];

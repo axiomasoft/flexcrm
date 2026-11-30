@@ -69,12 +69,11 @@ final readonly class Ed25519SnapshotSigner
         }
         $now = $now->setTimezone(new DateTimeZone('UTC'));
         $fields = $policy->fields();
-        $digest = JcsDigest::ofCanonical($this->jcs->canonicalize(json_encode($fields, JSON_THROW_ON_ERROR), zeroFloat: true));
         $payload = $this->jcs->canonicalize(json_encode($fields + [
             'schema_version' => 1,
             'account_id' => $accountId,
             'policy_epoch' => $epoch,
-            'policy_digest' => $digest->value,
+            'policy_digest' => $this->policyDigest($policy),
             'issued_at' => $now->format(DATE_ATOM),
             'expires_at' => $now->modify('+300 seconds')->format(DATE_ATOM),
             'read_stale_until' => $now->modify('+900 seconds')->format(DATE_ATOM),
@@ -83,5 +82,10 @@ final readonly class Ed25519SnapshotSigner
         ], JSON_THROW_ON_ERROR), zeroFloat: true);
 
         return new SignedSnapshot($payload, bin2hex(sodium_crypto_sign_detached(self::DOMAIN.$payload, $secret)));
+    }
+
+    public function policyDigest(SnapshotPolicy $policy): string
+    {
+        return JcsDigest::ofCanonical($this->jcs->canonicalize(json_encode($policy->fields(), JSON_THROW_ON_ERROR), zeroFloat: true))->value;
     }
 }

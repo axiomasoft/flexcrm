@@ -9,7 +9,6 @@ use FlexChassis\Wire\Server\WireCall;
 use FlexChassis\Wire\WireError;
 use FlexCrm\Modules\Entitlements\Application\AuthorityGrant;
 use FlexCrm\Modules\Entitlements\Application\Snapshot\SnapshotWireIdentity;
-use FlexCrm\Modules\Entitlements\Infrastructure\Database\CentralDatabase;
 use Illuminate\Database\PostgresConnection;
 use LogicException;
 use Tariffler\Core\Data\Ref;
@@ -18,39 +17,26 @@ use Tariffler\Core\Storage\CommandJournal;
 final readonly class VerticalSlotChangeService
 {
     public function __construct(
-        private CentralDatabase $database,
         private TarifflerAssignmentCommands $commands,
         private SnapshotStore $store,
-        private PolicyEpochPublisher $publisher,
     ) {}
 
-    /** Apply the native command and fence the old snapshot before the isolated batch read. */
-    public function change(WireCall $call, AuthorityGrant $grant, string $slot, ?string $version, ?DateTimeImmutable $effectiveAt): void
+    public function change(
+        PostgresConnection $db, WireCall $call, AuthorityGrant $grant, string $slot, ?string $version, ?DateTimeImmutable $effectiveAt,
+    ): void
     {
-        $db = $this->database->verified();
-        if ($db->transactionLevel() !== 0) {
-            throw new LogicException('A slot change must start in Tx0.');
+        if ($db->transactionLevel() === 0) {
+            throw new LogicException('A slot change requires the snapshot transaction.');
         }
-        $command = SnapshotWireIdentity::fromCall($call);
-        $db->transaction(function () use ($db, $call, $grant, $slot, $version, $effectiveAt, $command): void {
-            $this->store->lockAccount($db, $grant->accountId, $call->deadline);
-            $this->store->assertActiveBinding($db, $call, lock: true);
-            if ($this->store->wireIntent($db, $grant->accountId, $command) !== null) {
-                return;
-            }
-            $epoch = $this->store->nativeEpoch($db, $grant->spaceId, lock: true, mutation: true);
-            $now = CommandJournal::now($db);
-            if ($effectiveAt !== null && $effectiveAt > $now) {
-                throw new WireError('scheduled_slot_change_unavailable', 422, 'Scheduled slot changes require a policy scheduler.');
-            }
-            if ($grant->expiresAt <= $now) {
-                throw new WireError('entitlement_unverifiable', 403, 'Entitlement authorization expired.');
-            }
-            $this->write($db, $call, $grant, $epoch, $slot, $version, $effectiveAt ?? $now, $command);
-            $outbox = $this->store->invalidate($db, $grant->spaceId, $grant->accountId, $now, $command);
-            $call->deadline->statementTimeoutMs();
-            $this->publisher->afterCommit($db, $outbox);
-        });
+        $epoch = $this->store->nativeEpoch($db, $grant->spaceId);
+        $now = CommandJournal::now($db);
+        if ($effectiveAt !== null && $effectiveAt > $now) {
+            throw new WireError('scheduled_slot_change_unavailable', 422, 'Scheduled slot changes require a policy scheduler.');
+        }
+        if ($grant->expiresAt <= $now) {
+            throw new WireError('entitlement_unverifiable', 403, 'Entitlement authorization expired.');
+        }
+        $this->write($db, $call, $grant, $epoch, $slot, $version, $effectiveAt ?? $now, SnapshotWireIdentity::fromCall($call));
     }
 
     private function write(
@@ -81,7 +67,7 @@ final readonly class VerticalSlotChangeService
                 $join->on('a.space_id', '=', 'rev.space_id')->on('a.id', '=', 'rev.assignment_id');
             })->where('a.space_id', $space)->where('a.assignment_key', $key)
             ->selectRaw('max(greatest(rev.revision, rev.closed_by_revision)) AS revision')->value('revision');
-        $actor = new Ref('flexcrm', $grant->actorType, $grant->actorId);
+        $actor = new Ref('flexcrm', 'identity', $call->context->actorId);
         $source = new Ref('flexcrm', 'service', $call->context->issuerCell);
         $operation = 'vertical:'.hash('sha256', $account."\n".$command->incarnation."\n".$command->key);
         if ($version === null) {

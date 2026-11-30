@@ -8,7 +8,7 @@ use DateTimeImmutable;
 use FlexChassis\Wire\WireError;
 use FlexCrm\Modules\Entitlements\Application\AuthorityGrant;
 use FlexCrm\Modules\Entitlements\Application\Snapshot\SnapshotPolicy;
-use FlexCrm\Modules\Entitlements\Contracts\EntitlementReader;
+use FlexCrm\Modules\Entitlements\Infrastructure\Tariffler\TarifflerEntitlementReader;
 use Illuminate\Database\PostgresConnection;
 use LogicException;
 use Tariffler\Core\Data\Ref;
@@ -16,17 +16,20 @@ use Tariffler\Core\Storage\CatalogStore;
 
 final readonly class TarifflerSnapshotPolicy
 {
-    public function __construct(private EntitlementReader $reader, private CatalogStore $catalog) {}
+    public function __construct(private TarifflerEntitlementReader $reader, private CatalogStore $catalog) {}
 
     /** @return array{array<string, bool>, array<string, string|null>, list<string>} */
-    public function decisions(PostgresConnection $db, AuthorityGrant $grant): array
+    public function decisions(PostgresConnection $db, AuthorityGrant $grant, DateTimeImmutable $effectiveAt, ?int $mutationEpoch = null): array
     {
-        if ($db->transactionLevel() !== 0 || $this->catalog->connection() !== $db) {
-            throw new LogicException('Tariffler snapshots must use the verified central connection in Tx0.');
+        if ($this->catalog->connection() !== $db || ($mutationEpoch === null) !== ($db->transactionLevel() === 0)) {
+            throw new LogicException('Tariffler snapshots require the verified central connection and matching transaction boundary.');
         }
         $definitions = $db->table('entitlements.trf_features')->useWritePdo()->where('space_id', $grant->spaceId)
             ->orderByDesc('definition_version')->get(['feature_key', 'kind'])->unique('feature_key');
-        $decisions = $this->reader->decideMany($grant, $definitions->pluck('feature_key')->all());
+        $keys = $definitions->pluck('feature_key')->all();
+        $decisions = $mutationEpoch === null
+            ? $this->reader->decideMany($grant, $keys, $effectiveAt)
+            : $this->reader->decideWithinPolicyMutation($grant, $keys, $effectiveAt, $mutationEpoch);
         $features = $limits = $blocked = [];
         foreach ($definitions as $definition) {
             $name = $definition->feature_key;
@@ -66,7 +69,7 @@ final readonly class TarifflerSnapshotPolicy
             })->where('revision.space_id', $grant->spaceId)
             ->whereRaw('revision.subject_key = (?::jsonb)::text', [(new Ref('flexcrm', 'account', $grant->accountId))->key()])
             ->whereNull('revision.service_context')->whereRaw('revision.valid @> ?::timestamptz AND revision.known @> ?::bigint', [
-                $time->format(DATE_ATOM), $epoch,
+                CatalogStore::timestamp($time), $epoch,
             ])->selectRaw('revision.slot, plan.plan_key, version.version, lower(revision.valid) starts_at, upper(revision.valid) ends_at')
             ->get();
         $slots = [];

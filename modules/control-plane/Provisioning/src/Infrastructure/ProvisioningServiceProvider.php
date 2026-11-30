@@ -8,8 +8,10 @@ use FlexChassis\Runtime\ConnectionHygiene;
 use FlexCrm\Modules\Provisioning\Infrastructure\Storage\S3ArchiveStore;
 use FlexCrm\Modules\Provisioning\Infrastructure\Storage\S3ObjectStore;
 use FlexCrm\Modules\Provisioning\Infrastructure\Storage\S3RecoveryAnchor;
+use FlexCrm\Modules\Provisioning\Presentation\Http\ProvisionAccountController;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Routing\Router;
 use LogicException;
 use Tenant\Postgres\Contracts\Lifecycle\ArchiveStore;
 use Tenant\Postgres\Contracts\Lifecycle\RecoveryAnchor;
@@ -32,6 +34,14 @@ final class ProvisioningServiceProvider extends ServiceProvider
             new S3ArchiveStore(self::storage($app, 'archive'), $app->make('config')->get('tenant_postgres.archive')));
         $this->app->alias(RecoveryAnchor::class, \Tenant\Postgres\Contracts\RecoveryAnchor::class);
         $this->app->alias(ArchiveStore::class, \Tenant\Postgres\Contracts\ArchiveStore::class);
+    }
+
+    public function boot(Router $router): void
+    {
+        TenantDatabaseCloner::registerWorker($this->app);
+        if (!$this->app->routesAreCached()) {
+            ProvisionAccountController::routes($router);
+        }
     }
 
     private static function storage(Application $app, string $name): S3ObjectStore

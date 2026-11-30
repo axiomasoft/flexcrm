@@ -379,12 +379,12 @@ final class ProvisioningPgFixture
     private GuardedPostgresProvisioner $provisioner;
     private string $database;
 
-    public static function open(): self
+    public static function open(bool $liveEntitlements = false): self
     {
         $fixture = new self();
         $fixture->keys = new ProvisioningTestInput();
         try {
-            $fixture->setUp();
+            $fixture->setUp($liveEntitlements);
             return $fixture;
         } catch (\Throwable $failure) {
             $fixture->close();
@@ -392,7 +392,7 @@ final class ProvisioningPgFixture
         }
     }
 
-    private function setUp(): void
+    private function setUp(bool $liveEntitlements): void
     {
         $host = self::env('TEST_PGHOST');
         $port = self::env('TEST_PGPORT');
@@ -456,6 +456,9 @@ final class ProvisioningPgFixture
         $anchor = FileRecoveryAnchor::create($this->keys->directory.'/anchor.json');
         $this->app->instance(RecoveryAnchor::class, $anchor);
         TenantDatabaseCloner::registerWorker($this->app);
+        if (!$liveEntitlements) {
+            $this->app->bind(\FlexCrm\Modules\Provisioning\Contracts\EntitlementSeedingPort::class, NullEntitlementSeedingStub::class);
+        }
         $this->db->table('provisioning.tenant_pg_control')->insert(['id' => 1, 'recovery_generation' => $anchor->generation()]);
 
         $version = (int) (getenv('FLEXCRM_P24_TEMPLATE_VERSION') ?: '1');
