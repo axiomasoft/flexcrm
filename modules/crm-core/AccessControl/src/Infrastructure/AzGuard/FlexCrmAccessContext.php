@@ -57,11 +57,10 @@ final class FlexCrmAccessContext
         return $this->snapshot ?? throw self::inactive();
     }
 
-    public function assertTokenPermission(string $permission, ?array $resource): void
+    public function assertAdmittedPermission(string $permission, ?array $resource): void
     {
         $claims = $this->claims();
-        if (($resource['resource_acl_allowed'] ?? true) !== true
-            || ($claims['principal_type'] === 'api_key' && !in_array($permission, $claims['token_abilities'], true))
+        if (!$claims['proof']->allows($permission) || ($resource['resource_acl_allowed'] ?? true) !== true
             || ($claims['agent_id'] !== null && (!in_array($permission, $claims['agent_permissions'], true)
                 || !in_array($claims['tool_id'], $claims['tool_allowlist'], true) || ($resource['agent_acl_allowed'] ?? false) !== true))) {
             throw new WireError('authorization_denied', 403, 'The requested operation is unavailable.');
@@ -98,6 +97,7 @@ final class FlexCrmAccessContext
     {
         $claims = $this->claims();
         if (!$authorization->mutation || $authorization->staleEntitlements
+            || !$claims['proof']->allows($authorization->permission)
             || $authorization->accountId !== $claims['account_id'] || $authorization->companyId !== $claims['company_id']
             || $authorization->actorId !== $claims['actor_id'] || $authorization->activeRoleId !== $claims['active_role_id']
             || $authorization->principalId !== $claims['principal_id'] || $authorization->principalType !== $claims['principal_type']
@@ -145,7 +145,7 @@ final class FlexCrmAccessContext
         $claims = $this->claims();
         $session = $db->selectOne(<<<'SQL'
             SELECT s.id AS session_id, s.session_epoch, a.id AS assignment_id, a.department_id,
-                   r.role_revision, f.access_epoch, f.org_scope_epoch, h.hierarchy_epoch,
+                   r.role_revision, f.access_epoch, f.org_scope_epoch, h.hierarchy_epoch, u.seat_state,
                    LEAST(a.expires_at, s.expires_at) AS expires_at,
                    (SELECT policy_epoch FROM org.org_entitlement_cache WHERE account_id = ?) AS cached_policy_epoch,
                    pg_catalog.current_setting('flexcrm.visible_company_ids') AS visible_companies,
@@ -183,6 +183,7 @@ final class FlexCrmAccessContext
             'access_epoch' => (int) $session->access_epoch, 'org_scope_epoch' => (int) $session->org_scope_epoch,
             'hierarchy_epoch' => (int) $session->hierarchy_epoch, 'policy_epoch' => $policyEpoch,
             'expires_at' => $session->expires_at,
+            'seat_state' => $session->seat_state,
             'visible_companies' => self::companyIds($session->visible_companies),
             'subtree_companies' => self::companyIds($session->subtree_companies),
         ];
@@ -268,7 +269,7 @@ final class FlexCrmAccessContext
             },
             'session_key' => $proof->sessionKey, 'session_epoch' => $proof->sessionEpoch, 'role_revision' => $proof->roleRevision,
             'access_epoch' => $proof->accessEpoch, 'policy_epoch' => $proof->policyEpoch, 'hierarchy_epoch' => $proof->orgEpoch,
-            'token_abilities' => $proof->tokenAbilities, 'agent_id' => $agent, 'tool_allowlist' => $tools,
+            'proof' => $proof, 'agent_id' => $agent, 'tool_allowlist' => $tools,
             'agent_permissions' => $agentPermissions, 'tool_id' => $toolId,
             'tool_allowlist_hash' => $agent === null ? null : ActiveRoleCacheKeySaltProvider::digest($tools),
         ];

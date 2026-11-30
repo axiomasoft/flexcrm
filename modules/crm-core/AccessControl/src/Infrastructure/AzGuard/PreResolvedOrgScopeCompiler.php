@@ -10,6 +10,7 @@ use AzGuard\Kernel\Decision\AccessPredicate;
 use AzGuard\Kernel\Decision\AccessRequest;
 use AzGuard\Kernel\Decision\Grant;
 use AzGuard\Kernel\Decision\RoleContribution;
+use FlexChassis\Runtime\Tenancy\TenantRefBridge;
 use Illuminate\Database\ConnectionInterface;
 
 final readonly class PreResolvedOrgScopeCompiler implements FiltersAccessQueries
@@ -23,10 +24,11 @@ final readonly class PreResolvedOrgScopeCompiler implements FiltersAccessQueries
         $plans = [];
         foreach ($permissions as $permission => $grant) {
             $scope = $grant['data_scope'];
-            if ($grant['effect'] !== 'allow' || !in_array($scope, ['department', 'department_tree'], true)) {
+            $condition = $grant['condition'];
+            if ($grant['effect'] !== 'allow' || !in_array($scope, ['department', 'department_tree'], true)
+                || !self::supportsConditions($condition)) {
                 continue;
             }
-            $condition = $grant['condition'];
             $tree = $scope === 'department_tree';
             $filter = $condition['dept_membership_filter'] ?? ($tree || $claims['active_role_slug'] === 'department_head' ? 'lead_only' : 'any_membership');
             if ($tree && ($condition['tree_from_all_memberships'] ?? false) === true) {
@@ -68,7 +70,7 @@ final readonly class PreResolvedOrgScopeCompiler implements FiltersAccessQueries
                 ->orderBy('descendant_id')->limit(self::ARRAY_LIMIT + 1)->pluck('descendant_id')->all();
         }
 
-        return ['ids' => $ids, 'roots' => $roots, 'tree' => $tree];
+        return ['ids' => $ids, 'roots' => $roots, 'tree' => $tree, 'membership_filter' => $pin === null ? $filter : null];
     }
 
     public static function departments(array $ids, array $roots, bool $tree = true): AccessPredicate
@@ -96,10 +98,15 @@ final readonly class PreResolvedOrgScopeCompiler implements FiltersAccessQueries
         $claim = $this->context->claims();
         $permission = $request->permission()->local();
         $grant = $this->context->snapshot()['permissions'][$permission] ?? [];
+        $condition = $grant['condition'] ?? [];
+        if (!self::supportsConditions($condition)) {
+            return AccessPredicate::deny();
+        }
         $plan = $this->context->snapshot()['departments'][$permission] ?? ['ids' => [], 'roots' => [], 'tree' => false];
         $company = AccessPredicate::eq('company_id', $claim['company_id']);
-        $own = AccessPredicate::eq('owner_id', $claim['actor_id']);
-        $coassigned = AccessPredicate::exists('coassignees', AccessPredicate::eq('user_id', $claim['actor_id']));
+        $actor = $claim['actor_id'];
+        $own = AccessPredicate::eq(self::ownerField($condition), $actor);
+        $coassigned = AccessPredicate::exists('coassignees', AccessPredicate::eq('user_id', $actor));
         $scope = match ($grant['data_scope'] ?? 'none') {
             'own' => AccessPredicate::all($company, $own),
             'coassignee' => AccessPredicate::all($company, AccessPredicate::any($own, $coassigned)),
@@ -109,17 +116,27 @@ final readonly class PreResolvedOrgScopeCompiler implements FiltersAccessQueries
             'holding_all' => $this->companyPredicate($this->context->snapshot()['visible_companies']),
             default => AccessPredicate::deny(),
         };
-        $condition = $grant['condition'] ?? [];
         if (($condition['include_member_of_group'] ?? false) === true) {
             $scope = AccessPredicate::any($scope, AccessPredicate::all($company,
-                AccessPredicate::exists('groupMembers', AccessPredicate::eq('user_id', $claim['actor_id'])),
+                AccessPredicate::exists('groupMembers', AccessPredicate::eq('user_id', $actor)),
             ));
         }
+        $author = AccessPredicate::eq('author_id', $actor);
         if (($condition['task_accept_author_or_perm'] ?? false) === true) {
-            $scope = AccessPredicate::all($scope, AccessPredicate::eq('author_id', $claim['actor_id']));
+            $scope = AccessPredicate::any($scope, AccessPredicate::all($company, $author));
+        }
+        if (($condition['task_accept_author_only'] ?? false) === true) {
+            $scope = AccessPredicate::all($scope, $author);
+        }
+        if (($condition['task_assignee_only'] ?? false) === true) {
+            $scope = AccessPredicate::all($scope, AccessPredicate::eq('assignee_id', $actor));
+        }
+        if (($condition['publisher_not_editor'] ?? false) === true) {
+            $scope = AccessPredicate::all($scope, AccessPredicate::notNull('last_editor_identity_id'),
+                AccessPredicate::not(AccessPredicate::eq('last_editor_identity_id', $actor)));
         }
         if (($condition['requires_ack'] ?? false) === true) {
-            $scope = AccessPredicate::all($scope, AccessPredicate::exists('acknowledgements', AccessPredicate::eq('user_id', $claim['actor_id'])));
+            $scope = AccessPredicate::all($scope, AccessPredicate::exists('acknowledgements', AccessPredicate::eq('user_id', $actor)));
         }
 
         return AccessPredicate::all($scope, $this->stagePredicate($grant['stage_scope'] ?? [], $permission));
@@ -128,21 +145,25 @@ final readonly class PreResolvedOrgScopeCompiler implements FiltersAccessQueries
     public function allows(array $grant, string $permission, ?object $resource): bool
     {
         $scope = $grant['data_scope'] ?? 'none';
+        $condition = $grant['condition'] ?? [];
+        if (!self::supportsConditions($condition)) {
+            return false;
+        }
         if ($resource instanceof \stdClass && ($resource->collection ?? false) === true) {
-            return $scope !== 'none';
+            return $scope !== 'none' || ($condition['include_member_of_group'] ?? false) === true;
         }
         if ($resource === null) {
             return in_array($scope, ['company', 'holding_subtree', 'holding_all'], true)
-                && ($grant['stage_scope'] ?? []) === [] && ($grant['condition'] ?? []) === [];
+                && ($grant['stage_scope'] ?? []) === [] && $condition === [];
         }
         $claim = $this->context->claims();
         $actor = $claim['actor_id'];
+        $ownerField = self::ownerField($condition);
         $sameCompany = ($resource->company_id ?? null) === $claim['company_id'];
         $plan = $this->context->snapshot()['departments'][$permission] ?? ['ids' => [], 'roots' => [], 'tree' => false];
-        $condition = $grant['condition'] ?? [];
         $scoped = match ($scope) {
-            'own' => ($resource->owner_id ?? null) === $actor,
-            'coassignee' => ($resource->owner_id ?? null) === $actor || in_array($actor, $resource->coassignee_ids ?? [], true),
+            'own' => ($resource->{$ownerField} ?? null) === $actor,
+            'coassignee' => ($resource->{$ownerField} ?? null) === $actor || in_array($actor, $resource->coassignee_ids ?? [], true),
             'department', 'department_tree' => self::matchesDepartment($plan, $resource->department_id ?? null, $resource->department_ancestors ?? []),
             'company', 'holding_subtree', 'holding_all' => true,
             default => false,
@@ -152,15 +173,47 @@ final readonly class PreResolvedOrgScopeCompiler implements FiltersAccessQueries
             'holding_all' => $this->context->snapshot()['visible_companies'],
             default => [$claim['company_id']],
         };
+        $author = ($resource->author_id ?? null) === $actor;
+        $editor = $resource->last_editor_identity_id ?? null;
         $allowed = in_array($resource->company_id ?? null, $companies, true) && $scoped;
-        if (!$allowed && !($sameCompany && ($condition['include_member_of_group'] ?? false) === true
-            && in_array($actor, $resource->group_member_ids ?? [], true))) {
-            return false;
-        }
+        $allowed = $allowed || ($sameCompany && (
+            (($condition['include_member_of_group'] ?? false) === true && in_array($actor, $resource->group_member_ids ?? [], true))
+            || (($condition['task_accept_author_or_perm'] ?? false) === true && $author)
+        ));
 
-        return (($condition['task_accept_author_or_perm'] ?? false) !== true || ($resource->author_id ?? null) === $actor)
+        return $allowed
+            && (($condition['task_accept_author_only'] ?? false) !== true || $author)
+            && (($condition['task_assignee_only'] ?? false) !== true || ($resource->assignee_id ?? null) === $actor)
+            && (($condition['publisher_not_editor'] ?? false) !== true
+                || (is_string($editor) && TenantRefBridge::isUuidV7($editor) && $editor !== $actor))
             && (($condition['requires_ack'] ?? false) !== true || in_array($actor, $resource->acknowledged_by ?? [], true))
             && $this->allowsStage($grant['stage_scope'] ?? [], $permission, $resource);
+    }
+
+    private static function supportsConditions(array $conditions): bool
+    {
+        foreach ($conditions as $key => $value) {
+            $valid = match ($key) {
+                'dept_membership_filter' => in_array($value, ['lead_only', 'primary_only', 'any_membership'], true),
+                'tree_from_all_memberships', 'include_member_of_group', 'task_accept_author_or_perm',
+                'task_accept_author_only', 'task_assignee_only', 'publisher_not_editor', 'requires_ack' => is_bool($value),
+                default => false,
+            };
+            if (!$valid) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static function ownerField(array $condition): string
+    {
+        return match (true) {
+            ($condition['task_assignee_only'] ?? false) === true => 'assignee_id',
+            ($condition['task_accept_author_only'] ?? false) === true => 'author_id',
+            default => 'owner_id',
+        };
     }
 
     private function companyPredicate(array $ids): AccessPredicate

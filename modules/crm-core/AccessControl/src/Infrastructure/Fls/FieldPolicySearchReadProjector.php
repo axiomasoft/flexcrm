@@ -14,52 +14,42 @@ use FlexCrm\Modules\OrgStructure\Application\Ports\OrgTransactionPort;
 use FlexCrm\Modules\OrgStructure\Contracts\Data\OrgActorContext;
 use FlexCrm\Modules\OrgStructure\Contracts\Search\SearchReadProjectorPort;
 use FlexCrm\Modules\OrgStructure\Infrastructure\Persistence\PgConnectionResolver;
-use FlexCrm\Modules\OrgStructure\Presentation\Http\Requests\OrgAccessProof;
-use Illuminate\Contracts\Container\Container;
 
 final class FieldPolicySearchReadProjector implements SearchReadProjectorPort
 {
     private const array PERMISSIONS = [
         'company' => 'org.company.view', 'department' => 'org.department.view', 'user' => 'org.member.view',
     ];
-    private const array FIELDS = ['id', 'type', 'display_name', 'company_name', 'department_name', 'email', 'phone', 'inn'];
+    private const array FIELDS = ['id', 'display_name', 'company_name', 'department_name', 'email', 'phone', 'inn'];
 
     /** @var array<string, PreparedAuthorization> */
     private array $prepared = [];
     private ?ScopeContext $fencedScope = null;
-    private array $fencedTypes = [];
 
     public function __construct(
-        private readonly Container $app,
         private readonly AccessPipelinePort $pipeline,
         private readonly FieldPolicyEnforcerPort $fields,
+        private readonly LeakproofSearchColumnRouter $columns,
         private readonly Tx1EpochFenceRevalidator $fence,
         private readonly PgConnectionResolver $connections,
         private readonly OrgTransactionPort $transactions,
     ) {}
 
-    public function allowsQueryField(string $field): bool
+    public function allowsQueryField(string $field, array $nameFields): bool
     {
-        $this->prepared = $this->fencedTypes = [];
+        $this->prepared = [];
         $this->fencedScope = null;
         if ($field !== 'display_name') {
             return false;
         }
-        $request = $this->app->make('request');
-        $proof = $request->attributes->get(OrgAccessProof::class);
-        if (!$proof instanceof OrgAccessProof) {
-            return false;
-        }
-        $types = $request->query->all()['types'] ?? implode(',', array_keys(self::PERMISSIONS));
-        if (!is_string($types)) {
-            return false;
-        }
-        foreach (array_intersect_key(self::PERMISSIONS, array_flip(explode(',', $types))) as $type => $permission) {
-            if (!$proof->allows($permission)) {
-                continue;
+        foreach ($nameFields as $type => $source) {
+            $permission = self::PERMISSIONS[$type] ?? null;
+            if ($permission === null || $source !== $this->columns->displayNameField($type)) {
+                return false;
             }
             try {
-                $this->prepared[$type] = $this->pipeline->prepare($permission, self::FIELDS, query: ['filter' => [$field => '']], collection: true);
+                $this->prepared[$type] = $this->pipeline->prepare($permission, [...self::FIELDS, $source],
+                    query: ['filter' => [$field => '', $source => '']], collection: true);
             } catch (WireError $error) {
                 if ($error->errorCode === 'invalid_query_field' || $error->errorCode === 'authorization_denied') {
                     $this->prepared = [];
@@ -72,28 +62,47 @@ final class FieldPolicySearchReadProjector implements SearchReadProjectorPort
         return $this->prepared !== [];
     }
 
-    public function projectRead(OrgActorContext $actor, array $candidate): ?array
+    public function beginRead(OrgActorContext $actor): void
+    {
+        $db = $this->connections->connection();
+        foreach ($this->prepared as $auth) {
+            if ($auth->accountId !== $actor->accountId || $auth->companyId !== $actor->companyId
+                || $auth->actorId !== $actor->actorId || $auth->activeRoleId !== $actor->activeRoleId) {
+                throw new WireError('authorization_stale_revoked', 403, 'The prepared authorization is no longer current.');
+            }
+            $this->fence->revalidate($auth, $db);
+        }
+        $this->fencedScope = $this->transactions->scope();
+    }
+
+    public function fullTextColumn(string $type): string
+    {
+        return $this->columns->fullTextColumn($this->prepared[$type]->fields, $type);
+    }
+
+    public function projectRead(OrgActorContext $actor, array $candidate, string $nameField): ?array
     {
         $type = $candidate['type'] ?? null;
         $auth = is_string($type) ? ($this->prepared[$type] ?? null) : null;
-        if ($auth === null || $auth->accountId !== $actor->accountId || $auth->companyId !== $actor->companyId
-            || $auth->actorId !== $actor->actorId || $auth->activeRoleId !== $actor->activeRoleId || !is_string($candidate['id'] ?? null)) {
+        if ($auth === null || $this->fencedScope === null || $this->transactions->scope() !== $this->fencedScope
+            || $auth->accountId !== $actor->accountId || $auth->companyId !== $actor->companyId
+            || $auth->actorId !== $actor->actorId || $auth->activeRoleId !== $actor->activeRoleId
+            || $nameField !== $this->columns->displayNameField($type) || !is_string($candidate['id'] ?? null)) {
             return null;
-        }
-        $scope = $this->transactions->scope();
-        if ($scope !== $this->fencedScope) {
-            $this->fencedScope = $scope;
-            $this->fencedTypes = [];
-        }
-        if (!isset($this->fencedTypes[$type])) {
-            $this->fence->revalidate($auth, $this->connections->connection());
-            $this->fencedTypes[$type] = true;
         }
         if (!$this->scopeAllows($auth, $type, $candidate['id'], $actor)) {
             return null;
         }
 
-        return array_filter($this->fields->projectRead($auth->fields, $candidate), 'is_string');
+        unset($candidate['display_name']);
+        $projected = array_filter($this->fields->projectRead($auth->fields, $candidate), 'is_string');
+        $name = $projected[$nameField] ?? null;
+        if ($name === null) {
+            return null;
+        }
+        unset($projected[$nameField]);
+
+        return $projected + ['display_name' => $name];
     }
 
     private function scopeAllows(PreparedAuthorization $auth, string $type, string $id, OrgActorContext $actor): bool

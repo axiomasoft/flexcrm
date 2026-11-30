@@ -39,7 +39,12 @@ final readonly class GlobalSearchScaffoldService
 
     public function search(OrgActorContext $actor, string $query, string $field, array $providers, ?array $cursor, int $limit): array
     {
-        if (!$this->projector->allowsQueryField($field) || preg_match('/(?:^|\s)[\p{L}_][\p{L}\p{N}_]*:/u', $query) === 1) {
+        $nameFields = [];
+        foreach ($providers as $type => $provider) {
+            $nameFields[$type] = $provider->displayNameField($type);
+        }
+        if (preg_match('/(?:^|\s)[\p{L}_][\p{L}\p{N}_]*:/u', $query) === 1
+            || !$this->projector->allowsQueryField($field, $nameFields)) {
             throw new WireError('invalid_query_field', 400, 'The requested query field is unavailable.');
         }
 
@@ -50,23 +55,27 @@ final readonly class GlobalSearchScaffoldService
             ksort($providers, SORT_STRING);
         }
 
-        return $this->transactions->run(function () use ($actor, $query, $providers, $cursor, $descending, $limit): array {
+        return $this->transactions->run(function () use ($actor, $query, $providers, $nameFields, $cursor, $descending, $limit): array {
+            $this->projector->beginRead($actor);
             $rows = [];
             foreach ($providers as $type => $provider) {
                 if ($cursor !== null && ($descending ? $type > $cursor[0] : $type < $cursor[0])) {
                     continue;
                 }
                 $boundary = $type === ($cursor[0] ?? null) ? $cursor[1] : null;
+                $fullTextColumn = $this->projector->fullTextColumn($type);
                 do {
-                    $candidates = $provider->find($type, $query, $boundary, $descending, $limit + 1);
+                    $candidates = $provider->find($type, $query, $boundary, $descending, $limit + 1, $fullTextColumn);
                     foreach ($candidates as $candidate) {
                         $boundary = $candidate['id'];
-                        $projected = $this->projector->projectRead($actor, $candidate);
-                        if (($projected['id'] ?? null) !== $boundary || ($projected['type'] ?? null) !== $type
-                            || !is_string($projected['display_name'] ?? null)) {
+                        if (($candidate['type'] ?? null) !== $type) {
                             continue;
                         }
-                        $rows[] = $projected + ['snippet' => $this->snippet($projected['display_name'], $query)];
+                        $projected = $this->projector->projectRead($actor, $candidate, $nameFields[$type]);
+                        if (($projected['id'] ?? null) !== $boundary || !is_string($projected['display_name'] ?? null)) {
+                            continue;
+                        }
+                        $rows[] = ['type' => $type] + $projected + ['snippet' => $this->snippet($projected['display_name'], $query)];
                         if (count($rows) > $limit) {
                             return $rows;
                         }

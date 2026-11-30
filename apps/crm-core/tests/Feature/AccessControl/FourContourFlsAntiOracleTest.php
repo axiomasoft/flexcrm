@@ -6,18 +6,22 @@ namespace FlexCrm\Tests\CrmCore\Feature\AccessControl;
 
 use FlexChassis\Wire\WireError;
 use FlexCrm\Modules\AccessControl\Application\DualNarrowingPolicyCombiner;
+use FlexCrm\Modules\AccessControl\Contracts\AccessPipelinePort;
+use FlexCrm\Modules\AccessControl\Contracts\PreparedAuthorization;
 use FlexCrm\Modules\AccessControl\Contracts\ResolvedFieldPolicy;
 use FlexCrm\Modules\AccessControl\Domain\FieldPolicyMode;
 use FlexCrm\Modules\AccessControl\Infrastructure\Fls\AntiOracleQueryAstGuard;
 use FlexCrm\Modules\AccessControl\Infrastructure\Fls\FieldPolicyEnforcer;
 use FlexCrm\Modules\AccessControl\Infrastructure\Fls\FieldPolicySearchReadProjector;
 use FlexCrm\Modules\AccessControl\Infrastructure\Fls\LeakproofSearchColumnRouter;
+use FlexCrm\Modules\AccessControl\Infrastructure\Seeders\SystemRoleCatalogSeeder;
 use FlexCrm\Modules\OrgStructure\Contracts\Search\SearchReadProjectorPort;
 use FlexCrm\Modules\OrgStructure\Presentation\Http\Requests\OrgAccessProof;
 use FlexCrm\Modules\OrgStructure\Presentation\Http\Requests\OrgHttpBoundary;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use PHPUnit\Framework\Attributes\Group;
+use Symfony\Component\HttpFoundation\Response;
 
 require_once __DIR__.'/AzGuardRealSpiPipelineTest.php';
 
@@ -93,9 +97,15 @@ final class FourContourFlsAntiOracleTest extends AccessPipelinePostgresCase
             $router->lookup('contact.email', false, 'A@Example.TEST', $this->policy()));
         self::assertSame(['sql' => 'email_lower ~>=~ ? AND email_lower ~<~ ?', 'bindings' => ['alice', 'alicf']],
             $router->lookup('contact.email', true, 'Alice', $this->policy()));
-        self::assertSame('search_vector_public', $router->fullTextColumn($this->policy(), ['contact.email', 'contact.phone']));
-        self::assertSame('search_vector_public', $router->fullTextColumn($this->policy(), ['contact.email', 'contact.salary']));
-        self::assertSame('search_vector_pii', $router->fullTextColumn($this->policy(), ['contact.email']));
+        $names = ResolvedFieldPolicy::resolve(['name', 'full_name'], ['default_mode' => 'read_only']);
+        self::assertSame('search_vector_public', $router->fullTextColumn($names, 'company'));
+        self::assertSame('search_vector_pii', $router->fullTextColumn($names, 'user'));
+        try {
+            $router->fullTextColumn($this->policy(), 'user');
+            self::fail('A readable email qualified an unreadable directory name.');
+        } catch (WireError $error) {
+            self::assertSame('invalid_query_field', $error->errorCode);
+        }
         $this->expectException(WireError::class);
         $router->lookup('contact.phone', true, '+7999', $this->policy());
     }
@@ -106,24 +116,66 @@ final class FourContourFlsAntiOracleTest extends AccessPipelinePostgresCase
         $this->startPostgres();
         $admin = $this->seedRole('company_admin', ['org.member.view' => []]);
         $accountant = $this->seedRole('accountant', ['org.member.view' => ['fields' => ['default_mode' => 'read_only',
-            'explicit_deny' => ['display_name']]]]);
+            'explicit_deny' => ['full_name']]]]);
         self::assertInstanceOf(FieldPolicySearchReadProjector::class, $this->app->make(SearchReadProjectorPort::class));
-        $search = function (array $role, string $query): \Symfony\Component\HttpFoundation\Response {
-            $request = Request::create('/api/v1/search?types=user&q='.rawurlencode($query));
-            $request->headers->set('Accept', 'application/json');
-            $request->headers->set('traceparent', self::TRACE);
-            $request->attributes->set(OrgAccessProof::class, $this->proof($role));
-
-            return $this->dispatch($request, $this->selectRole($role));
-        };
-        $success = $search($admin, 'Mercury');
+        $success = $this->search($admin, 'Mercury');
         self::assertSame(200, $success->getStatusCode());
         self::assertStringContainsString('Mercury Member', $success->getContent());
         self::assertStringNotContainsString('payrollsecret', $success->getContent());
         self::assertStringNotContainsString('Foreign User', $success->getContent());
-        $rejected = $search($accountant, 'Mercury');
+        $rejected = $this->search($accountant, 'Mercury');
         self::assertSame(400, $rejected->getStatusCode());
         self::assertStringContainsString('invalid_query_field', $rejected->getContent());
+        self::assertSame($rejected->getContent(), $this->search($accountant, 'Unmatched')->getContent());
+    }
+
+    #[Group('pg-integration')]
+    public function testSeededEmployeeAndSalesDirectoryPoliciesReturnTypedResults(): void
+    {
+        $this->startPostgres();
+        $catalog = SystemRoleCatalogSeeder::catalog();
+        foreach ([self::ACTOR, $this->member] as $user) {
+            $this->admin->table('org.org_department_members')->insert([
+                'company_id' => self::COMPANY, 'department_id' => $this->departments[0], 'user_id' => $user,
+            ]);
+        }
+        foreach (['employee' => [self::ACTOR], 'sales_manager' => [self::ACTOR, $this->member]] as $slug => $expected) {
+            $directory = $catalog[$slug]['org.member.view'];
+            $role = $this->seedRole($slug, ['org.member.view' => [...$directory, 'scope' => $directory['scope']->value]]);
+            $rows = self::json($this->search($role, 'Mercury'), 200)['data'];
+            self::assertEqualsCanonicalizing($expected, array_column($rows, 'id'));
+            self::assertSame(array_fill(0, count($expected), 'user'), array_column($rows, 'type'));
+        }
+    }
+
+    #[Group('pg-integration')]
+    public function testSearchRevocationIsIndependentOfWhetherTheQueryMatches(): void
+    {
+        $this->startPostgres();
+        $role = $this->seedRole('company_admin', ['org.member.view' => []]);
+        $real = $this->pipeline();
+        $pipeline = $this->createMock(AccessPipelinePort::class);
+        $pipeline->expects(self::exactly(2))->method('prepare')->willReturnCallback(function (...$args) use ($real): PreparedAuthorization {
+            $auth = $real->prepare(...$args);
+            $this->admin->table('access.acc_epoch_fence')->where('principal_id', self::ACTOR)
+                ->where('company_id', self::COMPANY)->increment('access_epoch');
+
+            return $auth;
+        });
+        $this->app->instance(AccessPipelinePort::class, $pipeline);
+        foreach (['Mercury', 'Unmatched'] as $query) {
+            self::assertSame('authorization_stale_revoked', self::json($this->search($role, $query), 403)['error_code']);
+        }
+    }
+
+    private function search(array $role, string $query): Response
+    {
+        $request = Request::create('/api/v1/search?types=user&q='.rawurlencode($query));
+        $request->headers->set('Accept', 'application/json');
+        $request->headers->set('traceparent', self::TRACE);
+        $request->attributes->set(OrgAccessProof::class, $this->proof($role));
+
+        return $this->dispatch($request, $this->selectRole($role));
     }
 
     private function policy(): ResolvedFieldPolicy

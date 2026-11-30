@@ -9,8 +9,13 @@ use AzGuard\AzGuard;
 use AzGuard\Contracts\Authorization\EvaluationContext;
 use AzGuard\Contracts\Sources\DynamicRoleSource;
 use AzGuard\Kernel\Decision\AccessRequest;
+use AzGuard\Kernel\Decision\DecisionReason;
+use AzGuard\Kernel\Identity\AccessScope;
 use AzGuard\Kernel\Identity\PermissionKey;
 use AzGuard\Kernel\Identity\SubjectRef;
+use AzGuard\Kernel\Identity\TenantRef;
+use AzGuard\Panels\PanelBuilder;
+use AzGuard\Roles\SuperAdminRole;
 use Closure;
 use FlexChassis\Kernel\Entitlements\EntitlementDecision;
 use FlexChassis\Kernel\Entitlements\TariffGatePort;
@@ -18,14 +23,18 @@ use FlexChassis\Outbox\Intent\UuidV7;
 use FlexChassis\Wire\WireError;
 use FlexCrm\Modules\AccessControl\Application\BatchAuthorizationAdapter;
 use FlexCrm\Modules\AccessControl\Contracts\AccessPipelinePort;
+use FlexCrm\Modules\AccessControl\Infrastructure\AzGuard\Panels\CrmUserSubject;
+use FlexCrm\Modules\AccessControl\Infrastructure\AzGuard\Panels\FlexCrmAccessPanelProvider;
 use FlexCrm\Modules\AccessControl\Infrastructure\AzGuard\DatabaseDynamicRoleSource;
 use FlexCrm\Modules\AccessControl\Infrastructure\AzGuard\PreResolvedOrgScopeCompiler;
 use FlexCrm\Modules\AccessControl\Infrastructure\AzGuard\TariffEntitlementRestriction;
 use FlexCrm\Modules\AccessControl\Infrastructure\AzGuard\TenantDynamicConnectionResolver;
+use FlexCrm\Modules\AccessControl\Infrastructure\Seeders\SystemRoleCatalogSeeder;
 use FlexCrm\Modules\OrgStructure\Presentation\Http\Requests\OrgAccessProof;
 use FlexCrm\Tests\CrmCore\Feature\OrgStructure\OrgHttpPostgresTestCase;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Foundation\Application;
 use Illuminate\Http\Request;
 use PHPUnit\Framework\Attributes\Group;
 use Tenant\Contracts\Runtime\TenantRuntime;
@@ -56,35 +65,13 @@ abstract class AccessPipelinePostgresCase extends OrgHttpPostgresTestCase
     protected function seedRole(string $slug, array $permissions): array
     {
         $id = UuidV7::generate();
-        $assignment = UuidV7::generate();
-        $session = UuidV7::generate();
-        $key = hash('sha256', $session);
-        $this->admin->transaction(function () use ($id, $slug, $assignment, $session, $key, $permissions): void {
-            $this->admin->table('access.acc_roles')->insert([
-                'id' => $id, 'company_id' => self::COMPANY, 'code' => $slug, 'name' => $slug, 'scope_ceiling' => 'holding_all',
-            ]);
-            foreach ($permissions as $permission => $definition) {
-                [$module, $entity, $action] = explode('.', $permission);
-                $this->admin->table('access.acc_role_permissions')->insert([
-                    'role_id' => $id, 'module_key' => $module, 'entity_key' => $entity, 'action' => $action,
-                    'permission_key' => $permission, 'data_scope' => $definition['scope'] ?? 'company',
-                    'effect' => $definition['effect'] ?? 'allow',
-                    'field_policy_json' => json_encode($definition['fields'] ?? ['default_mode' => 'read_write'], JSON_THROW_ON_ERROR),
-                ]);
-            }
-            $this->admin->table('access.acc_user_role_assignments')->insert([
-                'id' => $assignment, 'principal_type' => 'user', 'principal_id' => self::ACTOR,
-                'role_id' => $id, 'company_id' => self::COMPANY,
-            ]);
-            $this->admin->table('access.acc_active_role_sessions')->insert([
-                'id' => $session, 'session_key' => $key, 'channel' => 'web_session', 'principal_type' => 'user',
-                'principal_id' => self::ACTOR, 'company_id' => self::COMPANY,
-                'active_role_id' => $id, 'assignment_id' => $assignment,
-                'bound_role_revision' => (int) $this->admin->table('access.acc_roles')->where('id', $id)->value('role_revision'),
-            ]);
+        $session = $this->admin->transaction(function () use ($id, $slug, $permissions): array {
+            $this->insertAccessRole($id, $slug, $permissions);
+
+            return $this->insertWebSession($id, self::ACTOR);
         });
 
-        return ['id' => $id, 'slug' => $slug, 'key' => $key, 'session' => $session, 'assignment' => $assignment, 'permissions' => array_keys($permissions)];
+        return ['id' => $id, 'slug' => $slug, 'permissions' => array_keys($permissions)] + $session;
     }
 
     protected function proof(array $role): OrgAccessProof
@@ -128,6 +115,15 @@ abstract class AccessPipelinePostgresCase extends OrgHttpPostgresTestCase
 
 final class AzGuardRealSpiPipelineTest extends AccessPipelinePostgresCase
 {
+    private bool $withSuperAdmin = false;
+
+    protected function configureRuntime(Application $app): void
+    {
+        if ($this->withSuperAdmin) {
+            $app->make(AzGuard::class)->configurePanel('crm', static fn (PanelBuilder $panel) => $panel->roles([SuperAdminRole::class]));
+        }
+    }
+
     #[Group('unit')]
     public function testRealPanelRegistersTheDynamicSourceAndCacheableConfiguration(): void
     {
@@ -159,8 +155,16 @@ final class AzGuardRealSpiPipelineTest extends AccessPipelinePostgresCase
     #[Group('pg-integration')]
     public function testOwnerCannotBypassTariffAndAdaptivePredicatesCompileToPostgres(): void
     {
+        $this->withSuperAdmin = true;
         $this->startPostgres();
         $owner = $this->seedRole('company_owner', ['crm.deal.view' => []]);
+        $tenant = TenantRef::of('account', self::ACCOUNT);
+        $this->admin->table('access.azg_role_grants')->insert([
+            'panel' => 'crm', 'role' => 'superadmin', 'tenant_key' => $tenant->key(),
+            'tenant_type' => 'account', 'tenant_id' => self::ACCOUNT, 'context_key' => 'global',
+            'subject_type' => 'user', 'subject_id' => self::ACTOR,
+            'meta' => json_encode(['role_id' => $owner['id']], JSON_THROW_ON_ERROR),
+        ]);
         $gate = $this->createMock(TariffGatePort::class);
         $gate->expects(self::once())->method('requireFeature')->willReturnCallback(function (): EntitlementDecision {
             $db = $this->app->make(TenantDynamicConnectionResolver::class)->connection();
@@ -169,19 +173,32 @@ final class AzGuardRealSpiPipelineTest extends AccessPipelinePostgresCase
             throw new WireError('tariff_feature_disabled', 403, 'Disabled in the verified entitlement snapshot.');
         });
         $this->app->instance(TariffGatePort::class, $gate);
-        $this->asRole($owner, function (): void {
+        $this->asRole($owner, function () use ($tenant): void {
+            $subject = (new CrmUserSubject())->forceFill(['id' => self::ACTOR]);
+            $subject->exists = true;
+            $request = AccessRequest::for(SubjectRef::of('user', self::ACTOR), PermissionKey::of('crm', 'crm.deal.view'))
+                ->inScope(AccessScope::in($tenant))->withSubjectModel($subject)->onPrimary();
+            $panel = $this->app->make(AzGuard::class)->panel('crm')->inTenant($tenant);
+            $db = $this->app->make(TenantDynamicConnectionResolver::class)->connection();
+            $adapter = new FlexCrmAccessPanelProvider($this->app);
             self::assertSame('crm.deal.view', $this->pipeline()->prepare('crm.deal.view', ['id'])->permission);
+            $allowed = $adapter->withReadSnapshot($db, 'crm.deal.view', null, false, null, static fn () => $panel->decide($request));
+            self::assertSame(DecisionReason::SuperAdmin, $allowed->reason);
             try {
-                $this->pipeline()->prepare('crm.deal.view', ['id'], 'crm.leads.enabled');
+                $adapter->withReadSnapshot($db, 'crm.deal.view', 'crm.leads.enabled', false, null, static function () use ($panel, $request): void {
+                    $denied = $panel->explain($request);
+                    self::assertFalse($denied->decision()->allowed());
+                    self::assertSame(DecisionReason::Restricted, $denied->decision()->reason);
+                    self::assertSame('tariff_entitlement', $denied->decision()->component);
+                    self::assertContains('qualified', array_column(array_filter($denied->steps(),
+                        static fn (array $step): bool => $step['stage'] === 'superadmin'), 'result'));
+                    self::assertContains('tariff_feature_disabled', array_column($denied->steps(), 'result'));
+                });
                 self::fail('The owner bypassed the tariff restriction.');
             } catch (WireError $error) {
                 self::assertSame(['tariff_feature_disabled', 403], [$error->errorCode, $error->status]);
             }
         });
-        $restriction = $this->app->make(TariffEntitlementRestriction::class);
-        $request = AccessRequest::for(SubjectRef::of('user', self::ACTOR), PermissionKey::of('crm', 'crm.deal.view'));
-        self::assertTrue($restriction->check($request, $this->createStub(EvaluationContext::class))->denied());
-
         $model = new class extends Model {
             protected $connection = 'tenant_direct';
             protected $table = 'org.org_department_members';
@@ -201,5 +218,76 @@ final class AzGuardRealSpiPipelineTest extends AccessPipelinePostgresCase
             $query = (new PredicateCompiler())->constrain($model->newQuery(), $predicate);
             self::assertStringContainsString($expected, $query->toSql());
         }
+    }
+
+    #[Group('pg-integration')]
+    public function testAuditorGroupExceptionRestrictsPointAndCollectionReads(): void
+    {
+        $this->startPostgres();
+        $catalog = SystemRoleCatalogSeeder::catalog()['external_auditor'];
+        $permissions = [];
+        foreach (['tsk.task.view', 'proc.approval.view'] as $permission) {
+            $permissions[$permission] = [...$catalog[$permission], 'scope' => $catalog[$permission]['scope']->value];
+        }
+        $role = $this->seedRole('external_auditor', $permissions);
+        $memberGroup = $this->departments[0];
+        $this->admin->table('org.org_department_members')->insert([
+            'company_id' => self::COMPANY, 'department_id' => $memberGroup, 'user_id' => self::ACTOR, 'role' => 'member',
+        ]);
+        // Stand-in for a resource with a groupMembers relationship.
+        $resource = new class extends Model {
+            protected $connection = 'tenant';
+            protected $table = 'org.org_departments';
+
+            public function groupMembers(): HasMany
+            {
+                $membership = new class extends Model {
+                    protected $connection = 'tenant';
+                    protected $table = 'org.org_department_members';
+                };
+
+                return $this->hasMany($membership::class, 'department_id');
+            }
+        };
+        $this->asRole($role, function () use ($permissions, $memberGroup, $resource): void {
+            foreach (array_keys($permissions) as $permission) {
+                $facts = ['company_id' => self::COMPANY];
+                $allowed = $this->pipeline()->prepare($permission, ['id'], resource: $facts + ['group_member_ids' => [self::ACTOR]]);
+                self::assertSame('none', $allowed->dataScope);
+                try {
+                    $this->pipeline()->prepare($permission, ['id'], resource: $facts + ['group_member_ids' => [$this->member]]);
+                    self::fail('A nonmember could read a group resource.');
+                } catch (WireError $error) {
+                    self::assertSame('authorization_denied', $error->errorCode);
+                }
+
+                $collection = $this->pipeline()->prepare($permission, ['id'], collection: true);
+                $adapter = new FlexCrmAccessPanelProvider($this->app);
+                $predicate = $adapter->withReadSnapshot($collection->connection, $permission, null, false, null, function () use ($permission, $resource) {
+                    $request = AccessRequest::for(SubjectRef::of('user', self::ACTOR), PermissionKey::of('crm', $permission));
+
+                    return $this->app->make(PreResolvedOrgScopeCompiler::class)->predicate(
+                        $request, $resource::class, $this->createStub(EvaluationContext::class),
+                    );
+                });
+                $ids = $this->pipeline()->execute($collection, static fn () => (new PredicateCompiler())
+                    ->constrain($resource->newQuery(), $predicate)->pluck('id')->all());
+                self::assertSame([$memberGroup], $ids);
+            }
+        });
+    }
+
+    #[Group('pg-integration')]
+    public function testRoleGrantCannotExpandAdmittedPermissions(): void
+    {
+        $this->startPostgres();
+        $role = $this->seedRole('company_admin', ['crm.deal.view' => [], 'crm.deal.edit' => []]);
+        $role['permissions'] = ['crm.deal.view'];
+        $this->asRole($role, function (): void {
+            self::assertSame('crm.deal.view', $this->pipeline()->prepare('crm.deal.view', ['id'])->permission);
+            $this->expectException(WireError::class);
+            $this->expectExceptionMessage('The requested operation is unavailable.');
+            $this->pipeline()->prepare('crm.deal.edit', ['id']);
+        });
     }
 }

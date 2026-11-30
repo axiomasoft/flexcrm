@@ -8,8 +8,13 @@ use FlexCrm\Modules\OrgStructure\Contracts\Data\OrgActorContext;
 
 interface SearchReadProjectorPort
 {
-    public function allowsQueryField(string $field): bool;
+    /** @param array<string, string> $nameFields Provider-owned display name source field by type. */
+    public function allowsQueryField(string $field, array $nameFields): bool;
+
+    public function beginRead(OrgActorContext $actor): void;
+
+    public function fullTextColumn(string $type): string;
 
     /** @return array<string, string>|null */
-    public function projectRead(OrgActorContext $actor, array $candidate): ?array;
+    public function projectRead(OrgActorContext $actor, array $candidate, string $nameField): ?array;
 }

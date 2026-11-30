@@ -75,7 +75,8 @@ final readonly class DatabaseDynamicRoleSource implements DynamicRoleSource, Pro
                 continue;
             }
             foreach ($snapshot['permissions'] as $permission => $grant) {
-                if ($grant['effect'] === 'allow' && $grant['data_scope'] !== 'none') {
+                if ($grant['effect'] === 'allow' && ($grant['data_scope'] !== 'none'
+                    || ($grant['condition']['include_member_of_group'] ?? false) === true)) {
                     yield Grant::of(PermissionPattern::of($context->panel()->id(), $permission), $this->id(), $scope,
                         expiresAt: $snapshot['expires_at'] === null ? null : new DateTimeImmutable($snapshot['expires_at']), fields: $grant);
                 }

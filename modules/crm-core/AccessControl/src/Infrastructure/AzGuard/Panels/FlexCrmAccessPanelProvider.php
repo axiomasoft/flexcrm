@@ -83,7 +83,7 @@ final class FlexCrmAccessPanelProvider extends PanelProvider
         $host = $this->app->make(FlexCrmAccessContext::class);
 
         return $host->within(function () use ($db, $host, $permission, $feature, $write, $facts, $work): mixed {
-            $host->assertTokenPermission($permission, $facts);
+            $host->assertAdmittedPermission($permission, $facts);
             $host->verifyEntitlement($permission, $feature, $write);
             $storage = $this->app->make(StorageRegistry::class)->get('default');
             if ($storage->connection() !== $db) {
@@ -92,6 +92,9 @@ final class FlexCrmAccessPanelProvider extends PanelProvider
             // Prime the matrix through AzGuard's own read-only session before permission-set cache lookups.
             $storage->readSession(Reads::Primary, self::getId())->snapshot(static fn (): null => null);
             SixStageAccessPipeline::assertOutsideTransaction($db);
+            if ($write && $host->snapshot()['seat_state'] === 'frozen_over_quota') {
+                throw new WireError('seat_frozen_over_quota', 403, 'The selected seat is frozen.');
+            }
             $result = $work($host);
             if ($host->tariffApplies($permission) && !$host->featureEnabled($permission)) {
                 throw new WireError('tariff_feature_disabled', 403, 'The selected plan or slot does not license this feature.');

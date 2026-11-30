@@ -27,8 +27,16 @@ final readonly class OrgSearchProvider implements GlobalSearchProviderInterface
         return array_keys(self::TYPES);
     }
 
-    public function find(string $type, string $query, ?string $boundaryId, bool $descending, int $limit): array
+    public function displayNameField(string $type): string
     {
+        return self::TYPES[$type][1];
+    }
+
+    public function find(string $type, string $query, ?string $boundaryId, bool $descending, int $limit, string $fullTextColumn): array
+    {
+        if ($fullTextColumn !== ($type === 'user' ? 'search_vector_pii' : 'search_vector_public')) {
+            throw new \LogicException('Invalid full-text column for organization search.');
+        }
         [$relation, $field] = self::TYPES[$type];
         $db = $this->connections->connection();
         $matches = $db->table($relation.' as entry')->whereNull('entry.deleted_at');
@@ -43,15 +51,15 @@ final readonly class OrgSearchProvider implements GlobalSearchProviderInterface
             $matches->where('entry.id', $descending ? '<' : '>', $boundaryId);
         }
         $matches->whereRaw(
-            "(pg_catalog.to_tsvector('pg_catalog.simple', entry.{$field}) @@ pg_catalog.plainto_tsquery('pg_catalog.simple', ?)
-                OR entry.{$field} OPERATOR(ext.%) ?
-                OR pg_catalog.strpos(pg_catalog.lower(entry.{$field}), pg_catalog.lower(?)) > 0)",
+            "(entry.{$fullTextColumn} @@ pg_catalog.plainto_tsquery('pg_catalog.simple', ?)
+                OR entry.search_name_lower OPERATOR(ext.%) pg_catalog.lower(?)
+                OR pg_catalog.strpos(entry.search_name_lower, pg_catalog.lower(?)) > 0)",
             [$query, $query, $query],
         );
 
         return $matches->orderBy('entry.id', $descending ? 'desc' : 'asc')->limit($limit)
-            ->get(['entry.id', 'entry.'.$field.' as display_name'])
-            ->map(static fn (object $row): array => ['id' => $row->id, 'type' => $type, 'display_name' => $row->display_name])
+            ->get(['entry.id', 'entry.'.$field])
+            ->map(static fn (object $row): array => ['id' => $row->id, 'type' => $type, $field => $row->{$field}])
             ->all();
     }
 

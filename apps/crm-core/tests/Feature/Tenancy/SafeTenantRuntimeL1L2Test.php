@@ -63,7 +63,7 @@ abstract class RuntimeTestCase extends TestCase
     ): Application {
         $app = require dirname(__DIR__, 3).'/bootstrap/app.php';
         [$signed, $key] = $this->signedRoute($routeOverrides);
-        $app->booting(static function (Application $app) use ($connect, $key, $role, $password): void {
+        $app->booting(function (Application $app) use ($connect, $key, $role, $password): void {
             $app->instance(TenantBindingAdapter::class, new TenantBindingAdapter(['test' => $key], $connect));
             $app['config']->set([
                 'cache.stores.central' => ['driver' => 'array'],
@@ -72,6 +72,7 @@ abstract class RuntimeTestCase extends TestCase
                 'database.connections.tenant_queue.password' => $password,
                 'database.connections.tenant_http.sslmode' => 'prefer',
             ]);
+            $this->configureRuntime($app);
         });
         try {
             $app->make(ConsoleKernel::class)->bootstrap();
@@ -89,6 +90,8 @@ abstract class RuntimeTestCase extends TestCase
 
         return $app;
     }
+
+    protected function configureRuntime(Application $app): void {}
 
     /** @param array<string, string> $overrides */
     protected function scopeRef(array $overrides = []): ExtensionRef

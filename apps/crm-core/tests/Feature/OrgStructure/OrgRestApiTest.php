@@ -75,6 +75,7 @@ abstract class OrgHttpPostgresTestCase extends RuntimeTestCase
     private array $ownedDatabases = [];
     private string $entitlementKeys;
     private SignedSnapshot $entitlementSnapshot;
+    private array $webSessions = [];
 
     protected function setUp(): void
     {
@@ -245,7 +246,54 @@ abstract class OrgHttpPostgresTestCase extends RuntimeTestCase
                 'payload_json' => $snapshot['payload'], 'payload_jcs' => $snapshot['payload'],
                 'key_id' => $snapshot['key_id'], 'ed25519_sig' => $snapshot['signature'], 'issued_at' => $snapshot['issued_at'],
                 'expires_at' => $snapshot['expires_at'], 'stale_until' => $snapshot['stale_until']]);
+            $displayFields = ['default_mode' => 'hidden', 'fields' => array_fill_keys(
+                ['id', 'display_name', 'name', 'full_name'], ['mode' => 'read_only'],
+            )];
+            $this->insertAccessRole(self::ROLE, 'auditor', array_fill_keys(
+                ['org.company.view', 'org.department.view', 'org.member.view'], ['fields' => $displayFields],
+            ));
+            foreach ([self::ACTOR, $this->member] as $actor) {
+                $this->webSessions[$actor] = $this->insertWebSession(self::ROLE, $actor);
+            }
         });
+    }
+
+    protected function insertAccessRole(string $id, string $slug, array $permissions): void
+    {
+        $this->admin->table('access.acc_roles')->insert([
+            'id' => $id, 'company_id' => self::COMPANY, 'code' => $slug, 'name' => $slug, 'scope_ceiling' => 'holding_all',
+        ]);
+        foreach ($permissions as $permission => $definition) {
+            [$module, $entity, $action] = explode('.', $permission);
+            $this->admin->table('access.acc_role_permissions')->insert([
+                'role_id' => $id, 'module_key' => $module, 'entity_key' => $entity, 'action' => $action,
+                'permission_key' => $permission, 'data_scope' => $definition['scope'] ?? 'company',
+                'effect' => $definition['effect'] ?? 'allow',
+                'field_policy_json' => json_encode($definition['fields'] ?? ['default_mode' => 'read_write'], JSON_THROW_ON_ERROR),
+                'condition_json' => isset($definition['condition']) ? json_encode($definition['condition'], JSON_THROW_ON_ERROR) : null,
+            ]);
+        }
+    }
+
+    protected function insertWebSession(string $role, string $actor): array
+    {
+        $assignment = UuidV7::generate();
+        $session = UuidV7::generate();
+        $key = hash('sha256', $session);
+        $revision = (int) $this->admin->table('access.acc_roles')->where('id', $role)->value('role_revision');
+        $this->admin->table('access.acc_user_role_assignments')->insert([
+            'id' => $assignment, 'principal_type' => 'user', 'principal_id' => $actor, 'role_id' => $role, 'company_id' => self::COMPANY,
+        ]);
+        $this->admin->table('access.acc_active_role_sessions')->insert([
+            'id' => $session, 'session_key' => $key, 'channel' => 'web_session', 'principal_type' => 'user',
+            'principal_id' => $actor, 'company_id' => self::COMPANY, 'active_role_id' => $role,
+            'assignment_id' => $assignment, 'bound_role_revision' => $revision, 'session_epoch' => 1,
+        ]);
+
+        $accessEpoch = (int) $this->admin->table('access.acc_epoch_fence')->where('principal_type', 'user')
+            ->where('principal_id', $actor)->where('company_id', self::COMPANY)->value('access_epoch');
+
+        return ['key' => $key, 'session' => $session, 'assignment' => $assignment, 'revision' => $revision, 'access_epoch' => $accessEpoch];
     }
 
     protected function epoch(): int
@@ -271,12 +319,14 @@ abstract class OrgHttpPostgresTestCase extends RuntimeTestCase
         $request = Request::create($path, $method, server: ['HTTP_ACCEPT' => 'application/json', 'CONTENT_TYPE' => 'application/json'],
             content: json_encode((object) $input, JSON_THROW_ON_ERROR));
         $request->headers->add($headers);
+        $session = $principal === 'spa' ? $this->webSessions[$actor] ?? null : null;
         $request->attributes->set(OrgAccessProof::class, new OrgAccessProof(
-            self::ACCOUNT, self::COMPANY, $actor, self::ROLE, $principal, $principalId ?? $actor, 1, 1, $this->epoch(),
+            self::ACCOUNT, self::COMPANY, $actor, self::ROLE, $principal, $principalId ?? $actor, $session['access_epoch'] ?? 1, 1, $this->epoch(),
             ['org.company.view', 'org.company.create', 'org.company.edit', 'org.department.view', 'org.department.create',
                 'org.department.edit', 'org.member.view', 'org.member.edit', 'org.settings.view', 'org.settings.edit',
                 'wsp.member.remove', 'org.member.invite', 'holding_tree'],
-            ['org.company.view'], assignableRoleIds: [self::ROLE],
+            ['org.company.view'], sessionEpoch: $session === null ? 0 : 1,
+            roleRevision: $session['revision'] ?? 0, sessionKey: $session['key'] ?? null, assignableRoleIds: [self::ROLE],
         ));
 
         return $this->dispatch($request, $this->tenantSelection($actor, self::COMPANY, $mode));

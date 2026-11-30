@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\AccessControl\Infrastructure\Fls;
 
 use FlexCrm\Modules\AccessControl\Contracts\ResolvedFieldPolicy;
-use FlexCrm\Modules\AccessControl\Domain\FieldPolicyMode;
 
 final readonly class LeakproofSearchColumnRouter
 {
+    // The directory indexes names only. Contact channels never participate in a display-name match.
+    private const array NAME_FIELDS = ['company' => 'name', 'department' => 'name', 'user' => 'full_name'];
+
     public function __construct(private AntiOracleQueryAstGuard $queries) {}
 
     /** Column and parameterized comparison for normalized exact/prefix lookups. */
@@ -34,20 +36,15 @@ final readonly class LeakproofSearchColumnRouter
         return ['sql' => $column.' ~>=~ ? AND '.$column.' ~<~ ?', 'bindings' => [$normalized, $upper]];
     }
 
-    /** @param non-empty-list<string> $piiFields Every source field in the PII vector. */
-    public function fullTextColumn(ResolvedFieldPolicy $policy, array $piiFields): string
+    public function displayNameField(string $type): string
     {
-        if ($piiFields === []) {
-            return 'search_vector_public';
-        }
-        foreach ($piiFields as $field) {
-            $leaf = substr($field, (int) strrpos('.'.$field, '.'));
-            if ($policy->mode($field)->rank() < FieldPolicyMode::ReadOnly->rank() || $policy->hasChildren($field)
-                || in_array($leaf, ['salary', 'cost_price', 'margin', 'margin_pct', 'passport', 'bank_account'], true)) {
-                return 'search_vector_public';
-            }
-        }
+        return self::NAME_FIELDS[$type] ?? throw AntiOracleQueryAstGuard::invalid();
+    }
 
-        return 'search_vector_pii';
+    public function fullTextColumn(ResolvedFieldPolicy $policy, string $type): string
+    {
+        $this->queries->assertField($policy, $this->displayNameField($type));
+
+        return $type === 'user' ? 'search_vector_pii' : 'search_vector_public';
     }
 }
