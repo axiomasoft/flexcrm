@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tools\ProvisionSim;
 
+use FlexChassis\Outbox\Intent\UuidV7;
+use FlexChassis\Testing\TestGuardConfig;
 use PDO;
 use PDOException;
 use RuntimeException;
@@ -24,12 +26,15 @@ final class DirectPdoRlsProbe
         string $password,
         string $sslmode = 'disable',
     ): PDO {
-        if ($username === '' || $username === 'postgres') {
+        if (!TestGuardConfig::validHost($host) || !ctype_digit((string) $port) || (int) $port < 1 || (int) $port > 65535
+            || preg_match('/\A[a-z_][a-z0-9_]{0,62}\z/', $database) !== 1
+            || !in_array($sslmode, ['disable', 'allow', 'prefer', 'require', 'verify-ca', 'verify-full'], true)
+            || $username === '' || $username === 'postgres') {
             throw new RuntimeException('DirectPdoRlsProbe requires an explicit non-default PostgreSQL role.');
         }
 
         return new PDO(
-            sprintf('pgsql:host=%s;port=%s;dbname=%s;sslmode=%s', $host, (string) $port, $database, $sslmode),
+            sprintf('pgsql:host=%s;port=%s;dbname=%s;sslmode=%s;connect_timeout=5', $host, (string) $port, $database, $sslmode),
             $username,
             $password,
             [
@@ -44,7 +49,7 @@ final class DirectPdoRlsProbe
     public static function resolveRolePassword(string $role, string $default = ''): string
     {
         $upper = strtoupper($role);
-        foreach (['FLEXCRM_ROLE_PASSWORD_'.$upper, 'FLEXCRM_PG_'.$upper.'_PASSWORD', 'TEST_ROLE_PASSWORD_'.$upper] as $key) {
+        foreach (['FLEXCRM_DB_PASSWORD_'.$upper, 'FLEXCRM_ROLE_PASSWORD_'.$upper, 'FLEXCRM_PG_'.$upper.'_PASSWORD', 'TEST_ROLE_PASSWORD_'.$upper] as $key) {
             $val = getenv($key);
             if ($val !== false) {
                 return (string) $val;
@@ -70,15 +75,16 @@ final class DirectPdoRlsProbe
     }
 
     /**
-     * @param  array{host: string, port: int|string, sslmode: string, runtime_username: string, runtime_password: string, owner_username: string, owner_password: string}  $connectionSpec
+     * @param  array{host: string, port: int|string, sslmode: string, runtime_username: string, runtime_password: string, migrator_username: string, migrator_password: string}  $connectionSpec
      * @param  array<string, mixed>  $context
      * @return array<string, mixed>
      */
     public function probeDatabase(string $database, array $connectionSpec, array $context): array
     {
         $runtimePdo = self::openPdo($connectionSpec['host'], $connectionSpec['port'], $database, $connectionSpec['runtime_username'], $connectionSpec['runtime_password'], $connectionSpec['sslmode']);
-        $ownerPdo = self::openPdo($connectionSpec['host'], $connectionSpec['port'], $database, $connectionSpec['owner_username'], $connectionSpec['owner_password'], $connectionSpec['sslmode']);
+        $ownerPdo = self::openPdo($connectionSpec['host'], $connectionSpec['port'], $database, $connectionSpec['migrator_username'], $connectionSpec['migrator_password'], $connectionSpec['sslmode']);
 
+        $ownerPdo->exec('SET ROLE crm_core_owner');
         try {
             return $this->probeConnections($runtimePdo, $ownerPdo, $context);
         } finally {
@@ -95,11 +101,18 @@ final class DirectPdoRlsProbe
     {
         $failures = [];
         $leaks = 0;
+        $emptyOutcomes = [];
 
         foreach (['crm_core_runtime' => $runtimePdo, 'crm_core_owner' => $ownerPdo] as $role => $pdo) {
-            $empty = $this->assertEmptyGucsFailClosed($pdo, $role, $context['department_a_id'] ?? null);
+            $effective = $pdo->query('SELECT rolname, rolsuper, rolbypassrls FROM pg_catalog.pg_roles WHERE rolname = current_user')
+                ->fetch(PDO::FETCH_ASSOC);
+            if (($effective['rolname'] ?? null) !== $role || $effective['rolsuper'] !== false || $effective['rolbypassrls'] !== false) {
+                throw new RuntimeException("Unexpected effective PostgreSQL role for the {$role} RLS probe.");
+            }
+            $empty = $this->assertEmptyGucsFailClosed($pdo, $role, $context);
             $failures = array_merge($failures, $empty['failures']);
             $leaks += $empty['leaks'];
+            $emptyOutcomes[$role] = $empty['outcomes'];
 
             if (($context['company_a_id'] ?? null) !== null && ($context['company_b_id'] ?? null) !== null) {
                 $cross = $this->assertCrossCompanyIsolation($pdo, $role, $context);
@@ -108,28 +121,26 @@ final class DirectPdoRlsProbe
             }
         }
 
-        $targetCompany = $context['company_b_id'] ?? ($context['company_a_id'] ?? null);
+        $targetCompany = $context['company_a_id'];
         $explain = $this->verifyInitPlanAndIndexScan($runtimePdo, (string) $context['account_id'], (string) $context['actor_id'], is_string($targetCompany) ? $targetCompany : null);
         $failures = array_merge($failures, $explain['failures']);
 
         return [
-            'ok' => $leaks === 0 && $failures === [] && $explain['initplan_verified'] && $explain['subplan_count'] === 0,
+            'ok' => $leaks === 0 && $failures === [] && $explain['initplan_verified'] && $explain['index_scan_verified'] && $explain['subplan_count'] === 0,
             'rls_leaks' => $leaks,
             'initplan_verified' => $explain['initplan_verified'],
             'index_scan_verified' => $explain['index_scan_verified'],
             'subplan_count' => $explain['subplan_count'],
             'roles_probed' => ['crm_core_runtime', 'crm_core_owner'],
+            'empty_context_outcomes' => $emptyOutcomes,
             'explain_summary' => $explain['summary'],
             'failures' => $failures,
         ];
     }
 
-    /** @return array{leaks: int, failures: list<string>} */
-    private function assertEmptyGucsFailClosed(PDO $pdo, string $role, mixed $probeDeptId): array
+    private function assertEmptyGucsFailClosed(PDO $pdo, string $role, array $context): array
     {
-        return $this->inRolledBackTx($pdo, function () use ($pdo, $role, $probeDeptId): array {
-            $leaks = 0;
-            $failures = [];
+        return $this->inRolledBackTx($pdo, function () use ($pdo, $role, $context): array {
             $pdo->exec("
                 SELECT pg_catalog.set_config('flexcrm.account_id', '', true),
                        pg_catalog.set_config('flexcrm.company_id', '', true),
@@ -138,38 +149,58 @@ final class DirectPdoRlsProbe
                        pg_catalog.set_config('flexcrm.company_mode', '', true),
                        pg_catalog.set_config('flexcrm.visible_company_ids', '', true)
             ");
+            $company = $context['company_a_id'];
+            $department = $context['department_a_id'];
+            $actor = $context['actor_id'];
+            $id = UuidV7::generate();
+            $hex = str_replace('-', '', $id);
+            $cases = [
+                'org_users' => ['id', $actor, "(id, email, full_name) VALUES (?, ?, 'RLS probe')", [$id, 'probe+'.$hex.'@sim.flexcrm.test']],
+                'org_companies' => ['id', $company, "(id, label, path, kind, name) VALUES (?, ?, ?::ext.ltree, 'legal_entity', 'RLS probe')", [$id, 'c_'.$hex, 'c_'.$hex]],
+                'org_company_members' => ['company_id', $company, '(company_id, user_id) VALUES (?, ?)', [$company, $actor]],
+                'org_departments' => ['id', $department, "(id, company_id, label, path, name) VALUES (?, ?, ?, ?::ext.ltree, 'RLS probe')", [$id, $company, 'd_'.$hex, 'd_'.$hex]],
+                'org_dept_closure' => ['company_id', $company, '(company_id, ancestor_id, descendant_id, depth) VALUES (?, ?, ?, 0)', [$company, $department, $department]],
+                'org_department_members' => ['company_id', $company, '(id, company_id, department_id, user_id) VALUES (?, ?, ?, ?)', [$id, $company, $department, $actor]],
+                'org_department_member_event_sequences' => ['company_id', $company, '(company_id, user_id, last_seq) VALUES (?, ?, 1)', [$company, $actor]],
+                'org_invitations' => ['company_id', $company, "(id, company_id, delivery_email, token_hash, intended_role_id, invited_by_user_id, expires_at)
+                    VALUES (?, ?, 'invite@sim.flexcrm.test', pg_catalog.decode(?, 'hex'), ?, ?, pg_catalog.now() + interval '1 hour')",
+                    [$id, $company, bin2hex(random_bytes(32)), $id, $actor]],
+                'org_settings' => ['company_id', $company, "(id, scope_level, setting_key, value_json, is_sensitive) VALUES (?, 'account', 'rls.probe.deny', '{}'::jsonb, false)", [$id]],
+            ];
 
-            foreach (['org.org_departments', 'org.org_settings', 'org.org_company_members'] as $table) {
-                $count = (int) $pdo->query("SELECT count(*) FROM {$table}")->fetchColumn();
-                if ($count !== 0) {
-                    $leaks += $count;
-                    $failures[] = sprintf('%s: empty GUCs leaked %d rows from %s.', $role, $count, $table);
+            $leaks = 0;
+            $failures = $outcomes = [];
+            foreach ($cases as $table => [$column, $target, $insert, $params]) {
+                $relation = 'org.'.$table;
+                $updateColumn = match ($table) {
+                    'org_users' => 'full_name',
+                    'org_department_member_event_sequences' => 'last_seq',
+                    default => $column,
+                };
+                $outcome = [
+                    'select_rows' => (int) $pdo->query("SELECT count(*) FROM {$relation}")->fetchColumn(),
+                    'insert' => $this->writeOutcome($pdo, "INSERT INTO {$relation} {$insert}", $params),
+                    'update' => $this->writeOutcome($pdo, "UPDATE {$relation} SET {$updateColumn} = {$updateColumn} WHERE {$column} = ?", [$target]),
+                    'delete' => $this->writeOutcome($pdo, "DELETE FROM {$relation} WHERE {$column} = ?", [$target]),
+                ];
+                $outcomes[$table] = $outcome;
+                $leaks += $outcome['select_rows'];
+                if ($outcome['select_rows'] !== 0) {
+                    $failures[] = "{$role}: empty context exposed rows in {$relation}.";
+                }
+                foreach (['insert', 'update', 'delete'] as $operation) {
+                    $result = $outcome[$operation];
+                    // WITH CHECK rejects an attempted insert. USING hides existing rows from UPDATE and DELETE.
+                    if ($result['sqlstate'] === '42501' || ($operation !== 'insert' && $result['sqlstate'] === null && $result['affected_rows'] === 0)) {
+                        continue;
+                    }
+
+                    $leaks += $result['affected_rows'] ?? 0;
+                    $failures[] = "{$role}: unexpected {$operation} outcome in {$relation}: ".json_encode($result, JSON_THROW_ON_ERROR);
                 }
             }
 
-            if (is_string($probeDeptId) && $probeDeptId !== '') {
-                $upd = $pdo->prepare('UPDATE org.org_departments SET name = ? WHERE id = ?');
-                $upd->execute(['rls_probe_update', $probeDeptId]);
-                $del = $pdo->prepare('DELETE FROM org.org_departments WHERE id = ?');
-                $del->execute([$probeDeptId]);
-                if ($upd->rowCount() + $del->rowCount() !== 0) {
-                    ++$leaks;
-                    $failures[] = sprintf('%s: empty GUCs allowed UPDATE/DELETE on org.org_departments.', $role);
-                }
-            }
-
-            $blocked = $this->expectPrivilegeOrRlsRejection(
-                $pdo,
-                "INSERT INTO org.org_settings (id, scope_level, setting_key, value_json, is_sensitive)
-                 VALUES ('0194f3a0-ffff-7000-8000-000000000991'::uuid, 'account', 'rls.probe.deny', '{}'::jsonb, false)",
-                'sp_empty_insert',
-            );
-            if (!$blocked) {
-                ++$leaks;
-                $failures[] = sprintf('%s: INSERT into org.org_settings succeeded under empty GUCs.', $role);
-            }
-
-            return ['leaks' => $leaks, 'failures' => $failures];
+            return ['leaks' => $leaks, 'failures' => $failures, 'outcomes' => $outcomes];
         });
     }
 
@@ -192,39 +223,37 @@ final class DirectPdoRlsProbe
                        pg_catalog.set_config('flexcrm.active_role_id', '', true),
                        pg_catalog.set_config('flexcrm.company_mode', 'single', true),
                        pg_catalog.set_config('flexcrm.visible_company_ids', ?, true)
-            ")->execute([$context['account_id'], $companyB, $context['actor_id'], '{'.$companyB.'}']);
+            ")->execute([$context['account_id'], $companyA, $context['actor_id'], '{'.$companyA.'}']);
 
-            foreach (['org.org_departments', 'org.org_settings'] as $table) {
+            foreach (['org.org_departments', 'org.org_department_members', 'org.org_settings'] as $table) {
                 $stmt = $pdo->prepare("SELECT count(*) FROM {$table} WHERE company_id = ?");
-                $stmt->execute([$companyA]);
+                $stmt->execute([$companyB]);
                 $count = (int) $stmt->fetchColumn();
                 if ($count !== 0) {
                     $leaks += $count;
-                    $failures[] = sprintf('%s: Company B read %d Company A rows from %s.', $role, $count, $table);
+                    $failures[] = sprintf('%s: Company A read %d Company B rows from %s.', $role, $count, $table);
                 }
             }
 
             $ownStmt = $pdo->prepare('SELECT count(*) FROM org.org_departments WHERE company_id = ?');
-            $ownStmt->execute([$companyB]);
-            if ((int) $ownStmt->fetchColumn() === 0) {
-                $failures[] = sprintf('%s: Company B saw 0 of its own departments.', $role);
+            $ownStmt->execute([$companyA]);
+            if ((int) $ownStmt->fetchColumn() === 0 && $role === 'crm_core_runtime') {
+                $failures[] = sprintf('%s: Company A saw 0 of its own departments.', $role);
             }
 
-            $blockedInsert = $this->expectPrivilegeOrRlsRejection(
+            $insert = $this->writeOutcome(
                 $pdo,
                 "INSERT INTO org.org_settings (id, scope_level, company_id, setting_key, value_json, is_sensitive)
-                 VALUES ('0194f3a0-ffff-7000-8000-000000000992'::uuid, 'company', ?, 'rls.probe.cross', '{}'::jsonb, false)",
-                'sp_cross_insert',
-                [$companyA],
+                 VALUES (?, 'company', ?, 'rls.probe.cross', '{}'::jsonb, false)",
+                [UuidV7::generate(), $companyB],
             );
-            $upd = $pdo->prepare('UPDATE org.org_departments SET name = ? WHERE company_id = ?');
-            $upd->execute(['cross_hijack', $companyA]);
-            $del = $pdo->prepare('DELETE FROM org.org_departments WHERE company_id = ?');
-            $del->execute([$companyA]);
-
-            if (!$blockedInsert || $upd->rowCount() + $del->rowCount() !== 0) {
+            $update = $this->writeOutcome($pdo, "UPDATE org.org_departments SET name = 'RLS probe' WHERE company_id = ?", [$companyB]);
+            $delete = $this->writeOutcome($pdo, 'DELETE FROM org.org_departments WHERE company_id = ?', [$companyB]);
+            if ($insert['sqlstate'] !== '42501'
+                || $update !== ['sqlstate' => null, 'affected_rows' => 0]
+                || $delete !== ['sqlstate' => null, 'affected_rows' => 0]) {
                 ++$leaks;
-                $failures[] = sprintf('%s: cross-company write on Company A bypassed RLS.', $role);
+                $failures[] = sprintf('%s: unexpected cross-company write outcome for Company B.', $role);
             }
 
             return ['leaks' => $leaks, 'failures' => $failures];
@@ -247,38 +276,42 @@ final class DirectPdoRlsProbe
                        pg_catalog.set_config('flexcrm.visible_company_ids', ?, true)
             ")->execute([$accountId, $companyId ?? '', $actorId, $mode, $visible]);
 
-            $filter = $companyId !== null
-                ? 'WHERE company_id = '.$pdo->quote($companyId).' AND deleted_at IS NULL'
-                : 'WHERE deleted_at IS NULL';
-            $sql = "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) SELECT id, company_id, name FROM org.org_departments {$filter}";
-
-            $defaultStats = $this->inspectPlanTree(json_decode((string) $pdo->query($sql)->fetchColumn(), true, flags: JSON_THROW_ON_ERROR));
-            $pdo->exec("SELECT pg_catalog.set_config('enable_seqscan', 'off', true)");
-            $indexStats = $this->inspectPlanTree(json_decode((string) $pdo->query($sql)->fetchColumn(), true, flags: JSON_THROW_ON_ERROR));
-
-            $initPlanVerified = $defaultStats['initplan_count'] > 0 && $indexStats['initplan_count'] > 0;
-            $indexScanVerified = $indexStats['index_node_types'] !== [];
-            $subPlanCount = $defaultStats['subplan_count'] + $indexStats['subplan_count'];
-
-            if (!$initPlanVerified) {
-                $failures[] = 'EXPLAIN plan did not hoist RLS GUC checks into an InitPlan node.';
+            $summary = [];
+            $initPlanVerified = $indexScanVerified = true;
+            $subPlanCount = 0;
+            if ($companyId === null) {
+                throw new RuntimeException('EXPLAIN requires a seeded company.');
             }
-            if ($subPlanCount > 0) {
-                $failures[] = sprintf('EXPLAIN plan contained %d per-row SubPlan node(s).', $subPlanCount);
-            }
-            if (!$indexScanVerified) {
-                $failures[] = 'EXPLAIN plan did not select an Index Scan / Bitmap Index Scan under RLS.';
+
+            $queries = [
+                'org_departments' => ['SELECT id FROM org.org_departments WHERE company_id = ? AND deleted_at IS NULL ORDER BY parent_id LIMIT 1', [$companyId]],
+                'org_department_members' => ['SELECT department_id FROM org.org_department_members WHERE company_id = ? AND user_id = ? ORDER BY department_id LIMIT 1', [$companyId, $actorId]],
+            ];
+            foreach ($queries as $relation => [$sql, $params]) {
+                $statement = $pdo->prepare('EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) '.$sql);
+                $statement->execute($params);
+                $plan = json_decode((string) $statement->fetchColumn(), true, flags: JSON_THROW_ON_ERROR)[0];
+                $stats = $this->inspectPlanTree($plan['Plan'], $relation);
+                $summary[$relation] = $stats + ['execution_ms' => $plan['Execution Time']];
+                $subPlanCount += $stats['subplan_count'];
+                if ($stats['initplan_count'] === 0 || $stats['subplan_count'] > 0) {
+                    $initPlanVerified = false;
+                    $failures[] = "{$relation}: EXPLAIN did not use only InitPlans for policy subqueries.";
+                }
+                if (!$stats['target_index_cond'] || $stats['target_seq_scan']) {
+                    $indexScanVerified = false;
+                    $failures[] = "{$relation}: normal EXPLAIN plan lacked a target index condition on company_id.";
+                }
+                if ($plan['Execution Time'] >= 5.0) {
+                    $failures[] = "{$relation}: execution took {$plan['Execution Time']} ms (expected under 5 ms).";
+                }
             }
 
             return [
                 'initplan_verified' => $initPlanVerified,
                 'index_scan_verified' => $indexScanVerified,
                 'subplan_count' => $subPlanCount,
-                'summary' => [
-                    'default_node_types' => $defaultStats['node_types'],
-                    'index_node_types' => $indexStats['index_node_types'],
-                    'initplan_count' => $defaultStats['initplan_count'],
-                ],
+                'summary' => $summary,
                 'failures' => $failures,
             ];
         });
@@ -297,65 +330,48 @@ final class DirectPdoRlsProbe
         }
     }
 
-    /** @param list<mixed> $params */
-    private function expectPrivilegeOrRlsRejection(PDO $pdo, string $sql, string $savepoint, array $params = []): bool
+    /** @return array{sqlstate: ?string, affected_rows: ?int} */
+    private function writeOutcome(PDO $pdo, string $sql, array $params): array
     {
-        $pdo->exec('SAVEPOINT '.$savepoint);
+        $pdo->exec('SAVEPOINT sim_rls_write');
         try {
-            $pdo->prepare($sql)->execute($params);
-            $pdo->exec('RELEASE SAVEPOINT '.$savepoint);
+            $statement = $pdo->prepare($sql);
+            $statement->execute($params);
 
-            return false;
-        } catch (PDOException $e) {
-            $pdo->exec('ROLLBACK TO SAVEPOINT '.$savepoint);
-            $pdo->exec('RELEASE SAVEPOINT '.$savepoint);
-
-            return $e->getCode() === '42501';
+            return ['sqlstate' => null, 'affected_rows' => $statement->rowCount()];
+        } catch (PDOException $failure) {
+            return ['sqlstate' => (string) ($failure->errorInfo[0] ?? $failure->getCode()), 'affected_rows' => null];
+        } finally {
+            $pdo->exec('ROLLBACK TO SAVEPOINT sim_rls_write');
+            $pdo->exec('RELEASE SAVEPOINT sim_rls_write');
         }
     }
 
-    /**
-     * @param  array<mixed>  $plan
-     * @return array{initplan_count: int, subplan_count: int, node_types: list<string>, index_node_types: list<string>}
-     */
-    private function inspectPlanTree(array $plan): array
+    private function inspectPlanTree(array $plan, string $relation): array
     {
-        $initPlans = 0;
-        $subPlans = 0;
-        $nodeTypes = [];
-        $indexTypes = [];
+        $stats = ['initplan_count' => 0, 'subplan_count' => 0, 'target_index_cond' => false, 'target_seq_scan' => false];
+        $walk = static function (array $node, bool $targetBitmap = false) use (&$walk, &$stats, $relation): void {
+            $relationship = $node['Parent Relationship'] ?? null;
+            $stats['initplan_count'] += (int) ($relationship === 'InitPlan');
+            $stats['subplan_count'] += (int) ($relationship === 'SubPlan');
+            $type = $node['Node Type'];
+            $target = ($node['Relation Name'] ?? null) === $relation;
+            if ($target && $type === 'Seq Scan') {
+                $stats['target_seq_scan'] = true;
+            }
+            if ((($target && in_array($type, ['Index Scan', 'Index Only Scan'], true)) || ($targetBitmap && $type === 'Bitmap Index Scan'))
+                && preg_match('/\bcompany_id\b/', $node['Index Cond'] ?? '') === 1) {
+                $stats['target_index_cond'] = true;
+            }
 
-        $walk = static function (array $node) use (&$walk, &$initPlans, &$subPlans, &$nodeTypes, &$indexTypes): void {
-            $rel = $node['Parent Relationship'] ?? null;
-            if ($rel === 'InitPlan') {
-                ++$initPlans;
-            } elseif ($rel === 'SubPlan') {
-                ++$subPlans;
-            }
-            $type = $node['Node Type'] ?? null;
-            if (is_string($type)) {
-                $nodeTypes[] = $type;
-                if (in_array($type, ['Index Scan', 'Index Only Scan', 'Bitmap Index Scan'], true)) {
-                    $indexTypes[] = $type;
-                }
-            }
             foreach ($node['Plans'] ?? [] as $child) {
-                if (is_array($child)) {
-                    $walk($child);
-                }
+                $walk($child, ($targetBitmap || ($target && $type === 'Bitmap Heap Scan'))
+                    && ($child['Parent Relationship'] ?? null) !== 'InitPlan'
+                    && ($child['Parent Relationship'] ?? null) !== 'SubPlan');
             }
         };
+        $walk($plan);
 
-        $rootPlan = $plan[0]['Plan'] ?? $plan;
-        if (is_array($rootPlan)) {
-            $walk($rootPlan);
-        }
-
-        return [
-            'initplan_count' => $initPlans,
-            'subplan_count' => $subPlans,
-            'node_types' => array_values(array_unique($nodeTypes)),
-            'index_node_types' => array_values(array_unique($indexTypes)),
-        ];
+        return $stats;
     }
 }

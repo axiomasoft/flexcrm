@@ -45,9 +45,9 @@ final class PresetProjectionGenerator
                 'file' => $fileName,
                 'db_count' => $definition['db_count'],
                 'org_mode' => $definition['org_mode'],
-                'base_plan_version' => $definition['base_plan_version'],
+                'base_plan_version' => $definition['base_plan_version'] ?? null,
                 'funding_mode' => $definition['funding_mode'],
-                'vertical_slots' => $definition['vertical_slots'],
+                'vertical_slots' => $definition['vertical_slots'] ?? [],
                 'sha256' => $jcsDigest,
             ]);
         }
@@ -57,7 +57,8 @@ final class PresetProjectionGenerator
             'generator' => 'PresetRegistry',
             'active_profile' => $resolvedProfile,
             'funding_mode_by_profile' => PresetRegistry::FUNDING_MODE_BY_PROFILE,
-            'presets' => $manifestEntries,
+            'presets' => array_keys($presets),
+            'preset_details' => $manifestEntries,
         ]);
         $rendered['manifest.json'] = $this->encodePretty($manifest);
 
@@ -145,6 +146,7 @@ final class PresetProjectionGenerator
         return [
             'ok' => $drifts === [],
             'action' => 'check',
+            'in_sync' => $drifts === [],
             'profile' => $this->registry->profile($profile),
             'checked_files' => $checked,
             'drift' => $drifts,

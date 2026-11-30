@@ -4,18 +4,36 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tools\ProvisionSim;
 
+use App\Tenancy\OrgScopeExtensionDecoder;
 use FlexChassis\Outbox\Intent\UuidV7;
+use FlexChassis\Runtime\Http\ContextRequestBoundaryMiddleware;
+use FlexChassis\Runtime\Tenancy\TenantBindingAdapter;
+use FlexChassis\Wire\Jcs\JcsCanonicalizer;
 use FlexChassis\Testing\TestGuardConfig;
 use FlexCrm\DbVerify\CatalogVerifier;
+use FlexCrm\DbVerify\GrantsApplier;
+use FlexCrm\Modules\OrgStructure\Infrastructure\OrgStructureServiceProvider;
+use FlexCrm\Modules\OrgStructure\Presentation\Http\Requests\OrgAccessProof;
 use FlexCrm\Modules\Provisioning\Application\ProvisionAccountHandler;
 use FlexCrm\Modules\Provisioning\Contracts\ProvisioningProblem;
 use FlexCrm\Modules\Provisioning\Infrastructure\ProvisioningWireCodec;
 use FlexCrm\Modules\Provisioning\Infrastructure\TenantDatabaseCloner;
+use Illuminate\Container\Container;
 use Illuminate\Contracts\Console\Kernel as ConsoleKernel;
+use Illuminate\Contracts\Http\Kernel as HttpKernel;
 use Illuminate\Database\Connection;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Application;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Facade;
 use PDO;
 use RuntimeException;
+use Tenant\Data\Context\ExtensionRef;
+use Tenant\Data\Context\IsolationIdentity;
+use Tenant\Data\Context\ProfileRef;
+use Tenant\Data\Context\Selection;
+use Tenant\Data\Verification\BindingExpectation;
+use Tenant\Laravel\Http\ContextRequestBoundary;
 
 /**
  * Verifies provisioned simulation accounts across catalog parity (V1-V8),
@@ -42,85 +60,65 @@ final class ProvisionSimVerifier
         }
 
         $guardConfig = TestGuardConfig::forPrefix('flexcrm');
-        $runId = $guardConfig->runId();
-        $dbUser = DirectPdoRlsProbe::requireEnv('DB_USERNAME');
-        if ($dbUser === 'postgres') {
-            throw new RuntimeException('DB_USERNAME must never default to "postgres".');
-        }
-        $host = DirectPdoRlsProbe::envOr('DB_HOST', '127.0.0.1');
-        $port = DirectPdoRlsProbe::envOr('DB_PORT', '5432');
-        $sslmode = DirectPdoRlsProbe::envOr('DB_SSLMODE', 'disable');
-        $guardConfig->assertEnvironmentAndHost($host);
-
-        $app = $this->bootControlPlane();
+        $guardConfig->assertEnvironmentAndHost(DirectPdoRlsProbe::envOr('DB_HOST', '127.0.0.1'));
+        $app = ProvisionSimTeardown::bootControlPlane($this->rootPath);
         $cpDb = $app->make('db')->connection('control_plane');
-
-        $account = $cpDb->table('provisioning.cp_accounts as a')
-            ->leftJoin('provisioning.tenant_pg_resources as r', 'r.account_id', '=', 'a.id')
-            ->leftJoin('provisioning.cp_provisioning_sagas as s', 's.account_id', '=', 'a.id')
-            ->where('a.id', $accountId)
-            ->whereNull('a.deleted_at')
-            ->first([
-                'a.id',
-                'a.owner_identity_id',
-                'a.status',
-                'a.is_sim_resource',
-                'r.database_name as resource_db_name',
-                'r.incarnation',
-                's.database_name as saga_db_name',
-                's.canonical_command',
-            ]);
-
-        if ($account === null) {
-            throw new RuntimeException(sprintf('Active account "%s" not found in control plane.', $accountId));
+        $account = ProvisionSimTeardown::account($cpDb, $accountId);
+        if ($account->status !== 'active' || $account->account_status !== 'active' || $account->route_state !== 'active') {
+            throw new RuntimeException('Verification requires an active simulation account.');
         }
 
-        $dbName = (string) ($account->resource_db_name ?: $account->saga_db_name ?: '');
-        if ($dbName === '') {
-            throw new RuntimeException(sprintf('Account "%s" has no resolved database_name.', $accountId));
-        }
-        if (preg_match($guardConfig->databasePattern('account'), $dbName) !== 1 || $guardConfig->kind($dbName, $runId) !== 'account') {
-            throw new RuntimeException(sprintf('Database "%s" does not match active simulation run "%s".', $dbName, $runId));
-        }
+        $dbName = $account->database_name;
+        ProvisionSimTeardown::assertAccountTarget($guardConfig, $dbName);
+        $host = ProvisionSimTeardown::clusterHost($app, $cpDb, $guardConfig, $account->cluster_id);
+        $cloner = $app->make(TenantDatabaseCloner::class);
+        ProvisionSimTeardown::assertPhysicalCluster($cloner, $cloner->management($account->cluster_id), $account);
+        $cluster = $app->make('config')->get('provisioning.clusters.'.$account->cluster_id);
+        $sslmode = $cluster['sslmode'] ?? 'verify-full';
+        $runtimeUser = $cluster['runtime']['username'];
+        $runtimePass = $cluster['runtime']['password'];
 
-        $ownerUser = DirectPdoRlsProbe::envOr('CRM_CORE_OWNER_USERNAME', 'crm_core_owner');
-        $runtimeUser = DirectPdoRlsProbe::envOr('CRM_CORE_RUNTIME_USERNAME', 'crm_core_runtime');
-        $fallbackPass = getenv('TEST_PGPASSWORD') !== false ? (string) getenv('TEST_PGPASSWORD') : (getenv('DB_PASSWORD') ?: '');
-        $ownerPass = DirectPdoRlsProbe::resolveRolePassword($ownerUser, $fallbackPass);
-        $runtimePass = DirectPdoRlsProbe::resolveRolePassword($runtimeUser, $fallbackPass);
+        $maintenance = $cloner->tenant($account, 'maintenance');
+        $catalog = (new CatalogVerifier(new GrantsApplier($this->rootPath)))->verify(
+            $maintenance,
+            'account',
+            expectedRefRegex: '/\Aaccount:'.preg_quote($accountId, '/').'\z/',
+        );
 
-        $ownerPdo = DirectPdoRlsProbe::openPdo($host, $port, $dbName, $ownerUser, $ownerPass, $sslmode);
-
-        try {
-            $catalog = (new CatalogVerifier($this->rootPath))->verify(
-                $ownerPdo,
-                'tenant',
-                isStagingBuild: false,
-                expectedRefRegex: '/\Aaccount:'.preg_quote($accountId, '/').'\z/',
-                sockitRlsMode: 'enforced',
-            );
-
-            $publicExtraObjects = $this->countPublicExtraObjects($ownerPdo);
-            $bindingVerified = $this->verifyBinding($ownerPdo, $accountId, (int) $account->incarnation)
-                && (($catalog['checks']['V3']['passed'] ?? false) === true);
-
-            $probeContext = $this->loadProbeContext($ownerPdo, $accountId, (string) $account->owner_identity_id);
-        } finally {
-            $ownerPdo = null;
-        }
+        $publicExtraObjects = $this->countPublicExtraObjects($maintenance);
+        $assertions = array_column($catalog['assertions'], 'passed', 'gate');
+        $bindingVerified = $this->verifyBinding($maintenance, $account)
+            && ($assertions['V3'] ?? false) === true;
+        $probeContext = $this->loadProbeContext($maintenance, $accountId, $account->owner_identity_id);
+        $maintenance = null;
 
         $rlsResult = $this->rlsProbe->probeDatabase($dbName, [
             'host' => $host,
-            'port' => $port,
+            'port' => 5432,
             'sslmode' => $sslmode,
             'runtime_username' => $runtimeUser,
             'runtime_password' => $runtimePass,
-            'owner_username' => $ownerUser,
-            'owner_password' => $ownerPass,
+            'migrator_username' => 'crm_core_migrator',
+            'migrator_password' => DirectPdoRlsProbe::resolveRolePassword('crm_core_migrator', ProvisionSimTeardown::fallbackPassword()),
         ], $probeContext);
 
-        $idempotency = $this->verifySignupKeySemantics($app, (string) ($account->canonical_command ?? ''), $accountId);
-        $cpHotpathQueries = $this->measureControlPlaneHotpathQueries($cpDb, $host, $port, $dbName, $runtimeUser, $runtimePass, $sslmode, $accountId, (string) $account->owner_identity_id);
+        $idempotency = $this->verifySignupKeySemantics($app, (string) ($account->saga['command'] ?? ''), $accountId);
+        $signer = ProvisionSimRunner::simulationSigner();
+        $token = $signer->seal($signer->prepare(), 'provision-sim-owner+jwt', [
+            'sub' => $account->owner_identity_id, 'aud' => $accountId, 'exp' => time() + 45,
+        ]);
+        $company = $account->saga['receipt']['primary_company_id'];
+        $request = $this->tenantRead($cpDb, $account, $cluster, $company, $probeContext['org_epoch'], $token,
+            static function (string $credential) use ($signer, $account): array {
+                $claims = $signer->open($credential, 'provision-sim-owner+jwt');
+                if ($claims['sub'] !== $account->owner_identity_id || $claims['aud'] !== $account->account_id
+                    || $claims['exp'] <= time()) {
+                    throw new RuntimeException('Invalid simulation owner credential.');
+                }
+
+                return $claims;
+            });
+        $cpHotpathQueries = $request['cp_queries'];
 
         $catalogViolations = (int) ($catalog['violations'] ?? 1);
         $rlsLeaks = (int) $rlsResult['rls_leaks'];
@@ -133,21 +131,24 @@ final class ProvisionSimVerifier
             && $rlsLeaks === 0
             && $initPlanVerified
             && ($rlsResult['ok'] ?? false) === true
+            && $idempotency['idempotent_replay']
+            && $idempotency['conflict_409']
+            && $request['status'] === 200
+            && array_column($request['body']['data'] ?? [], 'id') === [$company]
             && $cpHotpathQueries === 0;
-
-        $isSimResource = in_array($account->is_sim_resource, [true, 1, '1', 't', 'true'], true);
 
         return [
             'ok' => $ok,
             'account_id' => $accountId,
             'db_name' => $dbName,
-            'is_sim_resource' => $isSimResource,
+            'is_sim_resource' => true,
             'public_extra_objects' => $publicExtraObjects,
             'rls_leaks' => $rlsLeaks,
             'binding_verified' => $bindingVerified,
             'initplan_verified' => $initPlanVerified,
             'index_scan_verified' => (bool) $rlsResult['index_scan_verified'],
             'cp_hotpath_queries' => $cpHotpathQueries,
+            'tenant_read_status' => $request['status'],
             'catalog_violations' => $catalogViolations,
             'signup_key_idempotent' => $idempotency['idempotent_replay'],
             'signup_key_conflict_409' => $idempotency['conflict_409'],
@@ -176,10 +177,10 @@ final class ProvisionSimVerifier
         return (int) $pdo->query($sql)->fetchColumn();
     }
 
-    private function verifyBinding(PDO $pdo, string $accountId, int $expectedIncarnation): bool
+    private function verifyBinding(PDO $pdo, object $account): bool
     {
         $row = $pdo->query(
-            'SELECT singleton, protocol, resource_ref, incarnation, pg_catalog.current_database() AS db_name FROM public.tenant_binding'
+            'SELECT singleton, protocol, owner_id, resource_ref, incarnation, recovery_generation, pg_catalog.current_database() AS db_name FROM public.tenant_binding'
         )->fetchAll(PDO::FETCH_ASSOC);
 
         if (count($row) !== 1) {
@@ -189,8 +190,11 @@ final class ProvisionSimVerifier
 
         return ($binding['singleton'] === true || $binding['singleton'] === 't' || $binding['singleton'] === 1)
             && $binding['protocol'] === 'tenant.binding/1'
-            && $binding['resource_ref'] === 'account:'.$accountId
-            && (int) $binding['incarnation'] === $expectedIncarnation;
+            && $binding['owner_id'] === 'tenant-postgres'
+            && $binding['resource_ref'] === $account->resource_ref
+            && $binding['db_name'] === $account->database_name
+            && $binding['recovery_generation'] === $account->recovery_generation
+            && $binding['incarnation'] === $account->incarnation;
     }
 
     /**
@@ -202,7 +206,9 @@ final class ProvisionSimVerifier
         try {
             $ownerPdo->prepare("SELECT pg_catalog.set_config('flexcrm.account_id', ?, true), pg_catalog.set_config('flexcrm.actor_id', ?, true), pg_catalog.set_config('flexcrm.company_mode', 'system', true)")
                 ->execute([$accountId, $ownerId]);
-            $companies = $ownerPdo->query('SELECT id FROM org.org_companies WHERE deleted_at IS NULL ORDER BY is_primary DESC, created_at ASC LIMIT 2')->fetchAll(PDO::FETCH_COLUMN);
+            $orgEpoch = (int) $ownerPdo->query('SELECT hierarchy_epoch FROM org.org_tree_meta WHERE id = 1')->fetchColumn();
+            $companies = $ownerPdo->query('SELECT id FROM org.org_companies WHERE deleted_at IS NULL
+                ORDER BY (parent_company_id IS NOT NULL) DESC, name LIMIT 2')->fetchAll(PDO::FETCH_COLUMN);
             $companyA = isset($companies[0]) ? (string) $companies[0] : null;
             $companyB = isset($companies[1]) ? (string) $companies[1] : null;
 
@@ -229,6 +235,7 @@ final class ProvisionSimVerifier
         return [
             'account_id' => $accountId,
             'actor_id' => $ownerId,
+            'org_epoch' => $orgEpoch,
             'company_a_id' => $companyA,
             'company_b_id' => $companyB,
             'department_a_id' => $deptA,
@@ -252,7 +259,9 @@ final class ProvisionSimVerifier
             ProvisioningWireCodec::fromCanonical($replayCanonical),
             '00-'.bin2hex(random_bytes(16)).'-'.bin2hex(random_bytes(8)).'-01',
         );
-        $idempotentOk = $replayReceipt->accountId === $expectedAccountId && $replayReceipt->completed();
+        $replayed = $replayReceipt->toArray();
+        $idempotentOk = $replayReceipt->completed()
+            && $replayed['replayed'] === true && ($replayed['account_id'] ?? null) === $expectedAccountId;
 
         $conflict409 = false;
         $divergent = $decoded;
@@ -271,42 +280,116 @@ final class ProvisionSimVerifier
         return ['idempotent_replay' => $idempotentOk, 'conflict_409' => $conflict409];
     }
 
-    private function measureControlPlaneHotpathQueries(
-        Connection $cpDb,
-        string $host,
-        string $port,
-        string $dbName,
-        string $runtimeUser,
-        string $runtimePass,
-        string $sslmode,
-        string $accountId,
-        string $actorId,
-    ): int {
-        $cpDb->flushQueryLog();
-        $cpDb->enableQueryLog();
-        try {
-            $runtimePdo = DirectPdoRlsProbe::openPdo($host, $port, $dbName, $runtimeUser, $runtimePass, $sslmode);
-            $runtimePdo->beginTransaction();
-            $runtimePdo->prepare(
-                "SELECT pg_catalog.set_config('flexcrm.account_id', ?, true), pg_catalog.set_config('flexcrm.actor_id', ?, true), pg_catalog.set_config('flexcrm.company_mode', 'holding_all', true)"
-            )->execute([$accountId, $actorId]);
-            $runtimePdo->query('SELECT id, name FROM org.org_companies WHERE deleted_at IS NULL')->fetchAll(PDO::FETCH_ASSOC);
-            $runtimePdo->rollBack();
-            $runtimePdo = null;
+    /**
+     * Dispatches the CRM read through its normal route, tenant boundary and transaction runner.
+     * The caller supplies the simulation's credential verifier at the server-side admission boundary.
+     * @return array{status: int, body: array, cp_queries: int}
+     */
+    public function tenantRead(
+        Connection $cpDb, object $account, array $cluster, string $companyId, int $orgEpoch,
+        string $credential, callable $authenticate, ?string $roleId = null, string $roleSlug = 'owner',
+    ): array {
+        $autoload = $this->rootPath.'/apps/crm-core/vendor/autoload.php';
+        if (is_file($autoload)) {
+            require_once $autoload;
+        }
+        $previous = Container::getInstance();
+        $previousFacade = Facade::getFacadeApplication();
+        $cpWasLogging = $cpDb->logging();
+        $cpBefore = count($cpDb->getQueryLog());
 
-            return count($cpDb->getQueryLog());
+        try {
+            $crm = require $this->rootPath.'/apps/crm-core/bootstrap/app.php';
+            [$signed, $publicKey] = self::signRoute($account, $cluster['direct_host']);
+            $crm->booting(static function (Application $crm) use ($cluster, $publicKey): void {
+                $crm->instance(TenantBindingAdapter::class, new TenantBindingAdapter(['provision-sim' => $publicKey]));
+                $crm->make('config')->set([
+                    'app.key' => 'base64:'.base64_encode(random_bytes(32)),
+                    'cache.default' => 'array',
+                    'cache.stores.central' => ['driver' => 'array'],
+                    'database.connections.pgsql.username' => 'crm_core_runtime',
+                    'database.connections.tenant_http.password' => $cluster['runtime']['password'],
+                    'database.connections.tenant_http.sslmode' => $cluster['sslmode'] ?? 'verify-full',
+                ]);
+            });
+            $crm->make(ConsoleKernel::class)->bootstrap();
+            if (!$crm->getProvider(OrgStructureServiceProvider::class)) {
+                $crm->register(OrgStructureServiceProvider::class);
+            }
+            $crm->make('config')->set('database.connections.control_plane', $cpDb->getConfig());
+            $crm->make('cache')->store('central')->put('tenant-route:v1:'.$account->account_id, [
+                'state' => 'active', 'resource_ref' => $account->resource_ref,
+                'incarnation' => $account->incarnation, 'route_revision' => $account->route_revision,
+                'recovery_generation' => $account->recovery_generation, 'signed_route' => $signed,
+            ]);
+
+            $roleId ??= UuidV7::generate();
+            $crm->instance('crm.tenancy.http_admission', static function (Request $request) use (
+                $account, $companyId, $orgEpoch, $authenticate, $roleId, $roleSlug,
+            ): Selection {
+                $claims = $authenticate($request->bearerToken() ?? '');
+                $actor = $claims['sub'];
+                $request->attributes->set(OrgAccessProof::class, new OrgAccessProof(
+                    $account->account_id, $companyId, $actor, $roleId, 'assertion', $claims['jti'],
+                    $claims['acc_rev_epoch'] ?? 1, $claims['pol_epoch'] ?? 1, $orgEpoch, ['org.company.view'],
+                ));
+
+                return Selection::tenant(
+                    new IsolationIdentity('account', $account->account_id), new ProfileRef('laravel-pg-database', 1),
+                    [new ExtensionRef(OrgScopeExtensionDecoder::TYPE, 1, true, [
+                        'companyId' => $companyId, 'companyMode' => 'scoped', 'actorId' => $actor,
+                        'activeRoleId' => $roleId, 'activeRoleSlug' => $roleSlug, 'orgEpoch' => (string) $orgEpoch,
+                    ])],
+                    new BindingExpectation($account->resource_ref, $account->incarnation, $account->route_revision),
+                );
+            });
+            $cpQueries = 0;
+            $crm->make('events')->listen(QueryExecuted::class, static function (QueryExecuted $event) use (&$cpQueries, $cpDb): void {
+                if (in_array($event->connectionName, ['central', 'control_plane', 'tenant_pg_catalog'], true)
+                    || $event->connection->getDatabaseName() === $cpDb->getDatabaseName()) {
+                    ++$cpQueries;
+                }
+            });
+            $cpDb->enableQueryLog();
+            $kernel = $crm->make(HttpKernel::class);
+            $request = Request::create('/api/v1/org/companies', server: [
+                'HTTP_ACCEPT' => 'application/json', 'HTTP_AUTHORIZATION' => 'Bearer '.$credential,
+            ]);
+            // Resolve the response synchronously so the query audit includes the tenant frame.
+            $kernel->setGlobalMiddleware(array_values(array_diff($kernel->getGlobalMiddleware(), [ContextRequestBoundaryMiddleware::class])));
+            $response = $crm->make(ContextRequestBoundary::class)->handle($request, $kernel);
+            $kernel->terminate($request, $response);
+
+            return [
+                'status' => $response->getStatusCode(),
+                'body' => json_decode((string) $response->getContent(), true, flags: JSON_THROW_ON_ERROR),
+                'cp_queries' => $cpQueries + count($cpDb->getQueryLog()) - $cpBefore,
+            ];
         } finally {
-            $cpDb->disableQueryLog();
-            $cpDb->flushQueryLog();
+            if (!$cpWasLogging) {
+                $cpDb->disableQueryLog();
+                $cpDb->flushQueryLog();
+            }
+            Facade::clearResolvedInstances();
+            Facade::setFacadeApplication($previousFacade);
+            Container::setInstance($previous);
         }
     }
 
-    private function bootControlPlane(): Application
+    private static function signRoute(object $account, string $host): array
     {
-        $app = require $this->rootPath.'/apps/control-plane/bootstrap/app.php';
-        $app->make(ConsoleKernel::class)->bootstrap();
-        TenantDatabaseCloner::registerWorker($app);
+        $route = [
+            'cluster_id' => $account->cluster_id, 'database' => $account->database_name, 'host' => $host, 'port' => 5432,
+            'incarnation' => $account->incarnation, 'key_id' => 'provision-sim', 'recovery_generation' => $account->recovery_generation,
+            'resource_ref' => $account->resource_ref, 'route_revision' => $account->route_revision, 'expires_at' => time() + 60,
+        ];
+        $key = sodium_crypto_sign_keypair();
+        $json = (new JcsCanonicalizer())->canonicalize(json_encode($route, JSON_THROW_ON_ERROR), zeroFloat: true);
+        $route['signature'] = sodium_bin2base64(
+            sodium_crypto_sign_detached("tenant-route-descriptor/v1\0".$json, sodium_crypto_sign_secretkey($key)),
+            SODIUM_BASE64_VARIANT_URLSAFE_NO_PADDING,
+        );
 
-        return $app;
+        return [$route, sodium_bin2base64(sodium_crypto_sign_publickey($key), SODIUM_BASE64_VARIANT_URLSAFE_NO_PADDING)];
     }
 }

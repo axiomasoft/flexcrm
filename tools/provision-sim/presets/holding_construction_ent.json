@@ -79,7 +79,7 @@
                         "is_primary": false,
                         "kind": "legal_entity",
                         "kpp": "770201002",
-                        "name": "Monolith Yug Build LLC",
+                        "name": "GC Alpha",
                         "ogrn": "1027702000202",
                         "parent_code": "holding_hq"
                     },
@@ -87,11 +87,11 @@
                         "code": "company_beta_branch",
                         "inn": "7702000303",
                         "is_primary": false,
-                        "kind": "branch",
+                        "kind": "legal_entity",
                         "kpp": "770201003",
-                        "name": "Monolith Ural Branch",
+                        "name": "Subcontractor Beta",
                         "ogrn": "1027702000303",
-                        "parent_code": "company_alpha_build"
+                        "parent_code": "holding_hq"
                     }
                 ],
                 "members": [

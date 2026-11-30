@@ -22,7 +22,7 @@
                         "code": "sales_b2b",
                         "company_code": "smb_hq",
                         "name": "B2B Desk",
-                        "parent_code": "sales",
+                        "parent_code": "exec",
                         "sort_order": 3
                     },
                     {
@@ -69,6 +69,9 @@
                         "department_code": "sales",
                         "dept_role": "head",
                         "email": "manager.smb@sim.flexcrm.test",
+                        "extra_departments": [
+                            "sales_b2b"
+                        ],
                         "full_name": "Dmitry Morozov",
                         "key": "manager"
                     },
@@ -87,6 +90,9 @@
                         "department_code": "sales_b2b",
                         "dept_role": "member",
                         "email": "sales1.smb@sim.flexcrm.test",
+                        "extra_departments": [
+                            "sales"
+                        ],
                         "full_name": "Igor Kuzmin",
                         "key": "sales_1"
                     },

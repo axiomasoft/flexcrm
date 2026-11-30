@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\CrmCore\E2E\Tenancy;
 
+use FlexChassis\Testing\TestGuardConfig;
+use FlexCrm\Modules\Provisioning\Infrastructure\TenantDatabaseCloner;
 use FlexCrm\Tools\ProvisionSim\DirectPdoRlsProbe;
 use FlexCrm\Tools\ProvisionSim\PresetRegistry;
 use FlexCrm\Tools\ProvisionSim\ProvisionSimRunner;
@@ -63,8 +65,8 @@ final class DirectPdoRlsAndExplainTest extends TestCase
             'sslmode' => 'disable',
             'runtime_username' => 'postgres',
             'runtime_password' => '',
-            'owner_username' => 'crm_core_owner',
-            'owner_password' => '',
+            'migrator_username' => 'crm_core_migrator',
+            'migrator_password' => '',
         ], [
             'account_id' => '0194f3a0-0000-7000-8000-000000000001',
             'actor_id' => '0194f3a0-0000-7000-8000-000000000002',
@@ -85,27 +87,30 @@ final class DirectPdoRlsAndExplainTest extends TestCase
         $dbName = (string) $acc['db_name'];
 
         try {
-            $host = getenv('DB_HOST') ?: '127.0.0.1';
-            $port = getenv('DB_PORT') ?: '5432';
-            $sslmode = getenv('DB_SSLMODE') ?: 'disable';
-            $fallbackPass = getenv('TEST_PGPASSWORD') !== false ? (string) getenv('TEST_PGPASSWORD') : (getenv('DB_PASSWORD') ?: '');
+            $app = ProvisionSimTeardown::bootControlPlane($root);
+            $cpDb = $app->make('db')->connection('control_plane');
+            $account = ProvisionSimTeardown::account($cpDb, $accountId);
+            $host = ProvisionSimTeardown::clusterHost($app, $cpDb, TestGuardConfig::forPrefix('flexcrm'), $account->cluster_id);
+            $cloner = $app->make(TenantDatabaseCloner::class);
+            ProvisionSimTeardown::assertPhysicalCluster($cloner, $cloner->management($account->cluster_id), $account);
+            $cluster = $app->make('config')->get('provisioning.clusters.'.$account->cluster_id);
 
             $probe = new DirectPdoRlsProbe();
             $probeResult = $probe->probeDatabase($dbName, [
                 'host' => $host,
-                'port' => $port,
-                'sslmode' => $sslmode,
-                'runtime_username' => 'crm_core_runtime',
-                'runtime_password' => DirectPdoRlsProbe::resolveRolePassword('crm_core_runtime', $fallbackPass),
-                'owner_username' => 'crm_core_owner',
-                'owner_password' => DirectPdoRlsProbe::resolveRolePassword('crm_core_owner', $fallbackPass),
+                'port' => 5432,
+                'sslmode' => $cluster['sslmode'] ?? 'verify-full',
+                'runtime_username' => $cluster['runtime']['username'],
+                'runtime_password' => $cluster['runtime']['password'],
+                'migrator_username' => 'crm_core_migrator',
+                'migrator_password' => DirectPdoRlsProbe::resolveRolePassword('crm_core_migrator', ProvisionSimTeardown::fallbackPassword()),
             ], [
                 'account_id' => $accountId,
                 'actor_id' => (string) $acc['owner_identity_id'],
-                'company_a_id' => (string) $acc['company_ids']['holding_hq'],
-                'company_b_id' => (string) $acc['company_ids']['company_alpha_build'],
-                'department_a_id' => (string) $acc['department_ids']['hq_board'],
-                'department_b_id' => (string) $acc['department_ids']['yug_pmo'],
+                'company_a_id' => (string) $acc['company_ids']['company_alpha_build'],
+                'company_b_id' => (string) $acc['company_ids']['company_beta_branch'],
+                'department_a_id' => (string) $acc['department_ids']['yug_pmo'],
+                'department_b_id' => (string) $acc['department_ids']['ural_site'],
             ]);
 
             self::assertTrue($probeResult['ok'], implode('; ', $probeResult['failures']));
@@ -114,6 +119,19 @@ final class DirectPdoRlsAndExplainTest extends TestCase
             self::assertTrue($probeResult['index_scan_verified']);
             self::assertSame(0, $probeResult['subplan_count']);
             self::assertSame(['crm_core_runtime', 'crm_core_owner'], $probeResult['roles_probed']);
+            foreach ($probeResult['empty_context_outcomes'] as $tables) {
+                self::assertCount(9, $tables);
+                foreach ($tables as $outcome) {
+                    self::assertSame(0, $outcome['select_rows']);
+                    self::assertSame('42501', $outcome['insert']['sqlstate']);
+                }
+            }
+            self::assertSame(['org_departments', 'org_department_members'], array_keys($probeResult['explain_summary']));
+            foreach ($probeResult['explain_summary'] as $plan) {
+                self::assertTrue($plan['target_index_cond']);
+                self::assertFalse($plan['target_seq_scan']);
+                self::assertLessThan(5.0, $plan['execution_ms']);
+            }
 
             $verifier = new ProvisionSimVerifier($root, $probe);
             $verified = $verifier->verify($accountId);

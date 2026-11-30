@@ -105,11 +105,18 @@ final class PresetRegistry
     ): array {
         $slug = trim(strtolower(substr($accountSpec['slug_prefix'].'-'.$slugSuffix, 0, 63)), '-');
 
+        $owner = $accountSpec['owner'];
+        if ($isSimResource && $owner['identity_id'] === null) {
+            [$local, $domain] = explode('@', $owner['email'], 2);
+            $owner['email'] = $local.'+'.str_replace('-', '', $operationId).'@'.$domain;
+        }
+        $plan = $accountSpec['plan'] ?? $preset;
+
         return [
             'operation_id' => $operationId,
             'signup_key' => $signupKey,
             'is_sim_resource' => $isSimResource,
-            'owner' => $accountSpec['owner'],
+            'owner' => $owner,
             'account' => [
                 'slug' => $slug,
                 'display_name' => $accountSpec['display_name'],
@@ -119,12 +126,12 @@ final class PresetRegistry
                 'initial_companies' => $accountSpec['initial_companies'],
             ],
             'entitlements' => [
-                'base_plan_version' => $preset['base_plan_version'],
-                'billing_cycle' => $preset['billing_cycle'],
-                'funding_mode' => $preset['funding_mode'],
-                'vertical_slots' => $preset['vertical_slots'],
-                'addon_slots' => $preset['addon_slots'],
-                'quota_overrides' => $preset['quota_overrides'],
+                'base_plan_version' => $plan['base_plan_version'],
+                'billing_cycle' => $plan['billing_cycle'],
+                'funding_mode' => $plan['funding_mode'],
+                'vertical_slots' => $plan['vertical_slots'],
+                'addon_slots' => $plan['addon_slots'],
+                'quota_overrides' => $plan['quota_overrides'],
             ],
             'scenario_preset' => $preset['name'],
         ];
@@ -185,15 +192,15 @@ final class PresetRegistry
                 'departments' => [
                     $this->dept('exec', 'smb_hq', null, 'Executive', 1),
                     $this->dept('sales', 'smb_hq', 'exec', 'Commercial Sales', 2),
-                    $this->dept('sales_b2b', 'smb_hq', 'sales', 'B2B Desk', 3),
+                    $this->dept('sales_b2b', 'smb_hq', 'exec', 'B2B Desk', 3),
                     $this->dept('accounting', 'smb_hq', 'exec', 'Accounting', 4),
                     $this->dept('operations', 'smb_hq', 'exec', 'Warehouse Ops', 5),
                 ],
                 'members' => [
                     $this->member('director', 'director.smb@sim.flexcrm.test', 'Olga Sokolova', 'smb_hq', 'exec', 'head', 'director'),
-                    $this->member('manager', 'manager.smb@sim.flexcrm.test', 'Dmitry Morozov', 'smb_hq', 'sales', 'head', 'manager'),
+                    $this->member('manager', 'manager.smb@sim.flexcrm.test', 'Dmitry Morozov', 'smb_hq', 'sales', 'head', 'manager') + ['extra_departments' => ['sales_b2b']],
                     $this->member('accountant', 'accountant.smb@sim.flexcrm.test', 'Natalia Orlova', 'smb_hq', 'accounting', 'head', 'accountant'),
-                    $this->member('sales_1', 'sales1.smb@sim.flexcrm.test', 'Igor Kuzmin', 'smb_hq', 'sales_b2b', 'member', 'sales'),
+                    $this->member('sales_1', 'sales1.smb@sim.flexcrm.test', 'Igor Kuzmin', 'smb_hq', 'sales_b2b', 'member', 'sales') + ['extra_departments' => ['sales']],
                     $this->member('sales_2', 'sales2.smb@sim.flexcrm.test', 'Anna Lebedeva', 'smb_hq', 'operations', 'member', 'sales'),
                 ],
                 'vertical_metadata' => [
@@ -228,8 +235,8 @@ final class PresetRegistry
                 'owner' => $this->owner('owner.holding@sim.flexcrm.test', '+79993000001', 'Viktor Gromov'),
                 'initial_companies' => [
                     $this->company('holding_hq', null, 'Monolith Holding Management JSC', 'holding_root', '7702000101', '770201001', '1027702000101', true),
-                    $this->company('company_alpha_build', 'holding_hq', 'Monolith Yug Build LLC', 'legal_entity', '7702000202', '770201002', '1027702000202', false),
-                    $this->company('company_beta_branch', 'company_alpha_build', 'Monolith Ural Branch', 'branch', '7702000303', '770201003', '1027702000303', false),
+                    $this->company('company_alpha_build', 'holding_hq', 'GC Alpha', 'legal_entity', '7702000202', '770201002', '1027702000202', false),
+                    $this->company('company_beta_branch', 'holding_hq', 'Subcontractor Beta', 'legal_entity', '7702000303', '770201003', '1027702000303', false),
                 ],
                 'departments' => [
                     $this->dept('hq_board', 'holding_hq', null, 'Holding Board', 1),
@@ -268,50 +275,35 @@ final class PresetRegistry
     /** @return array<string, mixed> */
     private function crossAccountAccountant(string $funding): array
     {
+        $holding = $this->holdingConstructionEnt($funding);
+        $smb = $this->smbPro($funding);
+        $planKeys = array_flip(['base_plan_version', 'billing_cycle', 'funding_mode', 'vertical_slots', 'addon_slots', 'quota_overrides']);
+        $alpha = array_replace($holding['accounts'][0], [
+            'account_key' => 'acc_alpha', 'slug_prefix' => 'sim-alpha',
+            'plan' => array_intersect_key($holding, $planKeys),
+        ]);
+        $beta = array_replace($smb['accounts'][0], [
+            'account_key' => 'acc_beta', 'slug_prefix' => 'sim-beta',
+            'plan' => array_intersect_key($smb, $planKeys),
+        ]);
+
         return [
             'name' => 'cross_account_accountant',
             'title' => 'Cross-Account Accountant (2 physical DBs acc_alpha + acc_beta, shared cp_identities.id H1-H4)',
             'db_count' => 2,
-            'org_mode' => 'single',
-            'base_plan_version' => 'smb_pro@2026-01',
-            'billing_cycle' => 'monthly',
+            'org_mode' => 'mixed',
             'funding_mode' => $funding,
-            'vertical_slots' => ['app:construction'],
-            'addon_slots' => [],
-            'quota_overrides' => ['crm.companies.max' => '1', 'org.departments.max' => '10', 'org.seats.max' => '15', 'storage.active_bytes' => '53687091200'],
             'topology_summary' => ['accounts' => 2, 'shared_cp_identities' => 1, 'cp_hotpath_queries' => 0],
-            'accounts' => [
-                [
-                    'account_key' => 'acc_alpha',
-                    'slug_prefix' => 'sim-alpha',
-                    'display_name' => 'Alpha Stroy LLC',
-                    'org_mode' => 'single',
-                    'owner' => $this->owner('owner.alpha@sim.flexcrm.test', '+79994000001', 'Alexandr Alpha'),
-                    'initial_companies' => [$this->company('alpha_hq', null, 'Alpha Stroy LLC', 'legal_entity', '7704000101', '770401001', '1027704000101', true)],
-                    'departments' => [$this->dept('alpha_acc', 'alpha_hq', null, 'Alpha Accounting', 1)],
-                    'members' => [],
-                    'vertical_metadata' => [],
-                ],
-                [
-                    'account_key' => 'acc_beta',
-                    'slug_prefix' => 'sim-beta',
-                    'display_name' => 'Beta Project LLC',
-                    'org_mode' => 'single',
-                    'owner' => $this->owner('owner.beta@sim.flexcrm.test', '+79994000002', 'Boris Beta'),
-                    'initial_companies' => [$this->company('beta_hq', null, 'Beta Project LLC', 'legal_entity', '7704000202', '770401002', '1027704000202', true)],
-                    'departments' => [$this->dept('beta_acc', 'beta_hq', null, 'Beta Finance', 1)],
-                    'members' => [],
-                    'vertical_metadata' => [],
-                ],
-            ],
+            'accounts' => [$alpha, $beta],
             'shared_actors' => [[
                 'key' => 'external_accountant',
                 'email' => 'accountant.cross@sim.flexcrm.test',
                 'phone' => '+79994000099',
                 'full_name' => 'Elena Smirnova',
                 'memberships' => [
-                    'acc_alpha' => ['company_code' => 'alpha_hq', 'department_code' => 'alpha_acc', 'dept_role' => 'head', 'company_role' => 'accountant_viewer'],
-                    'acc_beta' => ['company_code' => 'beta_hq', 'department_code' => 'beta_acc', 'dept_role' => 'head', 'company_role' => 'account_admin'],
+                    'acc_alpha' => ['company_code' => 'company_alpha_build', 'department_code' => 'yug_pmo', 'dept_role' => 'head', 'company_role' => 'accountant_viewer'],
+                    'acc_beta' => ['company_code' => 'smb_hq', 'department_code' => 'accounting', 'dept_role' => 'head',
+                        'company_role' => 'account_admin', 'delivery_email' => 'accounting.invites@sim.flexcrm.test'],
                 ],
             ]],
         ];

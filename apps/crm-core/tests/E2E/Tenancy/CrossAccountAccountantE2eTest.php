@@ -5,20 +5,26 @@ declare(strict_types=1);
 namespace FlexCrm\Tests\CrmCore\E2E\Tenancy;
 
 use FlexChassis\Outbox\Intent\UuidV7;
-use FlexCrm\Modules\GlobalIdentity\Infrastructure\IdentityProblem;
+use FlexChassis\Testing\TestGuardConfig;
+use FlexCrm\Modules\GlobalIdentity\Application\Ed25519AssertionIssuer;
+use FlexCrm\Modules\GlobalIdentity\Contracts\SignedIdentityTokens;
+use FlexCrm\Modules\GlobalIdentity\Infrastructure\GlobalIdentityServiceProvider;
+use FlexCrm\Modules\GlobalIdentity\Infrastructure\IdentityService;
 use FlexCrm\Modules\GlobalIdentity\Infrastructure\MembershipService;
-use FlexCrm\Modules\Provisioning\Contracts\ProvisionAccountCommand;
 use FlexCrm\Modules\Provisioning\Infrastructure\ProvisioningWireCodec;
+use FlexCrm\Modules\Provisioning\Infrastructure\TenantDatabaseCloner;
 use FlexCrm\Tools\ProvisionSim\PresetProjectionGenerator;
 use FlexCrm\Tools\ProvisionSim\PresetRegistry;
 use FlexCrm\Tools\ProvisionSim\ProvisionSimRunner;
 use FlexCrm\Tools\ProvisionSim\ProvisionSimTeardown;
 use FlexCrm\Tools\ProvisionSim\ProvisionSimVerifier;
-use Illuminate\Contracts\Console\Kernel as ConsoleKernel;
-use Illuminate\Support\Facades\Redis;
+use Illuminate\Contracts\Http\Kernel as HttpKernel;
+use Illuminate\Foundation\Application;
+use Illuminate\Http\Request;
 use PDO;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\HttpFoundation\Response;
 
 require_once dirname(__DIR__, 5).'/packages/testing/tests/bootstrap.php';
 
@@ -27,7 +33,6 @@ spl_autoload_register(static function (string $class): void {
     $map = [
         'FlexCrm\\Modules\\Provisioning\\Infrastructure\\ProvisioningWireCodec' => '/modules/control-plane/Provisioning/src/Presentation/Http/ProvisionAccountRequest.php',
         'FlexCrm\\Modules\\Provisioning\\Contracts\\ProvisioningProblem' => '/modules/control-plane/Provisioning/src/Contracts/ProvisionAccountCommand.php',
-        'FlexCrm\\Modules\\GlobalIdentity\\Infrastructure\\IdentityProblem' => '/modules/control-plane/GlobalIdentity/src/Infrastructure/IdentityHttpErrors.php',
     ];
     if (isset($map[$class])) {
         require_once $root.$map[$class];
@@ -110,118 +115,170 @@ final class CrossAccountAccountantE2eTest extends TestCase
     public function test_shared_identity_two_dbs_distinct_roles_switch_account_and_single_account_revocation(): void
     {
         $root = dirname(__DIR__, 5);
-        $runner = new ProvisionSimRunner($root, new PresetRegistry());
-        $provisioned = $runner->run('cross_account_accountant');
+        $provisioned = (new ProvisionSimRunner($root, new PresetRegistry()))->run('cross_account_accountant');
         self::assertTrue($provisioned['ok']);
         self::assertCount(2, $provisioned['accounts']);
-
-        $alpha = $provisioned['accounts'][0];
-        $beta = $provisioned['accounts'][1];
+        [$alpha, $beta] = $provisioned['accounts'];
         $shared = $provisioned['shared_actors']['external_accountant'];
-        $sharedIdentityId = (string) $shared['identity_id'];
-
-        $verifier = new ProvisionSimVerifier($root);
+        $identity = $shared['identity_id'];
         $teardown = new ProvisionSimTeardown($root);
 
         try {
             self::assertNotSame($alpha['db_name'], $beta['db_name']);
-            self::assertNotSame($alpha['owner_identity_id'], $sharedIdentityId);
-            self::assertNotSame($beta['owner_identity_id'], $sharedIdentityId);
+            self::assertCount(3, $alpha['company_ids']);
+            self::assertCount(8, $alpha['department_ids']);
+            self::assertCount(1, $beta['company_ids']);
+            self::assertCount(5, $beta['department_ids']);
+            $app = ProvisionSimTeardown::bootControlPlane($root);
+            $app->make('config')->set([
+                'app.key' => 'base64:'.base64_encode(random_bytes(32)),
+                'cache.default' => 'array',
+                'cors.allowed_origins' => ['https://app.flex1.ru'],
+                'sanctum.stateful' => ['app.flex1.ru'],
+            ]);
+            $app->register(GlobalIdentityServiceProvider::class);
+            $app->instance(SignedIdentityTokens::class, ProvisionSimRunner::simulationSigner());
+            $cpDb = $app->make('db')->connection('control_plane');
+            $profile = $cpDb->table('identity.cp_identities')->where('id', $identity)->first(['primary_email', 'phone']);
+            self::assertSame($shared['email'], $profile->primary_email);
+            self::assertSame($shared['phone'], $profile->phone);
+            self::assertEqualsCanonicalizing([$alpha['account_id'], $beta['account_id']],
+                $cpDb->table('identity.cp_identity_accounts')->where('identity_id', $identity)
+                    ->where('membership_status', 'active')->pluck('account_id')->all());
 
-            foreach ([$alpha['account_id'], $beta['account_id']] as $accId) {
-                $v = $verifier->verify((string) $accId);
-                self::assertTrue($v['ok'], implode('; ', $v['rls_failures']));
-                self::assertSame(0, $v['public_extra_objects']);
-                self::assertTrue($v['binding_verified']);
-                self::assertSame(0, $v['cp_hotpath_queries']);
+            $betaInvite = $shared['memberships']['acc_beta'];
+            self::assertNotSame($shared['email'], $betaInvite['delivery_email']);
+            $accepted = $cpDb->table('identity.cp_identities_invitations')->where('id', $betaInvite['invitation_id'])
+                ->first(['accepting_identity', 'accepted_at']);
+            self::assertSame($identity, $accepted->accepting_identity);
+            self::assertNotNull($accepted->accepted_at);
+            self::assertFalse($cpDb->table('identity.cp_identities')->where('primary_email', $betaInvite['delivery_email'])->exists());
+
+            $password = bin2hex(random_bytes(24));
+            self::assertSame(1, $cpDb->table('identity.cp_identities')->where('id', $identity)
+                ->whereNull('password_hash')->update(['password_hash' => IdentityService::hash($password)]));
+            $cookies = [];
+            self::assertSame(204, $this->request($app, $cookies, 'GET', '/sanctum/csrf-cookie')->getStatusCode());
+            $login = $this->request($app, $cookies, 'POST', '/api/v1/auth/login', [
+                'email' => $shared['email'], 'password' => $password, 'device_name' => 'P2.8 acceptance',
+            ]);
+            self::assertSame(200, $login->getStatusCode(), (string) $login->getContent());
+            self::assertSame($identity, self::body($login)['identity_id']);
+            self::assertArrayHasKey('flexcrm_session', $cookies);
+            $assertions = $app->make(Ed25519AssertionIssuer::class);
+            $verifier = new ProvisionSimVerifier($root);
+
+            foreach ([$alpha, $beta] as $result) {
+                $accountId = $result['account_id'];
+                $membership = $shared['memberships'][$result['account_key']];
+                $account = ProvisionSimTeardown::account($cpDb, $accountId);
+                ProvisionSimTeardown::clusterHost($app, $cpDb, TestGuardConfig::forPrefix('flexcrm'), $account->cluster_id);
+                $cluster = $app->make('config')->get('provisioning.clusters.'.$account->cluster_id);
+                $cloner = $app->make(TenantDatabaseCloner::class);
+                $maintenance = $cloner->tenant($account, 'maintenance');
+                $orgEpoch = $this->assertTenantIdentity($maintenance, $accountId, $membership, $shared);
+                $maintenance = null;
+                $reply = $this->switchAccount($app, $cookies, $accountId);
+                self::assertSame(200, $reply->getStatusCode(), (string) $reply->getContent());
+                $body = self::body($reply);
+                self::assertSame($accountId, $body['account_id']);
+                self::assertSame($membership['company_id'], $body['company_id']);
+
+                $authenticate = function (string $credential) use ($assertions, $accountId, $identity): array {
+                    $claims = $assertions->verify($credential, $accountId, time());
+                    self::assertSame($identity, $claims['sub']);
+
+                    return $claims;
+                };
+                $read = $verifier->tenantRead($cpDb, $account, $cluster, $membership['company_id'], $orgEpoch, $body['assertion'],
+                    $authenticate, $membership['role_id'], $membership['company_role']);
+                self::assertSame(200, $read['status'], json_encode($read['body'], JSON_THROW_ON_ERROR));
+                self::assertSame(0, $read['cp_queries']);
+                // Alpha's other two holding companies and every company from the other DB must be absent.
+                self::assertSame([$membership['company_id']], array_column($read['body']['data'], 'id'));
             }
 
-            // Confirm distinct L2 roles persisted inside acc_alpha vs acc_beta for the SAME global identity ID (H1).
-            $alphaRole = $this->readAccountRole((string) $alpha['db_name'], (string) $alpha['account_id'], $sharedIdentityId);
-            $betaRole = $this->readAccountRole((string) $beta['db_name'], (string) $beta['account_id'], $sharedIdentityId);
-            self::assertSame('accountant_viewer', $alphaRole);
-            self::assertSame('account_admin', $betaRole);
-
-            $cpApp = require $root.'/apps/control-plane/bootstrap/app.php';
-            $cpApp->make(ConsoleKernel::class)->bootstrap();
-            $cpDb = $cpApp->make('db')->connection('control_plane');
-            $memberships = $cpApp->make(MembershipService::class);
-
-            // K3: Both acc_alpha and acc_beta are switchable via single global identity before revocation.
-            $alphaActive = $memberships->activeAccount($cpDb, $sharedIdentityId, (string) $alpha['account_id']);
-            $betaActive = $memberships->activeAccount($cpDb, $sharedIdentityId, (string) $beta['account_id']);
-            self::assertSame('active', $alphaActive->route_state);
-            self::assertSame('active', $betaActive->route_state);
-
-            // H3: Distinct global identity count for Elena Smirnova email is strictly 1 (zero auto-merge bugs).
-            $identityMatches = $cpDb->table('identity.cp_identities')
-                ->whereRaw('email_normalized = pg_catalog.lower(pg_catalog.btrim(?))', [(string) $shared['email']])
-                ->whereNull('deleted_at')
-                ->count();
-            self::assertSame(1, $identityMatches);
-
-            // K5: Revoke Elena's membership in acc_alpha ONLY and assert 403 / revocation epoch bump <= 30s,
-            // while acc_beta remains active and queryable with 0 CP queries on hot path.
-            $start = hrtime(true);
-            $trace = '00-'.bin2hex(random_bytes(16)).'-'.bin2hex(random_bytes(8)).'-01';
-            $revoked = $memberships->revoke($sharedIdentityId, (string) $alpha['account_id'], 'member_removed', $trace);
+            $before = hrtime(true);
+            $revoked = $app->make(MembershipService::class)->revoke(
+                $identity, $alpha['account_id'], 'member_removed',
+                '00-'.bin2hex(random_bytes(16)).'-'.bin2hex(random_bytes(8)).'-01',
+            );
             self::assertGreaterThan(1, $revoked['revocation_epoch']);
-            try {
-                Redis::connection('redis-central')->publish('identity:account-revocations', json_encode([
-                    'account_id' => $alpha['account_id'],
-                    'identity_id' => $sharedIdentityId,
-                    'revocation_epoch' => $revoked['revocation_epoch'],
-                ], JSON_THROW_ON_ERROR));
-            } catch (\Throwable) {
-                // Central Redis pubsub hint is best-effort when running DB-focused verification without Redis daemon.
-            }
-            $elapsedSec = (hrtime(true) - $start) / 1e9;
-            self::assertLessThanOrEqual(30.0, $elapsedSec);
-
-            $deniedAlpha = false;
-            try {
-                $memberships->activeAccount($cpDb, $sharedIdentityId, (string) $alpha['account_id']);
-            } catch (IdentityProblem $e) {
-                $deniedAlpha = $e->status === 403;
-            }
-            self::assertTrue($deniedAlpha, 'Revoked acc_alpha membership must fail closed with HTTP 403.');
-
-            // Confirm acc_beta stays active (K5: account-scoped revocation does not lock out unrelated accounts).
-            $betaStillActive = $memberships->activeAccount($cpDb, $sharedIdentityId, (string) $beta['account_id']);
-            self::assertSame('active', $betaStillActive->route_state);
-            self::assertSame('account_admin', $this->readAccountRole((string) $beta['db_name'], (string) $beta['account_id'], $sharedIdentityId));
+            $denied = $this->switchAccount($app, $cookies, $alpha['account_id']);
+            $allowed = $this->switchAccount($app, $cookies, $beta['account_id']);
+            self::assertSame(403, $denied->getStatusCode(), (string) $denied->getContent());
+            self::assertSame('membership_revoked', self::body($denied)['error_code']);
+            self::assertSame(200, $allowed->getStatusCode(), (string) $allowed->getContent());
+            self::assertSame($identity, $assertions->verify(self::body($allowed)['assertion'], $beta['account_id'], time())['sub']);
+            self::assertLessThanOrEqual(30_000_000_000, hrtime(true) - $before);
         } finally {
-            $teardown->teardown((string) $alpha['account_id'], (string) $alpha['db_name']);
-            $teardown->teardown((string) $beta['account_id'], (string) $beta['db_name']);
+            try {
+                $teardown->teardown($alpha['account_id'], $alpha['db_name']);
+            } finally {
+                $teardown->teardown($beta['account_id'], $beta['db_name']);
+            }
         }
     }
 
-    private function readAccountRole(string $dbName, string $accountId, string $identityId): string
+    private function assertTenantIdentity(PDO $pdo, string $accountId, array $membership, array $shared): int
     {
-        $host = getenv('DB_HOST') ?: '127.0.0.1';
-        $port = getenv('DB_PORT') ?: '5432';
-        $sslmode = getenv('DB_SSLMODE') ?: 'disable';
-        $fallback = getenv('TEST_PGPASSWORD') !== false ? (string) getenv('TEST_PGPASSWORD') : (getenv('DB_PASSWORD') ?: '');
-        $pass = getenv('FLEXCRM_ROLE_PASSWORD_CRM_CORE_RUNTIME') ?: $fallback;
-
-        $pdo = new PDO(sprintf('pgsql:host=%s;port=%s;dbname=%s;sslmode=%s', $host, $port, $dbName, $sslmode), 'crm_core_runtime', $pass, [
-            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-        ]);
         $pdo->beginTransaction();
         try {
-            $pdo->prepare("SELECT pg_catalog.set_config('flexcrm.account_id', ?, true), pg_catalog.set_config('flexcrm.actor_id', ?, true), pg_catalog.set_config('flexcrm.company_mode', 'holding_all', true)")
-                ->execute([$accountId, $identityId]);
-            $stmt = $pdo->prepare("SELECT value_json->>'role_code' FROM org.org_settings WHERE scope_level = 'user' AND user_id = ?::uuid AND setting_key = 'sim.account_role'");
-            $stmt->execute([$identityId]);
-            $role = (string) $stmt->fetchColumn();
-            $pdo->rollBack();
-
-            return $role;
-        } catch (\Throwable $e) {
-            if ($pdo->inTransaction()) {
-                $pdo->rollBack();
+            $pdo->prepare("SELECT pg_catalog.set_config('flexcrm.account_id', ?, true),
+                pg_catalog.set_config('flexcrm.actor_id', ?, true), pg_catalog.set_config('flexcrm.company_mode', 'system', true)")
+                ->execute([$accountId, $shared['identity_id']]);
+            $query = $pdo->prepare("SELECT u.id, u.email, u.phone, s.value_json->>'role_code' AS role
+                FROM org.org_users u JOIN org.org_settings s ON s.user_id = u.id
+                WHERE u.id = ? AND s.company_id = ? AND s.setting_key = 'sim.account_role'");
+            $query->execute([$shared['identity_id'], $membership['company_id']]);
+            self::assertSame(
+                ['id' => $shared['identity_id'], 'email' => $shared['email'], 'phone' => $shared['phone'], 'role' => $membership['company_role']],
+                $query->fetch(PDO::FETCH_ASSOC),
+            );
+            if ($membership['invitation_id'] !== null) {
+                $query = $pdo->prepare('SELECT delivery_email, status, accepted_by_identity_id FROM org.org_invitations WHERE id = ?');
+                $query->execute([$membership['invitation_id']]);
+                self::assertSame(['delivery_email' => $membership['delivery_email'], 'status' => 'accepted',
+                    'accepted_by_identity_id' => $shared['identity_id']], $query->fetch(PDO::FETCH_ASSOC));
             }
-            throw $e;
+
+            return (int) $pdo->query('SELECT hierarchy_epoch FROM org.org_tree_meta WHERE id = 1')->fetchColumn();
+        } finally {
+            $pdo->rollBack();
         }
+    }
+
+    private function switchAccount(Application $app, array &$cookies, string $accountId): Response
+    {
+        return $this->request($app, $cookies, 'POST', '/api/v1/auth/switch-account', ['account_id' => $accountId],
+            ['HTTP_IDEMPOTENCY_KEY' => UuidV7::generate()]);
+    }
+
+    private function request(Application $app, array &$cookies, string $method, string $path, array $body = [], array $headers = []): Response
+    {
+        $app->make('auth')->forgetGuards();
+        $app->make('session')->forgetDrivers();
+        $app->make('cookie')->flushQueuedCookies();
+        $request = Request::create('https://id.flex1.ru'.$path, $method, [], $cookies, [], $headers + [
+            'HTTP_ACCEPT' => 'application/json', 'CONTENT_TYPE' => 'application/json', 'HTTP_ORIGIN' => 'https://app.flex1.ru',
+            'HTTP_X_XSRF_TOKEN' => $cookies['XSRF-TOKEN'] ?? '',
+        ], json_encode($body, JSON_THROW_ON_ERROR));
+        $kernel = $app->make(HttpKernel::class);
+        $response = $kernel->handle($request);
+        $kernel->terminate($request, $response);
+        foreach ($response->headers->getCookies() as $cookie) {
+            if ($cookie->isCleared()) {
+                unset($cookies[$cookie->getName()]);
+            } else {
+                $cookies[$cookie->getName()] = $cookie->getValue();
+            }
+        }
+
+        return $response;
+    }
+
+    private static function body(Response $response): array
+    {
+        return json_decode((string) $response->getContent(), true, flags: JSON_THROW_ON_ERROR);
     }
 }

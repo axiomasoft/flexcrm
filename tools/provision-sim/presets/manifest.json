@@ -5,7 +5,7 @@
         "m1-mvp": "pre_billing_stub"
     },
     "generator": "PresetRegistry",
-    "presets": [
+    "preset_details": [
         {
             "base_plan_version": "solo@2026-01",
             "db_count": 1,
@@ -23,7 +23,7 @@
             "funding_mode": "pre_billing_stub",
             "name": "smb_pro",
             "org_mode": "single",
-            "sha256": "50c20b7d993ee547bb1dd7e744525bc51c273ea684a49281c797b5f25b4b7d36",
+            "sha256": "ed619ca46f49f4a991ae5a2afaef00e61dc2ed711dc782c91b5ce35f4d7863bf",
             "vertical_slots": [
                 "app:attendance",
                 "app:tenant_commerce"
@@ -36,7 +36,7 @@
             "funding_mode": "pre_billing_stub",
             "name": "holding_construction_ent",
             "org_mode": "holding",
-            "sha256": "e32aaf94c1b6d50d70fdf2666748aeb657dd2ba1b49fde356fd5e12ec7c402b3",
+            "sha256": "0f6d0c6d2a2184035038222ff993cb69e3d96bad01805385dfc2a18a78874158",
             "vertical_slots": [
                 "app:construction",
                 "app:tenant_commerce",
@@ -44,17 +44,21 @@
             ]
         },
         {
-            "base_plan_version": "smb_pro@2026-01",
+            "base_plan_version": null,
             "db_count": 2,
             "file": "cross_account_accountant.json",
             "funding_mode": "pre_billing_stub",
             "name": "cross_account_accountant",
-            "org_mode": "single",
-            "sha256": "0ad85b32ff9900bde4494f1736462088114019891538cd345f1d4986ef390dd7",
-            "vertical_slots": [
-                "app:construction"
-            ]
+            "org_mode": "mixed",
+            "sha256": "4f5bbfe795b09e32a905f1bd4139c58ef621031650d62955b9991cbc01efe529",
+            "vertical_slots": []
         }
+    ],
+    "presets": [
+        "solo_basic",
+        "smb_pro",
+        "holding_construction_ent",
+        "cross_account_accountant"
     ],
     "schema_version": "1.0.0"
 }

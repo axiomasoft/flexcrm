@@ -5,90 +5,415 @@
                 "account_key": "acc_alpha",
                 "departments": [
                     {
-                        "code": "alpha_acc",
-                        "company_code": "alpha_hq",
-                        "name": "Alpha Accounting",
+                        "code": "hq_board",
+                        "company_code": "holding_hq",
+                        "name": "Holding Board",
                         "parent_code": null,
                         "sort_order": 1
+                    },
+                    {
+                        "code": "hq_audit",
+                        "company_code": "holding_hq",
+                        "name": "Internal Audit",
+                        "parent_code": "hq_board",
+                        "sort_order": 2
+                    },
+                    {
+                        "code": "yug_pmo",
+                        "company_code": "company_alpha_build",
+                        "name": "Yug PMO",
+                        "parent_code": null,
+                        "sort_order": 1
+                    },
+                    {
+                        "code": "yug_concrete",
+                        "company_code": "company_alpha_build",
+                        "name": "Monolithic Frame Works",
+                        "parent_code": "yug_pmo",
+                        "sort_order": 2
+                    },
+                    {
+                        "code": "yug_mep",
+                        "company_code": "company_alpha_build",
+                        "name": "MEP Installations",
+                        "parent_code": "yug_pmo",
+                        "sort_order": 3
+                    },
+                    {
+                        "code": "yug_procurement",
+                        "company_code": "company_alpha_build",
+                        "name": "Site Procurement",
+                        "parent_code": null,
+                        "sort_order": 4
+                    },
+                    {
+                        "code": "ural_site",
+                        "company_code": "company_beta_branch",
+                        "name": "Ural Site Supervision",
+                        "parent_code": null,
+                        "sort_order": 1
+                    },
+                    {
+                        "code": "ural_qa",
+                        "company_code": "company_beta_branch",
+                        "name": "QA & PTO Control",
+                        "parent_code": "ural_site",
+                        "sort_order": 2
                     }
                 ],
-                "display_name": "Alpha Stroy LLC",
+                "display_name": "Monolith Holding Group",
                 "initial_companies": [
                     {
-                        "code": "alpha_hq",
-                        "inn": "7704000101",
+                        "code": "holding_hq",
+                        "inn": "7702000101",
                         "is_primary": true,
-                        "kind": "legal_entity",
-                        "kpp": "770401001",
-                        "name": "Alpha Stroy LLC",
-                        "ogrn": "1027704000101",
+                        "kind": "holding_root",
+                        "kpp": "770201001",
+                        "name": "Monolith Holding Management JSC",
+                        "ogrn": "1027702000101",
                         "parent_code": null
+                    },
+                    {
+                        "code": "company_alpha_build",
+                        "inn": "7702000202",
+                        "is_primary": false,
+                        "kind": "legal_entity",
+                        "kpp": "770201002",
+                        "name": "GC Alpha",
+                        "ogrn": "1027702000202",
+                        "parent_code": "holding_hq"
+                    },
+                    {
+                        "code": "company_beta_branch",
+                        "inn": "7702000303",
+                        "is_primary": false,
+                        "kind": "legal_entity",
+                        "kpp": "770201003",
+                        "name": "Subcontractor Beta",
+                        "ogrn": "1027702000303",
+                        "parent_code": "holding_hq"
                     }
                 ],
-                "members": [],
-                "org_mode": "single",
+                "members": [
+                    {
+                        "company_code": "holding_hq",
+                        "company_role": "director",
+                        "department_code": "hq_audit",
+                        "dept_role": "head",
+                        "email": "cfo.holding@sim.flexcrm.test",
+                        "extra_companies": [
+                            "company_alpha_build"
+                        ],
+                        "full_name": "Marina Belova",
+                        "key": "cfo"
+                    },
+                    {
+                        "company_code": "company_alpha_build",
+                        "company_role": "pmo_lead",
+                        "department_code": "yug_pmo",
+                        "dept_role": "head",
+                        "email": "pmo.holding@sim.flexcrm.test",
+                        "full_name": "Andrey Tarasov",
+                        "key": "pmo_lead"
+                    },
+                    {
+                        "company_code": "company_alpha_build",
+                        "company_role": "foreman",
+                        "department_code": "yug_concrete",
+                        "dept_role": "head",
+                        "email": "eng1.holding@sim.flexcrm.test",
+                        "full_name": "Pavel Egorov",
+                        "key": "site_eng_1"
+                    },
+                    {
+                        "company_code": "company_alpha_build",
+                        "company_role": "foreman",
+                        "department_code": "yug_mep",
+                        "dept_role": "head",
+                        "email": "eng2.holding@sim.flexcrm.test",
+                        "full_name": "Roman Isaev",
+                        "key": "site_eng_2"
+                    },
+                    {
+                        "company_code": "company_alpha_build",
+                        "company_role": "procurement",
+                        "department_code": "yug_procurement",
+                        "dept_role": "head",
+                        "email": "buyer1.holding@sim.flexcrm.test",
+                        "full_name": "Yulia Karpova",
+                        "key": "buyer_1"
+                    },
+                    {
+                        "company_code": "company_beta_branch",
+                        "company_role": "branch_director",
+                        "department_code": "ural_site",
+                        "dept_role": "head",
+                        "email": "urallead.holding@sim.flexcrm.test",
+                        "extra_companies": [
+                            "holding_hq"
+                        ],
+                        "full_name": "Sergey Nikitin",
+                        "key": "ural_lead"
+                    },
+                    {
+                        "company_code": "company_beta_branch",
+                        "company_role": "pto_engineer",
+                        "department_code": "ural_qa",
+                        "dept_role": "head",
+                        "email": "qa.holding@sim.flexcrm.test",
+                        "full_name": "Tatiana Melnik",
+                        "key": "qa_lead"
+                    },
+                    {
+                        "company_code": "company_alpha_build",
+                        "company_role": "subcontractor",
+                        "department_code": "yug_mep",
+                        "dept_role": "member",
+                        "email": "sub.mep@sim.flexcrm.test",
+                        "full_name": "Subcontractor MEP Lead",
+                        "key": "sub_mep"
+                    },
+                    {
+                        "company_code": "company_alpha_build",
+                        "company_role": "subcontractor",
+                        "department_code": "yug_concrete",
+                        "dept_role": "member",
+                        "email": "sub.concrete@sim.flexcrm.test",
+                        "full_name": "Subcontractor Concrete Lead",
+                        "key": "sub_conc"
+                    },
+                    {
+                        "company_code": "holding_hq",
+                        "company_role": "accountant",
+                        "department_code": "hq_audit",
+                        "dept_role": "deputy",
+                        "email": "acct.hq@sim.flexcrm.test",
+                        "full_name": "Irina Fedorova",
+                        "key": "acct_hq"
+                    },
+                    {
+                        "company_code": "company_beta_branch",
+                        "company_role": "accountant",
+                        "department_code": "ural_site",
+                        "dept_role": "member",
+                        "email": "acct.ural@sim.flexcrm.test",
+                        "full_name": "Ksenia Titova",
+                        "key": "acct_ural"
+                    },
+                    {
+                        "company_code": "company_beta_branch",
+                        "company_role": "pto_engineer",
+                        "department_code": "ural_qa",
+                        "dept_role": "member",
+                        "email": "pto1.holding@sim.flexcrm.test",
+                        "full_name": "Oleg Zaytsev",
+                        "key": "pto_1"
+                    },
+                    {
+                        "company_code": "holding_hq",
+                        "company_role": "safety_officer",
+                        "department_code": "hq_board",
+                        "dept_role": "member",
+                        "email": "safety.holding@sim.flexcrm.test",
+                        "full_name": "Denis Pavlov",
+                        "key": "safety_1"
+                    }
+                ],
+                "org_mode": "holding",
                 "owner": {
-                    "email": "owner.alpha@sim.flexcrm.test",
-                    "full_name": "Alexandr Alpha",
+                    "email": "owner.holding@sim.flexcrm.test",
+                    "full_name": "Viktor Gromov",
                     "identity_id": null,
                     "locale": "ru-RU",
-                    "phone": "+79994000001",
+                    "phone": "+79993000001",
                     "timezone": "Europe/Moscow"
                 },
+                "plan": {
+                    "addon_slots": [
+                        "addon:storage",
+                        "addon:holding_audit"
+                    ],
+                    "base_plan_version": "holding_enterprise@2026-01",
+                    "billing_cycle": "annual",
+                    "funding_mode": "pre_billing_stub",
+                    "quota_overrides": {
+                        "crm.companies.max": null,
+                        "org.departments.max": null,
+                        "org.holding_mode": null,
+                        "org.seats.max": "250",
+                        "storage.active_bytes": null
+                    },
+                    "vertical_slots": [
+                        "app:construction",
+                        "app:tenant_commerce",
+                        "app:attendance"
+                    ]
+                },
                 "slug_prefix": "sim-alpha",
-                "vertical_metadata": []
+                "vertical_metadata": [
+                    {
+                        "code": "subcontractor_mep_01",
+                        "kind": "subcontractor_registry",
+                        "module_key": "app:construction"
+                    },
+                    {
+                        "code": "subcontractor_concrete_02",
+                        "kind": "subcontractor_registry",
+                        "module_key": "app:construction"
+                    }
+                ]
             },
             {
                 "account_key": "acc_beta",
                 "departments": [
                     {
-                        "code": "beta_acc",
-                        "company_code": "beta_hq",
-                        "name": "Beta Finance",
+                        "code": "exec",
+                        "company_code": "smb_hq",
+                        "name": "Executive",
                         "parent_code": null,
                         "sort_order": 1
+                    },
+                    {
+                        "code": "sales",
+                        "company_code": "smb_hq",
+                        "name": "Commercial Sales",
+                        "parent_code": "exec",
+                        "sort_order": 2
+                    },
+                    {
+                        "code": "sales_b2b",
+                        "company_code": "smb_hq",
+                        "name": "B2B Desk",
+                        "parent_code": "exec",
+                        "sort_order": 3
+                    },
+                    {
+                        "code": "accounting",
+                        "company_code": "smb_hq",
+                        "name": "Accounting",
+                        "parent_code": "exec",
+                        "sort_order": 4
+                    },
+                    {
+                        "code": "operations",
+                        "company_code": "smb_hq",
+                        "name": "Warehouse Ops",
+                        "parent_code": "exec",
+                        "sort_order": 5
                     }
                 ],
-                "display_name": "Beta Project LLC",
+                "display_name": "StroySnab Pro LLC",
                 "initial_companies": [
                     {
-                        "code": "beta_hq",
-                        "inn": "7704000202",
+                        "code": "smb_hq",
+                        "inn": "7707083893",
                         "is_primary": true,
                         "kind": "legal_entity",
-                        "kpp": "770401002",
-                        "name": "Beta Project LLC",
-                        "ogrn": "1027704000202",
+                        "kpp": "770701001",
+                        "name": "StroySnab Pro LLC",
+                        "ogrn": "1027700132195",
                         "parent_code": null
                     }
                 ],
-                "members": [],
+                "members": [
+                    {
+                        "company_code": "smb_hq",
+                        "company_role": "director",
+                        "department_code": "exec",
+                        "dept_role": "head",
+                        "email": "director.smb@sim.flexcrm.test",
+                        "full_name": "Olga Sokolova",
+                        "key": "director"
+                    },
+                    {
+                        "company_code": "smb_hq",
+                        "company_role": "manager",
+                        "department_code": "sales",
+                        "dept_role": "head",
+                        "email": "manager.smb@sim.flexcrm.test",
+                        "extra_departments": [
+                            "sales_b2b"
+                        ],
+                        "full_name": "Dmitry Morozov",
+                        "key": "manager"
+                    },
+                    {
+                        "company_code": "smb_hq",
+                        "company_role": "accountant",
+                        "department_code": "accounting",
+                        "dept_role": "head",
+                        "email": "accountant.smb@sim.flexcrm.test",
+                        "full_name": "Natalia Orlova",
+                        "key": "accountant"
+                    },
+                    {
+                        "company_code": "smb_hq",
+                        "company_role": "sales",
+                        "department_code": "sales_b2b",
+                        "dept_role": "member",
+                        "email": "sales1.smb@sim.flexcrm.test",
+                        "extra_departments": [
+                            "sales"
+                        ],
+                        "full_name": "Igor Kuzmin",
+                        "key": "sales_1"
+                    },
+                    {
+                        "company_code": "smb_hq",
+                        "company_role": "sales",
+                        "department_code": "operations",
+                        "dept_role": "member",
+                        "email": "sales2.smb@sim.flexcrm.test",
+                        "full_name": "Anna Lebedeva",
+                        "key": "sales_2"
+                    }
+                ],
                 "org_mode": "single",
                 "owner": {
-                    "email": "owner.beta@sim.flexcrm.test",
-                    "full_name": "Boris Beta",
+                    "email": "owner.smb@sim.flexcrm.test",
+                    "full_name": "Sergey Volkov",
                     "identity_id": null,
                     "locale": "ru-RU",
-                    "phone": "+79994000002",
+                    "phone": "+79992000001",
                     "timezone": "Europe/Moscow"
                 },
+                "plan": {
+                    "addon_slots": [
+                        "addon:storage"
+                    ],
+                    "base_plan_version": "smb_pro@2026-01",
+                    "billing_cycle": "monthly",
+                    "funding_mode": "pre_billing_stub",
+                    "quota_overrides": {
+                        "crm.companies.max": "1",
+                        "org.departments.max": "25",
+                        "org.seats.max": "25",
+                        "storage.active_bytes": "107374182400"
+                    },
+                    "vertical_slots": [
+                        "app:attendance",
+                        "app:tenant_commerce"
+                    ]
+                },
                 "slug_prefix": "sim-beta",
-                "vertical_metadata": []
+                "vertical_metadata": [
+                    {
+                        "code": "default_5x2",
+                        "kind": "shift_schedule",
+                        "module_key": "app:attendance"
+                    },
+                    {
+                        "code": "smb_standard",
+                        "kind": "price_book",
+                        "module_key": "app:tenant_commerce"
+                    }
+                ]
             }
         ],
-        "addon_slots": [],
-        "base_plan_version": "smb_pro@2026-01",
-        "billing_cycle": "monthly",
         "db_count": 2,
         "funding_mode": "pre_billing_stub",
         "name": "cross_account_accountant",
-        "org_mode": "single",
-        "quota_overrides": {
-            "crm.companies.max": "1",
-            "org.departments.max": "10",
-            "org.seats.max": "15",
-            "storage.active_bytes": "53687091200"
-        },
+        "org_mode": "mixed",
         "shared_actors": [
             {
                 "email": "accountant.cross@sim.flexcrm.test",
@@ -96,15 +421,16 @@
                 "key": "external_accountant",
                 "memberships": {
                     "acc_alpha": {
-                        "company_code": "alpha_hq",
+                        "company_code": "company_alpha_build",
                         "company_role": "accountant_viewer",
-                        "department_code": "alpha_acc",
+                        "department_code": "yug_pmo",
                         "dept_role": "head"
                     },
                     "acc_beta": {
-                        "company_code": "beta_hq",
+                        "company_code": "smb_hq",
                         "company_role": "account_admin",
-                        "department_code": "beta_acc",
+                        "delivery_email": "accounting.invites@sim.flexcrm.test",
+                        "department_code": "accounting",
                         "dept_role": "head"
                     }
                 },
@@ -116,10 +442,7 @@
             "accounts": 2,
             "cp_hotpath_queries": 0,
             "shared_cp_identities": 1
-        },
-        "vertical_slots": [
-            "app:construction"
-        ]
+        }
     },
     "profile": "m1-mvp",
     "schema_version": "1.0.0"
