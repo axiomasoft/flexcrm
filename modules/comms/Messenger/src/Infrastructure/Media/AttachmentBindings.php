@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Messenger\Infrastructure\Media;
 
 use FlexChassis\Runtime\ConnectionHygiene;
+use FlexChassis\Runtime\FileSecrets;
 use FlexChassis\Runtime\QueueRegistry;
 use FlexCrm\Modules\Messenger\Application\Ports\AttachmentRepository;
 use FlexCrm\Modules\Messenger\Application\Ports\ContentAddressedStorage;
@@ -15,8 +16,8 @@ use FlexCrm\Modules\Messenger\Application\Ports\VaulterMediaAuthority;
 use FlexCrm\Modules\Messenger\Infrastructure\Queue\QueuedVoiceWaveforms;
 use FlexCrm\Modules\Messenger\Infrastructure\Queue\VoiceWaveformJob;
 use FlexCrm\Modules\Messenger\Infrastructure\Repositories\PgAttachmentRepository;
-use FlexCrm\Modules\Messenger\Infrastructure\UnavailableVaulterMediaAuthority;
 use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Database\DatabaseManager;
 
 final class AttachmentBindings
 {
@@ -24,7 +25,7 @@ final class AttachmentBindings
     {
         $app->singleton(AttachmentRepository::class, PgAttachmentRepository::class);
         $app->singleton(VoiceWaveforms::class, QueuedVoiceWaveforms::class);
-        $app->bindIf(VaulterMediaAuthority::class, UnavailableVaulterMediaAuthority::class);
+        $app->bindIf(VaulterMediaAuthority::class, WireVaulterMediaAuthority::class);
         $app->singleton(MalwareScanner::class, static fn (Application $app) => new ClamAvScanner(
             (string) (getenv('COMMS_CLAMAV_ENDPOINT') ?: 'unix:///run/clamav/clamd.sock'),
             $app->make(ConnectionHygiene::class),
@@ -33,7 +34,15 @@ final class AttachmentBindings
             (string) getenv('COMMS_CAS_ORIGIN'),
             $app->make(ConnectionHygiene::class),
         ));
-        $app->singleton(MessengerWireClient::class);
+        $app->singleton(S3VoiceReader::class, static fn (Application $app) => new S3VoiceReader(
+            (string) getenv('COMMS_CAS_ORIGIN'),
+            (string) (getenv('COMMS_CAS_REGION') ?: 'us-east-1'),
+            new FileSecrets((string) (getenv('COMMS_CAS_KEY_DIR') ?: '/run/secrets/comms/cas')),
+            $app->make(ConnectionHygiene::class),
+        ));
+        $app->singleton(MessengerWireClient::class, static fn (Application $app) => MessengerWireClient::fromEnvironment(
+            $app->make(DatabaseManager::class),
+        ));
         $app->singleton(UploadSessions::class, WireUploadSessions::class);
     }
 

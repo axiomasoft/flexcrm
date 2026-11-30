@@ -58,7 +58,7 @@ final readonly class MessengerAttachments
                 $scan = $this->scanner->scan($upload->path);
 
                 if ($scan['clean']) {
-                    if (!$created && $session->priorCleanDefinitions !== $scan['definitions']) {
+                    if (!$created && ($session->priorCleanDefinitions === null || $session->priorCleanDefinitions === '')) {
                         throw new MessengerProblem(503, 'cas_object_scan_unverified');
                     }
 

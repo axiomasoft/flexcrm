@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Messenger\Application\Services;
 
-use FlexChassis\Kernel\Scope\ScopeMode;
 use FlexCrm\Modules\Messenger\Application\Ports\ChannelRepository;
 use FlexCrm\Modules\Messenger\Domain\MessengerAccess;
 use FlexCrm\Modules\Messenger\Domain\MessengerProblem;
@@ -23,9 +22,7 @@ final readonly class ChannelPolicy
         }
 
         if ($write) {
-            $company = $channel['company_id'];
-            if (($company !== null && $company !== $access->companyId)
-                || ($company === null && $access->scope->scopeMode !== ScopeMode::HoldingAll)) {
+            if ($channel['company_id'] !== null && $channel['company_id'] !== $access->companyId) {
                 throw new MessengerProblem(403, 'channel_access_denied');
             }
 

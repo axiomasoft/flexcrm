@@ -20,6 +20,7 @@ use FlexCrm\Modules\Messenger\Domain\MessengerProblem;
 use FlexCrm\Modules\Messenger\Domain\VaulterPointer;
 use FlexCrm\Modules\Messenger\Domain\VaulterUploadSession;
 use FlexCrm\Modules\Messenger\Infrastructure\Media\ClamAvScanner;
+use FlexCrm\Modules\Messenger\Infrastructure\Media\WireVaulterMediaAuthority;
 use FlexCrm\Modules\Messenger\Tests\Support\AccessFixture as Fixture;
 use FlexCrm\Modules\Messenger\Tests\Support\CommsApplication;
 use Illuminate\Contracts\Http\Kernel;
@@ -32,8 +33,14 @@ require_once dirname(__DIR__).'/Support/CommsApplication.php';
 
 final class AttachmentSecurityTest extends TestCase
 {
-    #[DataProvider('scannerFailures')]
-    public function testScanFailuresNeverPublishThePointer(string $scannerResponse, int $status, string $code): void
+    #[DataProvider('scanAndDeduplicationCases')]
+    public function testOnlyVerifiedCleanUploadsPublishThePointer(
+        string $scannerResponse,
+        int $status,
+        ?string $code,
+        bool $created = true,
+        ?string $priorDefinitions = null,
+    ): void
     {
         $upload = new AttachmentUpload(Fixture::ATTACHMENT, Fixture::CHANNEL, Fixture::MESSAGE, __FILE__, false);
         $pointer = VaulterPointer::parse('vaulter:'.Fixture::ATTACHMENT.':'.Fixture::MESSAGE.':'.hash_file('sha256', __FILE__));
@@ -53,20 +60,20 @@ final class AttachmentSecurityTest extends TestCase
         $channels->method('forMember')->willReturn(['company_id' => Fixture::COMPANY_A, 'visibility_scope' => 'company_private', 'is_frozen' => false]);
         $attachments = $this->createMock(AttachmentRepository::class);
         $attachments->expects($this->once())->method('claim')->willReturn(['state' => 'submitting', 'lease' => $lease, 'pointer' => null]);
-        $attachments->expects($status === 422 ? $this->once() : $this->never())->method('finish')
-            ->with(Fixture::ATTACHMENT, $lease, $pointer, '1.5.5/123', false);
+        $attachments->expects($status === 503 ? $this->never() : $this->once())->method('finish')
+            ->with(Fixture::ATTACHMENT, $lease, $pointer, '1.5.5/123', $status === 201);
         $attachments->expects($status === 503 ? $this->once() : $this->never())->method('markUncertain')->with(Fixture::ATTACHMENT, $lease);
         $sessions = $this->createStub(UploadSessions::class);
-        $sessions->method('create')->willReturnCallback(static function () use (&$scopeOpen, $pointer): VaulterUploadSession {
+        $sessions->method('create')->willReturnCallback(static function () use (&$scopeOpen, $pointer, $priorDefinitions): VaulterUploadSession {
             self::assertFalse($scopeOpen);
 
-            return new VaulterUploadSession($pointer, 'https://storage.invalid', null);
+            return new VaulterUploadSession($pointer, 'https://storage.invalid', $priorDefinitions);
         });
         $storage = $this->createStub(ContentAddressedStorage::class);
-        $storage->method('put')->willReturnCallback(static function () use (&$scopeOpen): bool {
+        $storage->method('put')->willReturnCallback(static function () use (&$scopeOpen, $created): bool {
             self::assertFalse($scopeOpen);
 
-            return true;
+            return $created;
         });
         $scanner = $this->createStub(MalwareScanner::class);
         $scanner->method('scan')->willReturnCallback(static function () use (&$scopeOpen, $scannerResponse): array {
@@ -75,7 +82,11 @@ final class AttachmentSecurityTest extends TestCase
             return ['clean' => ClamAvScanner::classify($scannerResponse), 'definitions' => '1.5.5/123'];
         });
         $custody = $this->createMock(VaulterMediaAuthority::class);
-        $custody->expects($this->never())->method('acceptClean');
+        $custody->expects($status === 201 ? $this->once() : $this->never())->method('acceptClean')
+            ->with(Fixture::access(), Fixture::ATTACHMENT, $pointer->value(), '1.5.5/123')
+            ->willReturnCallback(static function () use (&$scopeOpen): void {
+                self::assertFalse($scopeOpen);
+            });
         $custody->expects($status === 422 ? $this->once() : $this->never())->method('quarantine')
             ->willReturnCallback(static function () use (&$scopeOpen): void {
                 self::assertFalse($scopeOpen);
@@ -85,20 +96,29 @@ final class AttachmentSecurityTest extends TestCase
         $service = new MessengerAttachments($transactions, new ChannelPolicy($channels), $attachments, $sessions, $storage, $scanner, $custody, $waveforms);
 
         try {
-            $service->upload(Fixture::access(), $upload);
-            self::fail('An unclean attachment was published.');
+            self::assertSame(Fixture::ATTACHMENT, $service->upload(Fixture::access(), $upload));
+            self::assertSame(201, $status);
         } catch (MessengerProblem $problem) {
             self::assertSame($status, $problem->status);
             self::assertSame($code, $problem->problemCode);
         }
     }
 
-    public static function scannerFailures(): iterable
+    public static function scanAndDeduplicationCases(): iterable
     {
         yield 'EICAR signature' => ['stream: Eicar-Signature FOUND', 422, 'attachment_quarantined'];
         yield 'ECANCELED' => ['stream: ECANCELED ERROR', 503, 'malware_scan_unavailable'];
         yield 'scanner timeout' => ["COMMAND READ TIMED OUT\n", 503, 'malware_scan_unavailable'];
         yield 'empty response' => ['', 503, 'malware_scan_unavailable'];
+        yield 'new clean object' => ['stream: OK', 201, null];
+        yield 'clean CAS hit with older definitions' => ['stream: OK', 201, null, false, '1.5.5/122'];
+        yield 'clean CAS hit with missing prior scan' => ['stream: OK', 503, 'cas_object_scan_unverified', false];
+        yield 'clean CAS hit with empty prior scan' => ['stream: OK', 503, 'cas_object_scan_unverified', false, ''];
+    }
+
+    public function testCommsBindsTheWireMediaAuthorityByDefault(): void
+    {
+        self::assertInstanceOf(WireVaulterMediaAuthority::class, CommsApplication::boot()->make(VaulterMediaAuthority::class));
     }
 
     public function testUnauthorizedDownloadDisclosesNoAccelerationHeader(): void

@@ -22,13 +22,13 @@ final class AccessFixture
     public const string MESSAGE = '00000000-0000-7000-8000-000000000008';
     public const string ATTACHMENT = '00000000-0000-7000-8000-000000000009';
 
-    public static function access(bool $holding = false): MessengerAccess
+    public static function access(bool $holding = false, ?bool $crossCompanyDirectEnabled = null): MessengerAccess
     {
         return new MessengerAccess(new ScopeContext(
             'flexcrm', self::ACCOUNT, 'incarnation', self::COMPANY_A,
             $holding ? ScopeMode::HoldingAll : ScopeMode::Scoped, $holding ? [self::COMPANY_A, self::COMPANY_B] : [self::COMPANY_A],
             self::ACTOR, self::ROLE, SchemaSearchPath::from(['comms', 'ext', 'pg_temp']),
             scopeGucNoun: 'company', binding: new TenantBindingExpectation('tenant:fixture', 'incarnation', '1'),
-        ), $holding, ['comms.messenger.enabled', 'comms.voice_messages.enabled']);
+        ), $crossCompanyDirectEnabled ?? $holding, ['comms.messenger.enabled', 'comms.voice_messages.enabled']);
     }
 }

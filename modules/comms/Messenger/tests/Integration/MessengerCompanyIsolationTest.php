@@ -65,7 +65,50 @@ final class MessengerCompanyIsolationTest extends ServiceComponentTestCase
         }
     }
 
-    private function setCompany(PDO $pdo, string $company): void
+    public function testScopedHoldingDirectMembersCanUpdateTheChannelAndTheirReadWatermark(): void
+    {
+        $pdo = $this->runtimeConnection()->getPdo();
+        $pdo->beginTransaction();
+        try {
+            $this->setCompany($pdo, Fixture::COMPANY_A);
+            $this->sql($pdo, "INSERT INTO comms.chatom_msg_channels (id, type, created_by_type, created_by_id)
+                VALUES (?, 'direct', 'user', ?)", [Fixture::CHANNEL, Fixture::ACTOR]);
+            $this->sql($pdo, "INSERT INTO comms.chatom_msg_members (id, channel_id, actor_type, actor_id, channel_role, joined_at)
+                VALUES (?, ?, 'user', ?, 'owner', now()), (?, ?, 'user', ?, 'member', now())", [
+                Fixture::ACTOR, Fixture::CHANNEL, Fixture::ACTOR, Fixture::RECIPIENT, Fixture::CHANNEL, Fixture::RECIPIENT,
+            ]);
+            $this->sql($pdo, "INSERT INTO comms.msg_channel_scopes
+                (chatom_channel_id, visibility_scope, channel_kind, is_cross_company, created_by)
+                VALUES (?, 'holding_dm', 'direct', true, ?) ON CONFLICT DO NOTHING", [Fixture::CHANNEL, Fixture::ACTOR]);
+            self::assertSame(1, $pdo->exec('UPDATE comms.msg_channel_scopes SET last_message_seq = 2'));
+            $pdo->exec('SAVEPOINT hold_acl');
+            try {
+                $pdo->exec('UPDATE comms.msg_channel_scopes SET is_frozen = true');
+                self::fail('A scoped member changed holding channel ACL state.');
+            } catch (PDOException $failure) {
+                self::assertSame('42501', $failure->getCode());
+                $pdo->exec('ROLLBACK TO SAVEPOINT hold_acl');
+            }
+
+            $this->setCompany($pdo, Fixture::COMPANY_B, Fixture::RECIPIENT);
+            $markRead = 'INSERT INTO comms.msg_member_watermarks (chatom_channel_id, user_id, last_read_seq)
+                VALUES (?, ?, ?) ON CONFLICT (chatom_channel_id, user_id) DO UPDATE SET last_read_seq = EXCLUDED.last_read_seq';
+            $this->sql($pdo, $markRead, [Fixture::CHANNEL, Fixture::RECIPIENT, '1']);
+            $this->sql($pdo, $markRead, [Fixture::CHANNEL, Fixture::RECIPIENT, '2']);
+            self::assertSame(2, (int) $pdo->query('SELECT last_read_seq FROM comms.msg_member_watermarks')->fetchColumn());
+
+            $this->setCompany($pdo, Fixture::COMPANY_B, Fixture::ROLE);
+            self::assertSame(0, (int) $pdo->query('SELECT count(*) FROM comms.msg_channel_scopes')->fetchColumn());
+            self::assertSame(0, $pdo->exec('UPDATE comms.msg_channel_scopes SET last_message_seq = 3'));
+            $this->expectException(PDOException::class);
+            $this->expectExceptionCode(42501);
+            $this->sql($pdo, $markRead, [Fixture::CHANNEL, Fixture::ROLE, '1']);
+        } finally {
+            $pdo->rollBack();
+        }
+    }
+
+    private function setCompany(PDO $pdo, string $company, string $actor = Fixture::ACTOR): void
     {
         $this->sql($pdo, "SELECT
             pg_catalog.set_config('flexcrm.account_id', ?, true),
@@ -74,7 +117,7 @@ final class MessengerCompanyIsolationTest extends ServiceComponentTestCase
             pg_catalog.set_config('flexcrm.visible_company_ids', ?, true),
             pg_catalog.set_config('flexcrm.actor_id', ?, true),
             pg_catalog.set_config('flexcrm.active_role_id', ?, true)", [
-            Fixture::ACCOUNT, $company, '{'.$company.'}', Fixture::ACTOR, Fixture::ROLE,
+            Fixture::ACCOUNT, $company, '{'.$company.'}', $actor, Fixture::ROLE,
         ]);
     }
 

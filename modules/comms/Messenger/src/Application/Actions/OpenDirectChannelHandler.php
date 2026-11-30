@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Messenger\Application\Actions;
 
-use FlexChassis\Kernel\Scope\ScopeMode;
 use FlexCrm\Modules\Messenger\Application\Ports\ChannelRepository;
 use FlexCrm\Modules\Messenger\Application\Ports\ChatGateway;
 use FlexCrm\Modules\Messenger\Application\Ports\MessengerTransaction;
@@ -38,10 +37,6 @@ final readonly class OpenDirectChannelHandler
 
         if (!$access->crossCompanyDirectEnabled && !in_array($access->companyId, $companies, true)) {
             throw new MessengerProblem(403, 'cross_company_dm_disabled');
-        }
-
-        if ($access->crossCompanyDirectEnabled && $scope->scopeMode !== ScopeMode::HoldingAll) {
-            throw new MessengerProblem(403, 'holding_scope_required');
         }
 
         return $this->transactions->run($scope, function () use ($access, $recipientId): array {

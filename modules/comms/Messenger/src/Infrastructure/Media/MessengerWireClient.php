@@ -20,18 +20,17 @@ use RuntimeException;
 
 final readonly class MessengerWireClient
 {
-    private WireClient $client;
-    private WireHeaderConfig $headers;
+    public function __construct(private WireClient $client, private WireHeaderConfig $headers) {}
 
-    public function __construct(DatabaseManager $database)
+    public static function fromEnvironment(DatabaseManager $database): self
     {
-        $this->headers = new WireHeaderConfig('FlexCrm', 'comms', signatureSuffix: 'Context-Sig');
+        $headers = new WireHeaderConfig('FlexCrm', 'comms', signatureSuffix: 'Context-Sig');
         $keys = new MountedWireKeys(new FileSecrets((string) (getenv('COMMS_WIRE_KEY_DIR') ?: '/run/secrets/comms/wire')));
         $transport = new CurlWireTransport([
             'files' => (string) getenv('FLEXCRM_FILES_WIRE_ORIGIN'),
             'crm' => (string) getenv('FLEXCRM_CRM_WIRE_ORIGIN'),
         ], curl_init(...), curl_exec(...));
-        $this->client = new WireClient(new WireProtocol($this->headers, $keys), $transport, $database->getConnections(...));
+        return new self(new WireClient(new WireProtocol($headers, $keys), $transport, $database->getConnections(...)), $headers);
     }
 
     /** @param array<string, mixed> $body */

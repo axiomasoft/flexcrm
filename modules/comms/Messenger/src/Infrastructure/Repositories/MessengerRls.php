@@ -36,15 +36,15 @@ final class MessengerRls
             DB::unprepared("ALTER TABLE {$qualified} ENABLE ROW LEVEL SECURITY;
                 ALTER TABLE {$qualified} FORCE ROW LEVEL SECURITY;
                 REVOKE ALL ON {$qualified} FROM PUBLIC, ".self::SERVICE_ROLES);
-            [$read, $write] = $this->predicates($table);
+            [$read, $write, $insert, $delete] = $this->predicates($table);
             $this->policy($qualified, 'read', 'SELECT', self::SERVICE_ROLES, $read);
-            $this->policy($qualified, 'insert', 'INSERT', self::SERVICE_ROLES, $write);
+            $this->policy($qualified, 'insert', 'INSERT', self::SERVICE_ROLES, $insert ?? $write);
 
             $delivery = $table === 'msg_omnichannel_delivery_log';
             $attachment = $table === 'msg_attachment_intents';
             $this->policy($qualified, 'update', 'UPDATE', $delivery ? 'comms_social_worker' : self::SERVICE_ROLES, $write);
             if (!$delivery && !$attachment) {
-                $this->policy($qualified, 'delete', 'DELETE', self::SERVICE_ROLES, $write);
+                $this->policy($qualified, 'delete', 'DELETE', self::SERVICE_ROLES, $delete ?? $write);
             }
 
             foreach (['SELECT', 'INSERT', 'UPDATE', 'DELETE'] as $command) {
@@ -61,26 +61,36 @@ final class MessengerRls
         }
     }
 
-    /** @return array{string, string} */
+    /** @return array{string, string, ?string, ?string} Read, update, optional insert and delete overrides. */
     private function predicates(string $table): array
     {
         $visible = "{$table}.company_id = ANY (".self::VISIBLE.')';
         $active = "{$table}.company_id = ".self::COMPANY." AND {$visible}";
-        $holding = "{$table}.company_id IS NULL AND ".self::MODE." = 'holding_all'";
+        $holding = "{$table}.company_id IS NULL AND ".self::MODE." IN ('scoped', 'holding_subtree', 'holding_all')
+            AND ".self::COMPANY." = ANY (".self::VISIBLE.')';
+        $holdingAdmin = "{$table}.company_id IS NULL AND ".self::MODE." = 'holding_all'";
         $channelColumn = $table === 'msg_attachment_intents' ? 'channel_id' : 'chatom_channel_id';
         $member = 'EXISTS (SELECT 1 FROM comms.chatom_msg_members AS member
             WHERE member.channel_id = '.$table.'.'.$channelColumn.'
               AND member.actor_type = \'user\' AND member.actor_id = '.self::ACTOR.'::text AND member.left_at IS NULL)';
 
-        return match ($table) {
-            'msg_channel_scopes' => [
+        if ($table === 'msg_channel_scopes') {
+            $visibility = "(visibility_scope = 'holding_dm' OR (visibility_scope = 'holding_shared' AND EXISTS (
+                SELECT 1 FROM comms.msg_channel_company_grants AS grant_scope
+                WHERE grant_scope.chatom_channel_id = {$table}.{$channelColumn})))";
+
+            return [
                 "({$visible}) OR
-                    ({$table}.company_id IS NULL AND {$member} AND cardinality(".self::VISIBLE.") > 0 AND
-                    (visibility_scope = 'holding_dm' OR EXISTS (
-                        SELECT 1 FROM comms.msg_channel_company_grants AS grant_scope
-                        WHERE grant_scope.chatom_channel_id = {$table}.{$channelColumn})))",
-                "({$active}) OR ({$holding} AND {$member})",
-            ],
+                    ({$table}.company_id IS NULL AND {$member} AND cardinality(".self::VISIBLE.") > 0 AND {$visibility})",
+                "({$active}) OR ({$holding} AND {$member} AND {$visibility})",
+                "({$active}) OR ({$holdingAdmin} AND {$member}) OR
+                    ({$holding} AND {$member} AND visibility_scope = 'holding_dm' AND channel_kind = 'direct'
+                        AND created_by = ".self::ACTOR.')',
+                "({$active}) OR ({$holdingAdmin} AND {$member})",
+            ];
+        }
+
+        [$read, $write] = match ($table) {
             'msg_member_watermarks' => [
                 'user_id = '.self::ACTOR." AND {$member} AND ".$this->matchingScope($table),
                 'user_id = '.self::ACTOR." AND (({$active}) OR ({$holding})) AND {$member} AND ".$this->matchingScope($table),
@@ -100,6 +110,8 @@ final class MessengerRls
             'msg_omnichannel_delivery_log' => [$active, $active],
             default => [$visible, $active],
         };
+
+        return [$read, $write, null, null];
     }
 
     private function matchingScope(string $table, string $channelColumn = 'chatom_channel_id'): string

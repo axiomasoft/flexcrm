@@ -14,6 +14,7 @@ use FlexCrm\Modules\Messenger\Application\Services\ChannelPolicy;
 use FlexCrm\Modules\Messenger\Domain\CompanyDirectId;
 use FlexCrm\Modules\Messenger\Domain\MessengerProblem;
 use FlexCrm\Modules\Messenger\Tests\Support\AccessFixture as Fixture;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Ramsey\Uuid\Uuid;
 
@@ -48,10 +49,11 @@ final class HoldingDirectPolicyTest extends TestCase
         }
     }
 
-    public function testHoldingDirectUsesTheNativeChannelAndRecordsItsScope(): void
+    #[DataProvider('holdingDirectScopes')]
+    public function testHoldingDirectUsesTheNativeChannelAndRecordsItsScope(bool $holding, string $recipientCompany): void
     {
         $directory = $this->createStub(RecipientDirectory::class);
-        $directory->method('companies')->willReturn([Fixture::COMPANY_B]);
+        $directory->method('companies')->willReturn([$recipientCompany]);
         $transactions = $this->createStub(MessengerTransaction::class);
         $transactions->method('run')->willReturnCallback(static fn ($scope, Closure $work) => $work());
         $gateway = $this->createMock(ChatGateway::class);
@@ -61,7 +63,28 @@ final class HoldingDirectPolicyTest extends TestCase
         $channels->method('forMember')->willReturn(['id' => Fixture::CHANNEL]);
 
         $handler = new OpenDirectChannelHandler($directory, $transactions, $channels, $gateway);
-        self::assertSame(['id' => Fixture::CHANNEL], $handler->handle(Fixture::access(holding: true), Fixture::RECIPIENT));
+        self::assertSame(['id' => Fixture::CHANNEL], $handler->handle(
+            Fixture::access(holding: $holding, crossCompanyDirectEnabled: true), Fixture::RECIPIENT,
+        ));
+    }
+
+    public static function holdingDirectScopes(): iterable
+    {
+        yield 'holding all' => [true, Fixture::COMPANY_B];
+        yield 'scoped same company' => [false, Fixture::COMPANY_A];
+        yield 'scoped cross company' => [false, Fixture::COMPANY_B];
+    }
+
+    public function testScopedMemberCanWriteToAnOpenHoldingDirect(): void
+    {
+        $channel = ['company_id' => null, 'visibility_scope' => 'holding_dm', 'is_frozen' => false];
+        $channels = $this->createMock(ChannelRepository::class);
+        $channels->method('forMember')->willReturn($channel);
+        $channels->expects($this->once())->method('lock')->with(Fixture::CHANNEL);
+
+        self::assertSame($channel, (new ChannelPolicy($channels))->authorize(
+            Fixture::access(crossCompanyDirectEnabled: true), Fixture::CHANNEL, write: true,
+        ));
     }
 
     public function testFrozenHoldingChannelCannotBeWrittenAfterReenable(): void

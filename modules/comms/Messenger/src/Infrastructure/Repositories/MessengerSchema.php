@@ -25,6 +25,7 @@ final class MessengerSchema
         foreach (array_reverse(MessengerRls::TABLES) as $table) {
             Schema::drop('comms.'.$table);
         }
+        DB::unprepared('DROP FUNCTION IF EXISTS comms.guard_holding_channel_scope_update()');
     }
 
     private function createChannelScopes(): void
@@ -65,6 +66,30 @@ final class MessengerSchema
                 ADD CHECK ((company_id IS NOT NULL AND visibility_scope IN ('company_dm','company_public','company_private') AND NOT is_cross_company)
                     OR (company_id IS NULL AND visibility_scope IN ('holding_dm','holding_shared') AND is_cross_company)),
                 ADD CHECK (acl_version >= 1 AND last_root_message_seq BETWEEN 0 AND last_message_seq)
+            SQL);
+
+        DB::unprepared(<<<'SQL'
+            CREATE FUNCTION comms.guard_holding_channel_scope_update() RETURNS trigger
+                LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $guard$
+            BEGIN
+                IF current_user IN ('comms_social_runtime', 'comms_social_worker')
+                    AND pg_catalog.current_setting('flexcrm.company_mode', true) IN ('scoped', 'holding_subtree')
+                    AND (OLD.company_id IS NULL OR NEW.company_id IS NULL)
+                    AND ROW(OLD.chatom_channel_id, OLD.company_id, OLD.visibility_scope, OLD.channel_kind,
+                            OLD.is_cross_company, OLD.is_frozen, OLD.acl_version, OLD.created_by)
+                        IS DISTINCT FROM
+                        ROW(NEW.chatom_channel_id, NEW.company_id, NEW.visibility_scope, NEW.channel_kind,
+                            NEW.is_cross_company, NEW.is_frozen, NEW.acl_version, NEW.created_by)
+                THEN
+                    RAISE EXCEPTION 'Holding channel scope and ACL changes require holding administration' USING ERRCODE = '42501';
+                END IF;
+                RETURN NEW;
+            END;
+            $guard$;
+            CREATE TRIGGER msg_holding_channel_scope_guard
+                BEFORE UPDATE OF chatom_channel_id, company_id, visibility_scope, channel_kind,
+                    is_cross_company, is_frozen, acl_version, created_by ON comms.msg_channel_scopes
+                FOR EACH ROW EXECUTE FUNCTION comms.guard_holding_channel_scope_update()
             SQL);
     }
 
