@@ -1,0 +1,29 @@
+<?php
+
+declare(strict_types=1);
+
+namespace FlexChassis\Outbox\Contracts;
+
+use FlexChassis\Kernel\Events\EventEnvelope;
+
+/**
+ * Immutable leased delivery passed to ConsumerHandlerInterface during fenced consumption.
+ */
+final readonly class ConsumedDelivery
+{
+    /**
+     * @param  array<string, mixed>  $headers
+     */
+    public function __construct(
+        public string $deliveryId,
+        public string $deliveryCreatedAtRaw,
+        public string $eventId,
+        public string $eventCreatedAtRaw,
+        public string $leaseToken,
+        public ?int $workerFencingToken,
+        public int $attempts,
+        public int $outOfOrderDeferrals,
+        public EventEnvelope $envelope,
+        public array $headers = [],
+    ) {}
+}

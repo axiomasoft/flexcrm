@@ -1,0 +1,170 @@
+<?php
+
+declare(strict_types=1);
+
+namespace FlexChassis\Outbox\DirtySet;
+
+use InvalidArgumentException;
+use Redis;
+use RuntimeException;
+
+/**
+ * ext-redis adapter enforcing bounded connect/read timeouts for non-blocking Dirty-Set hints
+ * and Redis 7 Lua ZMPOP evaluation.
+ */
+final class PhpRedisDirtySetClient implements DirtySetRedisInterface
+{
+    private ?Redis $redis;
+
+    public function __construct(
+        private readonly string $host = '127.0.0.1',
+        private readonly int $port = 6379,
+        private readonly ?string $password = null,
+        private readonly int $database = 0,
+        private readonly float $defaultTimeoutSeconds = 1.0,
+        ?Redis $connectedRedis = null,
+    ) {
+        if ($this->port < 1 || $this->port > 65535) {
+            throw new InvalidArgumentException(sprintf('Invalid Redis port %d.', $this->port));
+        }
+
+        $this->redis = $connectedRedis;
+    }
+
+    public function zAddNx(string $key, int $score, string $member, int $budgetMs = 50): bool
+    {
+        $timeoutSec = max(0.001, $budgetMs / 1000);
+        $client = $this->connection($timeoutSec);
+        $client->setOption(Redis::OPT_READ_TIMEOUT, $timeoutSec);
+
+        try {
+            $res = $client->zAdd($key, ['NX'], (float) $score, $member);
+            if ($res === false) {
+                throw new RuntimeException(sprintf('Redis ZADD NX failed on key "%s".', $key));
+            }
+
+            return (int) $res > 0;
+        } finally {
+            $client->setOption(Redis::OPT_READ_TIMEOUT, $this->defaultTimeoutSeconds);
+        }
+    }
+
+    public function zAdd(string $key, int $score, string $member): bool
+    {
+        $res = $this->connection()->zAdd($key, (float) $score, $member);
+        if ($res === false) {
+            throw new RuntimeException(sprintf('Redis ZADD failed on key "%s".', $key));
+        }
+
+        return (int) $res > 0;
+    }
+
+    public function zRem(string $key, string $member): int
+    {
+        $res = $this->connection()->zRem($key, $member);
+        if ($res === false) {
+            throw new RuntimeException(sprintf('Redis ZREM failed on key "%s".', $key));
+        }
+
+        return (int) $res;
+    }
+
+    public function zScore(string $key, string $member): ?int
+    {
+        $res = $this->connection()->zScore($key, $member);
+
+        return $res === false ? null : (int) $res;
+    }
+
+    public function zCard(string $key): int
+    {
+        $res = $this->connection()->zCard($key);
+        if ($res === false) {
+            throw new RuntimeException(sprintf('Redis ZCARD failed on key "%s".', $key));
+        }
+
+        return (int) $res;
+    }
+
+    /**
+     * @return array<string, int>
+     */
+    public function zRangeWithScores(string $key, int $start, int $stop): array
+    {
+        $res = $this->connection()->zRange($key, $start, $stop, ['withscores' => true]);
+        if (! is_array($res)) {
+            return [];
+        }
+
+        $out = [];
+        foreach ($res as $member => $score) {
+            $out[(string) $member] = (int) $score;
+        }
+
+        return $out;
+    }
+
+    /**
+     * @param  list<string>  $keys
+     * @param  list<string|int>  $args
+     */
+    public function evalLua(string $script, array $keys, array $args): mixed
+    {
+        $allArgs = array_merge($keys, array_map(static fn (string|int $v): string => (string) $v, $args));
+        $client = $this->connection();
+        $res = $client->eval($script, $allArgs, count($keys));
+
+        $err = $client->getLastError();
+        if (is_string($err) && $err !== '') {
+            $client->clearLastError();
+            throw new RuntimeException(sprintf('Redis Lua eval error: %s', $err));
+        }
+
+        return $res;
+    }
+
+    public function hIncrBy(string $key, string $field, int $increment): int
+    {
+        $res = $this->connection()->hIncrBy($key, $field, $increment);
+        if ($res === false) {
+            throw new RuntimeException(sprintf('Redis HINCRBY failed on key "%s".', $key));
+        }
+
+        return (int) $res;
+    }
+
+    public function hDel(string $key, string $field): int
+    {
+        $res = $this->connection()->hDel($key, $field);
+        if ($res === false) {
+            throw new RuntimeException(sprintf('Redis HDEL failed on key "%s".', $key));
+        }
+
+        return (int) $res;
+    }
+
+    private function connection(?float $connectTimeoutSec = null): Redis
+    {
+        if ($this->redis !== null && $this->redis->isConnected()) {
+            return $this->redis;
+        }
+
+        $redis = new Redis();
+        $timeout = $connectTimeoutSec ?? $this->defaultTimeoutSeconds;
+        if (! $redis->connect($this->host, $this->port, $timeout, null, 0, $timeout)) {
+            throw new RuntimeException(sprintf('Unable to connect to Redis at %s:%d.', $this->host, $this->port));
+        }
+
+        if ($this->password !== null && $this->password !== '' && ! $redis->auth($this->password)) {
+            throw new RuntimeException('Redis authentication failed.');
+        }
+
+        if ($this->database !== 0 && ! $redis->select($this->database)) {
+            throw new RuntimeException(sprintf('Unable to select Redis database %d.', $this->database));
+        }
+
+        $this->redis = $redis;
+
+        return $this->redis;
+    }
+}

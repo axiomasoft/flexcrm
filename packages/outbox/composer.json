@@ -1,0 +1,32 @@
+{
+    "name": "axiomasoft/flex-outbox",
+    "description": "Product-neutral dual-contour transactional outbox, sharded Redis 7 dirty-set coordinator, fenced consumer, 3-phase remote custody intent worker, and 64-shard NATS JetStream trigger seam.",
+    "type": "library",
+    "license": "MIT",
+    "require": {
+        "php": "^8.6",
+        "ext-hash": "*",
+        "ext-json": "*",
+        "ext-pdo": "*",
+        "ext-redis": "*",
+        "axiomasoft/flex-kernel": "^1.0",
+        "axiomasoft/flex-wire": "^1.0",
+        "illuminate/database": "^13.0",
+        "psr/clock": "^1.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "FlexChassis\\Outbox\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "FlexChassis\\Outbox\\Tests\\": "tests/"
+        }
+    },
+    "config": {
+        "sort-packages": true
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
+}
