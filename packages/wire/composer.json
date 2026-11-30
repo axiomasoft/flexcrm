@@ -1,0 +1,21 @@
+{
+    "name": "axiomasoft/flex-wire",
+    "description": "Signed cross-cell RPC, canonical JSON and PostgreSQL command idempotency.",
+    "type": "library",
+    "license": "MIT",
+    "require": {
+        "php": "^8.6",
+        "axiomasoft/flex-kernel": "^1.0",
+        "ext-curl": "*",
+        "ext-hash": "*",
+        "ext-mbstring": "*"
+    },
+    "autoload": {
+        "psr-4": {
+            "FlexChassis\\Wire\\": "src/"
+        }
+    },
+    "config": {
+        "sort-packages": true
+    }
+}
