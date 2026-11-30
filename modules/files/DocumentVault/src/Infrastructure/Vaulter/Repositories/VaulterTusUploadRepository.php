@@ -1,0 +1,142 @@
+<?php
+
+declare(strict_types=1);
+
+namespace FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\Repositories;
+
+use FlexCrm\Modules\DocumentVault\Contracts\StagedUpload;
+use FlexCrm\Modules\DocumentVault\Contracts\TusSession;
+use FlexCrm\Modules\DocumentVault\Contracts\TusUploadRepository;
+use FlexCrm\Modules\DocumentVault\Contracts\VaultScope;
+use FlexCrm\Modules\DocumentVault\Domain\Upload\UploadRefusal;
+use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\FilesScope;
+use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\OfficeFilesTransactionContext;
+use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\VaulterStagedUpload;
+use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\VaulterTusSession;
+use Illuminate\Database\Connection;
+use Illuminate\Database\DatabaseManager;
+use LogicException;
+use Vaulter\Database\VaulterDatabase;
+use Vaulter\Drive\Access\OperationGuard;
+use Vaulter\Drive\Actions\Files\IngestFileAction;
+use Vaulter\Drive\Data\Files\IngestFileInput;
+use Vaulter\Drive\Enums\Access\Ability;
+use Vaulter\Drive\Enums\Uploads\UploadStatus;
+use Vaulter\Drive\Models\Uploads\UploadSession;
+use Vaulter\Drive\Operations\DriveContext;
+use Vaulter\Drive\Operations\NodeLocator;
+use Vaulter\Drive\Repositories\Uploads\UploadSessionStoreRepository;
+
+final readonly class VaulterTusUploadRepository implements TusUploadRepository
+{
+    public function __construct(
+        private DatabaseManager $database,
+        private OfficeFilesTransactionContext $transaction,
+        private TusIdempotencyRegistry $idempotencyRegistry,
+        private IngestFileAction $ingest,
+        private VaulterTusSessionReader $sessionReader,
+        private UploadSessionStoreRepository $sessions,
+        private VaulterDatabase $vaulter,
+        private NodeLocator $nodes,
+        private OperationGuard $access,
+        private VaulterUploadScanRepository $scans,
+    ) {}
+
+    public function prepare(VaultScope $scope, object $actor, string $upload, string $key): TusSession|array
+    {
+        $contextScope = FilesScope::context($scope);
+
+        return $this->transaction->run($this->database->connection('pgsql'), $contextScope, function (Connection $db) use ($contextScope, $actor, $upload, $key): TusSession|array {
+            $receipt = $this->idempotencyRegistry->find($db, $contextScope, $upload, $key);
+            [$session, $context] = $this->sessionReader->authorize($contextScope, $actor, $upload, false);
+            if ($receipt !== null) {
+                $this->authorizeReplay($session, $context, $receipt);
+
+                return $receipt;
+            }
+            $this->requireOpen($session);
+            if (($session->metadata['files_tus_parts'] ?? null) === true) {
+                $parts = VaulterTusPartRepository::parts($db, $session)->whereNotNull('received_at')->orderBy('part_no')->get();
+                $session->setRelation('filesUploadParts', $parts->map(static fn (object $row) => VaulterTusPartRepository::part($session, $row))->all());
+            }
+
+            return new VaulterTusSession($session);
+        });
+    }
+
+    public function complete(VaultScope $scope, object $actor, string $upload, string $key, StagedUpload $prepared): array
+    {
+        if (!$prepared instanceof VaulterStagedUpload) {
+            throw new LogicException('Vault upload completion requires a Vaulter staged upload.');
+        }
+        $contextScope = FilesScope::context($scope);
+        $vaulterPrepared = $prepared->prepared;
+
+        return $this->transaction->run($this->database->connection('pgsql'), $contextScope, function (Connection $db) use ($contextScope, $actor, $upload, $key, $vaulterPrepared): array {
+            $this->idempotencyRegistry->lock($db, $contextScope, $key);
+            [$session, $context] = $this->sessionReader->authorize($contextScope, $actor, $upload, true);
+            $receipt = $this->idempotencyRegistry->find($db, $contextScope, $upload, $key);
+            if ($receipt !== null) {
+                $this->authorizeReplay($session, $context, $receipt);
+
+                return $receipt;
+            }
+            $this->requireOpen($session);
+            $facts = $vaulterPrepared->facts;
+            if ($facts->size !== $session->total_size_bytes || $facts->size !== $session->received_bytes
+                || ($session->expected_sha256 !== null && !hash_equals(strtolower($session->expected_sha256), $facts->sha256))) {
+                throw new UploadRefusal('upload_content_mismatch', 422);
+            }
+            $target = $session->target_node_id === null ? null : $this->nodes->find($context, $session->target_node_id);
+            $parent = $target !== null ? null : $this->nodes->find($context, $session->target_parent_id ?? $context->drive->root_node_id);
+            $expected = ($session->metadata ?? [])['expected_sequence'] ?? null;
+            if ($expected !== null && (!is_int($expected) || $expected < 0)) {
+                throw new UploadRefusal('invalid_upload_sequence', 422);
+            }
+
+            return $this->vaulter->write(function () use ($db, $contextScope, $upload, $key, $session, $context, $vaulterPrepared, $facts, $target, $parent, $expected): array {
+                if ($session->status !== UploadStatus::Assembled) {
+                    $session->forceFill(['status' => UploadStatus::Assembled])->save();
+                }
+                $input = new IngestFileInput(
+                    storage: $context->drive, stream: null, originalName: $facts->name, mimeType: $session->mime_type,
+                    into: $parent, name: $session->target_name, targetNode: $target, expectedSequence: $expected,
+                    prepared: $vaulterPrepared, declaredMimeType: $session->mime_type,
+                );
+                $result = $this->ingest->receipt($context, $input);
+                $this->scans->record($result->revision, $facts->sha256, $facts->size);
+                $fingerprint = hash('sha256', json_encode([$upload, $facts->name, $facts->size, $facts->sha256], JSON_THROW_ON_ERROR));
+                $this->sessions->markCommitted($session, $result->revision->blob_id, $result->node->id, $result->revision->id, $fingerprint);
+                $receipt = ['node_id' => (string) $result->node->id, 'revision_id' => (string) $result->revision->id];
+                $this->idempotencyRegistry->store($db, $contextScope, $upload, $key, $receipt);
+
+                return $receipt;
+            });
+        });
+    }
+
+    /** @param array{node_id:string, revision_id:string} $receipt */
+    private function authorizeReplay(UploadSession $session, DriveContext $context, array $receipt): void
+    {
+        $target = $session->target_node_id === null ? null : $this->nodes->find($context, $session->target_node_id);
+        if ($target !== null) {
+            $this->access->authorize($context, Ability::Edit, $target);
+        } else {
+            $parent = $this->nodes->find($context, $session->target_parent_id ?? $context->drive->root_node_id);
+            $this->access->authorizeCreate($context, $parent);
+        }
+        if ($session->status !== UploadStatus::Committed || $receipt['node_id'] !== (string) $session->result_node_id
+            || $receipt['revision_id'] !== (string) $session->result_revision_id) {
+            throw new UploadRefusal('upload_receipt_conflict', 409);
+        }
+    }
+
+    private function requireOpen(UploadSession $session): void
+    {
+        VaulterTusSessionReader::requireUnexpired($session);
+        if ((!$session->status->isOpen() && $session->status !== UploadStatus::Assembled)
+            || $session->total_size_bytes === null || $session->received_bytes !== $session->total_size_bytes) {
+            throw new UploadRefusal('upload_session_incomplete', 422);
+        }
+    }
+}

@@ -1,0 +1,19 @@
+{
+    "name": "flexcrm/document-vault",
+    "type": "library",
+    "require": {
+        "php": "^8.6",
+        "ext-sodium": "*",
+        "axiomasoft/vaulter-core": "1.0.0",
+        "axiomasoft/vaulter-media": "1.0.0",
+        "axiomasoft/vaulter-drive": "1.0.0",
+        "axiomasoft/vaulter-documents": "1.0.0",
+        "aws/aws-sdk-php": "^3.322.9",
+        "league/flysystem-aws-s3-v3": "^3.25.1"
+    },
+    "autoload": {
+        "psr-4": {
+            "FlexCrm\\Modules\\DocumentVault\\": "src/"
+        }
+    }
+}

@@ -1,0 +1,154 @@
+<?php
+
+declare(strict_types=1);
+
+namespace FlexCrm\Modules\DocumentVault\Tests;
+
+use FlexChassis\Kernel\Database\TenantSqlTransaction;
+use FlexCrm\Modules\DocumentVault\Infrastructure\Crypto\FlexCrmKeyManagementPort;
+use FlexCrm\Modules\DocumentVault\Infrastructure\Http\VaultDownloadController;
+use FlexCrm\Modules\DocumentVault\Infrastructure\Http\VaultTusController;
+use FlexCrm\Modules\DocumentVault\Infrastructure\Http\VaultUploadController;
+use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\OfficeFilesTransactionContext;
+use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\Repositories\PreparedBlobStore;
+use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\VaulterCoreTables;
+use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Contracts\Encryption\Encrypter as EncrypterContract;
+use Illuminate\Encryption\Encrypter;
+use Illuminate\Foundation\Bootstrap\HandleExceptions;
+use Illuminate\Routing\Router;
+use Vaulter\Kernel as VaulterKernel;
+use Vaulter\Media\Contracts\Cas\BlobStore;
+use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\TestCase;
+use RuntimeException;
+use Vaulter\Configuration\VaulterOptions;
+
+final class DualGucRlsAndS21VendorMigrationTest extends TestCase
+{
+    public function testBothTenantGucsUseVerifiedCompanyInOneStatement(): void
+    {
+        $scope = OfficeFilesTransactionContext::forCompany(FilesTestScope::forCompany());
+        ['sql' => $sql, 'bindings' => $bindings] = TenantSqlTransaction::buildContextCte($scope);
+        self::assertStringContainsString('FROM public.tenant_binding', $sql);
+        self::assertStringContainsString('AS ext_0', $sql);
+        foreach (['flexcrm.company_id', 'vaulter.tenant_id'] as $guc) {
+            $index = array_search($guc, $bindings, true);
+            self::assertIsInt($index);
+            self::assertSame(FilesTestScope::COMPANY, $bindings[$index + 1]);
+        }
+        self::assertSame('tenant_id', $scope->scopeDescriptor->columnName());
+    }
+
+    public function testCoreConfigContainsExactClosedKeysAndDisablesVendorMigrations(): void
+    {
+        $path = dirname(__DIR__, 5).'/apps/files';
+        $options = require $path.'/config/vaulter.php';
+        $packman = require $path.'/config/packman.php';
+        self::assertSame([
+            'database', 'ids', 'tenancy', 'security', 'modules', 'routes',
+            'outbox', 'idempotency', 'schedule', 'observability', 'models',
+        ], array_keys($options));
+        self::assertFalse(VaulterOptions::fromArray($options)->modules['webhooks']);
+        self::assertFalse($packman['schema']['auto_load_migrations']);
+        self::assertCount(31, array_unique(array_merge(...array_values(VaulterCoreTables::GROUPS))));
+    }
+
+    #[Group('files-app')]
+    public function testBootedMigratorDoesNotRegisterVendorPaths(): void
+    {
+        $app = require dirname(__DIR__, 5).'/apps/files/bootstrap/app.php';
+        try {
+            $app->make(Kernel::class)->bootstrap();
+            $vaulter = $app->make(VaulterKernel::class);
+            self::assertTrue($vaulter->isValid(), implode(' | ', $vaulter->reasons()));
+            foreach (['core', 'media', 'drive', 'documents'] as $module) {
+                self::assertTrue($vaulter->isActive($module), $module);
+            }
+            $routes = array_map(static fn ($route): string => $route->uri(), $app->make(Router::class)->getRoutes()->getRoutes());
+            self::assertContains('api/v1/files/stream/{grant}', $routes);
+            self::assertContains('api/v1/files/uploads/complete', $routes);
+            self::assertContains('api/v1/files/uploads/tus/{upload}', $routes);
+            $app->instance(FlexCrmKeyManagementPort::class, new FlexCrmKeyManagementPort(
+                FilesTestScope::COMPANY,
+                [FilesTestScope::COMPANY => random_bytes(32)],
+            ));
+            $app->instance(EncrypterContract::class, new Encrypter(random_bytes(32), 'aes-256-cbc'));
+            self::assertInstanceOf(PreparedBlobStore::class, $app->make(BlobStore::class));
+            foreach ([VaultDownloadController::class, VaultUploadController::class, VaultTusController::class] as $controller) {
+                self::assertInstanceOf($controller, $app->make($controller));
+            }
+            foreach ($app->make('migrator')->paths() as $path) {
+                self::assertDoesNotMatchRegularExpression('~/(?:vendor/axiomasoft|\.private(?:-vendor)?)/~', $path);
+            }
+            self::assertFalse($app->make('config')->get('packman.schema.auto_load_migrations'));
+        } finally {
+            $app->flush();
+            HandleExceptions::flushState($this);
+        }
+    }
+
+    public function testNginxAndMigrationsEnforceHardeningAndDownGuards(): void
+    {
+        $root = dirname(__DIR__, 5);
+        $nginx = file_get_contents($root.'/docker/nginx/files.conf');
+        self::assertIsString($nginx);
+        foreach ([
+            'location ^~ /_internal_files/',
+            'internal;',
+            'alias /var/lib/vaulter/delivery/;',
+            'disable_symlinks on;',
+            'if_modified_since off;',
+            'max_ranges 1;',
+            'open_file_cache off;',
+            'location ~ ^/api/v1/files/stream/',
+            'php8.6-fpm-stream.sock',
+            'fastcgi_buffering off;',
+            'fastcgi_read_timeout 300s;',
+            'gzip off;',
+            'proxy_ignore_headers X-Accel-Redirect X-Accel-Expires X-Accel-Limit-Rate X-Accel-Buffering;',
+            'Cache-Control "private, no-store" always;',
+            'X-Content-Type-Options "nosniff" always;',
+            'Content-Security-Policy "default-src \'none\'; sandbox" always;',
+        ] as $directive) {
+            self::assertStringContainsString($directive, $nginx);
+        }
+
+        $mig1 = file_get_contents($root.'/apps/files/database/migrations/2026_05_01_000001_create_vaulter_core_media_drive_documents_tables.php');
+        $mig2 = file_get_contents($root.'/apps/files/database/migrations/2026_05_01_000002_add_vaulter_core_concurrent_indexes.php');
+        self::assertIsString($mig1);
+        self::assertIsString($mig2);
+        self::assertStringContainsString('MigrationDownGuard::assertAllowed', $mig1);
+        self::assertStringContainsString("flexcrm.company_mode', true)) = 'system'", $mig1);
+        self::assertStringContainsString('MigrationDownGuard::assertAllowed', $mig2);
+    }
+
+    #[Group('live-postgres')]
+    public function testCompanyBSeesNoVaulterRowsOwnedByCompanyA(): void
+    {
+        $dsn = getenv('FILES_RLS_TEST_DSN') ?: throw new RuntimeException('Set FILES_RLS_TEST_DSN to an isolated migrated PG 19 database.');
+        $password = getenv('FILES_RLS_TEST_PASSWORD') ?: throw new RuntimeException('Set FILES_RLS_TEST_PASSWORD for office_files_runtime.');
+        $db = new \PDO($dsn, 'office_files_runtime', $password, [\PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION]);
+        self::assertSame('office_files_runtime', $db->query('SELECT current_user')->fetchColumn());
+        self::assertGreaterThanOrEqual(190000, (int) $db->query('SHOW server_version_num')->fetchColumn());
+        $db->beginTransaction();
+        try {
+            foreach ([FilesTestScope::COMPANY, FilesTestScope::OTHER_COMPANY] as $company) {
+                $bind = $db->prepare("SELECT pg_catalog.set_config('flexcrm.company_id', ?, true), pg_catalog.set_config('vaulter.tenant_id', ?, true)");
+                $bind->execute([$company, $company]);
+                foreach (['v_drives', 'v_nodes', 'v_blobs'] as $table) {
+                    $rows = $db->prepare("SELECT count(*) FROM files.{$table} WHERE tenant_id = ?");
+                    $rows->execute([FilesTestScope::COMPANY]);
+                    $count = (int) $rows->fetchColumn();
+                    if ($company === FilesTestScope::COMPANY) {
+                        self::assertGreaterThan(0, $count, 'The fixture must include Company A rows in '.$table);
+                    } else {
+                        self::assertSame(0, $count, $table);
+                    }
+                }
+            }
+        } finally {
+            $db->rollBack();
+        }
+    }
+}

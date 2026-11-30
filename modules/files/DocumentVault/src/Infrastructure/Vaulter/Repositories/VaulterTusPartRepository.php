@@ -1,0 +1,166 @@
+<?php
+
+declare(strict_types=1);
+
+namespace FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\Repositories;
+
+use FlexChassis\Kernel\Scope\ScopeContext;
+use FlexCrm\Modules\DocumentVault\Contracts\TusPart;
+use FlexCrm\Modules\DocumentVault\Contracts\TusPartRepository;
+use FlexCrm\Modules\DocumentVault\Contracts\TusUploadOptions;
+use FlexCrm\Modules\DocumentVault\Contracts\VaultScope;
+use FlexCrm\Modules\DocumentVault\Domain\Upload\UploadRefusal;
+use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\FilesScope;
+use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\OfficeFilesTransactionContext;
+use Illuminate\Database\Connection;
+use Illuminate\Database\DatabaseManager;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Str;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Vaulter\Drive\Actions\Uploads\InitiateUploadAction;
+use Vaulter\Drive\Data\Uploads\InitiateUploadInput;
+use Vaulter\Drive\Enums\Uploads\UploadProtocol;
+use Vaulter\Drive\Models\Drive;
+use Vaulter\Drive\Models\Uploads\UploadSession;
+use Vaulter\Drive\Operations\DriveContext;
+
+final readonly class VaulterTusPartRepository implements TusPartRepository
+{
+    public function __construct(
+        private DatabaseManager $database,
+        private OfficeFilesTransactionContext $transaction,
+        private InitiateUploadAction $initiate,
+        private VaulterTusSessionReader $sessions,
+    ) {}
+
+    public function start(VaultScope $scope, object $actor, string $drive, TusUploadOptions $input): string
+    {
+        if ($input->length < 0 || $input->length > 5_368_709_120) {
+            throw new UploadRefusal('invalid_upload_session', 422);
+        }
+        $contextScope = FilesScope::context($scope);
+        $initiateInput = new InitiateUploadInput(
+            protocol: UploadProtocol::Tus,
+            targetParent: $input->parent,
+            targetName: $input->name,
+            targetNode: $input->node,
+            expectedSha256: $input->sha256,
+            totalSizeBytes: $input->length,
+            mimeType: $input->mime,
+            metadata: ['files_tus_parts' => true],
+        );
+
+        return $this->run($contextScope, function () use ($contextScope, $actor, $drive, $initiateInput): string {
+            $identity = VaulterTusSessionReader::actor($contextScope, $actor);
+            $row = Drive::query()->whereKey($drive)->where('tenant_id', $contextScope->scopeId)->where('disk', 'vaulter_s3')->first();
+            if ($row === null) {
+                throw new NotFoundHttpException();
+            }
+            $context = DriveContext::for($row, $identity, (string) Str::uuid7());
+
+            return $this->initiate->execute($context, $initiateInput)->upload_id;
+        });
+    }
+
+    public function status(VaultScope $scope, object $actor, string $upload): array
+    {
+        $contextScope = FilesScope::context($scope);
+
+        return $this->run($contextScope, function () use ($contextScope, $actor, $upload): array {
+            [$session] = $this->sessions->authorize($contextScope, $actor, $upload);
+            $this->requireHostSession($session);
+
+            return ['offset' => $session->received_bytes, 'length' => $session->total_size_bytes];
+        });
+    }
+
+    public function reserve(VaultScope $scope, object $actor, string $upload, int $offset, int $size, string $sha256): TusPart
+    {
+        $contextScope = FilesScope::context($scope);
+
+        return $this->run($contextScope, function (Connection $db) use ($contextScope, $actor, $upload, $offset, $size, $sha256): TusPart {
+            [$session] = $this->sessions->authorize($contextScope, $actor, $upload, lock: true);
+            $this->requireHostSession($session);
+            if (!$session->status->isOpen() || $size < 1 || $size > TusPart::MAX_BYTES
+                || $offset < 0 || $offset > $session->total_size_bytes - $size) {
+                throw new UploadRefusal('upload_chunk_mismatch', 422);
+            }
+            $parts = self::parts($db, $session);
+            $row = (clone $parts)->where('byte_offset', $offset)->first();
+            if ($row !== null) {
+                if ((int) $row->size_bytes !== $size || !hash_equals($row->part_sha256, $sha256)) {
+                    throw new UploadRefusal('upload_offset_conflict', 409);
+                }
+
+                return self::part($session, $row);
+            }
+            if ($offset !== $session->received_bytes || $parts->whereNull('received_at')->exists()) {
+                throw new UploadRefusal('upload_offset_conflict', 409);
+            }
+            $number = (int) self::parts($db, $session)->max('part_no') + 1;
+            // Small chunks are allowed, with a bound on total staged objects per session.
+            if ($number > 10_000) {
+                throw new UploadRefusal('upload_part_limit', 422);
+            }
+            $db->table('files.v_upload_parts')->insert([
+                'upload_session_id' => $session->id,
+                'tenant_id' => $session->tenant_id,
+                'part_no' => $number,
+                'byte_offset' => $offset,
+                'size_bytes' => $size,
+                'part_sha256' => $sha256,
+            ]);
+
+            return new TusPart((string) $contextScope->scopeId, $upload, $number, $offset, $size, $sha256);
+        });
+    }
+
+    public function acknowledge(VaultScope $scope, object $actor, TusPart $part): int
+    {
+        $contextScope = FilesScope::context($scope);
+
+        return $this->run($contextScope, function (Connection $db) use ($contextScope, $actor, $part): int {
+            [$session] = $this->sessions->authorize($contextScope, $actor, $part->upload, lock: true);
+            $this->requireHostSession($session);
+            $query = self::parts($db, $session)->where('part_no', $part->number);
+            $row = (clone $query)->first();
+            if ($row === null || self::part($session, $row) != $part) {
+                throw new UploadRefusal('upload_part_fence_lost', 409);
+            }
+            if ($row->received_at !== null && $session->received_bytes >= $part->endOffset()) {
+                return $session->received_bytes;
+            }
+            if (!$session->status->isOpen() || $session->received_bytes !== $part->offset) {
+                throw new UploadRefusal('upload_offset_conflict', 409);
+            }
+            $query->update(['received_at' => now()]);
+            $db->table('files.v_upload_sessions')->where('id', $session->id)->where('tenant_id', $session->tenant_id)
+                ->update(['status' => 'uploading', 'received_bytes' => $part->endOffset(), 'updated_at' => now()]);
+
+            return $part->endOffset();
+        });
+    }
+
+    public static function parts(Connection $db, UploadSession $session): Builder
+    {
+        return $db->table('files.v_upload_parts')->where('upload_session_id', $session->id)->where('tenant_id', $session->tenant_id);
+    }
+
+    public static function part(UploadSession $session, object $row): TusPart
+    {
+        return new TusPart((string) $session->tenant_id, $session->upload_id, (int) $row->part_no, (int) $row->byte_offset, (int) $row->size_bytes, $row->part_sha256);
+    }
+
+    private function requireHostSession(UploadSession $session): void
+    {
+        VaulterTusSessionReader::requireUnexpired($session);
+        if (($session->metadata['files_tus_parts'] ?? null) !== true || $session->total_size_bytes === null) {
+            throw new NotFoundHttpException();
+        }
+    }
+
+    private function run(ScopeContext $scope, callable $work): mixed
+    {
+        return $this->transaction->run($this->database->connection('pgsql'), $scope, $work);
+    }
+}

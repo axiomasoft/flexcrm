@@ -5,6 +5,10 @@
             <directory>../../packages/runtime/tests/Integration</directory>
             <directory>../../packages/testing/tests/Integration</directory>
         </testsuite>
+        <testsuite name="DocumentVaultCore">
+            <directory>../../modules/files/DocumentVault/tests/Unit</directory>
+            <directory>../../modules/files/DocumentVault/tests/Integration</directory>
+        </testsuite>
     </testsuites>
     <php>
         <env name="APP_ENV" value="testing" force="true"/>

@@ -4,6 +4,7 @@
         <testsuite name="Unit">
             <directory>../../packages/runtime/tests/Unit</directory>
             <directory>../../packages/testing/tests/Unit</directory>
+            <directory>../../modules/files/DocumentVault/tests/Unit</directory>
         </testsuite>
     </testsuites>
     <php>
