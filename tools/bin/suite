@@ -1,0 +1,177 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+namespace FlexCrm\Gate;
+
+require_once __DIR__.'/workspace';
+
+function runPath(string $directory, mixed $path): string
+{
+    requireThat(is_string($path) && $path !== '' && !str_contains($path, "\0"), 'Missing or invalid artifact path');
+    $path = str_starts_with($path, '/') ? $path : $directory.'/'.$path;
+    $resolved = realpath($path);
+    requireThat(is_string($resolved) && str_starts_with($resolved, $directory.'/') && is_file($resolved) && !is_link($path),
+        "Artifact is outside its run directory or missing: $path");
+    return $resolved;
+}
+
+function junitCount(string $path): int
+{
+    $document = new \DOMDocument();
+    requireThat($document->load($path, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING)
+        && $document->doctype === null && $document->documentElement !== null, 'Malformed or unsafe JUnit XML');
+    $root = $document->documentElement;
+    requireThat(in_array($root->nodeName, ['testsuite', 'testsuites'], true), 'Expected JUnit testsuite');
+    $xpath = new \DOMXPath($document);
+    $suites = $xpath->query('//testsuite');
+    requireThat($suites !== false && $suites->length > 0
+        && $xpath->query('//failure|//error|//skipped')->length === 0, 'JUnit contains failed, skipped or missing suites');
+    foreach ($suites as $suite) {
+        requireThat($suite instanceof \DOMElement && preg_match('/\A[1-9][0-9]*\z/', $suite->getAttribute('tests')) === 1, 'JUnit suite has zero or invalid tests');
+        foreach (['failures', 'errors', 'skipped'] as $metric) {
+            requireThat($suite->getAttribute($metric) === '0', "JUnit suite has invalid or nonzero $metric");
+        }
+        requireThat($xpath->query('.//testcase', $suite)->length === (int) $suite->getAttribute('tests'), 'JUnit suite test count does not match testcases');
+    }
+    return $xpath->query('//testcase')->length;
+}
+
+function expectedSuites(): array
+{
+    $expected = [];
+    foreach (CELLS as $cell) {
+        foreach (['Boot', 'Component'] as $suite) {
+            $expected[] = [$cell, $suite];
+        }
+    }
+    return $expected;
+}
+
+function verifyBatch(string $path, string $activeProfile, array $expected): array
+{
+    $path = realpath($path);
+    requireThat(is_string($path), 'Batch JSON missing');
+    $batch = json($path);
+    requireThat(($batch['profile'] ?? null) === $activeProfile && is_string($batch['batch_id'] ?? null)
+        && trim($batch['batch_id']) !== '' && is_array($batch['receipts'] ?? null) && array_is_list($batch['receipts'])
+        && count($batch['receipts']) === count($expected), 'Invalid batch metadata or expected count');
+    $directory = dirname($path);
+    $seen = $seenRuns = $seenPaths = [];
+    $tests = 0;
+    foreach ($batch['receipts'] as $entry) {
+        $receiptPath = runPath($directory, $entry);
+        $receipt = json($receiptPath);
+        $tuple = [$receipt['cell'] ?? null, $receipt['suite'] ?? null];
+        requireThat(in_array($tuple, $expected, true) && ($receipt['profile'] ?? null) === $activeProfile
+            && ($receipt['batch_id'] ?? null) === $batch['batch_id'] && is_string($receipt['run_id'] ?? null)
+            && trim($receipt['run_id']) !== '' && ($receipt['status'] ?? null) === 'retained' && ($receipt['child_exit'] ?? null) === 0,
+            'Invalid retained child receipt');
+        $run = $receipt['run_id'];
+        $key = implode('/', $tuple);
+        $junit = runPath($directory, $receipt['junit_path'] ?? null);
+        requireThat(!isset($seen[$key]) && !isset($seenRuns[$run])
+            && !isset($seenPaths[$junit]) && !isset($seenPaths[$receiptPath]) && $junit !== $receiptPath
+            && dirname($junit) === dirname($receiptPath), 'Duplicate or mismatched child artifacts');
+        requireThat(is_string($receipt['sha256'] ?? null) && preg_match('/\A[a-f0-9]{64}\z/', $receipt['sha256']) === 1
+            && hash_equals($receipt['sha256'], hash_file('sha256', $junit)), 'JUnit SHA-256 mismatch');
+        $tests += junitCount($junit);
+        $seen[$key] = $seenRuns[$run] = $seenPaths[$junit] = $seenPaths[$receiptPath] = true;
+    }
+    requireThat(count($seen) === count($expected) && $tests > 0, 'Incomplete receipt verification');
+    return ['profile' => $activeProfile, 'batch_id' => $batch['batch_id'], 'receipts_verified' => count($seen),
+        'receipt_failures' => 0, 'expected_count' => count($expected), 'tests' => $tests, 'skipped_tests' => 0];
+}
+
+function phpunitPath(string $cell): string
+{
+    foreach ([ROOT."/apps/$cell/vendor/bin/phpunit", ROOT.'/vendor/bin/phpunit', ROOT.'/packages/kernel/vendor/bin/phpunit'] as $path) {
+        if (is_file($path)) {
+            return $path;
+        }
+    }
+    throw new \RuntimeException("PHPUnit unavailable for $cell");
+}
+
+function suiteChild(string $cell, string $name, string $directory, string $batchId, string $activeProfile): void
+{
+    requireThat(in_array([$cell, $name], expectedSuites(), true), 'Unexpected suite child');
+    $path = ROOT."/apps/$cell";
+    $id = getenv('FLEXCRM_TEST_RUN_ID');
+    requireThat(is_string($id) && preg_match('/\A[0-9a-f]{8}\z/', $id) === 1, 'Suite requires FLEXCRM_TEST_RUN_ID');
+    $runId = $id.'-'.bin2hex(random_bytes(8));
+    $child = "$cell-$name";
+    requireThat(mkdir($directory.'/'.$child, 0700), 'Child run already exists');
+    $junit = "$child/junit.xml";
+    $env = ['APP_ENV' => 'testing', 'TEST_SERVICE_PATH' => realpath($path)];
+    if ($name === 'Boot') {
+        $env += ['CHASSIS_UNIT_TEST' => '1', 'DB_USERNAME' => 'unit_sinkhole', 'DB_HOST' => '127.0.0.1', 'DB_PORT' => '1',
+            'DB_URL' => '', 'REDIS_HOST' => '127.0.0.1', 'REDIS_PORT' => '1', 'REDIS_URL' => '', 'APP_CACHE' => 'array'];
+        $bootstrap = ROOT.'/packages/testing/tests/unit-bootstrap.php';
+        $env += ['APP_PACKAGES_CACHE' => "$directory/$child/packages.php", 'APP_SERVICES_CACHE' => "$directory/$child/services.php"];
+    } else {
+        $service = json($path.'/service.json');
+        $target = $cell === 'control-plane' ? 'CONTROL' : 'ACCOUNT';
+        $role = $service['db']['roles']['runtime'];
+        $password = getenv('FLEXCRM_DB_PASSWORD_'.strtoupper($role));
+        requireThat(is_string($password) && $password !== '', "Missing component login password for $cell");
+        $env += ['CHASSIS_UNIT_TEST' => '0', 'DB_CONNECTION' => 'pgsql', 'DB_USERNAME' => $role, 'DB_PASSWORD' => $password, 'DB_URL' => ''];
+        foreach (['HOST', 'PORT', 'DATABASE', 'SSLMODE'] as $field) {
+            $value = getenv("FLEXCRM_DB_{$target}_$field");
+            if ($value !== false) {
+                $env['DB_'.$field] = $value;
+            }
+        }
+        $bootstrap = ROOT.'/packages/testing/tests/integration-bootstrap.php';
+    }
+    foreach ($env as $key => $value) {
+        putenv($key.'='.$value);
+    }
+    $command = [PHP_BINARY, phpunitPath($cell), '--no-configuration', '--bootstrap', $bootstrap, '--do-not-cache-result',
+        '--fail-on-skipped', '--fail-on-incomplete', '--fail-on-warning', '--fail-on-risky', '--log-junit', "$directory/$junit", "$path/tests/$name"];
+    [$code] = run($command, $path, "$directory/$child/child.out");
+    $receipt = ['batch_id' => $batchId, 'run_id' => $runId, 'profile' => $activeProfile, 'cell' => $cell, 'suite' => $name,
+        'status' => $code === 0 ? 'retained' : 'failed', 'child_exit' => $code, 'junit_path' => $junit,
+        'sha256' => is_file("$directory/$junit") ? hash_file('sha256', "$directory/$junit") : null];
+    writeJson("$directory/$child/receipt.json", $receipt);
+    requireThat($code === 0, "Suite child failed: $child. See $directory/$child/child.out");
+}
+
+if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) {
+    cli(static function () use ($argv): void {
+        $opts = options(array_slice($argv, 1), ['batch', 'profile', 'verify', 'out', 'run-block', 'batch-id', 'scope']);
+        $activeProfile = profile(isset($opts['profile']) ? required($opts, 'profile') : null);
+        requireThat(($opts['scope'] ?? 'p1.7') === 'p1.7', 'Unknown suite scope');
+        if (isset($opts['run-block'])) {
+            [$cell, $name] = array_pad(explode('/', required($opts, 'run-block'), 2), 2, '');
+            $directory = realpath(required($opts, 'out'));
+            requireThat(is_string($directory) && is_dir($directory), 'Missing batch run directory');
+            suiteChild($cell, $name, $directory, required($opts, 'batch-id'), $activeProfile);
+            return;
+        }
+        requireThat(($opts['batch'] ?? null) === true, 'Usage: suite --batch [--verify=<batch.json>|--out=<fresh-directory>]');
+        $expected = expectedSuites();
+        if (isset($opts['verify'])) {
+            echo encoded(verifyBatch(required($opts, 'verify'), $activeProfile, $expected));
+            return;
+        }
+        $directory = $opts['out'] ?? sys_get_temp_dir().'/flexcrm-suite-'.bin2hex(random_bytes(12));
+        requireThat(is_string($directory) && !file_exists($directory) && mkdir($directory, 0700), 'Batch requires a fresh run directory');
+        $directory = realpath($directory);
+        $id = bin2hex(random_bytes(16));
+        $paths = [];
+        $failed = false;
+        foreach ($expected as [$cell, $name]) {
+            $paths[] = "$cell-$name/receipt.json";
+            [$code] = run([PHP_BINARY, __FILE__, "--run-block=$cell/$name", "--out=$directory", "--batch-id=$id", "--profile=$activeProfile"]);
+            $failed = $failed || $code !== 0;
+        }
+        $batch = "$directory/batch.json";
+        writeJson($batch, ['batch_id' => $id, 'profile' => $activeProfile, 'receipts' => $paths]);
+        requireThat(!$failed, "Suite child failures. Retained batch: $batch");
+        $summary = verifyBatch($batch, $activeProfile, $expected);
+        writeJson("$directory/batch-summary.json", $summary);
+        echo "suite batch: passed; $batch\n";
+    });
+}

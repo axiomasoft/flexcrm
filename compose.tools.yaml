@@ -1,0 +1,62 @@
+# CI & Offline Tooling Compose Overlay (used with compose.yaml)
+
+services:
+  tools-storage-owner:
+    image: ${FLEXCRM_REDIS_IMAGE:-redis:7.4-alpine}
+    network_mode: none
+    read_only: true
+    user: "0:0"
+    cap_drop: [ALL]
+    cap_add: [CHOWN]
+    security_opt: [no-new-privileges:true]
+    volumes: &tools-storage-mount
+      - type: volume
+        source: tools-storage
+        target: /var/lib/flexcrm/storage
+        volume:
+          nocopy: true
+    entrypoint: ["chown", "10001:10001", "/var/lib/flexcrm/storage"]
+
+  init-storage:
+    image: ${FLEXCRM_IMAGE_PREFIX:-flexcrm}/crm-core-worker:${FLEXCRM_IMAGE_TAG:-latest}
+    user: "10001:10001"
+    network_mode: none
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      FLEXCRM_STORAGE_ROOT: /var/lib/flexcrm/storage
+    volumes: *tools-storage-mount
+    depends_on:
+      tools-storage-owner:
+        condition: service_completed_successfully
+    entrypoint: ["php", "/usr/local/bin/init-storage.php"]
+
+  php-tools:
+    build:
+      context: .
+      dockerfile: docker/app.Dockerfile
+      target: cell-worker
+      args:
+        CELL: ${CELL:-crm-core}
+    user: "10001:10001"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=128m
+      - /run:rw,nosuid,nodev,size=16m
+    volumes:
+      - type: bind
+        source: .
+        target: /workspace
+        read_only: true
+    working_dir: /workspace
+    entrypoint: ["php"]
+
+volumes:
+  tools-storage:

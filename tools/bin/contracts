@@ -1,0 +1,133 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+namespace FlexCrm\Gate;
+
+require_once __DIR__.'/extract-contracts-baseline';
+require_once ROOT.'/packages/runtime/src/bootstrap.php';
+
+function localReferences(mixed $node): void
+{
+    if (is_object($node)) {
+        foreach (get_object_vars($node) as $key => $value) {
+            if (in_array($key, ['$ref', '$dynamicRef', '$recursiveRef'], true)) {
+                requireThat(is_string($value) && str_starts_with($value, '#'), "Non-local reference: $key");
+            }
+            localReferences($value);
+        }
+    } elseif (is_array($node)) {
+        foreach ($node as $value) {
+            localReferences($value);
+        }
+    }
+}
+
+function contractInventory(string $root): array
+{
+    requireThat(is_dir($root), "Missing contracts directory $root");
+    $files = $operations = $events = $hashes = [];
+    $validator = new \Opis\JsonSchema\Validator();
+    $canonicalizer = new \FlexChassis\Wire\Jcs\JcsCanonicalizer();
+    $openApiSchema = '{"type":"object","required":["openapi","info","paths"],"properties":{"openapi":{"type":"string","pattern":"^3\\\\."},"info":{"type":"object","required":["title","version"]},"paths":{"type":"object"}}}';
+    foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS)) as $file) {
+        $path = $file->getPathname();
+        $relative = substr($path, strlen($root) + 1);
+        requireThat(!$file->isLink(), "Symlink in contracts: $relative");
+        if (!$file->isFile()) {
+            continue;
+        }
+        requireThat(!preg_match('/\.ya?ml$/i', $relative), "Contracts require JSON to validate references: $relative");
+        if ($file->getExtension() !== 'json' || str_starts_with($relative, '.')) {
+            continue;
+        }
+        $raw = file_get_contents($path);
+        $canonical = $canonicalizer->canonicalize($raw);
+        $node = json_decode($raw, false, 512, JSON_THROW_ON_ERROR);
+        requireThat(is_object($node), "Expected contract object: $relative");
+        localReferences($node);
+        $hashes[$relative] = hash('sha256', $raw);
+        $document = json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
+        if (isset($document['openapi'])) {
+            requireThat($validator->validate($node, $openApiSchema)->isValid(), "Invalid OpenAPI document: $relative");
+            $files[$relative] = $path;
+            foreach ($document['paths'] as $route => $item) {
+                requireThat(str_starts_with($route, '/') && is_array($item) && !isset($item['$ref']), "Expected explicit OpenAPI path in $relative");
+                foreach (array_intersect(array_keys($item), ['get', 'head', 'post', 'put', 'patch', 'delete', 'options', 'trace']) as $method) {
+                    $id = $relative.' '.$method.' '.$route;
+                    requireThat(is_array($item[$method]) && isset($item[$method]['responses']), "Invalid operation $id");
+                    $operations[$id] = true;
+                }
+            }
+        } elseif (isset($document['asyncapi'])) {
+            requireThat(is_array($document['components']['messages'] ?? null), "AsyncAPI messages required: $relative");
+            foreach ($document['components']['messages'] as $name => $message) {
+                requireThat(is_array($message) && !isset($message['$ref']) && is_array($message['payload'] ?? null), "Invalid event $name");
+                $events[$relative.'#'.$name] = $canonicalizer->canonicalize(json_encode($node->components->messages->{$name}->payload, JSON_THROW_ON_ERROR));
+            }
+        } elseif (isset($document['$schema'])) {
+            requireThat($validator->loader()->loadObjectSchema($node) !== null, "Invalid JSON Schema: $relative");
+            if (str_starts_with($relative, 'events/') || str_contains($relative, '/events/')) {
+                $events[$relative] = $canonical;
+            }
+        }
+    }
+    ksort($hashes, SORT_STRING);
+    return compact('files', 'operations', 'events', 'hashes');
+}
+
+cli(static function () use ($argv): int {
+    requireThat(($argv[1] ?? null) === 'compat', 'Usage: contracts compat --base-dir=<dir> [--out=<file>]');
+    $opts = options(array_slice($argv, 2), ['base-dir', 'out']);
+    $candidate = realpath(ROOT.'/contracts');
+    $base = realpath(required($opts, 'base-dir'));
+    requireThat(is_string($base) && $base !== $candidate && !str_starts_with($base.'/', realpath(ROOT).'/'), 'Use the extracted supervisor baseline outside the candidate tree');
+    [$sha, $digest, $archive] = baselineState((getenv('FLEXCRM_SUPERVISOR_STATE_DIR') ?: '/var/lib/flexcrm-supervisor').'/preflight-baseline.json');
+    requireThat(json($base.'/.baseline.json') === ['sha' => $sha, 'archive_sha256' => $digest], 'Extracted baseline provenance mismatch');
+    require_once ROOT.'/vendor/autoload.php';
+    $nested = is_dir($base.'/contracts');
+    $before = contractInventory($nested ? $base.'/contracts' : $base);
+    $expectedFiles = [];
+    $prefix = $nested ? 'contracts/' : '';
+    foreach (baselineMembers($archive) as $member => $entry) {
+        if ($entry['type'] !== '-' || !str_starts_with($member, $prefix) || !str_ends_with($member, '.json')) {
+            continue;
+        }
+        $name = substr($member, strlen($prefix));
+        $expectedFiles[$name] = true;
+        requireThat(isset($before['hashes'][$name]), "Missing extracted baseline contract: $member");
+        $memberBytes = checked(['tar', '-xOf', $archive, '--', $entry['name']]);
+        requireThat(hash_equals($before['hashes'][$name], hash('sha256', $memberBytes)), "Extracted contract differs from approved archive: $member");
+    }
+    requireThat(array_diff_key($before['hashes'], $expectedFiles) === [], 'Extracted baseline contains unapproved contracts');
+    $after = contractInventory($candidate);
+    $metadata = ['profile' => profile(), 'base_sha' => $sha, 'base_operations' => count($before['operations']),
+        'compared_operations' => count(array_intersect_key($before['operations'], $after['operations'])), 'base_events' => count($before['events']),
+        'compared_events' => count(array_intersect_key($before['events'], $after['events'])), 'breaking' => 0, 'errors' => 0];
+    $metadata['breaking'] += count(array_diff_key($before['operations'], $after['operations']));
+    foreach ($before['events'] as $id => $payload) {
+        // Changes require explicit versioning. Preserve every published payload at its original identifier.
+        if (!isset($after['events'][$id]) || $after['events'][$id] !== $payload) {
+            $metadata['breaking']++;
+        }
+    }
+    $pin = getenv('FLEXCRM_OASDIFF_VERSION');
+    requireThat(is_string($pin) && preg_match('/\A\d+\.\d+\.\d+\z/', $pin) === 1
+        && preg_match('/(?<![\d.])v?'.preg_quote($pin, '/').'(?![\d.])/', checked(['oasdiff', '--version'])) === 1, 'Pinned oasdiff binary required');
+    foreach ($before['files'] as $id => $old) {
+        if (!isset($after['files'][$id])) {
+            continue;
+        }
+        [$code, $output] = run(['oasdiff', 'breaking', '--fail-on', 'ERR', $old, $after['files'][$id]]);
+        if ($code !== 0) {
+            fwrite(STDERR, $output);
+            $metadata[$code === 1 ? 'breaking' : 'errors']++;
+        }
+    }
+    $out = isset($opts['out']) ? required($opts, 'out') : getcwd().'/compat-meta.json';
+    writeJson($out, $metadata);
+    echo encoded($metadata);
+    return $metadata['base_operations'] > 0 && $metadata['compared_operations'] > 0 && $metadata['base_events'] > 0
+        && $metadata['compared_events'] > 0 && $metadata['breaking'] === 0 && $metadata['errors'] === 0 ? 0 : 1;
+});

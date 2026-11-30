@@ -1,0 +1,30 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+namespace FlexCrm\Gate;
+
+require_once __DIR__.'/workspace';
+
+cli(static function () use ($argv): void {
+    requireThat(count($argv) === 1, 'Usage: docs-check');
+    $paths = explode("\0", checked(['git', 'ls-files', '-z', '*.md', ':(exclude)plan/**', ':(exclude).antigravity/**']));
+    if (!in_array('AGENTS.md', $paths, true)) {
+        $paths[] = 'AGENTS.md';
+    }
+    foreach (array_filter($paths, 'strlen') as $path) {
+        $text = file_get_contents(ROOT.'/'.$path);
+        requireThat(is_string($text) && preg_match('~\bphp8\.4\b|\bartisan\s+test\b|/home/[a-z0-9._-]+/|\bminio/minio\b|\bdev-main\b~i', $text) === 0,
+            "Deprecated command, path or dependency in $path");
+        preg_match_all('~!?\[[^]\n]+\]\(\s*<?([^>\s)]+)>?(?:\s+"[^"]*")?\s*\)~', $text, $links);
+        foreach ($links[1] as $link) {
+            if (preg_match('~\A(?:[a-z][a-z\d+.-]*:|#|//)~i', $link) === 1) {
+                continue;
+            }
+            $target = rawurldecode(explode('#', $link, 2)[0]);
+            requireThat(file_exists(ROOT.'/'.dirname($path).'/'.$target), "Broken link in $path: $link");
+        }
+    }
+    echo "Documentation checks passed\n";
+});

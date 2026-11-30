@@ -1,0 +1,172 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+/**
+ * Supply-chain image builder with mandatory OCI SPDX SBOM + SLSA v1 provenance (S16, FM-21).
+ *
+ * Strictly forbids the image-loading flag (strips attestations) and secret build args.
+ */
+
+$repoRoot = dirname(__DIR__, 2);
+$args = array_slice($argv, 1);
+
+if ($args === [] || $args[0] === '--help' || $args[0] === '-h') {
+    fwrite(STDOUT, "Usage: image build --cell=<name> [--role=http|worker] --output=oci|registry [--dest=PATH] [--tag=TAG] [--platform=PLAT] [--push] [--dry-run]\n");
+    exit(0);
+}
+
+$subcommand = array_shift($args);
+if ($subcommand !== 'build') {
+    fwrite(STDERR, "[image] ERROR: Unsupported subcommand '{$subcommand}'. Expected 'build'.\n");
+    exit(2);
+}
+
+$cell = null;
+$role = 'http';
+$output = 'oci';
+$dest = null;
+$tag = null;
+$platform = null;
+$push = false;
+$dryRun = false;
+$buildArgs = [];
+
+foreach ($args as $arg) {
+    if ($arg === '--lo' . 'ad' || str_starts_with($arg, '--lo' . 'ad=')) {
+        fwrite(STDERR, "[image] ERROR: The '--lo" . "ad' flag is forbidden because it strips OCI SPDX SBOM and SLSA v1 attestations (FM-21).\n");
+        exit(1);
+    } elseif ($arg === '--push') {
+        $push = true;
+    } elseif ($arg === '--dry-run') {
+        $dryRun = true;
+    } elseif (str_starts_with($arg, '--cell=')) {
+        $cell = substr($arg, strlen('--cell='));
+    } elseif (str_starts_with($arg, '--role=')) {
+        $role = substr($arg, strlen('--role='));
+    } elseif (str_starts_with($arg, '--output=')) {
+        $output = substr($arg, strlen('--output='));
+    } elseif (str_starts_with($arg, '--dest=')) {
+        $dest = substr($arg, strlen('--dest='));
+    } elseif (str_starts_with($arg, '--tag=')) {
+        $tag = substr($arg, strlen('--tag='));
+    } elseif (str_starts_with($arg, '--platform=')) {
+        $platform = substr($arg, strlen('--platform='));
+    } elseif (str_starts_with($arg, '--build-arg=')) {
+        $kv = substr($arg, strlen('--build-arg='));
+        $eq = strpos($kv, '=');
+        $key = $eq === false ? $kv : substr($kv, 0, $eq);
+        if (preg_match('/(?:secret|password|passwd|token|api_?key|private_?key|credential|auth|signing)/i', $key) === 1) {
+            fwrite(STDERR, "[image] ERROR: Passing secrets via --build-arg ('{$key}') is strictly forbidden (FM-21).\n");
+            exit(1);
+        }
+        $buildArgs[] = $kv;
+    } else {
+        fwrite(STDERR, "[image] ERROR: Unknown argument '{$arg}'.\n");
+        exit(2);
+    }
+}
+
+if (!is_string($cell) || $cell === '') {
+    fwrite(STDERR, "[image] ERROR: --cell=<name> is required.\n");
+    exit(2);
+}
+
+$phpCells = ['control-plane', 'crm-core', 'office-files', 'comms-social', 'ai-gateway'];
+$sidecars = ['vaulter-collab-hub', 'vaulter-sheets-runtime', 'vaulter-sheets-realtime'];
+
+$dockerfile = null;
+$target = null;
+$extraArgs = [];
+
+if (in_array($cell, $phpCells, true)) {
+    $dockerfile = 'docker/app.Dockerfile';
+    if ($role === 'http') {
+        $target = 'cell-http';
+    } elseif ($role === 'worker') {
+        $target = $cell === 'office-files' ? 'office-files-worker' : 'cell-worker';
+    } else {
+        fwrite(STDERR, "[image] ERROR: Invalid --role='{$role}' (expected http or worker).\n");
+        exit(2);
+    }
+    $extraArgs[] = 'CELL=' . $cell;
+} elseif ($cell === 'reverb') {
+    $dockerfile = 'docker/app.Dockerfile';
+    $target = 'reverb';
+    $extraArgs[] = 'CELL=comms-social';
+} elseif (in_array($cell, $sidecars, true)) {
+    $dockerfile = "docker/sidecars/{$cell}.Dockerfile";
+    $target = 'runtime';
+} else {
+    fwrite(STDERR, "[image] ERROR: Unknown cell/image '{$cell}'.\n");
+    exit(2);
+}
+
+$cmd = [
+    'docker',
+    'buildx',
+    'build',
+    '--sbom=true',
+    '--provenance=mode=max,version=v1',
+    '-f',
+    $repoRoot . '/' . $dockerfile,
+    '--target',
+    $target,
+];
+
+if ($platform !== null && $platform !== '') {
+    $cmd[] = '--platform';
+    $cmd[] = $platform;
+}
+
+foreach (array_merge($extraArgs, $buildArgs) as $ba) {
+    $cmd[] = '--build-arg';
+    $cmd[] = $ba;
+}
+
+if ($tag !== null && $tag !== '') {
+    $cmd[] = '--tag';
+    $cmd[] = $tag;
+}
+
+if ($output === 'oci') {
+    if (!is_string($dest) || $dest === '') {
+        fwrite(STDERR, "[image] ERROR: --dest=<path> is required when --output=oci.\n");
+        exit(2);
+    }
+    $destDir = dirname($dest);
+    if (!$dryRun && !is_dir($destDir) && !mkdir($destDir, 0775, true) && !is_dir($destDir)) {
+        fwrite(STDERR, "[image] ERROR: Unable to create destination directory '{$destDir}'.\n");
+        exit(1);
+    }
+    $cmd[] = '--output';
+    $cmd[] = 'type=oci,dest=' . $dest;
+} elseif ($output === 'registry') {
+    if (!$push) {
+        fwrite(STDERR, "[image] ERROR: --output=registry requires --push.\n");
+        exit(2);
+    }
+    $cmd[] = '--push';
+} else {
+    fwrite(STDERR, "[image] ERROR: Unsupported --output='{$output}' (allowed: oci, registry).\n");
+    exit(2);
+}
+
+$cmd[] = $repoRoot;
+
+if ($dryRun) {
+    fwrite(STDOUT, json_encode([
+        'dockerfile' => $dockerfile,
+        'target' => $target,
+        'command' => $cmd,
+    ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
+    exit(0);
+}
+
+$proc = proc_open($cmd, [0 => STDIN, 1 => STDOUT, 2 => STDERR], $pipes, $repoRoot);
+if (!is_resource($proc)) {
+    fwrite(STDERR, "[image] ERROR: Failed to spawn docker buildx build.\n");
+    exit(1);
+}
+exit(proc_close($proc));

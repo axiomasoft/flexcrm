@@ -1,0 +1,40 @@
+parameters:
+    scanDirectories:
+        - Collectors
+        - Rules
+        - Formatter
+
+services:
+    -
+        class: FlexCrm\Analysis\WireHandlerBindingCollector
+        tags: [phpstan.collector]
+    -
+        class: FlexCrm\Analysis\ContainerPortBindingCollector
+        tags: [phpstan.collector]
+    -
+        class: FlexCrm\Analysis\EloquentTableAccessCollector
+        tags: [phpstan.collector]
+    -
+        class: FlexCrm\Analysis\CallEdgeCollector
+        tags: [phpstan.collector]
+    -
+        class: FlexCrm\Analysis\CapabilityUseCollector
+        tags: [phpstan.collector]
+    -
+        class: FlexCrm\Analysis\McpToolBindingCollector
+        tags: [phpstan.collector]
+    -
+        class: FlexCrm\Analysis\TariffGateCollector
+        tags: [phpstan.collector]
+    -
+        class: FlexCrm\Analysis\AzGuardPermissionCollector
+        tags: [phpstan.collector]
+    -
+        class: FlexCrm\Analysis\RlsMigrationCollector
+        tags: [phpstan.collector]
+    -
+        class: FlexCrm\Analysis\ExportAstFactsRule
+        tags: [phpstan.rules.rule]
+    errorFormatter.astfacts:
+        class: FlexCrm\Analysis\AstFactsErrorFormatter
+        arguments: [@errorFormatter.table]

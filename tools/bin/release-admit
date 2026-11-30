@@ -1,0 +1,91 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+namespace FlexCrm\Gate;
+
+require_once __DIR__.'/suite';
+
+function digest(string $value): bool
+{
+    return preg_match('/\A[a-f0-9]{64}\z/', $value) === 1;
+}
+
+function boundFile(string $root, mixed $path, mixed $sha): string
+{
+    $file = runPath($root, $path);
+    requireThat(is_string($sha) && digest($sha) && hash_equals($sha, hash_file('sha256', $file)), "Evidence digest mismatch: $path");
+    return $file;
+}
+
+function bindingMode(array $entries): string
+{
+    if ($entries === [] || in_array('unavailable', $entries, true)) {
+        return 'unavailable';
+    }
+    $modes = array_values(array_unique($entries));
+    return count($modes) > 1 ? 'mixed' : $modes[0];
+}
+
+if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) {
+    cli(static function () use ($argv): void {
+        $opts = options(array_slice($argv, 1), ['evidence', 'out', 'profile']);
+        $profile = profile(isset($opts['profile']) ? required($opts, 'profile') : null);
+        $index = realpath(required($opts, 'evidence'));
+        $candidate = getenv('CANDIDATE_SHA');
+        $approved = getenv('FLEXCRM_RELEASE_INDEX_SHA256');
+        requireThat(is_string($index) && is_file($index) && is_string($candidate) && preg_match('/\A[a-f0-9]{40}\z/', $candidate) === 1
+            && is_string($approved) && digest($approved) && hash_equals($approved, hash_file('sha256', $index)),
+            'An externally retained release index digest and immutable candidate are required');
+        $bundle = json($index);
+        requireThat(($bundle['profile'] ?? null) === $profile && ($bundle['candidate_sha'] ?? null) === $candidate,
+            'Release evidence identity mismatch');
+        $root = dirname($index);
+        $batch = boundFile($root, $bundle['batch']['path'] ?? null, $bundle['batch']['sha256'] ?? null);
+        $status = verifyBatch($batch, $profile, expectedSuites());
+        $batchDocument = json($batch);
+        $receipts = $bundle['receipts'] ?? [];
+        requireThat(is_array($receipts) && array_is_list($receipts) && array_column($receipts, 'path') === $batchDocument['receipts'],
+            'Release index does not bind every child receipt');
+        foreach ($receipts as $receipt) {
+            boundFile(dirname($batch), $receipt['path'], $receipt['sha256'] ?? null);
+        }
+        $evidence = $bundle['runtime_evidence'] ?? [];
+        requireThat(is_array($evidence) && array_is_list($evidence) && $evidence !== [], 'Missing runtime evidence');
+        $modes = $seen = [];
+        foreach ($evidence as $entry) {
+            $path = boundFile($root, $entry['path'] ?? null, $entry['sha256'] ?? null);
+            $run = json($path);
+            $cell = $run['cell'] ?? '';
+            requireThat(in_array($cell, CELLS, true) && !isset($seen[$cell]) && ($run['profile'] ?? null) === $profile
+                && ($run['candidate_sha'] ?? null) === $candidate && ($run['batch_id'] ?? null) === $status['batch_id']
+                && ($run['skipped'] ?? null) === 0 && is_int($run['observations'] ?? null) && $run['observations'] > 0
+                && is_bool($run['live'] ?? null) && is_bool($run['double'] ?? null), 'Invalid runtime telemetry');
+            $modes[] = match ([$run['live'], $run['double']]) {
+                [true, false] => 'live', [false, true] => 'double',
+                [true, true] => 'mixed', default => 'unavailable',
+            };
+            $seen[$cell] = true;
+        }
+        requireThat(count($seen) === count(CELLS), 'Release telemetry must cover every cell');
+        $images = $bundle['oci'] ?? [];
+        requireThat(is_array($images) && array_is_list($images) && count($images) === count(CELLS), 'Missing OCI image archives');
+        $seen = [];
+        foreach ($images as $entry) {
+            $cell = $entry['cell'] ?? '';
+            requireThat(in_array($cell, CELLS, true) && !isset($seen[$cell]), 'Invalid OCI cell inventory');
+            $archive = boundFile($root, $entry['path'] ?? null, $entry['sha256'] ?? null);
+            checked([ROOT.'/tools/bin/verify-oci-attestations.sh', $archive]);
+            $seen[$cell] = true;
+        }
+        $binding = bindingMode($modes);
+        requireThat($binding === 'live', "Release binding is $binding");
+        $result = ['passed' => true, 'profile' => $profile, 'candidate_sha' => $candidate, 'binding_mode' => $binding,
+            'receipt_binding' => hash('sha256', "flexcrm.release-admit.v1\n".$approved."\n"), 'sbom_spdx_verified' => true, 'slsa_v1_verified' => true, 'receipts_verified' => $status['receipts_verified'], 'skipped_tests' => 0];
+        if (isset($opts['out'])) {
+            writeJson(required($opts, 'out'), $result);
+        }
+        echo encoded($result);
+    });
+}

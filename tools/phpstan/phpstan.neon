@@ -1,0 +1,17 @@
+includes:
+    - ../../vendor/larastan/larastan/extension.neon
+    - ../../vendor/axiomasoft/packman-modules/extension.neon
+    - ast-facts.neon
+
+parameters:
+    level: 5
+    phpVersion: 80600
+    noImplicitQueryBuilderCall: true
+    excludePaths:
+        analyse:
+            - ../../apps/*/tests/* (?)
+            - ../../apps/*/vendor/* (?)
+            - ../../modules/*/*/tests/* (?)
+            - ../../modules/*/*/vendor/* (?)
+            - ../../packages/*/tests/* (?)
+            - ../../packages/*/vendor/* (?)

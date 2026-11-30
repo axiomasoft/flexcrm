@@ -1,0 +1,67 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+namespace FlexCrm\Gate;
+
+require_once __DIR__.'/workspace';
+
+function baselineState(string $metadata): array
+{
+    $entry = json($metadata)['contracts_baseline'] ?? [];
+    $directory = dirname($metadata);
+    $archive = $directory.'/contracts-n1-baseline.tar';
+    $sha = $entry['sha'] ?? null;
+    $digest = $entry['archive_sha256'] ?? $entry['tar_sha256'] ?? $entry['sha256'] ?? null;
+    requireThat(is_string($sha) && preg_match('/\A[0-9a-f]{40}\z/', $sha) === 1
+        && is_string($digest) && preg_match('/\A[0-9a-f]{64}\z/', $digest) === 1, 'Invalid supervisor contracts baseline');
+    if (is_file($directory.'/contracts_baseline.sha')) {
+        requireThat(trim(file_get_contents($directory.'/contracts_baseline.sha')) === $sha, 'Contracts baseline revision mismatch');
+    }
+    requireThat($sha !== (getenv('CANDIDATE_SHA') ?: trim(checked(['git', 'rev-parse', 'HEAD']))), 'Contracts baseline is the candidate');
+    requireThat(is_file($archive) && !is_link($archive) && hash_equals($digest, hash_file('sha256', $archive)), 'Contracts baseline archive digest mismatch');
+    return [$sha, $digest, $archive];
+}
+
+function baselineMembers(string $archive): array
+{
+    $listing = checked(['tar', '--list', '--verbose', '--numeric-owner', '--quoting-style=escape', '-f', $archive]);
+    $entries = [];
+    foreach (explode("\n", trim($listing)) as $row) {
+        requireThat(preg_match('~\A([d-])\S+\s+\S+\s+\d+\s+\S+\s+\S+\s+((?:\./)?[A-Za-z0-9_./-]+|\.\/)\z~', $row, $match) === 1,
+            'Baseline archive contains an unsafe member');
+        $path = preg_replace('~^\./~', '', rtrim($match[2], '/'));
+        if ($path === '' || $path === '.') {
+            requireThat($match[1] === 'd', 'Invalid baseline root member');
+            continue;
+        }
+        requireThat(!str_starts_with($path, '/') && !in_array('..', explode('/', $path), true)
+            && !in_array('.', explode('/', $path), true) && !in_array('', explode('/', $path), true)
+            && !str_starts_with($path, '.') && !isset($entries[$path]), 'Unsafe or duplicate baseline archive member');
+        $entries[$path] = ['type' => $match[1], 'name' => $match[2]];
+    }
+    requireThat(in_array('-', array_column($entries, 'type'), true), 'Empty contracts baseline archive');
+    return $entries;
+}
+
+if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) {
+    cli(static function () use ($argv): void {
+        $opts = options(array_slice($argv, 1), ['baseline', 'out']);
+        $state = (getenv('FLEXCRM_SUPERVISOR_STATE_DIR') ?: '/var/lib/flexcrm-supervisor').'/preflight-baseline.json';
+        [$sha, $digest, $archive] = baselineState($opts['baseline'] ?? $state);
+        $out = isset($opts['out']) ? required($opts, 'out') : rtrim(sys_get_temp_dir(), '/').'/flexcrm-contracts-'.bin2hex(random_bytes(16));
+        requireThat(!file_exists($out) && !is_link($out), 'Baseline extraction requires a fresh directory');
+        umask(0077);
+        requireThat(mkdir($out, 0700), 'Cannot create baseline directory');
+        // The snapshot is verified again before interpreting its tar entries.
+        $copy = $out.'/.source.tar';
+        requireThat(copy($archive, $copy) && hash_equals($digest, hash_file('sha256', $copy)), 'Unable to retain verified baseline bytes');
+        $root = realpath($out);
+        baselineMembers($copy);
+        checked(['tar', '--extract', '--no-same-owner', '--no-same-permissions', '-f', $copy, '-C', $root]);
+        unlink($copy);
+        writeJson($root.'/.baseline.json', ['sha' => $sha, 'archive_sha256' => $digest]);
+        echo $root.PHP_EOL;
+    });
+}

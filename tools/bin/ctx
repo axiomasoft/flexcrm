@@ -1,0 +1,108 @@
+#!/usr/bin/env -S php -n
+<?php
+
+declare(strict_types=1);
+
+namespace FlexCrm\Gate;
+
+require_once __DIR__.'/workspace';
+
+function containsQuery(mixed $value, string $query): bool
+{
+    if (is_string($value)) {
+        return stripos($value, $query) !== false;
+    }
+    if (is_array($value)) {
+        foreach ($value as $item) {
+            if (containsQuery($item, $query)) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+function compactRows(array $header, array $rows, int $budget): string
+{
+    $header['matches'] = [];
+    foreach ($rows as $row) {
+        $header['matches'][] = $row;
+        if (strlen(encoded($header)) > $budget) {
+            array_pop($header['matches']);
+            $header['truncated'] = true;
+            break;
+        }
+    }
+    while (strlen(encoded($header)) > $budget) {
+        array_pop($header['matches']);
+    }
+    return encoded($header);
+}
+
+cli(static function () use ($argv): void {
+    $command = $argv[1] ?? null;
+    $query = $argv[2] ?? '';
+    requireThat($query !== '' && strlen($query) <= 256
+        && (($command === 'locate' && count($argv) === 3) || ($command === 'slice' && ($argv[3] ?? null) === '--compact' && count($argv) === 4)),
+        'Usage: ctx locate <symbol|route|table|module> | ctx slice <Module> --compact');
+    $tiers = array_fill(1, 5, []);
+    $add = static function (int $tier, string $name, string $path, array $extra = []) use (&$tiers): void {
+        $labels = [1 => 'ast_fact', 'contract_schema', 'manifest_policy', 'test_invariant', 'doc_adr'];
+        $tiers[$tier][] = ['evidence_tier' => "tier{$tier}_".$labels[$tier], 'name' => $name, 'path' => $path] + $extra;
+    };
+    foreach (CELLS as $cell) {
+        $path = "apps/$cell/service.json";
+        $service = json(ROOT.'/'.$path);
+        $fact = facts($cell);
+        foreach ($fact['facts'] as $type => $rows) {
+            foreach ($rows as $row) {
+                if (containsQuery($row, $query)) {
+                    $add(1, $row['symbol'] ?? $row['target'] ?? $row['name'] ?? $type, $row['path'],
+                        ['line' => $row['line'] ?? 1, 'fact' => $type]);
+                }
+            }
+        }
+        foreach (array_merge([$cell], $service['modules'], $service['vertical_modules'] ?? [], $service['rest_prefixes'], $service['wire_prefixes'], array_values($service['processes']['http']['health']), $service['db']['schemas']) as $name) {
+            if (containsQuery($name, $query)) {
+                $add(3, $name, $path);
+            }
+        }
+    }
+    foreach (modules() as $module) {
+        if (containsQuery($module, $query)) {
+            $add(3, $module['id'], 'architecture/manifests/modules.json', ['module_root' => $module['path']]);
+        }
+    }
+    $ownership = json(ROOT.'/architecture/manifests/data-ownership.json');
+    foreach (['control_plane', 'tenant_plane'] as $plane) {
+        foreach ($ownership['planes'][$plane]['schemas'] as $schema) {
+            foreach ($schema['key_tables'] ?? [] as $table) {
+                $qualified = $schema['schema'].'.'.$table;
+                if (containsQuery($qualified, $query)) {
+                    $add(3, $qualified, 'architecture/manifests/data-ownership.json');
+                }
+            }
+        }
+    }
+    if ($command === 'slice') {
+        foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(ROOT.'/contracts', \FilesystemIterator::SKIP_DOTS)) as $file) {
+            $path = substr($file->getPathname(), strlen(ROOT) + 1);
+            if ($file->isFile() && containsQuery($path, $query)) {
+                $add(2, $file->getFilename(), $path);
+            }
+        }
+        foreach (glob(ROOT.'/packages/*/tests/{Unit,Integration}/*Test.php', GLOB_BRACE) ?: [] as $file) {
+            $path = substr($file, strlen(ROOT) + 1);
+            if (containsQuery($path, $query)) {
+                $add(4, basename($file), $path);
+            }
+        }
+        $add(5, 'ADR-007, ADR-009 and ADR-010', 'plan/decisions/01-chassis-packages-corex.md');
+    }
+    $rows = array_merge(...array_values($tiers));
+    $unique = [];
+    foreach ($rows as $row) {
+        $unique[json_encode($row, JSON_THROW_ON_ERROR)] = $row;
+    }
+    echo compactRows(['query' => $query], $unique, $command === 'slice' ? 12288 : 2560);
+});

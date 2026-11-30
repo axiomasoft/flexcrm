@@ -1,0 +1,40 @@
+deptrac:
+  paths:
+    - ../../modules
+  exclude_files:
+    - '#/(?:tests|vendor)/#'
+  layers:
+    - name: Contracts
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Modules\\[^\\]+\\Contracts\\' }
+    - name: Domain
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Modules\\[^\\]+\\Domain\\' }
+    - name: Application
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Modules\\[^\\]+\\Application\\' }
+    - name: Infrastructure
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Modules\\[^\\]+\\Infrastructure\\' }
+    - name: Presentation
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Modules\\[^\\]+\\Presentation\\' }
+    - name: ChassisKernel
+      collectors:
+        - { type: classLike, value: '^FlexChassis\\Kernel\\' }
+    - name: ChassisRuntimeWireOutbox
+      collectors:
+        - { type: classLike, value: '^FlexChassis\\(?:Runtime|Wire|Outbox|Testing)\\' }
+    - name: VendorDomainPackages
+      collectors:
+        - { type: classLike, value: '^(?:AxiomaSoft|Packman|Tenant|Tariffler|AzGuard|Vaulter|Billium|Commerz|Chatom|SocKit|KnowKit|AgenTools|Proxyma|ControLLM|Illuminate\\Database)\\' }
+    - name: Framework
+      collectors:
+        - { type: classLike, value: '^Illuminate\\(?:Contracts|Container|Support|Http|Routing|Foundation|Validation)\\' }
+  ruleset:
+    Contracts: []
+    Domain: [Contracts, ChassisKernel]
+    Application: [Domain, Contracts, ChassisKernel]
+    Infrastructure: [Application, Domain, Contracts, ChassisKernel, ChassisRuntimeWireOutbox, VendorDomainPackages, Framework]
+    Presentation: [Application, Domain, Contracts, Infrastructure, ChassisKernel, Framework]
+  skip_violations: {}

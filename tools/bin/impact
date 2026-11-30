@@ -1,0 +1,66 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+namespace FlexCrm\Gate;
+
+require_once __DIR__.'/workspace';
+
+try {
+    $opts = options(array_slice($argv, 1), ['base-sha', 'candidate-sha']);
+    $base = $opts['base-sha'] ?? getenv('BASE_SHA');
+    $candidate = $opts['candidate-sha'] ?? getenv('CANDIDATE_SHA');
+    foreach ([$base, $candidate] as $revision) {
+        requireThat(is_string($revision) && preg_match('/\A[0-9a-f]{40}\z/', $revision) === 1, 'Missing immutable revision');
+    }
+    $facts = freshFacts($candidate);
+    $paths = explode("\0", checked(['git', 'diff', '--no-renames', '--name-only', '-z', "$base..$candidate", '--']));
+    $changed = [];
+    foreach (array_filter($paths, 'strlen') as $path) {
+        requireThat(preg_match('~\A(?:apps|modules|contracts|architecture/generated/ast-facts)/~', $path) === 1
+            && !str_starts_with($path, 'contracts/_shared/'), "Shared or unclassified path: $path");
+        $owners = [];
+        foreach (CELLS as $cell) {
+            foreach (array_merge(cellRoots($cell), ["contracts/$cell"]) as $root) {
+                if (str_starts_with($path, "$root/")) {
+                    $owners[] = $cell;
+                }
+            }
+            if ($path === "architecture/generated/ast-facts/$cell.json") {
+                $owners[] = $cell;
+            }
+        }
+        requireThat($owners !== [], "Unmapped path: $path");
+        foreach ($owners as $cell) {
+            $changed[$cell] = true;
+        }
+    }
+    $services = $packages = [];
+    foreach (CELLS as $cell) {
+        $services[$cell] = json(ROOT."/apps/$cell/service.json");
+        $packages[$cell] = array_keys(json(ROOT."/apps/$cell/composer.json")['require']);
+    }
+    do {
+        $previous = $changed;
+        foreach (array_keys($previous) as $owner) {
+            $provided = $services[$owner]['provides'];
+            foreach (CELLS as $cell) {
+                $consumed = $services[$cell]['consumes'];
+                if (array_intersect($provided['http'] ?? [], $consumed['http'] ?? [])
+                    || array_intersect($provided['events'] ?? [], $consumed['events'] ?? [])
+                    || in_array('flexcrm/'.$owner, $packages[$cell], true)) {
+                    $changed[$cell] = true;
+                }
+                foreach ($facts[$cell]['facts']['call_edges'] ?? [] as $edge) {
+                    if (($edge['target_cell'] ?? null) === $owner) {
+                        $changed[$cell] = true;
+                    }
+                }
+            }
+        }
+    } while ($previous !== $changed);
+    echo encoded(['mode' => 'pr-fast', 'cells' => array_values(array_intersect(CELLS, array_keys($changed)))]);
+} catch (\Throwable $error) {
+    echo encoded(['mode' => 'full', 'cells' => CELLS, 'reason' => $error->getMessage()]);
+}

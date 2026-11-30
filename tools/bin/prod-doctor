@@ -1,0 +1,300 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+/**
+ * Production hardening & runtime readiness diagnostics (S10, FM-21..FM-24).
+ */
+
+$repoRoot = dirname(__DIR__, 2);
+require_once $repoRoot . '/packages/runtime/src/bootstrap.php';
+
+use FlexChassis\Runtime\FileSecrets;
+
+$verifySecretRotation = false;
+$secretsDir = null;
+$jsonOutput = false;
+$liveCheck = false;
+
+foreach (array_slice($argv, 1) as $arg) {
+    if ($arg === '--verify-secret-rotation') {
+        $verifySecretRotation = true;
+    } elseif (str_starts_with($arg, '--secrets-dir=')) {
+        $secretsDir = substr($arg, strlen('--secrets-dir='));
+    } elseif ($arg === '--json') {
+        $jsonOutput = true;
+    } elseif ($arg === '--live') {
+        $liveCheck = true;
+    } elseif ($arg === '--help' || $arg === '-h') {
+        fwrite(STDOUT, "Usage: prod-doctor [--verify-secret-rotation] [--secrets-dir=PATH] [--live] [--json]\n");
+        exit(0);
+    } else {
+        fwrite(STDERR, "Unknown argument: {$arg}\n");
+        exit(2);
+    }
+}
+
+$errors = [];
+$checks = [];
+
+// 1. Run canonical compose-prod --check
+$composeCheck = runCmd([PHP_BINARY, $repoRoot . '/tools/bin/compose-prod', '--check'], $repoRoot);
+$checks['compose_prod'] = $composeCheck['code'] === 0;
+if ($composeCheck['code'] !== 0) {
+    $errors[] = 'compose-prod --check failed: ' . trim($composeCheck['stderr'] ?: $composeCheck['stdout']);
+}
+
+// 2. Verify Dockerfiles, PHP ini, Nginx internal location, init-storage, ClamAV, SeaweedFS
+$checks['sidecar_dockerfiles'] = true;
+foreach ([
+    'docker/sidecars/vaulter-collab-hub.Dockerfile',
+    'docker/sidecars/vaulter-sheets-runtime.Dockerfile',
+    'docker/sidecars/vaulter-sheets-realtime.Dockerfile',
+] as $rel) {
+    $path = $repoRoot . '/' . $rel;
+    if (!is_file($path)) {
+        $checks['sidecar_dockerfiles'] = false;
+        $errors[] = "Missing sidecar Dockerfile: {$rel}";
+        continue;
+    }
+    $content = (string) file_get_contents($path);
+    if (!str_contains($content, 'libatomic1') || !str_contains($content, '26.13.1')) {
+        $checks['sidecar_dockerfiles'] = false;
+        $errors[] = "{$rel} must install libatomic1 and target Node >= 26.13.1 (FM-22).";
+    }
+}
+
+$appDockerfile = (string) @file_get_contents($repoRoot . '/docker/app.Dockerfile');
+$appDockerfileOk = true;
+foreach ([
+    '--classmap-authoritative',
+    'opcache.file_cache_read_only=0',
+    'pm.max_requests = 1',
+    'process_control_timeout = 25s',
+    'STOPSIGNAL SIGQUIT',
+    'STOPSIGNAL SIGTERM',
+    'libatomic1',
+    '26.13.1',
+    'MacroSecurityLevel',
+    'dpkg --compare-versions "$INSTALLED_LO" ge 26.2.7',
+    'PR_SET_SECCOMP',
+    'pecl install uv',
+] as $needle) {
+    if (!str_contains($appDockerfile, $needle)) {
+        $appDockerfileOk = false;
+        $errors[] = "docker/app.Dockerfile missing required hardening directive: {$needle}";
+    }
+}
+$checks['app_dockerfile'] = $appDockerfileOk;
+
+$opcacheIni = (string) @file_get_contents($repoRoot . '/docker/php/opcache.ini');
+if (!str_contains($opcacheIni, 'opcache.file_cache_read_only=1')) {
+    $errors[] = 'docker/php/opcache.ini must enforce opcache.file_cache_read_only=1.';
+}
+$runtimeIni = (string) @file_get_contents($repoRoot . '/docker/php/runtime.ini');
+if (!str_contains($runtimeIni, 'zend.assertions=-1')) {
+    $errors[] = 'docker/php/runtime.ini must set zend.assertions=-1.';
+}
+
+$nginxDefault = (string) @file_get_contents($repoRoot . '/docker/nginx/default.conf');
+if (preg_match('/location\s+\^~\s+\/_internal_files\/\s*\{[^}]*internal;[^}]*Cache-Control\s+"private,\s*no-store"\s+always;[^}]*disable_symlinks\s+on;/s', $nginxDefault) !== 1) {
+    $errors[] = 'docker/nginx/default.conf missing hardened location ^~ /_internal_files/ block (S12).';
+}
+
+$initStorage = (string) @file_get_contents($repoRoot . '/docker/scripts/init-storage.php');
+if (!str_contains($initStorage, '#[\\NoDiscard') || !str_contains($initStorage, 'flock(')) {
+    $errors[] = 'docker/scripts/init-storage.php must use #[\\NoDiscard] flock().';
+}
+
+$s3Json = json_decode((string) @file_get_contents($repoRoot . '/docker/seaweedfs/s3.json'), true);
+if (!is_array($s3Json) || empty($s3Json['identities'])) {
+    $errors[] = 'docker/seaweedfs/s3.json must define valid SeaweedFS identities.';
+}
+
+// 3. Scan compose*.yaml, docker/, tools/bin/, Makefile for banned strings or --lo ad
+$scanCmd = runCmd(['git', '-C', $repoRoot, 'ls-files', '-z', '--', 'compose*.yaml', 'docker', 'tools/bin', 'Makefile'], $repoRoot);
+$trackedFiles = $scanCmd['code'] === 0 ? array_filter(explode("\0", $scanCmd['stdout'])) : [];
+$bannedRegex = '/('
+    . 'mini' . 'o\/mini' . 'o|'
+    . 'dxflrs\/gara' . 'ge|'
+    . 'gara' . 'ge:|'
+    . 'dunglas\/mercu' . 're|'
+    . 'goten' . 'berg|'
+    . 'weasy' . 'print|'
+    . 'buildx[[:space:]]+build.*--lo' . 'ad'
+    . ')/i';
+foreach ($trackedFiles as $relPath) {
+    $full = $repoRoot . '/' . $relPath;
+    if (!is_file($full)) {
+        continue;
+    }
+    $raw = (string) file_get_contents($full);
+    if (preg_match($bannedRegex, $raw, $m) === 1) {
+        $errors[] = "Forbidden match '{$m[1]}' found in {$relPath}.";
+    }
+}
+
+// 4. Optional directory-mounted secret dir inspection
+if ($secretsDir !== null) {
+    if (!is_dir($secretsDir)) {
+        $errors[] = "Secrets mount path is not a directory: {$secretsDir}";
+    } else {
+        $dirStat = @stat($secretsDir);
+        $checks['secrets_dir_ino'] = $dirStat !== false ? $dirStat['ino'] : null;
+        foreach (scandir($secretsDir) ?: [] as $item) {
+            if ($item === '.' || $item === '..') {
+                continue;
+            }
+            $p = $secretsDir . '/' . $item;
+            if (!is_file($p)) {
+                $errors[] = "Non-regular file inside secrets directory: {$p}";
+            }
+        }
+    }
+}
+
+// 5. Secret directory inode rotation verification
+if ($verifySecretRotation) {
+    $rotationResult = verifyDirectorySecretRotation();
+    $checks['secret_rotation'] = $rotationResult;
+    if ($rotationResult['ok'] !== true) {
+        $errors[] = 'Directory secret rotation check failed: ' . ($rotationResult['error'] ?? 'unknown');
+    }
+}
+
+// 6. Optional live Compose checks (only when explicitly requested via --live)
+if ($liveCheck) {
+    $liveChecks = runLiveComposeChecks($repoRoot);
+    $checks['live'] = $liveChecks;
+    foreach ($liveChecks['errors'] as $liveErr) {
+        $errors[] = $liveErr;
+    }
+}
+
+$ok = $errors === [];
+if ($jsonOutput) {
+    fwrite(STDOUT, json_encode(['ok' => $ok, 'checks' => $checks, 'errors' => $errors], JSON_PRETTY_PRINT) . "\n");
+} else {
+    if ($ok) {
+        fwrite(STDOUT, "[prod-doctor] OK: All production hardening diagnostics passed.\n");
+    } else {
+        foreach ($errors as $e) {
+            fwrite(STDERR, "[prod-doctor] ERROR: {$e}\n");
+        }
+    }
+}
+
+exit($ok ? 0 : 1);
+
+/**
+ * @return array{ok: bool, before_ino?: int, after_ino?: int, error?: string}
+ */
+function verifyDirectorySecretRotation(): array
+{
+    $tmp = sys_get_temp_dir() . '/flexcrm-prod-doctor-rot-' . bin2hex(random_bytes(6));
+    mkdir($tmp . '/v1', 0700, true);
+    mkdir($tmp . '/v2', 0700, true);
+    try {
+        $k1 = base64_encode(random_bytes(32));
+        $k2 = base64_encode(random_bytes(32));
+        file_put_contents($tmp . '/v1/wire.json', json_encode(['active' => 'k1', 'keys' => ['k1' => $k1]], JSON_THROW_ON_ERROR));
+        file_put_contents($tmp . '/v2/wire.json', json_encode(['active' => 'k2', 'keys' => ['k1' => $k1, 'k2' => $k2]], JSON_THROW_ON_ERROR));
+        $secrets = new FileSecrets($tmp . '/v1');
+        $first = $secrets->key('wire.json', 32);
+        $beforeStat = stat($tmp . '/v1/wire.json');
+        $beforeIno = $beforeStat !== false ? $beforeStat['ino'] : 0;
+
+        rename($tmp . '/v2/wire.json', $tmp . '/v1/wire.json');
+
+        clearstatcache(true);
+        $afterStat = stat($tmp . '/v1/wire.json');
+        $afterIno = $afterStat !== false ? $afterStat['ino'] : 0;
+        $second = $secrets->key('wire.json', 32);
+
+        if ($first['kid'] !== 'k1' || $second['kid'] !== 'k2' || $beforeIno === $afterIno) {
+            return ['ok' => false, 'error' => 'Rotated key or inode did not update after atomic file replacement.'];
+        }
+        return ['ok' => true, 'before_ino' => $beforeIno, 'after_ino' => $afterIno];
+    } catch (Throwable $e) {
+        return ['ok' => false, 'error' => $e->getMessage()];
+    } finally {
+        foreach ([$tmp . '/v1/wire.json', $tmp . '/v2/wire.json'] as $f) {
+            if (is_link($f) || is_file($f)) {
+                @unlink($f);
+            }
+        }
+        foreach ([$tmp . '/v1', $tmp . '/v2', $tmp] as $d) {
+            if (is_dir($d)) {
+                @rmdir($d);
+            }
+        }
+        @rmdir($tmp);
+    }
+}
+
+/**
+ * @return array{errors: list<string>}
+ */
+function runLiveComposeChecks(string $repoRoot): array
+{
+    $errs = [];
+    $compose = ['docker', 'compose', '-f', $repoRoot . '/compose.prod.yaml', 'exec', '-T'];
+    $pg = runCmd([
+        ...$compose, 'postgres', 'sh', '-ec',
+        'export PGPASSWORD="$(cat "$POSTGRES_PASSWORD_FILE")"; exec psql -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "SHOW data_directory;"',
+    ], $repoRoot);
+    if ($pg['code'] !== 0 || !str_starts_with(trim($pg['stdout']), '/var/lib/postgresql/19/')) {
+        $errs[] = 'Live PG 19 data_directory does not start with /var/lib/postgresql/19/.';
+    }
+    $redis = runCmd([
+        ...$compose, 'redis', 'redis-cli', '--raw', 'CONFIG', 'GET', 'maxmemory-policy', 'appendonly', 'appendfsync',
+    ], $repoRoot);
+    $redisConfig = preg_split('/\R/', trim($redis['stdout']));
+    foreach (['maxmemory-policy' => 'noeviction', 'appendonly' => 'yes', 'appendfsync' => 'everysec'] as $key => $expected) {
+        $index = array_search($key, $redisConfig, true);
+        if ($redis['code'] !== 0 || $index === false || ($redisConfig[$index + 1] ?? null) !== $expected) {
+            $errs[] = "Live Redis config must set {$key} to {$expected}.";
+        }
+    }
+    $clam = runCmd([
+        ...$compose, 'clamav', 'sh', '-ec', <<<'SH'
+test -n "$(find /etc/clamav/certs -type f -print -quit)"
+test "$(stat -f -c %T /tmp/scans)" != tmpfs
+test -w /tmp/scans && test -w /var/lib/clamav-data
+clamdscan --config-file=/etc/clamav/clamd.conf --ping 1
+for process in /proc/[0-9]*; do
+    if [ "$(cat "$process/comm" 2>/dev/null)" = clamd ]; then
+        tr '\000' '\n' <"$process/cmdline" | grep -Fx -- '--config-file=/etc/clamav/clamd.conf'
+        grep -Fx 'DatabaseDirectory /var/lib/clamav-data' /etc/clamav/clamd.conf
+        grep -Fx 'TemporaryDirectory /tmp/scans' /etc/clamav/clamd.conf
+        grep -Fx 'DatabaseDirectory /var/lib/clamav-data' /etc/clamav/freshclam.conf
+        exit 0
+    fi
+done
+exit 1
+SH,
+    ], $repoRoot);
+    if ($clam['code'] !== 0) {
+        $errs[] = 'Live ClamAV failed its daemon configuration, certificate, or disk-backed storage checks.';
+    }
+    return ['errors' => $errs];
+}
+
+/**
+ * @param list<string> $cmd
+ * @return array{code:int,stdout:string,stderr:string}
+ */
+function runCmd(array $cmd, string $cwd): array
+{
+    $proc = proc_open($cmd, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $cwd);
+    if (!is_resource($proc)) {
+        return ['code' => 1, 'stdout' => '', 'stderr' => 'proc_open failed'];
+    }
+    fclose($pipes[0]);
+    $stdout = stream_get_contents($pipes[1]) ?: '';
+    $stderr = stream_get_contents($pipes[2]) ?: '';
+    fclose($pipes[1]);
+    fclose($pipes[2]);
+    return ['code' => proc_close($proc), 'stdout' => $stdout, 'stderr' => $stderr];
+}

@@ -1,0 +1,36 @@
+# Scenario & Docker Smoke / S3 CAS Probe Overlay (used with compose.yaml)
+
+services:
+  s3-probe-runner:
+    image: ${FLEXCRM_IMAGE_PREFIX:-flexcrm}/crm-core-http:${FLEXCRM_IMAGE_TAG:-latest}
+    user: "10001:10001"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=128m
+      - /run:rw,nosuid,nodev,size=16m
+    environment:
+      APP_ENV: testing
+      SEAWEEDFS_S3_ENDPOINT: http://seaweedfs:8333
+      SEAWEEDFS_ACCESS_KEY: flexcrm-dev-access
+      SEAWEEDFS_SECRET_KEY: flexcrm-dev-secret-key
+      SEAWEEDFS_BUCKET: flexcrm-cas-probe
+      FLEXCRM_TEST_ALLOWED_DB_HOSTS: postgres,127.0.0.1
+    depends_on:
+      seaweedfs:
+        condition: service_healthy
+    volumes:
+      - type: bind
+        source: .
+        target: /workspace
+        read_only: true
+    working_dir: /workspace
+    entrypoint: ["php"]
+    command:
+      - packages/kernel/vendor/bin/phpunit
+      - tools/tests/Docker/S3ConditionalWriteProbeTest.php
+      - --do-not-cache-result
+      - --fail-on-skipped

@@ -12,6 +12,7 @@ node_modules/
 __pycache__/
 *.pyc
 target/
+.antigravity/state
 
 # Local environment & runtime artifacts
 .env
@@ -23,3 +24,6 @@ plan/runtime/
 .DS_Store
 .idea/
 .vscode/
+
+.deptrac.cache
+.phpunit.result.cache

@@ -1,0 +1,28 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+namespace FlexCrm\Gate;
+
+require_once __DIR__.'/workspace';
+
+cli(static function () use ($argv): void {
+    $opts = options(array_slice($argv, 1), ['evidence']);
+    $cards = glob(ROOT.'/plan/phases/phase-*/*P[0-9]*.[0-9]*.md') ?: [];
+    requireThat($cards !== [], 'No task cards');
+    $ids = [];
+    foreach ($cards as $path) {
+        requireThat(preg_match('/\A(P\d+\.\d+)-/', basename($path), $match) === 1, "Invalid task card: $path");
+        requireThat(!isset($ids[$match[1]]), 'Duplicate task ID '.$match[1]);
+        $ids[$match[1]] = true;
+        $content = file_get_contents($path);
+        requireThat(preg_match('/^## 1\. /m', $content) === 1 && preg_match('/^## 2\. /m', $content) === 1, "Missing reads or write set: $path");
+    }
+    if (isset($opts['evidence'])) {
+        $record = json(required($opts, 'evidence'));
+        requireThat(isset($ids[$record['task_id'] ?? '']) && ($record['profile'] ?? null) === profile()
+            && ($record['skipped'] ?? null) === 0 && is_int($record['assertions'] ?? null) && $record['assertions'] > 0, 'Invalid task evidence');
+    }
+    echo encoded(['task_cards' => count($ids), 'passed' => true]);
+});
