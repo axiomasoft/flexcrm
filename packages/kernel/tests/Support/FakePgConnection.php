@@ -1,0 +1,379 @@
+<?php
+
+declare(strict_types=1);
+
+namespace FlexChassis\Kernel\Tests\Support;
+
+use Closure;
+use Illuminate\Contracts\Database\Query\Expression;
+use Illuminate\Database\ConnectionInterface;
+use Illuminate\Database\Query\Builder;
+use PDO;
+use RuntimeException;
+use stdClass;
+
+/**
+ * Deterministic in-memory PostgreSQL connection simulator enforcing:
+ * - Strict SET TRANSACTION ISOLATION LEVEL ordering (raises SQLSTATE 25001 if run after SELECT/set_config).
+ * - Transaction-local set_config(..., true) GUC storage with savepoint rollback semantics.
+ * - Configurable public.tenant_binding row, pg_shdescription ownership comment, and backend PID drift.
+ */
+final class FakePgConnection implements ConnectionInterface
+{
+    private int $txLevel = 0;
+
+    private bool $hasExecutedQueryInTx = false;
+
+    public string $currentIsolation = 'read committed';
+
+    public int $backendPid = 4242;
+
+    public string $databaseName = 'app_test_11223344_acc';
+
+    public ?string $ownershipComment = null;
+
+    /** @var array{singleton: bool, protocol: string, owner_id: string, resource_ref: string, incarnation: string, recovery_generation: string}|null */
+    public ?array $tenantBinding = null;
+
+    /** @var list<array{sql: string, bindings: array<int|string, mixed>}> */
+    public array $executedStatements = [];
+
+    /** @var array<string, string> */
+    public array $transactionGucs = [];
+
+    /** @var list<array<string, string>> */
+    private array $gucSavepointStack = [];
+
+    /** @var list<string> */
+    public array $committedWrites = [];
+
+    /** @var list<string> */
+    private array $stagedWrites = [];
+
+    /** @var list<list<string>> */
+    private array $writeSavepointStack = [];
+
+    private ?PDO $pdo;
+
+    public function __construct(?PDO $pdo = null)
+    {
+        $this->pdo = $pdo ?? new FakePdo;
+    }
+
+    public function getPdo(): ?PDO
+    {
+        return $this->pdo;
+    }
+
+    public function getRawPdo(): ?PDO
+    {
+        return $this->pdo;
+    }
+
+    public function simulateReconnect(?PDO $newPdo = null): void
+    {
+        $this->pdo = $newPdo ?? new FakePdo;
+        $this->backendPid++;
+    }
+
+    public function stageWrite(string $marker): void
+    {
+        $this->stagedWrites[] = $marker;
+    }
+
+    public function table($table, $as = null): Builder
+    {
+        throw new RuntimeException('Query builder is not used in kernel unit tests.');
+    }
+
+    public function raw($value): Expression
+    {
+        throw new RuntimeException('Raw expressions are not used in FakePgConnection.');
+    }
+
+    public function selectOne($query, $bindings = [], $useReadPdo = true): mixed
+    {
+        $this->executedStatements[] = ['sql' => $query, 'bindings' => $bindings];
+        if ($this->txLevel > 0) {
+            $this->hasExecutedQueryInTx = true;
+        }
+
+        if (str_contains($query, 'pg_catalog.shobj_description')) {
+            $row = new stdClass;
+            $row->comment = $this->ownershipComment;
+
+            return $row;
+        }
+
+        if (str_contains($query, 'pg_catalog.set_config') && ! str_contains($query, 'WITH binding AS')) {
+            $guc = (string) ($bindings[0] ?? '');
+            $val = (string) ($bindings[1] ?? '');
+            $this->transactionGucs[$guc] = $val;
+            $row = new stdClass;
+            $row->token = $val;
+
+            return $row;
+        }
+
+        if (str_contains($query, 'WITH binding AS')) {
+            $bindingOk = $this->evaluateBinding($query, array_values($bindings));
+
+            // Apply set_config calls in the CTE just like PG 19 does in 1 RTT.
+            $idx = 0;
+            if (str_contains($query, 'FROM public.tenant_binding b')) {
+                if (str_contains($query, 'AND b.protocol =')) {
+                    $idx += 4;
+                    if (str_contains($query, 'AND b.recovery_generation =')) {
+                        $idx++;
+                    }
+                } else {
+                    $idx++;
+                }
+            }
+
+            // search_path
+            $this->transactionGucs['search_path'] = (string) ($bindings[$idx++] ?? '');
+            // 7 core GUCs (pairs of name, value)
+            for ($i = 0; $i < 7; $i++) {
+                $name = (string) ($bindings[$idx++] ?? '');
+                $val = (string) ($bindings[$idx++] ?? '');
+                $this->transactionGucs[$name] = $val;
+            }
+            // optional statement_timeout
+            if (str_contains($query, "set_config('statement_timeout'")) {
+                $this->transactionGucs['statement_timeout'] = (string) ($bindings[$idx++] ?? '');
+            }
+            // extension GUCs (triples of val, key, val)
+            while ($idx + 2 < count($bindings)) {
+                $condVal = $bindings[$idx];
+                $extKey = (string) $bindings[$idx + 1];
+                $extVal = $bindings[$idx + 2];
+                if ($condVal !== null && $extVal !== null) {
+                    $this->transactionGucs[$extKey] = (string) $extVal;
+                }
+                $idx += 3;
+            }
+
+            $row = new stdClass;
+            $row->binding_ok = $bindingOk;
+            $row->backend_pid = $this->backendPid;
+
+            return $row;
+        }
+
+        if (str_contains($query, 'pg_catalog.pg_backend_pid()')) {
+            $row = new stdClass;
+            $row->backend_pid = $this->backendPid;
+
+            return $row;
+        }
+
+        return null;
+    }
+
+    public function scalar($query, $bindings = [], $useReadPdo = true): mixed
+    {
+        return null;
+    }
+
+    public function select($query, $bindings = [], $useReadPdo = true, array $fetchUsing = []): array
+    {
+        $this->executedStatements[] = ['sql' => $query, 'bindings' => $bindings];
+        if ($this->txLevel > 0) {
+            $this->hasExecutedQueryInTx = true;
+        }
+
+        return [];
+    }
+
+    public function cursor($query, $bindings = [], $useReadPdo = true, array $fetchUsing = []): \Generator
+    {
+        yield from [];
+    }
+
+    public function insert($query, $bindings = []): bool
+    {
+        return $this->statement($query, $bindings);
+    }
+
+    public function update($query, $bindings = []): int
+    {
+        $this->statement($query, $bindings);
+
+        return 1;
+    }
+
+    public function delete($query, $bindings = []): int
+    {
+        $this->statement($query, $bindings);
+
+        return 1;
+    }
+
+    public function statement($query, $bindings = []): bool
+    {
+        $this->executedStatements[] = ['sql' => $query, 'bindings' => $bindings];
+
+        if (stripos($query, 'SET TRANSACTION ISOLATION LEVEL') === 0) {
+            if ($this->txLevel <= 0) {
+                throw new RuntimeException('SQLSTATE[25P01]: SET TRANSACTION ISOLATION LEVEL called outside transaction.');
+            }
+            if ($this->hasExecutedQueryInTx) {
+                throw new RuntimeException('SQLSTATE[25001]: SET TRANSACTION ISOLATION LEVEL must be called before any query.');
+            }
+            if (preg_match('/SET TRANSACTION ISOLATION LEVEL\s+([A-Z ]+?)(?:,\s*READ ONLY)?$/i', $query, $m) === 1) {
+                $this->currentIsolation = strtolower(trim($m[1]));
+            }
+
+            return true;
+        }
+
+        if ($this->txLevel > 0) {
+            $this->hasExecutedQueryInTx = true;
+        }
+
+        return true;
+    }
+
+    public function affectingStatement($query, $bindings = []): int
+    {
+        $this->statement($query, $bindings);
+
+        return 1;
+    }
+
+    public function unprepared($query): bool
+    {
+        return $this->statement($query);
+    }
+
+    public function prepareBindings(array $bindings): array
+    {
+        return $bindings;
+    }
+
+    public function transaction(Closure $callback, $attempts = 1): mixed
+    {
+        $this->beginTransaction();
+        try {
+            $res = $callback($this);
+            $this->commit();
+
+            return $res;
+        } catch (\Throwable $e) {
+            $this->rollBack();
+            throw $e;
+        }
+    }
+
+    public function beginTransaction(): void
+    {
+        if ($this->txLevel === 0) {
+            $this->executedStatements[] = ['sql' => 'BEGIN', 'bindings' => []];
+            $this->hasExecutedQueryInTx = false;
+            $this->transactionGucs = [];
+            $this->stagedWrites = [];
+            if ($this->pdo instanceof FakePdo) {
+                $this->pdo->simulatedInTransaction = true;
+            }
+        } else {
+            $this->executedStatements[] = ['sql' => 'SAVEPOINT trans'.($this->txLevel + 1), 'bindings' => []];
+            $this->gucSavepointStack[] = $this->transactionGucs;
+            $this->writeSavepointStack[] = $this->stagedWrites;
+        }
+
+        $this->txLevel++;
+    }
+
+    public function commit(): void
+    {
+        if ($this->txLevel <= 0) {
+            return;
+        }
+
+        $this->txLevel--;
+        if ($this->txLevel === 0) {
+            $this->executedStatements[] = ['sql' => 'COMMIT', 'bindings' => []];
+            $this->committedWrites = array_merge($this->committedWrites, $this->stagedWrites);
+            $this->stagedWrites = [];
+            $this->transactionGucs = [];
+            $this->hasExecutedQueryInTx = false;
+        } else {
+            array_pop($this->gucSavepointStack);
+            array_pop($this->writeSavepointStack);
+        }
+    }
+
+    public function rollBack(): void
+    {
+        if ($this->txLevel <= 0) {
+            return;
+        }
+
+        $this->txLevel--;
+        if ($this->txLevel === 0) {
+            $this->executedStatements[] = ['sql' => 'ROLLBACK', 'bindings' => []];
+            $this->stagedWrites = [];
+            $this->transactionGucs = [];
+            $this->hasExecutedQueryInTx = false;
+            $this->currentIsolation = 'read committed';
+        } else {
+            $this->executedStatements[] = ['sql' => 'ROLLBACK TO SAVEPOINT trans'.($this->txLevel + 1), 'bindings' => []];
+            $this->transactionGucs = array_pop($this->gucSavepointStack) ?? [];
+            $this->stagedWrites = array_pop($this->writeSavepointStack) ?? [];
+        }
+    }
+
+    public function transactionLevel(): int
+    {
+        return $this->txLevel;
+    }
+
+    public function pretend(Closure $callback): array
+    {
+        return [];
+    }
+
+    public function getDatabaseName(): string
+    {
+        return $this->databaseName;
+    }
+
+    /**
+     * @param  list<mixed>  $bindings
+     */
+    private function evaluateBinding(string $query, array $bindings): bool
+    {
+        if (! str_contains($query, 'FROM public.tenant_binding b')) {
+            return true;
+        }
+
+        if ($this->tenantBinding === null) {
+            return false;
+        }
+
+        if (! $this->tenantBinding['singleton']) {
+            return false;
+        }
+
+        if (str_contains($query, 'AND b.protocol =')) {
+            $protocol = $bindings[0] ?? null;
+            $owner = $bindings[1] ?? null;
+            $resourceRef = $bindings[2] ?? null;
+            $incarnation = $bindings[3] ?? null;
+
+            $matches = $this->tenantBinding['protocol'] === $protocol
+                && $this->tenantBinding['owner_id'] === $owner
+                && $this->tenantBinding['resource_ref'] === $resourceRef
+                && $this->tenantBinding['incarnation'] === $incarnation;
+
+            if ($matches && str_contains($query, 'AND b.recovery_generation =')) {
+                return $this->tenantBinding['recovery_generation'] === ($bindings[4] ?? null);
+            }
+
+            return $matches;
+        }
+
+        return $this->tenantBinding['incarnation'] === ($bindings[0] ?? null);
+    }
+}

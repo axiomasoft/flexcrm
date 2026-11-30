@@ -1,0 +1,331 @@
+<?php
+
+declare(strict_types=1);
+
+namespace FlexChassis\Kernel\Database;
+
+use Illuminate\Database\ConnectionInterface;
+use ReflectionClass;
+use ReflectionMethod;
+
+/**
+ * Enforces zero-shared-transaction default boundaries between modules inside a shared database.
+ * Vertical module classes are unconditionally rejected even if attributed or listed in an allowlist.
+ */
+final class LocalPortTransactionGuard
+{
+    private const array DEFAULT_FORBIDDEN_NAMESPACE_FRAGMENTS = [
+        'Modules\\Verticals\\',
+        '\\Verticals\\',
+    ];
+
+    private const array DEFAULT_FORBIDDEN_PATH_PREFIXES = [
+        'modules/verticals/',
+    ];
+
+    /**
+     * @param  class-string|string  $portClass
+     * @param  array<array-key, mixed>  $allowlist
+     *
+     * @throws CrossModuleTransactionException
+     */
+    public static function refuseInsideTransaction(
+        ConnectionInterface $db,
+        string $portClass,
+        string $method,
+        array $allowlist = [],
+        ?string $hmacSecret = null,
+    ): void {
+        if ($db->transactionLevel() <= 0) {
+            return;
+        }
+
+        $normalizedClass = ltrim($portClass, '\\');
+        if ($normalizedClass === '' || $method === '') {
+            throw new CrossModuleTransactionException('Port class and method must be non-empty inside a transaction.');
+        }
+
+        if (self::isForbiddenVerticalClass($normalizedClass)) {
+            throw new CrossModuleTransactionException(sprintf(
+                'Vertical module port %s::%s is unconditionally forbidden inside a database transaction.',
+                $normalizedClass,
+                $method,
+            ));
+        }
+
+        if ($hmacSecret !== null) {
+            self::assertAllowlistSignature($allowlist, $hmacSecret);
+        }
+
+        if (! class_exists($normalizedClass) && ! interface_exists($normalizedClass)) {
+            throw new CrossModuleTransactionException(sprintf(
+                'Port class "%s" does not exist and cannot be authorized inside a transaction.',
+                $normalizedClass,
+            ));
+        }
+
+        $reflectionClass = new ReflectionClass($normalizedClass);
+        if (! $reflectionClass->hasMethod($method)) {
+            throw new CrossModuleTransactionException(sprintf(
+                'Method %s::%s does not exist and cannot be authorized inside a transaction.',
+                $normalizedClass,
+                $method,
+            ));
+        }
+
+        $reflectionMethod = $reflectionClass->getMethod($method);
+        $methodAttributed = self::hasInTransactionPortAttribute($reflectionMethod);
+        $classAttributed = self::hasInTransactionPortAttribute($reflectionClass);
+
+        if (! $methodAttributed && ! $classAttributed) {
+            throw new CrossModuleTransactionException(sprintf(
+                'Cross-module call %s::%s refused inside open transaction (missing #[InTransactionPort]).',
+                $normalizedClass,
+                $method,
+            ));
+        }
+
+        $forbiddenPathPrefixes = self::extractForbiddenPrefixes($allowlist);
+        $matchedEntry = self::findAllowlistEntry(
+            $allowlist,
+            $normalizedClass,
+            $method,
+            $methodAttributed,
+            $forbiddenPathPrefixes,
+        );
+
+        if ($matchedEntry === null) {
+            throw new CrossModuleTransactionException(sprintf(
+                'Cross-module call %s::%s refused inside open transaction (not listed in allowlist).',
+                $normalizedClass,
+                $method,
+            ));
+        }
+    }
+
+    /**
+     * Validates an allowlist manifest structure and rejects any vertical module exemption.
+     *
+     * @param  array<array-key, mixed>  $allowlist
+     *
+     * @throws CrossModuleTransactionException
+     */
+    public static function assertAllowlistValid(array $allowlist): void
+    {
+        $forbiddenPrefixes = self::extractForbiddenPrefixes($allowlist);
+        foreach (self::extractEntries($allowlist) as $entry) {
+            if (! is_array($entry)) {
+                continue;
+            }
+            $port = isset($entry['port']) && is_string($entry['port']) ? ltrim($entry['port'], '\\') : '';
+            $path = isset($entry['path']) && is_string($entry['path']) ? str_replace('\\', '/', $entry['path']) : '';
+
+            if ($port !== '' && self::isForbiddenVerticalClass($port)) {
+                throw new CrossModuleTransactionException(sprintf(
+                    'Allowlist cannot exempt vertical port "%s".',
+                    $port,
+                ));
+            }
+
+            if ($path !== '' && self::matchesForbiddenPathPrefix($path, $forbiddenPrefixes)) {
+                throw new CrossModuleTransactionException(sprintf(
+                    'Allowlist cannot exempt forbidden path "%s".',
+                    $path,
+                ));
+            }
+        }
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $allowlist
+     */
+    public static function signAllowlist(array $allowlist, string $hmacSecret): string
+    {
+        if ($hmacSecret === '') {
+            throw new CrossModuleTransactionException('HMAC secret for allowlist signing cannot be empty.');
+        }
+
+        $copy = $allowlist;
+        unset($copy['signature']);
+
+        return hash_hmac('sha256', self::canonicalJson($copy), $hmacSecret);
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $allowlist
+     */
+    private static function assertAllowlistSignature(array $allowlist, string $hmacSecret): void
+    {
+        $sig = $allowlist['signature'] ?? null;
+        if (! is_string($sig) || $sig === '') {
+            throw new CrossModuleTransactionException('Allowlist signature is missing.');
+        }
+
+        $expected = self::signAllowlist($allowlist, $hmacSecret);
+        if (! hash_equals($expected, $sig)) {
+            throw new CrossModuleTransactionException('Allowlist signature verification failed.');
+        }
+    }
+
+    private static function canonicalJson(mixed $value): string
+    {
+        if (! is_array($value)) {
+            return (string) json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+        }
+
+        if (array_is_list($value)) {
+            return '['.implode(',', array_map(self::canonicalJson(...), $value)).']';
+        }
+
+        ksort($value, SORT_STRING);
+        $parts = [];
+        foreach ($value as $k => $v) {
+            $parts[] = (string) json_encode((string) $k, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)
+                .':'.self::canonicalJson($v);
+        }
+
+        return '{'.implode(',', $parts).'}';
+    }
+
+    private static function isForbiddenVerticalClass(string $className): bool
+    {
+        $normalized = ltrim($className, '\\');
+        if (stripos($normalized, 'Verticals\\') === 0) {
+            return true;
+        }
+
+        foreach (self::DEFAULT_FORBIDDEN_NAMESPACE_FRAGMENTS as $fragment) {
+            if (stripos($normalized, $fragment) !== false) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @param  ReflectionClass<object>|ReflectionMethod  $target
+     */
+    private static function hasInTransactionPortAttribute(ReflectionClass|ReflectionMethod $target): bool
+    {
+        return $target->getAttributes(InTransactionPort::class) !== [];
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $allowlist
+     * @return list<string>
+     */
+    private static function extractForbiddenPrefixes(array $allowlist): array
+    {
+        $prefixes = self::DEFAULT_FORBIDDEN_PATH_PREFIXES;
+        if (isset($allowlist['forbidden_prefixes']) && is_array($allowlist['forbidden_prefixes'])) {
+            foreach ($allowlist['forbidden_prefixes'] as $prefix) {
+                if (is_string($prefix) && $prefix !== '') {
+                    $prefixes[] = str_replace('\\', '/', $prefix);
+                }
+            }
+        }
+
+        return array_values(array_unique($prefixes));
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $allowlist
+     * @return list<mixed>
+     */
+    private static function extractEntries(array $allowlist): array
+    {
+        if (array_key_exists('entries', $allowlist)) {
+            return is_array($allowlist['entries']) ? array_values($allowlist['entries']) : [];
+        }
+
+        return array_values($allowlist);
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $allowlist
+     * @param  list<string>  $forbiddenPrefixes
+     * @return array<string, mixed>|null
+     */
+    private static function findAllowlistEntry(
+        array $allowlist,
+        string $portClass,
+        string $method,
+        bool $methodAttributed,
+        array $forbiddenPrefixes,
+    ): ?array {
+        foreach (self::extractEntries($allowlist) as $entry) {
+            if (is_string($entry)) {
+                $entryNormalized = ltrim($entry, '\\');
+                if ($entryNormalized === $portClass.'::'.$method && ! self::isForbiddenVerticalClass($portClass)) {
+                    return ['port' => $portClass, 'method' => $method];
+                }
+                if ($entryNormalized === $portClass && $methodAttributed && ! self::isForbiddenVerticalClass($portClass)) {
+                    return ['port' => $portClass];
+                }
+
+                continue;
+            }
+
+            if (! is_array($entry)) {
+                continue;
+            }
+
+            $entryPort = isset($entry['port']) && is_string($entry['port']) ? ltrim($entry['port'], '\\') : '';
+            if ($entryPort === '' || self::isForbiddenVerticalClass($entryPort)) {
+                continue;
+            }
+
+            $entryPath = isset($entry['path']) && is_string($entry['path']) ? str_replace('\\', '/', $entry['path']) : '';
+            if ($entryPath !== '' && self::matchesForbiddenPathPrefix($entryPath, $forbiddenPrefixes)) {
+                continue;
+            }
+
+            if (isset($entry['attribute']) && $entry['attribute'] !== 'InTransactionPort') {
+                continue;
+            }
+
+            $portMatches = ($entryPort === $portClass) || (is_a($portClass, $entryPort, true) && $methodAttributed);
+            if (! $portMatches) {
+                continue;
+            }
+
+            if (isset($entry['method'])) {
+                if ($entry['method'] !== $method) {
+                    continue;
+                }
+
+                return $entry;
+            }
+
+            if (isset($entry['methods']) && is_array($entry['methods'])) {
+                if (! in_array($method, $entry['methods'], true)) {
+                    continue;
+                }
+
+                return $entry;
+            }
+
+            return $entry;
+        }
+
+        return null;
+    }
+
+    /**
+     * @param  list<string>  $forbiddenPrefixes
+     */
+    private static function matchesForbiddenPathPrefix(string $path, array $forbiddenPrefixes): bool
+    {
+        $normalized = ltrim($path, '/');
+        foreach ($forbiddenPrefixes as $prefix) {
+            $cleanPrefix = ltrim($prefix, '/');
+            if ($cleanPrefix !== '' && (str_starts_with(strtolower($normalized), strtolower($cleanPrefix))
+                || str_contains(strtolower($normalized), '/'.strtolower($cleanPrefix)))) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+}
