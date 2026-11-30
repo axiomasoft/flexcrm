@@ -1,0 +1,671 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+/**
+ * Verifies the Phase 00 signed release receipt against:
+ *   - Supervisor-pinned Ed25519 public key SHA-256 fingerprint (--expected-pubkey-sha256)
+ *   - Detached Ed25519 signature over RFC 8785 JCS canonical receipt payload
+ *   - Exact 19-repository inventory parity & artifact_kind dispatch (cargo_oci vs composer)
+ *   - Clean live git worktrees, live HEAD commits, tree digests, and nested packages[]
+ *   - Exact sorted 18 Packman gate IDs and Stage 3 consumer fixtures
+ *   - Peeled refs/tags/v0.1.0^{commit} on tariffler matching the frozen commit
+ *   - Candidate-bound per-lane JUnit XML SHA-256 digests and zero-skip/zero-failure counts
+ *   - Optional --self-test-tamper 1-byte mutation fail-closed check
+ */
+
+const EXPECTED_REPOS = [
+    'agenthub',
+    'agentools-platform',
+    'azguard',
+    'billium',
+    'chatom',
+    'commerz',
+    'controllm',
+    'corex',
+    'knowkit',
+    'packman',
+    'proxyma',
+    'sockit',
+    'tariffler',
+    'tenant',
+    'vaulter',
+    'vaulter-ai',
+    'vaulter-collaboration',
+    'vaulter-editor-pro',
+    'vaulter-sheets',
+];
+
+const EXPECTED_PACKMAN_GATES = [
+    'attributes-architecture',
+    'config-composition',
+    'error-registry',
+    'extension-contract',
+    'migration-loading',
+    'module-layout',
+    'naming',
+    'ownership',
+    'package-docs',
+    'package-graph',
+    'php-api',
+    'provider-size',
+    'quality-ceiling',
+    'runtime-globals',
+    'schema-gate',
+    'table-ownership',
+    'table-write-ownership',
+    'zero-leakage',
+];
+
+const EXPECTED_STAGE3_FIXTURES = ['edufy', 'flexcms'];
+
+exit(main($argv));
+
+/**
+ * @param  list<string>  $argv
+ */
+function main(array $argv): int
+{
+    try {
+        $opts = parseCliOptions($argv);
+        verifyAll($opts);
+
+        if ($opts['self_test_tamper']) {
+            runTamperSelfTest($argv[0], $opts);
+        }
+
+        fwrite(STDOUT, "OK: Phase 00 release receipt verified cleanly ({$opts['profile']}, 19 repos, 18 gates).\n");
+
+        return 0;
+    } catch (Throwable $e) {
+        fwrite(STDERR, 'FAIL: '.$e->getMessage()."\n");
+
+        return 1;
+    }
+}
+
+/**
+ * @param  list<string>  $argv
+ * @return array{
+ *     receipt: string,
+ *     manifest: string,
+ *     pubkey: string,
+ *     expected_pubkey_sha256: string,
+ *     junit_dir: string,
+ *     packages_root: string,
+ *     agentools_root: string,
+ *     profile: string,
+ *     self_test_tamper: bool
+ * }
+ */
+function parseCliOptions(array $argv): array
+{
+    $required = [
+        'receipt',
+        'manifest',
+        'pubkey',
+        'expected-pubkey-sha256',
+        'junit-dir',
+        'packages-root',
+        'agentools-root',
+        'profile',
+    ];
+    $parsed = [];
+    $selfTestTamper = false;
+
+    foreach (array_slice($argv, 1) as $arg) {
+        if ($arg === '--self-test-tamper') {
+            $selfTestTamper = true;
+
+            continue;
+        }
+        if (! str_starts_with($arg, '--') || ! str_contains($arg, '=')) {
+            throw new InvalidArgumentException("Unsupported CLI argument format: {$arg}");
+        }
+        [$rawKey, $value] = explode('=', substr($arg, 2), 2);
+        if (! in_array($rawKey, $required, true)) {
+            throw new InvalidArgumentException("Unknown CLI option: --{$rawKey}");
+        }
+        if ($value === '') {
+            throw new InvalidArgumentException("Option --{$rawKey} must not be empty.");
+        }
+        $parsed[$rawKey] = $value;
+    }
+
+    foreach ($required as $key) {
+        if (! isset($parsed[$key])) {
+            throw new InvalidArgumentException("Missing required CLI option: --{$key}");
+        }
+    }
+
+    if (! in_array($parsed['profile'], ['m1-mvp', 'full'], true)) {
+        throw new InvalidArgumentException("Invalid --profile '{$parsed['profile']}'; expected m1-mvp or full.");
+    }
+
+    if (preg_match('/^[0-9a-fA-F]{64}$/', $parsed['expected-pubkey-sha256']) !== 1) {
+        throw new InvalidArgumentException('Invalid --expected-pubkey-sha256 (must be 64 hex chars).');
+    }
+
+    return [
+        'receipt' => $parsed['receipt'],
+        'manifest' => $parsed['manifest'],
+        'pubkey' => $parsed['pubkey'],
+        'expected_pubkey_sha256' => strtolower($parsed['expected-pubkey-sha256']),
+        'junit_dir' => $parsed['junit-dir'],
+        'packages_root' => rtrim($parsed['packages-root'], '/'),
+        'agentools_root' => rtrim($parsed['agentools-root'], '/'),
+        'profile' => $parsed['profile'],
+        'self_test_tamper' => $selfTestTamper,
+    ];
+}
+
+/**
+ * @param  array<string, mixed>  $opts
+ */
+function verifyAll(array $opts): void
+{
+    $pubkeyRawBytes = verifyPinnedPubkey($opts['pubkey'], $opts['expected_pubkey_sha256']);
+    $receipt = readJsonObject($opts['receipt'], 'receipt');
+    $manifest = readJsonObject($opts['manifest'], 'manifest');
+
+    verifyDetachedSignature($receipt, $pubkeyRawBytes);
+
+    assertSameValue($receipt['profile'] ?? null, $opts['profile'], 'receipt.profile');
+    assertSameValue($manifest['profile'] ?? null, $opts['profile'], 'manifest.profile');
+    assertSameValue($manifest['research_14_delta_status'] ?? null, 'absorbed_14_of_14', 'manifest.research_14_delta_status');
+
+    assertExactSortedSet($receipt['packman_gates_executed'] ?? null, EXPECTED_PACKMAN_GATES, 'receipt.packman_gates_executed');
+    assertExactSortedSet($manifest['dry_run']['packman_gates_executed'] ?? null, EXPECTED_PACKMAN_GATES, 'manifest.dry_run.packman_gates_executed');
+
+    assertExactSortedSet($receipt['stage3_consumer_fixtures'] ?? null, EXPECTED_STAGE3_FIXTURES, 'receipt.stage3_consumer_fixtures');
+    assertExactSortedSet($manifest['dry_run']['stage3_consumer_fixtures'] ?? null, EXPECTED_STAGE3_FIXTURES, 'manifest.dry_run.stage3_consumer_fixtures');
+
+    $receiptRepos = indexRepositories($receipt['repositories'] ?? null, 'receipt.repositories');
+    $manifestRepos = indexRepositories($manifest['repositories'] ?? null, 'manifest.repositories');
+
+    foreach (EXPECTED_REPOS as $repoId) {
+        verifySingleRepository(
+            repoId: $repoId,
+            receiptRepo: $receiptRepos[$repoId],
+            manifestRepo: $manifestRepos[$repoId],
+            packagesRoot: $opts['packages_root'],
+            agentoolsRoot: $opts['agentools_root'],
+            junitDir: $opts['junit_dir'],
+        );
+    }
+
+    verifyPeeledTarifflerTag(
+        tarifflerDir: $opts['packages_root'].'/tariffler',
+        receiptCommit: $receipt['tariffler_v010_commit'] ?? null,
+        frozenCommit: $manifestRepos['tariffler']['commit'],
+    );
+}
+
+function verifyPinnedPubkey(string $pubkeyPath, string $expectedSha256): string
+{
+    if (! is_file($pubkeyPath)) {
+        throw new RuntimeException("Public key file not found: {$pubkeyPath}");
+    }
+    $actualSha256 = hash_file('sha256', $pubkeyPath);
+    if (! is_string($actualSha256) || ! hash_equals($expectedSha256, strtolower($actualSha256))) {
+        throw new RuntimeException("Public key SHA-256 mismatch against --expected-pubkey-sha256 (actual={$actualSha256}, expected={$expectedSha256}).");
+    }
+
+    $contents = file_get_contents($pubkeyPath);
+    if (! is_string($contents) || $contents === '') {
+        throw new RuntimeException("Public key file is empty or unreadable: {$pubkeyPath}");
+    }
+
+    return decodeEd25519PublicKey($contents);
+}
+
+function decodeEd25519PublicKey(string $raw): string
+{
+    if (strlen($raw) === SODIUM_CRYPTO_SIGN_PUBLICKEYBYTES) {
+        return $raw;
+    }
+
+    $trimmed = trim($raw);
+    if (str_contains($trimmed, '-----BEGIN PUBLIC KEY-----')) {
+        $pemBody = preg_replace('/-----BEGIN PUBLIC KEY-----|-----END PUBLIC KEY-----|\s+/', '', $trimmed);
+        $der = is_string($pemBody) ? base64_decode($pemBody, true) : false;
+        // RFC 8410 Ed25519 SPKI DER header (12 bytes) + 32-byte raw public key.
+        $spkiPrefix = "\x30\x2a\x30\x05\x06\x03\x2b\x65\x70\x03\x21\x00";
+        if (is_string($der) && strlen($der) === 44 && str_starts_with($der, $spkiPrefix)) {
+            return substr($der, 12);
+        }
+        throw new RuntimeException('Unsupported PEM public key format (expected RFC 8410 Ed25519 SPKI).');
+    }
+
+    if (preg_match('/^[0-9a-fA-F]{64}$/', $trimmed) === 1) {
+        $bytes = hex2bin($trimmed);
+        if (is_string($bytes) && strlen($bytes) === SODIUM_CRYPTO_SIGN_PUBLICKEYBYTES) {
+            return $bytes;
+        }
+    }
+
+    $decoded = base64_decode($trimmed, true);
+    if (is_string($decoded) && strlen($decoded) === SODIUM_CRYPTO_SIGN_PUBLICKEYBYTES) {
+        return $decoded;
+    }
+
+    throw new RuntimeException('Unrecognized Ed25519 public key encoding (expected raw 32B, base64, hex, or PEM).');
+}
+
+/**
+ * @param  array<string, mixed>  $receipt
+ */
+function verifyDetachedSignature(array $receipt, string $pubkeyRawBytes): void
+{
+    $signatureRaw = $receipt['signature'] ?? null;
+    if (! is_string($signatureRaw) || $signatureRaw === '') {
+        throw new RuntimeException('Receipt signature is missing or unsigned.');
+    }
+
+    $sigBytes = decodeEd25519Signature($signatureRaw);
+    $unsigned = $receipt;
+    unset($unsigned['signature']);
+    $canonicalPayload = rfc8785Canonicalize($unsigned);
+
+    if (! sodium_crypto_sign_verify_detached($sigBytes, $canonicalPayload, $pubkeyRawBytes)) {
+        throw new RuntimeException('Ed25519 signature verification failed for canonical receipt payload.');
+    }
+}
+
+function decodeEd25519Signature(string $encoded): string
+{
+    $trimmed = trim($encoded);
+    if (preg_match('/^[0-9a-fA-F]{128}$/', $trimmed) === 1) {
+        $bytes = hex2bin($trimmed);
+        if (is_string($bytes) && strlen($bytes) === SODIUM_CRYPTO_SIGN_BYTES) {
+            return $bytes;
+        }
+    }
+
+    $decoded = base64_decode($trimmed, true);
+    if (is_string($decoded) && strlen($decoded) === SODIUM_CRYPTO_SIGN_BYTES) {
+        return $decoded;
+    }
+
+    throw new RuntimeException('Receipt signature must decode strictly to 64-byte Ed25519 signature.');
+}
+
+function rfc8785Canonicalize(mixed $value): string
+{
+    if (! is_array($value)) {
+        return json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION | JSON_THROW_ON_ERROR);
+    }
+
+    if (array_is_list($value)) {
+        $items = array_map(rfc8785Canonicalize(...), $value);
+
+        return '['.implode(',', $items).']';
+    }
+
+    $sorted = $value;
+    ksort($sorted, SORT_STRING);
+    $pairs = [];
+    foreach ($sorted as $k => $v) {
+        $encodedKey = json_encode((string) $k, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+        $pairs[] = $encodedKey.':'.rfc8785Canonicalize($v);
+    }
+
+    return '{'.implode(',', $pairs).'}';
+}
+
+/**
+ * @return array<string, mixed>
+ */
+function readJsonObject(string $path, string $label): array
+{
+    if (! is_file($path)) {
+        throw new RuntimeException("Required JSON file not found ({$label}): {$path}");
+    }
+    $raw = file_get_contents($path);
+    if (! is_string($raw)) {
+        throw new RuntimeException("Unable to read JSON file ({$label}): {$path}");
+    }
+    $decoded = json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
+    if (! is_array($decoded) || array_is_list($decoded)) {
+        throw new RuntimeException("JSON root must be an object ({$label}): {$path}");
+    }
+
+    return $decoded;
+}
+
+/**
+ * @return array<string, array<string, mixed>>
+ */
+function indexRepositories(mixed $repos, string $label): array
+{
+    if (! is_array($repos) || ! array_is_list($repos)) {
+        throw new RuntimeException("{$label} must be a JSON list.");
+    }
+
+    $indexed = [];
+    foreach ($repos as $idx => $entry) {
+        if (! is_array($entry) || ! is_string($entry['id'] ?? null) || $entry['id'] === '') {
+            throw new RuntimeException("{$label}[{$idx}] is missing a valid string 'id'.");
+        }
+        $id = $entry['id'];
+        if (isset($indexed[$id])) {
+            throw new RuntimeException("Duplicate repository id '{$id}' in {$label}.");
+        }
+        $indexed[$id] = $entry;
+    }
+
+    assertExactSortedSet(array_keys($indexed), EXPECTED_REPOS, $label.'.id');
+
+    return $indexed;
+}
+
+/**
+ * @param  array<string, mixed>  $receiptRepo
+ * @param  array<string, mixed>  $manifestRepo
+ */
+function verifySingleRepository(
+    string $repoId,
+    array $receiptRepo,
+    array $manifestRepo,
+    string $packagesRoot,
+    string $agentoolsRoot,
+    string $junitDir,
+): void {
+    $repoDir = $repoId === 'agentools-platform' ? $agentoolsRoot : $packagesRoot.'/'.$repoId;
+    if (! is_dir($repoDir)) {
+        throw new RuntimeException("Repository directory missing for '{$repoId}': {$repoDir}");
+    }
+
+    $expectedKind = $repoId === 'agenthub' ? 'cargo_oci' : 'composer';
+    assertSameValue($receiptRepo['artifact_kind'] ?? null, $expectedKind, "receipt.repositories[{$repoId}].artifact_kind");
+    assertSameValue($manifestRepo['artifact_kind'] ?? 'composer', $expectedKind, "manifest.repositories[{$repoId}].artifact_kind");
+
+    $receiptCommit = $receiptRepo['commit'] ?? null;
+    $manifestCommit = $manifestRepo['commit'] ?? null;
+    if (! is_string($receiptCommit) || preg_match('/^[0-9a-f]{40}$/', $receiptCommit) !== 1) {
+        throw new RuntimeException("Invalid receipt commit SHA for '{$repoId}'.");
+    }
+    assertSameValue($manifestCommit, $receiptCommit, "commit parity for '{$repoId}'");
+
+    $liveStatus = runGit($repoDir, ['status', '--porcelain']);
+    if (trim($liveStatus) !== '') {
+        throw new RuntimeException("Repository '{$repoId}' has a dirty worktree (clean worktree required).");
+    }
+
+    $liveHead = trim(runGit($repoDir, ['rev-parse', 'HEAD']));
+    assertSameValue($liveHead, $receiptCommit, "live git HEAD parity for '{$repoId}'");
+
+    $liveTree = trim(runGit($repoDir, ['rev-parse', 'HEAD^{tree}']));
+    assertSameValue($receiptRepo['tree_sha256'] ?? null, $liveTree, "receipt tree_sha256 parity for '{$repoId}'");
+
+    verifyPackagesByArtifactKind($repoId, $expectedKind, $repoDir, $manifestRepo['packages'] ?? null);
+    verifyJunitLanes($repoId, $receiptRepo['junit_lanes'] ?? null, $junitDir);
+}
+
+function verifyPackagesByArtifactKind(string $repoId, string $artifactKind, string $repoDir, mixed $packages): void
+{
+    if (! is_array($packages) || $packages === [] || ! array_is_list($packages)) {
+        throw new RuntimeException("manifest.repositories[{$repoId}].packages must be a non-empty list.");
+    }
+
+    if ($artifactKind === 'cargo_oci') {
+        $cargoToml = $repoDir.'/Cargo.toml';
+        if (! is_file($cargoToml)) {
+            throw new RuntimeException("cargo_oci repository '{$repoId}' is missing Cargo.toml.");
+        }
+
+        return;
+    }
+
+    $realRepoRoot = realpath($repoDir);
+    if (! is_string($realRepoRoot)) {
+        throw new RuntimeException("Unable to resolve realpath for '{$repoDir}'.");
+    }
+
+    foreach ($packages as $idx => $pkg) {
+        if (! is_array($pkg)) {
+            throw new RuntimeException("Invalid package entry manifest.repositories[{$repoId}].packages[{$idx}].");
+        }
+        $name = $pkg['name'] ?? null;
+        $subdir = $pkg['subdir'] ?? null;
+        $version = $pkg['version'] ?? null;
+        if (! is_string($name) || $name === '' || ! is_string($subdir) || $subdir === '') {
+            throw new RuntimeException("Package entry [{$repoId}][{$idx}] missing name or subdir.");
+        }
+        if (! is_string($version) || $version === '' || str_starts_with($version, 'dev-')) {
+            throw new RuntimeException("Package '{$name}' in '{$repoId}' has invalid/dev version.");
+        }
+        if (str_starts_with($subdir, '/') || str_contains($subdir, '..')) {
+            throw new RuntimeException("Unsafe subdir traversal detected for '{$repoId}': '{$subdir}'.");
+        }
+
+        $targetDir = $subdir === '.' ? $realRepoRoot : $realRepoRoot.'/'.$subdir;
+        $realSubdir = realpath($targetDir);
+        if (! is_string($realSubdir) || ($realSubdir !== $realRepoRoot && ! str_starts_with($realSubdir, $realRepoRoot.'/'))) {
+            throw new RuntimeException("Subdir symlink/root escape detected for '{$repoId}': '{$subdir}'.");
+        }
+
+        $composerJsonPath = $realSubdir.'/composer.json';
+        $composerData = readJsonObject($composerJsonPath, "{$repoId}:{$name} composer.json");
+        assertSameValue($composerData['name'] ?? null, $name, "{$repoId} composer.json name for subdir '{$subdir}'");
+    }
+}
+
+function verifyJunitLanes(string $repoId, mixed $lanes, string $junitDir): void
+{
+    if (! is_array($lanes) || $lanes === [] || ! array_is_list($lanes)) {
+        throw new RuntimeException("receipt.repositories[{$repoId}].junit_lanes must be a non-empty list.");
+    }
+
+    $realJunitDir = realpath($junitDir);
+    if (! is_string($realJunitDir) || ! is_dir($realJunitDir)) {
+        throw new RuntimeException("JUnit directory not found: {$junitDir}");
+    }
+
+    foreach ($lanes as $idx => $lane) {
+        if (! is_array($lane)) {
+            throw new RuntimeException("Invalid junit_lanes[{$idx}] entry for '{$repoId}'.");
+        }
+        $file = $lane['file'] ?? null;
+        $expectedSha = $lane['sha256'] ?? null;
+        $expectedTests = $lane['tests'] ?? null;
+        $expectedSkipped = $lane['skipped'] ?? null;
+        $expectedFailures = $lane['failures'] ?? null;
+        $expectedErrors = $lane['errors'] ?? null;
+
+        if (! is_string($file) || $file === '' || str_starts_with($file, '/') || str_contains($file, '..')) {
+            throw new RuntimeException("Unsafe or missing junit file path for '{$repoId}' lane {$idx}.");
+        }
+        if (! is_string($expectedSha) || preg_match('/^[0-9a-f]{64}$/i', $expectedSha) !== 1) {
+            throw new RuntimeException("Invalid junit sha256 for '{$repoId}' file '{$file}'.");
+        }
+
+        $fullPath = realpath($realJunitDir.'/'.$file);
+        if (! is_string($fullPath) || ! is_file($fullPath) || ! str_starts_with($fullPath, $realJunitDir.'/')) {
+            throw new RuntimeException("JUnit XML file not found inside --junit-dir for '{$repoId}': {$file}");
+        }
+
+        $actualSha = hash_file('sha256', $fullPath);
+        if (! is_string($actualSha) || ! hash_equals(strtolower($expectedSha), strtolower($actualSha))) {
+            throw new RuntimeException("JUnit XML SHA-256 mismatch for '{$repoId}' file '{$file}'.");
+        }
+
+        $counts = parseJunitCounts($fullPath);
+        if ($counts['tests'] <= 0 || $counts['skipped'] !== 0 || $counts['failures'] !== 0 || $counts['errors'] !== 0) {
+            throw new RuntimeException(
+                "JUnit gate failed for '{$repoId}' ({$file}): tests={$counts['tests']} skipped={$counts['skipped']} failures={$counts['failures']} errors={$counts['errors']}."
+            );
+        }
+
+        if ($counts['tests'] !== $expectedTests || $counts['skipped'] !== $expectedSkipped
+            || $counts['failures'] !== $expectedFailures || $counts['errors'] !== $expectedErrors) {
+            throw new RuntimeException("JUnit counts in receipt do not match XML for '{$repoId}' ({$file}).");
+        }
+    }
+}
+
+/**
+ * @return array{tests: int, skipped: int, failures: int, errors: int}
+ */
+function parseJunitCounts(string $xmlPath): array
+{
+    $prevUseErrors = libxml_use_internal_errors(true);
+    try {
+        $xml = simplexml_load_file($xmlPath, SimpleXMLElement::class, LIBXML_NONET);
+        if (! $xml instanceof SimpleXMLElement) {
+            throw new RuntimeException("Unable to parse JUnit XML: {$xmlPath}");
+        }
+    } finally {
+        libxml_clear_errors();
+        libxml_use_internal_errors($prevUseErrors);
+    }
+
+    if ($xml->getName() === 'testsuite') {
+        $suites = [$xml];
+    } elseif (isset($xml->testsuite)) {
+        $suites = [];
+        foreach ($xml->testsuite as $item) {
+            $suites[] = $item;
+        }
+    } else {
+        throw new RuntimeException("JUnit XML missing <testsuite> node: {$xmlPath}");
+    }
+
+    $tests = 0;
+    $skipped = 0;
+    $failures = 0;
+    $errors = 0;
+    foreach ($suites as $item) {
+        $attrs = $item->attributes();
+        $tests += (int) ($attrs['tests'] ?? 0);
+        $skipped += (int) ($attrs['skipped'] ?? 0);
+        $failures += (int) ($attrs['failures'] ?? 0);
+        $errors += (int) ($attrs['errors'] ?? 0);
+    }
+
+    return [
+        'tests' => $tests,
+        'skipped' => $skipped,
+        'failures' => $failures,
+        'errors' => $errors,
+    ];
+}
+
+function verifyPeeledTarifflerTag(string $tarifflerDir, mixed $receiptCommit, string $frozenCommit): void
+{
+    if (! is_string($receiptCommit) || preg_match('/^[0-9a-f]{40}$/', $receiptCommit) !== 1) {
+        throw new RuntimeException('receipt.tariffler_v010_commit must be a 40-hex SHA.');
+    }
+    assertSameValue($receiptCommit, $frozenCommit, 'receipt.tariffler_v010_commit vs frozen tariffler commit');
+
+    $peeledCommit = trim(runGit($tarifflerDir, ['rev-parse', '--verify', 'refs/tags/v0.1.0^{commit}']));
+    assertSameValue($peeledCommit, $frozenCommit, 'peeled tariffler refs/tags/v0.1.0^{commit}');
+}
+
+/**
+ * @param  array<string, mixed>  $opts
+ */
+function runTamperSelfTest(string $selfBinary, array $opts): void
+{
+    $raw = file_get_contents($opts['receipt']);
+    if (! is_string($raw) || $raw === '') {
+        throw new RuntimeException('Unable to read receipt for --self-test-tamper.');
+    }
+
+    $decoded = json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
+    // Mutate 1 character inside a signed field so JSON stays well-formed and signature check is exercised.
+    $decoded['profile'] = ($decoded['profile'] ?? '') === 'm1-mvp' ? 'm1-mvq' : 'm1-mvp';
+    $tamperedPayload = json_encode($decoded, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+
+    $tmpPath = tempnam(sys_get_temp_dir(), 'p08-tamper-');
+    if (! is_string($tmpPath)) {
+        throw new RuntimeException('Unable to allocate temporary file for --self-test-tamper.');
+    }
+
+    try {
+        file_put_contents($tmpPath, $tamperedPayload);
+        $cmd = [
+            PHP_BINARY,
+            $selfBinary,
+            '--receipt='.$tmpPath,
+            '--manifest='.$opts['manifest'],
+            '--pubkey='.$opts['pubkey'],
+            '--expected-pubkey-sha256='.$opts['expected_pubkey_sha256'],
+            '--junit-dir='.$opts['junit_dir'],
+            '--packages-root='.$opts['packages_root'],
+            '--agentools-root='.$opts['agentools_root'],
+            '--profile='.$opts['profile'],
+        ];
+        $proc = proc_open($cmd, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        if (! is_resource($proc)) {
+            throw new RuntimeException('Failed to spawn child process for --self-test-tamper.');
+        }
+        fclose($pipes[0]);
+        stream_get_contents($pipes[1]);
+        stream_get_contents($pipes[2]);
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+        $rc = proc_close($proc);
+
+        if ($rc === 0) {
+            throw new RuntimeException('--self-test-tamper failed: tampered receipt unexpectedly exited 0.');
+        }
+    } finally {
+        @unlink($tmpPath);
+    }
+}
+
+/**
+ * @param  list<string>  $gitArgs
+ */
+function runGit(string $repoDir, array $gitArgs): string
+{
+    $cmd = array_merge(['git', '-C', $repoDir], $gitArgs);
+    $proc = proc_open($cmd, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+    if (! is_resource($proc)) {
+        throw new RuntimeException("Failed to execute git in {$repoDir}.");
+    }
+    fclose($pipes[0]);
+    $stdout = stream_get_contents($pipes[1]);
+    $stderr = stream_get_contents($pipes[2]);
+    fclose($pipes[1]);
+    fclose($pipes[2]);
+    $rc = proc_close($proc);
+
+    if ($rc !== 0) {
+        throw new RuntimeException("git ".implode(' ', $gitArgs)." failed in {$repoDir}: ".trim((string) $stderr));
+    }
+
+    return (string) $stdout;
+}
+
+function assertSameValue(mixed $actual, mixed $expected, string $label): void
+{
+    if ($actual !== $expected) {
+        $actStr = is_scalar($actual) ? (string) $actual : get_debug_type($actual);
+        $expStr = is_scalar($expected) ? (string) $expected : get_debug_type($expected);
+        throw new RuntimeException("Mismatch at {$label}: actual='{$actStr}', expected='{$expStr}'.");
+    }
+}
+
+/**
+ * @param  list<string>  $expectedSorted
+ */
+function assertExactSortedSet(mixed $actual, array $expectedSorted, string $label): void
+{
+    if (! is_array($actual) || ! array_is_list($actual)) {
+        throw new RuntimeException("{$label} must be a JSON array.");
+    }
+    $normalized = [];
+    foreach ($actual as $item) {
+        if (! is_string($item)) {
+            throw new RuntimeException("{$label} elements must be strings.");
+        }
+        $normalized[] = $item;
+    }
+    sort($normalized, SORT_STRING);
+    if ($normalized !== $expectedSorted) {
+        throw new RuntimeException("Exact sorted set mismatch at {$label}: [".implode(',', $normalized).']');
+    }
+}
