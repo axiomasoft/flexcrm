@@ -1,0 +1,340 @@
+asyncapi: 3.0.0
+info:
+  title: CRM Core Access Control Events
+  version: 1.0.0
+channels:
+  access_active_role_switched:
+    address: access.active_role.switched
+    messages:
+      access_active_role_switched:
+        $ref: '#/components/messages/access_active_role_switched'
+  access_role_created:
+    address: access.role.created
+    messages:
+      access_role_created:
+        $ref: '#/components/messages/access_role_created'
+  access_role_updated:
+    address: access.role.updated
+    messages:
+      access_role_updated:
+        $ref: '#/components/messages/access_role_updated'
+  access_role_archived:
+    address: access.role.archived
+    messages:
+      access_role_archived:
+        $ref: '#/components/messages/access_role_archived'
+  access_assignment_granted:
+    address: access.assignment.granted
+    messages:
+      access_assignment_granted:
+        $ref: '#/components/messages/access_assignment_granted'
+  access_assignment_revoked:
+    address: access.assignment.revoked
+    messages:
+      access_assignment_revoked:
+        $ref: '#/components/messages/access_assignment_revoked'
+  access_acl_changed:
+    address: access.acl.changed
+    messages:
+      access_acl_changed:
+        $ref: '#/components/messages/access_acl_changed'
+operations:
+  publish_access_active_role_switched:
+    action: send
+    channel:
+      $ref: '#/channels/access_active_role_switched'
+    messages:
+    - $ref: '#/channels/access_active_role_switched/messages/access_active_role_switched'
+  publish_access_role_created:
+    action: send
+    channel:
+      $ref: '#/channels/access_role_created'
+    messages:
+    - $ref: '#/channels/access_role_created/messages/access_role_created'
+  publish_access_role_updated:
+    action: send
+    channel:
+      $ref: '#/channels/access_role_updated'
+    messages:
+    - $ref: '#/channels/access_role_updated/messages/access_role_updated'
+  publish_access_role_archived:
+    action: send
+    channel:
+      $ref: '#/channels/access_role_archived'
+    messages:
+    - $ref: '#/channels/access_role_archived/messages/access_role_archived'
+  publish_access_assignment_granted:
+    action: send
+    channel:
+      $ref: '#/channels/access_assignment_granted'
+    messages:
+    - $ref: '#/channels/access_assignment_granted/messages/access_assignment_granted'
+  publish_access_assignment_revoked:
+    action: send
+    channel:
+      $ref: '#/channels/access_assignment_revoked'
+    messages:
+    - $ref: '#/channels/access_assignment_revoked/messages/access_assignment_revoked'
+  publish_access_acl_changed:
+    action: send
+    channel:
+      $ref: '#/channels/access_acl_changed'
+    messages:
+    - $ref: '#/channels/access_acl_changed/messages/access_acl_changed'
+components:
+  messages:
+    access_active_role_switched:
+      name: access_active_role_switched
+      title: ActiveRoleSwitched
+      contentType: application/json
+      payload:
+        type: object
+        additionalProperties: false
+        properties:
+          company_id:
+            type: string
+            format: uuid
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+          user_id:
+            type: string
+            format: uuid
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+          old_role_id:
+            anyOf:
+            - type: string
+              format: uuid
+              pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+            - type: 'null'
+          new_role_id:
+            type: string
+            format: uuid
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+          role_revision:
+            type: integer
+            minimum: 1
+            maximum: 9007199254740991
+          session_epoch:
+            type: integer
+            minimum: 1
+            maximum: 9007199254740991
+          access_epoch:
+            type: integer
+            minimum: 1
+            maximum: 9007199254740991
+        required:
+        - company_id
+        - user_id
+        - old_role_id
+        - new_role_id
+        - role_revision
+        - session_epoch
+        - access_epoch
+      x-ordering-key: access:user:{user_id}
+      x-consumers:
+      - comms-social
+      - office-files
+      - ai-gateway
+    access_role_created:
+      name: access_role_created
+      title: access.role.created
+      contentType: application/json
+      payload:
+        type: object
+        additionalProperties: false
+        properties:
+          company_id:
+            type: string
+            format: uuid
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+          role_id:
+            type: string
+            format: uuid
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+          role_revision:
+            type: integer
+            minimum: 1
+            maximum: 9007199254740991
+          access_epoch:
+            type: integer
+            minimum: 1
+            maximum: 9007199254740991
+        required:
+        - company_id
+        - role_id
+        - role_revision
+        - access_epoch
+      x-ordering-key: access:role:{role_id}
+      x-consumers: []
+    access_role_updated:
+      name: access_role_updated
+      title: access.role.updated
+      contentType: application/json
+      payload:
+        type: object
+        additionalProperties: false
+        properties:
+          company_id:
+            type: string
+            format: uuid
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+          role_id:
+            type: string
+            format: uuid
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+          role_revision:
+            type: integer
+            minimum: 1
+            maximum: 9007199254740991
+          access_epoch:
+            type: integer
+            minimum: 1
+            maximum: 9007199254740991
+        required:
+        - company_id
+        - role_id
+        - role_revision
+        - access_epoch
+      x-ordering-key: access:role:{role_id}
+      x-consumers: []
+    access_role_archived:
+      name: access_role_archived
+      title: access.role.archived
+      contentType: application/json
+      payload:
+        type: object
+        additionalProperties: false
+        properties:
+          company_id:
+            type: string
+            format: uuid
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+          role_id:
+            type: string
+            format: uuid
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+          role_revision:
+            type: integer
+            minimum: 1
+            maximum: 9007199254740991
+          access_epoch:
+            type: integer
+            minimum: 1
+            maximum: 9007199254740991
+        required:
+        - company_id
+        - role_id
+        - role_revision
+        - access_epoch
+      x-ordering-key: access:role:{role_id}
+      x-consumers: []
+    access_assignment_granted:
+      name: access_assignment_granted
+      title: access.assignment.granted
+      contentType: application/json
+      payload:
+        type: object
+        additionalProperties: false
+        properties:
+          company_id:
+            type: string
+            format: uuid
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+          user_id:
+            type: string
+            format: uuid
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+          role_id:
+            type: string
+            format: uuid
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+          assignment_id:
+            type: string
+            format: uuid
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+          access_epoch:
+            type: integer
+            minimum: 1
+            maximum: 9007199254740991
+        required:
+        - company_id
+        - user_id
+        - role_id
+        - assignment_id
+        - access_epoch
+      x-ordering-key: access:user:{user_id}
+      x-consumers:
+      - comms-social
+      - office-files
+      - ai-gateway
+    access_assignment_revoked:
+      name: access_assignment_revoked
+      title: access.assignment.revoked
+      contentType: application/json
+      payload:
+        type: object
+        additionalProperties: false
+        properties:
+          company_id:
+            type: string
+            format: uuid
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+          user_id:
+            type: string
+            format: uuid
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+          role_id:
+            type: string
+            format: uuid
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+          assignment_id:
+            type: string
+            format: uuid
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+          access_epoch:
+            type: integer
+            minimum: 1
+            maximum: 9007199254740991
+        required:
+        - company_id
+        - user_id
+        - role_id
+        - assignment_id
+        - access_epoch
+      x-ordering-key: access:user:{user_id}
+      x-consumers:
+      - comms-social
+      - office-files
+      - ai-gateway
+    access_acl_changed:
+      name: access_acl_changed
+      title: access.acl.changed
+      contentType: application/json
+      payload:
+        type: object
+        additionalProperties: false
+        properties:
+          company_id:
+            type: string
+            format: uuid
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+          resource_type:
+            type: string
+            pattern: ^[a-z][a-z0-9_]{1,47}$
+          resource_id:
+            type: string
+            format: uuid
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+          entity_acl_epoch:
+            type: integer
+            minimum: 1
+            maximum: 9007199254740991
+        required:
+        - company_id
+        - resource_type
+        - resource_id
+        - entity_acl_epoch
+      x-ordering-key: access:entity:{resource_id}
+      x-consumers:
+      - office-files
+      - comms-social
+      - ai-gateway

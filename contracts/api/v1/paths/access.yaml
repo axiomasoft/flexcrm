@@ -1,0 +1,1140 @@
+openapi: 3.1.0
+info:
+  title: CRM Core Access Control REST v1
+  version: 1.0.0
+x-flexcrm-cell: crm-core
+security:
+- InteractiveSession: []
+- AccountAssertion: []
+- ApiKey: []
+paths:
+  /api/v1/auth/switch-role:
+    post:
+      operationId: switchTenantRole
+      parameters:
+      - $ref: '#/components/parameters/ActiveRole'
+      - $ref: '#/components/parameters/Company'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Role selected
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  company_id:
+                    type: string
+                    format: uuid
+                    pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+                  active_role_id:
+                    type: string
+                    format: uuid
+                    pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+                  role_code:
+                    type: string
+                    pattern: ^[a-z][a-z0-9_]{1,63}$
+                  role_revision:
+                    type: integer
+                    minimum: 1
+                    maximum: 9007199254740991
+                  session_epoch:
+                    type: integer
+                    minimum: 1
+                    maximum: 9007199254740991
+                  company_mode:
+                    type: string
+                    enum:
+                    - scoped
+                    - holding_subtree
+                    - holding_all
+                  ui_capabilities_hash:
+                    type: string
+                    pattern: ^[0-9a-f]{64}$
+                required:
+                - company_id
+                - active_role_id
+                - role_code
+                - role_revision
+                - session_epoch
+                - company_mode
+                - ui_capabilities_hash
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '409':
+          $ref: '#/components/responses/Problem409'
+        '422':
+          $ref: '#/components/responses/Problem422'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+      security:
+      - InteractiveSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                company_id:
+                  type: string
+                  format: uuid
+                  pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+                role_id:
+                  type: string
+                  format: uuid
+                  pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+              required:
+              - company_id
+              - role_id
+  /api/v1/access/roles:
+    get:
+      operationId: listAccessRoles
+      parameters:
+      - $ref: '#/components/parameters/ActiveRole'
+      - $ref: '#/components/parameters/Company'
+      responses:
+        '200':
+          description: Visible roles
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Role'
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '409':
+          $ref: '#/components/responses/Problem409'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /api/v1/access/roles/{id}:
+    get:
+      operationId: getAccessRole
+      parameters:
+      - $ref: '#/components/parameters/ActiveRole'
+      - $ref: '#/components/parameters/Company'
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+      responses:
+        '200':
+          description: Role and permission matrix
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                    pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+                  company_id:
+                    anyOf:
+                    - type: string
+                      format: uuid
+                      pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+                    - type: 'null'
+                  code:
+                    type: string
+                    pattern: ^[a-z][a-z0-9_]{1,63}$
+                  name:
+                    type: string
+                    minLength: 1
+                    maxLength: 160
+                  description:
+                    anyOf:
+                    - type: string
+                    - type: 'null'
+                  is_system:
+                    type: boolean
+                  is_archived:
+                    type: boolean
+                  cloned_from_role_id:
+                    anyOf:
+                    - type: string
+                      format: uuid
+                      pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+                    - type: 'null'
+                  role_revision:
+                    type: integer
+                    minimum: 1
+                    maximum: 9007199254740991
+                  scope_ceiling:
+                    type: string
+                    enum:
+                    - none
+                    - own
+                    - coassignee
+                    - department
+                    - department_tree
+                    - company
+                    - holding_subtree
+                    - holding_all
+                  hierarchy_rank:
+                    type: integer
+                    minimum: 0
+                    maximum: 1000
+                  permissions:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      properties:
+                        permission_key:
+                          type: string
+                          maxLength: 160
+                          pattern: ^[a-z][a-z0-9_]*(\.[a-z0-9_]+){1,4}$
+                        effect:
+                          type: string
+                          enum:
+                          - allow
+                          - deny
+                        data_scope:
+                          type: string
+                          enum:
+                          - none
+                          - own
+                          - coassignee
+                          - department
+                          - department_tree
+                          - company
+                          - holding_subtree
+                          - holding_all
+                      required: []
+                required: []
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404'
+        '409':
+          $ref: '#/components/responses/Problem409'
+        '422':
+          $ref: '#/components/responses/Problem422'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+    delete:
+      operationId: archiveAccessRole
+      parameters:
+      - $ref: '#/components/parameters/ActiveRole'
+      - $ref: '#/components/parameters/Company'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+      responses:
+        '204':
+          description: Role archived
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404'
+        '409':
+          $ref: '#/components/responses/Problem409'
+        '422':
+          $ref: '#/components/responses/Problem422'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /api/v1/access/roles/{id}/clone:
+    post:
+      operationId: cloneAccessRole
+      parameters:
+      - $ref: '#/components/parameters/ActiveRole'
+      - $ref: '#/components/parameters/Company'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+      responses:
+        '201':
+          description: Custom role created
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  company_id:
+                    type: string
+                    format: uuid
+                    pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+                  role_id:
+                    type: string
+                    format: uuid
+                    pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+                  role_revision:
+                    type: integer
+                    minimum: 1
+                    maximum: 9007199254740991
+                  access_epoch:
+                    type: integer
+                    minimum: 1
+                    maximum: 9007199254740991
+                required:
+                - company_id
+                - role_id
+                - role_revision
+                - access_epoch
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404'
+        '409':
+          $ref: '#/components/responses/Problem409'
+        '422':
+          $ref: '#/components/responses/Problem422'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                code:
+                  type: string
+                  pattern: ^[a-z][a-z0-9_]{1,63}$
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 160
+                scope_ceiling:
+                  type: string
+                  enum:
+                  - none
+                  - own
+                  - coassignee
+                  - department
+                  - department_tree
+                  - company
+                  - holding_subtree
+                  - holding_all
+              required:
+              - code
+              - name
+  /api/v1/access/roles/{id}/permissions:
+    put:
+      operationId: replaceAccessRolePermissions
+      parameters:
+      - $ref: '#/components/parameters/ActiveRole'
+      - $ref: '#/components/parameters/Company'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+      responses:
+        '200':
+          description: Role permission matrix replaced
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  company_id:
+                    type: string
+                    format: uuid
+                    pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+                  role_id:
+                    type: string
+                    format: uuid
+                    pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+                  role_revision:
+                    type: integer
+                    minimum: 1
+                    maximum: 9007199254740991
+                  access_epoch:
+                    type: integer
+                    minimum: 1
+                    maximum: 9007199254740991
+                required:
+                - company_id
+                - role_id
+                - role_revision
+                - access_epoch
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404'
+        '409':
+          $ref: '#/components/responses/Problem409'
+        '422':
+          $ref: '#/components/responses/Problem422'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                permissions:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/Permission'
+                  maxItems: 500
+                scope_ceiling:
+                  type: string
+                  enum:
+                  - none
+                  - own
+                  - coassignee
+                  - department
+                  - department_tree
+                  - company
+                  - holding_subtree
+                  - holding_all
+              required:
+              - permissions
+  /api/v1/access/assignments:
+    get:
+      operationId: listAccessAssignments
+      parameters:
+      - $ref: '#/components/parameters/ActiveRole'
+      - $ref: '#/components/parameters/Company'
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 25
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+      responses:
+        '200':
+          description: Active assignments
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+                        company_id:
+                          type: string
+                          format: uuid
+                          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+                        principal_type:
+                          type: string
+                          enum:
+                          - user
+                          - api_key
+                          - agent
+                        principal_id:
+                          type: string
+                          format: uuid
+                          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+                        role_id:
+                          type: string
+                          format: uuid
+                          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+                        department_id:
+                          anyOf:
+                          - type: string
+                            format: uuid
+                            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+                          - type: 'null'
+                        is_default:
+                          type: boolean
+                        expires_at:
+                          anyOf:
+                          - type: string
+                            format: date-time
+                          - type: 'null'
+                      required: []
+                  next_cursor:
+                    anyOf:
+                    - type: string
+                      format: uuid
+                      pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+                    - type: 'null'
+                required:
+                - data
+                - next_cursor
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '409':
+          $ref: '#/components/responses/Problem409'
+        '422':
+          $ref: '#/components/responses/Problem422'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+    post:
+      operationId: grantAccessRole
+      parameters:
+      - $ref: '#/components/parameters/ActiveRole'
+      - $ref: '#/components/parameters/Company'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '201':
+          description: Assignment created
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  company_id:
+                    type: string
+                    format: uuid
+                    pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+                  user_id:
+                    type: string
+                    format: uuid
+                    pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+                  role_id:
+                    type: string
+                    format: uuid
+                    pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+                  assignment_id:
+                    type: string
+                    format: uuid
+                    pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+                  access_epoch:
+                    type: integer
+                    minimum: 1
+                    maximum: 9007199254740991
+                required:
+                - company_id
+                - user_id
+                - role_id
+                - assignment_id
+                - access_epoch
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404'
+        '409':
+          $ref: '#/components/responses/Problem409'
+        '422':
+          $ref: '#/components/responses/Problem422'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                role_id:
+                  type: string
+                  format: uuid
+                  pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+                user_id:
+                  type: string
+                  format: uuid
+                  pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+                department_id:
+                  anyOf:
+                  - type: string
+                    format: uuid
+                    pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+                  - type: 'null'
+                is_default:
+                  type: boolean
+              required:
+              - role_id
+              - user_id
+    delete:
+      operationId: revokeAccessAssignment
+      parameters:
+      - $ref: '#/components/parameters/ActiveRole'
+      - $ref: '#/components/parameters/Company'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - name: assignment_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+      responses:
+        '204':
+          description: Assignment revoked
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404'
+        '409':
+          $ref: '#/components/responses/Problem409'
+        '422':
+          $ref: '#/components/responses/Problem422'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /api/v1/access/effective-permissions:
+    get:
+      operationId: getEffectiveAccessPermissions
+      parameters:
+      - $ref: '#/components/parameters/ActiveRole'
+      - $ref: '#/components/parameters/Company'
+      responses:
+        '200':
+          description: Active role permissions and field policy
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  permissions:
+                    type: object
+                    propertyNames:
+                      type: string
+                      maxLength: 160
+                      pattern: ^[a-z][a-z0-9_]*(\.[a-z0-9_]+){1,4}$
+                    additionalProperties:
+                      type: object
+                      additionalProperties: false
+                      properties:
+                        data_scope:
+                          type: string
+                          enum:
+                          - none
+                          - own
+                          - coassignee
+                          - department
+                          - department_tree
+                          - company
+                          - holding_subtree
+                          - holding_all
+                        field_policy:
+                          type: object
+                      required:
+                      - data_scope
+                      - field_policy
+                  ui_capabilities_hash:
+                    type: string
+                    pattern: ^[0-9a-f]{64}$
+                required:
+                - permissions
+                - ui_capabilities_hash
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '409':
+          $ref: '#/components/responses/Problem409'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /api/v1/access/explain:
+    get:
+      operationId: explainAccessDecision
+      parameters:
+      - $ref: '#/components/parameters/ActiveRole'
+      - $ref: '#/components/parameters/Company'
+      - name: capability
+        in: query
+        required: true
+        schema:
+          type: string
+          maxLength: 160
+          pattern: ^[a-z][a-z0-9_]*(\.[a-z0-9_]+){1,4}$
+      - name: field
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 255
+          pattern: ^[a-zA-Z_][a-zA-Z0-9_]*(\.[a-zA-Z_][a-zA-Z0-9_]*)*$
+      - name: resource_type
+        in: query
+        required: false
+        schema:
+          type: string
+          pattern: ^[a-z][a-z0-9_]{1,47}$
+      - name: resource_id
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+      responses:
+        '200':
+          description: Six-stage access decision
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  allowed:
+                    type: boolean
+                  deny_reason:
+                    anyOf:
+                    - type: string
+                      pattern: ^[a-z][a-z0-9_]*$
+                    - type: 'null'
+                  trace:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      properties:
+                        stage:
+                          type: string
+                          enum:
+                          - Tariff
+                          - ActiveRole
+                          - RBAC
+                          - FLS
+                          - ACL
+                          - RLS
+                        status:
+                          type: string
+                          enum:
+                          - passed
+                          - denied
+                          - skipped
+                        deny_reason:
+                          anyOf:
+                          - type: string
+                            pattern: ^[a-z][a-z0-9_]*$
+                          - type: 'null'
+                      required:
+                      - stage
+                      - status
+                      - deny_reason
+                    minItems: 6
+                    maxItems: 6
+                required:
+                - allowed
+                - deny_reason
+                - trace
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '409':
+          $ref: '#/components/responses/Problem409'
+        '422':
+          $ref: '#/components/responses/Problem422'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /api/v1/access/audit:
+    get:
+      operationId: listAccessAudit
+      parameters:
+      - $ref: '#/components/parameters/ActiveRole'
+      - $ref: '#/components/parameters/Company'
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 25
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]{0,18}$
+      responses:
+        '200':
+          description: Company audit events, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      properties:
+                        id:
+                          type: string
+                          pattern: ^[1-9][0-9]{0,18}$
+                        type:
+                          type: string
+                        subject_type:
+                          anyOf:
+                          - type: string
+                          - type: 'null'
+                        subject_id:
+                          anyOf:
+                          - type: string
+                            format: uuid
+                            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+                          - type: 'null'
+                        actor_id:
+                          anyOf:
+                          - type: string
+                            format: uuid
+                            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+                          - type: 'null'
+                        occurred_at:
+                          type: string
+                      required: []
+                  next_cursor:
+                    anyOf:
+                    - type: string
+                      pattern: ^[1-9][0-9]{0,18}$
+                    - type: 'null'
+                required:
+                - data
+                - next_cursor
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '409':
+          $ref: '#/components/responses/Problem409'
+        '422':
+          $ref: '#/components/responses/Problem422'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+components:
+  parameters:
+    ActiveRole:
+      name: X-FlexCrm-Active-Role
+      in: header
+      required: false
+      schema:
+        type: string
+        format: uuid
+        pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+    Company:
+      name: X-FlexCrm-Company-Id
+      in: header
+      required: false
+      schema:
+        type: string
+        format: uuid
+        pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 96
+  securitySchemes:
+    InteractiveSession:
+      type: apiKey
+      name: flexcrm_session
+      in: cookie
+    AccountAssertion:
+      type: http
+      scheme: bearer
+    ApiKey:
+      type: http
+      scheme: bearer
+  responses:
+    Problem400:
+      description: Malformed JSON, cursor or idempotency key
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Problem401:
+      description: Admission proof required
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Problem403:
+      description: Access denied or active role revoked
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Problem404:
+      description: Resource unavailable
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Problem409:
+      description: Selection, idempotency or concurrency conflict
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Problem422:
+      description: Invalid input including permission wildcards
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Problem429:
+      description: Rate limit reached
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Problem503:
+      description: Tenant access authority unavailable
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+  schemas:
+    Role:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+        company_id:
+          anyOf:
+          - type: string
+            format: uuid
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+          - type: 'null'
+        code:
+          type: string
+          pattern: ^[a-z][a-z0-9_]{1,63}$
+        name:
+          type: string
+          minLength: 1
+          maxLength: 160
+        description:
+          anyOf:
+          - type: string
+          - type: 'null'
+        is_system:
+          type: boolean
+        is_archived:
+          type: boolean
+        cloned_from_role_id:
+          anyOf:
+          - type: string
+            format: uuid
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+          - type: 'null'
+        role_revision:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        scope_ceiling:
+          type: string
+          enum:
+          - none
+          - own
+          - coassignee
+          - department
+          - department_tree
+          - company
+          - holding_subtree
+          - holding_all
+        hierarchy_rank:
+          type: integer
+          minimum: 0
+          maximum: 1000
+      required: []
+    Permission:
+      type: object
+      additionalProperties: false
+      properties:
+        permission_key:
+          type: string
+          maxLength: 160
+          pattern: ^[a-z][a-z0-9_]*(\.[a-z0-9_]+){1,4}$
+        effect:
+          type: string
+          enum:
+          - allow
+          - deny
+        data_scope:
+          type: string
+          enum:
+          - none
+          - own
+          - coassignee
+          - department
+          - department_tree
+          - company
+          - holding_subtree
+          - holding_all
+        stage_scope:
+          type: object
+        condition:
+          type: object
+        field_policy:
+          type: object
+      required:
+      - permission_key
+      - data_scope
+    Problem:
+      type: object
+      additionalProperties: false
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        retryable:
+          type: boolean
+        error_code:
+          type: string
+        trace_id:
+          type: string
+        retry_after:
+          type: integer
+        switchable_roles:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            properties:
+              id:
+                type: string
+                format: uuid
+                pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+              code:
+                type: string
+                pattern: ^[a-z][a-z0-9_]{1,63}$
+            required:
+            - id
+            - code
+        allowed:
+          type: boolean
+        deny_reason:
+          anyOf:
+          - type: string
+            pattern: ^[a-z][a-z0-9_]*$
+          - type: 'null'
+        trace:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            properties:
+              stage:
+                type: string
+              status:
+                type: string
+              deny_reason:
+                anyOf:
+                - type: string
+                  pattern: ^[a-z][a-z0-9_]*$
+                - type: 'null'
+            required:
+            - stage
+            - status
+            - deny_reason
+          minItems: 6
+          maxItems: 6
+      required:
+      - type
+      - title
+      - status
+      - detail
+      - retryable
+      - error_code
+      - trace_id
