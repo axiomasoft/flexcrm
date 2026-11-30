@@ -1,44 +1,1130 @@
 {
-  "$schema": "../schemas/tariff-catalog.schema.json",
   "schema_version": 1,
   "currency": "RUB",
   "vat_bps": 2200,
-  "slots": [
-    { "slot": "base:plan", "kind": "base", "owner_module": "Entitlements" },
-    { "slot": "app:construction", "kind": "vertical", "owner_module": "Construction" },
-    { "slot": "app:tenant_commerce", "kind": "vertical", "owner_module": "TenantCommerce" },
-    { "slot": "app:attendance", "kind": "vertical", "owner_module": "Attendance" },
-    { "slot": "addon:storage", "kind": "addon", "owner_module": "DocumentVault" }
-  ],
+  "slots": {
+    "base:plan": {
+      "slot": "base:plan",
+      "kind": "base",
+      "owner_module": "Entitlements",
+      "priority": 100,
+      "aliases": [
+        "plan"
+      ],
+      "plans": [
+        "solo",
+        "smb_pro",
+        "enterprise"
+      ],
+      "default_plan": "solo"
+    },
+    "app:construction": {
+      "slot": "app:construction",
+      "kind": "vertical",
+      "owner_module": "Construction",
+      "priority": 200,
+      "tariff_feature_key": "vert.construction.enabled",
+      "plans": [
+        "app:construction",
+        "app:construction_smb_pro",
+        "app:construction_enterprise"
+      ],
+      "editions": {
+        "solo": "app:construction",
+        "smb_pro": "app:construction_smb_pro",
+        "enterprise": "app:construction_enterprise"
+      },
+      "default_plan": "app:construction",
+      "versions": {
+        "app:construction": {
+          "title": "Construction Solo",
+          "terms": {
+            "vert.construction.enabled": true,
+            "vert.construction.smeta_ai": false,
+            "vert.construction.external_submit": false,
+            "vert.construction.ks_acts": true,
+            "vert.construction.subcontractor_portal": false,
+            "vert.construction.objects.max": "5",
+            "vert.construction.smeta_runs.monthly": "20"
+          }
+        },
+        "app:construction_smb_pro": {
+          "title": "Construction SMB Pro",
+          "terms": {
+            "vert.construction.enabled": true,
+            "vert.construction.smeta_ai": true,
+            "vert.construction.external_submit": false,
+            "vert.construction.ks_acts": true,
+            "vert.construction.subcontractor_portal": true,
+            "vert.construction.objects.max": "25",
+            "vert.construction.smeta_runs.monthly": "200"
+          }
+        },
+        "app:construction_enterprise": {
+          "title": "Construction Enterprise",
+          "terms": {
+            "vert.construction.enabled": true,
+            "vert.construction.smeta_ai": true,
+            "vert.construction.external_submit": true,
+            "vert.construction.ks_acts": true,
+            "vert.construction.subcontractor_portal": true,
+            "vert.construction.objects.max": null,
+            "vert.construction.smeta_runs.monthly": "2000"
+          }
+        }
+      }
+    },
+    "app:tenant_commerce": {
+      "slot": "app:tenant_commerce",
+      "kind": "vertical",
+      "owner_module": "TenantCommerce",
+      "priority": 200,
+      "tariff_feature_key": "commerce.enabled",
+      "plans": [
+        "app:tenant_commerce",
+        "app:tenant_commerce_smb_pro",
+        "app:tenant_commerce_enterprise"
+      ],
+      "editions": {
+        "solo": "app:tenant_commerce",
+        "smb_pro": "app:tenant_commerce_smb_pro",
+        "enterprise": "app:tenant_commerce_enterprise"
+      },
+      "default_plan": "app:tenant_commerce",
+      "versions": {
+        "app:tenant_commerce": {
+          "title": "Tenant Commerce Solo",
+          "terms": {
+            "commerce.enabled": true,
+            "commerce.catalog.enabled": true,
+            "commerce.b2b_quotes.enabled": true,
+            "commerce.storefront.enabled": true,
+            "commerce.inventory.enabled": false,
+            "commerce.shipping.enabled": false,
+            "commerce.promotions.enabled": false,
+            "commerce.subscriptions.enabled": false
+          }
+        },
+        "app:tenant_commerce_smb_pro": {
+          "title": "Tenant Commerce SMB Pro",
+          "terms": {
+            "commerce.enabled": true,
+            "commerce.catalog.enabled": true,
+            "commerce.b2b_quotes.enabled": true,
+            "commerce.storefront.enabled": true,
+            "commerce.inventory.enabled": true,
+            "commerce.shipping.enabled": true,
+            "commerce.promotions.enabled": true,
+            "commerce.subscriptions.enabled": false
+          }
+        },
+        "app:tenant_commerce_enterprise": {
+          "title": "Tenant Commerce Enterprise",
+          "terms": {
+            "commerce.enabled": true,
+            "commerce.catalog.enabled": true,
+            "commerce.b2b_quotes.enabled": true,
+            "commerce.storefront.enabled": true,
+            "commerce.inventory.enabled": true,
+            "commerce.shipping.enabled": true,
+            "commerce.promotions.enabled": true,
+            "commerce.subscriptions.enabled": true
+          }
+        }
+      }
+    },
+    "app:attendance": {
+      "slot": "app:attendance",
+      "kind": "vertical",
+      "owner_module": "Attendance",
+      "priority": 200,
+      "tariff_feature_key": "attendance.core.enabled",
+      "plans": [
+        "app:attendance",
+        "app:attendance_smb_pro",
+        "app:attendance_enterprise"
+      ],
+      "editions": {
+        "solo": "app:attendance",
+        "smb_pro": "app:attendance_smb_pro",
+        "enterprise": "app:attendance_enterprise"
+      },
+      "default_plan": "app:attendance",
+      "versions": {
+        "app:attendance": {
+          "title": "Attendance Solo",
+          "terms": {
+            "attendance.core.enabled": true,
+            "attendance.work_schedules.max": "20",
+            "attendance.timesheet_history_months": "12"
+          }
+        },
+        "app:attendance_smb_pro": {
+          "title": "Attendance SMB Pro",
+          "terms": {
+            "attendance.core.enabled": true,
+            "attendance.work_schedules.max": "20",
+            "attendance.timesheet_history_months": "36"
+          }
+        },
+        "app:attendance_enterprise": {
+          "title": "Attendance Enterprise",
+          "terms": {
+            "attendance.core.enabled": true,
+            "attendance.work_schedules.max": "100",
+            "attendance.timesheet_history_months": null
+          }
+        }
+      }
+    },
+    "addon:storage": {
+      "slot": "addon:storage",
+      "kind": "addon",
+      "owner_module": "DocumentVault",
+      "priority": 300,
+      "default_plan": "addon:storage",
+      "plans": [
+        "addon:storage"
+      ],
+      "versions": {
+        "addon:storage": {
+          "title": "Storage Pack",
+          "terms": {
+            "storage.gb.extra": "10",
+            "storage.active_bytes.extra": "10737418240"
+          }
+        }
+      }
+    },
+    "addon:ai_pack": {
+      "slot": "addon:ai_pack",
+      "kind": "addon",
+      "owner_module": "Entitlements",
+      "priority": 300,
+      "default_plan": "addon:ai_pack",
+      "plans": [
+        "addon:ai_pack"
+      ],
+      "versions": {
+        "addon:ai_pack": {
+          "title": "AI Pack",
+          "terms": {
+            "ai.agents.extra": "1",
+            "ai.credits.topup_pool": true
+          }
+        }
+      }
+    },
+    "addon:seats_extra": {
+      "slot": "addon:seats_extra",
+      "kind": "addon",
+      "owner_module": "Entitlements",
+      "priority": 300,
+      "default_plan": "addon:seats_extra",
+      "plans": [
+        "addon:seats_extra"
+      ],
+      "versions": {
+        "addon:seats_extra": {
+          "title": "Extra Seats",
+          "terms": {
+            "org.seats.extra": "5",
+            "org.companies.extra": "1"
+          }
+        }
+      }
+    },
+    "addon:compliance_archive": {
+      "slot": "addon:compliance_archive",
+      "kind": "addon",
+      "owner_module": "Entitlements",
+      "priority": 300,
+      "default_plan": "addon:compliance_archive",
+      "plans": [
+        "addon:compliance_archive"
+      ],
+      "versions": {
+        "addon:compliance_archive": {
+          "title": "Compliance Archive",
+          "terms": {
+            "audit.retention_days.extended": "1825",
+            "storage.legal_hold_bytes": null
+          }
+        }
+      }
+    }
+  },
+  "plans": {
+    "solo": {
+      "title": "Solo",
+      "base_plan": null,
+      "slot": "base:plan",
+      "terms": {
+        "org.holding_mode": false,
+        "crm.account_health.enabled": false,
+        "tasks.dynamic_workflows": false,
+        "tasks.approvals": false,
+        "tasks.recurrence_dependencies_kpi": false,
+        "attributes.entities.custom_create": false,
+        "vaulter.collab": false,
+        "vaulter.sheets": false,
+        "vaulter.doc_templates_pdf": false,
+        "comms.messenger.enabled": true,
+        "comms.voice_messages.enabled": false,
+        "comms.webhooks.enabled": false,
+        "soc.feed.enabled": true,
+        "soc.announcements.requires_ack": false,
+        "calendar.resource_booking": false,
+        "calendar.external_sync": false,
+        "intl.multicurrency": false,
+        "mcp.write.enabled": false,
+        "ai.overdraft_consent": false,
+        "tasks.max_coassignees": "20",
+        "tasks.max_checklist_items": "200",
+        "tasks.dependency_graph_max_edges": "500",
+        "tasks.recurrence_window_days": "30",
+        "soc.groups_max": "10",
+        "soc.post_attachments_max": "10",
+        "soc.poll_options_max": "20",
+        "soc.fanout_batch_size": "500",
+        "calendar.max_sync_connections": "0",
+        "calendar.max_attendees_per_event": "50",
+        "calendar.max_freebusy_participants": "20",
+        "mkg.emails_month": "0",
+        "mkg.senders_max": "0",
+        "mkg.daily_send_limit": "0",
+        "mkg.chain_steps_month": "0",
+        "ai.mcp_calls_per_hour": "1000",
+        "ai.tool_calls_per_day": "5000",
+        "ai.agents.max": "1",
+        "ai.confirm_token_ttl_minutes": "5",
+        "ai.tool_dedupe_ttl_hours": "24",
+        "intl.dadata_requests_per_day": "1000",
+        "org.seats.max": "5",
+        "org.companies.max": "1",
+        "org.departments.max": "5",
+        "crm.pipelines.max": "1",
+        "crm.deals.max": "1000",
+        "crm.contacts.max": "5000",
+        "tasks.templates.max": "10",
+        "attributes.entities.custom_create.max": "0",
+        "storage.gb.max": "10",
+        "storage.active_bytes": "10737418240",
+        "audit.retention_days": "90",
+        "ai.credits.monthly": "100000",
+        "storage.max_file_bytes": "104857600",
+        "crm.leads.enabled": false,
+        "tasks.processes.enabled": true,
+        "comms.omnichannel.enabled": false,
+        "ai.mcp.enabled": false
+      }
+    },
+    "smb_pro": {
+      "title": "SMB Pro",
+      "base_plan": "solo",
+      "slot": "base:plan",
+      "terms": {
+        "org.holding_mode": true,
+        "crm.account_health.enabled": false,
+        "tasks.dynamic_workflows": true,
+        "tasks.approvals": true,
+        "tasks.recurrence_dependencies_kpi": true,
+        "attributes.entities.custom_create": true,
+        "vaulter.collab": true,
+        "vaulter.sheets": true,
+        "vaulter.doc_templates_pdf": true,
+        "comms.messenger.enabled": true,
+        "comms.voice_messages.enabled": true,
+        "comms.webhooks.enabled": true,
+        "soc.feed.enabled": true,
+        "soc.announcements.requires_ack": true,
+        "calendar.resource_booking": true,
+        "calendar.external_sync": true,
+        "intl.multicurrency": true,
+        "mcp.write.enabled": true,
+        "ai.overdraft_consent": false,
+        "tasks.max_coassignees": "20",
+        "tasks.max_checklist_items": "200",
+        "tasks.dependency_graph_max_edges": "500",
+        "tasks.recurrence_window_days": "30",
+        "soc.groups_max": "50",
+        "soc.post_attachments_max": "10",
+        "soc.poll_options_max": "20",
+        "soc.fanout_batch_size": "500",
+        "calendar.max_sync_connections": "5",
+        "calendar.max_attendees_per_event": "50",
+        "calendar.max_freebusy_participants": "20",
+        "mkg.emails_month": "50000",
+        "mkg.senders_max": "3",
+        "mkg.daily_send_limit": "5000",
+        "mkg.chain_steps_month": "200000",
+        "ai.mcp_calls_per_hour": "1000",
+        "ai.tool_calls_per_day": "5000",
+        "ai.agents.max": "5",
+        "ai.confirm_token_ttl_minutes": "5",
+        "ai.tool_dedupe_ttl_hours": "24",
+        "intl.dadata_requests_per_day": "10000",
+        "org.seats.max": "50",
+        "org.companies.max": "3",
+        "org.departments.max": "50",
+        "crm.pipelines.max": "10",
+        "crm.deals.max": "50000",
+        "crm.contacts.max": "100000",
+        "tasks.templates.max": "100",
+        "attributes.entities.custom_create.max": "5",
+        "storage.gb.max": "100",
+        "storage.active_bytes": "107374182400",
+        "audit.retention_days": "365",
+        "ai.credits.monthly": "2000000",
+        "storage.max_file_bytes": "104857600",
+        "crm.leads.enabled": false,
+        "tasks.processes.enabled": true,
+        "comms.omnichannel.enabled": false,
+        "ai.mcp.enabled": false
+      }
+    },
+    "enterprise": {
+      "title": "Enterprise",
+      "base_plan": "smb_pro",
+      "slot": "base:plan",
+      "terms": {
+        "org.holding_mode": true,
+        "crm.account_health.enabled": true,
+        "tasks.dynamic_workflows": true,
+        "tasks.approvals": true,
+        "tasks.recurrence_dependencies_kpi": true,
+        "attributes.entities.custom_create": true,
+        "vaulter.collab": true,
+        "vaulter.sheets": true,
+        "vaulter.doc_templates_pdf": true,
+        "comms.messenger.enabled": true,
+        "comms.voice_messages.enabled": true,
+        "comms.webhooks.enabled": true,
+        "soc.feed.enabled": true,
+        "soc.announcements.requires_ack": true,
+        "calendar.resource_booking": true,
+        "calendar.external_sync": true,
+        "intl.multicurrency": true,
+        "mcp.write.enabled": true,
+        "ai.overdraft_consent": false,
+        "tasks.max_coassignees": "50",
+        "tasks.max_checklist_items": "500",
+        "tasks.dependency_graph_max_edges": "2000",
+        "tasks.recurrence_window_days": "30",
+        "soc.groups_max": "500",
+        "soc.post_attachments_max": "20",
+        "soc.poll_options_max": "50",
+        "soc.fanout_batch_size": "500",
+        "calendar.max_sync_connections": "25",
+        "calendar.max_attendees_per_event": "200",
+        "calendar.max_freebusy_participants": "50",
+        "mkg.emails_month": "250000",
+        "mkg.senders_max": "15",
+        "mkg.daily_send_limit": "25000",
+        "mkg.chain_steps_month": "1000000",
+        "ai.mcp_calls_per_hour": "1000",
+        "ai.tool_calls_per_day": "5000",
+        "ai.agents.max": "50",
+        "ai.confirm_token_ttl_minutes": "5",
+        "ai.tool_dedupe_ttl_hours": "24",
+        "intl.dadata_requests_per_day": "50000",
+        "org.seats.max": null,
+        "org.companies.max": "25",
+        "org.departments.max": null,
+        "crm.pipelines.max": null,
+        "crm.deals.max": null,
+        "crm.contacts.max": null,
+        "tasks.templates.max": null,
+        "attributes.entities.custom_create.max": null,
+        "storage.gb.max": "500",
+        "storage.active_bytes": "536870912000",
+        "audit.retention_days": "1825",
+        "ai.credits.monthly": "20000000",
+        "storage.max_file_bytes": "104857600",
+        "crm.leads.enabled": false,
+        "tasks.processes.enabled": true,
+        "comms.omnichannel.enabled": false,
+        "ai.mcp.enabled": false
+      }
+    }
+  },
+  "overrides": {
+    "priority": 1000,
+    "modes": [
+      "local_block",
+      "narrow_limit",
+      "replace_rule"
+    ]
+  },
   "features": [
-    { "key": "org.holding_mode", "quota_class": "A", "exempts_super_admin": false, "default_enabled": false, "slot": "base:plan" },
-    { "key": "crm.leads.enabled", "quota_class": "A", "exempts_super_admin": false, "default_enabled": false, "slot": "base:plan" },
-    { "key": "tasks.processes.enabled", "quota_class": "A", "exempts_super_admin": false, "default_enabled": true, "slot": "base:plan" },
-    { "key": "vaulter.collab.enabled", "quota_class": "A", "exempts_super_admin": false, "default_enabled": false, "slot": "base:plan" },
-    { "key": "vaulter.sheets.enabled", "quota_class": "A", "exempts_super_admin": false, "default_enabled": false, "slot": "base:plan" },
-    { "key": "comms.omnichannel.enabled", "quota_class": "A", "exempts_super_admin": false, "default_enabled": false, "slot": "base:plan" },
-    { "key": "comms.webhooks.enabled", "quota_class": "A", "exempts_super_admin": false, "default_enabled": false, "slot": "base:plan" },
-    { "key": "soc.feed.enabled", "quota_class": "A", "exempts_super_admin": false, "default_enabled": true, "slot": "base:plan" },
-    { "key": "commerce.b2b_quotes.enabled", "quota_class": "A", "exempts_super_admin": false, "default_enabled": false, "slot": "app:tenant_commerce" },
-    { "key": "vert.construction.enabled", "quota_class": "A", "exempts_super_admin": false, "default_enabled": false, "slot": "app:construction" },
-    { "key": "vert.construction.ks_acts", "quota_class": "A", "exempts_super_admin": false, "default_enabled": false, "slot": "app:construction" },
-    { "key": "vert.construction.smeta_ai", "quota_class": "A", "exempts_super_admin": false, "default_enabled": false, "slot": "app:construction" },
-    { "key": "vert.construction.subcontractor_portal", "quota_class": "A", "exempts_super_admin": false, "default_enabled": false, "slot": "app:construction" },
-    { "key": "vert.construction.external_submit", "quota_class": "A", "exempts_super_admin": false, "default_enabled": false, "slot": "app:construction" },
-    { "key": "attendance.enabled", "quota_class": "A", "exempts_super_admin": false, "default_enabled": false, "slot": "app:attendance" },
-    { "key": "ai.mcp.enabled", "quota_class": "A", "exempts_super_admin": false, "default_enabled": false, "slot": "base:plan" }
+    {
+      "key": "org.holding_mode",
+      "quota_class": "A",
+      "exempts_super_admin": false,
+      "default_enabled": false,
+      "slot": "base:plan"
+    },
+    {
+      "key": "crm.leads.enabled",
+      "quota_class": "A",
+      "exempts_super_admin": false,
+      "default_enabled": false,
+      "slot": "base:plan"
+    },
+    {
+      "key": "tasks.processes.enabled",
+      "quota_class": "A",
+      "exempts_super_admin": false,
+      "default_enabled": true,
+      "slot": "base:plan"
+    },
+    {
+      "key": "vaulter.collab.enabled",
+      "quota_class": "A",
+      "exempts_super_admin": false,
+      "default_enabled": false,
+      "slot": "base:plan"
+    },
+    {
+      "key": "vaulter.sheets.enabled",
+      "quota_class": "A",
+      "exempts_super_admin": false,
+      "default_enabled": false,
+      "slot": "base:plan"
+    },
+    {
+      "key": "comms.omnichannel.enabled",
+      "quota_class": "A",
+      "exempts_super_admin": false,
+      "default_enabled": false,
+      "slot": "base:plan"
+    },
+    {
+      "key": "comms.webhooks.enabled",
+      "quota_class": "A",
+      "exempts_super_admin": false,
+      "default_enabled": false,
+      "slot": "base:plan"
+    },
+    {
+      "key": "soc.feed.enabled",
+      "quota_class": "A",
+      "exempts_super_admin": false,
+      "default_enabled": true,
+      "slot": "base:plan"
+    },
+    {
+      "key": "commerce.b2b_quotes.enabled",
+      "quota_class": "A",
+      "exempts_super_admin": false,
+      "default_enabled": false,
+      "slot": "app:tenant_commerce"
+    },
+    {
+      "key": "vert.construction.enabled",
+      "quota_class": "A",
+      "exempts_super_admin": false,
+      "default_enabled": false,
+      "slot": "app:construction"
+    },
+    {
+      "key": "vert.construction.ks_acts",
+      "quota_class": "A",
+      "exempts_super_admin": false,
+      "default_enabled": false,
+      "slot": "app:construction"
+    },
+    {
+      "key": "vert.construction.smeta_ai",
+      "quota_class": "A",
+      "exempts_super_admin": false,
+      "default_enabled": false,
+      "slot": "app:construction"
+    },
+    {
+      "key": "vert.construction.subcontractor_portal",
+      "quota_class": "A",
+      "exempts_super_admin": false,
+      "default_enabled": false,
+      "slot": "app:construction"
+    },
+    {
+      "key": "vert.construction.external_submit",
+      "quota_class": "A",
+      "exempts_super_admin": false,
+      "default_enabled": false,
+      "slot": "app:construction"
+    },
+    {
+      "key": "attendance.enabled",
+      "quota_class": "A",
+      "exempts_super_admin": false,
+      "default_enabled": false,
+      "slot": "app:attendance"
+    },
+    {
+      "key": "ai.mcp.enabled",
+      "quota_class": "A",
+      "exempts_super_admin": false,
+      "default_enabled": false,
+      "slot": "base:plan"
+    },
+    {
+      "key": "crm.account_health.enabled",
+      "quota_class": "A",
+      "exempts_super_admin": false,
+      "default_enabled": false,
+      "slot": "base:plan"
+    },
+    {
+      "key": "tasks.dynamic_workflows",
+      "quota_class": "A",
+      "exempts_super_admin": false,
+      "default_enabled": false,
+      "slot": "base:plan"
+    },
+    {
+      "key": "tasks.approvals",
+      "quota_class": "A",
+      "exempts_super_admin": false,
+      "default_enabled": false,
+      "slot": "base:plan"
+    },
+    {
+      "key": "tasks.recurrence_dependencies_kpi",
+      "quota_class": "A",
+      "exempts_super_admin": false,
+      "default_enabled": false,
+      "slot": "base:plan"
+    },
+    {
+      "key": "attributes.entities.custom_create",
+      "quota_class": "A",
+      "exempts_super_admin": false,
+      "default_enabled": false,
+      "slot": "base:plan"
+    },
+    {
+      "key": "vaulter.collab",
+      "quota_class": "A",
+      "exempts_super_admin": false,
+      "default_enabled": false,
+      "slot": "base:plan"
+    },
+    {
+      "key": "vaulter.sheets",
+      "quota_class": "A",
+      "exempts_super_admin": false,
+      "default_enabled": false,
+      "slot": "base:plan"
+    },
+    {
+      "key": "vaulter.doc_templates_pdf",
+      "quota_class": "A",
+      "exempts_super_admin": false,
+      "default_enabled": false,
+      "slot": "base:plan"
+    },
+    {
+      "key": "comms.messenger.enabled",
+      "quota_class": "A",
+      "exempts_super_admin": false,
+      "default_enabled": true,
+      "slot": "base:plan"
+    },
+    {
+      "key": "comms.voice_messages.enabled",
+      "quota_class": "A",
+      "exempts_super_admin": false,
+      "default_enabled": false,
+      "slot": "base:plan"
+    },
+    {
+      "key": "soc.announcements.requires_ack",
+      "quota_class": "A",
+      "exempts_super_admin": false,
+      "default_enabled": false,
+      "slot": "base:plan"
+    },
+    {
+      "key": "calendar.resource_booking",
+      "quota_class": "A",
+      "exempts_super_admin": false,
+      "default_enabled": false,
+      "slot": "base:plan"
+    },
+    {
+      "key": "calendar.external_sync",
+      "quota_class": "A",
+      "exempts_super_admin": false,
+      "default_enabled": false,
+      "slot": "base:plan"
+    },
+    {
+      "key": "intl.multicurrency",
+      "quota_class": "A",
+      "exempts_super_admin": false,
+      "default_enabled": false,
+      "slot": "base:plan"
+    },
+    {
+      "key": "mcp.write.enabled",
+      "quota_class": "A",
+      "exempts_super_admin": false,
+      "default_enabled": false,
+      "slot": "base:plan"
+    },
+    {
+      "key": "ai.overdraft_consent",
+      "quota_class": "A",
+      "exempts_super_admin": false,
+      "default_enabled": false,
+      "slot": "base:plan"
+    },
+    {
+      "key": "commerce.enabled",
+      "quota_class": "A",
+      "exempts_super_admin": false,
+      "default_enabled": false,
+      "slot": "app:tenant_commerce"
+    },
+    {
+      "key": "commerce.catalog.enabled",
+      "quota_class": "A",
+      "exempts_super_admin": false,
+      "default_enabled": false,
+      "slot": "app:tenant_commerce"
+    },
+    {
+      "key": "commerce.storefront.enabled",
+      "quota_class": "A",
+      "exempts_super_admin": false,
+      "default_enabled": false,
+      "slot": "app:tenant_commerce"
+    },
+    {
+      "key": "commerce.inventory.enabled",
+      "quota_class": "A",
+      "exempts_super_admin": false,
+      "default_enabled": false,
+      "slot": "app:tenant_commerce"
+    },
+    {
+      "key": "commerce.shipping.enabled",
+      "quota_class": "A",
+      "exempts_super_admin": false,
+      "default_enabled": false,
+      "slot": "app:tenant_commerce"
+    },
+    {
+      "key": "commerce.promotions.enabled",
+      "quota_class": "A",
+      "exempts_super_admin": false,
+      "default_enabled": false,
+      "slot": "app:tenant_commerce"
+    },
+    {
+      "key": "commerce.subscriptions.enabled",
+      "quota_class": "A",
+      "exempts_super_admin": false,
+      "default_enabled": false,
+      "slot": "app:tenant_commerce"
+    },
+    {
+      "key": "attendance.core.enabled",
+      "quota_class": "A",
+      "exempts_super_admin": false,
+      "default_enabled": false,
+      "slot": "app:attendance"
+    },
+    {
+      "key": "ai.credits.topup_pool",
+      "quota_class": "A",
+      "exempts_super_admin": false,
+      "default_enabled": false,
+      "slot": "addon:ai_pack"
+    }
   ],
   "limits": [
-    { "key": "org.seats.max", "quota_class": "B", "unit": "seats", "default_limit": "5" },
-    { "key": "org.companies.max", "quota_class": "B", "unit": "companies", "default_limit": "1" },
-    { "key": "org.departments.max", "quota_class": "C", "unit": "departments", "default_limit": "25" },
-    { "key": "crm.pipelines.max", "quota_class": "C", "unit": "pipelines", "default_limit": "3" },
-    { "key": "crm.deals.max", "quota_class": "C", "unit": "deals", "default_limit": "1000" },
-    { "key": "storage.active_bytes", "quota_class": "D", "unit": "bytes", "default_limit": "10737418240" },
-    { "key": "storage.max_file_bytes", "quota_class": "B", "unit": "bytes", "default_limit": "104857600" },
-    { "key": "vert.construction.objects.max", "quota_class": "C", "unit": "objects", "default_limit": "10" },
-    { "key": "vert.construction.smeta_runs.monthly", "quota_class": "D", "unit": "runs", "default_limit": "100" },
-    { "key": "ai.agents.max", "quota_class": "C", "unit": "agents", "default_limit": "5" },
-    { "key": "ai.credits.monthly", "quota_class": "D", "unit": "microcredits", "default_limit": "1000000" }
-  ]
+    {
+      "key": "tasks.max_coassignees",
+      "quota_class": "C",
+      "unit": "per_task",
+      "slot": "base:plan",
+      "default_limit": "20"
+    },
+    {
+      "key": "tasks.max_checklist_items",
+      "quota_class": "C",
+      "unit": "per_task",
+      "slot": "base:plan",
+      "default_limit": "200"
+    },
+    {
+      "key": "tasks.dependency_graph_max_edges",
+      "quota_class": "C",
+      "unit": "per_project",
+      "slot": "base:plan",
+      "default_limit": "500"
+    },
+    {
+      "key": "tasks.recurrence_window_days",
+      "quota_class": "A",
+      "unit": "days",
+      "slot": "base:plan",
+      "default_limit": "30"
+    },
+    {
+      "key": "soc.groups_max",
+      "quota_class": "C",
+      "unit": "count",
+      "slot": "base:plan",
+      "default_limit": "10"
+    },
+    {
+      "key": "soc.post_attachments_max",
+      "quota_class": "C",
+      "unit": "per_post",
+      "slot": "base:plan",
+      "default_limit": "10"
+    },
+    {
+      "key": "soc.poll_options_max",
+      "quota_class": "C",
+      "unit": "per_poll",
+      "slot": "base:plan",
+      "default_limit": "20"
+    },
+    {
+      "key": "soc.fanout_batch_size",
+      "quota_class": "A",
+      "unit": "rows_per_chunk",
+      "slot": "base:plan",
+      "default_limit": "500"
+    },
+    {
+      "key": "calendar.max_sync_connections",
+      "quota_class": "C",
+      "unit": "count",
+      "slot": "base:plan",
+      "default_limit": "0"
+    },
+    {
+      "key": "calendar.max_attendees_per_event",
+      "quota_class": "C",
+      "unit": "per_event",
+      "slot": "base:plan",
+      "default_limit": "50"
+    },
+    {
+      "key": "calendar.max_freebusy_participants",
+      "quota_class": "C",
+      "unit": "per_query",
+      "slot": "base:plan",
+      "default_limit": "20"
+    },
+    {
+      "key": "mkg.emails_month",
+      "quota_class": "D",
+      "unit": "per_month",
+      "slot": "base:plan",
+      "default_limit": "0"
+    },
+    {
+      "key": "mkg.senders_max",
+      "quota_class": "C",
+      "unit": "count",
+      "slot": "base:plan",
+      "default_limit": "0"
+    },
+    {
+      "key": "mkg.daily_send_limit",
+      "quota_class": "D",
+      "unit": "per_day",
+      "slot": "base:plan",
+      "default_limit": "0"
+    },
+    {
+      "key": "mkg.chain_steps_month",
+      "quota_class": "D",
+      "unit": "per_month",
+      "slot": "base:plan",
+      "default_limit": "0"
+    },
+    {
+      "key": "ai.mcp_calls_per_hour",
+      "quota_class": "D",
+      "unit": "per_hour_per_principal",
+      "slot": "base:plan",
+      "default_limit": "1000"
+    },
+    {
+      "key": "ai.tool_calls_per_day",
+      "quota_class": "D",
+      "unit": "per_day_per_principal",
+      "slot": "base:plan",
+      "default_limit": "5000"
+    },
+    {
+      "key": "ai.agents.max",
+      "quota_class": "B",
+      "unit": "count",
+      "slot": "base:plan",
+      "default_limit": "1"
+    },
+    {
+      "key": "ai.confirm_token_ttl_minutes",
+      "quota_class": "A",
+      "unit": "minutes",
+      "slot": "base:plan",
+      "default_limit": "5"
+    },
+    {
+      "key": "ai.tool_dedupe_ttl_hours",
+      "quota_class": "A",
+      "unit": "hours",
+      "slot": "base:plan",
+      "default_limit": "24"
+    },
+    {
+      "key": "intl.dadata_requests_per_day",
+      "quota_class": "D",
+      "unit": "per_day_utc",
+      "slot": "base:plan",
+      "default_limit": "1000"
+    },
+    {
+      "key": "attendance.work_schedules.max",
+      "quota_class": "C",
+      "unit": "count",
+      "slot": "app:attendance",
+      "default_limit": "20"
+    },
+    {
+      "key": "attendance.timesheet_history_months",
+      "quota_class": "A",
+      "unit": "months",
+      "slot": "app:attendance",
+      "default_limit": "12"
+    },
+    {
+      "key": "org.seats.max",
+      "quota_class": "B",
+      "unit": "seats",
+      "slot": "base:plan",
+      "default_limit": "5"
+    },
+    {
+      "key": "org.companies.max",
+      "quota_class": "B",
+      "unit": "companies",
+      "slot": "base:plan",
+      "default_limit": "1"
+    },
+    {
+      "key": "org.departments.max",
+      "quota_class": "C",
+      "unit": "departments",
+      "slot": "base:plan",
+      "default_limit": "5"
+    },
+    {
+      "key": "crm.pipelines.max",
+      "quota_class": "C",
+      "unit": "pipelines",
+      "slot": "base:plan",
+      "default_limit": "1"
+    },
+    {
+      "key": "crm.deals.max",
+      "quota_class": "C",
+      "unit": "deals",
+      "slot": "base:plan",
+      "default_limit": "1000"
+    },
+    {
+      "key": "crm.contacts.max",
+      "quota_class": "C",
+      "unit": "contacts",
+      "slot": "base:plan",
+      "default_limit": "5000"
+    },
+    {
+      "key": "tasks.templates.max",
+      "quota_class": "C",
+      "unit": "templates",
+      "slot": "base:plan",
+      "default_limit": "10"
+    },
+    {
+      "key": "attributes.entities.custom_create.max",
+      "quota_class": "C",
+      "unit": "smart_process_entities",
+      "slot": "base:plan",
+      "default_limit": "0"
+    },
+    {
+      "key": "storage.gb.max",
+      "quota_class": "D",
+      "unit": "gigabytes",
+      "slot": "base:plan",
+      "default_limit": "10"
+    },
+    {
+      "key": "storage.active_bytes",
+      "quota_class": "D",
+      "unit": "bytes",
+      "slot": "base:plan",
+      "default_limit": "10737418240"
+    },
+    {
+      "key": "audit.retention_days",
+      "quota_class": "A",
+      "unit": "days",
+      "slot": "base:plan",
+      "default_limit": "90"
+    },
+    {
+      "key": "ai.credits.monthly",
+      "quota_class": "D",
+      "unit": "minor_credits",
+      "slot": "base:plan",
+      "default_limit": "100000"
+    },
+    {
+      "key": "vert.construction.objects.max",
+      "quota_class": "B",
+      "unit": "objects",
+      "slot": "app:construction",
+      "default_limit": "5"
+    },
+    {
+      "key": "vert.construction.smeta_runs.monthly",
+      "quota_class": "D",
+      "unit": "runs_per_month",
+      "slot": "app:construction",
+      "default_limit": "20"
+    },
+    {
+      "key": "storage.max_file_bytes",
+      "quota_class": "B",
+      "unit": "bytes",
+      "default_limit": "104857600",
+      "slot": "base:plan"
+    },
+    {
+      "key": "ai.agents.extra",
+      "quota_class": "B",
+      "unit": "count",
+      "slot": "addon:ai_pack",
+      "default_limit": "1"
+    },
+    {
+      "key": "storage.gb.extra",
+      "quota_class": "D",
+      "unit": "gigabytes",
+      "slot": "addon:storage",
+      "default_limit": "10"
+    },
+    {
+      "key": "storage.active_bytes.extra",
+      "quota_class": "D",
+      "unit": "bytes",
+      "slot": "addon:storage",
+      "default_limit": "10737418240"
+    },
+    {
+      "key": "org.seats.extra",
+      "quota_class": "B",
+      "unit": "seats",
+      "slot": "addon:seats_extra",
+      "default_limit": "5"
+    },
+    {
+      "key": "org.companies.extra",
+      "quota_class": "B",
+      "unit": "companies",
+      "slot": "addon:seats_extra",
+      "default_limit": "1"
+    },
+    {
+      "key": "audit.retention_days.extended",
+      "quota_class": "A",
+      "unit": "days",
+      "slot": "addon:compliance_archive",
+      "default_limit": "1825"
+    },
+    {
+      "key": "storage.legal_hold_bytes",
+      "quota_class": "D",
+      "unit": "bytes",
+      "slot": "addon:compliance_archive",
+      "default_limit": null
+    }
+  ],
+  "aliases": {
+    "ai.agents_max": "ai.agents.max",
+    "att.work_schedules_max": "attendance.work_schedules.max",
+    "att.timesheet_history_months": "attendance.timesheet_history_months",
+    "vaulter.collab.enabled": "vaulter.collab",
+    "vaulter.sheets.enabled": "vaulter.sheets",
+    "attendance.enabled": "attendance.core.enabled"
+  },
+  "flex2_keys": {
+    "tasks.max_coassignees": "tasks.max_coassignees",
+    "tasks.max_checklist_items": "tasks.max_checklist_items",
+    "tasks.dependency_graph_max_edges": "tasks.dependency_graph_max_edges",
+    "tasks.recurrence_window_days": "tasks.recurrence_window_days",
+    "soc.groups_max": "soc.groups_max",
+    "soc.post_attachments_max": "soc.post_attachments_max",
+    "soc.poll_options_max": "soc.poll_options_max",
+    "soc.fanout_batch_size": "soc.fanout_batch_size",
+    "calendar.max_sync_connections": "calendar.max_sync_connections",
+    "calendar.max_attendees_per_event": "calendar.max_attendees_per_event",
+    "calendar.max_freebusy_participants": "calendar.max_freebusy_participants",
+    "mkg.emails_month": "mkg.emails_month",
+    "mkg.senders_max": "mkg.senders_max",
+    "mkg.daily_send_limit": "mkg.daily_send_limit",
+    "mkg.chain_steps_month": "mkg.chain_steps_month",
+    "ai.mcp_calls_per_hour": "ai.mcp_calls_per_hour",
+    "ai.tool_calls_per_day": "ai.tool_calls_per_day",
+    "ai.agents_max": "ai.agents.max",
+    "ai.confirm_token_ttl_minutes": "ai.confirm_token_ttl_minutes",
+    "ai.tool_dedupe_ttl_hours": "ai.tool_dedupe_ttl_hours",
+    "intl.dadata_requests_per_day": "intl.dadata_requests_per_day",
+    "att.work_schedules_max": "attendance.work_schedules.max",
+    "att.timesheet_history_months": "attendance.timesheet_history_months"
+  },
+  "addon_terms": {
+    "ai.agents.max": {
+      "key": "ai.agents.extra",
+      "slot": "addon:ai_pack",
+      "operation": "sum"
+    },
+    "storage.gb.max": {
+      "key": "storage.gb.extra",
+      "slot": "addon:storage",
+      "operation": "sum"
+    },
+    "storage.active_bytes": {
+      "key": "storage.active_bytes.extra",
+      "slot": "addon:storage",
+      "operation": "sum"
+    },
+    "org.seats.max": {
+      "key": "org.seats.extra",
+      "slot": "addon:seats_extra",
+      "operation": "sum"
+    },
+    "org.companies.max": {
+      "key": "org.companies.extra",
+      "slot": "addon:seats_extra",
+      "operation": "sum"
+    },
+    "audit.retention_days": {
+      "key": "audit.retention_days.extended",
+      "slot": "addon:compliance_archive",
+      "operation": "max"
+    }
+  }
 }
