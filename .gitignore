@@ -12,7 +12,7 @@ node_modules/
 __pycache__/
 *.pyc
 target/
-.antigravity/state
+.antigravity/
 
 # Local environment & runtime artifacts
 .env
