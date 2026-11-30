@@ -1,0 +1,51 @@
+asyncapi: 3.0.0
+info:
+  title: Entitlement policy epoch events
+  version: 1.0.0
+channels:
+  policyEpochBumped:
+    address: entitlements.policy_epoch.bumped
+    messages:
+      policyEpochBumped:
+        $ref: '#/components/messages/policyEpochBumped'
+operations:
+  publishPolicyEpochBumped:
+    action: send
+    channel:
+      $ref: '#/channels/policyEpochBumped'
+    messages:
+      - $ref: '#/channels/policyEpochBumped/messages/policyEpochBumped'
+components:
+  messages:
+    policyEpochBumped:
+      name: entitlements.policy_epoch.bumped
+      contentType: application/json
+      payload:
+        type: object
+        additionalProperties: false
+        required: [account_id, policy_epoch, policy_digest, occurred_at, blocked_features]
+        properties:
+          account_id:
+            type: string
+            format: uuid
+            pattern: '^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$'
+          policy_epoch:
+            type: integer
+            minimum: 1
+            maximum: 9007199254740991
+          policy_digest:
+            description: Null marks a policy invalidation preceding materialization.
+            oneOf:
+              - type: 'null'
+              - type: string
+                pattern: '^jcs-sha256-v1:[0-9a-f]{64}$'
+          occurred_at:
+            type: string
+            format: date-time
+          blocked_features:
+            type: array
+            uniqueItems: true
+            items:
+              type: string
+              maxLength: 120
+              pattern: '^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]+)+$'

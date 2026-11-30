@@ -1,0 +1,209 @@
+<?php
+
+declare(strict_types=1);
+
+namespace FlexCrm\Modules\Provisioning\Infrastructure;
+
+use Closure;
+use DateTimeImmutable;
+use FlexChassis\Wire\Signing\WireContext;
+use FlexCrm\Modules\Entitlements\Application\AuthorityGrant;
+use FlexCrm\Modules\Entitlements\Application\Snapshot\SnapshotExportService;
+use FlexCrm\Modules\Entitlements\Domain\Limit;
+use FlexCrm\Modules\Entitlements\Domain\TariffCatalog;
+use FlexCrm\Modules\Entitlements\Infrastructure\Database\CentralDatabase;
+use FlexCrm\Modules\Entitlements\Infrastructure\Snapshot\PolicyEpochPublisher;
+use FlexCrm\Modules\Entitlements\Infrastructure\Snapshot\SnapshotStore;
+use FlexCrm\Modules\Entitlements\Infrastructure\Snapshot\TarifflerAssignmentCommands;
+use FlexCrm\Modules\Provisioning\Contracts\EntitlementSeedingPort;
+use FlexCrm\Modules\Provisioning\Contracts\ProvisionAccountCommand;
+use Illuminate\Database\PostgresConnection;
+use RuntimeException;
+use Tariffler\Core\Data\Ref;
+use Tariffler\Core\Storage\CommandJournal;
+
+final readonly class TarifflerEntitlementSeedingAdapter implements EntitlementSeedingPort
+{
+    /** @param Closure(string, string): AuthorityGrant $provisioningReadGrant */
+    public function __construct(
+        private CentralDatabase $database,
+        private TariffCatalog $catalog,
+        private SnapshotStore $store,
+        private TarifflerAssignmentCommands $commands,
+        private SnapshotExportService $snapshots,
+        private PolicyEpochPublisher $publisher,
+        private string $spaceId,
+        private Closure $provisioningReadGrant,
+    ) {}
+
+    public function reserve(ProvisionAccountCommand $command, string $accountId): void
+    {
+        $db = $this->connection($command->operationId, $accountId);
+        if ($command->entitlements->funding_mode !== 'pre_billing_stub') {
+            throw new RuntimeException('This provisioning adapter requires the pre-billing profile.');
+        }
+        $db->transaction(function () use ($db, $command, $accountId): void {
+            $this->store->lockAccount($db, $accountId, null);
+            $from = $this->intent($db, $command->operationId, $accountId, ['RECEIVED', 'QUOTA_RESERVED']);
+            $this->store->nativeEpoch($db, $this->spaceId, lock: true, mutation: true);
+            $storedHash = $db->table('provisioning.cp_provisioning_sagas')->where('operation_id', $command->operationId)
+                ->selectRaw("pg_catalog.encode(input_hash, 'hex') AS hash")->value('hash');
+            if (!hash_equals('jcs-sha256-v1:'.$storedHash, $command->inputHash)) {
+                throw new RuntimeException('Provisioning entitlement input disagrees with the stored command.');
+            }
+            $assignments = $this->assign($db, $command, $accountId, $from);
+            $this->override($db, $command, $accountId, $from, $assignments);
+        });
+        if ($this->store->latest($db, $this->spaceId, $accountId) === null) {
+            $grant = ($this->provisioningReadGrant)($command->operationId, $accountId);
+            if ($grant->accountId !== $accountId || $grant->spaceId !== $this->spaceId) {
+                throw new RuntimeException('Provisioning entitlement proof does not match its durable intent.');
+            }
+            $this->snapshots->export($grant, commit: function (PostgresConnection $db, Closure $write) use ($command, $accountId) {
+                $this->intent($db, $command->operationId, $accountId, ['RECEIVED', 'QUOTA_RESERVED']);
+
+                return $this->store->latest($db, $this->spaceId, $accountId) ?? $write();
+            });
+        }
+    }
+
+    public function snapshot(ProvisionAccountCommand $command, string $accountId): array
+    {
+        $db = $this->connection($command->operationId, $accountId);
+        $this->intent($db, $command->operationId, $accountId, ['POST_CLONE_HARDENED'], lock: false);
+        $snapshot = $this->snapshots->read($this->spaceId, $accountId);
+        if ($snapshot->claims()->policy_epoch !== 1) {
+            throw new RuntimeException('Tenant initialization requires the first entitlement epoch.');
+        }
+
+        return $snapshot->provisioningFields();
+    }
+
+    public function release(string $operationId, string $accountId): void
+    {
+        $db = $this->connection($operationId, $accountId);
+        $db->transaction(function () use ($db, $operationId, $accountId): void {
+            $this->store->lockAccount($db, $accountId, null);
+            $from = $this->intent($db, $operationId, $accountId, ['COMPENSATING', 'FAILED_COMPENSATED']);
+            $this->store->nativeEpoch($db, $this->spaceId, lock: true, mutation: true);
+            $snapshot = $this->store->latest($db, $this->spaceId, $accountId);
+            $actor = new Ref('flexcrm', 'service', 'provisioning');
+            $source = new Ref('flexcrm', 'saga', $operationId);
+            $account = new Ref('flexcrm', 'account', $accountId);
+            $prefix = 'provision:'.$operationId.':';
+            foreach ([
+                ['trf_overrides as rev', 'rev.override_key', 'rev.target_key', true],
+                ['trf_assignment_revisions as rev', 'assignment.assignment_key', 'rev.subject_key', false],
+            ] as [$table, $key, $scope, $override]) {
+                $query = $db->table('entitlements.'.$table)->where('rev.space_id', $this->spaceId)
+                    ->where($key, 'like', $prefix.'%')->whereRaw("$scope = (?::jsonb)::text", [$account->key()])
+                    ->whereRaw('upper_inf(rev.known)')->groupBy($key)
+                    ->selectRaw("$key as key, max(rev.revision) as revision");
+                if (!$override) {
+                    $query->join('entitlements.trf_assignments as assignment', static function ($join): void {
+                        $join->on('assignment.space_id', '=', 'rev.space_id')->on('assignment.id', '=', 'rev.assignment_id');
+                    });
+                }
+                foreach ($query->get() as $row) {
+                    $this->commands->revoke(
+                        $db, $this->spaceId, $row->key, $from, (int) $row->revision, $row->key.':release', $actor, $source,
+                        'provisioning_compensated', $override,
+                    );
+                }
+            }
+            if ($snapshot !== null) {
+                $outbox = $this->store->invalidate($db, $this->spaceId, $accountId, CommandJournal::now($db));
+                $this->publisher->afterCommit($db, $outbox);
+            }
+        });
+    }
+
+    private function assign(PostgresConnection $db, ProvisionAccountCommand $command, string $account, DateTimeImmutable $from): array
+    {
+        [$base, $requestedVersion] = array_pad(explode('@', $command->entitlements->base_plan_version, 2), 2, '1');
+        $base = $base === 'holding_enterprise' ? 'enterprise' : $base;
+        $number = $requestedVersion === '2026-01' ? '1' : $requestedVersion;
+        if (!in_array($base, ['solo', 'smb_pro', 'enterprise'], true) || !ctype_digit($number) || (int) $number < 1) {
+            throw new RuntimeException('Provisioning requested an unknown base plan version.');
+        }
+        $slots = ['base:plan' => $base];
+        foreach ([...$command->entitlements->vertical_slots, ...($command->entitlements->addon_slots ?? [])] as $slot) {
+            $slots[$slot] = isset($this->catalog->versions[$slot.'_'.$base]) ? $slot.'_'.$base : $slot;
+        }
+        $assignments = [];
+        $actor = new Ref('flexcrm', 'service', 'provisioning');
+        $source = new Ref('flexcrm', 'saga', $command->operationId);
+        foreach ($slots as $slot => $code) {
+            if (($this->catalog->versions[$code]->slot ?? null) !== $slot) {
+                throw new RuntimeException('Provisioning requested an unknown tariff slot.');
+            }
+            $version = $db->table('entitlements.trf_plan_versions as v')->join('entitlements.trf_plans as p', static function ($join): void {
+                $join->on('p.space_id', '=', 'v.space_id')->on('p.id', '=', 'v.plan_id');
+            })->where('p.space_id', $this->spaceId)->where('p.plan_key', $code)->whereNull('p.retired_at')
+                ->where('v.version', $slot === 'base:plan' ? (int) $number : 1)->where('v.state', 'published')->value('v.id');
+            if (!is_string($version)) {
+                throw new RuntimeException('Requested tariff plan version is not published.');
+            }
+            $key = 'provision:'.$command->operationId.':'.$slot;
+            $assignments[$version] = $this->commands->assign(
+                $db, $this->spaceId, $account, $key, $slot === 'base:plan' ? 'plan' : $slot, $version, $from,
+                match (true) {
+                    str_starts_with($slot, 'app:') => 200,
+                    str_starts_with($slot, 'addon:') => 300,
+                    default => 100,
+                }, 0, $key, $actor, $source,
+            );
+        }
+
+        return $assignments;
+    }
+
+    private function override(
+        PostgresConnection $db, ProvisionAccountCommand $command, string $account, DateTimeImmutable $from, array $assignments,
+    ): void {
+        $actor = new Ref('flexcrm', 'service', 'provisioning');
+        $source = new Ref('flexcrm', 'saga', $command->operationId);
+        foreach ($command->entitlements->quota_overrides as $name => $raw) {
+            $limit = $raw === null ? null : Limit::decimal($raw);
+            $feature = $this->catalog->featureKey($name);
+            $terms = $db->table('entitlements.trf_plan_terms')->where('space_id', $this->spaceId)
+                ->whereIn('version_id', array_keys($assignments))->where('feature_key', $feature)->get(['version_id', 'feature_id'])
+                ->keyBy('version_id');
+            $ordered = array_intersect_key(array_reverse($assignments, preserve_keys: true), $terms->all());
+            $version = array_key_first($ordered);
+            if ($version === null) {
+                throw new RuntimeException('Provisioning requested a quota override with no assigned tariff term.');
+            }
+            $key = 'provision:'.$command->operationId.':quota:'.$feature;
+            $this->commands->override(
+                $db, $this->spaceId, $account, $key, $terms[$version]->feature_id, $ordered[$version], $from, $limit, $key, $actor, $source,
+            );
+        }
+    }
+
+    private function intent(PostgresConnection $db, string $operation, string $account, array $states, bool $lock = true): DateTimeImmutable
+    {
+        $query = $db->table('provisioning.cp_provisioning_sagas')->useWritePdo()->where('operation_id', $operation)
+            ->where('account_id', $account)->whereIn('state', $states);
+        if ($lock) {
+            $query->lock('for update nowait');
+        }
+        $saga = $query->first(['created_at']);
+        if ($saga === null) {
+            throw new RuntimeException('The entitlement action does not match a durable provisioning intent.');
+        }
+
+        return new DateTimeImmutable($saga->created_at);
+    }
+
+    private function connection(string $operation, string $account): PostgresConnection
+    {
+        $db = $this->database->verified();
+        if (preg_match(WireContext::UUID_V7, $operation) !== 1 || preg_match(WireContext::UUID_V7, $account) !== 1
+            || $db->transactionLevel() !== 0 || $db->getConfig('username') !== 'cp_worker') {
+            throw new RuntimeException('Provisioning entitlement work requires a verified worker in Tx0.');
+        }
+
+        return $db;
+    }
+}
