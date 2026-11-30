@@ -10,6 +10,9 @@ use FlexChassis\Kernel\StateMachine\InvalidTransitionException;
 use FlexChassis\Kernel\StateMachine\StateMachine;
 use FlexChassis\Kernel\StateMachine\TransitionGraph;
 use FlexChassis\Kernel\Tests\Support\FakePgConnection;
+use Illuminate\Database\ConnectionInterface;
+use Illuminate\Database\SQLiteConnection;
+use PDO;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 
@@ -89,7 +92,67 @@ final class StateMachineAndSqlGuardTest extends TestCase
 
         $this->expectException(DirectStateMutationException::class);
         $guard->assertQueryAllowed(
-            "INSERT INTO tasks.items (id, status) VALUES ('1', 'open') ON CONFLICT (id) DO UPDATE SET status = EXCLUDED.status"
+            'INSERT INTO "tasks"."items" (id, status) VALUES (?, ?) ON CONFLICT (id) DO UPDATE SET "status" = EXCLUDED.status',
+            protectedTables: ['tasks.items' => ['status']],
         );
+    }
+
+    public function test_failed_entry_leaves_no_active_guard_frame(): void
+    {
+        $db = $this->createMock(ConnectionInterface::class);
+        $db->method('transactionLevel')->willReturn(1);
+        $db->expects($this->once())->method('selectOne')->willThrowException(new RuntimeException('set_config failed'));
+        $guard = new StateMachineSqlGuard;
+
+        try {
+            $guard->runGuarded('item', fn () => $this->fail('Callback ran after a failed guard entry.'), $db);
+            $this->fail('Expected guard entry failure.');
+        } catch (RuntimeException $e) {
+            $this->assertSame('set_config failed', $e->getMessage());
+            $this->assertFalse($guard->isActive($db));
+        }
+    }
+
+    public function test_nested_guards_restore_the_value_of_each_changed_setting(): void
+    {
+        $db = new FakePgConnection;
+        $guard = new StateMachineSqlGuard;
+        $db->beginTransaction();
+        $db->transactionGucs['app.outer_guard'] = 'original';
+
+        try {
+            $guard->runGuarded('outer', function (string $outerToken) use ($db, $guard): void {
+                $guard->runGuarded('inner', function (string $innerToken) use ($db, $outerToken): void {
+                    $this->assertSame($outerToken, $db->transactionGucs['app.outer_guard']);
+                    $this->assertSame($innerToken, $db->transactionGucs['app.inner_guard']);
+                }, $db, 'app.inner_guard');
+                $this->assertSame('', $db->transactionGucs['app.inner_guard']);
+                $guard->runGuarded('same setting', static fn () => null, $db, 'app.outer_guard');
+                $this->assertSame($outerToken, $db->transactionGucs['app.outer_guard']);
+                $this->assertSame($outerToken, $guard->currentToken($db));
+            }, $db, 'app.outer_guard');
+            $this->assertSame('original', $db->transactionGucs['app.outer_guard']);
+            $this->assertFalse($guard->isActive($db));
+        } finally {
+            $db->rollBack();
+        }
+    }
+
+    public function test_connection_guard_blocks_a_real_quoted_update_outside_fire(): void
+    {
+        $db = new SQLiteConnection(new PDO('sqlite::memory:'));
+        (new StateMachineSqlGuard)->protectConnection($db, ['main.deals' => ['status']]);
+        $db->statement('CREATE TABLE deals (id INTEGER, status TEXT, title TEXT)');
+        $db->table('deals')->insert(['id' => 1, 'status' => 'open', 'title' => 'before']);
+        $db->table('main.deals')->where('id', 1)->update(['title' => 'after']);
+
+        try {
+            $db->table('main.deals')->where('id', 1)->update(['status' => 'won']);
+            $this->fail('Expected the connection to reject a direct status update.');
+        } catch (DirectStateMutationException) {
+            $row = $db->selectOne('SELECT status, title FROM deals WHERE id = 1');
+            $this->assertSame('open', $row->status);
+            $this->assertSame('after', $row->title);
+        }
     }
 }

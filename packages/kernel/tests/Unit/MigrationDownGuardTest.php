@@ -56,7 +56,7 @@ final class MigrationDownGuardTest extends TestCase
 
     public function test_allows_down_only_when_all_four_factors_and_confirmation_hold(): void
     {
-        $db = $this->makeAuthorizedConnection();
+        $db = $this->makeAuthorizedConnection(comment: 'app-test-run:11223344:kind=account:pid=123');
 
         MigrationDownGuard::assertAllowed(
             'pgsql',
@@ -68,12 +68,13 @@ final class MigrationDownGuardTest extends TestCase
 
         $this->assertCount(1, $db->executedStatements);
         $this->assertStringContainsString('pg_catalog.shobj_description', $db->executedStatements[0]['sql']);
+        $this->assertStringContainsString('pg_catalog.current_database()', $db->executedStatements[0]['sql']);
     }
 
     public function test_allows_disposable_sim_database_pattern_with_matching_comment_and_confirmation(): void
     {
         $simDb = 'acc_0123456789abcdef_sim_deadbeef';
-        $db = $this->makeAuthorizedConnection($simDb, 'app_test_run:11223344');
+        $db = $this->makeAuthorizedConnection($simDb, 'app_test_run:11223344;owner:ci');
 
         MigrationDownGuard::assertAllowed(
             'pgsql',
@@ -120,7 +121,7 @@ final class MigrationDownGuardTest extends TestCase
 
     public function test_rejects_missing_or_mismatched_pg_shdescription_comment_with_exit_code_99(): void
     {
-        $db = $this->makeAuthorizedConnection('app_test_11223344_acc', 'app-test-run:other_run');
+        $db = $this->makeAuthorizedConnection(comment: 'app-test-run:112233445:kind=account:pid=123');
 
         $this->expectException(UnsafeMigrationDownException::class);
         $this->expectExceptionCode(99);
@@ -132,6 +133,15 @@ final class MigrationDownGuardTest extends TestCase
             $this->makeEnvResolver(),
             $this->makeConfigResolver(),
         );
+    }
+
+    public function test_rejects_a_different_write_database_even_with_matching_comment(): void
+    {
+        $db = $this->makeAuthorizedConnection('app_prod_main');
+
+        $this->expectException(UnsafeMigrationDownException::class);
+        $this->expectExceptionCode(99);
+        MigrationDownGuard::assertAllowed('pgsql', null, $db, $this->makeEnvResolver(), $this->makeConfigResolver());
     }
 
     public function test_rejects_missing_db_connection_comment_probe_with_exit_code_99(): void

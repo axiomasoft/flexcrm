@@ -19,6 +19,8 @@ use PHPUnit\Framework\TestCase;
 
 final class LocalPortTransactionGuardTest extends TestCase
 {
+    private const string HMAC_SECRET = 'test-allowlist-hmac-secret-32-bytes!';
+
     /**
      * @return array<string, mixed>
      */
@@ -31,6 +33,7 @@ final class LocalPortTransactionGuardTest extends TestCase
                 [
                     'id' => 'meeting_pair',
                     'port' => MeetingPairPort::class,
+                    'method' => 'syncPair',
                     'path' => 'modules/core/Calendar/Contracts/MeetingPairPort.php',
                     'attribute' => 'InTransactionPort',
                 ],
@@ -38,10 +41,18 @@ final class LocalPortTransactionGuardTest extends TestCase
         ];
     }
 
+    /** @param array<string, mixed> $allowlist */
+    private function signed(array $allowlist): array
+    {
+        $allowlist['signature'] = LocalPortTransactionGuard::signAllowlist($allowlist, self::HMAC_SECRET);
+
+        return $allowlist;
+    }
+
     public function test_guarded_port_without_attribute_or_allowlist_throws_inside_transaction_but_succeeds_outside(): void
     {
         $db = new FakePgConnection;
-        $allowlist = $this->allowlist();
+        $allowlist = $this->signed($this->allowlist());
 
         // Outside TX: allowed
         LocalPortTransactionGuard::refuseInsideTransaction($db, PlainCrossModulePort::class, 'mutate', $allowlist);
@@ -51,7 +62,7 @@ final class LocalPortTransactionGuardTest extends TestCase
         try {
             // Unattributed inside TX -> refuses
             try {
-                LocalPortTransactionGuard::refuseInsideTransaction($db, PlainCrossModulePort::class, 'mutate', $allowlist);
+                LocalPortTransactionGuard::refuseInsideTransaction($db, PlainCrossModulePort::class, 'mutate', $allowlist, self::HMAC_SECRET);
                 $this->fail('Expected CrossModuleTransactionException for unattributed port.');
             } catch (CrossModuleTransactionException) {
                 $this->addToAssertionCount(1);
@@ -59,7 +70,7 @@ final class LocalPortTransactionGuardTest extends TestCase
 
             // Attributed but NOT in allowlist -> refuses
             try {
-                LocalPortTransactionGuard::refuseInsideTransaction($db, UnlistedAttributedPort::class, 'charge', $allowlist);
+                LocalPortTransactionGuard::refuseInsideTransaction($db, UnlistedAttributedPort::class, 'charge', $allowlist, self::HMAC_SECRET);
                 $this->fail('Expected CrossModuleTransactionException for unlisted attributed port.');
             } catch (CrossModuleTransactionException) {
                 $this->addToAssertionCount(1);
@@ -73,16 +84,18 @@ final class LocalPortTransactionGuardTest extends TestCase
     {
         $db = new FakePgConnection;
         $allowlist = $this->allowlist();
+        $allowlist['entries'][] = ['port' => LocalMeetingPairAdapter::class, 'methods' => ['syncPair']];
+        $allowlist = $this->signed($allowlist);
 
         $db->beginTransaction();
         try {
-            LocalPortTransactionGuard::refuseInsideTransaction($db, LocalMeetingPairAdapter::class, 'syncPair', $allowlist);
-            LocalPortTransactionGuard::refuseInsideTransaction($db, MeetingPairPort::class, 'syncPair', $allowlist);
+            LocalPortTransactionGuard::refuseInsideTransaction($db, LocalMeetingPairAdapter::class, 'syncPair', $allowlist, self::HMAC_SECRET);
+            LocalPortTransactionGuard::refuseInsideTransaction($db, MeetingPairPort::class, 'syncPair', $allowlist, self::HMAC_SECRET);
             $this->addToAssertionCount(2);
 
             // An unattributed sibling method on the same adapter still refuses!
             $this->expectException(CrossModuleTransactionException::class);
-            LocalPortTransactionGuard::refuseInsideTransaction($db, LocalMeetingPairAdapter::class, 'unattributedMethod', $allowlist);
+            LocalPortTransactionGuard::refuseInsideTransaction($db, LocalMeetingPairAdapter::class, 'unattributedMethod', $allowlist, self::HMAC_SECRET);
         } finally {
             $db->rollBack();
         }
@@ -131,18 +144,40 @@ final class LocalPortTransactionGuardTest extends TestCase
     public function test_signed_allowlist_hmac_verification(): void
     {
         $db = new FakePgConnection;
-        $secret = 'test-allowlist-hmac-secret-32-bytes!';
-        $allowlist = $this->allowlist();
-        $allowlist['signature'] = LocalPortTransactionGuard::signAllowlist($allowlist, $secret);
+        $allowlist = $this->signed($this->allowlist());
 
         $db->beginTransaction();
         try {
-            LocalPortTransactionGuard::refuseInsideTransaction($db, LocalMeetingPairAdapter::class, 'syncPair', $allowlist, $secret);
+            LocalPortTransactionGuard::refuseInsideTransaction($db, MeetingPairPort::class, 'syncPair', $allowlist, self::HMAC_SECRET);
             $this->addToAssertionCount(1);
 
             $allowlist['signature'] = str_repeat('0', 64);
             $this->expectException(CrossModuleTransactionException::class);
-            LocalPortTransactionGuard::refuseInsideTransaction($db, LocalMeetingPairAdapter::class, 'syncPair', $allowlist, $secret);
+            LocalPortTransactionGuard::refuseInsideTransaction($db, MeetingPairPort::class, 'syncPair', $allowlist, self::HMAC_SECRET);
+        } finally {
+            $db->rollBack();
+        }
+    }
+
+    public function test_unsigned_class_wide_and_interface_only_authorizations_are_refused(): void
+    {
+        $db = new FakePgConnection;
+        $db->beginTransaction();
+        $classWide = ['entries' => [['port' => LocalMeetingPairAdapter::class], LocalMeetingPairAdapter::class]];
+        try {
+            foreach ([
+                [MeetingPairPort::class, $this->allowlist(), null],
+                [MeetingPairPort::class, $this->allowlist(), self::HMAC_SECRET],
+                [LocalMeetingPairAdapter::class, $this->signed($classWide), self::HMAC_SECRET],
+                [LocalMeetingPairAdapter::class, $this->signed($this->allowlist()), self::HMAC_SECRET],
+            ] as [$port, $allowlist, $secret]) {
+                try {
+                    LocalPortTransactionGuard::refuseInsideTransaction($db, $port, 'syncPair', $allowlist, $secret);
+                    $this->fail('Expected refusal without a verified exact pair.');
+                } catch (CrossModuleTransactionException) {
+                    $this->addToAssertionCount(1);
+                }
+            }
         } finally {
             $db->rollBack();
         }

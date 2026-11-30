@@ -109,6 +109,25 @@ final class MoneyAmountTest extends TestCase
         MoneyAmount::ofMinor(PHP_INT_MAX, 'RUB')->plus(MoneyAmount::ofMinor(1, 'RUB'));
     }
 
+    public function test_float_arguments_are_rejected_even_for_weakly_typed_callers(): void
+    {
+        $amount = MoneyAmount::ofMinor('9007199254740993', 'USD');
+        $this->assertSame(9007199254740993, $amount->minorUnits());
+
+        // Reflection invokes the methods with PHP's weak scalar calling convention.
+        foreach ([
+            [new \ReflectionMethod(MoneyAmount::class, 'ofMinor'), null, [3.75, 'USD']],
+            [new \ReflectionMethod(MoneyAmount::class, 'multipliedBy'), $amount, [2.0]],
+        ] as [$method, $object, $arguments]) {
+            try {
+                $method->invokeArgs($object, $arguments);
+                $this->fail('Expected rejection before float coercion.');
+            } catch (InvalidArgumentException $e) {
+                $this->assertStringContainsString('Floating-point values are forbidden', $e->getMessage());
+            }
+        }
+    }
+
     public function test_zero_float_assertion_rejects_float_inputs_and_nested_floats(): void
     {
         try {

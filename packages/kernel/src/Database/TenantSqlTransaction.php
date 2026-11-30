@@ -25,7 +25,7 @@ final class TenantSqlTransaction
      *     isolation: ?IsolationLevel,
      *     readOnly: bool,
      *     pdoId: ?int,
-     *     backendPid: ?int,
+     *     backendPid: int,
      *     depth: int,
      *     poisoned: bool,
      * }>|null
@@ -49,7 +49,7 @@ final class TenantSqlTransaction
     ): mixed {
         $frames = self::frames();
 
-        if ($db->transactionLevel() > 0) {
+        if ($db->transactionLevel() > 0 || isset($frames[$db])) {
             $activeFrame = $frames[$db] ?? null;
             if ($activeFrame === null) {
                 throw new TenantContextSwitchException(
@@ -75,13 +75,13 @@ final class TenantSqlTransaction
                 );
             }
 
-            if (! $readOnly && $activeFrame['readOnly']) {
+            if ($readOnly !== $activeFrame['readOnly']) {
                 throw new TenantContextSwitchException(
-                    'Cannot escalate a read-only TenantSqlTransaction inside a savepoint.'
+                    'Cannot change the read-only mode inside a nested TenantSqlTransaction.'
                 );
             }
 
-            self::assertConnectionIntact($db, $activeFrame, $backendPidProbe, queryPidWhenPgsql: true);
+            self::assertConnectionIntact($db, $backendPidProbe);
 
             $db->beginTransaction();
             $activeFrame['depth']++;
@@ -89,7 +89,7 @@ final class TenantSqlTransaction
 
             try {
                 $result = $fn($db);
-                self::assertConnectionIntact($db, $frames[$db] ?? $activeFrame, $backendPidProbe);
+                self::assertConnectionIntact($db, $backendPidProbe);
                 $db->commit();
 
                 return $result;
@@ -97,7 +97,7 @@ final class TenantSqlTransaction
                 if ($e instanceof TenantConnectionLostException && isset($frames[$db])) {
                     $frames[$db] = [...$frames[$db], 'poisoned' => true];
                 }
-                self::safeRollBack($db);
+                self::safeRollBack($db, $activeFrame['depth'] - 1);
                 throw $e;
             } finally {
                 if (isset($frames[$db])) {
@@ -108,17 +108,13 @@ final class TenantSqlTransaction
             }
         }
 
-        if (isset($frames[$db])) {
-            unset($frames[$db]);
-        }
-
         $db->beginTransaction();
-        $initialPdoId = self::extractPdoObjectId($db);
 
         try {
+            $initialPdoId = self::extractPdoObjectId($db);
+            $effectiveIsolation = $isolation ?? ($readOnly ? IsolationLevel::RepeatableRead : null);
             // CRITICAL FM-09 ORDER: SET TRANSACTION ISOLATION LEVEL must execute strictly first after BEGIN.
-            if ($isolation !== null || $readOnly) {
-                $effectiveIsolation = $isolation ?? IsolationLevel::RepeatableRead;
+            if ($effectiveIsolation !== null) {
                 $db->statement($effectiveIsolation->statement($readOnly));
             }
 
@@ -141,9 +137,13 @@ final class TenantSqlTransaction
             }
 
             $backendPid = self::extractBackendPid($row);
+            if ($backendPid === null || $backendPid < 1) {
+                throw new TenantConnectionLostException('Could not identify the PostgreSQL backend during transaction initialization.');
+            }
+
             $frames[$db] = [
                 'context' => $ctx,
-                'isolation' => $isolation,
+                'isolation' => $effectiveIsolation,
                 'readOnly' => $readOnly,
                 'pdoId' => $currentPdoId ?? $initialPdoId,
                 'backendPid' => $backendPid,
@@ -153,7 +153,7 @@ final class TenantSqlTransaction
 
             $result = $fn($db);
 
-            self::assertConnectionIntact($db, $frames[$db], $backendPidProbe);
+            self::assertConnectionIntact($db, $backendPidProbe);
             $db->commit();
 
             return $result;
@@ -194,26 +194,19 @@ final class TenantSqlTransaction
      */
     public static function assertSameBackend(ConnectionInterface $db): void
     {
-        $frame = self::frames()[$db] ?? null;
-        if ($frame === null) {
-            throw new TenantConnectionLostException('No active TenantSqlTransaction frame found for backend verification.');
-        }
-
-        self::assertConnectionIntact($db, $frame, null, queryPidWhenPgsql: true);
+        self::assertConnectionIntact($db);
     }
 
     /**
      * Builds the single-roundtrip CTE SQL and ordered parameter bindings.
      *
-     * @return array{sql: string, bindings: list<?string>}
+     * @return array{sql: string, bindings: list<string>}
      */
     public static function buildContextCte(ScopeContext $ctx): array
     {
         $bindings = [];
 
-        if (! $ctx->verifyBinding) {
-            $bindingCte = "WITH binding AS (\n    SELECT true AS binding_ok\n)";
-        } elseif ($ctx->binding !== null) {
+        if ($ctx->binding !== null) {
             $recoveryClause = '';
             $bindings[] = $ctx->binding->protocol;
             $bindings[] = $ctx->binding->ownerId;
@@ -235,7 +228,7 @@ final class TenantSqlTransaction
                        AND b.incarnation = CAST(? AS text){$recoveryClause}
                 )
                 SQL;
-        } else {
+        } elseif ($ctx->verifyBinding) {
             $bindings[] = $ctx->incarnation;
             $bindingCte = <<<'SQL'
                 WITH binding AS (
@@ -245,6 +238,8 @@ final class TenantSqlTransaction
                        AND b.incarnation = CAST(? AS text)
                 )
                 SQL;
+        } else {
+            $bindingCte = "WITH binding AS (\n    SELECT true AS binding_ok\n)";
         }
 
         $gucNames = $ctx->gucNames();
@@ -283,12 +278,12 @@ final class TenantSqlTransaction
         $extIdx = 0;
         foreach ($ctx->extensionGucs as $key => $value) {
             $ctxSelects[] = sprintf(
-                'CASE WHEN CAST(? AS text) IS NOT NULL THEN pg_catalog.set_config(CAST(? AS text), CAST(? AS text), true) END AS ext_%d',
+                'pg_catalog.set_config(CAST(? AS text), CAST(? AS text), true) AS ext_%d',
                 $extIdx++,
             );
-            $bindings[] = $value;
             $bindings[] = $key;
-            $bindings[] = $value;
+            // An empty local value masks any session value for an absent extension.
+            $bindings[] = $value ?? '';
         }
 
         $ctxBody = implode(",\n        ", $ctxSelects);
@@ -301,7 +296,7 @@ final class TenantSqlTransaction
             )
             SELECT COALESCE((SELECT binding_ok FROM binding), false) AS binding_ok,
                    pg_catalog.pg_backend_pid() AS backend_pid,
-                   ctx.sp, ctx.aid, ctx.uid, ctx.sid, ctx.mode, ctx.vids, ctx.rid, ctx.rslg
+                   ctx.*
               FROM ctx
             SQL;
 
@@ -309,49 +304,53 @@ final class TenantSqlTransaction
     }
 
     /**
-     * @param  array{
-     *     context: ScopeContext,
-     *     isolation: ?IsolationLevel,
-     *     readOnly: bool,
-     *     pdoId: ?int,
-     *     backendPid: ?int,
-     *     depth: int,
-     *     poisoned: bool,
-     * }  $frame
      * @param  (callable(ConnectionInterface): ?int)|null  $backendPidProbe
      */
     private static function assertConnectionIntact(
         ConnectionInterface $db,
-        array $frame,
-        ?callable $backendPidProbe,
-        bool $queryPidWhenPgsql = false,
+        ?callable $backendPidProbe = null,
     ): void {
-        $currentPdoId = self::extractPdoObjectId($db);
-        if ($frame['pdoId'] !== null && ($currentPdoId === null || $currentPdoId !== $frame['pdoId'])) {
-            throw new TenantConnectionLostException('Mid-transaction PDO object drift detected.');
+        $frames = self::frames();
+        $frame = $frames[$db] ?? null;
+        if ($frame === null || $frame['poisoned']) {
+            throw new TenantConnectionLostException('No intact TenantSqlTransaction frame found for backend verification.');
         }
 
-        $pdo = self::extractPdo($db);
-        if ($pdo instanceof PDO && $db->transactionLevel() > 0 && ! $pdo->inTransaction()) {
-            throw new TenantConnectionLostException('Underlying PDO connection is no longer in an open transaction.');
-        }
-
-        if ($frame['backendPid'] !== null) {
-            $currentPid = null;
-            if ($backendPidProbe !== null) {
-                $currentPid = $backendPidProbe($db);
-            } elseif ($queryPidWhenPgsql && $pdo instanceof PDO && $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql') {
-                $pidRow = $db->selectOne('SELECT pg_catalog.pg_backend_pid() AS backend_pid', [], false);
-                $currentPid = self::extractBackendPid($pidRow);
+        try {
+            $pdo = self::extractPdo($db);
+            if ($frame['pdoId'] !== null && ($pdo === null || spl_object_id($pdo) !== $frame['pdoId'])) {
+                throw new TenantConnectionLostException('Mid-transaction PDO object drift detected.');
             }
 
-            if ($currentPid !== null && $currentPid !== $frame['backendPid']) {
+            if ($db->transactionLevel() !== $frame['depth'] || ($pdo !== null && ! $pdo->inTransaction())) {
+                throw new TenantConnectionLostException('Underlying connection is no longer at the expected transaction level.');
+            }
+
+            $currentPid = $backendPidProbe !== null
+                ? $backendPidProbe($db)
+                : self::extractBackendPid($db->selectOne('SELECT pg_catalog.pg_backend_pid() AS backend_pid', [], false));
+
+            if ($currentPid === null) {
+                throw new TenantConnectionLostException('Could not verify the active PostgreSQL backend PID.');
+            }
+            if ($currentPid !== $frame['backendPid']) {
                 throw new TenantConnectionLostException(sprintf(
                     'PostgreSQL backend PID drifted mid-transaction (expected %d, got %d).',
                     $frame['backendPid'],
                     $currentPid,
                 ));
             }
+            if (self::extractPdo($db) !== $pdo || $db->transactionLevel() !== $frame['depth']
+                || ($pdo !== null && ! $pdo->inTransaction())) {
+                throw new TenantConnectionLostException('Database connection drifted during backend PID verification.');
+            }
+        } catch (Throwable $e) {
+            $frames[$db] = [...$frame, 'poisoned' => true];
+            if ($e instanceof TenantConnectionLostException) {
+                throw $e;
+            }
+
+            throw new TenantConnectionLostException('Failed to verify the active tenant transaction connection.', 0, $e);
         }
     }
 
@@ -405,11 +404,17 @@ final class TenantSqlTransaction
         return is_numeric($value) ? (int) $value : null;
     }
 
-    private static function safeRollBack(ConnectionInterface $db): void
+    private static function safeRollBack(ConnectionInterface $db, int $targetLevel = 0): void
     {
         try {
-            if ($db->transactionLevel() > 0) {
+            $level = $db->transactionLevel();
+            while ($level > $targetLevel) {
                 $db->rollBack();
+                $remainingLevel = $db->transactionLevel();
+                if ($remainingLevel >= $level) {
+                    break;
+                }
+                $level = $remainingLevel;
             }
         } catch (Throwable) {
             // Preserve the original failure when connection rollback itself fails after transport loss.
@@ -422,7 +427,7 @@ final class TenantSqlTransaction
      *     isolation: ?IsolationLevel,
      *     readOnly: bool,
      *     pdoId: ?int,
-     *     backendPid: ?int,
+     *     backendPid: int,
      *     depth: int,
      *     poisoned: bool,
      * }>

@@ -53,9 +53,10 @@ final class LocalPortTransactionGuard
             ));
         }
 
-        if ($hmacSecret !== null) {
-            self::assertAllowlistSignature($allowlist, $hmacSecret);
+        if ($hmacSecret === null || $hmacSecret === '') {
+            throw new CrossModuleTransactionException('A trusted HMAC secret is required to verify the in-transaction allowlist.');
         }
+        self::assertAllowlistSignature($allowlist, $hmacSecret);
 
         if (! class_exists($normalizedClass) && ! interface_exists($normalizedClass)) {
             throw new CrossModuleTransactionException(sprintf(
@@ -85,16 +86,7 @@ final class LocalPortTransactionGuard
             ));
         }
 
-        $forbiddenPathPrefixes = self::extractForbiddenPrefixes($allowlist);
-        $matchedEntry = self::findAllowlistEntry(
-            $allowlist,
-            $normalizedClass,
-            $method,
-            $methodAttributed,
-            $forbiddenPathPrefixes,
-        );
-
-        if ($matchedEntry === null) {
+        if (! self::isAllowlistedPair($allowlist, $normalizedClass, $method)) {
             throw new CrossModuleTransactionException(sprintf(
                 'Cross-module call %s::%s refused inside open transaction (not listed in allowlist).',
                 $normalizedClass,
@@ -239,29 +231,20 @@ final class LocalPortTransactionGuard
             return is_array($allowlist['entries']) ? array_values($allowlist['entries']) : [];
         }
 
-        return array_values($allowlist);
+        return array_values(array_filter($allowlist, is_int(...), ARRAY_FILTER_USE_KEY));
     }
 
     /**
      * @param  array<array-key, mixed>  $allowlist
-     * @param  list<string>  $forbiddenPrefixes
-     * @return array<string, mixed>|null
      */
-    private static function findAllowlistEntry(
-        array $allowlist,
-        string $portClass,
-        string $method,
-        bool $methodAttributed,
-        array $forbiddenPrefixes,
-    ): ?array {
+    private static function isAllowlistedPair(array $allowlist, string $portClass, string $method): bool
+    {
+        $forbiddenPrefixes = self::extractForbiddenPrefixes($allowlist);
         foreach (self::extractEntries($allowlist) as $entry) {
             if (is_string($entry)) {
                 $entryNormalized = ltrim($entry, '\\');
-                if ($entryNormalized === $portClass.'::'.$method && ! self::isForbiddenVerticalClass($portClass)) {
-                    return ['port' => $portClass, 'method' => $method];
-                }
-                if ($entryNormalized === $portClass && $methodAttributed && ! self::isForbiddenVerticalClass($portClass)) {
-                    return ['port' => $portClass];
+                if ($entryNormalized === $portClass.'::'.$method) {
+                    return true;
                 }
 
                 continue;
@@ -272,7 +255,7 @@ final class LocalPortTransactionGuard
             }
 
             $entryPort = isset($entry['port']) && is_string($entry['port']) ? ltrim($entry['port'], '\\') : '';
-            if ($entryPort === '' || self::isForbiddenVerticalClass($entryPort)) {
+            if ($entryPort !== $portClass) {
                 continue;
             }
 
@@ -285,31 +268,20 @@ final class LocalPortTransactionGuard
                 continue;
             }
 
-            $portMatches = ($entryPort === $portClass) || (is_a($portClass, $entryPort, true) && $methodAttributed);
-            if (! $portMatches) {
-                continue;
-            }
-
-            if (isset($entry['method'])) {
+            if (array_key_exists('method', $entry)) {
                 if ($entry['method'] !== $method) {
                     continue;
                 }
 
-                return $entry;
+                return true;
             }
 
-            if (isset($entry['methods']) && is_array($entry['methods'])) {
-                if (! in_array($method, $entry['methods'], true)) {
-                    continue;
-                }
-
-                return $entry;
+            if (isset($entry['methods']) && is_array($entry['methods']) && in_array($method, $entry['methods'], true)) {
+                return true;
             }
-
-            return $entry;
         }
 
-        return null;
+        return false;
     }
 
     /**

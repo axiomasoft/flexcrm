@@ -65,7 +65,7 @@ final class MigrationDownGuard
             || self::matchesExtraPattern($db, $cfg->extraDbNamePatterns)
         );
 
-        // Factor 3: live pg_shdescription ownership comment matching prefix + runId
+        // Factor 3: live ownership comment on the migration's current write database
         $resolvedDb = $dbConnection ?? self::resolveLaravelConnection($connection);
         $okComment = $runId !== '' && $resolvedDb !== null && self::verifyDbOwnershipComment(
             $resolvedDb,
@@ -112,26 +112,34 @@ final class MigrationDownGuard
     ): bool {
         try {
             $row = $dbConnection->selectOne(
-                "SELECT pg_catalog.shobj_description(oid, 'pg_database') AS comment FROM pg_catalog.pg_database WHERE datname = ?",
-                [$expectedDb],
+                <<<'SQL'
+                    SELECT datname AS database_name,
+                           pg_catalog.shobj_description(oid, 'pg_database') AS comment
+                      FROM pg_catalog.pg_database
+                     WHERE datname = pg_catalog.current_database()
+                    SQL,
+                [],
                 false,
             );
         } catch (Throwable) {
             return false;
         }
 
-        $comment = match (true) {
-            is_array($row) => $row['comment'] ?? null,
-            is_object($row) => $row->comment ?? null,
-            default => null,
-        };
+        $result = (array) $row;
+        $comment = $result['comment'] ?? null;
 
-        if (! is_string($comment) || $comment === '') {
+        if (($result['database_name'] ?? null) !== $expectedDb || ! is_string($comment)) {
             return false;
         }
 
-        return str_starts_with($comment, $prefix.'-test-run:'.$runId)
-            || str_starts_with($comment, $prefix.'_test_run:'.$runId);
+        [$marker, $ownership] = array_pad(explode(':', $comment, 2), 2, '');
+        $commentRunId = match ($marker) {
+            $prefix.'-test-run' => explode(':', $ownership, 2)[0],
+            $prefix.'_test_run' => explode(';', $ownership, 2)[0],
+            default => '',
+        };
+
+        return hash_equals($runId, $commentRunId);
     }
 
     /**

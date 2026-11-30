@@ -19,6 +19,7 @@ final class ZeroFloatAssertion
 
     private const string INT_PATTERN = '/\A-?(?:0|[1-9][0-9]*)\z/D';
 
+    /** @phpstan-assert !float $value */
     public static function assertNoFloat(mixed $value, string $field = 'amount'): void
     {
         if (is_float($value)) {

@@ -72,6 +72,24 @@ final class EventsAndPortsTest extends TestCase
         $this->assertSame($envelope->scopeId, $decoded->scopeId);
     }
 
+    public function test_event_envelope_rejects_reserved_scope_keys_on_encode_and_decode(): void
+    {
+        $data = $this->baseEnvelopeData();
+        $envelope = EventEnvelope::fromArray($data);
+        unset($data['scope_id']);
+
+        foreach (array_keys($data) as $key) {
+            foreach ([fn () => $envelope->toArray($key), fn () => EventEnvelope::fromArray($data, $key)] as $operation) {
+                try {
+                    $operation();
+                    $this->fail("Expected reserved scope key {$key} to be rejected.");
+                } catch (InvalidArgumentException $e) {
+                    $this->assertStringContainsString('reserved by EventEnvelope', $e->getMessage());
+                }
+            }
+        }
+    }
+
     public function test_event_envelope_enforces_anonymous_and_system_actor_invariants(): void
     {
         $anonData = $this->baseEnvelopeData();

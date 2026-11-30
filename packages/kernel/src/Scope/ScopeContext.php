@@ -58,6 +58,11 @@ final readonly class ScopeContext
             throw new InvalidArgumentException(sprintf('Invalid scope GUC noun "%s".', $this->scopeGucNoun));
         }
 
+        $gucNames = $this->gucNames();
+        if (count(array_unique($gucNames, SORT_STRING)) !== count($gucNames)) {
+            throw new InvalidArgumentException(sprintf('Scope GUC noun "%s" generates duplicate GUC names.', $this->scopeGucNoun));
+        }
+
         self::assertSafeNonEmpty($this->accountId, 'accountId');
         self::assertSafeNonEmpty($this->incarnation, 'incarnation');
 
@@ -88,8 +93,13 @@ final readonly class ScopeContext
             throw new InvalidArgumentException('statementTimeoutMs must be strictly positive (>= 1 ms).');
         }
 
-        if ($this->binding !== null && $this->binding->incarnation !== $this->incarnation) {
-            throw new InvalidArgumentException('TenantBindingExpectation incarnation must match ScopeContext incarnation.');
+        if ($this->binding !== null) {
+            if (! $this->verifyBinding) {
+                throw new InvalidArgumentException('verifyBinding cannot be disabled when a tenant binding expectation is configured.');
+            }
+            if ($this->binding->incarnation !== $this->incarnation) {
+                throw new InvalidArgumentException('TenantBindingExpectation incarnation must match ScopeContext incarnation.');
+            }
         }
 
         $this->scopeDescriptor = $scopeDescriptor ?? new ScopeDescriptor(
@@ -112,7 +122,7 @@ final readonly class ScopeContext
         }
         $this->visibleScopeIds = array_values(array_unique($normalizedVisible));
 
-        $reserved = array_flip([...array_values($this->gucNames()), 'search_path', 'statement_timeout']);
+        $reserved = array_flip([...array_values($gucNames), 'search_path', 'statement_timeout']);
         $normalizedExtensions = [];
         foreach ($extensionGucs as $key => $value) {
             if (! is_string($key) || preg_match(self::EXTENSION_GUC_PATTERN, $key) !== 1) {
@@ -165,32 +175,34 @@ final readonly class ScopeContext
 
     public function identityKey(): string
     {
-        $extensions = [];
-        foreach ($this->extensionGucs as $key => $value) {
-            $extensions[] = $key.'='.($value ?? '<null>');
-        }
-
-        return implode("\1", [
-            $this->gucPrefix,
-            $this->scopeGucNoun,
-            $this->accountId,
-            $this->incarnation,
-            $this->scopeId ?? '',
-            $this->scopeMode->value,
-            implode(',', $this->visibleScopeIds),
-            $this->actorId ?? '',
-            $this->activeRoleId ?? '',
-            $this->activeRoleSlug ?? '',
-            $this->searchPath->toSetConfigValue(),
-            $this->scopeDescriptor->type().':'.$this->scopeDescriptor->columnName(),
-            $this->verifyBinding ? ($this->binding?->identityKey() ?? 'incarnation:'.$this->incarnation) : 'no-binding',
-            implode('&', $extensions),
-        ]);
+        return serialize($this->transactionIdentity());
     }
 
     public function matchesTransactionIdentity(self $other): bool
     {
-        return $this->identityKey() === $other->identityKey();
+        return $this->transactionIdentity() === $other->transactionIdentity();
+    }
+
+    /** @return list<string|null|list<string>|array<string, ?string>> */
+    private function transactionIdentity(): array
+    {
+        return [
+            $this->gucPrefix,
+            $this->scopeGucNoun,
+            $this->accountId,
+            $this->incarnation,
+            $this->scopeId,
+            $this->scopeMode->value,
+            $this->visibleScopeIds,
+            $this->actorId,
+            $this->activeRoleId,
+            $this->activeRoleSlug,
+            $this->searchPath->toSetConfigValue(),
+            $this->scopeDescriptor->type(),
+            $this->scopeDescriptor->columnName(),
+            $this->verifyBinding ? ($this->binding?->identityKey() ?? 'incarnation:'.$this->incarnation) : 'no-binding',
+            $this->extensionGucs,
+        ];
     }
 
     private function pluralizeNoun(string $noun): string

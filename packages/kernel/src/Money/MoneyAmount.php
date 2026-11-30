@@ -50,9 +50,9 @@ final readonly class MoneyAmount implements Stringable
         $this->scale = $scale;
     }
 
-    public static function ofMinor(int $minorUnits, string $currency): self
+    public static function ofMinor(int|string|float $minorUnits, string $currency): self
     {
-        return new self($minorUnits, $currency);
+        return new self(ZeroFloatAssertion::parseMinorUnitsInt($minorUnits), $currency);
     }
 
     public static function fromDecimal(string $decimalAmount, string $currency): self
@@ -136,7 +136,7 @@ final readonly class MoneyAmount implements Stringable
         return new self($diff, $this->currency);
     }
 
-    public function multipliedBy(int|string $factor, RoundingMode $roundingMode = RoundingMode::HalfUp): self
+    public function multipliedBy(int|string|float $factor, RoundingMode $roundingMode = RoundingMode::HalfUp): self
     {
         ZeroFloatAssertion::assertNoFloat($factor, 'factor');
 

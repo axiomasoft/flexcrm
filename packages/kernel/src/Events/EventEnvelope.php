@@ -24,6 +24,13 @@ final readonly class EventEnvelope
 
     private const array ACTOR_TYPES = ['human', 'system', 'ai_agent', 'anonymous'];
 
+    private const array RESERVED_KEYS = [
+        'event_id', 'event_type', 'schema_version', 'occurred_at', 'producer_cell',
+        'routing_scope', 'account_id', 'origin_scope_type', 'origin_scope_id',
+        'actor_type', 'actor_id', 'active_role_id', 'ordering_key', 'ordering_seq',
+        'revision', 'payload_sha256', 'traceparent', 'causation_id', 'correlation_id', 'payload',
+    ];
+
     /**
      * @param  array<string, mixed>  $payload
      */
@@ -107,6 +114,8 @@ final readonly class EventEnvelope
      */
     public function toArray(string $scopeKey = 'scope_id'): array
     {
+        self::assertScopeKeyAvailable($scopeKey);
+
         return [
             'event_id' => $this->eventId,
             'event_type' => $this->eventType,
@@ -137,6 +146,8 @@ final readonly class EventEnvelope
      */
     public static function fromArray(array $data, string $scopeKey = 'scope_id'): self
     {
+        self::assertScopeKeyAvailable($scopeKey);
+
         $occurredRaw = $data['occurred_at'] ?? null;
         if (! is_string($occurredRaw) || $occurredRaw === '') {
             throw new InvalidArgumentException('EventEnvelope requires string occurred_at.');
@@ -172,6 +183,13 @@ final readonly class EventEnvelope
             correlationId: isset($data['correlation_id']) && is_string($data['correlation_id']) ? $data['correlation_id'] : null,
             payload: $payload,
         );
+    }
+
+    private static function assertScopeKeyAvailable(string $scopeKey): void
+    {
+        if (in_array($scopeKey, self::RESERVED_KEYS, true)) {
+            throw new InvalidArgumentException(sprintf('Scope key "%s" is reserved by EventEnvelope.', $scopeKey));
+        }
     }
 
     /**

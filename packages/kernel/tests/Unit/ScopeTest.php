@@ -14,6 +14,52 @@ use PHPUnit\Framework\TestCase;
 
 final class ScopeTest extends TestCase
 {
+    /** @param array<string, ?string> $extensions */
+    private function context(
+        array $extensions = [],
+        string $noun = 'scope',
+        ?TenantBindingExpectation $binding = null,
+        bool $verifyBinding = true,
+    ): ScopeContext {
+        return new ScopeContext(
+            gucPrefix: 'tenant_app',
+            accountId: 'acc-1',
+            incarnation: 'inc-1',
+            scopeId: 'scope-1',
+            scopeMode: ScopeMode::Scoped,
+            visibleScopeIds: [],
+            actorId: null,
+            activeRoleId: null,
+            searchPath: SchemaSearchPath::from(['org']),
+            extensionGucs: $extensions,
+            scopeGucNoun: $noun,
+            binding: $binding,
+            verifyBinding: $verifyBinding,
+        );
+    }
+
+    public function test_scope_noun_cannot_generate_an_existing_core_guc_name(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('duplicate GUC names');
+        $this->context(noun: 'account');
+    }
+
+    public function test_explicit_binding_cannot_disable_verification(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('verifyBinding cannot be disabled');
+        $this->context(binding: new TenantBindingExpectation('db-ref', 'inc-1'), verifyBinding: false);
+    }
+
+    public function test_transaction_identity_compares_normalized_extensions_structurally(): void
+    {
+        $base = $this->context(['ext.first' => 'value', 'ext.second' => null]);
+        $this->assertTrue($base->matchesTransactionIdentity($this->context(['ext.second' => null, 'ext.first' => 'value'])));
+        $this->assertFalse($base->matchesTransactionIdentity($this->context(['ext.first' => 'value', 'ext.second' => '<null>'])));
+        $this->assertFalse($base->matchesTransactionIdentity($this->context(['ext.first' => 'value&ext.second=<null>'])));
+    }
+
     public function test_scope_descriptor_exposes_neutral_contract(): void
     {
         $required = ScopeDescriptor::required('company', 'company_id', '0194f3a0-0005-7000-8000-000000000006');

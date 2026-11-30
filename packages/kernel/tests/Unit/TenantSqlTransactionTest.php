@@ -74,6 +74,7 @@ final class TenantSqlTransactionTest extends TestCase
     {
         $ctx = $this->makeContext(statementTimeoutMs: 350);
         $db = $this->makeConnection($ctx);
+        $db->sessionGucs['ext_cell.optional_empty'] = 'stale';
 
         $observed = [];
         $result = TenantSqlTransaction::run(
@@ -81,7 +82,7 @@ final class TenantSqlTransactionTest extends TestCase
             $ctx,
             static function (FakePgConnection $conn) use (&$observed): string {
                 $observed['isolation'] = $conn->currentIsolation;
-                $observed['gucs'] = $conn->transactionGucs;
+                $observed['gucs'] = $conn->transactionGucs + $conn->sessionGucs;
                 $observed['tx_level'] = $conn->transactionLevel();
 
                 return 'ok';
@@ -93,13 +94,14 @@ final class TenantSqlTransactionTest extends TestCase
         $this->assertSame('serializable', $observed['isolation']);
         $this->assertSame(1, $observed['tx_level']);
 
-        // Verify strict statement order: BEGIN -> SET TRANSACTION ISOLATION LEVEL -> WITH binding AS CTE -> COMMIT
+        // Verify the context CTE follows isolation setup and the PID check precedes commit.
         $sqls = array_column($db->executedStatements, 'sql');
         $this->assertSame('BEGIN', $sqls[0]);
         $this->assertSame('SET TRANSACTION ISOLATION LEVEL SERIALIZABLE', $sqls[1]);
         $this->assertStringContainsString('WITH binding AS', $sqls[2]);
-        $this->assertSame('COMMIT', $sqls[3]);
-        $this->assertCount(4, $sqls);
+        $this->assertSame('SELECT pg_catalog.pg_backend_pid() AS backend_pid', $sqls[3]);
+        $this->assertSame('COMMIT', $sqls[4]);
+        $this->assertCount(5, $sqls);
 
         // Verify all 7 GUCs + search_path + non-null extension GUC + statement_timeout applied in 1 RTT
         $gucs = $observed['gucs'];
@@ -112,7 +114,7 @@ final class TenantSqlTransactionTest extends TestCase
         $this->assertSame($ctx->activeRoleId, $gucs['tenant_ns.active_role_id']);
         $this->assertSame('sales_manager', $gucs['tenant_ns.active_role_slug']);
         $this->assertSame($ctx->scopeId, $gucs['ext_cell.tenant_id']);
-        $this->assertArrayNotHasKey('ext_cell.optional_empty', $gucs);
+        $this->assertSame('', $gucs['ext_cell.optional_empty']);
         $this->assertSame('350', $gucs['statement_timeout']);
 
         // GUC state cleared after commit
@@ -132,7 +134,18 @@ final class TenantSqlTransactionTest extends TestCase
         $this->assertSame('BEGIN', $sqls[0]);
         $this->assertSame('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY', $sqls[1]);
         $this->assertStringContainsString('WITH binding AS', $sqls[2]);
-        $this->assertSame('COMMIT', $sqls[3]);
+        $this->assertSame('COMMIT', $sqls[4]);
+    }
+
+    public function test_nested_read_only_call_inside_writable_transaction_refuses_entry(): void
+    {
+        $ctx = $this->makeContext();
+        $db = $this->makeConnection($ctx);
+
+        $this->expectException(TenantContextSwitchException::class);
+        TenantSqlTransaction::run($db, $ctx, function () use ($db, $ctx): void {
+            TenantSqlTransaction::readOnly($db, $ctx, fn () => $this->fail('Read-only callback ran inside a writable transaction.'));
+        }, IsolationLevel::RepeatableRead);
     }
 
     public function test_nested_run_with_identical_context_uses_savepoint_and_preserves_outer_tx_on_inner_rollback(): void
@@ -245,7 +258,7 @@ final class TenantSqlTransactionTest extends TestCase
             $this->assertSame([], $db1->committedWrites);
         }
 
-        // Case 2: pg_backend_pid() drift detected via probe
+        // Case 2: pg_backend_pid() drift detected on the default pre-commit path
         $db2 = $this->makeConnection($ctx);
         try {
             TenantSqlTransaction::run(
@@ -254,13 +267,34 @@ final class TenantSqlTransactionTest extends TestCase
                 static function (FakePgConnection $conn): void {
                     $conn->backendPid = 9999;
                 },
-                null,
-                false,
-                static fn (FakePgConnection $conn): int => $conn->backendPid,
             );
             $this->fail('Expected TenantConnectionLostException on backend PID drift.');
         } catch (TenantConnectionLostException) {
             $this->assertSame(0, $db2->transactionLevel());
+        }
+    }
+
+    public function test_caught_nested_backend_loss_poisons_outer_transaction(): void
+    {
+        $ctx = $this->makeContext();
+        $db = $this->makeConnection($ctx);
+        $originalPid = $db->backendPid;
+
+        try {
+            TenantSqlTransaction::run($db, $ctx, function () use ($db, $ctx, $originalPid): void {
+                $db->stageWrite('should_not_commit');
+                $db->backendPid++;
+                try {
+                    TenantSqlTransaction::run($db, $ctx, fn () => $this->fail('Nested callback ran on a different backend.'));
+                    $this->fail('Expected nested backend loss.');
+                } catch (TenantConnectionLostException) {
+                    $db->backendPid = $originalPid;
+                }
+            });
+            $this->fail('Expected outer transaction to stay poisoned.');
+        } catch (TenantConnectionLostException) {
+            $this->assertSame([], $db->committedWrites);
+            $this->assertSame(0, $db->transactionLevel());
         }
     }
 }

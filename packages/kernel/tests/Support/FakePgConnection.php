@@ -41,6 +41,9 @@ final class FakePgConnection implements ConnectionInterface
     /** @var array<string, string> */
     public array $transactionGucs = [];
 
+    /** @var array<string, string> */
+    public array $sessionGucs = [];
+
     /** @var list<array<string, string>> */
     private array $gucSavepointStack = [];
 
@@ -100,16 +103,21 @@ final class FakePgConnection implements ConnectionInterface
 
         if (str_contains($query, 'pg_catalog.shobj_description')) {
             $row = new stdClass;
+            $row->database_name = $this->databaseName;
             $row->comment = $this->ownershipComment;
 
             return $row;
         }
 
         if (str_contains($query, 'pg_catalog.set_config') && ! str_contains($query, 'WITH binding AS')) {
-            $guc = (string) ($bindings[0] ?? '');
-            $val = (string) ($bindings[1] ?? '');
-            $this->transactionGucs[$guc] = $val;
             $row = new stdClass;
+            $readsPrevious = str_contains($query, 'pg_catalog.current_setting');
+            $guc = (string) $bindings[0];
+            $val = (string) $bindings[$readsPrevious ? 2 : 1];
+            if ($readsPrevious) {
+                $row->previous_token = $this->transactionGucs[$guc] ?? $this->sessionGucs[$guc] ?? null;
+            }
+            $this->transactionGucs[$guc] = $val;
             $row->token = $val;
 
             return $row;
@@ -143,15 +151,10 @@ final class FakePgConnection implements ConnectionInterface
             if (str_contains($query, "set_config('statement_timeout'")) {
                 $this->transactionGucs['statement_timeout'] = (string) ($bindings[$idx++] ?? '');
             }
-            // extension GUCs (triples of val, key, val)
-            while ($idx + 2 < count($bindings)) {
-                $condVal = $bindings[$idx];
-                $extKey = (string) $bindings[$idx + 1];
-                $extVal = $bindings[$idx + 2];
-                if ($condVal !== null && $extVal !== null) {
-                    $this->transactionGucs[$extKey] = (string) $extVal;
-                }
-                $idx += 3;
+            // extension GUCs (pairs of name, value)
+            while ($idx + 1 < count($bindings)) {
+                $extKey = (string) $bindings[$idx++];
+                $this->transactionGucs[$extKey] = (string) $bindings[$idx++];
             }
 
             $row = new stdClass;

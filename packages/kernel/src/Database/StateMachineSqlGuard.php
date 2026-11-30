@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexChassis\Kernel\Database;
 
+use Illuminate\Database\Connection;
 use Illuminate\Database\ConnectionInterface;
 use WeakMap;
 
@@ -15,7 +16,11 @@ final class StateMachineSqlGuard
 {
     public const string DEFAULT_GUC_NAME = 'app.fsm_guard_token';
 
-    /** @var WeakMap<object, list<array{entityType: string, token: string, gucName: string}>>|null */
+    private const string SQL_QUOTED_IDENTIFIER = '"(?:""|[^"])+"';
+
+    private const string SQL_IDENTIFIER = '(?:'.self::SQL_QUOTED_IDENTIFIER.'|[a-zA-Z_][a-zA-Z0-9_$]*)';
+
+    /** @var WeakMap<object, list<array{entityType: string, token: string, gucName: string, previousToken: string}>>|null */
     private static ?WeakMap $connectionStacks = null;
 
     /** @var list<array{entityType: string, token: string, gucName: string}> */
@@ -39,7 +44,7 @@ final class StateMachineSqlGuard
         try {
             return $callback($token);
         } finally {
-            $this->leave($db, $gucName);
+            $this->leave($db);
         }
     }
 
@@ -58,16 +63,28 @@ final class StateMachineSqlGuard
                 throw new DirectStateMutationException('Database-backed state transition must execute inside an active transaction.');
             }
 
-            $stacks = self::connectionStacks();
-            $stack = $stacks[$db] ?? [];
-            $stack[] = ['entityType' => $entityType, 'token' => $token, 'gucName' => $gucName];
-            $stacks[$db] = $stack;
-
-            $db->selectOne(
-                'SELECT pg_catalog.set_config(CAST(? AS text), CAST(? AS text), true) AS token',
-                [$gucName, $token],
+            $row = $db->selectOne(
+                <<<'SQL'
+                    WITH previous AS MATERIALIZED (
+                        SELECT pg_catalog.current_setting(CAST(? AS text), true) AS token
+                    )
+                    SELECT previous.token AS previous_token,
+                           pg_catalog.set_config(CAST(? AS text), CAST(? AS text), true) AS token
+                      FROM previous
+                    SQL,
+                [$gucName, $gucName, $token],
                 false,
             );
+
+            $stacks = self::connectionStacks();
+            $stack = $stacks[$db] ?? [];
+            $stack[] = [
+                'entityType' => $entityType,
+                'token' => $token,
+                'gucName' => $gucName,
+                'previousToken' => (string) (((array) $row)['previous_token'] ?? ''),
+            ];
+            $stacks[$db] = $stack;
 
             return;
         }
@@ -80,23 +97,21 @@ final class StateMachineSqlGuard
         if ($db !== null) {
             $stacks = self::connectionStacks();
             $stack = $stacks[$db] ?? [];
-            array_pop($stack);
+            $frame = array_pop($stack);
+            if ($frame === null) {
+                return;
+            }
 
             if ($stack === []) {
                 unset($stacks[$db]);
-                $restoreToken = '';
-                $effectiveGuc = $gucName;
             } else {
                 $stacks[$db] = $stack;
-                $top = $stack[count($stack) - 1];
-                $restoreToken = $top['token'];
-                $effectiveGuc = $top['gucName'];
             }
 
             if ($db->transactionLevel() > 0) {
                 $db->selectOne(
                     'SELECT pg_catalog.set_config(CAST(? AS text), CAST(? AS text), true) AS token',
-                    [$effectiveGuc, $restoreToken],
+                    [$frame['gucName'], $frame['previousToken']],
                     false,
                 );
             }
@@ -124,6 +139,18 @@ final class StateMachineSqlGuard
     }
 
     /**
+     * Register the guard before queries run on a Laravel connection with protected tables.
+     *
+     * @param  array<string, list<string>>  $protectedTables
+     */
+    public function protectConnection(Connection $db, array $protectedTables): void
+    {
+        $db->beforeExecuting(function (string $sql, array $bindings, Connection $connection) use ($protectedTables): void {
+            $this->assertQueryAllowed($sql, $connection, $protectedTables);
+        });
+    }
+
+    /**
      * Rejects direct SQL mutations against protected state columns outside StateMachine::fire().
      *
      * @param  array<string, list<string>>  $protectedTables  Map of table (or '*' wildcard) => protected state column names.
@@ -135,7 +162,7 @@ final class StateMachineSqlGuard
         ?ConnectionInterface $db = null,
         array $protectedTables = ['*' => ['status', 'stage_id', 'state']],
     ): void {
-        if ($this->isActive($db)) {
+        if (($db === null || $db->transactionLevel() > 0) && $this->isActive($db)) {
             return;
         }
 
@@ -165,8 +192,10 @@ final class StateMachineSqlGuard
      */
     private function resolveProtectedColumns(string $table, array $protectedTables): array
     {
-        $normalized = strtolower($table);
-        $shortName = str_contains($normalized, '.') ? substr($normalized, (int) strrpos($normalized, '.') + 1) : $normalized;
+        preg_match_all('/'.self::SQL_IDENTIFIER.'/', $table, $identifiers);
+        $parts = array_map(static fn (string $part): string => strtolower(self::unquoteIdentifier($part)), $identifiers[0]);
+        $normalized = implode('.', $parts);
+        $shortName = $parts[array_key_last($parts)] ?? $normalized;
 
         $columns = array_merge(
             $protectedTables['*'] ?? [],
@@ -183,33 +212,34 @@ final class StateMachineSqlGuard
     private static function extractMutatedColumns(string $sql): array
     {
         $results = [];
+        $identifier = self::SQL_IDENTIFIER;
+        $qualifiedName = "{$identifier}(?:\\s*\\.\\s*{$identifier})*";
+        $setClause = '((?:'.self::SQL_QUOTED_IDENTIFIER.'|[^"])+?)';
 
         if (preg_match_all(
-            '/\bUPDATE\s+(?:ONLY\s+)?([a-zA-Z_][a-zA-Z0-9_."]*)\s+(?:(?:AS\s+)?[a-zA-Z_][a-zA-Z0-9_]*\s+)?SET\s+(.+?)(?:\bFROM\b|\bWHERE\b|\bRETURNING\b|;|$)/is',
+            "/\\bUPDATE\\s+(?:ONLY\\s+)?({$qualifiedName})\\s+(?:(?:AS\\s+)?{$identifier}\\s+)?SET\\s+{$setClause}(?:\\bFROM\\b|\\bWHERE\\b|\\bRETURNING\\b|;|$)/is",
             $sql,
             $matches,
             PREG_SET_ORDER,
         ) !== false) {
             foreach ($matches as $match) {
-                $table = str_replace('"', '', $match[1]);
                 $cols = self::parseSetColumnTargets($match[2]);
                 if ($cols !== []) {
-                    $results[] = ['table' => $table, 'columns' => $cols];
+                    $results[] = ['table' => $match[1], 'columns' => $cols];
                 }
             }
         }
 
         if (preg_match_all(
-            '/\bINSERT\s+INTO\s+([a-zA-Z_][a-zA-Z0-9_."]*).*?\bON\s+CONFLICT\b.*?\bDO\s+UPDATE\s+SET\s+(.+?)(?:\bWHERE\b|\bRETURNING\b|;|$)/is',
+            "/\\bINSERT\\s+INTO\\s+({$qualifiedName}).*?\\bON\\s+CONFLICT\\b.*?\\bDO\\s+UPDATE\\s+SET\\s+{$setClause}(?:\\bWHERE\\b|\\bRETURNING\\b|;|$)/is",
             $sql,
             $upsertMatches,
             PREG_SET_ORDER,
         ) !== false) {
             foreach ($upsertMatches as $match) {
-                $table = str_replace('"', '', $match[1]);
                 $cols = self::parseSetColumnTargets($match[2]);
                 if ($cols !== []) {
-                    $results[] = ['table' => $table, 'columns' => $cols];
+                    $results[] = ['table' => $match[1], 'columns' => $cols];
                 }
             }
         }
@@ -223,9 +253,9 @@ final class StateMachineSqlGuard
     private static function parseSetColumnTargets(string $setClause): array
     {
         $columns = [];
-        if (preg_match_all('/(?:^|,)\s*"?([a-zA-Z_][a-zA-Z0-9_]*)"?\s*=/m', $setClause, $colMatches) !== false) {
+        if (preg_match_all('/(?:^|,)\s*('.self::SQL_IDENTIFIER.')\s*=/m', $setClause, $colMatches) !== false) {
             foreach ($colMatches[1] as $col) {
-                $columns[] = $col;
+                $columns[] = self::unquoteIdentifier($col);
             }
         }
 
@@ -234,11 +264,16 @@ final class StateMachineSqlGuard
 
     private static function stripSqlStringLiterals(string $sql): string
     {
-        return (string) preg_replace("/'(?:''|[^'])*'/", "''", $sql);
+        return (string) preg_replace('/"(?:""|[^"])*"(*SKIP)(*F)|\'(?:\'\'|[^\'])*\'/', "''", $sql);
+    }
+
+    private static function unquoteIdentifier(string $identifier): string
+    {
+        return $identifier[0] === '"' ? str_replace('""', '"', substr($identifier, 1, -1)) : $identifier;
     }
 
     /**
-     * @return WeakMap<object, list<array{entityType: string, token: string, gucName: string}>>
+     * @return WeakMap<object, list<array{entityType: string, token: string, gucName: string, previousToken: string}>>
      */
     private static function connectionStacks(): WeakMap
     {
