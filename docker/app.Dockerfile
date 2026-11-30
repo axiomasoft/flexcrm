@@ -65,6 +65,7 @@ WORKDIR /opt/flexcrm
 COPY packages/ ./packages/
 COPY contracts/ ./contracts/
 COPY architecture/ ./architecture/
+COPY tools/db-verify/src/ ./tools/db-verify/src/
 COPY modules/ ./modules/
 COPY .private-vendor/ ./.private-vendor/
 COPY apps/ ./apps/
