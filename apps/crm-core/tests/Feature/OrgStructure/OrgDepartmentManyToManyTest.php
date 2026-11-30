@@ -6,6 +6,7 @@ namespace FlexCrm\Tests\CrmCore\Feature\OrgStructure;
 
 use Closure;
 use FlexChassis\Kernel\Events\DomainEvent;
+use FlexChassis\Runtime\TenantSqlGuard;
 use FlexChassis\Outbox\Intent\UuidV7;
 use FlexChassis\Runtime\PostgresIdentity;
 use FlexChassis\Testing\GuardedPostgresProvisioner;
@@ -20,6 +21,7 @@ use FlexCrm\Modules\OrgStructure\Application\Ports\OrgTransactionPort;
 use FlexCrm\Modules\OrgStructure\Contracts\Data\DepartmentMemberRecord;
 use FlexCrm\Modules\OrgStructure\Contracts\Data\OrgActorContext;
 use FlexCrm\Modules\OrgStructure\Contracts\Exceptions\OrgValidationException;
+use FlexCrm\Modules\OrgStructure\Domain\OrgDomainEvent;
 use FlexCrm\Modules\OrgStructure\Domain\OrgIdentifier;
 use FlexCrm\Modules\OrgStructure\Infrastructure\Outbox\OutboxOrgEventPublisher;
 use FlexCrm\Modules\OrgStructure\Infrastructure\Persistence\PgConnectionResolver;
@@ -61,23 +63,17 @@ final class OrgDepartmentManyToManyTest extends TestCase
     public function test_assign_member_rejects_invalid_role_and_emits_added_and_role_changed_events(): void
     {
         $events = [];
-        $tx = new class implements OrgTransactionPort {
-            public function run(callable $fn): mixed
-            {
-                return $fn();
-            }
-
-            public function acquireAdvisoryXactLock(string $lockKey): bool
-            {
-                return true;
-            }
-        };
+        $tx = $this->createStub(OrgTransactionPort::class);
+        $tx->method('run')->willReturnCallback(static fn (callable $fn) => $fn());
+        $tx->method('acquireAdvisoryXactLock')->willReturn(true);
         $deptRepo = $this->createStub(DepartmentRepositoryPort::class);
         $deptRepo->method('currentOrgEpoch')->willReturn(7);
 
         $memberRepo = new class implements DepartmentMemberRepositoryPort {
             /** @var array<string, DepartmentMemberRecord> */
             private array $rows = [];
+
+            private int $sequence = 0;
 
             public function upsertMember(string $id, string $companyId, string $departmentId, string $userId, string $role, bool $isPrimary): array
             {
@@ -89,6 +85,11 @@ final class OrgDepartmentManyToManyTest extends TestCase
                 return ['record' => $rec, 'created' => $prev === null, 'previousRole' => $prev?->role];
             }
 
+            public function nextEventSequence(string $companyId, string $userId): int
+            {
+                return ++$this->sequence;
+            }
+
             public function deleteMember(string $companyId, string $departmentId, string $userId): bool
             {
                 return true;
@@ -96,12 +97,12 @@ final class OrgDepartmentManyToManyTest extends TestCase
         };
 
         $outbox = new class($events) implements OrgOutboxPort {
-            /** @param list<string> $events */
+            /** @param list<array{string, int}> $events */
             public function __construct(public array &$events) {}
 
             public function publish(OrgActorContext $context, DomainEvent $event, int $orderingSeq, int $revision, ?string $scopeId = null, array $consumers = []): void
             {
-                $this->events[] = $event->eventType();
+                $this->events[] = [$event->eventType(), $orderingSeq];
             }
         };
 
@@ -120,24 +121,49 @@ final class OrgDepartmentManyToManyTest extends TestCase
 
         $promoted = $svc->assignMember($ctx, $ctx->companyId, '0194f3a0-0001-7000-8000-000000000021', $ctx->actorId, 'deputy', true);
         self::assertSame('deputy', $promoted->role);
-        self::assertSame(['org.department_member.added', 'org.department_member.role_changed'], $events);
+        self::assertSame([['org.department_member.added', 1], ['org.department_member.role_changed', 2]], $events);
 
         $this->expectException(OrgValidationException::class);
         $svc->assignMember($ctx, $ctx->companyId, '0194f3a0-0001-7000-8000-000000000021', $ctx->actorId, 'superuser', false);
     }
 
+    #[Group('unit')]
+    public function test_outbox_rejects_human_and_ai_actor_without_active_role(): void
+    {
+        $publisher = new OutboxOrgEventPublisher(new PgConnectionResolver(
+            static fn () => throw new RuntimeException('Invalid provenance reached the database.'),
+        ));
+        $accountId = UuidV7::generate();
+        $companyId = UuidV7::generate();
+        $actorId = UuidV7::generate();
+        $event = new OrgDomainEvent(
+            UuidV7::generate(), 'org.department_member.added', new \DateTimeImmutable(), 'org:department_member:'.$companyId.':'.$actorId, [],
+        );
+
+        foreach (['human', 'ai_agent'] as $type) {
+            try {
+                $publisher->publish(new OrgActorContext($accountId, $companyId, 'scoped', $actorId, actorType: $type),
+                    $event, 1, 1, $companyId);
+                self::fail('The outbox accepted an attributable event without an active role.');
+            } catch (OrgValidationException $error) {
+                self::assertSame(422, $error->status);
+            }
+        }
+    }
+
     #[Group('pg-integration')]
     public function test_user_assigned_to_3_departments_with_single_primary_and_23505_on_second_primary(): void
     {
-        $this->withOrgDatabase(function (Connection $db, PDO $dbaPdo): void {
+        $this->withOrgDatabase(function (Connection $db, PDO $dbaPdo, Connection $maintenance): void {
             $accountId = UuidV7::generate();
             $companyId = UuidV7::generate();
             $companyLabel = OrgIdentifier::companyLabel($companyId);
             $userId = UuidV7::generate();
             $roleId = UuidV7::generate();
 
-            $db->transaction(static function () use ($db, $accountId, $companyId, $companyLabel, $userId): void {
-                $db->selectOne(
+            $maintenance->transaction(static function () use ($maintenance, $accountId, $companyId, $companyLabel, $userId): void {
+                $maintenance->unprepared('SET LOCAL ROLE crm_core_maintenance');
+                $maintenance->selectOne(
                     "SELECT pg_catalog.set_config('flexcrm.account_id', ?, true),
                             pg_catalog.set_config('flexcrm.company_id', ?, true),
                             pg_catalog.set_config('flexcrm.company_mode', 'system', true),
@@ -145,23 +171,23 @@ final class OrgDepartmentManyToManyTest extends TestCase
                     [$accountId, $companyId, $userId],
                     false,
                 );
-                $db->insert(
+                $maintenance->insert(
                     "INSERT INTO org.org_users (id, email, full_name) VALUES (?, 'member@acme.ru', 'Member User')",
                     [$userId],
                 );
-                $db->insert(
+                $maintenance->insert(
                     "INSERT INTO org.org_companies (id, parent_company_id, label, path, kind, name, is_holding_root, is_primary)
                      VALUES (?, NULL, ?, ?::ext.ltree, 'holding_root', 'Acme Co', true, true)",
                     [$companyId, $companyLabel, $companyLabel],
                 );
-                $db->insert(
+                $maintenance->insert(
                     'INSERT INTO org.org_company_members (company_id, user_id, is_default) VALUES (?, ?, true)',
                     [$companyId, $userId],
                 );
             });
 
             $resolver = new PgConnectionResolver($db);
-            $tx = new PgOrgTransactionManager($resolver);
+            $tx = new PgOrgTransactionManager($resolver, $db->transaction(...), new TenantSqlGuard());
             $deptSvc = new DepartmentTreeService(
                 $tx,
                 new PgDepartmentRepository($resolver),
@@ -199,6 +225,18 @@ final class OrgDepartmentManyToManyTest extends TestCase
             $primaries = (int) $dbaPdo->query("SELECT count(*) FROM org.org_department_members WHERE company_id = '{$companyId}' AND user_id = '{$userId}' AND is_primary = true")->fetchColumn();
             self::assertSame(3, $count);
             self::assertSame(1, $primaries);
+
+            $sequences = $dbaPdo->prepare(
+                'SELECT ordering_seq, actor_type, actor_id, active_role_id FROM integration.events WHERE ordering_key = ? ORDER BY ordering_seq',
+            );
+            $sequences->execute(['org:department_member:'.$companyId.':'.$userId]);
+            $events = $sequences->fetchAll(PDO::FETCH_ASSOC);
+            self::assertSame([1, 2, 3], array_map('intval', array_column($events, 'ordering_seq')));
+            foreach ($events as $event) {
+                self::assertSame('human', $event['actor_type']);
+                self::assertSame($userId, $event['actor_id']);
+                self::assertSame($roleId, $event['active_role_id']);
+            }
 
             // Second is_primary = true in the same company fails SQLSTATE 23505
             try {
@@ -246,7 +284,7 @@ final class OrgDepartmentManyToManyTest extends TestCase
         });
     }
 
-    /** @param Closure(Connection, PDO): void $test */
+    /** @param Closure(Connection, PDO, Connection): void $test */
     private function withOrgDatabase(Closure $test): void
     {
         $guard = TestGuardConfig::forPrefix('flexcrm');
@@ -314,7 +352,7 @@ final class OrgDepartmentManyToManyTest extends TestCase
                     executeRoles: ['crm_core_runtime', 'crm_core_worker'], workerRoles: ['crm_core_worker']);
             });
 
-            $test($app->make('db')->connection('pgsql'), $dbaPdo);
+            $test($app->make('db')->connection('pgsql'), $dbaPdo, $adminConn);
         } finally {
             if ($app instanceof Application) {
                 foreach (['pgsql', 'tenant_direct', 'tenant_bootstrap_admin'] as $c) {

@@ -17,107 +17,54 @@ final readonly class TenantRedisSettingsCache implements SettingsCachePort
         private int $ttlSeconds = self::DEFAULT_TTL_SECONDS,
     ) {}
 
-    /**
-     * @return array{hit: bool, setting: ?ResolvedSetting}
-     */
+    /** @return array{hit: bool, setting: ?ResolvedSetting, cacheKey: string} */
     public function get(string $accountId, string $settingKey, ?string $companyId, ?string $userId): array
     {
-        $cached = $this->store->get($this->resolvedCacheKey($accountId, $settingKey, $companyId, $userId));
-        if (!is_array($cached) || !array_key_exists('found', $cached)) {
-            return ['hit' => false, 'setting' => null];
+        $generation = $this->store->get(self::generationKey($accountId, $settingKey), '0');
+        $cacheKey = sprintf('org:settings:v2:%s:%s:%s:%s:%s', $accountId, $settingKey, $generation, $companyId ?? 'none', $userId ?? 'none');
+        $cached = $this->store->get($cacheKey);
+        if (!is_array($cached) || !isset($cached['found'])) {
+            return ['hit' => false, 'setting' => null, 'cacheKey' => $cacheKey];
         }
 
-        if ($cached['found'] !== true) {
-            return ['hit' => true, 'setting' => null];
+        if ($cached['found'] === true) {
+            if (($cached['sensitive'] ?? false) === true
+                || !array_key_exists('value', $cached)
+                || !is_string($cached['scope'] ?? null)
+                || $cached['scope'] === '') {
+                return ['hit' => false, 'setting' => null, 'cacheKey' => $cacheKey];
+            }
+
+            $setting = new ResolvedSetting($settingKey, $cached['value'], $cached['scope'], isSensitive: false);
+        } else {
+            $setting = null;
         }
 
-        return [
-            'hit' => true,
-            'setting' => new ResolvedSetting(
-                key: (string) $cached['key'],
-                value: $cached['value'],
-                resolvedFromScope: (string) $cached['scope'],
-                isSensitive: (bool) $cached['sensitive'],
-            ),
-        ];
+        return ['hit' => true, 'setting' => $setting, 'cacheKey' => $cacheKey];
     }
 
-    public function put(string $accountId, string $settingKey, ?string $companyId, ?string $userId, ?ResolvedSetting $setting): void
+    public function put(string $cacheKey, ?ResolvedSetting $setting): void
     {
+        if ($setting?->isSensitive) {
+            return;
+        }
+
         $payload = $setting === null
             ? ['found' => false]
-            : [
-                'found' => true,
-                'key' => $setting->key,
-                'value' => $setting->value,
-                'scope' => $setting->resolvedFromScope,
-                'sensitive' => $setting->isSensitive,
-            ];
+            : ['found' => true, 'value' => $setting->value, 'scope' => $setting->resolvedFromScope];
 
-        $this->store->put(
-            $this->resolvedCacheKey($accountId, $settingKey, $companyId, $userId),
-            $payload,
-            $this->ttlSeconds,
-        );
+        $this->store->put($cacheKey, $payload, $this->ttlSeconds);
     }
 
-    public function invalidateKey(string $accountId, string $settingKey, ?string $companyId, ?string $userId): void
+    public function invalidateKey(string $accountId, string $settingKey): void
     {
-        if ($companyId === null && $userId === null) {
-            $this->store->put(self::accountEpochKey($accountId, $settingKey), bin2hex(random_bytes(8)), $this->ttlSeconds);
-
-            return;
-        }
-
-        if ($companyId !== null && $userId === null) {
-            $this->store->put(self::companyEpochKey($accountId, $companyId, $settingKey), bin2hex(random_bytes(8)), $this->ttlSeconds);
-
-            return;
-        }
-
-        $this->store->forget($this->resolvedCacheKey($accountId, $settingKey, $companyId, $userId));
+        // A miss captures its generation before reading PostgreSQL. A later commit
+        // invalidates that generation even if the older reader fills it afterwards.
+        $this->store->forever(self::generationKey($accountId, $settingKey), bin2hex(random_bytes(16)));
     }
 
-    public static function cacheKey(
-        string $accountId,
-        string $settingKey,
-        ?string $companyId,
-        ?string $userId,
-        string $accountEpoch = '0',
-        string $companyEpoch = '0',
-    ): string {
-        return sprintf(
-            'org:settings:v1:%s:a%s:c%s:%s:%s:%s',
-            $accountId,
-            $accountEpoch,
-            $companyEpoch,
-            $companyId ?? 'none',
-            $userId ?? 'none',
-            $settingKey,
-        );
-    }
-
-    private function resolvedCacheKey(string $accountId, string $settingKey, ?string $companyId, ?string $userId): string
+    private static function generationKey(string $accountId, string $settingKey): string
     {
-        $rawAccount = $this->store->get(self::accountEpochKey($accountId, $settingKey));
-        $accountEpoch = is_string($rawAccount) && $rawAccount !== '' ? $rawAccount : '0';
-
-        $companyEpoch = '0';
-        if ($companyId !== null) {
-            $rawCompany = $this->store->get(self::companyEpochKey($accountId, $companyId, $settingKey));
-            $companyEpoch = is_string($rawCompany) && $rawCompany !== '' ? $rawCompany : '0';
-        }
-
-        return self::cacheKey($accountId, $settingKey, $companyId, $userId, $accountEpoch, $companyEpoch);
-    }
-
-    private static function accountEpochKey(string $accountId, string $settingKey): string
-    {
-        return sprintf('org:settings:aepoch:v1:%s:%s', $accountId, $settingKey);
-    }
-
-    private static function companyEpochKey(string $accountId, string $companyId, string $settingKey): string
-    {
-        return sprintf('org:settings:cepoch:v1:%s:%s:%s', $accountId, $companyId, $settingKey);
+        return sprintf('org:settings:generation:v2:%s:%s', $accountId, $settingKey);
     }
 }

@@ -20,5 +20,7 @@ interface DepartmentMemberRepositoryPort
         bool $isPrimary,
     ): array;
 
+    public function nextEventSequence(string $companyId, string $userId): int;
+
     public function deleteMember(string $companyId, string $departmentId, string $userId): bool;
 }

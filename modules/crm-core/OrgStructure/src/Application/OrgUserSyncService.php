@@ -30,21 +30,28 @@ final readonly class OrgUserSyncService
      *     timezone?: string
      * }  $attributes
      */
-    public function syncProfile(string $identityId, int $profileVersion, array $attributes = []): bool
+    public function syncProfile(string $identityId, int $profileVersion, array $attributes = [], ?string $eventAccountId = null): bool
     {
         $userId = OrgIdentifier::assertUuid($identityId, 'identity_id');
         if ($profileVersion < 1) {
             throw new OrgValidationException('profile_version must be >= 1.');
         }
 
-        // External profile lookup, if configured, executes strictly outside any DB transaction.
-        $resolvedAttributes = $attributes;
-        if ($resolvedAttributes === [] && $this->profileLookup !== null) {
-            $resolvedAttributes = $this->profileLookup->fetchProfileAttributes($userId);
+        if ($attributes === []) {
+            if ($this->profileLookup === null || $eventAccountId === null || $this->tx->isActive()) {
+                throw new OrgValidationException('Profile sync requires a lookup outside the tenant transaction.');
+            }
+
+            $profile = $this->profileLookup->fetchProfile($userId, $profileVersion, $eventAccountId);
+            if ($profile['version'] < $profileVersion || $profile['attributes'] === []) {
+                throw new OrgValidationException('The requested identity profile version is unavailable.');
+            }
+            $profileVersion = $profile['version'];
+            $attributes = $profile['attributes'];
         }
 
         return $this->tx->run(
-            fn (): bool => $this->users->syncProfileLww($userId, $profileVersion, $resolvedAttributes),
+            fn (): bool => $this->users->syncProfileLww($userId, $profileVersion, $attributes),
         );
     }
 }

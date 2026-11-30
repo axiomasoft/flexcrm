@@ -4,24 +4,42 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\OrgStructure\Infrastructure\Persistence;
 
+use Closure;
+use FlexChassis\Kernel\Scope\ScopeContext;
+use FlexChassis\Runtime\TenantSqlGuard;
 use FlexCrm\Modules\OrgStructure\Application\Ports\OrgTransactionPort;
 
 final readonly class PgOrgTransactionManager implements OrgTransactionPort
 {
-    private const int ADVISORY_LOCK_SEED = 6053;
+    private const int ADVISORY_LOCK_SEED = 0;
 
+    /** @param Closure(callable): mixed $transaction */
     public function __construct(
         private PgConnectionResolver $connections,
+        private Closure $transaction,
+        private TenantSqlGuard $guard,
     ) {}
 
     public function run(callable $fn): mixed
     {
-        $db = $this->connections->connection();
-        if ($db->transactionLevel() > 0) {
-            return $fn();
-        }
+        $this->connections->tenantConnection();
 
-        return $db->transaction(static fn (): mixed => $fn());
+        return ($this->transaction)($fn);
+    }
+
+    public function isActive(): bool
+    {
+        return $this->connections->tenantConnection()->transactionLevel() > 0;
+    }
+
+    public function afterCommit(callable $fn): void
+    {
+        $this->connections->connection()->afterCommit($fn);
+    }
+
+    public function scope(): ScopeContext
+    {
+        return $this->guard->context($this->connections->tenantConnection());
     }
 
     public function acquireAdvisoryXactLock(string $lockKey): bool

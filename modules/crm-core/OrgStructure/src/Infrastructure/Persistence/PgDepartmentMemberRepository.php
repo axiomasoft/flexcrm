@@ -71,6 +71,28 @@ final readonly class PgDepartmentMemberRepository implements DepartmentMemberRep
         ];
     }
 
+    public function nextEventSequence(string $companyId, string $userId): int
+    {
+        $db = $this->connections->connection();
+        $row = $db->selectOne(
+            <<<'SQL'
+            UPDATE org.org_company_members
+               SET dept_member_event_seq = dept_member_event_seq + 1
+             WHERE company_id = ? AND user_id = ?
+            RETURNING dept_member_event_seq AS seq
+            SQL,
+            [$companyId, $userId],
+            false,
+        );
+        if ($row !== null) {
+            return (int) $row->seq;
+        }
+
+        $seqRow = $db->selectOne("SELECT pg_catalog.nextval('org.org_department_member_event_seq') AS seq", [], false);
+
+        return (int) $seqRow->seq;
+    }
+
     public function deleteMember(string $companyId, string $departmentId, string $userId): bool
     {
         return $this->connections->connection()->delete(

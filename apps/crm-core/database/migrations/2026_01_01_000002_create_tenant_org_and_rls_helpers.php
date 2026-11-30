@@ -3,10 +3,10 @@
 declare(strict_types=1);
 
 use FlexChassis\Kernel\Database\MigrationDownGuard;
+use Illuminate\Database\Connection;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 
 /**
  * Tenant DB `org` Schema, Extensions, `public.tenant_binding`, `org.resolve_visible_companies()`,
@@ -21,18 +21,50 @@ return new class extends Migration
     /** @var string|null */
     protected $connection = 'tenant_direct';
 
+    public function getConnection(): string
+    {
+        return config()->has('database.connections.tenant_bootstrap_admin')
+            ? 'tenant_bootstrap_admin'
+            : 'tenant_direct';
+    }
+
     public function up(): void
     {
-        $conn = $this->getConnection() ?? (string) config('database.default');
-        $db = DB::connection($conn);
-        $bootstrapConn = config()->has('database.connections.tenant_bootstrap_admin')
-            ? 'tenant_bootstrap_admin'
-            : $conn;
-        $bootstrapDb = DB::connection($bootstrapConn);
-        $schema = Schema::connection($conn);
+        $db = $this->targetConnection();
+        if ($db->transactionLevel() === 0) {
+            $db->transaction(fn () => $this->install($db));
 
-        $hasBootstrapPrivilege = (bool) ($bootstrapDb->selectOne(
-            "SELECT pg_catalog.pg_has_role(current_user, 'org_tree_reader', 'MEMBER') AS ok",
+            return;
+        }
+
+        $this->install($db);
+    }
+
+    private function targetConnection(): Connection
+    {
+        $name = $this->getConnection();
+        $db = DB::connection($name);
+        if ($name === 'tenant_bootstrap_admin') {
+            $direct = DB::connection('tenant_direct');
+            foreach (['driver', 'host', 'port', 'database'] as $key) {
+                if ($db->getConfig($key) !== $direct->getConfig($key)) {
+                    throw new RuntimeException('The org bootstrap connection must target the tenant migration database.');
+                }
+            }
+        }
+
+        return $db;
+    }
+
+    private function install(Connection $db): void
+    {
+        $schema = $db->getSchemaBuilder();
+        $initialRole = (string) ($db->selectOne("SELECT pg_catalog.current_setting('role', true) AS role_name", [], false)?->role_name ?? 'none');
+        if ($initialRole === '') {
+            $initialRole = 'none';
+        }
+        $hasBootstrapPrivilege = (bool) ($db->selectOne(
+            "SELECT pg_catalog.pg_has_role(session_user, 'org_tree_reader', 'MEMBER') AS ok",
             [],
             false,
         )?->ok ?? false);
@@ -40,8 +72,10 @@ return new class extends Migration
         // =====================================================================
         // 1. Dedicated `ext` Schema Extensions, `org` Schema & `public.tenant_binding`
         // =====================================================================
+        $db->unprepared('SET LOCAL search_path = pg_catalog, org, ext, pg_temp');
+
         if ($hasBootstrapPrivilege) {
-            $bootstrapDb->unprepared(<<<'SQL'
+            $db->unprepared(<<<'SQL'
                 SET LOCAL lock_timeout = '2s';
                 SET LOCAL statement_timeout = '60s';
 
@@ -79,21 +113,28 @@ return new class extends Migration
                        org_tree_reader, flexcrm_archiver, flexcrm_replicator;
             SQL);
 
-            $bootstrapDb->unprepared(<<<'SQL'
+            $db->unprepared(<<<'SQL'
                 SET LOCAL lock_timeout = '2s';
                 SET LOCAL statement_timeout = '60s';
 
-                SET LOCAL ROLE cp_owner;
+                DO $$
+                BEGIN
+                    IF pg_catalog.to_regclass('public.tenant_binding') IS NULL THEN
+                        CREATE TABLE public.tenant_binding (
+                            singleton           boolean      PRIMARY KEY DEFAULT true,
+                            protocol            varchar(128) NOT NULL,
+                            owner_id            varchar(128) NOT NULL,
+                            resource_ref        varchar(128) NOT NULL,
+                            incarnation         varchar(128) NOT NULL,
+                            recovery_generation varchar(128) NOT NULL,
+                            CONSTRAINT chk_tenant_binding_singleton CHECK (singleton)
+                        );
+                        ALTER TABLE public.tenant_binding OWNER TO cp_owner;
+                    END IF;
+                END;
+                $$;
 
-                CREATE TABLE IF NOT EXISTS public.tenant_binding (
-                    singleton           boolean      PRIMARY KEY DEFAULT true,
-                    protocol            varchar(128) NOT NULL,
-                    owner_id            varchar(128) NOT NULL,
-                    resource_ref        varchar(128) NOT NULL,
-                    incarnation         varchar(128) NOT NULL,
-                    recovery_generation varchar(128) NOT NULL,
-                    CONSTRAINT chk_tenant_binding_singleton CHECK (singleton)
-                );
+                SET LOCAL ROLE cp_owner;
 
                 ALTER TABLE public.tenant_binding ENABLE ROW LEVEL SECURITY;
 
@@ -165,11 +206,14 @@ return new class extends Migration
             SQL);
         } else {
             // Unprivileged cell migrator path (e.g. GoldenTemplateBuilder after initializeStagingCatalog):
-            // Verify prerequisite DBA bootstrap objects already exist before creating cell tables.
+            // Only isolated template builds may defer ownership transfer to the DBA finalizer.
             $db->unprepared(<<<'SQL'
                 DO $$
                 BEGIN
-                    IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_namespace WHERE nspname = 'ext')
+                    IF pg_catalog.current_database() !~ '^(template_flexcrm_v|flexcrm_test_[0-9a-f]{8}_tpl_v)[1-9][0-9]*_build$'
+                       OR pg_catalog.has_database_privilege('crm_core_runtime', pg_catalog.current_database(), 'CONNECT')
+                       OR pg_catalog.has_database_privilege('crm_core_worker', pg_catalog.current_database(), 'CONNECT')
+                       OR NOT EXISTS (SELECT 1 FROM pg_catalog.pg_namespace WHERE nspname = 'ext')
                        OR NOT EXISTS (SELECT 1 FROM pg_catalog.pg_namespace WHERE nspname = 'org')
                        OR pg_catalog.to_regclass('public.tenant_binding') IS NULL
                        OR (SELECT count(*) FROM pg_catalog.pg_extension WHERE extname IN ('ltree', 'btree_gist', 'pg_trgm', 'vector')) <> 4 THEN
@@ -182,7 +226,7 @@ return new class extends Migration
         }
 
         // =====================================================================
-        // 2. Schema `org`: Core Organization & Holding Tree Tables (13 Tables)
+        // 2. Schema `org`: Core Organization & Holding Tree Tables
         // =====================================================================
         $db->unprepared('SET LOCAL ROLE crm_core_owner;');
 
@@ -245,7 +289,8 @@ return new class extends Migration
 
         // 2.3 org.org_companies (L2 Holding -> Legal Entity -> Branch via ext.ltree; non-unique INN/KPP/OGRN)
         $schema->create('org.org_companies', static function (Blueprint $table): void {
-            $table->uuid('id')->default(DB::raw('uuidv7()'))->primary();
+            $table->uuid('id')->default(DB::raw('uuidv7()'));
+            $table->primary('id');
             $table->uuid('parent_company_id')->nullable();
             $table->text('label')->unique('uq_org_companies_label');
             $table->text('kind');
@@ -422,6 +467,16 @@ return new class extends Migration
             CREATE UNIQUE INDEX uq_org_dept_members_single_primary
                 ON org.org_department_members (company_id, user_id)
                 WHERE is_primary = true;
+        SQL);
+
+        // Keep the per-user stream position after individual memberships are removed.
+        $db->unprepared(<<<'SQL'
+            CREATE TABLE org.org_department_member_event_sequences (
+                company_id uuid NOT NULL,
+                user_id uuid NOT NULL,
+                last_seq bigint NOT NULL CHECK (last_seq > 0),
+                PRIMARY KEY (company_id, user_id)
+            );
         SQL);
 
         // 2.8 org.org_invitations
@@ -612,7 +667,8 @@ return new class extends Migration
             SET search_path = pg_catalog, org, ext, pg_temp
             AS $$
                 SELECT CASE
-                    WHEN p_actor_id IS NULL
+                    WHEN current_user <> 'org_tree_reader'
+                         OR p_actor_id IS NULL
                          OR NULLIF(pg_catalog.current_setting('flexcrm.actor_id', true), '') IS NULL
                          OR p_actor_id IS DISTINCT FROM pg_catalog.current_setting('flexcrm.actor_id', true)::uuid
                         THEN ARRAY[]::uuid[]
@@ -659,9 +715,45 @@ return new class extends Migration
             RETURNS trigger
             LANGUAGE plpgsql
             SECURITY DEFINER
-            SET search_path = pg_catalog, org, pg_temp
+            SET search_path = pg_catalog, org, ext, pg_temp
             AS $$
             BEGIN
+                IF TG_NAME = 'trg_org_companies_update_epoch' THEN
+                    -- RLS can silently skip descendants. Check the old prefix with BYPASSRLS
+                    -- before publishing the new hierarchy epoch.
+                    IF EXISTS (
+                        SELECT 1
+                          FROM old_companies prior
+                          JOIN new_companies updated USING (id)
+                          JOIN org.org_companies child ON child.path <@ prior.path
+                         WHERE prior.path <> updated.path
+                           AND child.id <> prior.id
+                           AND child.deleted_at IS NULL
+                           AND NOT EXISTS (SELECT 1 FROM old_companies changed WHERE changed.id = child.id)
+                    ) OR EXISTS (
+                        SELECT 1
+                          FROM old_companies prior
+                          JOIN new_companies updated USING (id)
+                          JOIN old_companies child ON child.path <@ prior.path AND child.id <> prior.id
+                          JOIN new_companies rewritten ON rewritten.id = child.id
+                         WHERE prior.path <> updated.path
+                           AND child.deleted_at IS NULL
+                           AND rewritten.path <> updated.path || ext.subpath(child.path, ext.nlevel(prior.path))
+                    ) THEN
+                        RAISE EXCEPTION 'Company subtree rewrite is incomplete'
+                            USING ERRCODE = '42501';
+                    END IF;
+
+                    IF NOT EXISTS (
+                        SELECT 1
+                          FROM old_companies prior JOIN new_companies updated USING (id)
+                         WHERE (prior.parent_company_id, prior.path, prior.deleted_at)
+                            IS DISTINCT FROM (updated.parent_company_id, updated.path, updated.deleted_at)
+                    ) THEN
+                        RETURN NULL;
+                    END IF;
+                END IF;
+
                 UPDATE org.org_tree_meta
                    SET hierarchy_epoch = hierarchy_epoch + 1,
                        updated_at = clock_timestamp()
@@ -706,7 +798,6 @@ return new class extends Migration
                         ON p.company_id = c.company_id
                        AND p.id = c.next_parent_id
                      WHERE NOT c.is_cycle
-                       AND c.depth < 64
                 )
                 SELECT EXISTS (SELECT 1 FROM chain WHERE is_cycle) INTO v_has_cycle;
 
@@ -740,7 +831,6 @@ return new class extends Migration
                         ON p.company_id = c.company_id
                        AND p.id = c.next_parent_id
                      WHERE NOT (p.id = ANY(c.visited_ids))
-                       AND c.depth < 64
                 )
                 INSERT INTO org.org_dept_closure (company_id, ancestor_id, descendant_id, depth)
                 SELECT company_id, ancestor_id, descendant_id, depth
@@ -813,9 +903,9 @@ return new class extends Migration
 
             GRANT EXECUTE ON FUNCTION org.resolve_visible_companies(uuid, uuid, text)
                 TO crm_core_runtime, crm_core_worker, crm_core_maintenance,
-                   office_files_runtime, office_files_worker,
-                   comms_social_runtime, comms_social_worker,
-                   ai_gateway_runtime, ai_gateway_worker;
+                   office_files_runtime, office_files_worker, office_files_maintenance,
+                   comms_social_runtime, comms_social_worker, comms_social_maintenance,
+                   ai_gateway_runtime, ai_gateway_worker, ai_gateway_maintenance;
 
             GRANT EXECUTE ON FUNCTION org.trg_org_tree_bump_epoch()
                 TO crm_core_owner, crm_core_migrator;
@@ -826,7 +916,7 @@ return new class extends Migration
         SQL;
 
         if ($hasBootstrapPrivilege) {
-            $bootstrapDb->unprepared(<<<SQL
+            $db->unprepared(<<<SQL
                 SET LOCAL lock_timeout = '2s';
                 SET LOCAL statement_timeout = '60s';
                 GRANT CREATE ON SCHEMA org TO org_tree_reader;
@@ -847,8 +937,13 @@ return new class extends Migration
             SET LOCAL ROLE crm_core_owner;
 
             CREATE TRIGGER trg_org_companies_bump_epoch
-                AFTER INSERT OR UPDATE OF parent_company_id, path, deleted_at OR DELETE
-                ON org.org_companies
+                AFTER INSERT OR DELETE ON org.org_companies
+                FOR EACH STATEMENT
+                EXECUTE FUNCTION org.trg_org_tree_bump_epoch();
+
+            CREATE TRIGGER trg_org_companies_update_epoch
+                AFTER UPDATE ON org.org_companies
+                REFERENCING OLD TABLE AS old_companies NEW TABLE AS new_companies
                 FOR EACH STATEMENT
                 EXECUTE FUNCTION org.trg_org_tree_bump_epoch();
 
@@ -1022,6 +1117,7 @@ return new class extends Migration
                     'org_departments',
                     'org_dept_closure',
                     'org_department_members',
+                    'org_department_member_event_sequences',
                     'org_invitations'
                 ] LOOP
                     EXECUTE format('ALTER TABLE org.%I ENABLE ROW LEVEL SECURITY', v_tbl);
@@ -1272,6 +1368,10 @@ return new class extends Migration
             REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON org.org_dept_closure FROM crm_core_runtime, crm_core_worker;
             GRANT SELECT ON org.org_dept_closure TO crm_core_runtime, crm_core_worker;
 
+            REVOKE DELETE ON org.org_department_member_event_sequences FROM crm_core_runtime, crm_core_worker;
+            REVOKE UPDATE ON org.org_department_member_event_sequences FROM crm_core_runtime, crm_core_worker;
+            GRANT UPDATE (last_seq) ON org.org_department_member_event_sequences TO crm_core_runtime, crm_core_worker;
+
             REVOKE INSERT, UPDATE, DELETE ON org.org_entitlement_cache FROM crm_core_runtime;
             REVOKE TRUNCATE ON ALL TABLES IN SCHEMA org FROM crm_core_runtime, crm_core_worker;
             GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA org TO crm_core_runtime, crm_core_worker, crm_core_maintenance;
@@ -1301,10 +1401,9 @@ return new class extends Migration
 
     public function down(): void
     {
-        $conn = $this->getConnection() ?? (string) config('database.default');
-        MigrationDownGuard::assertAllowed($conn);
+        $db = $this->targetConnection();
+        MigrationDownGuard::assertAllowed('tenant_direct', dbConnection: $db);
 
-        $db = DB::connection($conn);
         $db->unprepared(<<<'SQL'
             SET LOCAL lock_timeout = '2s';
             SET LOCAL statement_timeout = '60s';
@@ -1317,6 +1416,7 @@ return new class extends Migration
             DROP TABLE IF EXISTS org.org_entitlement_cache;
             DROP TABLE IF EXISTS org.org_settings;
             DROP TABLE IF EXISTS org.org_invitations;
+            DROP TABLE IF EXISTS org.org_department_member_event_sequences;
             DROP TABLE IF EXISTS org.org_department_members;
             DROP TABLE IF EXISTS org.org_dept_closure;
             DROP TABLE IF EXISTS org.org_departments;

@@ -7,14 +7,9 @@ namespace FlexCrm\Modules\OrgStructure\Application\Ports;
 interface ProfileLookupPort
 {
     /**
-     * @return array{
-     *     email?: string,
-     *     phone?: ?string,
-     *     full_name?: string,
-     *     avatar_url?: ?string,
-     *     locale?: string,
-     *     timezone?: string
-     * }
+     * @return array{version: int, attributes: array{
+     *     email: string, phone: ?string, full_name: string, locale: string, timezone: string
+     * }}
      */
-    public function fetchProfileAttributes(string $identityId): array;
+    public function fetchProfile(string $identityId, int $minimumVersion, string $eventAccountId): array;
 }

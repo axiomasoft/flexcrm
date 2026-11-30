@@ -5,10 +5,13 @@ declare(strict_types=1);
 namespace FlexCrm\Tests\CrmCore\Feature\OrgStructure;
 
 use Closure;
+use LogicException;
 use DateTimeImmutable;
 use DateTimeZone;
 use FlexChassis\Kernel\Events\DomainEvent;
 use FlexChassis\Kernel\Hierarchy\LtreePathCodec;
+use FlexChassis\Kernel\Scope\ScopeContext;
+use FlexChassis\Runtime\TenantSqlGuard;
 use FlexChassis\Outbox\Contracts\ConsumedDelivery;
 use FlexChassis\Outbox\Intent\UuidV7;
 use FlexChassis\Runtime\PostgresIdentity;
@@ -50,6 +53,7 @@ use FlexCrm\Modules\Provisioning\Infrastructure\Postgres\ClusterRoleBootstrapper
 use Illuminate\Database\Connection;
 use Illuminate\Database\Connectors\ConnectionFactory;
 use Illuminate\Database\Migrations\Migrator;
+use Illuminate\Database\QueryException;
 use Illuminate\Container\Container;
 use Illuminate\Foundation\Application;
 use PDO;
@@ -130,17 +134,9 @@ final class OrgLtreeAndClosureTest extends TestCase
     #[Group('unit')]
     public function test_company_and_department_services_fail_with_409_on_advisory_lock_contention(): void
     {
-        $contendedTx = new class implements OrgTransactionPort {
-            public function run(callable $fn): mixed
-            {
-                return $fn();
-            }
-
-            public function acquireAdvisoryXactLock(string $lockKey): bool
-            {
-                return false;
-            }
-        };
+        $contendedTx = $this->createStub(OrgTransactionPort::class);
+        $contendedTx->method('run')->willReturnCallback(static fn (callable $fn) => $fn());
+        $contendedTx->method('acquireAdvisoryXactLock')->willReturn(false);
 
         $outbox = new class implements OrgOutboxPort {
             public function publish(OrgActorContext $context, DomainEvent $event, int $orderingSeq, int $revision, ?string $scopeId = null, array $consumers = []): void {}
@@ -213,6 +209,21 @@ final class OrgLtreeAndClosureTest extends TestCase
                 }
             }
 
+            public function isActive(): bool
+            {
+                return $this->inTx > 0;
+            }
+
+            public function afterCommit(callable $fn): void
+            {
+                throw new LogicException('Unexpected after-commit callback.');
+            }
+
+            public function scope(): ScopeContext
+            {
+                throw new LogicException('Unexpected scope access.');
+            }
+
             public function acquireAdvisoryXactLock(string $lockKey): bool
             {
                 return true;
@@ -222,12 +233,18 @@ final class OrgLtreeAndClosureTest extends TestCase
         $lookup = new class($tx) implements ProfileLookupPort {
             public function __construct(private object $tx) {}
 
-            public function fetchProfileAttributes(string $identityId): array
+            public function fetchProfile(string $identityId, int $minimumVersion, string $eventAccountId): array
             {
                 TestCase::assertSame(0, $this->tx->inTx, 'External profile lookup must run outside DB transaction.');
                 $this->tx->events[] = 'lookup:external';
 
-                return ['full_name' => 'Synced Name', 'locale' => 'en'];
+                return [
+                    'version' => $minimumVersion === 5 ? 6 : $minimumVersion,
+                    'attributes' => [
+                        'email' => 'synced@example.test', 'phone' => null, 'full_name' => 'Synced Name',
+                        'locale' => 'en', 'timezone' => 'UTC',
+                    ],
+                ];
             }
         };
 
@@ -302,7 +319,7 @@ final class OrgLtreeAndClosureTest extends TestCase
             payload: ['identity_id' => $identityId, 'profile_version' => 5],
         );
         $consumer->handle(new ConsumedDelivery('d2', '2026-01-01', $newerEnvelope->eventId, '2026-01-01', 'l2', 2, 1, 0, $newerEnvelope));
-        self::assertSame(5, $userRepo->storedVersion);
+        self::assertSame(6, $userRepo->storedVersion);
         self::assertSame('Synced Name', $userRepo->storedName);
         self::assertSame(['lookup:external', 'tx:enter', 'tx:exit'], array_slice($tx->events, -3));
     }
@@ -310,13 +327,13 @@ final class OrgLtreeAndClosureTest extends TestCase
     #[Group('pg-integration')]
     public function test_holding_3_companies_duplicate_inn_8_depts_closure_move_cycle_and_lock_contention(): void
     {
-        $this->withOrgDatabase(function (Connection $db, PDO $dbaPdo, Closure $connectRole): void {
+        $this->withOrgDatabase(function (Connection $db, PDO $dbaPdo, Closure $connectRole, Connection $maintenance): void {
             $accountId = UuidV7::generate();
             $actorId = UuidV7::generate();
             $roleId = UuidV7::generate();
 
             $resolver = new PgConnectionResolver($db);
-            $tx = new PgOrgTransactionManager($resolver);
+            $tx = new PgOrgTransactionManager($resolver, $db->transaction(...), new TenantSqlGuard());
             $companyRepo = new PgCompanyRepository($resolver);
             $deptRepo = new PgDepartmentRepository($resolver);
             $memberRepo = new PgDepartmentMemberRepository($resolver);
@@ -330,18 +347,19 @@ final class OrgLtreeAndClosureTest extends TestCase
             $rootId = UuidV7::generate();
             $rootLabel = OrgIdentifier::companyLabel($rootId);
 
-            $db->transaction(function () use ($db, $accountId, $actorId, $rootId, $rootLabel): void {
-                $this->setTxGucs($db, $accountId, $rootId, 'system', [], $actorId);
-                $db->insert(
+            $maintenance->transaction(function () use ($maintenance, $accountId, $actorId, $rootId, $rootLabel): void {
+                $maintenance->unprepared('SET LOCAL ROLE crm_core_maintenance');
+                $this->setTxGucs($maintenance, $accountId, $rootId, 'system', [], $actorId);
+                $maintenance->insert(
                     "INSERT INTO org.org_users (id, email, phone, full_name, is_company_owner) VALUES (?, 'owner@acme.ru', '+79990000001', 'Owner User', true)",
                     [$actorId],
                 );
-                $db->insert(
+                $maintenance->insert(
                     "INSERT INTO org.org_companies (id, parent_company_id, label, path, kind, name, inn, kpp, ogrn, is_holding_root, is_primary)
                      VALUES (?, NULL, ?, ?::ext.ltree, 'holding_root', 'Holding Root', '7707083893', '770701001', '1027700132195', true, true)",
                     [$rootId, $rootLabel, $rootLabel],
                 );
-                $db->insert(
+                $maintenance->insert(
                     'INSERT INTO org.org_company_members (company_id, user_id, is_default) VALUES (?, ?, true)',
                     [$rootId, $actorId],
                 );
@@ -350,31 +368,58 @@ final class OrgLtreeAndClosureTest extends TestCase
             $ctx = new OrgActorContext($accountId, $rootId, 'holding_all', $actorId, $roleId);
 
             // Create GC Alpha & Subcontractor Beta with duplicate INN/KPP/OGRN (proves H3 non-uniqueness)
-            [$gcAlpha, $subBeta] = $this->inRuntimeTx($db, $accountId, $rootId, 'holding_all', $actorId, $roleId, function () use ($companySvc, $ctx, $rootId): array {
-                $gc = $companySvc->createCompany(
-                    $ctx,
-                    'GC Alpha',
-                    'legal_entity',
-                    $rootId,
-                    inn: '7707083893',
-                    kpp: '770701001',
-                    ogrn: '1027700132195',
-                );
-                $sub = $companySvc->createCompany(
-                    $ctx,
-                    'Subcontractor Beta',
-                    'branch',
-                    $gc->id,
-                    inn: '7707083893',
-                    kpp: '770701001',
-                    ogrn: '1027700132195',
-                );
-
-                return [$gc, $sub];
-            });
+            $gcAlpha = $this->inRuntimeTx(
+                $db, $accountId, $rootId, 'holding_all', $actorId, $roleId,
+                fn () => $companySvc->createCompany(
+                    $ctx, 'GC Alpha', 'legal_entity', $rootId,
+                    inn: '7707083893', kpp: '770701001', ogrn: '1027700132195',
+                ),
+            );
+            $subBeta = $this->inRuntimeTx(
+                $db, $accountId, $rootId, 'holding_all', $actorId, $roleId,
+                fn () => $companySvc->createCompany(
+                    $ctx, 'Subcontractor Beta', 'branch', $gcAlpha->id,
+                    inn: '7707083893', kpp: '770701001', ogrn: '1027700132195',
+                ),
+            );
 
             self::assertSame($rootLabel.'.'.$gcAlpha->label, $gcAlpha->path);
             self::assertSame($gcAlpha->path.'.'.$subBeta->label, $subBeta->path);
+
+            $maintenance->transaction(function () use ($maintenance, $accountId, $actorId, $gcAlpha): void {
+                $maintenance->unprepared('SET LOCAL ROLE crm_core_maintenance');
+                $this->setTxGucs($maintenance, $accountId, $gcAlpha->id, 'system', [], $actorId);
+                $maintenance->insert(
+                    'INSERT INTO org.org_company_members (company_id, user_id) VALUES (?, ?)',
+                    [$gcAlpha->id, $actorId],
+                );
+            });
+
+            $oldEpoch = $companyRepo->currentOrgEpoch();
+            foreach (['scoped', 'holding_subtree'] as $mode) {
+                $limited = new OrgActorContext($accountId, $gcAlpha->id, $mode, $actorId, $roleId);
+                try {
+                    $this->inRuntimeTx(
+                        $db, $accountId, $gcAlpha->id, $mode, $actorId, $roleId,
+                        fn () => $companySvc->moveSubtree($limited, $gcAlpha->id, null),
+                    );
+                    self::fail('Expected the incomplete company subtree rewrite to roll back.');
+                } catch (QueryException $error) {
+                    self::assertSame('42501', (string) $error->getCode());
+                }
+                self::assertSame($oldEpoch, $companyRepo->currentOrgEpoch());
+                $checkPath = $dbaPdo->prepare('SELECT path::text FROM org.org_companies WHERE id = ?');
+                $checkPath->execute([$gcAlpha->id]);
+                self::assertSame($gcAlpha->path, $checkPath->fetchColumn());
+                $checkPath->execute([$subBeta->id]);
+                self::assertSame($subBeta->path, $checkPath->fetchColumn());
+            }
+            $companyMove = $this->inRuntimeTx(
+                $db, $accountId, $rootId, 'holding_all', $actorId, $roleId,
+                fn () => $companySvc->moveSubtree($ctx, $gcAlpha->id, null),
+            );
+            self::assertSame(2, $companyMove->rewrittenCount);
+            self::assertSame($gcAlpha->label, $companyMove->newPath);
 
             // Build 8 departments across 3 levels inside GC Alpha:
             // L1: d1, d2
@@ -422,6 +467,26 @@ final class OrgLtreeAndClosureTest extends TestCase
                 self::assertNull($oldAnc);
             });
 
+            $this->inRuntimeTx($db, $accountId, $gcAlpha->id, 'holding_all', $actorId, $roleId, function () use ($db, $gcAlpha): void {
+                $row = $db->selectOne(<<<'SQL'
+                    WITH RECURSIVE chain AS (
+                        SELECT uuidv7() AS id, NULL::uuid AS parent_id, 'd_deep'::ext.ltree AS path, 0 AS depth
+                        UNION ALL
+                        SELECT uuidv7(), id, path || 'd_deep'::ext.ltree, depth + 1
+                          FROM chain WHERE depth < 65
+                    ), inserted AS (
+                        INSERT INTO org.org_departments (id, company_id, parent_id, label, path, name)
+                        SELECT id, ?, parent_id, 'd_' || replace(id::text, '-', ''), path, 'Deep department'
+                          FROM chain
+                        RETURNING id
+                    )
+                    SELECT count(*) AS count FROM inserted
+                    SQL, [$gcAlpha->id], false);
+                self::assertSame(66, (int) $row->count);
+                $row = $db->selectOne('SELECT max(depth) AS depth FROM org.org_dept_closure WHERE company_id = ?', [$gcAlpha->id], false);
+                self::assertSame(65, (int) $row->depth);
+            });
+
             // Moving parent d2 under its descendant d111 fails with 422 cycle_detected
             try {
                 $this->inRuntimeTx($db, $accountId, $gcAlpha->id, 'holding_all', $actorId, $roleId, function () use ($deptSvc, $ctx, $gcAlpha, $depts): void {
@@ -437,7 +502,7 @@ final class OrgLtreeAndClosureTest extends TestCase
             $holderPdo = $connectRole('crm_core_runtime');
             $holderPdo->beginTransaction();
             try {
-                $lockStmt = $holderPdo->prepare('SELECT pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended(?, 6053))');
+                $lockStmt = $holderPdo->prepare('SELECT pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended(?, 0))');
                 $lockStmt->execute(['flexcrm:org_tree:departments:'.$gcAlpha->id]);
                 self::assertTrue((bool) $lockStmt->fetchColumn());
 
@@ -524,7 +589,7 @@ final class OrgLtreeAndClosureTest extends TestCase
         }
     }
 
-    /** @param Closure(Connection, PDO, Closure): void $test */
+    /** @param Closure(Connection, PDO, Closure, Connection): void $test */
     private function withOrgDatabase(Closure $test): void
     {
         $guard = TestGuardConfig::forPrefix('flexcrm');
@@ -586,6 +651,14 @@ final class OrgLtreeAndClosureTest extends TestCase
             $migrator->getRepository()->createRepository();
             $migrator->run([$cell.'/database/migrations/2026_01_01_000002_create_tenant_org_and_rls_helpers.php']);
 
+            $owners = $dbaPdo->query(<<<'SQL'
+                SELECT p.proowner::regrole::text
+                  FROM pg_catalog.pg_proc p
+                  JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
+                 WHERE n.nspname = 'org' AND p.prosecdef
+                SQL)->fetchAll(PDO::FETCH_COLUMN);
+            self::assertSame(array_fill(0, 4, 'org_tree_reader'), $owners);
+
             $installer = require dirname(__DIR__, 5).'/packages/outbox/database/migrations/integration_schema_installer.php';
             $adminConn = $app->make('db')->connection('tenant_bootstrap_admin');
             $adminConn->transaction(static function (Connection $tx) use ($installer): void {
@@ -596,7 +669,7 @@ final class OrgLtreeAndClosureTest extends TestCase
             });
 
             $runtimeDb = $app->make('db')->connection('pgsql');
-            $test($runtimeDb, $dbaPdo, $connect);
+            $test($runtimeDb, $dbaPdo, $connect, $adminConn);
         } finally {
             if ($app instanceof Application) {
                 foreach (['pgsql', 'tenant_direct', 'tenant_bootstrap_admin'] as $c) {

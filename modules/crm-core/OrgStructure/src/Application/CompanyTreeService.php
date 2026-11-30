@@ -169,6 +169,10 @@ final readonly class CompanyTreeService implements CompanyTreeServiceInterface
                 $newParentPath = $targetParent->path;
             }
 
+            if ($moving->parentCompanyId === $targetParentId) {
+                return new TreeMoveResult($id, $moving->path, $moving->path, 0, $this->companies->currentOrgEpoch());
+            }
+
             $subtreeNodes = array_map(
                 static fn (CompanyNode $node): array => ['id' => $node->id, 'path' => $node->path],
                 $this->companies->findSubtree($moving->path),
@@ -176,6 +180,9 @@ final readonly class CompanyTreeService implements CompanyTreeServiceInterface
             $plan = $this->planner->planMove($id, $moving->path, $targetParentId, $newParentPath, $subtreeNodes);
 
             $rewritten = $this->companies->updatePaths($id, $targetParentId, $plan['rewrites']);
+            if ($rewritten !== count($plan['rewrites'])) {
+                throw new OrgValidationException('The current scope cannot update the complete company subtree.');
+            }
             $orgEpoch = $this->companies->currentOrgEpoch();
 
             $event = new OrgDomainEvent(

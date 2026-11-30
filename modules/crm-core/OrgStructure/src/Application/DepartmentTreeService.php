@@ -154,6 +154,9 @@ final readonly class DepartmentTreeService implements DepartmentTreeServiceInter
             $plan = $this->planner->planMove($id, $moving->path, $targetParentId, $newParentPath, $subtreeNodes);
 
             $rewritten = $this->departments->updatePaths($cid, $id, $targetParentId, $plan['rewrites']);
+            if ($rewritten !== count($plan['rewrites'])) {
+                throw new OrgValidationException('The current scope cannot update the complete department subtree.');
+            }
             $orgEpoch = $this->departments->currentOrgEpoch();
 
             $event = new OrgDomainEvent(
@@ -236,7 +239,6 @@ final readonly class DepartmentTreeService implements DepartmentTreeServiceInter
 
         return $this->tx->run(function () use ($context, $memberId, $cid, $did, $uid, $memberRole, $isPrimary): DepartmentMemberRecord {
             $outcome = $this->members->upsertMember($memberId, $cid, $did, $uid, $memberRole->value, $isPrimary);
-            $orgEpoch = $this->departments->currentOrgEpoch();
 
             if ($outcome['created'] || $outcome['previousRole'] !== $memberRole->value) {
                 $eventType = $outcome['created']
@@ -255,7 +257,8 @@ final readonly class DepartmentTreeService implements DepartmentTreeServiceInter
                         'is_primary' => $isPrimary,
                     ],
                 );
-                $this->outbox->publish($context, $event, $orgEpoch, $orgEpoch, $cid);
+                $sequence = $this->members->nextEventSequence($cid, $uid);
+                $this->outbox->publish($context, $event, $sequence, $sequence, $cid);
             }
 
             return $outcome['record'];
@@ -272,7 +275,6 @@ final readonly class DepartmentTreeService implements DepartmentTreeServiceInter
             if (!$this->members->deleteMember($cid, $did, $uid)) {
                 throw new OrgNotFoundException('Department membership record not found.');
             }
-            $orgEpoch = $this->departments->currentOrgEpoch();
 
             $event = new OrgDomainEvent(
                 eventId: $this->uuids->nextUuidV7(),
@@ -285,7 +287,8 @@ final readonly class DepartmentTreeService implements DepartmentTreeServiceInter
                     'user_id' => $uid,
                 ],
             );
-            $this->outbox->publish($context, $event, $orgEpoch, $orgEpoch, $cid);
+            $sequence = $this->members->nextEventSequence($cid, $uid);
+            $this->outbox->publish($context, $event, $sequence, $sequence, $cid);
         });
     }
 

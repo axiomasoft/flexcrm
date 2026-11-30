@@ -31,22 +31,11 @@ final readonly class OrgUserSyncConsumer implements ConsumerHandlerInterface
         $identityId = $payload['identity_id'] ?? null;
         $profileVersion = $payload['profile_version'] ?? null;
 
-        if (!is_string($identityId) || !is_int($profileVersion)) {
+        if ($envelope->producerCell !== 'control-plane' || $envelope->routingScope !== 'cross_plane'
+            || count($payload) !== 2 || !is_string($identityId) || !is_int($profileVersion)) {
             throw new OrgValidationException('Invalid identity.profile.synced payload.');
         }
 
-        $attributes = [];
-        foreach (['email', 'full_name', 'locale', 'timezone'] as $field) {
-            if (isset($payload[$field]) && is_string($payload[$field])) {
-                $attributes[$field] = $payload[$field];
-            }
-        }
-        foreach (['phone', 'avatar_url'] as $nullableField) {
-            if (array_key_exists($nullableField, $payload) && ($payload[$nullableField] === null || is_string($payload[$nullableField]))) {
-                $attributes[$nullableField] = $payload[$nullableField];
-            }
-        }
-
-        $this->syncService->syncProfile($identityId, $profileVersion, $attributes);
+        $this->syncService->syncProfile($identityId, $profileVersion, eventAccountId: $envelope->accountId);
     }
 }

@@ -50,6 +50,8 @@ final readonly class OrgSettingsCascadeService implements OrgSettingsCascadeInte
         $validatedKey = SettingKey::validateKey($settingKey);
         $accountId = OrgIdentifier::assertUuid($context->accountId, 'account_id');
         SettingKey::validateScopeTarget($scope, $companyId, $userId);
+        $companyId = $companyId !== null ? OrgIdentifier::assertUuid($companyId, 'company_id') : null;
+        $userId = $userId !== null ? OrgIdentifier::assertUuid($userId, 'user_id') : null;
 
         $storedValue = $isSensitive
             ? $this->cipher->encrypt($value, $accountId, $scope->value, $companyId, $userId, $validatedKey)
@@ -58,6 +60,7 @@ final readonly class OrgSettingsCascadeService implements OrgSettingsCascadeInte
         $updatedBy = $context->actorId !== '' ? OrgIdentifier::assertUuid($context->actorId, 'actor_id') : null;
 
         $this->tx->run(function () use (
+            $accountId,
             $rowId,
             $scope,
             $companyId,
@@ -67,6 +70,11 @@ final readonly class OrgSettingsCascadeService implements OrgSettingsCascadeInte
             $isSensitive,
             $updatedBy,
         ): void {
+            $this->assertReadableScope($accountId, $companyId, $userId);
+            if ($updatedBy !== $this->tx->scope()->actorId) {
+                throw new OrgValidationException('The setting writer must match the active tenant actor.');
+            }
+
             $this->settings->upsert(
                 $rowId,
                 $scope->value,
@@ -77,10 +85,8 @@ final readonly class OrgSettingsCascadeService implements OrgSettingsCascadeInte
                 $isSensitive,
                 $updatedBy,
             );
+            $this->tx->afterCommit(fn () => $this->cache->invalidateKey($accountId, $validatedKey));
         });
-
-        // Cache invalidation strictly outside DB transaction.
-        $this->cache->invalidateKey($accountId, $validatedKey, $companyId, $userId);
     }
 
     public function resolve(
@@ -98,22 +104,43 @@ final readonly class OrgSettingsCascadeService implements OrgSettingsCascadeInte
             throw new OrgValidationException('User-level settings lookup requires company_id.');
         }
 
+        $read = function () use ($aid, $key, $cid, $uid): ?ResolvedSetting {
+            $this->assertReadableScope($aid, $cid, $uid);
+            $entries = $this->settings->findCascadeEntries($key, $cid, $uid);
+
+            return $this->resolver->resolve(
+                $key,
+                $this->decodeEntry($entries['user'], $aid, SettingScopeLevel::User->value, $cid, $uid, $key),
+                $this->decodeEntry($entries['company'], $aid, SettingScopeLevel::Company->value, $cid, null, $key),
+                $this->decodeEntry($entries['account'], $aid, SettingScopeLevel::Account->value, null, null, $key),
+                $this->manifestDefaults->defaultFor($key),
+            );
+        };
+
+        if ($this->tx->isActive()) {
+            return $this->tx->run($read);
+        }
+
+        $this->tx->run(fn () => $this->assertReadableScope($aid, $cid, $uid));
         $cached = $this->cache->get($aid, $key, $cid, $uid);
         if ($cached['hit']) {
             return $cached['setting'];
         }
 
-        $entries = $this->settings->findCascadeEntries($key, $cid, $uid);
-
-        $userEntry = $this->decodeEntry($entries['user'], $aid, SettingScopeLevel::User->value, $cid, $uid, $key);
-        $companyEntry = $this->decodeEntry($entries['company'], $aid, SettingScopeLevel::Company->value, $cid, null, $key);
-        $accountEntry = $this->decodeEntry($entries['account'], $aid, SettingScopeLevel::Account->value, null, null, $key);
-        $manifestEntry = $this->manifestDefaults->defaultFor($key);
-
-        $resolved = $this->resolver->resolve($key, $userEntry, $companyEntry, $accountEntry, $manifestEntry);
-        $this->cache->put($aid, $key, $cid, $uid, $resolved);
+        $resolved = $this->tx->run($read);
+        $this->cache->put($cached['cacheKey'], $resolved);
 
         return $resolved;
+    }
+
+    private function assertReadableScope(string $accountId, ?string $companyId, ?string $userId): void
+    {
+        $scope = $this->tx->scope();
+        if ($scope->accountId !== $accountId
+            || ($companyId !== null && !in_array($companyId, $scope->visibleScopeIds, true))
+            || ($userId !== null && $userId !== $scope->actorId)) {
+            throw new OrgValidationException('The active tenant scope does not authorize this setting target.');
+        }
     }
 
     public function resolveLocale(string $accountId, ?string $companyId = null, ?string $userId = null): string

@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace FlexCrm\Tests\CrmCore\Feature\OrgStructure;
 
 use Closure;
+use FlexChassis\Kernel\Scope\SchemaSearchPath;
+use FlexChassis\Kernel\Scope\ScopeContext;
+use FlexChassis\Kernel\Scope\ScopeMode;
 use FlexChassis\Outbox\Intent\UuidV7;
 use FlexChassis\Runtime\PostgresIdentity;
 use FlexChassis\Testing\GuardedPostgresProvisioner;
@@ -56,10 +59,48 @@ final class OrgSettingsRlsWithCheckTest extends TestCase
     #[Group('unit')]
     public function test_cascade_precedence_aead_encryption_aad_binding_and_local_cache_without_cp_queries(): void
     {
-        $tx = new class implements OrgTransactionPort {
+        $accountId = '0194f3a0-0001-7000-8000-000000000010';
+        $companyId = '0194f3a0-0001-7000-8000-000000000011';
+        $userId = '0194f3a0-0001-7000-8000-000000000012';
+        $otherUserId = '0194f3a0-0001-7000-8000-000000000013';
+        $ctx = new OrgActorContext($accountId, $companyId, 'holding_all', $userId);
+        $tx = new class($accountId, $companyId, $userId) implements OrgTransactionPort {
+            public bool $outerTransaction = false;
+
+            /** @var list<callable> */
+            public array $afterCommit = [];
+
+            public function __construct(private string $accountId, private string $companyId, public string $actorId) {}
+
             public function run(callable $fn): mixed
             {
-                return $fn();
+                $result = $fn();
+                if (!$this->outerTransaction) {
+                    foreach ($this->afterCommit as $callback) {
+                        $callback();
+                    }
+                    $this->afterCommit = [];
+                }
+
+                return $result;
+            }
+
+            public function isActive(): bool
+            {
+                return $this->outerTransaction;
+            }
+
+            public function afterCommit(callable $fn): void
+            {
+                $this->afterCommit[] = $fn;
+            }
+
+            public function scope(): ScopeContext
+            {
+                return new ScopeContext(
+                    'flexcrm', $this->accountId, 'test', $this->companyId, ScopeMode::HoldingAll, [$this->companyId],
+                    $this->actorId, null, SchemaSearchPath::from(['org', 'ext', 'pg_temp']), scopeGucNoun: 'company',
+                );
             }
 
             public function acquireAdvisoryXactLock(string $lockKey): bool
@@ -210,12 +251,6 @@ final class OrgSettingsRlsWithCheckTest extends TestCase
         $defaults = new ConfigSettingManifestDefaults(['locale' => 'ru', 'theme' => 'light']);
         $service = new OrgSettingsCascadeService($tx, $repo, $cipher, $cache, $defaults, new UuidV7Generator());
 
-        $accountId = '0194f3a0-0001-7000-8000-000000000010';
-        $companyId = '0194f3a0-0001-7000-8000-000000000011';
-        $userId = '0194f3a0-0001-7000-8000-000000000012';
-        $otherUserId = '0194f3a0-0001-7000-8000-000000000013';
-        $ctx = new OrgActorContext($accountId, $companyId, 'holding_all', $userId);
-
         // Manifest fallback + cache hit on repeat
         self::assertSame('ru', $service->resolveLocale($accountId, $companyId, $userId));
         self::assertSame('ru', $service->resolveLocale($accountId, $companyId, $userId));
@@ -232,6 +267,28 @@ final class OrgSettingsRlsWithCheckTest extends TestCase
         self::assertSame('uz', $resolved->value);
         self::assertSame('user', $resolved->resolvedFromScope);
 
+        $tx->actorId = $otherUserId;
+        $queries = $repo->queries;
+        try {
+            $service->resolveLocale($accountId, $companyId, $userId);
+            self::fail('A different actor cannot read the cached user setting.');
+        } catch (OrgValidationException) {
+            self::assertSame($queries, $repo->queries);
+        }
+        $tx->actorId = $userId;
+
+        $committedRows = $repo->rows;
+        $committedCache = $inMemoryCache->items;
+        $tx->outerTransaction = true;
+        $service->setSetting($ctx, 'user', 'locale', 'fr', $companyId, $userId);
+        self::assertSame('fr', $service->resolveLocale($accountId, $companyId, $userId));
+        self::assertSame($committedCache, $inMemoryCache->items);
+        self::assertCount(1, $tx->afterCommit);
+        $tx->afterCommit = [];
+        $tx->outerTransaction = false;
+        $repo->rows = $committedRows;
+        self::assertSame('uz', $service->resolveLocale($accountId, $companyId, $userId));
+
         // Sensitive setting AEAD encryption + AAD transplant rejection
         $service->setSetting($ctx, 'user', 'smtp.password', ['token' => 's3cr3t'], $companyId, $userId, isSensitive: true);
         $stored = $repo->rows['user:'.$companyId.':'.$userId.':smtp.password']['value'];
@@ -243,6 +300,7 @@ final class OrgSettingsRlsWithCheckTest extends TestCase
         self::assertNotNull($decrypted);
         self::assertTrue($decrypted->isSensitive);
         self::assertSame(['token' => 's3cr3t'], $decrypted->value);
+        self::assertStringNotContainsString('s3cr3t', serialize($inMemoryCache->items));
 
         $this->expectException(OrgValidationException::class);
         $cipher->decrypt($stored, $accountId, 'user', $companyId, $otherUserId, 'smtp.password');
@@ -270,7 +328,7 @@ final class OrgSettingsRlsWithCheckTest extends TestCase
             $roleId = UuidV7::generate();
 
             $adminDb->transaction(static function () use ($adminDb, $companyA, $companyB, $userA, $userB, $roleId): void {
-                $adminDb->unprepared('SET LOCAL ROLE crm_core_owner');
+                $adminDb->unprepared('SET LOCAL ROLE crm_core_maintenance');
                 $adminDb->selectOne("SELECT pg_catalog.set_config('flexcrm.company_mode', 'system', true)");
                 $adminDb->insert("INSERT INTO org.org_users (id, email, full_name) VALUES (?, 'a@acme.ru', 'User A')", [$userA]);
                 $adminDb->insert("INSERT INTO org.org_users (id, email, full_name) VALUES (?, 'b@acme.ru', 'User B')", [$userB]);

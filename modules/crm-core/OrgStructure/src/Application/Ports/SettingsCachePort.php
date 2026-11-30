@@ -9,11 +9,11 @@ use FlexCrm\Modules\OrgStructure\Contracts\Data\ResolvedSetting;
 interface SettingsCachePort
 {
     /**
-     * @return array{hit: bool, setting: ?ResolvedSetting}
+     * @return array{hit: bool, setting: ?ResolvedSetting, cacheKey: string}
      */
     public function get(string $accountId, string $settingKey, ?string $companyId, ?string $userId): array;
 
-    public function put(string $accountId, string $settingKey, ?string $companyId, ?string $userId, ?ResolvedSetting $setting): void;
+    public function put(string $cacheKey, ?ResolvedSetting $setting): void;
 
-    public function invalidateKey(string $accountId, string $settingKey, ?string $companyId, ?string $userId): void;
+    public function invalidateKey(string $accountId, string $settingKey): void;
 }
