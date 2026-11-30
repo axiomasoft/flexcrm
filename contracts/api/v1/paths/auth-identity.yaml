@@ -1,0 +1,1281 @@
+openapi: 3.1.0
+info:
+  title: Global Identity REST v1
+  version: 1.0.0
+paths:
+  /sanctum/csrf-cookie:
+    get:
+      operationId: identityCsrfCookie
+      security: []
+      responses:
+        '204':
+          description: Bootstraps SPA CSRF cookies
+        '403':
+          $ref: '#/components/responses/Error403'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /api/v1/auth/login:
+    post:
+      operationId: loginIdentity
+      security: []
+      responses:
+        '200':
+          description: Device session and refresh token, or a pending TOTP challenge
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    additionalProperties: false
+                    properties:
+                      identity_id:
+                        type: string
+                        format: uuid
+                        pattern: ^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$
+                      refresh_token:
+                        type: string
+                        pattern: ^flx_refresh_[0-9a-f]{64}$
+                      accounts:
+                        type: array
+                        items:
+                          type: object
+                          additionalProperties: false
+                          properties:
+                            account_id:
+                              type: string
+                              format: uuid
+                              pattern: ^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$
+                            slug:
+                              type: string
+                            display_name:
+                              type: string
+                            status:
+                              const: active
+                            last_company_id:
+                              anyOf:
+                                - type: string
+                                  format: uuid
+                                  pattern: ^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$
+                                - type: 'null'
+                          required:
+                            - account_id
+                            - slug
+                            - display_name
+                            - status
+                            - last_company_id
+                    required:
+                      - identity_id
+                      - refresh_token
+                      - accounts
+                  - type: object
+                    additionalProperties: false
+                    properties:
+                      two_factor:
+                        const: true
+                    required:
+                      - two_factor
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '419':
+          $ref: '#/components/responses/Error419'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '503':
+          $ref: '#/components/responses/Error503'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                email:
+                  type: string
+                  format: email
+                  maxLength: 254
+                password:
+                  type: string
+                  format: password
+                  maxLength: 1024
+                  writeOnly: true
+                device_name:
+                  type: string
+              required:
+                - email
+                - password
+                - device_name
+  /api/v1/auth/two-factor-challenge:
+    post:
+      operationId: completeIdentityChallenge
+      security: []
+      responses:
+        '200':
+          description: Completes the pending session
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  identity_id:
+                    type: string
+                    format: uuid
+                    pattern: ^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$
+                  refresh_token:
+                    type: string
+                    pattern: ^flx_refresh_[0-9a-f]{64}$
+                  accounts:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      properties:
+                        account_id:
+                          type: string
+                          format: uuid
+                          pattern: ^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$
+                        slug:
+                          type: string
+                        display_name:
+                          type: string
+                        status:
+                          const: active
+                        last_company_id:
+                          anyOf:
+                            - type: string
+                              format: uuid
+                              pattern: ^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$
+                            - type: 'null'
+                      required:
+                        - account_id
+                        - slug
+                        - display_name
+                        - status
+                        - last_company_id
+                required:
+                  - identity_id
+                  - refresh_token
+                  - accounts
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '419':
+          $ref: '#/components/responses/Error419'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '503':
+          $ref: '#/components/responses/Error503'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  additionalProperties: false
+                  properties:
+                    code:
+                      type: string
+                      pattern: ^[0-9]{6}$
+                  required:
+                    - code
+                - type: object
+                  additionalProperties: false
+                  properties:
+                    recovery_code:
+                      type: string
+                      pattern: ^[a-f0-9]{32}$
+                  required:
+                    - recovery_code
+  /api/v1/auth/two-factor:
+    post:
+      operationId: enrollIdentityTotp
+      security:
+        - Session: []
+      responses:
+        '200':
+          description: Provides setup URL or confirms TOTP and provides one-time recovery codes
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    additionalProperties: false
+                    properties:
+                      confirmed:
+                        const: false
+                      otpauth_url:
+                        type: string
+                    required:
+                      - confirmed
+                      - otpauth_url
+                  - type: object
+                    additionalProperties: false
+                    properties:
+                      confirmed:
+                        const: true
+                      recovery_codes:
+                        type: array
+                        items:
+                          type: string
+                    required:
+                      - confirmed
+                      - recovery_codes
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '419':
+          $ref: '#/components/responses/Error419'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '503':
+          $ref: '#/components/responses/Error503'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                password:
+                  type: string
+                  format: password
+                  maxLength: 1024
+                  writeOnly: true
+                code:
+                  type: string
+              required:
+                - password
+    delete:
+      operationId: disableIdentityTotp
+      security:
+        - Session: []
+      responses:
+        '204':
+          description: TOTP disabled
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '419':
+          $ref: '#/components/responses/Error419'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '503':
+          $ref: '#/components/responses/Error503'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                password:
+                  type: string
+                  format: password
+                  maxLength: 1024
+                  writeOnly: true
+                code:
+                  type: string
+                recovery_code:
+                  type: string
+              required:
+                - password
+  /api/v1/auth/forgot-password:
+    post:
+      operationId: requestIdentityReset
+      security: []
+      responses:
+        '200':
+          description: Uniform acknowledgement for all email addresses
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  status:
+                    const: accepted
+                required:
+                  - status
+        '403':
+          $ref: '#/components/responses/Error403'
+        '419':
+          $ref: '#/components/responses/Error419'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '503':
+          $ref: '#/components/responses/Error503'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                email:
+                  type: string
+                  format: email
+                  maxLength: 254
+              required:
+                - email
+  /api/v1/auth/reset-password:
+    post:
+      operationId: redeemIdentityReset
+      security: []
+      responses:
+        '200':
+          description: Password reset and prior sessions revoked
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  status:
+                    const: password_reset
+                required:
+                  - status
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '419':
+          $ref: '#/components/responses/Error419'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '503':
+          $ref: '#/components/responses/Error503'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                email:
+                  type: string
+                  format: email
+                  maxLength: 254
+                token:
+                  type: string
+                  maxLength: 120
+                  writeOnly: true
+                  description: Signed, single-use reset token from the trusted SPA landing URL.
+                password:
+                  type: string
+                  format: password
+                  maxLength: 1024
+                  writeOnly: true
+                password_confirmation:
+                  type: string
+                  format: password
+                  maxLength: 1024
+                  writeOnly: true
+              required:
+                - email
+                - token
+                - password
+                - password_confirmation
+  /api/v1/auth/password:
+    put:
+      operationId: updateIdentityPassword
+      security:
+        - Session: []
+      responses:
+        '204':
+          description: Password updated and prior sessions revoked
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '419':
+          $ref: '#/components/responses/Error419'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '503':
+          $ref: '#/components/responses/Error503'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                current_password:
+                  type: string
+                  format: password
+                  maxLength: 1024
+                  writeOnly: true
+                password:
+                  type: string
+                  format: password
+                  maxLength: 1024
+                  writeOnly: true
+                password_confirmation:
+                  type: string
+                  format: password
+                  maxLength: 1024
+                  writeOnly: true
+              required:
+                - current_password
+                - password
+                - password_confirmation
+  /api/v1/auth/refresh:
+    post:
+      operationId: rotateIdentityRefresh
+      security: []
+      responses:
+        '200':
+          description: Rotated refresh token and an assertion when an active account is selected
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  refresh_token:
+                    type: string
+                    pattern: ^flx_refresh_[0-9a-f]{64}$
+                  account_id:
+                    type: string
+                    format: uuid
+                    pattern: ^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$
+                  assertion:
+                    type: string
+                    pattern: ^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$
+                  expires_in:
+                    const: 45
+                required:
+                  - refresh_token
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '419':
+          $ref: '#/components/responses/Error419'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '503':
+          $ref: '#/components/responses/Error503'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                refresh_token:
+                  type: string
+                  pattern: ^flx_refresh_[0-9a-f]{64}$
+              required:
+                - refresh_token
+  /api/v1/auth/logout:
+    post:
+      operationId: logoutIdentityDevice
+      security:
+        - Session: []
+        - Bearer: []
+      responses:
+        '204':
+          description: Current device or PAT revoked
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '419':
+          $ref: '#/components/responses/Error419'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /api/v1/auth/logout-all:
+    post:
+      operationId: logoutAllIdentityDevices
+      security:
+        - Session: []
+        - Bearer: []
+      responses:
+        '204':
+          description: Global epoch advanced and active sessions revoked
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '419':
+          $ref: '#/components/responses/Error419'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '503':
+          $ref: '#/components/responses/Error503'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                include_tokens:
+                  type: boolean
+                  default: false
+              required: []
+  /api/v1/auth/me:
+    get:
+      operationId: getIdentity
+      security:
+        - Session: []
+        - Bearer: []
+      responses:
+        '200':
+          description: Current identity and active context
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  identity_id:
+                    type: string
+                    format: uuid
+                    pattern: ^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$
+                  profile_version:
+                    type: integer
+                    minimum: 1
+                    maximum: 9007199254740991
+                  full_name:
+                    type: string
+                  email:
+                    type: string
+                    format: email
+                    maxLength: 254
+                  phone:
+                    type:
+                      - string
+                      - 'null'
+                  locale:
+                    type: string
+                  timezone:
+                    type: string
+                  account_id:
+                    anyOf:
+                      - type: string
+                        format: uuid
+                        pattern: ^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$
+                      - type: 'null'
+                  company_id:
+                    anyOf:
+                      - type: string
+                        format: uuid
+                        pattern: ^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$
+                      - type: 'null'
+                  active_role_id:
+                    anyOf:
+                      - type: string
+                        format: uuid
+                        pattern: ^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$
+                      - type: 'null'
+                  session_epoch:
+                    anyOf:
+                      - type: integer
+                        minimum: 1
+                        maximum: 9007199254740991
+                      - type: 'null'
+                required:
+                  - identity_id
+                  - profile_version
+                  - full_name
+                  - email
+                  - phone
+                  - locale
+                  - timezone
+                  - account_id
+                  - company_id
+                  - active_role_id
+                  - session_epoch
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '503':
+          $ref: '#/components/responses/Error503'
+      parameters:
+        - in: header
+          name: X-Account-Id
+          schema:
+            type: string
+            format: uuid
+            pattern: ^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$
+          description: Required with an account access assertion.
+  /api/v1/auth/accounts:
+    get:
+      operationId: listIdentityAccounts
+      security:
+        - Session: []
+      responses:
+        '200':
+          description: Active memberships
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  accounts:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      properties:
+                        account_id:
+                          type: string
+                          format: uuid
+                          pattern: ^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$
+                        slug:
+                          type: string
+                        display_name:
+                          type: string
+                        status:
+                          const: active
+                        last_company_id:
+                          anyOf:
+                            - type: string
+                              format: uuid
+                              pattern: ^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$
+                            - type: 'null'
+                      required:
+                        - account_id
+                        - slug
+                        - display_name
+                        - status
+                        - last_company_id
+                required:
+                  - accounts
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /api/v1/auth/switch-account:
+    post:
+      operationId: switchIdentityAccount
+      security:
+        - Session: []
+      responses:
+        '200':
+          description: Selected account and a 45-second Ed25519 assertion
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  account_id:
+                    type: string
+                    format: uuid
+                    pattern: ^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$
+                  assertion:
+                    type: string
+                    pattern: ^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$
+                  expires_in:
+                    const: 45
+                  company_id:
+                    anyOf:
+                      - type: string
+                        format: uuid
+                        pattern: ^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$
+                      - type: 'null'
+                required:
+                  - account_id
+                  - assertion
+                  - expires_in
+                  - company_id
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '419':
+          $ref: '#/components/responses/Error419'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '503':
+          $ref: '#/components/responses/Error503'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                account_id:
+                  type: string
+                  format: uuid
+                  pattern: ^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$
+                company_id:
+                  anyOf:
+                    - type: string
+                      format: uuid
+                      pattern: ^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$
+                    - type: 'null'
+              required:
+                - account_id
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+  /api/v1/auth/switch-role:
+    post:
+      operationId: rejectCentralRoleSwitch
+      security:
+        - Session: []
+        - Bearer: []
+      responses:
+        '403':
+          description: API keys have a pinned role. Human role switches are handled by the tenant.
+  /api/v1/auth/tokens:
+    get:
+      operationId: listIdentityTokens
+      security:
+        - Session: []
+      responses:
+        '200':
+          description: Scoped token metadata
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  tokens:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      properties:
+                        token_id:
+                          type: string
+                          format: uuid
+                          pattern: ^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$
+                        name:
+                          type: string
+                        principal_type:
+                          const: api_key
+                        account_id:
+                          type: string
+                          format: uuid
+                          pattern: ^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$
+                        company_id:
+                          type: string
+                          format: uuid
+                          pattern: ^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$
+                        active_role_id:
+                          type: string
+                          format: uuid
+                          pattern: ^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$
+                        abilities:
+                          type: array
+                          minItems: 1
+                          maxItems: 64
+                          uniqueItems: true
+                          items:
+                            type: string
+                            pattern: ^[a-z][a-z0-9_.:-]{0,127}$
+                        expires_at:
+                          type: string
+                          format: date-time
+                        revoked_at:
+                          anyOf:
+                            - type: string
+                              format: date-time
+                            - type: 'null'
+                        last_used_at:
+                          anyOf:
+                            - type: string
+                              format: date-time
+                            - type: 'null'
+                      required:
+                        - token_id
+                        - name
+                        - principal_type
+                        - account_id
+                        - company_id
+                        - active_role_id
+                        - abilities
+                        - expires_at
+                        - revoked_at
+                        - last_used_at
+                required:
+                  - tokens
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '503':
+          $ref: '#/components/responses/Error503'
+    post:
+      operationId: issueIdentityToken
+      security:
+        - Session: []
+      responses:
+        '201':
+          description: Plaintext credential is returned on first issuance
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  token_id:
+                    type: string
+                    format: uuid
+                    pattern: ^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$
+                  token:
+                    type: string
+                    pattern: ^flx_pat_[0-9a-f]{64}$
+                  principal_type:
+                    const: api_key
+                  account_id:
+                    type: string
+                    format: uuid
+                    pattern: ^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$
+                  company_id:
+                    type: string
+                    format: uuid
+                    pattern: ^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$
+                  active_role_id:
+                    type: string
+                    format: uuid
+                    pattern: ^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$
+                  abilities:
+                    type: array
+                    minItems: 1
+                    maxItems: 64
+                    uniqueItems: true
+                    items:
+                      type: string
+                      pattern: ^[a-z][a-z0-9_.:-]{0,127}$
+                  expires_at:
+                    type: string
+                    format: date-time
+                required:
+                  - token_id
+                  - principal_type
+                  - account_id
+                  - company_id
+                  - active_role_id
+                  - abilities
+                  - expires_at
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '419':
+          $ref: '#/components/responses/Error419'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '503':
+          $ref: '#/components/responses/Error503'
+        '200':
+          description: Idempotent replay returns metadata only
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  token_id:
+                    type: string
+                    format: uuid
+                    pattern: ^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$
+                  token:
+                    type: string
+                    pattern: ^flx_pat_[0-9a-f]{64}$
+                  principal_type:
+                    const: api_key
+                  account_id:
+                    type: string
+                    format: uuid
+                    pattern: ^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$
+                  company_id:
+                    type: string
+                    format: uuid
+                    pattern: ^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$
+                  active_role_id:
+                    type: string
+                    format: uuid
+                    pattern: ^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$
+                  abilities:
+                    type: array
+                    minItems: 1
+                    maxItems: 64
+                    uniqueItems: true
+                    items:
+                      type: string
+                      pattern: ^[a-z][a-z0-9_.:-]{0,127}$
+                  expires_at:
+                    type: string
+                    format: date-time
+                required:
+                  - token_id
+                  - principal_type
+                  - account_id
+                  - company_id
+                  - active_role_id
+                  - abilities
+                  - expires_at
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                company_id:
+                  type: string
+                  format: uuid
+                  pattern: ^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$
+                active_role_id:
+                  type: string
+                  format: uuid
+                  pattern: ^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 100
+                abilities:
+                  type: array
+                  minItems: 1
+                  maxItems: 64
+                  uniqueItems: true
+                  items:
+                    type: string
+                    pattern: ^[a-z][a-z0-9_.:-]{0,127}$
+                ttl_seconds:
+                  type: integer
+                  minimum: 1
+                  maximum: 7776000
+                  default: 86400
+              required:
+                - company_id
+                - active_role_id
+                - name
+                - abilities
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+    delete:
+      operationId: revokeIdentityToken
+      security:
+        - Session: []
+      responses:
+        '204':
+          description: Scoped token revoked
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '419':
+          $ref: '#/components/responses/Error419'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '503':
+          $ref: '#/components/responses/Error503'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                token_id:
+                  type: string
+                  format: uuid
+                  pattern: ^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$
+              required:
+                - token_id
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+  /api/v1/identity/profile:
+    patch:
+      operationId: updateIdentityProfile
+      security:
+        - Session: []
+      responses:
+        '200':
+          description: Updated profile and version
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  identity_id:
+                    type: string
+                    format: uuid
+                    pattern: ^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$
+                  profile_version:
+                    type: integer
+                    minimum: 1
+                    maximum: 9007199254740991
+                  full_name:
+                    type: string
+                  email:
+                    type: string
+                    format: email
+                    maxLength: 254
+                  phone:
+                    type:
+                      - string
+                      - 'null'
+                  locale:
+                    type: string
+                  timezone:
+                    type: string
+                required:
+                  - identity_id
+                  - profile_version
+                  - full_name
+                  - email
+                  - phone
+                  - locale
+                  - timezone
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '419':
+          $ref: '#/components/responses/Error419'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '503':
+          $ref: '#/components/responses/Error503'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                full_name:
+                  type: string
+                phone:
+                  type:
+                    - string
+                    - 'null'
+                locale:
+                  type: string
+                timezone:
+                  type: string
+              required: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+  /api/v1/identity/invitations/accept:
+    post:
+      operationId: acceptIdentityInvitation
+      security:
+        - Session: []
+      responses:
+        '200':
+          description: Tenant membership linked to the authenticated identity UUIDv7
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  account_id:
+                    type: string
+                    format: uuid
+                    pattern: ^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$
+                  company_id:
+                    type: string
+                    format: uuid
+                    pattern: ^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$
+                  org_user_id:
+                    type: string
+                    format: uuid
+                    pattern: ^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$
+                required:
+                  - account_id
+                  - company_id
+                  - org_user_id
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '419':
+          $ref: '#/components/responses/Error419'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '503':
+          $ref: '#/components/responses/Error503'
+        '410':
+          $ref: '#/components/responses/Error410'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                invitation_token:
+                  type: string
+                  pattern: ^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$
+              required:
+                - invitation_token
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+components:
+  securitySchemes:
+    Session:
+      type: apiKey
+      in: cookie
+      name: flexcrm_session
+    Bearer:
+      type: http
+      scheme: bearer
+      description: A scoped server credential or a 45-second account access assertion. Keep credentials out of
+        browser storage.
+  schemas:
+    Problem:
+      type: object
+      required:
+        - type
+        - title
+        - status
+        - error_code
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+        error_code:
+          type: string
+  parameters:
+    IdempotencyKey:
+      in: header
+      name: Idempotency-Key
+      required: true
+      schema:
+        type: string
+        pattern: ^[A-Za-z0-9:._-]{1,128}$
+  responses:
+    Error403:
+      description: Operation denied
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Error503:
+      description: Identity authority unavailable
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Error401:
+      description: Invalid or revoked identity proof
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Error419:
+      description: Stateful request missing valid CSRF proof
+    Error422:
+      description: Validation failed
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Error429:
+      description: Rate limit exceeded
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+      headers:
+        Retry-After:
+          schema:
+            type: integer
+        X-RateLimit-Limit:
+          schema:
+            type: integer
+        X-RateLimit-Remaining:
+          schema:
+            type: integer
+        X-RateLimit-Reset:
+          schema:
+            type: integer
+    Error409:
+      description: Command conflict
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Error410:
+      description: Invitation expired
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'

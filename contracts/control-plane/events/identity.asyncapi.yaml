@@ -1,0 +1,167 @@
+asyncapi: 3.0.0
+info:
+  title: Global Identity events
+  version: 1.0.0
+  description: PII-free payloads of cross-plane outbox events. The shared outbox envelope carries an identity:{identity_id}
+    ordering key, ordering sequence, traceparent and RFC 8785 payload digest.
+channels:
+  identity_membership_granted:
+    address: identity.membership.granted
+    messages:
+      identity_membership_granted:
+        $ref: '#/components/messages/identity_membership_granted'
+  identity_membership_revoked:
+    address: identity.membership.revoked
+    messages:
+      identity_membership_revoked:
+        $ref: '#/components/messages/identity_membership_revoked'
+  identity_profile_synced:
+    address: identity.profile.synced
+    messages:
+      identity_profile_synced:
+        $ref: '#/components/messages/identity_profile_synced'
+  identity_revocation_epoch_bumped:
+    address: identity.revocation_epoch.bumped
+    messages:
+      identity_revocation_epoch_bumped:
+        $ref: '#/components/messages/identity_revocation_epoch_bumped'
+operations:
+  publish_identity_membership_granted:
+    action: send
+    channel:
+      $ref: '#/channels/identity_membership_granted'
+    messages:
+      - $ref: '#/channels/identity_membership_granted/messages/identity_membership_granted'
+  publish_identity_membership_revoked:
+    action: send
+    channel:
+      $ref: '#/channels/identity_membership_revoked'
+    messages:
+      - $ref: '#/channels/identity_membership_revoked/messages/identity_membership_revoked'
+  publish_identity_profile_synced:
+    action: send
+    channel:
+      $ref: '#/channels/identity_profile_synced'
+    messages:
+      - $ref: '#/channels/identity_profile_synced/messages/identity_profile_synced'
+  publish_identity_revocation_epoch_bumped:
+    action: send
+    channel:
+      $ref: '#/channels/identity_revocation_epoch_bumped'
+    messages:
+      - $ref: '#/channels/identity_revocation_epoch_bumped/messages/identity_revocation_epoch_bumped'
+components:
+  messages:
+    identity_membership_granted:
+      name: identity.membership.granted
+      contentType: application/json
+      payload:
+        type: object
+        additionalProperties: false
+        properties:
+          account_id:
+            type: string
+            format: uuid
+            pattern: ^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$
+          identity_id:
+            type: string
+            format: uuid
+            pattern: ^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$
+          granted_at:
+            type: string
+            format: date-time
+        required:
+          - account_id
+          - identity_id
+          - granted_at
+    identity_membership_revoked:
+      name: identity.membership.revoked
+      contentType: application/json
+      payload:
+        type: object
+        additionalProperties: false
+        properties:
+          account_id:
+            type: string
+            format: uuid
+            pattern: ^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$
+          identity_id:
+            type: string
+            format: uuid
+            pattern: ^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$
+          revocation_epoch:
+            type: integer
+            minimum: 1
+            maximum: 9007199254740991
+          reason:
+            enum:
+              - member_removed
+              - membership_revoked
+              - security
+              - offboarding
+        required:
+          - account_id
+          - identity_id
+          - revocation_epoch
+          - reason
+    identity_profile_synced:
+      name: identity.profile.synced
+      contentType: application/json
+      payload:
+        type: object
+        additionalProperties: false
+        properties:
+          identity_id:
+            type: string
+            format: uuid
+            pattern: ^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$
+          profile_version:
+            type: integer
+            minimum: 1
+            maximum: 9007199254740991
+        required:
+          - identity_id
+          - profile_version
+    identity_revocation_epoch_bumped:
+      name: identity.revocation_epoch.bumped
+      contentType: application/json
+      payload:
+        oneOf:
+          - type: object
+            additionalProperties: false
+            properties:
+              identity_id:
+                type: string
+                format: uuid
+                pattern: ^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$
+              global_revocation_epoch:
+                type: integer
+                minimum: 1
+                maximum: 9007199254740991
+            required:
+              - identity_id
+              - global_revocation_epoch
+          - type: object
+            additionalProperties: false
+            properties:
+              identity_id:
+                type: string
+                format: uuid
+                pattern: ^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$
+              global_revocation_epoch:
+                type: integer
+                minimum: 1
+                maximum: 9007199254740991
+              pat_id:
+                type: string
+                format: uuid
+                pattern: ^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$
+              pat_revocation_epoch:
+                type: integer
+                minimum: 1
+                maximum: 9007199254740991
+            required:
+              - identity_id
+              - global_revocation_epoch
+              - pat_id
+              - pat_revocation_epoch
