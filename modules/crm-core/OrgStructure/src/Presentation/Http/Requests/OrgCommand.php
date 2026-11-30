@@ -19,6 +19,7 @@ use FlexChassis\Wire\WireOperation;
 use FlexChassis\Wire\WireResult;
 use FlexCrm\Modules\OrgStructure\Application\Ports\OrgTransactionPort;
 use FlexCrm\Modules\OrgStructure\Application\Ports\UuidGeneratorPort;
+use FlexCrm\Modules\OrgStructure\Application\Quotas\ThreePhaseSeatCustodyService;
 use FlexCrm\Modules\OrgStructure\Contracts\Data\OrgActorContext;
 use FlexCrm\Modules\OrgStructure\Infrastructure\Persistence\PgConnectionResolver;
 use FlexCrm\Modules\OrgStructure\Infrastructure\Wire\ControlPlaneIdentityWireClient;
@@ -60,6 +61,43 @@ final readonly class OrgCommand
         });
 
         return $this->response(...$call);
+    }
+
+    /** Persist a company and its capacity reference in the same transaction as the command receipt. */
+    public function companyCapacity(
+        Request $request, OrgActorContext $actor, array $claims, ThreePhaseSeatCustodyService $custody,
+        callable $prepare, callable $finalize,
+    ): Response {
+        [$call, $replay] = $this->transactions->run(function () use ($request, $actor): array {
+            $call = $this->lock($request, $actor);
+
+            return [$call, $this->replay($call)];
+        });
+        if ($replay !== null) {
+            return $this->response($replay, true);
+        }
+        $receipt = null;
+        try {
+            $applied = $custody->acquire($claims, $call->idempotencyKey, 'org.companies.max', null, $call->inputHash,
+                function () use ($request, $actor, $prepare): void {
+                    $this->lock($request, $actor);
+                    $prepare();
+                },
+                function (string $company, string $allocation) use ($request, $actor, $finalize, &$receipt): void {
+                    $call = $this->lock($request, $actor);
+                    $receipt = $this->remember($call, $finalize($company, $allocation));
+                },
+            );
+        } catch (WireError $error) {
+            $code = $error->errorCode === 'idempotency_payload_mismatch' ? 'idempotency_key_conflict' : $error->errorCode;
+            throw new OrgProblem($code, $error->status, $error->retryable);
+        }
+        if ($applied && $receipt !== null) {
+            return $this->response($receipt, false);
+        }
+        $receipt = $this->transactions->run(fn (): ?array => $this->replay($this->lock($request, $actor)));
+
+        return $this->response($receipt ?? throw new OrgProblem('tenant_authority_unavailable', 503, true), true);
     }
 
     /**

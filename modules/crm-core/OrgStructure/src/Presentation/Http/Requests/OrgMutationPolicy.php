@@ -9,6 +9,4 @@ use FlexCrm\Modules\OrgStructure\Contracts\Data\OrgActorContext;
 interface OrgMutationPolicy
 {
     public function assertEpochs(OrgActorContext $actor, OrgAccessProof $proof): void;
-
-    public function consumeDepartment(OrgActorContext $actor): void;
 }

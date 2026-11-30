@@ -69,7 +69,7 @@
       }
     }
   },
-  "oneOf": [
+  "anyOf": [
     {
       "$ref": "#/$defs/acquire_seat_request"
     },
@@ -127,13 +127,13 @@
       }
     },
     "release_seat_request": {
+      "description": "Supply allocation_ref for an exact release. Older removal intents may identify the holder alone.",
       "type": "object",
       "additionalProperties": false,
       "required": [
         "account_id",
         "metric_key",
-        "seat_holder_id",
-        "allocation_ref"
+        "seat_holder_id"
       ],
       "properties": {
         "account_id": {

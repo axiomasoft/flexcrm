@@ -4,17 +4,17 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\AccessControl\Infrastructure\Quotas;
 
+use FlexChassis\Kernel\Database\ScopedDatabasePort;
+use FlexChassis\Kernel\Entitlements\PreparedEntityCap;
 use FlexChassis\Kernel\Entitlements\TariffGatePort;
 use FlexChassis\Wire\Signing\WireContext;
 use FlexChassis\Wire\WireError;
-use FlexCrm\Modules\OrgStructure\Application\Ports\OrgTransactionPort;
-use FlexCrm\Modules\OrgStructure\Infrastructure\Persistence\PgConnectionResolver;
 use Illuminate\Database\QueryException;
 use InvalidArgumentException;
 use LogicException;
 use Ramsey\Uuid\UuidInterface;
 
-final readonly class LocalEntityCapGuard
+final readonly class LocalEntityCapGuard implements PreparedEntityCap
 {
     private const array METRICS = [
         'crm.deals.max' => 'crm.deals.active',
@@ -29,8 +29,7 @@ final readonly class LocalEntityCapGuard
     ];
 
     private function __construct(
-        private OrgTransactionPort $transactions,
-        private PgConnectionResolver $connections,
+        private ScopedDatabasePort $database,
         private string $account,
         private string $operation,
         private string $metric,
@@ -38,15 +37,14 @@ final readonly class LocalEntityCapGuard
     ) {}
 
     public static function prepare(
-        OrgTransactionPort $transactions,
-        PgConnectionResolver $connections,
+        ScopedDatabasePort $database,
         TariffGatePort $tariffs,
         string $account,
         string $operation,
         string $metric,
         int $minimumEpoch = 1,
     ): self {
-        if ($transactions->isActive()) {
+        if ($database->isActive()) {
             throw new LogicException('Local quota policy must be read before the tenant transaction.');
         }
         if (!isset(self::METRICS[$metric]) || preg_match(WireContext::UUID_V7, $account) !== 1
@@ -58,22 +56,22 @@ final readonly class LocalEntityCapGuard
             throw new WireError('entitlement_unverifiable', 403, 'The local entity limit is not an exact integer.');
         }
 
-        return new self($transactions, $connections, $account, $operation, $metric, $limit);
+        return new self($database, $account, $operation, $metric, $limit);
     }
 
-    public function assertAndIncrement(UuidInterface $companyId, string $metricKey, int $delta = 1): void
+    public function assertAndIncrement(UuidInterface|string $companyId, string $metricKey, int $delta = 1): void
     {
-        if (!$this->transactions->isActive()) {
+        if (!$this->database->isActive()) {
             throw new LogicException('Quota consumption must share the entity mutation transaction.');
         }
-        $scope = $this->transactions->scope();
-        $company = $companyId->toString();
+        $scope = $this->database->scope();
+        $company = $companyId instanceof UuidInterface ? $companyId->toString() : $companyId;
         if ($scope->accountId !== $this->account || $scope->scopeId !== $company
             || !in_array($company, $scope->visibleScopeIds, true) || $metricKey !== $this->metric || $delta === 0) {
             throw new WireError('tenant_scope_mismatch', 403, 'The quota command does not match the verified tenant scope.');
         }
         try {
-            $row = $this->connections->connection()->selectOne(
+            $row = $this->database->connection()->selectOne(
                 'SELECT access.consume_entity_quota_v1(?::text, ?::text, ?::numeric(38,0), ?::numeric(38,0)) AS quota_count',
                 [$this->operation, self::METRICS[$metricKey], (string) $delta, $this->limit],
                 useReadPdo: false,

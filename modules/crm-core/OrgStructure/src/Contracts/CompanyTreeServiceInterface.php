@@ -22,6 +22,7 @@ interface CompanyTreeServiceInterface
         bool $isHoldingRoot = false,
         bool $isPrimary = false,
         ?string $companyId = null,
+        ?string $capacityAllocationRef = null,
     ): CompanyNode;
 
     public function moveSubtree(

@@ -56,8 +56,8 @@ final readonly class PgCompanyRepository implements CompanyRepositoryPort
             <<<'SQL'
             INSERT INTO org.org_companies (
                 id, parent_company_id, label, path, kind, name, short_name,
-                inn, kpp, ogrn, is_holding_root, is_primary, quota_freeze_status
-            ) VALUES (?, ?, ?, ?::ext.ltree, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                inn, kpp, ogrn, is_holding_root, is_primary, quota_freeze_status, capacity_allocation_ref
+            ) VALUES (?, ?, ?, ?::ext.ltree, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             SQL,
             [
                 $company->id,
@@ -73,6 +73,7 @@ final readonly class PgCompanyRepository implements CompanyRepositoryPort
                 $company->isHoldingRoot ? 'true' : 'false',
                 $company->isPrimary ? 'true' : 'false',
                 $company->quotaFreezeStatus,
+                $company->capacityAllocationRef,
             ],
         );
     }

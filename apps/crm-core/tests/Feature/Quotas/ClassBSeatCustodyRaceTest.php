@@ -18,7 +18,14 @@ use FlexChassis\Wire\Jcs\JcsDigest;
 use FlexChassis\Wire\Server\WireCall;
 use FlexChassis\Wire\WireError;
 use FlexChassis\Wire\WireProtocol;
+use FlexChassis\Wire\WireResponse;
+use FlexCrm\Modules\OrgStructure\Application\InvitationService;
 use FlexCrm\Modules\OrgStructure\Application\Quotas\ThreePhaseSeatCustodyService;
+use FlexCrm\Modules\OrgStructure\Contracts\CompanyTreeServiceInterface;
+use FlexCrm\Modules\OrgStructure\Contracts\Data\CompanyNode;
+use FlexCrm\Modules\OrgStructure\Contracts\Data\OrgActorContext;
+use FlexCrm\Modules\OrgStructure\Contracts\Data\TreeMoveResult;
+use FlexCrm\Modules\OrgStructure\Contracts\Exceptions\OrgValidationException;
 use FlexCrm\Modules\OrgStructure\Infrastructure\Persistence\PgConnectionResolver;
 use FlexCrm\Modules\OrgStructure\Infrastructure\Persistence\PgOrgTransactionManager;
 use FlexCrm\Modules\OrgStructure\Infrastructure\Wire\ControlPlaneIdentityWireClient;
@@ -26,13 +33,17 @@ use FlexCrm\Tests\CrmCore\Feature\OrgStructure\OrgHttpPostgresTestCase;
 use Illuminate\Database\Connection;
 use Illuminate\Database\QueryException;
 use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\Attributes\TestWith;
 
 require_once dirname(__DIR__).'/OrgStructure/OrgRestApiTest.php';
 
 #[Group('pg-integration')]
 final class ClassBSeatCustodyRaceTest extends OrgHttpPostgresTestCase
 {
-    public function test_failed_local_insert_enqueues_release_and_a_timeout_preserves_uncertain_custody(): void
+    #[TestWith(['23505'])]
+    #[TestWith(['23514'])]
+    #[TestWith(['domain'])]
+    public function test_failed_local_insert_enqueues_release_and_a_timeout_preserves_uncertain_custody(string $failure): void
     {
         $holder = UuidV7::generate();
         $allocation = UuidV7::generate();
@@ -61,17 +72,26 @@ final class ClassBSeatCustodyRaceTest extends OrgHttpPostgresTestCase
         $before = $this->admin->table('org.org_users')->count();
         $existingEmail = $this->admin->table('org.org_users')->where('id', self::ACTOR)->value('email');
         try {
-            $service->acquire($this->claims($holder), 'unique-email', 'org.seats.max', $holder, JcsDigest::ofCanonical('{}'),
+            $service->acquire($this->claims($holder), 'failed-local', 'org.seats.max', $holder, JcsDigest::ofCanonical('{}'),
                 static function (): void {},
-                static function () use ($worker, $holder, $existingEmail): void {
-                    $worker->table('org.org_users')->insert(['id' => $holder, 'email' => $existingEmail, 'full_name' => 'Duplicate']);
+                static function () use ($worker, $holder, $existingEmail, $failure): void {
+                    if ($failure === 'domain') {
+                        throw new WireError('membership_revoked', 403, 'Membership is inactive.');
+                    }
+                    $values = $failure === '23505' ? ['email' => $existingEmail] : [
+                        'email' => $holder.'@example.test', 'is_company_owner' => true, 'seat_state' => 'frozen_over_quota',
+                    ];
+                    $worker->table('org.org_users')->insert($values + ['id' => $holder, 'full_name' => 'Rejected']);
                 });
-            self::fail('The unique email constraint should reject finalization.');
+            self::fail('The permanent local failure must roll back finalization.');
         } catch (QueryException $error) {
-            self::assertSame('23505', $error->errorInfo[0]);
+            self::assertSame($failure, $error->errorInfo[0]);
+        } catch (WireError $error) {
+            self::assertSame('domain', $failure);
+            self::assertSame('membership_revoked', $error->errorCode);
         }
         self::assertSame($before, $this->admin->table('org.org_users')->count());
-        self::assertSame('failed', $this->admin->table('integration.effects')->where('idempotency_key', 'unique-email')->value('status'));
+        self::assertSame('failed', $this->admin->table('integration.effects')->where('idempotency_key', 'failed-local')->value('status'));
         $intent = $this->admin->table('integration.carrier_intents')->where('intent_kind', 'cp.quotas.release_seat');
         self::assertSame('pending', (clone $intent)->value('state'));
         self::assertFalse($released);
@@ -127,6 +147,112 @@ final class ClassBSeatCustodyRaceTest extends OrgHttpPostgresTestCase
         self::assertSame($operations[0], $operations[1]);
         self::assertSame(1, $prepareCalls);
         self::assertTrue($this->admin->table('org.org_users')->where('id', $holder)->exists());
+    }
+
+    public function test_company_and_invitation_custody_failures_enqueue_compensation_and_member_removal_dispatches_release(): void
+    {
+        $seatAllocation = UuidV7::generate();
+        $capacityAllocation = UuidV7::generate();
+        $releasedSeats = [];
+        $releasedCapacities = [];
+        $outage = false;
+        $this->controlPlane(function (string $slug, WireCall $call) use ($seatAllocation, $capacityAllocation, &$releasedSeats, &$releasedCapacities, &$outage): array|WireResponse {
+            if ($outage) {
+                return new WireResponse(503, ['Content-Type' => 'application/problem+json'], '{}');
+            }
+            $body = $call->payload();
+
+            return match ($slug) {
+                'acquire-capacity' => ['allocation_ref' => $capacityAllocation, 'resource_id' => $body->resource_id],
+                'release-capacity' => ($releasedCapacities[] = $body->allocation_ref) !== '' ? ['allocation_ref' => $body->allocation_ref, 'resource_id' => $body->resource_id] : [],
+                'acquire-seat' => ['allocation_ref' => $seatAllocation, 'seat_holder_id' => $body->seat_holder_id],
+                'release-seat' => ($releasedSeats[] = $body->allocation_ref ?? 'legacy') !== '' ? ['allocation_ref' => $body->allocation_ref ?? $seatAllocation, 'seat_holder_id' => $body->seat_holder_id] : [],
+                'revoke-membership' => ['revoked' => true],
+            };
+        });
+
+        $delegate = $this->app->make(CompanyTreeServiceInterface::class);
+        $this->app->instance(CompanyTreeServiceInterface::class, new class($delegate) implements CompanyTreeServiceInterface {
+            public function __construct(private readonly CompanyTreeServiceInterface $inner) {}
+
+            public function createCompany(
+                OrgActorContext $context, string $name, string $kind, ?string $parentCompanyId = null,
+                ?string $shortName = null, ?string $inn = null, ?string $kpp = null, ?string $ogrn = null,
+                bool $isHoldingRoot = false, bool $isPrimary = false, ?string $companyId = null,
+                ?string $capacityAllocationRef = null,
+            ): CompanyNode {
+                throw new OrgValidationException('Simulated local company persistence failure.');
+            }
+
+            public function moveSubtree(OrgActorContext $context, string $companyId, ?string $newParentCompanyId): TreeMoveResult
+            {
+                return $this->inner->moveSubtree($context, $companyId, $newParentCompanyId);
+            }
+
+            public function archiveCompany(OrgActorContext $context, string $companyId): int
+            {
+                return $this->inner->archiveCompany($context, $companyId);
+            }
+        });
+        $companyFail = $this->request('POST', '/api/v1/org/companies', ['name' => 'Rollback Co', 'kind' => 'legal_entity'],
+            ['Idempotency-Key' => 'company-phase2-fail'], mode: 'holding_all');
+        self::assertSame('validation_failed', self::json($companyFail, 422)['error_code']);
+        self::assertSame('pending', $this->admin->table('integration.carrier_intents')
+            ->where('intent_kind', 'cp.quotas.release_capacity')->value('state'));
+
+        $inviteId = UuidV7::generate();
+        $invitee = UuidV7::generate();
+        $this->admin->insert("INSERT INTO org.org_invitations (id, company_id, delivery_email, token_hash,
+            intended_role_id, invited_by_user_id, expires_at) VALUES (?, ?, 'dup@acme.ru', decode(?, 'hex'), ?, ?, '2099-01-01')",
+            [$inviteId, self::COMPANY, bin2hex(random_bytes(32)), self::ROLE, self::ACTOR]);
+        $existingEmail = $this->admin->table('org.org_users')->where('id', self::ACTOR)->value('email');
+        $inviteClaims = array_replace($this->claims(self::ACTOR), ['active_role_slug' => 'auditor']);
+        try {
+            $this->tenant(fn () => $this->app->make(InvitationService::class)->accept(
+                $inviteClaims,
+                [
+                    'invitation_id' => $inviteId, 'identity_id' => $invitee, 'target_role_id' => self::ROLE,
+                    'profile' => ['full_name' => 'Dup', 'email' => $existingEmail, 'locale' => 'ru', 'timezone' => 'UTC', 'profile_version' => 1],
+                ],
+            ));
+            self::fail('Duplicate email must fail Phase 2.');
+        } catch (QueryException $error) {
+            self::assertSame('23505', $error->errorInfo[0]);
+        }
+        self::assertSame('pending', $this->admin->table('integration.carrier_intents')
+            ->where('intent_kind', 'cp.quotas.release_seat')->value('state'));
+
+        $outage = true;
+        $outageInviteId = UuidV7::generate();
+        $this->admin->insert("INSERT INTO org.org_invitations (id, company_id, delivery_email, token_hash,
+            intended_role_id, invited_by_user_id, expires_at) VALUES (?, ?, 'outage@acme.ru', decode(?, 'hex'), ?, ?, '2099-01-01')",
+            [$outageInviteId, self::COMPANY, bin2hex(random_bytes(32)), self::ROLE, self::ACTOR]);
+        try {
+            $this->tenant(fn () => $this->app->make(InvitationService::class)->accept(
+                $inviteClaims,
+                [
+                    'invitation_id' => $outageInviteId, 'identity_id' => UuidV7::generate(), 'target_role_id' => self::ROLE,
+                    'profile' => ['full_name' => 'Outage', 'email' => 'outage@example.test', 'locale' => 'ru', 'timezone' => 'UTC', 'profile_version' => 1],
+                ],
+            ));
+            self::fail('Control Plane outage must fail closed.');
+        } catch (WireError $error) {
+            self::assertSame(503, $error->status);
+            self::assertSame('control_plane_unavailable', $error->errorCode);
+        }
+        self::json($this->request('GET', '/api/v1/org/users'), 200);
+
+        $outage = false;
+        $this->admin->table('org.org_users')->where('id', $this->member)->update(['seat_allocation_ref' => $seatAllocation]);
+        $removal = $this->request('DELETE', '/api/v1/org/members/'.$this->member, headers: ['Idempotency-Key' => 'remove-allocated-member']);
+        self::assertSame(204, $removal->getStatusCode(), (string) $removal->getContent());
+        [$service, $worker] = $this->worker(self::ACTOR);
+        $intents = new IntentWorker($service, rejectFloats: true);
+        self::assertSame(0, $intents->processPending($worker)->failedCount);
+        self::assertSame([$capacityAllocation], $releasedCapacities);
+        self::assertGreaterThanOrEqual(2, count($releasedSeats));
+        self::assertSame([$seatAllocation], array_values(array_unique($releasedSeats)));
+        self::assertSame(0, $this->admin->table('integration.carrier_intents')->where('state', '!=', 'completed')->count());
     }
 
     /** @return array{ThreePhaseSeatCustodyService, Connection} */

@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\OrgStructure\Presentation\Http\Controllers;
 
+use FlexChassis\Wire\WireError;
 use FlexCrm\Modules\OrgStructure\Application\MemberRemovalService;
+use FlexCrm\Modules\OrgStructure\Application\Quotas\SeatReconciliationService;
 use FlexCrm\Modules\OrgStructure\Presentation\Http\Requests\ControlPlaneClaims;
 use FlexCrm\Modules\OrgStructure\Presentation\Http\Requests\OrgCommand;
 use FlexCrm\Modules\OrgStructure\Presentation\Http\Requests\OrgHttpContext;
 use FlexCrm\Modules\OrgStructure\Presentation\Http\Requests\OrgLocalPolicy;
+use FlexCrm\Modules\OrgStructure\Presentation\Http\Requests\OrgProblem;
 use FlexCrm\Modules\OrgStructure\Presentation\Http\Requests\OrgRead;
 use FlexCrm\Modules\OrgStructure\Presentation\Http\Requests\OrgRequest;
 use Illuminate\Http\JsonResponse;
@@ -24,6 +27,7 @@ final readonly class MemberController
         private ControlPlaneClaims $claims,
         private MemberRemovalService $members,
         private OrgLocalPolicy $policy,
+        private SeatReconciliationService $seats,
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -48,9 +52,24 @@ final readonly class MemberController
     public function reconcile(Request $request): Response
     {
         $actor = $this->context->actor($request, 'wsp.member.remove');
-        OrgRequest::input($request, []);
+        $input = OrgRequest::input($request, [
+            'freeze_user_id' => ['required_with:activate_user_id', OrgRequest::UUID],
+            'activate_user_id' => ['required_with:freeze_user_id', OrgRequest::UUID, 'different:freeze_user_id'],
+        ]);
 
-        return $this->commands->local($request, $actor, fn (): array => ['status' => 200, 'body' =>
-            $this->members->reconcile($actor, $this->policy->limit($actor->accountId, 'org.seats.max'))]);
+        try {
+            return $this->commands->local($request, $actor, function () use ($actor, $input): array {
+                if ($input === []) {
+                    $result = $this->members->reconcile($actor, $this->policy->limit($actor->accountId, 'org.seats.max'));
+                } else {
+                    $changed = $this->seats->exchange($actor->accountId, $input['freeze_user_id'], $input['activate_user_id']);
+                    $result = ['frozen' => $changed, 'unfrozen' => $changed];
+                }
+
+                return ['status' => 200, 'body' => $result];
+            });
+        } catch (WireError $error) {
+            throw new OrgProblem($error->errorCode, $error->status, $error->retryable);
+        }
     }
 }

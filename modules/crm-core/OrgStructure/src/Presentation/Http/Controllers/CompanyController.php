@@ -9,11 +9,11 @@ use FlexChassis\Kernel\Entitlements\RequiresEntitlement;
 use FlexCrm\Modules\OrgStructure\Application\Ports\OrgOutboxPort;
 use FlexCrm\Modules\OrgStructure\Application\Ports\OrgTransactionPort;
 use FlexCrm\Modules\OrgStructure\Application\Ports\UuidGeneratorPort;
+use FlexCrm\Modules\OrgStructure\Application\Quotas\ThreePhaseSeatCustodyService;
 use FlexCrm\Modules\OrgStructure\Contracts\CompanyTreeServiceInterface;
 use FlexCrm\Modules\OrgStructure\Domain\OrgDomainEvent;
 use FlexCrm\Modules\OrgStructure\Domain\RussianCompanyRequisites;
 use FlexCrm\Modules\OrgStructure\Infrastructure\Persistence\PgConnectionResolver;
-use FlexCrm\Modules\OrgStructure\Infrastructure\Wire\ControlPlaneIdentityWireClient;
 use FlexCrm\Modules\OrgStructure\Presentation\Http\Requests\ControlPlaneClaims;
 use FlexCrm\Modules\OrgStructure\Presentation\Http\Requests\OrgCommand;
 use FlexCrm\Modules\OrgStructure\Presentation\Http\Requests\OrgHttpContext;
@@ -36,7 +36,7 @@ final readonly class CompanyController
         private CompanyTreeServiceInterface $companies,
         private OrgCommand $commands,
         private EtagPreconditionGuard $etags,
-        private ControlPlaneIdentityWireClient $wire,
+        private ThreePhaseSeatCustodyService $custody,
         private ControlPlaneClaims $claims,
         private OrgLocalPolicy $policy,
         private OrgOutboxPort $outbox,
@@ -73,24 +73,24 @@ final readonly class CompanyController
         ]);
         new RussianCompanyRequisites($data['inn'] ?? null, $data['kpp'] ?? null, $data['ogrn'] ?? null);
 
-        return $this->commands->remote(
+        return $this->commands->companyCapacity(
             $request,
             $actor,
-            fn (string $operation) => $this->wire->invoke('cp.quotas.acquire_capacity', $claims, $operation,
-                ['metric_key' => 'org.companies.max', 'resource_id' => $operation, 'delta' => 1], $operation),
-            function (array $reservation, string $id) use ($request, $actor, $data): array {
+            $claims,
+            $this->custody,
+            function () use ($actor, $data): void {
+                $this->policy->assertHolding($actor->accountId);
+                $this->read->one('companies', $data['parent_id'] ?? $actor->companyId);
+            },
+            function (string $id, string $allocation) use ($request, $actor, $data): array {
                 $node = $this->companies->createCompany($actor, $data['name'], $data['kind'], $data['parent_id'] ?? $actor->companyId,
-                    $data['short_name'] ?? null, $data['inn'] ?? null, $data['kpp'] ?? null, $data['ogrn'] ?? null, companyId: $id);
+                    $data['short_name'] ?? null, $data['inn'] ?? null, $data['kpp'] ?? null, $data['ogrn'] ?? null, companyId: $id, capacityAllocationRef: $allocation);
 
                 return ['status' => 201, 'body' => $this->read->project($request, 'companies', [
                     'id' => $node->id, 'parent_id' => $node->parentCompanyId, 'path_ltree' => $node->path,
                     'kind' => $node->kind, 'name' => $node->name, 'short_name' => $node->shortName,
                     'is_holding_root' => $node->isHoldingRoot, 'is_primary' => $node->isPrimary, 'is_read_only' => false,
                 ])];
-            },
-            function () use ($actor, $data): void {
-                $this->policy->assertHolding($actor->accountId);
-                $this->read->one('companies', $data['parent_id'] ?? $actor->companyId);
             },
         );
     }

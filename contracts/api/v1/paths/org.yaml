@@ -1006,6 +1006,27 @@ paths:
       operationId: reconcileOrgSeats
       parameters:
       - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              oneOf:
+              - type: object
+                additionalProperties: false
+                maxProperties: 0
+              - type: object
+                additionalProperties: false
+                properties:
+                  freeze_user_id:
+                    type: string
+                    format: uuid
+                  activate_user_id:
+                    type: string
+                    format: uuid
+                required:
+                - freeze_user_id
+                - activate_user_id
       responses:
         '200':
           description: Successful operation

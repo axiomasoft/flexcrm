@@ -48,6 +48,7 @@ final readonly class CompanyTreeService implements CompanyTreeServiceInterface
         bool $isHoldingRoot = false,
         bool $isPrimary = false,
         ?string $companyId = null,
+        ?string $capacityAllocationRef = null,
     ): CompanyNode {
         $trimmedName = trim($name);
         if ($trimmedName === '') {
@@ -84,6 +85,7 @@ final readonly class CompanyTreeService implements CompanyTreeServiceInterface
             $requisites,
             $isHoldingRoot,
             $isPrimary,
+            $capacityAllocationRef,
         ): CompanyNode {
             if (!$this->tx->acquireAdvisoryXactLock(self::COMPANIES_LOCK_KEY)) {
                 throw new OrgConcurrencyException('Concurrent company hierarchy mutation in progress.');
@@ -113,6 +115,7 @@ final readonly class CompanyTreeService implements CompanyTreeServiceInterface
                 isHoldingRoot: $isHoldingRoot,
                 isPrimary: $isPrimary,
                 quotaFreezeStatus: 'active',
+                capacityAllocationRef: $capacityAllocationRef,
             );
 
             $this->companies->insert($node);

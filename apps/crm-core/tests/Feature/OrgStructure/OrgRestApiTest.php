@@ -147,6 +147,11 @@ abstract class OrgHttpPostgresTestCase extends RuntimeTestCase
         }
     }
 
+    protected function departmentQuota(): string
+    {
+        return '3';
+    }
+
     private function prepareEntitlementSnapshot(): void
     {
         $this->entitlementKeys = sys_get_temp_dir().'/flexcrm-org-entitlements-'.bin2hex(random_bytes(8));
@@ -159,7 +164,7 @@ abstract class OrgHttpPostgresTestCase extends RuntimeTestCase
         $this->app['config']->set('org_structure.entitlement_public_keys', $this->entitlementKeys);
         $policy = new SnapshotPolicy('active', 'none', 'holding', null,
             ['base:plan' => ['state' => 'active', 'plan_version' => 'enterprise@1']],
-            ['org.holding_mode' => true], ['org.departments.max' => '3', 'org.seats.max' => '10']);
+            ['org.holding_mode' => true], ['org.departments.max' => $this->departmentQuota(), 'org.seats.max' => '10']);
         $this->entitlementSnapshot = (new Ed25519SnapshotSigner(new JcsCanonicalizer()))
             ->sign(self::ACCOUNT, 1, new DateTimeImmutable(), $policy, $keyId, sodium_crypto_sign_secretkey($pair));
         sodium_memzero($pair);
@@ -340,13 +345,15 @@ final class OrgRestApiTest extends OrgHttpPostgresTestCase
 {
     public function test_org_routes_write_read_and_remove_memberships_with_documented_responses(): void
     {
-        $this->controlPlane(static fn (string $operation): array => match ($operation) {
-            'acquire-capacity' => ['reserved' => true],
+        $allocation = UuidV7::generate();
+        $this->controlPlane(static fn (string $operation, \FlexChassis\Wire\Server\WireCall $call): array => match ($operation) {
+            'acquire-capacity' => ['allocation_ref' => $allocation, 'resource_id' => $call->payload()->resource_id],
         });
         $companies = '/api/v1/org/companies';
         $company = $this->request('POST', $companies, ['name' => 'Mercury Branch', 'kind' => 'legal_entity'],
             ['Idempotency-Key' => 'create-company'], mode: 'holding_all');
         $id = self::json($company, 201)['id'];
+        self::assertSame($allocation, $this->admin->table('org.org_companies')->where('id', $id)->value('capacity_allocation_ref'));
         $this->assertConforms($company, 'post', $companies, 201);
         $show = $this->request('GET', $companies.'/'.$id, mode: 'holding_all');
         self::assertSame('Mercury Branch', self::json($show, 200)['name']);

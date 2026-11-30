@@ -6,10 +6,19 @@ namespace FlexCrm\Modules\OrgStructure\Infrastructure;
 
 use App\Tenancy\FlexCrmTenantSqlTransaction;
 use App\Tenancy\OrgScopeFacility;
+use FlexChassis\Kernel\Database\ScopedDatabasePort;
+use FlexChassis\Kernel\Database\TenantBindingMismatchException;
+use FlexChassis\Kernel\Entitlements\TariffGatePort;
+use FlexChassis\Kernel\Scope\SchemaSearchPath;
+use FlexChassis\Kernel\Scope\ScopeContext;
+use FlexChassis\Kernel\Scope\ScopeMode;
+use FlexChassis\Kernel\Scope\TenantBindingExpectation;
+use FlexChassis\Outbox\Contracts\RemoteCustodyTransportInterface;
 use FlexChassis\Runtime\FileSecrets;
 use FlexChassis\Runtime\TenantSqlGuard;
 use FlexChassis\Wire\Client\CurlWireTransport;
 use FlexChassis\Wire\Client\WireClient;
+use FlexChassis\Wire\Signing\WireContext;
 use FlexChassis\Wire\Signing\WireHeaderConfig;
 use FlexChassis\Wire\WireProtocol;
 use FlexCrm\Modules\OrgStructure\Application\CompanyTreeService;
@@ -28,11 +37,16 @@ use FlexCrm\Modules\OrgStructure\Application\Ports\SettingManifestDefaultsPort;
 use FlexCrm\Modules\OrgStructure\Application\Ports\SettingsCachePort;
 use FlexCrm\Modules\OrgStructure\Application\Ports\SettingsCipherPort;
 use FlexCrm\Modules\OrgStructure\Application\Ports\UuidGeneratorPort;
+use FlexCrm\Modules\OrgStructure\Application\Quotas\ThreePhaseSeatCustodyService;
 use FlexCrm\Modules\OrgStructure\Contracts\CompanyTreeServiceInterface;
 use FlexCrm\Modules\OrgStructure\Contracts\DepartmentTreeServiceInterface;
 use FlexCrm\Modules\OrgStructure\Contracts\OrgSettingsCascadeInterface;
+use FlexCrm\Modules\OrgStructure\Contracts\Search\SearchReadProjectorPort;
 use FlexCrm\Modules\OrgStructure\Infrastructure\Cache\TenantRedisSettingsCache;
 use FlexCrm\Modules\OrgStructure\Infrastructure\Consumers\OrgUserSyncConsumer;
+use FlexCrm\Modules\OrgStructure\Infrastructure\Entitlements\Ed25519SnapshotVerifier;
+use FlexCrm\Modules\OrgStructure\Infrastructure\Entitlements\TenantEntitlementCacheRepository;
+use FlexCrm\Modules\OrgStructure\Infrastructure\Entitlements\ThreeTierEntitlementResolver;
 use FlexCrm\Modules\OrgStructure\Infrastructure\Identity\ControlPlaneProfileLookup;
 use FlexCrm\Modules\OrgStructure\Infrastructure\Identity\MountedProfileWireKeys;
 use FlexCrm\Modules\OrgStructure\Infrastructure\Outbox\OutboxOrgEventPublisher;
@@ -43,12 +57,20 @@ use FlexCrm\Modules\OrgStructure\Infrastructure\Persistence\PgDepartmentReposito
 use FlexCrm\Modules\OrgStructure\Infrastructure\Persistence\PgOrgSettingsRepository;
 use FlexCrm\Modules\OrgStructure\Infrastructure\Persistence\PgOrgTransactionManager;
 use FlexCrm\Modules\OrgStructure\Infrastructure\Persistence\PgOrgUserRepository;
+use FlexCrm\Modules\OrgStructure\Infrastructure\Search\NullSearchReadProjector;
+use FlexCrm\Modules\OrgStructure\Infrastructure\Search\OrgSearchProvider;
 use FlexCrm\Modules\OrgStructure\Infrastructure\Security\SodiumSettingsCipher;
 use FlexCrm\Modules\OrgStructure\Infrastructure\Settings\ConfigSettingManifestDefaults;
+use FlexCrm\Modules\OrgStructure\Infrastructure\Wire\ControlPlaneIdentityWireClient;
+use FlexCrm\Modules\OrgStructure\Presentation\Http\Requests\ControlPlaneClaims;
+use FlexCrm\Modules\OrgStructure\Presentation\Http\Requests\OrgLocalPolicy;
+use FlexCrm\Modules\OrgStructure\Presentation\Http\Requests\OrgMutationPolicy;
+use FlexCrm\Modules\OrgStructure\Presentation\Http\Support\OpaqueCursorCodec;
 use Illuminate\Contracts\Cache\Factory as CacheFactory;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Connection;
 use Illuminate\Database\DatabaseManager;
+use Packman\Plugins\Laravel\PluginsServiceProvider;
 use Tenant\Exceptions\Context\ContextDenied;
 use Tenant\Laravel\Internal\Database\GuardedConnection;
 
@@ -56,6 +78,8 @@ final class OrgStructureBindings
 {
     public static function register(Application $app): void
     {
+        $config = $app->make('config');
+        $config->set('cache.limiter', $config->get('cache.limiter') ?? 'central');
         $app->singleton(PgConnectionResolver::class, static fn (Application $c): PgConnectionResolver => new PgConnectionResolver(
             static function () use ($c): Connection {
                 if (!$c->bound(OrgScopeFacility::ACTIVE)
@@ -71,11 +95,13 @@ final class OrgStructureBindings
             },
             $c->make(TenantSqlGuard::class),
         ));
-        $app->singleton(OrgTransactionPort::class, static fn (Application $c): PgOrgTransactionManager => new PgOrgTransactionManager(
+        $app->singleton(PgOrgTransactionManager::class, static fn (Application $c): PgOrgTransactionManager => new PgOrgTransactionManager(
             $c->make(PgConnectionResolver::class),
             $c->make(FlexCrmTenantSqlTransaction::class)->run(...),
             $c->make(TenantSqlGuard::class),
         ));
+        $app->alias(PgOrgTransactionManager::class, OrgTransactionPort::class);
+        $app->alias(PgOrgTransactionManager::class, ScopedDatabasePort::class);
         $app->singleton(CompanyRepositoryPort::class, PgCompanyRepository::class);
         $app->singleton(DepartmentRepositoryPort::class, PgDepartmentRepository::class);
         $app->singleton(DepartmentMemberRepositoryPort::class, PgDepartmentMemberRepository::class);
@@ -123,5 +149,64 @@ final class OrgStructureBindings
         });
         $app->singleton(OrgUserSyncService::class);
         $app->singleton(OrgUserSyncConsumer::class);
+        $app->bindIf(OrgMutationPolicy::class, OrgLocalPolicy::class);
+        $app->bindIf(SearchReadProjectorPort::class, NullSearchReadProjector::class);
+        $app->register(PluginsServiceProvider::class);
+        OrgSearchProvider::registerPlugin($app);
+        self::registerWireAndEntitlements($app);
+    }
+
+    private static function registerWireAndEntitlements(Application $app): void
+    {
+        $app->singleton(WireProtocol::class, static fn (): WireProtocol => new WireProtocol(
+            new WireHeaderConfig('FlexCrm', 'crm-core', signatureSuffix: 'Context-Sig'),
+            new MountedProfileWireKeys(new FileSecrets((string) config('org_structure.wire_key_directory', '/run/secrets/crm-core/wire'))),
+        ));
+        $app->singleton(WireClient::class, static function (Application $c): WireClient {
+            $transport = new CurlWireTransport([
+                'control-plane' => (string) config('org_structure.control_plane_wire_origin', getenv('FLEXCRM_CONTROL_PLANE_WIRE_ORIGIN') ?: ''),
+            ], curl_init(...), curl_exec(...));
+
+            return new WireClient($c->make(WireProtocol::class), $transport, $c->make(DatabaseManager::class)->getConnections(...));
+        });
+        $app->singleton(ControlPlaneIdentityWireClient::class, static fn (Application $c): ControlPlaneIdentityWireClient =>
+            new ControlPlaneIdentityWireClient($c->make(WireClient::class), $c->make(WireProtocol::class)->headers));
+        $app->when(ThreePhaseSeatCustodyService::class)->needs(WireHeaderConfig::class)
+            ->give(static fn (Application $c): WireHeaderConfig => $c->make(WireProtocol::class)->headers);
+        $app->bindIf(RemoteCustodyTransportInterface::class, ThreePhaseSeatCustodyService::class);
+        $app->singleton(Ed25519SnapshotVerifier::class);
+        $app->when(Ed25519SnapshotVerifier::class)->needs(FileSecrets::class)->give(static fn (): FileSecrets =>
+            new FileSecrets((string) config('org_structure.entitlement_public_keys', '/run/secrets/crm-core/tariffler-ed25519')));
+        $app->singleton(TenantEntitlementCacheRepository::class, static fn (Application $c): TenantEntitlementCacheRepository =>
+            new TenantEntitlementCacheRepository(static function (string $accountId) use ($c): array {
+                $frame = $c->bound(OrgScopeFacility::ACTIVE) ? $c->make(OrgScopeFacility::ACTIVE) : null;
+                if (!$frame instanceof OrgScopeFacility || $frame->isolation->identity->id !== $accountId
+                    || ($binding = $frame->isolation->binding) === null) {
+                    throw new TenantBindingMismatchException('No active entitlement cache binding.');
+                }
+                $scope = new ScopeContext(
+                    'flexcrm', $accountId, $binding->incarnation, null, ScopeMode::System, [], null, null,
+                    SchemaSearchPath::from(['org', 'pg_temp']), scopeGucNoun: 'company',
+                    binding: new TenantBindingExpectation($binding->resourceRef, $binding->incarnation, $frame->recoveryGeneration),
+                );
+
+                return [$c->make(DatabaseManager::class)->connection('tenant'), $scope, $frame->resource->route['database']];
+            }));
+        $app->bindIf(TariffGatePort::class, static fn (Application $c): ThreeTierEntitlementResolver => new ThreeTierEntitlementResolver(
+            static fn () => $c->make('redis')->connection('central'),
+            $c->make(WireClient::class),
+            static fn (): WireContext => WireContext::fromClaims(
+                $c->make(ControlPlaneClaims::class)->capture($c->make('request')),
+                $c->make(WireProtocol::class)->headers,
+                accountLevel: true,
+            ),
+            $c->make(TenantEntitlementCacheRepository::class),
+            $c->make(Ed25519SnapshotVerifier::class),
+        ));
+        $app->singleton(OpaqueCursorCodec::class, static function (): OpaqueCursorCodec {
+            $key = (string) config('app.key', '');
+
+            return new OpaqueCursorCodec(str_starts_with($key, 'base64:') ? (base64_decode(substr($key, 7), true) ?: '') : $key);
+        });
     }
 }

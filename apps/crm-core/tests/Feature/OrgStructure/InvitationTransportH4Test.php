@@ -84,7 +84,7 @@ final class InvitationTransportH4Test extends OrgHttpPostgresTestCase
                 self::assertSame($identity, $input->seat_holder_id);
                 $seatCalls++;
 
-                return ['seat_holder_id' => $identity];
+                return ['seat_holder_id' => $identity, 'allocation_ref' => self::ACTOR];
             }
             self::assertSame('issue-invitation', $operation);
             self::assertSame('alice.work@acme.ru', $input->delivery_email);

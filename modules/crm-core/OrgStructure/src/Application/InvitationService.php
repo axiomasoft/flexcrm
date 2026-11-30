@@ -5,18 +5,20 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\OrgStructure\Application;
 
 use DateTimeImmutable;
-use FlexChassis\Outbox\Intent\CustodyDigestMismatchException;
-use FlexChassis\Outbox\Intent\RemoteCustodyEffectStore;
 use FlexChassis\Wire\Client\WireDeadlineBudget;
+use FlexChassis\Wire\Jcs\JcsCanonicalizer;
+use FlexChassis\Wire\Jcs\JcsDigest;
 use FlexChassis\Wire\Signing\WireContext;
 use FlexChassis\Wire\WireError;
 use FlexCrm\Modules\OrgStructure\Application\Ports\OrgOutboxPort;
 use FlexCrm\Modules\OrgStructure\Application\Ports\OrgTransactionPort;
 use FlexCrm\Modules\OrgStructure\Application\Ports\UuidGeneratorPort;
+use FlexCrm\Modules\OrgStructure\Application\Quotas\ThreePhaseSeatCustodyService;
 use FlexCrm\Modules\OrgStructure\Contracts\Data\OrgActorContext;
 use FlexCrm\Modules\OrgStructure\Domain\OrgDomainEvent;
 use FlexCrm\Modules\OrgStructure\Infrastructure\Persistence\PgConnectionResolver;
 use FlexCrm\Modules\OrgStructure\Infrastructure\Wire\ControlPlaneIdentityWireClient;
+use Illuminate\Database\QueryException;
 
 final readonly class InvitationService
 {
@@ -26,7 +28,7 @@ final readonly class InvitationService
         private ControlPlaneIdentityWireClient $wire,
         private OrgOutboxPort $outbox,
         private UuidGeneratorPort $uuids,
-        private RemoteCustodyEffectStore $effects = new RemoteCustodyEffectStore(rejectFloats: true),
+        private ThreePhaseSeatCustodyService $custody,
     ) {}
 
     public function issue(array $claims, string $operation, array $input): array
@@ -70,59 +72,85 @@ final readonly class InvitationService
         $identity = $acceptance['identity_id'];
         $account = $claims['account_id'];
         $company = $claims['company_id'];
-        $seat = ['account_id' => $account, 'seat_holder_id' => $identity, 'metric_key' => 'org.seats.max'];
-        try {
-            $effect = $this->transactions->run(function () use ($id, $acceptance, $claims, $company, $account, $seat) {
-                if ($this->lockInvitation($claims, $acceptance)) {
-                    return null;
-                }
-
-                return $this->effects->prepareOperation($this->connections->connection(), $account, $company, 'cp.quotas.acquire_seat',
-                    $id, $seat)['record'];
-            });
-        } catch (CustodyDigestMismatchException) {
-            throw self::alreadyAccepted();
-        }
-        if ($effect !== null) {
-            $receipt = $this->wire->invoke('cp.quotas.acquire_seat', $claims, $effect->operationId, $seat, $effect->operationId, $deadline);
-            if (isset($receipt['seat_holder_id']) && $receipt['seat_holder_id'] !== $identity) {
-                throw new WireError('invalid_control_plane_receipt', 503, 'Control Plane returned an invalid seat receipt.', true);
+        $result = ['account_id' => $account, 'company_id' => $company, 'org_user_id' => $identity];
+        $done = $this->transactions->run(function () use ($claims, $acceptance, $identity): bool {
+            if ($this->lockInvitation($claims, $acceptance)) {
+                return true;
             }
-            $this->transactions->run(function () use ($acceptance, $claims, $identity, $company, $id, $effect): void {
-                if ($this->lockInvitation($claims, $acceptance)) {
-                    return;
-                }
-                $db = $this->connections->connection();
-                $users = $db->table('org.org_users');
-                $existing = (clone $users)->where('id', $identity)->lockForUpdate()->first(['status', 'deleted_at']);
-                if ($existing === null) {
-                    $profile = $acceptance['profile'];
-                    $users->insert([
-                        'id' => $identity, 'full_name' => $profile['full_name'], 'email' => $profile['email'],
-                        'locale' => $profile['locale'], 'timezone' => $profile['timezone'],
-                        'profile_version' => $profile['profile_version'], 'revocation_epoch' => 1,
-                    ]);
-                } elseif ($existing->status !== 'active' || $existing->deleted_at !== null) {
+            $allocation = $this->connections->connection()->table('org.org_users')->useWritePdo()
+                ->where('id', $identity)->where('status', 'active')->where('seat_state', 'active')
+                ->whereNull('deleted_at')->value('seat_allocation_ref');
+            if ($allocation === null) {
+                return false;
+            }
+            $this->persistAcceptance($claims, $acceptance, $allocation);
+
+            return true;
+        });
+        if ($done) {
+            return $result;
+        }
+
+        $digest = JcsDigest::ofCanonical((new JcsCanonicalizer())->canonicalize(
+            json_encode($acceptance, JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION), zeroFloat: true,
+        ));
+        try {
+            $this->custody->acquire($claims, $id, 'org.seats.max', $identity, $digest,
+                function () use ($claims, $acceptance): void {
+                    $this->lockInvitation($claims, $acceptance);
+                },
+                function (string $operation, string $allocation) use ($claims, $acceptance): void {
+                    if (!$this->lockInvitation($claims, $acceptance)) {
+                        $this->persistAcceptance($claims, $acceptance, $allocation);
+                    }
+                },
+                $deadline,
+            );
+        } catch (WireError $error) {
+            throw $error->errorCode === 'idempotency_payload_mismatch' ? self::alreadyAccepted() : $error;
+        }
+
+        return $result;
+    }
+
+    private function persistAcceptance(array $claims, array $acceptance, string $allocation): void
+    {
+        $db = $this->connections->connection();
+        $company = $claims['company_id'];
+        $identity = $acceptance['identity_id'];
+        $profile = $acceptance['profile'];
+        try {
+            $created = $db->scalar(
+                'SELECT org.finalize_invitation_seat_v1(?::uuid, ?::uuid, ?::uuid, ?, ?, ?, ?, ?::bigint)',
+                [$acceptance['invitation_id'], $identity, $allocation, $profile['full_name'],
+                    $profile['email'], $profile['locale'], $profile['timezone'], $profile['profile_version']],
+                useReadPdo: false,
+            );
+        } catch (QueryException $error) {
+            if (($error->errorInfo[0] ?? null) === 'P0001') {
+                $message = $error->errorInfo[2] ?? '';
+                if (str_contains($message, 'membership_revoked')) {
                     throw new WireError('membership_revoked', 403, 'The identity is inactive in the tenant.');
                 }
-                $db->table('org.org_company_members')->upsert(['company_id' => $company, 'user_id' => $identity, 'deleted_at' => null],
-                    ['company_id', 'user_id'], ['deleted_at']);
-                $db->table('org.org_invitations')->where('company_id', $company)->where('id', $id)
-                    ->update(['status' => 'accepted', 'accepted_by_identity_id' => $identity, 'accepted_at' => $db->raw('pg_catalog.clock_timestamp()')]);
-                if ($existing === null) {
-                    $actor = new OrgActorContext($claims['account_id'], $company, $claims['company_mode'], $identity, actorType: 'system');
-                    $this->outbox->publish($actor, new OrgDomainEvent($this->uuids->nextUuidV7(), 'org.user.activated',
-                        new DateTimeImmutable(), 'org:user:'.$identity,
-                        ['user_id' => $identity, 'company_id' => $company, 'status' => 'active']), 1, 1, $company);
+                if (str_contains($message, 'seat_already_allocated')) {
+                    throw new WireError('seat_already_allocated', 409, 'The identity already holds a different seat.');
                 }
-                $completion = $this->effects->finalizeCas($db, $effect->id, $company, $effect->status, $effect->operationId, 'completed');
-                if (!$completion->isSucceeded()) {
-                    throw new WireError('command_in_progress', 409, 'Seat allocation is being completed.', true);
-                }
-            });
+            }
+            if (($error->errorInfo[0] ?? null) === '55P03') {
+                throw new WireError('command_in_progress', 409, 'The membership is being updated.', true, 1);
+            }
+            throw $error;
         }
-
-        return ['account_id' => $account, 'company_id' => $company, 'org_user_id' => $identity];
+        $db->table('org.org_company_members')->upsert(['company_id' => $company, 'user_id' => $identity, 'deleted_at' => null],
+            ['company_id', 'user_id'], ['deleted_at']);
+        $db->table('org.org_invitations')->where('company_id', $company)->where('id', $acceptance['invitation_id'])
+            ->update(['status' => 'accepted', 'accepted_by_identity_id' => $identity, 'accepted_at' => $db->raw('pg_catalog.clock_timestamp()')]);
+        if ($created === true) {
+            $actor = new OrgActorContext($claims['account_id'], $company, $claims['company_mode'], $identity, actorType: 'system');
+            $this->outbox->publish($actor, new OrgDomainEvent($this->uuids->nextUuidV7(), 'org.user.activated',
+                new DateTimeImmutable(), 'org:user:'.$identity,
+                ['user_id' => $identity, 'company_id' => $company, 'status' => 'active']), 1, 1, $company);
+        }
     }
 
     private function lockInvitation(array $claims, array $acceptance): bool

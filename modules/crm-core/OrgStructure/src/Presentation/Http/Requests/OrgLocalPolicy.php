@@ -6,7 +6,6 @@ namespace FlexCrm\Modules\OrgStructure\Presentation\Http\Requests;
 
 use Brick\Math\BigInteger;
 use DateTimeImmutable;
-use FlexCrm\Modules\OrgStructure\Application\Ports\OrgTransactionPort;
 use FlexCrm\Modules\OrgStructure\Contracts\Data\OrgActorContext;
 use FlexCrm\Modules\OrgStructure\Infrastructure\Entitlements\Ed25519SnapshotVerifier;
 use FlexCrm\Modules\OrgStructure\Infrastructure\Persistence\PgConnectionResolver;
@@ -16,7 +15,6 @@ final readonly class OrgLocalPolicy implements OrgMutationPolicy
 {
     public function __construct(
         private PgConnectionResolver $connections,
-        private OrgTransactionPort $transactions,
         private Ed25519SnapshotVerifier $snapshots,
     ) {}
 
@@ -42,28 +40,6 @@ final readonly class OrgLocalPolicy implements OrgMutationPolicy
         $claims = $this->verifySnapshot($actor->accountId, $row);
         if ($claims->policy_epoch !== $proof->policyEpoch || (int) $row->hierarchy_epoch !== $proof->orgEpoch) {
             throw new OrgProblem('authorization_changed', 409, true);
-        }
-    }
-
-    public function consumeDepartment(OrgActorContext $actor): void
-    {
-        $scope = $this->transactions->scope();
-        if ($scope->accountId !== $actor->accountId || $scope->scopeId !== $actor->companyId
-            || !in_array($actor->companyId, $scope->visibleScopeIds, true)) {
-            throw new OrgProblem('tenant_scope_mismatch', 403);
-        }
-        // The lock is held through the insert. Count the actual active rows in this company.
-        if (!$this->transactions->acquireAdvisoryXactLock('org:department-quota:'.$actor->companyId)) {
-            throw new OrgProblem('command_in_progress', 409, true);
-        }
-        $limit = $this->limit($actor->accountId, 'org.departments.max');
-        if ($limit === null) {
-            return;
-        }
-        $count = $this->connections->connection()->table('org.org_departments')
-            ->where('company_id', $actor->companyId)->whereNull('deleted_at')->count();
-        if (BigInteger::of($limit)->isLessThanOrEqualTo($count)) {
-            throw new OrgProblem('quota_exceeded', 402);
         }
     }
 

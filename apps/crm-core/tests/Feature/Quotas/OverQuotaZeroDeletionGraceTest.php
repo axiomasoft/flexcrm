@@ -13,7 +13,6 @@ use FlexChassis\Kernel\Scope\TenantBindingExpectation;
 use FlexChassis\Outbox\Intent\UuidV7;
 use FlexChassis\Runtime\TenantSqlGuard;
 use FlexCrm\Modules\OrgStructure\Application\Quotas\OverQuotaFreezeApplicator;
-use FlexCrm\Modules\OrgStructure\Application\Quotas\SeatReconciliationService;
 use FlexCrm\Modules\OrgStructure\Domain\OrgIdentifier;
 use FlexCrm\Modules\OrgStructure\Infrastructure\Persistence\PgConnectionResolver;
 use FlexCrm\Modules\OrgStructure\Infrastructure\Persistence\PgOrgTransactionManager;
@@ -21,6 +20,7 @@ use FlexCrm\Tests\CrmCore\Feature\OrgStructure\OrgHttpPostgresTestCase;
 use Illuminate\Database\Connection;
 use Illuminate\Database\QueryException;
 use PHPUnit\Framework\Attributes\Group;
+use Tenant\Data\Context\Selection;
 
 require_once dirname(__DIR__).'/OrgStructure/OrgRestApiTest.php';
 
@@ -30,7 +30,7 @@ final class OverQuotaZeroDeletionGraceTest extends OrgHttpPostgresTestCase
     public function test_expiry_freezes_excess_rows_in_priority_order_and_members_can_exchange_active_seats(): void
     {
         [$branch, $recent, $older, $oldest] = $this->seedOverage();
-        [$freeze, $reconcile] = $this->workerServices($branch);
+        $freeze = $this->freezeService($branch);
         $expiry = new DateTimeImmutable('2026-11-15T00:00:00Z');
         $module = 'axiomasoft/vertical-construction';
         $apply = fn (DateTimeImmutable $at): array => $freeze->apply(
@@ -55,11 +55,24 @@ final class OverQuotaZeroDeletionGraceTest extends OrgHttpPostgresTestCase
         self::assertSame(['archive_read' => true, 'lifecycle_phase' => 'disabled_readonly'],
             json_decode($registered->meta, true, flags: JSON_THROW_ON_ERROR));
 
-        $reconcile->exchange(self::ACCOUNT, $older, $oldest);
-        $reconcile->exchange(self::ACCOUNT, $older, $oldest);
+        $path = '/api/v1/org/seats/reconcile';
+        $input = ['freeze_user_id' => $older, 'activate_user_id' => $oldest];
+        self::assertSame('tenant_scope_mismatch', self::json($this->request(
+            'POST', $path, $input, ['Idempotency-Key' => 'swap-nonowner'], actor: $this->member,
+        ), 403)['error_code']);
+        $headers = ['Idempotency-Key' => 'swap-seats'];
+        $swap = $this->request('POST', $path, $input, $headers);
+        self::assertSame(['frozen' => 1, 'unfrozen' => 1], self::json($swap, 200));
+        $replay = $this->request('POST', $path, $input, $headers);
+        self::assertSame('true', $replay->headers->get('X-FlexCrm-Idempotency-Replayed'));
+        self::assertSame(['frozen' => 1, 'unfrozen' => 1], self::json($replay, 200));
         self::assertSame('frozen_over_quota', $this->admin->table('org.org_users')->where('id', $older)->value('seat_state'));
         self::assertSame('active', $this->admin->table('org.org_users')->where('id', $oldest)->value('seat_state'));
         self::assertSame(5, $this->admin->table('org.org_users')->where('seat_state', 'active')->count());
+        self::assertSame('invalid_seat_exchange', self::json($this->request(
+            'POST', $path, ['freeze_user_id' => self::ACTOR, 'activate_user_id' => $older], ['Idempotency-Key' => 'swap-owner-forbidden'],
+        ), 409)['error_code']);
+        self::assertSame('active', $this->admin->table('org.org_users')->where('id', self::ACTOR)->value('seat_state'));
 
         try {
             $this->admin->table('org.org_users')->where('id', self::ACTOR)->update(['seat_state' => 'frozen_over_quota']);
@@ -67,6 +80,14 @@ final class OverQuotaZeroDeletionGraceTest extends OrgHttpPostgresTestCase
         } catch (QueryException $error) {
             self::assertSame('23514', $error->errorInfo[0]);
         }
+    }
+
+    protected function tenantSelection(string $actor, string $company, string $mode = 'scoped'): Selection
+    {
+        return $this->selection($this->scopeRef([
+            'actorId' => $actor, 'companyId' => $company, 'companyMode' => $mode,
+            'activeRoleSlug' => 'company_owner', 'orgEpoch' => (string) $this->epoch(),
+        ]));
     }
 
     /** @return array{string, string, string, string} */
@@ -94,8 +115,7 @@ final class OverQuotaZeroDeletionGraceTest extends OrgHttpPostgresTestCase
         return [$branch, $ids[0], $ids[1], $ids[2]];
     }
 
-    /** @return array{OverQuotaFreezeApplicator, SeatReconciliationService} */
-    private function workerServices(string $branch): array
+    private function freezeService(string $branch): OverQuotaFreezeApplicator
     {
         $this->admin->statement('GRANT CONNECT ON DATABASE "'.$this->database.'" TO crm_core_worker');
         $this->app['config']->set('database.connections.quota_worker', array_replace(
@@ -117,6 +137,6 @@ final class OverQuotaZeroDeletionGraceTest extends OrgHttpPostgresTestCase
             static fn (callable $work): mixed => TenantSqlTransaction::run($worker, $scope,
                 static fn (Connection $db): mixed => $guard->within($db, $scope, $work)), $guard);
 
-        return [new OverQuotaFreezeApplicator($transactions, $connections), new SeatReconciliationService($transactions, $connections)];
+        return new OverQuotaFreezeApplicator($transactions, $connections);
     }
 }

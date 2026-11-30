@@ -135,14 +135,14 @@ final readonly class CapacityQuotaHandler
             ]);
             $delta = $amount;
         } else {
-            $allocation = $rows->where('id', $id)->first();
+            $allocation = (clone $rows)->where('id', $id)->first();
             if ($allocation === null) {
                 return UsageStore::reject('capacity_allocation_unavailable');
             }
             if ($allocation->state === 'released') {
                 return new CommandEffect(ref: $id);
             }
-            $rows->update([
+            (clone $rows)->where('id', $id)->where('state', 'held')->update([
                 'state' => 'released', 'released_operation_key' => $identity->operationKey,
                 'released_at' => $db->raw('pg_catalog.clock_timestamp()'), 'version' => $db->raw('version + 1'),
             ]);

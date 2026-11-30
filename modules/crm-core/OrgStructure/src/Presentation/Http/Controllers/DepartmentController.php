@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\OrgStructure\Presentation\Http\Controllers;
 
+use FlexChassis\Kernel\Entitlements\LocalEntityCapPort;
+use FlexChassis\Wire\WireError;
 use FlexCrm\Modules\OrgStructure\Application\Ports\OrgTransactionPort;
 use FlexCrm\Modules\OrgStructure\Contracts\DepartmentTreeServiceInterface;
 use FlexCrm\Modules\OrgStructure\Infrastructure\Persistence\PgConnectionResolver;
+use FlexCrm\Modules\OrgStructure\Presentation\Http\Requests\OrgAccessProof;
 use FlexCrm\Modules\OrgStructure\Presentation\Http\Requests\OrgCommand;
 use FlexCrm\Modules\OrgStructure\Presentation\Http\Requests\OrgHttpContext;
-use FlexCrm\Modules\OrgStructure\Presentation\Http\Requests\OrgMutationPolicy;
 use FlexCrm\Modules\OrgStructure\Presentation\Http\Requests\OrgProblem;
 use FlexCrm\Modules\OrgStructure\Presentation\Http\Requests\OrgRead;
 use FlexCrm\Modules\OrgStructure\Presentation\Http\Requests\OrgRequest;
@@ -28,7 +30,7 @@ final readonly class DepartmentController
         private DepartmentTreeServiceInterface $departments,
         private OrgCommand $commands,
         private EtagPreconditionGuard $etags,
-        private OrgMutationPolicy $policy,
+        private LocalEntityCapPort $quotas,
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -56,14 +58,22 @@ final readonly class DepartmentController
         $actor = $this->context->actor($request, 'org.department.create');
         $input = OrgRequest::input($request, ['name' => 'required|string|max:200', ...self::fields()]);
 
-        return $this->commands->local($request, $actor, function () use ($request, $actor, $input): array {
-            $this->policy->consumeDepartment($actor);
-            $this->assertHead($actor->companyId, $input['head_user_id'] ?? null);
-            $node = $this->departments->createDepartment($actor, $actor->companyId, $input['name'],
-                $input['parent_id'] ?? null, $input['code'] ?? null, $input['head_user_id'] ?? null, (int) ($input['sort_order'] ?? 0));
+        try {
+            $proof = $request->attributes->get(OrgAccessProof::class);
+            $minimumEpoch = $proof instanceof OrgAccessProof ? $proof->policyEpoch : 1;
+            $quota = $this->quotas->prepare($actor->accountId, 'org.department.create', 'org.departments.max', $minimumEpoch);
 
-            return $this->receipt($request, $node->id, status: 201);
-        });
+            return $this->commands->local($request, $actor, function () use ($request, $actor, $input, $quota): array {
+                $quota->assertAndIncrement($actor->companyId, 'org.departments.max');
+                $this->assertHead($actor->companyId, $input['head_user_id'] ?? null);
+                $node = $this->departments->createDepartment($actor, $actor->companyId, $input['name'],
+                    $input['parent_id'] ?? null, $input['code'] ?? null, $input['head_user_id'] ?? null, (int) ($input['sort_order'] ?? 0));
+
+                return $this->receipt($request, $node->id, status: 201);
+            });
+        } catch (WireError $error) {
+            throw new OrgProblem($error->errorCode, $error->status, $error->retryable);
+        }
     }
 
     public function update(Request $request, string $id): Response

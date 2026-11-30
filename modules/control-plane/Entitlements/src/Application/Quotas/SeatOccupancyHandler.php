@@ -81,6 +81,21 @@ final readonly class SeatOccupancyHandler
         return $result;
     }
 
+    /** Older removal intents identify a holder and predate a specific allocation reference. */
+    public function legacyReleaseRef(
+        PostgresConnection $db, AccessQuery $holder, string $pool, string $key, string $operation,
+    ): string {
+        $rows = $db->table('entitlements.trf_seat_allocations')->useWritePdo()->where([
+            'space_id' => $holder->space->externalId, 'pool_id' => $pool, 'member_ref' => $holder->beneficiary->key(),
+        ]);
+        $ref = (clone $rows)->where('release_key', $key)->value('id');
+        $ref ??= $rows->whereNull('released_at')
+            ->whereRaw("acquired_at < pg_catalog.uuid_extract_timestamp(?::uuid) + interval '1 millisecond'", [$operation])
+            ->orderByDesc('acquired_at')->orderByDesc('id')->value('id');
+
+        return $ref ?? throw new WireError('allocation_not_found', 404, 'The allocation is unavailable.');
+    }
+
     public static function poolMatches(
         PostgresConnection $db, string $space, Ref $account, string $metric, string $pool, PoolMode $mode,
     ): bool {

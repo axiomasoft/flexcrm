@@ -21,11 +21,15 @@ use FlexChassis\Wire\WireError;
 use FlexChassis\Wire\WireOperation;
 use FlexChassis\Wire\WireOutcome;
 use FlexCrm\Modules\OrgStructure\Application\Ports\OrgTransactionPort;
+use FlexCrm\Modules\OrgStructure\Contracts\Exceptions\OrgConcurrencyException;
+use FlexCrm\Modules\OrgStructure\Contracts\Exceptions\OrgStructureException;
 use FlexCrm\Modules\OrgStructure\Infrastructure\Persistence\PgConnectionResolver;
+use FlexCrm\Modules\OrgStructure\Presentation\Http\Requests\OrgProblem;
 use FlexCrm\Modules\OrgStructure\Infrastructure\Wire\ControlPlaneIdentityWireClient;
-use Illuminate\Database\QueryException;
 use InvalidArgumentException;
 use LogicException;
+use PDOException;
+use Throwable;
 
 final readonly class ThreePhaseSeatCustodyService implements RemoteCustodyTransportInterface
 {
@@ -47,20 +51,21 @@ final readonly class ThreePhaseSeatCustodyService implements RemoteCustodyTransp
 
     /**
      * Reuse the same logical command key after an unknown outcome. The local staging
-     * callback persists the mutation data needed by a recovery worker in the preparation transaction.
+     * callback persists local state needed for a retry. Returns true when local finalization commits.
      *
      * @param array<string, mixed> $claims
      * @param Closure(string): void $stageLocal Receives the durable operation ID.
      * @param Closure(string, string): void $finalizeLocal Receives the operation ID and allocation reference.
      */
     public function acquire(
-        array $claims, string $key, string $metric, string $holder, JcsDigest $localInput,
+        array $claims, string $key, string $metric, ?string $holder, JcsDigest $localInput,
         Closure $stageLocal, Closure $finalizeLocal,
         ?WireDeadlineBudget $deadline = null,
-    ): void {
+    ): bool {
         $this->wire->refuseInsideTransaction();
         $context = WireContext::fromClaims($claims, $this->headers, accountLevel: true);
-        if (preg_match(WireContext::UUID_V7, $holder) !== 1 || preg_match('/\A[A-Za-z0-9:._-]{1,128}\z/', $key) !== 1
+        if (($holder === null ? $metric !== 'org.companies.max' : preg_match(WireContext::UUID_V7, $holder) !== 1)
+            || preg_match('/\A[A-Za-z0-9:._-]{1,128}\z/', $key) !== 1
             || !in_array($metric, ['org.seats.max', 'org.companies.max'], true)) {
             throw new InvalidArgumentException('Invalid tenant occupancy operation.');
         }
@@ -69,8 +74,8 @@ final readonly class ThreePhaseSeatCustodyService implements RemoteCustodyTransp
         $acquire = $seat ? 'cp.quotas.acquire_seat' : 'cp.quotas.acquire_capacity';
         $release = $seat ? 'cp.quotas.release_seat' : 'cp.quotas.release_capacity';
         $holderField = $seat ? 'seat_holder_id' : 'resource_id';
-        $input = ['account_id' => $context->accountId, 'metric_key' => $metric, $holderField => $holder];
-        $durable = $input + ['local_input_digest' => $localInput->value];
+        $scopeInput = ['account_id' => $context->accountId, 'metric_key' => $metric];
+        $durable = $scopeInput + [$holderField => $holder, 'local_input_digest' => $localInput->value];
 
         try {
             $record = $this->transactions->run(function () use ($context, $acquire, $key, $durable, $stageLocal): CustodyEffectRecord {
@@ -87,7 +92,7 @@ final readonly class ThreePhaseSeatCustodyService implements RemoteCustodyTransp
         }
 
         if ($record->status === 'completed') {
-            return;
+            return false;
         }
         if ($record->status === 'failed') {
             if ($record->remoteStatus === 402) {
@@ -95,6 +100,8 @@ final readonly class ThreePhaseSeatCustodyService implements RemoteCustodyTransp
             }
             throw new WireError('custody_failed', 409, 'This custody command has already failed.');
         }
+        $holder ??= $record->operationId;
+        $input = $scopeInput + [$holderField => $holder];
         $receipt = $this->send($acquire, $context, $record->operationId, $seat ? $input : $input + ['delta' => 1], $deadline);
         $result = $receipt->result;
         if ($result->outcome === WireOutcome::NotApplied && $result->status === 402
@@ -117,37 +124,66 @@ final readonly class ThreePhaseSeatCustodyService implements RemoteCustodyTransp
         }
 
         try {
-            $this->transactions->run(function () use ($context, $acquire, $key, $durable, $allocation, $finalizeLocal, $receipt): void {
+            return $this->transactions->run(function () use ($context, $acquire, $key, $durable, $allocation, $finalizeLocal, $receipt): bool {
                 $effect = $this->lockEffect($context, $acquire, $key, $durable);
                 if ($effect->status === 'completed') {
-                    return;
+                    return false;
                 }
                 $this->requireSubmitting($effect);
                 $finalizeLocal($effect->operationId, $allocation);
                 $this->transition($effect, 'completed', $receipt, ['allocation_ref' => $allocation]);
+
+                return true;
             });
-        } catch (QueryException $error) {
-            if (($error->errorInfo[0] ?? null) !== '23505') {
+        } catch (Throwable $error) {
+            $failure = self::permanentLocalFailure($error);
+            if ($failure === null) {
                 throw $error;
             }
-            $compensated = $this->transactions->run(function () use ($context, $acquire, $key, $durable, $input, $allocation, $release, $receipt): bool {
+            $compensated = $this->transactions->run(function () use ($context, $acquire, $key, $durable, $input, $allocation, $release, $receipt, $failure): bool {
                 $effect = $this->lockEffect($context, $acquire, $key, $durable);
                 if ($effect->status === 'completed') {
                     return false;
+                }
+                if ($effect->status === 'failed') {
+                    return true;
                 }
                 $this->requireSubmitting($effect);
                 $intent = (new IntentWorker($this, rejectFloats: true))->enqueue(
                     $this->connections->connection(), $context->accountId, $context->companyId, $release,
                     $effect->operationId.':rollback', ['context' => $context->claims(), 'input' => $input + ['allocation_ref' => $allocation]],
                 );
-                $this->transition($effect, 'failed', $receipt, ['release_operation_id' => $intent->operationId], 'local_unique_conflict');
+                $this->transition($effect, 'failed', $receipt, [
+                    'release_operation_id' => $intent->operationId, 'allocation_ref' => $allocation,
+                ], $failure);
 
                 return true;
             });
             if ($compensated) {
                 throw $error;
             }
+
+            return false;
         }
+    }
+
+    private static function permanentLocalFailure(Throwable $error): ?string
+    {
+        if ($error instanceof PDOException) {
+            $state = (string) ($error->errorInfo[0] ?? $error->getCode());
+            if (str_starts_with($state, '22') || str_starts_with($state, '23')
+                || in_array($state, ['42501', '42P01', '42703', 'P0001'], true)) {
+                return 'local_sql_'.strtolower($state);
+            }
+
+            return null;
+        }
+        if ($error instanceof WireError || $error instanceof OrgProblem) {
+            return !$error->retryable && $error->status < 500 ? $error->errorCode : null;
+        }
+
+        return $error instanceof OrgStructureException && !$error instanceof OrgConcurrencyException
+            ? $error->errorCode : null;
     }
 
     public function dispatch(RemoteCustodyRequest $request): WireReceipt
@@ -163,11 +199,17 @@ final readonly class ThreePhaseSeatCustodyService implements RemoteCustodyTransp
         $context = WireContext::fromClaims($payload['context'] ?? [], $this->headers, accountLevel: true);
         $input = $payload['input'] ?? null;
         if (!is_array($input) || $request->accountId !== $context->accountId || $request->scopeId !== $context->companyId
-            || ($input['account_id'] ?? null) !== $context->accountId) {
+            || (array_key_exists('account_id', $input) && $input['account_id'] !== $context->accountId)) {
             throw new WireError('invalid_intent_scope', 403, 'The compensation scope is invalid.');
         }
 
-        return $this->send($request->intentKind, $context, $request->operationId, $input, trace: $request->traceparent);
+        return $this->send(
+            $request->intentKind,
+            $context,
+            $request->operationId,
+            ['account_id' => $context->accountId] + $input,
+            trace: $request->traceparent,
+        );
     }
 
     /** @param array<string, mixed> $input */

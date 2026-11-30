@@ -20,5 +20,6 @@ final readonly class CompanyNode
         public bool $isHoldingRoot,
         public bool $isPrimary,
         public string $quotaFreezeStatus,
+        public ?string $capacityAllocationRef = null,
     ) {}
 }

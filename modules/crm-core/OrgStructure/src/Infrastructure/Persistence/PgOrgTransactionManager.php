@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\OrgStructure\Infrastructure\Persistence;
 
 use Closure;
+use FlexChassis\Kernel\Database\ScopedDatabasePort;
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexChassis\Runtime\TenantSqlGuard;
 use FlexCrm\Modules\OrgStructure\Application\Ports\OrgTransactionPort;
+use Illuminate\Database\Connection;
 
-final readonly class PgOrgTransactionManager implements OrgTransactionPort
+final readonly class PgOrgTransactionManager implements OrgTransactionPort, ScopedDatabasePort
 {
     private const int ADVISORY_LOCK_SEED = 0;
 
@@ -40,6 +42,11 @@ final readonly class PgOrgTransactionManager implements OrgTransactionPort
     public function scope(): ScopeContext
     {
         return $this->guard->context($this->connections->tenantConnection());
+    }
+
+    public function connection(): Connection
+    {
+        return $this->connections->connection();
     }
 
     public function acquireAdvisoryXactLock(string $lockKey): bool

@@ -47,7 +47,7 @@ final readonly class MemberRemovalService
         $target = $db->table('org.org_users as entry')->where('entry.id', $identity)->whereNull('entry.deleted_at')
             ->whereExists(static fn ($membership) => $membership->from('org.org_company_members as member')
                 ->whereColumn('member.user_id', 'entry.id')->where('member.company_id', $actor->companyId)->whereNull('member.deleted_at'))
-            ->lockForUpdate()->first(['entry.status', 'entry.revocation_epoch', 'entry.is_company_owner']);
+            ->lockForUpdate()->first(['entry.status', 'entry.revocation_epoch', 'entry.is_company_owner', 'entry.seat_allocation_ref']);
         if ($target === null) {
             throw new WireError('resource_not_found', 404, 'This member is unavailable.');
         }
@@ -71,7 +71,10 @@ final readonly class MemberRemovalService
             ['user_id' => $identity, 'company_id' => $actor->companyId, 'status' => 'removed']), $sequence, $sequence, $actor->companyId);
         $worker = new IntentWorker($this->wire, rejectFloats: true);
         $revoke = ['identity_id' => $identity, 'reason' => 'member_removed', 'revoked_by_identity_id' => $actor->actorId];
-        $seat = ['seat_holder_id' => $identity, 'metric_key' => 'org.seats.max'];
+        $seat = ['account_id' => $actor->accountId, 'seat_holder_id' => $identity, 'metric_key' => 'org.seats.max'];
+        if ($target->seat_allocation_ref !== null) {
+            $seat['allocation_ref'] = $target->seat_allocation_ref;
+        }
         $membershipIntent = $worker->enqueue($db, $actor->accountId, $actor->companyId, 'cp.identity.revoke_membership',
             $operation.':revoke', ['context' => $claims, 'input' => $revoke]);
         $seatIntent = $worker->enqueue($db, $actor->accountId, $actor->companyId, 'cp.quotas.release_seat',

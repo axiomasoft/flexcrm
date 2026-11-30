@@ -103,7 +103,7 @@ final readonly class QuotasInternalWireController
         try {
             $call->deadline->statementTimeoutMs();
             $db = $this->database->verified();
-            $this->assertWorkerDatabase($db);
+            $this->assertQuotaDatabase($db);
             $this->bindings->assertActiveBinding($db, $call);
             $nonce = 'ent:quota:nonce:'.$call->context->issuerCell.':'.$call->context->nonce;
             if (!$this->redis->connection('central')->set($nonce, '1', 'EX', 65, 'NX')) {
@@ -138,19 +138,19 @@ final readonly class QuotasInternalWireController
         return self::http($this->wire->response($call, $result));
     }
 
-    private function assertWorkerDatabase(PostgresConnection $db): void
+    private function assertQuotaDatabase(PostgresConnection $db): void
     {
-        if ($db->getConfig('username') !== 'cp_worker' || CentralConnection::database() !== $db) {
-            throw new WireError('control_plane_unavailable', 503, 'Quota commands require the restricted worker connection.', true);
+        if (!in_array($db->getConfig('username'), ['cp_runtime', 'cp_worker'], true) || CentralConnection::database() !== $db) {
+            throw new WireError('control_plane_unavailable', 503, 'Quota commands require the verified Control Plane connection.', true);
         }
         $direct = CentralConnection::database(direct: true);
         if ($direct !== $db && ($direct->transactionLevel() !== 0 || $direct->getTablePrefix() !== ''
             || $direct->scalar(<<<'SQL'
-                SELECT pg_catalog.current_database() = ? AND session_user = 'cp_worker' AND current_user = session_user
+                SELECT pg_catalog.current_database() = ? AND session_user = ? AND current_user = session_user
                     AND pg_catalog.current_setting('server_version_num')::int / 10000 = 19
                     AND pg_catalog.to_regclass('public.tenant_binding') IS NULL
                     AND pg_catalog.to_regclass('trf_spaces') = pg_catalog.to_regclass('entitlements.trf_spaces')
-                SQL, [$db->getDatabaseName()], false) !== true)) {
+                SQL, [$db->getDatabaseName(), $db->getConfig('username')], false) !== true)) {
             throw new WireError('control_plane_unavailable', 503, 'The quota storage connection does not match the control database.', true);
         }
     }
@@ -181,7 +181,9 @@ final readonly class QuotasInternalWireController
         $holderField = $seat ? 'seat_holder_id' : 'resource_id';
         $allowed = ['account_id', 'metric_key', $holderField];
         if ($release) {
-            $allowed[] = 'allocation_ref';
+            if (!$seat || array_key_exists('allocation_ref', $body)) {
+                $allowed[] = 'allocation_ref';
+            }
         } elseif (!$seat) {
             $allowed[] = $metric === 'org.companies.max' ? 'delta' : 'amount_minor';
         }
@@ -189,10 +191,10 @@ final readonly class QuotasInternalWireController
             throw self::invalidPayload();
         }
         $holder = self::uuid($body[$holderField] ?? null);
-        $allocation = $release ? self::uuid($body['allocation_ref'] ?? null) : null;
+        $allocation = $release && in_array('allocation_ref', $allowed, true) ? self::uuid($body['allocation_ref'] ?? null) : null;
         $amount = $body['amount_minor'] ?? (($body['delta'] ?? null) === 1 ? '1' : null);
         if ($seat && $holder !== $call->context->actorId
-            && (!$release || !in_array($call->context->activeRoleSlug, ['company_owner', 'company_admin'], true))) {
+            && !in_array($call->context->activeRoleSlug, ['company_owner', 'company_admin'], true)) {
             throw new WireError('entitlement_unverifiable', 403, 'The caller cannot modify this seat.');
         }
 
@@ -205,6 +207,9 @@ final readonly class QuotasInternalWireController
         $pool = SeatOccupancyHandler::pool($db, $grant->spaceId, $accountRef, $metric, $seat ? PoolMode::Seats : PoolMode::Capacity);
         if ($seat) {
             $holderQuery = SeatOccupancyHandler::holderQuery($query, $holder);
+            if ($release && $allocation === null) {
+                $allocation = $this->seats->legacyReleaseRef($db, $holderQuery, $pool, $key, $call->operationId);
+            }
             $identity = CommandIdentity::fromPayload($space, $source, $release ? SeatOccupancy::RELEASE : SeatOccupancy::ACQUIRE,
                 $key, SeatOccupancy::input($holderQuery, $pool, $allocation));
             $command = fn (): CommandReceipt => $this->seats->change($db, $identity, $query, $holderQuery, $pool, $allocation);

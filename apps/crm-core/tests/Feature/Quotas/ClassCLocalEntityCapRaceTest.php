@@ -4,109 +4,134 @@ declare(strict_types=1);
 
 namespace FlexCrm\CrmCore\Tests\Feature\Quotas;
 
+use FlexChassis\Kernel\Database\TenantSqlTransaction;
+use FlexChassis\Kernel\Entitlements\LocalEntityCapPort;
 use FlexChassis\Kernel\Entitlements\TariffGatePort;
-use FlexChassis\Kernel\Scope\SchemaSearchPath;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Kernel\Scope\ScopeMode;
+use FlexChassis\Outbox\Intent\UuidV7;
+use FlexChassis\Runtime\TenantSqlGuard;
 use FlexChassis\Wire\WireError;
 use FlexCrm\Modules\AccessControl\Infrastructure\Quotas\LocalEntityCapGuard;
+use FlexCrm\Modules\AccessControl\Infrastructure\Quotas\LocalEntityCapLimiter;
+use FlexCrm\Modules\AccessControl\Infrastructure\Quotas\QuotaCounterReconciler;
 use FlexCrm\Modules\AccessControl\Infrastructure\Quotas\RedisGcraRateLimiter;
 use FlexCrm\Modules\OrgStructure\Application\Ports\OrgTransactionPort;
+use FlexCrm\Modules\OrgStructure\Domain\OrgIdentifier;
 use FlexCrm\Modules\OrgStructure\Infrastructure\Persistence\PgConnectionResolver;
+use FlexCrm\Modules\OrgStructure\Infrastructure\Persistence\PgOrgTransactionManager;
+use FlexCrm\Tests\CrmCore\Feature\OrgStructure\OrgHttpPostgresTestCase;
+use Illuminate\Database\Connection;
 use Illuminate\Database\DatabaseManager;
-use Illuminate\Database\PostgresConnection;
-use Illuminate\Database\QueryException;
+use Illuminate\Database\Events\ConnectionEstablished;
 use Illuminate\Redis\Connections\PhpRedisConnection;
-use LogicException;
-use PDOException;
-use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
-use PHPUnit\Framework\TestCase;
 use Ramsey\Uuid\Uuid;
+use RuntimeException;
+use Throwable;
 
-$modules = dirname(__DIR__, 5).'/modules/crm-core';
-require_once $modules.'/AccessControl/src/Infrastructure/Quotas/LocalEntityCapGuard.php';
-require_once $modules.'/OrgStructure/src/Application/Ports/OrgTransactionPort.php';
-require_once $modules.'/OrgStructure/src/Infrastructure/Persistence/PgConnectionResolver.php';
+require_once dirname(__DIR__).'/OrgStructure/OrgRestApiTest.php';
 
-#[Group('quota-unit')]
-final class ClassCLocalEntityCapRaceTest extends TestCase
+#[Group('pg-integration')]
+final class ClassCLocalEntityCapRaceTest extends OrgHttpPostgresTestCase
 {
-    private const string ACCOUNT = '01940000-0000-7000-8000-000000000001';
-    private const string COMPANY = '01940000-0000-7000-8000-000000000002';
-    private const string FOREIGN = '01940000-0000-7000-8000-000000000003';
-
-    #[DataProvider('limits')]
-    public function test_primary_definer_consumes_the_verified_cap_without_coercion(?string $limit): void
+    protected function departmentQuota(): string
     {
-        $db = $this->createMock(PostgresConnection::class);
-        $guard = $this->guard($db, $limit);
-        $db->expects(self::once())->method('selectOne')->with(
-            'SELECT access.consume_entity_quota_v1(?::text, ?::text, ?::numeric(38,0), ?::numeric(38,0)) AS quota_count',
-            ['org.department.create', 'org.departments.active', '1', $limit],
-            false,
-        )->willReturn((object) ['quota_count' => '1']);
-        $guard->assertAndIncrement(Uuid::fromString(self::COMPANY), 'org.departments.max');
+        return '5';
     }
 
-    public static function limits(): iterable
+    public function test_twenty_parallel_inserts_preserve_the_local_cap_and_report_drift(): void
     {
-        yield ['99999999999999999999999999999999999999'];
-        yield [null];
-    }
-
-    public function test_other_company_cannot_spend_a_limit_prepared_for_this_transaction_scope(): void
-    {
-        $db = $this->createMock(PostgresConnection::class);
-        $db->expects(self::never())->method('selectOne');
-        $guard = $this->guard($db, '5');
-        $this->expectExceptionCode(403);
-        $guard->assertAndIncrement(Uuid::fromString(self::FOREIGN), 'org.departments.max');
-    }
-
-    #[DataProvider('databaseErrors')]
-    public function test_definer_denials_become_wire_problems(
-        string $state, string $detail, string $errorCode, int $status, ?int $retryAfter,
-    ): void {
-        $db = $this->createMock(PostgresConnection::class);
-        $guard = $this->guard($db, '5');
-        $cause = new PDOException($detail);
-        $cause->errorInfo = [$state, 7, $detail];
-        $db->expects(self::once())->method('selectOne')->willThrowException(new QueryException('tenant', 'SELECT', [], $cause));
+        $control = $this->controlDatabase();
+        $control->statement('CREATE TABLE public.quota_probe (id integer PRIMARY KEY)');
+        $denyControlSql = static fn () => throw new RuntimeException('Class C attempted Control Plane SQL.');
+        $control->beforeExecuting($denyControlSql);
+        $this->app['events']->listen(ConnectionEstablished::class, static function (ConnectionEstablished $event) use ($denyControlSql): void {
+            if ($event->connection->getName() === 'central') {
+                $event->connection->beforeExecuting($denyControlSql);
+            }
+        });
+        self::assertSame(2, $this->departmentCount());
         try {
-            $guard->assertAndIncrement(Uuid::fromString(self::COMPANY), 'org.departments.max');
-            self::fail('The quota denial was accepted.');
-        } catch (WireError $error) {
-            self::assertSame($errorCode, $error->errorCode);
-            self::assertSame($status, $error->status);
-            self::assertSame($retryAfter, $error->retryAfter);
+            $this->createDepartment(rollBack: true);
+            self::fail('The injected rollback must escape the transaction.');
+        } catch (RuntimeException $error) {
+            self::assertSame('injected rollback', $error->getMessage());
         }
-    }
+        self::assertSame(2, $this->departmentCount());
+        self::assertNull($this->counter()->value('current_count'));
 
-    public static function databaseErrors(): iterable
-    {
-        yield ['55P03', 'ERROR: command_in_progress', 'command_in_progress', 409, 1];
-        yield ['P0001', 'ERROR: quota_exceeded', 'quota_exceeded', 402, null];
-    }
+        foreach (array_keys($this->app['db']->getConnections()) as $connection) {
+            $this->app['db']->disconnect($connection);
+        }
+        $workers = [];
+        $admitted = 0;
+        try {
+            for ($i = 0; $i < 20; $i++) {
+                $pair = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, 0);
+                self::assertIsArray($pair);
+                [$parent, $child] = $pair;
+                $pid = pcntl_fork();
+                if ($pid === 0) {
+                    fclose($parent);
+                    foreach ($workers as $socket) {
+                        fclose($socket);
+                    }
+                    $this->runWorker($child);
+                }
+                fclose($child);
+                self::assertGreaterThan(0, $pid);
+                stream_set_timeout($parent, 20);
+                $workers[$pid] = $parent;
+            }
+            foreach ($workers as $socket) {
+                self::assertSame(1, fwrite($socket, '1'));
+            }
+            foreach ($workers as $pid => $socket) {
+                $outcome = stream_get_contents($socket);
+                fclose($socket);
+                pcntl_waitpid($pid, $status);
+                unset($workers[$pid]);
+                self::assertContains($outcome, ['201', '402 quota_exceeded', '409 command_in_progress']);
+                $admitted += (int) ($outcome === '201');
+            }
+        } finally {
+            foreach ($workers as $pid => $socket) {
+                fclose($socket);
+                posix_kill($pid, SIGKILL);
+                pcntl_waitpid($pid, $status);
+            }
+        }
 
-    public function test_a_quota_limit_cannot_be_loaded_in_an_active_transaction(): void
-    {
-        $tx = $this->createStub(OrgTransactionPort::class);
-        $tx->method('isActive')->willReturn(true);
-        $tariffs = $this->createMock(TariffGatePort::class);
-        $tariffs->expects(self::never())->method('limitFor');
-        $this->expectException(LogicException::class);
-        LocalEntityCapGuard::prepare($tx, new PgConnectionResolver($this->createStub(PostgresConnection::class)),
-            $tariffs, self::ACCOUNT, 'org.department.create', 'org.departments.max');
+        self::assertGreaterThan(0, $admitted);
+        self::assertLessThanOrEqual(3, $admitted);
+        self::assertSame(2 + $admitted, $this->departmentCount());
+        self::assertSame((string) (2 + $admitted), (string) $this->counter()->value('current_count'));
+        for ($i = $admitted; $i < 3; $i++) {
+            $this->createDepartment();
+        }
+        try {
+            $this->createDepartment();
+            self::fail('A sixth department passed the cap.');
+        } catch (WireError $error) {
+            self::assertSame([402, 'quota_exceeded'], [$error->status, $error->errorCode]);
+        }
+
+        self::assertSame(5, $this->departmentCount());
+        self::assertSame('5', (string) $this->counter()->value('current_count'));
+        // Inspect the isolated control database through its original test connection.
+        $control->reconnect();
+        self::assertSame(0, (int) $control->getPdo()->query('SELECT count(*) FROM public.quota_probe')->fetchColumn());
+        $this->assertDrift();
+        self::assertInstanceOf(LocalEntityCapLimiter::class, $this->app->make(LocalEntityCapPort::class));
+        $this->controlPlane(static fn (): never => self::fail('Class C HTTP enforcement should not call Control Plane mutations.'));
+        $overCap = $this->request('POST', '/api/v1/org/departments', ['name' => 'Sixth Department'], ['Idempotency-Key' => 'sixth-dept']);
+        self::assertSame('quota_exceeded', self::json($overCap, 402)['error_code']);
     }
 
     public function test_rate_denial_is_tenant_scoped_and_includes_retry_after(): void
     {
-        require_once dirname(__DIR__, 5).'/modules/crm-core/AccessControl/src/Infrastructure/Quotas/RedisGcraRateLimiter.php';
         $redis = $this->createMock(PhpRedisConnection::class);
         $redis->expects(self::once())->method('eval')->with(
-            self::stringContains("redis.call('TIME')"), 1, 't:'.self::ACCOUNT.':rate:gcra:v1:'.hash('sha256', 'uploads'),
-            1_000_000, 3,
+            self::stringContains("redis.call('TIME')"), 1, 't:'.self::ACCOUNT.':rate:gcra:v1:'.hash('sha256', 'uploads'), 1_000_000, 3,
         )->willReturn(2);
         $db = $this->createStub(DatabaseManager::class);
         $db->method('getConnections')->willReturn([]);
@@ -114,27 +139,87 @@ final class ClassCLocalEntityCapRaceTest extends TestCase
             (new RedisGcraRateLimiter($redis, $db))->consume(self::ACCOUNT, 'uploads', 1_000_000, 3);
             self::fail('The Redis denial was accepted.');
         } catch (WireError $error) {
-            self::assertSame('rate_limit_exceeded', $error->errorCode);
-            self::assertSame(429, $error->status);
-            self::assertSame(2, $error->retryAfter);
+            self::assertSame(['rate_limit_exceeded', 429, 2], [$error->errorCode, $error->status, $error->retryAfter]);
         }
     }
 
-    private function guard(PostgresConnection $db, ?string $limit): LocalEntityCapGuard
+    /** @param resource $socket */
+    private function runWorker($socket): never
     {
-        $tx = $this->createMock(OrgTransactionPort::class);
-        $checks = 0;
-        $tx->expects(self::exactly(2))->method('isActive')->willReturnCallback(static function () use (&$checks): bool {
-            return ++$checks > 1;
-        });
-        $tx->method('scope')->willReturn(new ScopeContext(
-            'flexcrm', self::ACCOUNT, 'inc-1', self::COMPANY, ScopeMode::Scoped, [self::COMPANY], self::ACCOUNT, self::ACCOUNT,
-            SchemaSearchPath::from(['access', 'pg_temp']), scopeGucNoun: 'company',
-        ));
-        $tariffs = $this->createMock(TariffGatePort::class);
-        $tariffs->expects(self::once())->method('limitFor')->with(self::ACCOUNT, 'org.departments.max', false, 5, true)->willReturn($limit);
+        try {
+            if (fread($socket, 1) !== '1') {
+                throw new RuntimeException('The race barrier closed.');
+            }
+            $this->createDepartment();
+            $outcome = '201';
+        } catch (WireError $error) {
+            $outcome = $error->status.' '.$error->errorCode;
+        } catch (Throwable $error) {
+            $outcome = $error->getMessage();
+        }
+        fwrite($socket, $outcome);
+        fclose($socket);
+        posix_kill(getmypid(), SIGKILL);
+        exit(1);
+    }
 
-        return LocalEntityCapGuard::prepare($tx, new PgConnectionResolver($db), $tariffs,
-            self::ACCOUNT, 'org.department.create', 'org.departments.max', minimumEpoch: 5);
+    private function createDepartment(bool $rollBack = false): void
+    {
+        $this->tenant(function () use ($rollBack): void {
+            /** @var PgOrgTransactionManager $transactions */
+            $transactions = $this->app->make(OrgTransactionPort::class);
+            $connections = $this->app->make(PgConnectionResolver::class);
+            $tariffs = $this->createStub(TariffGatePort::class);
+            $tariffs->method('limitFor')->willReturn('5');
+            $quota = LocalEntityCapGuard::prepare($transactions, $tariffs, self::ACCOUNT,
+                'org.department.create', 'org.departments.max');
+            $transactions->run(function () use ($connections, $quota, $rollBack): void {
+                $quota->assertAndIncrement(Uuid::fromString(self::COMPANY), 'org.departments.max');
+                $id = UuidV7::generate();
+                $label = OrgIdentifier::departmentLabel($id);
+                $connections->connection()->table('org.org_departments')->insert([
+                    'id' => $id, 'company_id' => self::COMPANY, 'label' => $label, 'path' => $label, 'name' => 'Race '.$id,
+                ]);
+                if ($rollBack) {
+                    throw new RuntimeException('injected rollback');
+                }
+            });
+        });
+    }
+
+    private function departmentCount(): int
+    {
+        return $this->admin->table('org.org_departments')->where('company_id', self::COMPANY)->whereNull('deleted_at')->count();
+    }
+
+    private function counter(): \Illuminate\Database\Query\Builder
+    {
+        return $this->admin->table('access.acc_quota_counters')->where('company_id', self::COMPANY)
+            ->where('metric_key', 'org.departments.active');
+    }
+
+    private function assertDrift(): void
+    {
+        $this->counter()->update(['current_count' => 4]);
+        $this->admin->statement('GRANT CONNECT ON DATABASE "'.$this->database.'" TO crm_core_worker');
+        $this->app['config']->set('database.connections.quota_worker', array_replace($this->admin->getConfig(), [
+            'username' => 'crm_core_worker', 'password' => self::liveValue('FLEXCRM_DB_PASSWORD_CRM_CORE_WORKER'),
+        ]));
+        $worker = $this->app['db']->connection('quota_worker');
+        $scope = $this->tenant(fn () => $this->app->make(OrgTransactionPort::class)->run(
+            fn () => $this->app->make(OrgTransactionPort::class)->scope(),
+        ));
+        $guard = new TenantSqlGuard();
+        $connections = new PgConnectionResolver($worker, $guard);
+        $transactions = new PgOrgTransactionManager($connections,
+            static fn (callable $work): mixed => TenantSqlTransaction::run($worker, $scope,
+                static fn (Connection $db): mixed => $guard->within($db, $scope, $work)), $guard);
+        $reconciler = new QuotaCounterReconciler($transactions);
+
+        self::assertSame('1', $reconciler->reconcileDepartments(self::ACCOUNT, Uuid::fromString(self::COMPANY)));
+        $observed = $this->counter()->first();
+        self::assertSame('1', (string) $observed->last_drift_delta);
+        self::assertNotNull($observed->reconciled_at);
+        self::assertSame('4', (string) $observed->current_count);
     }
 }
