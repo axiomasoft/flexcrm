@@ -1,0 +1,676 @@
+# Canonical Production Compose Manifest for FlexCRM (19 containers, 29.25 GiB = 29952 MiB)
+# Single source of truth across P1.6, P6.5, P10.3, Makefile, compose-prod, and prod-doctor.
+
+name: flexcrm-prod
+
+x-hardened-common: &hardened-common
+  pull_policy: never
+  read_only: true
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+  restart: unless-stopped
+  networks:
+    - flexcrm-internal
+
+x-php-tmpfs: &php-http-tmpfs
+  - /tmp:rw,noexec,nosuid,nodev,size=128m
+  - /run:rw,nosuid,nodev,size=32m
+  - /var/cache/nginx:rw,noexec,nosuid,nodev,size=32m
+
+x-worker-tmpfs: &php-worker-tmpfs
+  - /tmp:rw,noexec,nosuid,nodev,size=256m
+  - /run:rw,nosuid,nodev,size=32m
+
+x-php-env-base: &php-env-base
+  APP_ENV: production
+  APP_DEBUG: "false"
+  TRUSTED_PROXY: local
+  DB_CONNECTION: pgsql
+  DB_HOST: postgres
+  DB_PORT: "5432"
+  REDIS_HOST: redis
+  REDIS_PORT: "6379"
+  CACHE_SERIALIZABLE_CLASSES: "false"
+  FLEXCRM_STORAGE_ROOT: /var/lib/flexcrm/storage
+
+services:
+  # ── 1-2. control-plane (PHP 8.6 HTTP + Worker) ────────────────────────────────────────
+  control-plane-http:
+    <<: *hardened-common
+    image: ${FLEXCRM_IMAGE_PREFIX:-flexcrm}/control-plane-http:${FLEXCRM_IMAGE_TAG:-latest}
+    user: "10001:10001"
+    mem_limit: 1280M
+    stop_signal: SIGQUIT
+    stop_grace_period: 30s
+    tmpfs: *php-http-tmpfs
+    environment:
+      <<: *php-env-base
+      FLEXCRM_CELL: control-plane
+      FLEXCRM_FPM_MAX_CHILDREN: "8"
+      FLEXCRM_PHP_MEMORY_LIMIT: 128M
+      DB_DATABASE: flexcrm_control
+      DB_USERNAME: cp_runtime
+      FLEXCRM_SECRETS_DIR: /run/secrets/control-plane
+    volumes:
+      - type: volume
+        source: control-plane-storage
+        target: /var/lib/flexcrm/storage
+        volume:
+          nocopy: true
+      - type: bind
+        source: ${FLEXCRM_SECRETS_DIR:-./secrets}/control-plane
+        target: /run/secrets/control-plane
+        read_only: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  control-plane-worker:
+    <<: *hardened-common
+    image: ${FLEXCRM_IMAGE_PREFIX:-flexcrm}/control-plane-worker:${FLEXCRM_IMAGE_TAG:-latest}
+    user: "10001:10001"
+    mem_limit: 768M
+    stop_signal: SIGTERM
+    stop_grace_period: 35s
+    tmpfs: *php-worker-tmpfs
+    environment:
+      <<: *php-env-base
+      FLEXCRM_CELL: control-plane
+      FLEXCRM_PHP_MEMORY_LIMIT: 256M
+      DB_DATABASE: flexcrm_control
+      DB_USERNAME: cp_worker
+      FLEXCRM_SECRETS_DIR: /run/secrets/control-plane
+    volumes:
+      - type: volume
+        source: control-plane-storage
+        target: /var/lib/flexcrm/storage
+        volume:
+          nocopy: true
+      - type: bind
+        source: ${FLEXCRM_SECRETS_DIR:-./secrets}/control-plane
+        target: /run/secrets/control-plane
+        read_only: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  # ── 3-4. crm-core (PHP 8.6 HTTP + Worker) ─────────────────────────────────────────────
+  crm-core-http:
+    <<: *hardened-common
+    image: ${FLEXCRM_IMAGE_PREFIX:-flexcrm}/crm-core-http:${FLEXCRM_IMAGE_TAG:-latest}
+    user: "10001:10001"
+    mem_limit: 2816M
+    stop_signal: SIGQUIT
+    stop_grace_period: 30s
+    tmpfs: *php-http-tmpfs
+    environment:
+      <<: *php-env-base
+      FLEXCRM_CELL: crm-core
+      FLEXCRM_FPM_MAX_CHILDREN: "16"
+      FLEXCRM_PHP_MEMORY_LIMIT: 160M
+      DB_USERNAME: crm_core_runtime
+      FLEXCRM_SECRETS_DIR: /run/secrets/crm-core
+    volumes:
+      - type: volume
+        source: crm-core-storage
+        target: /var/lib/flexcrm/storage
+        volume:
+          nocopy: true
+      - type: bind
+        source: ${FLEXCRM_SECRETS_DIR:-./secrets}/crm-core
+        target: /run/secrets/crm-core
+        read_only: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  crm-core-worker:
+    <<: *hardened-common
+    image: ${FLEXCRM_IMAGE_PREFIX:-flexcrm}/crm-core-worker:${FLEXCRM_IMAGE_TAG:-latest}
+    user: "10001:10001"
+    mem_limit: 1280M
+    stop_signal: SIGTERM
+    stop_grace_period: 35s
+    tmpfs: *php-worker-tmpfs
+    environment:
+      <<: *php-env-base
+      FLEXCRM_CELL: crm-core
+      FLEXCRM_PHP_MEMORY_LIMIT: 256M
+      DB_USERNAME: crm_core_worker
+      FLEXCRM_SECRETS_DIR: /run/secrets/crm-core
+    volumes:
+      - type: volume
+        source: crm-core-storage
+        target: /var/lib/flexcrm/storage
+        volume:
+          nocopy: true
+      - type: bind
+        source: ${FLEXCRM_SECRETS_DIR:-./secrets}/crm-core
+        target: /run/secrets/crm-core
+        read_only: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  # ── 5-6. office-files (PHP 8.6 HTTP + Worker w/ Node 26.13.1, libatomic1, Typst, LO) ──
+  office-files-http:
+    <<: *hardened-common
+    image: ${FLEXCRM_IMAGE_PREFIX:-flexcrm}/office-files-http:${FLEXCRM_IMAGE_TAG:-latest}
+    user: "10001:10001"
+    mem_limit: 1792M
+    stop_signal: SIGQUIT
+    stop_grace_period: 30s
+    tmpfs: *php-http-tmpfs
+    environment:
+      <<: *php-env-base
+      FLEXCRM_CELL: office-files
+      FLEXCRM_FPM_MAX_CHILDREN: "8"
+      FLEXCRM_PHP_MEMORY_LIMIT: 192M
+      DB_USERNAME: office_files_runtime
+      FLEXCRM_SECRETS_DIR: /run/secrets/office-files
+      S3_ENDPOINT: ${S3_ENDPOINT:-}
+      S3_BUCKET: ${S3_BUCKET:-}
+      S3_GC_RETENTION_HOURS: ${S3_GC_RETENTION_HOURS:-217}
+      CLAMAV_ENDPOINT: tcp://clamav:3310
+    volumes:
+      - type: volume
+        source: office-files-storage
+        target: /var/lib/flexcrm/storage
+        volume:
+          nocopy: true
+      - type: bind
+        source: ${FLEXCRM_SECRETS_DIR:-./secrets}/office-files
+        target: /run/secrets/office-files
+        read_only: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  office-files-worker:
+    <<: *hardened-common
+    image: ${FLEXCRM_IMAGE_PREFIX:-flexcrm}/office-files-worker:${FLEXCRM_IMAGE_TAG:-latest}
+    user: "10001:10001"
+    mem_limit: 1792M
+    stop_signal: SIGTERM
+    stop_grace_period: 35s
+    tmpfs: *php-worker-tmpfs
+    environment:
+      <<: *php-env-base
+      FLEXCRM_CELL: office-files
+      FLEXCRM_PHP_MEMORY_LIMIT: 256M
+      FLEXCRM_MAX_CONCURRENT_RENDERERS: "2"
+      FLEXCRM_RENDERER_CHILD_MEM_MB: "384"
+      DB_USERNAME: office_files_worker
+      FLEXCRM_SECRETS_DIR: /run/secrets/office-files
+      S3_ENDPOINT: ${S3_ENDPOINT:-}
+      S3_BUCKET: ${S3_BUCKET:-}
+      S3_GC_RETENTION_HOURS: ${S3_GC_RETENTION_HOURS:-217}
+      CLAMAV_ENDPOINT: tcp://clamav:3310
+    volumes:
+      - type: volume
+        source: office-files-storage
+        target: /var/lib/flexcrm/storage
+        volume:
+          nocopy: true
+      - type: bind
+        source: ${FLEXCRM_SECRETS_DIR:-./secrets}/office-files
+        target: /run/secrets/office-files
+        read_only: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      clamav:
+        condition: service_healthy
+
+  # ── 7-8. comms-social (PHP 8.6 HTTP + Worker) ─────────────────────────────────────────
+  comms-social-http:
+    <<: *hardened-common
+    image: ${FLEXCRM_IMAGE_PREFIX:-flexcrm}/comms-social-http:${FLEXCRM_IMAGE_TAG:-latest}
+    user: "10001:10001"
+    mem_limit: 1792M
+    stop_signal: SIGQUIT
+    stop_grace_period: 30s
+    tmpfs: *php-http-tmpfs
+    environment:
+      <<: *php-env-base
+      FLEXCRM_CELL: comms-social
+      FLEXCRM_FPM_MAX_CHILDREN: "12"
+      FLEXCRM_PHP_MEMORY_LIMIT: 128M
+      DB_USERNAME: comms_social_runtime
+      FLEXCRM_SECRETS_DIR: /run/secrets/comms-social
+      BROADCAST_CONNECTION: reverb
+      REVERB_HOST: reverb
+      REVERB_PORT: "8081"
+      REVERB_SCHEME: http
+      REVERB_APP_SECRET_FILE: /run/secrets/comms-social/reverb_app_secret
+    volumes:
+      - type: volume
+        source: comms-social-storage
+        target: /var/lib/flexcrm/storage
+        volume:
+          nocopy: true
+      - type: bind
+        source: ${FLEXCRM_SECRETS_DIR:-./secrets}/comms-social
+        target: /run/secrets/comms-social
+        read_only: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      reverb:
+        condition: service_started
+
+  comms-social-worker:
+    <<: *hardened-common
+    image: ${FLEXCRM_IMAGE_PREFIX:-flexcrm}/comms-social-worker:${FLEXCRM_IMAGE_TAG:-latest}
+    user: "10001:10001"
+    mem_limit: 1024M
+    stop_signal: SIGTERM
+    stop_grace_period: 35s
+    tmpfs: *php-worker-tmpfs
+    environment:
+      <<: *php-env-base
+      FLEXCRM_CELL: comms-social
+      FLEXCRM_PHP_MEMORY_LIMIT: 192M
+      DB_USERNAME: comms_social_worker
+      FLEXCRM_SECRETS_DIR: /run/secrets/comms-social
+      BROADCAST_CONNECTION: reverb
+      REVERB_HOST: reverb
+      REVERB_PORT: "8081"
+      REVERB_SCHEME: http
+      REVERB_APP_SECRET_FILE: /run/secrets/comms-social/reverb_app_secret
+    volumes:
+      - type: volume
+        source: comms-social-storage
+        target: /var/lib/flexcrm/storage
+        volume:
+          nocopy: true
+      - type: bind
+        source: ${FLEXCRM_SECRETS_DIR:-./secrets}/comms-social
+        target: /run/secrets/comms-social
+        read_only: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      reverb:
+        condition: service_started
+
+  # ── 9-10. ai-gateway (PHP 8.6 HTTP + Worker) ──────────────────────────────────────────
+  ai-gateway-http:
+    <<: *hardened-common
+    image: ${FLEXCRM_IMAGE_PREFIX:-flexcrm}/ai-gateway-http:${FLEXCRM_IMAGE_TAG:-latest}
+    user: "10001:10001"
+    mem_limit: 2560M
+    stop_signal: SIGQUIT
+    stop_grace_period: 30s
+    tmpfs: *php-http-tmpfs
+    environment:
+      <<: *php-env-base
+      FLEXCRM_CELL: ai-gateway
+      FLEXCRM_FPM_MAX_CHILDREN: "12"
+      FLEXCRM_PHP_MEMORY_LIMIT: 192M
+      DB_USERNAME: ai_gateway_runtime
+      FLEXCRM_SECRETS_DIR: /run/secrets/ai-gateway
+    volumes:
+      - type: volume
+        source: ai-gateway-storage
+        target: /var/lib/flexcrm/storage
+        volume:
+          nocopy: true
+      - type: bind
+        source: ${FLEXCRM_SECRETS_DIR:-./secrets}/ai-gateway
+        target: /run/secrets/ai-gateway
+        read_only: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  ai-gateway-worker:
+    <<: *hardened-common
+    image: ${FLEXCRM_IMAGE_PREFIX:-flexcrm}/ai-gateway-worker:${FLEXCRM_IMAGE_TAG:-latest}
+    user: "10001:10001"
+    mem_limit: 1280M
+    stop_signal: SIGTERM
+    stop_grace_period: 35s
+    tmpfs: *php-worker-tmpfs
+    environment:
+      <<: *php-env-base
+      FLEXCRM_CELL: ai-gateway
+      FLEXCRM_PHP_MEMORY_LIMIT: 256M
+      DB_USERNAME: ai_gateway_worker
+      FLEXCRM_SECRETS_DIR: /run/secrets/ai-gateway
+    volumes:
+      - type: volume
+        source: ai-gateway-storage
+        target: /var/lib/flexcrm/storage
+        volume:
+          nocopy: true
+      - type: bind
+        source: ${FLEXCRM_SECRETS_DIR:-./secrets}/ai-gateway
+        target: /run/secrets/ai-gateway
+        read_only: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  # ── 11-13. Node >= 26.13.1 + libatomic1 Sidecars ───────────────────────────────────────
+  vaulter-collab-hub:
+    <<: *hardened-common
+    image: ${FLEXCRM_IMAGE_PREFIX:-flexcrm}/vaulter-collab-hub:${FLEXCRM_IMAGE_TAG:-latest}
+    user: "1000:1000"
+    mem_limit: 512M
+    stop_signal: SIGTERM
+    stop_grace_period: 40s
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=64m
+    ports:
+      - "127.0.0.1:1234:1234"
+      - "127.0.0.1:1235:1235"
+    environment:
+      NODE_ENV: production
+      VAULTER_COLLAB_PORT: "1234"
+      VAULTER_COLLAB_MANAGEMENT_HOST: 127.0.0.1
+      VAULTER_COLLAB_MANAGEMENT_PORT: "1235"
+      VAULTER_COLLAB_STRICT_PROFILE: "true"
+      VAULTER_COLLAB_MODE: durable
+      VAULTER_BACKEND_URL: http://office-files-http:8080
+      VAULTER_COLLAB_CONTROL_REDIS_URL: redis://redis:6379/0
+      FLEXCRM_SECRETS_DIR: /run/secrets/vaulter-collab-hub
+    volumes:
+      - type: bind
+        source: ${FLEXCRM_SECRETS_DIR:-./secrets}/vaulter-collab-hub
+        target: /run/secrets/vaulter-collab-hub
+        read_only: true
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  vaulter-sheets-runtime:
+    <<: *hardened-common
+    image: ${FLEXCRM_IMAGE_PREFIX:-flexcrm}/vaulter-sheets-runtime:${FLEXCRM_IMAGE_TAG:-latest}
+    user: "1000:1000"
+    mem_limit: 1024M
+    stop_signal: SIGTERM
+    stop_grace_period: 30s
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=128m
+    ports:
+      - "127.0.0.1:3100:3100"
+    environment:
+      NODE_ENV: production
+      PORT: "3100"
+      SHEETS_RUNTIME_TOKEN_FILE: /run/secrets/vaulter-sheets-runtime/token
+    volumes:
+      - type: bind
+        source: ${FLEXCRM_SECRETS_DIR:-./secrets}/vaulter-sheets-runtime
+        target: /run/secrets/vaulter-sheets-runtime
+        read_only: true
+
+  vaulter-sheets-realtime:
+    <<: *hardened-common
+    image: ${FLEXCRM_IMAGE_PREFIX:-flexcrm}/vaulter-sheets-realtime:${FLEXCRM_IMAGE_TAG:-latest}
+    user: "1000:1000"
+    mem_limit: 512M
+    stop_signal: SIGTERM
+    stop_grace_period: 30s
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=64m
+    ports:
+      - "127.0.0.1:3101:3101"
+    environment:
+      NODE_ENV: production
+      PORT: "3101"
+      SHEETS_REALTIME_OWNER_URL: http://office-files-http:8080
+      SHEETS_REALTIME_OWNER_TOKEN_FILE: /run/secrets/vaulter-sheets-realtime/token
+    volumes:
+      - type: bind
+        source: ${FLEXCRM_SECRETS_DIR:-./secrets}/vaulter-sheets-realtime
+        target: /run/secrets/vaulter-sheets-realtime
+        read_only: true
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  # ── 14-16. agent-hub, knowkit-docling, clamav (>=1.5.5) ───────────────────────────────
+  agent-hub:
+    <<: *hardened-common
+    image: ${FLEXCRM_IMAGE_PREFIX:-flexcrm}/agent-hub:${FLEXCRM_IMAGE_TAG:-latest}
+    user: "1000:1000"
+    mem_limit: 256M
+    stop_signal: SIGTERM
+    stop_grace_period: 45s
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=128m
+      - /run:rw,nosuid,nodev,size=16m
+    environment:
+      RUST_LOG: info,agenthub=info
+      AGENTHUB_SANDBOX_CGROUP_MODE: fallback_pgroup
+      FLEXCRM_SECRETS_DIR: /run/secrets/agent-hub
+    volumes:
+      - type: volume
+        source: agent-hub-data
+        target: /var/lib/agenthub
+        volume:
+          nocopy: true
+      - type: bind
+        source: ${FLEXCRM_SECRETS_DIR:-./secrets}/agent-hub
+        target: /run/secrets/agent-hub
+        read_only: true
+
+  knowkit-docling:
+    <<: *hardened-common
+    image: ${FLEXCRM_IMAGE_PREFIX:-flexcrm}/knowkit-docling:${FLEXCRM_IMAGE_TAG:-latest}
+    user: "1000:1000"
+    mem_limit: 2048M
+    stop_signal: SIGTERM
+    stop_grace_period: 30s
+    tmpfs:
+      - /run:rw,nosuid,nodev,size=16m
+    environment:
+      HF_HUB_OFFLINE: "1"
+      DOCLING_ARTIFACTS_PATH: /models
+      TMPDIR: /tmp/docling
+      FLEXCRM_SECRETS_DIR: /run/secrets/knowkit-docling
+    volumes:
+      - type: volume
+        source: knowkit-docling-scratch
+        target: /tmp/docling
+        volume:
+          nocopy: true
+      - type: bind
+        source: ${FLEXCRM_SECRETS_DIR:-./secrets}/knowkit-docling
+        target: /run/secrets/knowkit-docling
+        read_only: true
+
+  clamav:
+    <<: *hardened-common
+    image: ${FLEXCRM_CLAMAV_IMAGE:-clamav/clamav-debian:1.5.5}
+    user: "100:101"
+    mem_limit: 3584M
+    stop_signal: SIGTERM
+    stop_grace_period: 30s
+    tmpfs:
+      - /run:rw,nosuid,nodev,size=32m
+    environment:
+      CLAMAV_NO_CLAMD: "false"
+      CLAMAV_NO_FRESHCLAMD: "false"
+      FLEXCRM_SECRETS_DIR: /run/secrets/clamav
+    # NEVER mount over /etc/clamav (FM-23); /tmp/scans MUST be disk-backed volume (never tmpfs)
+    volumes:
+      - type: volume
+        source: clamav-data
+        target: /var/lib/clamav-data
+        volume:
+          nocopy: true
+      - type: volume
+        source: clamav-scans
+        target: /tmp/scans
+        volume:
+          nocopy: true
+      - type: bind
+        source: ${FLEXCRM_SECRETS_DIR:-./secrets}/clamav
+        target: /run/secrets/clamav
+        read_only: true
+    healthcheck:
+      test: ["CMD-SHELL", "clamdscan --ping 3 || clamdcheck"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+
+  # ── 17-19. Infra: reverb, redis (7), postgres (PG 19) ──────────────────────────────────
+  reverb:
+    <<: *hardened-common
+    image: ${FLEXCRM_IMAGE_PREFIX:-flexcrm}/reverb:${FLEXCRM_IMAGE_TAG:-latest}
+    user: "10001:10001"
+    mem_limit: 512M
+    stop_signal: SIGTERM
+    stop_grace_period: 30s
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
+    ports:
+      - "127.0.0.1:8081:8081"
+    tmpfs: *php-worker-tmpfs
+    environment:
+      <<: *php-env-base
+      FLEXCRM_CELL: comms-social
+      FLEXCRM_PHP_MEMORY_LIMIT: 256M
+      DB_USERNAME: comms_social_runtime
+      REVERB_SCALING_ENABLED: "true"
+      REVERB_SERVER_HOST: 0.0.0.0
+      REVERB_SERVER_PORT: "8081"
+      REVERB_APP_SECRET_FILE: /run/secrets/reverb/reverb_app_secret
+      FLEXCRM_SECRETS_DIR: /run/secrets/reverb
+    volumes:
+      - type: volume
+        source: reverb-storage
+        target: /var/lib/flexcrm/storage
+        volume:
+          nocopy: true
+      - type: bind
+        source: ${FLEXCRM_SECRETS_DIR:-./secrets}/reverb
+        target: /run/secrets/reverb
+        read_only: true
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  redis:
+    <<: *hardened-common
+    image: ${FLEXCRM_REDIS_IMAGE:-redis:7.4-alpine}
+    user: "999:999"
+    mem_limit: 1024M
+    stop_signal: SIGTERM
+    stop_grace_period: 30s
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --appendfsync
+      - everysec
+      - --maxmemory-policy
+      - noeviction
+      - --maxmemory
+      - 896mb
+      - --save
+      - ""
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=16m
+      - /run:rw,nosuid,nodev,size=16m
+    volumes:
+      - type: volume
+        source: redis-data
+        target: /data
+        volume:
+          nocopy: true
+      - type: bind
+        source: ${FLEXCRM_SECRETS_DIR:-./secrets}/redis
+        target: /run/secrets/redis
+        read_only: true
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  postgres:
+    <<: *hardened-common
+    image: ${FLEXCRM_POSTGRES_IMAGE:-pgvector/pgvector:pg19}
+    user: "999:999"
+    mem_limit: 4096M
+    stop_signal: SIGINT
+    stop_grace_period: 60s
+    environment:
+      PGDATA: /var/lib/postgresql/19/docker
+      POSTGRES_USER: ${POSTGRES_BOOTSTRAP_USER:-flexcrm_dba}
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres/bootstrap_password
+      POSTGRES_DB: flexcrm_control
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256 --auth-local=scram-sha-256 --locale-provider=builtin --builtin-locale=PG_UNICODE_FAST"
+    command:
+      - postgres
+      - -c
+      - password_encryption=scram-sha-256
+      - -c
+      - log_lock_waits=on
+      - -c
+      - max_locks_per_transaction=128
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=128m
+      - /var/run/postgresql:rw,nosuid,nodev,size=16m
+    volumes:
+      - type: volume
+        source: postgres-data
+        target: /var/lib/postgresql
+        volume:
+          nocopy: true
+      - type: bind
+        source: ${FLEXCRM_SECRETS_DIR:-./secrets}/postgres
+        target: /run/secrets/postgres
+        read_only: true
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-flexcrm_dba} -d flexcrm_control"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+networks:
+  flexcrm-internal:
+    driver: bridge
+    internal: false
+
+volumes:
+  control-plane-storage:
+  crm-core-storage:
+  office-files-storage:
+  comms-social-storage:
+  ai-gateway-storage:
+  agent-hub-data:
+  knowkit-docling-scratch:
+  clamav-data:
+  clamav-scans:
+  reverb-storage:
+  redis-data:
+  postgres-data:

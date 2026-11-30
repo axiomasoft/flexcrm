@@ -1,0 +1,118 @@
+# Local Development & CI Compose Manifest (includes Apache-2.0 SeaweedFS S3)
+# Production uses ONLY root compose.prod.yaml (Ceph RGW / RU S3 via env).
+
+name: flexcrm-dev
+
+services:
+  postgres:
+    image: ${FLEXCRM_POSTGRES_IMAGE:-pgvector/pgvector:pg19}
+    stop_signal: SIGINT
+    environment:
+      PGDATA: /var/lib/postgresql/19/docker
+      POSTGRES_USER: ${TEST_PGUSERNAME:-flexcrm_dba}
+      POSTGRES_PASSWORD: ${TEST_PGPASSWORD:-flexcrm_dev_only_pass}
+      POSTGRES_DB: ${TEST_PGMAINTENANCE_DB:-flexcrm_control}
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256 --auth-local=scram-sha-256 --locale-provider=builtin --builtin-locale=PG_UNICODE_FAST"
+    command:
+      - postgres
+      - -c
+      - password_encryption=scram-sha-256
+      - -c
+      - log_lock_waits=on
+      - -c
+      - max_locks_per_transaction=128
+    ports:
+      - "127.0.0.1:${DEV_PG_PORT:-55432}:5432"
+    volumes:
+      - type: volume
+        source: dev-postgres-data
+        target: /var/lib/postgresql
+        volume:
+          nocopy: true
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-flexcrm_dba} -d $${POSTGRES_DB:-flexcrm_control}"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: ${FLEXCRM_REDIS_IMAGE:-redis:7.4-alpine}
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --appendfsync
+      - everysec
+      - --maxmemory-policy
+      - noeviction
+    ports:
+      - "127.0.0.1:${DEV_REDIS_PORT:-6379}:6379"
+    volumes:
+      - type: volume
+        source: dev-redis-data
+        target: /data
+        volume:
+          nocopy: true
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+  seaweedfs:
+    image: ${FLEXCRM_SEAWEEDFS_IMAGE:-chrislusf/seaweedfs:3.82}
+    command:
+      - server
+      - -dir=/data
+      - -s3
+      - -s3.port=8333
+      - -s3.config=/etc/seaweedfs/s3.json
+    ports:
+      - "127.0.0.1:${SEAWEEDFS_S3_PORT:-8333}:8333"
+      - "127.0.0.1:${SEAWEEDFS_FILER_PORT:-8888}:8888"
+    volumes:
+      - type: volume
+        source: dev-seaweedfs-data
+        target: /data
+        volume:
+          nocopy: true
+      - type: bind
+        source: ./docker/seaweedfs
+        target: /etc/seaweedfs
+        read_only: true
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8888/ || exit 1"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  clamav:
+    image: ${FLEXCRM_CLAMAV_IMAGE:-clamav/clamav-debian:1.5.5}
+    mem_limit: 3584M
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      CLAMAV_OFFLINE: "true"
+    tmpfs:
+      - /run:rw,nosuid,nodev,size=32m
+    volumes:
+      - type: volume
+        source: dev-clamav-data
+        target: /var/lib/clamav-data
+        volume:
+          nocopy: true
+      - type: volume
+        source: dev-clamav-scans
+        target: /tmp/scans
+        volume:
+          nocopy: true
+
+volumes:
+  dev-postgres-data:
+  dev-redis-data:
+  dev-seaweedfs-data:
+  dev-clamav-data:
+  dev-clamav-scans:
