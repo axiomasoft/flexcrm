@@ -80,7 +80,7 @@ final class SchemaDigestCalculator
         SELECT pg_catalog.encode(
             pg_catalog.sha256(
                 pg_catalog.convert_to(
-                    pg_catalog.coalesce(
+                    COALESCE(
                         pg_catalog.string_agg(line::text, E'\n' ORDER BY line::text COLLATE "C"),
                         ''
                     ),

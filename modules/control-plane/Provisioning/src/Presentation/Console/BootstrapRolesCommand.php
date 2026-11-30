@@ -47,13 +47,17 @@ final class BootstrapRolesCommand extends Command
             }
         }
 
+        $plane = (string) $this->option('plane');
+        if (!in_array($plane, ['control', 'tenant'], true)) {
+            throw new RuntimeException('The bootstrap plane must be control or tenant.');
+        }
+
         $targetDb = $this->option('database');
         $dbName = is_string($targetDb) && $targetDb !== '' ? $targetDb : self::requireEnv('DB_DATABASE');
         $dbaPdo = self::connectDirectDba($dbName);
 
         $report = $bootstrapper->bootstrapClusterRoles($dbaPdo, $passwords);
         if (is_string($targetDb) && $targetDb !== '') {
-            $plane = (string) $this->option('plane');
             $schemas = $plane === 'control'
                 ? ClusterRoleBootstrapper::CONTROL_SCHEMA_OWNERS
                 : ClusterRoleBootstrapper::TENANT_SCHEMA_OWNERS;
@@ -79,8 +83,8 @@ final class BootstrapRolesCommand extends Command
         $user = self::requireEnv('DB_USERNAME');
         $password = getenv('DB_PASSWORD');
         $sslmode = getenv('DB_SSLMODE') ?: 'prefer';
-        if ((int) $port === 6432) {
-            throw new RuntimeException('DBA role bootstrap must run over direct PostgreSQL port (not pooler 6432).');
+        if ($port !== '5432') {
+            throw new RuntimeException('DBA role bootstrap must run over direct PostgreSQL port 5432.');
         }
 
         return new PDO(

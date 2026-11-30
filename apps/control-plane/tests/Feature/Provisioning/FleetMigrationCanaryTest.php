@@ -11,6 +11,7 @@ use FlexChassis\Testing\PostgresAdmin;
 use FlexChassis\Testing\TestGuardConfig;
 use FlexChassis\Testing\TestRunJournal;
 use FlexCrm\Modules\Provisioning\Application\FleetMigrationRunner;
+use FlexCrm\Modules\Provisioning\Infrastructure\Postgres\ClusterRoleBootstrapper;
 use FlexCrm\Modules\Provisioning\Infrastructure\Postgres\SchemaDigestCalculator;
 use PDO;
 use PDOException;
@@ -51,7 +52,7 @@ final class FleetMigrationCanaryTest extends TestCase
         $jitterDelays = [];
         $lockFaultOnce = true;
 
-        $connector = static fn (array $target): PDO => new FakeTenantPdo();
+        $connector = static fn (array $target): PDO => new FakeTenantPdo($target['database_name']);
         $migrator = static function (PDO $tenantPdo, array $target) use (&$lockFaultOnce): void {
             if ($lockFaultOnce && str_ends_with($target['account_id'], '000000000001')) {
                 $lockFaultOnce = false;
@@ -128,7 +129,7 @@ final class FleetMigrationCanaryTest extends TestCase
         $res = $runner->advance(
             $controlPdo,
             'v2.4.0-drift',
-            static fn (): PDO => new FakeTenantPdo(),
+            static fn (array $target): PDO => new FakeTenantPdo($target['database_name']),
             static function (): void {},
             static fn (): string => $driftedDigest,
         );
@@ -141,7 +142,7 @@ final class FleetMigrationCanaryTest extends TestCase
         $blocked = $runner->advance(
             $controlPdo,
             'v2.4.0-drift',
-            static fn (): PDO => new FakeTenantPdo(),
+            static fn (array $target): PDO => new FakeTenantPdo($target['database_name']),
             static function (): void {},
             static fn (): string => $targetDigest,
         );
@@ -161,12 +162,13 @@ final class FleetMigrationCanaryTest extends TestCase
 
         $runner = new FleetMigrationRunner();
         $runner->registerMigration($controlPdo, 'v2.5.0-jit', 'expand', 2, $targetDigest);
+        $controlPdo->migrations['v2.5.0-jit']['status'] = 'completed';
 
         $ok = $runner->migrateDormantJustInTime(
             $controlPdo,
             $accOk,
             'v2.5.0-jit',
-            static fn (): PDO => new FakeTenantPdo(),
+            static fn (array $target): PDO => new FakeTenantPdo($target['database_name']),
             static function (): void {},
             static fn (): string => $targetDigest,
             15,
@@ -181,7 +183,7 @@ final class FleetMigrationCanaryTest extends TestCase
             $controlPdo,
             $accSlow,
             'v2.5.0-jit',
-            static fn (): PDO => new FakeTenantPdo(),
+            static fn (array $target): PDO => new FakeTenantPdo($target['database_name']),
             static function (): void {},
             static fn (): string => $targetDigest,
             15,
@@ -203,10 +205,132 @@ final class FleetMigrationCanaryTest extends TestCase
         $runner->advance(
             $pooledControlPdo,
             'v2.5.1-pooler',
-            static fn (): PDO => new FakeTenantPdo(),
+            static fn (array $target): PDO => new FakeTenantPdo($target['database_name']),
             static function (): void {},
             static fn (): string => $targetDigest,
         );
+    }
+
+    #[Group('unit')]
+    public function test_interrupted_wave_resumes_before_soaking_and_rechecks_health_between_batches(): void
+    {
+        $control = new InMemoryControlPlanePdo();
+        $runner = new FleetMigrationRunner();
+        $digest = str_repeat('f', 64);
+        $tag = 'v2.3-resume';
+        $accounts = [];
+        for ($i = 1; $i <= 25; $i++) {
+            $id = sprintf('018f0000-0000-7000-8000-%012d', $i);
+            $accounts[] = $id;
+            $control->addRoute($id, sprintf('acc_%016x', $i), 'secret://cluster/direct');
+        }
+        $connector = static fn (array $target): PDO => new FakeTenantPdo($target['database_name']);
+        $digestCalculator = static fn (): string => $digest;
+        $migrator = static function (): void {};
+        $options = ['canary_1_soak_seconds' => 0, 'canary_10_soak_seconds' => 0];
+        $runner->registerMigration($control, $tag, 'expand', 2, $digest);
+
+        $failed = $runner->advance(
+            $control, $tag, static fn () => throw new RuntimeException('connection refused'), $migrator, $digestCalculator,
+        );
+        self::assertSame('paused', $failed['status']);
+        self::assertArrayNotHasKey('completed_at', $failed['stats']['waves']['canary_1']);
+        self::assertSame([$accounts[0]], $failed['stats']['waves']['canary_1']['accounts']);
+        self::assertSame('canary_1', $runner->resume($control, $tag)['status']);
+        $retried = $runner->advance($control, $tag, $connector, $migrator, $digestCalculator, options: $options);
+        self::assertSame('canary_1', $retried['status']);
+        self::assertSame(1, $retried['synced']);
+        self::assertSame(1, $retried['stats']['total_failed']);
+        self::assertArrayHasKey('completed_at', $retried['stats']['waves']['canary_1']);
+        self::assertSame('canary_10', $runner->advance(
+            $control, $tag, $connector, $migrator, $digestCalculator, options: $options,
+        )['status']);
+
+        $batchSizes = [];
+        $dispatch = static function (array $targets, string $claim) use (
+            $runner, $control, $tag, $connector, $migrator, $digestCalculator, &$batchSizes,
+        ): array {
+            $batchSizes[] = count($targets);
+            self::assertTrue($runner->advance($control, $tag, $connector, $migrator, $digestCalculator)['busy']);
+
+            return array_map(static fn (array $target): array => $runner->runClaimedTarget(
+                $control, $tag, $claim, $target, $connector, $migrator, $digestCalculator, 'crm_core_migrator',
+            ), $targets);
+        };
+        $health = static function () use (&$batchSizes): array {
+            return match (count($batchSizes)) {
+                0 => ['iops_pct' => 25],
+                1 => ['iops_pct' => 80],
+                default => ['p99_increase_pct' => 40],
+            };
+        };
+        $rolling = $runner->advance(
+            $control, $tag, $connector, $migrator, $digestCalculator, $health, $options + ['dispatch' => $dispatch],
+        );
+        self::assertSame([4, 1], $batchSizes);
+        self::assertSame('paused', $rolling['status']);
+        self::assertSame(5, $rolling['processed']);
+        self::assertArrayNotHasKey('completed_at', $rolling['stats']['waves']['rolling_100']);
+    }
+
+    #[Group('unit')]
+    public function test_jit_rejects_ineligible_routes_and_stale_synced_incarnations(): void
+    {
+        $control = new InMemoryControlPlanePdo();
+        $runner = new FleetMigrationRunner();
+        $tag = 'v2.3-jit';
+        $account = '018f0000-0000-7000-8000-000000000001';
+        $digest = str_repeat('e', 64);
+        $control->addRoute($account, 'acc_0000000000000001', 'secret://cluster/direct', 'dormant_behind');
+        $runner->registerMigration($control, $tag, 'expand', 2, $digest);
+        $control->migrations[$tag]['status'] = 'paused';
+        $connectAttempts = 0;
+        $duringMigration = static function () use ($control, $tag): void {};
+        $attempt = static function () use ($runner, $control, $account, $tag, $digest, &$connectAttempts, &$duringMigration): array {
+            return $runner->migrateDormantJustInTime(
+                $control,
+                $account,
+                $tag,
+                static function () use (&$connectAttempts): FakeTenantPdo {
+                    $connectAttempts++;
+
+                    return new FakeTenantPdo('acc_0000000000000001');
+                },
+                static function () use (&$duringMigration): void {
+                    $duringMigration();
+                },
+                static fn (): string => $digest,
+            );
+        };
+        self::assertSame(503, $attempt()['http_status']);
+        self::assertSame(0, $connectAttempts);
+        $control->migrations[$tag]['status'] = 'completed';
+        // Holding an active wave claim must not block dormant JIT migration on an active route.
+        $control->migrations[$tag]['claim'] = 'wave-claim-token';
+        $control->routes[$account]['route_state'] = 'fenced';
+        self::assertSame(503, $attempt()['http_status']);
+        self::assertSame(0, $connectAttempts);
+        $control->routes[$account]['route_state'] = 'active';
+        $control->schemaStates[$account]['status'] = 'dormant_behind';
+        // Pausing the release while JIT migrates must abort cleanly before commit.
+        $duringMigration = static function () use ($control, $tag): void {
+            $control->migrations[$tag]['status'] = 'paused';
+        };
+        self::assertSame(503, $attempt()['http_status']);
+        self::assertSame(1, $connectAttempts);
+        self::assertSame('dormant_behind', $control->schemaStates[$account]['status']);
+
+        $control->migrations[$tag]['status'] = 'completed';
+        $duringMigration = static function (): void {};
+        self::assertSame(200, $attempt()['http_status']);
+        self::assertSame(2, $connectAttempts);
+        $control->schemaStates[$account]['status'] = 'synced';
+        $control->schemaStates[$account]['applied_release_tag'] = $tag;
+        self::assertSame(200, $attempt()['http_status']);
+        self::assertSame(2, $connectAttempts);
+        $control->routes[$account]['incarnation'] = '018f0000-0000-7000-8000-000000000002';
+        self::assertSame(503, $attempt()['http_status']);
+        self::assertSame(2, $connectAttempts);
     }
 
     #[Group('pg-integration')]
@@ -250,6 +374,11 @@ final class FleetMigrationCanaryTest extends TestCase
         $provisioner->create($controlDb);
         try {
             $controlPdo = $connect($controlDb, null);
+            $passwords = [];
+            foreach (ClusterRoleBootstrapper::loginRoleNames() as $loginRole) {
+                $passwords[$loginRole] = self::env('FLEXCRM_DB_PASSWORD_'.strtoupper($loginRole));
+            }
+            (new ClusterRoleBootstrapper())->bootstrapClusterRoles($controlPdo, $passwords);
             $controlPdo->exec('CREATE SCHEMA IF NOT EXISTS provisioning; CREATE SCHEMA IF NOT EXISTS identity; CREATE SCHEMA IF NOT EXISTS integration;');
             // Minimal DDL matching cp_fleet_migrations, cp_schema_states, cp_control_routes for live canary verification.
             $controlPdo->exec(<<<'SQL'
@@ -301,7 +430,9 @@ final class FleetMigrationCanaryTest extends TestCase
                 $provisioner->create($accDb);
                 $tenantDbs[] = $accDb;
                 $p = $connect($accDb, null);
-                $p->exec('CREATE SCHEMA IF NOT EXISTS org; CREATE TABLE org.canary_probe (id integer PRIMARY KEY);');
+                $p->exec('GRANT CONNECT ON DATABASE "'.$accDb.'" TO crm_core_migrator');
+                $p->exec('CREATE SCHEMA org AUTHORIZATION crm_core_owner; SET ROLE crm_core_owner;
+                    CREATE TABLE org.canary_probe (id integer PRIMARY KEY); RESET ROLE');
                 unset($p);
 
                 $accId = sprintf('018f0000-0000-7000-b000-%012d', $i);
@@ -343,7 +474,7 @@ final class FleetMigrationCanaryTest extends TestCase
             $w1 = $runner->advance(
                 $controlPdo,
                 'v2.9.0-pg',
-                static fn (array $target): PDO => $connect($target['database_name'], null),
+                static fn (array $target): PDO => $connect($target['database_name'], 'crm_core_migrator'),
                 static function (PDO $tenantPdo): void {
                     $tenantPdo->exec('ALTER TABLE org.canary_probe ADD COLUMN IF NOT EXISTS note text');
                 },
@@ -360,18 +491,15 @@ final class FleetMigrationCanaryTest extends TestCase
             );
             self::assertSame('canary_1', $w1['status']);
             self::assertSame(1, $w1['synced']);
-            $retries = (int) $controlPdo->prepare('SELECT lock_timeout_retries FROM provisioning.cp_schema_states WHERE account_id = ?')
-                ->execute([$accounts[0]['id']]) ?: 0;
             $retryStmt = $controlPdo->prepare('SELECT lock_timeout_retries FROM provisioning.cp_schema_states WHERE account_id = ?');
             $retryStmt->execute([$accounts[0]['id']]);
             self::assertSame(1, (int) $retryStmt->fetchColumn());
-            unset($retries);
 
             $t1 = $t0->modify('+16 minutes');
             $w2 = $runner->advance(
                 $controlPdo,
                 'v2.9.0-pg',
-                static fn (array $target): PDO => $connect($target['database_name'], null),
+                static fn (array $target): PDO => $connect($target['database_name'], 'crm_core_migrator'),
                 static function (PDO $tenantPdo): void {
                     $tenantPdo->exec('ALTER TABLE org.canary_probe ADD COLUMN IF NOT EXISTS note text');
                 },
@@ -385,7 +513,7 @@ final class FleetMigrationCanaryTest extends TestCase
             $w3 = $runner->advance(
                 $controlPdo,
                 'v2.9.0-pg',
-                static fn (array $target): PDO => $connect($target['database_name'], null),
+                static fn (array $target): PDO => $connect($target['database_name'], 'crm_core_migrator'),
                 static function (PDO $tenantPdo): void {
                     $tenantPdo->exec('ALTER TABLE org.canary_probe ADD COLUMN IF NOT EXISTS note text');
                 },
@@ -507,26 +635,37 @@ final class InMemoryControlPlaneStatement extends PDOStatement
         }
         if (str_contains($sql, 'FROM provisioning.cp_fleet_migrations')) {
             if (isset($this->store->migrations[$params[0]])) {
-                $this->rows = [$this->store->migrations[$params[0]]];
+                $this->rows = [$this->store->migrations[$params[0]] + ['claim' => null]];
             }
             return true;
         }
         if (str_contains($sql, 'UPDATE provisioning.cp_fleet_migrations')) {
-            foreach ($this->store->migrations as &$m) {
-                if ($m['id'] === $params[3]) {
-                    $m['status'] = $params[0];
-                    $m['stats_json_text'] = $params[1];
+            foreach ($this->store->migrations as &$migration) {
+                if (str_contains($sql, 'pg_try_advisory_xact_lock')) {
+                    if ($migration['id'] === $params[2] && $migration['status'] === $params[3] && !isset($migration['claim'])) {
+                        $migration['claim'] = $params[0];
+                        $this->rows = [['id' => $migration['id']]];
+                    }
+                } elseif (str_contains($sql, "SET stats_json = stats_json - '_claim'")) {
+                    if ($migration['id'] === $params[0] && ($migration['claim'] ?? null) === $params[1]) {
+                        unset($migration['claim']);
+                    }
+                } elseif ($migration['id'] === $params[5] && ($migration['claim'] ?? null) === $params[6]) {
+                    $migration['status'] = $params[0];
+                    $migration['stats_json_text'] = $params[1];
+                    $this->rows = [['id' => $migration['id']]];
                 }
             }
             return true;
         }
-        if (str_contains($sql, 'FROM provisioning.cp_control_routes r')) {
+        if (str_starts_with(ltrim($sql), 'SELECT r.account_id') && str_contains($sql, 'FROM provisioning.cp_control_routes r')) {
             if (str_contains($sql, 'WHERE r.account_id = ?')) {
                 $r = $this->store->routes[$params[0]] ?? null;
                 if ($r !== null) {
                     $s = $this->store->schemaStates[$params[0]] ?? null;
                     $this->rows[] = $r + [
-                        'state_status' => $s['status'] ?? 'dormant_behind',
+                        'state_status' => $s['status'] ?? null,
+                        'last_incarnation' => $s['last_incarnation'] ?? null,
                         'applied_release_tag' => $s['applied_release_tag'] ?? '',
                         'drift_detected' => $s['drift_detected'] ?? false,
                     ];
@@ -537,11 +676,12 @@ final class InMemoryControlPlaneStatement extends PDOStatement
             foreach ($this->store->routes as $accId => $r) {
                 $s = $this->store->schemaStates[$accId] ?? null;
                 $status = $s['status'] ?? 'migrating';
-                if ($status === 'dormant_behind') {
+                if ($status === 'dormant_behind' || $r['route_state'] !== 'active') {
                     continue;
                 }
                 $this->rows[] = $r + [
                     'state_status' => $status,
+                    'last_incarnation' => $s['last_incarnation'] ?? null,
                     'applied_release_tag' => $s['applied_release_tag'] ?? '',
                     'drift_detected' => $s['drift_detected'] ?? false,
                 ];
@@ -585,6 +725,7 @@ final class InMemoryControlPlaneStatement extends PDOStatement
             $this->store->schemaStates[$accId]['drift_detected'] = $params[4] === 'true';
             $this->store->schemaStates[$accId]['last_migration_id'] = $params[5];
             $this->store->schemaStates[$accId]['status'] = $params[6];
+            $this->rows = [['account_id' => $accId]];
             return true;
         }
 
@@ -607,14 +748,30 @@ final class FakeTenantPdo extends PDO
 {
     private bool $inTx = false;
 
-    public function __construct()
+    public function __construct(private readonly string $database)
     {
         parent::__construct('sqlite::memory:');
     }
 
     public function getAttribute(int $attribute): mixed
     {
-        return $attribute === PDO::ATTR_DRIVER_NAME ? 'sqlite' : parent::getAttribute($attribute);
+        return $attribute === PDO::ATTR_DRIVER_NAME ? 'pgsql' : parent::getAttribute($attribute);
+    }
+
+    public function query(string $query, ?int $fetchMode = null, mixed ...$fetchModeArgs): PDOStatement|false
+    {
+        if (str_contains($query, 'pg_try_advisory_xact_lock')) {
+            return new FakeTenantStatement(['locked' => true]);
+        }
+
+        return new FakeTenantStatement([
+            'db' => $this->database,
+            'role' => 'crm_core_migrator',
+            'login' => 'crm_core_migrator',
+            'port' => 5432,
+            'major' => 19,
+            'elevated' => false,
+        ]);
     }
 
     public function beginTransaction(): bool
@@ -650,6 +807,18 @@ final class FakeTenantPdo extends PDO
 /** @internal */
 final class FakeTenantStatement extends PDOStatement
 {
+    public function __construct(private readonly array $row = []) {}
+
+    public function fetch(int $mode = PDO::FETCH_DEFAULT, int $cursorOrientation = PDO::FETCH_ORI_NEXT, int $cursorOffset = 0): mixed
+    {
+        return $this->row;
+    }
+
+    public function fetchColumn(int $column = 0): mixed
+    {
+        return array_values($this->row)[$column] ?? false;
+    }
+
     public function execute(?array $params = null): bool
     {
         return true;

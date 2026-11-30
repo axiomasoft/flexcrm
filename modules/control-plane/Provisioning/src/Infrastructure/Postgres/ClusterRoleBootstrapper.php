@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Provisioning\Infrastructure\Postgres;
 
+use FlexCrm\DbVerify\GrantsApplier;
 use InvalidArgumentException;
 use PDO;
 use RuntimeException;
@@ -52,6 +53,42 @@ final class ClusterRoleBootstrapper
         'billing' => 'cp',
         'ai_metering' => 'cp',
         'integration' => 'cp',
+    ];
+
+    private const array TENANT_RUNTIME_CALLERS = [
+        'crm_core_runtime',
+        'crm_core_worker',
+        'office_files_runtime',
+        'office_files_worker',
+        'comms_social_runtime',
+        'comms_social_worker',
+        'ai_gateway_runtime',
+        'ai_gateway_worker',
+    ];
+
+    private const array DEFINER_POLICIES = [
+        'org.resolve_visible_companies(uuid,uuid,text)' => ['org_tree_reader', [...self::TENANT_RUNTIME_CALLERS, 'crm_core_maintenance']],
+        'org.trg_org_tree_bump_epoch()' => ['org_tree_reader', ['crm_core_owner', 'crm_core_migrator']],
+        'org.trg_org_departments_closure_insert_fn()' => ['org_tree_reader', ['crm_core_owner', 'crm_core_migrator']],
+        'org.trg_org_departments_closure_reparent_fn()' => ['org_tree_reader', ['crm_core_owner', 'crm_core_migrator']],
+        'access.trg_acc_roles_invalidate_sessions()' => ['org_tree_reader', ['crm_core_owner', 'crm_core_migrator']],
+        'access.trg_acc_roles_check_company_change()' => ['org_tree_reader', ['crm_core_owner', 'crm_core_migrator']],
+        'access.trg_acc_ura_check_role_company()' => ['org_tree_reader', ['crm_core_owner', 'crm_core_migrator']],
+        'access.trg_acc_role_permissions_guard()' => ['org_tree_reader', ['crm_core_owner', 'crm_core_migrator']],
+        'access.trg_acc_ura_prevent_last_owner()' => ['org_tree_reader', ['crm_core_owner', 'crm_core_migrator']],
+        'access.trg_acc_ura_change()' => ['org_tree_reader', ['crm_core_owner', 'crm_core_migrator']],
+        'access.init_tenant_tx_ctx_v1(uuid,uuid,text,uuid,uuid,text,text,uuid,text)' => ['org_tree_reader', self::TENANT_RUNTIME_CALLERS],
+        'access.verify_epoch_fence_v1(text,uuid,text,text,uuid,bigint,bigint,bigint)' => ['org_tree_reader', self::TENANT_RUNTIME_CALLERS],
+        'access.consume_entity_quota_v1(text,text,numeric,numeric)' => ['org_tree_reader', self::TENANT_RUNTIME_CALLERS],
+        'access.consume_account_quota_v1(text,text,numeric,numeric)' => ['org_tree_reader', self::TENANT_RUNTIME_CALLERS],
+        'tasks.claim_wakeup_batch_v1(text,text[],integer,integer)' => ['org_tree_reader', ['crm_core_worker']],
+        'tasks.renew_wakeup_lease_v1(uuid,text,bigint,integer)' => ['org_tree_reader', ['crm_core_worker']],
+        'tasks.complete_wakeup_v1(uuid,text,bigint,text,timestamp with time zone,text)' => ['org_tree_reader', ['crm_core_worker']],
+        'files.extend_legal_hold_v1(uuid,timestamp with time zone,smallint,text)' => ['org_tree_reader', ['office_files_runtime', 'office_files_worker']],
+        'files.release_expired_legal_hold_v1(uuid,text)' => ['org_tree_reader', ['office_files_runtime', 'office_files_worker']],
+        'files.break_glass_release_legal_hold_v1(uuid,uuid,uuid,text,text)' => ['org_tree_reader', ['office_files_maintenance']],
+        'social.can_read_feed_audience_v1(uuid,text,ext.ltree,uuid)' => ['org_tree_reader', ['comms_social_runtime', 'comms_social_worker']],
+        'social.search_feed_ids_v1(text,ext.ltree[],uuid[],integer)' => ['org_tree_reader', ['comms_social_runtime', 'comms_social_worker']],
     ];
 
     /** @var array<string, list<string>> */
@@ -235,17 +272,41 @@ final class ClusterRoleBootstrapper
                 }
             }
 
-            foreach ($definitions as $name => $spec) {
-                $quotedMember = self::quoteIdent($name);
-                if ($spec['member_of'] !== null) {
-                    $quotedOwner = self::quoteIdent($spec['member_of']);
-                    $dbaPdo->exec("GRANT {$quotedOwner} TO {$quotedMember} WITH INHERIT TRUE, SET TRUE");
+            $memberships = $dbaPdo->query(<<<'SQL'
+                SELECT member.rolname AS member, parent.rolname AS parent, grantor.rolname AS grantor,
+                       m.admin_option, m.inherit_option, m.set_option
+                  FROM pg_catalog.pg_auth_members m
+                  JOIN pg_catalog.pg_roles member ON member.oid = m.member
+                  JOIN pg_catalog.pg_roles parent ON parent.oid = m.roleid
+                  JOIN pg_catalog.pg_roles grantor ON grantor.oid = m.grantor
+                SQL)->fetchAll(PDO::FETCH_ASSOC);
+            $grantor = $dbaPdo->query('SELECT current_user')->fetchColumn();
+            foreach ($memberships as $membership) {
+                $name = $membership['member'];
+                if (!isset($definitions[$name])) {
+                    continue;
                 }
-                // Enforce strict separation: cell migrators must NEVER inherit utility BYPASSRLS roles.
-                if (str_ends_with($name, '_migrator') || str_ends_with($name, '_runtime') || str_ends_with($name, '_worker')) {
-                    foreach (self::UTILITY_ROLES as $utility) {
-                        $dbaPdo->exec('REVOKE '.self::quoteIdent($utility)." FROM {$quotedMember}");
-                    }
+                if ($definitions[$name]['member_of'] === $membership['parent']
+                    && !self::asBool($membership['admin_option'])
+                    && self::asBool($membership['inherit_option'])
+                    && self::asBool($membership['set_option'])
+                    && $membership['grantor'] === $grantor) {
+                    continue;
+                }
+                $member = self::quoteIdent($name);
+                // Existing roles can have names outside the fixed FlexCRM identifier policy.
+                $dbaPdo->exec(sprintf(
+                    'REVOKE %s FROM %s GRANTED BY %s CASCADE',
+                    self::catalogIdentifier($membership['parent']),
+                    $member,
+                    self::catalogIdentifier($membership['grantor']),
+                ));
+            }
+            foreach ($definitions as $name => $spec) {
+                if ($spec['member_of'] !== null) {
+                    $owner = self::quoteIdent($spec['member_of']);
+                    $member = self::quoteIdent($name);
+                    $dbaPdo->exec("GRANT {$owner} TO {$member} WITH ADMIN FALSE, INHERIT TRUE, SET TRUE");
                 }
             }
 
@@ -291,6 +352,7 @@ final class ClusterRoleBootstrapper
         array $partitionedSchemas = self::PARTITIONED_TENANT_SCHEMAS,
     ): void {
         self::assertDbaSession($dbaPdo);
+        self::ensureGrantsApplierLoaded();
 
         $startedTx = !$dbaPdo->inTransaction();
         if ($startedTx) {
@@ -314,14 +376,19 @@ final class ClusterRoleBootstrapper
                 $dbaPdo->exec("REVOKE ALL ON SCHEMA {$qSchema} FROM PUBLIC");
                 $dbaPdo->exec("GRANT USAGE, CREATE ON SCHEMA {$qSchema} TO {$owner}, {$migrator}");
                 $dbaPdo->exec("GRANT USAGE ON SCHEMA {$qSchema} TO {$maintenance}, {$runtime}, {$worker}, flexcrm_archiver, flexcrm_replicator");
+                $dbaPdo->exec("REVOKE USAGE, UPDATE ON ALL SEQUENCES IN SCHEMA {$qSchema} FROM flexcrm_archiver");
 
                 $grantCreators = [$owner, $migrator];
                 foreach ($grantCreators as $creator) {
                     $dbaPdo->exec("ALTER DEFAULT PRIVILEGES FOR ROLE {$creator} IN SCHEMA {$qSchema} REVOKE ALL ON TABLES FROM PUBLIC");
                     $dbaPdo->exec("ALTER DEFAULT PRIVILEGES FOR ROLE {$creator} IN SCHEMA {$qSchema} GRANT SELECT ON TABLES TO flexcrm_archiver, flexcrm_replicator");
-                    $dbaPdo->exec("ALTER DEFAULT PRIVILEGES FOR ROLE {$creator} IN SCHEMA {$qSchema} GRANT USAGE, SELECT ON SEQUENCES TO flexcrm_archiver, flexcrm_replicator");
+                    $dbaPdo->exec("ALTER DEFAULT PRIVILEGES FOR ROLE {$creator} IN SCHEMA {$qSchema} GRANT SELECT ON SEQUENCES TO flexcrm_archiver, flexcrm_replicator");
 
-                    if ($schema !== 'integration') {
+                    $dbaPdo->exec("ALTER DEFAULT PRIVILEGES FOR ROLE {$creator} IN SCHEMA {$qSchema} REVOKE USAGE, UPDATE ON SEQUENCES FROM flexcrm_archiver");
+
+                    if ($schema === 'identity') {
+                        GrantsApplier::restrictIdentityDefaults($dbaPdo, $creator);
+                    } elseif ($schema !== 'integration') {
                         $dbaPdo->exec("ALTER DEFAULT PRIVILEGES FOR ROLE {$creator} IN SCHEMA {$qSchema} GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO {$runtime}, {$worker}, {$maintenance}");
                         $dbaPdo->exec("ALTER DEFAULT PRIVILEGES FOR ROLE {$creator} IN SCHEMA {$qSchema} GRANT USAGE, SELECT ON SEQUENCES TO {$runtime}, {$worker}, {$maintenance}");
                     } else {
@@ -331,9 +398,14 @@ final class ClusterRoleBootstrapper
                     }
                 }
 
+                if ($schema === 'identity') {
+                    GrantsApplier::applyIdentityGrants($dbaPdo);
+                }
+
                 if (in_array($schema, $partitionedSchemas, true)) {
                     $dbaPdo->exec("ALTER DEFAULT PRIVILEGES FOR ROLE {$maintenance} IN SCHEMA {$qSchema} GRANT SELECT ON TABLES TO flexcrm_archiver, flexcrm_replicator");
-                    $dbaPdo->exec("ALTER DEFAULT PRIVILEGES FOR ROLE {$maintenance} IN SCHEMA {$qSchema} GRANT USAGE, SELECT ON SEQUENCES TO flexcrm_archiver, flexcrm_replicator");
+                    $dbaPdo->exec("ALTER DEFAULT PRIVILEGES FOR ROLE {$maintenance} IN SCHEMA {$qSchema} GRANT SELECT ON SEQUENCES TO flexcrm_archiver, flexcrm_replicator");
+                    $dbaPdo->exec("ALTER DEFAULT PRIVILEGES FOR ROLE {$maintenance} IN SCHEMA {$qSchema} REVOKE USAGE, UPDATE ON SEQUENCES FROM flexcrm_archiver");
                 }
             }
 
@@ -381,13 +453,13 @@ final class ClusterRoleBootstrapper
     ): void {
         self::assertDbaSession($dbaPdo);
 
+        foreach (self::DEFINER_POLICIES as $signature => [$owner, $callers]) {
+            $ownerOverrides[$signature] ??= $owner;
+            $executeGrants[$signature] ??= $callers;
+        }
+
         $existingSchemas = $dbaPdo->query("SELECT nspname FROM pg_catalog.pg_namespace WHERE nspname NOT LIKE 'pg_%' AND nspname <> 'information_schema'")
             ->fetchAll(PDO::FETCH_COLUMN);
-        $extraOwnerSchemas = [];
-        foreach ($ownerOverrides as $targetOwner) {
-            // Covered via explicit definerGrantSchemas + any function schemas queried below.
-            unset($targetOwner);
-        }
         $fnSchemas = $dbaPdo->query(<<<'SQL'
             SELECT DISTINCT n.nspname
               FROM pg_catalog.pg_proc p
@@ -414,8 +486,11 @@ final class ClusterRoleBootstrapper
                     $dbaPdo->exec($sql);
                 }
 
+                $searchPath = $dbaPdo->query('SHOW search_path')->fetchColumn();
+                $dbaPdo->exec('SET LOCAL search_path = pg_catalog');
                 $functions = $dbaPdo->query(<<<'SQL'
                     SELECT p.oid::regprocedure::text AS signature,
+                           p.prokind AS kind,
                            n.nspname AS schema_name,
                            p.proname AS function_name,
                            pg_catalog.pg_get_userbyid(n.nspowner) AS schema_owner,
@@ -423,12 +498,14 @@ final class ClusterRoleBootstrapper
                       FROM pg_catalog.pg_proc p
                       JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
                      WHERE p.prosecdef
+                       AND p.prokind IN ('f', 'p')
                        AND n.nspname NOT IN ('pg_catalog', 'information_schema', 'ext')
                      ORDER BY n.nspname COLLATE "C", p.proname COLLATE "C"
                     SQL)->fetchAll(PDO::FETCH_ASSOC);
 
                 foreach ($functions as $fn) {
                     $signature = (string) $fn['signature'];
+                    $kind = ($fn['kind'] ?? 'f') === 'p' ? 'PROCEDURE' : 'FUNCTION';
                     $shortKey = $fn['schema_name'].'.'.$fn['function_name'];
                     $targetOwner = $ownerOverrides[$signature] ?? $ownerOverrides[$shortKey] ?? null;
                     if ($targetOwner === null && str_ends_with((string) $fn['schema_owner'], '_owner')) {
@@ -436,17 +513,18 @@ final class ClusterRoleBootstrapper
                     }
 
                     if ($targetOwner !== null && $targetOwner !== $fn['current_owner']) {
-                        $dbaPdo->exec('ALTER FUNCTION '.$signature.' OWNER TO '.self::quoteIdent($targetOwner));
+                        $dbaPdo->exec("ALTER {$kind} {$signature} OWNER TO ".self::quoteIdent($targetOwner));
                     }
 
-                    $dbaPdo->exec('REVOKE ALL ON FUNCTION '.$signature.' FROM PUBLIC');
+                    $dbaPdo->exec("REVOKE ALL ON {$kind} {$signature} FROM PUBLIC");
 
                     $callers = $executeGrants[$signature] ?? $executeGrants[$shortKey] ?? [];
                     if ($callers !== []) {
                         $quotedCallers = implode(', ', array_map(self::quoteIdent(...), $callers));
-                        $dbaPdo->exec("GRANT EXECUTE ON FUNCTION {$signature} TO {$quotedCallers}");
+                        $dbaPdo->exec("GRANT EXECUTE ON {$kind} {$signature} TO {$quotedCallers}");
                     }
                 }
+                $dbaPdo->exec("SELECT pg_catalog.set_config('search_path', ".$dbaPdo->quote((string) $searchPath).", true)");
             } finally {
                 if ($tempSchemas !== []) {
                     $schemaList = implode(', ', array_map(self::quoteIdent(...), $tempSchemas));
@@ -495,6 +573,26 @@ final class ClusterRoleBootstrapper
         if (!in_array($row['rolsuper'] ?? null, [true, 't', 1, '1'], true)) {
             throw new RuntimeException('Privileged DBA bootstrap requires a PostgreSQL superuser DBA role.');
         }
+    }
+
+    private static function asBool(mixed $value): bool
+    {
+        return in_array($value, [true, 't', 1, '1'], true);
+    }
+
+    private static function ensureGrantsApplierLoaded(): void
+    {
+        if (!class_exists(GrantsApplier::class)) {
+            $path = dirname(__DIR__, 6).'/tools/db-verify/src/GrantsApplier.php';
+            if (is_file($path)) {
+                require_once $path;
+            }
+        }
+    }
+
+    private static function catalogIdentifier(string $identifier): string
+    {
+        return '"'.str_replace('"', '""', $identifier).'"';
     }
 
     public static function quoteIdent(string $identifier): string

@@ -235,6 +235,7 @@ final class GoldenTemplateAndRolesTest extends TestCase
                             );
                             INSERT INTO org.org_tree_meta (id, hierarchy_epoch) VALUES (1, 1);
                             REVOKE ALL ON TABLE org.org_tree_meta FROM PUBLIC;
+                            REVOKE INSERT, UPDATE, DELETE ON TABLE org.org_tree_meta FROM crm_core_runtime, crm_core_worker;
                             GRANT SELECT ON TABLE org.org_tree_meta TO crm_core_runtime, crm_core_worker;
 
                             CREATE TABLE org.org_departments (
@@ -247,17 +248,17 @@ final class GoldenTemplateAndRolesTest extends TestCase
                             ALTER TABLE org.org_departments FORCE ROW LEVEL SECURITY;
                             CREATE POLICY p_org_departments_select ON org.org_departments
                                 AS PERMISSIVE FOR SELECT TO crm_core_runtime, crm_core_worker
-                                USING (company_id = ANY ((SELECT pg_catalog.coalesce(pg_catalog.nullif(pg_catalog.current_setting('flexcrm.visible_company_ids', true), ''), '{}')::uuid[])::uuid[]));
+                                USING (company_id = ANY ((SELECT COALESCE(NULLIF(pg_catalog.current_setting('flexcrm.visible_company_ids', true), ''), '{}')::uuid[])::uuid[]));
                             CREATE POLICY p_org_departments_insert ON org.org_departments
                                 AS PERMISSIVE FOR INSERT TO crm_core_runtime, crm_core_worker
-                                WITH CHECK (company_id = (SELECT pg_catalog.nullif(pg_catalog.current_setting('flexcrm.company_id', true), '')::uuid));
+                                WITH CHECK (company_id = (SELECT NULLIF(pg_catalog.current_setting('flexcrm.company_id', true), '')::uuid));
                             CREATE POLICY p_org_departments_update ON org.org_departments
                                 AS PERMISSIVE FOR UPDATE TO crm_core_runtime, crm_core_worker
-                                USING (company_id = (SELECT pg_catalog.nullif(pg_catalog.current_setting('flexcrm.company_id', true), '')::uuid))
-                                WITH CHECK (company_id = (SELECT pg_catalog.nullif(pg_catalog.current_setting('flexcrm.company_id', true), '')::uuid));
+                                USING (company_id = (SELECT NULLIF(pg_catalog.current_setting('flexcrm.company_id', true), '')::uuid))
+                                WITH CHECK (company_id = (SELECT NULLIF(pg_catalog.current_setting('flexcrm.company_id', true), '')::uuid));
                             CREATE POLICY p_org_departments_delete ON org.org_departments
                                 AS PERMISSIVE FOR DELETE TO crm_core_runtime, crm_core_worker
-                                USING (company_id = (SELECT pg_catalog.nullif(pg_catalog.current_setting('flexcrm.company_id', true), '')::uuid));
+                                USING (company_id = (SELECT NULLIF(pg_catalog.current_setting('flexcrm.company_id', true), '')::uuid));
                             CREATE POLICY p_org_departments_system ON org.org_departments
                                 AS PERMISSIVE FOR ALL TO crm_core_maintenance, crm_core_migrator
                                 USING ((SELECT pg_catalog.current_setting('flexcrm.company_mode', true)) = 'system')
@@ -269,8 +270,8 @@ final class GoldenTemplateAndRolesTest extends TestCase
                             SET search_path = pg_catalog, org, ext, pg_temp
                             AS $fn$
                                 SELECT CASE
-                                    WHEN p_actor_id IS NULL OR pg_catalog.nullif(pg_catalog.current_setting('flexcrm.actor_id', true), '') IS NULL
-                                      OR p_actor_id IS DISTINCT FROM pg_catalog.nullif(pg_catalog.current_setting('flexcrm.actor_id', true), '')::uuid
+                                    WHEN p_actor_id IS NULL OR NULLIF(pg_catalog.current_setting('flexcrm.actor_id', true), '') IS NULL
+                                      OR p_actor_id IS DISTINCT FROM NULLIF(pg_catalog.current_setting('flexcrm.actor_id', true), '')::uuid
                                     THEN ARRAY[]::uuid[]
                                     ELSE ARRAY[p_root_company_id]
                                 END;
@@ -297,6 +298,30 @@ final class GoldenTemplateAndRolesTest extends TestCase
             self::assertTrue($build['verification']['template_allow_connections']);
 
             $tplPdo = $connect($templateDb, null);
+            // Re-running bootstrapDefinerFunctions without overrides preserves org_tree_reader ownership and caller grants.
+            $bootstrapper->bootstrapDefinerFunctions($tplPdo);
+            $fnOwner = $tplPdo->query(<<<'SQL'
+                SELECT pg_catalog.pg_get_userbyid(p.proowner) AS owner,
+                       pg_catalog.has_function_privilege('crm_core_runtime', p.oid, 'EXECUTE') AS rt_exec,
+                       pg_catalog.has_function_privilege('public', p.oid, 'EXECUTE') AS pub_exec
+                  FROM pg_catalog.pg_proc p
+                  JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
+                 WHERE n.nspname = 'org' AND p.proname = 'resolve_visible_companies'
+                SQL)->fetch(PDO::FETCH_ASSOC);
+            self::assertSame('org_tree_reader', $fnOwner['owner']);
+            self::assertTrue((bool) $fnOwner['rt_exec']);
+            self::assertFalse((bool) $fnOwner['pub_exec']);
+
+            // Re-running bootstrapClusterRoles reconciles unexpected role memberships.
+            $controlDba->exec('GRANT cp_owner TO cp_runtime');
+            $bootstrapper->bootstrapClusterRoles($controlDba, $passwords);
+            $unexpectedMember = $controlDba->query(<<<'SQL'
+                SELECT count(*) FROM pg_catalog.pg_auth_members m
+                  JOIN pg_catalog.pg_roles child ON child.oid = m.member
+                 WHERE child.rolname = 'cp_runtime'
+                SQL)->fetchColumn();
+            self::assertSame(0, (int) $unexpectedMember);
+
             $g1 = $applier->apply($tplPdo, 'template');
             $g2 = $applier->apply($tplPdo, 'template');
             self::assertSame($g1['acl_sha256'], $g2['acl_sha256']);
@@ -318,8 +343,15 @@ final class GoldenTemplateAndRolesTest extends TestCase
             $createdExtra[] = $cloneDb;
 
             $clonePdo = $connect($cloneDb, null);
+            $applier->apply($clonePdo, 'account');
+            // Verify cp_migrator can update public.tenant_binding in-place under RLS (MarkerWriter parity).
+            $clonePdo->exec('GRANT CONNECT ON DATABASE "'.$cloneDb.'" TO cp_migrator');
+            $migratorClonePdo = $connect($cloneDb, 'cp_migrator');
             $accountRef = 'pg:018f0000-0000-7000-8000-000000000001';
-            $clonePdo->prepare("UPDATE public.tenant_binding SET resource_ref = ? WHERE singleton = true")->execute([$accountRef]);
+            $updateStmt = $migratorClonePdo->prepare("UPDATE public.tenant_binding SET protocol = 'tenant.binding/1', resource_ref = ? WHERE singleton = true");
+            self::assertTrue($updateStmt->execute([$accountRef]));
+            self::assertSame(1, $updateStmt->rowCount());
+            unset($migratorClonePdo);
             $applier->apply($clonePdo, 'account');
 
             $cloneReport = $verifier->verify($clonePdo, 'account');

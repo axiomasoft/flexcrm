@@ -6,21 +6,16 @@ declare(strict_types=1);
 namespace FlexCrm\Gate;
 
 use PDO;
-use PDOException;
+use FlexCrm\DbVerify\CatalogVerifier;
+use FlexCrm\DbVerify\GrantsApplier;
+use FlexCrm\DbVerify\RoleMatrixVerifier;
 
 require_once __DIR__.'/workspace';
 require_once ROOT.'/packages/runtime/src/bootstrap.php';
 
-const DB_IDS = [
-    'V1' => 'v1_cluster_roles',
-    'V2' => 'v2_db_datacl_template',
-    'V3' => 'v3_public_marker_fk_locks',
-    'V4' => 'v4_rls_posture_tx_io',
-    'V5' => 'v5_rls_policies_initplan',
-    'V6' => 'v6_db_matrix_cross_schema',
-    'V7' => 'v7_secdef_search_path',
-    'V8' => 'v8_views_hygiene_digest',
-];
+require_once ROOT.'/tools/db-verify/src/GrantsApplier.php';
+require_once ROOT.'/tools/db-verify/src/CatalogVerifier.php';
+require_once ROOT.'/tools/db-verify/src/RoleMatrixVerifier.php';
 
 function dbEnv(string $target, string $name, bool $fallback = true): string
 {
@@ -61,13 +56,14 @@ function dbConnect(string $target, ?string $login = null): PDO
     $pdo->exec('SET search_path = pg_catalog');
     $resource = dbEnv($target, 'BINDING_REF', false);
     if ($target !== 'control' || $resource !== '') {
-        $resource = $target === 'template' && $resource === '' ? 'template:'.$database : $resource;
-        requireThat($target === 'template' ? $resource === 'template:'.$database :
-            preg_match('/\Apg:[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\z/', $resource) === 1,
+        $templateRef = $target === 'template' ? CatalogVerifier::templateBindingReference($database) : null;
+        $resource = $resource === '' ? $templateRef : $resource;
+        requireThat(is_string($resource) && ($target === 'template' ? $resource === $templateRef :
+            preg_match('/\Apg:[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\z/', $resource) === 1),
             'Explicit trusted tenant binding reference required');
         $rows = dbRows($pdo, 'SELECT singleton, protocol, owner_id, resource_ref, incarnation, recovery_generation FROM public.tenant_binding');
         $row = $rows[0] ?? [];
-        requireThat(count($rows) === 1 && ($row['singleton'] ?? null) === true && $row['protocol'] === 'tenant.binding/1'
+        requireThat(count($rows) === 1 && ($row['singleton'] ?? null) === true && $row['protocol'] === ($target === 'template' ? 'tenant-postgres/v1' : 'tenant.binding/1')
             && $row['owner_id'] === 'tenant-postgres' && $row['resource_ref'] === $resource && is_string($row['incarnation']) && $row['incarnation'] !== ''
             && preg_match('/\A[a-f0-9]{32}\z/', $row['recovery_generation'] ?? '') === 1, 'Tenant binding does not match target');
         foreach (['incarnation', 'recovery_generation'] as $key) {
@@ -91,421 +87,14 @@ function dbRows(PDO $pdo, string $sql, array $arguments = []): array
     return $statement->fetchAll(PDO::FETCH_ASSOC);
 }
 
-function dbManifest(string $target): array
-{
-    $inventory = json(ROOT.'/architecture/manifests/data-ownership.json');
-    return $inventory['planes'][$target === 'control' ? 'control_plane' : 'tenant_plane']['schemas'];
-}
-
-function parseTablePattern(string $entry): ?string
-{
-    return preg_match('/\A([a-z0-9_]+(?:\*)?)\s*(?:\(|$)/', $entry, $match) === 1 ? $match[1] : null;
-}
-
-function rlsFlagsFromMode(string $mode): array
-{
-    return match ($mode) {
-        'enable_and_force', 'enforced' => [true, true],
-        'enable_only' => [true, false],
-        default => [false, false],
-    };
-}
-
-function resolveTablePosture(string $schemaName, string $tableName, array $schema, array $exceptions, array &$exceptionTally): array
-{
-    foreach ($exceptions as $exception) {
-        if ($exception['schema'] === $schemaName && fnmatch($exception['table_pattern'], $tableName)) {
-            $exceptionTally[$exception['target']] = ($exceptionTally[$exception['target']] ?? 0) + 1;
-            return [(bool) $exception['enable_rls'], (bool) $exception['force_rls'], true];
-        }
-    }
-    foreach ($schema['table_group_rls'] ?? [] as $group) {
-        if (fnmatch($group['table_pattern'] ?? '', $tableName)) {
-            if (isset($group['enable_rls'], $group['force_rls'])) {
-                return [(bool) $group['enable_rls'], (bool) $group['force_rls'], true];
-            }
-            [$enable, $force] = rlsFlagsFromMode((string) ($group['rls_mode'] ?? ''));
-            return [$enable, $force, true];
-        }
-    }
-    [$enable, $force] = rlsFlagsFromMode((string) ($schema['rls_mode'] ?? ''));
-    return [$enable, $force, false];
-}
-
-function isAllowedTable(string $schemaName, string $tableName, array $schema, array $exceptions): bool
-{
-    if (in_array($schemaName, ['ai_agt', 'ai_knk'], true)) {
-        return true;
-    }
-    foreach ($exceptions as $exception) {
-        if ($exception['schema'] === $schemaName && fnmatch($exception['table_pattern'], $tableName)) {
-            return true;
-        }
-    }
-    foreach ($schema['table_group_rls'] ?? [] as $group) {
-        if (fnmatch($group['table_pattern'] ?? '', $tableName)) {
-            return true;
-        }
-    }
-    foreach ($schema['key_tables'] ?? [] as $entry) {
-        $pattern = parseTablePattern((string) $entry);
-        if ($pattern !== null && fnmatch($pattern, $tableName)) {
-            return true;
-        }
-    }
-    return false;
-}
-
-function isValidSystemPolicy(array $policy): bool
-{
-    $rawRoles = trim((string) ($policy['roles'] ?? '{}'), '{}');
-    $roles = array_values(array_filter(array_map('trim', explode(',', $rawRoles)), static fn (string $r): bool => $r !== ''));
-    if ($roles === []) {
-        return false;
-    }
-    foreach ($roles as $role) {
-        if (preg_match('/\A[a-z0-9_]+_(?:maintenance|migrator)\z/', $role) !== 1) {
-            return false;
-        }
-    }
-    $qual = (string) ($policy['qual'] ?? '');
-    $withCheck = (string) ($policy['with_check'] ?? '');
-    $pattern = '/\(\s*SELECT\b.*current_setting\s*\(\s*\'flexcrm\.company_mode\'.*\'system\'/is';
-    return preg_match($pattern, $qual) === 1 && ($withCheck === '' || preg_match($pattern, $withCheck) === 1);
-}
-
-function quoteIdentifier(string $identifier): string
-{
-    requireThat(preg_match('/\A[a-z_][a-z0-9_]*\z/', $identifier) === 1, 'Unsafe SQL identifier');
-    return '"'.$identifier.'"';
-}
-
-function structureDigest(PDO $pdo): string
-{
-    $sql = <<<'SQL'
-        WITH ns AS (
-            SELECT oid, nspname FROM pg_namespace WHERE nspname !~ '^pg_' AND nspname NOT IN ('information_schema','ext')
-        ), rel AS (
-            SELECT c.*, nspname FROM pg_class c JOIN ns ON ns.oid = c.relnamespace WHERE relkind IN ('r','p','v','m','S','f')
-        ), surfaces AS (
-            SELECT jsonb_build_array('relation', nspname, relname, relkind, pg_get_userbyid(relowner), relrowsecurity, relforcerowsecurity, reloptions, pg_get_expr(relpartbound,oid), CASE WHEN relkind='v' THEN pg_get_viewdef(oid) END) AS line FROM rel
-            UNION ALL SELECT jsonb_build_array('attribute', nspname, relname, attnum, attname, format_type(atttypid, atttypmod), attnotnull, attgenerated, pg_get_expr(adbin,adrelid))
-              FROM rel JOIN pg_attribute a ON a.attrelid=rel.oid LEFT JOIN pg_attrdef d ON d.adrelid=rel.oid AND d.adnum=a.attnum WHERE attnum>0 AND NOT attisdropped
-            UNION ALL SELECT jsonb_build_array('constraint', nspname, relname, conname, contype, pg_get_constraintdef(c.oid)) FROM rel JOIN pg_constraint c ON c.conrelid=rel.oid
-            UNION ALL SELECT jsonb_build_array('policy', schemaname, tablename, policyname, permissive, cmd, roles, qual, with_check) FROM pg_policies JOIN ns ON nspname=schemaname
-            UNION ALL SELECT jsonb_build_array('index', nspname, relname, pg_get_indexdef(indexrelid)) FROM rel JOIN pg_index i ON i.indrelid=rel.oid
-            UNION ALL SELECT jsonb_build_array('function', nspname, proname, pg_get_functiondef(p.oid), proconfig, prosecdef) FROM ns JOIN pg_proc p ON p.pronamespace=ns.oid WHERE prokind IN ('f','p','w')
-            UNION ALL SELECT jsonb_build_array('trigger', nspname, relname, pg_get_triggerdef(t.oid)) FROM rel JOIN pg_trigger t ON t.tgrelid=rel.oid WHERE NOT tgisinternal
-        )
-        SELECT encode(sha256(convert_to(coalesce(string_agg(line::text, E'\n' ORDER BY line::text COLLATE "C"), ''), 'UTF8')), 'hex') FROM surfaces
-        SQL;
-    return $pdo->query($sql)->fetchColumn();
-}
-
-function dbAssertions(PDO $pdo, string $target): array
-{
-    $inventory = json(ROOT.'/architecture/manifests/data-ownership.json');
-    $manifest = dbManifest($target);
-    $exceptions = json(ROOT.'/architecture/manifests/rls-exceptions.json')['exceptions'];
-    $violations = array_fill_keys(array_keys(DB_IDS), []);
-    $roles = $inventory['cluster_roles'];
-    $actual = array_column(dbRows($pdo, "SELECT *, ARRAY(SELECT unnest(rolconfig))::text AS settings FROM pg_roles"), null, 'rolname');
-    $runtimeRoles = $trustedRoles = [];
-    foreach ($roles['cell_prefixes'] as $prefix) {
-        foreach ($roles['cell_role_templates'] as $template) {
-            $role = $prefix.$template['suffix'];
-            $trustedRoles[] = $role;
-            $row = $actual[$role] ?? [];
-            if (($row['rolcanlogin'] ?? null) !== $template['login'] || ($row['rolsuper'] ?? true) || ($row['rolbypassrls'] ?? true)
-                || ($row['rolcreaterole'] ?? true) || ($row['rolcreatedb'] ?? true) || ($row['rolreplication'] ?? true)) {
-                $violations['V1'][] = "invalid_role:$role";
-            }
-            foreach ($template['timeouts'] ?? [] as $setting => $value) {
-                if (!str_contains($row['settings'] ?? '', "$setting=$value")) {
-                    $violations['V1'][] = "missing_timeout:$role:$setting";
-                }
-            }
-            if (in_array($template['suffix'], ['_runtime', '_worker'], true)) {
-                $runtimeRoles[] = $role;
-                if (($row['rolinherit'] ?? true) !== false) {
-                    $violations['V1'][] = "inheriting_runtime:$role";
-                }
-            }
-        }
-    }
-    $utility = array_column($roles['narrow_utility_roles'], 'name');
-    foreach ($utility as $role) {
-        if (($actual[$role]['rolbypassrls'] ?? null) !== true || ($actual[$role]['rolsuper'] ?? true)) {
-            $violations['V1'][] = "invalid_utility:$role";
-        }
-    }
-    foreach ($actual as $role => $row) {
-        if ($row['rolbypassrls'] && !$row['rolsuper'] && !in_array($role, $utility, true)) {
-            $violations['V1'][] = "unexpected_bypassrls:$role";
-        }
-    }
-    if ($pdo->query('SHOW password_encryption')->fetchColumn() !== 'scram-sha-256') {
-        $violations['V1'][] = 'password_encryption_not_scram';
-    }
-    $predicates = [
-        'V1' => <<<'SQL'
-            SELECT r.rolname||':'||n.nspname||'.'||c.relname AS violation
-              FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace CROSS JOIN pg_roles r
-             WHERE r.rolname ~ '_(runtime|worker)$' AND c.relkind IN ('r','p') AND n.nspname !~ '^pg_' AND n.nspname <> 'information_schema'
-               AND (has_table_privilege(r.oid,c.oid,'TRUNCATE')
-                 OR (n.nspname='public' AND c.relname='tenant_binding' AND has_table_privilege(r.oid,c.oid,'INSERT,UPDATE,DELETE')))
-            SQL,
-        'V3' => <<<'SQL'
-            SELECT 'public_function:'||p.proname AS violation FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public'
-            UNION ALL SELECT 'cross_schema_fk:'||co.conname FROM pg_constraint co JOIN pg_class a ON a.oid=co.conrelid JOIN pg_class b ON b.oid=co.confrelid WHERE co.contype='f' AND a.relnamespace<>b.relnamespace
-            UNION ALL SELECT 'idle_advisory_lock:'||a.usename FROM pg_stat_activity a JOIN pg_locks l USING(pid) WHERE a.datname=current_database() AND a.usename ~ '_(runtime|worker)$' AND a.state='idle' AND l.locktype='advisory'
-            SQL,
-        'V8' => <<<'SQL'
-            SELECT n.nspname||'.'||c.relname AS violation FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
-             WHERE n.nspname !~ '^pg_' AND n.nspname NOT IN ('information_schema','ext')
-               AND (c.relkind='m' OR (c.relkind='v' AND NOT ('security_invoker=true'=ANY(coalesce(c.reloptions,'{}')))) OR (pg_get_expr(c.relpartbound,c.oid)='DEFAULT' AND EXISTS (
-                   SELECT FROM pg_inherits i JOIN pg_partitioned_table p ON p.partrelid=i.inhparent WHERE i.inhrelid=c.oid AND p.partstrat='r')))
-            UNION ALL SELECT n.nspname||'.'||c.relname||'.'||a.attname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace JOIN pg_attribute a ON a.attrelid=c.oid JOIN pg_type t ON t.oid=a.atttypid
-             WHERE n.nspname !~ '^pg_' AND n.nspname NOT IN ('information_schema','ext') AND a.attnum>0 AND NOT a.attisdropped AND t.typname IN ('float4','float8','citext')
-            UNION ALL SELECT ni.nspname||'.'||i.relname FROM pg_index x JOIN pg_class i ON i.oid=x.indexrelid JOIN pg_namespace ni ON ni.oid=i.relnamespace
-              JOIN pg_am am ON am.oid=i.relam JOIN pg_attribute a ON a.attrelid=i.oid JOIN pg_type t ON t.oid=a.atttypid JOIN pg_opclass op ON op.oid=ANY(x.indclass)
-             WHERE am.amname='gist' AND t.typname IN ('inet','cidr') AND op.opcname IN ('gist_inet_ops','gist_cidr_ops')
-            SQL,
-    ];
-    foreach ($predicates as $gate => $sql) {
-        array_push($violations[$gate], ...array_column(dbRows($pdo, $sql), 'violation'));
-    }
-    $aclChecks = <<<'SQL'
-        SELECT 'org_users_privileged_col_update:' || col AS violation
-          FROM unnest(ARRAY['is_company_owner','seat_state','seat_frozen_at','revocation_epoch','status','deleted_at']) AS col
-         WHERE to_regclass('org.org_users') IS NOT NULL
-           AND pg_catalog.has_column_privilege('crm_core_runtime', to_regclass('org.org_users'), col, 'UPDATE')
-        UNION ALL
-        SELECT 'forbidden_runtime_or_worker_dml:' || req.role_name || ':' || req.tbl
-          FROM (VALUES
-              ('crm_core_runtime',     'org.org_tree_meta',                   true),
-              ('crm_core_runtime',     'org.org_dept_closure',                true),
-              ('crm_core_runtime',     'org.org_entitlement_cache',           true),
-              ('crm_core_worker',      'tasks.sys_wakeups',                   true),
-              ('office_files_runtime', 'files.ref_org_users',                 true),
-              ('office_files_runtime', 'files.ref_acc_roles',                 true),
-              ('office_files_runtime', 'files.ref_org_companies',             true),
-              ('office_files_runtime', 'files.ref_org_departments',           true),
-              ('office_files_runtime', 'files.ref_org_members',               true),
-              ('office_files_runtime', 'files.crm_entity_acl_entries',        true),
-              ('office_files_runtime', 'files.doc_legal_holds',               false),
-              ('office_files_worker',  'files.doc_legal_holds',               false),
-              ('comms_social_runtime', 'comms.msg_realtime_publish_intents',  false),
-              ('comms_social_runtime', 'comms.msg_omnichannel_delivery_log',  false),
-              ('comms_social_runtime', 'audit.ntf_realtime_delivery_intents', false)
-          ) AS req(role_name, tbl, forbid_insert)
-         WHERE to_regclass(req.tbl) IS NOT NULL
-           AND (pg_catalog.has_table_privilege(req.role_name, to_regclass(req.tbl), 'UPDATE')
-                OR pg_catalog.has_table_privilege(req.role_name, to_regclass(req.tbl), 'DELETE')
-                OR (req.forbid_insert AND pg_catalog.has_table_privilege(req.role_name, to_regclass(req.tbl), 'INSERT')))
-        UNION ALL
-        SELECT 'utility_missing_schema_usage:' || u.rolname || ':' || n.nspname
-          FROM pg_roles u CROSS JOIN pg_namespace n
-         WHERE u.rolname IN ('flexcrm_archiver','flexcrm_replicator')
-           AND n.nspname !~ '^pg_' AND n.nspname NOT IN ('information_schema','ext','public')
-           AND NOT pg_catalog.has_schema_privilege(u.oid, n.oid, 'USAGE')
-        UNION ALL
-        SELECT 'utility_missing_table_or_seq_select:' || u.rolname || ':' || n.nspname || '.' || c.relname
-          FROM pg_roles u CROSS JOIN pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-         WHERE u.rolname IN ('flexcrm_archiver','flexcrm_replicator')
-           AND n.nspname !~ '^pg_' AND n.nspname NOT IN ('information_schema','ext','public')
-           AND ((c.relkind IN ('r','p') AND NOT pg_catalog.has_table_privilege(u.oid, c.oid, 'SELECT'))
-                OR (c.relkind = 'S' AND NOT pg_catalog.has_sequence_privilege(u.oid, c.oid, 'SELECT')))
-        UNION ALL
-        SELECT 'utility_missing_default_privs:' || def_role.rolname || ':' || n.nspname || ':' || objtype
-          FROM pg_namespace n
-          JOIN pg_roles own ON own.oid = n.nspowner
-          JOIN pg_roles def_role ON def_role.rolname IN (own.rolname, regexp_replace(own.rolname, '_owner$', '_migrator'))
-          CROSS JOIN (VALUES ('r'), ('S')) AS ot(objtype)
-         WHERE n.nspname !~ '^pg_' AND n.nspname NOT IN ('information_schema','ext','public')
-           AND own.rolname ~ '_owner$'
-           AND NOT EXISTS (
-               SELECT 1 FROM pg_default_acl d
-                WHERE d.defaclrole = def_role.oid
-                  AND d.defaclnamespace = n.oid
-                  AND d.defaclobjtype = ot.objtype
-                  AND d.defaclacl::text LIKE '%flexcrm_archiver=%'
-                  AND d.defaclacl::text LIKE '%flexcrm_replicator=%'
-           )
-        SQL;
-    array_push($violations['V1'], ...array_column(dbRows($pdo, $aclChecks), 'violation'));
-    $database = dbRows($pdo, 'SELECT oid, datistemplate, datallowconn, pg_get_userbyid(datdba) AS owner FROM pg_database WHERE datname=current_database()')[0];
-    if ($database['datistemplate'] !== ($target === 'template') || $database['datallowconn'] !== true) {
-        $violations['V2'][] = 'wrong_template_flags';
-    }
-    $acl = dbRows($pdo, <<<'SQL'
-        SELECT a.privilege_type, a.grantee, r.rolname FROM pg_database d
-          CROSS JOIN LATERAL aclexplode(coalesce(d.datacl,acldefault('d', d.datdba))) a
-          LEFT JOIN pg_roles r ON r.oid=a.grantee WHERE d.datname=current_database()
-        SQL);
-    $dbRoles = match ($target) {
-        'control' => array_values(array_filter($trustedRoles, static fn ($role) => str_starts_with($role, 'cp_'))),
-        'template' => ['cp_migrator', 'cp_maintenance'],
-        'account' => array_values(array_filter($trustedRoles, static fn ($role) => !str_starts_with($role, 'cp_'))),
-    };
-    foreach ($acl as $grant) {
-        if (($grant['grantee'] === 0 && in_array($grant['privilege_type'], ['CONNECT','TEMPORARY'], true))
-            || ($grant['privilege_type'] === 'CONNECT' && !in_array($grant['rolname'], array_merge($dbRoles, [$database['owner']]), true))) {
-            $violations['V2'][] = 'unexpected_database_acl:'.($grant['rolname'] ?? 'PUBLIC').':'.$grant['privilege_type'];
-        }
-    }
-    $tables = dbRows($pdo, <<<'SQL'
-        SELECT n.nspname AS schema,c.relname AS name,c.oid,c.relkind,c.relrowsecurity AS enabled,c.relforcerowsecurity AS forced,
-               pg_get_userbyid(c.relowner) AS owner, EXISTS (SELECT FROM pg_inherits WHERE inhrelid=c.oid) AS child
-          FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname !~ '^pg_'
-           AND n.nspname NOT IN ('information_schema','ext') AND c.relkind IN ('r','p','v','m','f')
-        SQL);
-    $public = array_values(array_filter($tables, static fn ($row) => $row['schema'] === 'public'));
-    if ($target === 'control') {
-        if ($public !== []) {
-            $violations['V3'][] = 'nonempty_control_public';
-        }
-    } else {
-        $binding = $public[0] ?? [];
-        if (count($public) !== 1 || $binding['name'] !== 'tenant_binding' || $binding['owner'] !== 'cp_owner'
-            || $binding['relkind'] !== 'r' || $binding['enabled'] !== true || $binding['forced'] !== false) {
-            $violations['V3'][] = 'wrong_public_binding_relation';
-        }
-        $bindingOid = $pdo->query("SELECT to_regclass('public.tenant_binding')::text")->fetchColumn();
-        if (is_string($bindingOid) && $bindingOid !== '') {
-            $shape = dbRows($pdo, "SELECT attname||':'||format_type(atttypid,atttypmod) AS shape FROM pg_attribute WHERE attrelid=to_regclass('public.tenant_binding') AND attnum>0 AND NOT attisdropped ORDER BY attnum");
-            if (array_column($shape, 'shape') !== ['singleton:boolean', 'protocol:character varying(128)', 'owner_id:character varying(128)',
-                'resource_ref:character varying(128)', 'incarnation:character varying(128)', 'recovery_generation:character varying(128)']) {
-                $violations['V3'][] = 'wrong_public_binding_shape';
-            }
-            if ((int) $pdo->query('SELECT count(*) FROM public.tenant_binding')->fetchColumn() !== 1) {
-                $violations['V3'][] = 'wrong_public_binding_rows';
-            }
-        }
-    }
-    $policies = [];
-    foreach (dbRows($pdo, 'SELECT schemaname, tablename, policyname, permissive, roles::text AS roles, cmd, qual, with_check FROM pg_policies') as $row) {
-        $policies[$row['schemaname'].'.'.$row['tablename']][] = $row;
-    }
-    $exceptionTally = [];
-    $bySchema = array_column($manifest, null, 'schema');
-    foreach ($tables as $table) {
-        if ($table['child'] || $table['schema'] === 'public' || !in_array($table['relkind'], ['r', 'p'], true)) {
-            continue;
-        }
-        $schema = $bySchema[$table['schema']] ?? [];
-        $key = $table['schema'].'.'.$table['name'];
-        if ($schema === [] || !isAllowedTable($table['schema'], $table['name'], $schema, $exceptions)) {
-            $violations['V4'][] = "undeclared_table:$key";
-        }
-        [$enable, $force] = resolveTablePosture($table['schema'], $table['name'], $schema, $exceptions, $exceptionTally);
-        if ($table['enabled'] !== $enable || $table['forced'] !== $force
-            || ($enable && ($policies[$key] ?? []) === [])) {
-            $violations['V4'][] = "undeclared_or_wrong_rls:$key";
-        }
-        if (!$force) {
-            continue;
-        }
-        $commands = [];
-        foreach ($policies[$key] ?? [] as $policy) {
-            if ($policy['cmd'] === 'ALL') {
-                if (!isValidSystemPolicy($policy)) {
-                    $violations['V5'][] = "wrong_policy:$key:".$policy['policyname'];
-                }
-                continue;
-            }
-            $commands[$policy['cmd']] = true;
-            $qual = trim((string) ($policy['qual'] ?? ''));
-            $withCheck = trim((string) ($policy['with_check'] ?? ''));
-            $expression = $qual.' '.$withCheck;
-            $blankWrite = $policy['cmd'] !== 'SELECT'
-                && (preg_match('/\A\(?true\)?\z/i', $qual) === 1 || preg_match('/\A\(?true\)?\z/i', $withCheck) === 1);
-            if ($blankWrite || preg_match('/\(\s*SELECT\b.*(?:current_setting|visible_compan)/is', $expression) !== 1) {
-                $violations['V5'][] = "wrong_policy:$key:".$policy['policyname'];
-            }
-        }
-        if (array_diff(['SELECT', 'INSERT', 'UPDATE', 'DELETE'], array_keys($commands)) !== []) {
-            $violations['V5'][] = "missing_command_policy:$key";
-        }
-        $index = dbRows($pdo, <<<'SQL'
-            SELECT EXISTS (SELECT FROM pg_attribute WHERE attrelid=?::oid AND attname='company_id' AND NOT attisdropped) AS company,
-                   EXISTS (SELECT FROM pg_index i JOIN pg_attribute a ON a.attrelid=i.indrelid AND a.attnum=i.indkey[0]
-                    JOIN pg_class c ON c.oid=i.indexrelid JOIN pg_am am ON am.oid=c.relam
-                    WHERE i.indrelid=?::oid AND am.amname='btree' AND a.attname='company_id' AND i.indisvalid) AS leading
-            SQL, [$table['oid'], $table['oid']])[0];
-        if ($index['company'] && !$index['leading']) {
-            $violations['V5'][] = "missing_company_leading_index:$key";
-        }
-    }
-    foreach ($exceptions as $exception) {
-        if (isset($bySchema[$exception['schema']]) && ($exceptionTally[$exception['target']] ?? 0) > 0
-            && $exceptionTally[$exception['target']] !== $exception['table_count']) {
-            $violations['V4'][] = 'wrong_exception_count:'.$exception['target'];
-        }
-    }
-    $schemaOwners = array_column($manifest, 'owner_role', 'schema');
-    foreach (dbRows($pdo, <<<'SQL'
-        SELECT r.rolname, n.nspname, c.relname, has_table_privilege(r.oid,c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') AS granted
-          FROM pg_roles r CROSS JOIN pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
-         WHERE c.relkind IN ('r','p','v','f') AND n.nspname !~ '^pg_' AND n.nspname NOT IN ('information_schema','ext','public')
-           AND r.rolname ~ '_(runtime|worker)$'
-        SQL) as $grant) {
-        $owner = $schemaOwners[$grant['nspname']] ?? null;
-        if ($grant['granted'] && ($grant['nspname'] === 'integration' || preg_replace('/_(runtime|worker)$/', '_owner', $grant['rolname']) !== $owner)) {
-            $violations['V6'][] = 'foreign_table_acl:'.implode(':', [$grant['rolname'], $grant['nspname'], $grant['relname']]);
-        }
-    }
-    foreach (dbRows($pdo, <<<'SQL'
-        SELECT r.rolname,n.nspname,has_schema_privilege(r.oid,n.oid,'CREATE') AS create,
-               has_schema_privilege(r.oid,n.oid,'USAGE') AS usage FROM pg_roles r CROSS JOIN pg_namespace n
-         WHERE r.rolname ~ '_(runtime|worker)$' AND n.nspname !~ '^pg_' AND n.nspname <> 'information_schema'
-        SQL) as $grant) {
-        $owner = $schemaOwners[$grant['nspname']] ?? null;
-        $allowed = in_array($grant['nspname'], ['public','ext','org','access','integration'], true)
-            || ($grant['nspname'] === 'ai_pxm' && str_starts_with($grant['rolname'], 'crm_core_'))
-            || preg_replace('/_(runtime|worker)$/', '_owner', $grant['rolname']) === $owner;
-        if ($grant['create'] || ($grant['usage'] && !$allowed)) {
-            $violations['V6'][] = 'foreign_schema_acl:'.$grant['rolname'].':'.$grant['nspname'];
-        }
-    }
-    if ($target !== 'control') {
-        foreach ($runtimeRoles as $role) {
-            if (str_starts_with($role, 'cp_')) {
-                continue;
-            }
-            $select = dbRows($pdo, "SELECT has_table_privilege(?, 'public.tenant_binding', 'SELECT') AS allowed", [$role])[0]['allowed'];
-            if (!$select) {
-                $violations['V6'][] = "binding_not_readable:$role";
-            }
-        }
-    }
-    $trustedSchemas = array_merge(['ext'], array_column($inventory['planes']['control_plane']['schemas'], 'schema'),
-        array_column($inventory['planes']['tenant_plane']['schemas'], 'schema'));
-    foreach (dbRows($pdo, <<<'SQL'
-        SELECT n.nspname,p.proname,(SELECT substr(cfg,13) FROM unnest(p.proconfig) cfg WHERE cfg LIKE 'search_path=%') AS search_path,
-               EXISTS(SELECT FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE a.grantee=0 AND a.privilege_type='EXECUTE') AS public_execute
-          FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
-         WHERE p.prosecdef AND n.nspname !~ '^pg_' AND n.nspname NOT IN ('information_schema','ext')
-        SQL) as $function) {
-        $tokens = array_map('trim', explode(',', $function['search_path'] ?? ''));
-        if (array_shift($tokens) !== 'pg_catalog' || array_pop($tokens) !== 'pg_temp'
-            || array_diff($tokens, $trustedSchemas) || $function['public_execute']) {
-            $violations['V7'][] = 'unsafe_security_definer:'.$function['nspname'].'.'.$function['proname'];
-        }
-    }
-    $result = [];
-    foreach (DB_IDS as $gate => $id) {
-        sort($violations[$gate], SORT_STRING);
-        $result[] = ['gate' => $gate, 'assertion_id' => $id, 'violations' => $violations[$gate], 'passed' => $violations[$gate] === []];
-    }
-    return $result;
-}
-
 function catalog(PDO $pdo, string $target): array
 {
-    return ['profile' => profile(), 'run_id' => getenv('FLEXCRM_TEST_RUN_ID') ?: null,
-        'target' => $target, 'database' => dbEnv($target, 'DATABASE'), 'oid' => $pdo->query('SELECT oid FROM pg_database WHERE datname=current_database()')->fetchColumn(),
-        'schema_digest' => structureDigest($pdo), 'assertions' => dbAssertions($pdo, $target)];
+    $result = (new CatalogVerifier())->verify($pdo, $target);
+    return [
+        'profile' => profile(),
+        'run_id' => getenv('FLEXCRM_TEST_RUN_ID') ?: null,
+        'oid' => $pdo->query('SELECT oid FROM pg_catalog.pg_database WHERE datname = pg_catalog.current_database()')->fetchColumn(),
+    ] + $result;
 }
 
 function guardedDatabase(PDO $pdo, string $target): array
@@ -518,159 +107,29 @@ function guardedDatabase(PDO $pdo, string $target): array
 
 function grants(PDO $pdo, string $target): array
 {
-    $config = \FlexChassis\Testing\TestGuardConfig::forPrefix('flexcrm');
-    $database = dbEnv($target, 'DATABASE');
     $ownership = guardedDatabase($pdo, $target);
-    $manifest = dbManifest($target);
-    $pdo->beginTransaction();
-    try {
-        $pdo->exec('REVOKE CONNECT, TEMPORARY ON DATABASE '.quoteIdentifier($database).' FROM PUBLIC');
-        $pdo->exec('REVOKE CREATE ON SCHEMA public FROM PUBLIC');
-        $pdo->exec('REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA public FROM PUBLIC');
-        if ($target !== 'control') {
-            $pdo->exec('REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON public.tenant_binding FROM PUBLIC');
-        }
-        foreach ($manifest as $schema) {
-            $role = $schema['owner_role'] ?? '';
-            if (!str_ends_with($role, '_owner') || $schema['schema'] === 'ext') {
-                continue;
-            }
-            $name = quoteIdentifier($schema['schema']);
-            $utilities = 'flexcrm_archiver, flexcrm_replicator';
-            $pdo->exec("GRANT USAGE ON SCHEMA $name TO $utilities");
-            $pdo->exec("GRANT SELECT ON ALL TABLES IN SCHEMA $name TO $utilities");
-            $pdo->exec("GRANT SELECT ON ALL SEQUENCES IN SCHEMA $name TO $utilities");
-            foreach ([$role, preg_replace('/_owner$/', '_migrator', $role), preg_replace('/_owner$/', '_maintenance', $role)] as $creator) {
-                if (dbRows($pdo, 'SELECT 1 FROM pg_roles WHERE rolname = ?', [$creator]) === []) {
-                    continue;
-                }
-                $creatorSql = quoteIdentifier($creator);
-                $pdo->exec("ALTER DEFAULT PRIVILEGES FOR ROLE $creatorSql IN SCHEMA $name GRANT SELECT ON TABLES TO $utilities");
-                $pdo->exec("ALTER DEFAULT PRIVILEGES FOR ROLE $creatorSql IN SCHEMA $name GRANT SELECT ON SEQUENCES TO $utilities");
-            }
-        }
-        $pdo->commit();
-    } catch (\Throwable $error) {
-        $pdo->rollBack();
-        throw $error;
-    }
-    $state = dbRows($pdo, <<<'SQL'
-        SELECT kind, id, coalesce(acl, '') acl FROM (
-            SELECT 'database' kind, datname id, datacl::text acl FROM pg_database WHERE datname=current_database()
-            UNION ALL SELECT 'schema', nspname, nspacl::text FROM pg_namespace WHERE nspname !~ '^pg_'
-            UNION ALL SELECT 'relation', nspname||'.'||relname, relacl::text FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE nspname !~ '^pg_'
-            UNION ALL SELECT 'column', nspname||'.'||relname||'.'||attname, attacl::text FROM pg_attribute a JOIN pg_class c ON c.oid=a.attrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE nspname !~ '^pg_' AND attacl IS NOT NULL
-            UNION ALL SELECT 'function', p.oid::regprocedure::text, proacl::text FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE nspname !~ '^pg_'
-            UNION ALL SELECT 'default', pg_get_userbyid(defaclrole)||':'||defaclnamespace||':'||defaclobjtype, defaclacl::text FROM pg_default_acl
-        ) a ORDER BY kind COLLATE "C",id COLLATE "C"
-        SQL);
-    return ['profile' => profile(), 'run_id' => $config->runId(), 'database' => $database, 'oid' => $ownership['oid'], 'acl_sha256' => hash('sha256', encoded($state))];
+
+    return [
+        'profile' => profile(),
+        'run_id' => \FlexChassis\Testing\TestGuardConfig::forPrefix('flexcrm')->runId(),
+        'oid' => $ownership['oid'],
+    ] + (new GrantsApplier())->apply($pdo, $target);
 }
 
 function matrix(PDO $admin, string $target): array
 {
     $ownedTestDb = guardedDatabase($admin, $target);
-    $result = [];
-    if ($target === 'template') {
-        requireThat((bool) $admin->query('SELECT datistemplate FROM pg_database WHERE datname = current_database()')->fetchColumn() === true,
-            'Template database flag missing');
-        foreach (dbRows($admin, "SELECT r.rolname AS role FROM pg_roles r WHERE r.rolname ~ '_(runtime|worker)$' ORDER BY r.rolname") as $row) {
-            $hasConnect = (bool) dbRows($admin, "SELECT has_database_privilege(?, current_database(), 'CONNECT') AS allowed", [$row['role']])[0]['allowed'];
-            $result[] = ['role' => $row['role'], 'schema' => 'template', 'operation' => 'connect_denied', 'state' => $hasConnect ? '00000' : '42501'];
+    $connector = static function (string $role) use ($target, $ownedTestDb): ?PDO {
+        if ($target === 'control' && !getenv('FLEXCRM_DB_PASSWORD_'.strtoupper($role))) {
+            return null;
         }
-        $violations = count(array_filter($result, static fn (array $r): bool => $r['state'] !== '42501'));
-        return ['profile' => profile(), 'run_id' => getenv('FLEXCRM_TEST_RUN_ID') ?: null, 'target' => $target,
-            'rows' => $result, 'violations' => $violations, 'passed' => $result !== [] && $violations === 0];
-    }
-    if ($target === 'control') {
-        foreach (dbRows($admin, "SELECT r.rolname AS role FROM pg_roles r WHERE r.rolname ~ '^(crm_core|office_files|comms_social|ai_gateway)_(runtime|worker)$' ORDER BY r.rolname") as $row) {
-            $hasConnect = (bool) dbRows($admin, "SELECT has_database_privilege(?, current_database(), 'CONNECT') AS allowed", [$row['role']])[0]['allowed'];
-            $result[] = ['role' => $row['role'], 'schema' => 'control', 'operation' => 'connect_denied', 'state' => $hasConnect ? '00000' : '42501'];
-        }
-        $cpSchemas = array_values(array_filter(array_column(dbManifest('control'), 'schema'), static fn (string $s): bool => $s !== 'ext'));
-        foreach (['cp_runtime', 'cp_worker'] as $role) {
-            $pass = getenv('FLEXCRM_DB_PASSWORD_'.strtoupper($role));
-            if (!is_string($pass) || $pass === '') {
-                foreach ($cpSchemas as $schema) {
-                    $canCreate = (bool) dbRows($admin, "SELECT has_schema_privilege(?, ?, 'CREATE') AS allowed", [$role, $schema])[0]['allowed'];
-                    $result[] = ['role' => $role, 'schema' => $schema, 'operation' => 'ddl_create', 'state' => $canCreate ? '00000' : '42501'];
-                }
-                continue;
-            }
-            $pdo = dbConnect($target, $role);
-            requireThat(guardedDatabase($pdo, $target) === $ownedTestDb, 'Control matrix opened a different database');
-            foreach ($cpSchemas as $schema) {
-                $exists = dbRows($admin, 'SELECT 1 FROM pg_namespace WHERE nspname = ?', [$schema]) !== [];
-                if (!$exists) {
-                    continue;
-                }
-                $probe = quoteIdentifier($schema).'.'.quoteIdentifier('gate_probe_'.bin2hex(random_bytes(8)));
-                $state = '00000';
-                $pdo->beginTransaction();
-                try {
-                    $pdo->exec("CREATE TABLE $probe (id integer)");
-                } catch (PDOException $error) {
-                    $state = $error->errorInfo[0] ?? (string) $error->getCode();
-                } finally {
-                    $pdo->rollBack();
-                }
-                $result[] = ['role' => $role, 'schema' => $schema, 'operation' => 'ddl_create', 'state' => $state];
-            }
-        }
-        $violations = count(array_filter($result, static fn (array $r): bool => $r['state'] !== '42501'));
-        return ['profile' => profile(), 'run_id' => getenv('FLEXCRM_TEST_RUN_ID') ?: null, 'target' => $target,
-            'rows' => $result, 'violations' => $violations, 'passed' => $result !== [] && $violations === 0];
-    }
-    $cells = ['crm_core' => 'crm', 'office_files' => 'files', 'comms_social' => 'comms', 'ai_gateway' => 'ai'];
-    foreach ($cells as $cell => $owned) {
-        foreach (['_runtime', '_worker'] as $suffix) {
-            $role = $cell.$suffix;
-            $pdo = dbConnect($target, $role);
-            requireThat(guardedDatabase($pdo, $target) === $ownedTestDb, 'Matrix runtime opened a different database');
-            $pdo->beginTransaction();
-            try {
-                requireThat($pdo->query('SELECT pg_try_advisory_xact_lock(6051, pg_backend_pid())')->fetchColumn() === true,
-                    'Could not acquire transaction-only advisory lock');
-            } finally {
-                $pdo->rollBack();
-            }
-            foreach ($cells as $schema) {
-                $probe = quoteIdentifier($schema).'.'.quoteIdentifier('gate_probe_'.bin2hex(random_bytes(8)));
-                $statements = ['ddl_create' => "CREATE TABLE $probe (id integer)"];
-                $relations = dbRows($admin, "SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname=? AND c.relkind IN ('r','p') ORDER BY c.relname LIMIT 1", [$schema]);
-                if (count($relations) === 1) {
-                    $table = quoteIdentifier($schema).'.'.quoteIdentifier($relations[0]['relname']);
-                    $statements['ddl_drop'] = "DROP TABLE $table";
-                    if ($schema !== $owned) {
-                        $columns = dbRows($admin, 'SELECT attname FROM pg_attribute WHERE attrelid=to_regclass(?) AND attnum>0 AND NOT attisdropped AND attgenerated = ? ORDER BY attnum LIMIT 1', [$table, '']);
-                        requireThat(count($columns) === 1, "No writable column for $table");
-                        $column = quoteIdentifier($columns[0]['attname']);
-                        $statements += ['select' => "SELECT * FROM $table LIMIT 0", 'insert' => "INSERT INTO $table DEFAULT VALUES",
-                            'update' => "UPDATE $table SET $column=DEFAULT WHERE false", 'delete' => "DELETE FROM $table WHERE false", 'truncate' => "TRUNCATE $table"];
-                    }
-                } elseif (dbRows($admin, "SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relname='tenant_binding'") !== []) {
-                    $statements += ['binding_insert' => 'INSERT INTO public.tenant_binding DEFAULT VALUES', 'binding_truncate' => 'TRUNCATE public.tenant_binding'];
-                }
-                foreach ($statements as $operation => $sql) {
-                    $state = '00000';
-                    $pdo->beginTransaction();
-                    try {
-                        $pdo->exec($sql);
-                    } catch (PDOException $error) {
-                        $state = $error->errorInfo[0] ?? (string) $error->getCode();
-                    } finally {
-                        $pdo->rollBack();
-                    }
-                    $result[] = compact('role', 'schema', 'operation', 'state');
-                }
-                requireThat($pdo->query("SELECT count(*) FROM pg_locks WHERE locktype='advisory' AND pid=pg_backend_pid()")->fetchColumn() === 0,
-                    "Post-transaction advisory lock leaked for $role");
-            }
-        }
-    }
-    $violations = count(array_filter($result, static fn (array $r): bool => $r['state'] !== '42501'));
-    return ['profile' => profile(), 'run_id' => getenv('FLEXCRM_TEST_RUN_ID') ?: null, 'target' => $target,
-        'rows' => $result, 'violations' => $violations, 'passed' => $result !== [] && $violations === 0];
+        $pdo = dbConnect($target, $role);
+        requireThat(guardedDatabase($pdo, $target) === $ownedTestDb, 'Matrix opened a different database');
+        return $pdo;
+    };
+
+    return ['profile' => profile(), 'run_id' => getenv('FLEXCRM_TEST_RUN_ID') ?: null]
+        + (new RoleMatrixVerifier())->verify($admin, $target, $connector);
 }
 
 cli(static function () use ($argv): int {
@@ -697,13 +156,8 @@ cli(static function () use ($argv): int {
     }
     if ($command === 'verify') {
         $catalogMatch = $provided === $result && count($result['assertions']) === 8;
-        $violationCount = 0;
-        foreach ($result['assertions'] as $assertion) {
-            $violationCount += count($assertion['violations'] ?? []);
-        }
-        $assertionsPassed = !in_array(false, array_column($result['assertions'], 'passed'), true);
-        $passed = $catalogMatch && $assertionsPassed && $violationCount === 0;
-        $output = $result + ['catalog_match' => $catalogMatch, 'violations' => $violationCount, 'passed' => $passed];
+        $passed = $catalogMatch && $result['passed'];
+        $output = array_replace($result, ['catalog_match' => $catalogMatch, 'passed' => $passed]);
         echo encoded($output);
         if (!$catalogMatch && !isset($opts['json'])) {
             throw new \RuntimeException('Catalog does not match the live target');

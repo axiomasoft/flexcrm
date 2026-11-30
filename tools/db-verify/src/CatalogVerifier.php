@@ -63,7 +63,7 @@ final readonly class CatalogVerifier
         $decl = $this->grants->declaration();
         $violations = array_fill_keys(array_keys(self::GATE_ASSERTION_IDS), []);
 
-        $this->checkV1ClusterRolesAndPrivileges($pdo, $decl, $violations['V1']);
+        $this->checkV1ClusterRolesAndPrivileges($pdo, $target, $decl, $violations['V1']);
         $dbMeta = $this->checkV2DatabaseAndTemplateAcl($pdo, $target, $isStagingBuild, $decl, $violations['V2']);
         [$publicTables, $markerRows] = $this->checkV3PublicMarkerFksAndLocks($pdo, $target, $isStagingBuild, $expectedRefRegex, $violations['V3']);
         $this->checkV4AndV5RlsAndPolicies($pdo, $target, $decl, $sockitRlsMode, $expectedTables, $violations['V4'], $violations['V5']);
@@ -100,6 +100,16 @@ final readonly class CatalogVerifier
         ];
     }
 
+    public static function templateBindingReference(string $database, bool $staging = false): ?string
+    {
+        $suffix = $staging ? '_build' : '';
+        if (preg_match('/\A(?:template_flexcrm_v|flexcrm_test_[0-9a-f]{8}_tpl_v)([1-9][0-9]*)'.$suffix.'\z/', $database, $match) !== 1) {
+            return null;
+        }
+
+        return 'template:v'.$match[1];
+    }
+
     public function computeSchemaDigest(PDO $pdo): string
     {
         $sql = <<<'SQL'
@@ -117,7 +127,7 @@ final readonly class CatalogVerifier
                 UNION ALL SELECT pg_catalog.jsonb_build_array('function', nspname, p.proname, pg_catalog.pg_get_functiondef(p.oid), p.proconfig, p.prosecdef) FROM ns JOIN pg_catalog.pg_proc p ON p.pronamespace = ns.oid WHERE p.prokind IN ('f', 'p', 'w')
                 UNION ALL SELECT pg_catalog.jsonb_build_array('trigger', nspname, relname, pg_catalog.pg_get_triggerdef(t.oid)) FROM rel JOIN pg_catalog.pg_trigger t ON t.tgrelid = rel.oid WHERE NOT t.tgisinternal
             )
-            SELECT pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.coalesce(pg_catalog.string_agg(line::text, E'\n' ORDER BY line::text COLLATE "C"), ''), 'UTF8')), 'hex') FROM surfaces
+            SELECT pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(COALESCE(pg_catalog.string_agg(line::text, E'\n' ORDER BY line::text COLLATE "C"), ''), 'UTF8')), 'hex') FROM surfaces
             SQL;
 
         return (string) $pdo->query($sql)->fetchColumn();
@@ -127,7 +137,7 @@ final readonly class CatalogVerifier
      * @param  array<string, mixed>  $decl
      * @param  list<string>  $v1
      */
-    private function checkV1ClusterRolesAndPrivileges(PDO $pdo, array $decl, array &$v1): void
+    private function checkV1ClusterRolesAndPrivileges(PDO $pdo, string $target, array $decl, array &$v1): void
     {
         $rows = $pdo->query("SELECT *, pg_catalog.array_to_string(rolconfig, ',') AS settings FROM pg_catalog.pg_roles")
             ->fetchAll(PDO::FETCH_ASSOC);
@@ -170,6 +180,35 @@ final readonly class CatalogVerifier
                 && !self::asBool($row['rolsuper'] ?? false)
                 && !in_array($role, $decl['utility_roles'], true)) {
                 $v1[] = "unexpected_bypassrls:{$role}";
+            }
+        }
+
+        $membershipRows = $pdo->query(<<<'SQL'
+            SELECT child.rolname AS member, parent.rolname AS parent,
+                   m.admin_option, m.inherit_option, m.set_option
+              FROM pg_catalog.pg_auth_members m
+              JOIN pg_catalog.pg_roles child ON child.oid = m.member
+              JOIN pg_catalog.pg_roles parent ON parent.oid = m.roleid
+            SQL)->fetchAll(PDO::FETCH_ASSOC);
+        $membershipByRole = [];
+        foreach ($membershipRows as $membership) {
+            $membershipByRole[$membership['member']][] = $membership;
+        }
+        foreach (array_merge($decl['trusted_cell_roles'], $decl['utility_roles']) as $role) {
+            $memberships = $membershipByRole[$role] ?? [];
+            if (!str_ends_with($role, '_migrator')) {
+                if ($memberships !== []) {
+                    $v1[] = "unexpected_role_membership:{$role}";
+                }
+                continue;
+            }
+            $membership = $memberships[0] ?? [];
+            if (count($memberships) !== 1
+                || ($membership['parent'] ?? null) !== substr($role, 0, -9).'_owner'
+                || self::asBool($membership['admin_option'] ?? false)
+                || !self::asBool($membership['inherit_option'] ?? false)
+                || !self::asBool($membership['set_option'] ?? false)) {
+                $v1[] = "invalid_migrator_membership:{$role}";
             }
         }
 
@@ -222,6 +261,28 @@ final readonly class CatalogVerifier
                    OR (req.forbid_insert AND pg_catalog.has_table_privilege(req.role_name, pg_catalog.to_regclass(req.tbl), 'INSERT'))
                )
             UNION ALL
+            SELECT 'cp_identities_pat_privileged_col_update:' || a.attname
+              FROM pg_catalog.pg_attribute a
+             WHERE pg_catalog.to_regclass('identity.cp_identities_pat') IS NOT NULL
+               AND a.attrelid = pg_catalog.to_regclass('identity.cp_identities_pat')
+               AND a.attnum > 0 AND NOT a.attisdropped
+               AND a.attname NOT IN ('revoked_at', 'last_used_at', 'updated_at')
+               AND pg_catalog.has_column_privilege('cp_runtime', a.attrelid, a.attnum, 'UPDATE')
+            UNION ALL
+            SELECT 'forbidden_identity_dml:' || req.role_name || ':' || req.tbl
+              FROM (VALUES
+                  ('cp_runtime', 'identity.cp_identities_pat',           false),
+                  ('cp_worker',  'identity.cp_identities_pat',           true),
+                  ('cp_runtime', 'identity.cp_identities_rest_commands', false),
+                  ('cp_worker',  'identity.cp_identities_rest_commands', true)
+              ) AS req(role_name, tbl, forbid_insert)
+             WHERE pg_catalog.to_regclass(req.tbl) IS NOT NULL
+               AND (
+                   pg_catalog.has_table_privilege(req.role_name, pg_catalog.to_regclass(req.tbl), 'UPDATE')
+                   OR pg_catalog.has_table_privilege(req.role_name, pg_catalog.to_regclass(req.tbl), 'DELETE')
+                   OR (req.forbid_insert AND pg_catalog.has_table_privilege(req.role_name, pg_catalog.to_regclass(req.tbl), 'INSERT'))
+               )
+            UNION ALL
             SELECT 'utility_missing_schema_usage:' || u.rolname || ':' || n.nspname
               FROM pg_catalog.pg_roles u
               CROSS JOIN pg_catalog.pg_namespace n
@@ -238,6 +299,8 @@ final readonly class CatalogVerifier
                AND (
                    (c.relkind IN ('r', 'p') AND NOT pg_catalog.has_table_privilege(u.oid, c.oid, 'SELECT'))
                    OR (c.relkind = 'S' AND NOT pg_catalog.has_sequence_privilege(u.oid, c.oid, 'SELECT'))
+                   OR (c.relkind = 'S' AND u.rolname = 'flexcrm_archiver'
+                       AND pg_catalog.has_sequence_privilege(u.oid, c.oid, 'USAGE, UPDATE'))
                )
             UNION ALL
             SELECT 'utility_missing_default_privs:' || def_role.rolname || ':' || n.nspname || ':' || ot.objtype
@@ -254,10 +317,13 @@ final readonly class CatalogVerifier
                       AND d.defaclobjtype = ot.objtype
                       AND d.defaclacl::text LIKE '%flexcrm_archiver=%'
                       AND d.defaclacl::text LIKE '%flexcrm_replicator=%'
+                      AND (? = 'control' OR ot.objtype <> 'S' OR d.defaclacl::text !~ 'flexcrm_archiver=[^/]*[Uw]')
                )
             SQL;
 
-        foreach ($pdo->query($aclSql)->fetchAll(PDO::FETCH_COLUMN) as $violation) {
+        $aclStmt = $pdo->prepare($aclSql);
+        $aclStmt->execute([$target]);
+        foreach ($aclStmt->fetchAll(PDO::FETCH_COLUMN) as $violation) {
             $v1[] = (string) $violation;
         }
     }
@@ -380,16 +446,16 @@ final readonly class CatalogVerifier
                 $rows = $pdo->query('SELECT singleton, protocol, owner_id, resource_ref, incarnation, recovery_generation FROM public.tenant_binding')
                     ->fetchAll(PDO::FETCH_ASSOC);
                 $markerRows = count($rows);
-                $refPattern = $expectedRefRegex ?? match ($target) {
-                    'template' => $isStagingBuild
-                        ? '/\Atemplate:(?:template_flexcrm_v[0-9]+|flexcrm_test_[0-9a-f]{8}_tpl_v[0-9]+)\z/'
-                        : '/\Atemplate:(?:template_flexcrm_v[0-9]+|flexcrm_test_[0-9a-f]{8}_tpl_v[0-9]+)\z/',
-                    'account' => '/\Apg:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/',
-                };
+                $refPattern = $expectedRefRegex ?? '/\Apg:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\z/';
+                if ($target === 'template') {
+                    $database = (string) $pdo->query('SELECT pg_catalog.current_database()')->fetchColumn();
+                    $templateRef = self::templateBindingReference($database, $isStagingBuild);
+                    $refPattern = $templateRef === null ? '/(?!)/' : '/\A'.preg_quote($templateRef, '/').'\z/';
+                }
                 $row = $rows[0] ?? [];
                 if ($markerRows !== 1
                     || !self::asBool($row['singleton'] ?? false)
-                    || ($row['protocol'] ?? null) !== 'tenant.binding/1'
+                    || ($row['protocol'] ?? null) !== ($target === 'template' ? 'tenant-postgres/v1' : 'tenant.binding/1')
                     || ($row['owner_id'] ?? null) !== 'tenant-postgres'
                     || preg_match($refPattern, (string) ($row['resource_ref'] ?? '')) !== 1
                     || (string) ($row['incarnation'] ?? '') === ''

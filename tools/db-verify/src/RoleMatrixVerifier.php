@@ -22,7 +22,7 @@ final readonly class RoleMatrixVerifier
     /**
      * Verifies role isolation matrix across `control`, `template`, or `account`.
      *
-     * @param  (callable(string): PDO)|null  $roleConnector  Connects as the requested restricted role over direct :5432
+     * @param  (callable(string): ?PDO)|null  $roleConnector  Connects as the requested restricted role over direct :5432
      * @return array{
      *     target: string,
      *     database: string,
@@ -158,29 +158,32 @@ final readonly class RoleMatrixVerifier
                 }
             }
 
-            // Enforce restricted table ACLs from the shared GrantsApplier declaration.
-            foreach ($decl['restricted_tables'] as $rule) {
-                [$schema, $table] = explode('.', $rule['table'], 2);
-                if (!$this->relationExists($adminPdo, $schema, $table)) {
-                    continue;
+        }
+
+        foreach ($decl['restricted_tables'] as $rule) {
+            $row = $this->restrictedTableResult($adminPdo, $rule);
+            if ($row !== null) {
+                $rows[] = $row;
+            }
+        }
+        if ($target === 'control') {
+            $identityRules = [
+                [
+                    'role' => 'cp_runtime',
+                    'table' => 'identity.cp_identities_pat',
+                    'forbid_insert' => false,
+                    'allow_select' => true,
+                    'allow_update_columns' => ['revoked_at', 'last_used_at', 'updated_at'],
+                ],
+                ['role' => 'cp_worker', 'table' => 'identity.cp_identities_pat', 'forbid_insert' => true, 'allow_select' => false],
+                ['role' => 'cp_runtime', 'table' => 'identity.cp_identities_rest_commands', 'forbid_insert' => false, 'allow_select' => true],
+                ['role' => 'cp_worker', 'table' => 'identity.cp_identities_rest_commands', 'forbid_insert' => true, 'allow_select' => false],
+            ];
+            foreach ($identityRules as $rule) {
+                $row = $this->restrictedTableResult($adminPdo, $rule);
+                if ($row !== null) {
+                    $rows[] = $row;
                 }
-                $privs = ['UPDATE', 'DELETE', 'TRUNCATE'];
-                if ($rule['forbid_insert']) {
-                    $privs[] = 'INSERT';
-                }
-                if (isset($rule['allow_update_columns'])) {
-                    // Column-scoped UPDATE is permitted; verify non-allowed columns cannot be updated via table-level check below.
-                    $privs = ['INSERT', 'DELETE', 'TRUNCATE'];
-                }
-                $stmt = $adminPdo->prepare('SELECT pg_catalog.has_table_privilege(?, ?, ?)');
-                $stmt->execute([$rule['role'], $rule['table'], implode(', ', $privs)]);
-                $hasForbidden = in_array($stmt->fetchColumn(), [true, 't', 1, '1'], true);
-                $rows[] = [
-                    'role' => $rule['role'],
-                    'schema' => $schema,
-                    'operation' => 'restricted_dml:'.$table,
-                    'state' => $hasForbidden ? '00000' : '42501',
-                ];
             }
         }
 
@@ -192,6 +195,54 @@ final readonly class RoleMatrixVerifier
             'rows' => $rows,
             'violations' => $violations,
             'passed' => $rows !== [] && $violations === 0,
+        ];
+    }
+
+    private function restrictedTableResult(PDO $pdo, array $rule): ?array
+    {
+        [$schema, $table] = explode('.', $rule['table'], 2);
+        if (!$this->relationExists($pdo, $schema, $table)) {
+            return null;
+        }
+
+        $forbidden = ['UPDATE', 'DELETE', 'TRUNCATE'];
+        if ($rule['forbid_insert']) {
+            $forbidden[] = 'INSERT';
+        }
+        if (($rule['allow_select'] ?? true) === false) {
+            $forbidden[] = 'SELECT';
+        }
+        $stmt = $pdo->prepare('SELECT pg_catalog.has_table_privilege(?, ?, ?)');
+        $stmt->execute([$rule['role'], $rule['table'], implode(', ', $forbidden)]);
+        $hasForbidden = self::asBool($stmt->fetchColumn());
+
+        if (!$hasForbidden && $rule['forbid_insert']) {
+            $colIns = $pdo->prepare("SELECT pg_catalog.has_any_column_privilege(?, ?, 'INSERT')");
+            $colIns->execute([$rule['role'], $rule['table']]);
+            $hasForbidden = self::asBool($colIns->fetchColumn());
+        }
+        if (!$hasForbidden && ($rule['allow_select'] ?? true) === false) {
+            $colSel = $pdo->prepare("SELECT pg_catalog.has_any_column_privilege(?, ?, 'SELECT')");
+            $colSel->execute([$rule['role'], $rule['table']]);
+            $hasForbidden = self::asBool($colSel->fetchColumn());
+        }
+
+        $stmt = $pdo->prepare(<<<'SQL'
+            SELECT attname, pg_catalog.has_column_privilege(?, attrelid, attnum, 'UPDATE') AS can_update
+              FROM pg_catalog.pg_attribute
+             WHERE attrelid = pg_catalog.to_regclass(?) AND attnum > 0 AND NOT attisdropped
+            SQL);
+        $stmt->execute([$rule['role'], $rule['table']]);
+        $allowed = $rule['allow_update_columns'] ?? [];
+        $writable = array_keys(array_filter($stmt->fetchAll(PDO::FETCH_KEY_PAIR), self::asBool(...)));
+        sort($allowed, SORT_STRING);
+        sort($writable, SORT_STRING);
+
+        return [
+            'role' => $rule['role'],
+            'schema' => $schema,
+            'operation' => 'restricted_dml:'.$table,
+            'state' => $hasForbidden || $writable !== $allowed ? '00000' : '42501',
         ];
     }
 
@@ -347,5 +398,10 @@ final readonly class RoleMatrixVerifier
         $stmt->execute([$schema, $table]);
 
         return $stmt->fetchColumn() !== false;
+    }
+
+    private static function asBool(mixed $value): bool
+    {
+        return in_array($value, [true, 't', 1, '1'], true);
     }
 }

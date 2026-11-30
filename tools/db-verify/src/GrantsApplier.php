@@ -70,6 +70,18 @@ final class GrantsApplier
         ['role' => 'comms_social_runtime', 'table' => 'audit.ntf_realtime_delivery_intents', 'forbid_insert' => false, 'allow_select' => true],
     ];
 
+    /** Explicit identity table grants from the control-plane migrations. */
+    public const array IDENTITY_GRANTS = [
+        'cp_identities_pat' => ['cp_runtime' => ['SELECT', 'INSERT', 'UPDATE (revoked_at, last_used_at, updated_at)']],
+        'cp_identities_invitations' => ['cp_runtime' => ['SELECT', 'INSERT', 'UPDATE']],
+        'cp_identities_password_resets' => [
+            'cp_runtime' => ['SELECT', 'INSERT', 'UPDATE', 'DELETE'],
+            'cp_worker' => ['SELECT', 'INSERT', 'UPDATE', 'DELETE'],
+        ],
+        'cp_identities_rest_commands' => ['cp_runtime' => ['SELECT', 'INSERT']],
+        'cp_identities_wire_commands' => ['cp_runtime' => ['SELECT', 'INSERT', 'UPDATE']],
+    ];
+
     /** @var array<string, string> */
     public const array MATRIX_CELL_SCHEMAS = [
         'crm_core' => 'crm',
@@ -231,10 +243,13 @@ final class GrantsApplier
                     $pdo->exec('GRANT USAGE ON SCHEMA ext TO '.implode(', ', array_map(self::quoteIdent(...), $all28)));
                 }
                 if ($this->relationExists($pdo, 'public', 'tenant_binding')) {
-                    $readers = implode(', ', array_map(self::quoteIdent(...), $decl['public_binding_readers']));
-                    $nonOwners = implode(', ', array_map(self::quoteIdent(...), array_merge($decl['runtime_worker_roles'], $decl['utility_roles'])));
+                    $readers = implode(', ', array_map(self::quoteIdent(...), array_values(array_unique([
+                        ...$decl['public_binding_readers'],
+                        'cp_maintenance',
+                    ]))));
+                    $allRoles = implode(', ', array_map(self::quoteIdent(...), array_merge($decl['trusted_cell_roles'], $decl['utility_roles'])));
                     $pdo->exec('REVOKE ALL ON TABLE public.tenant_binding FROM PUBLIC');
-                    $pdo->exec("REVOKE INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER ON TABLE public.tenant_binding FROM {$nonOwners}");
+                    $pdo->exec("REVOKE ALL ON TABLE public.tenant_binding FROM {$allRoles}");
                     $pdo->exec("GRANT SELECT ON TABLE public.tenant_binding TO {$readers}");
                     $pdo->exec('GRANT SELECT, UPDATE ON TABLE public.tenant_binding TO cp_migrator, cp_owner');
                 }
@@ -262,9 +277,12 @@ final class GrantsApplier
 
                 $pdo->exec("REVOKE ALL ON ALL TABLES IN SCHEMA {$qSchema} FROM PUBLIC");
                 $pdo->exec("GRANT SELECT ON ALL TABLES IN SCHEMA {$qSchema} TO {$utilities}");
-                $pdo->exec("GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA {$qSchema} TO {$utilities}");
+                $pdo->exec("GRANT SELECT ON ALL SEQUENCES IN SCHEMA {$qSchema} TO {$utilities}");
+                $pdo->exec("REVOKE USAGE, UPDATE ON ALL SEQUENCES IN SCHEMA {$qSchema} FROM flexcrm_archiver");
 
-                if ($schemaName !== 'integration') {
+                if ($schemaName === 'identity') {
+                    self::applyIdentityGrants($pdo);
+                } elseif ($schemaName !== 'integration') {
                     $pdo->exec("GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA {$qSchema} TO {$runtime}, {$worker}, {$maintenance}");
                     $pdo->exec("REVOKE TRUNCATE ON ALL TABLES IN SCHEMA {$qSchema} FROM {$runtime}, {$worker}");
                     $pdo->exec("GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA {$qSchema} TO {$runtime}, {$worker}, {$maintenance}");
@@ -276,8 +294,11 @@ final class GrantsApplier
                 foreach ([$owner, $migrator] as $creator) {
                     $pdo->exec("ALTER DEFAULT PRIVILEGES FOR ROLE {$creator} IN SCHEMA {$qSchema} REVOKE ALL ON TABLES FROM PUBLIC");
                     $pdo->exec("ALTER DEFAULT PRIVILEGES FOR ROLE {$creator} IN SCHEMA {$qSchema} GRANT SELECT ON TABLES TO {$utilities}");
-                    $pdo->exec("ALTER DEFAULT PRIVILEGES FOR ROLE {$creator} IN SCHEMA {$qSchema} GRANT USAGE, SELECT ON SEQUENCES TO {$utilities}");
-                    if ($schemaName !== 'integration') {
+                    $pdo->exec("ALTER DEFAULT PRIVILEGES FOR ROLE {$creator} IN SCHEMA {$qSchema} GRANT SELECT ON SEQUENCES TO {$utilities}");
+                    $pdo->exec("ALTER DEFAULT PRIVILEGES FOR ROLE {$creator} IN SCHEMA {$qSchema} REVOKE USAGE, UPDATE ON SEQUENCES FROM flexcrm_archiver");
+                    if ($schemaName === 'identity') {
+                        self::restrictIdentityDefaults($pdo, $creator);
+                    } elseif ($schemaName !== 'integration') {
                         $pdo->exec("ALTER DEFAULT PRIVILEGES FOR ROLE {$creator} IN SCHEMA {$qSchema} GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO {$runtime}, {$worker}, {$maintenance}");
                         $pdo->exec("ALTER DEFAULT PRIVILEGES FOR ROLE {$creator} IN SCHEMA {$qSchema} GRANT USAGE, SELECT ON SEQUENCES TO {$runtime}, {$worker}, {$maintenance}");
                     } else {
@@ -286,13 +307,11 @@ final class GrantsApplier
                     }
                 }
 
-                if ($target !== 'control' && in_array($schemaName, self::PARTITIONED_TENANT_SCHEMAS, true)) {
+                if (($target !== 'control' && in_array($schemaName, self::PARTITIONED_TENANT_SCHEMAS, true))
+                    || ($target === 'control' && $schemaName === 'integration')) {
                     $pdo->exec("ALTER DEFAULT PRIVILEGES FOR ROLE {$maintenance} IN SCHEMA {$qSchema} GRANT SELECT ON TABLES TO {$utilities}");
-                    $pdo->exec("ALTER DEFAULT PRIVILEGES FOR ROLE {$maintenance} IN SCHEMA {$qSchema} GRANT USAGE, SELECT ON SEQUENCES TO {$utilities}");
-                }
-                if ($target === 'control' && $schemaName === 'integration') {
-                    $pdo->exec("ALTER DEFAULT PRIVILEGES FOR ROLE {$maintenance} IN SCHEMA {$qSchema} GRANT SELECT ON TABLES TO {$utilities}");
-                    $pdo->exec("ALTER DEFAULT PRIVILEGES FOR ROLE {$maintenance} IN SCHEMA {$qSchema} GRANT USAGE, SELECT ON SEQUENCES TO {$utilities}");
+                    $pdo->exec("ALTER DEFAULT PRIVILEGES FOR ROLE {$maintenance} IN SCHEMA {$qSchema} GRANT SELECT ON SEQUENCES TO {$utilities}");
+                    $pdo->exec("ALTER DEFAULT PRIVILEGES FOR ROLE {$maintenance} IN SCHEMA {$qSchema} REVOKE USAGE, UPDATE ON SEQUENCES FROM flexcrm_archiver");
                 }
             }
 
@@ -313,7 +332,7 @@ final class GrantsApplier
                     }
                     $qRel = self::quoteIdent($schemaName).'.'.self::quoteIdent($tableName);
                     $qRole = self::quoteIdent($rule['role']);
-                    $pdo->exec("REVOKE ALL ON TABLE {$qRel} FROM {$qRole}");
+                    self::revokeTableAndColumnGrants($pdo, $qRel, $qRole);
                     $grants = [];
                     if ($rule['allow_select'] ?? true) {
                         $grants[] = 'SELECT';
@@ -331,16 +350,16 @@ final class GrantsApplier
                 }
             }
 
-            // Ensure PUBLIC cannot execute any SECURITY DEFINER function in non-system schemas.
+            // Ensure PUBLIC cannot execute any SECURITY DEFINER function or procedure in non-system schemas.
             $secDefSigs = $pdo->query(<<<'SQL'
                 SELECT p.oid::regprocedure::text AS signature
                   FROM pg_catalog.pg_proc p
                   JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
-                 WHERE p.prosecdef AND n.nspname !~ '^pg_' AND n.nspname NOT IN ('information_schema', 'ext')
-                 ORDER BY signature COLLATE "C"
+                 WHERE p.prosecdef AND p.prokind IN ('f', 'p') AND n.nspname !~ '^pg_' AND n.nspname NOT IN ('information_schema', 'ext')
+                 ORDER BY (p.oid::regprocedure::text) COLLATE "C"
                 SQL)->fetchAll(PDO::FETCH_COLUMN);
             foreach ($secDefSigs as $signature) {
-                $pdo->exec('REVOKE ALL ON FUNCTION '.(string) $signature.' FROM PUBLIC');
+                $pdo->exec('REVOKE ALL ON ROUTINE '.(string) $signature.' FROM PUBLIC');
             }
 
             $pdo->commit();
@@ -375,18 +394,19 @@ final class GrantsApplier
                   SELECT 'database' AS kind, datname AS id, datacl::text AS acl
                     FROM pg_catalog.pg_database WHERE datname = pg_catalog.current_database()
                   UNION ALL
+                  SELECT 'column', n.nspname || '.' || c.relname || '.' || a.attname, a.attacl::text
+                    FROM pg_catalog.pg_attribute a
+                    JOIN pg_catalog.pg_class c ON c.oid = a.attrelid
+                    JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+                   WHERE a.attacl IS NOT NULL AND a.attnum > 0 AND NOT a.attisdropped
+                     AND n.nspname !~ '^pg_' AND n.nspname <> 'information_schema'
+                  UNION ALL
                   SELECT 'schema', nspname, nspacl::text
                     FROM pg_catalog.pg_namespace WHERE nspname !~ '^pg_' AND nspname <> 'information_schema'
                   UNION ALL
                   SELECT 'relation', n.nspname || '.' || c.relname, c.relacl::text
                     FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
                    WHERE n.nspname !~ '^pg_' AND n.nspname <> 'information_schema'
-                  UNION ALL
-                  SELECT 'column', n.nspname || '.' || c.relname || '.' || a.attname, a.attacl::text
-                    FROM pg_catalog.pg_attribute a
-                    JOIN pg_catalog.pg_class c ON c.oid = a.attrelid
-                    JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
-                   WHERE n.nspname !~ '^pg_' AND n.nspname <> 'information_schema' AND a.attacl IS NOT NULL
                   UNION ALL
                   SELECT 'function', p.oid::regprocedure::text, p.proacl::text
                     FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
@@ -404,6 +424,46 @@ final class GrantsApplier
             'id' => (string) $row['id'],
             'acl' => (string) $row['acl'],
         ], $rows);
+    }
+
+    public static function restrictIdentityDefaults(PDO $pdo, string $creator): void
+    {
+        // Global grants are additive with schema grants, so clear both scopes.
+        foreach (['', ' IN SCHEMA identity'] as $scope) {
+            $pdo->exec("ALTER DEFAULT PRIVILEGES FOR ROLE {$creator}{$scope} REVOKE ALL ON TABLES FROM cp_runtime, cp_worker");
+        }
+    }
+
+    public static function applyIdentityGrants(PDO $pdo): void
+    {
+        $pdo->exec('REVOKE TRUNCATE ON ALL TABLES IN SCHEMA identity FROM cp_runtime, cp_worker');
+        foreach (self::IDENTITY_GRANTS as $table => $roles) {
+            $relation = 'identity.'.self::quoteIdent($table);
+            $stmt = $pdo->prepare('SELECT pg_catalog.to_regclass(?) IS NOT NULL');
+            $stmt->execute([$relation]);
+            if (!$stmt->fetchColumn()) {
+                continue;
+            }
+            self::revokeTableAndColumnGrants($pdo, $relation, 'cp_runtime, cp_worker');
+            foreach ($roles as $role => $privileges) {
+                $pdo->exec('GRANT '.implode(', ', $privileges)." ON TABLE {$relation} TO {$role}");
+            }
+        }
+    }
+
+    private static function revokeTableAndColumnGrants(PDO $pdo, string $relation, string $roles): void
+    {
+        $pdo->exec("REVOKE ALL ON TABLE {$relation} FROM {$roles}");
+        $stmt = $pdo->prepare(<<<'SQL'
+            SELECT pg_catalog.string_agg(pg_catalog.quote_ident(attname), ', ' ORDER BY attnum)
+              FROM pg_catalog.pg_attribute
+             WHERE attrelid = pg_catalog.to_regclass(?) AND attnum > 0 AND NOT attisdropped
+            SQL);
+        $stmt->execute([$relation]);
+        $columns = $stmt->fetchColumn();
+        if (is_string($columns)) {
+            $pdo->exec("REVOKE ALL ({$columns}) ON TABLE {$relation} FROM {$roles}");
+        }
     }
 
     private function relationExists(PDO $pdo, string $schema, string $table): bool
