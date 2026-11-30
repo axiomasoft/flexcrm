@@ -1,0 +1,177 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:flexcrm:crm:wire:wakeups:v1",
+  "title": "Signed CRM wakeup scheduling and due delivery",
+  "x-required-headers": [
+    "FlexCrm-Context",
+    "FlexCrm-Signature",
+    "FlexCrm-Operation-Id",
+    "X-FlexCrm-Content-Digest",
+    "FlexCrm-Deadline-Remaining-Ms",
+    "Traceparent",
+    "Idempotency-Key"
+  ],
+  "x-signature-alias": "FlexCrm-Context-Sig",
+  "x-operations": {
+    "crm.tasks.schedule_wakeup": {
+      "method": "POST",
+      "path": "/internal/v1/tasks/wakeups/schedule",
+      "callerCells": [
+        "comms"
+      ],
+      "idempotencyRequired": true,
+      "dedupe": {
+        "fields": [
+          "company_id",
+          "wakeup_type",
+          "dedupe_key"
+        ],
+        "active_statuses": [
+          "pending",
+          "leased"
+        ],
+        "on_conflict": "return_existing_wakeup_id"
+      },
+      "request": {
+        "$ref": "#/$defs/schedule_wakeup_request"
+      },
+      "response": {
+        "$ref": "#/$defs/schedule_wakeup_response"
+      }
+    }
+  },
+  "x-events": {
+    "tasks.wakeup.due": {
+      "schemaVersion": 1,
+      "producerCell": "crm",
+      "consumerCell": "comms",
+      "consumerRole": "comms_social_worker",
+      "payload": {
+        "$ref": "#/$defs/wakeup_due_payload"
+      }
+    }
+  },
+  "$defs": {
+    "schedule_wakeup_request": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "wakeup_type",
+            "dedupe_key",
+            "entity_type",
+            "entity_id",
+            "due_at",
+            "payload_json"
+          ],
+          "properties": {
+            "action": {
+              "const": "schedule"
+            },
+            "wakeup_type": {
+              "const": "soc.ack_reminder"
+            },
+            "dedupe_key": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            },
+            "entity_type": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_.-]{0,127}$"
+            },
+            "entity_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "due_at": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "payload_json": {
+              "type": "object"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "action",
+            "wakeup_type",
+            "dedupe_key"
+          ],
+          "properties": {
+            "action": {
+              "const": "cancel"
+            },
+            "wakeup_type": {
+              "const": "soc.ack_reminder"
+            },
+            "dedupe_key": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        }
+      ]
+    },
+    "schedule_wakeup_response": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "wakeup_id"
+      ],
+      "properties": {
+        "wakeup_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid"
+        }
+      }
+    },
+    "wakeup_due_payload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "wakeup_id",
+        "wakeup_type",
+        "dedupe_key",
+        "entity_type",
+        "entity_id",
+        "due_at",
+        "payload_json"
+      ],
+      "properties": {
+        "wakeup_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "wakeup_type": {
+          "const": "soc.ack_reminder"
+        },
+        "dedupe_key": {
+          "type": "string"
+        },
+        "entity_type": {
+          "type": "string"
+        },
+        "entity_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "due_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "payload_json": {
+          "type": "object"
+        }
+      }
+    }
+  }
+}

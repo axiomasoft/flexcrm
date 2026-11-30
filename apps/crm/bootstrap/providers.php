@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Tenancy\TenantRuntimeServiceProvider;
 use FlexCrm\Modules\AccessControl\Infrastructure\AccessControlServiceProvider;
 use FlexCrm\Modules\OrgStructure\Infrastructure\OrgStructureServiceProvider;
+use FlexCrm\Modules\Tasks\Infrastructure\Providers\WakeupAndViewsServiceProvider;
 use Tenant\Laravel\TenantServiceProvider;
 
 // The scaffold's lockfile has no App namespace mapping.
@@ -12,6 +13,8 @@ require_once dirname(__DIR__).'/app/Tenancy/TenantRuntimeServiceProvider.php';
 require_once dirname(__DIR__).'/app/Http/Middleware/EnsureFeatureLicensed.php';
 require_once dirname(__DIR__, 3).'/modules/crm/OrgStructure/src/Infrastructure/OrgStructureServiceProvider.php';
 require_once dirname(__DIR__, 3).'/modules/crm/AccessControl/src/Infrastructure/AccessControlServiceProvider.php';
+
+require_once dirname(__DIR__, 3).'/modules/crm/Tasks/src/Infrastructure/Providers/WakeupAndViewsServiceProvider.php';
 
 spl_autoload_register(static function (string $class): void {
     if (str_starts_with($class, 'App\\Tenancy\\')) {
@@ -27,4 +30,5 @@ return [
     TenantServiceProvider::class,
     OrgStructureServiceProvider::class,
     AccessControlServiceProvider::class,
+    WakeupAndViewsServiceProvider::class,
 ];
