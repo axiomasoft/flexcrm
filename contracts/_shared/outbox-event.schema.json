@@ -1,0 +1,505 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.flexcrm.internal/platform/v1/outbox-event.schema.json",
+  "title": "OutboxEventEnvelope",
+  "description": "Canonical AsyncAPI 3.0 / Transactional Outbox event envelope persisted atomically inside Tx1 into daily-partitioned integration.events (NO DEFAULT partition) via SECURITY DEFINER integration.publish_event_v1() and delivered by packages/outbox FencedConsumer. Requires full provenance, ordering (ordering_key + ordering_seq), actor_type (for AI egress loop barrier and anonymous polls), and RFC 8785 JCS payload_sha256 (varchar(96)). Cross-plane events MUST carry zero raw 152-FZ PII (identity.profile.synced emits strictly {identity_id, profile_version}); anonymous events (actor_type='anonymous') MUST use an unattributable envelope (actor_id=null, active_role_id=null, causation_id=null, correlation_id=null).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "event_id",
+    "event_type",
+    "schema_version",
+    "occurred_at",
+    "producer_cell",
+    "routing_scope",
+    "account_id",
+    "company_id",
+    "origin_scope_type",
+    "origin_scope_id",
+    "actor_type",
+    "actor_id",
+    "active_role_id",
+    "ordering_key",
+    "ordering_seq",
+    "revision",
+    "payload_sha256",
+    "traceparent",
+    "payload"
+  ],
+  "properties": {
+    "event_id": {
+      "$ref": "#/$defs/UuidV7",
+      "description": "Globally unique UUIDv7 event identifier used for consumer deduplication and Nats-Msg-Id."
+    },
+    "event_type": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 128,
+      "pattern": "^[a-z][a-z0-9_]*\\.[a-z][a-z0-9_.]*$",
+      "description": "Dot-delimited canonical domain event name partitioned by owning macro-cell (e.g. tenancy.account.activated, access.active_role.switched, crm.deal.stage_changed, webhook.delivery.succeeded, cns.ks_act.approved)."
+    },
+    "schema_version": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Monotonic payload schema version for backward-compatible evolution."
+    },
+    "occurred_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "RFC 3339 UTC microsecond timestamp recorded inside Tx1."
+    },
+    "producer_cell": {
+      "type": "string",
+      "enum": [
+        "control-plane",
+        "crm-core",
+        "office-files",
+        "comms-social",
+        "ai-gateway"
+      ],
+      "description": "Macro-cell that persisted this event into integration.events."
+    },
+    "routing_scope": {
+      "type": "string",
+      "enum": [
+        "intra_account",
+        "cross_plane"
+      ],
+      "description": "Event routing contour: intra_account (Plane 2 tenant DB) or cross_plane (Control Plane <-> Tenant Plane, strictly zero raw 152-FZ PII)."
+    },
+    "account_id": {
+      "$ref": "#/$defs/UuidV7",
+      "description": "L1 tenant account UUIDv7."
+    },
+    "company_id": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/UuidV7"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "L2 company UUIDv7 for company-scoped domain events, or null for account-level/control-plane events."
+    },
+    "origin_scope_type": {
+      "type": "string",
+      "enum": [
+        "control_plane",
+        "account",
+        "company",
+        "department",
+        "entity",
+        "vertical"
+      ],
+      "description": "Originating scope taxonomy used for outbox partitioning, audit lineage, and FencedConsumer ordering."
+    },
+    "origin_scope_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9:._-]{1,128}$",
+      "description": "Identifier of the originating scope (typically UUIDv7 of account, company, entity, or vertical object)."
+    },
+    "actor_type": {
+      "type": "string",
+      "enum": [
+        "human",
+        "system",
+        "ai_agent",
+        "anonymous"
+      ],
+      "description": "Initiating principal category: enforces AI egress loop prevention (ai_agent blocked from triggering autonomous outbound webhooks) and unattributable envelopes for anonymous ballots (soc.poll.voted)."
+    },
+    "actor_id": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/UuidV7"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Global cp_identities.id of the initiating actor (H1) when actor_type is human or ai_agent; MUST be null when actor_type is system or anonymous."
+    },
+    "active_role_id": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/UuidV7"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Single active DSD role UUIDv7 at mutation time (|active_roles| = 1): MUST be non-null when actor_type is human/ai_agent and routing_scope is intra_account; MUST be null for system and anonymous events; nullable for cross_plane Control Plane human events."
+    },
+    "ordering_key": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 191,
+      "description": "Partition/stream ordering key consumed by FencedConsumer to preserve per-aggregate causality."
+    },
+    "ordering_seq": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Monotonic 1-based per-ordering_key sequence number used by integration.deliveries for out_of_order_deferrals without burning retry attempts."
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Monotonic aggregate or epoch revision enforcing LWW guards in downstream consumers."
+    },
+    "payload_sha256": {
+      "type": "string",
+      "minLength": 78,
+      "maxLength": 96,
+      "pattern": "^jcs-sha256-v1:[0-9a-f]{64}$",
+      "description": "RFC 8785 JCS SHA-256 hex digest of payload persisted in varchar(96) and verified by producers and consumers."
+    },
+    "traceparent": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^00-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "W3C Trace Context propagated across HTTP, Wire, Outbox, Reverb, and OTel; MUST be null (or non-correlatable) on anonymous events."
+    },
+    "causation_id": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/UuidV7"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "correlation_id": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/UuidV7"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "payload": {
+      "type": "object",
+      "description": "Event-specific domain payload (all monetary/quota figures as exact decimal/minor strings; strictly zero unmasked 152-FZ PII on cross_plane events)."
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "actor_type": {
+            "enum": [
+              "human",
+              "ai_agent"
+            ]
+          }
+        },
+        "required": [
+          "actor_type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "actor_id": {
+            "$ref": "#/$defs/UuidV7"
+          },
+          "traceparent": {
+            "type": "string",
+            "pattern": "^00-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "actor_type": {
+            "enum": [
+              "human",
+              "ai_agent"
+            ]
+          },
+          "routing_scope": {
+            "const": "intra_account"
+          }
+        },
+        "required": [
+          "actor_type",
+          "routing_scope"
+        ]
+      },
+      "then": {
+        "properties": {
+          "actor_id": {
+            "$ref": "#/$defs/UuidV7"
+          },
+          "active_role_id": {
+            "$ref": "#/$defs/UuidV7"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "actor_type": {
+            "const": "system"
+          }
+        },
+        "required": [
+          "actor_type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "actor_id": {
+            "type": "null"
+          },
+          "active_role_id": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "actor_type": {
+            "const": "anonymous"
+          }
+        },
+        "required": [
+          "actor_type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "actor_id": {
+            "type": "null"
+          },
+          "active_role_id": {
+            "type": "null"
+          },
+          "causation_id": {
+            "type": "null"
+          },
+          "correlation_id": {
+            "type": "null"
+          },
+          "traceparent": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "event_type": {
+            "const": "soc.poll.voted"
+          },
+          "payload": {
+            "type": "object",
+            "properties": {
+              "is_anonymous": {
+                "const": true
+              }
+            },
+            "required": [
+              "is_anonymous"
+            ]
+          }
+        },
+        "required": [
+          "event_type",
+          "payload"
+        ]
+      },
+      "then": {
+        "properties": {
+          "actor_type": {
+            "const": "anonymous"
+          },
+          "actor_id": {
+            "type": "null"
+          },
+          "active_role_id": {
+            "type": "null"
+          },
+          "causation_id": {
+            "type": "null"
+          },
+          "correlation_id": {
+            "type": "null"
+          },
+          "traceparent": {
+            "type": "null"
+          },
+          "payload": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "poll_id",
+              "company_id",
+              "is_anonymous",
+              "total_voters_gte_k"
+            ],
+            "properties": {
+              "poll_id": {
+                "$ref": "#/$defs/UuidV7"
+              },
+              "company_id": {
+                "$ref": "#/$defs/UuidV7"
+              },
+              "is_anonymous": {
+                "const": true
+              },
+              "total_voters_gte_k": {
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "event_type": {
+            "const": "identity.profile.synced"
+          }
+        },
+        "required": [
+          "event_type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "routing_scope": {
+            "const": "cross_plane"
+          },
+          "payload": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "identity_id",
+              "profile_version"
+            ],
+            "properties": {
+              "identity_id": {
+                "$ref": "#/$defs/UuidV7"
+              },
+              "profile_version": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "UuidV7": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    }
+  },
+  "examples": [
+    {
+      "event_id": "0194f3a2-0000-7000-8000-000000000301",
+      "event_type": "access.active_role.switched",
+      "schema_version": 1,
+      "occurred_at": "2026-11-29T18:02:14.250112Z",
+      "producer_cell": "crm-core",
+      "routing_scope": "intra_account",
+      "account_id": "0194f3a0-0002-7000-8000-000000000003",
+      "company_id": "0194f3a0-0005-7000-8000-000000000006",
+      "origin_scope_type": "company",
+      "origin_scope_id": "0194f3a0-0005-7000-8000-000000000006",
+      "actor_type": "human",
+      "actor_id": "0194f3a0-0004-7000-8000-000000000005",
+      "active_role_id": "0194f3a0-0008-7000-8000-000000000009",
+      "ordering_key": "access:user:0194f3a0-0004-7000-8000-000000000005",
+      "ordering_seq": 18,
+      "revision": 18,
+      "payload_sha256": "jcs-sha256-v1:8f25d6735b6a38339fe97cf13c156b5f290a4a6d05ba35adcbb6bdcba991682e",
+      "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+      "causation_id": "0194f3a2-0000-7000-8000-000000000300",
+      "correlation_id": "0194f3a2-0000-7000-8000-000000000299",
+      "payload": {
+        "user_id": "0194f3a0-0004-7000-8000-000000000005",
+        "old_role_id": "0194f3a0-0006-7000-8000-000000000007",
+        "new_role_id": "0194f3a0-0008-7000-8000-000000000009",
+        "role_revision": 4,
+        "session_epoch": 9,
+        "access_epoch": 18
+      }
+    },
+    {
+      "event_id": "0194f3a2-1000-7000-8000-000000000402",
+      "event_type": "soc.poll.voted",
+      "schema_version": 1,
+      "occurred_at": "2026-11-29T18:05:00.000000Z",
+      "producer_cell": "comms-social",
+      "routing_scope": "intra_account",
+      "account_id": "0194f3a0-0002-7000-8000-000000000003",
+      "company_id": "0194f3a0-0005-7000-8000-000000000006",
+      "origin_scope_type": "entity",
+      "origin_scope_id": "0194f3a2-1000-7000-8000-000000000401",
+      "actor_type": "anonymous",
+      "actor_id": null,
+      "active_role_id": null,
+      "ordering_key": "soc:poll:0194f3a2-1000-7000-8000-000000000401",
+      "ordering_seq": 5,
+      "revision": 5,
+      "payload_sha256": "jcs-sha256-v1:7bb3b4c5159c6bbf9d46e29fe4c647928603b7c37d85f727a10946d160ff5922",
+      "traceparent": null,
+      "causation_id": null,
+      "correlation_id": null,
+      "payload": {
+        "poll_id": "0194f3a2-1000-7000-8000-000000000401",
+        "company_id": "0194f3a0-0005-7000-8000-000000000006",
+        "is_anonymous": true,
+        "total_voters_gte_k": true
+      }
+    },
+    {
+      "event_id": "0194f3a2-2000-7000-8000-000000000501",
+      "event_type": "identity.profile.synced",
+      "schema_version": 1,
+      "occurred_at": "2026-11-29T18:06:10.100000Z",
+      "producer_cell": "control-plane",
+      "routing_scope": "cross_plane",
+      "account_id": "0194f3a0-0002-7000-8000-000000000003",
+      "company_id": null,
+      "origin_scope_type": "control_plane",
+      "origin_scope_id": "0194f3a0-0004-7000-8000-000000000005",
+      "actor_type": "system",
+      "actor_id": null,
+      "active_role_id": null,
+      "ordering_key": "identity:0194f3a0-0004-7000-8000-000000000005",
+      "ordering_seq": 7,
+      "revision": 7,
+      "payload_sha256": "jcs-sha256-v1:fbdc8704b821010dd9d9e8b53dede1230d418fdc5717347f58a661cce179c97f",
+      "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b8-01",
+      "causation_id": null,
+      "correlation_id": null,
+      "payload": {
+        "identity_id": "0194f3a0-0004-7000-8000-000000000005",
+        "profile_version": 7
+      }
+    }
+  ]
+}

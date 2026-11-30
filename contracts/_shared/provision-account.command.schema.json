@@ -1,0 +1,136 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.flexcrm.internal/control-plane/v1/provision-account.command.schema.json",
+  "title": "ProvisionAccountCommand",
+  "description": "Canonical idempotent command payload for cp.provisioning.provision_account (/internal/v1/provisioning) creating an isolated Plane 2 acc_<32hex> PostgreSQL 19 database from template_flexcrm_vN, stamping public.tenant_binding singleton marker, provisioning the initial org_mode (single|holding) and Tariffler slots, and recording cp_provisioning_sagas state.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "command_id",
+    "idempotency_key",
+    "account_id",
+    "account_slug",
+    "domain",
+    "org_mode",
+    "base_slot",
+    "vertical_slots",
+    "admin_identity_id",
+    "admin_role_slug",
+    "cluster_id",
+    "template_version",
+    "requested_at"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "command_id": {
+      "$ref": "#/$defs/UuidV7"
+    },
+    "idempotency_key": {
+      "type": "string",
+      "minLength": 8,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9:._-]{8,128}$"
+    },
+    "account_id": {
+      "$ref": "#/$defs/UuidV7",
+      "description": "Pre-allocated L1 account UUIDv7 mapped to acc_<32hex>."
+    },
+    "account_slug": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 63,
+      "pattern": "^[a-z][a-z0-9-]{1,61}[a-z0-9]$"
+    },
+    "domain": {
+      "type": "string",
+      "minLength": 4,
+      "maxLength": 253,
+      "pattern": "^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$"
+    },
+    "org_mode": {
+      "type": "string",
+      "enum": ["single", "holding"]
+    },
+    "base_slot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["slot", "plan_version"],
+      "properties": {
+        "slot": {
+          "type": "string",
+          "pattern": "^base:[a-z][a-z0-9_]+$",
+          "maxLength": 64
+        },
+        "plan_version": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120,
+          "pattern": "^[a-z][a-z0-9_.-]*(?:@[A-Za-z0-9_.-]+)?$"
+        }
+      }
+    },
+    "vertical_slots": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^app:[a-z][a-z0-9_]+$",
+        "maxLength": 64
+      }
+    },
+    "admin_identity_id": {
+      "$ref": "#/$defs/UuidV7",
+      "description": "Global cp_identities.id of the initial account owner (H1)."
+    },
+    "admin_role_slug": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{1,63}$"
+    },
+    "cluster_id": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 64,
+      "pattern": "^[a-z0-9][a-z0-9_-]{1,63}$"
+    },
+    "template_version": {
+      "type": "string",
+      "pattern": "^template_flexcrm_v[1-9][0-9]*$"
+    },
+    "requested_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "$defs": {
+    "UuidV7": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    }
+  },
+  "examples": [
+    {
+      "schema_version": 1,
+      "command_id": "0194f3a1-0001-7000-8000-000000000001",
+      "idempotency_key": "prov:0194f3a0-0002-7000-8000-000000000003:v1",
+      "account_id": "0194f3a0-0002-7000-8000-000000000003",
+      "account_slug": "stroy-holding",
+      "domain": "stroy-holding.flex1.ru",
+      "org_mode": "holding",
+      "base_slot": {
+        "slot": "base:plan",
+        "plan_version": "holding_enterprise@2026-01"
+      },
+      "vertical_slots": ["app:construction", "app:tenant_commerce"],
+      "admin_identity_id": "0194f3a0-0004-7000-8000-000000000005",
+      "admin_role_slug": "holding_owner",
+      "cluster_id": "pg19-shard-01",
+      "template_version": "template_flexcrm_v1",
+      "requested_at": "2026-11-30T05:00:00Z"
+    }
+  ]
+}

@@ -1,5 +1,7 @@
 # Dependencies & caches
 /vendor/
+/.private-vendor/
+/composer.lock
 apps/*/vendor/
 packages/*/vendor/
 modules/**/vendor/

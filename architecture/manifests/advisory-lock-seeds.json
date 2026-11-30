@@ -1,0 +1,35 @@
+{
+  "$schema": "../schemas/advisory-lock-seeds.schema.json",
+  "schema_version": 1,
+  "banned_seeds": [0],
+  "session_advisory_locks_forbidden": true,
+  "seeds": [
+    {
+      "seed": 6051,
+      "name": "wire_command_idempotency",
+      "lock_fn": "pg_try_advisory_xact_lock",
+      "owner": "packages/wire",
+      "scope": "both_planes",
+      "contention_http_status": 409,
+      "rationale": "Serializes concurrent duplicate Wire RPC commands per MyDatabaseId (and account_id in flexcrm_control) via hashtextextended(key, 6051)."
+    },
+    {
+      "seed": 6052,
+      "name": "crm_relations_cardinality",
+      "lock_fn": "pg_try_advisory_xact_lock",
+      "owner": "modules/crm-core/Crm",
+      "scope": "tenant_db",
+      "contention_http_status": 409,
+      "rationale": "Serializes labeled relationship cardinality checks on crm.crm_relations with byte-deterministic COLLATE \"C\" ordering."
+    },
+    {
+      "seed": 6053,
+      "name": "org_department_tree_move",
+      "lock_fn": "pg_try_advisory_xact_lock",
+      "owner": "modules/crm-core/OrgStructure",
+      "scope": "tenant_db",
+      "contention_http_status": 409,
+      "rationale": "Serializes ltree/closure-table department hierarchy reparenting and org_scope_epoch increments."
+    }
+  ]
+}

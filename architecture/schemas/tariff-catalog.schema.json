@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://architecture.flexcrm.internal/schemas/tariff-catalog.schema.json",
+  "title": "FlexCrmTariffCatalogManifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["$schema", "schema_version", "currency", "vat_bps", "slots", "features", "limits"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "schema_version": { "type": "integer", "const": 1 },
+    "currency": { "type": "string", "const": "RUB" },
+    "vat_bps": { "type": "integer", "const": 2200 },
+    "slots": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["slot", "kind", "owner_module"],
+        "properties": {
+          "slot": { "type": "string", "pattern": "^(?:base|app|addon):[a-z][a-z0-9_]+$" },
+          "kind": { "type": "string", "enum": ["base", "vertical", "addon"] },
+          "owner_module": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "features": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["key", "quota_class", "exempts_super_admin", "default_enabled", "slot"],
+        "properties": {
+          "key": { "type": "string", "pattern": "^[a-z][a-z0-9_]*(?:\\.[a-z][a-z0-9_]+)+$" },
+          "quota_class": { "const": "A" },
+          "exempts_super_admin": { "const": false },
+          "default_enabled": { "type": "boolean" },
+          "slot": { "type": "string", "pattern": "^(?:base|app|addon):[a-z][a-z0-9_]+$" }
+        }
+      }
+    },
+    "limits": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["key", "quota_class", "unit", "default_limit"],
+        "properties": {
+          "key": { "type": "string", "pattern": "^[a-z][a-z0-9_]*(?:\\.[a-z][a-z0-9_]+)+$" },
+          "quota_class": { "type": "string", "enum": ["B", "C", "D"] },
+          "unit": { "type": "string", "minLength": 1 },
+          "default_limit": {
+            "anyOf": [
+              { "type": "string", "pattern": "^(?:0|[1-9][0-9]{0,37})(?:\\.[0-9]{1,8})?$" },
+              { "type": "null" }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

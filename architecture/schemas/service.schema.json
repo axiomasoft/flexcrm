@@ -1,0 +1,121 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://architecture.flexcrm.internal/schemas/service.schema.json",
+  "title": "FlexCrmServiceManifest",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "id",
+    "name",
+    "kind",
+    "runtime",
+    "db",
+    "modules",
+    "processes",
+    "rest_prefixes",
+    "wire_prefixes",
+    "provides",
+    "consumes",
+    "axioma_packages",
+    "forbidden_packages",
+    "security_invariants"
+  ],
+  "properties": {
+    "$schema": { "type": "string" },
+    "schema_version": { "type": "integer", "const": 1 },
+    "id": {
+      "type": "string",
+      "enum": ["control-plane", "crm-core", "office-files", "comms-social", "ai-gateway"]
+    },
+    "name": { "type": "string", "minLength": 1 },
+    "kind": { "type": "string", "enum": ["owner", "hybrid"] },
+    "runtime": {
+      "type": "object",
+      "required": ["php", "laravel", "dont_discover", "discover_events", "packman_auto_load_migrations", "fpm_pm_max_requests", "octane_forbidden"],
+      "properties": {
+        "php": { "type": "string", "const": "^8.6" },
+        "laravel": { "type": "string", "const": "^13.44" },
+        "dont_discover": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1,
+          "items": { "const": "*" }
+        },
+        "discover_events": { "const": false },
+        "packman_auto_load_migrations": { "const": false },
+        "fpm_pm_max_requests": { "type": "integer", "const": 1 },
+        "octane_forbidden": { "const": true }
+      }
+    },
+    "db": {
+      "type": "object",
+      "required": ["plane", "postgres_version", "schemas", "role_prefix", "roles", "rls_posture"],
+      "properties": {
+        "plane": { "type": "string", "enum": ["control-plane", "tenant", "tenant+control-plane-wire"] },
+        "postgres_version": { "type": "integer", "const": 19 },
+        "schemas": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
+        "role_prefix": { "type": "string", "enum": ["cp", "crm_core", "office_files", "comms_social", "ai_gateway"] },
+        "roles": {
+          "type": "object",
+          "required": ["owner", "migrator", "maintenance", "runtime", "worker"],
+          "additionalProperties": false,
+          "properties": {
+            "owner": { "type": "string", "pattern": "_owner$" },
+            "migrator": { "type": "string", "pattern": "_migrator$" },
+            "maintenance": { "type": "string", "pattern": "_maintenance$" },
+            "runtime": { "type": "string", "pattern": "_runtime$" },
+            "worker": { "type": "string", "pattern": "_worker$" }
+          }
+        },
+        "rls_posture": { "type": "object" }
+      }
+    },
+    "modules": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
+    "vertical_modules": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+    "processes": {
+      "type": "object",
+      "required": ["http", "worker"],
+      "properties": {
+        "http": { "type": "object" },
+        "worker": { "type": "object" }
+      }
+    },
+    "sidecars": { "type": "array", "items": { "type": "object" } },
+    "rest_prefixes": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+    "forbidden_routes": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+    "wire_prefixes": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+    "provides": {
+      "type": "object",
+      "required": ["http", "events", "mcp_modules"],
+      "properties": {
+        "http": { "type": "array", "items": { "type": "string" } },
+        "http_routes": { "type": "object" },
+        "events": { "type": "array", "items": { "type": "string" } },
+        "mcp_modules": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "consumes": {
+      "type": "object",
+      "required": ["http", "events"],
+      "properties": {
+        "http": { "type": "array", "items": { "type": "string" } },
+        "events": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "axioma_packages": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "not": { "pattern": "^axiomasoft/corex" }
+      }
+    },
+    "forbidden_packages": {
+      "type": "array",
+      "minItems": 1,
+      "contains": { "const": "axiomasoft/corex" },
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "security_invariants": { "type": "object" }
+  }
+}

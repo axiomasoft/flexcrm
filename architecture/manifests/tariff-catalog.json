@@ -1,0 +1,44 @@
+{
+  "$schema": "../schemas/tariff-catalog.schema.json",
+  "schema_version": 1,
+  "currency": "RUB",
+  "vat_bps": 2200,
+  "slots": [
+    { "slot": "base:plan", "kind": "base", "owner_module": "Entitlements" },
+    { "slot": "app:construction", "kind": "vertical", "owner_module": "Construction" },
+    { "slot": "app:tenant_commerce", "kind": "vertical", "owner_module": "TenantCommerce" },
+    { "slot": "app:attendance", "kind": "vertical", "owner_module": "Attendance" },
+    { "slot": "addon:storage", "kind": "addon", "owner_module": "DocumentVault" }
+  ],
+  "features": [
+    { "key": "org.holding_mode", "quota_class": "A", "exempts_super_admin": false, "default_enabled": false, "slot": "base:plan" },
+    { "key": "crm.leads.enabled", "quota_class": "A", "exempts_super_admin": false, "default_enabled": false, "slot": "base:plan" },
+    { "key": "tasks.processes.enabled", "quota_class": "A", "exempts_super_admin": false, "default_enabled": true, "slot": "base:plan" },
+    { "key": "vaulter.collab.enabled", "quota_class": "A", "exempts_super_admin": false, "default_enabled": false, "slot": "base:plan" },
+    { "key": "vaulter.sheets.enabled", "quota_class": "A", "exempts_super_admin": false, "default_enabled": false, "slot": "base:plan" },
+    { "key": "comms.omnichannel.enabled", "quota_class": "A", "exempts_super_admin": false, "default_enabled": false, "slot": "base:plan" },
+    { "key": "comms.webhooks.enabled", "quota_class": "A", "exempts_super_admin": false, "default_enabled": false, "slot": "base:plan" },
+    { "key": "soc.feed.enabled", "quota_class": "A", "exempts_super_admin": false, "default_enabled": true, "slot": "base:plan" },
+    { "key": "commerce.b2b_quotes.enabled", "quota_class": "A", "exempts_super_admin": false, "default_enabled": false, "slot": "app:tenant_commerce" },
+    { "key": "vert.construction.enabled", "quota_class": "A", "exempts_super_admin": false, "default_enabled": false, "slot": "app:construction" },
+    { "key": "vert.construction.ks_acts", "quota_class": "A", "exempts_super_admin": false, "default_enabled": false, "slot": "app:construction" },
+    { "key": "vert.construction.smeta_ai", "quota_class": "A", "exempts_super_admin": false, "default_enabled": false, "slot": "app:construction" },
+    { "key": "vert.construction.subcontractor_portal", "quota_class": "A", "exempts_super_admin": false, "default_enabled": false, "slot": "app:construction" },
+    { "key": "vert.construction.external_submit", "quota_class": "A", "exempts_super_admin": false, "default_enabled": false, "slot": "app:construction" },
+    { "key": "attendance.enabled", "quota_class": "A", "exempts_super_admin": false, "default_enabled": false, "slot": "app:attendance" },
+    { "key": "ai.mcp.enabled", "quota_class": "A", "exempts_super_admin": false, "default_enabled": false, "slot": "base:plan" }
+  ],
+  "limits": [
+    { "key": "org.seats.max", "quota_class": "B", "unit": "seats", "default_limit": "5" },
+    { "key": "org.companies.max", "quota_class": "B", "unit": "companies", "default_limit": "1" },
+    { "key": "org.departments.max", "quota_class": "C", "unit": "departments", "default_limit": "25" },
+    { "key": "crm.pipelines.max", "quota_class": "C", "unit": "pipelines", "default_limit": "3" },
+    { "key": "crm.deals.max", "quota_class": "C", "unit": "deals", "default_limit": "1000" },
+    { "key": "storage.active_bytes", "quota_class": "D", "unit": "bytes", "default_limit": "10737418240" },
+    { "key": "storage.max_file_bytes", "quota_class": "B", "unit": "bytes", "default_limit": "104857600" },
+    { "key": "vert.construction.objects.max", "quota_class": "C", "unit": "objects", "default_limit": "10" },
+    { "key": "vert.construction.smeta_runs.monthly", "quota_class": "D", "unit": "runs", "default_limit": "100" },
+    { "key": "ai.agents.max", "quota_class": "C", "unit": "agents", "default_limit": "5" },
+    { "key": "ai.credits.monthly", "quota_class": "D", "unit": "microcredits", "default_limit": "1000000" }
+  ]
+}

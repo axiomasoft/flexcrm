@@ -1,0 +1,348 @@
+{
+    "name": "flexcrm/ai-gateway",
+    "description": "FlexCRM AI Gateway, MCP Hub, RAG & Governed Egress Cell",
+    "type": "project",
+    "license": "proprietary",
+    "require": {
+        "php": "^8.6",
+        "laravel/framework": "^13.44",
+        "brick/math": "^1.0",
+        "axiomasoft/packman": "0.1.2",
+        "axiomasoft/packman-plugins": "0.1.2",
+        "axiomasoft/packman-schema": "0.1.2",
+        "axiomasoft/tenant": "1.0.0",
+        "axiomasoft/tenant-laravel": "1.0.0",
+        "axiomasoft/controllm-contracts": "0.1.0",
+        "axiomasoft/controllm": "0.1.0",
+        "axiomasoft/proxyma-core": "0.1.0",
+        "axiomasoft/vaulter-ai-agentools": "1.0.0",
+        "axiomasoft/vaulter-ai-laravel-ai": "1.0.0",
+        "knowkit/core": "0.1.0",
+        "knowkit/http": "0.1.0",
+        "knowkit/laravel": "0.1.0",
+        "knowkit/mcp-bridge": "0.1.0",
+        "knowkit/pgvector": "0.1.0",
+        "knowkit/answer": "0.1.0",
+        "knowkit/context-compilers": "0.1.0",
+        "knowkit/agentools-bridge": "0.1.0",
+        "knowkit/chatom": "0.1.0",
+        "agentools/sdk": "1.0.0",
+        "agentools/platform-core": "0.1.0",
+        "agentools/platform-model-adapter": "0.1.0",
+        "agentools/platform-knowledge": "0.1.0"
+    },
+    "conflict": {
+        "axiomasoft/corex": "*"
+    },
+    "extra": {
+        "laravel": {
+            "dont-discover": [
+                "*"
+            ]
+        }
+    },
+    "repositories": [
+        {
+            "type": "path",
+            "url": "../../modules/ai-gateway/*"
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/agentools-platform/packages/agentools-chatom",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "agentools/platform-chatom": "0.1.0"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/agentools-platform/packages/agentools-core",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "agentools/platform-core": "0.1.0"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/agentools-platform/extensions/knowledge",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "agentools/platform-knowledge": "0.1.0"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/agentools-platform/packages/agentools-laravel",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "agentools/platform-laravel": "0.1.0"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/agentools-platform/packages/agentools-model-adapter",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "agentools/platform-model-adapter": "0.1.0"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/agentools-platform/packages/agentools-postgres",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "agentools/platform-postgres": "0.1.0"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/agentools-platform/php",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "agentools/sdk": "1.0.0"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/chatom/packages/core",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/chatom": "1.0.0"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/controllm/packages/core",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/controllm": "0.1.0"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/controllm/packages/contracts",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/controllm-contracts": "0.1.0"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/packman/packages/core",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/packman": "0.1.2"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/packman/packages/panels",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/packman-panels": "0.1.2"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/packman/packages/plugins",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/packman-plugins": "0.1.2"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/packman/packages/schema",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/packman-schema": "0.1.2"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/proxyma/packages/core",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/proxyma-core": "0.1.0"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/tenant/packages/core",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/tenant": "1.0.0"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/tenant/packages/laravel",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/tenant-laravel": "1.0.0"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/vaulter-ai/packages/agentools",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/vaulter-ai-agentools": "1.0.0"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/vaulter-ai/packages/core",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/vaulter-ai-core": "1.0.0"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/vaulter-ai/packages/laravel-ai",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/vaulter-ai-laravel-ai": "1.0.0"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/knowkit/packages/agentools-bridge",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "knowkit/agentools-bridge": "0.1.0"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/knowkit/packages/answer",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "knowkit/answer": "0.1.0"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/knowkit/packages/chatom",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "knowkit/chatom": "0.1.0"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/knowkit/packages/context-compilers",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "knowkit/context-compilers": "0.1.0"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/knowkit/packages/core",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "knowkit/core": "0.1.0"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/knowkit/packages/http",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "knowkit/http": "0.1.0"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/knowkit/packages/laravel",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "knowkit/laravel": "0.1.0"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/knowkit/packages/mcp-bridge",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "knowkit/mcp-bridge": "0.1.0"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/knowkit/packages/pgvector",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "knowkit/pgvector": "0.1.0"
+                }
+            }
+        }
+    ],
+    "config": {
+        "sort-packages": true,
+        "allow-plugins": {
+            "php-http/discovery": false
+        }
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
+}

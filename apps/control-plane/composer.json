@@ -1,0 +1,277 @@
+{
+    "name": "flexcrm/control-plane",
+    "description": "FlexCRM Control Plane Cell",
+    "type": "project",
+    "license": "proprietary",
+    "require": {
+        "php": "^8.6",
+        "laravel/framework": "^13.44",
+        "brick/math": "^1.0",
+        "axiomasoft/packman": "0.1.2",
+        "axiomasoft/packman-plugins": "0.1.2",
+        "axiomasoft/packman-schema": "0.1.2",
+        "axiomasoft/tenant": "1.0.0",
+        "axiomasoft/tenant-laravel": "1.0.0",
+        "axiomasoft/tenant-postgres": "1.0.0",
+        "axiomasoft/tariffler": "0.1.0",
+        "axiomasoft/tariffler-quotas": "0.1.0",
+        "axiomasoft/tariffler-sponsorship": "0.1.0",
+        "axiomasoft/billium-contracts": "0.1.0",
+        "axiomasoft/billium-core": "0.1.0",
+        "axiomasoft/commerz": "0.1.0",
+        "axiomasoft/commerz-catalog": "0.1.0",
+        "axiomasoft/commerz-pricing": "0.1.0",
+        "axiomasoft/commerz-promotions": "0.1.0",
+        "axiomasoft/commerz-sales": "0.1.0",
+        "axiomasoft/commerz-stored-value": "0.1.0",
+        "axiomasoft/controllm-contracts": "0.1.0",
+        "axiomasoft/controllm": "0.1.0",
+        "axiomasoft/controllm-tariffler": "0.1.0",
+        "axiomasoft/controllm-laravel": "0.1.0"
+    },
+    "conflict": {
+        "axiomasoft/corex": "*",
+        "axiomasoft/commerz-subscriptions": "*"
+    },
+    "extra": {
+        "laravel": {
+            "dont-discover": [
+                "*"
+            ]
+        }
+    },
+    "repositories": [
+        {
+            "type": "path",
+            "url": "../../modules/control-plane/*"
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/billium/packages/contracts",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/billium-contracts": "0.1.0"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/billium/packages/core",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/billium-core": "0.1.0"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/commerz/packages/core",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/commerz": "0.1.0"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/commerz/packages/catalog",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/commerz-catalog": "0.1.0"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/commerz/packages/pricing",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/commerz-pricing": "0.1.0"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/commerz/packages/promotions",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/commerz-promotions": "0.1.0"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/commerz/packages/sales",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/commerz-sales": "0.1.0"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/commerz/packages/stored-value",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/commerz-stored-value": "0.1.0"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/controllm/packages/core",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/controllm": "0.1.0"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/controllm/packages/contracts",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/controllm-contracts": "0.1.0"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/controllm/packages/laravel",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/controllm-laravel": "0.1.0"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/controllm/packages/tariffler",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/controllm-tariffler": "0.1.0"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/packman/packages/core",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/packman": "0.1.2"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/packman/packages/panels",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/packman-panels": "0.1.2"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/packman/packages/plugins",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/packman-plugins": "0.1.2"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/packman/packages/schema",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/packman-schema": "0.1.2"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/tariffler/packages/core",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/tariffler": "0.1.0"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/tariffler/packages/quotas",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/tariffler-quotas": "0.1.0"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/tariffler/packages/sponsorship",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/tariffler-sponsorship": "0.1.0"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/tenant/packages/core",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/tenant": "1.0.0"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/tenant/packages/laravel",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/tenant-laravel": "1.0.0"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/tenant/packages/postgres",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/tenant-postgres": "1.0.0"
+                }
+            }
+        }
+    ],
+    "config": {
+        "sort-packages": true,
+        "allow-plugins": {
+            "php-http/discovery": false
+        }
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
+}

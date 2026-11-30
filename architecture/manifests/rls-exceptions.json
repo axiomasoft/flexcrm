@@ -1,0 +1,92 @@
+{
+  "$schema": "../schemas/rls-exceptions.schema.json",
+  "schema_version": 1,
+  "default_tenant_posture": "enable_and_force",
+  "exceptions": [
+    {
+      "target": "flexcrm_control.billing.billium_*",
+      "database": "flexcrm_control",
+      "schema": "billing",
+      "table_pattern": "billium_*",
+      "enable_rls": true,
+      "force_rls": false,
+      "mode": "enable_only",
+      "table_count": 152,
+      "policy_groups": ["A", "B", "C", "D1", "D2a", "D2b", "D3", "D4"],
+      "gucs": [
+        "billium.installation_ref",
+        "billium.seller_ref",
+        "billium.environment"
+      ],
+      "rationale": "152 production Billium tables use 8-group ENABLE RLS without FORCE so cp_owner SECURITY DEFINER ledger routines execute without self-blocking."
+    },
+    {
+      "target": "public.tenant_binding",
+      "database": "acc_<32hex>",
+      "schema": "public",
+      "table_pattern": "tenant_binding",
+      "enable_rls": true,
+      "force_rls": false,
+      "mode": "select_only_binding_singleton",
+      "table_count": 1,
+      "rationale": "Singleton DB binding marker row owned by cp_owner (owner_id='tenant-postgres'); runtime/worker roles have SELECT-only privilege."
+    },
+    {
+      "target": "org.org_tree_meta",
+      "database": "acc_<32hex>",
+      "schema": "org",
+      "table_pattern": "org_tree_meta",
+      "enable_rls": false,
+      "force_rls": false,
+      "mode": "singleton_non_rls_definer_maintained",
+      "table_count": 1,
+      "rationale": "Account-wide org hierarchy epoch singleton maintained exclusively by org_tree_reader SECURITY DEFINER triggers."
+    },
+    {
+      "target": "org.org_entitlement_cache",
+      "database": "acc_<32hex>",
+      "schema": "org",
+      "table_pattern": "org_entitlement_cache",
+      "enable_rls": false,
+      "force_rls": false,
+      "mode": "singleton_non_rls_definer_maintained",
+      "table_count": 1,
+      "rationale": "Account-level Ed25519-signed Tariffler EntitlementSnapshot cache synced per account."
+    },
+    {
+      "target": "social.sck_*",
+      "database": "acc_<32hex>",
+      "schema": "social",
+      "table_pattern": "sck_*",
+      "enable_rls": true,
+      "force_rls": true,
+      "mode": "capability_versioned",
+      "rls_mode": "enforced",
+      "upstream_bc_default": "disabled",
+      "table_count": 10,
+      "rationale": "Capability-versioned SocKit tables: upstream default remains disabled for BC, while FlexCRM enables opt-in rls_mode='enforced' installing ENABLE+FORCE RLS."
+    },
+    {
+      "target": "commerce.cmz_*",
+      "database": "acc_<32hex>",
+      "schema": "commerce",
+      "table_pattern": "cmz_*",
+      "enable_rls": false,
+      "force_rls": false,
+      "mode": "host_join_isolated",
+      "table_count": 113,
+      "rationale": "Commerz tables carry zero tenant_id columns (schema_scope=tenant); company isolation is enforced via INNER JOIN against ENABLE+FORCE tcom_company_stores."
+    },
+    {
+      "target": "comms.chatom_*",
+      "database": "acc_<32hex>",
+      "schema": "comms",
+      "table_pattern": "chatom_*",
+      "enable_rls": false,
+      "force_rls": false,
+      "mode": "host_join_isolated",
+      "table_count": 36,
+      "rationale": "Chatom uses 3 static prefixed spaces without tenant_id; company isolation is enforced via ENABLE+FORCE RLS on host msg_* tables."
+    }
+  ]
+}

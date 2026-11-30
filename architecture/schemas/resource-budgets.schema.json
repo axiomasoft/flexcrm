@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://architecture.flexcrm.internal/schemas/resource-budgets.schema.json",
+  "title": "FlexCrmResourceBudgetsManifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "$schema",
+    "schema_version",
+    "formula",
+    "total_containers",
+    "php_containers",
+    "sidecar_infra_containers",
+    "total_mem_mib",
+    "total_mem_gib",
+    "php_mem_gib",
+    "sidecar_infra_mem_gib",
+    "hardening_defaults",
+    "containers"
+  ],
+  "properties": {
+    "$schema": { "type": "string" },
+    "schema_version": { "type": "integer", "const": 1 },
+    "formula": { "type": "string", "minLength": 1 },
+    "total_containers": { "type": "integer", "const": 19 },
+    "php_containers": { "type": "integer", "const": 10 },
+    "sidecar_infra_containers": { "type": "integer", "const": 9 },
+    "total_mem_mib": { "type": "integer", "const": 29952 },
+    "total_mem_gib": { "type": "number", "const": 29.25 },
+    "php_mem_gib": { "type": "number", "const": 16.0 },
+    "sidecar_infra_mem_gib": { "type": "number", "const": 13.25 },
+    "hardening_defaults": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["pull_policy", "read_only", "cap_drop", "no_new_privileges", "opcache_file_cache_read_only", "secrets_mount_mode"],
+      "properties": {
+        "pull_policy": { "const": "never" },
+        "read_only": { "const": true },
+        "cap_drop": { "type": "array", "items": { "const": "ALL" }, "minItems": 1, "maxItems": 1 },
+        "no_new_privileges": { "const": true },
+        "opcache_file_cache_read_only": { "const": 1 },
+        "secrets_mount_mode": { "const": "directory_ro" }
+      }
+    },
+    "containers": {
+      "type": "array",
+      "minItems": 19,
+      "maxItems": 19,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["index", "service", "category", "stack", "mem_limit_mib", "mem_limit", "stop_signal"],
+        "properties": {
+          "index": { "type": "integer", "minimum": 1, "maximum": 19 },
+          "service": { "type": "string", "minLength": 1 },
+          "category": { "type": "string", "enum": ["php", "sidecar", "infra"] },
+          "stack": { "type": "string", "minLength": 1 },
+          "pm_max_children": { "type": "integer", "minimum": 1 },
+          "php_memory_mb": { "type": "integer", "minimum": 64 },
+          "os_overhead_mb": { "type": "integer", "const": 256 },
+          "embedded_renderers": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["max_concurrent", "per_child_mb", "total_mb", "standalone_pdf_renderer_container"],
+            "properties": {
+              "max_concurrent": { "type": "integer", "const": 2 },
+              "per_child_mb": { "type": "integer", "const": 384 },
+              "total_mb": { "type": "integer", "const": 768 },
+              "standalone_pdf_renderer_container": { "const": false }
+            }
+          },
+          "mem_limit_mib": { "type": "integer", "minimum": 64 },
+          "mem_limit": { "type": "string", "pattern": "^[0-9]+M$" },
+          "stop_signal": { "type": "string", "enum": ["SIGQUIT", "SIGTERM", "SIGINT"] },
+          "notes": { "type": "string" }
+        }
+      }
+    }
+  }
+}

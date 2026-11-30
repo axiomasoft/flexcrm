@@ -1,0 +1,441 @@
+{
+  "$schema": "../schemas/capabilities.schema.json",
+  "schema_version": 1,
+  "description": "Canonical registry of Wire RPC, Governed Outbound Webhooks, AsyncAPI Event, MCP Toolset (150 tools across 20 modules), and Vertical capabilities with 5-level evidence_tier admission semantics enforced by tools/bin/gate and tools/bin/ctx.",
+  "evidence_tiers": [
+    {
+      "tier": "declared_in_catalog",
+      "rank": 1,
+      "description": "Declared in architecture/manifests/capabilities.json and service.json; not yet wired in live runtime."
+    },
+    {
+      "tier": "bound_unavailable",
+      "rank": 2,
+      "description": "Bound in service container/routes, but backing upstream dependency or sidecar is unavailable in current environment."
+    },
+    {
+      "tier": "bound_live",
+      "rank": 3,
+      "description": "Bound to live implementation and verified by PHPStan 2.3 AST-Facts collectors without stale index drift."
+    },
+    {
+      "tier": "tested_with_double",
+      "rank": 4,
+      "description": "Passed ContractDouble / DoubleServer fault-matrix tests (F01..F15) and negative security probes."
+    },
+    {
+      "tier": "verified_in_live_env",
+      "rank": 5,
+      "description": "Verified end-to-end against live PG 19, Redis 7, Reverb, S3, ClamAV, and sidecars with signed JUnit receipt."
+    }
+  ],
+  "release_admission_minimum_tier": {
+    "m1_mvp": "verified_in_live_env",
+    "full_release": "verified_in_live_env"
+  },
+  "wire_capabilities": [
+    {
+      "id": "wire.cp.provisioning",
+      "owner_cell": "control-plane",
+      "prefix": "/internal/v1/provisioning",
+      "operations": [
+        "cp.provisioning.provision_account",
+        "cp.provisioning.get_saga"
+      ],
+      "sla_p99_ms": 15000,
+      "idempotency": "jcs-sha256-v1",
+      "evidence_tier": "declared_in_catalog",
+      "target_phase": "P2.3"
+    },
+    {
+      "id": "wire.cp.identity",
+      "owner_cell": "control-plane",
+      "prefix": "/internal/v1/identity",
+      "operations": [
+        "cp.identity.fetch_profile",
+        "cp.identity.revoke_membership",
+        "cp.identity.issue_invitation",
+        "cp.identity.mint_assertion"
+      ],
+      "sla_p99_ms": 100,
+      "idempotency": "jcs-sha256-v1",
+      "evidence_tier": "declared_in_catalog",
+      "target_phase": "P2.6"
+    },
+    {
+      "id": "wire.cp.entitlements_and_quotas",
+      "owner_cell": "control-plane",
+      "prefix": "/internal/v1/entitlements",
+      "operations": [
+        "cp.entitlements.get_signed_snapshot",
+        "cp.entitlements.sync_snapshot",
+        "cp.entitlements.assign_vertical_slot",
+        "cp.entitlements.record_storage_sample",
+        "cp.quotas.acquire_seat",
+        "cp.quotas.release_seat",
+        "cp.quotas.acquire_capacity",
+        "cp.quotas.release_capacity"
+      ],
+      "sla_p99_ms": 100,
+      "idempotency": "jcs-sha256-v1",
+      "evidence_tier": "declared_in_catalog",
+      "target_phase": "P3.2"
+    },
+    {
+      "id": "wire.cp.billing_and_ai_metering",
+      "owner_cell": "control-plane",
+      "prefix": "/internal/v1/ai-metering",
+      "operations": [
+        "cp.billing.issue_closing_document",
+        "cp.billing.get_account_summary",
+        "cp.ai_metering.budget_preview",
+        "cp.ai_metering.reserve_v2",
+        "cp.ai_metering.authorize_dispatch",
+        "cp.ai_metering.capture_v2",
+        "cp.ai_metering.record_overdraft_v2",
+        "cp.ai_metering.release_v2",
+        "cp.ai_metering.refund_v2",
+        "cp.ai_metering.renew_v2",
+        "cp.ai_metering.status_v2"
+      ],
+      "sla_p99_ms": 150,
+      "idempotency": "jcs-sha256-v1",
+      "evidence_tier": "declared_in_catalog",
+      "target_phase": "P7.1"
+    },
+    {
+      "id": "wire.crm_core.access_and_org",
+      "owner_cell": "crm-core",
+      "prefix": "/internal/v1/access",
+      "operations": [
+        "crm-core.access.evaluate",
+        "crm-core.access.check_batch",
+        "crm-core.access.fetch_entity_snapshot",
+        "crm-core.org.get_company_tree",
+        "crm-core.org.get_user_org_context"
+      ],
+      "sla_p99_ms": 150,
+      "fail_closed_status": 503,
+      "evidence_tier": "declared_in_catalog",
+      "target_phase": "P3.6"
+    },
+    {
+      "id": "wire.crm_core.domain_and_processes",
+      "owner_cell": "crm-core",
+      "prefix": "/internal/v1/crm",
+      "operations": [
+        "crm-core.crm.search_entities",
+        "crm-core.crm.get_entity_summary",
+        "crm-core.crm.get_timeline",
+        "crm-core.crm.check_duplicates",
+        "crm-core.crm.get_analytics",
+        "crm-core.crm.create_request",
+        "crm-core.crm.append_timeline_entry",
+        "crm-core.crm.create_activity",
+        "crm-core.crm.convert_request",
+        "crm-core.crm.convert_lead",
+        "crm-core.crm.move_deal_stage",
+        "crm-core.crm.update_deal_items",
+        "crm-core.crm.attach_quote_items",
+        "crm-core.crm.merge_entities",
+        "crm-core.crm.claim_conversation",
+        "crm-core.crm.resolve_inbound_conversation",
+        "crm-core.tasks.create_from_template",
+        "crm-core.tasks.trigger_approval_chain",
+        "crm-core.processes.signal_instance",
+        "crm-core.entities.exists_batch"
+      ],
+      "sla_p99_ms": 200,
+      "idempotency": "jcs-sha256-v1",
+      "evidence_tier": "declared_in_catalog",
+      "target_phase": "P4.9"
+    },
+    {
+      "id": "wire.office_files.vault_and_templates",
+      "owner_cell": "office-files",
+      "prefix": "/internal/v1/office-files",
+      "operations": [
+        "office-files.drives.ensure_entity_drive",
+        "office-files.uploads.create_session",
+        "office-files.blobs.bind_pointer",
+        "office-files.acl.bump_permission_version",
+        "office-files.acl.evaluate_batch",
+        "office-files.templates.render_from_snapshot",
+        "office-files.legal_hold.place",
+        "office-files.legal_hold.evaluate_batch",
+        "office-files.documents.get_read_snapshot",
+        "office-files.documents.apply_proposal",
+        "office-files.nodes.request_erasure",
+        "office-files.nodes.get_erasure_status",
+        "office-files.entities.exists_batch"
+      ],
+      "sla_p99_ms": 250,
+      "idempotency": "jcs-sha256-v1",
+      "evidence_tier": "declared_in_catalog",
+      "target_phase": "P5.7"
+    },
+    {
+      "id": "wire.comms_social.discussions_and_audit",
+      "owner_cell": "comms-social",
+      "prefix": "/internal/v1/comms",
+      "operations": [
+        "comms-social.comms.ensure_entity_channel",
+        "comms-social.comms.revoke_entity_channel_access",
+        "comms-social.comms.append_audit_record",
+        "comms-social.comms.dispatch_notification_batch",
+        "comms-social.comms.erase_subject_data",
+        "comms-social.comms.entities_exists_batch"
+      ],
+      "sla_p99_ms": 100,
+      "idempotency": "jcs-sha256-v1",
+      "evidence_tier": "declared_in_catalog",
+      "target_phase": "P6.6"
+    },
+    {
+      "id": "wire.ai_gateway.rag_smeta_egress",
+      "owner_cell": "ai-gateway",
+      "prefix": "/internal/v1/knowkit",
+      "additional_prefixes": [
+        "/internal/v1/construction-ai",
+        "/internal/v1/proxyma"
+      ],
+      "operations": [
+        "ai-gateway.knowkit.search_federated",
+        "ai-gateway.knowkit.purge_subject",
+        "ai-gateway.knowkit.verify_mount",
+        "ai-gateway.construction_ai.analyze_smeta_421pr",
+        "ai-gateway.construction_ai.propose_smeta_repair",
+        "ai-gateway.proxyma.execute_submission",
+        "ai-gateway.proxyma.reconcile_submission",
+        "ai-gateway.proxyma.deliver_webhook",
+        "ai-gateway.proxyma.route_health"
+      ],
+      "sla_p99_ms": 500,
+      "idempotency": "jcs-sha256-v1",
+      "evidence_tier": "declared_in_catalog",
+      "target_phase": "P7.5"
+    }
+  ],
+  "webhook_capabilities": [
+    {
+      "id": "webhooks.comms_social.outbound",
+      "owner_cell": "comms-social",
+      "egress_provider_cell": "ai-gateway",
+      "rest_prefix": "/api/v1/webhooks",
+      "tariff_feature": "comms.webhooks.enabled",
+      "required_capability": "integrations.webhook.manage",
+      "tables": [
+        "comms.webhook_subscriptions",
+        "comms.webhook_deliveries",
+        "comms.webhook_dlq"
+      ],
+      "wire_egress_operation": "ai-gateway.proxyma.deliver_webhook",
+      "wire_egress_route": "POST /internal/v1/proxyma/deliver-webhook",
+      "events": [
+        "webhook.subscription.created",
+        "webhook.subscription.updated",
+        "webhook.subscription.secret_rotated",
+        "webhook.subscription.paused",
+        "webhook.subscription.deleted",
+        "webhook.delivery.succeeded",
+        "webhook.delivery.failed",
+        "webhook.delivery.dead_lettered",
+        "webhook.delivery.replayed"
+      ],
+      "hmac_signing_input": "{timestamp}.{delivery_id}.{raw_body}",
+      "evidence_tier": "declared_in_catalog",
+      "target_phase": "P6.6"
+    }
+  ],
+  "event_capabilities": [
+    {
+      "id": "events.control_plane",
+      "owner_cell": "control-plane",
+      "routing_scope": "cross_plane",
+      "prefixes": ["tenancy.*", "identity.*", "entitlements.*", "metering.*", "billing.*"],
+      "transport": "packages/outbox (Contour B carrier_intents + Redis Dirty-Set ZSET)",
+      "evidence_tier": "declared_in_catalog",
+      "target_phase": "P2.8"
+    },
+    {
+      "id": "events.crm_core",
+      "owner_cell": "crm-core",
+      "routing_scope": "intra_account",
+      "prefixes": ["org.*", "access.*", "crm.*", "tsk.*", "proc.*", "sp.*", "core.*", "commerce.*", "cal.*", "att.*", "vert.*", "cns.*"],
+      "transport": "packages/outbox (Contour A integration.publish_event_v1)",
+      "evidence_tier": "declared_in_catalog",
+      "target_phase": "P4.9"
+    },
+    {
+      "id": "events.office_files",
+      "owner_cell": "office-files",
+      "routing_scope": "intra_account",
+      "prefixes": ["vaulter.*", "files.*"],
+      "transport": "packages/outbox (Contour A integration.publish_event_v1)",
+      "evidence_tier": "declared_in_catalog",
+      "target_phase": "P5.7"
+    },
+    {
+      "id": "events.comms_social",
+      "owner_cell": "comms-social",
+      "routing_scope": "intra_account",
+      "prefixes": ["comms.*", "soc.*", "ntf.*", "audit.*", "webhook.*"],
+      "transport": "packages/outbox + Laravel Reverb (:8081) pre-ACK intents + Proxyma deliver-webhook",
+      "evidence_tier": "declared_in_catalog",
+      "target_phase": "P6.6"
+    },
+    {
+      "id": "events.ai_gateway",
+      "owner_cell": "ai-gateway",
+      "routing_scope": "intra_account",
+      "prefixes": ["ai.*"],
+      "transport": "packages/outbox + Laravel Reverb (:8081) / ai_stream_events",
+      "evidence_tier": "declared_in_catalog",
+      "target_phase": "P7.7"
+    }
+  ],
+  "mcp_capabilities": {
+    "protocol_versions": ["2026-07-28", "2025-11-25"],
+    "cache_scopes": ["global", "tenant", "principal", "none"],
+    "discovery_cache_scope": "principal",
+    "total_tools": 150,
+    "pinned_non_deferred_count": 8,
+    "naming_standard": "<module>.<verb>_<noun>",
+    "dual_narrowing": true,
+    "hitl_confirmation_gate_ttl_seconds": 300,
+    "modules": [
+      { "module": "flex", "owner_cell": "ai-gateway", "tool_count": 3, "pinned_meta": true, "tariff_slot": "plan", "evidence_tier": "declared_in_catalog", "target_phase": "P7.2" },
+      { "module": "kb", "owner_cell": "ai-gateway", "tool_count": 3, "tariff_slot": "plan", "evidence_tier": "declared_in_catalog", "target_phase": "P7.5" },
+      { "module": "entitlements", "owner_cell": "control-plane", "tool_count": 2, "read_only": true, "tariff_slot": "plan", "evidence_tier": "declared_in_catalog", "target_phase": "P7.2" },
+      { "module": "billing", "owner_cell": "control-plane", "tool_count": 2, "read_only": true, "tariff_slot": "plan", "evidence_tier": "declared_in_catalog", "target_phase": "P8.6" },
+      { "module": "org", "owner_cell": "crm-core", "tool_count": 10, "tariff_slot": "plan", "evidence_tier": "declared_in_catalog", "target_phase": "P7.2" },
+      { "module": "access", "owner_cell": "crm-core", "tool_count": 5, "tariff_slot": "plan", "evidence_tier": "declared_in_catalog", "target_phase": "P7.2" },
+      { "module": "crm", "owner_cell": "crm-core", "tool_count": 15, "tariff_slot": "plan", "evidence_tier": "declared_in_catalog", "target_phase": "P7.2" },
+      { "module": "tasks", "owner_cell": "crm-core", "tool_count": 9, "tariff_slot": "plan", "evidence_tier": "declared_in_catalog", "target_phase": "P7.2" },
+      { "module": "proc", "owner_cell": "crm-core", "tool_count": 4, "tariff_slot": "plan", "evidence_tier": "declared_in_catalog", "target_phase": "P7.2" },
+      { "module": "sp", "owner_cell": "crm-core", "tool_count": 3, "tariff_slot": "plan", "evidence_tier": "declared_in_catalog", "target_phase": "P7.2" },
+      { "module": "vaulter", "owner_cell": "office-files", "tool_count": 7, "tariff_slot": "plan", "evidence_tier": "declared_in_catalog", "target_phase": "P7.6" },
+      { "module": "office", "owner_cell": "office-files", "tool_count": 7, "tariff_slot": "plan", "evidence_tier": "declared_in_catalog", "target_phase": "P7.6" },
+      { "module": "comms", "owner_cell": "comms-social", "tool_count": 11, "tariff_slot": "plan", "evidence_tier": "declared_in_catalog", "target_phase": "P7.4" },
+      { "module": "soc", "owner_cell": "comms-social", "tool_count": 13, "tariff_slot": "plan", "evidence_tier": "declared_in_catalog", "target_phase": "P7.4" },
+      { "module": "ntf", "owner_cell": "comms-social", "tool_count": 3, "tariff_slot": "plan", "evidence_tier": "declared_in_catalog", "target_phase": "P7.4" },
+      { "module": "audit", "owner_cell": "comms-social", "tool_count": 3, "tariff_slot": "plan", "evidence_tier": "declared_in_catalog", "target_phase": "P7.4" },
+      { "module": "commerce", "owner_cell": "crm-core", "tool_count": 8, "tariff_slot": "app:tenant_commerce", "evidence_tier": "declared_in_catalog", "target_phase": "P8.1" },
+      { "module": "cal", "owner_cell": "crm-core", "tool_count": 12, "tariff_slot": "plan", "evidence_tier": "declared_in_catalog", "target_phase": "P9.1" },
+      { "module": "att", "owner_cell": "crm-core", "tool_count": 13, "tariff_slot": "app:attendance", "evidence_tier": "declared_in_catalog", "target_phase": "P9.2" },
+      {
+        "module": "construction",
+        "owner_cell": "crm-core",
+        "tool_count": 17,
+        "tariff_slot": "app:construction",
+        "tools": [
+          "construction.list_objects",
+          "construction.get_object_budget",
+          "construction.list_work_orders",
+          "construction.get_validation_report",
+          "construction.get_overbilling_headroom",
+          "construction.search_normatives",
+          "construction.reconcile_submission",
+          "construction.create_request_draft",
+          "construction.create_work_order_draft",
+          "construction.log_work_progress",
+          "construction.assemble_ks2_draft",
+          "construction.validate_estimate_421pr",
+          "construction.propose_smeta_repair",
+          "construction.apply_smeta_repair",
+          "construction.approve_estimate",
+          "construction.submit_ks_act",
+          "construction.submit_external_package"
+        ],
+        "evidence_tier": "declared_in_catalog",
+        "target_phase": "P9.6"
+      }
+    ]
+  },
+  "vertical_capabilities": [
+    {
+      "id": "vertical.construction",
+      "module": "Construction",
+      "owner_cell": "crm-core",
+      "path": "modules/verticals/Construction",
+      "tariff_slot": "app:construction",
+      "feature_namespace": "vert.construction.*",
+      "schema": "vert_construction",
+      "rest_prefix": "/api/v1/apps/construction",
+      "mcp_module": "construction",
+      "mcp_tool_count": 17,
+      "mcp_tools": [
+        "construction.list_objects",
+        "construction.get_object_budget",
+        "construction.list_work_orders",
+        "construction.get_validation_report",
+        "construction.get_overbilling_headroom",
+        "construction.search_normatives",
+        "construction.reconcile_submission",
+        "construction.create_request_draft",
+        "construction.create_work_order_draft",
+        "construction.log_work_progress",
+        "construction.assemble_ks2_draft",
+        "construction.validate_estimate_421pr",
+        "construction.propose_smeta_repair",
+        "construction.apply_smeta_repair",
+        "construction.approve_estimate",
+        "construction.submit_ks_act",
+        "construction.submit_external_package"
+      ],
+      "contracts_implemented": [
+        "VerticalModuleContract",
+        "TasksVerticalRegistryContract",
+        "DynamicProcessesVerticalRegistryContract",
+        "ConstructionOwnerAuthority"
+      ],
+      "compliance_features": [
+        "421pr_2026_vat22_smeta_validation",
+        "ks2_ks3_anti_overbilling_trigger",
+        "402fz_legal_hold_integration",
+        "4_contour_subcontractor_isolation",
+        "proxyma_joint_claim_ukep_submission"
+      ],
+      "evidence_tier": "declared_in_catalog",
+      "target_phase": "P9.7"
+    },
+    {
+      "id": "vertical.tenant_commerce",
+      "module": "TenantCommerce",
+      "owner_cell": "crm-core",
+      "path": "modules/crm-core/TenantCommerce",
+      "tariff_slot": "app:tenant_commerce",
+      "feature_namespace": "commerce.*",
+      "schema": "commerce",
+      "rest_prefix": "/api/v1/commerce",
+      "mcp_module": "commerce",
+      "mcp_tool_count": 8,
+      "compliance_features": [
+        "b2b_quotes_staged_negotiated",
+        "unidirectional_quote_to_deal_sync",
+        "immutable_fx_snapshots"
+      ],
+      "evidence_tier": "declared_in_catalog",
+      "target_phase": "P8.1"
+    },
+    {
+      "id": "vertical.attendance",
+      "module": "Attendance",
+      "owner_cell": "crm-core",
+      "path": "modules/crm-core/Attendance",
+      "tariff_slot": "app:attendance",
+      "feature_namespace": "attendance.*",
+      "schema": "office_ops",
+      "rest_prefix": "/api/v1/attendance",
+      "mcp_module": "att",
+      "mcp_tool_count": 13,
+      "compliance_features": [
+        "tk_rf_144fz_zero_surveillance",
+        "forma_t13_okud_0301008_legal_hold_5y_50y",
+        "gist_absence_overlap_with_company_id"
+      ],
+      "evidence_tier": "declared_in_catalog",
+      "target_phase": "P9.2"
+    }
+  ]
+}

@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://architecture.flexcrm.internal/schemas/in-tx-allowlist.schema.json",
+  "title": "FlexCrmInTxAllowlistManifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["$schema", "schema_version", "forbidden_prefixes", "entries"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "schema_version": { "type": "integer", "const": 1 },
+    "forbidden_prefixes": {
+      "type": "array",
+      "contains": { "const": "modules/verticals/" },
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "entries": {
+      "type": "array",
+      "maxItems": 5,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "caller", "callee", "port", "path", "attribute", "rationale", "extraction_plan"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]+$" },
+          "caller": {
+            "type": "string",
+            "minLength": 1,
+            "not": { "pattern": "(?i)(^vertical|modules/verticals/|^construction$)" }
+          },
+          "callee": {
+            "type": "string",
+            "minLength": 1,
+            "not": { "pattern": "(?i)(^vertical|modules/verticals/|^construction$)" }
+          },
+          "port": {
+            "type": "string",
+            "pattern": "^FlexCrm\\\\Modules\\\\[A-Za-z0-9_\\\\]+$",
+            "not": { "pattern": "(Verticals\\\\|modules/verticals/)" }
+          },
+          "path": {
+            "type": "string",
+            "pattern": "^modules/(control-plane|crm-core|office-files|comms-social|ai-gateway)/.+\\.php$",
+            "not": { "pattern": "^modules/verticals/" }
+          },
+          "attribute": { "const": "InTransactionPort" },
+          "rationale": { "type": "string", "minLength": 1 },
+          "extraction_plan": { "type": "string", "enum": ["co-locate", "outbox_migration"] }
+        }
+      }
+    }
+  }
+}

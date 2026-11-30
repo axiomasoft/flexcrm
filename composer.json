@@ -1,0 +1,22 @@
+{
+  "name": "flexcrm/workspace",
+  "description": "FlexCRM monorepo tooling-only dev runner (NO Laravel framework, NO root artisan)",
+  "type": "project",
+  "license": "proprietary",
+  "require": {
+    "php": ">=8.4 <8.7",
+    "opis/json-schema": "^2.6"
+  },
+  "require-dev": {
+    "phpunit/phpunit": "^11.5"
+  },
+  "conflict": {
+    "laravel/framework": "*",
+    "axiomasoft/corex": "*"
+  },
+  "config": {
+    "sort-packages": true
+  },
+  "minimum-stability": "stable",
+  "prefer-stable": true
+}

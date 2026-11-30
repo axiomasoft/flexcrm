@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://architecture.flexcrm.internal/schemas/modules.schema.json",
+  "title": "FlexCrmModulesManifest",
+  "type": "object",
+  "required": ["schema_version", "governance", "modules"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "schema_version": { "type": "integer", "const": 1 },
+    "description": { "type": "string" },
+    "governance": {
+      "type": "object",
+      "required": ["service_provider_max_loc", "deptrac_baseline_violations_allowed", "vertical_module_policy", "in_tx_port_allowlist"],
+      "properties": {
+        "service_provider_max_loc": { "type": "integer", "maximum": 80 },
+        "deptrac_baseline_violations_allowed": { "type": "integer", "const": 0 },
+        "cross_cell_import_policy": { "type": "string" },
+        "intra_cell_import_policy": { "type": "string" },
+        "vertical_module_policy": {
+          "type": "object",
+          "required": ["runtime_ddl_forbidden", "in_tx_port_allowlist_forbidden", "cross_vertical_dependency_forbidden"],
+          "properties": {
+            "composition_over_inheritance": { "type": "string" },
+            "runtime_ddl_forbidden": { "const": true },
+            "in_tx_port_allowlist_forbidden": { "const": true },
+            "cross_vertical_dependency_forbidden": { "const": true }
+          }
+        },
+        "in_tx_port_allowlist": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["caller", "callee", "port", "rationale"],
+            "properties": {
+              "caller": { "type": "string", "not": { "pattern": "^(Construction|Vertical)" } },
+              "callee": { "type": "string" },
+              "port": { "type": "string", "not": { "pattern": "Verticals\\\\" } },
+              "rationale": { "type": "string" },
+              "extraction_plan": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
+    "modules": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "cell", "kind", "path", "namespace", "depends_on", "owns_schemas", "owns_prefixes"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "cell": { "type": "string", "enum": ["control-plane", "crm-core", "office-files", "comms-social", "ai-gateway"] },
+          "kind": { "type": "string", "enum": ["core", "vertical"] },
+          "tariff_slot": { "type": "string" },
+          "path": { "type": "string", "minLength": 1 },
+          "namespace": { "type": "string", "minLength": 1 },
+          "depends_on": { "type": "array", "items": { "type": "string" } },
+          "owns_schemas": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+          "owns_prefixes": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+          "deptrac_isolated_layer": { "type": "string" },
+          "in_tx_port_allowed": { "type": "boolean" }
+        }
+      }
+    }
+  }
+}

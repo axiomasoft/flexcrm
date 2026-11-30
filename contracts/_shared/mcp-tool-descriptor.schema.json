@@ -1,0 +1,187 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.flexcrm.internal/ai-gateway/v1/mcp-tool-descriptor.schema.json",
+  "title": "McpToolDescriptor",
+  "description": "Canonical MCP tool descriptor registered by all 5 macro-cells (20 modules, 150 tools) into ai-gateway CanonicalToolRegistry and served by knowkit/mcp-bridge StatelessMcpServer (2026-07-28 primary + 2025-11-25 shim). Enforces W9 boundary-free input schemas (forbidding tenant/account/company/actor/active_role IDs, scope, grants, hostScopeHash, and float numbers), Dual-Narrowing metadata, HITL confirmation gate flags, and RFC 8785 JCS contract_hash.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "name",
+    "wire_name",
+    "module",
+    "owner_cell",
+    "description",
+    "pinned",
+    "deferred",
+    "cache_scope",
+    "read_only",
+    "destructive",
+    "idempotent",
+    "requires_confirmation",
+    "tariff_slot",
+    "required_permissions",
+    "input_schema",
+    "output_schema",
+    "contract_hash"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "name": {
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^[a-z][a-z0-9]{1,15}\\.[a-z][a-z0-9_]{2,47}$",
+      "description": "Strict 2-segment canonical MCP tool name (<module>.<verb>_<noun>)."
+    },
+    "wire_name": {
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^[a-z][a-z0-9]{1,15}_[a-z][a-z0-9_]{2,47}$",
+      "description": "Transport-safe underscore alias (<module>_<verb>_<noun>)."
+    },
+    "module": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]{1,15}$"
+    },
+    "owner_cell": {
+      "$ref": "#/$defs/CellName"
+    },
+    "description": {
+      "type": "string",
+      "minLength": 10,
+      "maxLength": 1000
+    },
+    "pinned": {
+      "type": "boolean",
+      "description": "True only for the 8 pinned non-deferred tools (including 3 flex.* discovery/invocation meta-tools)."
+    },
+    "deferred": {
+      "type": "boolean"
+    },
+    "cache_scope": {
+      "type": "string",
+      "enum": ["global", "tenant", "principal", "none"]
+    },
+    "read_only": {
+      "type": "boolean"
+    },
+    "destructive": {
+      "type": "boolean"
+    },
+    "idempotent": {
+      "type": "boolean"
+    },
+    "requires_confirmation": {
+      "type": "boolean",
+      "description": "True when invoking the tool requires a 300s HITL ConfirmationGate token."
+    },
+    "tariff_slot": {
+      "type": "string",
+      "pattern": "^(?:plan|(?:base|app|addon):[a-z][a-z0-9_]+)$",
+      "maxLength": 64
+    },
+    "required_permissions": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]*(?:\\.[a-z][a-z0-9_]+)+$",
+        "maxLength": 120
+      }
+    },
+    "input_schema": {
+      "$ref": "#/$defs/BoundaryFreeJsonSchema"
+    },
+    "output_schema": {
+      "type": "object",
+      "required": ["type"],
+      "properties": {
+        "type": { "const": "object" },
+        "properties": { "type": "object" },
+        "required": { "type": "array", "items": { "type": "string" } },
+        "additionalProperties": { "type": "boolean" }
+      }
+    },
+    "contract_hash": {
+      "type": "string",
+      "minLength": 78,
+      "maxLength": 96,
+      "pattern": "^jcs-sha256-v1:[0-9a-f]{64}$"
+    }
+  },
+  "$defs": {
+    "CellName": {
+      "type": "string",
+      "enum": ["control-plane", "crm-core", "office-files", "comms-social", "ai-gateway"]
+    },
+    "BoundaryFreeJsonSchema": {
+      "type": "object",
+      "required": ["type", "additionalProperties"],
+      "properties": {
+        "type": { "const": "object" },
+        "additionalProperties": { "const": false },
+        "required": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string" }
+        },
+        "properties": {
+          "type": "object",
+          "propertyNames": {
+            "not": {
+              "pattern": "^(?i)(?:(?:tenant|account|company|actor|active_?role)_?id|scope|grants|host_?scope_?hash)$"
+            }
+          },
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "not": { "const": "number" }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "schema_version": 1,
+      "name": "flex.discover_tools",
+      "wire_name": "flex_discover_tools",
+      "module": "flex",
+      "owner_cell": "ai-gateway",
+      "description": "Discover available deferred FlexCRM MCP tools narrowed by current account entitlement and active role permissions.",
+      "pinned": true,
+      "deferred": false,
+      "cache_scope": "principal",
+      "read_only": true,
+      "destructive": false,
+      "idempotent": true,
+      "requires_confirmation": false,
+      "tariff_slot": "plan",
+      "required_permissions": ["ai.mcp.discover"],
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["query"],
+        "properties": {
+          "query": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "module": { "type": "string", "pattern": "^[a-z][a-z0-9]{1,15}$" }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["tools"],
+        "properties": {
+          "tools": { "type": "array" }
+        }
+      },
+      "contract_hash": "jcs-sha256-v1:1111111111111111111111111111111111111111111111111111111111111111"
+    }
+  ]
+}

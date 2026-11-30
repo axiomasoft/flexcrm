@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://architecture.flexcrm.internal/schemas/data-ownership.schema.json",
+  "title": "FlexCrmDataOwnershipManifest",
+  "type": "object",
+  "required": ["schema_version", "postgres_version", "cluster_roles", "planes", "qualification_gates"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "schema_version": { "type": "integer", "const": 1 },
+    "postgres_version": { "type": "integer", "const": 19 },
+    "data_directory": { "type": "string", "const": "/var/lib/postgresql/19/docker" },
+    "volume_mount": { "type": "string", "const": "/var/lib/postgresql" },
+    "locale_provider": { "type": "string", "const": "builtin" },
+    "builtin_locale": { "type": "string", "const": "PG_UNICODE_FAST" },
+    "default_toast_compression": { "type": "string" },
+    "cell_database_cap": { "type": "integer", "minimum": 1 },
+    "cell_expansion_trigger_dbs": { "type": "integer", "minimum": 1 },
+    "banned_types": { "type": "array", "items": { "type": "string" } },
+    "banned_constraints": { "type": "array", "items": { "type": "string" } },
+    "cluster_roles": {
+      "type": "object",
+      "required": ["total_fixed_roles", "per_db_roles_forbidden", "cell_prefixes", "cell_role_templates", "narrow_utility_roles"],
+      "properties": {
+        "total_fixed_roles": { "type": "integer", "const": 28 },
+        "per_db_roles_forbidden": { "const": true },
+        "cell_prefixes": {
+          "type": "array",
+          "minItems": 5,
+          "maxItems": 5,
+          "items": { "type": "string" }
+        },
+        "cell_role_templates": { "type": "array", "minItems": 5, "maxItems": 5 },
+        "narrow_utility_roles": { "type": "array", "minItems": 3, "maxItems": 3 }
+      }
+    },
+    "planes": {
+      "type": "object",
+      "required": ["control_plane", "tenant_plane", "auxiliary_databases"],
+      "properties": {
+        "control_plane": { "type": "object" },
+        "tenant_plane": { "type": "object" },
+        "auxiliary_databases": { "type": "array" }
+      }
+    },
+    "qualification_gates": { "type": "array", "items": { "type": "string" } }
+  }
+}

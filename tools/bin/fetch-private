@@ -1,0 +1,431 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+/**
+ * Fail-closed private dependency materializer for FlexCRM.
+ *
+ * Reads architecture/manifests/private-packages.json and materializes locked
+ * checkouts into .private-vendor/<repo_id> with 5 fail-closed checks:
+ *   1. Reject path-traversal (..) or symlink escape outside target vendor dir.
+ *   2. Abort on missing commit SHA unless --allow-remote-fallback is passed.
+ *   3. Enforce --strict-clean-source rejecting dirty local upstream repos.
+ *   4. In --check mode, verify exact 40-hex HEAD parity AND clean working tree.
+ *   5. Verify (subdir, package_name) parity between manifest and composer.json.
+ */
+
+$repoRoot = dirname(__DIR__, 2);
+$manifestPath = $repoRoot . '/architecture/manifests/private-packages.json';
+$targetDir = $repoRoot . '/.private-vendor';
+$checkOnly = false;
+$strictCleanSource = false;
+$allowRemoteFallback = false;
+
+foreach (array_slice($argv, 1) as $arg) {
+    if ($arg === '--check') {
+        $checkOnly = true;
+    } elseif ($arg === '--strict-clean-source') {
+        $strictCleanSource = true;
+    } elseif ($arg === '--allow-remote-fallback') {
+        $allowRemoteFallback = true;
+    } elseif (str_starts_with($arg, '--manifest=')) {
+        $manifestPath = substr($arg, strlen('--manifest='));
+    } elseif (str_starts_with($arg, '--target=')) {
+        $targetDir = substr($arg, strlen('--target='));
+    } elseif ($arg === '--help' || $arg === '-h') {
+        fwrite(STDOUT, "Usage: fetch-private [--manifest=PATH] [--target=DIR] [--check] [--strict-clean-source] [--allow-remote-fallback]\n");
+        exit(0);
+    } else {
+        fwrite(STDERR, "Unknown argument: {$arg}\n");
+        exit(2);
+    }
+}
+
+function fail(string $message, int $code = 1): never
+{
+    fwrite(STDERR, "[fetch-private] ERROR: {$message}\n");
+    exit($code);
+}
+
+/**
+ * @return array{code:int,stdout:string,stderr:string}
+ */
+function runCmd(array $command, ?string $cwd = null): array
+{
+    $descriptors = [
+        0 => ['pipe', 'r'],
+        1 => ['pipe', 'w'],
+        2 => ['pipe', 'w'],
+    ];
+    $proc = proc_open($command, $descriptors, $pipes, $cwd);
+    if (!is_resource($proc)) {
+        fail('Failed to spawn process: ' . implode(' ', $command));
+    }
+    fclose($pipes[0]);
+    $stdout = stream_get_contents($pipes[1]) ?: '';
+    $stderr = stream_get_contents($pipes[2]) ?: '';
+    fclose($pipes[1]);
+    fclose($pipes[2]);
+    $code = proc_close($proc);
+
+    return [
+        'code' => $code,
+        'stdout' => $stdout,
+        'stderr' => $stderr,
+    ];
+}
+
+function expandHome(string $path): string
+{
+    if ($path === '~' || str_starts_with($path, '~/')) {
+        $home = getenv('HOME') ?: ($_SERVER['HOME'] ?? '');
+        if ($home === '') {
+            fail('Cannot expand ~: HOME environment variable is unset.');
+        }
+        return $path === '~' ? $home : $home . substr($path, 1);
+    }
+    return $path;
+}
+
+function assertSafeRelativeSegment(string $segment, string $label): void
+{
+    if ($segment === '' || str_contains($segment, "\0")) {
+        fail("Invalid {$label}: empty or NUL byte.");
+    }
+    if (str_starts_with($segment, '/') || str_starts_with($segment, '\\')) {
+        fail("Path traversal / absolute path rejected in {$label}: '{$segment}'.");
+    }
+    $parts = explode('/', str_replace('\\', '/', $segment));
+    foreach ($parts as $part) {
+        if ($part === '..') {
+            fail("Path traversal (..) rejected in {$label}: '{$segment}'.");
+        }
+    }
+}
+
+function assertNoSymlinkEscape(string $path, string $allowedRoot, string $label): void
+{
+    if (!file_exists($path) && !is_link($path)) {
+        fail("Missing path for {$label}: {$path}");
+    }
+    $realRoot = realpath($allowedRoot);
+    if ($realRoot === false) {
+        fail("Cannot resolve allowed root: {$allowedRoot}");
+    }
+
+    // Walk components from allowedRoot to path to catch intermediate symlinks
+    $normalizedPath = str_replace('\\', '/', $path);
+    $normalizedRoot = rtrim(str_replace('\\', '/', $allowedRoot), '/');
+    if (str_starts_with($normalizedPath, $normalizedRoot . '/')) {
+        $rel = substr($normalizedPath, strlen($normalizedRoot) + 1);
+        $cur = $realRoot;
+        foreach (explode('/', $rel) as $comp) {
+            if ($comp === '' || $comp === '.') {
+                continue;
+            }
+            $cur .= '/' . $comp;
+            if (is_link($cur)) {
+                $target = realpath($cur);
+                if ($target === false || ($target !== $realRoot && !str_starts_with($target, $realRoot . '/'))) {
+                    fail("Symlink escape outside {$realRoot} detected at {$cur} ({$label}).");
+                }
+            }
+        }
+    }
+
+    $realPath = realpath($path);
+    if ($realPath === false) {
+        fail("Broken symlink or unresolvable path at {$path} ({$label}).");
+    }
+    if ($realPath !== $realRoot && !str_starts_with($realPath, $realRoot . '/')) {
+        fail("Symlink escape outside {$realRoot} detected: {$path} -> {$realPath} ({$label}).");
+    }
+}
+
+function scanTreeForSymlinkEscapes(string $dir, string $allowedRoot): void
+{
+    $realRoot = realpath($allowedRoot);
+    if ($realRoot === false) {
+        fail("Cannot resolve root {$allowedRoot}");
+    }
+    $it = new RecursiveIteratorIterator(
+        new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS),
+        RecursiveIteratorIterator::SELF_FIRST
+    );
+    /** @var SplFileInfo $item */
+    foreach ($it as $item) {
+        $pathname = $item->getPathname();
+        if (str_contains($pathname, '/.git/') || str_ends_with($pathname, '/.git')) {
+            continue;
+        }
+        if ($item->isLink() || is_link($pathname)) {
+            $real = realpath($pathname);
+            if ($real === false || ($real !== $realRoot && !str_starts_with($real, $realRoot . '/'))) {
+                fail("Symlink escape outside {$realRoot} detected at {$pathname}");
+            }
+        }
+    }
+}
+
+function verifyCheckout(string $checkoutDir, string $targetRoot, array $repo): void
+{
+    $id = (string) ($repo['id'] ?? '');
+    $expectedCommit = (string) ($repo['commit'] ?? '');
+    if (!preg_match('/^[0-9a-f]{40}$/', $expectedCommit)) {
+        fail("Repository '{$id}' is missing a valid 40-hex commit SHA.");
+    }
+
+    if (is_link($checkoutDir)) {
+        assertNoSymlinkEscape($checkoutDir, $targetRoot, "checkout {$id}");
+    }
+    if (!is_dir($checkoutDir) || !is_dir($checkoutDir . '/.git')) {
+        fail("Checkout missing or not a git repository for '{$id}': {$checkoutDir}");
+    }
+    assertNoSymlinkEscape($checkoutDir, $targetRoot, "checkout {$id}");
+    scanTreeForSymlinkEscapes($checkoutDir, $checkoutDir);
+
+    $headRes = runCmd(['git', '-C', $checkoutDir, 'rev-parse', 'HEAD']);
+    if ($headRes['code'] !== 0) {
+        fail("Failed to read HEAD for '{$id}': {$headRes['stderr']}");
+    }
+    $actualHead = trim($headRes['stdout']);
+    if (!preg_match('/^[0-9a-f]{40}$/', $actualHead) || $actualHead !== $expectedCommit) {
+        fail("HEAD mismatch for '{$id}': expected {$expectedCommit}, got {$actualHead}");
+    }
+
+    $statusRes = runCmd(['git', '-C', $checkoutDir, 'status', '--porcelain']);
+    if ($statusRes['code'] !== 0) {
+        fail("Failed to check git status for '{$id}': {$statusRes['stderr']}");
+    }
+    if (trim($statusRes['stdout']) !== '') {
+        fail("Checkout working tree is dirty for '{$id}':\n" . trim($statusRes['stdout']));
+    }
+
+    verifyPackagesParity($checkoutDir, $targetRoot, $repo);
+}
+
+function verifyPackagesParity(string $checkoutDir, string $targetRoot, array $repo): void
+{
+    $id = (string) ($repo['id'] ?? '');
+    $artifactKind = (string) ($repo['artifact_kind'] ?? 'composer');
+    $packages = $repo['packages'] ?? [];
+    if (!is_array($packages)) {
+        fail("Invalid packages array for '{$id}'.");
+    }
+
+    foreach ($packages as $pkg) {
+        $pkgName = (string) ($pkg['name'] ?? '');
+        $subdir = (string) ($pkg['subdir'] ?? '');
+        assertSafeRelativeSegment($subdir, "package {$pkgName} subdir in {$id}");
+
+        $pkgPath = $subdir === '.' ? $checkoutDir : $checkoutDir . '/' . $subdir;
+        assertNoSymlinkEscape($pkgPath, $checkoutDir, "package {$pkgName} dir");
+        assertNoSymlinkEscape($pkgPath, $targetRoot, "package {$pkgName} dir in target");
+
+        if ($artifactKind === 'composer') {
+            $composerFile = $pkgPath . '/composer.json';
+            assertNoSymlinkEscape($composerFile, $checkoutDir, "composer.json for {$pkgName}");
+            if (!is_file($composerFile)) {
+                fail("Missing composer.json for '{$pkgName}' at {$composerFile}");
+            }
+            $raw = file_get_contents($composerFile);
+            $decoded = is_string($raw) ? json_decode($raw, true) : null;
+            if (!is_array($decoded)) {
+                fail("Invalid JSON in {$composerFile}");
+            }
+            $actualName = (string) ($decoded['name'] ?? '');
+            if ($actualName !== $pkgName) {
+                fail("Package name mismatch for '{$id}' subdir '{$subdir}': manifest expects '{$pkgName}', composer.json has '{$actualName}'");
+            }
+        } elseif ($artifactKind === 'cargo_oci') {
+            $cargoFile = $pkgPath . '/Cargo.toml';
+            assertNoSymlinkEscape($cargoFile, $checkoutDir, "Cargo.toml for {$pkgName}");
+            if (!is_file($cargoFile)) {
+                fail("Missing Cargo.toml for '{$pkgName}' at {$cargoFile}");
+            }
+        }
+    }
+}
+
+function removeDirectoryRecursive(string $dir): void
+{
+    if (is_link($dir) || is_file($dir)) {
+        unlink($dir);
+        return;
+    }
+    if (!is_dir($dir)) {
+        return;
+    }
+    $it = new RecursiveIteratorIterator(
+        new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS),
+        RecursiveIteratorIterator::CHILD_FIRST
+    );
+    /** @var SplFileInfo $item */
+    foreach ($it as $item) {
+        $p = $item->getPathname();
+        if ($item->isLink() || !$item->isDir()) {
+            unlink($p);
+        } else {
+            rmdir($p);
+        }
+    }
+    rmdir($dir);
+}
+
+if (!is_file($manifestPath)) {
+    fail("Manifest not found: {$manifestPath}");
+}
+$manifestRaw = file_get_contents($manifestPath);
+$manifest = is_string($manifestRaw) ? json_decode($manifestRaw, true) : null;
+if (!is_array($manifest) || !isset($manifest['repositories']) || !is_array($manifest['repositories'])) {
+    fail("Invalid private-packages manifest JSON: {$manifestPath}");
+}
+
+if (!$checkOnly && !is_dir($targetDir)) {
+    if (!mkdir($targetDir, 0775, true) && !is_dir($targetDir)) {
+        fail("Failed to create target directory: {$targetDir}");
+    }
+}
+if (!is_dir($targetDir)) {
+    fail("Target directory does not exist: {$targetDir}");
+}
+if (is_link($targetDir)) {
+    fail("Target directory itself cannot be a symlink: {$targetDir}");
+}
+$realTarget = realpath($targetDir);
+if ($realTarget === false) {
+    fail("Unable to resolve target directory: {$targetDir}");
+}
+
+$processed = 0;
+foreach ($manifest['repositories'] as $repo) {
+    if (!is_array($repo)) {
+        fail('Invalid repository entry in manifest.');
+    }
+    $id = (string) ($repo['id'] ?? '');
+    if (!preg_match('/^[a-z0-9][a-z0-9_-]*$/', $id)) {
+        fail("Unsafe repository id '{$id}'.");
+    }
+
+    // Validate all declared package subdirs upfront even for non-consumed repos
+    foreach (($repo['packages'] ?? []) as $pkg) {
+        $pkgName = (string) ($pkg['name'] ?? '');
+        $subdir = (string) ($pkg['subdir'] ?? '');
+        assertSafeRelativeSegment($subdir, "package {$pkgName} subdir in {$id}");
+    }
+
+    $consumers = $repo['consumers'] ?? [];
+    if (!is_array($consumers) || count($consumers) === 0 || ($repo['status'] ?? '') === 'pattern_extract_only_monolith_forbidden') {
+        continue;
+    }
+
+    $commit = (string) ($repo['commit'] ?? '');
+    if (!preg_match('/^[0-9a-f]{40}$/', $commit)) {
+        if (!$allowRemoteFallback) {
+            fail("Missing or invalid commit SHA for '{$id}' without --allow-remote-fallback.");
+        }
+        if ($commit !== '' && !preg_match('/^[0-9a-f]{40}$/', $commit)) {
+            fail("Malformed commit SHA for '{$id}': '{$commit}'.");
+        }
+    }
+
+    $checkoutDir = $realTarget . '/' . $id;
+
+    if ($checkOnly) {
+        verifyCheckout($checkoutDir, $realTarget, $repo);
+        $processed++;
+        continue;
+    }
+
+    $localPathRaw = (string) ($repo['local_path'] ?? '');
+    $localPath = $localPathRaw !== '' ? expandHome($localPathRaw) : '';
+    $url = (string) ($repo['url'] ?? '');
+
+    $sourceUrl = null;
+    if ($localPath !== '' && is_dir($localPath . '/.git')) {
+        if ($strictCleanSource) {
+            $dirtyCheck = runCmd(['git', '-C', $localPath, 'status', '--porcelain']);
+            if ($dirtyCheck['code'] !== 0) {
+                fail("Failed checking source clean state for '{$id}': {$dirtyCheck['stderr']}");
+            }
+            if (trim($dirtyCheck['stdout']) !== '') {
+                fail("Source repository '{$id}' at {$localPath} is dirty under --strict-clean-source.");
+            }
+        }
+        if ($commit !== '') {
+            $hasCommit = runCmd(['git', '-C', $localPath, 'cat-file', '-e', "{$commit}^{commit}"]);
+            if ($hasCommit['code'] === 0) {
+                $sourceUrl = $localPath;
+            } elseif (!$allowRemoteFallback) {
+                fail("Commit {$commit} for '{$id}' missing in local repository {$localPath} and --allow-remote-fallback not enabled.");
+            }
+        } else {
+            $sourceUrl = $localPath;
+        }
+    } elseif (!$allowRemoteFallback) {
+        fail("Local repository for '{$id}' missing at '{$localPath}' and --allow-remote-fallback not enabled.");
+    }
+
+    if ($sourceUrl === null) {
+        if ($url === '') {
+            fail("Remote fallback requested for '{$id}' but no URL is configured.");
+        }
+        $sourceUrl = $url;
+    }
+
+    // Fast path: if already materialized at exact commit, clean, and passing parity
+    if (is_dir($checkoutDir . '/.git') && !is_link($checkoutDir) && $commit !== '') {
+        $existingHead = runCmd(['git', '-C', $checkoutDir, 'rev-parse', 'HEAD']);
+        $existingStatus = runCmd(['git', '-C', $checkoutDir, 'status', '--porcelain']);
+        if (
+            $existingHead['code'] === 0
+            && trim($existingHead['stdout']) === $commit
+            && $existingStatus['code'] === 0
+            && trim($existingStatus['stdout']) === ''
+        ) {
+            verifyCheckout($checkoutDir, $realTarget, $repo);
+            $processed++;
+            continue;
+        }
+    }
+
+    $stagingDir = $realTarget . '/.tmp-' . $id . '-' . bin2hex(random_bytes(4));
+    $cloneCmd = ['git', '-c', 'advice.detachedHead=false', 'clone', '--quiet', '--no-checkout', '--no-hardlinks', $sourceUrl, $stagingDir];
+    $cloneRes = runCmd($cloneCmd);
+    if ($cloneRes['code'] !== 0) {
+        removeDirectoryRecursive($stagingDir);
+        fail("Failed to clone '{$id}' from {$sourceUrl}: {$cloneRes['stderr']}");
+    }
+
+    $checkoutTarget = $commit !== '' ? $commit : 'HEAD';
+    $coRes = runCmd(['git', '-c', 'advice.detachedHead=false', '-C', $stagingDir, 'checkout', '--quiet', '--detach', $checkoutTarget]);
+    if ($coRes['code'] !== 0) {
+        removeDirectoryRecursive($stagingDir);
+        fail("Failed to checkout {$checkoutTarget} for '{$id}': {$coRes['stderr']}");
+    }
+
+    if ($commit === '') {
+        $resolved = runCmd(['git', '-C', $stagingDir, 'rev-parse', 'HEAD']);
+        $repo['commit'] = trim($resolved['stdout']);
+    }
+
+    try {
+        verifyCheckout($stagingDir, $realTarget, $repo);
+    } catch (Throwable $e) {
+        removeDirectoryRecursive($stagingDir);
+        throw $e;
+    }
+
+    if (file_exists($checkoutDir) || is_link($checkoutDir)) {
+        removeDirectoryRecursive($checkoutDir);
+    }
+    if (!rename($stagingDir, $checkoutDir)) {
+        removeDirectoryRecursive($stagingDir);
+        fail("Failed to move staged checkout into {$checkoutDir}");
+    }
+    $processed++;
+}
+
+fwrite(STDOUT, "[fetch-private] OK ({$processed} repositories verified" . ($checkOnly ? ' via --check' : '') . ").\n");
+exit(0);

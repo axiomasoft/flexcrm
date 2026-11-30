@@ -1,0 +1,83 @@
+{
+  "$schema": "../schemas/version-exceptions.schema.json",
+  "schema_version": 1,
+  "forbid_dev_main": true,
+  "forbid_corex": true,
+  "php_floors": {
+    "cells": "^8.6",
+    "php86_only_packages": "^8.6",
+    "shared_axioma_packages": ">=8.4 <8.7"
+  },
+  "exceptions": [
+    {
+      "package_pattern": "axiomasoft/packman*",
+      "pinned_version": "0.1.2",
+      "reason": "Packman spine pinned to 0.1.2 with 18 Packman gates and S21 auto_load_migrations=false support."
+    },
+    {
+      "package_pattern": "axiomasoft/azguard*",
+      "pinned_version": "2.0.0",
+      "reason": "AzGuard 2.0.0 includes TransactionContextInitializer and pre-TX authorization contracts."
+    },
+    {
+      "package_pattern": "axiomasoft/tenant*",
+      "pinned_version": "1.0.0",
+      "reason": "Tenant v1 SafeTenantRuntime and Postgres binding markers."
+    },
+    {
+      "package_pattern": "axiomasoft/vaulter*",
+      "pinned_version": "1.0.0",
+      "reason": "Vaulter CAS/Collab/Sheets/AI suite pinned to 1.0.0."
+    },
+    {
+      "package_pattern": "axiomasoft/chatom*",
+      "pinned_version": "1.0.0",
+      "reason": "Chatom messenger and BroadcastDriver SPI pinned to 1.0.0."
+    },
+    {
+      "package_pattern": "agentools/sdk",
+      "pinned_version": "1.0.0",
+      "reason": "AgenTools PHP SDK pinned to 1.0.0 (upstream agentools/platform-{laravel,postgres,chatom} deferred in ai-gateway until P0.5 aligns ^0.1 -> ^1.0 and fixes missing agentools/chatom)."
+    },
+    {
+      "package_pattern": "axiomasoft/tariffler*",
+      "pinned_version": "0.1.0",
+      "reason": "Tariffler pre-1.0 SemVer pinned explicitly via options.versions."
+    },
+    {
+      "package_pattern": "axiomasoft/billium*",
+      "pinned_version": "0.1.0",
+      "reason": "Billium PHP ^8.6 ledger suite pinned explicitly at 0.1.0."
+    },
+    {
+      "package_pattern": "axiomasoft/commerz*",
+      "pinned_version": "0.1.0",
+      "reason": "Commerz suite pinned explicitly at 0.1.0 with brick/math ^1.0."
+    },
+    {
+      "package_pattern": "axiomasoft/controllm*",
+      "pinned_version": "0.1.0",
+      "reason": "ControLLM PHP ^8.6 suite bootstrapped in P0.7 at 0.1.0."
+    },
+    {
+      "package_pattern": "axiomasoft/sockit*",
+      "pinned_version": "0.1.0",
+      "reason": "SocKit opt-in rls_mode='enforced' release pinned at 0.1.0."
+    },
+    {
+      "package_pattern": "axiomasoft/proxyma-core",
+      "pinned_version": "0.1.0",
+      "reason": "Proxyma governed egress pinned at 0.1.0."
+    },
+    {
+      "package_pattern": "knowkit/*",
+      "pinned_version": "0.1.0",
+      "reason": "KnowKit RAG & StatelessMcpServer packages pinned at 0.1.0."
+    },
+    {
+      "package_pattern": "agentools/platform-*",
+      "pinned_version": "0.1.0",
+      "reason": "AgenTools platform packages pinned at 0.1.0."
+    }
+  ]
+}

@@ -1,0 +1,259 @@
+{
+    "name": "flexcrm/crm-core",
+    "description": "FlexCRM Core Business & Verticals Cell",
+    "type": "project",
+    "license": "proprietary",
+    "require": {
+        "php": "^8.6",
+        "laravel/framework": "^13.44",
+        "brick/math": "^1.0",
+        "axiomasoft/packman": "0.1.2",
+        "axiomasoft/packman-modules": "0.1.2",
+        "axiomasoft/packman-panels": "0.1.2",
+        "axiomasoft/packman-plugins": "0.1.2",
+        "axiomasoft/packman-schema": "0.1.2",
+        "axiomasoft/tenant": "1.0.0",
+        "axiomasoft/tenant-laravel": "1.0.0",
+        "axiomasoft/azguard": "2.0.0",
+        "axiomasoft/azguard-audit": "2.0.0",
+        "axiomasoft/azguard-scopes": "2.0.0",
+        "axiomasoft/commerz": "0.1.0",
+        "axiomasoft/commerz-b2b": "0.1.0",
+        "axiomasoft/commerz-catalog": "0.1.0",
+        "axiomasoft/commerz-inventory": "0.1.0",
+        "axiomasoft/commerz-pricing": "0.1.0",
+        "axiomasoft/commerz-promotions": "0.1.0",
+        "axiomasoft/commerz-sales": "0.1.0",
+        "axiomasoft/commerz-shipping": "0.1.0",
+        "axiomasoft/commerz-stored-value": "0.1.0",
+        "axiomasoft/commerz-subscriptions": "0.1.0"
+    },
+    "conflict": {
+        "axiomasoft/corex": "*"
+    },
+    "extra": {
+        "laravel": {
+            "dont-discover": [
+                "*"
+            ]
+        }
+    },
+    "repositories": [
+        {
+            "type": "path",
+            "url": "../../modules/crm-core/*"
+        },
+        {
+            "type": "path",
+            "url": "../../modules/verticals/*"
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/azguard/packages/core",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/azguard": "2.0.0"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/azguard/packages/audit",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/azguard-audit": "2.0.0"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/azguard/packages/scopes",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/azguard-scopes": "2.0.0"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/commerz/packages/core",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/commerz": "0.1.0"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/commerz/packages/b2b",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/commerz-b2b": "0.1.0"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/commerz/packages/catalog",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/commerz-catalog": "0.1.0"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/commerz/packages/inventory",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/commerz-inventory": "0.1.0"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/commerz/packages/pricing",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/commerz-pricing": "0.1.0"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/commerz/packages/promotions",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/commerz-promotions": "0.1.0"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/commerz/packages/sales",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/commerz-sales": "0.1.0"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/commerz/packages/shipping",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/commerz-shipping": "0.1.0"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/commerz/packages/stored-value",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/commerz-stored-value": "0.1.0"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/commerz/packages/subscriptions",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/commerz-subscriptions": "0.1.0"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/packman/packages/core",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/packman": "0.1.2"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/packman/packages/modules",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/packman-modules": "0.1.2"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/packman/packages/panels",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/packman-panels": "0.1.2"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/packman/packages/plugins",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/packman-plugins": "0.1.2"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/packman/packages/schema",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/packman-schema": "0.1.2"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/tenant/packages/core",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/tenant": "1.0.0"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/tenant/packages/laravel",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/tenant-laravel": "1.0.0"
+                }
+            }
+        }
+    ],
+    "config": {
+        "sort-packages": true,
+        "allow-plugins": {
+            "php-http/discovery": false
+        }
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
+}

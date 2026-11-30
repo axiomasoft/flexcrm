@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://architecture.flexcrm.internal/schemas/capabilities.schema.json",
+  "title": "FlexCrmCapabilitiesManifest",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "evidence_tiers",
+    "release_admission_minimum_tier",
+    "wire_capabilities",
+    "webhook_capabilities",
+    "event_capabilities",
+    "mcp_capabilities",
+    "vertical_capabilities"
+  ],
+  "properties": {
+    "$schema": { "type": "string" },
+    "schema_version": { "type": "integer", "const": 1 },
+    "description": { "type": "string" },
+    "evidence_tiers": {
+      "type": "array",
+      "minItems": 5,
+      "maxItems": 5,
+      "items": {
+        "type": "object",
+        "required": ["tier", "rank", "description"],
+        "properties": {
+          "tier": { "type": "string", "enum": ["declared_in_catalog", "bound_unavailable", "bound_live", "tested_with_double", "verified_in_live_env"] },
+          "rank": { "type": "integer", "minimum": 1, "maximum": 5 },
+          "description": { "type": "string" }
+        }
+      }
+    },
+    "release_admission_minimum_tier": { "type": "object" },
+    "wire_capabilities": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "owner_cell", "prefix", "operations", "evidence_tier", "target_phase"],
+        "properties": {
+          "id": { "type": "string" },
+          "owner_cell": { "type": "string" },
+          "prefix": { "type": "string" },
+          "operations": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+          "evidence_tier": { "type": "string" },
+          "target_phase": { "type": "string" }
+        }
+      }
+    },
+    "webhook_capabilities": { "type": "array", "minItems": 1 },
+    "event_capabilities": { "type": "array", "minItems": 1 },
+    "mcp_capabilities": {
+      "type": "object",
+      "required": ["protocol_versions", "total_tools", "pinned_non_deferred_count", "modules"],
+      "properties": {
+        "protocol_versions": { "type": "array", "minItems": 1 },
+        "total_tools": { "type": "integer", "const": 150 },
+        "pinned_non_deferred_count": { "type": "integer", "const": 8 },
+        "modules": { "type": "array", "minItems": 20, "maxItems": 20 }
+      }
+    },
+    "vertical_capabilities": { "type": "array", "minItems": 1 }
+  }
+}

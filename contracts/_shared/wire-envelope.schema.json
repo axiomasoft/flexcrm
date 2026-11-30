@@ -1,0 +1,400 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.flexcrm.internal/platform/v1/wire-envelope.schema.json",
+  "title": "FlexCrmWireEnvelope",
+  "description": "Canonical synchronous cross-cell Internal Wire RPC request and response envelope (/internal/v1/*) governed by packages/wire. Enforces the frozen HMAC-SHA256 authenticated FlexCrm-Context claims (account_id, incarnation, company_id, company_mode, actor_id, active_role_id, active_role_slug, role_revision, policy_epoch, access_epoch, org_epoch, issuer_cell, audience_cell, issued_at_unix_ms, nonce, hop_count), non-null domain claims (company_id, active_role_id, active_role_slug) whenever audience_cell != 'control-plane', mandatory decoded signature_hmac_sha256 (mapping HTTP header FlexCrm-Context-Sig), RFC 8785 JCS input_hash (varchar(96)), unified deadline reserve (reserve=150ms; receiver floor=151ms rejecting <=150ms; caller admission floor=201ms so 201 - 50 = 151ms forwarded > 150ms reserve and SET LOCAL statement_timeout = budget - 150ms >= 1ms > 0), W3C traceparent, hop ceiling k <= 2, DB::transactionLevel() === 0 caller guard, and tri-state outcome (applied|not_applied|unknown).",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/WireRequestEnvelope"
+    },
+    {
+      "$ref": "#/$defs/WireResponseEnvelope"
+    }
+  ],
+  "$defs": {
+    "UuidV7": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "CellName": {
+      "type": "string",
+      "enum": [
+        "control-plane",
+        "crm-core",
+        "office-files",
+        "comms-social",
+        "ai-gateway"
+      ]
+    },
+    "InputHash": {
+      "type": "string",
+      "minLength": 78,
+      "maxLength": 96,
+      "pattern": "^jcs-sha256-v1:[0-9a-f]{64}$",
+      "description": "RFC 8785 JCS SHA-256 content digest computed over canonicalized payload JSON and stored in varchar(96) *_wire_commands.input_hash."
+    },
+    "Traceparent": {
+      "type": "string",
+      "pattern": "^00-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$",
+      "description": "W3C Trace Context traceparent header (version 00, non-zero 16-byte trace-id, non-zero 8-byte parent-id, 1-byte flags)."
+    },
+    "HmacSignatureHeader": {
+      "type": "string",
+      "pattern": "^v1;kid=[A-Za-z0-9._:-]{1,64};sig=[0-9a-f]{64}$",
+      "description": "Mandatory decoded signature_hmac_sha256 mapping HTTP header FlexCrm-Context-Sig over canonical v1\\n{METHOD}\\n{PATH}\\n{FlexCrm-Context-Raw}\\n{Idempotency-Key}\\n{input_hash}\\n{deadline_remaining_ms} (clock skew <= 30s, dual-kid rotation)."
+    },
+    "FlexCrmContextClaims": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "account_id",
+        "incarnation",
+        "company_id",
+        "company_mode",
+        "actor_id",
+        "active_role_id",
+        "active_role_slug",
+        "role_revision",
+        "policy_epoch",
+        "access_epoch",
+        "org_epoch",
+        "issuer_cell",
+        "audience_cell",
+        "issued_at_unix_ms",
+        "nonce",
+        "hop_count"
+      ],
+      "description": "Frozen HMAC-SHA256 authenticated FlexCrm-Context claims carried in base64url RFC 8785 JCS across all 5 macro-cells and verified against public.tenant_binding and access.acc_epoch_fence.",
+      "properties": {
+        "account_id": {
+          "$ref": "#/$defs/UuidV7"
+        },
+        "incarnation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9:._-]{1,128}$",
+          "description": "Pinned tenant DB incarnation verified against public.tenant_binding.incarnation."
+        },
+        "company_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UuidV7"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Active L2 company UUIDv7, or null exclusively for account-level Control Plane RPCs."
+        },
+        "company_mode": {
+          "type": "string",
+          "enum": [
+            "scoped",
+            "holding_subtree",
+            "holding_all",
+            "system"
+          ]
+        },
+        "actor_id": {
+          "$ref": "#/$defs/UuidV7",
+          "description": "Global cp_identities.id (H1 invariant: equals tenant org.org_users.id)."
+        },
+        "active_role_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UuidV7"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Single active DSD role UUIDv7 (|active_roles| = 1), or null exclusively for system/control-plane maintenance calls."
+        },
+        "active_role_slug": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{1,63}$"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Verified role slug bound to active_role_id (required non-null for domain requests so fail-closed Construction RESTRICTIVE RLS cannot default to empty string; null strictly for system/CP maintenance)."
+        },
+        "role_revision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "policy_epoch": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "access_epoch": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "org_epoch": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "issuer_cell": {
+          "$ref": "#/$defs/CellName",
+          "description": "Calling macro-cell identity authenticated by the signing key."
+        },
+        "audience_cell": {
+          "$ref": "#/$defs/CellName",
+          "description": "Intended receiving macro-cell identity; receiver rejects mismatched audience_cell fail-closed (prevents cross-cell replay)."
+        },
+        "issued_at_unix_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Caller UTC epoch timestamp in milliseconds; receiver rejects skew > 30,000ms."
+        },
+        "nonce": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 32,
+          "pattern": "^[0-9a-f]{16,32}$",
+          "description": "CSPRNG single-request anti-replay lowercase hex nonce (16..32 lowercase hex chars; 32 hex canonical)."
+        },
+        "hop_count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2,
+          "description": "Synchronous Wire hop counter strictly bounded by k <= 2."
+        }
+      },
+      "if": {
+        "properties": {
+          "audience_cell": {
+            "not": {
+              "const": "control-plane"
+            }
+          }
+        },
+        "required": [
+          "audience_cell"
+        ]
+      },
+      "then": {
+        "properties": {
+          "company_id": {
+            "$ref": "#/$defs/UuidV7"
+          },
+          "active_role_id": {
+            "$ref": "#/$defs/UuidV7"
+          },
+          "active_role_slug": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{1,63}$"
+          }
+        }
+      }
+    },
+    "WireRequestEnvelope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "envelope_kind",
+        "operation_id",
+        "operation_name",
+        "input_hash",
+        "deadline_remaining_ms",
+        "traceparent",
+        "context",
+        "signature_hmac_sha256",
+        "payload"
+      ],
+      "properties": {
+        "envelope_kind": {
+          "const": "request"
+        },
+        "operation_id": {
+          "$ref": "#/$defs/UuidV7"
+        },
+        "operation_name": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 128,
+          "pattern": "^[a-z][a-z0-9_-]*\\.[a-z][a-z0-9_.]*$"
+        },
+        "idempotency_key": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9:._-]{1,128}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "input_hash": {
+          "$ref": "#/$defs/InputHash"
+        },
+        "deadline_remaining_ms": {
+          "type": "integer",
+          "minimum": 151,
+          "maximum": 300000,
+          "description": "Remaining caller SLA budget in milliseconds. Reserve = 150ms: receiver floor = 151ms (rejects <= 150ms with HTTP 504 deadline_exceeded so SET LOCAL statement_timeout = budget - 150ms >= 1ms > 0); caller enforces admission floor >= 201ms before subtracting 50ms outbound hop overhead (201 - 50 = 151ms forwarded > 150ms)."
+        },
+        "traceparent": {
+          "$ref": "#/$defs/Traceparent"
+        },
+        "context": {
+          "$ref": "#/$defs/FlexCrmContextClaims"
+        },
+        "signature_hmac_sha256": {
+          "$ref": "#/$defs/HmacSignatureHeader"
+        },
+        "payload": {
+          "type": "object"
+        }
+      }
+    },
+    "WireResponseEnvelope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "envelope_kind",
+        "operation_id",
+        "input_hash",
+        "deadline_remaining_ms",
+        "traceparent",
+        "outcome",
+        "replayed",
+        "signature_hmac_sha256"
+      ],
+      "properties": {
+        "envelope_kind": {
+          "const": "response"
+        },
+        "operation_id": {
+          "$ref": "#/$defs/UuidV7"
+        },
+        "input_hash": {
+          "$ref": "#/$defs/InputHash"
+        },
+        "deadline_remaining_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 300000
+        },
+        "traceparent": {
+          "$ref": "#/$defs/Traceparent"
+        },
+        "outcome": {
+          "type": "string",
+          "enum": [
+            "applied",
+            "not_applied",
+            "unknown"
+          ],
+          "description": "Deterministic command execution outcome; unknown indicates timeout/network ambiguity requiring idempotent retry with identical operation_id/idempotency_key and input_hash."
+        },
+        "replayed": {
+          "type": "boolean",
+          "description": "True when response was replayed from *_wire_commands idempotency store without re-executing side effects."
+        },
+        "revision": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "context": {
+          "$ref": "#/$defs/FlexCrmContextClaims"
+        },
+        "signature_hmac_sha256": {
+          "$ref": "#/$defs/HmacSignatureHeader"
+        },
+        "data": {
+          "anyOf": [
+            {
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "problem": {
+          "anyOf": [
+            {
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "RFC 9457 Problem Details object when outcome is not_applied or unknown."
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "envelope_kind": "request",
+      "operation_id": "0194f3a1-1000-7000-8000-000000000101",
+      "operation_name": "crm-core.access.evaluate",
+      "idempotency_key": null,
+      "input_hash": "jcs-sha256-v1:5a5a32a234790f0f620ccb8f0c0482e9a4a79c6cd544736188eaeec204a124eb",
+      "deadline_remaining_ms": 450,
+      "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+      "context": {
+        "account_id": "0194f3a0-0002-7000-8000-000000000003",
+        "incarnation": "0194f3a0-0003-7000-8000-000000000004",
+        "company_id": "0194f3a0-0005-7000-8000-000000000006",
+        "company_mode": "scoped",
+        "actor_id": "0194f3a0-0004-7000-8000-000000000005",
+        "active_role_id": "0194f3a0-0006-7000-8000-000000000007",
+        "active_role_slug": "sales_manager",
+        "role_revision": 3,
+        "policy_epoch": 42,
+        "access_epoch": 17,
+        "org_epoch": 5,
+        "issuer_cell": "office-files",
+        "audience_cell": "crm-core",
+        "issued_at_unix_ms": 1795975200120,
+        "nonce": "a3f8c29d04b1e7625c910a4d8e7b3f12",
+        "hop_count": 1
+      },
+      "signature_hmac_sha256": "v1;kid=wire-2026-q4;sig=9f8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a39281706f5e4d3c2b1a0",
+      "payload": {
+        "capability": "crm.deal.view",
+        "resource_type": "crm_deal",
+        "resource_id": "0194f3a1-2000-7000-8000-000000000202"
+      }
+    },
+    {
+      "envelope_kind": "response",
+      "operation_id": "0194f3a1-1000-7000-8000-000000000101",
+      "input_hash": "jcs-sha256-v1:5a5a32a234790f0f620ccb8f0c0482e9a4a79c6cd544736188eaeec204a124eb",
+      "deadline_remaining_ms": 412,
+      "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+      "outcome": "applied",
+      "replayed": false,
+      "revision": 17,
+      "signature_hmac_sha256": "v1;kid=wire-2026-q4;sig=1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f809",
+      "data": {
+        "allowed": true,
+        "deny_reason": null,
+        "effective_scope": "department",
+        "access_epoch": 17,
+        "role_revision": 3,
+        "policy_epoch": 42
+      },
+      "problem": null
+    }
+  ]
+}

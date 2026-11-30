@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://architecture.flexcrm.internal/schemas/version-exceptions.schema.json",
+  "title": "FlexCrmVersionExceptionsManifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["$schema", "schema_version", "forbid_dev_main", "forbid_corex", "php_floors", "exceptions"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "schema_version": { "type": "integer", "const": 1 },
+    "forbid_dev_main": { "const": true },
+    "forbid_corex": { "const": true },
+    "php_floors": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["cells", "php86_only_packages", "shared_axioma_packages"],
+      "properties": {
+        "cells": { "const": "^8.6" },
+        "php86_only_packages": { "const": "^8.6" },
+        "shared_axioma_packages": { "const": ">=8.4 <8.7" }
+      }
+    },
+    "exceptions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["package_pattern", "pinned_version", "reason"],
+        "properties": {
+          "package_pattern": {
+            "type": "string",
+            "not": { "pattern": "corex" }
+          },
+          "pinned_version": {
+            "type": "string",
+            "pattern": "^(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)$"
+          },
+          "reason": { "type": "string", "minLength": 1 }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://architecture.flexcrm.internal/schemas/rls-exceptions.schema.json",
+  "title": "FlexCrmRlsExceptionsManifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["$schema", "schema_version", "default_tenant_posture", "exceptions"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "schema_version": { "type": "integer", "const": 1 },
+    "default_tenant_posture": { "const": "enable_and_force" },
+    "exceptions": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["target", "database", "schema", "table_pattern", "enable_rls", "force_rls", "mode", "rationale"],
+        "properties": {
+          "target": { "type": "string", "minLength": 1 },
+          "database": { "type": "string", "enum": ["flexcrm_control", "acc_<32hex>"] },
+          "schema": { "type": "string", "minLength": 1 },
+          "table_pattern": { "type": "string", "minLength": 1 },
+          "enable_rls": { "type": "boolean" },
+          "force_rls": { "type": "boolean" },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "enable_only",
+              "select_only_binding_singleton",
+              "singleton_non_rls_definer_maintained",
+              "capability_versioned",
+              "host_join_isolated"
+            ]
+          },
+          "rls_mode": { "type": "string" },
+          "upstream_bc_default": { "type": "string" },
+          "table_count": { "type": "integer", "minimum": 1 },
+          "policy_groups": { "type": "array", "items": { "type": "string" } },
+          "gucs": { "type": "array", "items": { "type": "string" } },
+          "rationale": { "type": "string", "minLength": 1 }
+        }
+      }
+    }
+  }
+}
