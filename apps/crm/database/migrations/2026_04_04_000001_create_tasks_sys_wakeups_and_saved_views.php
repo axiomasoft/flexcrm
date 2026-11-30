@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use FlexChassis\Kernel\Database\MigrationDownGuard;
 use FlexChassis\Wire\Server\WireCommandStore;
 use FlexCrm\Modules\Tasks\Domain\Wakeup\WakeupTypeRegistry;
 use Illuminate\Database\Connection;
@@ -15,6 +16,15 @@ return new class extends Migration
         'renew_wakeup_lease_v1(uuid, text, bigint, integer)',
         'complete_wakeup_v1(uuid, text, bigint, text, timestamptz, text)',
     ];
+
+    protected $connection = 'tenant_direct';
+
+    public function getConnection(): string
+    {
+        return config()->has('database.connections.tenant_bootstrap_admin')
+            ? 'tenant_bootstrap_admin'
+            : 'tenant_direct';
+    }
 
     public function up(): void
     {
@@ -74,6 +84,7 @@ return new class extends Migration
 
     public function down(): void
     {
+        MigrationDownGuard::assertAllowed($this->getConnection());
         $db = $this->connection();
         $db->unprepared('SET LOCAL ROLE crm_core_owner');
         foreach (self::HELPERS as $helper) {
