@@ -7,7 +7,6 @@ namespace FlexCrm\Tests\CrmCore\Feature\AccessControl;
 use FlexChassis\Outbox\Intent\UuidV7;
 use FlexCrm\Modules\AccessControl\Application\ActiveRoleSwitchService;
 use FlexCrm\Tests\CrmCore\Feature\OrgStructure\OrgHttpPostgresTestCase;
-use Illuminate\Support\Facades\Route;
 use PHPUnit\Framework\Attributes\Group;
 
 require_once dirname(__DIR__).'/OrgStructure/OrgRestApiTest.php';
@@ -15,12 +14,6 @@ require_once dirname(__DIR__).'/OrgStructure/OrgRestApiTest.php';
 #[Group('pg-integration')]
 final class SwitchRoleDsdAndMultiTabTest extends OrgHttpPostgresTestCase
 {
-    protected function setUp(): void
-    {
-        parent::setUp();
-        Route::group([], $this->app->basePath('routes/api_access.php'));
-    }
-
     public function test_atomic_switch_fanout_stale_tab_and_revoked_selection(): void
     {
         $accountant = $this->addRole('accountant');

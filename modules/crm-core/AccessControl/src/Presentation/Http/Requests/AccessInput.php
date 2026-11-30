@@ -65,6 +65,16 @@ final class AccessInput
         return $items;
     }
 
+    public static function snapshot(array $input): array
+    {
+        self::keys($input, ['entity_type', 'entity_id']);
+        if (!in_array($input['entity_type'], ['crm_deal', 'vertical_object'], true)) {
+            self::invalid();
+        }
+
+        return [$input['entity_type'], OrgRequest::id($input['entity_id'])];
+    }
+
     public static function mutation(Request $request, string $operation): array
     {
         $input = get_object_vars(json_decode(OrgRequest::body($request), flags: JSON_THROW_ON_ERROR));
@@ -200,7 +210,7 @@ final class AccessInput
     private static function conditions(array $conditions): void
     {
         self::keys($conditions, [], ['dept_membership_filter', 'include_member_of_group', 'task_accept_author_or_perm',
-            'requires_ack', 'tree_from_all_memberships', 'task_assignee_only']);
+            'requires_ack', 'tree_from_all_memberships', 'task_assignee_only', 'task_accept_author_only', 'publisher_not_editor']);
         foreach ($conditions as $key => $value) {
             if ($key === 'dept_membership_filter' ? !in_array($value, ['lead_only', 'primary_only', 'any_membership'], true) : !is_bool($value)) {
                 self::invalid();
@@ -210,24 +220,32 @@ final class AccessInput
 
     private static function stages(array $stages): void
     {
-        self::keys($stages, [], ['pipelines']);
+        self::keys($stages, [], ['pipelines', 'default']);
         if (!is_array($stages['pipelines'] ?? [])) {
             self::invalid();
         }
         foreach ($stages['pipelines'] ?? [] as $id => $stage) {
             OrgRequest::id($id);
-            if (!is_array($stage)) {
-                self::invalid();
-            }
-            self::keys($stage, ['visible_stages', 'move_transitions']);
-            self::stageNames($stage['visible_stages']);
-            if (!is_array($stage['move_transitions'])) {
-                self::invalid();
-            }
-            foreach ($stage['move_transitions'] as $from => $to) {
-                self::stageNames([$from]);
-                self::stageNames($to);
-            }
+            self::stageRule($stage);
+        }
+        if (array_key_exists('default', $stages)) {
+            self::stageRule($stages['default']);
+        }
+    }
+
+    private static function stageRule(mixed $stage): void
+    {
+        if (!is_array($stage)) {
+            self::invalid();
+        }
+        self::keys($stage, ['visible_stages', 'move_transitions']);
+        self::stageNames($stage['visible_stages']);
+        if (!is_array($stage['move_transitions'])) {
+            self::invalid();
+        }
+        foreach ($stage['move_transitions'] as $from => $to) {
+            self::stageNames([$from]);
+            self::stageNames($to);
         }
     }
 

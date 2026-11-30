@@ -4,91 +4,178 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\CrmCore\Feature\AccessControl;
 
-use FlexChassis\Wire\WireError;
-use FlexCrm\Modules\AccessControl\Application\RoleAdministrationService;
-use FlexCrm\Modules\AccessControl\Presentation\Http\Requests\AccessInput;
-use FlexCrm\Modules\OrgStructure\Presentation\Http\Requests\OrgProblem;
+use FlexChassis\Outbox\Intent\UuidV7;
+use FlexCrm\Modules\OrgStructure\Presentation\Http\Requests\OrgAccessProof;
+use FlexCrm\Tests\CrmCore\Feature\OrgStructure\OrgHttpPostgresTestCase;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Http\Request;
-use PHPUnit\Framework\Attributes\DataProvider;
-use PHPUnit\Framework\TestCase;
+use PHPUnit\Framework\Attributes\Group;
+use Symfony\Component\HttpFoundation\Response;
 
-final class RoleAntiEscalationGuardTest extends TestCase
+require_once dirname(__DIR__).'/OrgStructure/OrgRestApiTest.php';
+
+abstract class AccessHttpPostgresTestCase extends OrgHttpPostgresTestCase
 {
-    private const string PERMISSION = 'org.member.view';
+    /** @param list<string> $extraPermissions */
+    protected function accessRequest(string $method, string $path, array $input = [], array $headers = [],
+        array $extraPermissions = [], ?string $raw = null,
+    ): Response {
+        $request = Request::create($path, $method, server: ['HTTP_ACCEPT' => 'application/json', 'CONTENT_TYPE' => 'application/json'],
+            content: $raw ?? json_encode((object) $input, JSON_THROW_ON_ERROR));
+        $request->headers->add($headers + ['Idempotency-Key' => UuidV7::generate()]);
+        $session = $this->admin->table('access.acc_active_role_sessions')->where('principal_id', self::ACTOR)
+            ->where('active_role_id', self::ROLE)->first();
+        $revision = (int) $this->admin->table('access.acc_roles')->where('id', self::ROLE)->value('role_revision');
+        $epoch = (int) $this->admin->table('access.acc_epoch_fence')->where('principal_type', 'user')
+            ->where('principal_id', self::ACTOR)->where('company_id', self::COMPANY)->value('access_epoch');
+        $permissions = $this->admin->table('access.acc_role_permissions')->where('role_id', self::ROLE)
+            ->where('effect', 'allow')->pluck('permission_key')->all();
+        $request->attributes->set(OrgAccessProof::class, new OrgAccessProof(
+            self::ACCOUNT, self::COMPANY, self::ACTOR, self::ROLE, 'spa', self::ACTOR, $epoch, 1, $this->epoch(),
+            [...$permissions, ...$extraPermissions], sessionEpoch: (int) $session->session_epoch,
+            roleRevision: $revision, sessionKey: $session->session_key,
+        ));
 
-    public static function forbiddenTargets(): iterable
-    {
-        yield 'higher-ranked target' => [fn () => RoleAdministrationService::assertHierarchy(20, 10), 'hierarchy_rank_escalation_forbidden'];
-        yield 'own active matrix' => [fn () => RoleAdministrationService::assertMutable(false, true, true), 'role_self_escalation_forbidden'];
-        yield 'system role archive' => [fn () => RoleAdministrationService::assertMutable(true, false, false), 'system_role_immutable'];
-        yield 'system role edit' => [fn () => RoleAdministrationService::assertMutable(true, false, true), 'system_role_immutable'];
+        return $this->dispatch($request, $this->tenantSelection(self::ACTOR, self::COMPANY));
     }
 
-    #[DataProvider('forbiddenTargets')]
-    public function test_forbidden_role_targets(callable $check, string $expected): void
+    protected function putGrant(string $role, string $key, array $grant = []): void
     {
-        $this->assertDenied($check, $expected);
+        [$module, $entity, $action] = explode('.', $key);
+        $this->admin->table('access.acc_role_permissions')->updateOrInsert(['role_id' => $role, 'permission_key' => $key], [
+            'company_id' => self::COMPANY, 'module_key' => $module, 'entity_key' => $entity, 'action' => $action,
+            'data_scope' => $grant['data_scope'] ?? 'company',
+            'field_policy_json' => json_encode((object) ($grant['field_policy'] ?? ['default_mode' => 'read_write']), JSON_THROW_ON_ERROR),
+            'condition_json' => json_encode((object) ($grant['condition'] ?? []), JSON_THROW_ON_ERROR),
+            'stage_scope_json' => json_encode((object) ($grant['stage_scope'] ?? []), JSON_THROW_ON_ERROR),
+        ]);
     }
 
-    public static function invalidDelegations(): iterable
+    protected function accessProblem(Response $response, int $status, string $code): void
     {
-        yield 'tariff or effective permission disabled' => ['company', 'company', ['mode' => 'hidden'], [], 'permission_ceiling_exceeded'];
-        yield 'target exceeds company ceiling' => ['holding_all', 'company', ['mode' => 'hidden'], [self::PERMISSION => true], 'scope_ceiling_exceeded'];
-        yield 'permission exceeds company scope' => ['company', 'holding_all', ['mode' => 'hidden'], [self::PERMISSION => true], 'scope_ceiling_exceeded'];
-        yield 'audit salary disclosure' => ['company', 'company', ['mode' => 'read_only'], [self::PERMISSION => true], 'field_policy_ceiling_exceeded'];
+        self::assertSame($code, self::json($response, $status)['error_code']);
     }
+}
 
-    #[DataProvider('invalidDelegations')]
-    public function test_delegation_ceiling(string $ceiling, string $scope, array $salary, array $licensed, string $expected): void
-    {
-        $actor = self::matrix('company', ['mode' => 'hidden']);
-        $target = self::matrix($scope, $salary);
-        $this->assertDenied(fn () => RoleAdministrationService::assertCeilings('company', $ceiling, $actor, $target, $licensed), $expected);
-    }
+#[Group('pg-integration')]
+final class RoleAntiEscalationGuardTest extends AccessHttpPostgresTestCase
+{
+    private const string ROLES = '/api/v1/access/roles';
+    private const string ASSIGNMENTS = '/api/v1/access/assignments';
 
-    public function test_narrower_scope_and_hidden_field_pass(): void
+    protected function setUp(): void
     {
-        RoleAdministrationService::assertHierarchy(20, 20);
-        RoleAdministrationService::assertMutable(false, false, true);
-        RoleAdministrationService::assertCeilings('company', 'department', self::matrix('company', ['mode' => 'hidden']),
-            self::matrix('department', ['mode' => 'hidden']), [self::PERMISSION => true]);
-        $this->addToAssertionCount(1);
-    }
-
-    public static function invalidMatrices(): iterable
-    {
-        yield 'single wildcard' => ['{"permissions":[{"permission_key":"ai.*","data_scope":"company"}]}', 'validation_failed', 422];
-        yield 'recursive wildcard' => ['{"permissions":[{"permission_key":"ai.**","data_scope":"company"}]}', 'validation_failed', 422];
-        yield 'duplicate JSON keys' => ['{"permissions":[],"permissions":[]}', 'invalid_json', 400];
-        yield 'floating field cap' => ['{"permissions":[{"permission_key":"org.member.view","data_scope":"company","field_policy":{"fields":{"amount":{"mode":"read_write","max_write_value":1.25}}}}]}', 'invalid_json', 400];
-    }
-
-    #[DataProvider('invalidMatrices')]
-    public function test_request_rejects_ambiguous_or_broad_grants(string $body, string $code, int $status): void
-    {
-        try {
-            AccessInput::mutation(Request::create('/api/v1/access/roles/role/permissions', 'PUT', content: $body), 'permissions');
-            self::fail('An invalid matrix reached role administration.');
-        } catch (WireError|OrgProblem $error) {
-            self::assertSame($status, $error->status);
-            self::assertSame($code, $error->errorCode);
+        parent::setUp();
+        $this->admin->table('access.acc_roles')->where('id', self::ROLE)->update(['scope_ceiling' => 'company', 'hierarchy_rank' => 20]);
+        foreach (['access.role.view', 'access.role.manage', 'access.assignment.manage'] as $permission) {
+            $this->putGrant(self::ROLE, $permission);
         }
+        $this->putGrant(self::ROLE, 'org.member.view', ['field_policy' => [
+            'default_mode' => 'read_only', 'fields' => ['salary' => ['mode' => 'hidden']],
+        ]]);
+        $this->putGrant(self::ROLE, 'ai.agent.view');
+        $this->controlPlane(static fn (): array => throw new \LogicException('Unplanned identity Wire lookup.'));
     }
 
-    private static function matrix(string $scope, array $salary): array
+    public function test_delegated_administration_enforces_all_bounds_and_publishes_changes(): void
     {
-        return [self::PERMISSION => ['effect' => 'allow', 'data_scope' => $scope, 'stage_scope' => [], 'condition' => [],
-            'field_policy' => ['default_mode' => 'read_only', 'fields' => ['salary' => $salary]]]];
-    }
+        $source = UuidV7::generate();
+        $owner = UuidV7::generate();
+        $protectedAssignment = UuidV7::generate();
+        $this->insertAccessRole($source, 'template', []);
+        $this->admin->table('access.acc_roles')->where('id', $source)->update(['scope_ceiling' => 'company']);
+        $this->admin->table('access.acc_roles')->insert([
+            'id' => $owner, 'code' => 'company_owner', 'name' => 'Owner', 'is_system' => true,
+            'scope_ceiling' => 'holding_all', 'hierarchy_rank' => 10,
+        ]);
+        $this->admin->table('access.acc_user_role_assignments')->insert([
+            'id' => $protectedAssignment, 'principal_type' => 'user', 'principal_id' => $this->member,
+            'role_id' => $owner, 'company_id' => self::COMPANY,
+        ]);
 
-    private function assertDenied(callable $check, string $expected): void
-    {
-        try {
-            $check();
-            self::fail('The delegated authority was exceeded.');
-        } catch (WireError $error) {
-            self::assertSame(403, $error->status);
-            self::assertSame($expected, $error->errorCode);
+        self::assertContains(self::ROLE, array_column(self::json($this->accessRequest('GET', self::ROLES), 200)['data'], 'id'));
+        self::assertSame($source, self::json($this->accessRequest('GET', self::ROLES.'/'.$source), 200)['id']);
+        $version = $this->panelVersion();
+        $cloned = self::json($this->accessRequest('POST', self::ROLES.'/'.$source.'/clone', [
+            'code' => 'delegated', 'name' => 'Delegated',
+        ]), 201);
+        $role = $cloned['role_id'];
+        $endpoint = self::ROLES.'/'.$role.'/permissions';
+        $grant = ['permission_key' => 'org.member.view', 'data_scope' => 'company',
+            'field_policy' => ['default_mode' => 'read_only', 'fields' => ['salary' => ['mode' => 'hidden']]]];
+
+        $this->accessProblem($this->accessRequest('PUT', self::ROLES.'/'.self::ROLE.'/permissions', ['permissions' => []]),
+            403, 'role_self_escalation_forbidden');
+        $this->accessProblem($this->accessRequest('DELETE', self::ROLES.'/'.$owner), 403, 'system_role_immutable');
+        $this->accessProblem($this->accessRequest('POST', self::ASSIGNMENTS, ['user_id' => $this->member, 'role_id' => $owner]),
+            403, 'hierarchy_rank_escalation_forbidden');
+        $this->accessProblem($this->accessRequest('DELETE', self::ASSIGNMENTS.'?assignment_id='.$protectedAssignment),
+            403, 'hierarchy_rank_escalation_forbidden');
+        $this->accessProblem($this->accessRequest('PUT', $endpoint, ['scope_ceiling' => 'holding_all', 'permissions' => [$grant]]),
+            403, 'scope_ceiling_exceeded');
+        $this->accessProblem($this->accessRequest('PUT', $endpoint, ['permissions' => [array_replace($grant, ['data_scope' => 'holding_all'])]]),
+            403, 'scope_ceiling_exceeded');
+        $this->accessProblem($this->accessRequest('PUT', $endpoint, ['permissions' => [array_replace($grant, [
+            'field_policy' => ['default_mode' => 'read_only'],
+        ])]]), 403, 'field_policy_ceiling_exceeded');
+        foreach (['org.company.edit', 'ai.agent.view'] as $permission) {
+            $this->accessProblem($this->accessRequest('PUT', $endpoint, [
+                'permissions' => [['permission_key' => $permission, 'data_scope' => 'company']],
+            ]), 403, 'permission_ceiling_exceeded');
         }
+        foreach (['ai.*', 'ai.**'] as $permission) {
+            $this->accessProblem($this->accessRequest('PUT', $endpoint, [
+                'permissions' => [['permission_key' => $permission, 'data_scope' => 'company']],
+            ]), 422, 'validation_failed');
+        }
+        $this->accessProblem($this->accessRequest('PUT', $endpoint, raw: '{"permissions":[],"permissions":[]}'), 400, 'invalid_json');
+        $this->accessProblem($this->accessRequest('PUT', $endpoint, raw: '{"permissions":[{"permission_key":"org.member.view",'
+            .'"data_scope":"company","field_policy":{"fields":{"amount":{"mode":"read_write","max_write_value":1.25}}}}]}'),
+            400, 'invalid_json');
+        self::assertSame(1, $this->admin->table('integration.events')->where('event_type', 'like', 'access.%')->count());
+        self::assertSame($version + 1, $this->panelVersion());
+
+        $grant['condition'] = ['publisher_not_editor' => true, 'task_accept_author_only' => true];
+        $grant['stage_scope'] = ['default' => ['visible_stages' => ['won'], 'move_transitions' => (object) []]];
+        $this->putGrant(self::ROLE, 'org.member.view', $grant);
+        self::json($this->accessRequest('PUT', $endpoint, ['permissions' => [$grant]]), 200);
+        $saved = $this->admin->table('access.acc_role_permissions')->where('role_id', $role)->sole();
+        self::assertEquals($grant['condition'], json_decode($saved->condition_json, true, flags: JSON_THROW_ON_ERROR));
+        self::assertSame(['won'], json_decode($saved->stage_scope_json, true, flags: JSON_THROW_ON_ERROR)['default']['visible_stages']);
+        $assignment = self::json($this->accessRequest('POST', self::ASSIGNMENTS, ['user_id' => $this->member, 'role_id' => $role]), 201);
+        self::assertContains($assignment['assignment_id'], array_column(self::json($this->accessRequest('GET', self::ASSIGNMENTS), 200)['data'], 'id'));
+        self::assertSame(204, $this->accessRequest('DELETE', self::ASSIGNMENTS.'?assignment_id='.$assignment['assignment_id'])->getStatusCode());
+        self::assertSame(204, $this->accessRequest('DELETE', self::ROLES.'/'.$role)->getStatusCode());
+        self::assertTrue((bool) $this->admin->table('access.acc_roles')->where('id', $role)->value('is_archived'));
+        self::assertNotNull($this->admin->table('access.acc_user_role_assignments')->where('id', $assignment['assignment_id'])->value('revoked_at'));
+        self::assertEqualsCanonicalizing([
+            'access.role.created', 'access.role.updated', 'access.assignment.granted', 'access.assignment.revoked', 'access.role.archived',
+        ], $this->admin->table('integration.events')->where('event_type', 'like', 'access.%')->pluck('event_type')->all());
+        self::assertSame($version + 5, $this->panelVersion());
+    }
+
+    public function test_concurrent_target_change_is_revalidated_in_tx1(): void
+    {
+        $role = UuidV7::generate();
+        $this->insertAccessRole($role, 'delegated', []);
+        $this->admin->table('access.acc_roles')->where('id', $role)->update(['scope_ceiling' => 'company']);
+        $version = $this->panelVersion();
+        $changed = false;
+        $this->app['db']->listen(function (QueryExecuted $query) use ($role, &$changed): void {
+            if (!$changed && $query->connectionName === 'tenant' && str_contains($query->sql, 'hashtextextended(?, 6051)')) {
+                $changed = true;
+                $this->admin->table('access.acc_roles')->where('id', $role)->update(['hierarchy_rank' => 10]);
+            }
+        });
+        $this->accessProblem($this->accessRequest('PUT', self::ROLES.'/'.$role.'/permissions', ['permissions' => []]),
+            409, 'authorization_changed');
+        self::assertTrue($changed);
+        self::assertSame(0, $this->admin->table('integration.events')->where('event_type', 'access.role.updated')->count());
+        self::assertSame($version, $this->panelVersion());
+    }
+
+    private function panelVersion(): int
+    {
+        return (int) $this->admin->table('access.azg_panel_state')->where('panel', 'crm')->value('version');
     }
 }

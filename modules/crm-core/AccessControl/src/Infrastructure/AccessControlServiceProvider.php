@@ -21,12 +21,15 @@ use FlexCrm\Modules\AccessControl\Infrastructure\Quotas\LocalEntityCapLimiter;
 use FlexCrm\Modules\AccessControl\Infrastructure\Quotas\QuotaCounterReconciler;
 use FlexCrm\Modules\AccessControl\Infrastructure\Quotas\RedisGcraRateLimiter;
 use FlexCrm\Modules\AccessControl\Infrastructure\Seeders\SystemRoleCatalogSeeder;
+use FlexCrm\Modules\AccessControl\Presentation\Wire\AccessInternalWireController;
 use FlexCrm\Modules\OrgStructure\Application\Ports\OrgTransactionPort;
 use FlexCrm\Modules\OrgStructure\Contracts\Search\SearchReadProjectorPort;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Foundation\Application;
+use Illuminate\Http\Request;
 use Illuminate\Support\ServiceProvider;
+use Tenant\Data\Context\Selection;
 
 final class AccessControlServiceProvider extends ServiceProvider
 {
@@ -59,10 +62,19 @@ final class AccessControlServiceProvider extends ServiceProvider
             new RedisGcraRateLimiter($c->make('redis')->connection('central'), $c->make(DatabaseManager::class)));
         $this->app->bind(SystemRoleCatalogSeeder::class, static fn (Application $c): SystemRoleCatalogSeeder =>
             new SystemRoleCatalogSeeder($c->make(DatabaseManager::class)->connection('tenant_direct')));
+        $this->app->bindIf('crm.tenancy.http_admission', static fn () =>
+            static fn (Request $request) => $request->attributes->get(Selection::class));
+        $this->app->extend('crm.tenancy.http_admission', static fn (callable $admit, Application $app): callable =>
+            static fn (Request $request) => AccessInternalWireController::matches($request)
+                ? $app->make(AccessInternalWireController::class)->admit($request)
+                : $admit($request));
     }
 
     public function boot(): void
     {
+        $this->loadRoutesFrom($this->app->basePath('routes/api_access.php'));
+        $this->loadRoutesFrom($this->app->basePath('routes/wire_access.php'));
+
         if ($this->app->make('config')->get('database.connections.pgsql.username') === 'crm_core_worker') {
             $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
                 $schedule->call(fn () => $this->app->make(QuotaCounterReconciler::class)->reconcileCurrentScope())

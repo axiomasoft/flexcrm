@@ -4,15 +4,20 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\CrmCore\Feature\AccessControl;
 
+use FlexChassis\Outbox\Intent\UuidV7;
+use FlexChassis\Runtime\Http\ContextRequestBoundaryMiddleware;
 use FlexChassis\Wire\Signing\WireHeaderConfig;
 use FlexChassis\Wire\Tests\Support\WireFixture;
 use FlexChassis\Wire\WireOperation;
 use FlexChassis\Wire\WireProtocol;
-use FlexCrm\Modules\OrgStructure\Presentation\Http\Requests\OrgAccessProof;
+use FlexCrm\Modules\AccessControl\Presentation\Wire\AccessInternalWireController;
+use FlexCrm\Modules\AccessControl\Presentation\Wire\AccessWireAdmissionFailure;
 use FlexCrm\Tests\CrmCore\Feature\OrgStructure\OrgHttpPostgresTestCase;
+use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Route;
 use PHPUnit\Framework\Attributes\Group;
+use Symfony\Component\HttpFoundation\Response;
+use Tenant\Laravel\Http\ContextRequestBoundary;
 
 require_once dirname(__DIR__).'/OrgStructure/OrgRestApiTest.php';
 
@@ -26,7 +31,8 @@ final class AccessInternalWireLatencyTest extends OrgHttpPostgresTestCase
         parent::setUp();
         $this->keys = new WireFixture();
         $this->app->instance(WireProtocol::class, new WireProtocol(new WireHeaderConfig('FlexCrm', 'crm-core', signatureSuffix: 'Context-Sig'), $this->keys));
-        Route::group([], $this->app->basePath('routes/wire_access.php'));
+        $kernel = $this->app->make(Kernel::class);
+        $kernel->setGlobalMiddleware(array_values(array_diff($kernel->getGlobalMiddleware(), [ContextRequestBoundaryMiddleware::class])));
     }
 
     public function test_signed_evaluation_and_200_item_batch_meet_p99_and_reject_tampering(): void
@@ -42,7 +48,7 @@ final class AccessInternalWireLatencyTest extends OrgHttpPostgresTestCase
             for ($i = 0; $i < 100; $i++) {
                 $request = $this->signedRequest($slug, $payload);
                 $started = hrtime(true);
-                $response = $this->dispatch($request, $this->tenantSelection(self::ACTOR, self::COMPANY));
+                $response = $this->dispatchSigned($request);
                 $samples[] = hrtime(true) - $started;
                 $data = self::json($response, 200)['data'];
                 if ($slug === 'evaluate') {
@@ -61,29 +67,114 @@ final class AccessInternalWireLatencyTest extends OrgHttpPostgresTestCase
 
         $request = $this->signedRequest('evaluate', $check);
         $request->headers->set('FlexCrm-Signature', 'v1;kid=active;sig='.str_repeat('0', 64));
-        $response = $this->dispatch($request, $this->tenantSelection(self::ACTOR, self::COMPANY));
-        self::assertContains($response->getStatusCode(), [401, 403]);
+        $response = $this->dispatchSigned($request);
+        self::assertSame('invalid_signature', self::json($response, 401)['error_code']);
+
+        $request = $this->signedRequest('evaluate', $check);
+        self::json($this->dispatchSigned($request), 200);
+        self::assertSame('wire_replay_detected', self::json($this->dispatchSigned($request), 409)['problem']['error_code']);
+
+        $duplicate = ['ref_id' => 'same'] + $check;
+        $response = $this->sendSigned('check_batch', ['checks' => [$duplicate, $duplicate]]);
+        self::assertSame('validation_failed', self::json($response, 422)['problem']['error_code']);
+    }
+
+    public function test_snapshot_projects_active_company_acl_and_rejects_an_invalidated_session(): void
+    {
+        $entity = UuidV7::generate();
+        $record = ['resource_type' => 'crm_deal', 'resource_id' => $entity, 'granted_by' => self::ACTOR];
+        $acl = $this->admin->table('access.acc_resource_acls');
+        $acl->insert($record + ['company_id' => self::COMPANY, 'subject_type' => 'role', 'subject_id' => self::ROLE, 'access_level' => 'write']);
+        $acl->insert($record + ['company_id' => self::COMPANY, 'subject_type' => 'user', 'subject_id' => self::ACTOR, 'access_level' => 'read',
+            'expires_at' => '2000-01-01']);
+        $acl->insert($record + ['company_id' => $this->foreignCompany, 'subject_type' => 'user',
+            'subject_id' => $this->foreignUser, 'access_level' => 'owner']);
+        $payload = ['entity_type' => 'crm_deal', 'entity_id' => $entity];
+        $response = $this->sendSigned('fetch-entity-snapshot', $payload);
+        $data = self::json($response, 200)['data'];
+        self::assertGreaterThan(0, $data['entity_acl_epoch']);
+        self::assertSame([['role_key' => 'writer', 'subject_id' => self::ROLE, 'subject_type' => 'role']], $data['entries']);
+        $acl->where('company_id', self::COMPANY)->where('resource_id', $entity)->delete();
+        $empty = self::json($this->sendSigned('fetch-entity-snapshot', $payload), 200)['data'];
+        self::assertGreaterThan($data['entity_acl_epoch'], $empty['entity_acl_epoch']);
+        self::assertSame([], $empty['entries']);
+
+        $stale = $this->signedRequest('fetch-entity-snapshot', $payload);
+        $this->admin->table('access.acc_active_role_sessions')->where('principal_id', self::ACTOR)
+            ->update(['invalidated_at' => now(), 'invalidation_reason' => 'admin_force_logout']);
+        $response = $this->dispatchSigned($stale);
+        self::assertSame('active_role_mismatch', self::json($response, 403)['problem']['error_code']);
+    }
+
+    public function test_department_tree_and_acl_subjects_gate_read_and_write_capabilities(): void
+    {
+        [$root, $child] = $this->departments;
+        $department = $this->admin->table('org.org_departments')->where('id', $root)->first(['path']);
+        $childLabel = $this->admin->table('org.org_departments')->where('id', $child)->value('label');
+        $this->admin->table('org.org_departments')->where('id', $child)->update(['parent_id' => $root, 'path' => $department->path.'.'.$childLabel]);
+        $this->admin->table('org.org_department_members')->insert([
+            'company_id' => self::COMPANY, 'department_id' => $root, 'user_id' => self::ACTOR, 'role' => 'head',
+        ]);
+        $this->admin->table('access.acc_role_permissions')->where('role_id', self::ROLE)
+            ->where('permission_key', 'org.department.view')->update(['data_scope' => 'department_tree']);
+        $this->admin->table('access.acc_role_permissions')->insert([
+            ['role_id' => self::ROLE, 'company_id' => self::COMPANY, 'permission_key' => 'org.department.edit',
+                'module_key' => 'org', 'entity_key' => 'department', 'action' => 'edit', 'data_scope' => 'department_tree'],
+            ['role_id' => self::ROLE, 'company_id' => self::COMPANY, 'permission_key' => 'crm.deal.view',
+                'module_key' => 'crm', 'entity_key' => 'deal', 'action' => 'view', 'data_scope' => 'company'],
+        ]);
+        $group = UuidV7::generate();
+        $view = ['capability' => 'org.department.view', 'resource_type' => 'org_department', 'resource_id' => $child];
+        $edit = array_replace($view, ['capability' => 'org.department.edit']);
+        $acl = $this->admin->table('access.acc_resource_acls');
+        $acl->insert([
+            ['company_id' => self::COMPANY, 'resource_type' => 'org_department', 'resource_id' => $child,
+                'subject_type' => 'department', 'subject_id' => $root, 'access_level' => 'read', 'granted_by' => self::ACTOR],
+            ['company_id' => self::COMPANY, 'resource_type' => 'org_department', 'resource_id' => $child,
+                'subject_type' => 'group', 'subject_id' => $group, 'access_level' => 'write', 'granted_by' => self::ACTOR],
+        ]);
+        $viewData = self::json($this->sendSigned('evaluate', $view), 200)['data'];
+        self::assertTrue($viewData['allowed']);
+        self::assertSame('department_tree', $viewData['effective_scope']);
+        self::assertSame('acl_denied', self::json($this->sendSigned('evaluate', $edit), 200)['data']['deny_reason']);
+        $this->admin->table('access.acc_node_ancestors')->insert([
+            'company_id' => self::COMPANY, 'resource_type' => 'group_membership', 'ancestor_id' => $group,
+            'descendant_id' => self::ACTOR, 'depth' => 1,
+        ]);
+        self::assertTrue(self::json($this->sendSigned('evaluate', $edit), 200)['data']['allowed']);
+
+        $missing = ['capability' => 'crm.deal.view', 'resource_type' => 'crm_deal', 'resource_id' => UuidV7::generate()];
+        self::assertSame('rls_denied', self::json($this->sendSigned('evaluate', $missing), 200)['data']['deny_reason']);
+    }
+
+    private function sendSigned(string $slug, array $body): Response
+    {
+        return $this->dispatchSigned($this->signedRequest($slug, $body));
+    }
+
+    private function dispatchSigned(Request $request): Response
+    {
+        try {
+            return $this->app->make(ContextRequestBoundary::class)->handle($request, $this->app->make(Kernel::class));
+        } catch (AccessWireAdmissionFailure $error) {
+            return $error->render();
+        }
     }
 
     private function signedRequest(string $slug, array $body): Request
     {
-        $session = $this->admin->table('access.acc_active_role_sessions')->where('principal_id', self::ACTOR)->first();
+        $revision = (int) $this->admin->table('access.acc_roles')->where('id', self::ROLE)->value('role_revision');
         $access = (int) $this->admin->table('access.acc_epoch_fence')->where('principal_type', 'user')->where('principal_id', self::ACTOR)
             ->where('company_id', self::COMPANY)->value('access_epoch');
         $org = $this->epoch();
-        $context = $this->keys->context(['active_role_slug' => 'auditor', 'role_revision' => (int) $session->bound_role_revision,
+        $context = $this->keys->context(['active_role_slug' => 'auditor', 'role_revision' => $revision,
             'policy_epoch' => 1, 'access_epoch' => $access, 'org_epoch' => $org]);
-        $operation = new WireOperation('crm-core.access.'.$slug, 'POST', '/internal/v1/access/'.$slug, mutation: false);
+        $operation = new WireOperation('crm-core.access.'.AccessInternalWireController::ROUTES[$slug], 'POST', '/internal/v1/access/'.$slug, mutation: false);
         $protocol = new WireProtocol(new WireHeaderConfig('FlexCrm', 'office-files', signatureSuffix: 'Context-Sig'), $this->keys);
         $signed = $protocol->request($operation, $context, WireFixture::OPERATION_ID, null, json_encode($body, JSON_THROW_ON_ERROR),
             500, WireFixture::TRACE);
         $request = Request::create($signed->path, $signed->method, content: $signed->body);
         $request->headers->add($signed->headers);
-        $request->attributes->set(OrgAccessProof::class, new OrgAccessProof(
-            self::ACCOUNT, self::COMPANY, self::ACTOR, self::ROLE, 'spa', self::ACTOR, $access, 1, $org,
-            ['org.company.view'], sessionEpoch: (int) $session->session_epoch,
-            roleRevision: (int) $session->bound_role_revision, sessionKey: $session->session_key,
-        ));
 
         return $request;
     }
