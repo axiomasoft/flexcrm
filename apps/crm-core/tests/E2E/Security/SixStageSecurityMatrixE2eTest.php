@@ -28,6 +28,7 @@ use FlexCrm\Modules\Entitlements\Application\TariffCatalogSeeder;
 use FlexCrm\Modules\Entitlements\Infrastructure\Snapshot\AccountOverrideService;
 use FlexCrm\Modules\Entitlements\Infrastructure\Snapshot\Ed25519SnapshotSigner;
 use FlexCrm\Modules\GlobalIdentity\Application\Ed25519AssertionIssuer;
+use FlexCrm\Modules\GlobalIdentity\Infrastructure\PersonalAccessTokens;
 use FlexCrm\Modules\OrgStructure\Infrastructure\Entitlements\Ed25519SnapshotVerifier;
 use FlexCrm\Modules\OrgStructure\Presentation\Http\Requests\OrgAccessProof;
 use FlexCrm\Tests\CrmCore\Feature\AccessControl\AccessHttpPostgresTestCase;
@@ -327,7 +328,47 @@ final class SixStageSecurityMatrixE2eTest extends SecurityHttpTestCase
 
     #[Group('e2e')]
     #[Group('pg-integration')]
-    public function test_pinned_api_key_and_oauth_admission_use_their_own_role_sessions(): void
+    public function test_control_plane_admits_a_real_pinned_api_key_and_signed_oauth_assertion(): void
+    {
+        IdentityFeatureHarness::with(function (IdentityFeatureHarness $identity): void {
+            $actor = $identity->identity();
+            $account = $identity->account($actor, 'p37-channel-admission');
+            $token = $identity->app->make(PersonalAccessTokens::class)->issue(
+                $actor, $account['account'], $account['company'], self::ROLE, 'P3.7 admission', ['identity.me'], 300,
+            );
+            $pat = ['Authorization' => 'Bearer '.$token['token']];
+            $me = self::json($identity->call('GET', '/api/v1/auth/me', headers: $pat, spa: false), 200);
+            self::assertSame($actor, $me['identity_id']);
+            self::assertSame($account['account'], $me['account_id']);
+            self::assertSame($account['company'], $me['company_id']);
+            self::assertSame(self::ROLE, $me['active_role_id']);
+            $this->accessProblem($identity->call('POST', self::SWITCH,
+                ['company_id' => $account['company'], 'role_id' => UuidV7::generate()], $pat, spa: false),
+                403, 'role_switch_forbidden_for_api_key');
+            self::json($identity->call('GET', '/api/v1/auth/me',
+                headers: ['Authorization' => 'Bearer flx_pat_'.bin2hex(random_bytes(32))], spa: false), 401);
+
+            $identity->login();
+            $session = self::json($identity->call('POST', '/api/v1/auth/switch-account', ['account_id' => $account['account']],
+                ['Idempotency-Key' => $account['account']]), 200);
+            $assertion = $session['assertion'];
+            $audience = ['X-Account-Id' => $account['account']];
+            $me = self::json($identity->call('GET', '/api/v1/auth/me',
+                headers: $audience + ['Authorization' => 'Bearer '.$assertion], spa: false), 200);
+            self::assertSame($actor, $me['identity_id']);
+            self::assertSame($account['account'], $me['account_id']);
+
+            [$header, $payload, $signature] = explode('.', $assertion);
+            $signature[0] = $signature[0] === 'A' ? 'B' : 'A';
+            self::json($identity->call('GET', '/api/v1/auth/me', headers: $audience + [
+                'Authorization' => 'Bearer '.$header.'.'.$payload.'.'.$signature,
+            ], spa: false), 401);
+        });
+    }
+
+    #[Group('e2e')]
+    #[Group('pg-integration')]
+    public function test_admitted_principals_are_fenced_by_their_own_tenant_role_sessions(): void
     {
         $this->startSecurity();
         $this->allowRoleAdministration();
@@ -338,19 +379,19 @@ final class SixStageSecurityMatrixE2eTest extends SecurityHttpTestCase
             'id' => $assignment, 'company_id' => self::COMPANY, 'principal_type' => 'api_key',
             'principal_id' => $token, 'role_id' => self::ROLE, 'is_default' => true,
         ]);
-        $apiKey = $this->admitChannel('api_key', 'api_key', $token, $assignment, $spa);
+        $apiKey = $this->seedChannelRoleSession('api_key', 'api_key', $token, $assignment, $spa);
         self::json($this->requestAs($apiKey, 'GET', self::ROLES), 200);
         $this->accessProblem($this->requestAs($apiKey, 'POST', self::SWITCH, ['company_id' => self::COMPANY, 'role_id' => self::ROLE]),
             403, 'role_switch_forbidden_for_api_key');
 
-        $oauth = $this->admitChannel('assertion', 'oauth_token', self::ACTOR, $this->session()->value('assignment_id'), $spa);
+        $oauth = $this->seedChannelRoleSession('assertion', 'oauth_token', self::ACTOR, $this->session()->value('assignment_id'), $spa);
         self::json($this->requestAs($oauth, 'GET', self::ROLES), 200);
         self::assertSame(1, $this->admin->table('access.acc_active_role_sessions')->where('session_key', $oauth->sessionKey)
             ->update(['expires_at' => now()->subSecond()]));
         $this->accessProblem($this->requestAs($oauth, 'GET', self::ROLES), 403, 'role_inactive');
     }
 
-    private function admitChannel(string $type, string $channel, string $principal, string $assignment, OrgAccessProof $spa): OrgAccessProof
+    private function seedChannelRoleSession(string $type, string $channel, string $principal, string $assignment, OrgAccessProof $spa): OrgAccessProof
     {
         $session = hash('sha256', UuidV7::generate());
         $this->admin->table('access.acc_active_role_sessions')->insert([

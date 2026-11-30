@@ -82,8 +82,10 @@ final class TwentyConnQuotaConcurrencyStressTest extends SecurityHttpTestCase
                 $this->disconnect($app);
                 $workers = Concurrency::run(20, function (int $worker, Closure $ready) use ($app, $protocol, $account, $metric): array {
                     $db = $app['db']->connection('central');
-                    PostgresIdentity::verify($db->getPdo(), $db->getDatabaseName(), 'cp_runtime', restricted: true);
-                    $ready($db->getPdo());
+                    $db->reconnectIfMissingConnection();
+                    $pdo = $db->getPdo();
+                    PostgresIdentity::verify($pdo, $db->getDatabaseName(), 'cp_runtime', restricted: true);
+                    $ready($pdo);
 
                     return $this->acquire($app, $protocol, $account, $metric);
                 });
@@ -153,6 +155,8 @@ final class TwentyConnQuotaConcurrencyStressTest extends SecurityHttpTestCase
         self::assertSame(5, $count());
         self::assertSame('5', (string) $counter()->value('current_count'));
         self::assertSame($baseline, $this->deadlocks($this->admin));
+        // The assertion itself is outside the Class C hot path.
+        $control->reconnectIfMissingConnection();
         self::assertSame(0, (int) $control->getPdo()->query('SELECT count(*) FROM public.quota_probe')->fetchColumn());
     }
 

@@ -14,11 +14,19 @@ use FlexCrm\Tests\CrmCore\Feature\OrgStructure\ControlPlaneCountingPdo;
 use FlexCrm\Tests\CrmCore\Feature\OrgStructure\ControlPlaneCountingStatement;
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Database\Connection;
+use Illuminate\Database\Connectors\PostgresConnector;
 use Illuminate\Database\Events\ConnectionEstablished;
-use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Database\Events\TransactionBeginning;
 use PDO;
+use Pdo\Pgsql;
+use PDOStatement;
+use PHPUnit\Framework\Assert;
 use PHPUnit\Framework\Attributes\Group;
+use Tenant\Contracts\Verification\RuntimeConnectionVerifier;
+use Tenant\Data\Verification\BindingVerificationInput;
+use Tenant\Data\Verification\VerifiedBinding;
 use Throwable;
+use WeakReference;
 
 require_once __DIR__.'/SixStageSecurityMatrixE2eTest.php';
 require_once dirname(__DIR__, 2).'/Feature/OrgStructure/ZeroControlPlaneQueryHotPathTest.php';
@@ -34,14 +42,17 @@ final class ZeroAuthorityTxAndZeroCpQueryTest extends SecurityHttpTestCase
         $this->warmEntitlement();
         $alternate = UuidV7::generate();
         $template = UuidV7::generate();
-        $this->insertAccessRole($alternate, 'accountant', ['access.role.view' => []]);
+        $this->insertAccessRole($alternate, 'accountant', ['access.role.view' => [], 'org.company.view' => []]);
         $this->insertAccessRole($template, 'matrix_template', []);
         $this->admin->table('access.acc_roles')->where('id', $template)->update(['scope_ceiling' => 'company']);
         $this->assign($alternate);
         $control = $this->countingCentralPdo();
-        $audit = new SecurityQueryAudit($this->app['db']->getConnections(...), $this->database, $control);
-        $this->app['events']->listen(QueryExecuted::class, $audit->query(...));
+        $audit = new SecurityQueryAudit($this->database, $control);
+        $verifier = $this->app->make(RuntimeConnectionVerifier::class);
+        $this->app->instance(RuntimeConnectionVerifier::class, new SecurityAuditBindingVerifier($verifier, $audit));
+        $this->app->instance('db.connector.pgsql', new SecurityAuditPostgresConnector($this->database, $audit));
         $this->app['events']->listen(ConnectionEstablished::class, $audit->connection(...));
+        $this->app['events']->listen(TransactionBeginning::class, $audit->beginTransaction(...));
         foreach ($this->app['db']->getConnections() as $connection) {
             $audit->instrument($connection);
         }
@@ -142,13 +153,20 @@ final class SecurityQueryAudit
     public int $centralQueries = 0;
     public int $authorityErrors = 0;
     private bool $active = false;
-    private ?PDO $tx1 = null;
+    private ?Pgsql $transaction = null;
+    private bool $currentTransactionFenced = false;
     private bool $sawFence = false;
+    /** @var array<int, true> */
+    private array $transactionBackends = [];
     /** @var array<int, true> */
     private array $backends = [];
 
-    /** @param \Closure(): array<string, Connection> $connections */
-    public function __construct(private readonly \Closure $connections, private readonly string $tenantDatabase, private readonly PDO $central) {}
+    public function __construct(private readonly string $tenantDatabase, private readonly PDO $central) {}
+
+    public function instrumentPdo(Pgsql $pdo): void
+    {
+        $pdo->setAttribute(PDO::ATTR_STATEMENT_CLASS, [SecurityAuditStatement::class, [WeakReference::create($pdo), $this]]);
+    }
 
     public function instrument(Connection $connection): void
     {
@@ -164,11 +182,26 @@ final class SecurityQueryAudit
         $this->instrument($event->connection);
     }
 
+    public function beginTransaction(TransactionBeginning $event): void
+    {
+        $db = $event->connection;
+        if (!$this->active || $db->getDatabaseName() !== $this->tenantDatabase || $db->transactionLevel() !== 1) {
+            return;
+        }
+        $pdo = $db->getRawPdo();
+        Assert::assertInstanceOf(Pgsql::class, $pdo);
+        if ($pdo === $this->transaction || !$this->transaction?->inTransaction()) {
+            $this->observeTransaction($pdo);
+        }
+    }
+
     public function startRequest(): void
     {
         $this->active = true;
-        $this->tx1 = null;
+        $this->transaction = null;
+        $this->currentTransactionFenced = false;
         $this->sawFence = false;
+        $this->transactionBackends = [];
         $this->backends = [];
     }
 
@@ -177,9 +210,10 @@ final class SecurityQueryAudit
         ++$this->requests;
         if ($this->sawFence) {
             ++$this->fencedRequests;
-            \PHPUnit\Framework\Assert::assertCount(1, $this->backends, 'Tx1 used more than one live tenant PostgreSQL backend.');
+            Assert::assertCount(1, $this->backends, 'Tx1 used more than one live tenant PostgreSQL backend.');
         }
         $this->active = false;
+        $this->transaction = null;
     }
 
     public function exception(Throwable $error): void
@@ -193,33 +227,106 @@ final class SecurityQueryAudit
         } while (($error = $error->getPrevious()) !== null);
     }
 
-    public function query(QueryExecuted $event): void
+    public function tenantStatement(Pgsql $pdo, string $sql): void
     {
-        if (!$this->active || $event->connection->getDatabaseName() !== $this->tenantDatabase) {
+        if (!$this->active) {
             return;
         }
-        if ($this->tx1 !== null && !$this->tx1->inTransaction()) {
-            $this->tx1 = null;
+        if (!$this->transaction?->inTransaction()) {
+            $this->observeTransaction($pdo->inTransaction() ? $pdo : null);
         }
-        if (str_contains($event->sql, 'access.acc_epoch_fence') && str_contains(strtoupper($event->sql), 'FOR SHARE')) {
-            $pdo = $event->connection->getRawPdo();
-            \PHPUnit\Framework\Assert::assertInstanceOf(PDO::class, $pdo);
-            \PHPUnit\Framework\Assert::assertTrue($pdo->inTransaction());
-            $this->tx1 = $pdo;
+        if ($this->transaction === null) {
+            return;
+        }
+
+        $pid = $pdo->getPid();
+        Assert::assertGreaterThan(0, $pid);
+        $this->transactionBackends[$pid] = true;
+        if (str_contains($sql, 'access.acc_epoch_fence') && str_contains(strtoupper($sql), 'FOR SHARE')) {
+            Assert::assertSame($this->transaction, $pdo);
+            $this->currentTransactionFenced = true;
             $this->sawFence = true;
         }
-        if ($this->tx1 === null) {
-            return;
+        if ($this->currentTransactionFenced) {
+            $this->backends += $this->transactionBackends;
         }
-        foreach (($this->connections)() as $connection) {
-            $pdo = $connection->getRawPdo();
-            if ($connection->getDatabaseName() !== $this->tenantDatabase || !$pdo instanceof PDO || !$pdo->inTransaction()) {
-                continue;
-            }
-            // Read the PID from the PDO already in its transaction without firing a Laravel query event.
-            $pid = (int) $pdo->query('SELECT pg_catalog.pg_backend_pid()')->fetchColumn();
-            \PHPUnit\Framework\Assert::assertGreaterThan(0, $pid);
-            $this->backends[$pid] = true;
+    }
+
+    private function observeTransaction(?Pgsql $pdo): void
+    {
+        $this->transaction = $pdo;
+        $this->currentTransactionFenced = false;
+        $this->transactionBackends = [];
+    }
+}
+
+// The tenant facility creates its PDO directly, then passes it to the binding verifier.
+final class SecurityAuditBindingVerifier implements RuntimeConnectionVerifier
+{
+    public function __construct(private readonly RuntimeConnectionVerifier $verifier, private readonly SecurityQueryAudit $audit) {}
+
+    public function verify(BindingVerificationInput $input): VerifiedBinding
+    {
+        return $this->verifier->verify($input);
+    }
+
+    public function verifyConnection(BindingVerificationInput $input, object $connection): VerifiedBinding
+    {
+        Assert::assertInstanceOf(Pgsql::class, $connection);
+        $this->audit->instrumentPdo($connection);
+
+        return $this->verifier->verifyConnection($input, $connection);
+    }
+}
+
+final class SecurityAuditPostgresConnector extends PostgresConnector
+{
+    public function __construct(private readonly string $tenantDatabase, private readonly SecurityQueryAudit $audit) {}
+
+    public function createConnection($dsn, array $config, array $options): PDO
+    {
+        if ($config['database'] !== $this->tenantDatabase) {
+            return parent::createConnection($dsn, $config, $options);
         }
+
+        $pdo = new SecurityAuditPdo($dsn, $config['username'], $config['password'], $options);
+        $pdo->audit = $this->audit;
+        $this->audit->instrumentPdo($pdo);
+
+        return $pdo;
+    }
+}
+
+final class SecurityAuditPdo extends Pgsql
+{
+    public SecurityQueryAudit $audit;
+
+    public function query(string $query, ?int $fetchMode = null, mixed ...$fetchModeArgs): PDOStatement|false
+    {
+        $this->audit->tenantStatement($this, $query);
+
+        return parent::query($query, $fetchMode, ...$fetchModeArgs);
+    }
+
+    public function exec(string $statement): int|false
+    {
+        $this->audit->tenantStatement($this, $statement);
+
+        return parent::exec($statement);
+    }
+}
+
+final class SecurityAuditStatement extends PDOStatement
+{
+    /** @param WeakReference<Pgsql> $pdo */
+    protected function __construct(private readonly WeakReference $pdo, private readonly SecurityQueryAudit $audit) {}
+
+    public function execute(?array $params = null): bool
+    {
+        $pdo = $this->pdo->get();
+        Assert::assertInstanceOf(Pgsql::class, $pdo);
+        $this->audit->tenantStatement($pdo, $this->queryString);
+
+        return parent::execute($params);
     }
 }

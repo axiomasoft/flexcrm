@@ -23,7 +23,6 @@ use FlexCrm\Modules\AccessControl\Infrastructure\AzGuard\Panels\FlexCrmAccessPan
 use FlexCrm\Modules\AccessControl\Infrastructure\AzGuard\TenantDynamicConnectionResolver;
 use FlexCrm\Modules\AccessControl\Infrastructure\Seeders\SystemRoleCatalogSeeder;
 use FlexCrm\Modules\OrgStructure\Presentation\Http\Requests\OrgAccessProof;
-use FlexCrm\Modules\OrgStructure\Presentation\Http\Requests\OrgProblem;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Redis\Events\CommandExecuted;
@@ -194,7 +193,7 @@ final class AdminAccountantSwitchIsolationE2eTest extends SecurityHttpTestCase
     {
         $this->admin->table('access.acc_roles')->where('id', self::ROLE)->update(['code' => 'company_admin']);
         $this->allowRoleAdministration();
-        $this->copyDealGrant(self::ROLE, 'company_admin');
+        $this->copyCatalogGrant(self::ROLE, 'company_admin', 'crm.deal.view');
         $accountant = $this->addRole('accountant');
         $assignment = $this->assign($accountant);
         $source = UuidV7::generate();
@@ -208,15 +207,17 @@ final class AdminAccountantSwitchIsolationE2eTest extends SecurityHttpTestCase
     {
         $id = UuidV7::generate();
         $this->insertAccessRole($id, $code, []);
-        $this->copyDealGrant($id, $code);
+        foreach (['crm.deal.view', 'org.member.view'] as $permission) {
+            $this->copyCatalogGrant($id, $code, $permission);
+        }
 
         return $id;
     }
 
-    private function copyDealGrant(string $role, string $code): void
+    private function copyCatalogGrant(string $role, string $code, string $permission): void
     {
-        $grant = SystemRoleCatalogSeeder::catalog()[$code]['crm.deal.view'];
-        $this->putGrant($role, 'crm.deal.view', [
+        $grant = SystemRoleCatalogSeeder::catalog()[$code][$permission];
+        $this->putGrant($role, $permission, [
             'data_scope' => $grant['scope']->value, 'field_policy' => $grant['fields'],
             'condition' => $grant['condition'] ?? [], 'stage_scope' => $grant['stages'] ?? [],
         ]);
@@ -253,7 +254,8 @@ final class AdminAccountantSwitchIsolationE2eTest extends SecurityHttpTestCase
 
     private function assertFieldContours(OrgAccessProof $proof, string $role): void
     {
-        $this->inRole($proof, function () use ($role): void {
+        $queryField = $role === 'accountant' ? 'contact.phone' : 'cost_price';
+        $this->inRole($proof, function () use ($role, $queryField): void {
             $pipeline = $this->app->make(AccessPipelinePort::class);
             $enforcer = $this->app->make(FieldPolicyEnforcerPort::class);
             $prepared = $pipeline->prepare('crm.deal.view', self::FIELDS, collection: true);
@@ -262,12 +264,10 @@ final class AdminAccountantSwitchIsolationE2eTest extends SecurityHttpTestCase
             if ($role === 'accountant') {
                 self::assertSame('125', $read['margin']);
                 self::assertSame('***1234', $read['contact']['phone']);
-                $queryField = 'contact.phone';
             } else {
                 self::assertArrayNotHasKey('margin', $read);
                 self::assertArrayNotHasKey('cost_price', $read);
                 self::assertSame('+79990001234', $read['contact']['phone']);
-                $queryField = 'cost_price';
             }
             foreach (['salary', 'cost_price', 'margin'] as $sensitive) {
                 self::assertArrayNotHasKey($sensitive, $ai);
@@ -275,17 +275,24 @@ final class AdminAccountantSwitchIsolationE2eTest extends SecurityHttpTestCase
             $this->assertDenial(fn () => $enforcer->assertWrite($prepared->fields, ['margin' => '900']),
                 403, 'field_write_forbidden');
 
-            $bodies = [];
-            $request = Request::create('/api/v1/search', server: ['HTTP_TRACEPARENT' => self::TRACE]);
             foreach ([$queryField, 'nonexistent_field'] as $field) {
-                $error = $this->assertDenial(
+                $this->assertDenial(
                     fn () => $enforcer->assertQuery($prepared->fields, ['filter' => [$field => ['eq' => '900']]]),
                     400, 'invalid_query_field',
                 );
-                $bodies[] = (new OrgProblem($error->errorCode, $error->status))->render($request)->getContent();
             }
-            self::assertSame($bodies[0], $bodies[1]);
         });
+
+        $search = '/api/v1/search?q=Mercury&types=user&field=';
+        self::json($this->requestAs($proof, 'GET', $search.'display_name'), 200);
+        $bodies = [];
+        foreach ([$queryField, 'nonexistent_field'] as $field) {
+            $response = $this->requestAs($proof, 'GET', $search.rawurlencode($field));
+            $this->accessProblem($response, 400, 'invalid_query_field');
+            self::assertSame('application/problem+json', $response->headers->get('Content-Type'));
+            $bodies[] = $response->getContent();
+        }
+        self::assertSame($bodies[0], $bodies[1]);
     }
 
     private function assertDenial(callable $work, int $status, string $code): WireError

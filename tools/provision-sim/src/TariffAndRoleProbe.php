@@ -25,7 +25,6 @@ use FlexCrm\Modules\AccessControl\Infrastructure\AzGuard\Panels\FlexCrmAccessPan
 use FlexCrm\Modules\AccessControl\Infrastructure\AzGuard\TenantDynamicConnectionResolver;
 use FlexCrm\Modules\OrgStructure\Infrastructure\Entitlements\Ed25519SnapshotVerifier;
 use FlexCrm\Modules\OrgStructure\Presentation\Http\Requests\OrgAccessProof;
-use FlexCrm\Modules\OrgStructure\Presentation\Http\Requests\OrgProblem;
 use Illuminate\Container\Container;
 use Illuminate\Contracts\Console\Kernel as ConsoleKernel;
 use Illuminate\Contracts\Debug\ExceptionHandler;
@@ -50,6 +49,7 @@ use Tenant\Laravel\Http\ContextRequestBoundary;
 final class TariffAndRoleProbe
 {
     private const array FIELDS = ['salary', 'cost_price', 'margin', 'contact', 'contact.phone'];
+    private const string TRACE = '00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-01';
 
     public function verifyConnection(PDO $pdo, string $database, string $role): void
     {
@@ -164,7 +164,9 @@ final class TariffAndRoleProbe
             $failures[] = 'role_visibility_unavailable:'.$error->reason;
             $switch = false;
         }
-        $fls = $catalog && $this->fieldPolicy($http->app->make(FieldPolicyEnforcerPort::class), $fixtures['grants']);
+        $fls = $catalog && $proof !== null
+            && $this->fieldPolicy($http->app->make(FieldPolicyEnforcerPort::class), $fixtures['grants'])
+            && $this->searchAntiOracle($http, $proof);
         if (!$tariff) {
             $failures[] = 'tariff_gate_evidence_failed';
         }
@@ -314,13 +316,12 @@ final class TariffAndRoleProbe
         try {
             $stale = $http->request($restricted, 'accountant', 'GET', '/api/v1/access/effective-permissions',
                 headers: ['X-Active-Role-Id' => $before->roleId]);
-            $denied = $http->request($restricted, 'accountant', 'POST', '/api/v1/access/roles/'.$restricted->roleId.'/clone',
-                ['code' => 'sim_denied', 'name' => 'Simulation denied clone']);
+            $denied = $http->request($restricted, 'accountant', 'GET', '/api/v1/org/departments');
 
             $isolated = ($next['body']['active_role_id'] ?? null) === $restricted->roleId
                 && ($next['body']['session_epoch'] ?? null) === $restricted->sessionEpoch
                 && $stale['status'] === 409 && ($stale['body']['error_code'] ?? null) === 'active_role_mismatch'
-                && $denied['status'] === 403 && ($denied['body']['error_code'] ?? null) === 'authorization_denied';
+                && $denied['status'] === 403 && ($denied['body']['error_code'] ?? null) === 'ability_required';
             if ($isolated) {
                 $first = $http->dealStages($restricted, 'accountant');
                 $isolated = $first === ['won'] && $http->dealStages($restricted, 'accountant') === $first;
@@ -355,8 +356,8 @@ final class TariffAndRoleProbe
             return false;
         }
         $records = ['cost_price' => '11', 'margin' => '12', 'contact' => ['phone' => '+79990001234']];
-        foreach (['accountant' => ['margin', 'contact.phone', '***1234'], 'department_head' => ['margin', 'cost_price', '+79990001234']]
-            as $role => [$writeField, $queryField, $phone]) {
+        foreach (['accountant' => ['contact.phone', '***1234'], 'department_head' => ['cost_price', '+79990001234']]
+            as $role => [$queryField, $phone]) {
             $policy = ResolvedFieldPolicy::resolve(self::FIELDS, json_decode($grants[$role], true, flags: JSON_THROW_ON_ERROR));
             $projected = $fields->projectRead($policy, $records);
             if (($projected['contact']['phone'] ?? null) !== $phone
@@ -364,7 +365,7 @@ final class TariffAndRoleProbe
                 return false;
             }
             try {
-                $fields->assertWrite($policy, [$writeField => '13']);
+                $fields->assertWrite($policy, ['margin' => '13']);
 
                 return false;
             } catch (WireError $error) {
@@ -372,26 +373,35 @@ final class TariffAndRoleProbe
                     return false;
                 }
             }
-            $bodies = [];
-            foreach ([$queryField, 'nonexistent_field'] as $path) {
-                $request = Request::create('/api/v1/search', server: ['HTTP_TRACEPARENT' => '00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-01']);
+            foreach ([$queryField, 'nonexistent_field'] as $field) {
                 try {
-                    $fields->assertQuery($policy, ['filter' => [$path => ['eq' => '13']]]);
+                    $fields->assertQuery($policy, ['filter' => [$field => ['eq' => '13']]]);
 
                     return false;
                 } catch (WireError $error) {
                     if ($error->status !== 400 || $error->errorCode !== 'invalid_query_field') {
                         return false;
                     }
-                    $bodies[] = (new OrgProblem($error->errorCode, $error->status))->render($request)->getContent();
                 }
-            }
-            if ($bodies[0] !== $bodies[1]) {
-                return false;
             }
         }
 
         return true;
+    }
+
+    private function searchAntiOracle(ProvisionSimTenantHttp $http, OrgAccessProof $proof): bool
+    {
+        $bodies = [];
+        foreach (['cost_price', 'contact.phone', 'nonexistent_field'] as $field) {
+            $response = $http->request($proof, 'company_owner', 'GET',
+                '/api/v1/search?q=qualification&types=company&field='.rawurlencode($field), headers: ['traceparent' => self::TRACE]);
+            if ($response['status'] !== 400 || ($response['body']['error_code'] ?? null) !== 'invalid_query_field') {
+                return false;
+            }
+            $bodies[] = $response['raw'];
+        }
+
+        return count(array_unique($bodies)) === 1;
     }
 
     public function inTenant(string $root, Connection $cpDb, object $account, array $cluster, Closure $work): array
@@ -479,7 +489,7 @@ final class ProvisionSimTenantHttp
             ++$this->authorityTransactionErrors;
         }
 
-        return ['status' => $response->getStatusCode(), 'body' => json_decode($raw, true, flags: JSON_THROW_ON_ERROR)];
+        return ['status' => $response->getStatusCode(), 'body' => json_decode($raw, true, flags: JSON_THROW_ON_ERROR), 'raw' => $raw];
     }
 
     public function recordAuthorityError(\Throwable $error): void
@@ -513,20 +523,21 @@ final class ProvisionSimTenantHttp
 
     public function administrator(OrgAccessProof $proof): bool
     {
-        return $this->within($proof, 'company_admin', static function (Application $app) use ($proof): bool {
-            try {
-                $pipeline = $app->make(AccessPipelinePort::class);
-                for ($i = 0; $i < 2; ++$i) {
-                    if ($pipeline->prepare('access.role.manage', [])->activeRoleId !== $proof->roleId) {
-                        return false;
+        return $this->request($proof, 'company_admin', 'GET', '/api/v1/org/departments')['status'] === 200
+            && $this->within($proof, 'company_admin', static function (Application $app) use ($proof): bool {
+                try {
+                    $pipeline = $app->make(AccessPipelinePort::class);
+                    for ($i = 0; $i < 2; ++$i) {
+                        if ($pipeline->prepare('org.department.view', [])->activeRoleId !== $proof->roleId) {
+                            return false;
+                        }
                     }
-                }
 
-                return true;
-            } catch (WireError) {
-                return false;
-            }
-        }) && $this->dealStages($proof, 'company_admin') === ['new', 'won'];
+                    return true;
+                } catch (WireError) {
+                    return false;
+                }
+            }) && $this->dealStages($proof, 'company_admin') === ['new', 'won'];
     }
 
     /** @return list<string> */
