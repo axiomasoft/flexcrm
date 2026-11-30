@@ -183,6 +183,7 @@ function verifyCheckout(string $checkoutDir, string $targetRoot, array $repo): v
         fail("Checkout missing or not a git repository for '{$id}': {$checkoutDir}");
     }
     assertNoSymlinkEscape($checkoutDir, $targetRoot, "checkout {$id}");
+    assertNoSymlinkEscape($checkoutDir . '/.git', $checkoutDir, "Git metadata for {$id}");
     scanTreeForSymlinkEscapes($checkoutDir, $checkoutDir);
 
     $headRes = runCmd(['git', '-C', $checkoutDir, 'rev-parse', 'HEAD']);
@@ -344,6 +345,7 @@ foreach ($manifest['repositories'] as $repo) {
 
     $sourceUrl = null;
     if ($localPath !== '' && is_dir($localPath . '/.git')) {
+        assertNoSymlinkEscape($localPath . '/.git', $localPath, "Git metadata for local source {$id}");
         if ($strictCleanSource) {
             $dirtyCheck = runCmd(['git', '-C', $localPath, 'status', '--porcelain']);
             if ($dirtyCheck['code'] !== 0) {
@@ -376,6 +378,7 @@ foreach ($manifest['repositories'] as $repo) {
 
     // Fast path: if already materialized at exact commit, clean, and passing parity
     if (is_dir($checkoutDir . '/.git') && !is_link($checkoutDir) && $commit !== '') {
+        assertNoSymlinkEscape($checkoutDir . '/.git', $checkoutDir, "Git metadata for {$id}");
         $existingHead = runCmd(['git', '-C', $checkoutDir, 'rev-parse', 'HEAD']);
         $existingStatus = runCmd(['git', '-C', $checkoutDir, 'status', '--porcelain']);
         if (

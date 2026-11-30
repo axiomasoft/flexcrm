@@ -37,6 +37,10 @@
     "repositories": [
         {
             "type": "path",
+            "url": "../../packages/*"
+        },
+        {
+            "type": "path",
             "url": "../../modules/comms-social/*"
         },
         {

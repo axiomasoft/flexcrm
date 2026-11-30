@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "e4cb9f66aa79114725e771cbb08a0654",
+    "content-hash": "04350c6d2b2f063bd3197b37aea291a5",
     "packages": [
         {
             "name": "axiomasoft/azguard",

@@ -26,9 +26,12 @@
         "knowkit/context-compilers": "0.1.0",
         "knowkit/agentools-bridge": "0.1.0",
         "knowkit/chatom": "0.1.0",
-        "agentools/sdk": "1.0.0",
+        "agentools/sdk": "1.0.0 as 0.1.0",
         "agentools/platform-core": "0.1.0",
+        "agentools/platform-laravel": "0.1.0",
+        "agentools/platform-postgres": "0.1.0",
         "agentools/platform-model-adapter": "0.1.0",
+        "agentools/platform-chatom": "0.1.0",
         "agentools/platform-knowledge": "0.1.0"
     },
     "conflict": {
@@ -42,6 +45,10 @@
         }
     },
     "repositories": [
+        {
+            "type": "path",
+            "url": "../../packages/*"
+        },
         {
             "type": "path",
             "url": "../../modules/ai-gateway/*"
@@ -113,6 +120,16 @@
                 "reference": "config",
                 "versions": {
                     "agentools/sdk": "1.0.0"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/chatom/integrations/agentools-chatom",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "agentools/chatom": "0.1.0"
                 }
             }
         },

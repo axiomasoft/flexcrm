@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "14c6c66910d49e8217ceaedb296cca7f",
+    "content-hash": "f3d9304969df15b6fbfd93af069a7a18",
     "packages": [
         {
             "name": "axiomasoft/billium-contracts",

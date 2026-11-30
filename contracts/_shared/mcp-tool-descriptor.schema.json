@@ -132,7 +132,7 @@
           "type": "object",
           "propertyNames": {
             "not": {
-              "pattern": "^(?i)(?:(?:tenant|account|company|actor|active_?role)_?id|scope|grants|host_?scope_?hash)$"
+              "pattern": "^(?:(?:[tT][eE][nN][aA][nN][tT]|[aA][cC][cC][oO][uU][nN][tT]|[cC][oO][mM][pP][aA][nN][yY]|[aA][cC][tT][oO][rR]|[aA][cC][tT][iI][vV][eE]_?[rR][oO][lL][eE])_?[iI][dD]|[sS][cC][oO][pP][eE]|[gG][rR][aA][nN][tT][sS]|[hH][oO][sS][tT]_?[sS][cC][oO][pP][eE]_?[hH][aA][sS][hH])$"
             }
           },
           "additionalProperties": {

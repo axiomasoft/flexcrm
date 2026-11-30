@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "e4c810e8b80670a800a4e48dd9bc418a",
+    "content-hash": "c2e2a8f5396e3b89b0176399c53ac547",
     "packages": [
         {
             "name": "agentools/sdk",

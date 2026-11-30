@@ -2,6 +2,11 @@
 
 declare(strict_types=1);
 
+$username = env('DB_USERNAME');
+if (!is_string($username) || trim($username) === '') {
+    throw new RuntimeException('DB_USERNAME must specify the PostgreSQL role for this process.');
+}
+
 return [
     'default' => env('DB_CONNECTION', 'pgsql'),
     'connections' => [
@@ -11,7 +16,7 @@ return [
             'host' => env('DB_HOST', '127.0.0.1'),
             'port' => env('DB_PORT', '5432'),
             'database' => env('DB_DATABASE', 'comms-social'),
-            'username' => env('DB_USERNAME', 'postgres'),
+            'username' => $username,
             'password' => env('DB_PASSWORD', ''),
             'charset' => 'utf8',
             'prefix' => '',

@@ -41,6 +41,10 @@
     "repositories": [
         {
             "type": "path",
+            "url": "../../packages/*"
+        },
+        {
+            "type": "path",
             "url": "../../modules/office-files/*"
         },
         {

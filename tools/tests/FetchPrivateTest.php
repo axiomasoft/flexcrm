@@ -84,11 +84,26 @@ final class FetchPrivateTest extends TestCase
         // Plant a symlink escaping outside the target checkout
         $outsideDir = $this->tmpDir . '/outside-escape';
         mkdir($outsideDir, 0775, true);
-        symlink($outsideDir, $target . '/pkg-sym/packages/escape-link');
+        $escapeLink = $target . '/pkg-sym/packages/escape-link';
+        symlink($outsideDir, $escapeLink);
 
         $res = $this->runFetchPrivate(['--manifest=' . $manifestPath, '--target=' . $target, '--check']);
         $this->assertNotSame(0, $res['code'], 'Expected symlink escape to fail --check.');
         $this->assertStringContainsString('Symlink escape', $res['stderr']);
+        unlink($escapeLink);
+
+        $gitDir = $target . '/pkg-sym/.git';
+        $outsideGitDir = $outsideDir . '/git';
+        $this->assertTrue(rename($gitDir, $outsideGitDir));
+        $this->assertTrue(symlink($outsideGitDir, $gitDir));
+
+        $args = ['--manifest=' . $manifestPath, '--target=' . $target];
+        foreach ([$args, [...$args, '--check']] as $commandArgs) {
+            $res = $this->runFetchPrivate($commandArgs);
+            $this->assertNotSame(0, $res['code']);
+            $this->assertStringContainsString('Symlink escape', $res['stderr']);
+            $this->assertStringContainsString('Git metadata for pkg-sym', $res['stderr']);
+        }
     }
 
     public function testFailsOnMissingCommitShaWithoutRemoteFallback(): void

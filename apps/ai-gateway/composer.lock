@@ -4,8 +4,88 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "ec581ce549e367e9a27564541ef83c64",
+    "content-hash": "d8f820161ee08fa05334494779d83cc1",
     "packages": [
+        {
+            "name": "agentools/chatom",
+            "version": "0.1.0",
+            "dist": {
+                "type": "path",
+                "url": "../../.private-vendor/chatom/integrations/agentools-chatom",
+                "reference": "b5185f07f3fe1504d572e6c99246f203624f412d"
+            },
+            "require": {
+                "axiomasoft/chatom": "^1.0@RC",
+                "axiomasoft/packman-plugins": "^0.1",
+                "php": "^8.4"
+            },
+            "suggest": {
+                "agentools/platform-postgres": "Optional PostgreSQL inbox, delivery and source fencing adapters; requires the compatible private owner candidate and explicit trusted host mapping."
+            },
+            "type": "library",
+            "extra": {
+                "laravel": {
+                    "providers": [
+                        "AgenTools\\Chatom\\TranscriptServiceProvider"
+                    ]
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "AgenTools\\Chatom\\": "src/"
+                }
+            },
+            "license": [
+                "MIT"
+            ],
+            "description": "Candidate AgenTools–Chatom typed transcript, delivery and lifecycle adapters; no generation runtime.",
+            "transport-options": {
+                "relative": true
+            }
+        },
+        {
+            "name": "agentools/platform-chatom",
+            "version": "0.1.0",
+            "dist": {
+                "type": "path",
+                "url": "../../.private-vendor/agentools-platform/packages/agentools-chatom",
+                "reference": "b2fcee839e16ee109642678985dcc05b3bc2335a"
+            },
+            "require": {
+                "agentools/chatom": "^0.1",
+                "agentools/platform-core": "^0.1",
+                "agentools/platform-postgres": "^0.1",
+                "agentools/sdk": "^0.1",
+                "axiomasoft/chatom": "^1.0@RC",
+                "php": ">=8.4 <8.7"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "AgenToolsPlatform\\Chatom\\": "src/"
+                }
+            },
+            "archive": {
+                "exclude": [
+                    "/tests",
+                    "/vendor",
+                    "/composer.lock",
+                    "/phpstan.neon"
+                ]
+            },
+            "scripts": {
+                "test": [
+                    "@php tests/smoke.php"
+                ]
+            },
+            "license": [
+                "proprietary"
+            ],
+            "description": "Private explicit Chatom text history and persisted-response composition over the owning platform APIs.",
+            "transport-options": {
+                "relative": true
+            }
+        },
         {
             "name": "agentools/platform-core",
             "version": "0.1.0",
@@ -117,6 +197,70 @@
             }
         },
         {
+            "name": "agentools/platform-laravel",
+            "version": "0.1.0",
+            "dist": {
+                "type": "path",
+                "url": "../../.private-vendor/agentools-platform/packages/agentools-laravel",
+                "reference": "7a9d616263f44e19b1a7268c05461fcc4bcbbc9c"
+            },
+            "require": {
+                "agentools/platform-core": "^0.1",
+                "agentools/platform-model-adapter": "^0.1",
+                "agentools/platform-postgres": "^0.1",
+                "agentools/sdk": "^0.1",
+                "laravel/framework": "^12.0 || ^13.0",
+                "php": ">=8.4 <8.7"
+            },
+            "require-dev": {
+                "laravel/octane": "^2.0",
+                "phpstan/phpstan": "^2.2",
+                "phpunit/phpunit": "^11.5"
+            },
+            "type": "library",
+            "extra": {
+                "agentools": {
+                    "private": true,
+                    "evidence_tier": "contract-scripted",
+                    "framework_integration": "Laravel 12/13 explicit provider; no auto-discovery or routes"
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "AgenToolsPlatform\\Laravel\\": "src/"
+                }
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "AgenToolsPlatform\\Laravel\\Tests\\": "tests/"
+                }
+            },
+            "archive": {
+                "exclude": [
+                    "/tests",
+                    "/vendor",
+                    "/composer.lock",
+                    "/phpstan.neon"
+                ]
+            },
+            "scripts": {
+                "test": [
+                    "@php tests/Operations/contract.php",
+                    "python3 tests/Composition/composition.py"
+                ],
+                "analyse": [
+                    "phpstan analyse -c phpstan.neon --no-progress --memory-limit=512M"
+                ]
+            },
+            "license": [
+                "proprietary"
+            ],
+            "description": "Private opt-in Laravel host composition with scoped admission and durable Actions.",
+            "transport-options": {
+                "relative": true
+            }
+        },
+        {
             "name": "agentools/platform-model-adapter",
             "version": "0.1.0",
             "dist": {
@@ -171,6 +315,75 @@
                 "proprietary"
             ],
             "description": "Private proposal-only model transports with bounded HTTP IO.",
+            "transport-options": {
+                "relative": true
+            }
+        },
+        {
+            "name": "agentools/platform-postgres",
+            "version": "0.1.0",
+            "dist": {
+                "type": "path",
+                "url": "../../.private-vendor/agentools-platform/packages/agentools-postgres",
+                "reference": "f599c9b539a5b13ce2210e201f006d6aad6b6f30"
+            },
+            "require": {
+                "agentools/platform-core": "^0.1",
+                "agentools/sdk": "^0.1",
+                "ext-pdo": "*",
+                "ext-pdo_pgsql": "*",
+                "php": ">=8.4 <8.7"
+            },
+            "require-dev": {
+                "phpstan/phpstan": "^2.2",
+                "phpunit/phpunit": "^11.5"
+            },
+            "suggest": {
+                "ext-sodium": "Required only when using FileEncryptedPayloadStore with a trusted host key provider."
+            },
+            "type": "library",
+            "extra": {
+                "agentools": {
+                    "private": true,
+                    "evidence_tier": "isolated-postgres"
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "AgenToolsPlatform\\Postgres\\": "src/"
+                }
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "AgenToolsPlatform\\Postgres\\Tests\\": "tests/"
+                }
+            },
+            "archive": {
+                "exclude": [
+                    "/tests",
+                    "/vendor",
+                    "/phpunit.xml",
+                    "/phpstan.neon",
+                    "/composer.lock"
+                ]
+            },
+            "scripts": {
+                "test": [
+                    "python3 tests/run.py",
+                    "python3 tests/Runtime/run.py",
+                    "python3 tests/Concurrency/run.py",
+                    "python3 tests/Actions/run.py",
+                    "python3 tests/Isolation/run.py --partition payloads",
+                    "python3 tests/Models/run.py"
+                ],
+                "analyse": [
+                    "phpstan analyse -c phpstan.neon --no-progress"
+                ]
+            },
+            "license": [
+                "proprietary"
+            ],
+            "description": "Private additive PostgreSQL persistence and versioned platform migrations.",
             "transport-options": {
                 "relative": true
             }
@@ -8078,7 +8291,14 @@
         }
     ],
     "packages-dev": [],
-    "aliases": [],
+    "aliases": [
+        {
+            "package": "agentools/sdk",
+            "version": "1.0.0.0",
+            "alias": "0.1.0",
+            "alias_normalized": "0.1.0.0"
+        }
+    ],
     "minimum-stability": "stable",
     "stability-flags": {},
     "prefer-stable": true,
