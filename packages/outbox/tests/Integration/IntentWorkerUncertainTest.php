@@ -6,6 +6,7 @@ namespace FlexChassis\Outbox\Tests\Integration;
 
 use FlexChassis\Outbox\Contracts\RemoteCustodyRequest;
 use FlexChassis\Outbox\Contracts\RemoteCustodyTransportInterface;
+use FlexChassis\Outbox\Intent\CustodyCasConflictException;
 use FlexChassis\Outbox\Intent\IntentState;
 use FlexChassis\Outbox\Intent\IntentWorker;
 use FlexChassis\Outbox\Intent\InvalidIntentTransitionException;
@@ -58,6 +59,7 @@ final class IntentWorkerUncertainTest extends TestCase
                 payload: ['webhook_id' => 'wh_01', 'amount' => '100.00'],
             );
             $this->assertSame(IntentState::Pending, $intent->state);
+            $this->assertSame('{"amount":"100.00","webhook_id":"wh_01"}', $intent->canonicalPayloadJson);
 
             $pass1 = $worker1->processPending($db, limit: IntentWorker::DEFAULT_LIMIT);
             $this->assertSame(1, $pass1->claimedCount);
@@ -79,6 +81,16 @@ final class IntentWorkerUncertainTest extends TestCase
             } catch (\Throwable $e) {
                 $this->assertMatchesRegularExpression('/Invalid (?:target intent state|intent transition)/i', $e->getMessage());
             }
+
+            $activeClaim = $db->selectOne("SELECT lease_token FROM integration.claim_intents_v1('uncertain', 1, 30)");
+            $this->assertNotNull($activeClaim);
+            $this->assertSame(0, $worker1->reconcileUncertain($db)->claimedCount);
+            $this->assertCount(1, $dispatchedOperationIds);
+            $db->update(
+                "UPDATE integration.carrier_intents SET lease_expires_at = clock_timestamp() - interval '1 second'
+                  WHERE id = CAST(? AS uuid)",
+                [$intent->id],
+            );
 
             // Step 2: Simulate mid-flight worker crash on a second intent -> expired submitting moves ONLY to uncertain.
             $crashIntent = $worker1->enqueue(
@@ -104,6 +116,7 @@ final class IntentWorkerUncertainTest extends TestCase
 
                 public function dispatch(RemoteCustodyRequest $request): WireReceipt
                 {
+                    TestCase::assertSame($request->inputDigest, JcsDigest::ofCanonical($request->canonicalPayloadJson)->value);
                     $this->ops[] = $request->operationId;
 
                     return new WireReceipt(
@@ -223,6 +236,23 @@ final class IntentWorkerUncertainTest extends TestCase
             $this->assertSame('mark_recorded', $finalRes['finalize']->currentStatus);
             $this->assertTrue($finalRes['finalize']->remoteReplayed);
             $this->assertSame([$effect->operationId], $replayedOps);
+
+            foreach ([$store, new RemoteCustodyEffectStore(useDefinerRoutines: false)] as $effectStore) {
+                try {
+                    $effectStore->executeThreePhase(
+                        $db,
+                        $replayTransport,
+                        OutboxFixture::ACCOUNT_A,
+                        null,
+                        'crm.webhook.deliver',
+                        'eff-live-01',
+                        ['target' => 'https://example.invalid/hook'],
+                    );
+                    $this->fail('Expected an allocation conflict for a different effect scope.');
+                } catch (CustodyCasConflictException) {
+                    $this->assertSame([$effect->operationId], $replayedOps);
+                }
+            }
 
             // Verify invalid transition unit/SQL invariant alignment check.
             $this->assertFalse(IntentState::Uncertain->canTransitionTo(IntentState::Pending));

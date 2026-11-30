@@ -8,6 +8,7 @@ use Closure;
 use FlexChassis\Outbox\Consumer\WorkerLease;
 use FlexChassis\Outbox\Consumer\WorkerLeaseManager;
 use FlexChassis\Outbox\Contracts\DirtySetSignalInterface;
+use FlexChassis\Outbox\Writer\OutboxIoInTransactionException;
 use Illuminate\Database\ConnectionInterface;
 use InvalidArgumentException;
 use stdClass;
@@ -56,6 +57,7 @@ final readonly class ReconciliationSweeper
         string $holderId = 'sweeper-1',
         int $leaseTtlSeconds = 60,
     ): SweepReport {
+        self::assertOutsideTransaction($leaseDb);
         $lease = null;
         if ($leaseDb !== null && $leaseManager !== null) {
             $lease = $leaseManager->acquire($leaseDb, $leaseKey, $holderId, $leaseTtlSeconds);
@@ -67,7 +69,7 @@ final readonly class ReconciliationSweeper
         try {
             return $this->executeSweep($leaseDb, $leaseManager, $lease);
         } finally {
-            if ($lease !== null && $leaseDb !== null && $leaseManager !== null) {
+            if ($lease !== null && $leaseDb !== null && $leaseManager !== null && $leaseDb->transactionLevel() === 0) {
                 try {
                     $leaseManager->release($leaseDb, $lease);
                 } catch (Throwable) {
@@ -90,6 +92,7 @@ final readonly class ReconciliationSweeper
         $failedAccounts = [];
 
         foreach (($this->activeAccountsProvider)() as $target) {
+            self::assertOutsideTransaction($leaseDb);
             if ($lease !== null && $leaseDb !== null && $leaseManager !== null && ! $leaseManager->isFenceValid($leaseDb, $lease)) {
                 break;
             }
@@ -97,6 +100,7 @@ final readonly class ReconciliationSweeper
             $scanned++;
             try {
                 $db = $target->connection();
+                self::assertOutsideTransaction($db);
                 /** @var list<mixed> $rows */
                 $rows = $db->select(
                     "SELECT event_id, occurred_at_ms
@@ -121,10 +125,14 @@ final readonly class ReconciliationSweeper
                     }
                 }
 
+                self::assertOutsideTransaction($db);
+                self::assertOutsideTransaction($leaseDb);
                 if ($oldestMs !== null && $this->signal->signal($target->accountId, $oldestMs, $this->signalBudgetMs)) {
                     $requeued++;
                     $requeuedAccounts[] = $target->accountId;
                 }
+            } catch (OutboxIoInTransactionException $e) {
+                throw $e;
             } catch (Throwable $e) {
                 $failedAccounts[$target->accountId] = $e->getMessage();
             }
@@ -137,5 +145,12 @@ final readonly class ReconciliationSweeper
             requeuedAccountIds: $requeuedAccounts,
             failedAccounts: $failedAccounts,
         );
+    }
+
+    private static function assertOutsideTransaction(?ConnectionInterface $db): void
+    {
+        if ($db !== null && $db->transactionLevel() !== 0) {
+            throw new OutboxIoInTransactionException('ReconciliationSweeper must run outside any open transaction.');
+        }
     }
 }

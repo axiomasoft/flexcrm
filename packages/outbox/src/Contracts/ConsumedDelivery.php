@@ -25,5 +25,6 @@ final readonly class ConsumedDelivery
         public int $outOfOrderDeferrals,
         public EventEnvelope $envelope,
         public array $headers = [],
+        public ?string $workerLeaseKey = null,
     ) {}
 }

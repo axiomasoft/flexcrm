@@ -50,7 +50,9 @@ if (! class_exists(IntegrationSchemaInstaller::class, false)) {
          * inside a single database transaction.
          *
          * @param  array<string, string>|null  $roleToCellMap
-         * @param  list<string>  $executeRoles
+         * @param  list<string>  $executeRoles  Publisher roles.
+         * @param  list<string>  $workerRoles
+         * @param  list<string>  $operatorRoles
          * @param  list<string>  $utilityReadRoles
          */
         public function install(
@@ -65,12 +67,16 @@ if (! class_exists(IntegrationSchemaInstaller::class, false)) {
             ?DateTimeImmutable $anchorUtc = null,
             int $daysBefore = 3,
             int $daysAhead = 7,
+            array $workerRoles = [],
+            array $operatorRoles = [],
         ): void {
             $sql = $this->installSql(
                 schema: $schema,
                 ownerRole: $ownerRole,
                 roleToCellMap: $roleToCellMap,
                 executeRoles: $executeRoles,
+                workerRoles: $workerRoles,
+                operatorRoles: $operatorRoles,
                 utilityReadRoles: $utilityReadRoles,
                 migratorRole: $migratorRole,
                 maintenanceRole: $maintenanceRole,
@@ -94,7 +100,9 @@ if (! class_exists(IntegrationSchemaInstaller::class, false)) {
          * Builds deterministic single-transaction DDL + SECURITY DEFINER installation SQL.
          *
          * @param  array<string, string>|null  $roleToCellMap
-         * @param  list<string>  $executeRoles
+         * @param  list<string>  $executeRoles  Publisher roles.
+         * @param  list<string>  $workerRoles
+         * @param  list<string>  $operatorRoles
          * @param  list<string>  $utilityReadRoles
          */
         public function installSql(
@@ -108,6 +116,8 @@ if (! class_exists(IntegrationSchemaInstaller::class, false)) {
             ?DateTimeImmutable $anchorUtc = null,
             int $daysBefore = 3,
             int $daysAhead = 7,
+            array $workerRoles = [],
+            array $operatorRoles = [],
         ): string {
             self::assertIdentifier($schema, 'schema');
             if ($ownerRole !== null) {
@@ -129,7 +139,7 @@ if (! class_exists(IntegrationSchemaInstaller::class, false)) {
                 self::assertCellName($cell);
             }
 
-            foreach ($executeRoles as $role) {
+            foreach (array_merge($executeRoles, $workerRoles, $operatorRoles) as $role) {
                 self::assertIdentifier($role, 'executeRole');
             }
             foreach ($utilityReadRoles as $role) {
@@ -143,12 +153,13 @@ if (! class_exists(IntegrationSchemaInstaller::class, false)) {
 
             $partitionSql = $this->buildDailyPartitionsSql($schema, $anchor, $daysBefore, $daysAhead, $ownerRole);
             $caseBranches = $this->buildSessionUserCaseSql($map);
-            $routinesSql = $this->buildRoutinesSql($schema, $qSchema, $caseBranches);
+            $routinesSql = $this->buildRoutinesSql($qSchema, $caseBranches);
             $ownershipAndGrantsSql = $this->buildOwnershipAndGrantsSql(
-                schema: $schema,
                 qSchema: $qSchema,
                 ownerRole: $ownerRole,
                 executeRoles: $executeRoles,
+                workerRoles: $workerRoles,
+                operatorRoles: $operatorRoles,
                 utilityReadRoles: $utilityReadRoles,
                 migratorRole: $migratorRole,
                 maintenanceRole: $maintenanceRole,
@@ -231,6 +242,10 @@ CREATE TABLE IF NOT EXISTS {$qSchema}.deliveries (
     PRIMARY KEY (created_at, id),
     UNIQUE (created_at, consumer_name, event_id)
 ) PARTITION BY RANGE (created_at);
+
+ALTER TABLE {$qSchema}.deliveries
+    ADD COLUMN IF NOT EXISTS worker_lease_key text,
+    ADD COLUMN IF NOT EXISTS worker_fencing_token bigint;
 
 CREATE INDEX IF NOT EXISTS idx_integration_deliveries_pending
     ON {$qSchema}.deliveries (consumer_name, available_at ASC, stream_seq ASC)
@@ -590,9 +605,28 @@ SQL;
             return implode("\n", $lines);
         }
 
-        private function buildRoutinesSql(string $schema, string $qSchema, string $caseBranches): string
+        private function buildRoutinesSql(string $qSchema, string $caseBranches): string
         {
             $maxAttempts = self::MAX_ATTEMPTS;
+
+            // Lock both rows before testing expiration so a wait on a row lock cannot extend the lease.
+            $lockSettlementSql = <<<SQL
+WITH settlement_lease AS MATERIALIZED (
+        SELECT d.created_at, d.id, d.lease_expires_at, wl.expires_at AS worker_expires_at
+          FROM {$qSchema}.deliveries d
+          JOIN {$qSchema}.worker_leases wl
+            ON wl.lease_key = d.worker_lease_key
+           AND wl.fencing_token = d.worker_fencing_token
+           AND wl.holder_id = d.lease_holder
+         WHERE d.created_at = p_created_at
+           AND d.id = p_delivery_id
+           AND d.state = 'leased'
+           AND d.lease_token = p_lease_token
+           AND d.worker_lease_key = p_lease_key
+           AND d.worker_fencing_token = p_fencing_token
+           FOR UPDATE OF d FOR SHARE OF wl
+    )
+SQL;
 
             return <<<SQL
 CREATE OR REPLACE FUNCTION {$qSchema}.publish_event_v1(
@@ -1021,21 +1055,20 @@ DECLARE
     v_expires timestamptz(6);
     v_safe_limit integer;
 BEGIN
+    PERFORM 1
+       FROM {$qSchema}.worker_leases wl
+      WHERE wl.lease_key = p_lease_key
+        AND wl.holder_id = p_worker_id
+        AND wl.fencing_token = p_fencing_token
+        AND wl.expires_at > pg_catalog.clock_timestamp()
+        FOR SHARE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'worker_lease_fence_lost' USING ERRCODE = 'P0001';
+    END IF;
+
     v_now := pg_catalog.clock_timestamp();
     v_expires := v_now + pg_catalog.make_interval(secs => GREATEST(1, COALESCE(p_lease_ttl_seconds, 30)));
     v_safe_limit := LEAST(GREATEST(COALESCE(p_limit, 50), 1), 200);
-
-    IF p_lease_key IS NOT NULL THEN
-        IF NOT EXISTS (
-            SELECT 1
-              FROM {$qSchema}.worker_leases wl
-             WHERE wl.lease_key = p_lease_key
-               AND wl.fencing_token = p_fencing_token
-               AND wl.expires_at > v_now
-        ) THEN
-            RAISE EXCEPTION 'worker_lease_fence_lost' USING ERRCODE = 'P0001';
-        END IF;
-    END IF;
 
     UPDATE {$qSchema}.deliveries d
        SET state = 'dead_letter',
@@ -1044,6 +1077,8 @@ BEGIN
            lease_token = NULL,
            lease_expires_at = NULL,
            lease_holder = NULL,
+           worker_lease_key = NULL,
+           worker_fencing_token = NULL,
            updated_at = v_now
      WHERE d.consumer_name = p_consumer_name
        AND d.state = 'leased'
@@ -1080,20 +1115,12 @@ BEGIN
                lease_token = uuidv7(),
                lease_expires_at = v_expires,
                lease_holder = p_worker_id,
+               worker_lease_key = p_lease_key,
+               worker_fencing_token = p_fencing_token,
                updated_at = v_now
           FROM candidates c
          WHERE d.created_at = c.created_at
            AND d.id = c.id
-           AND (
-               p_lease_key IS NULL
-               OR EXISTS (
-                   SELECT 1
-                     FROM {$qSchema}.worker_leases wl
-                    WHERE wl.lease_key = p_lease_key
-                      AND wl.fencing_token = p_fencing_token
-                      AND wl.expires_at > v_now
-               )
-           )
         RETURNING d.*
     )
     SELECT
@@ -1167,27 +1194,21 @@ DECLARE
 BEGIN
     v_now := pg_catalog.clock_timestamp();
 
+    {$lockSettlementSql}
     UPDATE {$qSchema}.deliveries d
        SET state = 'acked',
            acked_at = v_now,
            lease_token = NULL,
            lease_expires_at = NULL,
            lease_holder = NULL,
+           worker_lease_key = NULL,
+           worker_fencing_token = NULL,
            updated_at = v_now
-     WHERE d.created_at = p_created_at
-       AND d.id = p_delivery_id
-       AND d.state = 'leased'
-       AND d.lease_token = p_lease_token
-       AND (
-           p_lease_key IS NULL
-           OR EXISTS (
-               SELECT 1
-                 FROM {$qSchema}.worker_leases wl
-                WHERE wl.lease_key = p_lease_key
-                  AND wl.fencing_token = p_fencing_token
-                  AND wl.expires_at > v_now
-           )
-       )
+      FROM settlement_lease l
+     WHERE d.created_at = l.created_at
+       AND d.id = l.id
+       AND l.lease_expires_at > pg_catalog.clock_timestamp()
+       AND l.worker_expires_at > pg_catalog.clock_timestamp()
     RETURNING d.consumer_name, d.event_id, d.event_created_at, d.stream_key, d.stream_seq
          INTO v_consumer, v_event_id, v_event_created_at, v_stream_key, v_stream_seq;
 
@@ -1255,6 +1276,7 @@ BEGIN
     v_now := pg_catalog.clock_timestamp();
     v_max_def := GREATEST(1, COALESCE(p_max_deferrals, 120));
 
+    {$lockSettlementSql}
     UPDATE {$qSchema}.deliveries d
        SET attempts = GREATEST(0, d.attempts - 1),
            out_of_order_deferrals = d.out_of_order_deferrals + 1,
@@ -1274,21 +1296,14 @@ BEGIN
            lease_token = NULL,
            lease_expires_at = NULL,
            lease_holder = NULL,
+           worker_lease_key = NULL,
+           worker_fencing_token = NULL,
            updated_at = v_now
-     WHERE d.created_at = p_created_at
-       AND d.id = p_delivery_id
-       AND d.state = 'leased'
-       AND d.lease_token = p_lease_token
-       AND (
-           p_lease_key IS NULL
-           OR EXISTS (
-               SELECT 1
-                 FROM {$qSchema}.worker_leases wl
-                WHERE wl.lease_key = p_lease_key
-                  AND wl.fencing_token = p_fencing_token
-                  AND wl.expires_at > v_now
-           )
-       )
+      FROM settlement_lease l
+     WHERE d.created_at = l.created_at
+       AND d.id = l.id
+       AND l.lease_expires_at > pg_catalog.clock_timestamp()
+       AND l.worker_expires_at > pg_catalog.clock_timestamp()
     RETURNING d.state, d.out_of_order_deferrals, d.attempts
          INTO v_new_state, v_deferrals, v_attempts;
 
@@ -1328,6 +1343,7 @@ DECLARE
 BEGIN
     v_now := pg_catalog.clock_timestamp();
 
+    {$lockSettlementSql}
     UPDATE {$qSchema}.deliveries d
        SET state = CASE WHEN d.attempts >= {$maxAttempts} THEN 'dead_letter' ELSE 'pending' END,
            dead_lettered_at = CASE WHEN d.attempts >= {$maxAttempts} THEN v_now ELSE NULL END,
@@ -1341,21 +1357,14 @@ BEGIN
            lease_token = NULL,
            lease_expires_at = NULL,
            lease_holder = NULL,
+           worker_lease_key = NULL,
+           worker_fencing_token = NULL,
            updated_at = v_now
-     WHERE d.created_at = p_created_at
-       AND d.id = p_delivery_id
-       AND d.state = 'leased'
-       AND d.lease_token = p_lease_token
-       AND (
-           p_lease_key IS NULL
-           OR EXISTS (
-               SELECT 1
-                 FROM {$qSchema}.worker_leases wl
-                WHERE wl.lease_key = p_lease_key
-                  AND wl.fencing_token = p_fencing_token
-                  AND wl.expires_at > v_now
-           )
-       )
+      FROM settlement_lease l
+     WHERE d.created_at = l.created_at
+       AND d.id = l.id
+       AND l.lease_expires_at > pg_catalog.clock_timestamp()
+       AND l.worker_expires_at > pg_catalog.clock_timestamp()
     RETURNING d.state, d.attempts, d.event_id, d.event_created_at
          INTO v_new_state, v_attempts, v_event_id, v_event_created_at;
 
@@ -1508,21 +1517,32 @@ BEGIN
 
     v_now := pg_catalog.clock_timestamp();
 
-    UPDATE {$qSchema}.deliveries d
-       SET state = 'pending',
-           attempts = 0,
-           out_of_order_deferrals = 0,
-           dead_lettered_at = NULL,
-           dlq_reason = NULL,
-           lease_token = NULL,
-           lease_expires_at = NULL,
-           lease_holder = NULL,
-           available_at = v_now,
-           updated_at = v_now
-     WHERE d.id = ANY(p_delivery_ids)
-       AND d.state = 'dead_letter';
-
-    GET DIAGNOSTICS v_replayed = ROW_COUNT;
+    WITH replayed AS (
+        UPDATE {$qSchema}.deliveries d
+           SET state = 'pending',
+               attempts = 0,
+               out_of_order_deferrals = 0,
+               dead_lettered_at = NULL,
+               dlq_reason = NULL,
+               lease_token = NULL,
+               lease_expires_at = NULL,
+               lease_holder = NULL,
+               worker_lease_key = NULL,
+               worker_fencing_token = NULL,
+               available_at = v_now,
+               updated_at = v_now
+         WHERE d.id = ANY(p_delivery_ids)
+           AND d.state = 'dead_letter'
+        RETURNING d.event_created_at, d.event_id
+    ),
+    reopened AS (
+        UPDATE {$qSchema}.events e
+           SET published_at = NULL
+          FROM replayed r
+         WHERE e.created_at = r.event_created_at
+           AND e.event_id = r.event_id
+    )
+    SELECT pg_catalog.count(*) INTO v_replayed FROM replayed;
 
     INSERT INTO {$qSchema}.carrier_audit (action, operator_id, target_ids, reason, created_at)
     VALUES ('replay_dlq', p_operator_id, p_delivery_ids, COALESCE(p_reason, 'operator_replay'), v_now);
@@ -1562,32 +1582,13 @@ LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = pg_catalog, {$qSchema}, pg_temp
 AS \$\$
+#variable_conflict use_column
 DECLARE
     v_existing {$qSchema}.carrier_intents%ROWTYPE;
     v_now timestamptz(6);
 BEGIN
-    SELECT * INTO v_existing
-      FROM {$qSchema}.carrier_intents ci
-     WHERE ci.account_id = p_account_id
-       AND ci.idempotency_key = p_idempotency_key
-     FOR UPDATE;
-
-    IF FOUND THEN
-        IF v_existing.input_digest <> p_input_digest THEN
-            RAISE EXCEPTION 'Intent input_digest mismatch for idempotency_key "%"', p_idempotency_key USING ERRCODE = '22023';
-        END IF;
-
-        RETURN QUERY SELECT
-            v_existing.id, v_existing.account_id, v_existing.scope_id, v_existing.intent_kind,
-            v_existing.idempotency_key, v_existing.operation_id, v_existing.input_digest, v_existing.payload_jcs,
-            v_existing.state, v_existing.attempts, v_existing.fencing_token, v_existing.lease_token,
-            v_existing.lease_expires_at, v_existing.expires_at, v_existing.remote_replayed;
-        RETURN;
-    END IF;
-
     v_now := pg_catalog.clock_timestamp();
 
-    RETURN QUERY
     INSERT INTO {$qSchema}.carrier_intents AS ci (
         id, account_id, scope_id, intent_kind, idempotency_key, operation_id,
         input_digest, payload_jcs, state, available_at, expires_at, created_at, updated_at
@@ -1595,11 +1596,32 @@ BEGIN
         p_id, p_account_id, p_scope_id, p_intent_kind, p_idempotency_key, p_operation_id,
         p_input_digest, p_payload_jcs, 'pending', v_now, p_expires_at, v_now, v_now
     )
-    RETURNING
-        ci.id, ci.account_id, ci.scope_id, ci.intent_kind,
-        ci.idempotency_key, ci.operation_id, ci.input_digest, ci.payload_jcs,
-        ci.state, ci.attempts, ci.fencing_token, ci.lease_token,
-        ci.lease_expires_at, ci.expires_at, ci.remote_replayed;
+    ON CONFLICT (account_id, idempotency_key) DO NOTHING
+    RETURNING ci.* INTO v_existing;
+
+    IF NOT FOUND THEN
+        SELECT ci.* INTO STRICT v_existing
+          FROM {$qSchema}.carrier_intents ci
+         WHERE ci.account_id = p_account_id
+           AND ci.idempotency_key = p_idempotency_key
+         FOR UPDATE;
+    END IF;
+
+    IF v_existing.scope_id IS DISTINCT FROM p_scope_id THEN
+        RAISE EXCEPTION 'Intent scope mismatch for idempotency_key "%"', p_idempotency_key USING ERRCODE = '22023';
+    END IF;
+    IF v_existing.intent_kind IS DISTINCT FROM p_intent_kind THEN
+        RAISE EXCEPTION 'Intent kind mismatch for idempotency_key "%"', p_idempotency_key USING ERRCODE = '22023';
+    END IF;
+    IF v_existing.input_digest IS DISTINCT FROM p_input_digest THEN
+        RAISE EXCEPTION 'Intent input_digest mismatch for idempotency_key "%"', p_idempotency_key USING ERRCODE = '22023';
+    END IF;
+
+    RETURN QUERY SELECT
+        v_existing.id, v_existing.account_id, v_existing.scope_id, v_existing.intent_kind,
+        v_existing.idempotency_key, v_existing.operation_id, v_existing.input_digest, v_existing.payload_jcs,
+        v_existing.state, v_existing.attempts, v_existing.fencing_token, v_existing.lease_token,
+        v_existing.lease_expires_at, v_existing.expires_at, v_existing.remote_replayed;
 END;
 \$\$;
 
@@ -1683,6 +1705,7 @@ BEGIN
           FROM {$qSchema}.carrier_intents ci
          WHERE ci.state = p_state
            AND (p_state <> 'pending' OR ci.available_at <= v_now)
+           AND (ci.lease_expires_at IS NULL OR ci.lease_expires_at <= v_now)
          ORDER BY ci.available_at ASC, ci.created_at ASC
          LIMIT v_safe_limit
            FOR UPDATE OF ci SKIP LOCKED
@@ -1774,32 +1797,13 @@ LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = pg_catalog, {$qSchema}, pg_temp
 AS \$\$
+#variable_conflict use_column
 DECLARE
     v_existing {$qSchema}.effects%ROWTYPE;
     v_now timestamptz(6);
 BEGIN
-    SELECT * INTO v_existing
-      FROM {$qSchema}.effects ef
-     WHERE ef.account_id = p_account_id
-       AND ef.effect_kind = p_effect_kind
-       AND ef.idempotency_key = p_idempotency_key
-     FOR UPDATE;
-
-    IF FOUND THEN
-        IF v_existing.input_digest <> p_input_digest THEN
-            RAISE EXCEPTION 'Effect input_digest mismatch for idempotency_key "%"', p_idempotency_key USING ERRCODE = '22023';
-        END IF;
-
-        RETURN QUERY SELECT
-            v_existing.id, v_existing.account_id, v_existing.scope_id, v_existing.effect_kind,
-            v_existing.idempotency_key, v_existing.operation_id, v_existing.input_digest,
-            v_existing.status, v_existing.remote_replayed, v_existing.remote_status;
-        RETURN;
-    END IF;
-
     v_now := pg_catalog.clock_timestamp();
 
-    RETURN QUERY
     INSERT INTO {$qSchema}.effects AS ef (
         id, account_id, scope_id, effect_kind, idempotency_key, operation_id,
         input_digest, status, created_at, updated_at
@@ -1807,10 +1811,29 @@ BEGIN
         p_id, p_account_id, p_scope_id, p_effect_kind, p_idempotency_key, p_operation_id,
         p_input_digest, p_initial_status, v_now, v_now
     )
-    RETURNING
-        ef.id, ef.account_id, ef.scope_id, ef.effect_kind,
-        ef.idempotency_key, ef.operation_id, ef.input_digest,
-        ef.status, ef.remote_replayed, ef.remote_status;
+    ON CONFLICT (account_id, effect_kind, idempotency_key) DO NOTHING
+    RETURNING ef.* INTO v_existing;
+
+    IF NOT FOUND THEN
+        SELECT ef.* INTO STRICT v_existing
+          FROM {$qSchema}.effects ef
+         WHERE ef.account_id = p_account_id
+           AND ef.effect_kind = p_effect_kind
+           AND ef.idempotency_key = p_idempotency_key
+         FOR UPDATE;
+    END IF;
+
+    IF v_existing.scope_id IS DISTINCT FROM p_scope_id THEN
+        RAISE EXCEPTION 'Effect scope mismatch for idempotency_key "%"', p_idempotency_key USING ERRCODE = '22023';
+    END IF;
+    IF v_existing.input_digest IS DISTINCT FROM p_input_digest THEN
+        RAISE EXCEPTION 'Effect input_digest mismatch for idempotency_key "%"', p_idempotency_key USING ERRCODE = '22023';
+    END IF;
+
+    RETURN QUERY SELECT
+        v_existing.id, v_existing.account_id, v_existing.scope_id, v_existing.effect_kind,
+        v_existing.idempotency_key, v_existing.operation_id, v_existing.input_digest,
+        v_existing.status, v_existing.remote_replayed, v_existing.remote_status;
 END;
 \$\$;
 
@@ -1897,14 +1920,17 @@ SQL;
         }
 
         /**
-         * @param  list<string>  $executeRoles
+         * @param  list<string>  $executeRoles  Publisher roles.
+         * @param  list<string>  $workerRoles
+         * @param  list<string>  $operatorRoles
          * @param  list<string>  $utilityReadRoles
          */
         private function buildOwnershipAndGrantsSql(
-            string $schema,
             string $qSchema,
             ?string $ownerRole,
             array $executeRoles,
+            array $workerRoles,
+            array $operatorRoles,
             array $utilityReadRoles,
             ?string $migratorRole,
             ?string $maintenanceRole,
@@ -1914,9 +1940,15 @@ SQL;
             $lines[] = "REVOKE ALL ON ALL TABLES IN SCHEMA {$qSchema} FROM PUBLIC;";
             $lines[] = "REVOKE ALL ON ALL SEQUENCES IN SCHEMA {$qSchema} FROM PUBLIC;";
 
-            $functionSignatures = [
+            $publisherRoutines = [
                 'publish_event_v1(uuid,text,text,text,text,bigint,uuid,uuid,text,text,text,uuid,uuid,bigint,jsonb,varchar,varchar,uuid,uuid,timestamptz,jsonb,text[],integer)',
                 'enqueue_outbox_v1(uuid,text,text,text,text,bigint,uuid,uuid,text,text,text,uuid,uuid,bigint,jsonb,varchar,varchar,uuid,uuid,timestamptz,jsonb,integer)',
+                'enqueue_intent_v1(uuid,uuid,uuid,text,varchar,uuid,varchar,jsonb,timestamptz)',
+                'allocate_effect_v1(uuid,uuid,uuid,text,varchar,uuid,varchar,text)',
+                'finalize_effect_cas_v1(uuid,uuid,text,uuid,text,boolean,smallint,jsonb,text)',
+            ];
+
+            $workerRoutines = [
                 'appendevt(uuid,text[])',
                 'enqueue_deliveries_v1(timestamptz,uuid,text[])',
                 'acquire_worker_lease_v1(text,text,integer)',
@@ -1930,13 +1962,16 @@ SQL;
                 'consumer_diagnostics_v1()',
                 'sweep_unpublished_events_v1(integer,integer)',
                 'mark_event_published_v1(timestamptz,uuid)',
-                'replay_dlq_v1(uuid[],uuid,text)',
-                'enqueue_intent_v1(uuid,uuid,uuid,text,varchar,uuid,varchar,jsonb,timestamptz)',
                 'expire_submitting_intents_v1(integer)',
                 'claim_intents_v1(text,integer,integer)',
                 'transition_intent_v1(uuid,text,uuid,bigint,text,boolean,jsonb,text,text)',
                 'allocate_effect_v1(uuid,uuid,uuid,text,varchar,uuid,varchar,text)',
                 'finalize_effect_cas_v1(uuid,uuid,text,uuid,text,boolean,smallint,jsonb,text)',
+            ];
+
+            $operatorRoutines = [
+                'consumer_diagnostics_v1()',
+                'replay_dlq_v1(uuid[],uuid,text)',
             ];
 
             if ($ownerRole !== null) {
@@ -1947,16 +1982,18 @@ SQL;
                 }
             }
 
-            foreach ($functionSignatures as $sig) {
+            $routineRoles = array_values(array_unique(array_merge($executeRoles, $workerRoles, $operatorRoles)));
+            $revokeFrom = implode(', ', array_merge(['PUBLIC'], array_map(self::quoteIdent(...), $routineRoles)));
+            foreach (array_unique(array_merge($publisherRoutines, $workerRoutines, $operatorRoutines)) as $sig) {
                 if ($ownerRole !== null) {
                     $qOwner = self::quoteIdent($ownerRole);
                     $lines[] = "ALTER FUNCTION {$qSchema}.{$sig} OWNER TO {$qOwner};";
                 }
-                $lines[] = "REVOKE ALL ON FUNCTION {$qSchema}.{$sig} FROM PUBLIC;";
+                $lines[] = "REVOKE ALL ON FUNCTION {$qSchema}.{$sig} FROM {$revokeFrom};";
             }
 
             $allRuntimeAndWorker = array_values(array_unique(array_filter(
-                array_merge($executeRoles, $maintenanceRole !== null ? [$maintenanceRole] : [], $migratorRole !== null ? [$migratorRole] : [])
+                array_merge($routineRoles, $maintenanceRole !== null ? [$maintenanceRole] : [], $migratorRole !== null ? [$migratorRole] : [])
             )));
 
             if ($allRuntimeAndWorker !== []) {
@@ -1964,9 +2001,12 @@ SQL;
                 $lines[] = "GRANT USAGE ON SCHEMA {$qSchema} TO {$roleList};";
             }
 
-            if ($executeRoles !== []) {
-                $execList = implode(', ', array_map(self::quoteIdent(...), array_values(array_unique($executeRoles))));
-                foreach ($functionSignatures as $sig) {
+            foreach ([[$executeRoles, $publisherRoutines], [$workerRoles, $workerRoutines], [$operatorRoles, $operatorRoutines]] as [$roles, $routines]) {
+                if ($roles === []) {
+                    continue;
+                }
+                $execList = implode(', ', array_map(self::quoteIdent(...), array_unique($roles)));
+                foreach ($routines as $sig) {
                     $lines[] = "GRANT EXECUTE ON FUNCTION {$qSchema}.{$sig} TO {$execList};";
                 }
             }

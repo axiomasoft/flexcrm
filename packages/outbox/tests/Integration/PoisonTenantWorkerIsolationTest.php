@@ -122,7 +122,7 @@ final class PoisonTenantWorkerIsolationTest extends TestCase
             $consumer = new FencedConsumer();
             $respawnedLoop = new FaultIsolatedWorkerLoop($coordinatorAfter, $quarantineAfter);
 
-            $step = $respawnedLoop->runOnce(static function (string $accountId, int $maxBatch) use (
+            $step = $respawnedLoop->runOnce(static function (string $accountId, int $maxBatch, int $deadlineNs) use (
                 $accGood,
                 $dbGood,
                 $consumer,
@@ -138,9 +138,9 @@ final class PoisonTenantWorkerIsolationTest extends TestCase
                     public function handle(ConsumedDelivery $delivery): void {}
                 };
 
-                $res = $consumer->consumeBatch($dbGood, $handler, 'worker-respawn', $maxBatch);
+                $res = $consumer->consumeBatch($dbGood, $handler, 'worker-respawn', $maxBatch, deadlineNs: $deadlineNs);
 
-                return new TenantSliceResult($res->ackedCount, false);
+                return new TenantSliceResult($res->ackedCount, $res->deadlineReached);
             }, $faultNowMs + 1000);
 
             $this->assertSame($accGood, $step->accountId);
@@ -149,11 +149,7 @@ final class PoisonTenantWorkerIsolationTest extends TestCase
             $this->assertSame(1, $ackedGood);
         } finally {
             $rawRedis = OutboxPgAndRedisTestSupport::connectRawRedis();
-            $rawRedis->del(
-                $keyPrefix.':dirty:0',
-                $keyPrefix.':inflight:0',
-                $keyPrefix.':quarantine:0',
-            );
+            OutboxPgAndRedisTestSupport::deleteDirtySetKeys($rawRedis, $keyPrefix, 1);
             $dbBad?->disconnect();
             $dbGood?->disconnect();
             $dbBad = null;

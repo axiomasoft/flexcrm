@@ -50,7 +50,7 @@ final class FaultIsolatedWorkerLoop
     /**
      * Executes one fair tenant slice.
      *
-     * @param  Closure(string, int, int): TenantSliceResult  $processAccount
+     * @param  Closure(string, int, int): TenantSliceResult  $processAccount Receives the account, batch limit, and absolute hrtime() deadline in nanoseconds.
      */
     public function runOnce(Closure $processAccount, ?int $nowMs = null): WorkerStepResult
     {
@@ -61,30 +61,34 @@ final class FaultIsolatedWorkerLoop
 
         $this->nextShardCursor = ($claim->shard + 1) % $this->coordinator->shardCount();
 
+        $deadlineNs = hrtime(true) + $this->maxSliceMs * 1_000_000;
         try {
-            $slice = $processAccount($claim->accountId, $this->maxBatch, $this->maxSliceMs);
+            $slice = $processAccount($claim->accountId, $this->maxBatch, $deadlineNs);
             if ($slice->openTransactionLeak) {
                 throw new RuntimePoisonedException(sprintf(
                     'Tenant "%s" leaked an open database transaction across worker slice exit.',
                     $claim->accountId,
                 ));
             }
-        } catch (Throwable $e) {
-            $this->quarantine->quarantine($claim->accountId, $e->getMessage(), $nowMs);
-            ($this->exitHandler)(self::EX_TEMPFAIL);
+        } catch (Throwable) {
+            try {
+                $this->quarantine->quarantine($claim, $nowMs);
+            } catch (Throwable) {
+                // If Redis is down, the inflight entry is recovered on lease expiry.
+            } finally {
+                ($this->exitHandler)(self::EX_TEMPFAIL);
+            }
 
             return WorkerStepResult::quarantined($claim->accountId, self::EX_TEMPFAIL);
         }
 
-        $this->quarantine->clear($claim->accountId);
+        if ($slice->hasMoreWork || $slice->processedCount >= $this->maxBatch || hrtime(true) >= $deadlineNs) {
+            $requeued = $this->coordinator->requeueTail($claim, $this->tailDelayMs, $nowMs) !== null;
 
-        if ($slice->hasMoreWork || $slice->processedCount >= $this->maxBatch) {
-            $this->coordinator->requeueTail($claim->accountId, $this->tailDelayMs, $nowMs);
-
-            return WorkerStepResult::processed($claim->accountId, $slice->processedCount, true);
+            return WorkerStepResult::processed($claim->accountId, $slice->processedCount, $requeued);
         }
 
-        $this->coordinator->complete($claim->accountId);
+        $this->coordinator->complete($claim, $nowMs);
 
         return WorkerStepResult::processed($claim->accountId, $slice->processedCount, false);
     }
@@ -92,7 +96,7 @@ final class FaultIsolatedWorkerLoop
     /**
      * Executes up to $maxSlices slices, stopping on idle or quarantine exit.
      *
-     * @param  Closure(string, int, int): TenantSliceResult  $processAccount
+     * @param  Closure(string, int, int): TenantSliceResult  $processAccount Receives the account, batch limit, and absolute hrtime() deadline in nanoseconds.
      * @return list<WorkerStepResult>
      */
     public function runSlices(Closure $processAccount, int $maxSlices, ?int $nowMs = null): array

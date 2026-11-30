@@ -76,7 +76,7 @@ final readonly class IntentWorker
         $expiresAtSql = $expiresAt?->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s.uP');
         $qSchema = '"'.$this->schema.'"';
 
-        $work = static function (ConnectionInterface $tx) use (
+        $work = function (ConnectionInterface $tx) use (
             $qSchema,
             $id,
             $accountId,
@@ -111,7 +111,7 @@ final readonly class IntentWorker
                 throw $e;
             }
 
-            return self::hydrateIntent($row);
+            return $this->hydrateIntent($row);
         };
 
         return $db->transactionLevel() === 0
@@ -304,9 +304,8 @@ final readonly class IntentWorker
         }
 
         $qSchema = '"'.$this->schema.'"';
-        /** @var list<mixed> $rows */
-        $rows = $db->transaction(static function (ConnectionInterface $tx) use ($qSchema, $claimFromState, $limit, $leaseTtlSeconds): array {
-            return $tx->select(
+        return $db->transaction(function (ConnectionInterface $tx) use ($qSchema, $claimFromState, $limit, $leaseTtlSeconds): array {
+            $rows = $tx->select(
                 "SELECT * FROM {$qSchema}.claim_intents_v1(
                     CAST(? AS text),
                     CAST(? AS integer),
@@ -315,14 +314,8 @@ final readonly class IntentWorker
                 [$claimFromState->value, $limit, $leaseTtlSeconds],
                 false,
             );
+            return array_map($this->hydrateIntent(...), $rows);
         });
-
-        $out = [];
-        foreach ($rows as $row) {
-            $out[] = self::hydrateIntent($row);
-        }
-
-        return $out;
     }
 
     private function transition(
@@ -387,7 +380,7 @@ final readonly class IntentWorker
         }
     }
 
-    private static function hydrateIntent(mixed $row): IntentRecord
+    private function hydrateIntent(mixed $row): IntentRecord
     {
         $data = is_array($row) ? $row : ($row instanceof stdClass ? get_object_vars($row) : []);
         if (! isset($data['id'], $data['state'], $data['operation_id'])) {
@@ -401,6 +394,12 @@ final readonly class IntentWorker
             default => null,
         };
 
+        $digest = (string) $data['input_digest'];
+        $canonical = $this->jcs->canonicalize((string) $data['payload_jcs'], $this->rejectFloats);
+        if (! hash_equals($digest, JcsDigest::ofCanonical($canonical)->value)) {
+            throw new CustodyDigestMismatchException(sprintf('Stored payload digest mismatch for intent "%s".', $data['id']));
+        }
+
         return new IntentRecord(
             id: (string) $data['id'],
             accountId: (string) $data['account_id'],
@@ -408,8 +407,8 @@ final readonly class IntentWorker
             intentKind: (string) $data['intent_kind'],
             idempotencyKey: (string) $data['idempotency_key'],
             operationId: (string) $data['operation_id'],
-            inputDigest: (string) $data['input_digest'],
-            canonicalPayloadJson: (string) ($data['payload_jcs'] ?? '{}'),
+            inputDigest: $digest,
+            canonicalPayloadJson: $canonical,
             state: IntentState::from((string) $data['state']),
             attempts: (int) ($data['attempts'] ?? 0),
             fencingToken: (int) ($data['fencing_token'] ?? 0),

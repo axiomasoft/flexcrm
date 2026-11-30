@@ -94,6 +94,8 @@ final class OutboxPgAndRedisTestSupport
      *
      * @param  array<string, string>|null  $roleToCellMap
      * @param  list<string>  $executeRoles
+     * @param  list<string>  $workerRoles
+     * @param  list<string>  $operatorRoles
      * @param  list<string>  $utilityReadRoles
      */
     public static function installIntegrationSchema(
@@ -107,6 +109,8 @@ final class OutboxPgAndRedisTestSupport
         ?DateTimeImmutable $anchorUtc = null,
         int $daysBefore = 3,
         int $daysAhead = 7,
+        array $workerRoles = [],
+        array $operatorRoles = [],
     ): void {
         if ($roleToCellMap === null) {
             $sessionUserRow = $db->selectOne('SELECT session_user AS u');
@@ -121,6 +125,12 @@ final class OutboxPgAndRedisTestSupport
             if ($executeRoles === []) {
                 $executeRoles = [$sessionUser];
             }
+            if ($workerRoles === []) {
+                $workerRoles = [$sessionUser];
+            }
+            if ($operatorRoles === []) {
+                $operatorRoles = [$sessionUser];
+            }
         }
 
         $installer = new IntegrationSchemaInstaller();
@@ -130,6 +140,8 @@ final class OutboxPgAndRedisTestSupport
             ownerRole: $ownerRole,
             roleToCellMap: $roleToCellMap,
             executeRoles: $executeRoles,
+            workerRoles: $workerRoles,
+            operatorRoles: $operatorRoles,
             utilityReadRoles: $utilityReadRoles,
             migratorRole: $migratorRole,
             maintenanceRole: $maintenanceRole,
@@ -179,6 +191,19 @@ final class OutboxPgAndRedisTestSupport
         }
 
         return $redis;
+    }
+
+    public static function deleteDirtySetKeys(Redis $redis, string $testPrefix, int $shardCount): void
+    {
+        for ($shard = 0; $shard < $shardCount; $shard++) {
+            $redis->del(
+                "{$testPrefix}:dirty:{{$shard}}",
+                "{$testPrefix}:inflight:{{$shard}}",
+                "{$testPrefix}:inflight:owners:{{$shard}}",
+                "{$testPrefix}:quarantine:{{$shard}}",
+                "{$testPrefix}:quarantine:failures:{{$shard}}",
+            );
+        }
     }
 
     public static function redisClient(): PhpRedisDirtySetClient

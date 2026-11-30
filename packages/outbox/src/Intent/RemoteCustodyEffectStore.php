@@ -213,7 +213,7 @@ final readonly class RemoteCustodyEffectStore
 
         $request = new RemoteCustodyRequest(
             accountId: $accountId,
-            scopeId: $scopeId,
+            scopeId: $record->scopeId,
             intentKind: $effectKind,
             idempotencyKey: $idempotencyKey,
             operationId: $record->operationId,
@@ -260,7 +260,7 @@ final readonly class RemoteCustodyEffectStore
         $finalize = $this->finalizeCas(
             db: $db,
             id: $record->id,
-            scopeId: $scopeId,
+            scopeId: $record->scopeId,
             expectedStatus: $record->status,
             operationId: $record->operationId,
             targetStatus: $targetStatus,
@@ -306,6 +306,9 @@ final readonly class RemoteCustodyEffectStore
                 false,
             );
         } catch (Throwable $e) {
+            if (str_contains($e->getMessage(), 'Effect scope mismatch')) {
+                throw new CustodyCasConflictException($e->getMessage(), 0, $e);
+            }
             if (str_contains($e->getMessage(), 'input_digest mismatch')) {
                 throw new CustodyDigestMismatchException($e->getMessage(), 0, $e);
             }
@@ -325,7 +328,23 @@ final readonly class RemoteCustodyEffectStore
         string $initialStatus,
     ): CustodyEffectRecord {
         $qTable = '"'.$this->schema.'"."'.$this->table.'"';
-        $existing = $tx->selectOne(
+        $id = UuidV7::generate();
+        $operationId = UuidV7::generate();
+        $row = $tx->selectOne(
+            "INSERT INTO {$qTable} (
+                id, account_id, scope_id, effect_kind, idempotency_key, operation_id,
+                input_digest, status, created_at, updated_at
+            ) VALUES (
+                CAST(? AS uuid), CAST(? AS uuid), CAST(? AS uuid), ?, ?, CAST(? AS uuid),
+                ?, ?, pg_catalog.clock_timestamp(), pg_catalog.clock_timestamp()
+            )
+            ON CONFLICT (account_id, effect_kind, idempotency_key) DO NOTHING
+            RETURNING *",
+            [$id, $accountId, $scopeId, $effectKind, $idempotencyKey, $operationId, $digest, $initialStatus],
+            false,
+        );
+
+        $row ??= $tx->selectOne(
             "SELECT * FROM {$qTable}
               WHERE account_id = CAST(? AS uuid)
                 AND effect_kind = ?
@@ -335,33 +354,18 @@ final readonly class RemoteCustodyEffectStore
             false,
         );
 
-        if ($existing !== null) {
-            $record = self::hydrateEffect($existing);
-            if (! hash_equals($record->inputDigest, $digest)) {
-                throw new CustodyDigestMismatchException(sprintf(
-                    'Effect input_digest mismatch for idempotency_key "%s".',
-                    $idempotencyKey,
-                ));
-            }
-
-            return $record;
+        $record = self::hydrateEffect($row);
+        if ($record->scopeId !== ($scopeId === null ? null : strtolower($scopeId))) {
+            throw new CustodyCasConflictException(sprintf('Effect scope mismatch for idempotency_key "%s".', $idempotencyKey));
+        }
+        if (! hash_equals($record->inputDigest, $digest)) {
+            throw new CustodyDigestMismatchException(sprintf(
+                'Effect input_digest mismatch for idempotency_key "%s".',
+                $idempotencyKey,
+            ));
         }
 
-        $id = UuidV7::generate();
-        $operationId = UuidV7::generate();
-        $inserted = $tx->selectOne(
-            "INSERT INTO {$qTable} (
-                id, account_id, scope_id, effect_kind, idempotency_key, operation_id,
-                input_digest, status, created_at, updated_at
-            ) VALUES (
-                CAST(? AS uuid), CAST(? AS uuid), CAST(? AS uuid), ?, ?, CAST(? AS uuid),
-                ?, ?, pg_catalog.clock_timestamp(), pg_catalog.clock_timestamp()
-            ) RETURNING *",
-            [$id, $accountId, $scopeId, $effectKind, $idempotencyKey, $operationId, $digest, $initialStatus],
-            false,
-        );
-
-        return self::hydrateEffect($inserted);
+        return $record;
     }
 
     private function finalizeViaDefiner(
@@ -445,7 +449,7 @@ final readonly class RemoteCustodyEffectStore
         $lockedScope = isset($data['scope_id']) && is_string($data['scope_id']) ? $data['scope_id'] : null;
         $currentStatus = (string) ($data['status'] ?? '');
 
-        if ($lockedScope !== $scopeId) {
+        if ($lockedScope !== ($scopeId === null ? null : strtolower($scopeId))) {
             return new CustodyFinalizeResult(false, false, $currentStatus, $remoteReplayed);
         }
 

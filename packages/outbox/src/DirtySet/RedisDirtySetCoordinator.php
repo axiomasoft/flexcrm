@@ -31,6 +31,7 @@ local maxPromote = tonumber(ARGV[3])
 local expiredInflight = redis.call('ZRANGEBYSCORE', KEYS[2], '-inf', nowMs, 'LIMIT', 0, maxPromote)
 for _, member in ipairs(expiredInflight) do
     redis.call('ZREM', KEYS[2], member)
+    redis.call('HDEL', KEYS[4], member)
     local qScore = redis.call('ZSCORE', KEYS[3], member)
     if not qScore or tonumber(qScore) <= nowMs then
         if qScore then
@@ -46,43 +47,54 @@ for _, member in ipairs(releasedQuarantine) do
     redis.call('ZADD', KEYS[1], 'NX', nowMs, member)
 end
 
+local skipped = {}
+local claim = false
 for _ = 1, 64 do
     local popped = redis.call('ZMPOP', 1, KEYS[1], 'MIN', 'COUNT', 1)
     if not popped then
-        return false
+        break
     end
     local entry = popped[2][1]
     local member = entry[1]
-    local dirtyScore = entry[2]
-    local qScore = redis.call('ZSCORE', KEYS[3], member)
-    if qScore and tonumber(qScore) > nowMs then
-        -- Keep account quarantined until quarantine score expires.
+    local lease = redis.call('ZSCORE', KEYS[2], member)
+    local quarantine = redis.call('ZSCORE', KEYS[3], member)
+
+    if (lease and tonumber(lease) > nowMs) or (quarantine and tonumber(quarantine) > nowMs) then
+        table.insert(skipped, entry)
     else
-        if qScore then
-            redis.call('ZREM', KEYS[3], member)
-        end
         local expiresAt = nowMs + inflightTtlMs
+        redis.call('ZREM', KEYS[3], member)
         redis.call('ZADD', KEYS[2], expiresAt, member)
-        return {member, tostring(dirtyScore), tostring(expiresAt)}
+        redis.call('HSET', KEYS[4], member, ARGV[4])
+        claim = {member, tostring(entry[2]), tostring(expiresAt)}
+        break
     end
 end
 
-return false
+for _, entry in ipairs(skipped) do
+    redis.call('ZADD', KEYS[1], entry[2], entry[1])
+end
+return claim
 LUA;
 
-    private const string REQUEUE_TAIL_LUA_SCRIPT = <<<'LUA'
+    private const string SETTLE_LUA_SCRIPT = <<<'LUA'
 local member = ARGV[1]
 local nowMs = tonumber(ARGV[2])
-local tailDelayMs = tonumber(ARGV[3])
+local lease = redis.call('ZSCORE', KEYS[2], member)
+if not lease or tonumber(lease) <= nowMs or redis.call('HGET', KEYS[3], member) ~= ARGV[3] then
+    return false
+end
+
+local nextScore = 0
+if ARGV[4] then
+    local tail = redis.call('ZRANGE', KEYS[1], -1, -1, 'WITHSCORES')
+    nextScore = math.max(nowMs + tonumber(ARGV[4]), (tonumber(tail[2]) or 0) + 1)
+    redis.call('ZADD', KEYS[1], nextScore, member)
+end
 
 redis.call('ZREM', KEYS[2], member)
-local tail = redis.call('ZRANGE', KEYS[1], -1, -1, 'WITHSCORES')
-local maxScore = 0
-if tail and tail[2] then
-    maxScore = tonumber(tail[2]) or 0
-end
-local nextScore = math.max(nowMs + tailDelayMs, maxScore + 1)
-redis.call('ZADD', KEYS[1], nextScore, member)
+redis.call('HDEL', KEYS[3], member)
+redis.call('HDEL', KEYS[4], member)
 return tostring(nextScore)
 LUA;
 
@@ -123,6 +135,11 @@ LUA;
         return sprintf('%s:inflight:{%d}', $this->keyPrefix, $shard);
     }
 
+    public function inflightOwnersKey(int $shard): string
+    {
+        return sprintf('%s:inflight:owners:{%d}', $this->keyPrefix, $shard);
+    }
+
     public function quarantineKey(int $shard): string
     {
         return sprintf('%s:quarantine:{%d}', $this->keyPrefix, $shard);
@@ -146,10 +163,11 @@ LUA;
         }
 
         $now = $nowMs ?? $this->currentMs();
+        $token = bin2hex(random_bytes(16));
         $res = $this->redis->evalLua(
             self::CLAIM_LUA_SCRIPT,
-            [$this->dirtyKey($shard), $this->inflightKey($shard), $this->quarantineKey($shard)],
-            [$now, $this->inflightTtlMs, max(1, $maxPromote)],
+            [$this->dirtyKey($shard), $this->inflightKey($shard), $this->quarantineKey($shard), $this->inflightOwnersKey($shard)],
+            [$now, $this->inflightTtlMs, max(1, $maxPromote), $token],
         );
 
         if (! is_array($res) || count($res) < 3) {
@@ -161,6 +179,7 @@ LUA;
             accountId: (string) $res[0],
             dirtyScoreMs: (int) $res[1],
             inflightExpiresAtMs: (int) $res[2],
+            token: $token,
         );
     }
 
@@ -180,24 +199,36 @@ LUA;
         return null;
     }
 
-    public function complete(string $accountId): void
+    public function complete(DirtySetClaim $claim, ?int $nowMs = null): bool
     {
-        $shard = $this->shardFor($accountId);
-        $this->redis->zRem($this->inflightKey($shard), $accountId);
+        return $this->settle($claim, $nowMs) !== null;
     }
 
-    public function requeueTail(string $accountId, int $tailDelayMs = self::DEFAULT_TAIL_DELAY_MS, ?int $nowMs = null): int
+    public function requeueTail(DirtySetClaim $claim, int $tailDelayMs = self::DEFAULT_TAIL_DELAY_MS, ?int $nowMs = null): ?int
     {
-        $shard = $this->shardFor($accountId);
-        $now = $nowMs ?? $this->currentMs();
+        return $this->settle($claim, $nowMs, max(0, $tailDelayMs));
+    }
+
+    private function settle(DirtySetClaim $claim, ?int $nowMs, ?int $tailDelayMs = null): ?int
+    {
+        $shard = $claim->shard;
+        $args = [$claim->accountId, $nowMs ?? $this->currentMs(), $claim->token];
+        if ($tailDelayMs !== null) {
+            $args[] = $tailDelayMs;
+        }
 
         $res = $this->redis->evalLua(
-            self::REQUEUE_TAIL_LUA_SCRIPT,
-            [$this->dirtyKey($shard), $this->inflightKey($shard)],
-            [$accountId, $now, max(0, $tailDelayMs)],
+            self::SETTLE_LUA_SCRIPT,
+            [
+                $this->dirtyKey($shard),
+                $this->inflightKey($shard),
+                $this->inflightOwnersKey($shard),
+                sprintf('%s:quarantine:failures:{%d}', $this->keyPrefix, $shard),
+            ],
+            $args,
         );
 
-        return (int) $res;
+        return is_numeric($res) ? (int) $res : null;
     }
 
     public function dirtyScore(string $accountId): ?int

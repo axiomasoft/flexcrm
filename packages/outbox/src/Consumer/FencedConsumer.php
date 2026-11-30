@@ -9,7 +9,9 @@ use DateTimeImmutable;
 use FlexChassis\Kernel\Events\EventEnvelope;
 use FlexChassis\Outbox\Contracts\ConsumedDelivery;
 use FlexChassis\Outbox\Contracts\ConsumerHandlerInterface;
+use FlexChassis\Outbox\DirtySet\RuntimePoisonedException;
 use FlexChassis\Outbox\Writer\OutboxIoInTransactionException;
+use Generator;
 use Illuminate\Database\ConnectionInterface;
 use InvalidArgumentException;
 use stdClass;
@@ -60,6 +62,7 @@ final readonly class FencedConsumer
         int $limit = 50,
         ?WorkerLease $workerLease = null,
         int $leaseTtlSeconds = self::DEFAULT_LEASE_TTL_SECONDS,
+        ?int $deadlineNs = null,
     ): ConsumeBatchResult {
         if ($db->transactionLevel() !== 0) {
             throw new OutboxIoInTransactionException('FencedConsumer::consumeBatch() must start outside any open transaction.');
@@ -70,7 +73,14 @@ final readonly class FencedConsumer
             throw new InvalidArgumentException('Consumer name, workerId, and positive limit are required.');
         }
 
-        $claimed = $this->claimBatch($db, $consumerName, $workerId, $limit, $workerLease, $leaseTtlSeconds);
+        if ($deadlineNs !== null && hrtime(true) >= $deadlineNs) {
+            return new ConsumeBatchResult(0, 0, 0, 0, 0, deadlineReached: true);
+        }
+
+        $leaseManager = new WorkerLeaseManager($this->schema);
+        $lease = $workerLease ?? $this->acquireDeliveryWorkerLease($db, $leaseManager, $consumerName, $workerId, $leaseTtlSeconds);
+        $claims = $this->claimsUntilDeadline($db, $consumerName, $workerId, $limit, $lease, $leaseTtlSeconds, $deadlineNs);
+        $claimedCount = 0;
         $acked = 0;
         $deferred = 0;
         $failed = 0;
@@ -79,7 +89,8 @@ final readonly class FencedConsumer
         /** @var array<string, int> $batchAckedSeq */
         $batchAckedSeq = [];
 
-        foreach ($claimed as $entry) {
+        foreach ($claims as $entry) {
+            $claimedCount++;
             $delivery = $entry['delivery'];
             $envelope = $delivery->envelope;
             $streamKey = $envelope->orderingKey;
@@ -105,9 +116,22 @@ final readonly class FencedConsumer
                 throw new OutboxIoInTransactionException('Consumer handler cannot execute inside an open transaction.');
             }
 
+            $error = null;
             try {
                 $handler->handle($delivery);
-            } catch (OutOfOrderDeliveryException) {
+            } catch (Throwable $e) {
+                $error = $e;
+            }
+
+            $transactionLevel = $db->transactionLevel();
+            if ($error instanceof RuntimePoisonedException) {
+                throw $error;
+            }
+            if ($transactionLevel !== 0) {
+                throw new RuntimePoisonedException('Consumer handler left an open database transaction.', 0, $error);
+            }
+
+            if ($error instanceof OutOfOrderDeliveryException) {
                 $res = $this->releaseDelivery($db, $delivery, $workerLease);
                 $deferred++;
                 if ($res['newState'] === 'dead_letter') {
@@ -115,8 +139,9 @@ final readonly class FencedConsumer
                 }
 
                 continue;
-            } catch (Throwable $e) {
-                $res = $this->failDelivery($db, $delivery, $e, $workerLease);
+            }
+            if ($error !== null) {
+                $res = $this->failDelivery($db, $delivery, $error, $workerLease);
                 $failed++;
                 if ($res['newState'] === 'dead_letter') {
                     $deadLettered++;
@@ -138,13 +163,60 @@ final readonly class FencedConsumer
             $batchAckedSeq[$streamKey] = max($currentAckedSeq, $envelope->orderingSeq);
         }
 
+        if ($workerLease === null) {
+            $leaseManager->release($db, $lease);
+        }
+
         return new ConsumeBatchResult(
-            claimedCount: count($claimed),
+            claimedCount: $claimedCount,
             ackedCount: $acked,
             deferredCount: $deferred,
             failedCount: $failed,
             deadLetteredCount: $deadLettered,
+            deadlineReached: $deadlineNs !== null && hrtime(true) >= $deadlineNs,
         );
+    }
+
+    /**
+     * @return Generator<int, array{delivery: ConsumedDelivery, lastAckedSeq: int, minOtherActiveSeq: ?int}>
+     */
+    private function claimsUntilDeadline(
+        ConnectionInterface $db,
+        string $consumerName,
+        string $workerId,
+        int $limit,
+        WorkerLease $workerLease,
+        int $leaseTtlSeconds,
+        ?int $deadlineNs,
+    ): Generator {
+        if ($deadlineNs === null) {
+            yield from $this->claimBatch($db, $consumerName, $workerId, $limit, $workerLease, $leaseTtlSeconds);
+
+            return;
+        }
+
+        // Claim one delivery at a time so stopping at the deadline leaves no unstarted leases.
+        for ($i = 0; $i < $limit && hrtime(true) < $deadlineNs; $i++) {
+            $claimed = $this->claimBatch($db, $consumerName, $workerId, 1, $workerLease, $leaseTtlSeconds);
+            if ($claimed === []) {
+                return;
+            }
+
+            yield $claimed[0];
+        }
+    }
+
+    private function acquireDeliveryWorkerLease(
+        ConnectionInterface $db,
+        WorkerLeaseManager $manager,
+        string $consumerName,
+        string $workerId,
+        int $ttlSeconds,
+    ): WorkerLease {
+        $leaseKey = 'outbox:consumer:'.hash('sha256', $consumerName."\0".$workerId);
+
+        return $manager->acquire($db, $leaseKey, $workerId, $ttlSeconds)
+            ?? throw new WorkerLeaseLostException('Unable to acquire the delivery worker lease.');
     }
 
     /**
@@ -158,6 +230,13 @@ final readonly class FencedConsumer
         ?WorkerLease $workerLease = null,
         int $leaseTtlSeconds = self::DEFAULT_LEASE_TTL_SECONDS,
     ): array {
+        $workerLease ??= $this->acquireDeliveryWorkerLease(
+            $db,
+            new WorkerLeaseManager($this->schema),
+            $consumerName,
+            $workerId,
+            $leaseTtlSeconds,
+        );
         $qSchema = '"'.$this->schema.'"';
 
         /** @var list<mixed> $rows */
@@ -184,8 +263,8 @@ final readonly class FencedConsumer
                         $workerId,
                         $leaseTtlSeconds,
                         $limit,
-                        $workerLease?->leaseKey,
-                        $workerLease?->fencingToken,
+                        $workerLease->leaseKey,
+                        $workerLease->fencingToken,
                     ],
                     false,
                 );
@@ -238,10 +317,11 @@ final readonly class FencedConsumer
                 eventId: (string) $data['event_id'],
                 eventCreatedAtRaw: (string) $data['event_created_at'],
                 leaseToken: (string) $data['lease_token'],
-                workerFencingToken: $workerLease?->fencingToken,
+                workerFencingToken: $workerLease->fencingToken,
                 attempts: (int) $data['attempts'],
                 outOfOrderDeferrals: (int) $data['out_of_order_deferrals'],
                 envelope: $envelope,
+                workerLeaseKey: $workerLease->leaseKey,
             );
 
             $minOther = isset($data['min_other_active_seq']) && is_numeric($data['min_other_active_seq'])
@@ -279,8 +359,8 @@ final readonly class FencedConsumer
                     $delivery->deliveryCreatedAtRaw,
                     $delivery->deliveryId,
                     $delivery->leaseToken,
-                    $workerLease?->leaseKey,
-                    $workerLease?->fencingToken,
+                    $workerLease?->leaseKey ?? $delivery->workerLeaseKey,
+                    $workerLease?->fencingToken ?? $delivery->workerFencingToken,
                 ],
                 false,
             );
@@ -339,8 +419,8 @@ final readonly class FencedConsumer
                     $delivery->leaseToken,
                     $deferSeconds,
                     $this->maxDeferrals,
-                    $workerLease?->leaseKey,
-                    $workerLease?->fencingToken,
+                    $workerLease?->leaseKey ?? $delivery->workerLeaseKey,
+                    $workerLease?->fencingToken ?? $delivery->workerFencingToken,
                 ],
                 false,
             );
@@ -414,8 +494,8 @@ final readonly class FencedConsumer
                     $backoffSeconds,
                     $errorCode,
                     $error->getMessage(),
-                    $workerLease?->leaseKey,
-                    $workerLease?->fencingToken,
+                    $workerLease?->leaseKey ?? $delivery->workerLeaseKey,
+                    $workerLease?->fencingToken ?? $delivery->workerFencingToken,
                 ],
                 false,
             );

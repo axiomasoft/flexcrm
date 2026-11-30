@@ -36,13 +36,17 @@ final class IntegrationSecurityAndPartitionTest extends TestCase
         $ownerRole = 'p14_owner_'.$suffix;
         $crmRole = 'p14_crm_rt_'.$suffix;
         $commsRole = 'p14_comms_rt_'.$suffix;
+        $workerRole = 'p14_worker_'.$suffix;
+        $operatorRole = 'p14_operator_'.$suffix;
         $utilRole = 'p14_util_'.$suffix;
-        $roles = [$ownerRole, $crmRole, $commsRole, $utilRole];
+        $roles = [$ownerRole, $crmRole, $commsRole, $workerRole, $operatorRole, $utilRole];
 
         $dbAdminConn = null;
         $dbOwnerConn = null;
         $dbCrmConn = null;
         $dbCommsConn = null;
+        $dbWorkerConn = null;
+        $dbOperatorConn = null;
         $dbUtilConn = null;
 
         try {
@@ -67,6 +71,8 @@ final class IntegrationSecurityAndPartitionTest extends TestCase
                     $commsRole => 'comms-social',
                 ],
                 executeRoles: [$crmRole, $commsRole],
+                workerRoles: [$workerRole],
+                operatorRoles: [$operatorRole],
                 utilityReadRoles: [$utilRole],
                 anchorUtc: $anchor,
                 daysBefore: 2,
@@ -76,6 +82,8 @@ final class IntegrationSecurityAndPartitionTest extends TestCase
             // Real authenticated LOGIN sessions so pg_catalog.session_user truly reflects each cell runtime role.
             $dbCrmConn = OutboxPgAndRedisTestSupport::postgresConnection($dbName, $crmRole, $rolePassword, 'p14_sec_crm');
             $dbCommsConn = OutboxPgAndRedisTestSupport::postgresConnection($dbName, $commsRole, $rolePassword, 'p14_sec_comms');
+            $dbWorkerConn = OutboxPgAndRedisTestSupport::postgresConnection($dbName, $workerRole, $rolePassword, 'p14_sec_worker');
+            $dbOperatorConn = OutboxPgAndRedisTestSupport::postgresConnection($dbName, $operatorRole, $rolePassword, 'p14_sec_operator');
             $dbUtilConn = OutboxPgAndRedisTestSupport::postgresConnection($dbName, $utilRole, $rolePassword, 'p14_sec_util');
             $dbOwnerConn = OutboxPgAndRedisTestSupport::postgresConnection($dbName, $ownerRole, $rolePassword, 'p14_sec_owner');
 
@@ -106,6 +114,25 @@ final class IntegrationSecurityAndPartitionTest extends TestCase
                 $prev = $e instanceof PDOException ? $e : $e->getPrevious();
                 $this->assertSame('42501', $prev instanceof PDOException ? (string) $prev->getCode() : null);
             }
+
+            foreach ([
+                [$dbCrmConn, "SELECT * FROM integration.claim_deliveries_v1('crm_projection', 'worker')"],
+                [$dbCrmConn, 'SELECT integration.mark_event_published_v1(NULL, NULL)'],
+                [$dbCrmConn, 'SELECT integration.replay_dlq_v1(NULL, NULL, NULL)'],
+                [$dbWorkerConn, 'SELECT integration.replay_dlq_v1(NULL, NULL, NULL)'],
+                [$dbOperatorConn, "SELECT * FROM integration.claim_deliveries_v1('crm_projection', 'worker')"],
+            ] as [$connection, $sql]) {
+                try {
+                    $connection->select($sql);
+                    $this->fail('Expected SQLSTATE 42501 for access to another role’s routine.');
+                } catch (\Throwable $e) {
+                    $prev = $e instanceof PDOException ? $e : $e->getPrevious();
+                    $this->assertSame('42501', $prev instanceof PDOException ? (string) $prev->getCode() : null);
+                }
+            }
+            $this->assertSame(0, (int) $dbOperatorConn->selectOne(
+                'SELECT integration.replay_dlq_v1(NULL, NULL, NULL) AS replayed',
+            )->replayed);
 
             // 3. V6: Runtime roles have ZERO direct table privileges on integration.* tables.
             foreach (['events', 'deliveries', 'worker_leases', 'carrier_outbox', 'effects'] as $tbl) {
@@ -188,14 +215,14 @@ final class IntegrationSecurityAndPartitionTest extends TestCase
 
             // 7. Zero advisory locks anywhere in pg_locks during lease + diagnostics.
             $leaseMgr = new WorkerLeaseManager();
-            $lease = $leaseMgr->acquire($dbCrmConn, 'sec:lease:1', 'sec-holder', 30);
+            $lease = $leaseMgr->acquire($dbWorkerConn, 'sec:lease:1', 'sec-holder', 30);
             $this->assertNotNull($lease);
             $advLocks = (int) $dbAdminConn->selectOne("SELECT count(*) AS cnt FROM pg_locks WHERE locktype = 'advisory'")->cnt;
             $this->assertSame(0, $advLocks, 'Session advisory locks MUST NEVER be used.');
-            $leaseMgr->release($dbCrmConn, $lease);
+            $leaseMgr->release($dbWorkerConn, $lease);
 
             // 8. ConsumerDiagnosticsReader returns 200 readiness with sanitized counters only.
-            $diag = (new ConsumerDiagnosticsReader())->read($dbCrmConn);
+            $diag = (new ConsumerDiagnosticsReader())->read($dbWorkerConn);
             $this->assertTrue($diag->isReady());
             $this->assertSame(200, $diag->readyStatusCode());
             $this->assertSame(1, $diag->unpublishedEventsCount);
@@ -228,11 +255,15 @@ final class IntegrationSecurityAndPartitionTest extends TestCase
             $dbOwnerConn?->disconnect();
             $dbCrmConn?->disconnect();
             $dbCommsConn?->disconnect();
+            $dbWorkerConn?->disconnect();
+            $dbOperatorConn?->disconnect();
             $dbUtilConn?->disconnect();
             $dbAdminConn = null;
             $dbOwnerConn = null;
             $dbCrmConn = null;
             $dbCommsConn = null;
+            $dbWorkerConn = null;
+            $dbOperatorConn = null;
             $dbUtilConn = null;
 
             OutboxPgAndRedisTestSupport::dropTempDatabase($admin, $dbName);

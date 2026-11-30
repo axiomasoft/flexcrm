@@ -153,7 +153,8 @@ final class OutOfOrderDeferralsTest extends TestCase
             $this->assertSame('consumer_handler_failed', $dlqRow->dlq_reason);
             $this->assertStringContainsString('Downstream 502', (string) $dlqRow->last_error_detail);
 
-            // Replay DLQ delivery and verify carrier_audit entry + reset attempts.
+            // Replay reopens the event for reconciliation and resets the delivery retry budget.
+            $this->assertNotNull($db->selectOne('SELECT published_at FROM integration.events')->published_at);
             $replayed = $db->selectOne(
                 'SELECT integration.replay_dlq_v1(ARRAY[CAST(? AS uuid)]::uuid[], NULL, ?) AS cnt',
                 [$dlqRow->id, 'incident resolved'],
@@ -162,6 +163,7 @@ final class OutOfOrderDeferralsTest extends TestCase
             $replayedRow = $db->selectOne('SELECT state, attempts FROM integration.deliveries WHERE id = CAST(? AS uuid)', [$dlqRow->id]);
             $this->assertSame('pending', $replayedRow->state);
             $this->assertSame(0, (int) $replayedRow->attempts);
+            $this->assertNull($db->selectOne('SELECT published_at FROM integration.events')->published_at);
             $auditCnt = (int) $db->selectOne("SELECT count(*) AS cnt FROM integration.carrier_audit WHERE action = 'replay_dlq'")->cnt;
             $this->assertSame(1, $auditCnt);
 
@@ -193,6 +195,28 @@ final class OutOfOrderDeferralsTest extends TestCase
                 $this->fail('Expected WorkerLeaseLostException when stale lease1 attempts claim.');
             } catch (WorkerLeaseLostException) {
                 $this->addToAssertionCount(1);
+            }
+
+            $claimed = $consumer->claimBatch($db, 'webhook_sender', 'worker-b', 1, $lease2);
+            $this->assertCount(1, $claimed);
+            $delivery = $claimed[0]['delivery'];
+            $otherLease = $leaseMgr->acquire($db, 'consumer:other', 'worker-b', 30);
+            $this->assertNotNull($otherLease);
+            $this->assertFalse($consumer->ackDelivery($db, $delivery, $otherLease));
+
+            $db->unprepared("UPDATE integration.deliveries SET lease_expires_at = clock_timestamp() - interval '5 seconds'");
+            $this->assertTrue($leaseMgr->isFenceValid($db, $lease2));
+            $this->assertFalse($consumer->ackDelivery($db, $delivery));
+            foreach ([
+                static fn () => $consumer->releaseDelivery($db, $delivery),
+                static fn () => $consumer->failDelivery($db, $delivery, new RuntimeException('Downstream error.')),
+            ] as $settle) {
+                try {
+                    $settle();
+                    $this->fail('Expired delivery lease must reject settlement.');
+                } catch (WorkerLeaseLostException) {
+                    $this->addToAssertionCount(1);
+                }
             }
 
             // Mid-handler preemption: acquire lease3, then invalidate lease3 inside handler -> ack throws WorkerLeaseLostException!

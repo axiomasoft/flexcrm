@@ -15,5 +15,6 @@ final readonly class ConsumeBatchResult
         public int $deferredCount,
         public int $failedCount,
         public int $deadLetteredCount,
+        public bool $deadlineReached = false,
     ) {}
 }

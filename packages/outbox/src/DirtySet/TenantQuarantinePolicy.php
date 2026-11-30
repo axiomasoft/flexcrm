@@ -20,6 +20,24 @@ final readonly class TenantQuarantinePolicy
 
     public const int MAX_QUARANTINE_MS = 300_000;
 
+    private const string QUARANTINE_LUA_SCRIPT = <<<'LUA'
+local member = ARGV[1]
+local nowMs = tonumber(ARGV[2])
+local lease = redis.call('ZSCORE', KEYS[2], member)
+if not lease or tonumber(lease) <= nowMs or redis.call('HGET', KEYS[3], member) ~= ARGV[3] then
+    return false
+end
+
+local failures = redis.call('HINCRBY', KEYS[5], member, 1)
+local delay = tonumber(ARGV[3 + math.min(failures, #ARGV - 3)])
+local releaseAt = nowMs + delay
+redis.call('ZADD', KEYS[4], releaseAt, member)
+redis.call('ZREM', KEYS[1], member)
+redis.call('ZREM', KEYS[2], member)
+redis.call('HDEL', KEYS[3], member)
+return tostring(releaseAt)
+LUA;
+
     /**
      * @param  (Closure(): int)|null  $nowMs
      * @param  (Closure(int, int): int)|null  $randomInt
@@ -70,29 +88,32 @@ final readonly class TenantQuarantinePolicy
         return EqualJitterBackoff::delayMs($failureCount, $this->baseMs, $this->capMs, $this->randomInt);
     }
 
-    /**
-     * Moves $accountId out of dirty/inflight into quarantine ZSET scored by `releaseAtMs`.
-     */
-    public function quarantine(string $accountId, string $reason = 'tenant_failure', ?int $nowMs = null): int
+    public function quarantine(DirtySetClaim $claim, ?int $nowMs = null): ?int
     {
-        $shard = $this->shardFor($accountId);
-        $now = $nowMs ?? $this->currentMs();
-        $failures = $this->redis->hIncrBy($this->failureHashKey($shard), $accountId, 1);
-        $delayMs = $this->delayMs($failures);
-        $releaseAtMs = $now + $delayMs;
+        $shard = $claim->shard;
+        $args = [$claim->accountId, $nowMs ?? $this->currentMs(), $claim->token];
+        // Supply a jittered delay for each backoff band. Redis chooses the band under the claim fence.
+        $capMultiplier = intdiv($this->capMs - 1, $this->baseMs);
+        for ($attempt = 1; $attempt <= 31; $attempt++) {
+            $args[] = $this->delayMs($attempt);
+            if ((1 << ($attempt - 1)) > $capMultiplier) {
+                break;
+            }
+        }
 
-        $this->redis->zRem($this->dirtyKey($shard), $accountId);
-        $this->redis->zRem($this->inflightKey($shard), $accountId);
-        $this->redis->zAdd($this->quarantineKey($shard), $releaseAtMs, $accountId);
+        $res = $this->redis->evalLua(
+            self::QUARANTINE_LUA_SCRIPT,
+            [
+                $this->dirtyKey($shard),
+                $this->inflightKey($shard),
+                sprintf('%s:inflight:owners:{%d}', $this->keyPrefix, $shard),
+                $this->quarantineKey($shard),
+                $this->failureHashKey($shard),
+            ],
+            $args,
+        );
 
-        return $releaseAtMs;
-    }
-
-    public function clear(string $accountId): void
-    {
-        $shard = $this->shardFor($accountId);
-        $this->redis->zRem($this->quarantineKey($shard), $accountId);
-        $this->redis->hDel($this->failureHashKey($shard), $accountId);
+        return is_numeric($res) ? (int) $res : null;
     }
 
     public function isQuarantined(string $accountId, ?int $nowMs = null): bool

@@ -130,7 +130,7 @@ SQL,
             $consumer = new FencedConsumer(enforceOrdering: true);
             $deliveredByAccount = [$accNoisy => 0, $accSmall => 0];
 
-            $processAccount = static function (string $accountId, int $maxBatch, int $maxSliceMs) use (
+            $processAccount = static function (string $accountId, int $maxBatch, int $deadlineNs) use (
                 $dbNoisy,
                 $dbSmall,
                 $accNoisy,
@@ -157,14 +157,14 @@ SQL,
                     }
                 };
 
-                $batch = $consumer->consumeBatch($targetDb, $handler, 'worker-f09', $maxBatch);
+                $batch = $consumer->consumeBatch($targetDb, $handler, 'worker-f09', $maxBatch, deadlineNs: $deadlineNs);
 
                 $remainingRow = $targetDb->selectOne(
                     "SELECT count(*) AS cnt FROM integration.deliveries WHERE consumer_name = 'search_index' AND state = 'pending'"
                 );
                 $remaining = is_object($remainingRow) ? (int) $remainingRow->cnt : 0;
 
-                return new TenantSliceResult($batch->claimedCount, $remaining > 0);
+                return new TenantSliceResult($batch->claimedCount, $remaining > 0 || $batch->deadlineReached);
             };
 
             $loop = new FaultIsolatedWorkerLoop(
@@ -199,11 +199,7 @@ SQL,
             $this->assertSame(9950, $noisyPending);
         } finally {
             $raw = OutboxPgAndRedisTestSupport::connectRawRedis();
-            $raw->del(
-                $keyPrefix.':dirty:0',
-                $keyPrefix.':inflight:0',
-                $keyPrefix.':quarantine:0',
-            );
+            OutboxPgAndRedisTestSupport::deleteDirtySetKeys($raw, $keyPrefix, 1);
             $dbNoisy?->disconnect();
             $dbSmall?->disconnect();
             $dbNoisy = null;

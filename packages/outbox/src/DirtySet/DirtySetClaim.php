@@ -14,5 +14,6 @@ final readonly class DirtySetClaim
         public string $accountId,
         public int $dirtyScoreMs,
         public int $inflightExpiresAtMs,
+        public string $token,
     ) {}
 }

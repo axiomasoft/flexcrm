@@ -33,11 +33,14 @@ final class PhpRedisDirtySetClient implements DirtySetRedisInterface
 
     public function zAddNx(string $key, int $score, string $member, int $budgetMs = 50): bool
     {
-        $timeoutSec = max(0.001, $budgetMs / 1000);
-        $client = $this->connection($timeoutSec);
-        $client->setOption(Redis::OPT_READ_TIMEOUT, $timeoutSec);
+        $deadlineNs = hrtime(true) + max(0, $budgetMs) * 1_000_000;
+        $client = $this->connection($deadlineNs);
+        $readTimeout = $client->getOption(Redis::OPT_READ_TIMEOUT);
+        $maxRetries = $client->getOption(Redis::OPT_MAX_RETRIES);
 
         try {
+            $client->setOption(Redis::OPT_MAX_RETRIES, 0);
+            $client->setOption(Redis::OPT_READ_TIMEOUT, $this->remainingHintSeconds($deadlineNs));
             $res = $client->zAdd($key, ['NX'], (float) $score, $member);
             if ($res === false) {
                 throw new RuntimeException(sprintf('Redis ZADD NX failed on key "%s".', $key));
@@ -45,7 +48,8 @@ final class PhpRedisDirtySetClient implements DirtySetRedisInterface
 
             return (int) $res > 0;
         } finally {
-            $client->setOption(Redis::OPT_READ_TIMEOUT, $this->defaultTimeoutSeconds);
+            $client->setOption(Redis::OPT_READ_TIMEOUT, $readTimeout);
+            $client->setOption(Redis::OPT_MAX_RETRIES, $maxRetries);
         }
     }
 
@@ -143,28 +147,56 @@ final class PhpRedisDirtySetClient implements DirtySetRedisInterface
         return (int) $res;
     }
 
-    private function connection(?float $connectTimeoutSec = null): Redis
+    private function connection(?int $deadlineNs = null): Redis
     {
         if ($this->redis !== null && $this->redis->isConnected()) {
             return $this->redis;
         }
 
         $redis = new Redis();
-        $timeout = $connectTimeoutSec ?? $this->defaultTimeoutSeconds;
+        if ($deadlineNs !== null) {
+            $maxRetries = $redis->getOption(Redis::OPT_MAX_RETRIES);
+            $redis->setOption(Redis::OPT_MAX_RETRIES, 0);
+        }
+        $timeout = $this->remainingHintSeconds($deadlineNs);
         if (! $redis->connect($this->host, $this->port, $timeout, null, 0, $timeout)) {
             throw new RuntimeException(sprintf('Unable to connect to Redis at %s:%d.', $this->host, $this->port));
         }
 
-        if ($this->password !== null && $this->password !== '' && ! $redis->auth($this->password)) {
-            throw new RuntimeException('Redis authentication failed.');
+        if ($this->password !== null && $this->password !== '') {
+            $redis->setOption(Redis::OPT_READ_TIMEOUT, $this->remainingHintSeconds($deadlineNs));
+            if (! $redis->auth($this->password)) {
+                throw new RuntimeException('Redis authentication failed.');
+            }
         }
 
-        if ($this->database !== 0 && ! $redis->select($this->database)) {
-            throw new RuntimeException(sprintf('Unable to select Redis database %d.', $this->database));
+        if ($this->database !== 0) {
+            $redis->setOption(Redis::OPT_READ_TIMEOUT, $this->remainingHintSeconds($deadlineNs));
+            if (! $redis->select($this->database)) {
+                throw new RuntimeException(sprintf('Unable to select Redis database %d.', $this->database));
+            }
         }
 
+        if ($deadlineNs !== null) {
+            $redis->setOption(Redis::OPT_MAX_RETRIES, $maxRetries);
+            $redis->setOption(Redis::OPT_READ_TIMEOUT, $this->defaultTimeoutSeconds);
+        }
         $this->redis = $redis;
 
         return $this->redis;
+    }
+
+    private function remainingHintSeconds(?int $deadlineNs): float
+    {
+        if ($deadlineNs === null) {
+            return $this->defaultTimeoutSeconds;
+        }
+
+        $remainingNs = $deadlineNs - hrtime(true);
+        if ($remainingNs < 1_000) {
+            throw new RuntimeException('Redis hint deadline expired.');
+        }
+
+        return $remainingNs / 1_000_000_000;
     }
 }

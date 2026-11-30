@@ -66,8 +66,8 @@ final class RedisOutageSweepRecoveryTest extends TestCase
 
             $this->assertNotNull($coordinator->dirtyScore($accountId));
 
-            // Simulate total Redis crash / wipe while PG events remain unpublished.
-            $rawRedis->flushAll();
+            // Simulate loss of this test’s Redis hints while PG events remain unpublished.
+            OutboxPgAndRedisTestSupport::deleteDirtySetKeys($rawRedis, $keyPrefix, 4);
             $this->assertNull($coordinator->dirtyScore($accountId));
 
             // Fresh (<30s) rows must not trigger premature sweeper churn.
@@ -103,7 +103,7 @@ final class RedisOutageSweepRecoveryTest extends TestCase
             $consumer = new FencedConsumer(enforceOrdering: true);
 
             $handledSeqs = [];
-            $step = $loop->runOnce(static function (string $claimedAccount, int $maxBatch) use (
+            $step = $loop->runOnce(static function (string $claimedAccount, int $maxBatch, int $deadlineNs) use (
                 $accountId,
                 $db,
                 $consumer,
@@ -126,9 +126,9 @@ final class RedisOutageSweepRecoveryTest extends TestCase
                     }
                 };
 
-                $batch = $consumer->consumeBatch($db, $handler, 'worker-f07', $maxBatch);
+                $batch = $consumer->consumeBatch($db, $handler, 'worker-f07', $maxBatch, deadlineNs: $deadlineNs);
 
-                return new TenantSliceResult($batch->ackedCount, false);
+                return new TenantSliceResult($batch->ackedCount, $batch->deadlineReached);
             });
 
             $this->assertSame([1, 2, 3], $handledSeqs);
@@ -141,7 +141,7 @@ final class RedisOutageSweepRecoveryTest extends TestCase
             )->cnt;
             $this->assertSame(0, $unpublishedRemaining);
         } finally {
-            $rawRedis->flushAll();
+            OutboxPgAndRedisTestSupport::deleteDirtySetKeys($rawRedis, $keyPrefix, 4);
             $db?->disconnect();
             $db = null;
             OutboxPgAndRedisTestSupport::dropTempDatabase($admin, $dbName);

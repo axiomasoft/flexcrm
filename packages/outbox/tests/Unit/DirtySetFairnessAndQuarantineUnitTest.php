@@ -38,9 +38,9 @@ final class DirtySetFairnessAndQuarantineUnitTest extends TestCase
         $deliveredOrder = [];
         $worker = new FaultIsolatedWorkerLoop($coordinator, $quarantine);
 
-        $slices = $worker->runSlices(function (string $accountId, int $maxBatch, int $maxSliceMs) use (&$queues, &$deliveredOrder): TenantSliceResult {
+        $slices = $worker->runSlices(function (string $accountId, int $maxBatch, int $deadlineNs) use (&$queues, &$deliveredOrder): TenantSliceResult {
             $this->assertSame(50, $maxBatch);
-            $this->assertSame(1500, $maxSliceMs);
+            $this->assertGreaterThan(hrtime(true), $deadlineNs);
             $take = min($maxBatch, $queues[$accountId]);
             $queues[$accountId] -= $take;
             $deliveredOrder[] = $accountId.':'.$take;
@@ -66,14 +66,26 @@ final class DirtySetFairnessAndQuarantineUnitTest extends TestCase
         $this->assertNotNull($claim1);
         $this->assertSame(32000, $claim1->inflightExpiresAtMs);
 
-        // Before expiry, nothing available
+        // A fresh signal survives while the existing lease blocks a new claim.
+        $this->assertTrue($coordinator->signal('acc_orphan', 3000));
         $this->assertNull($coordinator->claimNext(0, 15000));
+        $this->assertSame(3000, $coordinator->dirtyScore('acc_orphan'));
 
         // After 30s expiry, reclaimed and popped cleanly
         $claim2 = $coordinator->claimNext(0, 32001);
         $this->assertNotNull($claim2);
         $this->assertSame('acc_orphan', $claim2->accountId);
-        $coordinator->complete('acc_orphan');
+        $this->assertSame(3000, $claim2->dirtyScoreMs);
+        $this->assertFalse($coordinator->complete($claim1, 32002));
+        $this->assertNull($coordinator->requeueTail($claim1, nowMs: 32002));
+        $this->assertNull($quarantine->quarantine($claim1, 32002));
+        $this->assertSame($claim2->inflightExpiresAtMs, $coordinator->inflightScore('acc_orphan'));
+        $coordinator->signal('acc_orphan', 32003);
+        $this->assertTrue($coordinator->complete($claim2, 32003));
+        $this->assertSame(32003, $coordinator->dirtyScore('acc_orphan'));
+        $claim3 = $coordinator->claimNext(0, 32004);
+        $this->assertNotNull($claim3);
+        $this->assertTrue($coordinator->complete($claim3, 32004));
 
         // Poisoned tenant -> quarantine + exit(75)
         $coordinator->signal('acc_bad', 40000);
@@ -109,6 +121,30 @@ final class DirtySetFairnessAndQuarantineUnitTest extends TestCase
 
         $this->assertTrue($goodProcessed);
         $this->assertSame('acc_good', $step2->accountId);
+    }
+
+    public function test_worker_exits_with_tempfail_when_redis_cannot_quarantine(): void
+    {
+        $redis = new InMemoryDirtySetRedis();
+        $redis->failOnQuarantine = true;
+        $coordinator = new RedisDirtySetCoordinator($redis, shardCount: 1);
+        $quarantine = new TenantQuarantinePolicy($redis, shardCount: 1);
+        $exitCode = null;
+        $worker = new FaultIsolatedWorkerLoop(
+            coordinator: $coordinator,
+            quarantine: $quarantine,
+            exitHandler: static function (int $code) use (&$exitCode): void {
+                $exitCode = $code;
+            },
+        );
+
+        $coordinator->signal('acc_bad', 1000);
+        $worker->runOnce(static function (): TenantSliceResult {
+            throw new RuntimePoisonedException('Failed to reset connection.');
+        }, 1100);
+
+        $this->assertSame(75, $exitCode);
+        $this->assertNotNull($coordinator->inflightScore('acc_bad'));
     }
 
     public function test_reconciliation_sweeper_recovers_stale_rows_and_isolates_broken_db(): void
