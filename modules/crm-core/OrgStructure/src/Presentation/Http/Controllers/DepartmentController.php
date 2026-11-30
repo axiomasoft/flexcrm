@@ -9,7 +9,7 @@ use FlexCrm\Modules\OrgStructure\Contracts\DepartmentTreeServiceInterface;
 use FlexCrm\Modules\OrgStructure\Infrastructure\Persistence\PgConnectionResolver;
 use FlexCrm\Modules\OrgStructure\Presentation\Http\Requests\OrgCommand;
 use FlexCrm\Modules\OrgStructure\Presentation\Http\Requests\OrgHttpContext;
-use FlexCrm\Modules\OrgStructure\Presentation\Http\Requests\OrgLocalPolicy;
+use FlexCrm\Modules\OrgStructure\Presentation\Http\Requests\OrgMutationPolicy;
 use FlexCrm\Modules\OrgStructure\Presentation\Http\Requests\OrgProblem;
 use FlexCrm\Modules\OrgStructure\Presentation\Http\Requests\OrgRead;
 use FlexCrm\Modules\OrgStructure\Presentation\Http\Requests\OrgRequest;
@@ -28,7 +28,7 @@ final readonly class DepartmentController
         private DepartmentTreeServiceInterface $departments,
         private OrgCommand $commands,
         private EtagPreconditionGuard $etags,
-        private OrgLocalPolicy $policy,
+        private OrgMutationPolicy $policy,
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -57,7 +57,7 @@ final readonly class DepartmentController
         $input = OrgRequest::input($request, ['name' => 'required|string|max:200', ...self::fields()]);
 
         return $this->commands->local($request, $actor, function () use ($request, $actor, $input): array {
-            $this->policy->consumeDepartment($actor->accountId);
+            $this->policy->consumeDepartment($actor);
             $this->assertHead($actor->companyId, $input['head_user_id'] ?? null);
             $node = $this->departments->createDepartment($actor, $actor->companyId, $input['name'],
                 $input['parent_id'] ?? null, $input['code'] ?? null, $input['head_user_id'] ?? null, (int) ($input['sort_order'] ?? 0));

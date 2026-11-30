@@ -4,165 +4,199 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\CrmCore\Feature\OrgStructure;
 
-use FlexChassis\Wire\WireError;
-use FlexCrm\Modules\OrgStructure\Application\TokenManagementFacade;
-use FlexCrm\Modules\OrgStructure\Contracts\Data\OrgActorContext;
-use FlexCrm\Modules\OrgStructure\Infrastructure\Search\NullSearchReadProjector;
-use FlexCrm\Modules\OrgStructure\Presentation\Http\Requests\OrgProblem;
-use FlexCrm\Modules\OrgStructure\Presentation\Http\Requests\OrgRequest;
-use FlexCrm\Modules\OrgStructure\Presentation\Http\Support\EtagPreconditionGuard;
-use FlexCrm\Modules\OrgStructure\Presentation\Http\Support\OpaqueCursorCodec;
-use Illuminate\Database\SQLiteConnection;
+use DateTimeImmutable;
+use FlexChassis\Outbox\Intent\UuidV7;
+use FlexChassis\Wire\Client\WireDeadlineBudget;
+use FlexChassis\Wire\Jcs\JcsDigest;
+use FlexChassis\Wire\Server\WireCall;
+use FlexChassis\Wire\Server\WireCommandStore;
+use FlexChassis\Wire\Signing\WireContext;
+use FlexChassis\Wire\Signing\WireHeaderConfig;
+use FlexChassis\Wire\Tests\Support\WireFixture;
+use FlexChassis\Wire\WireOperation;
+use FlexCrm\Modules\OrgStructure\Presentation\Http\Requests\OrgAccessProof;
+use FlexCrm\Modules\OrgStructure\Presentation\Http\Requests\OrgCommand;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Http\Request;
-use PDO;
-use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
-use PHPUnit\Framework\TestCase;
+use Tenant\Data\Context\Selection;
 
-#[Group('unit')]
-final class ApiPaginationEtagTokenAndSearchTest extends TestCase
+require_once __DIR__.'/OrgRestApiTest.php';
+
+#[Group('pg-integration')]
+final class ApiPaginationEtagTokenAndSearchTest extends OrgHttpPostgresTestCase
 {
-    public function test_forward_and_reverse_cursors_keep_ties_in_uuid_order(): void
+    public function test_http_keyset_pagination_keeps_ties_in_order_and_rejects_bad_input(): void
     {
-        $codec = new OpaqueCursorCodec(str_repeat('k', 32));
-        $rows = [
-            ['sort' => 'a', 'id' => '01'], ['sort' => 'a', 'id' => '02'],
-            ['sort' => 'a', 'id' => '03'], ['sort' => 'b', 'id' => '04'], ['sort' => 'b', 'id' => '05'],
-        ];
-        $key = static fn (array $row): array => [$row['sort'], $row['id']];
-        $first = $codec->page(array_slice($rows, 0, 3), 2, 'tenant/users', null, $key);
-        $next = $codec->decode($first['meta']['next_cursor'], 'tenant/users');
-        self::assertSame(['a', '02', false], $next);
-        $second = $codec->page(array_slice($rows, 2, 3), 2, 'tenant/users', $next, $key);
-        $third = $codec->page([$rows[4]], 2, 'tenant/users', $codec->decode($second['meta']['next_cursor'], 'tenant/users'), $key);
-        self::assertSame($rows, [...$first['data'], ...$second['data'], ...$third['data']]);
-        self::assertNull($third['meta']['next_cursor']);
-        self::assertFalse($third['meta']['has_more']);
-        $previous = $codec->decode($second['meta']['prev_cursor'], 'tenant/users');
-        self::assertSame(['a', '03', true], $previous);
-        $prior = $codec->page([$rows[1], $rows[0]], 2, 'tenant/users', $previous, $key);
-        self::assertSame($first['data'], $prior['data']);
-        self::assertNull($prior['meta']['prev_cursor']);
-    }
-
-    public function test_database_keyset_query_traverses_equal_sort_values_without_offset(): void
-    {
-        $db = new SQLiteConnection(new PDO('sqlite::memory:'));
-        $db->statement('CREATE TABLE collection_rows (id TEXT PRIMARY KEY, sort_key TEXT NOT NULL)');
-        $db->table('collection_rows')->insert([
-            ['sort_key' => 'a', 'id' => '01'], ['sort_key' => 'a', 'id' => '02'],
-            ['sort_key' => 'a', 'id' => '03'], ['sort_key' => 'b', 'id' => '04'],
-        ]);
-        $db->enableQueryLog();
-        $codec = new OpaqueCursorCodec(str_repeat('k', 32));
-        $select = static fn (?array $cursor): array => array_map(
-            get_object_vars(...),
-            $codec->select($db->table('collection_rows'), 'sort_key', 'id', $cursor, 2),
-        );
-        $key = static fn (array $row): array => [$row['sort_key'], $row['id']];
-        $page = $codec->page($select(null), 2, 'companies', null, $key);
-        $cursor = $codec->decode($page['meta']['next_cursor'], 'companies');
-        $second = $codec->page($select($cursor), 2, 'companies', $cursor, $key);
-        self::assertSame(['01', '02', '03', '04'], array_column([...$page['data'], ...$second['data']], 'id'));
-        $previous = $codec->decode($second['meta']['prev_cursor'], 'companies');
-        self::assertSame($page['data'], $codec->page($select($previous), 2, 'companies', $previous, $key)['data']);
-        foreach ($db->getQueryLog() as $query) {
-            self::assertStringNotContainsString('offset', strtolower($query['query']));
+        $queries = [];
+        $this->app['events']->listen(QueryExecuted::class, static function (QueryExecuted $query) use (&$queries): void {
+            if ($query->connectionName === 'tenant') {
+                $queries[] = $query->sql;
+            }
+        });
+        $users = [self::ACTOR, $this->member];
+        sort($users);
+        foreach (['users' => $users, 'departments' => $this->departments] as $collection => $ids) {
+            $path = '/api/v1/org/'.$collection;
+            $first = self::json($this->request('GET', $path.'?limit=1'), 200);
+            self::assertTrue($first['meta']['has_more']);
+            $second = self::json($this->request('GET', $path.'?limit=1&cursor='.rawurlencode($first['meta']['next_cursor'])), 200);
+            self::assertSame($ids, array_column([...$first['data'], ...$second['data']], 'id'));
+            self::assertFalse($second['meta']['has_more']);
+            self::assertNull($second['meta']['next_cursor']);
+            $reverse = self::json($this->request('GET', $path.'?limit=1&cursor='.rawurlencode($second['meta']['prev_cursor'])), 200);
+            self::assertSame($first['data'], $reverse['data']);
+            self::assertSame('invalid_cursor', self::json($this->request('GET', $path.'?cursor=%25%3D'), 400)['error_code']);
+            self::assertSame('validation_failed', self::json($this->request('GET', $path.'?limit=101'), 422)['error_code']);
+        }
+        self::assertNotEmpty($queries);
+        foreach ($queries as $query) {
+            self::assertDoesNotMatchRegularExpression('/\boffset\b/i', $query);
         }
     }
 
-    #[DataProvider('invalidCursorModes')]
-    public function test_cursor_tampering_or_scope_drift_fails_closed(string $mode): void
+    public function test_etag_precondition_is_enforced_and_advances_on_patch(): void
     {
-        $codec = new OpaqueCursorCodec(str_repeat('k', 32));
-        $token = $codec->encode('tenant-one', 'a', '01', false);
-        if ($mode === 'tampered') {
-            $token[0] = $token[0] === 'A' ? 'B' : 'A';
-        } elseif ($mode === 'malformed') {
-            $token = '%====';
+        foreach (['/api/v1/org/companies/'.self::COMPANY => ['name' => 'New Company'],
+            '/api/v1/org/departments/'.$this->departments[0] => ['name' => 'New Department'],
+            '/api/v1/org/settings' => ['locale' => 'en']] as $path => $data) {
+            $get = $this->request('GET', $path);
+            self::json($get, 200);
+            $etag = $get->headers->get('ETag');
+            self::assertMatchesRegularExpression('/^"v[0-9]+-[0-9a-f]{8}"$/', $etag);
+            $key = ['Idempotency-Key' => 'patch-'.substr(hash('sha256', $path), 0, 12)];
+            self::assertSame('precondition_required', self::json($this->request('PATCH', $path, $data, $key), 428)['error_code']);
+            self::assertSame('precondition_failed', self::json($this->request('PATCH', $path, $data, $key + ['If-Match' => '"v0-00000000"']), 412)['error_code']);
+            $changed = $this->request('PATCH', $path, $data, $key + ['If-Match' => $etag]);
+            self::assertSame($data, array_intersect_key(self::json($changed, 200), $data));
+            self::assertNotSame($etag, $changed->headers->get('ETag'));
+            self::assertSame($changed->headers->get('ETag'), $this->request('GET', $path)->headers->get('ETag'));
         }
-        $this->expectExceptionMessage('invalid_cursor');
-        $codec->decode($token, $mode === 'scope' ? 'tenant-two' : 'tenant-one');
     }
 
-    public static function invalidCursorModes(): iterable
+    public function test_idempotency_replays_identical_commands_and_rejects_drift_and_advisory_lock_contention(): void
     {
-        yield 'tampered' => ['tampered'];
-        yield 'malformed' => ['malformed'];
-        yield 'different tenant' => ['scope'];
-    }
+        $path = '/api/v1/org/departments';
+        $key = ['Idempotency-Key' => 'department-command'];
+        $input = ['name' => 'Operations Extension', 'sort_order' => 12];
+        $first = self::json($this->request('POST', $path, $input, $key), 201);
+        $replayed = $this->request('POST', $path, array_reverse($input, true), $key);
+        self::assertSame($first, self::json($replayed, 201));
+        self::assertSame('true', $replayed->headers->get('X-FlexCrm-Idempotency-Replayed'));
+        self::assertSame('idempotency_key_conflict',
+            self::json($this->request('POST', $path, ['name' => 'Different'], $key), 409)['error_code']);
 
-    public function test_limit_is_bounded(): void
-    {
-        self::assertSame(100, OrgRequest::limit(Request::create('/?limit=100')));
-        $this->expectExceptionMessage('validation_failed');
-        OrgRequest::limit(Request::create('/?limit=101'));
-    }
-
-    public function test_etag_is_canonical_and_advances_when_revision_changes(): void
-    {
-        $guard = new EtagPreconditionGuard();
-        $tag = $guard->tag(2, ["\u{E000}" => 'one', "\u{1F407}" => 'two']);
-        $expected = hash('sha256', "{\"\u{1F407}\":\"two\",\"\u{E000}\":\"one\"}");
-        self::assertSame('"v2-'.substr($expected, 0, 8).'"', $tag);
-        self::assertSame($tag, $guard->tag(2, ["\u{1F407}" => 'two', "\u{E000}" => 'one']));
-        self::assertNotSame($tag, $guard->tag(3, ["\u{1F407}" => 'two', "\u{E000}" => 'one']));
-        $guard->assertMatch($tag, $tag);
-    }
-
-    #[DataProvider('failedMatches')]
-    public function test_bad_precondition_returns_a_distinct_problem(?string $header, int $status, string $code): void
-    {
+        $otherSession = $this->runtimePdo();
+        $otherSession->beginTransaction();
         try {
-            (new EtagPreconditionGuard())->assertMatch($header, '"v2-00eedc42"');
-            self::fail('Write precondition accepted.');
-        } catch (OrgProblem $problem) {
-            self::assertSame($status, $problem->status);
-            self::assertSame($code, $problem->errorCode);
+            $context = WireContext::fromClaims(WireFixture::claims(), new WireHeaderConfig('FlexCrm', 'crm-core'));
+            $call = new WireCall(new WireOperation('org.departments.store', 'POST', '/internal/v1/org/rest-command'),
+                UuidV7::generate(), hash('sha256', 'spa:'.self::ACTOR.':'.self::ACTOR.':busy'), $context,
+                JcsDigest::ofCanonical('{}'), 2000, WireDeadlineBudget::start(2000), '', '', '{}');
+            $lockKey = (new WireCommandStore('org', OrgCommand::TABLE, false))->lockKey($call);
+            $lock = $otherSession->prepare('SELECT pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended(?, 6051))');
+            $lock->execute([$lockKey]);
+            self::assertTrue($lock->fetchColumn());
+            $busy = $this->request('POST', $path, ['name' => 'Busy'], ['Idempotency-Key' => 'busy']);
+            self::assertSame('command_in_progress', self::json($busy, 409)['error_code']);
+            self::assertSame('1', $busy->headers->get('Retry-After'));
+        } finally {
+            $otherSession->rollBack();
         }
+        $overQuota = $this->request('POST', $path, ['name' => 'Over limit'], ['Idempotency-Key' => 'quota']);
+        self::assertSame('quota_exceeded', self::json($overQuota, 402)['error_code']);
+        self::assertSame(1, $this->admin->table('org.org_departments')->where('name', 'Operations Extension')->count());
     }
 
-    public static function failedMatches(): iterable
+    public function test_stale_tenant_policy_stops_the_command_before_writing(): void
     {
-        yield [null, 428, 'precondition_required'];
-        yield ['"v1-00eedc42"', 412, 'precondition_failed'];
-        yield ['W/"v2-00eedc42"', 412, 'precondition_failed'];
-        yield ['*', 412, 'precondition_failed'];
+        $this->admin->table('org.org_entitlement_cache')->update(['policy_epoch' => 2]);
+        $response = $this->request('POST', '/api/v1/org/departments', ['name' => 'Stale write'], ['Idempotency-Key' => 'stale-policy']);
+        self::assertSame('authorization_changed', self::json($response, 409)['error_code']);
+        self::assertFalse($this->admin->table('org.org_departments')->where('name', 'Stale write')->exists());
     }
 
-    #[DataProvider('forbiddenAbilities')]
-    public function test_pat_cannot_mint_ungranted_or_wildcard_abilities(array $abilities, int $status): void
+    public function test_pat_lifecycle_checks_role_hides_secret_and_revokes_admission(): void
     {
-        try {
-            TokenManagementFacade::assertAbilities($abilities, ['org.company.view']);
-            self::fail('Untrusted ability accepted.');
-        } catch (WireError $problem) {
-            self::assertSame($status, $problem->status);
+        $tokenId = UuidV7::generate();
+        $secret = 'flx_pat_'.bin2hex(random_bytes(32));
+        $tokens = [];
+        $this->controlPlane(static function (string $operation, WireCall $call) use ($secret, $tokenId, &$tokens): array {
+            $input = $call->payload();
+            self::assertSame(self::ACCOUNT, $input->account_id);
+            if ($operation === 'issue-token') {
+                self::assertSame(self::COMPANY, $input->company_id);
+                self::assertSame(self::ROLE, $input->active_role_id);
+                self::assertSame(['org.company.view'], $input->abilities);
+                self::assertSame(3600, $input->ttl_seconds);
+                $tokens[$tokenId] = [
+                    'token_id' => $tokenId, 'account_id' => self::ACCOUNT, 'company_id' => self::COMPANY,
+                    'active_role_id' => self::ROLE, 'name' => $input->name, 'abilities' => $input->abilities,
+                    'principal_type' => 'api_key', 'expires_at' => (new DateTimeImmutable('+1 hour'))->format(DATE_ATOM),
+                    'digest' => hash('sha256', $secret),
+                ];
+
+                return $tokens[$tokenId] + ['token' => $secret];
+            }
+            if ($operation === 'revoke-token') {
+                self::assertSame($tokenId, $input->token_id);
+                unset($tokens[$tokenId]);
+
+                return ['token_id' => $tokenId];
+            }
+            self::assertSame('list-tokens', $operation);
+
+            return ['tokens' => array_values($tokens)];
+        });
+        // Use the authority fixture only at the host admission seam. Routes and authorization still run normally.
+        $this->app->instance('crm.tenancy.http_admission', static function (Request $request) use (&$tokens, $tokenId): Selection {
+            $bearer = $request->bearerToken();
+            if ($bearer !== null && (!isset($tokens[$tokenId]) || !hash_equals($tokens[$tokenId]['digest'], hash('sha256', $bearer)))) {
+                $request->attributes->remove(OrgAccessProof::class);
+            }
+
+            return $request->attributes->get(Selection::class);
+        });
+
+        $url = '/api/v1/auth/tokens';
+        $key = ['Idempotency-Key' => 'mint-pat'];
+        foreach ([['*', 422], ['ai.*', 422], ['org.member.edit.all', 403]] as [$ability, $status]) {
+            self::json($this->request('POST', $url, ['name' => 'Denied', 'abilities' => [$ability]], $key), $status);
         }
+        $input = ['name' => 'Integration', 'abilities' => ['org.company.view'], 'ttl_seconds' => 3600];
+        $created = self::json($this->request('POST', $url, $input, $key), 201);
+        self::assertSame($secret, $created['plain_text_token']);
+        self::assertSame($tokenId, $created['id']);
+        self::assertSame(self::ROLE, $created['active_role_id']);
+        self::assertArrayNotHasKey('plain_text_token', self::json($this->request('POST', $url, $input, $key), 201));
+        $listed = self::json($this->request('GET', $url), 200)['data'];
+        self::assertSame([$tokenId], array_column($listed, 'id'));
+        self::assertArrayNotHasKey('digest', $listed[0]);
+        self::assertArrayNotHasKey('plain_text_token', $listed[0]);
+        $bearer = ['Authorization' => 'Bearer '.$secret];
+        self::assertSame('pat_cannot_mint_tokens', self::json($this->request('POST', $url, $input, $key + $bearer,
+            principal: 'api_key', principalId: $tokenId), 403)['error_code']);
+        self::json($this->request('GET', '/api/v1/org/companies', headers: $bearer, principal: 'api_key', principalId: $tokenId), 200);
+
+        $cacheKey = 't:'.self::ACCOUNT.':pat:'.$tokenId.':state';
+        $this->tenant(fn () => $this->app['cache']->store('tenant')->put($cacheKey, ['active' => true], 30));
+        $this->tenant(fn () => self::assertSame(['active' => true], $this->app['cache']->store('tenant')->get($cacheKey)));
+        self::assertSame(204, $this->request('DELETE', $url.'/'.$tokenId, headers: ['Idempotency-Key' => 'revoke-pat'])->getStatusCode());
+        $this->tenant(fn () => self::assertNull($this->app['cache']->store('tenant')->get($cacheKey)));
+        self::json($this->request('GET', '/api/v1/org/companies', headers: $bearer, principal: 'api_key', principalId: $tokenId), 401);
     }
 
-    public static function forbiddenAbilities(): iterable
+    public function test_search_respects_company_rls_and_does_not_match_or_snippet_hidden_data(): void
     {
-        yield [['*'], 422];
-        yield [['ai.*'], 422];
-        yield [['org.member.edit'], 403];
-        yield [['org.company.view', 'org.member.edit'], 403];
-    }
-
-    public function test_search_projector_drops_hidden_values_and_nested_fields(): void
-    {
-        $actor = new OrgActorContext('account', 'company', 'scoped', 'user');
-        $projector = new NullSearchReadProjector();
-        $candidate = [
-            'id' => 'user', 'type' => 'user', 'display_name' => 'Alice', 'phone' => 'secret',
-            'email' => 'secret', 'salary' => 'secret', 'company_name' => ['inn' => 'secret'],
-            'inn' => 'secret', 'passport' => 'secret', 'cost_price' => 'secret', 'margin' => 'secret',
-        ];
-        self::assertSame(['id' => 'user', 'type' => 'user', 'display_name' => 'Alice'], $projector->projectRead($actor, $candidate));
-        self::assertTrue($projector->allowsQueryField('display_name'));
-        foreach (['salary', 'phone', 'email', 'inn', 'passport', 'cost_price', 'margin', 'unlisted'] as $field) {
-            self::assertFalse($projector->allowsQueryField($field));
-        }
-        self::assertNull($projector->projectRead($actor, ['id' => 'user', 'type' => 'user', 'display_name' => ['phone' => 'secret']]));
+        $path = '/api/v1/search';
+        $response = $this->request('GET', $path.'?q=Mercury&types=company,department,user');
+        $results = self::json($response, 200)['data'];
+        self::assertEqualsCanonicalizing(['company', 'department', 'user'], array_values(array_unique(array_column($results, 'type'))));
+        self::assertNotContains($this->foreignCompany, array_column($results, 'id'));
+        self::assertNotContains($this->foreignUser, array_column($results, 'id'));
+        self::assertStringNotContainsString('Foreign', $response->getContent());
+        self::assertStringNotContainsString('payrollsecret', $response->getContent());
+        self::assertSame([], self::json($this->request('GET', $path.'?q=payrollsecret'), 200)['data']);
+        self::assertSame('invalid_query_field', self::json($this->request('GET', $path.'?q=payrollsecret&field=salary'), 400)['error_code']);
     }
 }

@@ -32,7 +32,8 @@ final readonly class OrgHttpContext
         }
         $scope = OrgScopeExtensionDecoder::requiredScope($frame->isolation);
         if ($frame->isolation->identity->id !== $proof->accountId || $scope['companyId'] !== $proof->companyId
-            || $scope['actorId'] !== $proof->actorId || $scope['activeRoleId'] !== $proof->roleId) {
+            || $scope['actorId'] !== $proof->actorId || $scope['activeRoleId'] !== $proof->roleId
+            || $scope['orgEpoch'] !== (string) $proof->orgEpoch) {
             throw new OrgProblem('tenant_scope_mismatch', 403);
         }
         if ($spa && $proof->principalType !== 'spa') {

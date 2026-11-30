@@ -4,72 +4,353 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\CrmCore\Feature\OrgStructure;
 
-use FlexCrm\Modules\OrgStructure\Presentation\Http\Requests\OrgProblem;
-use FlexCrm\Modules\OrgStructure\Presentation\Http\Requests\OrgRequest;
-use FlexCrm\Modules\OrgStructure\Presentation\Http\Resources\OrgResource;
-use Illuminate\Container\Container;
-use Illuminate\Events\Dispatcher;
+use DateTimeImmutable;
+use FlexChassis\Outbox\Database\Migrations\IntegrationSchemaInstaller;
+use FlexChassis\Outbox\Intent\UuidV7;
+use FlexChassis\Runtime\Http\ContextRequestBoundaryMiddleware;
+use FlexChassis\Runtime\PostgresIdentity;
+use FlexChassis\Testing\GuardedPostgresProvisioner;
+use FlexChassis\Testing\PostgresAdmin;
+use FlexChassis\Testing\TestGuardConfig;
+use FlexChassis\Testing\TestRunJournal;
+use FlexChassis\Wire\Client\WireClient;
+use FlexChassis\Wire\Client\WireTransportInterface;
+use FlexChassis\Wire\Tests\Support\WireFixture;
+use FlexChassis\Wire\WireOperation;
+use FlexChassis\Wire\WireProtocol;
+use FlexChassis\Wire\WireRequest;
+use FlexChassis\Wire\WireResponse;
+use FlexChassis\Wire\WireResult;
+use FlexCrm\Modules\OrgStructure\Domain\OrgIdentifier;
+use FlexCrm\Modules\OrgStructure\Infrastructure\OrgStructureServiceProvider;
+use FlexCrm\Modules\OrgStructure\Infrastructure\Wire\ControlPlaneIdentityWireClient;
+use FlexCrm\Modules\OrgStructure\Presentation\Http\Requests\OrgAccessProof;
+use FlexCrm\Modules\Provisioning\Infrastructure\Postgres\ClusterRoleBootstrapper;
+use FlexCrm\Tests\CrmCore\Tenancy\RuntimeTestCase;
+use Illuminate\Contracts\Http\Kernel;
+use Illuminate\Database\Connection;
+use Illuminate\Database\Connectors\PostgresConnector;
+use Illuminate\Foundation\Application;
 use Illuminate\Http\Request;
-use Illuminate\Routing\Router;
-use Illuminate\Support\Facades\Facade;
+use Opis\JsonSchema\Errors\ErrorFormatter;
+use Opis\JsonSchema\Validator;
+use PDO;
+use Pdo\Pgsql;
 use PHPUnit\Framework\Attributes\Group;
-use PHPUnit\Framework\TestCase;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Yaml\Yaml;
+use Tenant\Contracts\Runtime\TenantRuntime;
+use Tenant\Data\Context\Purpose;
+use Tenant\Data\Context\Selection;
+use Tenant\Laravel\Http\ContextRequestBoundary;
 
-#[Group('unit')]
-final class OrgRestApiTest extends TestCase
+require_once dirname(__DIR__).'/Tenancy/SafeTenantRuntimeL1L2Test.php';
+require_once dirname(__DIR__, 5).'/packages/wire/tests/Support/WireFixture.php';
+require_once dirname(__DIR__, 5).'/packages/outbox/database/migrations/integration_schema_installer.php';
+require_once dirname(__DIR__, 5).'/modules/crm-core/OrgStructure/src/Infrastructure/OrgStructureServiceProvider.php';
+require_once dirname(__DIR__, 5).'/modules/control-plane/Provisioning/src/Infrastructure/Postgres/ClusterRoleBootstrapper.php';
+
+/** Boots real routes and tenant transactions. Only admission and the outbound Wire transport are test boundaries. */
+abstract class OrgHttpPostgresTestCase extends RuntimeTestCase
 {
-    public function test_route_catalog_covers_rest_and_wire_without_registration(): void
-    {
-        $container = new Container();
-        $router = new Router(new Dispatcher($container), $container);
-        $container->instance('router', $router);
-        $previous = Facade::getFacadeApplication();
-        Facade::clearResolvedInstance('router');
-        Facade::setFacadeApplication($container);
-        try {
-            require dirname(__DIR__, 3).'/routes/api_org.php';
-            require dirname(__DIR__, 3).'/routes/wire_org.php';
+    protected Application $app;
+    protected Connection $admin;
+    protected string $member;
+    protected string $foreignCompany;
+    protected string $foreignUser;
+    protected array $departments;
+    protected string $host;
+    protected int $port;
+    protected string $database;
+    private string $adminUser;
+    private string $adminPassword;
+    private GuardedPostgresProvisioner $provisioner;
+    private array $ownedDatabases = [];
 
-            $routes = $router->getRoutes()->getRoutes();
-            self::assertCount(31, $routes);
-            foreach ($routes as $route) {
-                self::assertDoesNotMatchRegularExpression('#(^|/)register($|/)#i', $route->uri());
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $guard = TestGuardConfig::forPrefix('flexcrm');
+        $this->host = self::liveValue('TEST_PGHOST');
+        $guard->assertEnvironmentAndHost($this->host);
+        $this->port = (int) self::liveValue('TEST_PGPORT');
+        $this->adminUser = self::liveValue('TEST_PGUSERNAME');
+        $this->adminPassword = getenv('TEST_PGPASSWORD') ?: '';
+        $catalog = (new PostgresAdmin($this->host, (string) $this->port, self::liveValue('TEST_PGMAINTENANCE_DB'),
+            $this->adminUser, $this->adminPassword))->catalog();
+        $this->provisioner = new GuardedPostgresProvisioner($guard, $catalog, new TestRunJournal($guard));
+        $this->database = 'acc_'.bin2hex(random_bytes(8)).'_sim_'.$guard->runId();
+        $this->createDatabase($this->database);
+        $admin = $this->pdo($this->database, $this->adminUser, $this->adminPassword);
+        self::assertSame(19, intdiv((int) $admin->query('SHOW server_version_num')->fetchColumn(), 10000));
+        $passwords = [];
+        foreach (ClusterRoleBootstrapper::loginRoleNames() as $role) {
+            $passwords[$role] = self::liveValue('FLEXCRM_DB_PASSWORD_'.strtoupper($role));
+        }
+        (new ClusterRoleBootstrapper())->bootstrapClusterRoles($admin, $passwords);
+        $admin->exec('GRANT org_tree_reader TO CURRENT_USER WITH ADMIN OPTION');
+        $admin->exec('GRANT CONNECT ON DATABASE "'.$this->database.'" TO crm_core_runtime');
+        $this->app = $this->bootRuntime(
+            static fn (array $route): PDO => new PostgresConnector()->connect($route),
+            routeOverrides: ['host' => $this->host, 'port' => $this->port, 'database' => $this->database],
+            password: $passwords['crm_core_runtime'],
+        );
+        $base = [
+            'driver' => 'pgsql', 'host' => $this->host, 'port' => $this->port, 'database' => $this->database,
+            'username' => $this->adminUser, 'password' => $this->adminPassword, 'url' => null, 'sslmode' => 'prefer',
+        ];
+        $this->app['config']->set([
+            'app.key' => 'base64:'.base64_encode(str_repeat('p', 32)),
+            'database.connections.tenant_direct' => $base,
+            'database.connections.tenant_bootstrap_admin' => $base,
+        ]);
+        if (!$this->app->getProvider(OrgStructureServiceProvider::class)) {
+            $this->app->register(OrgStructureServiceProvider::class);
+        }
+        $migrator = $this->app->make('migrator');
+        $migrator->setConnection('tenant_direct');
+        $migrator->getRepository()->createRepository();
+        $migrator->run([$this->app->databasePath('migrations')]);
+        $this->admin = $this->app['db']->connection('tenant_direct');
+        (new IntegrationSchemaInstaller())->install($this->admin, ownerRole: 'crm_core_owner',
+            executeRoles: ['crm_core_runtime'], workerRoles: ['crm_core_worker'], daysBefore: 0, daysAhead: 0);
+        $this->seed();
+    }
+
+    protected function tearDown(): void
+    {
+        try {
+            if (isset($this->app)) {
+                foreach (array_keys($this->app['db']->getConnections()) as $connection) {
+                    $this->app['db']->purge($connection);
+                }
             }
-            self::assertSame('org.companies.tree', $router->getRoutes()->match(Request::create('/api/v1/org/companies/tree'))->getName());
-            self::assertSame('org.tokens.destroy', $router->getRoutes()->match(Request::create('/api/v1/auth/tokens/abc', 'DELETE'))->getName());
-            self::assertSame('crm-core.org.get_company_tree', $router->getRoutes()->match(Request::create('/internal/v1/org/get-company-tree', 'POST'))->getName());
+            foreach (array_reverse($this->ownedDatabases) as $database) {
+                $this->provisioner->drop($database, $database);
+            }
         } finally {
-            Facade::clearResolvedInstance('router');
-            Facade::setFacadeApplication($previous);
+            parent::tearDown();
         }
     }
 
-    public function test_projection_uses_only_declared_fields(): void
+    private function createDatabase(string $database): void
     {
-        $source = ['id' => 'abc', 'full_name' => 'Alice', 'status' => 'active', 'salary' => '500', 'email' => 'alice@example.test'];
-        $result = (new OrgResource($source, OrgResource::USER))->toArray(Request::create('/'));
-
-        self::assertSame(['id' => 'abc', 'full_name' => 'Alice', 'status' => 'active'], $result);
+        $this->provisioner->create($database);
+        $this->ownedDatabases[] = $database;
     }
 
-    public function test_command_rejects_duplicate_keys_before_framework_input_coercion(): void
+    /** @param class-string<PDO> $pdoClass */
+    protected function controlDatabase(string $pdoClass = PDO::class): Connection
     {
-        $request = Request::create('/', 'PATCH', content: '{"name":"one","n\u0061me":"two"}');
-        try {
-            OrgRequest::body($request);
-            self::fail('Duplicate key accepted.');
-        } catch (OrgProblem $problem) {
-            self::assertSame(400, $problem->status);
-            self::assertSame('invalid_json', $problem->errorCode);
+        $database = 'flexcrm_test_'.TestGuardConfig::forPrefix('flexcrm')->runId().'_cp';
+        $this->createDatabase($database);
+        $this->app['config']->set('database.connections.central', [
+            'driver' => 'pgsql', 'host' => $this->host, 'port' => $this->port, 'database' => $database,
+            'username' => $this->adminUser, 'password' => $this->adminPassword, 'url' => null, 'sslmode' => 'prefer',
+        ]);
+
+        return $this->app['db']->connection('central')
+            ->setPdo($this->pdo($database, $this->adminUser, $this->adminPassword, $pdoClass));
+    }
+
+    protected function runtimePdo(): PDO
+    {
+        return $this->pdo($this->database, 'crm_core_runtime', self::liveValue('FLEXCRM_DB_PASSWORD_CRM_CORE_RUNTIME'));
+    }
+
+    /** @param class-string<PDO> $pdoClass */
+    private function pdo(string $db, string $login, string $password, string $pdoClass = PDO::class): PDO
+    {
+        $pdo = new $pdoClass("pgsql:host={$this->host};port={$this->port};dbname={$db};connect_timeout=5", $login, $password, [
+            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_PERSISTENT => false,
+            PDO::ATTR_EMULATE_PREPARES => false, Pgsql::ATTR_DISABLE_PREPARES => true,
+        ]);
+        PostgresIdentity::verify($pdo, $db, $login, restricted: $login !== $this->adminUser);
+
+        return $pdo;
+    }
+
+    private function seed(): void
+    {
+        $this->member = UuidV7::generate();
+        $this->foreignUser = UuidV7::generate();
+        $this->foreignCompany = UuidV7::generate();
+        $this->departments = [UuidV7::generate(), UuidV7::generate()];
+        sort($this->departments);
+        $this->admin->transaction(function (): void {
+            $db = $this->admin;
+            $db->table('public.tenant_binding')->update([
+                'resource_ref' => self::RESOURCE, 'incarnation' => self::INCARNATION, 'recovery_generation' => self::GENERATION,
+            ]);
+            $root = OrgIdentifier::companyLabel(self::COMPANY);
+            $foreign = OrgIdentifier::companyLabel($this->foreignCompany);
+            $db->table('org.org_companies')->insert([
+                ['id' => self::COMPANY, 'name' => 'Mercury Holding', 'kind' => 'holding_root', 'is_holding_root' => true,
+                    'label' => $root, 'path' => $root, 'parent_company_id' => null],
+                ['id' => $this->foreignCompany, 'name' => 'Mercury Foreign Company', 'kind' => 'legal_entity', 'is_holding_root' => false,
+                    'label' => $foreign, 'path' => $root.'.'.$foreign, 'parent_company_id' => self::COMPANY],
+            ]);
+            foreach ([[self::ACTOR, self::COMPANY, 'Mercury Owner'], [$this->member, self::COMPANY, 'Mercury Member'],
+                [$this->foreignUser, $this->foreignCompany, 'Mercury Foreign User']] as [$user, $company, $name]) {
+                $db->table('org.org_users')->insert(['id' => $user, 'full_name' => $name, 'is_company_owner' => $user === self::ACTOR,
+                    'email' => 'payrollsecret-'.$user.'@example.test', 'locale' => 'kk', 'revocation_epoch' => 1]);
+                $db->table('org.org_company_members')->insert(['company_id' => $company, 'user_id' => $user]);
+            }
+            foreach ([$this->departments[0] => self::COMPANY, $this->departments[1] => self::COMPANY,
+                UuidV7::generate() => $this->foreignCompany] as $department => $company) {
+                $label = OrgIdentifier::departmentLabel($department);
+                $db->table('org.org_departments')->insert(['id' => $department, 'company_id' => $company, 'label' => $label,
+                    'path' => $label, 'name' => $company === self::COMPANY ? 'Mercury Operations' : 'Mercury Foreign Department']);
+            }
+            $payload = json_encode(['features' => ['org.holding_mode' => true],
+                'limits' => ['org.departments.max' => '3', 'org.seats.max' => '10']], JSON_THROW_ON_ERROR);
+            $db->table('org.org_entitlement_cache')->insert(['id' => 1, 'account_id' => self::ACCOUNT, 'policy_epoch' => 1,
+                'base_plan_version' => 'v1', 'org_mode' => 'holding', 'payload_json' => $payload, 'payload_jcs' => $payload,
+                'key_id' => 'fixture', 'ed25519_sig' => str_repeat('0', 128), 'issued_at' => new DateTimeImmutable(),
+                'expires_at' => new DateTimeImmutable('+1 hour'), 'stale_until' => new DateTimeImmutable('+2 hours')]);
+        });
+    }
+
+    protected function epoch(): int
+    {
+        return (int) $this->admin->table('org.org_tree_meta')->value('hierarchy_epoch');
+    }
+
+    protected function tenantSelection(string $actor, string $company, string $mode = 'scoped'): Selection
+    {
+        return $this->selection($this->scopeRef([
+            'actorId' => $actor, 'companyId' => $company, 'companyMode' => $mode, 'orgEpoch' => (string) $this->epoch(),
+        ]));
+    }
+
+    protected function tenant(callable $callback, string $actor = self::ACTOR, string $company = self::COMPANY): mixed
+    {
+        return $this->app->make(TenantRuntime::class)->run($this->tenantSelection($actor, $company), new Purpose('tenant:http'), $callback(...));
+    }
+
+    protected function request(string $method, string $path, array $input = [], array $headers = [],
+        string $actor = self::ACTOR, string $mode = 'scoped', string $principal = 'spa', ?string $principalId = null,
+    ): Response {
+        $request = Request::create($path, $method, server: ['HTTP_ACCEPT' => 'application/json', 'CONTENT_TYPE' => 'application/json'],
+            content: json_encode((object) $input, JSON_THROW_ON_ERROR));
+        $request->headers->add($headers);
+        $request->attributes->set(OrgAccessProof::class, new OrgAccessProof(
+            self::ACCOUNT, self::COMPANY, $actor, self::ROLE, $principal, $principalId ?? $actor, 1, 1, $this->epoch(),
+            ['org.company.view', 'org.company.create', 'org.company.edit', 'org.department.view', 'org.department.create',
+                'org.department.edit', 'org.member.view', 'org.member.edit', 'org.settings.view', 'org.settings.edit',
+                'wsp.member.remove', 'org.member.invite', 'holding_tree'],
+            ['org.company.view'], assignableRoleIds: [self::ROLE],
+        ));
+
+        return $this->dispatch($request, $this->tenantSelection($actor, self::COMPANY, $mode));
+    }
+
+    protected function dispatch(Request $request, Selection $selection): Response
+    {
+        $request->attributes->set(Selection::class, $selection);
+        $kernel = $this->app->make(Kernel::class);
+        $kernel->setGlobalMiddleware(array_values(array_diff($kernel->getGlobalMiddleware(), [ContextRequestBoundaryMiddleware::class])));
+
+        return $this->app->make(ContextRequestBoundary::class)->handle($request, $kernel);
+    }
+
+    protected function controlPlane(callable $reply): WireProtocol
+    {
+        $fixture = new WireFixture();
+        $tenant = $fixture->protocol();
+        $authority = $fixture->protocol('control-plane');
+        $db = $this->app['db'];
+        $transport = new class($authority, $db, $reply(...)) implements WireTransportInterface {
+            public function __construct(private WireProtocol $authority, private \Illuminate\Database\DatabaseManager $db,
+                private \Closure $reply) {}
+
+            public function send(WireRequest $request, string $audienceCell, int $timeoutMs): WireResponse
+            {
+                foreach ($this->db->getConnections() as $connection) {
+                    \PHPUnit\Framework\Assert::assertSame(0, $connection->transactionLevel(), 'Wire transport entered with an open transaction');
+                }
+                $slug = basename($request->path);
+                $call = $this->authority->verifyRequest($request,
+                    new WireOperation('test.'.$slug, 'POST', $request->path, $slug !== 'list-tokens', accountLevel: true));
+                $result = ($this->reply)($slug, $call);
+                if ($result instanceof WireResponse) {
+                    return $result;
+                }
+
+                return $this->authority->response($call, WireResult::applied((object) $result));
+            }
+        };
+        $this->app->instance(WireProtocol::class, $tenant);
+        $this->app->instance(ControlPlaneIdentityWireClient::class,
+            new ControlPlaneIdentityWireClient(new WireClient($tenant, $transport, $db->getConnections(...)), $tenant->headers));
+
+        return $authority;
+    }
+
+    protected static function json(Response $response, int $status): array
+    {
+        self::assertSame($status, $response->getStatusCode(), (string) $response->getContent());
+
+        return json_decode($response->getContent(), true, flags: JSON_THROW_ON_ERROR);
+    }
+}
+
+#[Group('pg-integration')]
+final class OrgRestApiTest extends OrgHttpPostgresTestCase
+{
+    public function test_org_routes_write_read_and_remove_memberships_with_documented_responses(): void
+    {
+        $this->controlPlane(static fn (string $operation): array => match ($operation) {
+            'acquire-capacity' => ['reserved' => true],
+        });
+        $companies = '/api/v1/org/companies';
+        $company = $this->request('POST', $companies, ['name' => 'Mercury Branch', 'kind' => 'legal_entity'],
+            ['Idempotency-Key' => 'create-company'], mode: 'holding_all');
+        $id = self::json($company, 201)['id'];
+        $this->assertConforms($company, 'post', $companies, 201);
+        $show = $this->request('GET', $companies.'/'.$id, mode: 'holding_all');
+        self::assertSame('Mercury Branch', self::json($show, 200)['name']);
+        $this->assertConforms($show, 'get', $companies.'/{id}');
+        $this->assertConforms($this->request('GET', $companies), 'get', $companies);
+        $this->assertConforms($this->request('GET', $companies.'/'.$this->foreignCompany), 'get', $companies.'/{id}', 404);
+
+        $path = '/api/v1/org/departments';
+        $create = $this->request('POST', $path, ['name' => 'Engineering'], ['Idempotency-Key' => 'create-department']);
+        $department = self::json($create, 201)['id'];
+        $this->assertConforms($create, 'post', $path, 201);
+        $url = $path.'/'.$department;
+        $update = $this->request('PATCH', $url, ['name' => 'Product Engineering'],
+            ['Idempotency-Key' => 'edit-department', 'If-Match' => $create->headers->get('ETag')]);
+        self::assertSame('Product Engineering', self::json($update, 200)['name']);
+        $this->assertConforms($update, 'patch', $path.'/{id}');
+        $member = ['user_id' => $this->member];
+        $this->assertConforms($this->request('POST', $url.'/members', $member, ['Idempotency-Key' => 'add-member']),
+            'post', $path.'/{id}/members', 201);
+        $this->assertConforms($this->request('DELETE', $url.'/members', $member, ['Idempotency-Key' => 'remove-member']),
+            'delete', $path.'/{id}/members', 204);
+        self::assertFalse($this->admin->table('org.org_department_members')->where('department_id', $department)->exists());
+        self::assertSame(404, $this->request('GET', '/register')->getStatusCode());
+    }
+
+    private function assertConforms(Response $response, string $method, string $path, int $status = 200): void
+    {
+        self::assertSame($status, $response->getStatusCode(), (string) $response->getContent());
+        $contract = Yaml::parseFile(dirname(__DIR__, 5).'/contracts/api/v1/paths/org.yaml');
+        $definition = $contract['paths'][$path][$method]['responses'][$status];
+        if (($definition['$ref'] ?? null) === '#/components/responses/Problem') {
+            $definition = $contract['components']['responses']['Problem'];
         }
-    }
+        if ($status === 204) {
+            self::assertSame('', $response->getContent());
+            self::assertArrayNotHasKey('content', $definition);
 
-    public function test_idempotency_key_length_and_ambiguity_are_checked(): void
-    {
-        $request = Request::create('/', 'POST', server: ['HTTP_IDEMPOTENCY_KEY' => str_repeat('x', 96)]);
-        self::assertSame(str_repeat('x', 96), OrgRequest::key($request));
-        $request->headers->set('Idempotency-Key', ['one', 'two']);
-        $this->expectExceptionMessage('invalid_idempotency_key');
-        OrgRequest::key($request);
+            return;
+        }
+        $type = $response->headers->get('Content-Type');
+        self::assertArrayHasKey($type, $definition['content']);
+        $schema = (object) ($definition['content'][$type]['schema'] + ['components' => $contract['components']]);
+        $result = (new Validator())->validate(json_decode($response->getContent(), flags: JSON_THROW_ON_ERROR),
+            json_decode(json_encode($schema, JSON_THROW_ON_ERROR), flags: JSON_THROW_ON_ERROR));
+        self::assertTrue($result->isValid(), $result->isValid() ? '' : json_encode((new ErrorFormatter())->format($result->error())));
     }
 }

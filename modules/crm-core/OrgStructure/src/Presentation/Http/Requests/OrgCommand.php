@@ -38,6 +38,7 @@ final readonly class OrgCommand
         private OrgTransactionPort $transactions,
         private PgConnectionResolver $connections,
         private OrgHttpContext $context,
+        private OrgMutationPolicy $policy,
         private UuidGeneratorPort $uuids,
         private CacheFactory $caches,
         private ControlPlaneIdentityWireClient $wire,
@@ -182,14 +183,7 @@ final readonly class OrgCommand
         $db = $this->connections->connection();
         $this->commands->tryLock($db, $call);
         $this->context->assertActive($actor, fence: true);
-
-        $db->selectOne(
-            'SELECT access.verify_epoch_fence_v1(?, CAST(? AS uuid), ?, ?, CAST(? AS uuid), CAST(? AS bigint), CAST(? AS bigint), CAST(? AS bigint))',
-            [$proof->principalType === 'api_key' ? 'api_key' : 'user', $proof->principalId, $proof->sessionKey,
-                $proof->principalType === 'api_key' ? 'api_key' : 'web_session', $actor->activeRoleId,
-                $proof->policyEpoch, $proof->accessEpoch, $proof->orgEpoch],
-            false,
-        );
+        $this->policy->assertEpochs($actor, $proof);
 
         return $call;
     }

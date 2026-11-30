@@ -4,71 +4,71 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\CrmCore\Feature\OrgStructure;
 
-use FlexChassis\Kernel\Scope\SchemaSearchPath;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Kernel\Scope\ScopeMode;
 use FlexCrm\Modules\OrgStructure\Application\LocaleResolver;
-use FlexCrm\Modules\OrgStructure\Application\Ports\OrgTransactionPort;
 use FlexCrm\Modules\OrgStructure\Contracts\Data\OrgActorContext;
-use FlexCrm\Modules\OrgStructure\Contracts\Data\ResolvedSetting;
-use FlexCrm\Modules\OrgStructure\Contracts\OrgSettingsCascadeInterface;
-use FlexCrm\Modules\OrgStructure\Infrastructure\Persistence\PgConnectionResolver;
-use Illuminate\Cache\ArrayStore;
-use Illuminate\Cache\Repository;
-use Illuminate\Contracts\Cache\Factory as CacheFactory;
-use Illuminate\Container\Container;
-use Illuminate\Database\Events\QueryExecuted;
-use Illuminate\Database\SQLiteConnection;
-use Illuminate\Events\Dispatcher;
 use PDO;
+use PDOStatement;
 use PHPUnit\Framework\Attributes\Group;
-use PHPUnit\Framework\TestCase;
 
-#[Group('unit')]
-final class ZeroControlPlaneQueryHotPathTest extends TestCase
+require_once __DIR__.'/OrgRestApiTest.php';
+
+#[Group('pg-integration')]
+final class ZeroControlPlaneQueryHotPathTest extends OrgHttpPostgresTestCase
 {
-    public function test_locale_prefers_settings_then_the_local_profile_and_caches_without_central_queries(): void
+    public function test_org_search_and_locale_reads_do_not_query_the_control_plane_database(): void
     {
-        $account = '0194f3a0-0001-7000-8000-000000000001';
-        $company = '0194f3a0-0002-7000-8000-000000000002';
-        $identity = '0194f3a0-0003-7000-8000-000000000003';
-        $role = '0194f3a0-0004-7000-8000-000000000004';
-        $actor = new OrgActorContext($account, $company, 'scoped', $identity, $role);
-        $context = new ScopeContext('flexcrm', $account, 'incarnation', $company, ScopeMode::Scoped, [$company], $identity, $role,
-            SchemaSearchPath::from(['org']), scopeGucNoun: 'company');
+        $central = $this->controlDatabase(ControlPlaneCountingPdo::class);
+        $pdo = $central->getPdo();
+        self::assertInstanceOf(ControlPlaneCountingPdo::class, $pdo);
+        $pdo->setAttribute(PDO::ATTR_STATEMENT_CLASS, [ControlPlaneCountingStatement::class, [$pdo]]);
+        $pdo->queries = 0;
+        self::assertSame(1, (int) $central->selectOne('SELECT 1 AS probe')->probe);
+        self::assertSame(1, $pdo->queries, 'The counter must observe queries on the real central PDO.');
+        $pdo->queries = 0;
+        // Catch accidental PDO reconnects too, since the new connection would lack the counter.
+        $central->setReconnector(static fn () => self::fail('Unexpected central reconnect.'));
 
-        $tenant = new SQLiteConnection(new PDO('sqlite::memory:'), config: ['name' => 'tenant']);
-        $tenant->statement("ATTACH DATABASE ':memory:' AS org");
-        $tenant->statement('CREATE TABLE org.org_users (id TEXT PRIMARY KEY, locale TEXT, deleted_at TEXT)');
-        $tenant->table('org.org_users')->insert(['id' => $identity, 'locale' => 'en']);
-        $central = new SQLiteConnection(new PDO('sqlite::memory:'), config: ['name' => 'central']);
-        $events = new Dispatcher(new Container());
-        $central->setEventDispatcher($events);
-        $tenant->setEventDispatcher($events);
-        $counts = ['central' => 0, 'tenant' => 0];
-        $events->listen(QueryExecuted::class, static function (QueryExecuted $query) use (&$counts): void {
-            $counts[$query->connectionName]++;
+        foreach (['org/companies', 'org/departments', 'org/users', 'org/settings', 'search?q=Mercury'] as $path) {
+            self::json($this->request('GET', '/api/v1/'.$path), 200);
+        }
+        $this->tenant(function (): void {
+            $resolver = $this->app->make(LocaleResolver::class);
+            $actor = new OrgActorContext(self::ACCOUNT, self::COMPANY, 'scoped', self::ACTOR, self::ROLE);
+            self::assertSame('kk', $resolver->resolve($actor));
+            self::assertSame('kk', $resolver->resolve($actor));
         });
 
-        $transactions = $this->createStub(OrgTransactionPort::class);
-        $transactions->method('scope')->willReturn($context);
-        $transactions->method('run')->willReturnCallback(static fn (callable $fn) => $tenant->transaction($fn));
-        $settings = $this->createStub(OrgSettingsCascadeInterface::class);
-        $settings->method('resolve')->willReturnOnConsecutiveCalls(new ResolvedSetting('locale', 'fr', 'company', false), null, null);
-        $repository = new Repository(new ArrayStore());
-        $cache = $this->createMock(CacheFactory::class);
-        $cache->expects(self::exactly(4))->method('store')->with('tenant')->willReturn($repository);
-        $service = new LocaleResolver($transactions, $settings, new PgConnectionResolver($tenant), $cache);
-        self::assertSame('fr', $service->resolve($actor));
-        self::assertSame('fr', $service->resolve($actor));
-        self::assertSame(0, $counts['tenant']);
+        self::assertSame(0, $pdo->queries);
+    }
+}
 
-        $repository->forget(LocaleResolver::cacheKey($account, $identity));
-        self::assertSame('en', $service->resolve($actor));
-        $tenant->table('org.org_users')->where('id', $identity)->delete();
-        $repository->forget(LocaleResolver::cacheKey($account, $identity));
-        self::assertSame('ru', $service->resolve($actor));
-        self::assertSame(3, $counts['tenant']);
-        self::assertSame(0, $counts['central']);
+final class ControlPlaneCountingPdo extends PDO
+{
+    public int $queries = 0;
+
+    public function query(string $query, ?int $fetchMode = null, mixed ...$fetchModeArgs): PDOStatement|false
+    {
+        $this->queries++;
+
+        return parent::query($query, $fetchMode, ...$fetchModeArgs);
+    }
+
+    public function exec(string $statement): int|false
+    {
+        $this->queries++;
+
+        return parent::exec($statement);
+    }
+}
+
+final class ControlPlaneCountingStatement extends PDOStatement
+{
+    protected function __construct(private ControlPlaneCountingPdo $pdo) {}
+
+    public function execute(?array $params = null): bool
+    {
+        $this->pdo->queries++;
+
+        return parent::execute($params);
     }
 }

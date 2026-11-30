@@ -15,6 +15,8 @@ use FlexCrm\Modules\OrgStructure\Infrastructure\Search\NullSearchReadProjector;
 use FlexCrm\Modules\OrgStructure\Infrastructure\Search\OrgSearchProvider;
 use FlexCrm\Modules\OrgStructure\Infrastructure\Wire\ControlPlaneIdentityWireClient;
 use FlexCrm\Modules\OrgStructure\Presentation\Http\Requests\OrgAccessProof;
+use FlexCrm\Modules\OrgStructure\Presentation\Http\Requests\OrgLocalPolicy;
+use FlexCrm\Modules\OrgStructure\Presentation\Http\Requests\OrgMutationPolicy;
 use FlexCrm\Modules\OrgStructure\Presentation\Http\Support\OpaqueCursorCodec;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\DatabaseManager;
@@ -36,8 +38,8 @@ final class OrgStructureServiceProvider extends ServiceProvider
                 }
             }
         });
-
         OrgStructureBindings::register($this->app);
+        $this->app->bindIf(OrgMutationPolicy::class, OrgLocalPolicy::class);
         $this->app->bindIf(SearchReadProjectorPort::class, NullSearchReadProjector::class);
         $this->app->register(PluginsServiceProvider::class);
         OrgSearchProvider::registerPlugin($this->app);
@@ -68,7 +70,6 @@ final class OrgStructureServiceProvider extends ServiceProvider
                 RateLimiter::for($name, static function (Request $request) use ($limit): Limit {
                     $proof = $request->attributes->get(OrgAccessProof::class);
                     $key = $proof instanceof OrgAccessProof ? $proof->accountId.':'.$proof->principalId : $request->ip();
-
                     return Limit::perMinute($limit)->by((string) $key);
                 });
             }
