@@ -1,54 +1,57 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# ClamAV >= 1.5.5 hardened entrypoint (FM-23).
-# - NEVER mount over /etc/clamav (verifies signature certs & config are intact).
-# - Database resides on /var/lib/clamav-data.
-# - Scans buffer to disk-backed /tmp/scans (NEVER tmpfs).
+data=/var/lib/clamav-data
+scans=/tmp/scans
+clamd_config=/etc/clamav/clamd.conf
+freshclam_config=/etc/clamav/freshclam.conf
 
-MIN_VERSION="1.5.5"
-CLAM_ETC="/etc/clamav"
-CLAM_DATA="/var/lib/clamav-data"
-CLAM_SCANS="/tmp/scans"
-
-if [ ! -d "$CLAM_ETC" ] || [ ! -f "$CLAM_ETC/clamd.conf" ]; then
-  echo "[clamav] ERROR: $CLAM_ETC/clamd.conf missing — never mount over /etc/clamav (FM-23)." >&2
-  exit 1
-fi
-
-if command -v clamd >/dev/null 2>&1; then
-  RAW_VER="$(clamd --version 2>/dev/null || true)"
-  VER="$(printf '%s' "$RAW_VER" | sed -nE 's/.*ClamAV ([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' | head -n1)"
-  if [ -n "$VER" ] && [ "$(printf '%s\n%s\n' "$MIN_VERSION" "$VER" | sort -V | head -n1)" != "$MIN_VERSION" ]; then
-    echo "[clamav] ERROR: ClamAV version $VER is below required $MIN_VERSION." >&2
+version="$(clamd --version)"
+if [[ ! "$version" =~ ClamAV[[:space:]]([0-9]+\.[0-9]+\.[0-9]+) ]]; then
+    echo '[clamav] Cannot determine daemon version.' >&2
     exit 1
-  fi
 fi
-
-mkdir -p "$CLAM_DATA" "$CLAM_SCANS"
-
-if [ ! -w "$CLAM_SCANS" ]; then
-  echo "[clamav] ERROR: Disk-backed scan directory $CLAM_SCANS is not writable." >&2
-  exit 1
-fi
-
-# Verify /tmp/scans is NOT backed by tmpfs (FM-23)
-if command -v stat >/dev/null 2>&1; then
-  FSTYPE="$(stat -f -c '%T' "$CLAM_SCANS" 2>/dev/null || true)"
-  if [ "$FSTYPE" = "tmpfs" ]; then
-    echo "[clamav] ERROR: $CLAM_SCANS must be disk-backed, never tmpfs (FM-23)." >&2
+if [[ "$(printf '%s\n' 1.5.5 "${BASH_REMATCH[1]}" | sort -V | head -n1)" != 1.5.5 ]]; then
+    echo "[clamav] ${BASH_REMATCH[1]} is below the minimum version 1.5.5." >&2
     exit 1
-  fi
+fi
+if [[ ! -w "$data" || ! -w "$scans" || "$(stat -f -c %T "$scans")" == tmpfs ]]; then
+    echo '[clamav] Provision writable database and disk-backed scan volumes before startup.' >&2
+    exit 1
 fi
 
-if [ ! -f "$CLAM_DATA/main.cvd" ] && [ ! -f "$CLAM_DATA/main.cld" ]; then
-  if [ "${CLAMAV_OFFLINE:-false}" != "true" ] && command -v freshclam >/dev/null 2>&1; then
-    freshclam --datadir="$CLAM_DATA" --config-file="$CLAM_ETC/freshclam.conf" --foreground=true || true
-  fi
+export TMPDIR="$scans"
+if [[ ! -f "$data/main.cvd" && ! -f "$data/main.cld" ]]; then
+    # The upstream full image ships signed databases for a cold start.
+    for seed in /var/lib/clamav/*.cvd /var/lib/clamav/*.cld /var/lib/clamav/*.sign; do
+        if [[ -f "$seed" ]]; then
+            install -m 0644 "$seed" "$data/${seed##*/}"
+        fi
+    done
+fi
+if [[ ! -f "$data/main.cvd" && ! -f "$data/main.cld" ]]; then
+    if [[ "${CLAMAV_OFFLINE:-false}" == true ]]; then
+        echo '[clamav] Offline startup requires a seeded signature database.' >&2
+        exit 1
+    fi
+    # The first download happens before the daemon and therefore cannot notify it.
+    init_config="$(mktemp "$scans/freshclam.XXXXXX")"
+    trap 'rm -f "$init_config"' EXIT
+    sed '/^NotifyClamd[[:space:]]/d' "$freshclam_config" >"$init_config"
+    freshclam --stdout --config-file="$init_config"
+    rm -f "$init_config"
+    trap - EXIT
 fi
 
-if [ "${CLAMAV_OFFLINE:-false}" != "true" ] && command -v freshclam >/dev/null 2>&1; then
-  freshclam --datadir="$CLAM_DATA" --config-file="$CLAM_ETC/freshclam.conf" --daemon &
+if [[ "${CLAMAV_OFFLINE:-false}" == true ]]; then
+    exec clamd --foreground --config-file="$clamd_config"
 fi
 
-exec clamd --foreground=true --config-file="$CLAM_ETC/clamd.conf"
+clamd --foreground --config-file="$clamd_config" &
+clamd_pid=$!
+freshclam --daemon --foreground --stdout --config-file="$freshclam_config" &
+freshclam_pid=$!
+trap 'kill "$clamd_pid" "$freshclam_pid" 2>/dev/null || true; wait || true' EXIT
+trap 'exit 0' TERM INT
+wait -n "$clamd_pid" "$freshclam_pid"
+exit 1

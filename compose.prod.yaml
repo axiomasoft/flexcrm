@@ -16,8 +16,8 @@ x-hardened-common: &hardened-common
 
 x-php-tmpfs: &php-http-tmpfs
   - /tmp:rw,noexec,nosuid,nodev,size=128m
-  - /run:rw,nosuid,nodev,size=32m
-  - /var/cache/nginx:rw,noexec,nosuid,nodev,size=32m
+  - /run:rw,nosuid,nodev,uid=10001,gid=10001,mode=0755,size=32m
+  - /var/cache/nginx:rw,noexec,nosuid,nodev,uid=10001,gid=10001,mode=0755,size=32m
 
 x-worker-tmpfs: &php-worker-tmpfs
   - /tmp:rw,noexec,nosuid,nodev,size=256m
@@ -251,12 +251,8 @@ services:
       FLEXCRM_FPM_MAX_CHILDREN: "12"
       FLEXCRM_PHP_MEMORY_LIMIT: 128M
       DB_USERNAME: comms_social_runtime
+      BROADCAST_CONNECTION: "null"
       FLEXCRM_SECRETS_DIR: /run/secrets/comms-social
-      BROADCAST_CONNECTION: reverb
-      REVERB_HOST: reverb
-      REVERB_PORT: "8081"
-      REVERB_SCHEME: http
-      REVERB_APP_SECRET_FILE: /run/secrets/comms-social/reverb_app_secret
     volumes:
       - type: volume
         source: comms-social-storage
@@ -272,8 +268,6 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-      reverb:
-        condition: service_started
 
   comms-social-worker:
     <<: *hardened-common
@@ -288,12 +282,8 @@ services:
       FLEXCRM_CELL: comms-social
       FLEXCRM_PHP_MEMORY_LIMIT: 192M
       DB_USERNAME: comms_social_worker
+      BROADCAST_CONNECTION: "null"
       FLEXCRM_SECRETS_DIR: /run/secrets/comms-social
-      BROADCAST_CONNECTION: reverb
-      REVERB_HOST: reverb
-      REVERB_PORT: "8081"
-      REVERB_SCHEME: http
-      REVERB_APP_SECRET_FILE: /run/secrets/comms-social/reverb_app_secret
     volumes:
       - type: volume
         source: comms-social-storage
@@ -309,8 +299,6 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-      reverb:
-        condition: service_started
 
   # ── 9-10. ai-gateway (PHP 8.6 HTTP + Worker) ──────────────────────────────────────────
   ai-gateway-http:
@@ -505,18 +493,17 @@ services:
 
   clamav:
     <<: *hardened-common
-    image: ${FLEXCRM_CLAMAV_IMAGE:-clamav/clamav-debian:1.5.5}
-    user: "100:101"
+    image: ${FLEXCRM_CLAMAV_IMAGE:-flexcrm/clamav:1.5.5}
+    build:
+      context: .
+      dockerfile: docker/app.Dockerfile
+      target: clamav
+    user: "10001:10001"
     mem_limit: 3584M
     stop_signal: SIGTERM
     stop_grace_period: 30s
-    tmpfs:
-      - /run:rw,nosuid,nodev,size=32m
     environment:
-      CLAMAV_NO_CLAMD: "false"
-      CLAMAV_NO_FRESHCLAMD: "false"
-      FLEXCRM_SECRETS_DIR: /run/secrets/clamav
-    # NEVER mount over /etc/clamav (FM-23); /tmp/scans MUST be disk-backed volume (never tmpfs)
+      CLAMAV_OFFLINE: ${CLAMAV_OFFLINE:-false}
     volumes:
       - type: volume
         source: clamav-data
@@ -533,7 +520,7 @@ services:
         target: /run/secrets/clamav
         read_only: true
     healthcheck:
-      test: ["CMD-SHELL", "clamdscan --ping 3 || clamdcheck"]
+      test: ["CMD", "clamdscan", "--config-file=/etc/clamav/clamd.conf", "--ping", "1"]
       interval: 15s
       timeout: 5s
       retries: 5
@@ -560,6 +547,8 @@ services:
       FLEXCRM_PHP_MEMORY_LIMIT: 256M
       DB_USERNAME: comms_social_runtime
       REVERB_SCALING_ENABLED: "true"
+      REVERB_APP_ID: ${REVERB_APP_ID:-flexcrm}
+      REVERB_APP_KEY: ${REVERB_APP_KEY:-flexcrm}
       REVERB_SERVER_HOST: 0.0.0.0
       REVERB_SERVER_PORT: "8081"
       REVERB_APP_SECRET_FILE: /run/secrets/reverb/reverb_app_secret
@@ -574,6 +563,8 @@ services:
         source: ${FLEXCRM_SECRETS_DIR:-./secrets}/reverb
         target: /run/secrets/reverb
         read_only: true
+        bind:
+          create_host_path: false
     depends_on:
       redis:
         condition: service_healthy
@@ -639,7 +630,7 @@ services:
       - max_locks_per_transaction=128
     tmpfs:
       - /tmp:rw,noexec,nosuid,nodev,size=128m
-      - /var/run/postgresql:rw,nosuid,nodev,size=16m
+      - /var/run/postgresql:rw,nosuid,nodev,uid=999,gid=999,mode=0775,size=16m
     volumes:
       - type: volume
         source: postgres-data
@@ -651,7 +642,7 @@ services:
         target: /run/secrets/postgres
         read_only: true
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-flexcrm_dba} -d flexcrm_control"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER:-flexcrm_dba} -d flexcrm_control"]
       interval: 5s
       timeout: 5s
       retries: 20

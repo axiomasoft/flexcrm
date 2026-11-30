@@ -2,6 +2,7 @@
 # FlexCRM Multi-Stage Hardened PHP 8.6 + Nginx + Worker + Embedded Renderer Dockerfile (S10, FM-22)
 
 ARG PHP_VERSION=8.6-fpm-bookworm
+ARG CLAMAV_BASE_IMAGE=clamav/clamav-debian:1.5.5
 ARG NODE_VERSION=26.13.1
 ARG TYPST_VERSION=0.13.1
 
@@ -183,13 +184,104 @@ STOPSIGNAL SIGTERM
 ENTRYPOINT ["php", "/app/artisan"]
 CMD ["queue:work", "--tries=3"]
 
+# Keep Docker's default seccomp policy on the worker and add a stricter filter to
+# the renderer and its descendants. Closing inherited descriptors also blocks
+# reusable worker connections. The filter is installed before the renderer exec.
+FROM php-base AS renderer-sandbox
+RUN <<'BUILD'
+set -eu
+mkdir -p /usr/local/libexec
+cat >/tmp/render-offline.c <<'C'
+#define _GNU_SOURCE
+#include <errno.h>
+#include <limits.h>
+#include <linux/audit.h>
+#include <linux/filter.h>
+#include <linux/seccomp.h>
+#include <stddef.h>
+#include <sys/prctl.h>
+#include <sys/syscall.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+int main(int argc, char **argv)
+{
+    if (argc < 2) {
+        return EXIT_FAILURE;
+    }
+
+    for (int fd = 0; fd < 3; fd++) {
+        struct stat info;
+        if (fstat(fd, &info) == 0 && S_ISSOCK(info.st_mode)) {
+            fputs("Refusing inherited socket on standard streams\n", stderr);
+            return EXIT_FAILURE;
+        }
+    }
+    if (close_range(3, UINT_MAX, 0) == -1) {
+        perror("close_range");
+        return EXIT_FAILURE;
+    }
+
+    // Only the native ABI is supported. On x86 also reject the x32 syscall range.
+#if defined(__x86_64__)
+#define NATIVE_ARCH AUDIT_ARCH_X86_64
+#elif defined(__aarch64__)
+#define NATIVE_ARCH AUDIT_ARCH_AARCH64
+#else
+#error Unsupported renderer architecture
+#endif
+#define DENY_SYSCALL(number) \
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, number, 0, 1), \
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EPERM)
+
+    struct sock_filter instructions[] = {
+        BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, arch)),
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, NATIVE_ARCH, 1, 0),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_KILL_PROCESS),
+        BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, nr)),
+#if defined(__x86_64__)
+        BPF_JUMP(BPF_JMP | BPF_JGE | BPF_K, 0x40000000, 0, 1),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_KILL_PROCESS),
+#endif
+        DENY_SYSCALL(SYS_socket),
+        DENY_SYSCALL(SYS_io_uring_setup),
+        DENY_SYSCALL(SYS_ptrace),
+        DENY_SYSCALL(SYS_pidfd_getfd),
+        DENY_SYSCALL(SYS_process_vm_readv),
+        DENY_SYSCALL(SYS_process_vm_writev),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW),
+    };
+    struct sock_fprog filter = {
+        .len = sizeof(instructions) / sizeof(instructions[0]),
+        .filter = instructions,
+    };
+    if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) == -1
+        || prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, &filter, 0, 0) == -1) {
+        perror("Installing renderer seccomp filter");
+        return EXIT_FAILURE;
+    }
+
+    execv(argv[1], argv + 1);
+    perror("execv");
+    return EXIT_FAILURE;
+}
+C
+cc -O2 -Wall -Wextra -Werror /tmp/render-offline.c -o /usr/local/libexec/flexcrm-render-offline
+rm /tmp/render-offline.c
+BUILD
+
 # ── 6. Office-Files Embedded Renderer Worker (Node >= 26.13.1 + libatomic1 + Typst + LO >= 26.2.7) ─
 FROM php-base AS office-files-worker
 ARG NODE_VERSION=26.13.1
 ARG TYPST_VERSION=0.13.1
+ARG LIBREOFFICE_VERSION=26.2.7.2
 ENV FLEXCRM_CELL=office-files \
     FLEXCRM_PHP_MEMORY_LIMIT=256M \
     FLEXCRM_MAX_CONCURRENT_RENDERERS=2
+
+COPY --from=renderer-sandbox /usr/local/libexec/flexcrm-render-offline /usr/local/libexec/
 
 # Node.js >= 26.13.1 + libatomic1 (FM-22) + hardened LibreOffice >= 26.2.7 + Typst (Apache-2.0)
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -201,6 +293,17 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         fonts-liberation \
         xz-utils \
     && ARCH="$(dpkg --print-architecture)" \
+    && case "$ARCH" in amd64) LO_ARCH=x86_64; LO_PLATFORM=x86-64 ;; arm64) LO_ARCH=aarch64; LO_PLATFORM=aarch64 ;; *) exit 1 ;; esac \
+    && LO_TAR="LibreOffice_${LIBREOFFICE_VERSION}_Linux_${LO_PLATFORM}_deb.tar.gz" \
+    && LO_URL="https://downloadarchive.documentfoundation.org/libreoffice/old/${LIBREOFFICE_VERSION}/deb/${LO_ARCH}/${LO_TAR}" \
+    && curl -fsSL --retry 3 "$LO_URL" -o /tmp/libreoffice.tar.gz \
+    && mkdir /tmp/libreoffice \
+    && tar -xzf /tmp/libreoffice.tar.gz --strip-components=1 -C /tmp/libreoffice \
+    && apt-get install -y --no-install-recommends /tmp/libreoffice/DEBS/*.deb \
+    && ln -s /opt/libreoffice*/program/soffice /usr/local/libexec/libreoffice \
+    && INSTALLED_LO="$(/usr/local/libexec/libreoffice --version | awk '/^LibreOffice / {print $2}')" \
+    && test -n "$INSTALLED_LO" && dpkg --compare-versions "$INSTALLED_LO" ge 26.2.7 \
+    && rm -rf /tmp/libreoffice /tmp/libreoffice.tar.gz \
     && NODE_ARCH="$( [ "$ARCH" = "arm64" ] && echo arm64 || echo x64 )" \
     && curl -fsSL "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-${NODE_ARCH}.tar.xz" -o /tmp/node.tar.xz \
     && tar -xJf /tmp/node.tar.xz -C /usr/local --strip-components=1 \
@@ -212,29 +315,41 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && install -m 0755 "/tmp/typst-${TYPST_ARCH}/typst" /usr/local/bin/typst \
     && rm -rf /tmp/typst* /var/lib/apt/lists/*
 
-# Enforce LibreOffice MacroSecurityLevel=4 (block all macros) & disable remote referer links
-RUN mkdir -p /etc/libreoffice/registry \
-    && printf '%s\n' \
-    '<?xml version="1.0" encoding="UTF-8"?>' \
-    '<oor:data xmlns:oor="http://openoffice.org/2001/registry" xmlns:xs="http://www.w3.org/2001/XMLSchema">' \
-    '  <oor:component-data oor:name="Common" oor:package="org.openoffice.Office">' \
-    '    <node oor:name="Security">' \
-    '      <node oor:name="Scripting">' \
-    '        <prop oor:name="MacroSecurityLevel" oor:type="xs:int"><value>4</value></prop>' \
-    '        <prop oor:name="BlockUntrustedRefererLinks" oor:type="xs:boolean"><value>true</value></prop>' \
-    '      </node>' \
-    '    </node>' \
-    '  </oor:component-data>' \
-    '</oor:data>' \
-    > /etc/libreoffice/registry/flexcrm-hardening.xcd \
-    && printf '%s\n' \
-    '#!/usr/bin/env bash' \
-    'set -euo pipefail' \
-    'PROFILE_DIR="$(mktemp -d /tmp/lo-profile-XXXXXX)"' \
-    'trap "rm -rf \"$PROFILE_DIR\"" EXIT' \
-    'exec soffice --headless --norestore --nolockcheck --nodefault "-env:UserInstallation=file://${PROFILE_DIR}" "$@"' \
-    > /usr/local/bin/flexcrm-soffice \
-    && chmod 0755 /usr/local/bin/flexcrm-soffice
+# Install locked settings into the registry of the upstream LibreOffice build.
+RUN <<'BUILD'
+set -eu
+registry="$(dirname "$(readlink -f /usr/local/libexec/libreoffice)")/../share/registry"
+test -d "$registry"
+cat >"$registry/flexcrm-hardening.xcd" <<'XML'
+<?xml version="1.0" encoding="UTF-8"?>
+<oor:data xmlns:oor="http://openoffice.org/2001/registry">
+  <oor:component-data oor:name="Common" oor:package="org.openoffice.Office">
+    <node oor:name="Security">
+      <node oor:name="Scripting">
+        <prop oor:name="MacroSecurityLevel" oor:finalized="true"><value>4</value></prop>
+        <prop oor:name="BlockUntrustedRefererLinks" oor:finalized="true"><value>true</value></prop>
+      </node>
+    </node>
+  </oor:component-data>
+</oor:data>
+XML
+cat >/usr/local/bin/flexcrm-soffice <<'SH'
+#!/bin/sh
+set -eu
+for arg in "$@"; do
+    case "$arg" in
+        -env:*|--accept|--accept=*|--unaccept|--unaccept=*) exit 2 ;;
+    esac
+done
+profile="$(mktemp -d /tmp/lo-profile-XXXXXX)"
+trap 'rm -rf -- "$profile"' EXIT
+env -i HOME="$profile" TMPDIR="$profile" PATH=/usr/local/bin:/usr/bin:/bin LANG=C.UTF-8 \
+    timeout --kill-after=5s 55s /usr/local/libexec/flexcrm-render-offline \
+    /usr/local/libexec/libreoffice --headless --norestore --nolockcheck --nodefault \
+    "-env:UserInstallation=file://$profile" "$@"
+SH
+chmod 0755 /usr/local/bin/flexcrm-soffice
+BUILD
 
 COPY --from=cell-builder --chown=10001:10001 /opt/flexcrm /opt/flexcrm
 COPY --from=cell-builder --chown=10001:10001 /var/cache/opcache /var/cache/opcache
@@ -270,9 +385,48 @@ COPY --from=cell-builder --chown=10001:10001 /var/cache/opcache /var/cache/opcac
 RUN test -d /opt/flexcrm/apps/comms-social \
     && ln -s /opt/flexcrm/apps/comms-social /app
 
+RUN <<'BUILD'
+set -eu
+cat >/usr/local/bin/flexcrm-reverb <<'SH'
+#!/bin/sh
+set -eu
+REVERB_APP_SECRET="$(cat "${REVERB_APP_SECRET_FILE:?Missing Reverb secret file}")"
+: "${REVERB_APP_SECRET:?Empty Reverb secret file}"
+export REVERB_APP_SECRET
+exec php /app/artisan "$@"
+SH
+chmod 0755 /usr/local/bin/flexcrm-reverb
+BUILD
+
 WORKDIR /app
 USER 10001:10001
 EXPOSE 8081
 STOPSIGNAL SIGTERM
-ENTRYPOINT ["php", "/app/artisan"]
+ENTRYPOINT ["/usr/local/bin/flexcrm-reverb"]
 CMD ["reverb:start", "--host=0.0.0.0", "--port=8081"]
+
+# ── 8. ClamAV with immutable daemon configuration and persisted data ────────────────
+FROM ${CLAMAV_BASE_IMAGE} AS clamav
+USER root
+COPY --chmod=0755 docker/clamav/entrypoint.sh /usr/local/bin/flexcrm-clamav
+RUN <<'BUILD'
+set -eu
+sed -i -E '/^(DatabaseDirectory|TemporaryDirectory|LocalSocket|TCPAddr|TCPSocket|User|PidFile|LogFile)[[:space:]]/d' /etc/clamav/clamd.conf
+cat >>/etc/clamav/clamd.conf <<'CONF'
+
+DatabaseDirectory /var/lib/clamav-data
+TemporaryDirectory /tmp/scans
+LocalSocket /tmp/scans/clamd.sock
+TCPSocket 3310
+CONF
+sed -i -E '/^(DatabaseDirectory|DatabaseOwner|NotifyClamd|PidFile|UpdateLogFile)[[:space:]]/d' /etc/clamav/freshclam.conf
+cat >>/etc/clamav/freshclam.conf <<'CONF'
+
+DatabaseDirectory /var/lib/clamav-data
+NotifyClamd /etc/clamav/clamd.conf
+CONF
+test -n "$(find /etc/clamav/certs -type f -print -quit)"
+BUILD
+USER 10001:10001
+ENTRYPOINT ["/usr/local/bin/flexcrm-clamav"]
+CMD []

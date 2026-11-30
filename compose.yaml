@@ -60,7 +60,7 @@ services:
       retries: 10
 
   seaweedfs:
-    image: ${FLEXCRM_SEAWEEDFS_IMAGE:-chrislusf/seaweedfs:3.82}
+    image: ${FLEXCRM_SEAWEEDFS_IMAGE:-chrislusf/seaweedfs:4.53}
     command:
       - server
       - -dir=/data
@@ -81,24 +81,20 @@ services:
         target: /etc/seaweedfs
         read_only: true
     healthcheck:
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8888/ || exit 1"]
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8333/healthz"]
       interval: 3s
       timeout: 3s
       retries: 20
 
-  clamav:
-    image: ${FLEXCRM_CLAMAV_IMAGE:-clamav/clamav-debian:1.5.5}
-    mem_limit: 3584M
+  clamav-volume-owner:
+    image: ${FLEXCRM_REDIS_IMAGE:-redis:7.4-alpine}
+    network_mode: none
     read_only: true
-    cap_drop:
-      - ALL
-    security_opt:
-      - no-new-privileges:true
-    environment:
-      CLAMAV_OFFLINE: "true"
-    tmpfs:
-      - /run:rw,nosuid,nodev,size=32m
-    volumes:
+    user: "0:0"
+    cap_drop: [ALL]
+    cap_add: [CHOWN]
+    security_opt: [no-new-privileges:true]
+    volumes: &clamav-volumes
       - type: volume
         source: dev-clamav-data
         target: /var/lib/clamav-data
@@ -109,6 +105,32 @@ services:
         target: /tmp/scans
         volume:
           nocopy: true
+    entrypoint: ["chown", "10001:10001", "/var/lib/clamav-data", "/tmp/scans"]
+
+  clamav:
+    image: ${FLEXCRM_CLAMAV_IMAGE:-flexcrm/clamav:1.5.5}
+    build:
+      context: .
+      dockerfile: docker/app.Dockerfile
+      target: clamav
+    user: "10001:10001"
+    mem_limit: 3584M
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      CLAMAV_OFFLINE: "true"
+    volumes: *clamav-volumes
+    depends_on:
+      clamav-volume-owner:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "clamdscan", "--config-file=/etc/clamav/clamd.conf", "--ping", "1"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
 
 volumes:
   dev-postgres-data:
