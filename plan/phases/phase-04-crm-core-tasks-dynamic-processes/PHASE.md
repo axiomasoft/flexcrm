@@ -1,4 +1,6 @@
-# Phase 04: Core CRM, Dynamic Tasks, Approvals & Zero-DDL Smart Processes (`apps/crm-core`)
+# Phase 04: Core CRM, Dynamic Tasks, Approvals & Zero-DDL Smart Processes (`apps/crm`)
+
+Use `Application/Actions/` for single-use-case `*Action` classes with `execute()` or `__invoke()` (up to 150 lines), `Application/Services/` for coordinators (up to 300 lines), and `Infrastructure/Repositories/` for SQL/PostgreSQL/Redis persistence (up to 300 lines). Inject repository interfaces from `Application/Ports/`. Keep service providers within 80 lines.
 
 ## 1. Метаданные фазы
 
@@ -6,9 +8,9 @@
 |---|---|
 | **ID фазы** | `Phase 04` (`P4`) |
 | **Статус** | **FINALIZED — Ready for Execution (`P4.1..P4.9`)** |
-| **Цель** | Реализовать бизнес-ядро макро-клетки `apps/crm-core` (`Crm`, `Tasks`, `DynamicProcesses`; PG 19 схемы `crm` и `tasks`, PHP `^8.6`, Laravel `^13.44`, Packman `0.1.2`, `ENABLE + FORCE RLS`): гибридные РФ-контрагенты (`crm_companies`/`_requisites`/`_bank_accounts`, не-уникальные ИНН/КПП/ОГРН `Н3`, ACL-маскируемый `DuplicateMatcher` `Н2`), контакты M2M, заявки `crm_requests`, всегда существующие `crm_leads` (`crm.lead_mode=false` + `graceful_drain`), сделки `crm_deals` (`bigint` minor + RU НДС `22/122`, `StageTransitioner` → `StateMachine::fire` `#2`), ежемесячно ко-партиционированный таймлайн `crm_timeline*` без `DEFAULT` (`TimelineWriter` `#8`, `Q29`), 1:N `crm_conversations` (`SKIP LOCKED`), аналитика и `crm_rotten_queue`, единый `WakeupDriver` (`tasks.sys_wakeups`, 36 типов, bounded worker helper), адаптер `packman-panels` `SavedViews`, задачи (DAG `WITH RECURSIVE ... CYCLE` `#1`, `assignee_id`-only `#3`, UTC-изолированный DST-safe RRULE `#4`), версионируемый DAG-движок процессов (`GraphValidator` `#20`, trigger-pinned `version_id` `#22`, `SafeExprAst` с запретом `symfony/expression-language`, кворумные согласования + OOO/`ltree` SoD, 0 авто-публикации `#23`) и **Zero-DDL Strategy C** смарт-процессы (`proc_records` + 4 статические проекции `proc_idx_{text,num,ts,uuid}`, запрет runtime DDL `#19`), REST OpenAPI 3.1 и 31 boundary-free MCP-инструмент (`crm.*`/`tasks.*`/`proc.*`/`sp.*`). |
-| **Точные зависимости (`PX.Y`)** | `P4.1 ← [P3.7]`, `P4.4 ← [P3.7]`; далее по графу до `P4.9 ← [P4.3, P4.6, P4.8]`. |
-| **Затрагиваемые пути** | `apps/crm-core`, `modules/crm-core/{Crm,Tasks,DynamicProcesses}`, `contracts/{crm-core,api/v1}`, `tools/deptrac/modules-crm-core.yaml`, `architecture/manifests/{modules,data-ownership,capabilities}.json`. |
+| **Цель** | Реализовать бизнес-ядро макро-клетки `apps/crm` (`Crm`, `Tasks`, `DynamicProcesses`; PG 19 схемы `crm` и `tasks`, PHP `^8.6`, Laravel `^13.44`, Packman `0.1.2`, `ENABLE + FORCE RLS`): гибридные РФ-контрагенты (`crm_companies`/`_requisites`/`_bank_accounts`, не-уникальные ИНН/КПП/ОГРН `Н3`, ACL-маскируемый `DuplicateMatcher` `Н2`), контакты M2M, заявки `crm_requests`, всегда существующие `crm_leads` (`crm.lead_mode=false` + `graceful_drain`), сделки `crm_deals` (`bigint` minor + RU НДС `22/122`, `StageTransitioner` → `StateMachine::fire` `#2`), ежемесячно ко-партиционированный таймлайн `crm_timeline*` без `DEFAULT` (`TimelineWriter` `#8`, `Q29`), 1:N `crm_conversations` (`SKIP LOCKED`), аналитика и `crm_rotten_queue`, единый `WakeupDriver` (`tasks.sys_wakeups`, 36 типов, bounded worker helper), адаптер `packman-panels` `SavedViews`, задачи (DAG `WITH RECURSIVE ... CYCLE` `#1`, `assignee_id`-only `#3`, UTC-изолированный DST-safe RRULE `#4`), версионируемый DAG-движок процессов (`GraphValidator` `#20`, trigger-pinned `version_id` `#22`, `SafeExprAst` с запретом `symfony/expression-language`, кворумные согласования + OOO/`ltree` SoD, 0 авто-публикации `#23`) и **Zero-DDL Strategy C** смарт-процессы (`proc_records` + 4 статические проекции `proc_idx_{text,num,ts,uuid}`, запрет runtime DDL `#19`), REST OpenAPI 3.1 и 31 boundary-free MCP-инструмент (`crm.*`/`tasks.*`/`proc.*`/`sp.*`). |
+| **Точные зависимости (`PX.Y`)** | `P4.1 ← [P3.8]`, `P4.4 ← [P3.8]`; далее по графу до `P4.9 ← [P4.3, P4.6, P4.8]`. |
+| **Затрагиваемые пути** | `apps/crm`, `modules/crm/{Crm,Tasks,DynamicProcesses}`, `contracts/{crm,api/v1}`, `tools/deptrac/modules-crm.yaml`, `architecture/manifests/{modules,data-ownership,capabilities}.json`. |
 | **Политика параллелизма** | Строго **`parallel = 1`** внутри монорепозитория `flexcrm`; `executor != reviewer` на каждой карточке. |
 | **Phase GREEN Auditor** | `codex -s read-only · gpt-6.2-astra · effort=high` or `agy (:ro git archive) · gemini-4-neon-high` *(strictly author-excluded from executors `Hydrogen` & `Sol`)* |
 
@@ -20,7 +22,7 @@
 - **DDL & RLS:** [`specs/ddl/03-crm-tasks-processes.md`](../../specs/ddl/03-crm-tasks-processes.md) · [`specs/ddl/00-conventions-and-rls-templates.md`](../../specs/ddl/00-conventions-and-rls-templates.md) · [`specs/ddl/02-org-and-access.md`](../../specs/ddl/02-org-and-access.md)
 - **Flows & Contracts:** [`specs/flows/03-crm-tasks-approvals-and-dms.md`](../../specs/flows/03-crm-tasks-approvals-and-dms.md) · [`specs/contracts/03-crm-tasks-processes.md`](../../specs/contracts/03-crm-tasks-processes.md)
 - **Access & Safety:** [`specs/access/01-tariff-catalog-and-quotas.md`](../../specs/access/01-tariff-catalog-and-quotas.md) · [`specs/access/04-endpoint-and-mcp-authorization-matrix.md`](../../specs/access/04-endpoint-and-mcp-authorization-matrix.md) · [`specs/safety/02-domain-security-and-ai-invariants.md`](../../specs/safety/02-domain-security-and-ai-invariants.md) · [`specs/safety/04-anti-decay-ci-and-laravel-runtime.md`](../../specs/safety/04-anti-decay-ci-and-laravel-runtime.md)
-- **Manifests:** [`examples/manifests/apps/crm-core.service.json`](../../examples/manifests/apps/crm-core.service.json) · [`examples/manifests/architecture/data-ownership.json`](../../examples/manifests/architecture/data-ownership.json)
+- **Manifests:** [`examples/manifests/apps/crm.service.json`](../../examples/manifests/apps/crm.service.json) · [`examples/manifests/architecture/data-ownership.json`](../../examples/manifests/architecture/data-ownership.json)
 
 ### Ключевые инварианты фазы
 1. **Laravel-native & PG 19:** стандартные PHP-миграции `database/migrations/*.php` (`Schema::create()` + `DB::unprepared()`), `packman.schema.auto_load_migrations = false` (`S21`), `ServiceProvider <= 80 LOC` (`W8`), 0 кросс-схемных SQL FK (`V3`), 0 сетевого/файлового I/O внутри `DB::transaction()` (`I-4`/`W4`), `ENABLE + FORCE RLS` + InitPlan на всех таблицах `crm` и `tasks` под non-superuser `crm_core_runtime`/`crm_core_worker`.
@@ -50,10 +52,10 @@ flowchart LR
 
 | ID | Карточка задачи | Зависимости (`PX.Y`) | Executor | Independent Reviewer (`executor != reviewer`) |
 |---|---|---|---|---|
-| `P4.1` | [`P4.1-crm-companies-requisites-contacts-m2m-and-pipelines.md`](./P4.1-crm-companies-requisites-contacts-m2m-and-pipelines.md) | `P3.7` | `codex · gpt-6.2-sol · effort=high` | `agy (:ro git archive) · gemini-4-neon-high` |
+| `P4.1` | [`P4.1-crm-companies-requisites-contacts-m2m-and-pipelines.md`](./P4.1-crm-companies-requisites-contacts-m2m-and-pipelines.md) | `P3.8` | `codex · gpt-6.2-sol · effort=high` | `agy (:ro git archive) · gemini-4-neon-high` |
 | `P4.2` | [`P4.2-crm-requests-optional-leads-deals-and-stage-transitioner.md`](./P4.2-crm-requests-optional-leads-deals-and-stage-transitioner.md) | `P4.1` | `agy · gemini-4-hydrogen-high` | `codex -s read-only · gpt-6.2-astra · effort=high` |
 | `P4.3` | [`P4.3-crm-partitioned-timeline-activities-inbox-and-rollups.md`](./P4.3-crm-partitioned-timeline-activities-inbox-and-rollups.md) | `P4.2, P4.4` | `agy · gemini-4-hydrogen-high` | `codex -s read-only · gpt-6.2-astra · effort=high` |
-| `P4.4` | [`P4.4-unified-wakeup-driver-and-packman-saved-views.md`](./P4.4-unified-wakeup-driver-and-packman-saved-views.md) | `P3.7` | `codex · gpt-6.2-sol · effort=xhigh` | `agy (:ro git archive) · gemini-4-neon-xhigh` |
+| `P4.4` | [`P4.4-unified-wakeup-driver-and-packman-saved-views.md`](./P4.4-unified-wakeup-driver-and-packman-saved-views.md) | `P3.8` | `codex · gpt-6.2-sol · effort=xhigh` | `agy (:ro git archive) · gemini-4-neon-xhigh` |
 | `P4.5` | [`P4.5-tasks-core-projects-sprints-fsm-checklists-and-timelogs.md`](./P4.5-tasks-core-projects-sprints-fsm-checklists-and-timelogs.md) | `P4.2, P4.4` | `codex · gpt-6.2-sol · effort=high` | `agy (:ro git archive) · gemini-4-neon-high` |
 | `P4.6` | [`P4.6-tasks-pg19-cycle-dag-templates-and-dst-rrule.md`](./P4.6-tasks-pg19-cycle-dag-templates-and-dst-rrule.md) | `P4.5` | `agy · gemini-4-hydrogen-high` | `codex -s read-only · gpt-6.2-astra · effort=high` |
 | `P4.7` | [`P4.7-dynamic-processes-dag-engine-safe-ast-and-approvals.md`](./P4.7-dynamic-processes-dag-engine-safe-ast-and-approvals.md) | `P4.4, P4.5` | `agy · gemini-4-hydrogen-xhigh` | `codex -s read-only · gpt-6.2-astra · effort=high` |
@@ -78,10 +80,10 @@ tools/bin/db catalog --target=template --schemas=crm,tasks --out="${OUT_DIR}/cat
 test -s "${OUT_DIR}/catalog.json"
 tools/bin/db verify --catalog="${OUT_DIR}/catalog.json" --target=template --schemas=crm,tasks --json > "${OUT_DIR}/db-verify.json"
 jq -e '.passed == true and .v3_cross_schema_fks == 0 and .v4_rls_violations == 0 and .v8_default_partitions == 0' "${OUT_DIR}/db-verify.json" >/dev/null
-tools/bin/deptrac --cell=crm-core
+tools/bin/deptrac --cell=crm
 
 # 2. Run full Phase 04 E2E + concurrency + negative suites under non-superuser crm_core_runtime / crm_core_worker
-tools/bin/suite --cells=crm-core \
+tools/bin/suite --cells=crm \
   --scenarios=crm-funnel,crm-dedup-rls,timeline-partitions,wakeup-saved-views,tasks-dag-rrule,approvals-safe-ast,smart-processes-strategy-c,crm-tasks-mcp-e2e \
   --json > "${OUT_DIR}/suite.json"
 jq -e '.failed == 0 and .skipped == 0 and .zero_test_scenarios == 0 and .missing_scenarios == 0' "${OUT_DIR}/suite.json" >/dev/null
@@ -90,9 +92,9 @@ jq -e '.failed == 0 and .skipped == 0 and .zero_test_scenarios == 0 and .missing
 BASE_CONTRACTS_DIR="$(mktemp -d)"
 trap 'rm -rf "${BASE_CONTRACTS_DIR}"' EXIT
 tools/bin/extract-contracts-baseline --baseline=storage/hybrid/flexcrm/preflight-baseline.json --out="${BASE_CONTRACTS_DIR}"
-tools/bin/contracts compat --base-dir="${BASE_CONTRACTS_DIR}" --cell=crm-core --json > "${OUT_DIR}/contracts.json"
+tools/bin/contracts compat --base-dir="${BASE_CONTRACTS_DIR}" --cell=crm --json > "${OUT_DIR}/contracts.json"
 jq -e '(has("base") | not) and (.note == null) and (.base_operations > 0) and (.compared_operations > 0) and (.base_events > 0) and (.compared_events > 0) and (.breaking == 0) and (.errors == 0) and (.mcp_boundary_violations == 0) and (.mcp_crm_tasks_proc_sp_count == 31)' "${OUT_DIR}/contracts.json" >/dev/null
-tools/bin/gate --cells=crm-core
+tools/bin/gate --cells=crm
 ```
 
 ### Definition of Done (DoD)
