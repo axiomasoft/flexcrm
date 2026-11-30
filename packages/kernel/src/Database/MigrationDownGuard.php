@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexChassis\Kernel\Database;
 
+use Illuminate\Database\Connection;
 use Illuminate\Database\ConnectionInterface;
 use Throwable;
 
@@ -35,9 +36,17 @@ final class MigrationDownGuard
         ?callable $envResolver = null,
         ?callable $configResolver = null,
     ): void {
-        $cfg = $config ?? self::$defaultConfig ?? self::resolveDefaultConfig($configResolver);
         $envGet = $envResolver ?? self::defaultEnvResolver();
         $cfgGet = $configResolver ?? self::defaultConfigResolver();
+        $target = "database.connections.{$connection}";
+        $policy = $cfgGet("{$target}.migration_down_guard");
+        if ($policy !== null) {
+            self::assertConfiguredTarget($connection, $policy, $dbConnection, $cfgGet, $envGet);
+
+            return;
+        }
+
+        $cfg = $config ?? self::$defaultConfig ?? self::resolveDefaultConfig($configResolver);
 
         $appEnv = (string) ($cfgGet('app.env') ?? $envGet('APP_ENV') ?? '');
         $host = (string) ($cfgGet("database.connections.{$connection}.host") ?? '');
@@ -91,12 +100,70 @@ final class MigrationDownGuard
     }
 
     /**
+     * @param  callable(string, mixed=): mixed  $config
+     * @param  callable(string): ?string  $env
+     */
+    private static function assertConfiguredTarget(
+        string $connection,
+        mixed $policy,
+        ?ConnectionInterface $db,
+        callable $config,
+        callable $env,
+    ): void {
+        $policy = is_array($policy) ? $policy : [];
+        $key = "database.connections.{$connection}";
+        $host = $config("{$key}.host");
+        $database = $config("{$key}.database");
+        $environment = $config('app.env');
+        $hostAllowlistKey = $policy['host_allowlist_config'] ?? null;
+        $hosts = is_string($hostAllowlistKey)
+            ? $config($hostAllowlistKey, $policy['host_allowlist'] ?? null)
+            : null;
+        $environments = $policy['environments'] ?? null;
+        $patterns = $policy['database_patterns'] ?? null;
+        $commentPrefix = $policy['comment_prefix'] ?? null;
+        $confirmVariable = $policy['confirm_env'] ?? null;
+
+        if (is_string($environment) && is_array($environments) && in_array($environment, $environments, true)
+            && is_string($host) && $host !== '' && is_array($hosts) && in_array($host, $hosts, true)
+            && ! $config("{$key}.url") && ! $config("{$key}.write") && ! $config("{$key}.read")
+            && is_string($database) && $database !== ''
+            && is_array($patterns) && self::matchesExtraPattern($database, $patterns)
+            && is_string($confirmVariable) && $confirmVariable !== '' && $env($confirmVariable) === $database
+            && is_string($commentPrefix) && $commentPrefix !== '') {
+            $db ??= self::resolveLaravelConnection($connection);
+            if ($db !== null && self::isDirectTarget($db, $host, $database)) {
+                $liveComment = self::liveOwnershipComment($db, $database);
+                if ($liveComment !== null && str_starts_with($liveComment, $commentPrefix)
+                    && trim(substr($liveComment, strlen($commentPrefix))) !== '') {
+                    return;
+                }
+            }
+        }
+
+        throw new UnsafeMigrationDownException("MigrationDownGuard refused down() on connection [{$connection}].", 99);
+    }
+
+    private static function isDirectTarget(ConnectionInterface $db, string $host, string $database): bool
+    {
+        return $db->getDatabaseName() === $database && (
+            ! ($db instanceof Connection) || (
+                $db->getDriverName() === 'pgsql'
+                && $db->getConfig('host') === $host
+                && ! $db->getConfig('url')
+                && ! $db->getConfig('write')
+                && ! $db->getConfig('read')
+            )
+        );
+    }
+
+    /**
      * @param  list<string>  $patterns
      */
     private static function matchesExtraPattern(string $db, array $patterns): bool
     {
         foreach ($patterns as $pattern) {
-            if (preg_match($pattern, $db) === 1) {
+            if (is_string($pattern) && preg_match($pattern, $db) === 1) {
                 return true;
             }
         }
@@ -110,6 +177,23 @@ final class MigrationDownGuard
         string $runId,
         string $expectedDb,
     ): bool {
+        $comment = self::liveOwnershipComment($dbConnection, $expectedDb);
+        if ($comment === null) {
+            return false;
+        }
+
+        [$marker, $ownership] = array_pad(explode(':', $comment, 2), 2, '');
+        $commentRunId = match ($marker) {
+            $prefix.'-test-run' => explode(':', $ownership, 2)[0],
+            $prefix.'_test_run' => explode(';', $ownership, 2)[0],
+            default => '',
+        };
+
+        return hash_equals($runId, $commentRunId);
+    }
+
+    private static function liveOwnershipComment(ConnectionInterface $dbConnection, string $expectedDb): ?string
+    {
         try {
             $row = $dbConnection->selectOne(
                 <<<'SQL'
@@ -122,24 +206,13 @@ final class MigrationDownGuard
                 false,
             );
         } catch (Throwable) {
-            return false;
+            return null;
         }
 
         $result = (array) $row;
         $comment = $result['comment'] ?? null;
 
-        if (($result['database_name'] ?? null) !== $expectedDb || ! is_string($comment)) {
-            return false;
-        }
-
-        [$marker, $ownership] = array_pad(explode(':', $comment, 2), 2, '');
-        $commentRunId = match ($marker) {
-            $prefix.'-test-run' => explode(':', $ownership, 2)[0],
-            $prefix.'_test_run' => explode(';', $ownership, 2)[0],
-            default => '',
-        };
-
-        return hash_equals($runId, $commentRunId);
+        return ($result['database_name'] ?? null) === $expectedDb && is_string($comment) ? $comment : null;
     }
 
     /**
