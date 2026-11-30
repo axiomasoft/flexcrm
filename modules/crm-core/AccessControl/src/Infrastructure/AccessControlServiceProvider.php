@@ -8,6 +8,7 @@ use FlexChassis\Kernel\Entitlements\LocalEntityCapPort;
 use FlexCrm\Modules\AccessControl\Infrastructure\Quotas\LocalEntityCapLimiter;
 use FlexCrm\Modules\AccessControl\Infrastructure\Quotas\QuotaCounterReconciler;
 use FlexCrm\Modules\AccessControl\Infrastructure\Quotas\RedisGcraRateLimiter;
+use FlexCrm\Modules\AccessControl\Infrastructure\Seeders\SystemRoleCatalogSeeder;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Foundation\Application;
@@ -30,6 +31,8 @@ final class AccessControlServiceProvider extends ServiceProvider
         $this->app->singleton(QuotaCounterReconciler::class);
         $this->app->singleton(RedisGcraRateLimiter::class, static fn (Application $c): RedisGcraRateLimiter =>
             new RedisGcraRateLimiter($c->make('redis')->connection('central'), $c->make(DatabaseManager::class)));
+        $this->app->bind(SystemRoleCatalogSeeder::class, static fn (Application $c): SystemRoleCatalogSeeder =>
+            new SystemRoleCatalogSeeder($c->make(DatabaseManager::class)->connection('tenant_direct')));
     }
 
     public function boot(): void
