@@ -105,7 +105,7 @@ final class InMemoryDirtySetRedis implements DirtySetRedisInterface
      */
     public function evalLua(string $script, array $keys, array $args): mixed
     {
-        if (str_contains($script, 'ZMPOP')) {
+        if (str_contains($script, 'claim_next_v2') || str_contains($script, 'ZMPOP')) {
             [$dirtyKey, $inflightKey, $quarantineKey, $ownersKey] = $keys;
             $nowMs = (int) $args[0];
             $inflightTtlMs = (int) $args[1];
@@ -141,27 +141,20 @@ final class InMemoryDirtySetRedis implements DirtySetRedisInterface
                 $released++;
             }
 
-            // 3. ZMPOP MIN COUNT 1, preserving signals blocked by a lease or quarantine.
-            $skipped = [];
+            // 3. Paginated scan without popping inflight/quarantined accounts.
             $claim = false;
-            foreach ($this->zRangeWithScores($dirtyKey, 0, 63) as $member => $dirtyScore) {
+            foreach ($this->zRangeWithScores($dirtyKey, 0, 511) as $member => $dirtyScore) {
                 $member = (string) $member;
-                $this->zRem($dirtyKey, $member);
                 if ($this->zScore($inflightKey, $member) > $nowMs || $this->zScore($quarantineKey, $member) > $nowMs) {
-                    $skipped[$member] = $dirtyScore;
-
                     continue;
                 }
+                $this->zRem($dirtyKey, $member);
                 $this->zRem($quarantineKey, $member);
                 $expiresAt = $nowMs + $inflightTtlMs;
                 $this->zAdd($inflightKey, $expiresAt, $member);
                 $this->hashes[$ownersKey][$member] = (string) $args[3];
                 $claim = [$member, (string) $dirtyScore, (string) $expiresAt];
                 break;
-            }
-
-            foreach ($skipped as $member => $dirtyScore) {
-                $this->zAdd($dirtyKey, $dirtyScore, (string) $member);
             }
 
             return $claim;

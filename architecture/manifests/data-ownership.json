@@ -114,7 +114,7 @@
       "schemas": [
         {
           "schema": "provisioning",
-          "owner_cell": "control-plane",
+          "owner_cell": "central",
           "owner_modules": ["Provisioning"],
           "owner_role": "cp_owner",
           "migration_order": 20,
@@ -139,7 +139,7 @@
         },
         {
           "schema": "identity",
-          "owner_cell": "control-plane",
+          "owner_cell": "central",
           "owner_modules": ["GlobalIdentity"],
           "owner_role": "cp_owner",
           "migration_order": 10,
@@ -156,7 +156,7 @@
         },
         {
           "schema": "entitlements",
-          "owner_cell": "control-plane",
+          "owner_cell": "central",
           "owner_modules": ["Entitlements"],
           "owner_role": "cp_owner",
           "migration_order": 30,
@@ -176,7 +176,7 @@
         },
         {
           "schema": "billing",
-          "owner_cell": "control-plane",
+          "owner_cell": "central",
           "owner_modules": ["SaasBilling"],
           "owner_role": "cp_owner",
           "migration_order": 40,
@@ -237,7 +237,7 @@
             {
               "table_pattern": "cmz_*",
               "rls_mode": "app_scoped_runtime",
-              "note": "Central SaaS storefront only; zero commerz-subscriptions tables in control-plane."
+              "note": "Central SaaS storefront only; zero commerz-subscriptions tables in central."
             },
             {
               "table_pattern": "cp_*",
@@ -256,7 +256,7 @@
         },
         {
           "schema": "ai_metering",
-          "owner_cell": "control-plane",
+          "owner_cell": "central",
           "owner_modules": ["AiMetering"],
           "owner_role": "cp_owner",
           "migration_order": 50,
@@ -272,7 +272,7 @@
         },
         {
           "schema": "integration",
-          "owner_cell": "control-plane",
+          "owner_cell": "central",
           "owner_modules": ["packages/outbox"],
           "owner_role": "cp_owner",
           "migration_order": 60,
@@ -297,7 +297,7 @@
       "dedicated_schema_count": 17,
       "tenant_binding_public_schema": {
         "schema": "public",
-        "owner_cell": "control-plane",
+        "owner_cell": "central",
         "owner_modules": ["Provisioning (tenant-postgres)"],
         "owner_role": "cp_owner",
         "rls_mode": "select_only_binding_singleton",
@@ -328,7 +328,7 @@
         },
         {
           "schema": "org",
-          "owner_cell": "crm-core",
+          "owner_cell": "crm",
           "owner_modules": ["OrgStructure", "VerticalHost"],
           "owner_role": "crm_core_owner",
           "migration_order": 10,
@@ -352,7 +352,7 @@
         },
         {
           "schema": "access",
-          "owner_cell": "crm-core",
+          "owner_cell": "crm",
           "owner_modules": ["AccessControl"],
           "owner_role": "crm_core_owner",
           "migration_order": 20,
@@ -379,7 +379,7 @@
         },
         {
           "schema": "crm",
-          "owner_cell": "crm-core",
+          "owner_cell": "crm",
           "owner_modules": ["Crm"],
           "owner_role": "crm_core_owner",
           "migration_order": 30,
@@ -419,7 +419,7 @@
         },
         {
           "schema": "tasks",
-          "owner_cell": "crm-core",
+          "owner_cell": "crm",
           "owner_modules": ["Tasks", "DynamicProcesses"],
           "owner_role": "crm_core_owner",
           "migration_order": 40,
@@ -459,7 +459,7 @@
         },
         {
           "schema": "office_ops",
-          "owner_cell": "crm-core",
+          "owner_cell": "crm",
           "owner_modules": ["Calendar", "Attendance"],
           "owner_role": "crm_core_owner",
           "migration_order": 50,
@@ -477,7 +477,7 @@
         },
         {
           "schema": "commerce",
-          "owner_cell": "crm-core",
+          "owner_cell": "crm",
           "owner_modules": ["TenantCommerce"],
           "owner_role": "crm_core_owner",
           "migration_order": 60,
@@ -505,7 +505,7 @@
         },
         {
           "schema": "vert_construction",
-          "owner_cell": "crm-core",
+          "owner_cell": "crm",
           "owner_modules": ["Construction"],
           "owner_role": "crm_core_owner",
           "migration_order": 98,
@@ -564,7 +564,7 @@
         },
         {
           "schema": "files",
-          "owner_cell": "office-files",
+          "owner_cell": "files",
           "owner_modules": ["DocumentVault", "OfficeCollab", "Spreadsheets", "DocumentTemplates"],
           "owner_role": "office_files_owner",
           "migration_order": 70,
@@ -588,8 +588,8 @@
         },
         {
           "schema": "comms",
-          "owner_cell": "comms-social",
-          "owner_modules": ["Messenger", "EntityDiscussions"],
+          "owner_cell": "comms",
+          "owner_modules": ["Messenger"],
           "owner_role": "comms_social_owner",
           "migration_order": 80,
           "rls_mode": "enable_and_force",
@@ -636,8 +636,8 @@
         },
         {
           "schema": "social",
-          "owner_cell": "comms-social",
-          "owner_modules": ["CompanyFeed"],
+          "owner_cell": "comms",
+          "owner_modules": ["Feed"],
           "owner_role": "comms_social_owner",
           "migration_order": 85,
           "rls_mode": "enable_and_force",
@@ -675,8 +675,8 @@
         },
         {
           "schema": "audit",
-          "owner_cell": "comms-social",
-          "owner_modules": ["EventsAudit", "Notifications"],
+          "owner_cell": "comms",
+          "owner_modules": ["Audit", "Notifications"],
           "owner_role": "comms_social_owner",
           "migration_order": 90,
           "rls_mode": "enable_and_force",
@@ -694,7 +694,7 @@
         },
         {
           "schema": "ai",
-          "owner_cell": "ai-gateway",
+          "owner_cell": "ai",
           "owner_modules": ["McpHub", "AgentRuntime", "OfficeAiBridge", "KnowledgeRag"],
           "owner_role": "ai_gateway_owner",
           "migration_order": 94,
@@ -715,7 +715,7 @@
         },
         {
           "schema": "ai_agt",
-          "owner_cell": "ai-gateway",
+          "owner_cell": "ai",
           "owner_modules": ["AgentRuntime"],
           "owner_role": "ai_gateway_owner",
           "migration_order": 95,
@@ -726,7 +726,7 @@
         },
         {
           "schema": "ai_knk",
-          "owner_cell": "ai-gateway",
+          "owner_cell": "ai",
           "owner_modules": ["KnowledgeRag"],
           "owner_role": "ai_gateway_owner",
           "migration_order": 96,
@@ -741,7 +741,7 @@
         },
         {
           "schema": "ai_pxm",
-          "owner_cell": "ai-gateway",
+          "owner_cell": "ai",
           "owner_modules": ["ExternalEgress"],
           "owner_role": "ai_gateway_owner",
           "migration_order": 97,
@@ -759,7 +759,7 @@
         },
         {
           "schema": "integration",
-          "owner_cell": "comms-social",
+          "owner_cell": "comms",
           "owner_modules": ["packages/outbox"],
           "owner_role": "comms_social_owner",
           "migration_order": 92,
@@ -781,7 +781,7 @@
       {
         "database": "flexcrm_catalogs",
         "schema": "knk_cat",
-        "owner_cell": "ai-gateway",
+        "owner_cell": "ai",
         "access_mode": "read_only_federated_rag",
         "role": "catalog_ro_runtime",
         "rls_mode": "none_curated_public_normatives",
@@ -790,7 +790,7 @@
       {
         "database": "agenthub",
         "schema": "public",
-        "owner_cell": "ai-gateway (agent-hub Rust sidecar)",
+        "owner_cell": "ai (agent-hub Rust sidecar)",
         "access_mode": "isolated_sidecar_db",
         "table_count": 15,
         "rls_mode": "app_scoped_principal",

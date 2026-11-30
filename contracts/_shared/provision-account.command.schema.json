@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://contracts.flexcrm.internal/control-plane/v1/provision-account.command.schema.json",
+  "$id": "https://contracts.flexcrm.internal/central/v1/provision-account.command.schema.json",
   "title": "ProvisionAccountCommand",
   "description": "Canonical idempotent command payload for cp.provisioning.provision_account (/internal/v1/provisioning) creating an isolated Plane 2 acc_<32hex> PostgreSQL 19 database from template_flexcrm_vN, stamping public.tenant_binding singleton marker, provisioning the initial org_mode (single|holding) and Tariffler slots, and recording cp_provisioning_sagas state.",
   "type": "object",

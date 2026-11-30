@@ -50,9 +50,9 @@ final class TestEnvironmentTest extends TestCase
                 exit(2);
             }
             PHP;
-        $autoload = getenv('TEST_FRAMEWORK_AUTOLOAD') ?: dirname(__DIR__, 4).'/apps/control-plane/vendor/autoload.php';
+        $autoload = getenv('TEST_FRAMEWORK_AUTOLOAD') ?: dirname(__DIR__, 4).'/apps/central/vendor/autoload.php';
         $bootstrap = dirname(__DIR__, 3).'/runtime/src/bootstrap.php';
-        $cell = dirname(__DIR__, 4).'/apps/control-plane';
+        $cell = dirname(__DIR__, 4).'/apps/central';
 
         $process = proc_open(
             [PHP_BINARY, '-r', $script, $autoload, $bootstrap, $cell],

@@ -37,7 +37,7 @@ final class ProvisionSimVerifier
     public function verify(string $accountId): array
     {
         if (!class_exists(ProvisioningWireCodec::class)) {
-            require_once $this->rootPath.'/modules/control-plane/Provisioning/src/Presentation/Http/ProvisionAccountRequest.php';
+            require_once $this->rootPath.'/modules/central/Provisioning/src/Infrastructure/ProvisioningWireCodec.php';
         }
         if (preg_match('/\A[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\z/', $accountId) !== 1) {
             throw new RuntimeException(sprintf('Invalid UUIDv7 account_id "%s".', $accountId));

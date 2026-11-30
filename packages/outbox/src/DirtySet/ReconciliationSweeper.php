@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexChassis\Outbox\DirtySet;
 
+use FlexChassis\Kernel\Database\TransactionState;
 use Closure;
 use FlexChassis\Outbox\Consumer\WorkerLease;
 use FlexChassis\Outbox\Consumer\WorkerLeaseManager;
@@ -149,7 +150,7 @@ final readonly class ReconciliationSweeper
 
     private static function assertOutsideTransaction(?ConnectionInterface $db): void
     {
-        if ($db !== null && $db->transactionLevel() !== 0) {
+        if ($db !== null && TransactionState::isOpen($db)) {
             throw new OutboxIoInTransactionException('ReconciliationSweeper must run outside any open transaction.');
         }
     }

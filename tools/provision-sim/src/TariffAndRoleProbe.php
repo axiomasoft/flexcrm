@@ -419,7 +419,7 @@ final class ProvisionSimTenantHttp
 
     public static function run(string $root, Connection $cpDb, object $account, array $cluster, Closure $work): array
     {
-        $autoload = $root.'/apps/crm-core/vendor/autoload.php';
+        $autoload = $root.'/apps/crm/vendor/autoload.php';
         if (is_file($autoload)) {
             require_once $autoload;
         }
@@ -429,7 +429,7 @@ final class ProvisionSimTenantHttp
         $cpBefore = count($cpDb->getQueryLog());
 
         try {
-            $crm = require $root.'/apps/crm-core/bootstrap/app.php';
+            $crm = require $root.'/apps/crm/bootstrap/app.php';
             [$signed, $publicKey] = ProvisionSimTenantHttp::signRoute($account, $cluster['direct_host']);
             $crm->booting(static function (Application $crm) use ($cluster, $publicKey): void {
                 $crm->instance(TenantBindingAdapter::class, new TenantBindingAdapter(['provision-sim' => $publicKey]));

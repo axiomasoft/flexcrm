@@ -1,0 +1,325 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:flexcrm:crm:wire:access:v1",
+  "title": "Signed CRM Access Authority Wire Payloads",
+  "x-required-headers": [
+    "FlexCrm-Context",
+    "FlexCrm-Context-Sig",
+    "FlexCrm-Operation-Id",
+    "X-FlexCrm-Content-Digest",
+    "FlexCrm-Deadline-Remaining-Ms",
+    "traceparent"
+  ],
+  "x-signature-header-alias": "FlexCrm-Signature",
+  "x-operations": {
+    "crm.access.evaluate": {
+      "method": "POST",
+      "path": "/internal/v1/access/evaluate",
+      "idempotencyRequired": false,
+      "x-p99-ms": 150,
+      "request": {
+        "$ref": "#/$defs/evaluate_request"
+      },
+      "response": {
+        "$ref": "#/$defs/evaluate_response"
+      },
+      "x-unavailable-problem": "acl_authority_unavailable"
+    },
+    "crm.access.check_batch": {
+      "method": "POST",
+      "path": "/internal/v1/access/check_batch",
+      "idempotencyRequired": false,
+      "x-p99-ms": 150,
+      "request": {
+        "$ref": "#/$defs/check_batch_request"
+      },
+      "response": {
+        "$ref": "#/$defs/check_batch_response"
+      },
+      "x-unavailable-problem": "acl_authority_unavailable"
+    },
+    "crm.access.fetch_entity_snapshot": {
+      "method": "POST",
+      "path": "/internal/v1/access/fetch-entity-snapshot",
+      "idempotencyRequired": false,
+      "x-p99-ms": 250,
+      "request": {
+        "$ref": "#/$defs/fetch_entity_snapshot_request"
+      },
+      "response": {
+        "$ref": "#/$defs/fetch_entity_snapshot_response"
+      },
+      "x-unavailable-problem": "acl_authority_unavailable"
+    }
+  },
+  "$defs": {
+    "evaluate_request": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "capability": {
+          "type": "string",
+          "maxLength": 160,
+          "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9_]+){1,4}$"
+        },
+        "resource_type": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{1,47}$"
+        },
+        "resource_id": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        },
+        "expected_access_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "action_context": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "field": {
+              "type": "string",
+              "maxLength": 255,
+              "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*(\\.[a-zA-Z_][a-zA-Z0-9_]*)*$"
+            }
+          },
+          "required": []
+        }
+      },
+      "required": [
+        "capability",
+        "resource_type",
+        "resource_id"
+      ]
+    },
+    "evaluate_response": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "allowed": {
+          "type": "boolean"
+        },
+        "deny_reason": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]*$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "effective_scope": {
+          "type": "string",
+          "enum": [
+            "none",
+            "own",
+            "coassignee",
+            "department",
+            "department_tree",
+            "company",
+            "holding_subtree",
+            "holding_all"
+          ]
+        },
+        "fls_policy_hash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "access_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "role_revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "policy_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "allowed",
+        "deny_reason",
+        "effective_scope",
+        "fls_policy_hash",
+        "access_epoch",
+        "role_revision",
+        "policy_epoch"
+      ]
+    },
+    "check_batch_request": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "ref_id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9._:-]{1,128}$"
+              },
+              "capability": {
+                "type": "string",
+                "maxLength": 160,
+                "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9_]+){1,4}$"
+              },
+              "resource_type": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{1,47}$"
+              },
+              "resource_id": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+              }
+            },
+            "required": [
+              "ref_id",
+              "capability",
+              "resource_type",
+              "resource_id"
+            ]
+          },
+          "minItems": 1,
+          "maxItems": 200
+        }
+      },
+      "required": [
+        "checks"
+      ]
+    },
+    "check_batch_response": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "results": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9._:-]{1,128}$"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "allowed": {
+                "type": "boolean"
+              },
+              "deny_reason": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_]*$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "allowed",
+              "deny_reason"
+            ]
+          },
+          "minProperties": 1,
+          "maxProperties": 200
+        },
+        "access_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "evaluated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "results",
+        "access_epoch",
+        "evaluated_at"
+      ]
+    },
+    "fetch_entity_snapshot_request": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "entity_type": {
+          "type": "string",
+          "enum": [
+            "crm_deal",
+            "vertical_object"
+          ]
+        },
+        "entity_id": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        }
+      },
+      "required": [
+        "entity_type",
+        "entity_id"
+      ]
+    },
+    "fetch_entity_snapshot_response": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "entity_acl_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "entries": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "subject_type": {
+                "type": "string",
+                "enum": [
+                  "user",
+                  "role",
+                  "department",
+                  "group"
+                ]
+              },
+              "subject_id": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+              },
+              "role_key": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "subject_type",
+              "subject_id",
+              "role_key"
+            ]
+          }
+        }
+      },
+      "required": [
+        "entity_acl_epoch",
+        "entries"
+      ]
+    }
+  }
+}

@@ -67,8 +67,8 @@ final class IntentStateAndCustodyUnitTest extends TestCase
         };
 
         $nowMs = 1_795_975_200_000;
-        $callerProto = new WireProtocol(new WireHeaderConfig('FlexCrm', 'crm-core'), $keys, static fn (): int => $nowMs, static fn (): int => 0);
-        $serverProto = new WireProtocol(new WireHeaderConfig('FlexCrm', 'control-plane'), $keys, static fn (): int => $nowMs, static fn (): int => 0);
+        $callerProto = new WireProtocol(new WireHeaderConfig('FlexCrm', 'crm'), $keys, static fn (): int => $nowMs, static fn (): int => 0);
+        $serverProto = new WireProtocol(new WireHeaderConfig('FlexCrm', 'central'), $keys, static fn (): int => $nowMs, static fn (): int => 0);
         $op = new WireOperation('cp.quotas.acquire_seat', 'POST', '/internal/v1/entitlements/acquire-seat', true, true);
         $double = new ContractDouble(new DoubleServer($serverProto, $op), FaultMode::Replay);
 
@@ -89,8 +89,8 @@ final class IntentStateAndCustodyUnitTest extends TestCase
                 'policy_epoch' => 1,
                 'access_epoch' => 1,
                 'org_epoch' => 1,
-                'issuer_cell' => 'crm-core',
-                'audience_cell' => 'control-plane',
+                'issuer_cell' => 'crm',
+                'audience_cell' => 'central',
                 'issued_at_unix_ms' => $nowMs,
                 'nonce' => '0011223344556677',
                 'hop_count' => 0,

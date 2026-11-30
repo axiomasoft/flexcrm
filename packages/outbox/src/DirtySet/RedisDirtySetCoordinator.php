@@ -47,32 +47,35 @@ for _, member in ipairs(releasedQuarantine) do
     redis.call('ZADD', KEYS[1], 'NX', nowMs, member)
 end
 
-local skipped = {}
+-- claim_next_v2: paginated ZRANGE scan prevents head-of-line starvation beyond 64 inflight/quarantined accounts
 local claim = false
-for _ = 1, 64 do
-    local popped = redis.call('ZMPOP', 1, KEYS[1], 'MIN', 'COUNT', 1)
-    if not popped then
+local offset = 0
+local pageSize = 64
+local maxScan = 512
+while offset < maxScan and not claim do
+    local page = redis.call('ZRANGE', KEYS[1], offset, offset + pageSize - 1, 'WITHSCORES')
+    if #page == 0 then
         break
     end
-    local entry = popped[2][1]
-    local member = entry[1]
-    local lease = redis.call('ZSCORE', KEYS[2], member)
-    local quarantine = redis.call('ZSCORE', KEYS[3], member)
-
-    if (lease and tonumber(lease) > nowMs) or (quarantine and tonumber(quarantine) > nowMs) then
-        table.insert(skipped, entry)
-    else
-        local expiresAt = nowMs + inflightTtlMs
-        redis.call('ZREM', KEYS[3], member)
-        redis.call('ZADD', KEYS[2], expiresAt, member)
-        redis.call('HSET', KEYS[4], member, ARGV[4])
-        claim = {member, tostring(entry[2]), tostring(expiresAt)}
+    for i = 1, #page, 2 do
+        local member = page[i]
+        local dirtyScore = page[i + 1]
+        local lease = redis.call('ZSCORE', KEYS[2], member)
+        local quarantine = redis.call('ZSCORE', KEYS[3], member)
+        if not (lease and tonumber(lease) > nowMs) and not (quarantine and tonumber(quarantine) > nowMs) then
+            local expiresAt = nowMs + inflightTtlMs
+            redis.call('ZREM', KEYS[1], member)
+            redis.call('ZREM', KEYS[3], member)
+            redis.call('ZADD', KEYS[2], expiresAt, member)
+            redis.call('HSET', KEYS[4], member, ARGV[4])
+            claim = {member, tostring(dirtyScore), tostring(expiresAt)}
+            break
+        end
+    end
+    if #page < pageSize * 2 then
         break
     end
-end
-
-for _, entry in ipairs(skipped) do
-    redis.call('ZADD', KEYS[1], entry[2], entry[1])
+    offset = offset + pageSize
 end
 return claim
 LUA;

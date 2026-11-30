@@ -56,7 +56,7 @@ trait BootAssertions
                 }
                 foreach ($prefixPaths as $path) {
                     $resolved = realpath($path);
-                    foreach (['control-plane', 'crm-core', 'office-files', 'comms-social', 'ai-gateway'] as $other) {
+                    foreach (['central', 'crm', 'files', 'comms', 'ai'] as $other) {
                         if ($other !== $service['id'] && $resolved !== false) {
                             self::assertStringNotContainsString('/apps/'.$other.'/', $resolved.'/');
                             self::assertStringNotContainsString('/modules/'.$other.'/', $resolved.'/');
@@ -77,7 +77,7 @@ trait ComponentAssertions
         $db = $this->runtimeConnection();
         self::assertSame($service['db']['roles']['runtime'], $db->getConfig('username'));
         self::assertSame(19, intdiv((int) $db->selectOne('SHOW server_version_num', [], false)->server_version_num, 10000));
-        $target = $service['id'] === 'control-plane' ? 'CONTROL' : 'ACCOUNT';
+        $target = $service['id'] === 'central' ? 'CONTROL' : 'ACCOUNT';
         $resource = getenv("FLEXCRM_DB_{$target}_BINDING_REF");
         if ($target === 'ACCOUNT' || ($resource !== false && $resource !== '')) {
             $binding = $db->select('SELECT singleton, protocol, owner_id, resource_ref, incarnation, recovery_generation FROM public.tenant_binding', [], false);

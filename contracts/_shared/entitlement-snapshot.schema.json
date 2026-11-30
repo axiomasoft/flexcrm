@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://contracts.flexcrm.internal/control-plane/v1/entitlement-snapshot.schema.json",
+  "$id": "https://contracts.flexcrm.internal/central/v1/entitlement-snapshot.schema.json",
   "title": "EntitlementSnapshot",
   "description": "Canonical flat Ed25519-signed Tariffler entitlement snapshot returned by GET /internal/v1/entitlements/{accountId}/snapshot (DecideAccess::decideMany), aligned 1:1 with contracts/01. Unsigned RFC 8785 JCS bytes cover all 16 top-level fields EXCEPT signature_ed25519. Cached in Redis (TTL 300s = expires_at, busted on policy_epoch pub/sub) with tenant PG fallback in org.org_entitlement_cache: writes fail closed past expires_at (issued_at + 300s -> 503 entitlement_snapshot_stale); reads survive up to read_stale_until (issued_at + 900s = 15m hard ceiling with X-Entitlement-Cache-State: stale, failing closed past read_stale_until -> 503); invalid signatures fail closed with 403 entitlement_unverifiable. All finite limits use exact non-negative decimal strings; unlimited limits use null (RuleState::Unlimited). Deterministic doc-test Ed25519 public key (from seed hash('sha256', 'flexcrm-doc-test-ed25519-key-v1', true)): 2vRRQbaIlqA4MQYidcoIr++fi0rSHCPw7Wq1DQXzhLM=.",
   "$comment": "Doc-test Ed25519 verification public key (base64): 2vRRQbaIlqA4MQYidcoIr++fi0rSHCPw7Wq1DQXzhLM= (key_id=flexcrm:ed25519:2026-01:doc-test-v1). Both embedded examples carry distinct real sodium_crypto_sign_detached() signatures verifiable over their exact RFC 8785 JCS unsigned JSON.",
@@ -149,7 +149,7 @@
       "minLength": 4,
       "maxLength": 128,
       "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{3,127}$",
-      "description": "Ed25519 verification key identifier from the control-plane keyset."
+      "description": "Ed25519 verification key identifier from the central keyset."
     },
     "signature_ed25519": {
       "type": "string",

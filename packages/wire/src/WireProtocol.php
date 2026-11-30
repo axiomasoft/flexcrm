@@ -336,7 +336,7 @@ final readonly class WireProtocol
         if (!$claims instanceof stdClass) {
             throw new InvalidArgumentException('Invalid Wire response context.');
         }
-        $context = WireContext::fromClaims(get_object_vars($claims), $this->headers, true);
+        $context = WireContext::fromClaims(get_object_vars($claims), $this->headers, true, isResponse: true);
         $this->verifier->verifyContext($context, $this->headers->localCell, ($this->unixMs)());
         if ($context->issuerCell !== $remoteCell) {
             throw new InvalidArgumentException('Invalid Wire response issuer.');

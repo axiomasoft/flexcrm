@@ -1,7 +1,7 @@
 SHELL := /usr/bin/env bash
 .DEFAULT_GOAL := help
 
-CELL ?= crm-core
+CELL ?= crm
 DEST ?= /tmp/p16-$(CELL).oci.tar
 PHP_BIN ?= $(shell command -v php8.4 || command -v php)
 PHPUNIT ?= packages/kernel/vendor/bin/phpunit

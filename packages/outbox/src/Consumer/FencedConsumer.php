@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexChassis\Outbox\Consumer;
 
+use FlexChassis\Kernel\Database\TransactionState;
 use Closure;
 use DateTimeImmutable;
 use FlexChassis\Kernel\Events\EventEnvelope;
@@ -35,6 +36,8 @@ final readonly class FencedConsumer
 
     private const string IDENTIFIER_PATTERN = '/\A[a-z_][a-z0-9_]{0,62}\z/';
 
+    private DeliverySettlement $settlement;
+
     /**
      * @param  (Closure(int, int): int)|null  $randomInt
      */
@@ -42,9 +45,9 @@ final readonly class FencedConsumer
         private string $schema = 'integration',
         private int $maxDeferrals = self::DEFAULT_MAX_DEFERRALS,
         private bool $enforceOrdering = true,
-        private ?int $deferDelayOverrideSeconds = null,
-        private ?int $retryDelayOverrideSeconds = null,
-        private ?Closure $randomInt = null,
+        ?int $deferDelayOverrideSeconds = null,
+        ?int $retryDelayOverrideSeconds = null,
+        ?Closure $randomInt = null,
     ) {
         if (preg_match(self::IDENTIFIER_PATTERN, $this->schema) !== 1) {
             throw new InvalidArgumentException(sprintf('Invalid consumer schema "%s".', $this->schema));
@@ -53,6 +56,7 @@ final readonly class FencedConsumer
         if ($this->maxDeferrals < 1) {
             throw new InvalidArgumentException('maxDeferrals must be >= 1.');
         }
+        $this->settlement = new DeliverySettlement($schema, $maxDeferrals, $deferDelayOverrideSeconds, $retryDelayOverrideSeconds, $randomInt);
     }
 
     public function consumeBatch(
@@ -64,7 +68,7 @@ final readonly class FencedConsumer
         int $leaseTtlSeconds = self::DEFAULT_LEASE_TTL_SECONDS,
         ?int $deadlineNs = null,
     ): ConsumeBatchResult {
-        if ($db->transactionLevel() !== 0) {
+        if (TransactionState::isOpen($db)) {
             throw new OutboxIoInTransactionException('FencedConsumer::consumeBatch() must start outside any open transaction.');
         }
 
@@ -79,102 +83,115 @@ final readonly class FencedConsumer
 
         $leaseManager = new WorkerLeaseManager($this->schema);
         $lease = $workerLease ?? $this->acquireDeliveryWorkerLease($db, $leaseManager, $consumerName, $workerId, $leaseTtlSeconds);
-        $claims = $this->claimsUntilDeadline($db, $consumerName, $workerId, $limit, $lease, $leaseTtlSeconds, $deadlineNs);
-        $claimedCount = 0;
-        $acked = 0;
-        $deferred = 0;
-        $failed = 0;
-        $deadLettered = 0;
+        $failedBatch = false;
 
-        /** @var array<string, int> $batchAckedSeq */
-        $batchAckedSeq = [];
+        try {
+            $claims = $this->claimsUntilDeadline($db, $consumerName, $workerId, $limit, $lease, $leaseTtlSeconds, $deadlineNs);
+            $claimedCount = 0;
+            $acked = 0;
+            $deferred = 0;
+            $failed = 0;
+            $deadLettered = 0;
 
-        foreach ($claims as $entry) {
-            $claimedCount++;
-            $delivery = $entry['delivery'];
-            $envelope = $delivery->envelope;
-            $streamKey = $envelope->orderingKey;
+            /** @var array<string, int> $batchAckedSeq */
+            $batchAckedSeq = [];
 
-            $currentAckedSeq = $batchAckedSeq[$streamKey] ?? $entry['lastAckedSeq'];
-            $expectedNext = $currentAckedSeq + 1;
-            $minOtherActive = $entry['minOtherActiveSeq'];
-            $hasEarlierPending = $minOtherActive !== null
-                && $minOtherActive > $currentAckedSeq
-                && $minOtherActive < $envelope->orderingSeq;
+            foreach ($claims as $entry) {
+                $claimedCount++;
+                $delivery = $entry['delivery'];
+                $envelope = $delivery->envelope;
+                $streamKey = $envelope->orderingKey;
 
-            if ($this->enforceOrdering && ($hasEarlierPending || $envelope->orderingSeq > $expectedNext)) {
-                $res = $this->releaseDelivery($db, $delivery, $workerLease);
-                $deferred++;
-                if ($res['newState'] === 'dead_letter') {
-                    $deadLettered++;
+                $currentAckedSeq = $batchAckedSeq[$streamKey] ?? $entry['lastAckedSeq'];
+                $expectedNext = $currentAckedSeq + 1;
+                $minOtherActive = $entry['minOtherActiveSeq'];
+                $hasEarlierPending = $minOtherActive !== null
+                    && $minOtherActive > $currentAckedSeq
+                    && $minOtherActive < $envelope->orderingSeq;
+
+                if ($this->enforceOrdering && ($hasEarlierPending || $envelope->orderingSeq > $expectedNext)) {
+                    $res = $this->releaseDelivery($db, $delivery, $workerLease);
+                    $deferred++;
+                    if ($res['newState'] === 'dead_letter') {
+                        $deadLettered++;
+                    }
+
+                    continue;
                 }
 
-                continue;
-            }
-
-            if ($db->transactionLevel() !== 0) {
-                throw new OutboxIoInTransactionException('Consumer handler cannot execute inside an open transaction.');
-            }
-
-            $error = null;
-            try {
-                $handler->handle($delivery);
-            } catch (Throwable $e) {
-                $error = $e;
-            }
-
-            $transactionLevel = $db->transactionLevel();
-            if ($error instanceof RuntimePoisonedException) {
-                throw $error;
-            }
-            if ($transactionLevel !== 0) {
-                throw new RuntimePoisonedException('Consumer handler left an open database transaction.', 0, $error);
-            }
-
-            if ($error instanceof OutOfOrderDeliveryException) {
-                $res = $this->releaseDelivery($db, $delivery, $workerLease);
-                $deferred++;
-                if ($res['newState'] === 'dead_letter') {
-                    $deadLettered++;
+                if (TransactionState::isOpen($db)) {
+                    throw new OutboxIoInTransactionException('Consumer handler cannot execute inside an open transaction.');
                 }
 
-                continue;
-            }
-            if ($error !== null) {
-                $res = $this->failDelivery($db, $delivery, $error, $workerLease);
-                $failed++;
-                if ($res['newState'] === 'dead_letter') {
-                    $deadLettered++;
+                $error = null;
+                try {
+                    $handler->handle($delivery);
+                } catch (Throwable $e) {
+                    $error = $e;
                 }
 
-                continue;
+                $transactionLevel = $db->transactionLevel();
+                if ($error instanceof RuntimePoisonedException) {
+                    throw $error;
+                }
+                if ($transactionLevel !== 0) {
+                    throw new RuntimePoisonedException('Consumer handler left an open database transaction.', 0, $error);
+                }
+
+                if ($error instanceof OutOfOrderDeliveryException) {
+                    $res = $this->releaseDelivery($db, $delivery, $workerLease);
+                    $deferred++;
+                    if ($res['newState'] === 'dead_letter') {
+                        $deadLettered++;
+                    }
+
+                    continue;
+                }
+                if ($error !== null) {
+                    $res = $this->failDelivery($db, $delivery, $error, $workerLease);
+                    $failed++;
+                    if ($res['newState'] === 'dead_letter') {
+                        $deadLettered++;
+                    }
+
+                    continue;
+                }
+
+                $ackedOk = $this->ackDelivery($db, $delivery, $workerLease);
+                if (! $ackedOk) {
+                    throw new WorkerLeaseLostException(sprintf(
+                        'Lost lease fence while acknowledging delivery "%s" for consumer "%s".',
+                        $delivery->deliveryId,
+                        $consumerName,
+                    ));
+                }
+
+                $acked++;
+                $batchAckedSeq[$streamKey] = max($currentAckedSeq, $envelope->orderingSeq);
             }
 
-            $ackedOk = $this->ackDelivery($db, $delivery, $workerLease);
-            if (! $ackedOk) {
-                throw new WorkerLeaseLostException(sprintf(
-                    'Lost lease fence while acknowledging delivery "%s" for consumer "%s".',
-                    $delivery->deliveryId,
-                    $consumerName,
-                ));
+            return new ConsumeBatchResult(
+                claimedCount: $claimedCount,
+                ackedCount: $acked,
+                deferredCount: $deferred,
+                failedCount: $failed,
+                deadLetteredCount: $deadLettered,
+                deadlineReached: $deadlineNs !== null && hrtime(true) >= $deadlineNs,
+            );
+        } catch (Throwable $e) {
+            $failedBatch = true;
+            throw $e;
+        } finally {
+            if ($workerLease === null && $db->transactionLevel() === 0) {
+                try {
+                    $leaseManager->release($db, $lease);
+                } catch (Throwable $releaseError) {
+                    if (! $failedBatch) {
+                        throw $releaseError;
+                    }
+                }
             }
-
-            $acked++;
-            $batchAckedSeq[$streamKey] = max($currentAckedSeq, $envelope->orderingSeq);
         }
-
-        if ($workerLease === null) {
-            $leaseManager->release($db, $lease);
-        }
-
-        return new ConsumeBatchResult(
-            claimedCount: $claimedCount,
-            ackedCount: $acked,
-            deferredCount: $deferred,
-            failedCount: $failed,
-            deadLetteredCount: $deadLettered,
-            deadlineReached: $deadlineNs !== null && hrtime(true) >= $deadlineNs,
-        );
     }
 
     /**
@@ -338,185 +355,21 @@ final readonly class FencedConsumer
         return $result;
     }
 
-    public function ackDelivery(
-        ConnectionInterface $db,
-        ConsumedDelivery $delivery,
-        ?WorkerLease $workerLease = null,
-    ): bool {
-        $qSchema = '"'.$this->schema.'"';
-
-        /** @var bool $acked */
-        $acked = $db->transaction(static function (ConnectionInterface $tx) use ($qSchema, $delivery, $workerLease): bool {
-            $row = $tx->selectOne(
-                "SELECT {$qSchema}.ackdelivery(
-                    CAST(? AS timestamptz(6)),
-                    CAST(? AS uuid),
-                    CAST(? AS uuid),
-                    CAST(? AS text),
-                    CAST(? AS bigint)
-                ) AS acked",
-                [
-                    $delivery->deliveryCreatedAtRaw,
-                    $delivery->deliveryId,
-                    $delivery->leaseToken,
-                    $workerLease?->leaseKey ?? $delivery->workerLeaseKey,
-                    $workerLease?->fencingToken ?? $delivery->workerFencingToken,
-                ],
-                false,
-            );
-
-            $val = match (true) {
-                is_array($row) => $row['acked'] ?? null,
-                $row instanceof stdClass => $row->acked ?? null,
-                default => null,
-            };
-
-            return $val === true || $val === 1 || $val === '1' || $val === 't';
-        });
-
-        return $acked;
+    public function ackDelivery(ConnectionInterface $db, ConsumedDelivery $delivery, ?WorkerLease $workerLease = null): bool
+    {
+        return $this->settlement->ackDelivery($db, $delivery, $workerLease);
     }
 
-    /**
-     * Releases a leased delivery back to `pending` due to out-of-order stream gap.
-     * Decrements `attempts` (preserving MAX_ATTEMPTS = 12) and increments `out_of_order_deferrals`.
-     *
-     * @return array{released: bool, newState: ?string, outOfOrderDeferrals: int, attempts: int}
-     */
-    public function releaseDelivery(
-        ConnectionInterface $db,
-        ConsumedDelivery $delivery,
-        ?WorkerLease $workerLease = null,
-    ): array {
-        $nextDeferral = $delivery->outOfOrderDeferrals + 1;
-        $deferSeconds = $this->deferDelayOverrideSeconds ?? max(
-            1,
-            intdiv(EqualJitterBackoff::forOutOfOrderDeferral($nextDeferral, $this->randomInt) + 999, 1000),
-        );
-
-        $qSchema = '"'.$this->schema.'"';
-        /** @var array{released: bool, newState: ?string, outOfOrderDeferrals: int, attempts: int} $result */
-        $result = $db->transaction(function (ConnectionInterface $tx) use (
-            $qSchema,
-            $delivery,
-            $deferSeconds,
-            $workerLease,
-        ): array {
-            $row = $tx->selectOne(
-                "SELECT released, new_state, out_of_order_deferrals, attempts
-                   FROM {$qSchema}.releasedelivery(
-                       CAST(? AS timestamptz(6)),
-                       CAST(? AS uuid),
-                       CAST(? AS uuid),
-                       CAST(? AS integer),
-                       CAST(? AS integer),
-                       CAST(? AS text),
-                       CAST(? AS bigint)
-                   )",
-                [
-                    $delivery->deliveryCreatedAtRaw,
-                    $delivery->deliveryId,
-                    $delivery->leaseToken,
-                    $deferSeconds,
-                    $this->maxDeferrals,
-                    $workerLease?->leaseKey ?? $delivery->workerLeaseKey,
-                    $workerLease?->fencingToken ?? $delivery->workerFencingToken,
-                ],
-                false,
-            );
-
-            $data = is_array($row) ? $row : ($row instanceof stdClass ? get_object_vars($row) : []);
-            $releasedRaw = $data['released'] ?? false;
-            $released = $releasedRaw === true || $releasedRaw === 1 || $releasedRaw === '1' || $releasedRaw === 't';
-            if (! $released) {
-                throw new WorkerLeaseLostException(sprintf(
-                    'Lost lease fence while releasing out-of-order delivery "%s".',
-                    $delivery->deliveryId,
-                ));
-            }
-
-            return [
-                'released' => true,
-                'newState' => isset($data['new_state']) && is_string($data['new_state']) ? $data['new_state'] : null,
-                'outOfOrderDeferrals' => (int) ($data['out_of_order_deferrals'] ?? 0),
-                'attempts' => (int) ($data['attempts'] ?? 0),
-            ];
-        });
-
-        return $result;
+    /** @return array{released: bool, newState: ?string, outOfOrderDeferrals: int, attempts: int} */
+    public function releaseDelivery(ConnectionInterface $db, ConsumedDelivery $delivery, ?WorkerLease $workerLease = null): array
+    {
+        return $this->settlement->releaseDelivery($db, $delivery, $workerLease);
     }
 
-    /**
-     * Records a retryable delivery failure using Equal Jitter [B/2, B], moving to `dead_letter`
-     * when `attempts >= MAX_ATTEMPTS` (12).
-     *
-     * @return array{recorded: bool, newState: ?string, attempts: int}
-     */
+    /** @return array{recorded: bool, newState: ?string, attempts: int} */
     public function failDelivery(
-        ConnectionInterface $db,
-        ConsumedDelivery $delivery,
-        Throwable $error,
-        ?WorkerLease $workerLease = null,
+        ConnectionInterface $db, ConsumedDelivery $delivery, Throwable $error, ?WorkerLease $workerLease = null,
     ): array {
-        $backoffSeconds = $this->retryDelayOverrideSeconds ?? max(
-            1,
-            intdiv(EqualJitterBackoff::forDeliveryRetry(max(1, $delivery->attempts), $this->randomInt) + 999, 1000),
-        );
-
-        $qSchema = '"'.$this->schema.'"';
-        /** @var array{recorded: bool, newState: ?string, attempts: int} $result */
-        $result = $db->transaction(static function (ConnectionInterface $tx) use (
-            $qSchema,
-            $delivery,
-            $backoffSeconds,
-            $error,
-            $workerLease,
-        ): array {
-            $code = (string) $error->getCode();
-            $errorCode = $code !== '' && $code !== '0' ? $code : 'consumer_handler_failed';
-
-            $row = $tx->selectOne(
-                "SELECT recorded, new_state, attempts
-                   FROM {$qSchema}.faildelivery(
-                       CAST(? AS timestamptz(6)),
-                       CAST(? AS uuid),
-                       CAST(? AS uuid),
-                       CAST(? AS integer),
-                       CAST(? AS text),
-                       CAST(? AS text),
-                       CAST(? AS text),
-                       CAST(? AS bigint)
-                   )",
-                [
-                    $delivery->deliveryCreatedAtRaw,
-                    $delivery->deliveryId,
-                    $delivery->leaseToken,
-                    $backoffSeconds,
-                    $errorCode,
-                    $error->getMessage(),
-                    $workerLease?->leaseKey ?? $delivery->workerLeaseKey,
-                    $workerLease?->fencingToken ?? $delivery->workerFencingToken,
-                ],
-                false,
-            );
-
-            $data = is_array($row) ? $row : ($row instanceof stdClass ? get_object_vars($row) : []);
-            $recRaw = $data['recorded'] ?? false;
-            $recorded = $recRaw === true || $recRaw === 1 || $recRaw === '1' || $recRaw === 't';
-            if (! $recorded) {
-                throw new WorkerLeaseLostException(sprintf(
-                    'Lost lease fence while failing delivery "%s".',
-                    $delivery->deliveryId,
-                ));
-            }
-
-            return [
-                'recorded' => true,
-                'newState' => isset($data['new_state']) && is_string($data['new_state']) ? $data['new_state'] : null,
-                'attempts' => (int) ($data['attempts'] ?? 0),
-            ];
-        });
-
-        return $result;
+        return $this->settlement->failDelivery($db, $delivery, $error, $workerLease);
     }
 }

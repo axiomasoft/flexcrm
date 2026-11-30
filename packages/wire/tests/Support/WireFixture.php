@@ -42,7 +42,7 @@ final class WireFixture implements KeyRingInterface
             : null;
     }
 
-    public function protocol(string $cell = 'crm-core', int $now = self::NOW): WireProtocol
+    public function protocol(string $cell = 'crm', int $now = self::NOW): WireProtocol
     {
         return new WireProtocol(new WireHeaderConfig('FlexCrm', $cell), $this, static fn (): int => $now, static fn (): int => 0);
     }
@@ -67,8 +67,8 @@ final class WireFixture implements KeyRingInterface
             'policy_epoch' => 42,
             'access_epoch' => 17,
             'org_epoch' => 5,
-            'issuer_cell' => 'office-files',
-            'audience_cell' => 'crm-core',
+            'issuer_cell' => 'files',
+            'audience_cell' => 'crm',
             'issued_at_unix_ms' => self::NOW,
             'nonce' => '0000000000000000',
             'hop_count' => 0,
@@ -90,7 +90,7 @@ final class WireFixture implements KeyRingInterface
     ): WireRequest {
         $context ??= $this->context();
         $operation ??= self::operation();
-        $sender = $this->protocol('office-files', $context->issuedAtUnixMs);
+        $sender = $this->protocol('files', $context->issuedAtUnixMs);
         $request = $sender->request(
             $operation, $context, self::OPERATION_ID, $operation->mutation ? self::IDEMPOTENCY_KEY : null,
             $body, $remaining, self::TRACE,
@@ -104,7 +104,7 @@ final class WireFixture implements KeyRingInterface
 
     public function resign(WireRequest $request, string $kid): WireRequest
     {
-        $key = $this->verificationKey('office-files', $kid) ?? throw new LogicException('Missing test key.');
+        $key = $this->verificationKey('files', $kid) ?? throw new LogicException('Missing test key.');
         $signature = $key->mac(implode("\n", [
             'v1', $request->method, $request->path, $request->header('FlexCrm-Context') ?? '',
             $request->header('Idempotency-Key') ?? '', $request->header('X-FlexCrm-Content-Digest') ?? '',
@@ -129,7 +129,7 @@ final class WireFixture implements KeyRingInterface
     public static function scope(WireCall $call): ScopeContext
     {
         $c = $call->context;
-        $control = $c->audienceCell === 'control-plane';
+        $control = $c->audienceCell === 'central';
 
         return new ScopeContext(
             gucPrefix: 'wire_test',

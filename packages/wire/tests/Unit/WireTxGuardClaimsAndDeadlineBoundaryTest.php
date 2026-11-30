@@ -28,7 +28,7 @@ final class WireTxGuardClaimsAndDeadlineBoundaryTest extends TestCase
         $transport = new ContractDouble(new DoubleServer($fixture->protocol(), F::operation()));
         $default = new SQLiteConnection(new PDO('sqlite::memory:'));
         $tenant = new SQLiteConnection(new PDO('sqlite::memory:'));
-        $client = new WireClient($fixture->protocol('office-files'), $transport, static fn (): array => [$default, $tenant]);
+        $client = new WireClient($fixture->protocol('files'), $transport, static fn (): array => [$default, $tenant]);
 
         $tenant->transaction(function () use ($client, $fixture): void {
             try {
@@ -40,6 +40,26 @@ final class WireTxGuardClaimsAndDeadlineBoundaryTest extends TestCase
         });
         self::assertSame([], $transport->calls);
         self::assertCount(1, (new ReflectionMethod(WireClient::class, 'call'))->getAttributes('NoDiscard'));
+    }
+
+    public function testCallRefusesAnOpenRawReadTransaction(): void
+    {
+        $fixture = new F();
+        $transport = new ContractDouble(new DoubleServer($fixture->protocol(), F::operation()));
+        $connection = new SQLiteConnection(new PDO('sqlite::memory:'));
+        $read = new PDO('sqlite::memory:');
+        $connection->setReadPdo($read);
+        $client = new WireClient($fixture->protocol('files'), $transport, static fn (): array => [$connection]);
+
+        $read->beginTransaction();
+        try {
+            self::assertSame(0, $connection->transactionLevel());
+            $this->expectException(WireInTransactionException::class);
+            $client->refuseInsideTransaction();
+        } finally {
+            $read->rollBack();
+            self::assertSame([], $transport->calls);
+        }
     }
 
     /** @return iterable<int, array{int, ?int, ?int}> */
@@ -60,7 +80,7 @@ final class WireTxGuardClaimsAndDeadlineBoundaryTest extends TestCase
         $f = new F();
         $server = new DoubleServer($f->protocol(), F::operation());
         $transport = new ContractDouble($server);
-        $client = new WireClient($f->protocol('office-files'), $transport, static fn (): array => []);
+        $client = new WireClient($f->protocol('files'), $transport, static fn (): array => []);
         $budget = WireDeadlineBudget::start($remaining, static fn (): int => 0);
 
         try {
@@ -136,7 +156,7 @@ final class WireTxGuardClaimsAndDeadlineBoundaryTest extends TestCase
         self::assertSame(401, $server->receive(F::header($valid, 'Idempotency-Key', 'at1:other'))->status);
         self::assertSame(401, $server->receive(F::header($valid, 'FlexCrm-Deadline-Remaining-Ms', '501'))->status);
         self::assertSame(200, $server->receive($f->request(kid: 'retiring'))->status);
-        self::assertSame(403, $server->receive($f->request(context: $f->context(['audience_cell' => 'ai-gateway'])))->status);
+        self::assertSame(403, $server->receive($f->request(context: $f->context(['audience_cell' => 'ai'])))->status);
 
         foreach ([-30_001 => 401, -30_000 => 200, 30_000 => 200, 30_001 => 401] as $offset => $status) {
             self::assertSame($status, $server->receive($f->request(context: $f->context(['issued_at_unix_ms' => F::NOW + $offset])))->status);
@@ -146,10 +166,10 @@ final class WireTxGuardClaimsAndDeadlineBoundaryTest extends TestCase
     public function testAccountLevelControlCallsAndHopCeiling(): void
     {
         $f = new F();
-        $cp = $f->protocol('control-plane');
+        $cp = $f->protocol('central');
         $accountOp = F::operation(accountLevel: true);
         $claims = array_replace(F::claims(), [
-            'audience_cell' => 'control-plane', 'company_mode' => 'system',
+            'audience_cell' => 'central', 'company_mode' => 'system',
             'company_id' => null, 'active_role_id' => null, 'active_role_slug' => null, 'hop_count' => 2,
         ]);
         $request = self::withClaims($f, $claims);
@@ -158,7 +178,7 @@ final class WireTxGuardClaimsAndDeadlineBoundaryTest extends TestCase
         self::assertSame(2, $call->context->hopCount);
         self::assertSame(401, (new DoubleServer($cp, F::operation()))->receive($request)->status);
         self::assertSame(401, (new DoubleServer($f->protocol(), $accountOp))->receive(
-            self::withClaims($f, array_replace($claims, ['audience_cell' => 'crm-core'])),
+            self::withClaims($f, array_replace($claims, ['audience_cell' => 'crm'])),
         )->status);
         self::assertSame(401, (new DoubleServer($cp, $accountOp))->receive(
             self::withClaims($f, array_replace($claims, ['hop_count' => 3])),

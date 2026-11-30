@@ -155,4 +155,24 @@ final class StateMachineAndSqlGuardTest extends TestCase
             $this->assertSame('after', $row->title);
         }
     }
+
+    public function test_blocks_pg_row_assignment_merge_and_subquery_set_bypasses(): void
+    {
+        $guard = new StateMachineSqlGuard;
+        $queries = [
+            "UPDATE crm.deals SET (status, title) = ('won', 'x') WHERE id = '1'",
+            "UPDATE crm.deals SET updated_at = EXTRACT(EPOCH FROM now()), status = 'won' WHERE id = '1'",
+            "MERGE INTO crm.deals d USING src s ON d.id = s.id WHEN MATCHED THEN UPDATE SET status = 'won'",
+            "UPDATE crm.deals SET note = \$\$WHERE\$\$, status /* c */ = 'won' WHERE id = '1'",
+            'UPDATE U&"d\\0065als" SET status = \'won\'',
+        ];
+        foreach ($queries as $sql) {
+            try {
+                $guard->assertQueryAllowed($sql);
+                $this->fail('Expected DirectStateMutationException for: '.$sql);
+            } catch (DirectStateMutationException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+    }
 }

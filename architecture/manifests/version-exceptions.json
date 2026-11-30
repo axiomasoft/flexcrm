@@ -37,7 +37,7 @@
     {
       "package_pattern": "agentools/sdk",
       "pinned_version": "1.0.0",
-      "reason": "AgenTools PHP SDK pinned to 1.0.0 (upstream agentools/platform-{laravel,postgres,chatom} deferred in ai-gateway until P0.5 aligns ^0.1 -> ^1.0 and fixes missing agentools/chatom)."
+      "reason": "AgenTools PHP SDK pinned to 1.0.0 (upstream agentools/platform-{laravel,postgres,chatom} deferred in ai until P0.5 aligns ^0.1 -> ^1.0 and fixes missing agentools/chatom)."
     },
     {
       "package_pattern": "axiomasoft/tariffler*",

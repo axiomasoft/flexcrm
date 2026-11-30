@@ -38,18 +38,33 @@ final class PhpRedisDirtySetClient implements DirtySetRedisInterface
         $readTimeout = $client->getOption(Redis::OPT_READ_TIMEOUT);
         $maxRetries = $client->getOption(Redis::OPT_MAX_RETRIES);
 
+        $failed = false;
         try {
             $client->setOption(Redis::OPT_MAX_RETRIES, 0);
             $client->setOption(Redis::OPT_READ_TIMEOUT, $this->remainingHintSeconds($deadlineNs));
             $res = $client->zAdd($key, ['NX'], (float) $score, $member);
             if ($res === false) {
+                $failed = true;
                 throw new RuntimeException(sprintf('Redis ZADD NX failed on key "%s".', $key));
             }
 
             return (int) $res > 0;
+        } catch (\Throwable $e) {
+            $failed = true;
+            throw $e;
         } finally {
-            $client->setOption(Redis::OPT_READ_TIMEOUT, $readTimeout);
-            $client->setOption(Redis::OPT_MAX_RETRIES, $maxRetries);
+            if ($failed) {
+                try {
+                    $client->close();
+                } catch (\Throwable) {
+                }
+                if ($this->redis === $client) {
+                    $this->redis = null;
+                }
+            } else {
+                $client->setOption(Redis::OPT_READ_TIMEOUT, $readTimeout);
+                $client->setOption(Redis::OPT_MAX_RETRIES, $maxRetries);
+            }
         }
     }
 
@@ -116,6 +131,7 @@ final class PhpRedisDirtySetClient implements DirtySetRedisInterface
     {
         $allArgs = array_merge($keys, array_map(static fn (string|int $v): string => (string) $v, $args));
         $client = $this->connection();
+        $client->clearLastError();
         $res = $client->eval($script, $allArgs, count($keys));
 
         $err = $client->getLastError();

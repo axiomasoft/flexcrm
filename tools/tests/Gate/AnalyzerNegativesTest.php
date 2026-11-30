@@ -83,7 +83,7 @@ final class AnalyzerNegativesTest extends TestCase
         $bin = getenv('FLEXCRM_PHPSTAN_BIN') ?: ROOT.'/vendor/bin/phpstan';
         self::assertFileExists($bin);
         $status = $this->root.'/status.json';
-        $facts = $this->root.'/crm-core.json';
+        $facts = $this->root.'/crm.json';
         file_put_contents($facts, 'previous valid facts');
         mkdir($this->root.'/database/migrations', 0700, true);
         $fixture = $this->root.'/database/migrations/Fixture.php';
@@ -94,7 +94,7 @@ final class AnalyzerNegativesTest extends TestCase
         $process = proc_open(array_merge([PHP_BINARY], $arguments), [
             0 => ['file', '/dev/null', 'r'], 1 => ['file', $output, 'w'], 2 => ['file', $output.'.err', 'w'],
         ], $pipes, ROOT, array_replace(getenv(), ['FLEXCRM_AST_STATUS' => $status,
-            'FLEXCRM_AST_CELL' => 'crm-core', 'FLEXCRM_AST_OUT_DIR' => $this->root]));
+            'FLEXCRM_AST_CELL' => 'crm', 'FLEXCRM_AST_OUT_DIR' => $this->root]));
         self::assertIsResource($process);
         self::assertSame(1, proc_close($process), file_get_contents($output.'.err'));
         self::assertStringContainsString($message, file_get_contents($output));

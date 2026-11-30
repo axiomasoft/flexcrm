@@ -6,6 +6,7 @@ namespace FlexChassis\Kernel\Database;
 
 use Illuminate\Database\Connection;
 use Illuminate\Database\ConnectionInterface;
+use Throwable;
 use WeakMap;
 
 /**
@@ -15,10 +16,6 @@ use WeakMap;
 final class StateMachineSqlGuard
 {
     public const string DEFAULT_GUC_NAME = 'app.fsm_guard_token';
-
-    private const string SQL_QUOTED_IDENTIFIER = '"(?:""|[^"])+"';
-
-    private const string SQL_IDENTIFIER = '(?:'.self::SQL_QUOTED_IDENTIFIER.'|[a-zA-Z_][a-zA-Z0-9_$]*)';
 
     /** @var WeakMap<object, list<array{entityType: string, token: string, gucName: string, previousToken: string}>>|null */
     private static ?WeakMap $connectionStacks = null;
@@ -41,10 +38,14 @@ final class StateMachineSqlGuard
         $token = bin2hex(random_bytes(16));
         $this->enter($entityType, $token, $db, $gucName);
 
+        $failed = false;
         try {
             return $callback($token);
+        } catch (Throwable $e) {
+            $failed = true;
+            throw $e;
         } finally {
-            $this->leave($db);
+            $this->leave($db, $gucName, $failed);
         }
     }
 
@@ -92,7 +93,7 @@ final class StateMachineSqlGuard
         self::$localStack[] = ['entityType' => $entityType, 'token' => $token, 'gucName' => $gucName];
     }
 
-    public function leave(?ConnectionInterface $db = null, string $gucName = self::DEFAULT_GUC_NAME): void
+    public function leave(?ConnectionInterface $db = null, string $gucName = self::DEFAULT_GUC_NAME, bool $unwinding = false): void
     {
         if ($db !== null) {
             $stacks = self::connectionStacks();
@@ -109,11 +110,17 @@ final class StateMachineSqlGuard
             }
 
             if ($db->transactionLevel() > 0) {
-                $db->selectOne(
-                    'SELECT pg_catalog.set_config(CAST(? AS text), CAST(? AS text), true) AS token',
-                    [$frame['gucName'], $frame['previousToken']],
-                    false,
-                );
+                try {
+                    $db->selectOne(
+                        'SELECT pg_catalog.set_config(CAST(? AS text), CAST(? AS text), true) AS token',
+                        [$frame['gucName'], $frame['previousToken']],
+                        false,
+                    );
+                } catch (Throwable $e) {
+                    if (! $unwinding && ! self::isAbortedTransactionError($e)) {
+                        throw $e;
+                    }
+                }
             }
 
             return;
@@ -166,8 +173,7 @@ final class StateMachineSqlGuard
             return;
         }
 
-        $sanitized = self::stripSqlStringLiterals($sql);
-        $mutations = self::extractMutatedColumns($sanitized);
+        $mutations = SqlMutationColumns::columns($sql);
         if ($mutations === []) {
             return;
         }
@@ -192,8 +198,10 @@ final class StateMachineSqlGuard
      */
     private function resolveProtectedColumns(string $table, array $protectedTables): array
     {
-        preg_match_all('/'.self::SQL_IDENTIFIER.'/', $table, $identifiers);
-        $parts = array_map(static fn (string $part): string => strtolower(self::unquoteIdentifier($part)), $identifiers[0]);
+        $parts = array_map(
+            static fn (string $part): string => strtolower(SqlMutationColumns::unquoteIdentifier($part)),
+            explode('.', $table),
+        );
         $normalized = implode('.', $parts);
         $shortName = $parts[array_key_last($parts)] ?? $normalized;
 
@@ -206,70 +214,14 @@ final class StateMachineSqlGuard
         return array_values(array_unique(array_map('strtolower', $columns)));
     }
 
-    /**
-     * @return list<array{table: string, columns: list<string>}>
-     */
-    private static function extractMutatedColumns(string $sql): array
+    private static function isAbortedTransactionError(Throwable $e): bool
     {
-        $results = [];
-        $identifier = self::SQL_IDENTIFIER;
-        $qualifiedName = "{$identifier}(?:\\s*\\.\\s*{$identifier})*";
-        $setClause = '((?:'.self::SQL_QUOTED_IDENTIFIER.'|[^"])+?)';
-
-        if (preg_match_all(
-            "/\\bUPDATE\\s+(?:ONLY\\s+)?({$qualifiedName})\\s+(?:(?:AS\\s+)?{$identifier}\\s+)?SET\\s+{$setClause}(?:\\bFROM\\b|\\bWHERE\\b|\\bRETURNING\\b|;|$)/is",
-            $sql,
-            $matches,
-            PREG_SET_ORDER,
-        ) !== false) {
-            foreach ($matches as $match) {
-                $cols = self::parseSetColumnTargets($match[2]);
-                if ($cols !== []) {
-                    $results[] = ['table' => $match[1], 'columns' => $cols];
-                }
-            }
+        $code = (string) $e->getCode();
+        if ($code === '25P02') {
+            return true;
         }
 
-        if (preg_match_all(
-            "/\\bINSERT\\s+INTO\\s+({$qualifiedName}).*?\\bON\\s+CONFLICT\\b.*?\\bDO\\s+UPDATE\\s+SET\\s+{$setClause}(?:\\bWHERE\\b|\\bRETURNING\\b|;|$)/is",
-            $sql,
-            $upsertMatches,
-            PREG_SET_ORDER,
-        ) !== false) {
-            foreach ($upsertMatches as $match) {
-                $cols = self::parseSetColumnTargets($match[2]);
-                if ($cols !== []) {
-                    $results[] = ['table' => $match[1], 'columns' => $cols];
-                }
-            }
-        }
-
-        return $results;
-    }
-
-    /**
-     * @return list<string>
-     */
-    private static function parseSetColumnTargets(string $setClause): array
-    {
-        $columns = [];
-        if (preg_match_all('/(?:^|,)\s*('.self::SQL_IDENTIFIER.')\s*=/m', $setClause, $colMatches) !== false) {
-            foreach ($colMatches[1] as $col) {
-                $columns[] = self::unquoteIdentifier($col);
-            }
-        }
-
-        return $columns;
-    }
-
-    private static function stripSqlStringLiterals(string $sql): string
-    {
-        return (string) preg_replace('/"(?:""|[^"])*"(*SKIP)(*F)|\'(?:\'\'|[^\'])*\'/', "''", $sql);
-    }
-
-    private static function unquoteIdentifier(string $identifier): string
-    {
-        return $identifier[0] === '"' ? str_replace('""', '"', substr($identifier, 1, -1)) : $identifier;
+        return str_contains($e->getMessage(), '25P02');
     }
 
     /**

@@ -17,7 +17,7 @@
       "seed": 6052,
       "name": "crm_relations_cardinality",
       "lock_fn": "pg_try_advisory_xact_lock",
-      "owner": "modules/crm-core/Crm",
+      "owner": "modules/crm/Crm",
       "scope": "tenant_db",
       "contention_http_status": 409,
       "rationale": "Serializes labeled relationship cardinality checks on crm.crm_relations with byte-deterministic COLLATE \"C\" ordering."
@@ -26,7 +26,7 @@
       "seed": 6053,
       "name": "org_department_tree_move",
       "lock_fn": "pg_try_advisory_xact_lock",
-      "owner": "modules/crm-core/OrgStructure",
+      "owner": "modules/crm/OrgStructure",
       "scope": "tenant_db",
       "contention_http_status": 409,
       "rationale": "Serializes ltree/closure-table department hierarchy reparenting and org_scope_epoch increments."

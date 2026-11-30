@@ -20,7 +20,7 @@
                 "axiomasoft/corex",
                 "axiomasoft/corex-tools"
             ],
-            "control-plane": [
+            "central": [
                 "axiomasoft/commerz-subscriptions"
             ],
             "tenant_cells": [
@@ -39,11 +39,11 @@
             "commit": "a0bd0ff40dc7db4b2e9c293361b661132248797a",
             "token_env": "PACKMAN_TOKEN",
             "consumers": [
-                "control-plane",
-                "crm-core",
-                "office-files",
-                "comms-social",
-                "ai-gateway"
+                "central",
+                "crm",
+                "files",
+                "comms",
+                "ai"
             ],
             "options": {
                 "reference": "config",
@@ -63,11 +63,11 @@
                     "subdir": "packages/core",
                     "version": "0.1.2",
                     "consumers": [
-                        "control-plane",
-                        "crm-core",
-                        "office-files",
-                        "comms-social",
-                        "ai-gateway"
+                        "central",
+                        "crm",
+                        "files",
+                        "comms",
+                        "ai"
                     ]
                 },
                 {
@@ -75,11 +75,11 @@
                     "subdir": "packages/schema",
                     "version": "0.1.2",
                     "consumers": [
-                        "control-plane",
-                        "crm-core",
-                        "office-files",
-                        "comms-social",
-                        "ai-gateway"
+                        "central",
+                        "crm",
+                        "files",
+                        "comms",
+                        "ai"
                     ]
                 },
                 {
@@ -87,11 +87,11 @@
                     "subdir": "packages/plugins",
                     "version": "0.1.2",
                     "consumers": [
-                        "control-plane",
-                        "crm-core",
-                        "office-files",
-                        "comms-social",
-                        "ai-gateway"
+                        "central",
+                        "crm",
+                        "files",
+                        "comms",
+                        "ai"
                     ]
                 },
                 {
@@ -99,7 +99,7 @@
                     "subdir": "packages/modules",
                     "version": "0.1.2",
                     "consumers": [
-                        "crm-core"
+                        "crm"
                     ]
                 },
                 {
@@ -107,7 +107,7 @@
                     "subdir": "packages/panels",
                     "version": "0.1.2",
                     "consumers": [
-                        "crm-core"
+                        "crm"
                     ]
                 },
                 {
@@ -116,11 +116,11 @@
                     "version": "0.1.2",
                     "dev_only": true,
                     "consumers": [
-                        "control-plane",
-                        "crm-core",
-                        "office-files",
-                        "comms-social",
-                        "ai-gateway"
+                        "central",
+                        "crm",
+                        "files",
+                        "comms",
+                        "ai"
                     ]
                 },
                 {
@@ -129,11 +129,11 @@
                     "version": "0.1.2",
                     "dev_only": true,
                     "consumers": [
-                        "control-plane",
-                        "crm-core",
-                        "office-files",
-                        "comms-social",
-                        "ai-gateway"
+                        "central",
+                        "crm",
+                        "files",
+                        "comms",
+                        "ai"
                     ]
                 }
             ],
@@ -152,11 +152,11 @@
             "commit": "42e887e6226514e9867e9e9a7663f5bd3b8d8060",
             "token_env": "TENANT_TOKEN",
             "consumers": [
-                "control-plane",
-                "crm-core",
-                "office-files",
-                "comms-social",
-                "ai-gateway"
+                "central",
+                "crm",
+                "files",
+                "comms",
+                "ai"
             ],
             "options": {
                 "reference": "config",
@@ -173,11 +173,11 @@
                     "subdir": "packages/core",
                     "version": "1.0.0",
                     "consumers": [
-                        "control-plane",
-                        "crm-core",
-                        "office-files",
-                        "comms-social",
-                        "ai-gateway"
+                        "central",
+                        "crm",
+                        "files",
+                        "comms",
+                        "ai"
                     ]
                 },
                 {
@@ -185,11 +185,11 @@
                     "subdir": "packages/laravel",
                     "version": "1.0.0",
                     "consumers": [
-                        "control-plane",
-                        "crm-core",
-                        "office-files",
-                        "comms-social",
-                        "ai-gateway"
+                        "central",
+                        "crm",
+                        "files",
+                        "comms",
+                        "ai"
                     ]
                 },
                 {
@@ -197,7 +197,7 @@
                     "subdir": "packages/postgres",
                     "version": "1.0.0",
                     "consumers": [
-                        "control-plane"
+                        "central"
                     ]
                 },
                 {
@@ -205,7 +205,7 @@
                     "subdir": "packages/panels",
                     "version": "1.0.0",
                     "consumers": [
-                        "crm-core"
+                        "crm"
                     ]
                 }
             ],
@@ -224,8 +224,8 @@
             "commit": "b0c71f90444e6fa76269553992cd30a1d0b2cdfd",
             "token_env": "AZGUARD_TOKEN",
             "consumers": [
-                "crm-core",
-                "office-files"
+                "crm",
+                "files"
             ],
             "options": {
                 "reference": "config",
@@ -241,8 +241,8 @@
                     "subdir": "packages/core",
                     "version": "2.0.0",
                     "consumers": [
-                        "crm-core",
-                        "office-files"
+                        "crm",
+                        "files"
                     ]
                 },
                 {
@@ -250,7 +250,7 @@
                     "subdir": "packages/scopes",
                     "version": "2.0.0",
                     "consumers": [
-                        "crm-core"
+                        "crm"
                     ]
                 },
                 {
@@ -258,7 +258,7 @@
                     "subdir": "packages/audit",
                     "version": "2.0.0",
                     "consumers": [
-                        "crm-core"
+                        "crm"
                     ]
                 }
             ],
@@ -277,7 +277,7 @@
             "commit": "dd76560b591eda93035de16e3e649688108efcab",
             "token_env": "TARIFFLER_TOKEN",
             "consumers": [
-                "control-plane"
+                "central"
             ],
             "options": {
                 "reference": "config",
@@ -294,7 +294,7 @@
                     "subdir": "packages/core",
                     "version": "0.1.0",
                     "consumers": [
-                        "control-plane"
+                        "central"
                     ]
                 },
                 {
@@ -302,7 +302,7 @@
                     "subdir": "packages/quotas",
                     "version": "0.1.0",
                     "consumers": [
-                        "control-plane"
+                        "central"
                     ]
                 },
                 {
@@ -310,7 +310,7 @@
                     "subdir": "packages/sponsorship",
                     "version": "0.1.0",
                     "consumers": [
-                        "control-plane"
+                        "central"
                     ]
                 },
                 {
@@ -319,7 +319,7 @@
                     "version": "0.1.0",
                     "dev_only": true,
                     "consumers": [
-                        "control-plane"
+                        "central"
                     ]
                 }
             ],
@@ -338,7 +338,7 @@
             "commit": "641df2830b068ef3949b7ac94162aaa4facd1dcb",
             "token_env": "BILLIUM_TOKEN",
             "consumers": [
-                "control-plane"
+                "central"
             ],
             "options": {
                 "reference": "config",
@@ -354,7 +354,7 @@
                     "subdir": "packages/contracts",
                     "version": "0.1.0",
                     "consumers": [
-                        "control-plane"
+                        "central"
                     ]
                 },
                 {
@@ -362,7 +362,7 @@
                     "subdir": "packages/core",
                     "version": "0.1.0",
                     "consumers": [
-                        "control-plane"
+                        "central"
                     ]
                 },
                 {
@@ -371,7 +371,7 @@
                     "version": "0.1.0",
                     "dev_only": true,
                     "consumers": [
-                        "control-plane"
+                        "central"
                     ]
                 }
             ],
@@ -390,8 +390,8 @@
             "commit": "8e783beaec797971ade32e81bbfa3129031342d2",
             "token_env": "COMMERZ_TOKEN",
             "consumers": [
-                "control-plane",
-                "crm-core"
+                "central",
+                "crm"
             ],
             "options": {
                 "reference": "config",
@@ -415,8 +415,8 @@
                     "subdir": "packages/core",
                     "version": "0.1.0",
                     "consumers": [
-                        "control-plane",
-                        "crm-core"
+                        "central",
+                        "crm"
                     ]
                 },
                 {
@@ -424,8 +424,8 @@
                     "subdir": "packages/catalog",
                     "version": "0.1.0",
                     "consumers": [
-                        "control-plane",
-                        "crm-core"
+                        "central",
+                        "crm"
                     ]
                 },
                 {
@@ -433,8 +433,8 @@
                     "subdir": "packages/pricing",
                     "version": "0.1.0",
                     "consumers": [
-                        "control-plane",
-                        "crm-core"
+                        "central",
+                        "crm"
                     ]
                 },
                 {
@@ -442,8 +442,8 @@
                     "subdir": "packages/promotions",
                     "version": "0.1.0",
                     "consumers": [
-                        "control-plane",
-                        "crm-core"
+                        "central",
+                        "crm"
                     ]
                 },
                 {
@@ -451,8 +451,8 @@
                     "subdir": "packages/sales",
                     "version": "0.1.0",
                     "consumers": [
-                        "control-plane",
-                        "crm-core"
+                        "central",
+                        "crm"
                     ]
                 },
                 {
@@ -460,8 +460,8 @@
                     "subdir": "packages/stored-value",
                     "version": "0.1.0",
                     "consumers": [
-                        "control-plane",
-                        "crm-core"
+                        "central",
+                        "crm"
                     ]
                 },
                 {
@@ -469,7 +469,7 @@
                     "subdir": "packages/b2b",
                     "version": "0.1.0",
                     "consumers": [
-                        "crm-core"
+                        "crm"
                     ]
                 },
                 {
@@ -477,7 +477,7 @@
                     "subdir": "packages/inventory",
                     "version": "0.1.0",
                     "consumers": [
-                        "crm-core"
+                        "crm"
                     ]
                 },
                 {
@@ -485,7 +485,7 @@
                     "subdir": "packages/shipping",
                     "version": "0.1.0",
                     "consumers": [
-                        "crm-core"
+                        "crm"
                     ]
                 },
                 {
@@ -493,10 +493,10 @@
                     "subdir": "packages/subscriptions",
                     "version": "0.1.0",
                     "consumers": [
-                        "crm-core"
+                        "crm"
                     ],
                     "forbidden_consumers": [
-                        "control-plane"
+                        "central"
                     ]
                 },
                 {
@@ -505,8 +505,8 @@
                     "version": "0.1.0",
                     "dev_only": true,
                     "consumers": [
-                        "control-plane",
-                        "crm-core"
+                        "central",
+                        "crm"
                     ]
                 }
             ],
@@ -525,8 +525,8 @@
             "commit": "a8cb934bc2b4b625752a83883db9ce3222bcb2fb",
             "token_env": "CONTROLLM_TOKEN",
             "consumers": [
-                "control-plane",
-                "ai-gateway"
+                "central",
+                "ai"
             ],
             "note": "Standalone repository does not yet exist on disk pre-P0.7; bootstrapped in P0.7 per Edufy specs/03-controllm-standalone-package.md on PHP ^8.6, Laravel ^13.44, PG 19, Packman 0.1.2.",
             "options": {
@@ -544,8 +544,8 @@
                     "subdir": "packages/contracts",
                     "version": "0.1.0",
                     "consumers": [
-                        "control-plane",
-                        "ai-gateway"
+                        "central",
+                        "ai"
                     ]
                 },
                 {
@@ -553,8 +553,8 @@
                     "subdir": "packages/core",
                     "version": "0.1.0",
                     "consumers": [
-                        "control-plane",
-                        "ai-gateway"
+                        "central",
+                        "ai"
                     ]
                 },
                 {
@@ -562,7 +562,7 @@
                     "subdir": "packages/tariffler",
                     "version": "0.1.0",
                     "consumers": [
-                        "control-plane"
+                        "central"
                     ]
                 },
                 {
@@ -570,7 +570,7 @@
                     "subdir": "packages/laravel",
                     "version": "0.1.0",
                     "consumers": [
-                        "control-plane"
+                        "central"
                     ]
                 }
             ],
@@ -589,7 +589,7 @@
             "commit": "15d73a79c83f46fc64c7d48d420720604e87ab52",
             "token_env": "VAULTER_TOKEN",
             "consumers": [
-                "office-files"
+                "files"
             ],
             "options": {
                 "reference": "config",
@@ -607,7 +607,7 @@
                     "subdir": "packages/core",
                     "version": "1.0.0",
                     "consumers": [
-                        "office-files"
+                        "files"
                     ]
                 },
                 {
@@ -615,7 +615,7 @@
                     "subdir": "packages/media",
                     "version": "1.0.0",
                     "consumers": [
-                        "office-files"
+                        "files"
                     ]
                 },
                 {
@@ -623,7 +623,7 @@
                     "subdir": "packages/drive",
                     "version": "1.0.0",
                     "consumers": [
-                        "office-files"
+                        "files"
                     ]
                 },
                 {
@@ -631,7 +631,7 @@
                     "subdir": "packages/documents",
                     "version": "1.0.0",
                     "consumers": [
-                        "office-files"
+                        "files"
                     ]
                 },
                 {
@@ -639,7 +639,7 @@
                     "subdir": "packages/azguard",
                     "version": "1.0.0",
                     "consumers": [
-                        "office-files"
+                        "files"
                     ]
                 }
             ],
@@ -658,7 +658,7 @@
             "commit": "71fd8bb53a1f9e3ae773bb403b4612ad79e99729",
             "token_env": "VAULTER_TOKEN",
             "consumers": [
-                "office-files"
+                "files"
             ],
             "options": {
                 "reference": "config",
@@ -672,7 +672,7 @@
                     "subdir": "packages/collaboration",
                     "version": "1.0.0",
                     "consumers": [
-                        "office-files"
+                        "files"
                     ]
                 }
             ],
@@ -691,7 +691,7 @@
             "commit": "d0497e703f92e9e645cacd8ac7b75741db8b3313",
             "token_env": "VAULTER_TOKEN",
             "consumers": [
-                "office-files"
+                "files"
             ],
             "options": {
                 "reference": "config",
@@ -705,7 +705,7 @@
                     "subdir": "packages/sheets",
                     "version": "1.0.0",
                     "consumers": [
-                        "office-files"
+                        "files"
                     ]
                 }
             ],
@@ -724,7 +724,7 @@
             "commit": "8af80fdddf52f27fb51bf8190caea9456092dd9a",
             "token_env": "VAULTER_TOKEN",
             "consumers": [
-                "office-files"
+                "files"
             ],
             "options": {
                 "reference": "config",
@@ -739,7 +739,7 @@
                     "subdir": "packages/exchange",
                     "version": "1.0.0",
                     "consumers": [
-                        "office-files"
+                        "files"
                     ]
                 },
                 {
@@ -747,7 +747,7 @@
                     "subdir": "packages/review",
                     "version": "1.0.0",
                     "consumers": [
-                        "office-files"
+                        "files"
                     ]
                 }
             ],
@@ -766,8 +766,8 @@
             "commit": "1b679159428f6e5cda6d62213d41aa08aecb9eb8",
             "token_env": "VAULTER_TOKEN",
             "consumers": [
-                "office-files",
-                "ai-gateway"
+                "files",
+                "ai"
             ],
             "options": {
                 "reference": "config",
@@ -786,7 +786,7 @@
                     "subdir": "packages/core",
                     "version": "1.0.0",
                     "consumers": [
-                        "office-files"
+                        "files"
                     ]
                 },
                 {
@@ -794,7 +794,7 @@
                     "subdir": "packages/documents",
                     "version": "1.0.0",
                     "consumers": [
-                        "office-files"
+                        "files"
                     ]
                 },
                 {
@@ -802,7 +802,7 @@
                     "subdir": "packages/sheets",
                     "version": "1.0.0",
                     "consumers": [
-                        "office-files"
+                        "files"
                     ]
                 },
                 {
@@ -810,7 +810,7 @@
                     "subdir": "packages/collaboration",
                     "version": "1.0.0",
                     "consumers": [
-                        "office-files"
+                        "files"
                     ]
                 },
                 {
@@ -818,7 +818,7 @@
                     "subdir": "packages/agentools",
                     "version": "1.0.0",
                     "consumers": [
-                        "ai-gateway"
+                        "ai"
                     ]
                 },
                 {
@@ -826,7 +826,7 @@
                     "subdir": "packages/laravel-ai",
                     "version": "1.0.0",
                     "consumers": [
-                        "ai-gateway"
+                        "ai"
                     ]
                 }
             ],
@@ -845,7 +845,7 @@
             "commit": "d8a319c3b83daad8aed37ea2df9349b3371e7f24",
             "token_env": "CHATOM_TOKEN",
             "consumers": [
-                "comms-social"
+                "comms"
             ],
             "options": {
                 "reference": "config",
@@ -865,7 +865,7 @@
                     "subdir": "packages/core",
                     "version": "1.0.0",
                     "consumers": [
-                        "comms-social"
+                        "comms"
                     ]
                 },
                 {
@@ -873,7 +873,7 @@
                     "subdir": "packages/attachments",
                     "version": "1.0.0",
                     "consumers": [
-                        "comms-social"
+                        "comms"
                     ]
                 },
                 {
@@ -881,7 +881,7 @@
                     "subdir": "packages/forum",
                     "version": "1.0.0",
                     "consumers": [
-                        "comms-social"
+                        "comms"
                     ]
                 },
                 {
@@ -889,7 +889,7 @@
                     "subdir": "packages/poll",
                     "version": "1.0.0",
                     "consumers": [
-                        "comms-social"
+                        "comms"
                     ]
                 },
                 {
@@ -897,7 +897,7 @@
                     "subdir": "packages/voice-message",
                     "version": "1.0.0",
                     "consumers": [
-                        "comms-social"
+                        "comms"
                     ]
                 },
                 {
@@ -905,7 +905,7 @@
                     "subdir": "packages/webhooks",
                     "version": "1.0.0",
                     "consumers": [
-                        "comms-social"
+                        "comms"
                     ]
                 },
                 {
@@ -914,7 +914,7 @@
                     "version": "1.0.0",
                     "dev_only": true,
                     "consumers": [
-                        "comms-social"
+                        "comms"
                     ]
                 }
             ],
@@ -933,7 +933,7 @@
             "commit": "801fff08bdb5d79f7428e1f37e1524361571c9a7",
             "token_env": "SOCKIT_TOKEN",
             "consumers": [
-                "comms-social"
+                "comms"
             ],
             "options": {
                 "reference": "config",
@@ -951,7 +951,7 @@
                     "subdir": "packages/core",
                     "version": "0.1.0",
                     "consumers": [
-                        "comms-social"
+                        "comms"
                     ]
                 },
                 {
@@ -959,7 +959,7 @@
                     "subdir": "packages/groups",
                     "version": "0.1.0",
                     "consumers": [
-                        "comms-social"
+                        "comms"
                     ]
                 },
                 {
@@ -967,7 +967,7 @@
                     "subdir": "packages/posts",
                     "version": "0.1.0",
                     "consumers": [
-                        "comms-social"
+                        "comms"
                     ]
                 },
                 {
@@ -975,7 +975,7 @@
                     "subdir": "packages/reactions",
                     "version": "0.1.0",
                     "consumers": [
-                        "comms-social"
+                        "comms"
                     ]
                 },
                 {
@@ -984,7 +984,7 @@
                     "version": "0.1.0",
                     "dev_only": true,
                     "consumers": [
-                        "comms-social"
+                        "comms"
                     ]
                 }
             ],
@@ -1003,7 +1003,7 @@
             "commit": "81b4b305042d51532562b3998ef1714cd241a1ff",
             "token_env": "KNOWKIT_TOKEN",
             "consumers": [
-                "ai-gateway"
+                "ai"
             ],
             "options": {
                 "reference": "config",
@@ -1025,7 +1025,7 @@
                     "subdir": "packages/core",
                     "version": "0.1.0",
                     "consumers": [
-                        "ai-gateway"
+                        "ai"
                     ]
                 },
                 {
@@ -1033,7 +1033,7 @@
                     "subdir": "packages/http",
                     "version": "0.1.0",
                     "consumers": [
-                        "ai-gateway"
+                        "ai"
                     ]
                 },
                 {
@@ -1041,7 +1041,7 @@
                     "subdir": "packages/laravel",
                     "version": "0.1.0",
                     "consumers": [
-                        "ai-gateway"
+                        "ai"
                     ]
                 },
                 {
@@ -1049,7 +1049,7 @@
                     "subdir": "packages/mcp-bridge",
                     "version": "0.1.0",
                     "consumers": [
-                        "ai-gateway"
+                        "ai"
                     ]
                 },
                 {
@@ -1057,7 +1057,7 @@
                     "subdir": "packages/pgvector",
                     "version": "0.1.0",
                     "consumers": [
-                        "ai-gateway"
+                        "ai"
                     ]
                 },
                 {
@@ -1065,7 +1065,7 @@
                     "subdir": "packages/answer",
                     "version": "0.1.0",
                     "consumers": [
-                        "ai-gateway"
+                        "ai"
                     ]
                 },
                 {
@@ -1073,7 +1073,7 @@
                     "subdir": "packages/context-compilers",
                     "version": "0.1.0",
                     "consumers": [
-                        "ai-gateway"
+                        "ai"
                     ]
                 },
                 {
@@ -1081,7 +1081,7 @@
                     "subdir": "packages/agentools-bridge",
                     "version": "0.1.0",
                     "consumers": [
-                        "ai-gateway"
+                        "ai"
                     ]
                 },
                 {
@@ -1089,7 +1089,7 @@
                     "subdir": "packages/chatom",
                     "version": "0.1.0",
                     "consumers": [
-                        "ai-gateway"
+                        "ai"
                     ]
                 }
             ],
@@ -1108,8 +1108,8 @@
             "commit": "1a976aceda20a2b61456e10b479806dd6ed5f005",
             "token_env": "AGENTOOLS_TOKEN",
             "consumers": [
-                "office-files",
-                "ai-gateway"
+                "files",
+                "ai"
             ],
             "options": {
                 "reference": "config",
@@ -1130,8 +1130,8 @@
                     "subdir": "php",
                     "version": "1.0.0",
                     "consumers": [
-                        "office-files",
-                        "ai-gateway"
+                        "files",
+                        "ai"
                     ]
                 },
                 {
@@ -1139,7 +1139,7 @@
                     "subdir": "packages/agentools-core",
                     "version": "0.1.0",
                     "consumers": [
-                        "ai-gateway"
+                        "ai"
                     ]
                 },
                 {
@@ -1147,7 +1147,7 @@
                     "subdir": "packages/agentools-laravel",
                     "version": "0.1.0",
                     "consumers": [
-                        "ai-gateway"
+                        "ai"
                     ]
                 },
                 {
@@ -1155,7 +1155,7 @@
                     "subdir": "packages/agentools-postgres",
                     "version": "0.1.0",
                     "consumers": [
-                        "ai-gateway"
+                        "ai"
                     ]
                 },
                 {
@@ -1163,7 +1163,7 @@
                     "subdir": "packages/agentools-model-adapter",
                     "version": "0.1.0",
                     "consumers": [
-                        "ai-gateway"
+                        "ai"
                     ]
                 },
                 {
@@ -1171,7 +1171,7 @@
                     "subdir": "packages/agentools-chatom",
                     "version": "0.1.0",
                     "consumers": [
-                        "ai-gateway"
+                        "ai"
                     ]
                 },
                 {
@@ -1179,7 +1179,7 @@
                     "subdir": "extensions/knowledge",
                     "version": "0.1.0",
                     "consumers": [
-                        "ai-gateway"
+                        "ai"
                     ]
                 },
                 {
@@ -1188,7 +1188,7 @@
                     "version": "0.1.0",
                     "dev_only": true,
                     "consumers": [
-                        "ai-gateway"
+                        "ai"
                     ]
                 }
             ],
@@ -1208,7 +1208,7 @@
             "commit": "5ad840fad24353dd1e66d73c018c1251145ed45c",
             "token_env": "AGENTHUB_TOKEN",
             "consumers": [
-                "ai-gateway"
+                "ai"
             ],
             "options": {
                 "reference": "config",
@@ -1223,7 +1223,7 @@
                     "version": "0.1.0",
                     "runtime": "rust-2024+bwrap",
                     "consumers": [
-                        "ai-gateway"
+                        "ai"
                     ]
                 }
             ],
@@ -1241,7 +1241,7 @@
             "commit": "15538d970931c1e24bfeff63db05769b77b7034e",
             "token_env": "PROXYMA_TOKEN",
             "consumers": [
-                "ai-gateway"
+                "ai"
             ],
             "options": {
                 "reference": "config",
@@ -1255,7 +1255,7 @@
                     "subdir": "packages/core",
                     "version": "0.1.0",
                     "consumers": [
-                        "ai-gateway"
+                        "ai"
                     ]
                 }
             ],
@@ -1298,11 +1298,11 @@
     ],
     "dry_run": {
         "cells": [
-            "ai-gateway",
-            "comms-social",
-            "control-plane",
-            "crm-core",
-            "office-files"
+            "ai",
+            "comms",
+            "central",
+            "crm",
+            "files"
         ],
         "stage3_consumer_fixtures": [
             "edufy",
@@ -1357,13 +1357,13 @@
                 "controllm"
             ],
             "composer_sat_offline_solved_cells": [
-                "crm-core",
-                "comms-social"
+                "crm",
+                "comms"
             ],
             "composer_offline_uncached_packagist_cells": [
-                "control-plane",
-                "office-files",
-                "ai-gateway"
+                "central",
+                "files",
+                "ai"
             ]
         }
     }

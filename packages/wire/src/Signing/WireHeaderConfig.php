@@ -12,8 +12,8 @@ final readonly class WireHeaderConfig
     public function __construct(
         public string $prefix,
         public string $localCell,
-        public array $cells = ['control-plane', 'crm-core', 'office-files', 'comms-social', 'ai-gateway'],
-        public string $controlPlaneCell = 'control-plane',
+        public array $cells = ['central', 'crm', 'files', 'comms', 'ai'],
+        public string $controlPlaneCell = 'central',
         public string $signatureSuffix = 'Signature',
     ) {
         if (preg_match('/\A[A-Za-z][A-Za-z0-9-]{0,63}\z/', $prefix) !== 1

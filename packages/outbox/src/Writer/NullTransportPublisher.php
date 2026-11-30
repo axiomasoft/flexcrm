@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexChassis\Outbox\Writer;
 
+use FlexChassis\Kernel\Database\TransactionState;
 use FlexChassis\Kernel\Events\EventEnvelope;
 use FlexChassis\Outbox\Contracts\EventPublisherInterface;
 use FlexChassis\Outbox\Contracts\OutboxPublishReceipt;
@@ -21,7 +22,7 @@ final readonly class NullTransportPublisher implements EventPublisherInterface
      */
     public function publish(ConnectionInterface $db, EventEnvelope $envelope, array $consumers = []): OutboxPublishReceipt
     {
-        if ($db->transactionLevel() > 0) {
+        if (TransactionState::isOpen($db)) {
             return $this->writer->write($db, $envelope, $consumers);
         }
 

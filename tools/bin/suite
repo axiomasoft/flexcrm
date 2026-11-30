@@ -112,7 +112,7 @@ function suiteChild(string $cell, string $name, string $directory, string $batch
         $env += ['APP_PACKAGES_CACHE' => "$directory/$child/packages.php", 'APP_SERVICES_CACHE' => "$directory/$child/services.php"];
     } else {
         $service = json($path.'/service.json');
-        $target = $cell === 'control-plane' ? 'CONTROL' : 'ACCOUNT';
+        $target = $cell === 'central' ? 'CONTROL' : 'ACCOUNT';
         $role = $service['db']['roles']['runtime'];
         $password = getenv('FLEXCRM_DB_PASSWORD_'.strtoupper($role));
         requireThat(is_string($password) && $password !== '', "Missing component login password for $cell");

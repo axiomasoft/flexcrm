@@ -19,7 +19,7 @@ final class SqlTokens
         $tokens = [];
         $offset = 0;
         $pattern = <<<'REGEX'
-            ~\G(?:\s+|--[^\r\n]*|/\*|[Ee]'(?:\\.|''|[^'\\]++)*+'|'(?:''|[^']++)*+'|"(?:""|[^"]++)*+"|\$(?:[a-zA-Z_][a-zA-Z_0-9]*)?\$|[a-zA-Z_\x80-\xff][a-zA-Z_0-9$\x80-\xff]*|.)~s
+            ~\G(?:\s+|--[^\r\n]*|/\*|[Uu]&"(?:""|[^"]++)*+"|[Uu]&'(?:''|[^']++)*+'|[Ee]'(?:\\.|''|[^'\\]++)*+'|'(?:''|[^']++)*+'|"(?:""|[^"]++)*+"|\$(?:[a-zA-Z_][a-zA-Z_0-9]*)?\$|[a-zA-Z_\x80-\xff][a-zA-Z_0-9$\x80-\xff]*|.)~s
             REGEX;
         while ($offset < strlen($sql)) {
             if (preg_match($pattern, $sql, $match, offset: $offset) !== 1) {
@@ -42,7 +42,12 @@ final class SqlTokens
             if (trim($token) === '' || str_starts_with($token, '--')) {
                 continue;
             }
-            if ($token[0] === '$' && strlen($token) >= 2) {
+            if (strlen($token) >= 3 && in_array($token[0], ['u', 'U'], true) && $token[1] === '&') {
+                if ($token[2] === '"') {
+                    throw new RuntimeException('Unicode escaped SQL identifiers (U&"...") are forbidden in runtime SQL.');
+                }
+                $token = "''";
+            } elseif ($token[0] === '$' && strlen($token) >= 2) {
                 $end = strpos($sql, $token, $offset);
                 if ($end === false) {
                     throw new RuntimeException('Unterminated dollar-quoted SQL string.');

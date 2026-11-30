@@ -53,8 +53,8 @@ final readonly class ConnectionHygiene
                 if ($driver !== 'pgsql') {
                     continue;
                 }
-                if ($pdo->exec('RESET ALL') === false || $pdo->exec('RESET SESSION AUTHORIZATION') === false
-                    || $pdo->exec('RESET ROLE') === false || $pdo->exec('SELECT pg_catalog.pg_advisory_unlock_all()') === false) {
+                if ($pdo->exec('DISCARD ALL') === false
+                    || $pdo->exec('SELECT pg_catalog.pg_advisory_unlock_all()') === false) {
                     throw new RuntimePoisonedException('PostgreSQL session reset failed.', self::POISON_EXIT);
                 }
                 $normalizedPath = self::normalizeSearchPath($searchPath);

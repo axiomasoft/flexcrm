@@ -47,7 +47,7 @@ final class TenantQueueRegistrarBootTest extends TestCase
     public function testApplicationBootFailsClosedOnUnsafeConfiguration(string $key, mixed $value): void
     {
         $root = dirname(__DIR__, 4);
-        $cell = getenv('TEST_SERVICE_PATH') ?: $root.'/apps/control-plane';
+        $cell = getenv('TEST_SERVICE_PATH') ?: $root.'/apps/central';
         $scratch = sys_get_temp_dir().'/queue-boot-'.bin2hex(random_bytes(8));
         mkdir($scratch, 0700);
         $paths = ['APP_PACKAGES_CACHE' => $scratch.'/packages.php', 'APP_SERVICES_CACHE' => $scratch.'/services.php'];

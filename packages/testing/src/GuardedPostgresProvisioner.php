@@ -166,13 +166,25 @@ final class GuardedPostgresProvisioner
             throw new RuntimeException('Could not acquire test database lock.');
         }
         $lock->closeCursor();
+        $failed = false;
         try {
             $work($pdo);
+        } catch (\Throwable $e) {
+            $failed = true;
+            throw $e;
         } finally {
-            $unlock = $pdo->prepare('SELECT pg_catalog.pg_advisory_unlock(pg_catalog.hashtextextended(?, 0))');
-            if ($unlock === false || !$unlock->execute([$this->config->prefix.':'.$database])
-                || filter_var($unlock->fetchColumn(), FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) !== true) {
-                throw new RuntimeException('Could not release test database lock.');
+            try {
+                $unlock = $pdo->prepare('SELECT pg_catalog.pg_advisory_unlock(pg_catalog.hashtextextended(?, 0))');
+                if ($unlock === false || !$unlock->execute([$this->config->prefix.':'.$database])
+                    || filter_var($unlock->fetchColumn(), FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) !== true) {
+                    if (!$failed) {
+                        throw new RuntimeException('Could not release test database lock.');
+                    }
+                }
+            } catch (\Throwable $unlockError) {
+                if (!$failed) {
+                    throw $unlockError;
+                }
             }
         }
     }

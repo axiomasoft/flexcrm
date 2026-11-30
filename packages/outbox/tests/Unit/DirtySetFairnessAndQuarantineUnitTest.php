@@ -153,6 +153,7 @@ final class DirtySetFairnessAndQuarantineUnitTest extends TestCase
         $coordinator = new RedisDirtySetCoordinator($redis, shardCount: 4);
 
         $goodDb = $this->createStub(ConnectionInterface::class);
+        $goodDb->method('transactionLevel')->willReturn(0);
         $goodDb->method('select')->willReturnCallback(static function (string $query): array {
             if (str_contains($query, 'sweep_unpublished_events_v1')) {
                 $row = new stdClass();
@@ -166,6 +167,7 @@ final class DirtySetFairnessAndQuarantineUnitTest extends TestCase
         });
 
         $brokenDb = $this->createStub(ConnectionInterface::class);
+        $brokenDb->method('transactionLevel')->willReturn(0);
         $brokenDb->method('select')->willThrowException(new \RuntimeException('broken tenant connection'));
 
         $sweeper = new ReconciliationSweeper(
@@ -184,5 +186,25 @@ final class DirtySetFairnessAndQuarantineUnitTest extends TestCase
         $this->assertSame(['acc_healthy'], $report->requeuedAccountIds);
         $this->assertArrayHasKey('acc_broken', $report->failedAccounts);
         $this->assertSame(1_795_975_000_000, $coordinator->dirtyScore('acc_healthy'));
+    }
+
+    public function test_claim_next_does_not_starve_beyond_64_inflight_accounts(): void
+    {
+        $redis = new InMemoryDirtySetRedis();
+        $coordinator = new RedisDirtySetCoordinator($redis, shardCount: 1, inflightTtlMs: 30_000);
+
+        for ($i = 0; $i < 70; $i++) {
+            $id = sprintf('acc_busy_%03d', $i);
+            $coordinator->signal($id, 1000 + $i);
+            $claim = $coordinator->claimNext(0, 2000);
+            $this->assertNotNull($claim);
+            // Re-signal while inflight so all 70 sit at the head of dirty:0
+            $coordinator->signal($id, 1500 + $i);
+        }
+        $coordinator->signal('acc_ready_71', 5000);
+
+        $ready = $coordinator->claimNext(0, 2500);
+        $this->assertNotNull($ready);
+        $this->assertSame('acc_ready_71', $ready->accountId);
     }
 }

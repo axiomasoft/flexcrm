@@ -74,7 +74,8 @@ final class SqlGuardChain
         foreach ($pdos as $pdo) {
             $identity = $database."\0".$username;
             if (($this->verified[$pdo] ?? null) !== $identity) {
-                PostgresIdentity::verify($pdo, $database, $username, str_ends_with($username, '_runtime'));
+                $restricted = str_ends_with($username, '_runtime') || str_ends_with($username, '_worker');
+                PostgresIdentity::verify($pdo, $database, $username, $restricted);
                 $this->verified[$pdo] = $identity;
             }
         }

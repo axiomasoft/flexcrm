@@ -273,7 +273,7 @@ final class ExportAstFactsRule implements Rule
             }
         }
         foreach ($node->get(RlsMigrationCollector::class) as $file => $facts) {
-            if (!str_contains($file, '/control-plane/')) {
+            if (!str_contains($file, '/central/')) {
                 array_push($errors, ...$this->migrationIssues(implode("\n", array_column($facts, 'sql')),
                     array_column($facts, 'create'), $exceptions, $tenantSchemas, $file));
             }

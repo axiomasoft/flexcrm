@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://contracts.flexcrm.internal/ai-gateway/v1/mcp-tool-descriptor.schema.json",
+  "$id": "https://contracts.flexcrm.internal/ai/v1/mcp-tool-descriptor.schema.json",
   "title": "McpToolDescriptor",
-  "description": "Canonical MCP tool descriptor registered by all 5 macro-cells (20 modules, 150 tools) into ai-gateway CanonicalToolRegistry and served by knowkit/mcp-bridge StatelessMcpServer (2026-07-28 primary + 2025-11-25 shim). Enforces W9 boundary-free input schemas (forbidding tenant/account/company/actor/active_role IDs, scope, grants, hostScopeHash, and float numbers), Dual-Narrowing metadata, HITL confirmation gate flags, and RFC 8785 JCS contract_hash.",
+  "description": "Canonical MCP tool descriptor registered by all 5 macro-cells (20 modules, 150 tools) into ai CanonicalToolRegistry and served by knowkit/mcp-bridge StatelessMcpServer (2026-07-28 primary + 2025-11-25 shim). Enforces W9 boundary-free input schemas (forbidding tenant/account/company/actor/active_role IDs, scope, grants, hostScopeHash, and float numbers), Dual-Narrowing metadata, HITL confirmation gate flags, and RFC 8785 JCS contract_hash.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -115,7 +115,7 @@
   "$defs": {
     "CellName": {
       "type": "string",
-      "enum": ["control-plane", "crm-core", "office-files", "comms-social", "ai-gateway"]
+      "enum": ["central", "crm", "files", "comms", "ai"]
     },
     "BoundaryFreeJsonSchema": {
       "type": "object",
@@ -153,7 +153,7 @@
       "name": "flex.discover_tools",
       "wire_name": "flex_discover_tools",
       "module": "flex",
-      "owner_cell": "ai-gateway",
+      "owner_cell": "ai",
       "description": "Discover available deferred FlexCRM MCP tools narrowed by current account entitlement and active role permissions.",
       "pinned": true,
       "deferred": false,

@@ -38,39 +38,39 @@ final class WireCommandIdempotencyTest extends TestCase
             ++$handled;
             return WireResult::applied($call->payload());
         };
-        $sender = $f->protocol('office-files');
+        $sender = $f->protocol('files');
         $request = $f->request(body: '{"b":2,"a":1}');
         $script->lockAvailable = false;
         $busy = $kernel->handle($request, F::operation(), $handler);
         self::assertSame(409, $busy->status);
         self::assertSame('1', $busy->headers['Retry-After'] ?? null);
         self::assertSame('no-store', $busy->headers['Cache-Control'] ?? null);
-        self::assertSame('command_in_progress', $sender->verifyResponse($request, 'crm-core', $busy)->result->problem->error_code ?? null);
+        self::assertSame('command_in_progress', $sender->verifyResponse($request, 'crm', $busy)->result->problem->error_code ?? null);
         self::assertNull($script->record);
         self::assertSame('rollback', end($script->events));
 
         $script->lockAvailable = true;
         $applied = $kernel->handle($request, F::operation(), $handler);
-        self::assertFalse($sender->verifyResponse($request, 'crm-core', $applied)->replayed);
+        self::assertFalse($sender->verifyResponse($request, 'crm', $applied)->replayed);
         self::assertNotNull($script->record);
 
         $same = $f->request(body: ' { "a" : 1, "b" : 2 } ');
         $replayed = $kernel->handle($same, F::operation(), $handler);
         self::assertSame('true', $replayed->headers['X-FlexCrm-Idempotency-Replayed'] ?? null);
-        $receipt = $sender->verifyResponse($same, 'crm-core', $replayed);
+        $receipt = $sender->verifyResponse($same, 'crm', $replayed);
         self::assertTrue($receipt->replayed);
         self::assertSame(1, $receipt->result->data->a ?? null);
 
         $different = $f->request(body: '{"a":3,"b":2}');
-        $r = $sender->verifyResponse($different, 'crm-core', $kernel->handle($different, F::operation(), $handler));
+        $r = $sender->verifyResponse($different, 'crm', $kernel->handle($different, F::operation(), $handler));
         self::assertSame('idempotency_payload_mismatch', $r->result->problem->error_code ?? null);
 
         $otherActor = $f->request(body: $request->body, context: $f->context(['actor_id' => F::ACCOUNT_2]));
-        $r = $sender->verifyResponse($otherActor, 'crm-core', $kernel->handle($otherActor, F::operation(), $handler));
+        $r = $sender->verifyResponse($otherActor, 'crm', $kernel->handle($otherActor, F::operation(), $handler));
         self::assertSame('idempotency_scope_mismatch', $r->result->problem->error_code ?? null);
 
         $script->bindingOk = false;
-        $r = $sender->verifyResponse($request, 'crm-core', $kernel->handle($request, F::operation(), $handler));
+        $r = $sender->verifyResponse($request, 'crm', $kernel->handle($request, F::operation(), $handler));
         self::assertSame(403, $r->result->status);
         self::assertSame('invalid_tenant_binding', $r->result->problem->error_code ?? null);
         self::assertSame(1, $handled);
@@ -116,7 +116,7 @@ final class WireCommandIdempotencyTest extends TestCase
             ++$handlerCount;
             return WireResult::applied((object) ['original' => false]);
         });
-        $receipt = $f->protocol('office-files')->verifyResponse($request, 'crm-core', $response);
+        $receipt = $f->protocol('files')->verifyResponse($request, 'crm', $response);
 
         self::assertTrue($receipt->replayed);
         self::assertSame(202, $receipt->result->status);

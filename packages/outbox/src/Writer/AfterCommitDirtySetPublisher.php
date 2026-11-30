@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexChassis\Outbox\Writer;
 
+use FlexChassis\Kernel\Database\TransactionState;
 use Closure;
 use FlexChassis\Kernel\Database\IsolationLevel;
 use FlexChassis\Kernel\Database\TenantSqlTransaction;
@@ -84,12 +85,17 @@ final class AfterCommitDirtySetPublisher implements EventPublisherInterface
         ?ScopeContext $scope = null,
         ?IsolationLevel $isolation = null,
     ): mixed {
+        $watermark = count($this->deferredSignals[$db] ?? []);
         try {
             $result = $scope !== null
                 ? TenantSqlTransaction::run($db, $scope, $fn, $isolation)
                 : $db->transaction(static fn (ConnectionInterface $tx): mixed => $fn($tx));
         } catch (Throwable $e) {
-            $this->discardDeferredSignals($db);
+            if ($watermark === 0) {
+                $this->discardDeferredSignals($db);
+            } elseif (isset($this->deferredSignals[$db])) {
+                $this->deferredSignals[$db] = array_slice($this->deferredSignals[$db], 0, $watermark);
+            }
             throw $e;
         }
 
@@ -106,7 +112,7 @@ final class AfterCommitDirtySetPublisher implements EventPublisherInterface
      */
     public function flushDeferredSignals(ConnectionInterface $db): int
     {
-        if ($db->transactionLevel() !== 0) {
+        if (TransactionState::isOpen($db)) {
             throw new OutboxIoInTransactionException(
                 'Cannot flush Dirty-Set Redis signals while a database transaction is still open.'
             );
@@ -143,7 +149,7 @@ final class AfterCommitDirtySetPublisher implements EventPublisherInterface
         if (method_exists($db, 'afterCommit')) {
             try {
                 $db->afterCommit(function () use ($db, $accountId, $occurredAtMs): void {
-                    if ($db->transactionLevel() !== 0) {
+                    if (TransactionState::isOpen($db)) {
                         // A connection's TransactionsManager bound mid-TX can invoke callbacks immediately;
                         // refuse Redis I/O inside TX and defer until root commit.
                         $this->bufferSignal($db, $accountId, $occurredAtMs);
@@ -172,7 +178,7 @@ final class AfterCommitDirtySetPublisher implements EventPublisherInterface
 
     private function dispatchSignalSafely(ConnectionInterface $db, string $accountId, int $occurredAtMs): bool
     {
-        if ($db->transactionLevel() !== 0) {
+        if (TransactionState::isOpen($db)) {
             throw new OutboxIoInTransactionException(
                 'Refusing Dirty-Set Redis I/O inside an open database transaction.'
             );

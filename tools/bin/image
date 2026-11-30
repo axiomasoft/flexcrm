@@ -73,7 +73,7 @@ if (!is_string($cell) || $cell === '') {
     exit(2);
 }
 
-$phpCells = ['control-plane', 'crm-core', 'office-files', 'comms-social', 'ai-gateway'];
+$phpCells = ['central', 'crm', 'files', 'comms', 'ai'];
 $sidecars = ['vaulter-collab-hub', 'vaulter-sheets-runtime', 'vaulter-sheets-realtime'];
 
 $dockerfile = null;
@@ -85,7 +85,7 @@ if (in_array($cell, $phpCells, true)) {
     if ($role === 'http') {
         $target = 'cell-http';
     } elseif ($role === 'worker') {
-        $target = $cell === 'office-files' ? 'office-files-worker' : 'cell-worker';
+        $target = $cell === 'files' ? 'files-worker' : 'cell-worker';
     } else {
         fwrite(STDERR, "[image] ERROR: Invalid --role='{$role}' (expected http or worker).\n");
         exit(2);
@@ -94,7 +94,7 @@ if (in_array($cell, $phpCells, true)) {
 } elseif ($cell === 'reverb') {
     $dockerfile = 'docker/app.Dockerfile';
     $target = 'reverb';
-    $extraArgs[] = 'CELL=comms-social';
+    $extraArgs[] = 'CELL=comms';
 } elseif (in_array($cell, $sidecars, true)) {
     $dockerfile = "docker/sidecars/{$cell}.Dockerfile";
     $target = 'runtime';

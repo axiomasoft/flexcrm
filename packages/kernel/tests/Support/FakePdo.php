@@ -12,7 +12,7 @@ use PDO;
  */
 final class FakePdo extends PDO
 {
-    public bool $simulatedInTransaction = true;
+    public bool $simulatedInTransaction = false;
 
     public function __construct()
     {

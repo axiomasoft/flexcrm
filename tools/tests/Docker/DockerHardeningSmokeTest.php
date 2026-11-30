@@ -69,8 +69,8 @@ final class DockerHardeningSmokeTest extends TestCase
         self::assertStringContainsString('noeviction', implode(' ', $services['redis']['command'] ?? []));
         self::assertStringContainsString('appendonly yes', implode(' ', $services['redis']['command'] ?? []));
         self::assertSame('true', $services['reverb']['environment']['REVERB_SCALING_ENABLED'] ?? null);
-        self::assertArrayNotHasKey('REVERB_APP_SECRET_FILE', $services['crm-core-http']['environment'] ?? []);
-        self::assertArrayHasKey('REVERB_APP_SECRET_FILE', $services['comms-social-http']['environment'] ?? []);
+        self::assertArrayNotHasKey('REVERB_APP_SECRET_FILE', $services['crm-http']['environment'] ?? []);
+        self::assertArrayNotHasKey('REVERB_APP_SECRET_FILE', $services['comms-http']['environment'] ?? []);
         self::assertArrayHasKey('REVERB_APP_SECRET_FILE', $services['reverb']['environment'] ?? []);
 
         // Negative test: mutating read_only=false on a copy must fail compose-prod --check
@@ -177,7 +177,7 @@ final class DockerHardeningSmokeTest extends TestCase
     {
         $imageBin = $this->repoRoot . '/tools/bin/image';
 
-        $loadFail = $this->runCmd([PHP_BINARY, $imageBin, 'build', '--cell=crm-core', '--lo' . 'ad']);
+        $loadFail = $this->runCmd([PHP_BINARY, $imageBin, 'build', '--cell=crm', '--lo' . 'ad']);
         self::assertNotSame(0, $loadFail['code']);
         self::assertStringContainsString('FM-21', $loadFail['stderr']);
 
@@ -185,7 +185,7 @@ final class DockerHardeningSmokeTest extends TestCase
             PHP_BINARY,
             $imageBin,
             'build',
-            '--cell=crm-core',
+            '--cell=crm',
             '--output=oci',
             '--dest=' . $this->tmpDir . '/bad.oci.tar',
             '--build-arg=APP_SECRET=leak',
@@ -197,16 +197,16 @@ final class DockerHardeningSmokeTest extends TestCase
             PHP_BINARY,
             $imageBin,
             'build',
-            '--cell=crm-core',
+            '--cell=crm',
             '--output=oci',
-            '--dest=' . $this->tmpDir . '/crm-core.oci.tar',
+            '--dest=' . $this->tmpDir . '/crm.oci.tar',
             '--dry-run',
         ]);
         self::assertSame(0, $dryRun['code'], $dryRun['stderr']);
         $parsed = json_decode($dryRun['stdout'], true, 512, JSON_THROW_ON_ERROR);
         self::assertContains('--sbom=true', $parsed['command'] ?? []);
         self::assertContains('--provenance=mode=max,version=v1', $parsed['command'] ?? []);
-        self::assertContains('type=oci,dest=' . $this->tmpDir . '/crm-core.oci.tar', $parsed['command'] ?? []);
+        self::assertContains('type=oci,dest=' . $this->tmpDir . '/crm.oci.tar', $parsed['command'] ?? []);
     }
 
     public function testVerifyOciAttestationsPassesValidBundleAndFailsClosedWhenPredicateStripped(): void
@@ -244,19 +244,19 @@ final class DockerHardeningSmokeTest extends TestCase
             // Verify read-only rootfs and opcache.file_cache_read_only inside running HTTP container
             $erofs = $this->runCmd([
                 'docker', 'compose', '-f', $this->repoRoot . '/compose.prod.yaml',
-                'exec', '-T', 'crm-core-http', 'sh', '-c', 'touch /app/x 2>&1 || true',
+                'exec', '-T', 'crm-http', 'sh', '-c', 'touch /app/x 2>&1 || true',
             ]);
             self::assertStringContainsString('Read-only file system', $erofs['stdout'] . $erofs['stderr']);
 
             $opcache = $this->runCmd([
                 'docker', 'compose', '-f', $this->repoRoot . '/compose.prod.yaml',
-                'exec', '-T', 'crm-core-http', 'php', '-r', 'echo ini_get("opcache.file_cache_read_only");',
+                'exec', '-T', 'crm-http', 'php', '-r', 'echo ini_get("opcache.file_cache_read_only");',
             ]);
             self::assertSame('1', trim($opcache['stdout']));
 
             $nodeCheck = $this->runCmd([
                 'docker', 'compose', '-f', $this->repoRoot . '/compose.prod.yaml',
-                'exec', '-T', 'office-files-worker', 'node', '-v',
+                'exec', '-T', 'files-worker', 'node', '-v',
             ]);
             self::assertSame(0, $nodeCheck['code'], $nodeCheck['stderr']);
             $ver = ltrim(trim($nodeCheck['stdout']), 'v');

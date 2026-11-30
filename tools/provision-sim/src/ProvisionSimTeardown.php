@@ -29,7 +29,7 @@ final class ProvisionSimTeardown
         $guard->assertEnvironmentAndHost(DirectPdoRlsProbe::envOr('DB_HOST', '127.0.0.1'));
         self::assertAccountTarget($guard, $confirmDb);
         if (DirectPdoRlsProbe::envOr('DB_USERNAME', 'postgres') === 'postgres') {
-            throw new UnsafeDatabaseTargetException('Simulation requires an explicit non-default control-plane role.');
+            throw new UnsafeDatabaseTargetException('Simulation requires an explicit non-default central role.');
         }
         if (preg_match('/\A[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\z/', $accountId) !== 1) {
             throw new UnsafeDatabaseTargetException('Refusing teardown: invalid account ID.');
@@ -53,11 +53,11 @@ final class ProvisionSimTeardown
             $guard->assertEnvironmentAndHost($host);
         }
 
-        $autoload = $rootPath.'/apps/control-plane/vendor/autoload.php';
+        $autoload = $rootPath.'/apps/central/vendor/autoload.php';
         if (is_file($autoload)) {
             require_once $autoload;
         }
-        $app = require $rootPath.'/apps/control-plane/bootstrap/app.php';
+        $app = require $rootPath.'/apps/central/bootstrap/app.php';
         $app->afterBootstrapping(LoadConfiguration::class, static function (Application $app) use ($guard): void {
             $guard->assertEnvironmentAndHost(self::controlPlaneHost($app));
         });
@@ -76,7 +76,7 @@ final class ProvisionSimTeardown
         if (!is_array($config) || ($config['driver'] ?? null) !== 'pgsql'
             || !is_string($config['host'] ?? null) || !empty($config['read']) || !empty($config['write'])
             || !empty($config['url']) || !in_array($config['username'] ?? null, ['cp_runtime', 'cp_worker'], true)) {
-            throw new UnsafeDatabaseTargetException('Simulation requires one explicit PostgreSQL control-plane endpoint.');
+            throw new UnsafeDatabaseTargetException('Simulation requires one explicit PostgreSQL central endpoint.');
         }
 
         return $config['host'];

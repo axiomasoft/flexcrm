@@ -67,8 +67,8 @@ final class IntegrationSecurityAndPartitionTest extends TestCase
                 db: $dbAdminConn,
                 ownerRole: $ownerRole,
                 roleToCellMap: [
-                    $crmRole => 'crm-core',
-                    $commsRole => 'comms-social',
+                    $crmRole => 'crm',
+                    $commsRole => 'comms',
                 ],
                 executeRoles: [$crmRole, $commsRole],
                 workerRoles: [$workerRole],
@@ -90,26 +90,26 @@ final class IntegrationSecurityAndPartitionTest extends TestCase
             $writer = new OutboxWriter();
 
             // 1. Authorized cell runtime succeeds via SECURITY DEFINER publish_event_v1.
-            $crmEvent = OutboxFixture::envelope(producerCell: 'crm-core', orderingSeq: 1);
+            $crmEvent = OutboxFixture::envelope(producerCell: 'crm', orderingSeq: 1);
             $receipt = $dbCrmConn->transaction(static fn () => $writer->write($dbCrmConn, $crmEvent, ['crm_projection']));
             $this->assertSame($crmEvent->eventId, $receipt->eventId);
 
             // 2. Spoofing another producer_cell from crmRole MUST fail with SQLSTATE 42501.
-            $spoofedEvent = OutboxFixture::envelope(producerCell: 'comms-social', orderingKey: 'spoof:1', orderingSeq: 1);
+            $spoofedEvent = OutboxFixture::envelope(producerCell: 'comms', orderingKey: 'spoof:1', orderingSeq: 1);
             $spoofCode = null;
             try {
                 $dbCrmConn->transaction(static fn () => $writer->write($dbCrmConn, $spoofedEvent, ['crm_projection']));
-                $this->fail('Expected SQLSTATE 42501 when crm_core runtime spoofs comms-social producer_cell.');
+                $this->fail('Expected SQLSTATE 42501 when crm_core runtime spoofs comms producer_cell.');
             } catch (\Throwable $e) {
                 $prev = $e instanceof PDOException ? $e : $e->getPrevious();
                 $spoofCode = $prev instanceof PDOException ? (string) $prev->getCode() : null;
                 $this->assertSame('42501', $spoofCode, 'Unexpected error: '.$e->getMessage());
             }
 
-            // Same check from commsRole spoofing crm-core.
+            // Same check from commsRole spoofing crm.
             try {
-                $dbCommsConn->transaction(static fn () => $writer->write($dbCommsConn, OutboxFixture::envelope(producerCell: 'crm-core', orderingKey: 'spoof:2', orderingSeq: 1)));
-                $this->fail('Expected SQLSTATE 42501 when comms-social runtime spoofs crm-core producer_cell.');
+                $dbCommsConn->transaction(static fn () => $writer->write($dbCommsConn, OutboxFixture::envelope(producerCell: 'crm', orderingKey: 'spoof:2', orderingSeq: 1)));
+                $this->fail('Expected SQLSTATE 42501 when comms runtime spoofs crm producer_cell.');
             } catch (\Throwable $e) {
                 $prev = $e instanceof PDOException ? $e : $e->getPrevious();
                 $this->assertSame('42501', $prev instanceof PDOException ? (string) $prev->getCode() : null);
@@ -202,7 +202,7 @@ final class IntegrationSecurityAndPartitionTest extends TestCase
                         origin_scope_type, origin_scope_id, actor_type, stream_key, stream_seq,
                         payload_jcs, payload_digest, created_at
                     ) VALUES (
-                        uuidv7(), 'crm.deal.won', 'crm-core', 'cross_plane', CAST(? AS uuid),
+                        uuidv7(), 'crm.deal.won', 'crm', 'cross_plane', CAST(? AS uuid),
                         'control_plane', 'cp-1', 'system', 'future:1', 1,
                         '{}'::jsonb, 'jcs-sha256-v1:' || repeat('a', 64), '2035-01-15T00:00:00Z'::timestamptz
                     )",

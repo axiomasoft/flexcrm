@@ -52,7 +52,7 @@ final class ProvisionSimRunner
     public function run(string $presetName, ?string $explicitProfile = null): array
     {
         if (!class_exists(ProvisioningWireCodec::class)) {
-            require_once $this->rootPath.'/modules/control-plane/Provisioning/src/Presentation/Http/ProvisionAccountRequest.php';
+            require_once $this->rootPath.'/modules/central/Provisioning/src/Infrastructure/ProvisioningWireCodec.php';
         }
         $profile = $this->registry->profile($explicitProfile);
         $preset = $this->registry->get($presetName, $profile);

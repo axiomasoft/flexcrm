@@ -119,7 +119,7 @@ final class GateBehaviorTest extends TestCase
         $impact = fn (string $sha): array => json_decode($this->cli(["$repo/tools/bin/impact", "--base-sha=$base", "--candidate-sha=$sha"], cwd: $repo)[1],
             true, 512, JSON_THROW_ON_ERROR);
         self::assertSame('pr-fast', $impact($base)['mode']);
-        $path = "$repo/architecture/generated/ast-facts/crm-core.json";
+        $path = "$repo/architecture/generated/ast-facts/crm.json";
         $file = json($path);
         writeJson($path, array_replace($file, ['source_sha256' => str_repeat('0', 64)]));
         self::assertSame('full', $impact($base)['mode']);
@@ -145,7 +145,7 @@ final class GateBehaviorTest extends TestCase
         self::assertSame(0, run(['git', 'commit', '-qm', 'vertical change'], $repo)[0]);
         $result = $impact(trim(run(['git', 'rev-parse', 'HEAD'], $repo)[1]));
         self::assertSame('full', $result['mode']);
-        self::assertSame('Stale AST facts: crm-core', $result['reason']);
+        self::assertSame('Stale AST facts: crm', $result['reason']);
     }
 
     private function batch(): array
@@ -253,15 +253,15 @@ final class GateBehaviorTest extends TestCase
         self::assertSame(0, $code, $err);
         self::assertSame('live', json_decode($out, true, 512, JSON_THROW_ON_ERROR)['binding_mode']);
         $junit = $this->temp.'/'.json($this->temp.'/'.$receipts[0])['junit_path'];
-        foreach ([$junit, $this->temp.'/control-plane.tar', $this->temp.'/control-plane.json'] as $path) {
+        foreach ([$junit, $this->temp.'/central.tar', $this->temp.'/central.json'] as $path) {
             $bytes = file_get_contents($path);
             file_put_contents($path, $bytes.' ');
             self::assertSame(1, $this->cli($command, $env)[0]);
             file_put_contents($path, $bytes);
         }
-        $path = $this->temp.'/control-plane.json';
+        $path = $this->temp.'/central.json';
         writeJson($path, array_replace(json($path), ['live' => false, 'double' => true]));
-        $release['runtime_evidence'][0] = $bound('control-plane.json');
+        $release['runtime_evidence'][0] = $bound('central.json');
         writeJson($index, $release);
         $env['FLEXCRM_RELEASE_INDEX_SHA256'] = hash_file('sha256', $index);
         self::assertSame(1, $this->cli($command, $env)[0]);

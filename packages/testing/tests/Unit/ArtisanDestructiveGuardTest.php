@@ -40,7 +40,7 @@ final class ArtisanDestructiveGuardTest extends TestCase
 
     public function testBootConfiguresKernelMigrationDownGuardForHostEnvVars(): void
     {
-        $service = getenv('TEST_SERVICE_PATH') ?: dirname(__DIR__, 4).'/apps/control-plane';
+        $service = getenv('TEST_SERVICE_PATH') ?: dirname(__DIR__, 4).'/apps/central';
         $scratch = sys_get_temp_dir().'/guard-down-'.bin2hex(random_bytes(8));
         mkdir($scratch, 0700);
         $paths = ['APP_PACKAGES_CACHE' => $scratch.'/packages.php', 'APP_SERVICES_CACHE' => $scratch.'/services.php'];
@@ -81,7 +81,7 @@ final class ArtisanDestructiveGuardTest extends TestCase
      */
     private function runMigrateFresh(array $envOverrides): array
     {
-        $service = getenv('TEST_SERVICE_PATH') ?: dirname(__DIR__, 4).'/apps/control-plane';
+        $service = getenv('TEST_SERVICE_PATH') ?: dirname(__DIR__, 4).'/apps/central';
         $autoload = getenv('TEST_FRAMEWORK_AUTOLOAD') ?: $service.'/vendor/autoload.php';
         $scratch = sys_get_temp_dir().'/guard-console-'.bin2hex(random_bytes(8));
         mkdir($scratch, 0700);

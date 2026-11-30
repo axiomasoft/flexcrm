@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexChassis\Wire\Client;
 
+use FlexChassis\Kernel\Database\TransactionState;
 use Closure;
 use FlexChassis\Wire\Server\WireCall;
 use FlexChassis\Wire\Signing\WireContext;
@@ -15,7 +16,7 @@ final readonly class WireClient
 {
     /**
      * @param Closure(): iterable<ConnectionInterface> $activeConnections
-     *     The host supplies all instantiated connections, including tenant and control-plane connections.
+     *     The host supplies all instantiated connections, including tenant and central connections.
      */
     public function __construct(
         private WireProtocol $protocol,
@@ -62,7 +63,7 @@ final readonly class WireClient
     public function refuseInsideTransaction(): void
     {
         foreach (($this->activeConnections)() as $connection) {
-            if ($connection->transactionLevel() !== 0) {
+            if (TransactionState::isOpen($connection)) {
                 throw new WireInTransactionException();
             }
         }

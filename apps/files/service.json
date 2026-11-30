@@ -1,0 +1,349 @@
+{
+  "$schema": "../../architecture/schemas/service.schema.json",
+  "schema_version": 1,
+  "id": "files",
+  "name": "FlexCRM Digital Office & DMS Cell",
+  "kind": "owner",
+  "runtime": {
+    "php": "^8.6",
+    "laravel": "^13.44",
+    "dont_discover": ["*"],
+    "discover_events": false,
+    "packman_auto_load_migrations": false,
+    "fpm_pm_max_requests": 1,
+    "octane_forbidden": true,
+    "tenant_runtime_profile": "laravel-pg-database",
+    "node_version": ">=26.13.1",
+    "requires_libatomic1": true,
+    "embedded_cli": [
+      {
+        "package": "@vaulter/editor-pro-docx",
+        "invocation": "symfony/process",
+        "process": "worker",
+        "requires_libatomic1": true
+      },
+      {
+        "package": "typst + hardened-libreoffice >=26.2.7",
+        "invocation": "symfony/process",
+        "process": "worker",
+        "max_concurrent_render_subprocesses": 2,
+        "per_render_subprocess_mem_cap": "384M",
+        "peak_concurrent_render_mem_cap": "768M",
+        "standalone_pdf_renderer_container": false
+      }
+    ],
+    "object_storage": {
+      "license_policy": "zero_agpl",
+      "approved_backends": ["seaweedfs", "ceph_rgw", "ru_s3_yandex_vk_selectel"],
+      "banned_backends": ["minio", "garage"],
+      "conditional_put_header": "If-None-Match: *",
+      "cipher": "ext-sodium XChaCha20-Poly1305 SegmentedSecretStreamCipher (4MiB segments, 23B header)",
+      "gc_retention_rule": "GC_retention_hours > PITR_window_hours + 48h",
+      "gc_retention_hours_min": 217,
+      "nginx_internal_location": "^~ /_internal_files/"
+    }
+  },
+  "db": {
+    "plane": "tenant",
+    "database_pattern": "acc_<32hex>",
+    "template": "template_flexcrm_vN",
+    "postgres_version": 19,
+    "schemas": [
+      "files"
+    ],
+    "search_path": "files,ext,pg_temp",
+    "role_prefix": "office_files",
+    "roles": {
+      "owner": "office_files_owner",
+      "migrator": "office_files_migrator",
+      "maintenance": "office_files_maintenance",
+      "runtime": "office_files_runtime",
+      "worker": "office_files_worker"
+    },
+    "rls_posture": {
+      "default": "enable_and_force",
+      "dual_guc_cte": true,
+      "session_gucs": [
+        "flexcrm.account_id",
+        "flexcrm.company_id",
+        "flexcrm.company_mode",
+        "flexcrm.visible_company_ids",
+        "flexcrm.actor_id",
+        "flexcrm.active_role_id",
+        "vaulter.tenant_id"
+      ],
+      "projection_tables_select_only_for_runtime": [
+        "files.ref_org_members",
+        "files.crm_entity_acl_entries"
+      ],
+      "legal_hold_guard": {
+        "statute": "402-FZ Art. 29 / NK RF Art. 23",
+        "table": "files.doc_legal_holds",
+        "upstream_spi": "Vaulter\\Drive\\Contracts\\Deletion\\NodeDeletionGuard",
+        "http_status": 423,
+        "sets_local_gucs_before_drive_lookup_via_set_config": true,
+        "atomic_render_plus_hold_commit": true
+      }
+    }
+  },
+  "modules": [
+    "DocumentVault",
+    "OfficeCollab",
+    "Spreadsheets",
+    "DocumentTemplates"
+  ],
+  "processes": {
+    "http": {
+      "stack": "php-8.6-fpm-nginx",
+      "mem_limit": "1792M",
+      "stop_signal": "SIGQUIT",
+      "stop_grace_period": "30s",
+      "process_control_timeout": "25s",
+      "dedicated_stream_pool": "php8.6-fpm-stream.sock",
+      "health": {
+        "liveness": "/up",
+        "readiness": "/ready"
+      },
+      "read_only": true,
+      "cap_drop": ["ALL"]
+    },
+    "worker": {
+      "stack": "php-8.6-cli+node-26.13.1+libatomic1+typst+hardened-libreoffice-26.2.7",
+      "mem_limit": "1792M",
+      "pm_max_children": 3,
+      "php_workers_max": 3,
+      "php_mem_mib": 256,
+      "php_workers_mem_cap": "768M",
+      "os_overhead_mem_cap": "256M",
+      "embedded_renderer_budget": {
+        "standalone_container": false,
+        "max_concurrent_render_subprocesses": 2,
+        "per_render_subprocess_mem_cap": "384M",
+        "peak_concurrent_render_mem_cap": "768M",
+        "budget_formula": "3 * 256M (PHP workers) + 2 * 384M (render subprocesses) + 256M (OS overhead) = 1792M"
+      },
+      "stop_signal": "SIGTERM",
+      "stop_grace_period": "35s",
+      "queues": [
+        "files",
+        "files-av-scan",
+        "vaulter-exchange",
+        "sheets-exchange",
+        "doc-render",
+        "files-gc",
+        "files-outbox"
+      ],
+      "read_only": true,
+      "cap_drop": ["ALL"]
+    },
+    "scheduler": {
+      "stack": "php-8.6-cli",
+      "stop_signal": "SIGTERM",
+      "stop_grace_period": "30s",
+      "commands": [
+        "files:storage-gauge:sample",
+        "files:uploads:prune-expired",
+        "files:gc:sweep",
+        "outbox:reconcile"
+      ]
+    },
+    "console": {
+      "stack": "php-8.6-cli",
+      "stop_signal": "SIGTERM",
+      "commands": [
+        "files:s3:self-test-conditional-put",
+        "files:verify-recovery"
+      ]
+    }
+  },
+  "sidecars": [
+    {
+      "id": "vaulter-collab-hub",
+      "package": "@vaulter/collaboration-hub",
+      "runtime": "node >=26.13.1 + libatomic1",
+      "mem_limit": "512M",
+      "ports": {
+        "ws": 1234,
+        "mgmt_loopback": "127.0.0.1:1235"
+      },
+      "protocol": "Hocuspocus v4 + Yjs + TipTap (strict_profile=true, 4-vector pv)",
+      "stop_signal": "SIGTERM",
+      "read_only": true,
+      "cap_drop": ["ALL"]
+    },
+    {
+      "id": "vaulter-sheets-runtime",
+      "package": "@vaulter/sheets-runtime",
+      "runtime": "node >=26.13.1 + libatomic1",
+      "mem_limit": "1024M",
+      "ports": {
+        "http": 3100
+      },
+      "protocol": "Univer OSS 1.5.2 (zero PG access, child_process.fork recycle=50, CWE-1236 defense)",
+      "stop_signal": "SIGTERM",
+      "read_only": true,
+      "cap_drop": ["ALL"]
+    },
+    {
+      "id": "vaulter-sheets-realtime",
+      "package": "@vaulter/sheets-realtime",
+      "runtime": "node >=26.13.1 + libatomic1",
+      "mem_limit": "512M",
+      "ports": {
+        "ws": 3101
+      },
+      "protocol": "Univer OSS 1.5.2 fenced rooms (ROOM_PEER_LIMIT=32, Redis vaulter:collab:control 4403 push)",
+      "stop_signal": "SIGTERM",
+      "read_only": true,
+      "cap_drop": ["ALL"]
+    },
+    {
+      "id": "clamav",
+      "runtime": "clamd >=1.5.5",
+      "transport": "unix_socket_or_tcp_3310",
+      "protocol": "zINSTREAM 64KiB chunks, fail-closed 503 malware_scan_unavailable",
+      "mem_limit": "3584M",
+      "notes": "Disk-backed /tmp/scans; NEVER mount over /etc/clamav.",
+      "stop_signal": "SIGTERM",
+      "read_only": true,
+      "cap_drop": ["ALL"]
+    },
+    {
+      "id": "doc-renderer-toolchain",
+      "runtime": "typst (Apache-2.0) + node-26-ooxml-ast + hardened-libreoffice >=26.2.7",
+      "execution_mode": "embedded_worker_subprocess",
+      "embedded_in_container": "files-worker",
+      "standalone_container": false,
+      "max_concurrent_render_subprocesses": 2,
+      "per_render_subprocess_mem_cap": "384M",
+      "peak_concurrent_render_mem_cap": "768M",
+      "sandbox": {
+        "network": "none",
+        "read_only": true,
+        "cap_drop": ["ALL"],
+        "libreoffice_macro_security_level": 4,
+        "block_untrusted_referer_links": true,
+        "banned_engines": ["gotenberg", "weasyprint", "xlsx", "mammoth"]
+      }
+    }
+  ],
+  "rest_prefixes": [
+    "/api/v1/drives",
+    "/api/v1/files",
+    "/api/v1/docs",
+    "/api/v1/sheets",
+    "/api/v1/templates",
+    "/api/v1/legal-holds"
+  ],
+  "wire_prefixes": [
+    "/internal/v1/files"
+  ],
+  "provides": {
+    "http": [
+      "files.drives.ensure_entity_drive",
+      "files.uploads.create_session",
+      "files.blobs.bind_pointer",
+      "files.acl.bump_permission_version",
+      "files.acl.evaluate_batch",
+      "files.templates.render_from_snapshot",
+      "files.legal_hold.place",
+      "files.legal_hold.evaluate_batch",
+      "files.documents.get_read_snapshot",
+      "files.documents.apply_proposal",
+      "files.nodes.request_erasure",
+      "files.nodes.get_erasure_status",
+      "files.entities.exists_batch"
+    ],
+    "http_routes": {
+      "files.nodes.request_erasure": "POST /internal/v1/files/nodes/request-erasure",
+      "files.nodes.get_erasure_status": "GET /internal/v1/files/nodes/erasure/{erasure_id}"
+    },
+    "events": [
+      "vaulter.node.created",
+      "vaulter.node.moved",
+      "vaulter.node.trashed",
+      "vaulter.node.purged",
+      "vaulter.revision.committed",
+      "vaulter.acl.effective_permissions_changed",
+      "vaulter.inheritance.changed",
+      "vaulter.sheets.projection_ready",
+      "vaulter.erasure.completed",
+      "files.legal_hold.placed",
+      "files.legal_hold.released",
+      "files.render.completed",
+      "files.render.failed"
+    ],
+    "mcp_modules": [
+      "vaulter",
+      "office"
+    ]
+  },
+  "consumes": {
+    "http": [
+      "cp.entitlements.get_signed_snapshot",
+      "cp.entitlements.record_storage_sample",
+      "crm.access.evaluate",
+      "crm.access.check_batch",
+      "crm.access.fetch_entity_snapshot",
+      "crm.entities.exists_batch",
+      "comms.comms.ensure_entity_channel",
+      "comms.comms.revoke_entity_channel_access",
+      "comms.comms.append_audit_record",
+      "comms.comms.dispatch_notification_batch"
+    ],
+    "events": [
+      "tenancy.account.suspended",
+      "identity.membership.revoked",
+      "entitlements.policy_epoch.bumped",
+      "org.company.created",
+      "org.department.moved",
+      "org.department_member.added",
+      "org.department_member.removed",
+      "org.user.deactivated",
+      "access.active_role.switched",
+      "access.assignment.revoked",
+      "access.acl.changed",
+      "crm.deal.created",
+      "crm.deal.acl_changed",
+      "cns.object.created",
+      "cns.object.acl_changed"
+    ]
+  },
+  "axioma_packages": [
+    "axiomasoft/packman",
+    "axiomasoft/packman-plugins",
+    "axiomasoft/packman-schema",
+    "axiomasoft/tenant",
+    "axiomasoft/tenant-laravel",
+    "axiomasoft/azguard",
+    "axiomasoft/vaulter-core",
+    "axiomasoft/vaulter-media",
+    "axiomasoft/vaulter-drive",
+    "axiomasoft/vaulter-documents",
+    "axiomasoft/vaulter-azguard",
+    "axiomasoft/vaulter-collaboration",
+    "axiomasoft/vaulter-sheets",
+    "axiomasoft/vaulter-editor-pro-exchange",
+    "axiomasoft/vaulter-editor-pro-review",
+    "axiomasoft/vaulter-ai-core",
+    "axiomasoft/vaulter-ai-documents",
+    "axiomasoft/vaulter-ai-sheets",
+    "axiomasoft/vaulter-ai-collaboration",
+    "agentools/sdk"
+  ],
+  "forbidden_packages": [
+    "axiomasoft/corex",
+    "axiomasoft/tenant-postgres"
+  ],
+  "security_invariants": {
+    "zero_io_in_db_transaction": true,
+    "limited_access_via_inherit_grants_and_closure": true,
+    "explicit_deny_pr_v1_rejected": true,
+    "legal_hold_402fz_blocks_all_5_delete_paths": true,
+    "atomic_render_revision_plus_legal_hold_commit": true,
+    "storage_legal_hold_bytes_excluded_from_upload_block": true,
+    "gc_retention_hours_strictly_gt_pitr_plus_48h": 217,
+    "stream_grant_ttl_seconds_max": 300,
+    "zero_permanent_presigned_urls": true
+  }
+}

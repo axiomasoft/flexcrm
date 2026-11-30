@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexChassis\Wire\Server;
 
+use FlexChassis\Kernel\Database\TransactionState;
 use Closure;
 use FlexChassis\Kernel\Database\IsolationLevel;
 use FlexChassis\Kernel\Database\TenantBindingMismatchException;
@@ -189,7 +190,7 @@ final readonly class WireKernel
 
     private function requireTx0(): void
     {
-        if ($this->db->transactionLevel() !== 0) {
+        if (TransactionState::isOpen($this->db)) {
             throw new WireInTransactionException();
         }
     }

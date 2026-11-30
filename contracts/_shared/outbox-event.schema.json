@@ -51,11 +51,11 @@
     "producer_cell": {
       "type": "string",
       "enum": [
-        "control-plane",
-        "crm-core",
-        "office-files",
-        "comms-social",
-        "ai-gateway"
+        "central",
+        "crm",
+        "files",
+        "comms",
+        "ai"
       ],
       "description": "Macro-cell that persisted this event into integration.events."
     },
@@ -80,7 +80,7 @@
           "type": "null"
         }
       ],
-      "description": "L2 company UUIDv7 for company-scoped domain events, or null for account-level/control-plane events."
+      "description": "L2 company UUIDv7 for company-scoped domain events, or null for account-level/central events."
     },
     "origin_scope_type": {
       "type": "string",
@@ -422,7 +422,7 @@
       "event_type": "access.active_role.switched",
       "schema_version": 1,
       "occurred_at": "2026-11-29T18:02:14.250112Z",
-      "producer_cell": "crm-core",
+      "producer_cell": "crm",
       "routing_scope": "intra_account",
       "account_id": "0194f3a0-0002-7000-8000-000000000003",
       "company_id": "0194f3a0-0005-7000-8000-000000000006",
@@ -452,7 +452,7 @@
       "event_type": "soc.poll.voted",
       "schema_version": 1,
       "occurred_at": "2026-11-29T18:05:00.000000Z",
-      "producer_cell": "comms-social",
+      "producer_cell": "comms",
       "routing_scope": "intra_account",
       "account_id": "0194f3a0-0002-7000-8000-000000000003",
       "company_id": "0194f3a0-0005-7000-8000-000000000006",
@@ -480,7 +480,7 @@
       "event_type": "identity.profile.synced",
       "schema_version": 1,
       "occurred_at": "2026-11-29T18:06:10.100000Z",
-      "producer_cell": "control-plane",
+      "producer_cell": "central",
       "routing_scope": "cross_plane",
       "account_id": "0194f3a0-0002-7000-8000-000000000003",
       "company_id": null,

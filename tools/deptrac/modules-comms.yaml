@@ -1,0 +1,40 @@
+deptrac:
+  paths:
+    - ../../modules/comms
+  exclude_files:
+    - '#/(?:tests|vendor)/#'
+  layers:
+    - name: Audit_Contracts
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Modules\\Audit\\Contracts\\' }
+    - name: Audit_Internal
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Modules\\Audit\\(?!Contracts\\)' }
+    - name: Notifications_Contracts
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Modules\\Notifications\\Contracts\\' }
+    - name: Notifications_Internal
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Modules\\Notifications\\(?!Contracts\\)' }
+    - name: Messenger_Contracts
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Modules\\Messenger\\Contracts\\' }
+    - name: Messenger_Internal
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Modules\\Messenger\\(?!Contracts\\)' }
+    - name: Feed_Contracts
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Modules\\Feed\\Contracts\\' }
+    - name: Feed_Internal
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Modules\\Feed\\(?!Contracts\\)' }
+  ruleset:
+    Audit_Contracts: []
+    Audit_Internal: [Audit_Contracts]
+    Notifications_Contracts: []
+    Notifications_Internal: [Notifications_Contracts, Audit_Contracts]
+    Messenger_Contracts: []
+    Messenger_Internal: [Messenger_Contracts, Audit_Contracts, Notifications_Contracts]
+    Feed_Contracts: []
+    Feed_Internal: [Feed_Contracts, Messenger_Contracts, Audit_Contracts, Notifications_Contracts]
+  skip_violations: {}

@@ -1,7 +1,7 @@
 # FlexCRM agent context
 
-- apps/ holds control-plane, crm-core, office-files, comms-social and ai-gateway.
-- modules/<cell>/ owns product logic. modules/verticals/ belongs to crm-core.
+- apps/ holds central, crm, files, comms and ai.
+- modules/<cell>/ owns product logic. modules/verticals/ belongs to crm.
 - packages/ holds neutral chassis. contracts/ and architecture/manifests/ define boundaries.
 - Run tools/bin/ctx locate <symbol|route|table|module> and tools/bin/ctx slice <Module> --compact.
 - Read the task card §1 for targeted sources, and edit only its §2 write set.

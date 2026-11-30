@@ -1,0 +1,48 @@
+deptrac:
+  paths:
+    - ../../modules/ai
+  exclude_files:
+    - '#/(?:tests|vendor)/#'
+  layers:
+    - name: ExternalEgress_Contracts
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Modules\\ExternalEgress\\Contracts\\' }
+    - name: ExternalEgress_Internal
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Modules\\ExternalEgress\\(?!Contracts\\)' }
+    - name: KnowledgeRag_Contracts
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Modules\\KnowledgeRag\\Contracts\\' }
+    - name: KnowledgeRag_Internal
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Modules\\KnowledgeRag\\(?!Contracts\\)' }
+    - name: AgentRuntime_Contracts
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Modules\\AgentRuntime\\Contracts\\' }
+    - name: AgentRuntime_Internal
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Modules\\AgentRuntime\\(?!Contracts\\)' }
+    - name: OfficeAiBridge_Contracts
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Modules\\OfficeAiBridge\\Contracts\\' }
+    - name: OfficeAiBridge_Internal
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Modules\\OfficeAiBridge\\(?!Contracts\\)' }
+    - name: McpHub_Contracts
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Modules\\McpHub\\Contracts\\' }
+    - name: McpHub_Internal
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Modules\\McpHub\\(?!Contracts\\)' }
+  ruleset:
+    ExternalEgress_Contracts: []
+    ExternalEgress_Internal: [ExternalEgress_Contracts]
+    KnowledgeRag_Contracts: []
+    KnowledgeRag_Internal: [KnowledgeRag_Contracts]
+    AgentRuntime_Contracts: []
+    AgentRuntime_Internal: [AgentRuntime_Contracts, KnowledgeRag_Contracts, ExternalEgress_Contracts]
+    OfficeAiBridge_Contracts: []
+    OfficeAiBridge_Internal: [OfficeAiBridge_Contracts, AgentRuntime_Contracts]
+    McpHub_Contracts: []
+    McpHub_Internal: [McpHub_Contracts, AgentRuntime_Contracts, KnowledgeRag_Contracts, OfficeAiBridge_Contracts, ExternalEgress_Contracts]
+  skip_violations: {}

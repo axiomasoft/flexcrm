@@ -76,6 +76,9 @@ final class FakePgConnection implements ConnectionInterface
     public function simulateReconnect(?PDO $newPdo = null): void
     {
         $this->pdo = $newPdo ?? new FakePdo;
+        if ($this->pdo instanceof FakePdo) {
+            $this->pdo->simulatedInTransaction = $this->txLevel > 0;
+        }
         $this->backendPid++;
     }
 
@@ -297,6 +300,9 @@ final class FakePgConnection implements ConnectionInterface
         $this->txLevel--;
         if ($this->txLevel === 0) {
             $this->executedStatements[] = ['sql' => 'COMMIT', 'bindings' => []];
+            if ($this->pdo instanceof FakePdo) {
+                $this->pdo->simulatedInTransaction = false;
+            }
             $this->committedWrites = array_merge($this->committedWrites, $this->stagedWrites);
             $this->stagedWrites = [];
             $this->transactionGucs = [];
@@ -316,6 +322,9 @@ final class FakePgConnection implements ConnectionInterface
         $this->txLevel--;
         if ($this->txLevel === 0) {
             $this->executedStatements[] = ['sql' => 'ROLLBACK', 'bindings' => []];
+            if ($this->pdo instanceof FakePdo) {
+                $this->pdo->simulatedInTransaction = false;
+            }
             $this->stagedWrites = [];
             $this->transactionGucs = [];
             $this->hasExecutedQueryInTx = false;

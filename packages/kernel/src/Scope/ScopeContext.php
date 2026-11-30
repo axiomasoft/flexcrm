@@ -157,7 +157,7 @@ final readonly class ScopeContext
             'account_id' => $this->gucPrefix.'.account_id',
             'scope_id' => $this->gucPrefix.'.'.$this->scopeGucNoun.'_id',
             'scope_mode' => $this->gucPrefix.'.'.$this->scopeGucNoun.'_mode',
-            'visible_scope_ids' => $this->gucPrefix.'.visible_'.$this->pluralizeNoun($this->scopeGucNoun).'_ids',
+            'visible_scope_ids' => $this->gucPrefix.'.visible_'.$this->scopeGucNoun.'_ids',
             'actor_id' => $this->gucPrefix.'.actor_id',
             'active_role_id' => $this->gucPrefix.'.active_role_id',
             'active_role_slug' => $this->gucPrefix.'.active_role_slug',
@@ -183,7 +183,7 @@ final readonly class ScopeContext
         return $this->transactionIdentity() === $other->transactionIdentity();
     }
 
-    /** @return list<string|null|list<string>|array<string, ?string>> */
+    /** @return list<string|int|null|list<string>|array<string, ?string>> */
     private function transactionIdentity(): array
     {
         return [
@@ -201,17 +201,9 @@ final readonly class ScopeContext
             $this->scopeDescriptor->type(),
             $this->scopeDescriptor->columnName(),
             $this->verifyBinding ? ($this->binding?->identityKey() ?? 'incarnation:'.$this->incarnation) : 'no-binding',
+            $this->statementTimeoutMs,
             $this->extensionGucs,
         ];
-    }
-
-    private function pluralizeNoun(string $noun): string
-    {
-        if (str_ends_with($noun, 'y') && ! preg_match('/[aeiou]y\z/', $noun)) {
-            return substr($noun, 0, -1).'ies';
-        }
-
-        return $noun;
     }
 
     private static function assertSafeNonEmpty(string $value, string $field): void

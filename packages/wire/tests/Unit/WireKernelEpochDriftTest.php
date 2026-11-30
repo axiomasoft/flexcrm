@@ -92,7 +92,7 @@ final class WireKernelEpochDriftTest extends TestCase
         };
         $request = $f->request(151);
         $response = $kernel->handle($request, F::operation(), $handler);
-        $receipt = $f->protocol('office-files')->verifyResponse($request, 'crm-core', $response);
+        $receipt = $f->protocol('files')->verifyResponse($request, 'crm', $response);
 
         self::assertSame($status, $receipt->result->status);
         self::assertFalse($receipt->replayed);
@@ -137,7 +137,7 @@ final class WireKernelEpochDriftTest extends TestCase
             $request, F::operation(),
             static fn (): never => throw new WireError('resource_unavailable', 503, 'Resource temporarily unavailable.', true),
         );
-        $receipt = $f->protocol('office-files')->verifyResponse($request, 'crm-core', $response);
+        $receipt = $f->protocol('files')->verifyResponse($request, 'crm', $response);
         self::assertSame(503, $receipt->result->status);
         self::assertSame('resource_unavailable', $receipt->result->problem->error_code ?? null);
         self::assertNull($script->record);

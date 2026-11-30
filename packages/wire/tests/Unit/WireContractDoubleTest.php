@@ -36,7 +36,7 @@ final class WireContractDoubleTest extends TestCase
     {
         $f = new F();
         $transport = new ContractDouble(new DoubleServer($f->protocol(), F::operation()), $mode);
-        $client = new WireClient($f->protocol('office-files'), $transport, static fn (): array => []);
+        $client = new WireClient($f->protocol('files'), $transport, static fn (): array => []);
         $receipt = $client->call(
             F::operation(), $f->context(), F::OPERATION_ID, F::IDEMPOTENCY_KEY, '{"order":1}', F::TRACE,
             budget: WireDeadlineBudget::start(400, static fn (): int => 0),
@@ -57,8 +57,8 @@ final class WireContractDoubleTest extends TestCase
     {
         $f = new F();
         $clock = static fn (): int => F::NOW;
-        $sender = new WireProtocol(new WireHeaderConfig('FlexCrm', 'office-files', signatureSuffix: 'Context-Sig'), $f, $clock);
-        $receiver = new WireProtocol(new WireHeaderConfig('FlexCrm', 'crm-core', signatureSuffix: 'Context-Sig'), $f, $clock);
+        $sender = new WireProtocol(new WireHeaderConfig('FlexCrm', 'files', signatureSuffix: 'Context-Sig'), $f, $clock);
+        $receiver = new WireProtocol(new WireHeaderConfig('FlexCrm', 'crm', signatureSuffix: 'Context-Sig'), $f, $clock);
         $operation = F::operation(mutation: false);
         $request = $sender->request($operation, $f->context(), F::OPERATION_ID, null, '{}', 500, F::TRACE);
         self::assertNull($request->header('Idempotency-Key'));
@@ -71,10 +71,10 @@ final class WireContractDoubleTest extends TestCase
     public function testChainedCallCarriesTraceAndDeadlineAndIncrementsHopCount(): void
     {
         $f = new F();
-        $target = $f->protocol('ai-gateway');
-        $from = $f->protocol('crm-core');
+        $target = $f->protocol('ai');
+        $from = $f->protocol('crm');
         $operation = F::operation();
-        $context = $f->context(['issuer_cell' => 'crm-core', 'audience_cell' => 'ai-gateway']);
+        $context = $f->context(['issuer_cell' => 'crm', 'audience_cell' => 'ai']);
         $transport = new ContractDouble(new DoubleServer($target, $operation));
         $client = new WireClient($from, $transport, static fn (): array => []);
 
@@ -99,16 +99,16 @@ final class WireContractDoubleTest extends TestCase
     public function testSignedResponseBindsStatusBodyAndRequest(): void
     {
         $f = new F();
-        $sender = $f->protocol('office-files');
+        $sender = $f->protocol('files');
         $server = new DoubleServer($f->protocol(), F::operation());
         $request = $f->request();
         $response = $server->receive($request);
-        self::assertSame('Sample', $sender->verifyResponse($request, 'crm-core', $response)->result->data->name ?? null);
+        self::assertSame('Sample', $sender->verifyResponse($request, 'crm', $response)->result->data->name ?? null);
 
         $tampered = new WireResponse($response->status, $response->headers, str_replace('Sample', 'Changed', $response->body));
-        self::assertSame(WireOutcome::Unknown, $sender->verifyResponse($request, 'crm-core', $tampered)->result->outcome);
-        self::assertSame(WireOutcome::Unknown, $sender->verifyResponse($request, 'crm-core', new WireResponse(202, $response->headers, $response->body))->result->outcome);
-        self::assertSame(WireOutcome::Unknown, $sender->verifyResponse($f->request(), 'crm-core', $response)->result->outcome);
-        self::assertSame(WireOutcome::Unknown, $sender->verifyResponse($request, 'ai-gateway', $response)->result->outcome);
+        self::assertSame(WireOutcome::Unknown, $sender->verifyResponse($request, 'crm', $tampered)->result->outcome);
+        self::assertSame(WireOutcome::Unknown, $sender->verifyResponse($request, 'crm', new WireResponse(202, $response->headers, $response->body))->result->outcome);
+        self::assertSame(WireOutcome::Unknown, $sender->verifyResponse($f->request(), 'crm', $response)->result->outcome);
+        self::assertSame(WireOutcome::Unknown, $sender->verifyResponse($request, 'ai', $response)->result->outcome);
     }
 }

@@ -31,8 +31,12 @@ final readonly class WireContext
     ) {}
 
     /** @param array<array-key, mixed> $claims */
-    public static function fromClaims(array $claims, WireHeaderConfig $config, bool $accountLevel = false): self
-    {
+    public static function fromClaims(
+        array $claims,
+        WireHeaderConfig $config,
+        bool $accountLevel = false,
+        bool $isResponse = false,
+    ): self {
         if (count($claims) !== 16) {
             throw self::invalid();
         }
@@ -45,8 +49,9 @@ final readonly class WireContext
         $companyId = self::nullableString($claims, 'company_id', self::UUID_V7);
         $roleId = self::nullableString($claims, 'active_role_id', self::UUID_V7);
         $roleSlug = self::nullableString($claims, 'active_role_slug', '/\A[a-z][a-z0-9_]{1,63}\z/');
+        $accountLevelPeer = $isResponse ? $issuer === $config->controlPlaneCell : $audience === $config->controlPlaneCell;
         if (($companyId === null || $roleId === null || $roleSlug === null)
-            && (!$accountLevel || $audience !== $config->controlPlaneCell)
+            && (!$accountLevel || !$accountLevelPeer)
         ) {
             throw self::invalid();
         }

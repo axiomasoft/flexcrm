@@ -70,7 +70,7 @@ final class GrantsApplier
         ['role' => 'comms_social_runtime', 'table' => 'audit.ntf_realtime_delivery_intents', 'forbid_insert' => false, 'allow_select' => true],
     ];
 
-    /** Explicit identity table grants from the control-plane migrations. */
+    /** Explicit identity table grants from the central migrations. */
     public const array IDENTITY_GRANTS = [
         'cp_identities_pat' => ['cp_runtime' => ['SELECT', 'INSERT', 'UPDATE (revoked_at, last_used_at, updated_at)']],
         'cp_identities_invitations' => ['cp_runtime' => ['SELECT', 'INSERT', 'UPDATE']],

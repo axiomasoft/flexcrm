@@ -87,7 +87,7 @@ final readonly class StateMachine
         }
 
         foreach (['currentState', 'status', 'state', 'getStatus', 'getState'] as $method) {
-            if (method_exists($entity, $method)) {
+            if (is_callable([$entity, $method])) {
                 $value = $entity->{$method}();
                 if ($value instanceof \BackedEnum) {
                     return (string) $value->value;
@@ -98,9 +98,10 @@ final readonly class StateMachine
             }
         }
 
+        $publicProps = get_object_vars($entity);
         foreach (['status', 'state'] as $property) {
-            if (property_exists($entity, $property)) {
-                $value = $entity->{$property};
+            if (array_key_exists($property, $publicProps)) {
+                $value = $publicProps[$property];
                 if ($value instanceof \BackedEnum) {
                     return (string) $value->value;
                 }

@@ -50,7 +50,7 @@ final class ConnectionHygienePoisonTest extends TestCase
         $statements = [];
         $pdo->method('exec')->willReturnCallback(static function (string $sql) use (&$statements): int|false {
             $statements[] = $sql;
-            return count($statements) <= 4 ? 0 : false;
+            return count($statements) <= 2 ? 0 : false;
         });
         $connection = $this->createStub(Connection::class);
         $connection->method('getDriverName')->willReturn('pgsql');
@@ -61,7 +61,7 @@ final class ConnectionHygienePoisonTest extends TestCase
         $database->method('getConnections')->willReturn(['tenant' => $connection]);
         $hygiene = new ConnectionHygiene($database);
         $hygiene->resetAll();
-        self::assertSame(['RESET ALL', 'RESET SESSION AUTHORIZATION', 'RESET ROLE', 'SELECT pg_catalog.pg_advisory_unlock_all()'], $statements);
+        self::assertSame(['DISCARD ALL', 'SELECT pg_catalog.pg_advisory_unlock_all()'], $statements);
 
         $this->expectException(RuntimePoisonedException::class);
         $this->expectExceptionCode(75);

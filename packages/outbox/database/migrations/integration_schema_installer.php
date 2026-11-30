@@ -33,16 +33,16 @@ if (! class_exists(IntegrationSchemaInstaller::class, false)) {
 
         /** @var array<string, string> */
         public const array DEFAULT_ROLE_TO_CELL_MAP = [
-            'cp_runtime' => 'control-plane',
-            'cp_worker' => 'control-plane',
-            'crm_core_runtime' => 'crm-core',
-            'crm_core_worker' => 'crm-core',
-            'office_files_runtime' => 'office-files',
-            'office_files_worker' => 'office-files',
-            'comms_social_runtime' => 'comms-social',
-            'comms_social_worker' => 'comms-social',
-            'ai_gateway_runtime' => 'ai-gateway',
-            'ai_gateway_worker' => 'ai-gateway',
+            'cp_runtime' => 'central',
+            'cp_worker' => 'central',
+            'crm_core_runtime' => 'crm',
+            'crm_core_worker' => 'crm',
+            'office_files_runtime' => 'files',
+            'office_files_worker' => 'files',
+            'comms_social_runtime' => 'comms',
+            'comms_social_worker' => 'comms',
+            'ai_gateway_runtime' => 'ai',
+            'ai_gateway_worker' => 'ai',
         ];
 
         /**

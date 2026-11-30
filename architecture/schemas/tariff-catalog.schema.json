@@ -11,19 +11,41 @@
     "currency": { "type": "string", "const": "RUB" },
     "vat_bps": { "type": "integer", "const": 2200 },
     "slots": {
-      "type": "array",
-      "minItems": 1,
-      "items": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": ["slot", "kind", "owner_module"],
-        "properties": {
-          "slot": { "type": "string", "pattern": "^(?:base|app|addon):[a-z][a-z0-9_]+$" },
-          "kind": { "type": "string", "enum": ["base", "vertical", "addon"] },
-          "owner_module": { "type": "string", "minLength": 1 }
+      "anyOf": [
+        {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": true,
+            "required": ["slot", "kind", "owner_module"],
+            "properties": {
+              "slot": { "type": "string", "pattern": "^(?:base|app|addon):[a-z][a-z0-9_]+$" },
+              "kind": { "type": "string", "enum": ["base", "vertical", "addon"] },
+              "owner_module": { "type": "string", "minLength": 1 }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "type": "object",
+            "required": ["slot", "kind", "owner_module"],
+            "properties": {
+              "slot": { "type": "string", "pattern": "^(?:base|app|addon):[a-z][a-z0-9_]+$" },
+              "kind": { "type": "string", "enum": ["base", "vertical", "addon"] },
+              "owner_module": { "type": "string", "minLength": 1 }
+            }
+          }
         }
-      }
+      ]
     },
+    "plans": { "type": "object" },
+    "overrides": { "type": "object" },
+    "aliases": { "type": "object" },
+    "flex2_keys": { "type": "object" },
+    "addon_terms": { "type": "object" },
     "features": {
       "type": "array",
       "minItems": 1,
@@ -49,8 +71,9 @@
         "required": ["key", "quota_class", "unit", "default_limit"],
         "properties": {
           "key": { "type": "string", "pattern": "^[a-z][a-z0-9_]*(?:\\.[a-z][a-z0-9_]+)+$" },
-          "quota_class": { "type": "string", "enum": ["B", "C", "D"] },
+          "quota_class": { "type": "string", "enum": ["A", "B", "C", "D"] },
           "unit": { "type": "string", "minLength": 1 },
+          "slot": { "type": "string", "pattern": "^(?:base|app|addon):[a-z][a-z0-9_]+$" },
           "default_limit": {
             "anyOf": [
               { "type": "string", "pattern": "^(?:0|[1-9][0-9]{0,37})(?:\\.[0-9]{1,8})?$" },

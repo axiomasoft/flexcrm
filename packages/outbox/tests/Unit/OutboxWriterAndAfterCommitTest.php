@@ -44,7 +44,7 @@ final class OutboxWriterAndAfterCommitTest extends TestCase
             eventType: 'crm.deal.stage_changed',
             schemaVersion: 1,
             occurredAt: new DateTimeImmutable('2026-11-30T10:00:00+00:00'),
-            producerCell: 'crm-core',
+            producerCell: 'crm',
             routingScope: 'intra_account',
             accountId: OutboxFixture::ACCOUNT_A,
             scopeId: OutboxFixture::COMPANY_A,
@@ -185,7 +185,7 @@ final class OutboxWriterAndAfterCommitTest extends TestCase
     {
         $pdo = new PDO('sqlite::memory:');
 
-        return new class($pdo) extends Connection
+        return new class($pdo, config: ['name' => 'outbox-test']) extends Connection
         {
             public function selectOne($query, $bindings = [], $useReadPdo = true): mixed
             {

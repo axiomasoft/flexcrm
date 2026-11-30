@@ -1,0 +1,319 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:flexcrm:central:wire:entitlements:v1",
+  "title": "Control Plane Entitlement Wire Payloads",
+  "x-required-headers": [
+    "FlexCrm-Context",
+    "FlexCrm-Context-Sig",
+    "FlexCrm-Operation-Id",
+    "X-FlexCrm-Content-Digest",
+    "FlexCrm-Deadline-Remaining-Ms",
+    "traceparent"
+  ],
+  "x-operations": {
+    "cp.entitlements.get_signed_snapshot": {
+      "method": "GET",
+      "path": "/internal/v1/entitlements/{accountId}/snapshot",
+      "idempotencyRequired": false,
+      "request": {
+        "$ref": "#/$defs/get_snapshot_request"
+      },
+      "response": {
+        "$ref": "#/$defs/snapshot"
+      },
+      "description": "Prefer the epoch filter inside the signed request body. The optional query parameter can only raise the minimum."
+    },
+    "cp.entitlements.sync_snapshot": {
+      "method": "POST",
+      "path": "/internal/v1/entitlements/sync-snapshot",
+      "idempotencyRequired": true,
+      "request": {
+        "$ref": "#/$defs/sync_snapshot_request"
+      },
+      "response": {
+        "$ref": "#/$defs/snapshot"
+      }
+    },
+    "cp.entitlements.assign_vertical_slot": {
+      "method": "POST",
+      "path": "/internal/v1/entitlements/assign-vertical-slot",
+      "idempotencyRequired": true,
+      "request": {
+        "$ref": "#/$defs/assign_vertical_slot_request"
+      },
+      "response": {
+        "$ref": "#/$defs/snapshot"
+      }
+    }
+  },
+  "$ref": "#/$defs/snapshot",
+  "$defs": {
+    "UuidV7": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "DecimalString": {
+      "type": "string",
+      "pattern": "^(?:0|[1-9][0-9]{0,37})(?:\\.[0-9]{1,8})?$",
+      "description": "Exact non-negative decimal string parsed via brick/math BigDecimal/BigInteger; zero JSON numbers."
+    },
+    "SlotEntitlement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "state",
+        "plan_version"
+      ],
+      "properties": {
+        "state": {
+          "type": "string",
+          "enum": [
+            "active",
+            "grace",
+            "suspended",
+            "revoked"
+          ]
+        },
+        "plan_version": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120,
+          "pattern": "^[a-z][a-z0-9_.-]*(?:@[A-Za-z0-9_.-]+)?$"
+        },
+        "effective_from": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "effective_until": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "snapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "account_id",
+        "policy_epoch",
+        "policy_digest",
+        "issued_at",
+        "expires_at",
+        "read_stale_until",
+        "account_billing_state",
+        "grace_state",
+        "org_mode",
+        "grace_until",
+        "slots",
+        "features",
+        "limits",
+        "signing_alg",
+        "key_id",
+        "signature_ed25519"
+      ],
+      "properties": {
+        "schema_version": {
+          "type": "integer",
+          "const": 1
+        },
+        "account_id": {
+          "$ref": "#/$defs/UuidV7"
+        },
+        "policy_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Monotonically increasing account entitlement version. org.org_entitlement_cache accepts EXCLUDED.policy_epoch > current.policy_epoch, OR same-epoch renewal strictly when EXCLUDED.policy_digest === current.policy_digest AND EXCLUDED.issued_at > current.issued_at.",
+          "maximum": 9007199254740991
+        },
+        "policy_digest": {
+          "type": "string",
+          "minLength": 78,
+          "maxLength": 96,
+          "pattern": "^jcs-sha256-v1:[0-9a-f]{64}$",
+          "description": "RFC 8785 JCS SHA-256 digest of {account_billing_state, grace_state, org_mode, grace_until, slots, features, limits} enabling safe same-epoch signed renewals."
+        },
+        "issued_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "RFC 3339 UTC timestamp when Control Plane signed this snapshot."
+        },
+        "expires_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Soft Redis TTL and hard fail-closed WRITE staleness ceiling (issued_at + 300s); mutations past expires_at MUST fail closed with HTTP 503 entitlement_snapshot_stale."
+        },
+        "read_stale_until": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Hard fail-closed READ survival ceiling (maximum issued_at + 900s = 15m); reads between expires_at and read_stale_until serve with X-Entitlement-Cache-State: stale, and reads past read_stale_until fail closed with HTTP 503 entitlement_snapshot_stale."
+        },
+        "account_billing_state": {
+          "type": "string",
+          "enum": [
+            "active",
+            "trial",
+            "grace_over_quota",
+            "read_only_suspended",
+            "archived_export_only"
+          ],
+          "default": "active"
+        },
+        "grace_state": {
+          "type": "string",
+          "enum": [
+            "none",
+            "grace_over_quota",
+            "restricted"
+          ],
+          "description": "Canonical over-quota / downgrade grace posture: none (within limits), grace_over_quota (14-day zero-deletion reconciliation window), or restricted (auto-frozen non-primary companies / excess seats / read-only vertical slots)."
+        },
+        "org_mode": {
+          "type": "string",
+          "enum": [
+            "single",
+            "holding"
+          ]
+        },
+        "grace_until": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional 14-day over-quota/dunning grace deadline when grace_state is grace_over_quota (data is never auto-deleted on grace expiry)."
+        },
+        "slots": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {
+            "pattern": "^(?:base|app|addon):[a-z][a-z0-9_]+$",
+            "maxLength": 64
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/SlotEntitlement"
+          },
+          "description": "Active, grace, suspended, or revoked Tariffler plan/vertical/addon slots (e.g. base:plan, app:construction, app:tenant_commerce, app:attendance, addon:storage)."
+        },
+        "features": {
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^[a-z][a-z0-9_]*(?:\\.[a-z][a-z0-9_]+)+$",
+            "maxLength": 120
+          },
+          "additionalProperties": {
+            "type": "boolean"
+          },
+          "description": "Class A boolean feature flags evaluated with exemptsSuperAdmin = false; disabled features return HTTP 403 tariff_feature_disabled."
+        },
+        "limits": {
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^[a-z][a-z0-9_]*(?:\\.[a-z][a-z0-9_]+)+$",
+            "maxLength": 120
+          },
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/DecimalString"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "description": "Map of quota/limit keys (Class B/C/D) to exact non-negative decimal strings (RuleState::Limited, zero JSON numbers) OR null (RuleState::Unlimited; negative sentinels are forbidden)."
+        },
+        "signing_alg": {
+          "type": "string",
+          "const": "Ed25519"
+        },
+        "key_id": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{3,127}$",
+          "description": "Ed25519 verification key identifier from the central keyset."
+        },
+        "signature_ed25519": {
+          "type": "string",
+          "pattern": "^(?:[A-Za-z0-9+/]{86}==|[A-Za-z0-9_-]{86})$",
+          "description": "Base64 or base64url PureEdDSA signature over the domain prefix and canonical unsigned snapshot."
+        }
+      },
+      "description": "Flat Ed25519 snapshot. The signature covers the domain prefix flexcrm:entitlement_snapshot:v1: followed by the RFC 8785 canonical unsigned document. Exact limits use decimal strings and unlimited uses null."
+    },
+    "get_snapshot_request": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "min_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        }
+      }
+    },
+    "sync_snapshot_request": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "account_id",
+        "reason"
+      ],
+      "properties": {
+        "account_id": {
+          "$ref": "#/$defs/UuidV7"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      }
+    },
+    "assign_vertical_slot_request": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "account_id",
+        "slot",
+        "action"
+      ],
+      "properties": {
+        "account_id": {
+          "$ref": "#/$defs/UuidV7"
+        },
+        "slot": {
+          "enum": [
+            "app:construction",
+            "app:tenant_commerce",
+            "app:attendance"
+          ]
+        },
+        "action": {
+          "enum": [
+            "assign",
+            "revoke"
+          ]
+        },
+        "effective_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    }
+  }
+}

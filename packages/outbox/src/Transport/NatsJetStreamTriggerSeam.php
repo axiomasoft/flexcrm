@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexChassis\Outbox\Transport;
 
+use FlexChassis\Kernel\Database\TransactionState;
 use FlexChassis\Kernel\Events\EventEnvelope;
 use FlexChassis\Outbox\Consumer\ConsumerDiagnostics;
 use FlexChassis\Outbox\Contracts\DirtySetSignalInterface;
@@ -118,7 +119,7 @@ final class NatsJetStreamTriggerSeam implements EventPublisherInterface, DirtySe
 
     public function flushDeferredMessages(ConnectionInterface $db): int
     {
-        if ($db->transactionLevel() !== 0) {
+        if (TransactionState::isOpen($db)) {
             throw new OutboxIoInTransactionException('Cannot dispatch NATS messages inside an open database transaction.');
         }
 
@@ -135,12 +136,17 @@ final class NatsJetStreamTriggerSeam implements EventPublisherInterface, DirtySe
         return $sent;
     }
 
+    public function discardDeferredMessages(ConnectionInterface $db): void
+    {
+        unset($this->deferredMessages[$db]);
+    }
+
     private function scheduleNatsAfterCommit(ConnectionInterface $db, NatsRoutedMessage $message): void
     {
         if (method_exists($db, 'afterCommit')) {
             try {
                 $db->afterCommit(function () use ($db, $message): void {
-                    if ($db->transactionLevel() !== 0) {
+                    if (TransactionState::isOpen($db)) {
                         $this->bufferMessage($db, $message);
 
                         return;
@@ -167,7 +173,7 @@ final class NatsJetStreamTriggerSeam implements EventPublisherInterface, DirtySe
 
     private function dispatchNatsSafely(ConnectionInterface $db, NatsRoutedMessage $message): bool
     {
-        if ($db->transactionLevel() !== 0) {
+        if (TransactionState::isOpen($db)) {
             throw new OutboxIoInTransactionException('Refusing NATS I/O inside an open database transaction.');
         }
 

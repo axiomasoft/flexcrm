@@ -120,7 +120,7 @@ final class OutboxPgAndRedisTestSupport
 
             $roleToCellMap = IntegrationSchemaInstaller::DEFAULT_ROLE_TO_CELL_MAP;
             if (! array_key_exists($sessionUser, $roleToCellMap)) {
-                $roleToCellMap[$sessionUser] = 'crm-core';
+                $roleToCellMap[$sessionUser] = 'crm';
             }
             if ($executeRoles === []) {
                 $executeRoles = [$sessionUser];

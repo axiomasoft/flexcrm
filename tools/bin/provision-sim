@@ -14,23 +14,12 @@ use FlexCrm\Tools\ProvisionSim\ProvisionSimVerifier;
 $root = dirname(__DIR__, 2);
 
 spl_autoload_register(static function (string $class) use ($root): void {
-    $map = [
-        'FlexCrm\\Modules\\Provisioning\\Infrastructure\\ProvisioningWireCodec' => '/modules/control-plane/Provisioning/src/Presentation/Http/ProvisionAccountRequest.php',
-        'FlexCrm\\Modules\\Provisioning\\Contracts\\ProvisioningProblem' => '/modules/control-plane/Provisioning/src/Contracts/ProvisionAccountCommand.php',
-        'FlexCrm\\Modules\\GlobalIdentity\\Infrastructure\\IdentityProblem' => '/modules/control-plane/GlobalIdentity/src/Infrastructure/IdentityHttpErrors.php',
-    ];
-    if (isset($map[$class])) {
-        require_once $root.$map[$class];
-
-        return;
-    }
-
     $prefixes = [
         'FlexCrm\\Tools\\ProvisionSim\\' => '/tools/provision-sim/src/',
         'FlexCrm\\DbVerify\\' => '/tools/db-verify/src/',
-        'FlexCrm\\Modules\\Provisioning\\' => '/modules/control-plane/Provisioning/src/',
-        'FlexCrm\\Modules\\GlobalIdentity\\' => '/modules/control-plane/GlobalIdentity/src/',
-        'FlexCrm\\Modules\\OrgStructure\\' => '/modules/crm-core/OrgStructure/src/',
+        'FlexCrm\\Modules\\Provisioning\\' => '/modules/central/Provisioning/src/',
+        'FlexCrm\\Modules\\GlobalIdentity\\' => '/modules/central/GlobalIdentity/src/',
+        'FlexCrm\\Modules\\OrgStructure\\' => '/modules/crm/OrgStructure/src/',
     ];
     foreach ($prefixes as $prefix => $dir) {
         if (str_starts_with($class, $prefix)) {

@@ -72,7 +72,7 @@ final class Service
                 $central = $config->get('database.connections.central');
                 if ($central === null) {
                     $central = $connection;
-                    if ($plane !== 'control-plane') {
+                    if ($plane !== 'central') {
                         $central = array_replace($central, [
                             'url' => null,
                             'database' => env('DB_CENTRAL_DATABASE'),
@@ -88,6 +88,18 @@ final class Service
                     throw new RuntimeException('The central connection must use PostgreSQL.');
                 }
                 $central['options'] = self::hardenPdoOptions($central['options'] ?? null);
+                $allConnections = $config->get('database.connections');
+                if (is_array($allConnections)) {
+                    foreach ($allConnections as $connName => $connConfig) {
+                        if (!is_string($connName) || $connName === 'pgsql' || $connName === 'central') {
+                            continue;
+                        }
+                        if (is_array($connConfig) && ($connConfig['driver'] ?? null) === 'pgsql') {
+                            $connConfig['options'] = self::hardenPdoOptions($connConfig['options'] ?? null);
+                            $config->set('database.connections.'.$connName, $connConfig);
+                        }
+                    }
+                }
                 if (!$app->configurationIsCached() && $config->get('queue.failed.database') === $default) {
                     // The cell scaffold derives this legacy value from DB_CONNECTION.
                     $config->set('queue.failed.database', 'central');

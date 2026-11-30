@@ -43,9 +43,7 @@ final class LaravelDestructiveGuard
         ));
 
         $app->booting(function (Application $app): void {
-            $events = $app->make(Dispatcher::class);
-            $events->listen(ConnectionEstablished::class, function (ConnectionEstablished $event) use ($app): void {
-                $connection = $event->connection;
+            $attach = function (Connection $connection) use ($app): void {
                 if (isset($this->attached[$connection])) {
                     return;
                 }
@@ -55,6 +53,17 @@ final class LaravelDestructiveGuard
                         $this->checkSql($sql, $db, $app->runningInConsole());
                     }
                 });
+            };
+            if ($app->resolved('db') || $app->resolved(DatabaseManager::class)) {
+                foreach ($app->make(DatabaseManager::class)->getConnections() as $existing) {
+                    if ($existing instanceof Connection) {
+                        $attach($existing);
+                    }
+                }
+            }
+            $events = $app->make(Dispatcher::class);
+            $events->listen(ConnectionEstablished::class, static function (ConnectionEstablished $event) use ($attach): void {
+                $attach($event->connection);
             });
             $events->listen(CommandStarting::class, function (CommandStarting $event) use ($app): void {
                 if (in_array($event->command, ['migrate:fresh', 'db:wipe', 'migrate:reset', 'migrate:refresh'], true)) {

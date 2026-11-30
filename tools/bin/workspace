@@ -9,7 +9,7 @@ use RuntimeException;
 use Throwable;
 
 const ROOT = __DIR__.'/../..';
-const CELLS = ['control-plane', 'crm-core', 'office-files', 'comms-social', 'ai-gateway'];
+const CELLS = ['central', 'crm', 'files', 'comms', 'ai'];
 
 function requireThat(bool $condition, string $message): void
 {
@@ -272,9 +272,9 @@ function checkWorkspace(): void
                     requireThat($allowedConflict || !str_starts_with($name, 'axiomasoft/corex'), "W1 forbidden package $name");
                     if ($section === 'require' || $section === 'require-dev') {
                         requireThat(!str_starts_with((string) $version, 'dev-') && !str_contains((string) $version, '@dev'), "W1 unstable dependency $name:$version in $cell");
-                        requireThat($name !== 'laravel/reverb' || $cell === 'comms-social', "W1 reverb outside comms-social: $cell");
-                        requireThat($name !== 'axiomasoft/commerz-subscriptions' || $cell === 'crm-core', "W1 commerz-subscriptions outside crm-core: $cell");
-                        requireThat((!str_starts_with($name, 'axiomasoft/billium-') && !str_starts_with($name, 'axiomasoft/tariffler')) || $cell === 'control-plane', "W1 billing/tariffler outside control-plane: $cell ($name)");
+                        requireThat($name !== 'laravel/reverb' || $cell === 'comms', "W1 reverb outside comms: $cell");
+                        requireThat($name !== 'axiomasoft/commerz-subscriptions' || $cell === 'crm', "W1 commerz-subscriptions outside crm: $cell");
+                        requireThat((!str_starts_with($name, 'axiomasoft/billium-') && !str_starts_with($name, 'axiomasoft/tariffler')) || $cell === 'central', "W1 billing/tariffler outside central: $cell ($name)");
                     }
                 }
             }
@@ -341,7 +341,7 @@ function deptracConfig(string $cell): string
 {
     $rows = array_values(array_filter(modules(), static fn (array $row): bool => $row['cell'] === $cell));
     $roots = ["../../modules/$cell"];
-    if ($cell === 'crm-core') {
+    if ($cell === 'crm') {
         $roots[] = '../../modules/verticals';
     }
     $yaml = "deptrac:\n  paths:\n    - ".implode("\n    - ", $roots)."\n  exclude_files:\n    - '#/(?:tests|vendor)/#'\n  layers:\n";
@@ -391,7 +391,7 @@ function unitChecks(string $cells): void
         $base = realpath(ROOT."/apps/$cell");
         $execute($cell, [PHP_BINARY, phpunitPath($cell), '-c', "$base/phpunit-unit.xml", '--do-not-cache-result', '--fail-on-skipped'], $base);
     }
-    $phpunit = phpunitPath('crm-core');
+    $phpunit = phpunitPath('crm');
     foreach (['kernel', 'wire', 'outbox'] as $package) {
         $base = realpath(ROOT.'/packages/'.$package);
         $execute($package, [PHP_BINARY, $phpunit, '-c', "$base/tests/phpunit.xml", '--do-not-cache-result', '--fail-on-skipped', "$base/tests/Unit"], $base);

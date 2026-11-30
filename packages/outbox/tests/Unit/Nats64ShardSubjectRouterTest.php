@@ -67,7 +67,7 @@ final class Nats64ShardSubjectRouterTest extends TestCase
         $router = new Nats64ShardSubjectRouter();
 
         $published = [];
-        $conn = new class(new PDO('sqlite::memory:')) extends Connection
+        $conn = new class(new PDO('sqlite::memory:'), config: ['name' => 'outbox-test']) extends Connection
         {
             public function selectOne($query, $bindings = [], $useReadPdo = true): mixed
             {

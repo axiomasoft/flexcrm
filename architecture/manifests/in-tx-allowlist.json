@@ -10,7 +10,7 @@
       "caller": "Calendar",
       "callee": "Crm",
       "port": "FlexCrm\\Modules\\Calendar\\Contracts\\MeetingPairService",
-      "path": "modules/crm-core/Calendar/Contracts/MeetingPairService.php",
+      "path": "modules/crm/Calendar/Contracts/MeetingPairService.php",
       "attribute": "InTransactionPort",
       "rationale": "Atomic creation of office_ops.cal_events + crm.crm_activities + crm.crm_relations + sync TimelineWriter eliminating bidirectional calendar-activity echo loops.",
       "extraction_plan": "co-locate"

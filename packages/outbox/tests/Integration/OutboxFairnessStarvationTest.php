@@ -64,7 +64,7 @@ BEGIN
     FOR i IN 1..10000 LOOP
         PERFORM integration.publish_event_v1(
             uuidv7(),
-            'crm-core',
+            'crm',
             'intra_account',
             'crm.deal.stage_changed',
             'noisy:' || ((i - 1) %% 20),

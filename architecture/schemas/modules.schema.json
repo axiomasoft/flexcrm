@@ -50,7 +50,7 @@
         "required": ["id", "cell", "kind", "path", "namespace", "depends_on", "owns_schemas", "owns_prefixes"],
         "properties": {
           "id": { "type": "string", "minLength": 1 },
-          "cell": { "type": "string", "enum": ["control-plane", "crm-core", "office-files", "comms-social", "ai-gateway"] },
+          "cell": { "type": "string", "enum": ["central", "crm", "files", "comms", "ai"] },
           "kind": { "type": "string", "enum": ["core", "vertical"] },
           "tariff_slot": { "type": "string" },
           "path": { "type": "string", "minLength": 1 },

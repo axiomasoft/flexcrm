@@ -18,7 +18,7 @@ final class CurlWireTransportTest extends TestCase
         $url = 'https://crm.internal'.F::operation()->path;
         $executions = 0;
         $transport = new CurlWireTransport(
-            ['crm-core' => 'https://crm.internal'],
+            ['crm' => 'https://crm.internal'],
             curl_init(...),
             static function (CurlHandle $handle) use ($url, &$executions): false {
                 ++$executions;
@@ -28,7 +28,7 @@ final class CurlWireTransportTest extends TestCase
             },
         );
         try {
-            $transport->send($f->request(), 'crm-core', 151);
+            $transport->send($f->request(), 'crm', 151);
             self::fail('Transport accepted a failed cURL transfer.');
         } catch (WireTransportException $error) {
             self::assertSame('wire_unavailable', $error->errorCode);

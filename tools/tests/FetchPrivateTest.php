@@ -38,14 +38,14 @@ final class FetchPrivateTest extends TestCase
                 'local_path' => $source['dir'],
                 'url' => 'https://example.invalid/pkg-one.git',
                 'commit' => $source['commit'],
-                'consumers' => ['crm-core'],
+                'consumers' => ['crm'],
                 'artifact_kind' => 'composer',
                 'options' => ['reference' => 'config', 'versions' => ['axiomasoft/pkg-one' => '1.0.0']],
                 'packages' => [[
                     'name' => 'axiomasoft/pkg-one',
                     'subdir' => '../escape',
                     'version' => '1.0.0',
-                    'consumers' => ['crm-core'],
+                    'consumers' => ['crm'],
                 ]],
             ],
         ]);
@@ -65,14 +65,14 @@ final class FetchPrivateTest extends TestCase
                 'local_path' => $source['dir'],
                 'url' => 'https://example.invalid/pkg-sym.git',
                 'commit' => $source['commit'],
-                'consumers' => ['crm-core'],
+                'consumers' => ['crm'],
                 'artifact_kind' => 'composer',
                 'options' => ['reference' => 'config', 'versions' => ['axiomasoft/pkg-sym' => '1.0.0']],
                 'packages' => [[
                     'name' => 'axiomasoft/pkg-sym',
                     'subdir' => 'packages/core',
                     'version' => '1.0.0',
-                    'consumers' => ['crm-core'],
+                    'consumers' => ['crm'],
                 ]],
             ],
         ]);
@@ -115,14 +115,14 @@ final class FetchPrivateTest extends TestCase
                 'local_path' => $source['dir'],
                 'url' => 'https://example.invalid/pkg-nocommit.git',
                 'commit' => '',
-                'consumers' => ['crm-core'],
+                'consumers' => ['crm'],
                 'artifact_kind' => 'composer',
                 'options' => ['reference' => 'config', 'versions' => ['axiomasoft/pkg-nocommit' => '1.0.0']],
                 'packages' => [[
                     'name' => 'axiomasoft/pkg-nocommit',
                     'subdir' => 'packages/core',
                     'version' => '1.0.0',
-                    'consumers' => ['crm-core'],
+                    'consumers' => ['crm'],
                 ]],
             ],
         ]);
@@ -139,14 +139,14 @@ final class FetchPrivateTest extends TestCase
                 'local_path' => $source['dir'],
                 'url' => 'https://example.invalid/pkg-nocommit.git',
                 'commit' => str_repeat('a', 40),
-                'consumers' => ['crm-core'],
+                'consumers' => ['crm'],
                 'artifact_kind' => 'composer',
                 'options' => ['reference' => 'config', 'versions' => ['axiomasoft/pkg-nocommit' => '1.0.0']],
                 'packages' => [[
                     'name' => 'axiomasoft/pkg-nocommit',
                     'subdir' => 'packages/core',
                     'version' => '1.0.0',
-                    'consumers' => ['crm-core'],
+                    'consumers' => ['crm'],
                 ]],
             ],
         ]);
@@ -166,14 +166,14 @@ final class FetchPrivateTest extends TestCase
                 'local_path' => $source['dir'],
                 'url' => 'https://example.invalid/pkg-dirty.git',
                 'commit' => $source['commit'],
-                'consumers' => ['crm-core'],
+                'consumers' => ['crm'],
                 'artifact_kind' => 'composer',
                 'options' => ['reference' => 'config', 'versions' => ['axiomasoft/pkg-dirty' => '1.0.0']],
                 'packages' => [[
                     'name' => 'axiomasoft/pkg-dirty',
                     'subdir' => 'packages/core',
                     'version' => '1.0.0',
-                    'consumers' => ['crm-core'],
+                    'consumers' => ['crm'],
                 ]],
             ],
         ]);
@@ -193,14 +193,14 @@ final class FetchPrivateTest extends TestCase
                 'local_path' => $source['dir'],
                 'url' => 'https://example.invalid/pkg-head.git',
                 'commit' => $source['commit'],
-                'consumers' => ['crm-core'],
+                'consumers' => ['crm'],
                 'artifact_kind' => 'composer',
                 'options' => ['reference' => 'config', 'versions' => ['axiomasoft/pkg-head' => '1.0.0']],
                 'packages' => [[
                     'name' => 'axiomasoft/pkg-head',
                     'subdir' => 'packages/core',
                     'version' => '1.0.0',
-                    'consumers' => ['crm-core'],
+                    'consumers' => ['crm'],
                 ]],
             ],
         ]);
@@ -234,14 +234,14 @@ final class FetchPrivateTest extends TestCase
                 'local_path' => $source['dir'],
                 'url' => 'https://example.invalid/pkg-mismatch.git',
                 'commit' => $source['commit'],
-                'consumers' => ['crm-core'],
+                'consumers' => ['crm'],
                 'artifact_kind' => 'composer',
                 'options' => ['reference' => 'config', 'versions' => ['axiomasoft/expected-name' => '1.0.0']],
                 'packages' => [[
                     'name' => 'axiomasoft/expected-name',
                     'subdir' => 'packages/core',
                     'version' => '1.0.0',
-                    'consumers' => ['crm-core'],
+                    'consumers' => ['crm'],
                 ]],
             ],
         ]);
@@ -263,7 +263,7 @@ final class FetchPrivateTest extends TestCase
         $this->assertArrayNotHasKey('laravel/framework', $rootComposer['require'] ?? []);
         $this->assertSame('*', $rootComposer['conflict']['laravel/framework'] ?? null);
 
-        $cells = ['control-plane', 'crm-core', 'office-files', 'comms-social', 'ai-gateway'];
+        $cells = ['central', 'crm', 'files', 'comms', 'ai'];
         foreach ($cells as $cell) {
             $cellDir = $this->repoRoot . '/apps/' . $cell;
             $this->assertFileExists($cellDir . '/service.json');
@@ -304,39 +304,40 @@ final class FetchPrivateTest extends TestCase
             }
 
             $bootstrapApp = (string) file_get_contents($cellDir . '/bootstrap/app.php');
-            $this->assertStringContainsString('withEvents(discover: false)', $bootstrapApp);
             $this->assertStringContainsString('Service::configure', $bootstrapApp);
+            $runtimeService = (string) file_get_contents($this->repoRoot . '/packages/runtime/src/Service.php');
+            $this->assertStringContainsString('withEvents(discover: false)', $runtimeService);
 
             $cacheCfgRaw = (string) file_get_contents($cellDir . '/config/cache.php');
             $this->assertMatchesRegularExpression("/'serializable_classes'\s*=>\s*false/", $cacheCfgRaw);
         }
 
-        foreach (['control-plane', 'crm-core', 'office-files', 'comms-social', 'ai-gateway', 'verticals'] as $modDir) {
+        foreach (['central', 'crm', 'files', 'comms', 'ai', 'verticals'] as $modDir) {
             $this->assertFileExists($this->repoRoot . '/modules/' . $modDir . '/.gitkeep');
         }
     }
 
     public function testPhysicalCellIsolation(): void
     {
-        $crmCore = json_decode((string) file_get_contents($this->repoRoot . '/apps/crm-core/composer.json'), true);
+        $crmCore = json_decode((string) file_get_contents($this->repoRoot . '/apps/crm/composer.json'), true);
         $crmReqs = array_keys($crmCore['require'] ?? []);
         $this->assertNotContains('laravel/reverb', $crmReqs);
         $this->assertNotContains('axiomasoft/tenant-postgres', $crmReqs);
         foreach ($crmReqs as $pkg) {
-            $this->assertFalse(str_starts_with($pkg, 'axiomasoft/billium'), "crm-core must not require {$pkg}");
-            $this->assertFalse(str_starts_with($pkg, 'axiomasoft/tariffler'), "crm-core must not require {$pkg}");
+            $this->assertFalse(str_starts_with($pkg, 'axiomasoft/billium'), "crm must not require {$pkg}");
+            $this->assertFalse(str_starts_with($pkg, 'axiomasoft/tariffler'), "crm must not require {$pkg}");
         }
 
-        $controlPlane = json_decode((string) file_get_contents($this->repoRoot . '/apps/control-plane/composer.json'), true);
+        $controlPlane = json_decode((string) file_get_contents($this->repoRoot . '/apps/central/composer.json'), true);
         $cpReqs = array_keys($controlPlane['require'] ?? []);
         $this->assertNotContains('axiomasoft/commerz-subscriptions', $cpReqs);
         $this->assertNotContains('laravel/reverb', $cpReqs);
 
-        foreach (['control-plane', 'crm-core', 'office-files', 'ai-gateway'] as $nonReverbCell) {
+        foreach (['central', 'crm', 'files', 'ai'] as $nonReverbCell) {
             $c = json_decode((string) file_get_contents($this->repoRoot . '/apps/' . $nonReverbCell . '/composer.json'), true);
             $this->assertArrayNotHasKey('laravel/reverb', $c['require'] ?? []);
         }
-        $comms = json_decode((string) file_get_contents($this->repoRoot . '/apps/comms-social/composer.json'), true);
+        $comms = json_decode((string) file_get_contents($this->repoRoot . '/apps/comms/composer.json'), true);
         $this->assertArrayHasKey('laravel/reverb', $comms['require'] ?? []);
     }
 
@@ -378,7 +379,7 @@ final class FetchPrivateTest extends TestCase
 
         // 3. Validate all 5 apps/*/service.json against architecture/schemas/service.schema.json
         $serviceSchema = json_decode((string) file_get_contents($this->repoRoot . '/architecture/schemas/service.schema.json'), false, 512, JSON_THROW_ON_ERROR);
-        foreach (['control-plane', 'crm-core', 'office-files', 'comms-social', 'ai-gateway'] as $cell) {
+        foreach (['central', 'crm', 'files', 'comms', 'ai'] as $cell) {
             $svcPath = $this->repoRoot . "/apps/{$cell}/service.json";
             $svcData = json_decode((string) file_get_contents($svcPath), false, 512, JSON_THROW_ON_ERROR);
             $res = $validator->validate($svcData, $serviceSchema);

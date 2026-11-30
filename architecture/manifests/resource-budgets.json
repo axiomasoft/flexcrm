@@ -1,7 +1,7 @@
 {
   "$schema": "../schemas/resource-budgets.schema.json",
   "schema_version": 1,
-  "formula": "ceil64(pm_max_children * php_memory_mb + 256M) [office-files-worker: 3*256M + 2*384M + 256M = 1792M]",
+  "formula": "ceil64(pm_max_children * php_memory_mb + 256M) [files-worker: 3*256M + 2*384M + 256M = 1792M]",
   "total_containers": 19,
   "php_containers": 10,
   "sidecar_infra_containers": 9,
@@ -20,7 +20,7 @@
   "containers": [
     {
       "index": 1,
-      "service": "control-plane-http",
+      "service": "central-http",
       "category": "php",
       "stack": "php-8.6-fpm-nginx",
       "pm_max_children": 8,
@@ -33,7 +33,7 @@
     },
     {
       "index": 2,
-      "service": "control-plane-worker",
+      "service": "central-worker",
       "category": "php",
       "stack": "php-8.6-cli",
       "pm_max_children": 2,
@@ -46,7 +46,7 @@
     },
     {
       "index": 3,
-      "service": "crm-core-http",
+      "service": "crm-http",
       "category": "php",
       "stack": "php-8.6-fpm-nginx",
       "pm_max_children": 16,
@@ -59,7 +59,7 @@
     },
     {
       "index": 4,
-      "service": "crm-core-worker",
+      "service": "crm-worker",
       "category": "php",
       "stack": "php-8.6-cli",
       "pm_max_children": 4,
@@ -72,7 +72,7 @@
     },
     {
       "index": 5,
-      "service": "office-files-http",
+      "service": "files-http",
       "category": "php",
       "stack": "php-8.6-fpm-nginx",
       "pm_max_children": 8,
@@ -85,7 +85,7 @@
     },
     {
       "index": 6,
-      "service": "office-files-worker",
+      "service": "files-worker",
       "category": "php",
       "stack": "php-8.6-cli+node-26.13.1+libatomic1+typst+hardened-libreoffice-26.2.7",
       "pm_max_children": 3,
@@ -104,7 +104,7 @@
     },
     {
       "index": 7,
-      "service": "comms-social-http",
+      "service": "comms-http",
       "category": "php",
       "stack": "php-8.6-fpm-nginx",
       "pm_max_children": 12,
@@ -116,7 +116,7 @@
     },
     {
       "index": 8,
-      "service": "comms-social-worker",
+      "service": "comms-worker",
       "category": "php",
       "stack": "php-8.6-cli",
       "pm_max_children": 4,
@@ -128,7 +128,7 @@
     },
     {
       "index": 9,
-      "service": "ai-gateway-http",
+      "service": "ai-http",
       "category": "php",
       "stack": "php-8.6-fpm-nginx",
       "pm_max_children": 12,
@@ -141,7 +141,7 @@
     },
     {
       "index": 10,
-      "service": "ai-gateway-worker",
+      "service": "ai-worker",
       "category": "php",
       "stack": "php-8.6-cli",
       "pm_max_children": 4,

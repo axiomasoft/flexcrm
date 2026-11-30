@@ -29,7 +29,7 @@ final class OutboxFixture
      */
     public static function envelope(
         string $accountId = self::ACCOUNT_A,
-        string $producerCell = 'crm-core',
+        string $producerCell = 'crm',
         string $routingScope = 'intra_account',
         string $eventType = 'crm.deal.stage_changed',
         string $orderingKey = 'deal:0194f3a0-0010-7000-8000-000000000010',

@@ -25,17 +25,17 @@ final class ServiceBootTest extends ModuleTestCase
 {
     public static function cells(): iterable
     {
-        yield 'control-plane' => ['control-plane'];
-        yield 'crm-core' => ['crm-core'];
-        yield 'office-files' => ['office-files'];
-        yield 'comms-social' => ['comms-social'];
-        yield 'ai-gateway' => ['ai-gateway'];
+        yield 'central' => ['central'];
+        yield 'crm' => ['crm'];
+        yield 'files' => ['files'];
+        yield 'comms' => ['comms'];
+        yield 'ai' => ['ai'];
     }
 
     public function testCellBootstrapPinsRuntimeSettingsAndMountsHealthRoutes(): void
     {
         $root = dirname(__DIR__, 4);
-        $cell = getenv('TEST_SERVICE_PATH') ?: $root.'/apps/control-plane';
+        $cell = getenv('TEST_SERVICE_PATH') ?: $root.'/apps/central';
         $this->assertCellBootsCleanly($cell, testReadyAndProxy: true);
     }
 
@@ -52,7 +52,7 @@ final class ServiceBootTest extends ModuleTestCase
         mkdir($scratch, 0700);
         try {
             try {
-                Service::configure($scratch, 'control-plane');
+                Service::configure($scratch, 'central');
                 self::fail('Missing service.json must fail.');
             } catch (RuntimeException) {
             }
@@ -63,18 +63,18 @@ final class ServiceBootTest extends ModuleTestCase
                 'processes' => ['worker' => ['queues' => ['crm']]],
             ], JSON_THROW_ON_ERROR));
             try {
-                Service::configure($scratch, 'crm-core');
+                Service::configure($scratch, 'crm');
                 self::fail('Mismatched serviceId must fail.');
             } catch (RuntimeException) {
             }
 
             file_put_contents($scratch.'/service.json', json_encode([
-                'id' => 'crm-core',
+                'id' => 'crm',
                 'db' => ['schemas' => ['public'], 'roles' => ['runtime' => 'crm_runtime']],
                 'processes' => ['worker' => ['queues' => ['crm']]],
             ], JSON_THROW_ON_ERROR));
             $this->expectException(RuntimeException::class);
-            Service::configure($scratch, 'crm-core');
+            Service::configure($scratch, 'crm');
         } finally {
             if (is_file($scratch.'/service.json')) {
                 unlink($scratch.'/service.json');
@@ -90,7 +90,7 @@ final class ServiceBootTest extends ModuleTestCase
         mkdir($scratch.'/routes', 0700, true);
         file_put_contents($scratch.'/service.json', json_encode([
             'id' => 'probe-cell',
-            'db' => ['plane' => 'control-plane', 'schemas' => ['crm'], 'roles' => ['runtime' => 'probe_runtime']],
+            'db' => ['plane' => 'central', 'schemas' => ['crm'], 'roles' => ['runtime' => 'probe_runtime']],
             'processes' => ['worker' => ['queues' => ['probe-q']]],
         ], JSON_THROW_ON_ERROR));
         file_put_contents($scratch.'/config/app.php', "<?php return ['env' => 'testing', 'timezone' => 'UTC'];\n");
@@ -172,7 +172,8 @@ final class ServiceBootTest extends ModuleTestCase
             self::assertSame('local', $config->get('runtime.trusted_proxy'));
             self::assertSame($namespace.'_cache_', $config->get('cache.prefix'));
             self::assertSame($namespace.'_', $config->get('database.redis.options.prefix'));
-            self::assertSame($namespace.'_session', $config->get('session.store'));
+            $sessionStore = $namespace === 'central' ? 'flexcrm_session' : $namespace.'_session';
+            self::assertSame($sessionStore, $config->get('session.store'));
             self::assertSame(2, $config->get('database.redis.session.database'));
             self::assertSame('central', $config->get('queue.failed.database'));
             self::assertSame(['central'], $config->get('tenant.central_cache_stores'));

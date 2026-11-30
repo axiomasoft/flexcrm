@@ -18,7 +18,7 @@ services:
     entrypoint: ["chown", "10001:10001", "/var/lib/flexcrm/storage"]
 
   init-storage:
-    image: ${FLEXCRM_IMAGE_PREFIX:-flexcrm}/crm-core-worker:${FLEXCRM_IMAGE_TAG:-latest}
+    image: ${FLEXCRM_IMAGE_PREFIX:-flexcrm}/crm-worker:${FLEXCRM_IMAGE_TAG:-latest}
     user: "10001:10001"
     network_mode: none
     read_only: true
@@ -40,7 +40,7 @@ services:
       dockerfile: docker/app.Dockerfile
       target: cell-worker
       args:
-        CELL: ${CELL:-crm-core}
+        CELL: ${CELL:-crm}
     user: "10001:10001"
     read_only: true
     cap_drop:

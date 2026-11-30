@@ -36,7 +36,7 @@ final class LocalPortTransactionGuard
         array $allowlist = [],
         ?string $hmacSecret = null,
     ): void {
-        if ($db->transactionLevel() <= 0) {
+        if (!TransactionState::isOpen($db)) {
             return;
         }
 
@@ -66,6 +66,16 @@ final class LocalPortTransactionGuard
         }
 
         $reflectionClass = new ReflectionClass($normalizedClass);
+        $filePath = $reflectionClass->getFileName();
+        if (is_string($filePath) && $filePath !== ''
+            && self::matchesForbiddenPathPrefix(str_replace('\\', '/', $filePath), self::extractForbiddenPrefixes($allowlist))) {
+            throw new CrossModuleTransactionException(sprintf(
+                'Vertical module port %s::%s in forbidden path "%s" is unconditionally forbidden inside a database transaction.',
+                $normalizedClass,
+                $method,
+                $filePath,
+            ));
+        }
         if (! $reflectionClass->hasMethod($method)) {
             throw new CrossModuleTransactionException(sprintf(
                 'Method %s::%s does not exist and cannot be authorized inside a transaction.',
@@ -106,6 +116,17 @@ final class LocalPortTransactionGuard
     {
         $forbiddenPrefixes = self::extractForbiddenPrefixes($allowlist);
         foreach (self::extractEntries($allowlist) as $entry) {
+            if (is_string($entry)) {
+                $classPart = explode('::', ltrim($entry, '\\'), 2)[0];
+                if ($classPart !== '' && self::isForbiddenVerticalClass($classPart)) {
+                    throw new CrossModuleTransactionException(sprintf(
+                        'Allowlist cannot exempt vertical port "%s".',
+                        $entry,
+                    ));
+                }
+
+                continue;
+            }
             if (! is_array($entry)) {
                 continue;
             }

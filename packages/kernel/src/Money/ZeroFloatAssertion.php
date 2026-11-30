@@ -32,19 +32,35 @@ final class ZeroFloatAssertion
 
     public static function assertNoFloatsRecursive(mixed $value, string $path = '$'): void
     {
+        $visited = [];
+        self::scanNoFloats($value, $path, $visited);
+    }
+
+    /**
+     * @param  array<int, true>  $visited
+     */
+    private static function scanNoFloats(mixed $value, string $path, array &$visited): void
+    {
         self::assertNoFloat($value, $path);
 
         if (is_array($value)) {
             foreach ($value as $key => $item) {
-                self::assertNoFloatsRecursive($item, $path.'.'.(string) $key);
+                self::scanNoFloats($item, $path.'.'.(string) $key, $visited);
             }
 
             return;
         }
 
         if (is_object($value)) {
-            foreach (get_object_vars($value) as $prop => $propValue) {
-                self::assertNoFloatsRecursive($propValue, $path.'->'.$prop);
+            $id = spl_object_id($value);
+            if (isset($visited[$id])) {
+                return;
+            }
+            $visited[$id] = true;
+
+            foreach ((array) $value as $prop => $propValue) {
+                $name = str_contains($prop, "\0") ? substr($prop, strrpos($prop, "\0") + 1) : $prop;
+                self::scanNoFloats($propValue, $path.'->'.$name, $visited);
             }
         }
     }

@@ -147,7 +147,7 @@ final class ScopeTest extends TestCase
         $this->assertSame('tenant_app.account_id', $names['account_id']);
         $this->assertSame('tenant_app.company_id', $names['scope_id']);
         $this->assertSame('tenant_app.company_mode', $names['scope_mode']);
-        $this->assertSame('tenant_app.visible_companies_ids', $names['visible_scope_ids']);
+        $this->assertSame('tenant_app.visible_company_ids', $names['visible_scope_ids']);
         $this->assertSame('tenant_app.actor_id', $names['actor_id']);
         $this->assertSame('tenant_app.active_role_id', $names['active_role_id']);
         $this->assertSame('tenant_app.active_role_slug', $names['active_role_slug']);

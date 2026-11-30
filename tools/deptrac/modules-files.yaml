@@ -1,0 +1,40 @@
+deptrac:
+  paths:
+    - ../../modules/files
+  exclude_files:
+    - '#/(?:tests|vendor)/#'
+  layers:
+    - name: DocumentVault_Contracts
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Modules\\DocumentVault\\Contracts\\' }
+    - name: DocumentVault_Internal
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Modules\\DocumentVault\\(?!Contracts\\)' }
+    - name: OfficeCollab_Contracts
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Modules\\OfficeCollab\\Contracts\\' }
+    - name: OfficeCollab_Internal
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Modules\\OfficeCollab\\(?!Contracts\\)' }
+    - name: Spreadsheets_Contracts
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Modules\\Spreadsheets\\Contracts\\' }
+    - name: Spreadsheets_Internal
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Modules\\Spreadsheets\\(?!Contracts\\)' }
+    - name: DocumentTemplates_Contracts
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Modules\\DocumentTemplates\\Contracts\\' }
+    - name: DocumentTemplates_Internal
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Modules\\DocumentTemplates\\(?!Contracts\\)' }
+  ruleset:
+    DocumentVault_Contracts: []
+    DocumentVault_Internal: [DocumentVault_Contracts]
+    OfficeCollab_Contracts: []
+    OfficeCollab_Internal: [OfficeCollab_Contracts, DocumentVault_Contracts]
+    Spreadsheets_Contracts: []
+    Spreadsheets_Internal: [Spreadsheets_Contracts, DocumentVault_Contracts]
+    DocumentTemplates_Contracts: []
+    DocumentTemplates_Internal: [DocumentTemplates_Contracts, DocumentVault_Contracts]
+  skip_violations: {}

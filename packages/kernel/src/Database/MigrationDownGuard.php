@@ -76,7 +76,12 @@ final class MigrationDownGuard
 
         // Factor 3: live ownership comment on the migration's current write database
         $resolvedDb = $dbConnection ?? self::resolveLaravelConnection($connection);
-        $okComment = $runId !== '' && $resolvedDb !== null && self::verifyDbOwnershipComment(
+        $okDirect = ! $cfgGet("database.connections.{$connection}.url")
+            && ! $cfgGet("database.connections.{$connection}.write")
+            && ! $cfgGet("database.connections.{$connection}.read")
+            && $resolvedDb !== null
+            && self::isDirectTarget($resolvedDb, $host, $db);
+        $okComment = $runId !== '' && $okDirect && self::verifyDbOwnershipComment(
             $resolvedDb,
             $cfg->prefix,
             $runId,
@@ -118,7 +123,7 @@ final class MigrationDownGuard
         $hostAllowlistKey = $policy['host_allowlist_config'] ?? null;
         $hosts = is_string($hostAllowlistKey)
             ? $config($hostAllowlistKey, $policy['host_allowlist'] ?? null)
-            : null;
+            : ($policy['host_allowlist'] ?? null);
         $environments = $policy['environments'] ?? null;
         $patterns = $policy['database_patterns'] ?? null;
         $commentPrefix = $policy['comment_prefix'] ?? null;

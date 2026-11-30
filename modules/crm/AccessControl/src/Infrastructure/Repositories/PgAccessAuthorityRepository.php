@@ -1,0 +1,161 @@
+<?php
+
+declare(strict_types=1);
+
+namespace FlexCrm\Modules\AccessControl\Infrastructure\Repositories;
+
+use FlexChassis\Kernel\Database\ScopedDatabasePort;
+use FlexChassis\Wire\Jcs\JcsCanonicalizer;
+use FlexCrm\Modules\AccessControl\Application\Data\AccessEvaluationContext;
+use FlexCrm\Modules\AccessControl\Application\Ports\AccessAuthorityQueryPort;
+use FlexCrm\Modules\AccessControl\Application\Ports\RoleRepositoryPort;
+use FlexCrm\Modules\AccessControl\Infrastructure\AzGuard\PreResolvedOrgScopeCompiler;
+use FlexCrm\Modules\OrgStructure\Contracts\HttpProblemException;
+use Illuminate\Database\Connection;
+
+final readonly class PgAccessAuthorityRepository implements AccessAuthorityQueryPort
+{
+    public function __construct(
+        private ScopedDatabasePort $database,
+        private RoleRepositoryPort $roles,
+        private JcsCanonicalizer $jcs = new JcsCanonicalizer(),
+    ) {}
+
+    public function assertBoundConnection(AccessEvaluationContext $context, int $timeoutMs): object
+    {
+        $scope = $this->database->scope();
+        if ($scope->binding === null || $scope->scopeMode->isSystem() || $scope->accountId !== $context->accountId
+            || $scope->incarnation !== $context->incarnation || $scope->scopeId !== $context->companyId
+            || $scope->actorId !== $context->actorId || $scope->activeRoleId !== $context->activeRoleId
+            || $scope->activeRoleSlug !== $context->activeRoleSlug || $scope->scopeMode !== $context->companyMode
+            || min($context->roleRevision, $context->accessEpoch, $context->orgEpoch) < 1) {
+            throw new HttpProblemException('tenant_scope_mismatch', 403);
+        }
+        $db = $this->database->connection();
+        if ($context->hasDeadline()) {
+            $db->scalar(
+                "SELECT pg_catalog.set_config('statement_timeout', ?, true)",
+                [(string) $context->statementTimeoutMs($timeoutMs)],
+                false,
+            );
+        }
+
+        return $db;
+    }
+
+    public function fetchPolicySnapshot(object $db, string $accountId): object
+    {
+        assert($db instanceof Connection);
+
+        return $db->table('org.org_entitlement_cache')
+            ->where('id', 1)
+            ->where('account_id', $accountId)
+            ->first(['payload_jcs', 'key_id', 'ed25519_sig'])
+            ?? throw new HttpProblemException('acl_authority_unavailable', 503, true);
+    }
+
+    public function fetchActiveRoleState(object $db, AccessEvaluationContext $context, ?array $session = null): ?object
+    {
+        assert($db instanceof Connection);
+        // Wire identifies a user actor. Only HTTP admission can identify an API key or a specific session.
+        [$type, $principalId] = $session ?? ['user', $context->actorId];
+        $sql = <<<'SQL'
+            SELECT s.active_role_id, a.department_id, u.seat_state
+            FROM access.acc_active_role_sessions s
+            JOIN access.acc_user_role_assignments a ON a.id = s.assignment_id
+            JOIN access.acc_roles r ON r.id = s.active_role_id
+            JOIN access.acc_epoch_fence f ON f.principal_type = s.principal_type
+                AND f.principal_id = s.principal_id AND f.company_id = s.company_id
+            JOIN org.org_users u ON u.id = ? AND u.status = 'active'
+                AND u.deleted_at IS NULL AND u.seat_state <> 'deactivated'
+            JOIN org.org_company_members m ON m.user_id = u.id AND m.company_id = s.company_id AND m.deleted_at IS NULL
+            JOIN org.org_tree_meta h ON h.id = 1 AND h.hierarchy_epoch = ?
+            WHERE s.company_id = ? AND s.active_role_id = ? AND r.code = ? AND r.role_revision = ?
+                AND s.principal_type = ? AND s.principal_id = ? AND f.access_epoch = ?
+                AND NOT r.is_archived AND r.deleted_at IS NULL AND r.azguard_panel = 'crm'
+                AND (r.company_id IS NULL OR r.company_id = s.company_id)
+                AND s.invalidated_at IS NULL AND a.revoked_at IS NULL
+                AND (s.expires_at IS NULL OR s.expires_at > pg_catalog.statement_timestamp())
+                AND (a.expires_at IS NULL OR a.expires_at > pg_catalog.statement_timestamp())
+            SQL;
+        $bindings = [
+            $context->actorId, $context->orgEpoch, $context->companyId, $context->activeRoleId,
+            $context->activeRoleSlug, $context->roleRevision, $type, $principalId, $context->accessEpoch,
+        ];
+        if ($session !== null) {
+            $sql .= ' AND s.session_key = ? AND s.session_epoch = ? AND s.channel = ?';
+            $bindings = [...$bindings, ...array_slice($session, 2)];
+        }
+        $rows = $db->select(
+            "SELECT DISTINCT active_role_id, department_id, seat_state FROM ({$sql} FOR SHARE OF s, a, f NOWAIT) AS sessions LIMIT 2",
+            $bindings,
+            false,
+        );
+
+        return count($rows) === 1 ? $rows[0] : null;
+    }
+
+    public function fetchRoleMatrix(object $db, string $roleId): array
+    {
+        return $this->roles->matrix($db, $roleId);
+    }
+
+    public function resolveDepartmentPlans(object $db, AccessEvaluationContext $context, ?string $pin, array $grants): array
+    {
+        assert($db instanceof Connection);
+
+        return PreResolvedOrgScopeCompiler::resolve($db, $context->toClaims(), $pin, $grants);
+    }
+
+    public function resolveHoldingSubtreeCompanies(object $db, string $actorId, string $companyId): array
+    {
+        assert($db instanceof Connection);
+        $raw = (string) $db->scalar(
+            "SELECT org.resolve_visible_companies(?, ?, 'holding_subtree')::text",
+            [$actorId, $companyId],
+            false,
+        );
+        $trimmed = trim($raw, '{}');
+
+        return $trimmed === '' ? [] : explode(',', $trimmed);
+    }
+
+    public function fetchDepartmentAncestors(object $db, string $companyId, array $departmentIds): array
+    {
+        assert($db instanceof Connection);
+        if ($departmentIds === []) {
+            return [];
+        }
+
+        return $db->table('org.org_dept_closure')
+            ->where('company_id', $companyId)
+            ->whereIn('descendant_id', $departmentIds)
+            ->get(['descendant_id', 'ancestor_id'])
+            ->groupBy('descendant_id')
+            ->map(static fn ($group): array => $group->pluck('ancestor_id')->all())
+            ->all();
+    }
+
+    public function tryAcquireEntityAclLock(object $db, string $companyId, string $type, string $id): bool
+    {
+        assert($db instanceof Connection);
+
+        return (bool) $db->scalar(
+            'SELECT pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended(?, 0))',
+            ['access:entity-acl:'.$companyId.':'.$type.':'.$id],
+            false,
+        );
+    }
+
+    public function currentTransactionEpoch(object $db): int
+    {
+        assert($db instanceof Connection);
+
+        return (int) $db->scalar('SELECT pg_catalog.pg_current_xact_id()::text', [], false);
+    }
+
+    public function canonicalPolicyHash(array $policy): string
+    {
+        return hash('sha256', $this->jcs->canonicalize(json_encode((object) $policy, JSON_THROW_ON_ERROR), zeroFloat: true));
+    }
+}

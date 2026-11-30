@@ -1,4 +1,5 @@
 {
+  "$schema": "../schemas/tariff-catalog.schema.json",
   "schema_version": 1,
   "currency": "RUB",
   "vat_bps": 2200,

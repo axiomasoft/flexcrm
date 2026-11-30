@@ -9,13 +9,13 @@
         "ext-json": "*",
         "ext-pdo": "*",
         "ext-pdo_pgsql": "*",
+        "ext-sodium": "*",
         "axiomasoft/flex-kernel": "^1.0",
         "axiomasoft/flex-outbox": "^1.0",
         "axiomasoft/flex-wire": "^1.0",
         "laravel/framework": "^13.44"
     },
     "require-dev": {
-        "ext-sodium": "*",
         "phpunit/phpunit": "^11.5 || ^12.0"
     },
     "autoload": {

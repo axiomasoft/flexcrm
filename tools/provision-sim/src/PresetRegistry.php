@@ -37,7 +37,7 @@ final class PresetRegistry
     public static function systemRoles(): array
     {
         if (!enum_exists(SystemRoleCode::class)) {
-            require_once dirname(__DIR__, 3).'/modules/crm-core/AccessControl/src/Domain/SystemRoleCode.php';
+            require_once dirname(__DIR__, 3).'/modules/crm/AccessControl/src/Domain/SystemRoleCode.php';
         }
 
         return array_column(SystemRoleCode::cases(), 'value');

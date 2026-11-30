@@ -56,7 +56,7 @@ FROM php-base AS cell-builder
 
 COPY --from=composer:2.8 /usr/bin/composer /usr/bin/composer
 
-ARG CELL=crm-core
+ARG CELL=crm
 ENV COMPOSER_ALLOW_SUPERUSER=1 \
     COMPOSER_MIRROR_PATH_REPOS=1 \
     COMPOSER_NO_INTERACTION=1
@@ -70,11 +70,11 @@ COPY .private-vendor/ ./.private-vendor/
 COPY apps/ ./apps/
 
 RUN case "${CELL}" in \
-      control-plane|crm-core|office-files|comms-social|ai-gateway) ;; \
+      central|crm|files|comms|ai) ;; \
       *) echo "Invalid CELL=${CELL}" >&2; exit 1 ;; \
     esac \
     && find /opt/flexcrm/apps -mindepth 1 -maxdepth 1 -type d ! -name "${CELL}" -exec rm -rf {} + \
-    && if [ "${CELL}" = "crm-core" ]; then \
+    && if [ "${CELL}" = "crm" ]; then \
          find /opt/flexcrm/modules -mindepth 1 -maxdepth 1 -type d ! -name "${CELL}" ! -name "verticals" -exec rm -rf {} +; \
        else \
          find /opt/flexcrm/modules -mindepth 1 -maxdepth 1 -type d ! -name "${CELL}" -exec rm -rf {} +; \
@@ -153,7 +153,7 @@ RUN printf '%s\n' \
 
 # ── 4. Immutable Per-Cell HTTP Target ────────────────────────────────────────────────
 FROM php-fpm-base AS cell-http
-ARG CELL=crm-core
+ARG CELL=crm
 ENV FLEXCRM_CELL=${CELL} \
     FLEXCRM_PHP_MEMORY_LIMIT=160M \
     FLEXCRM_FPM_MAX_CHILDREN=8
@@ -170,7 +170,7 @@ CMD ["/usr/local/bin/flexcrm-http-entrypoint"]
 
 # ── 5. Immutable Per-Cell CLI Worker Target ──────────────────────────────────────────
 FROM php-base AS cell-worker
-ARG CELL=crm-core
+ARG CELL=crm
 ENV FLEXCRM_CELL=${CELL} \
     FLEXCRM_PHP_MEMORY_LIMIT=256M
 
@@ -272,12 +272,12 @@ cc -O2 -Wall -Wextra -Werror /tmp/render-offline.c -o /usr/local/libexec/flexcrm
 rm /tmp/render-offline.c
 BUILD
 
-# ── 6. Office-Files Embedded Renderer Worker (Node >= 26.13.1 + libatomic1 + Typst + LO >= 26.2.7) ─
-FROM php-base AS office-files-worker
+# ── 6. Files Embedded Renderer Worker (Node >= 26.13.1 + libatomic1 + Typst + LO >= 26.2.7) ─
+FROM php-base AS files-worker
 ARG NODE_VERSION=26.13.1
 ARG TYPST_VERSION=0.13.1
 ARG LIBREOFFICE_VERSION=26.2.7.2
-ENV FLEXCRM_CELL=office-files \
+ENV FLEXCRM_CELL=files \
     FLEXCRM_PHP_MEMORY_LIMIT=256M \
     FLEXCRM_MAX_CONCURRENT_RENDERERS=2
 
@@ -353,13 +353,13 @@ BUILD
 
 COPY --from=cell-builder --chown=10001:10001 /opt/flexcrm /opt/flexcrm
 COPY --from=cell-builder --chown=10001:10001 /var/cache/opcache /var/cache/opcache
-RUN test -d /opt/flexcrm/apps/office-files \
+RUN test -d /opt/flexcrm/apps/files \
     && cd /opt/flexcrm/.private-vendor/vaulter-editor-pro \
     && npm ci --ignore-scripts --workspace @vaulter/editor-pro-docx --include-workspace-root=false \
     && npm run build --workspace @vaulter/editor-pro-docx \
     && npm prune --omit=dev --ignore-scripts --workspace @vaulter/editor-pro-docx --include-workspace-root=false \
     && chown -R 10001:10001 /opt/flexcrm/.private-vendor/vaulter-editor-pro \
-    && ln -s /opt/flexcrm/apps/office-files /app
+    && ln -s /opt/flexcrm/apps/files /app
 
 WORKDIR /app
 USER 10001:10001
@@ -369,7 +369,7 @@ CMD ["queue:work", "--tries=3"]
 
 # ── 7. Laravel Reverb WebSocket Broker Target (PHP 8.6 + ext-uv, :8081) ──────────────
 FROM php-base AS reverb
-ENV FLEXCRM_CELL=comms-social \
+ENV FLEXCRM_CELL=comms \
     FLEXCRM_PHP_MEMORY_LIMIT=256M \
     REVERB_SCALING_ENABLED=true \
     REVERB_PORT=8081
@@ -382,8 +382,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends libuv1-dev \
 
 COPY --from=cell-builder --chown=10001:10001 /opt/flexcrm /opt/flexcrm
 COPY --from=cell-builder --chown=10001:10001 /var/cache/opcache /var/cache/opcache
-RUN test -d /opt/flexcrm/apps/comms-social \
-    && ln -s /opt/flexcrm/apps/comms-social /app
+RUN test -d /opt/flexcrm/apps/comms \
+    && ln -s /opt/flexcrm/apps/comms /app
 
 RUN <<'BUILD'
 set -eu
