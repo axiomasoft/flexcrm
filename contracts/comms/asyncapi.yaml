@@ -1,0 +1,638 @@
+asyncapi: 3.0.0
+info:
+  title: FlexCRM Comms Events
+  version: 1.0.0
+channels:
+  comms.message.posted:
+    address: comms.message.posted
+    messages:
+      comms.message.posted:
+        $ref: '#/components/messages/comms.message.posted'
+  comms.message.deleted:
+    address: comms.message.deleted
+    messages:
+      comms.message.deleted:
+        $ref: '#/components/messages/comms.message.deleted'
+  comms.entity_discussion.created:
+    address: comms.entity_discussion.created
+    messages:
+      comms.entity_discussion.created:
+        $ref: '#/components/messages/comms.entity_discussion.created'
+  comms.entity_discussion.erased:
+    address: comms.entity_discussion.erased
+    messages:
+      comms.entity_discussion.erased:
+        $ref: '#/components/messages/comms.entity_discussion.erased'
+  comms.omnichannel.message_received:
+    address: comms.omnichannel.message_received
+    messages:
+      comms.omnichannel.message_received:
+        $ref: '#/components/messages/comms.omnichannel.message_received'
+  comms.message.pinned_to_timeline:
+    address: comms.message.pinned_to_timeline
+    messages:
+      comms.message.pinned_to_timeline:
+        $ref: '#/components/messages/comms.message.pinned_to_timeline'
+  soc.post.published:
+    address: soc.post.published
+    messages:
+      soc.post.published:
+        $ref: '#/components/messages/soc.post.published'
+  soc.post.acknowledged:
+    address: soc.post.acknowledged
+    messages:
+      soc.post.acknowledged:
+        $ref: '#/components/messages/soc.post.acknowledged'
+  soc.post.mentioned:
+    address: soc.post.mentioned
+    messages:
+      soc.post.mentioned:
+        $ref: '#/components/messages/soc.post.mentioned'
+  soc.post.ack_reminder_due:
+    address: soc.post.ack_reminder_due
+    messages:
+      soc.post.ack_reminder_due:
+        $ref: '#/components/messages/soc.post.ack_reminder_due'
+  soc.post.archived:
+    address: soc.post.archived
+    messages:
+      soc.post.archived:
+        $ref: '#/components/messages/soc.post.archived'
+  soc.post.erased:
+    address: soc.post.erased
+    messages:
+      soc.post.erased:
+        $ref: '#/components/messages/soc.post.erased'
+  soc.poll.voted:
+    address: soc.poll.voted
+    messages:
+      soc.poll.voted:
+        $ref: '#/components/messages/soc.poll.voted'
+  soc.group.created:
+    address: soc.group.created
+    messages:
+      soc.group.created:
+        $ref: '#/components/messages/soc.group.created'
+  soc.group.join_requested:
+    address: soc.group.join_requested
+    messages:
+      soc.group.join_requested:
+        $ref: '#/components/messages/soc.group.join_requested'
+  soc.group.member_joined:
+    address: soc.group.member_joined
+    messages:
+      soc.group.member_joined:
+        $ref: '#/components/messages/soc.group.member_joined'
+  soc.group.member_left:
+    address: soc.group.member_left
+    messages:
+      soc.group.member_left:
+        $ref: '#/components/messages/soc.group.member_left'
+  ntf.notification.created:
+    address: ntf.notification.created
+    messages:
+      ntf.notification.created:
+        $ref: '#/components/messages/ntf.notification.created'
+  ntf.notification.read:
+    address: ntf.notification.read
+    messages:
+      ntf.notification.read:
+        $ref: '#/components/messages/ntf.notification.read'
+  ntf.notification.cleared:
+    address: ntf.notification.cleared
+    messages:
+      ntf.notification.cleared:
+        $ref: '#/components/messages/ntf.notification.cleared'
+  ntf.digest.dispatched:
+    address: ntf.digest.dispatched
+    messages:
+      ntf.digest.dispatched:
+        $ref: '#/components/messages/ntf.digest.dispatched'
+  audit.event.recorded:
+    address: audit.event.recorded
+    messages:
+      audit.event.recorded:
+        $ref: '#/components/messages/audit.event.recorded'
+  audit.merkle_root.sealed:
+    address: audit.merkle_root.sealed
+    messages:
+      audit.merkle_root.sealed:
+        $ref: '#/components/messages/audit.merkle_root.sealed'
+  audit.export.completed:
+    address: audit.export.completed
+    messages:
+      audit.export.completed:
+        $ref: '#/components/messages/audit.export.completed'
+  audit.erasure.completed:
+    address: audit.erasure.completed
+    messages:
+      audit.erasure.completed:
+        $ref: '#/components/messages/audit.erasure.completed'
+  webhook.subscription.created:
+    address: webhook.subscription.created
+    messages:
+      webhook.subscription.created:
+        $ref: '#/components/messages/webhook.subscription.created'
+  webhook.subscription.updated:
+    address: webhook.subscription.updated
+    messages:
+      webhook.subscription.updated:
+        $ref: '#/components/messages/webhook.subscription.updated'
+  webhook.subscription.secret_rotated:
+    address: webhook.subscription.secret_rotated
+    messages:
+      webhook.subscription.secret_rotated:
+        $ref: '#/components/messages/webhook.subscription.secret_rotated'
+  webhook.subscription.paused:
+    address: webhook.subscription.paused
+    messages:
+      webhook.subscription.paused:
+        $ref: '#/components/messages/webhook.subscription.paused'
+  webhook.subscription.deleted:
+    address: webhook.subscription.deleted
+    messages:
+      webhook.subscription.deleted:
+        $ref: '#/components/messages/webhook.subscription.deleted'
+  webhook.delivery.succeeded:
+    address: webhook.delivery.succeeded
+    messages:
+      webhook.delivery.succeeded:
+        $ref: '#/components/messages/webhook.delivery.succeeded'
+  webhook.delivery.failed:
+    address: webhook.delivery.failed
+    messages:
+      webhook.delivery.failed:
+        $ref: '#/components/messages/webhook.delivery.failed'
+  webhook.delivery.dead_lettered:
+    address: webhook.delivery.dead_lettered
+    messages:
+      webhook.delivery.dead_lettered:
+        $ref: '#/components/messages/webhook.delivery.dead_lettered'
+  webhook.delivery.replayed:
+    address: webhook.delivery.replayed
+    messages:
+      webhook.delivery.replayed:
+        $ref: '#/components/messages/webhook.delivery.replayed'
+operations:
+  comms_message_posted:
+    action: send
+    channel:
+      $ref: '#/channels/comms.message.posted'
+  comms_message_deleted:
+    action: send
+    channel:
+      $ref: '#/channels/comms.message.deleted'
+  comms_entity_discussion_created:
+    action: send
+    channel:
+      $ref: '#/channels/comms.entity_discussion.created'
+  comms_entity_discussion_erased:
+    action: send
+    channel:
+      $ref: '#/channels/comms.entity_discussion.erased'
+  comms_omnichannel_message_received:
+    action: send
+    channel:
+      $ref: '#/channels/comms.omnichannel.message_received'
+  comms_message_pinned_to_timeline:
+    action: send
+    channel:
+      $ref: '#/channels/comms.message.pinned_to_timeline'
+  soc_post_published:
+    action: send
+    channel:
+      $ref: '#/channels/soc.post.published'
+  soc_post_acknowledged:
+    action: send
+    channel:
+      $ref: '#/channels/soc.post.acknowledged'
+  soc_post_mentioned:
+    action: send
+    channel:
+      $ref: '#/channels/soc.post.mentioned'
+  soc_post_ack_reminder_due:
+    action: send
+    channel:
+      $ref: '#/channels/soc.post.ack_reminder_due'
+  soc_post_archived:
+    action: send
+    channel:
+      $ref: '#/channels/soc.post.archived'
+  soc_post_erased:
+    action: send
+    channel:
+      $ref: '#/channels/soc.post.erased'
+  soc_poll_voted:
+    action: send
+    channel:
+      $ref: '#/channels/soc.poll.voted'
+  soc_group_created:
+    action: send
+    channel:
+      $ref: '#/channels/soc.group.created'
+  soc_group_join_requested:
+    action: send
+    channel:
+      $ref: '#/channels/soc.group.join_requested'
+  soc_group_member_joined:
+    action: send
+    channel:
+      $ref: '#/channels/soc.group.member_joined'
+  soc_group_member_left:
+    action: send
+    channel:
+      $ref: '#/channels/soc.group.member_left'
+  ntf_notification_created:
+    action: send
+    channel:
+      $ref: '#/channels/ntf.notification.created'
+  ntf_notification_read:
+    action: send
+    channel:
+      $ref: '#/channels/ntf.notification.read'
+  ntf_notification_cleared:
+    action: send
+    channel:
+      $ref: '#/channels/ntf.notification.cleared'
+  ntf_digest_dispatched:
+    action: send
+    channel:
+      $ref: '#/channels/ntf.digest.dispatched'
+  audit_event_recorded:
+    action: send
+    channel:
+      $ref: '#/channels/audit.event.recorded'
+  audit_merkle_root_sealed:
+    action: send
+    channel:
+      $ref: '#/channels/audit.merkle_root.sealed'
+  audit_export_completed:
+    action: send
+    channel:
+      $ref: '#/channels/audit.export.completed'
+  audit_erasure_completed:
+    action: send
+    channel:
+      $ref: '#/channels/audit.erasure.completed'
+  webhook_subscription_created:
+    action: send
+    channel:
+      $ref: '#/channels/webhook.subscription.created'
+  webhook_subscription_updated:
+    action: send
+    channel:
+      $ref: '#/channels/webhook.subscription.updated'
+  webhook_subscription_secret_rotated:
+    action: send
+    channel:
+      $ref: '#/channels/webhook.subscription.secret_rotated'
+  webhook_subscription_paused:
+    action: send
+    channel:
+      $ref: '#/channels/webhook.subscription.paused'
+  webhook_subscription_deleted:
+    action: send
+    channel:
+      $ref: '#/channels/webhook.subscription.deleted'
+  webhook_delivery_succeeded:
+    action: send
+    channel:
+      $ref: '#/channels/webhook.delivery.succeeded'
+  webhook_delivery_failed:
+    action: send
+    channel:
+      $ref: '#/channels/webhook.delivery.failed'
+  webhook_delivery_dead_lettered:
+    action: send
+    channel:
+      $ref: '#/channels/webhook.delivery.dead_lettered'
+  webhook_delivery_replayed:
+    action: send
+    channel:
+      $ref: '#/channels/webhook.delivery.replayed'
+components:
+  messages:
+    comms.message.posted:
+      name: comms.message.posted
+      contentType: application/json
+      payload:
+        type: object
+    comms.message.deleted:
+      name: comms.message.deleted
+      contentType: application/json
+      payload:
+        type: object
+    comms.entity_discussion.created:
+      name: comms.entity_discussion.created
+      contentType: application/json
+      payload:
+        type: object
+    comms.entity_discussion.erased:
+      name: comms.entity_discussion.erased
+      contentType: application/json
+      payload:
+        type: object
+    comms.omnichannel.message_received:
+      name: comms.omnichannel.message_received
+      contentType: application/json
+      payload:
+        type: object
+    comms.message.pinned_to_timeline:
+      name: comms.message.pinned_to_timeline
+      contentType: application/json
+      payload:
+        type: object
+    soc.post.published:
+      name: soc.post.published
+      contentType: application/json
+      payload:
+        type: object
+    soc.post.acknowledged:
+      name: soc.post.acknowledged
+      contentType: application/json
+      payload:
+        type: object
+    soc.post.mentioned:
+      name: soc.post.mentioned
+      contentType: application/json
+      payload:
+        type: object
+    soc.post.ack_reminder_due:
+      name: soc.post.ack_reminder_due
+      contentType: application/json
+      payload:
+        type: object
+    soc.post.archived:
+      name: soc.post.archived
+      contentType: application/json
+      payload:
+        type: object
+    soc.post.erased:
+      name: soc.post.erased
+      contentType: application/json
+      payload:
+        type: object
+    soc.poll.voted:
+      name: soc.poll.voted
+      contentType: application/json
+      payload:
+        oneOf:
+        - type: object
+          additionalProperties: false
+          properties:
+            poll_id:
+              type: string
+              format: uuid
+            company_id:
+              type: string
+              format: uuid
+            is_anonymous:
+              const: true
+            total_voters_gte_k:
+              type: boolean
+          required:
+          - poll_id
+          - company_id
+          - is_anonymous
+          - total_voters_gte_k
+        - type: object
+          properties:
+            is_anonymous:
+              const: false
+          required:
+          - is_anonymous
+    soc.group.created:
+      name: soc.group.created
+      contentType: application/json
+      payload:
+        type: object
+    soc.group.join_requested:
+      name: soc.group.join_requested
+      contentType: application/json
+      payload:
+        type: object
+    soc.group.member_joined:
+      name: soc.group.member_joined
+      contentType: application/json
+      payload:
+        type: object
+    soc.group.member_left:
+      name: soc.group.member_left
+      contentType: application/json
+      payload:
+        type: object
+    ntf.notification.created:
+      name: ntf.notification.created
+      contentType: application/json
+      payload:
+        type: object
+    ntf.notification.read:
+      name: ntf.notification.read
+      contentType: application/json
+      payload:
+        type: object
+    ntf.notification.cleared:
+      name: ntf.notification.cleared
+      contentType: application/json
+      payload:
+        type: object
+    ntf.digest.dispatched:
+      name: ntf.digest.dispatched
+      contentType: application/json
+      payload:
+        type: object
+    audit.event.recorded:
+      name: audit.event.recorded
+      contentType: application/json
+      payload:
+        type: object
+    audit.merkle_root.sealed:
+      name: audit.merkle_root.sealed
+      contentType: application/json
+      payload:
+        type: object
+    audit.export.completed:
+      name: audit.export.completed
+      contentType: application/json
+      payload:
+        type: object
+    audit.erasure.completed:
+      name: audit.erasure.completed
+      contentType: application/json
+      payload:
+        type: object
+    webhook.subscription.created:
+      name: webhook.subscription.created
+      contentType: application/json
+      payload:
+        type: object
+        additionalProperties: false
+        properties:
+          subscription_id:
+            type: string
+            format: uuid
+          delivery_id:
+            type: string
+            format: uuid
+          is_mandatory_immediate:
+            type: boolean
+        required:
+        - subscription_id
+    webhook.subscription.updated:
+      name: webhook.subscription.updated
+      contentType: application/json
+      payload:
+        type: object
+        additionalProperties: false
+        properties:
+          subscription_id:
+            type: string
+            format: uuid
+          delivery_id:
+            type: string
+            format: uuid
+          is_mandatory_immediate:
+            type: boolean
+        required:
+        - subscription_id
+    webhook.subscription.secret_rotated:
+      name: webhook.subscription.secret_rotated
+      contentType: application/json
+      payload:
+        type: object
+        additionalProperties: false
+        properties:
+          subscription_id:
+            type: string
+            format: uuid
+          delivery_id:
+            type: string
+            format: uuid
+          is_mandatory_immediate:
+            type: boolean
+        required:
+        - subscription_id
+    webhook.subscription.paused:
+      name: webhook.subscription.paused
+      contentType: application/json
+      payload:
+        type: object
+        additionalProperties: false
+        properties:
+          subscription_id:
+            type: string
+            format: uuid
+          delivery_id:
+            type: string
+            format: uuid
+          is_mandatory_immediate:
+            type: boolean
+        required:
+        - subscription_id
+    webhook.subscription.deleted:
+      name: webhook.subscription.deleted
+      contentType: application/json
+      payload:
+        type: object
+        additionalProperties: false
+        properties:
+          subscription_id:
+            type: string
+            format: uuid
+          delivery_id:
+            type: string
+            format: uuid
+          is_mandatory_immediate:
+            type: boolean
+        required:
+        - subscription_id
+    webhook.delivery.succeeded:
+      name: webhook.delivery.succeeded
+      contentType: application/json
+      payload:
+        type: object
+        additionalProperties: false
+        properties:
+          subscription_id:
+            type: string
+            format: uuid
+          delivery_id:
+            type: string
+            format: uuid
+          is_mandatory_immediate:
+            type: boolean
+        required:
+        - subscription_id
+        - delivery_id
+    webhook.delivery.failed:
+      name: webhook.delivery.failed
+      contentType: application/json
+      payload:
+        type: object
+        additionalProperties: false
+        properties:
+          subscription_id:
+            type: string
+            format: uuid
+          delivery_id:
+            type: string
+            format: uuid
+          is_mandatory_immediate:
+            type: boolean
+        required:
+        - subscription_id
+        - delivery_id
+    webhook.delivery.dead_lettered:
+      name: webhook.delivery.dead_lettered
+      contentType: application/json
+      payload:
+        type: object
+        additionalProperties: false
+        properties:
+          subscription_id:
+            type: string
+            format: uuid
+          delivery_id:
+            type: string
+            format: uuid
+          is_mandatory_immediate:
+            type: boolean
+        required:
+        - subscription_id
+        - delivery_id
+    webhook.delivery.replayed:
+      name: webhook.delivery.replayed
+      contentType: application/json
+      payload:
+        type: object
+        additionalProperties: false
+        properties:
+          subscription_id:
+            type: string
+            format: uuid
+          delivery_id:
+            type: string
+            format: uuid
+          is_mandatory_immediate:
+            type: boolean
+        required:
+        - subscription_id
+        - delivery_id
+x-webhook-signing:
+  window_seconds: 300
+  algorithm: HMAC-SHA256
+  input: '{timestamp}.{delivery_id}.{raw_body}'
+  jcs_vector:
+    secret: whsec_test_flexcrm_2026_v1_0123456789abcdef
+    timestamp: 1795975200
+    delivery_id: 0194f3a3-0000-7000-8000-000000000401
+    raw_body: '{"data":{"amount_minor":"1500000","currency":"RUB","deal_id":"0194f3a1-2000-7000-8000-000000000202"},"event_id":"0194f3a2-0000-7000-8000-000000000301","event_type":"crm.deal.won"}'
+    signing_input: 1795975200.0194f3a3-0000-7000-8000-000000000401.{"data":{"amount_minor":"1500000","currency":"RUB","deal_id":"0194f3a1-2000-7000-8000-000000000202"},"event_id":"0194f3a2-0000-7000-8000-000000000301","event_type":"crm.deal.won"}
+    signature: t=1795975200,v1=6960aea4145c46431f787cf5ca2b0e6d13e83f0dafc0c812d33d05b355a1be5d
+  s03_byte_exact_vector:
+    secret: whsec_test_flexcrm_2026_v1_0123456789abcdef
+    timestamp: 1795975200
+    delivery_id: 0194f3a3-0000-7000-8000-000000000401
+    raw_body: '{"event_id":"0194f3a2-0000-7000-8000-000000000301","event_type":"crm.deal.won","data":{"deal_id":"0194f3a1-2000-7000-8000-000000000202","amount_minor":"1500000","currency":"RUB"}}'
+    signing_input: 1795975200.0194f3a3-0000-7000-8000-000000000401.{"event_id":"0194f3a2-0000-7000-8000-000000000301","event_type":"crm.deal.won","data":{"deal_id":"0194f3a1-2000-7000-8000-000000000202","amount_minor":"1500000","currency":"RUB"}}
+    signature: t=1795975200,v1=fd08652397120cad61ca5fd9b03ccadb5e6c03a6e1765efc1adb5eb717264a5f

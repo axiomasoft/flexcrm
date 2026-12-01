@@ -1,0 +1,1093 @@
+[
+    {
+        "name": "comms.list_channels",
+        "wire_name": "comms_list_channels",
+        "description": "List Messenger channels visible to the admitted principal.",
+        "risk_class": "read",
+        "requires_confirmation": false,
+        "tariff_feature": "comms.messenger.enabled",
+        "required_capability": "comms.channel.read",
+        "confirmation_ttl_seconds": null,
+        "idempotency_required": false,
+        "pinned": false,
+        "cache_scope": "none",
+        "pii_redaction_mode": "mask_152fz",
+        "input_schema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "cursor": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 512
+                },
+                "limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 50
+                }
+            },
+            "required": []
+        },
+        "contract_hash": "sha-256:1c1f303bac65cc16e142dfd2f9bbd2d2137f70295fcfd38ef4177937014863e8"
+    },
+    {
+        "name": "comms.read_messages",
+        "wire_name": "comms_read_messages",
+        "description": "Read authorized channel messages with PII masked.",
+        "risk_class": "read",
+        "requires_confirmation": false,
+        "tariff_feature": "comms.messenger.enabled",
+        "required_capability": "comms.channel.read",
+        "confirmation_ttl_seconds": null,
+        "idempotency_required": false,
+        "pinned": false,
+        "cache_scope": "none",
+        "pii_redaction_mode": "mask_152fz",
+        "input_schema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "cursor": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 512
+                },
+                "limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 50
+                },
+                "channel_id": {
+                    "type": "string",
+                    "format": "uuid"
+                }
+            },
+            "required": [
+                "channel_id"
+            ]
+        },
+        "contract_hash": "sha-256:af6e90db452b91b8f947ea2bde381e7a0915dae6b84b0781cf4c7f96ffa269bd"
+    },
+    {
+        "name": "comms.search_messages",
+        "wire_name": "comms_search_messages",
+        "description": "Search messages with live channel access filtering and PII masking.",
+        "risk_class": "read",
+        "requires_confirmation": false,
+        "tariff_feature": "comms.messenger.enabled",
+        "required_capability": "comms.channel.read",
+        "confirmation_ttl_seconds": null,
+        "idempotency_required": false,
+        "pinned": false,
+        "cache_scope": "none",
+        "pii_redaction_mode": "mask_152fz",
+        "input_schema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "cursor": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 512
+                },
+                "limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 50
+                },
+                "query": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                }
+            },
+            "required": [
+                "query"
+            ]
+        },
+        "contract_hash": "sha-256:697c3b6cf7299fa0e2f490bdd1b03b1f43268766320ff1b7a19dd7decadde722"
+    },
+    {
+        "name": "comms.get_entity_discussion",
+        "wire_name": "comms_get_entity_discussion",
+        "description": "Read an authorized discussion linked to a CRM entity.",
+        "risk_class": "read",
+        "requires_confirmation": false,
+        "tariff_feature": "comms.messenger.enabled",
+        "required_capability": "comms.channel.read",
+        "confirmation_ttl_seconds": null,
+        "idempotency_required": false,
+        "pinned": false,
+        "cache_scope": "none",
+        "pii_redaction_mode": "mask_152fz",
+        "input_schema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "entity_type": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 32
+                },
+                "entity_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "cursor": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 512
+                },
+                "limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 50
+                }
+            },
+            "required": [
+                "entity_type",
+                "entity_id"
+            ]
+        },
+        "contract_hash": "sha-256:fa1ae0f1acc3fa0ad89ebb4ef929e05daaace3827c797bccd7271bbb02ea6bf8"
+    },
+    {
+        "name": "comms.post_message",
+        "wire_name": "comms_post_message",
+        "description": "Post a message in an authorized Messenger channel.",
+        "risk_class": "mutate_reversible",
+        "requires_confirmation": true,
+        "tariff_feature": "comms.messenger.enabled",
+        "required_capability": "comms.channel.post",
+        "confirmation_ttl_seconds": 300,
+        "idempotency_required": true,
+        "pinned": false,
+        "cache_scope": "none",
+        "pii_redaction_mode": "mask_152fz",
+        "input_schema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "channel_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "body": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 8192
+                }
+            },
+            "required": [
+                "channel_id",
+                "body"
+            ]
+        },
+        "contract_hash": "sha-256:e0375499be9d5f02d4faae4db4c19dcd21988d74905c94ae19d8a472bca332c2"
+    },
+    {
+        "name": "comms.open_direct",
+        "wire_name": "comms_open_direct",
+        "description": "Open a direct channel with one admitted recipient.",
+        "risk_class": "mutate_reversible",
+        "requires_confirmation": true,
+        "tariff_feature": "comms.messenger.enabled",
+        "required_capability": "comms.channel.post",
+        "confirmation_ttl_seconds": 300,
+        "idempotency_required": true,
+        "pinned": false,
+        "cache_scope": "none",
+        "pii_redaction_mode": "mask_152fz",
+        "input_schema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "recipient_id": {
+                    "type": "string",
+                    "format": "uuid"
+                }
+            },
+            "required": [
+                "recipient_id"
+            ]
+        },
+        "contract_hash": "sha-256:85e76cae380525ef6884888a2e6a240d09a546383124a705aa4137b32e6ac46f"
+    },
+    {
+        "name": "comms.post_entity_comment",
+        "wire_name": "comms_post_entity_comment",
+        "description": "Comment on an authorized CRM entity discussion.",
+        "risk_class": "mutate_reversible",
+        "requires_confirmation": true,
+        "tariff_feature": "comms.messenger.enabled",
+        "required_capability": "comms.channel.post",
+        "confirmation_ttl_seconds": 300,
+        "idempotency_required": true,
+        "pinned": false,
+        "cache_scope": "none",
+        "pii_redaction_mode": "mask_152fz",
+        "input_schema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "entity_type": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 32
+                },
+                "entity_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "body": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 8192
+                }
+            },
+            "required": [
+                "entity_type",
+                "entity_id",
+                "body"
+            ]
+        },
+        "contract_hash": "sha-256:86f915a2f0f560a9560f766af9e6e96d105ab6339c247289dd2c9871a5e5b18f"
+    },
+    {
+        "name": "comms.post_omnichannel_whisper",
+        "wire_name": "comms_post_omnichannel_whisper",
+        "description": "Post a private omnichannel whisper for staff.",
+        "risk_class": "mutate_reversible",
+        "requires_confirmation": true,
+        "tariff_feature": "comms.messenger.enabled",
+        "required_capability": "comms.omnichannel.whisper",
+        "confirmation_ttl_seconds": 300,
+        "idempotency_required": true,
+        "pinned": false,
+        "cache_scope": "none",
+        "pii_redaction_mode": "mask_152fz",
+        "input_schema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "binding_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "body": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 8192
+                }
+            },
+            "required": [
+                "binding_id",
+                "body"
+            ]
+        },
+        "contract_hash": "sha-256:872f9dcbaffcc818b505a322da385c0738c7ee967f58cef9218e5dd3e4e604da"
+    },
+    {
+        "name": "comms.send_omnichannel_reply",
+        "wire_name": "comms_send_omnichannel_reply",
+        "description": "Send a confirmed external omnichannel reply.",
+        "risk_class": "external_egress",
+        "requires_confirmation": true,
+        "tariff_feature": "comms.messenger.enabled",
+        "required_capability": "comms.omnichannel.reply",
+        "confirmation_ttl_seconds": 300,
+        "idempotency_required": true,
+        "pinned": false,
+        "cache_scope": "none",
+        "pii_redaction_mode": "mask_152fz",
+        "input_schema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "binding_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "body": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 8192
+                }
+            },
+            "required": [
+                "binding_id",
+                "body"
+            ]
+        },
+        "contract_hash": "sha-256:8b43f5bae2ff28724881afeeb828452fe8d7ae2ce44525f4cde02d7edc520321"
+    },
+    {
+        "name": "comms.create_poll",
+        "wire_name": "comms_create_poll",
+        "description": "Create a poll in an authorized Messenger channel.",
+        "risk_class": "mutate_reversible",
+        "requires_confirmation": true,
+        "tariff_feature": "comms.messenger.enabled",
+        "required_capability": "comms.channel.post",
+        "confirmation_ttl_seconds": 300,
+        "idempotency_required": true,
+        "pinned": false,
+        "cache_scope": "none",
+        "pii_redaction_mode": "mask_152fz",
+        "input_schema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "question": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1024
+                },
+                "options": {
+                    "type": "array",
+                    "maxItems": 50,
+                    "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 512
+                    },
+                    "minItems": 2
+                },
+                "is_anonymous": {
+                    "type": "boolean"
+                },
+                "allow_multiple": {
+                    "type": "boolean"
+                },
+                "allow_vote_change": {
+                    "type": "boolean"
+                },
+                "k_anonymity_min": {
+                    "type": "integer",
+                    "minimum": 5,
+                    "maximum": 32767
+                },
+                "closes_at": {
+                    "type": "string",
+                    "format": "date-time"
+                },
+                "channel_id": {
+                    "type": "string",
+                    "format": "uuid"
+                }
+            },
+            "required": [
+                "channel_id",
+                "question",
+                "options",
+                "is_anonymous",
+                "closes_at"
+            ]
+        },
+        "contract_hash": "sha-256:7a3558be3d19652f068fe5049aa0ff0729e51fd614c1b307a37f7cb6ddcfa665"
+    },
+    {
+        "name": "comms.write_agent_reply_slot",
+        "wire_name": "comms_write_agent_reply_slot",
+        "description": "Write a reply to the single preallocated agent slot.",
+        "risk_class": "mutate_reversible",
+        "requires_confirmation": false,
+        "tariff_feature": "comms.messenger.enabled",
+        "required_capability": "comms.channel.post",
+        "confirmation_ttl_seconds": null,
+        "idempotency_required": false,
+        "pinned": false,
+        "cache_scope": "none",
+        "pii_redaction_mode": "mask_152fz",
+        "input_schema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "slot_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "body": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 8192
+                }
+            },
+            "required": [
+                "slot_id",
+                "body"
+            ]
+        },
+        "contract_hash": "sha-256:1fbb48e0ffa3ea6ba3d58806b1532673b47359057a811382ea0c5e8f9eab6e0b"
+    },
+    {
+        "name": "soc.list_feed",
+        "wire_name": "soc_list_feed",
+        "description": "List feed entries visible to the admitted principal.",
+        "risk_class": "read",
+        "requires_confirmation": false,
+        "tariff_feature": "soc.feed.enabled",
+        "required_capability": null,
+        "confirmation_ttl_seconds": null,
+        "idempotency_required": false,
+        "pinned": false,
+        "cache_scope": "none",
+        "pii_redaction_mode": "mask_152fz",
+        "input_schema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "cursor": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 512
+                },
+                "limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 50
+                }
+            },
+            "required": []
+        },
+        "contract_hash": "sha-256:dd104439dabae25bbb7f6de6637388304d65934376eb2c4afee81c4d86eebeba"
+    },
+    {
+        "name": "soc.get_post",
+        "wire_name": "soc_get_post",
+        "description": "Read a visible CompanyFeed post.",
+        "risk_class": "read",
+        "requires_confirmation": false,
+        "tariff_feature": "soc.feed.enabled",
+        "required_capability": null,
+        "confirmation_ttl_seconds": null,
+        "idempotency_required": false,
+        "pinned": false,
+        "cache_scope": "none",
+        "pii_redaction_mode": "mask_152fz",
+        "input_schema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "post_id": {
+                    "type": "string",
+                    "format": "uuid"
+                }
+            },
+            "required": [
+                "post_id"
+            ]
+        },
+        "contract_hash": "sha-256:269ec3404839daa6d0037b1403eeb599f45cc905e5c69ea2c0011b152ad042c9"
+    },
+    {
+        "name": "soc.search_feed",
+        "wire_name": "soc_search_feed",
+        "description": "Search the CompanyFeed with fresh access filtering.",
+        "risk_class": "read",
+        "requires_confirmation": false,
+        "tariff_feature": "soc.feed.enabled",
+        "required_capability": null,
+        "confirmation_ttl_seconds": null,
+        "idempotency_required": false,
+        "pinned": false,
+        "cache_scope": "none",
+        "pii_redaction_mode": "mask_152fz",
+        "input_schema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "cursor": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 512
+                },
+                "limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 50
+                },
+                "query": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                }
+            },
+            "required": [
+                "query"
+            ]
+        },
+        "contract_hash": "sha-256:2af9b7f3fcd00934b872c46c5b20172891fba14d732bcaaec907a4c1b4f3310d"
+    },
+    {
+        "name": "soc.list_groups",
+        "wire_name": "soc_list_groups",
+        "description": "List groups visible to the admitted principal.",
+        "risk_class": "read",
+        "requires_confirmation": false,
+        "tariff_feature": "soc.feed.enabled",
+        "required_capability": null,
+        "confirmation_ttl_seconds": null,
+        "idempotency_required": false,
+        "pinned": false,
+        "cache_scope": "none",
+        "pii_redaction_mode": "mask_152fz",
+        "input_schema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "cursor": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 512
+                },
+                "limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 50
+                }
+            },
+            "required": []
+        },
+        "contract_hash": "sha-256:960fca4ab330c23a2945c0aa46f7731cebdc74354e21cc7ba3bd27f053aeba48"
+    },
+    {
+        "name": "soc.get_ack_report",
+        "wire_name": "soc_get_ack_report",
+        "description": "Read the authorized acknowledgement report for an announcement.",
+        "risk_class": "read",
+        "requires_confirmation": false,
+        "tariff_feature": "soc.feed.enabled",
+        "required_capability": "soc.post.publish_company",
+        "confirmation_ttl_seconds": null,
+        "idempotency_required": false,
+        "pinned": false,
+        "cache_scope": "none",
+        "pii_redaction_mode": "mask_152fz",
+        "input_schema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "cursor": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 512
+                },
+                "limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 50
+                },
+                "post_id": {
+                    "type": "string",
+                    "format": "uuid"
+                }
+            },
+            "required": [
+                "post_id"
+            ]
+        },
+        "contract_hash": "sha-256:be0d6b650e80e0da107c3cdf17bd95543578e41ef6b80c6e2a2073a83d6b62b7"
+    },
+    {
+        "name": "soc.get_poll_results",
+        "wire_name": "soc_get_poll_results",
+        "description": "Read authorized poll results with anonymity thresholds enforced.",
+        "risk_class": "read",
+        "requires_confirmation": false,
+        "tariff_feature": "soc.feed.enabled",
+        "required_capability": null,
+        "confirmation_ttl_seconds": null,
+        "idempotency_required": false,
+        "pinned": false,
+        "cache_scope": "none",
+        "pii_redaction_mode": "mask_152fz",
+        "input_schema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "poll_id": {
+                    "type": "string",
+                    "format": "uuid"
+                }
+            },
+            "required": [
+                "poll_id"
+            ]
+        },
+        "contract_hash": "sha-256:ea0e303e803de9a38d86a53dd4d9c811e294e2f2b1159769bef0b3e8c4402eaf"
+    },
+    {
+        "name": "soc.create_post",
+        "wire_name": "soc_create_post",
+        "description": "Create a confirmed post on one eligible feed surface.",
+        "risk_class": "mutate_reversible",
+        "requires_confirmation": true,
+        "tariff_feature": "soc.feed.enabled",
+        "required_capability": "soc.post.create",
+        "confirmation_ttl_seconds": 300,
+        "idempotency_required": true,
+        "pinned": false,
+        "cache_scope": "none",
+        "pii_redaction_mode": "mask_152fz",
+        "input_schema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "body": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 8192
+                },
+                "attachment_ids": {
+                    "type": "array",
+                    "maxItems": 10,
+                    "items": {
+                        "type": "string",
+                        "format": "uuid"
+                    }
+                },
+                "surface_id": {
+                    "type": "string",
+                    "format": "uuid"
+                }
+            },
+            "required": [
+                "body"
+            ]
+        },
+        "contract_hash": "sha-256:5332bfa746c535064acf5ed98d1e841955babf64890d18326a4399eba67b0c2c"
+    },
+    {
+        "name": "soc.publish_company_announcement",
+        "wire_name": "soc_publish_company_announcement",
+        "description": "Publish a company announcement after a confirmed reach preview.",
+        "risk_class": "mutate_irreversible",
+        "requires_confirmation": true,
+        "tariff_feature": "soc.feed.enabled",
+        "required_capability": "soc.post.publish_company",
+        "confirmation_ttl_seconds": 300,
+        "idempotency_required": true,
+        "pinned": false,
+        "cache_scope": "none",
+        "pii_redaction_mode": "mask_152fz",
+        "input_schema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "body": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 8192
+                },
+                "attachment_ids": {
+                    "type": "array",
+                    "maxItems": 10,
+                    "items": {
+                        "type": "string",
+                        "format": "uuid"
+                    }
+                },
+                "requires_ack": {
+                    "type": "boolean"
+                }
+            },
+            "required": [
+                "body"
+            ]
+        },
+        "contract_hash": "sha-256:10c702b4418fa10bd570703cada3eab76dbcab5f8043f44fdc72905a1cd48aed"
+    },
+    {
+        "name": "soc.acknowledge_announcement",
+        "wire_name": "soc_acknowledge_announcement",
+        "description": "Acknowledge an announcement on behalf of its confirmed subject.",
+        "risk_class": "mutate_irreversible",
+        "requires_confirmation": true,
+        "tariff_feature": "soc.feed.enabled",
+        "required_capability": "soc.post.ack",
+        "confirmation_ttl_seconds": 300,
+        "idempotency_required": true,
+        "pinned": false,
+        "cache_scope": "none",
+        "pii_redaction_mode": "mask_152fz",
+        "input_schema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "post_id": {
+                    "type": "string",
+                    "format": "uuid"
+                }
+            },
+            "required": [
+                "post_id"
+            ]
+        },
+        "contract_hash": "sha-256:009ed359ddaaa00a47ae867f681dd985ce39fb5eba224ae24d1253636568f22c"
+    },
+    {
+        "name": "soc.create_poll",
+        "wire_name": "soc_create_poll",
+        "description": "Create a company feed poll after confirmation.",
+        "risk_class": "mutate_reversible",
+        "requires_confirmation": true,
+        "tariff_feature": "soc.feed.enabled",
+        "required_capability": "soc.post.create",
+        "confirmation_ttl_seconds": 300,
+        "idempotency_required": true,
+        "pinned": false,
+        "cache_scope": "none",
+        "pii_redaction_mode": "mask_152fz",
+        "input_schema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "question": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1024
+                },
+                "options": {
+                    "type": "array",
+                    "maxItems": 50,
+                    "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 512
+                    },
+                    "minItems": 2
+                },
+                "is_anonymous": {
+                    "type": "boolean"
+                },
+                "allow_multiple": {
+                    "type": "boolean"
+                },
+                "allow_vote_change": {
+                    "type": "boolean"
+                },
+                "k_anonymity_min": {
+                    "type": "integer",
+                    "minimum": 5,
+                    "maximum": 32767
+                },
+                "closes_at": {
+                    "type": "string",
+                    "format": "date-time"
+                }
+            },
+            "required": [
+                "question",
+                "options",
+                "is_anonymous",
+                "closes_at"
+            ]
+        },
+        "contract_hash": "sha-256:97bce76337d5181aa422278e67df516eb1060ef93eeb5e475c5dc142c0bd1afc"
+    },
+    {
+        "name": "soc.vote_poll",
+        "wire_name": "soc_vote_poll",
+        "description": "Record the subject’s confirmed choices on one feed poll.",
+        "risk_class": "mutate_irreversible",
+        "requires_confirmation": true,
+        "tariff_feature": "soc.feed.enabled",
+        "required_capability": "soc.post.create",
+        "confirmation_ttl_seconds": 300,
+        "idempotency_required": true,
+        "pinned": false,
+        "cache_scope": "none",
+        "pii_redaction_mode": "mask_152fz",
+        "input_schema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "poll_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "option_ids": {
+                    "type": "array",
+                    "maxItems": 50,
+                    "items": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "minItems": 1
+                }
+            },
+            "required": [
+                "poll_id",
+                "option_ids"
+            ]
+        },
+        "contract_hash": "sha-256:f9e14aa6677a212e34dca4b0396f9df2c030713cd803c1aa2432367327993725"
+    },
+    {
+        "name": "soc.create_group",
+        "wire_name": "soc_create_group",
+        "description": "Create one company group within the available tariff quota.",
+        "risk_class": "mutate_reversible",
+        "requires_confirmation": true,
+        "tariff_feature": "soc.feed.enabled",
+        "required_capability": "soc.group.create",
+        "confirmation_ttl_seconds": 300,
+        "idempotency_required": true,
+        "pinned": false,
+        "cache_scope": "none",
+        "pii_redaction_mode": "mask_152fz",
+        "input_schema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 512
+                }
+            },
+            "required": [
+                "name"
+            ]
+        },
+        "contract_hash": "sha-256:4bbc6149c598d30f12eba571e1840db9e9607d4d1599aed0d1042b50b00e0acd"
+    },
+    {
+        "name": "soc.manage_group_member",
+        "wire_name": "soc_manage_group_member",
+        "description": "Apply a confirmed membership change to one group member.",
+        "risk_class": "mutate_reversible",
+        "requires_confirmation": true,
+        "tariff_feature": "soc.feed.enabled",
+        "required_capability": "soc.group.manage",
+        "confirmation_ttl_seconds": 300,
+        "idempotency_required": true,
+        "pinned": false,
+        "cache_scope": "none",
+        "pii_redaction_mode": "mask_152fz",
+        "input_schema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "group_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "member_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "action": {
+                    "type": "string",
+                    "enum": [
+                        "add",
+                        "remove"
+                    ]
+                }
+            },
+            "required": [
+                "group_id",
+                "member_id",
+                "action"
+            ]
+        },
+        "contract_hash": "sha-256:6f60126975106f6734a7013bf8d7d4f55cd2bb446d55ee355625911f56acb92e"
+    },
+    {
+        "name": "ntf.list_notifications",
+        "wire_name": "ntf_list_notifications",
+        "description": "List the principal’s notification inbox.",
+        "risk_class": "read",
+        "requires_confirmation": false,
+        "tariff_feature": null,
+        "required_capability": null,
+        "confirmation_ttl_seconds": null,
+        "idempotency_required": false,
+        "pinned": false,
+        "cache_scope": "none",
+        "pii_redaction_mode": "mask_152fz",
+        "input_schema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "cursor": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 512
+                },
+                "limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 50
+                },
+                "unread_only": {
+                    "type": "boolean"
+                }
+            },
+            "required": []
+        },
+        "contract_hash": "sha-256:27f28b1b2e4a0d97cda8d9a809dcf52b2dd90f2164dbc241f362e7d211a4ba2f"
+    },
+    {
+        "name": "ntf.mark_read",
+        "wire_name": "ntf_mark_read",
+        "description": "Mark one notification in the principal’s inbox as read.",
+        "risk_class": "mutate_reversible",
+        "requires_confirmation": false,
+        "tariff_feature": null,
+        "required_capability": null,
+        "confirmation_ttl_seconds": null,
+        "idempotency_required": false,
+        "pinned": false,
+        "cache_scope": "none",
+        "pii_redaction_mode": "mask_152fz",
+        "input_schema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "notification_id": {
+                    "type": "string",
+                    "format": "uuid"
+                }
+            },
+            "required": [
+                "notification_id"
+            ]
+        },
+        "contract_hash": "sha-256:7694735007db34b158bad6980139a9336ee6cb36c101fd2a40ea18ebd3af1794"
+    },
+    {
+        "name": "ntf.update_preferences",
+        "wire_name": "ntf_update_preferences",
+        "description": "Update one channel preference of the admitted principal.",
+        "risk_class": "mutate_reversible",
+        "requires_confirmation": false,
+        "tariff_feature": null,
+        "required_capability": null,
+        "confirmation_ttl_seconds": null,
+        "idempotency_required": false,
+        "pinned": false,
+        "cache_scope": "none",
+        "pii_redaction_mode": "mask_152fz",
+        "input_schema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "event_type": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                },
+                "channel": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 32
+                },
+                "enabled": {
+                    "type": "boolean"
+                }
+            },
+            "required": [
+                "event_type",
+                "channel",
+                "enabled"
+            ]
+        },
+        "contract_hash": "sha-256:f00aa8f0904302c0dae05c4c68ff4a2719ef41566c48e2d86ff68fb3cef1ed45"
+    },
+    {
+        "name": "audit.query_events",
+        "wire_name": "audit_query_events",
+        "description": "Read scoped and redacted events from the audit log.",
+        "risk_class": "read",
+        "requires_confirmation": false,
+        "tariff_feature": null,
+        "required_capability": "audit.log.view",
+        "confirmation_ttl_seconds": null,
+        "idempotency_required": false,
+        "pinned": false,
+        "cache_scope": "none",
+        "pii_redaction_mode": "mask_152fz",
+        "input_schema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "cursor": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 512
+                },
+                "limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 50
+                }
+            },
+            "required": []
+        },
+        "contract_hash": "sha-256:ac71feb58aca093db3b7788657aefb3d2d2187b265a4c89f7bb9c538aa8e67cb"
+    },
+    {
+        "name": "audit.verify_merkle_proof",
+        "wire_name": "audit_verify_merkle_proof",
+        "description": "Verify the Merkle inclusion proof of a visible audit event.",
+        "risk_class": "read",
+        "requires_confirmation": false,
+        "tariff_feature": null,
+        "required_capability": "audit.log.view",
+        "confirmation_ttl_seconds": null,
+        "idempotency_required": false,
+        "pinned": false,
+        "cache_scope": "none",
+        "pii_redaction_mode": "mask_152fz",
+        "input_schema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "event_id": {
+                    "type": "string",
+                    "format": "uuid"
+                }
+            },
+            "required": [
+                "event_id"
+            ]
+        },
+        "contract_hash": "sha-256:7f48afe8b7f8a87456491105cffeca59dc32aaac8d0897669310c3a84c9d810c"
+    },
+    {
+        "name": "audit.export_compliance_bundle",
+        "wire_name": "audit_export_compliance_bundle",
+        "description": "Export a confirmed compliance bundle from a sealed audit snapshot.",
+        "risk_class": "mutate_irreversible",
+        "requires_confirmation": true,
+        "tariff_feature": null,
+        "required_capability": "audit.log.view",
+        "confirmation_ttl_seconds": 300,
+        "idempotency_required": true,
+        "pinned": false,
+        "cache_scope": "none",
+        "pii_redaction_mode": "mask_152fz",
+        "input_schema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "from": {
+                    "type": "string",
+                    "format": "date-time"
+                },
+                "until": {
+                    "type": "string",
+                    "format": "date-time"
+                }
+            },
+            "required": [
+                "from",
+                "until"
+            ]
+        },
+        "contract_hash": "sha-256:dda5d5d6686ee3a6abbffc3e6d84cff225a1d8204b2ff048697a6d2a3ee2c29b"
+    }
+]

@@ -1,0 +1,299 @@
+{
+  "schema_version": 1,
+  "owner": "comms",
+  "operations": [
+    {
+      "name": "comms.comms.ensure_entity_channel",
+      "method": "POST",
+      "path": "/internal/v1/comms/ensure-entity-channel",
+      "direction": "inbound"
+    },
+    {
+      "name": "comms.comms.revoke_entity_channel_access",
+      "method": "POST",
+      "path": "/internal/v1/comms/revoke-entity-channel-access",
+      "direction": "inbound"
+    },
+    {
+      "name": "comms.comms.append_audit_record",
+      "method": "POST",
+      "path": "/internal/v1/comms/append-audit-record",
+      "direction": "inbound"
+    },
+    {
+      "name": "comms.comms.dispatch_notification_batch",
+      "method": "POST",
+      "path": "/internal/v1/comms/dispatch-notification-batch",
+      "direction": "inbound"
+    },
+    {
+      "name": "comms.comms.erase_subject_data",
+      "method": "POST",
+      "path": "/internal/v1/comms/erase-subject-data",
+      "direction": "inbound",
+      "request": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "subject_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "subject_type": {
+            "type": "string",
+            "enum": [
+              "user",
+              "external_contact"
+            ]
+          },
+          "erasure_mode": {
+            "type": "string",
+            "enum": [
+              "anonymize_business_context",
+              "full_purge"
+            ]
+          }
+        },
+        "required": [
+          "subject_id",
+          "subject_type",
+          "erasure_mode"
+        ]
+      },
+      "responses": {
+        "202": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "status": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "status"
+          ]
+        }
+      },
+      "authorization_header": "X-FlexCrm-Erasure-Authorization",
+      "required_capability": "compliance.erasure.manage"
+    },
+    {
+      "name": "comms.comms.entities_exists_batch",
+      "method": "POST",
+      "path": "/internal/v1/comms/entities/exists-batch",
+      "direction": "inbound"
+    },
+    {
+      "name": "crm.access.evaluate",
+      "method": "POST",
+      "path": "/internal/v1/access/evaluate",
+      "direction": "outbound"
+    },
+    {
+      "name": "crm.access.check_batch",
+      "method": "POST",
+      "path": "/internal/v1/access/check_batch",
+      "direction": "outbound"
+    },
+    {
+      "name": "crm.crm.resolve_inbound_conversation",
+      "method": "POST",
+      "path": "/internal/v1/crm/resolve-inbound-conversation",
+      "direction": "outbound"
+    },
+    {
+      "name": "files.nodes.request_erasure",
+      "method": "POST",
+      "path": "/internal/v1/files/nodes/request-erasure",
+      "direction": "outbound"
+    },
+    {
+      "name": "files.nodes.get_erasure_status",
+      "method": "GET",
+      "path": "/internal/v1/files/nodes/erasure/{erasure_id}",
+      "direction": "outbound"
+    },
+    {
+      "name": "ai.knowkit.purge_subject",
+      "method": "POST",
+      "path": "/internal/v1/knowkit/erasure/purge-subject",
+      "direction": "outbound",
+      "request": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "erasure_job_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "subject_erasure_hmac": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "source_refs": {
+            "type": "array",
+            "maxItems": 500,
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.:/-]{1,192}$"
+            }
+          }
+        },
+        "required": [
+          "erasure_job_id",
+          "subject_erasure_hmac",
+          "source_refs"
+        ]
+      },
+      "responses": {
+        "200": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "erasure_op_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "purged_chunk_count": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "purged_pii_rows": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "status": {
+              "const": "completed"
+            }
+          },
+          "required": [
+            "erasure_op_id",
+            "purged_chunk_count",
+            "purged_pii_rows",
+            "status"
+          ]
+        },
+        "202": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "erasure_op_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "purged_chunk_count": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "purged_pii_rows": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "status": {
+              "const": "accepted"
+            }
+          },
+          "required": [
+            "erasure_op_id",
+            "purged_chunk_count",
+            "purged_pii_rows",
+            "status"
+          ]
+        }
+      }
+    },
+    {
+      "name": "ai.proxyma.deliver_webhook",
+      "method": "POST",
+      "path": "/internal/v1/proxyma/deliver-webhook",
+      "direction": "outbound",
+      "request": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "subscription_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "target_url": {
+            "type": "string",
+            "format": "uri",
+            "pattern": "^https://"
+          },
+          "body_base64": {
+            "type": "string",
+            "contentEncoding": "base64"
+          },
+          "headers": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "X-FlexCrm-Delivery-Id": {
+                "type": "string"
+              },
+              "X-FlexCrm-Webhook-Timestamp": {
+                "type": "string"
+              },
+              "X-FlexCrm-Event-Type": {
+                "type": "string"
+              },
+              "X-FlexCrm-Event-Id": {
+                "type": "string"
+              },
+              "X-FlexCrm-Signature": {
+                "type": "string"
+              },
+              "traceparent": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "X-FlexCrm-Delivery-Id",
+              "X-FlexCrm-Webhook-Timestamp",
+              "X-FlexCrm-Event-Type",
+              "X-FlexCrm-Event-Id",
+              "X-FlexCrm-Signature",
+              "traceparent"
+            ]
+          }
+        },
+        "required": [
+          "subscription_id",
+          "target_url",
+          "body_base64",
+          "headers"
+        ]
+      },
+      "responses": {
+        "200": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "http_status": {
+              "type": "integer",
+              "minimum": 100,
+              "maximum": 599
+            },
+            "retry_after_seconds": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0
+            }
+          },
+          "required": [
+            "http_status"
+          ]
+        }
+      },
+      "upstream_contract": "contracts/ai/wire-proxyma-webhook.json",
+      "qualification": "consumer contract"
+    }
+  ]
+}
