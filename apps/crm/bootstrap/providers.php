@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Tenancy\TenantRuntimeServiceProvider;
 use FlexCrm\Modules\AccessControl\Infrastructure\AccessControlServiceProvider;
 use FlexCrm\Modules\Crm\Infrastructure\Providers\CrmBaseServiceProvider;
+use FlexCrm\Modules\Crm\Infrastructure\Providers\CrmSalesServiceProvider;
 use FlexCrm\Modules\OrgStructure\Infrastructure\OrgStructureServiceProvider;
 use FlexCrm\Modules\Tasks\Infrastructure\Providers\WakeupAndViewsServiceProvider;
 use Tenant\Laravel\TenantServiceProvider;
@@ -39,5 +40,6 @@ return [
     OrgStructureServiceProvider::class,
     AccessControlServiceProvider::class,
     CrmBaseServiceProvider::class,
+    CrmSalesServiceProvider::class,
     WakeupAndViewsServiceProvider::class,
 ];

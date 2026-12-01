@@ -5,6 +5,16 @@
             <directory>../Unit</directory>
             <directory>.</directory>
         </testsuite>
+        <testsuite name="CrmSales">
+            <file>../Unit/ConversionInputTest.php</file>
+            <file>../Unit/DealMoneyVatAndAllocatorPropertyTest.php</file>
+            <file>../Unit/LeadModeGracefulDrainTest.php</file>
+            <file>../Unit/StageTransitionRulesTest.php</file>
+            <file>ConvertRequestConcurrencyAndIdempotencyTest.php</file>
+            <file>DealsShareRlsAndRelationsCollationTest.php</file>
+            <file>DealQuoteSyncTest.php</file>
+            <file>StageTransitionerGatesAndStateMachineTest.php</file>
+        </testsuite>
     </testsuites>
     <php>
         <env name="APP_ENV" value="testing" force="true"/>
