@@ -1,3 +1,8 @@
+> [!IMPORTANT]
+> **STATUS: DEFERRED PENDING CORE REFACTOR** (2026-12-01)
+> Phases `00..09` are complete in `main` (`3441c5d`) under the 6-cell architecture (`central`, `crm`, `files`, `messenger`, `feed`, `ai`).
+> Heavy E2E qualification, benchmarks, OCI/SBOM attestation, and contract freeze (`P10.1..P10.4`) are intentionally deferred until after the upcoming core architecture rework (`audit/ench/research`).
+
 # Phase 10 — End-to-End Qualification, Fault-Injection, OCI SBOM/SLSA v1 & Mandatory Double-Review Release Gate
 
 > **Status:** `FINALIZED — Ready for Swarm Execution` (`P10.1..P10.4`, 4 mechanical release-qualification task cards).  
