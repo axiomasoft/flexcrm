@@ -22,6 +22,7 @@ use FlexCrm\Modules\OfficeCollab\Infrastructure\EditorPro\FilesReviewSchema;
 use FlexCrm\Modules\OfficeCollab\Infrastructure\EditorPro\GuardDocxArchive;
 use FlexCrm\Modules\OfficeCollab\Infrastructure\EditorPro\Http\EditorProRoutes;
 use FlexCrm\Modules\OfficeCollab\Infrastructure\EditorPro\Http\RequireFilesReviewRoute;
+use FlexCrm\Modules\OfficeCollab\Infrastructure\EditorPro\Http\SettleReviewJournalCommands;
 use FlexCrm\Modules\OfficeCollab\Infrastructure\EditorPro\ProcessSignedDocxJob;
 use FlexCrm\Modules\OfficeCollab\Infrastructure\EditorPro\Repositories\PgDocxExchangeJobs;
 use FlexCrm\Modules\OfficeCollab\Infrastructure\EditorPro\Repositories\VaultDocxArtifacts;
@@ -32,6 +33,7 @@ use FlexCrm\Modules\OfficeCollab\Infrastructure\Outbox\OutboxReviewBridgeEvents;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Routing\Router;
 use Illuminate\Support\ServiceProvider;
+use Vaulter\Collaboration\Http\Controllers\Collaboration\HubCommandController;
 use Vaulter\EditorPro\Review\Schema\ReviewSchema;
 
 final class EditorProServiceProvider extends ServiceProvider
@@ -42,11 +44,13 @@ final class EditorProServiceProvider extends ServiceProvider
         $config->set('vaulter.routes.middleware.authenticated', [
             ...$config->get('vaulter.routes.middleware.authenticated', []), RequireFilesReviewRoute::class,
         ]);
+        $config->set('vaulter-documents.tiptap.block_ids', true);
         // The review pin protects pruning through Vaulter's RevisionPruneProtection SPI.
         $config->set('vaulter-editor-pro-review.pins.enforce_retention', false);
         // Keep Vaulter operation readiness aligned with the four review tables installed by Files.
         $this->app->extend(ReviewSchema::class, static fn (ReviewSchema $schema): FilesReviewSchema => new FilesReviewSchema($schema));
-
+        $this->app->extend(HubCommandController::class, static fn (HubCommandController $controller, Application $app) =>
+            new SettleReviewJournalCommands($controller, $app));
         $this->app->bind(DocxArchiveGuardPort::class, GuardDocxArchive::class);
         $this->app->bind(DocxArtifactStore::class, VaultDocxArtifacts::class);
         $this->app->bind(DocxExchangeJobs::class, PgDocxExchangeJobs::class);

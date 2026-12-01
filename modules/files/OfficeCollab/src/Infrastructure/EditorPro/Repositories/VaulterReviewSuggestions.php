@@ -7,9 +7,12 @@ namespace FlexCrm\Modules\OfficeCollab\Infrastructure\EditorPro\Repositories;
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\OfficeCollab\Application\Bridge\Services\PublishReviewBridge;
 use FlexCrm\Modules\OfficeCollab\Domain\Review\ReviewSuggestions;
+use FlexCrm\Modules\OfficeCollab\Infrastructure\Outbox\SuggestionDecisionBridge;
 use Illuminate\Contracts\Auth\Access\Authorizable;
+use Illuminate\Contracts\Container\Container;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Str;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Vaulter\Collaboration\Persistence\UpdateLog;
@@ -20,9 +23,11 @@ use Vaulter\Drive\Data\ListOptions;
 use Vaulter\Drive\DriveHandle;
 use Vaulter\Drive\Enums\Access\Ability;
 use Vaulter\Drive\Enums\Operations\OperationKind;
+use Vaulter\Drive\Exceptions\Nodes\InvalidCursorException;
 use Vaulter\Drive\Models\Node;
 use Vaulter\Drive\Operations\DriveContext;
 use Vaulter\EditorPro\Contracts\ContentProtectionPolicy;
+use Vaulter\EditorPro\Review\Contracts\ProposalVisibilityPolicy;
 use Vaulter\EditorPro\Review\Data\StructuralSuggestionInput;
 use Vaulter\EditorPro\Review\Data\TextSuggestion;
 use Vaulter\EditorPro\Review\Data\TextSuggestionInput;
@@ -31,6 +36,7 @@ use Vaulter\EditorPro\Review\ReviewManager;
 use Vaulter\EditorPro\Review\Suggestions\ReviewCapabilities;
 use Vaulter\EditorPro\Review\Suggestions\SnapshotStructuralEdit;
 use Vaulter\EditorPro\Review\Suggestions\SuggestionOverlapDetector;
+use Vaulter\EditorPro\Review\Support\OfficeSuggestionVisibility;
 
 final readonly class VaulterReviewSuggestions implements ReviewSuggestions
 {
@@ -42,6 +48,9 @@ final readonly class VaulterReviewSuggestions implements ReviewSuggestions
         private ReviewManager $review,
         private SuggestionRepository $suggestions,
         private PublishReviewBridge $bridge,
+        private SuggestionDecisionBridge $decisions,
+        private OfficeSuggestionVisibility $visibility,
+        private Container $container,
         private ReviewCapabilities $capabilities,
         private SnapshotStructuralEdit $editor,
         private SuggestionOverlapDetector $overlap,
@@ -52,12 +61,31 @@ final readonly class VaulterReviewSuggestions implements ReviewSuggestions
 
     public function page(ScopeContext $scope, Authorizable $actor, string $node, ListOptions $options): Page
     {
-        return $this->session->run($scope, $actor, $node, Ability::View, OperationKind::Metadata, function (Connection $db, DriveHandle $drive) use ($scope, $node, $options): Page {
-            $page = $this->review->suggestions($drive)->page($node, $options);
-            $document = $this->documents->in($drive)->metadata($node)->documentId;
-            $this->publishDecisions($db, $scope, $node, $document);
+        return $this->session->run($scope, $actor, $node, Ability::View, OperationKind::Metadata, function (
+            Connection $db, DriveHandle $drive, Node $row, DriveContext $context
+        ) use ($scope, $node, $options): Page {
+            $metadata = $this->documents->in($drive)->metadata($node);
+            // Vaulter's operations pagination also settles pending journal writes.
+            $query = $this->suggestions->forDocument($db, $metadata->documentId, $metadata->generation)
+                ->where('tenant_id', $scope->scopeId);
+            if ($options->cursor !== null) {
+                if (!Str::isUuid($options->cursor)) {
+                    throw InvalidCursorException::invalid();
+                }
+                $query->where('id', '>', strtolower($options->cursor));
+            }
+            $query = $this->visibility->apply($query, $context);
+            if ($this->container->bound(ProposalVisibilityPolicy::class)) {
+                $query = $this->visibility->withPhase($query);
+            }
+            $items = $this->suggestions->read($query->limit($options->perPage + 1));
+            if (count($items) > $options->perPage) {
+                array_pop($items);
 
-            return $page;
+                return new Page($items, $items[array_key_last($items)]->id);
+            }
+
+            return new Page($items, null);
         });
     }
 
@@ -151,7 +179,7 @@ final readonly class VaulterReviewSuggestions implements ReviewSuggestions
                     'bridge_context' => json_encode($this->bridge->origin($scope), JSON_THROW_ON_ERROR),
                 ]);
             }
-            $this->publishDecisions($db, $scope, $node, $document);
+            $this->decisions->publish($db, $scope, $node, $document, $id);
 
             return $decision;
         });
@@ -170,19 +198,6 @@ final readonly class VaulterReviewSuggestions implements ReviewSuggestions
         }
 
         return $this->suggestions->read($query)[0];
-    }
-
-    private function publishDecisions(Connection $db, ScopeContext $scope, string $node, string $document): void
-    {
-        $pending = $this->rows($db, $scope, $document)->whereIn('state', ['accepted', 'rejected'])
-            ->whereNotNull('bridge_context')->where('bridge_published', false)->orderBy('id')->limit(100)->lockForUpdate()->get();
-        foreach ($pending as $entry) {
-            $origin = json_decode($entry->bridge_context, true, flags: JSON_THROW_ON_ERROR);
-            $payload = json_decode($entry->payload, true, flags: JSON_THROW_ON_ERROR);
-            $this->bridge->execute($scope, $origin, PublishReviewBridge::SUGGESTION_DECIDED, $node,
-                $entry->id, json_encode([$payload['before'] ?? '', $payload['after'] ?? ''], JSON_THROW_ON_ERROR), (int) $entry->version);
-            $this->rows($db, $scope, $document)->where('id', $entry->id)->update(['bridge_published' => true]);
-        }
     }
 
     private function rows(Connection $db, ScopeContext $scope, string $document): Builder
