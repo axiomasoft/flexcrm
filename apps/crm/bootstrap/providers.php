@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Tenancy\TenantRuntimeServiceProvider;
 use FlexCrm\Modules\AccessControl\Infrastructure\AccessControlServiceProvider;
+use FlexCrm\Modules\Calendar\Infrastructure\CalendarServiceProvider;
 use FlexCrm\Modules\Crm\Infrastructure\Providers\CrmBaseServiceProvider;
 use FlexCrm\Modules\Crm\Infrastructure\Providers\CrmSalesServiceProvider;
 use FlexCrm\Modules\Crm\Infrastructure\Providers\CrmTimelineServiceProvider;
@@ -29,7 +30,7 @@ require_once dirname(__DIR__, 3).'/modules/crm/Tasks/src/Infrastructure/Provider
 require_once dirname(__DIR__, 3).'/modules/crm/Tasks/src/Infrastructure/Providers/TasksAdvancedServiceProvider.php';
 
 spl_autoload_register(static function (string $class): void {
-    foreach (['Crm', 'DynamicProcesses', 'Tasks'] as $module) {
+    foreach (['Calendar', 'Crm', 'DynamicProcesses', 'Tasks'] as $module) {
         $prefix = 'FlexCrm\\Modules\\'.$module.'\\';
         if (str_starts_with($class, $prefix)) {
             $file = dirname(__DIR__, 3).'/modules/crm/'.$module.'/src/'.str_replace('\\', '/', substr($class, strlen($prefix))).'.php';
@@ -60,6 +61,7 @@ return [
     SmartProcessesServiceProvider::class,
     CrmTimelineServiceProvider::class,
     CrmApiServiceProvider::class,
+    CalendarServiceProvider::class,
     SavedViewRoutesServiceProvider::class,
     TenantCommerceServiceProvider::class,
 ];

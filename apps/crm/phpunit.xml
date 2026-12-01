@@ -15,6 +15,12 @@
             <file>../../modules/crm/DynamicProcesses/tests/Integration/SmartProcessTariffAndRlsTest.php</file>
             <file>../../modules/crm/DynamicProcesses/tests/Integration/SmartProcessProductionAccessTest.php</file>
         </testsuite>
+        <testsuite name="Calendar">
+            <directory>../../modules/crm/Calendar/tests/Unit</directory>
+            <directory>../../modules/crm/Calendar/tests/Feature</directory>
+            <directory>../../modules/crm/Calendar/tests/Concurrency</directory>
+            <directory>../../modules/crm/Calendar/tests/Security</directory>
+        </testsuite>
     </testsuites>
     <php>
         <env name="APP_ENV" value="testing" force="true"/>
