@@ -12,6 +12,7 @@ use FlexCrm\Modules\OfficeCollab\Domain\Revocation\PermissionVersionsRepository;
 use FlexCrm\Modules\OfficeCollab\Infrastructure\Persistence\Schema\CollaborationTables;
 use Illuminate\Database\Connection;
 use Illuminate\Support\Str;
+use Vaulter\Collaboration\Revocation\PermissionVersions;
 
 final class CollabRlsIsolationTest extends VaultAclDatabaseTestCase
 {
@@ -36,6 +37,26 @@ final class CollabRlsIsolationTest extends VaultAclDatabaseTestCase
             }
             self::assertSame(1, $versions->bump($scoped, $other, PermissionScope::forVector('global'))->version);
         });
+    }
+
+    public function testUpstreamReadsTheLiteralGlobalKeyAfterScopedWrites(): void
+    {
+        $db = $this->runtimeConnection();
+        $transaction = $this->app->make(OfficeFilesTransactionContext::class);
+        $writes = $this->app->make(PermissionVersionsRepository::class);
+        $reads = $this->app->make(PermissionVersions::class);
+        $first = (string) Str::uuid7();
+        $second = (string) Str::uuid7();
+
+        foreach ([[$first, 0, 2], [$second, 0, 1], [$first, 2, 3]] as [$company, $before, $after]) {
+            $transaction->run($db, FilesTestScope::forCompany($company), static function (Connection $scoped) use ($writes, $reads, $company, $before, $after): void {
+                self::assertSame($before, $reads->of('global'));
+                for ($version = $before + 1; $version <= $after; $version++) {
+                    self::assertSame($version, $writes->bump($scoped, $company, PermissionScope::forVector('global'))->version);
+                }
+                self::assertSame($after, $reads->current((string) Str::uuid7())->global);
+            });
+        }
     }
 
     private function seedCollaboration(Connection $db, string $company): void

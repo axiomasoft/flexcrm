@@ -8,7 +8,7 @@ use Illuminate\Database\ConnectionInterface;
 
 interface PermissionVersionsRepository
 {
-    public function bump(ConnectionInterface $db, string $company, PermissionScope $scope): PermissionChanged;
+    public function bump(ConnectionInterface $db, string $company, PermissionScope $scope, bool $waitForFence = true): PermissionChanged;
 
     /** @param list<PermissionScope> $scopes */
     public function lockForWrite(ConnectionInterface $db, string $company, array $scopes): void;

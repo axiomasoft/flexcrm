@@ -51,10 +51,16 @@ final class OfficeCollabBindings
             'timeout' => 0.25,
             'read_timeout' => 0.25,
         ]);
+        $config->set('database.redis.collab_policy_events', [
+            ...$config->get('database.redis.central', []),
+            'read_timeout' => -1,
+        ]);
     }
 
     public static function integrate(Application $app): void
     {
+        $app->when(CollaborationTariffPolicy::class)->needs(FileSecrets::class)->give(static fn () =>
+            new FileSecrets('/run/secrets/files/tariffler-ed25519'));
         $app->bind(HostUserResolver::class, FilesCollaborationUserResolver::class);
         $app->bind(PermissionVersionSink::class, CollaborationPermissionSink::class);
         $app->bind(ControlTransport::class, CollaborationControlTransport::class);

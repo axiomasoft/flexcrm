@@ -15,6 +15,7 @@ use FlexCrm\Modules\OfficeCollab\Contracts\PermissionVersionBumpPort;
 use FlexCrm\Modules\OfficeCollab\Domain\Revocation\PermissionScope;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Database\ConnectionInterface;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use InvalidArgumentException;
@@ -62,7 +63,14 @@ final readonly class BumpPermissionVersionController
 
         // WireKernel verified the binding and installed the active company GUC before invoking the handler.
         $db->selectOne("SELECT pg_catalog.set_config('vaulter.tenant_id', ?, true)", [$company], false);
-        $changed = $this->versions->bump($db, $company, $scope);
+        try {
+            $changed = $this->versions->bump($db, $company, $scope, waitForFence: false);
+        } catch (QueryException $failure) {
+            if ((string) $failure->getCode() !== '55P03') {
+                throw $failure;
+            }
+            throw new WireError('collaboration_fence_busy', 409, 'Retry the collaboration permission bump.', true);
+        }
 
         return WireResult::applied((object) ['scope_key' => $scope->key(), 'version' => $changed->version]);
     }

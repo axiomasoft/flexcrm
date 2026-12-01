@@ -21,12 +21,12 @@ final readonly class FourVectorPermissionVersionService implements PermissionVer
 {
     public function __construct(private PermissionVersionsRepository $versions, private ControlPublisher $control) {}
 
-    public function bump(ConnectionInterface $db, string $company, PermissionScope $scope): PermissionChanged
+    public function bump(ConnectionInterface $db, string $company, PermissionScope $scope, bool $waitForFence = true): PermissionChanged
     {
         if (!$db instanceof Connection || $db->transactionLevel() < 1) {
             throw new LogicException('Collaboration bumps require an active PostgreSQL transaction.');
         }
-        $change = $this->versions->bump($db, $company, $scope);
+        $change = $this->versions->bump($db, $company, $scope, $waitForFence);
         $db->afterCommit(fn () => $this->publish($change));
 
         return $change;
@@ -68,11 +68,17 @@ final readonly class FourVectorPermissionVersionService implements PermissionVer
 
     public function reconcile(ConnectionInterface $db): int
     {
-        if ($db->transactionLevel() !== 0) {
-            throw new LogicException('Collaboration control delivery requires an idle connection.');
-        }
+        $this->requireIdleConnection($db);
+
+        return $this->deliverCommitted($db, $this->versions->pending($db));
+    }
+
+    /** @param list<PermissionChanged> $changes */
+    public function deliverCommitted(ConnectionInterface $db, array $changes): int
+    {
+        $this->requireIdleConnection($db);
         $sent = 0;
-        foreach ($this->versions->pending($db) as $change) {
+        foreach ($changes as $change) {
             if (!$this->publish($change)) {
                 break;
             }
@@ -81,6 +87,13 @@ final readonly class FourVectorPermissionVersionService implements PermissionVer
         }
 
         return $sent;
+    }
+
+    private function requireIdleConnection(ConnectionInterface $db): void
+    {
+        if ($db->transactionLevel() !== 0) {
+            throw new LogicException('Collaboration control delivery requires an idle connection.');
+        }
     }
 
     private function publish(PermissionChanged $change): bool

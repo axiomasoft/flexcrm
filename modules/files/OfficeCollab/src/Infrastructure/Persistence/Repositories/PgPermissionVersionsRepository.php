@@ -14,10 +14,10 @@ use Symfony\Component\HttpKernel\Exception\ServiceUnavailableHttpException;
 
 final class PgPermissionVersionsRepository implements PermissionVersionsRepository
 {
-    public function bump(ConnectionInterface $db, string $company, PermissionScope $scope): PermissionChanged
+    public function bump(ConnectionInterface $db, string $company, PermissionScope $scope, bool $waitForFence = true): PermissionChanged
     {
         $this->requireTransaction($db);
-        $row = $db->selectOne('SELECT files.collab_bump_permission(?::uuid, ?::varchar) AS version', [$company, $scope->key()], false);
+        $row = $db->selectOne('SELECT files.collab_bump_permission(?::uuid, ?::varchar, ?::boolean) AS version', [$company, $scope->key(), $waitForFence ? 'true' : 'false'], false);
 
         return new PermissionChanged($company, $scope, (int) $row->version);
     }
@@ -59,7 +59,8 @@ final class PgPermissionVersionsRepository implements PermissionVersionsReposito
             $this->requireTransaction($db);
             $rows = $db->table('files.v_collaboration_permission_versions')->useWritePdo()
                 ->where('tenant_id', $company)->whereColumn('published_version', '<', 'version')
-                ->orderBy('updated_at')->orderBy('scope_key')->limit(128)->get()->all();
+                ->whereRaw('changed_in = pg_catalog.pg_current_xact_id_if_assigned()')
+                ->orderBy('scope_key')->get()->all();
         }
 
         return array_map(static fn (object $row): PermissionChanged => new PermissionChanged(

@@ -58,7 +58,7 @@ final readonly class IssueCollaborationTokenAction
         }
         $this->tariffs->requireFeature($scope->accountId);
 
-        return $this->transaction->run($this->database->connection('pgsql'), $scope,
+        $token = $this->transaction->run($this->database->connection('pgsql'), $scope,
             function (Connection $db) use ($scope, $company, $node): CollabTokenDto {
                 $subject = $this->users->find(new ActorRef('org_user', $scope->actorId)) ?? throw new AccessDeniedHttpException();
                 $principal = Actor::user($subject);
@@ -76,6 +76,7 @@ final readonly class IssueCollaborationTokenAction
                 if ($grant->protocol !== 'yjs') {
                     throw new NotFoundHttpException();
                 }
+                $db->selectOne('SELECT files.collab_register_tariff_company()', [], false);
                 $minted = $this->tokens->mint(
                     $grant->principal, $node, $drive, $company, $grant->generation, $grant->schemaVersion,
                     $grant->mode === CollaborationMode::Write, CollaborationOptions::JWT_PROTOCOL,
@@ -86,5 +87,10 @@ final readonly class IssueCollaborationTokenAction
                     $minted['exp'], $minted['jti'], $minted['scope'], FourVector::fromClaim($minted['permissions_version']),
                     $this->options->hubUrl() ?? throw new \LogicException('Collaboration hub URL is required.'));
             });
+
+        // A downgrade between the first tariff check and committing a new company registration.
+        $this->tariffs->requireFeature($scope->accountId);
+
+        return $token;
     }
 }

@@ -48,11 +48,18 @@ final class CollaborationTables
             ALTER TABLE files.v_collaboration_permission_versions
                 DROP CONSTRAINT v_collaboration_permission_versions_pkey,
                 ADD COLUMN tenant_id uuid NOT NULL,
+                ADD COLUMN changed_in xid8,
+                ADD COLUMN tariff_account_id uuid CHECK (tariff_account_id IS NULL OR scope_key = 'global'),
+                ADD COLUMN tariff_epoch bigint NOT NULL DEFAULT 0,
                 ADD COLUMN published_version bigint NOT NULL DEFAULT 0 CHECK (published_version BETWEEN 0 AND version),
+                -- Vaulter reads literal scope keys under RLS. Files owns writes so the same key can exist in each company.
                 ADD PRIMARY KEY (tenant_id, scope_key),
                 ADD CHECK (version BETWEEN 0 AND 9007199254740991);
             CREATE INDEX v_collaboration_pending_control ON files.v_collaboration_permission_versions (updated_at, tenant_id, scope_key)
                 WHERE published_version < version;
+            CREATE INDEX v_collaboration_changed_in ON files.v_collaboration_permission_versions (tenant_id, changed_in);
+            CREATE INDEX v_collaboration_tariff_account ON files.v_collaboration_permission_versions (tariff_account_id, tenant_id)
+                WHERE tariff_account_id IS NOT NULL;
             SQL);
 
         foreach (self::TABLES as $table) {

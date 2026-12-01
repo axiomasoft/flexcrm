@@ -11,5 +11,5 @@ use Illuminate\Database\ConnectionInterface;
 interface PermissionVersionBumpPort
 {
     /** Stage a version change on the caller's verified, active PostgreSQL transaction. */
-    public function bump(ConnectionInterface $db, string $company, PermissionScope $scope): PermissionChanged;
+    public function bump(ConnectionInterface $db, string $company, PermissionScope $scope, bool $waitForFence = true): PermissionChanged;
 }

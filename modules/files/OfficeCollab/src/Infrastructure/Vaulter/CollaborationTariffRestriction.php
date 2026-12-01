@@ -17,8 +17,10 @@ final readonly class CollaborationTariffRestriction
 
     public function requireFeature(string $accountId): void
     {
-        if (!$this->container->bound(TariffGatePort::class)
-            || !$this->container->make(TariffGatePort::class)->hasFeature($accountId, self::FEATURE)) {
+        $allowed = $this->container->bound(TariffGatePort::class)
+            ? $this->container->make(TariffGatePort::class)->hasFeature($accountId, self::FEATURE)
+            : ($this->container->make(CollaborationTariffPolicy::class)->current($accountId)['allowed'] ?? false);
+        if (!$allowed) {
             throw new HttpResponseException(new JsonResponse(['code' => 'tariff_feature_disabled'], 403));
         }
     }

@@ -8,13 +8,23 @@ use Firebase\JWT\JWT;
 use FlexChassis\Kernel\Ports\TariffGatePort;
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexChassis\Testing\ServiceComponentTestCase;
+use FlexChassis\Wire\Server\AuthorizerInterface;
+use FlexChassis\Wire\Server\AuthzSnapshot;
+use FlexChassis\Wire\Server\EpochFenceReaderInterface;
+use FlexChassis\Wire\Server\WireCommandStore;
+use FlexChassis\Wire\Server\WireKernel;
+use FlexChassis\Wire\Signing\WireContext;
+use FlexChassis\Wire\Signing\WireHeaderConfig;
+use FlexChassis\Wire\Tests\Support\WireFixture;
+use FlexChassis\Wire\WireOperation;
+use FlexChassis\Wire\WireProtocol;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\OfficeFilesTransactionContext;
 use FlexCrm\Modules\DocumentVault\Tests\FilesTestScope;
 use FlexCrm\Modules\OfficeCollab\Domain\Revocation\FourVector;
-use FlexCrm\Modules\OfficeCollab\Domain\Revocation\PermissionScope;
-use FlexCrm\Modules\OfficeCollab\Domain\Revocation\PermissionVersionsRepository;
+use FlexCrm\Modules\OfficeCollab\Infrastructure\Vaulter\BumpPermissionVersionController;
 use FlexCrm\Modules\OfficeCollab\Infrastructure\Vaulter\FilesRoomCredentials;
 use Illuminate\Database\Connection;
+use Illuminate\Contracts\Redis\Factory;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Vaulter\Collaboration\CollaborationCallResolver;
@@ -33,11 +43,12 @@ final class FourVectorRoleSwitchFenceIntegrationTest extends ServiceComponentTes
 
         $db = $this->runtimeConnection();
         $transaction = $this->app->make(OfficeFilesTransactionContext::class);
-        $versions = $this->app->make(PermissionVersionsRepository::class);
-        $transaction->run($db, $scope, static function (Connection $scoped) use ($versions, $company): void {
-            $bump = $versions->bump($scoped, $company, PermissionScope::forVector('subject', FilesTestScope::ACTOR, 'org_user'));
-            self::assertSame(1, $bump->version);
-        });
+        $this->switchRoleOverWire($db, $scope);
+        $redis = $this->app->make(Factory::class)->connection('collab_control');
+        $key = 'vaulter:collab:pv:'.$company;
+        self::assertSame(['subject:org_user:'.FilesTestScope::ACTOR => '1'], $redis->hgetall($key));
+        self::assertGreaterThan(300, $redis->ttl($key));
+        self::assertLessThanOrEqual(360, $redis->ttl($key));
 
         $tariff = $this->createStub(TariffGatePort::class);
         $tariff->method('hasFeature')->willReturn(true);
@@ -61,6 +72,34 @@ final class FourVectorRoleSwitchFenceIntegrationTest extends ServiceComponentTes
         $transaction->run($db, $scope, static function (Connection $scoped): void {
             self::assertSame(0, $scoped->table('files.v_collaboration_updates')->count());
         });
+    }
+
+    private function switchRoleOverWire(Connection $db, ScopeContext $scope): void
+    {
+        $keys = new WireFixture();
+        $sender = new WireProtocol(new WireHeaderConfig('FlexCrm', 'crm', signatureSuffix: 'Context-Sig'), $keys);
+        $receiver = new WireProtocol(new WireHeaderConfig('FlexCrm', 'files', signatureSuffix: 'Context-Sig'), $keys);
+        $authorizer = $this->createStub(AuthorizerInterface::class);
+        $authorizer->method('authorize')->willReturn(new AuthzSnapshot(42, 3, 17, 5));
+        $this->app->instance(WireKernel::class, new WireKernel(
+            $receiver, $db, new WireCommandStore('files', 'files_wire_commands', false), $authorizer,
+            $this->createStub(EpochFenceReaderInterface::class),
+            static fn (): ScopeContext => OfficeFilesTransactionContext::forCompany($scope),
+        ));
+        $operation = new WireOperation(BumpPermissionVersionController::OPERATION, 'POST', BumpPermissionVersionController::PATH);
+        $context = WireContext::fromClaims(array_replace(WireFixture::claims(), [
+            'account_id' => $scope->accountId, 'company_id' => $scope->scopeId, 'incarnation' => $scope->incarnation,
+            'actor_id' => $scope->actorId, 'active_role_id' => $scope->activeRoleId, 'active_role_slug' => $scope->activeRoleSlug,
+            'issuer_cell' => 'crm', 'audience_cell' => 'files',
+        ]), $sender->headers);
+        $id = (string) Str::uuid7();
+        $body = json_encode(['scope_vector' => 'subject', 'target_id' => $scope->actorId], JSON_THROW_ON_ERROR);
+        $request = $sender->request($operation, $context, $id, 'p53:'.$id, $body, 1000, WireFixture::TRACE);
+        $headers = ['CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json'];
+        foreach ($request->headers as $name => $value) {
+            $headers['HTTP_'.strtoupper(str_replace('-', '_', $name))] = $value;
+        }
+        $this->call('POST', $request->path, [], [], [], $headers, $request->body)->assertOk();
     }
 
     /** @return array{string,string} */

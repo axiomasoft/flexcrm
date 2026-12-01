@@ -11,50 +11,48 @@ final class CollaborationMutationTriggers
     public static function create(Connection $db): void
     {
         $db->unprepared(<<<'SQL'
-            CREATE FUNCTION files.collab_bump_subtree(company uuid, root_node uuid, drive uuid) RETURNS void
+            CREATE FUNCTION files.collab_bump_subtree(company uuid, root_node uuid, drive uuid, inheriting_only boolean DEFAULT false) RETURNS void
             LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
-            DECLARE targets uuid[];
-                    target uuid;
+            DECLARE target uuid;
             BEGIN
-                SELECT array_agg(id ORDER BY id) INTO targets FROM (
-                    SELECT root_node AS id
-                    UNION
+                FOR target IN
                     SELECT edge.descendant_id FROM files.v_node_ancestors edge
                         JOIN files.v_nodes node ON (node.tenant_id, node.id) = (edge.tenant_id, edge.descendant_id)
                     WHERE edge.tenant_id = company AND edge.drive_id = drive AND edge.ancestor_id = root_node
                         AND node.kind = 'document'
-                    ORDER BY id LIMIT 51
-                ) affected;
-                IF cardinality(targets) > 50 THEN
-                    PERFORM files.collab_bump_permission(company, 'drive:' || drive::text);
-                ELSE
-                    FOREACH target IN ARRAY targets LOOP
-                        PERFORM files.collab_bump_permission(company, 'node:' || target::text);
-                    END LOOP;
-                END IF;
+                        AND (NOT inheriting_only OR NOT edge.crosses_boundary)
+                    ORDER BY edge.descendant_id
+                LOOP
+                    PERFORM files.collab_bump_permission(company, 'node:' || target::text);
+                END LOOP;
             END $$;
 
-            CREATE FUNCTION files.collab_bump_grant_node(company uuid, node_id uuid) RETURNS void
+            CREATE FUNCTION files.collab_bump_grant_node(company uuid, node_id uuid, subtree boolean) RETURNS void
             LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
             DECLARE drive uuid;
+                    room boolean;
             BEGIN
-                SELECT n.drive_id INTO drive FROM files.v_nodes n WHERE n.tenant_id = company AND n.id = node_id;
-                IF drive IS NOT NULL THEN
-                    PERFORM files.collab_bump_subtree(company, node_id, drive);
+                SELECT n.drive_id, n.kind = 'document' INTO drive, room
+                FROM files.v_nodes n WHERE n.tenant_id = company AND n.id = node_id;
+                IF drive IS NOT NULL AND subtree THEN
+                    PERFORM files.collab_bump_subtree(company, node_id, drive, true);
+                ELSIF room THEN
+                    PERFORM files.collab_bump_permission(company, 'node:' || node_id::text);
                 END IF;
             END $$;
 
             CREATE FUNCTION files.collab_on_grant_change() RETURNS trigger
             LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
             BEGIN
-                IF TG_OP <> 'INSERT' THEN
-                    PERFORM files.collab_bump_grant_node(OLD.tenant_id, OLD.node_id);
-                END IF;
                 IF TG_OP = 'INSERT' THEN
-                    PERFORM files.collab_bump_grant_node(NEW.tenant_id, NEW.node_id);
-                ELSIF TG_OP = 'UPDATE' AND (OLD.tenant_id, OLD.node_id)
-                    IS DISTINCT FROM (NEW.tenant_id, NEW.node_id) THEN
-                    PERFORM files.collab_bump_grant_node(NEW.tenant_id, NEW.node_id);
+                    PERFORM files.collab_bump_grant_node(NEW.tenant_id, NEW.node_id, NEW.scope = 'subtree');
+                ELSIF TG_OP = 'DELETE' THEN
+                    PERFORM files.collab_bump_grant_node(OLD.tenant_id, OLD.node_id, OLD.scope = 'subtree');
+                ELSIF (OLD.tenant_id, OLD.node_id) IS NOT DISTINCT FROM (NEW.tenant_id, NEW.node_id) THEN
+                    PERFORM files.collab_bump_grant_node(NEW.tenant_id, NEW.node_id, 'subtree' IN (OLD.scope, NEW.scope));
+                ELSE
+                    PERFORM files.collab_bump_grant_node(OLD.tenant_id, OLD.node_id, OLD.scope = 'subtree');
+                    PERFORM files.collab_bump_grant_node(NEW.tenant_id, NEW.node_id, NEW.scope = 'subtree');
                 END IF;
                 RETURN NULL;
             END $$;
@@ -86,8 +84,8 @@ final class CollaborationMutationTriggers
                 RETURN NULL;
             END $$;
 
-            REVOKE ALL ON FUNCTION files.collab_bump_subtree(uuid, uuid, uuid), files.collab_bump_grant_node(uuid, uuid) FROM PUBLIC;
-            GRANT EXECUTE ON FUNCTION files.collab_bump_subtree(uuid, uuid, uuid), files.collab_bump_grant_node(uuid, uuid) TO office_files_runtime, office_files_worker;
+            REVOKE ALL ON FUNCTION files.collab_bump_subtree(uuid, uuid, uuid, boolean), files.collab_bump_grant_node(uuid, uuid, boolean) FROM PUBLIC;
+            GRANT EXECUTE ON FUNCTION files.collab_bump_subtree(uuid, uuid, uuid, boolean), files.collab_bump_grant_node(uuid, uuid, boolean) TO office_files_runtime, office_files_worker;
             REVOKE ALL ON FUNCTION files.collab_on_grant_change(), files.collab_on_node_change(), files.collab_on_hold_placed() FROM PUBLIC;
 
             CREATE TRIGGER zz_collab_grant_change AFTER INSERT OR UPDATE OR DELETE ON files.v_node_grants
@@ -110,8 +108,8 @@ final class CollaborationMutationTriggers
             DROP FUNCTION files.collab_on_hold_placed();
             DROP FUNCTION files.collab_on_node_change();
             DROP FUNCTION files.collab_on_grant_change();
-            DROP FUNCTION files.collab_bump_grant_node(uuid, uuid);
-            DROP FUNCTION files.collab_bump_subtree(uuid, uuid, uuid);
+            DROP FUNCTION files.collab_bump_grant_node(uuid, uuid, boolean);
+            DROP FUNCTION files.collab_bump_subtree(uuid, uuid, uuid, boolean);
             SQL);
     }
 }
