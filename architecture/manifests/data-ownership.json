@@ -588,8 +588,8 @@
         },
         {
           "schema": "comms",
-          "owner_cell": "comms",
-          "owner_modules": ["Messenger"],
+          "owner_cell": "messenger",
+          "owner_modules": ["Messenger", "Feed"],
           "owner_role": "comms_social_owner",
           "migration_order": 80,
           "rls_mode": "enable_and_force",
@@ -599,6 +599,11 @@
           "table_group_rls": [
             {
               "table_pattern": "msg_*",
+              "rls_mode": "enable_and_force"
+            },
+            {
+              "table_pattern": "msg_erasure_*",
+              "owner_cell": "feed",
               "rls_mode": "enable_and_force"
             },
             {
@@ -636,7 +641,7 @@
         },
         {
           "schema": "social",
-          "owner_cell": "comms",
+          "owner_cell": "feed",
           "owner_modules": ["Feed"],
           "owner_role": "comms_social_owner",
           "migration_order": 85,
@@ -675,8 +680,9 @@
         },
         {
           "schema": "audit",
-          "owner_cell": "comms",
+          "owner_cell": "feed",
           "owner_modules": ["Audit", "Notifications"],
+          "table_group_owners": {"ntf_*": "messenger"},
           "owner_role": "comms_social_owner",
           "migration_order": 90,
           "rls_mode": "enable_and_force",
@@ -759,7 +765,7 @@
         },
         {
           "schema": "integration",
-          "owner_cell": "comms",
+          "owner_cell": "feed",
           "owner_modules": ["packages/outbox"],
           "owner_role": "comms_social_owner",
           "migration_order": 92,

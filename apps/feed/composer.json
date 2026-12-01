@@ -1,0 +1,203 @@
+{
+    "name": "flexcrm/feed",
+    "description": "FlexCRM Feed, Audit & Erasure Cell",
+    "type": "project",
+    "license": "proprietary",
+    "require": {
+        "php": "^8.6",
+        "laravel/framework": "^13.44",
+        "brick/math": "^1.0",
+        "axiomasoft/packman": "0.1.2",
+        "axiomasoft/packman-plugins": "0.1.2",
+        "axiomasoft/packman-schema": "0.1.2",
+        "axiomasoft/tenant": "^1.0",
+        "axiomasoft/tenant-laravel": "^1.0",
+        "axiomasoft/chatom": "^1.0",
+        "axiomasoft/chatom-attachments": "^1.0",
+        "axiomasoft/chatom-poll": "^1.0",
+        "axiomasoft/chatom-voice-message": "^1.0",
+        "axiomasoft/sockit": "0.1.0",
+        "axiomasoft/sockit-groups": "0.1.0",
+        "axiomasoft/sockit-posts": "0.1.0",
+        "axiomasoft/sockit-reactions": "0.1.0"
+    },
+    "conflict": {
+        "axiomasoft/corex": "*"
+    },
+    "extra": {
+        "laravel": {
+            "dont-discover": [
+                "*"
+            ]
+        }
+    },
+    "repositories": [
+        {
+            "type": "path",
+            "url": "../../packages/*"
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/chatom/packages/core",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/chatom": "1.0.0"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/chatom/packages/attachments",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/chatom-attachments": "1.0.0"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/chatom/packages/poll",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/chatom-poll": "1.0.0"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/chatom/packages/voice-message",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/chatom-voice-message": "1.0.0"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/packman/packages/core",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/packman": "0.1.2"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/packman/packages/panels",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/packman-panels": "0.1.2"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/packman/packages/plugins",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/packman-plugins": "0.1.2"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/packman/packages/schema",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/packman-schema": "0.1.2"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/sockit/packages/core",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/sockit": "0.1.0"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/sockit/packages/groups",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/sockit-groups": "0.1.0"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/sockit/packages/posts",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/sockit-posts": "0.1.0"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/sockit/packages/reactions",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/sockit-reactions": "0.1.0"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/tenant/packages/core",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/tenant": "1.0.0"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/tenant/packages/laravel",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/tenant-laravel": "1.0.0"
+                }
+            }
+        }
+    ],
+    "config": {
+        "sort-packages": true,
+        "allow-plugins": {
+            "php-http/discovery": false
+        }
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true,
+    "autoload": {
+        "psr-4": {
+            "FlexCrm\\Feed\\": "bootstrap/",
+            "FlexCrm\\Modules\\Messenger\\": "../../modules/messenger/src/",
+            "FlexCrm\\Modules\\Notifications\\": "../../modules/notifications/src/",
+            "FlexCrm\\Modules\\Audit\\": "../../modules/audit/src/",
+            "FlexCrm\\Modules\\Audit\\Application\\Webhooks\\": "../../modules/messenger/src/Application/Webhooks/",
+            "FlexCrm\\Modules\\Messenger\\Application\\Erasure\\": "../../modules/feed/src/Application/Erasure/",
+            "FlexCrm\\Modules\\Audit\\Infrastructure\\Webhooks\\": "../../modules/messenger/src/Infrastructure/Webhooks/",
+            "FlexCrm\\Modules\\Messenger\\Infrastructure\\Erasure\\": "../../modules/feed/src/Infrastructure/Erasure/",
+            "FlexCrm\\Modules\\Audit\\Presentation\\Http\\Webhooks\\": "../../modules/messenger/src/Presentation/Http/Webhooks/",
+            "FlexCrm\\Modules\\Messenger\\Presentation\\Http\\Erasure\\": "../../modules/feed/src/Presentation/Http/Erasure/",
+            "FlexCrm\\Modules\\Feed\\": "../../modules/feed/src/"
+        }
+    }
+}

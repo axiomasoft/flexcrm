@@ -4,7 +4,7 @@
         "name": "comms.list_channels",
         "wire_name": "comms_list_channels",
         "module": "comms",
-        "owner_cell": "comms",
+        "owner_cell": "messenger",
         "description": "List Messenger channels visible to the admitted principal.",
         "pinned": false,
         "deferred": true,
@@ -37,14 +37,14 @@
         "output_schema": {
             "type": "object"
         },
-        "contract_hash": "jcs-sha256-v1:e4b367adc7429329b413fdc330abbc09b9b7d5df37afeefbff719df3994a9605"
+        "contract_hash": "jcs-sha256-v1:ded75ab7fdc17f4d71b0c0fce12ff7c73a11b07e35c12a9544a7661a0da288c7"
     },
     {
         "schema_version": 1,
         "name": "comms.read_messages",
         "wire_name": "comms_read_messages",
         "module": "comms",
-        "owner_cell": "comms",
+        "owner_cell": "messenger",
         "description": "Read authorized channel messages with PII masked.",
         "pinned": false,
         "deferred": true,
@@ -83,14 +83,14 @@
         "output_schema": {
             "type": "object"
         },
-        "contract_hash": "jcs-sha256-v1:a0f1b1cc5249661bae09f1c8334b0bc5bd14c5f46139baa720df769364d60b29"
+        "contract_hash": "jcs-sha256-v1:af014337fca3b9efa69039da302951d18827dcc361e166d63bb919f246bca555"
     },
     {
         "schema_version": 1,
         "name": "comms.search_messages",
         "wire_name": "comms_search_messages",
         "module": "comms",
-        "owner_cell": "comms",
+        "owner_cell": "messenger",
         "description": "Search messages with live channel access filtering and PII masking.",
         "pinned": false,
         "deferred": true,
@@ -130,14 +130,14 @@
         "output_schema": {
             "type": "object"
         },
-        "contract_hash": "jcs-sha256-v1:3473852686453ed351e87d4b45e5a07439096c09de44464d4873f7beacc08d29"
+        "contract_hash": "jcs-sha256-v1:55a5a21df3fe209d694dbcd622dd23cff9d20dd7ebdb8fb4393bb2f757698028"
     },
     {
         "schema_version": 1,
         "name": "comms.get_entity_discussion",
         "wire_name": "comms_get_entity_discussion",
         "module": "comms",
-        "owner_cell": "comms",
+        "owner_cell": "messenger",
         "description": "Read an authorized discussion linked to a CRM entity.",
         "pinned": false,
         "deferred": true,
@@ -182,14 +182,14 @@
         "output_schema": {
             "type": "object"
         },
-        "contract_hash": "jcs-sha256-v1:10a39d914240c7fc8c146a99777e2aa5f7211f39b9000728fb0cf4277f2c935e"
+        "contract_hash": "jcs-sha256-v1:619bc2650d424bd64d30b11b9ec498580a9219c868ba3bb7f5cfa4f7f639ca2e"
     },
     {
         "schema_version": 1,
         "name": "comms.post_message",
         "wire_name": "comms_post_message",
         "module": "comms",
-        "owner_cell": "comms",
+        "owner_cell": "messenger",
         "description": "Post a message in an authorized Messenger channel.",
         "pinned": false,
         "deferred": true,
@@ -224,14 +224,14 @@
         "output_schema": {
             "type": "object"
         },
-        "contract_hash": "jcs-sha256-v1:b4824806457cb0d9a8e85cb9b79579b8d900fa6b8de4b2f8e1114460c8895292"
+        "contract_hash": "jcs-sha256-v1:a0a5c47260395b3c15ae050f41764294ddc24e4ca1bbf3d4131e8c5329a8816c"
     },
     {
         "schema_version": 1,
         "name": "comms.open_direct",
         "wire_name": "comms_open_direct",
         "module": "comms",
-        "owner_cell": "comms",
+        "owner_cell": "messenger",
         "description": "Open a direct channel with one admitted recipient.",
         "pinned": false,
         "deferred": true,
@@ -260,14 +260,14 @@
         "output_schema": {
             "type": "object"
         },
-        "contract_hash": "jcs-sha256-v1:c82ac1b0e211b26c22830a7e2ee596fd06f205f97a46517041944d5a9cf0264f"
+        "contract_hash": "jcs-sha256-v1:8efdd7057854c71246c329348940622d3b7c3f5ef774a2034bf101cf74a1095e"
     },
     {
         "schema_version": 1,
         "name": "comms.post_entity_comment",
         "wire_name": "comms_post_entity_comment",
         "module": "comms",
-        "owner_cell": "comms",
+        "owner_cell": "messenger",
         "description": "Comment on an authorized CRM entity discussion.",
         "pinned": false,
         "deferred": true,
@@ -308,14 +308,14 @@
         "output_schema": {
             "type": "object"
         },
-        "contract_hash": "jcs-sha256-v1:8733b52c897570c25745ce4178ee538ee1981988e6a52e3596a73ed690b806e5"
+        "contract_hash": "jcs-sha256-v1:4d708eba92241c44c9e3b657a9f6f274aff08c3a407c0e097e88f9613a0495b9"
     },
     {
         "schema_version": 1,
         "name": "comms.post_omnichannel_whisper",
         "wire_name": "comms_post_omnichannel_whisper",
         "module": "comms",
-        "owner_cell": "comms",
+        "owner_cell": "messenger",
         "description": "Post a private omnichannel whisper for staff.",
         "pinned": false,
         "deferred": true,
@@ -350,14 +350,14 @@
         "output_schema": {
             "type": "object"
         },
-        "contract_hash": "jcs-sha256-v1:9da1538517c21089b51ac883388be05100b1c5225362694bc5738e5bd8dd50fe"
+        "contract_hash": "jcs-sha256-v1:a34ea85fde4a35134e8560c1fbb245cc6b8235e069bf8151dd750b217f45adba"
     },
     {
         "schema_version": 1,
         "name": "comms.send_omnichannel_reply",
         "wire_name": "comms_send_omnichannel_reply",
         "module": "comms",
-        "owner_cell": "comms",
+        "owner_cell": "messenger",
         "description": "Send a confirmed external omnichannel reply.",
         "pinned": false,
         "deferred": true,
@@ -392,14 +392,14 @@
         "output_schema": {
             "type": "object"
         },
-        "contract_hash": "jcs-sha256-v1:19b5205d712c1aef63bedcac3e10d9b9e7db3bc1860984f1bf719f5310ec8e62"
+        "contract_hash": "jcs-sha256-v1:a31d6c8053f675c31f9219b918eff3f7353dc5ffa101d954d2df3d2b58534ee6"
     },
     {
         "schema_version": 1,
         "name": "comms.create_poll",
         "wire_name": "comms_create_poll",
         "module": "comms",
-        "owner_cell": "comms",
+        "owner_cell": "messenger",
         "description": "Create a poll in an authorized Messenger channel.",
         "pinned": false,
         "deferred": true,
@@ -465,14 +465,14 @@
         "output_schema": {
             "type": "object"
         },
-        "contract_hash": "jcs-sha256-v1:c58eff6617e63686464570157ce1899e07fb11db6baba5a34c820b9a37ff3041"
+        "contract_hash": "jcs-sha256-v1:bcd981eb29aca0a95757ac9ec142fbba1139070ea5497fb9ca3a2cd307d2055f"
     },
     {
         "schema_version": 1,
         "name": "comms.write_agent_reply_slot",
         "wire_name": "comms_write_agent_reply_slot",
         "module": "comms",
-        "owner_cell": "comms",
+        "owner_cell": "messenger",
         "description": "Write a reply to the single preallocated agent slot.",
         "pinned": false,
         "deferred": true,
@@ -507,14 +507,14 @@
         "output_schema": {
             "type": "object"
         },
-        "contract_hash": "jcs-sha256-v1:d721264886b3149e6f2a5ff8d59b163ee3e66edca9a5501bb751477915bf69c9"
+        "contract_hash": "jcs-sha256-v1:d99b7c3102d3f115abbc3a713f0829b1cec1c3eca95fc82adfce6555bf7c3a02"
     },
     {
         "schema_version": 1,
         "name": "soc.list_feed",
         "wire_name": "soc_list_feed",
         "module": "soc",
-        "owner_cell": "comms",
+        "owner_cell": "feed",
         "description": "List feed entries visible to the admitted principal.",
         "pinned": false,
         "deferred": true,
@@ -545,14 +545,14 @@
         "output_schema": {
             "type": "object"
         },
-        "contract_hash": "jcs-sha256-v1:7d052f4f0913128119a91528995328a43f76eec7d742e235b9e749e67f358d01"
+        "contract_hash": "jcs-sha256-v1:2afa9fec7af69f1985d29652b2dda3832808814cfaadb7f03b6a5063531f0d69"
     },
     {
         "schema_version": 1,
         "name": "soc.get_post",
         "wire_name": "soc_get_post",
         "module": "soc",
-        "owner_cell": "comms",
+        "owner_cell": "feed",
         "description": "Read a visible CompanyFeed post.",
         "pinned": false,
         "deferred": true,
@@ -579,14 +579,14 @@
         "output_schema": {
             "type": "object"
         },
-        "contract_hash": "jcs-sha256-v1:6294fa274a85693d75ada2fab8fbed0e38dcffbc3ea48e92b0576fcf2137bffb"
+        "contract_hash": "jcs-sha256-v1:7556080a1d00ce4890b24fc21300647a3bd7432a297fba3c07f74400cea26a8f"
     },
     {
         "schema_version": 1,
         "name": "soc.search_feed",
         "wire_name": "soc_search_feed",
         "module": "soc",
-        "owner_cell": "comms",
+        "owner_cell": "feed",
         "description": "Search the CompanyFeed with fresh access filtering.",
         "pinned": false,
         "deferred": true,
@@ -624,14 +624,14 @@
         "output_schema": {
             "type": "object"
         },
-        "contract_hash": "jcs-sha256-v1:c7e41f816e0dfd2088c797368677d5ea7d904f361279bc2d25b83f906c31ebfb"
+        "contract_hash": "jcs-sha256-v1:bbf2715d21acbdaa110ed01d2ba440e80d2215b085c3e9e1ac78f8c5c50bec5c"
     },
     {
         "schema_version": 1,
         "name": "soc.list_groups",
         "wire_name": "soc_list_groups",
         "module": "soc",
-        "owner_cell": "comms",
+        "owner_cell": "feed",
         "description": "List groups visible to the admitted principal.",
         "pinned": false,
         "deferred": true,
@@ -662,14 +662,14 @@
         "output_schema": {
             "type": "object"
         },
-        "contract_hash": "jcs-sha256-v1:81375a3816bbaf493bab88cf18c61f46c0c7ea0819f0a095c7dcbd641f3c10d5"
+        "contract_hash": "jcs-sha256-v1:a44be0dcf8e9478ca710e4a5bbaa9949636563e3b25538b5912f943e86833243"
     },
     {
         "schema_version": 1,
         "name": "soc.get_ack_report",
         "wire_name": "soc_get_ack_report",
         "module": "soc",
-        "owner_cell": "comms",
+        "owner_cell": "feed",
         "description": "Read the authorized acknowledgement report for an announcement.",
         "pinned": false,
         "deferred": true,
@@ -708,14 +708,14 @@
         "output_schema": {
             "type": "object"
         },
-        "contract_hash": "jcs-sha256-v1:8d8a1373cb89b85b34a9f8ca5829ce539795e69139d040b83f05c2570952e256"
+        "contract_hash": "jcs-sha256-v1:6df9f8774ed5713355a27df40108b661d05902c87e32985e021315f4d7c405f3"
     },
     {
         "schema_version": 1,
         "name": "soc.get_poll_results",
         "wire_name": "soc_get_poll_results",
         "module": "soc",
-        "owner_cell": "comms",
+        "owner_cell": "feed",
         "description": "Read authorized poll results with anonymity thresholds enforced.",
         "pinned": false,
         "deferred": true,
@@ -742,14 +742,14 @@
         "output_schema": {
             "type": "object"
         },
-        "contract_hash": "jcs-sha256-v1:2396a3265b092509b4a7c0c88b519aa8fcb4c30b5cac1b82507f5239bd23c264"
+        "contract_hash": "jcs-sha256-v1:9831faf9a0e70883ad5428bd04478696993e9490b54574c1e88f1e624f040772"
     },
     {
         "schema_version": 1,
         "name": "soc.create_post",
         "wire_name": "soc_create_post",
         "module": "soc",
-        "owner_cell": "comms",
+        "owner_cell": "feed",
         "description": "Create a confirmed post on one eligible feed surface.",
         "pinned": false,
         "deferred": true,
@@ -791,14 +791,14 @@
         "output_schema": {
             "type": "object"
         },
-        "contract_hash": "jcs-sha256-v1:b8e68191769b3ccdd9351fbbebcdec4cb62c08ccd4bbb6e0eec0637cdefccdd3"
+        "contract_hash": "jcs-sha256-v1:6b432c80daca1cf8555bd30c5c47ceda5c902771d109f7d791b807f44d6227fa"
     },
     {
         "schema_version": 1,
         "name": "soc.publish_company_announcement",
         "wire_name": "soc_publish_company_announcement",
         "module": "soc",
-        "owner_cell": "comms",
+        "owner_cell": "feed",
         "description": "Publish a company announcement after a confirmed reach preview.",
         "pinned": false,
         "deferred": true,
@@ -839,14 +839,14 @@
         "output_schema": {
             "type": "object"
         },
-        "contract_hash": "jcs-sha256-v1:992dd1ff430937e94acb5f3076a6e0bd05198b98fa68a1ca9ecdecb912726703"
+        "contract_hash": "jcs-sha256-v1:65a81e5728592264bf3674034245dcb1346141dff8679534c70320b278aec85c"
     },
     {
         "schema_version": 1,
         "name": "soc.acknowledge_announcement",
         "wire_name": "soc_acknowledge_announcement",
         "module": "soc",
-        "owner_cell": "comms",
+        "owner_cell": "feed",
         "description": "Acknowledge an announcement on behalf of its confirmed subject.",
         "pinned": false,
         "deferred": true,
@@ -875,14 +875,14 @@
         "output_schema": {
             "type": "object"
         },
-        "contract_hash": "jcs-sha256-v1:c8583643c66ac00abf974971d46671a95a1a8e796f6a90583886e262bf65e537"
+        "contract_hash": "jcs-sha256-v1:0bbfee7e83128c3dc60f833f6f696d398767580360a3a8bf6cb8df4a690911ff"
     },
     {
         "schema_version": 1,
         "name": "soc.create_poll",
         "wire_name": "soc_create_poll",
         "module": "soc",
-        "owner_cell": "comms",
+        "owner_cell": "feed",
         "description": "Create a company feed poll after confirmation.",
         "pinned": false,
         "deferred": true,
@@ -943,15 +943,15 @@
         "output_schema": {
             "type": "object"
         },
-        "contract_hash": "jcs-sha256-v1:1475b2df777baa9eb4e1416c42206e943e778e417b435fb0417752f595163cf6"
+        "contract_hash": "jcs-sha256-v1:5439761490134854762b9f1e1371c9b6f8bd5d81917056332c0b8d77eff88af8"
     },
     {
         "schema_version": 1,
         "name": "soc.vote_poll",
         "wire_name": "soc_vote_poll",
         "module": "soc",
-        "owner_cell": "comms",
-        "description": "Record the subject’s confirmed choices on one feed poll.",
+        "owner_cell": "feed",
+        "description": "Record the subject\u2019s confirmed choices on one feed poll.",
         "pinned": false,
         "deferred": true,
         "cache_scope": "none",
@@ -989,14 +989,14 @@
         "output_schema": {
             "type": "object"
         },
-        "contract_hash": "jcs-sha256-v1:f5c65ff864b5a838ca787bc8cc5c749245c967d90775f176d81cf524a5600aa0"
+        "contract_hash": "jcs-sha256-v1:4f3ae37d8a89d53d110b4b169e7d5f0d9c73c8274c54528f39fed5d04a2fb834"
     },
     {
         "schema_version": 1,
         "name": "soc.create_group",
         "wire_name": "soc_create_group",
         "module": "soc",
-        "owner_cell": "comms",
+        "owner_cell": "feed",
         "description": "Create one company group within the available tariff quota.",
         "pinned": false,
         "deferred": true,
@@ -1026,14 +1026,14 @@
         "output_schema": {
             "type": "object"
         },
-        "contract_hash": "jcs-sha256-v1:77c7329cca9cbeae24833e97e060a0812c24ff6ef364c40528c83e63f3dc416d"
+        "contract_hash": "jcs-sha256-v1:104deb2789611cd1ac89329dd797cf8072e3090c913ccc0c7f6a1b8cae7a35b6"
     },
     {
         "schema_version": 1,
         "name": "soc.manage_group_member",
         "wire_name": "soc_manage_group_member",
         "module": "soc",
-        "owner_cell": "comms",
+        "owner_cell": "feed",
         "description": "Apply a confirmed membership change to one group member.",
         "pinned": false,
         "deferred": true,
@@ -1075,15 +1075,15 @@
         "output_schema": {
             "type": "object"
         },
-        "contract_hash": "jcs-sha256-v1:feb3634477cc47ab6e55d0c6bad041db9ba9b66b16843a6874957859848457cf"
+        "contract_hash": "jcs-sha256-v1:e242b2955133ad2cb3707d7045b759c4c671d6e468fd3ec4f67580a7885b6774"
     },
     {
         "schema_version": 1,
         "name": "ntf.list_notifications",
         "wire_name": "ntf_list_notifications",
         "module": "ntf",
-        "owner_cell": "comms",
-        "description": "List the principal’s notification inbox.",
+        "owner_cell": "messenger",
+        "description": "List the principal\u2019s notification inbox.",
         "pinned": false,
         "deferred": true,
         "cache_scope": "none",
@@ -1116,15 +1116,15 @@
         "output_schema": {
             "type": "object"
         },
-        "contract_hash": "jcs-sha256-v1:3b6591efedc143ad4ea729a367ea854cba8a2248c5dbfa15999cccf12996e36e"
+        "contract_hash": "jcs-sha256-v1:be4a9fb0d0a10f8e37301fbd44016d3a51d22e642bed370a88bd9e4ba18178b8"
     },
     {
         "schema_version": 1,
         "name": "ntf.mark_read",
         "wire_name": "ntf_mark_read",
         "module": "ntf",
-        "owner_cell": "comms",
-        "description": "Mark one notification in the principal’s inbox as read.",
+        "owner_cell": "messenger",
+        "description": "Mark one notification in the principal\u2019s inbox as read.",
         "pinned": false,
         "deferred": true,
         "cache_scope": "none",
@@ -1150,14 +1150,14 @@
         "output_schema": {
             "type": "object"
         },
-        "contract_hash": "jcs-sha256-v1:8ca4dcbd478b50a933e6bbd23d4b042ac00d3a0f67d7becc751e77df454ee8cb"
+        "contract_hash": "jcs-sha256-v1:29360e4e55fa53ee346ba4811a3f8d2e505e5ddcb79f448e918cf09eef8cd6d8"
     },
     {
         "schema_version": 1,
         "name": "ntf.update_preferences",
         "wire_name": "ntf_update_preferences",
         "module": "ntf",
-        "owner_cell": "comms",
+        "owner_cell": "messenger",
         "description": "Update one channel preference of the admitted principal.",
         "pinned": false,
         "deferred": true,
@@ -1195,14 +1195,14 @@
         "output_schema": {
             "type": "object"
         },
-        "contract_hash": "jcs-sha256-v1:b8d14764edaeb1300838a0edb4b9bfd3bc76b51edc042ab1f413e6aca470c0fd"
+        "contract_hash": "jcs-sha256-v1:437b9ce3ab964c7ac93ddf3069329462d90847a32981eca47df2c46658b66586"
     },
     {
         "schema_version": 1,
         "name": "audit.query_events",
         "wire_name": "audit_query_events",
         "module": "audit",
-        "owner_cell": "comms",
+        "owner_cell": "feed",
         "description": "Read scoped and redacted events from the audit log.",
         "pinned": false,
         "deferred": true,
@@ -1235,14 +1235,14 @@
         "output_schema": {
             "type": "object"
         },
-        "contract_hash": "jcs-sha256-v1:b2a21012d929e443e3e664c5717da602c74d2c373f965ebd69cb117042140422"
+        "contract_hash": "jcs-sha256-v1:45b986b1301e058bc9ea167e0b4637e357cb719117b2a8b6751870696ab2f4fa"
     },
     {
         "schema_version": 1,
         "name": "audit.verify_merkle_proof",
         "wire_name": "audit_verify_merkle_proof",
         "module": "audit",
-        "owner_cell": "comms",
+        "owner_cell": "feed",
         "description": "Verify the Merkle inclusion proof of a visible audit event.",
         "pinned": false,
         "deferred": true,
@@ -1271,14 +1271,14 @@
         "output_schema": {
             "type": "object"
         },
-        "contract_hash": "jcs-sha256-v1:f2ac9e620c307a30f43729d86ee7a10015b2046068ff9da88c541538b3e83b90"
+        "contract_hash": "jcs-sha256-v1:68bcfabf66247344c452bb1d4df46d2795e70cfc018fa5a983e848acb97b1ac9"
     },
     {
         "schema_version": 1,
         "name": "audit.export_compliance_bundle",
         "wire_name": "audit_export_compliance_bundle",
         "module": "audit",
-        "owner_cell": "comms",
+        "owner_cell": "feed",
         "description": "Export a confirmed compliance bundle from a sealed audit snapshot.",
         "pinned": false,
         "deferred": true,
@@ -1312,6 +1312,6 @@
         "output_schema": {
             "type": "object"
         },
-        "contract_hash": "jcs-sha256-v1:f43cb8927abdbdcb3861bb87903a02fef9bcea584468b17c091c5e3938613710"
+        "contract_hash": "jcs-sha256-v1:7b1374bfc7d8f2f74783cc7c44572e1b482110f3e3d21784e54182ed9da25f2b"
     }
 ]

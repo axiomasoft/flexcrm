@@ -55,7 +55,13 @@ final class AstFactsErrorFormatter implements ErrorFormatter
                     return false;
                 };
                 $rows = array_fill_keys(array_values(ExportAstFactsRule::COLLECTORS), []);
-                $moduleCells = array_column(modules(), 'cell', 'namespace');
+                $moduleCells = [];
+                foreach (modules() as $module) {
+                    foreach ([$module['namespace'], ...($module['namespace_aliases'] ?? [])] as $namespace) {
+                        $moduleCells[$namespace] = $module['cell'];
+                    }
+                }
+                uksort($moduleCells, static fn (string $left, string $right): int => strlen($right) <=> strlen($left));
                 $files = [];
                 foreach ($analysisResult->getCollectedData() as $item) {
                     $collector = ExportAstFactsRule::COLLECTORS[$item->getCollectorType()] ?? null;
@@ -77,7 +83,7 @@ final class AstFactsErrorFormatter implements ErrorFormatter
                         }
                         if (isset($fact['target'])) {
                             foreach ($moduleCells as $namespace => $targetCell) {
-                                if (str_starts_with($fact['target'], $namespace.'\\')) {
+                                if (str_starts_with($fact['target'], $namespace.'\\') || str_starts_with($fact['target'], $namespace.'::')) {
                                     $fact['target_cell'] = $targetCell;
                                     break;
                                 }

@@ -115,7 +115,7 @@
   "$defs": {
     "CellName": {
       "type": "string",
-      "enum": ["central", "crm", "files", "comms", "ai"]
+      "enum": ["central", "crm", "files", "messenger", "feed", "ai"]
     },
     "BoundaryFreeJsonSchema": {
       "type": "object",

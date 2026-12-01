@@ -28,7 +28,8 @@ final class ServiceBootTest extends ModuleTestCase
         yield 'central' => ['central'];
         yield 'crm' => ['crm'];
         yield 'files' => ['files'];
-        yield 'comms' => ['comms'];
+        yield 'messenger' => ['messenger'];
+        yield 'feed' => ['feed'];
         yield 'ai' => ['ai'];
     }
 
@@ -40,7 +41,7 @@ final class ServiceBootTest extends ModuleTestCase
     }
 
     #[DataProvider('cells')]
-    public function testAllFiveCellsBootWithPinnedSecurityAndMigrationInvariants(string $cellName): void
+    public function testAllSixCellsBootWithPinnedSecurityAndMigrationInvariants(string $cellName): void
     {
         $root = dirname(__DIR__, 4);
         $this->assertCellBootsCleanly($root.'/apps/'.$cellName, testReadyAndProxy: false);
@@ -171,13 +172,14 @@ final class ServiceBootTest extends ModuleTestCase
             self::assertSame(false, $config->get('cache.serializable_classes'));
             self::assertSame('local', $config->get('runtime.trusted_proxy'));
             self::assertSame($namespace.'_cache_', $config->get('cache.prefix'));
-            self::assertSame($namespace.'_', $config->get('database.redis.options.prefix'));
+            self::assertSame($namespace === 'messenger' ? 'comms_' : $namespace.'_', $config->get('database.redis.options.prefix'));
             $sessionStore = $namespace === 'central' ? 'flexcrm_session' : $namespace.'_session';
             self::assertSame($sessionStore, $config->get('session.store'));
             self::assertSame(2, $config->get('database.redis.session.database'));
             self::assertSame('central', $config->get('queue.failed.database'));
             self::assertSame(['central'], $config->get('tenant.central_cache_stores'));
-            self::assertSame($namespace.':'.$manifest['processes']['worker']['queues'][0], $config->get('queue.connections.database.queue'));
+            $queueNamespace = $manifest['processes']['worker']['queue_namespace'] ?? $namespace;
+            self::assertSame($queueNamespace.':'.$manifest['processes']['worker']['queues'][0], $config->get('queue.connections.database.queue'));
             self::assertSame(implode(',', [...$manifest['db']['schemas'], 'ext', 'pg_temp']), $config->get('database.connections.pgsql.search_path'));
             self::assertTrue($config->get('database.connections.pgsql.options')[Pgsql::ATTR_DISABLE_PREPARES]);
             self::assertFalse($config->get('database.connections.pgsql.options')[PDO::ATTR_PERSISTENT]);

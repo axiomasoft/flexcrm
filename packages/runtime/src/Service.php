@@ -26,6 +26,7 @@ final class Service
         $searchPath = SchemaSearchPath::from(array_values(array_unique([...$manifest['schemas'], 'ext'])));
         $namespace = str_replace('-', '_', $serviceId);
         $queues = $manifest['queues'];
+        $queueNamespace = $manifest['queueNamespace'] ?? $namespace;
         $role = $manifest['role'];
         $plane = $manifest['plane'];
 
@@ -58,7 +59,7 @@ final class Service
             });
 
         $builder->create()->afterBootstrapping(LoadConfiguration::class,
-            static function (Application $app) use ($namespace, $serviceId, $queues, $role, $searchPath, $plane): void {
+            static function (Application $app) use ($namespace, $serviceId, $queues, $queueNamespace, $role, $searchPath, $plane): void {
                 /** @var Repository $config */
                 $config = $app->make('config');
                 $default = $config->get('database.default');
@@ -109,7 +110,7 @@ final class Service
                     'runtime.service_id' => $serviceId,
                     'runtime.runtime_role' => $role,
                     'runtime.trusted_proxy' => 'local',
-                    'runtime.queue_names' => array_map(static fn (string $queue): string => $namespace.':'.$queue, $queues),
+                    'runtime.queue_names' => array_map(static fn (string $queue): string => $queueNamespace.':'.$queue, $queues),
                     'runtime.readiness_connection' => $default,
                     'database.connections.pgsql' => $connection,
                     'database.connections.central' => $central,
@@ -124,7 +125,7 @@ final class Service
                     'session.driver' => 'redis',
                     'session.connection' => 'session',
                     'session.store' => $namespace.'_session',
-                    'queue.connections.database.queue' => $namespace.':'.$queues[0],
+                    'queue.connections.database.queue' => $queueNamespace.':'.$queues[0],
                 ]);
                 if (!$config->has('tenant.central_cache_stores')) {
                     $config->set('tenant.central_cache_stores', ['central']);
@@ -135,7 +136,7 @@ final class Service
     }
 
     /**
-     * @return array{schemas: non-empty-list<string>, queues: non-empty-list<string>, role: string, plane: ?string}
+     * @return array{schemas: non-empty-list<string>, queues: non-empty-list<string>, role: string, plane: ?string, queueNamespace: ?string}
      */
     private static function parseManifest(string $basePath, string $serviceId): array
     {
@@ -154,11 +155,13 @@ final class Service
 
         $rawSchemas = $db['schemas'] ?? null;
         $rawQueues = $worker['queues'] ?? null;
+        $queueNamespace = $worker['queue_namespace'] ?? null;
         $role = $roles['runtime'] ?? null;
         $plane = $db['plane'] ?? null;
 
         if (!is_array($rawSchemas) || !array_is_list($rawSchemas) || $rawSchemas === []
             || !is_array($rawQueues) || !array_is_list($rawQueues) || $rawQueues === []
+            || ($queueNamespace !== null && (!is_string($queueNamespace) || preg_match('/\A[a-z][a-z0-9_]*\z/', $queueNamespace) !== 1))
             || !is_string($role) || preg_match('/\A[a-z][a-z0-9_]*_runtime\z/', $role) !== 1
             || ($plane !== null && !is_string($plane))) {
             throw new RuntimeException('Invalid service manifest schemas, queues or runtime role.');
@@ -179,7 +182,7 @@ final class Service
             $queues[] = $queue;
         }
 
-        return ['schemas' => $schemas, 'queues' => $queues, 'role' => $role, 'plane' => $plane];
+        return ['schemas' => $schemas, 'queues' => $queues, 'role' => $role, 'plane' => $plane, 'queueNamespace' => $queueNamespace];
     }
 
     /**

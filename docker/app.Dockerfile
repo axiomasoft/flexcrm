@@ -71,15 +71,16 @@ COPY .private-vendor/ ./.private-vendor/
 COPY apps/ ./apps/
 
 RUN case "${CELL}" in \
-      central|crm|files|comms|ai) ;; \
+      central|crm|files|messenger|feed|ai) ;; \
       *) echo "Invalid CELL=${CELL}" >&2; exit 1 ;; \
     esac \
     && find /opt/flexcrm/apps -mindepth 1 -maxdepth 1 -type d ! -name "${CELL}" -exec rm -rf {} + \
-    && if [ "${CELL}" = "crm" ]; then \
-         find /opt/flexcrm/modules -mindepth 1 -maxdepth 1 -type d ! -name "${CELL}" ! -name "verticals" -exec rm -rf {} +; \
-       else \
-         find /opt/flexcrm/modules -mindepth 1 -maxdepth 1 -type d ! -name "${CELL}" -exec rm -rf {} +; \
-       fi \
+    && case "${CELL}" in \
+         crm) find modules -mindepth 1 -maxdepth 1 -type d ! -name crm ! -name verticals -exec rm -rf {} + ;; \
+         messenger) find modules -mindepth 1 -maxdepth 1 -type d ! -name messenger ! -name notifications ! -name audit -exec rm -rf {} + ;; \
+         feed) find modules -mindepth 1 -maxdepth 1 -type d ! -name feed ! -name audit ! -name messenger ! -name notifications -exec rm -rf {} + ;; \
+         *) find modules -mindepth 1 -maxdepth 1 -type d ! -name "${CELL}" -exec rm -rf {} + ;; \
+       esac \
     && cd "/opt/flexcrm/apps/${CELL}" \
     && composer install --no-dev --prefer-dist --classmap-authoritative \
     && php -d opcache.file_cache_read_only=0 -r ' \
@@ -370,7 +371,7 @@ CMD ["queue:work", "--tries=3"]
 
 # ── 7. Laravel Reverb WebSocket Broker Target (PHP 8.6 + ext-uv, :8081) ──────────────
 FROM php-base AS reverb
-ENV FLEXCRM_CELL=comms \
+ENV FLEXCRM_CELL=messenger \
     FLEXCRM_PHP_MEMORY_LIMIT=256M \
     REVERB_SCALING_ENABLED=true \
     REVERB_PORT=8081
@@ -383,8 +384,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends libuv1-dev \
 
 COPY --from=cell-builder --chown=10001:10001 /opt/flexcrm /opt/flexcrm
 COPY --from=cell-builder --chown=10001:10001 /var/cache/opcache /var/cache/opcache
-RUN test -d /opt/flexcrm/apps/comms \
-    && ln -s /opt/flexcrm/apps/comms /app
+RUN test -d /opt/flexcrm/apps/messenger \
+    && ln -s /opt/flexcrm/apps/messenger /app
 
 RUN <<'BUILD'
 set -eu

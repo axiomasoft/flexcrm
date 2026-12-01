@@ -39,7 +39,7 @@
           },
           "path": {
             "type": "string",
-            "pattern": "^modules/(central|crm|files|comms|ai)/.+\\.php$",
+            "pattern": "^modules/(central|crm|files|messenger|notifications|feed|audit|ai)/.+\\.php$",
             "not": { "pattern": "^modules/verticals/" }
           },
           "attribute": { "const": "InTransactionPort" },

@@ -263,7 +263,7 @@ final class FetchPrivateTest extends TestCase
         $this->assertArrayNotHasKey('laravel/framework', $rootComposer['require'] ?? []);
         $this->assertSame('*', $rootComposer['conflict']['laravel/framework'] ?? null);
 
-        $cells = ['central', 'crm', 'files', 'comms', 'ai'];
+        $cells = ['central', 'crm', 'files', 'messenger', 'feed', 'ai'];
         foreach ($cells as $cell) {
             $cellDir = $this->repoRoot . '/apps/' . $cell;
             $this->assertFileExists($cellDir . '/service.json');
@@ -312,7 +312,7 @@ final class FetchPrivateTest extends TestCase
             $this->assertMatchesRegularExpression("/'serializable_classes'\s*=>\s*false/", $cacheCfgRaw);
         }
 
-        foreach (['central', 'crm', 'files', 'comms', 'ai', 'verticals'] as $modDir) {
+        foreach (['central', 'crm', 'files', 'ai', 'verticals'] as $modDir) {
             $this->assertFileExists($this->repoRoot . '/modules/' . $modDir . '/.gitkeep');
         }
     }
@@ -333,12 +333,12 @@ final class FetchPrivateTest extends TestCase
         $this->assertNotContains('axiomasoft/commerz-subscriptions', $cpReqs);
         $this->assertNotContains('laravel/reverb', $cpReqs);
 
-        foreach (['central', 'crm', 'files', 'ai'] as $nonReverbCell) {
+        foreach (['central', 'crm', 'files', 'feed', 'ai'] as $nonReverbCell) {
             $c = json_decode((string) file_get_contents($this->repoRoot . '/apps/' . $nonReverbCell . '/composer.json'), true);
             $this->assertArrayNotHasKey('laravel/reverb', $c['require'] ?? []);
         }
-        $comms = json_decode((string) file_get_contents($this->repoRoot . '/apps/comms/composer.json'), true);
-        $this->assertArrayHasKey('laravel/reverb', $comms['require'] ?? []);
+        $messenger = json_decode((string) file_get_contents($this->repoRoot . '/apps/messenger/composer.json'), true);
+        $this->assertArrayHasKey('laravel/reverb', $messenger['require'] ?? []);
     }
 
     public function testSchemasAndManifestsValidateWithOpisAndForbidRemoteRefsAndVerticalInTx(): void
@@ -379,7 +379,7 @@ final class FetchPrivateTest extends TestCase
 
         // 3. Validate all 5 apps/*/service.json against architecture/schemas/service.schema.json
         $serviceSchema = json_decode((string) file_get_contents($this->repoRoot . '/architecture/schemas/service.schema.json'), false, 512, JSON_THROW_ON_ERROR);
-        foreach (['central', 'crm', 'files', 'comms', 'ai'] as $cell) {
+        foreach (['central', 'crm', 'files', 'messenger', 'feed', 'ai'] as $cell) {
             $svcPath = $this->repoRoot . "/apps/{$cell}/service.json";
             $svcData = json_decode((string) file_get_contents($svcPath), false, 512, JSON_THROW_ON_ERROR);
             $res = $validator->validate($svcData, $serviceSchema);
@@ -434,12 +434,12 @@ final class FetchPrivateTest extends TestCase
         ];
         $this->assertFalse($validator->validate($seedData, $seedSchema)->isValid(), 'Seed 0 MUST be rejected.');
 
-        // 7. Resource budget exact 29.25 GiB / 19 containers arithmetic check
+        // 7. Resource budget exact 32.0 GiB / 21 containers arithmetic check
         $budgets = json_decode((string) file_get_contents($this->repoRoot . '/architecture/manifests/resource-budgets.json'), true, 512, JSON_THROW_ON_ERROR);
         $sumMib = array_sum(array_column($budgets['containers'], 'mem_limit_mib'));
-        $this->assertCount(19, $budgets['containers']);
-        $this->assertSame(29952, $sumMib);
-        $this->assertSame(29.25, $sumMib / 1024);
+        $this->assertCount(21, $budgets['containers']);
+        $this->assertSame(32768, $sumMib);
+        $this->assertEquals(32, $sumMib / 1024);
 
         // 8. Capabilities operations & events counts > 0
         $caps = json_decode((string) file_get_contents($this->repoRoot . '/architecture/manifests/capabilities.json'), true, 512, JSON_THROW_ON_ERROR);

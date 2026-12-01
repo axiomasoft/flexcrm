@@ -44,10 +44,22 @@ trait BootAssertions
         $repo = dirname($base, 2);
         $modules = json_decode(file_get_contents($repo.'/architecture/manifests/modules.json'), true, 512, JSON_THROW_ON_ERROR);
         foreach ($modules['modules'] as $module) {
-            if ($module['cell'] !== $service['id']) {
-                $class = $module['namespace'].'\\'.$module['id'].'ServiceProvider';
+            if ($module['cell'] === $service['id']) {
+                continue;
+            }
+            $class = $module['namespace'].'\\'.$module['id'].'ServiceProvider';
+            if ($service['id'] === 'feed' && $module['id'] === 'Messenger') {
+                self::assertFalse($app->providerIsLoaded($class), "Sibling module provider was registered: $class");
+            } else {
                 self::assertFalse(class_exists($class), "Sibling module provider was autoloaded: $class");
             }
+        }
+        if ($service['id'] === 'messenger') {
+            self::assertFalse($app->providerIsLoaded(\FlexCrm\Modules\Audit\Infrastructure\EventsAuditServiceProvider::class));
+        }
+        if ($service['id'] === 'feed') {
+            self::assertFalse($app->providerIsLoaded(\FlexCrm\Modules\Notifications\Infrastructure\NotificationsServiceProvider::class));
+            self::assertFalse($app->providerIsLoaded(\Laravel\Reverb\ReverbServiceProvider::class));
         }
         foreach (\Composer\Autoload\ClassLoader::getRegisteredLoaders() as $loader) {
             foreach ($loader->getPrefixesPsr4() as $namespace => $prefixPaths) {
@@ -56,10 +68,13 @@ trait BootAssertions
                 }
                 foreach ($prefixPaths as $path) {
                     $resolved = realpath($path);
-                    foreach (['central', 'crm', 'files', 'comms', 'ai'] as $other) {
+                    foreach (['central', 'crm', 'files', 'messenger', 'feed', 'ai'] as $other) {
                         if ($other !== $service['id'] && $resolved !== false) {
                             self::assertStringNotContainsString('/apps/'.$other.'/', $resolved.'/');
-                            self::assertStringNotContainsString('/modules/'.$other.'/', $resolved.'/');
+                            // Feed borrows the Chatom and realtime client adapters for erasure.
+                            if ($service['id'] !== 'feed' || $other !== 'messenger') {
+                                self::assertStringNotContainsString('/modules/'.$other.'/', $resolved.'/');
+                            }
                         }
                     }
                 }

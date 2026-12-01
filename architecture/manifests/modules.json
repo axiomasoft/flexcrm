@@ -228,9 +228,9 @@
     },
     {
       "id": "Audit",
-      "cell": "comms",
+      "cell": "feed",
       "kind": "core",
-      "path": "modules/comms/Audit",
+      "path": "modules/audit",
       "namespace": "FlexCrm\\Modules\\Audit",
       "depends_on": [],
       "owns_schemas": ["audit"],
@@ -238,9 +238,9 @@
     },
     {
       "id": "Notifications",
-      "cell": "comms",
+      "cell": "messenger",
       "kind": "core",
-      "path": "modules/comms/Notifications",
+      "path": "modules/notifications",
       "namespace": "FlexCrm\\Modules\\Notifications",
       "depends_on": ["Audit"],
       "owns_schemas": ["audit"],
@@ -248,10 +248,11 @@
     },
     {
       "id": "Messenger",
-      "cell": "comms",
+      "cell": "messenger",
       "kind": "core",
-      "path": "modules/comms/Messenger",
+      "path": "modules/messenger",
       "namespace": "FlexCrm\\Modules\\Messenger",
+      "namespace_aliases": ["FlexCrm\\Modules\\Audit\\Application\\Webhooks", "FlexCrm\\Modules\\Audit\\Infrastructure\\Webhooks", "FlexCrm\\Modules\\Audit\\Presentation\\Http\\Webhooks", "FlexCrm\\Modules\\Messenger\\Presentation\\Http\\Erasure\\RequireMessengerTariff", "FlexCrm\\Modules\\Messenger\\Presentation\\Http\\Erasure\\RequireOmnichannelWebhookEntitlement"],
       "depends_on": ["Audit", "Notifications"],
       "owns_schemas": ["comms"],
       "owns_prefixes": [
@@ -265,20 +266,20 @@
         "msg_realtime_",
         "msg_omnichannel_",
         "msg_search_",
-        "msg_erasure_",
         "msg_retention_",
         "webhook_"
       ]
     },
     {
       "id": "Feed",
-      "cell": "comms",
+      "cell": "feed",
       "kind": "core",
-      "path": "modules/comms/Feed",
+      "path": "modules/feed",
       "namespace": "FlexCrm\\Modules\\Feed",
+      "namespace_aliases": ["FlexCrm\\Modules\\Messenger\\Application\\Erasure", "FlexCrm\\Modules\\Messenger\\Infrastructure\\Erasure", "FlexCrm\\Modules\\Messenger\\Presentation\\Http\\Erasure"],
       "depends_on": ["Messenger", "Audit", "Notifications"],
-      "owns_schemas": ["social"],
-      "owns_prefixes": ["sck_", "feed_", "activity_stream_"]
+      "owns_schemas": ["social", "comms"],
+      "owns_prefixes": ["sck_", "feed_", "activity_stream_", "msg_erasure_"]
     },
     {
       "id": "ExternalEgress",

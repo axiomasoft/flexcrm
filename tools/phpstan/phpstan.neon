@@ -11,7 +11,9 @@ parameters:
         analyse:
             - ../../apps/*/tests/* (?)
             - ../../apps/*/vendor/* (?)
+            - ../../modules/*/tests/* (?)
             - ../../modules/*/*/tests/* (?)
+            - ../../modules/*/vendor/* (?)
             - ../../modules/*/*/vendor/* (?)
             - ../../packages/*/tests/* (?)
             - ../../packages/*/vendor/* (?)

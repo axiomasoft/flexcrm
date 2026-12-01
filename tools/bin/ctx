@@ -50,17 +50,22 @@ cli(static function () use ($argv): void {
         $labels = [1 => 'ast_fact', 'contract_schema', 'manifest_policy', 'test_invariant', 'doc_adr'];
         $tiers[$tier][] = ['evidence_tier' => "tier{$tier}_".$labels[$tier], 'name' => $name, 'path' => $path] + $extra;
     };
+    $missingAstFacts = [];
     foreach (CELLS as $cell) {
         $path = "apps/$cell/service.json";
         $service = json(ROOT.'/'.$path);
-        $fact = facts($cell);
-        foreach ($fact['facts'] as $type => $rows) {
-            foreach ($rows as $row) {
-                if (containsQuery($row, $query)) {
-                    $add(1, $row['symbol'] ?? $row['target'] ?? $row['name'] ?? $type, $row['path'],
-                        ['line' => $row['line'] ?? 1, 'fact' => $type]);
+        if (is_file(ROOT."/architecture/generated/ast-facts/$cell.json")) {
+            $fact = facts($cell);
+            foreach ($fact['facts'] as $type => $rows) {
+                foreach ($rows as $row) {
+                    if (containsQuery($row, $query)) {
+                        $add(1, $row['symbol'] ?? $row['target'] ?? $row['name'] ?? $type, $row['path'],
+                            ['line' => $row['line'] ?? 1, 'fact' => $type]);
+                    }
                 }
             }
+        } else {
+            $missingAstFacts[] = $cell;
         }
         foreach (array_merge([$cell], $service['modules'], $service['vertical_modules'] ?? [], $service['rest_prefixes'], $service['wire_prefixes'], array_values($service['processes']['http']['health']), $service['db']['schemas']) as $name) {
             if (containsQuery($name, $query)) {
@@ -104,5 +109,9 @@ cli(static function () use ($argv): void {
     foreach ($rows as $row) {
         $unique[json_encode($row, JSON_THROW_ON_ERROR)] = $row;
     }
-    echo compactRows(['query' => $query], $unique, $command === 'slice' ? 12288 : 2560);
+    $header = ['query' => $query];
+    if ($missingAstFacts !== []) {
+        $header['ast_facts_missing'] = $missingAstFacts;
+    }
+    echo compactRows($header, $unique, $command === 'slice' ? 12288 : 2560);
 });

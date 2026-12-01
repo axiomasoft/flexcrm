@@ -50,11 +50,12 @@
         "required": ["id", "cell", "kind", "path", "namespace", "depends_on", "owns_schemas", "owns_prefixes"],
         "properties": {
           "id": { "type": "string", "minLength": 1 },
-          "cell": { "type": "string", "enum": ["central", "crm", "files", "comms", "ai"] },
+          "cell": { "type": "string", "enum": ["central", "crm", "files", "messenger", "feed", "ai"] },
           "kind": { "type": "string", "enum": ["core", "vertical"] },
           "tariff_slot": { "type": "string" },
           "path": { "type": "string", "minLength": 1 },
           "namespace": { "type": "string", "minLength": 1 },
+          "namespace_aliases": { "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
           "depends_on": { "type": "array", "items": { "type": "string" } },
           "owns_schemas": { "type": "array", "minItems": 1, "items": { "type": "string" } },
           "owns_prefixes": { "type": "array", "minItems": 1, "items": { "type": "string" } },

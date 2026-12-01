@@ -73,7 +73,7 @@ if (!is_string($cell) || $cell === '') {
     exit(2);
 }
 
-$phpCells = ['central', 'crm', 'files', 'comms', 'ai'];
+$phpCells = ['central', 'crm', 'files', 'messenger', 'feed', 'ai'];
 $sidecars = ['vaulter-collab-hub', 'vaulter-sheets-runtime', 'vaulter-sheets-realtime'];
 
 $dockerfile = null;
@@ -94,7 +94,7 @@ if (in_array($cell, $phpCells, true)) {
 } elseif ($cell === 'reverb') {
     $dockerfile = 'docker/app.Dockerfile';
     $target = 'reverb';
-    $extraArgs[] = 'CELL=comms';
+    $extraArgs[] = 'CELL=messenger';
 } elseif (in_array($cell, $sidecars, true)) {
     $dockerfile = "docker/sidecars/{$cell}.Dockerfile";
     $target = 'runtime';

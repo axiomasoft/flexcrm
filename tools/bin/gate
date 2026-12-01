@@ -25,7 +25,7 @@ export CANDIDATE_SHA="${CANDIDATE_SHA:-$(git rev-parse HEAD)}"
 work="$(mktemp -d)"
 receipt="${receipt:-$work/gate.json}"
 state="$work/state.json"
-all_cells='["central","crm","files","comms","ai"]'
+all_cells='["central","crm","files","messenger","feed","ai"]'
 impact_json=''
 if [[ "$requested" == pr-fast ]]; then
   rc=0
@@ -113,7 +113,7 @@ test -z "$(git status --porcelain --untracked-files=normal)"
 "$PHP_BIN" tools/bin/workspace facts-check
 "$PHP_BIN" -r 'exit(PHP_VERSION_ID >= 80600 && PHP_VERSION_ID < 80700 ? 0 : 1);'
 "$PHP_BIN" "$(command -v composer)" check-platform-reqs
-for cell in central crm files comms ai; do
+for cell in central crm files messenger feed ai; do
   "$PHP_BIN" "$(command -v composer)" --working-dir="apps/$cell" check-platform-reqs
   jq -e '.require["laravel/framework"] == "^13.44" and .require.php == "^8.6"' "apps/$cell/composer.json" >/dev/null
   jq -e 'any(.packages[]; .name == "laravel/framework" and (.version | test("^v?13\\.(4[4-9]|[5-9][0-9]|[0-9]{3,})\\.")))' "apps/$cell/composer.lock" >/dev/null

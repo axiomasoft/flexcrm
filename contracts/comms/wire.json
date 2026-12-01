@@ -1,30 +1,34 @@
 {
   "schema_version": 1,
-  "owner": "comms",
+  "wire_identity": "comms",
   "operations": [
     {
       "name": "comms.comms.ensure_entity_channel",
       "method": "POST",
       "path": "/internal/v1/comms/ensure-entity-channel",
-      "direction": "inbound"
+      "direction": "inbound",
+      "owner_cell": "messenger"
     },
     {
       "name": "comms.comms.revoke_entity_channel_access",
       "method": "POST",
       "path": "/internal/v1/comms/revoke-entity-channel-access",
-      "direction": "inbound"
+      "direction": "inbound",
+      "owner_cell": "messenger"
     },
     {
       "name": "comms.comms.append_audit_record",
       "method": "POST",
       "path": "/internal/v1/comms/append-audit-record",
-      "direction": "inbound"
+      "direction": "inbound",
+      "owner_cell": "feed"
     },
     {
       "name": "comms.comms.dispatch_notification_batch",
       "method": "POST",
       "path": "/internal/v1/comms/dispatch-notification-batch",
-      "direction": "inbound"
+      "direction": "inbound",
+      "owner_cell": "messenger"
     },
     {
       "name": "comms.comms.erase_subject_data",
@@ -80,67 +84,100 @@
         }
       },
       "authorization_header": "X-FlexCrm-Erasure-Authorization",
-      "required_capability": "compliance.erasure.manage"
+      "required_capability": "compliance.erasure.manage",
+      "owner_cell": "feed"
     },
     {
       "name": "comms.comms.entities_exists_batch",
       "method": "POST",
       "path": "/internal/v1/comms/entities/exists-batch",
-      "direction": "inbound"
+      "direction": "inbound",
+      "owner_cell": "messenger"
     },
     {
       "name": "cp.entitlements.get_signed_snapshot",
       "method": "GET",
       "path": "/internal/v1/entitlements/{accountId}/snapshot",
-      "direction": "outbound"
+      "direction": "outbound",
+      "consumer_cells": [
+        "messenger",
+        "feed"
+      ]
     },
     {
       "name": "files.uploads.create_session",
       "method": "POST",
       "path": "/internal/v1/files/uploads/create-session",
-      "direction": "outbound"
+      "direction": "outbound",
+      "consumer_cells": [
+        "messenger"
+      ]
     },
     {
       "name": "files.blobs.bind_pointer",
       "method": "POST",
       "path": "/internal/v1/files/blobs/bind-pointer",
-      "direction": "outbound"
+      "direction": "outbound",
+      "consumer_cells": [
+        "messenger"
+      ]
     },
     {
       "name": "files.acl.evaluate_batch",
       "method": "POST",
       "path": "/internal/v1/files/acl/evaluate-batch",
-      "direction": "outbound"
+      "direction": "outbound",
+      "consumer_cells": [
+        "messenger",
+        "feed"
+      ]
     },
     {
       "name": "crm.access.evaluate",
       "method": "POST",
       "path": "/internal/v1/access/evaluate",
-      "direction": "outbound"
+      "direction": "outbound",
+      "consumer_cells": [
+        "messenger",
+        "feed"
+      ]
     },
     {
       "name": "crm.access.check_batch",
       "method": "POST",
       "path": "/internal/v1/access/check_batch",
-      "direction": "outbound"
+      "direction": "outbound",
+      "consumer_cells": [
+        "messenger",
+        "feed"
+      ]
     },
     {
       "name": "crm.crm.resolve_inbound_conversation",
       "method": "POST",
       "path": "/internal/v1/crm/resolve-inbound-conversation",
-      "direction": "outbound"
+      "direction": "outbound",
+      "consumer_cells": [
+        "messenger"
+      ]
     },
     {
       "name": "files.nodes.request_erasure",
       "method": "POST",
       "path": "/internal/v1/files/nodes/request-erasure",
-      "direction": "outbound"
+      "direction": "outbound",
+      "consumer_cells": [
+        "feed"
+      ]
     },
     {
       "name": "files.nodes.get_erasure_status",
       "method": "GET",
       "path": "/internal/v1/files/nodes/erasure/{erasure_id}",
-      "direction": "outbound"
+      "direction": "outbound",
+      "consumer_cells": [
+        "feed"
+      ]
     },
     {
       "name": "ai.knowkit.purge_subject",
@@ -229,7 +266,10 @@
             "status"
           ]
         }
-      }
+      },
+      "consumer_cells": [
+        "feed"
+      ]
     },
     {
       "name": "ai.proxyma.deliver_webhook",
@@ -317,7 +357,10 @@
         }
       },
       "upstream_contract": "contracts/ai/wire-proxyma-webhook.json",
-      "qualification": "consumer contract"
+      "qualification": "consumer contract",
+      "consumer_cells": [
+        "messenger"
+      ]
     }
   ]
 }

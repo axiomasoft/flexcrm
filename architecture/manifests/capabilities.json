@@ -175,16 +175,27 @@
       "target_phase": "P5.7"
     },
     {
-      "id": "wire.comms_social.discussions_and_audit",
-      "owner_cell": "comms",
+      "id": "wire.messenger.discussions_and_notifications",
+      "owner_cell": "messenger",
       "prefix": "/internal/v1/comms",
       "operations": [
         "comms.comms.ensure_entity_channel",
         "comms.comms.revoke_entity_channel_access",
-        "comms.comms.append_audit_record",
         "comms.comms.dispatch_notification_batch",
-        "comms.comms.erase_subject_data",
         "comms.comms.entities_exists_batch"
+      ],
+      "sla_p99_ms": 100,
+      "idempotency": "jcs-sha256-v1",
+      "evidence_tier": "declared_in_catalog",
+      "target_phase": "P6.6"
+    },
+    {
+      "id": "wire.feed.audit_and_erasure",
+      "owner_cell": "feed",
+      "prefix": "/internal/v1/comms",
+      "operations": [
+        "comms.comms.append_audit_record",
+        "comms.comms.erase_subject_data"
       ],
       "sla_p99_ms": 100,
       "idempotency": "jcs-sha256-v1",
@@ -219,7 +230,7 @@
   "webhook_capabilities": [
     {
       "id": "webhooks.comms_social.outbound",
-      "owner_cell": "comms",
+      "owner_cell": "messenger",
       "egress_provider_cell": "ai",
       "rest_prefix": "/api/v1/webhooks",
       "tariff_feature": "comms.webhooks.enabled",
@@ -276,11 +287,20 @@
       "target_phase": "P5.7"
     },
     {
-      "id": "events.comms_social",
-      "owner_cell": "comms",
+      "id": "events.messenger",
+      "owner_cell": "messenger",
       "routing_scope": "intra_account",
-      "prefixes": ["comms.*", "soc.*", "ntf.*", "audit.*", "webhook.*"],
+      "prefixes": ["comms.*", "ntf.*", "webhook.*"],
       "transport": "packages/outbox + Laravel Reverb (:8081) pre-ACK intents + Proxyma deliver-webhook",
+      "evidence_tier": "declared_in_catalog",
+      "target_phase": "P6.6"
+    },
+    {
+      "id": "events.feed",
+      "owner_cell": "feed",
+      "routing_scope": "intra_account",
+      "prefixes": ["soc.*", "audit.*"],
+      "transport": "packages/outbox (Contour A integration.publish_event_v1)",
       "evidence_tier": "declared_in_catalog",
       "target_phase": "P6.6"
     },
@@ -316,10 +336,10 @@
       { "module": "sp", "owner_cell": "crm", "tool_count": 3, "tariff_slot": "plan", "evidence_tier": "declared_in_catalog", "target_phase": "P7.2" },
       { "module": "vaulter", "owner_cell": "files", "tool_count": 7, "tariff_slot": "plan", "evidence_tier": "declared_in_catalog", "target_phase": "P7.6" },
       { "module": "office", "owner_cell": "files", "tool_count": 7, "tariff_slot": "plan", "evidence_tier": "declared_in_catalog", "target_phase": "P7.6" },
-      { "module": "comms", "owner_cell": "comms", "tool_count": 11, "tariff_slot": "plan", "evidence_tier": "declared_in_catalog", "target_phase": "P7.4" },
-      { "module": "soc", "owner_cell": "comms", "tool_count": 13, "tariff_slot": "plan", "evidence_tier": "declared_in_catalog", "target_phase": "P7.4" },
-      { "module": "ntf", "owner_cell": "comms", "tool_count": 3, "tariff_slot": "plan", "evidence_tier": "declared_in_catalog", "target_phase": "P7.4" },
-      { "module": "audit", "owner_cell": "comms", "tool_count": 3, "tariff_slot": "plan", "evidence_tier": "declared_in_catalog", "target_phase": "P7.4" },
+      { "module": "comms", "owner_cell": "messenger", "tool_count": 11, "tariff_slot": "plan", "evidence_tier": "declared_in_catalog", "target_phase": "P7.4" },
+      { "module": "soc", "owner_cell": "feed", "tool_count": 13, "tariff_slot": "plan", "evidence_tier": "declared_in_catalog", "target_phase": "P7.4" },
+      { "module": "ntf", "owner_cell": "messenger", "tool_count": 3, "tariff_slot": "plan", "evidence_tier": "declared_in_catalog", "target_phase": "P7.4" },
+      { "module": "audit", "owner_cell": "feed", "tool_count": 3, "tariff_slot": "plan", "evidence_tier": "declared_in_catalog", "target_phase": "P7.4" },
       { "module": "commerce", "owner_cell": "crm", "tool_count": 8, "tariff_slot": "app:tenant_commerce", "evidence_tier": "declared_in_catalog", "target_phase": "P8.1" },
       { "module": "cal", "owner_cell": "crm", "tool_count": 12, "tariff_slot": "plan", "evidence_tier": "declared_in_catalog", "target_phase": "P9.1" },
       { "module": "att", "owner_cell": "crm", "tool_count": 13, "tariff_slot": "app:attendance", "evidence_tier": "declared_in_catalog", "target_phase": "P9.2" },

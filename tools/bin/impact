@@ -22,7 +22,7 @@ try {
             && !str_starts_with($path, 'contracts/_shared/'), "Shared or unclassified path: $path");
         $owners = [];
         foreach (CELLS as $cell) {
-            foreach (array_merge(cellRoots($cell), ["contracts/$cell"]) as $root) {
+            foreach (array_merge(cellRoots($cell), cellContractRoots($cell)) as $root) {
                 if (str_starts_with($path, "$root/")) {
                     $owners[] = $cell;
                 }

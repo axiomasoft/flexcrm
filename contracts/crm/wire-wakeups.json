@@ -44,7 +44,8 @@
     "tasks.wakeup.due": {
       "schemaVersion": 1,
       "producerCell": "crm",
-      "consumerCell": "comms",
+      "consumerCell": "feed",
+      "deliveryConsumer": "comms",
       "consumerRole": "comms_social_worker",
       "payload": {
         "$ref": "#/$defs/wakeup_due_payload"

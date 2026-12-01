@@ -13,7 +13,7 @@ help:
 	  'FlexCRM Canonical Compose & Supply Chain Targets:' \
 	  '  make up            Start dev/CI stack (compose.yaml w/ SeaweedFS)' \
 	  '  make down          Stop dev/CI stack' \
-	  '  make prod-check    Lint canonical root compose.prod.yaml (19 containers, 29.25 GiB)' \
+	  '  make prod-check    Lint canonical root compose.prod.yaml (21 containers, 32.0 GiB)' \
 	  '  make prod-doctor   Run production hardening & secret rotation diagnostics' \
 	  '  make image-build   Build OCI archive w/ SPDX SBOM + SLSA v1 (CELL=<cell> DEST=<path>)' \
 	  '  make verify-oci    Verify SPDX SBOM + SLSA v1 predicates in OCI archive (OCI_TAR=<path>)' \

@@ -42,7 +42,8 @@
                 "central",
                 "crm",
                 "files",
-                "comms",
+                "messenger",
+                "feed",
                 "ai"
             ],
             "options": {
@@ -66,7 +67,8 @@
                         "central",
                         "crm",
                         "files",
-                        "comms",
+                        "messenger",
+                        "feed",
                         "ai"
                     ]
                 },
@@ -78,7 +80,8 @@
                         "central",
                         "crm",
                         "files",
-                        "comms",
+                        "messenger",
+                        "feed",
                         "ai"
                     ]
                 },
@@ -90,7 +93,8 @@
                         "central",
                         "crm",
                         "files",
-                        "comms",
+                        "messenger",
+                        "feed",
                         "ai"
                     ]
                 },
@@ -119,7 +123,8 @@
                         "central",
                         "crm",
                         "files",
-                        "comms",
+                        "messenger",
+                        "feed",
                         "ai"
                     ]
                 },
@@ -132,7 +137,8 @@
                         "central",
                         "crm",
                         "files",
-                        "comms",
+                        "messenger",
+                        "feed",
                         "ai"
                     ]
                 }
@@ -155,7 +161,8 @@
                 "central",
                 "crm",
                 "files",
-                "comms",
+                "messenger",
+                "feed",
                 "ai"
             ],
             "options": {
@@ -176,7 +183,8 @@
                         "central",
                         "crm",
                         "files",
-                        "comms",
+                        "messenger",
+                        "feed",
                         "ai"
                     ]
                 },
@@ -188,7 +196,8 @@
                         "central",
                         "crm",
                         "files",
-                        "comms",
+                        "messenger",
+                        "feed",
                         "ai"
                     ]
                 },
@@ -845,7 +854,8 @@
             "commit": "d8a319c3b83daad8aed37ea2df9349b3371e7f24",
             "token_env": "CHATOM_TOKEN",
             "consumers": [
-                "comms"
+                "messenger",
+                "feed"
             ],
             "options": {
                 "reference": "config",
@@ -865,7 +875,8 @@
                     "subdir": "packages/core",
                     "version": "1.0.0",
                     "consumers": [
-                        "comms"
+                        "messenger",
+                        "feed"
                     ]
                 },
                 {
@@ -873,7 +884,8 @@
                     "subdir": "packages/attachments",
                     "version": "1.0.0",
                     "consumers": [
-                        "comms"
+                        "messenger",
+                        "feed"
                     ]
                 },
                 {
@@ -881,7 +893,7 @@
                     "subdir": "packages/forum",
                     "version": "1.0.0",
                     "consumers": [
-                        "comms"
+                        "messenger"
                     ]
                 },
                 {
@@ -889,7 +901,8 @@
                     "subdir": "packages/poll",
                     "version": "1.0.0",
                     "consumers": [
-                        "comms"
+                        "messenger",
+                        "feed"
                     ]
                 },
                 {
@@ -897,7 +910,8 @@
                     "subdir": "packages/voice-message",
                     "version": "1.0.0",
                     "consumers": [
-                        "comms"
+                        "messenger",
+                        "feed"
                     ]
                 },
                 {
@@ -905,7 +919,7 @@
                     "subdir": "packages/webhooks",
                     "version": "1.0.0",
                     "consumers": [
-                        "comms"
+                        "messenger"
                     ]
                 },
                 {
@@ -914,7 +928,7 @@
                     "version": "1.0.0",
                     "dev_only": true,
                     "consumers": [
-                        "comms"
+                        "messenger"
                     ]
                 }
             ],
@@ -933,7 +947,7 @@
             "commit": "801fff08bdb5d79f7428e1f37e1524361571c9a7",
             "token_env": "SOCKIT_TOKEN",
             "consumers": [
-                "comms"
+                "feed"
             ],
             "options": {
                 "reference": "config",
@@ -951,7 +965,7 @@
                     "subdir": "packages/core",
                     "version": "0.1.0",
                     "consumers": [
-                        "comms"
+                        "feed"
                     ]
                 },
                 {
@@ -959,7 +973,7 @@
                     "subdir": "packages/groups",
                     "version": "0.1.0",
                     "consumers": [
-                        "comms"
+                        "feed"
                     ]
                 },
                 {
@@ -967,7 +981,7 @@
                     "subdir": "packages/posts",
                     "version": "0.1.0",
                     "consumers": [
-                        "comms"
+                        "feed"
                     ]
                 },
                 {
@@ -975,7 +989,7 @@
                     "subdir": "packages/reactions",
                     "version": "0.1.0",
                     "consumers": [
-                        "comms"
+                        "feed"
                     ]
                 },
                 {
@@ -984,7 +998,7 @@
                     "version": "0.1.0",
                     "dev_only": true,
                     "consumers": [
-                        "comms"
+                        "feed"
                     ]
                 }
             ],
@@ -1299,10 +1313,11 @@
     "dry_run": {
         "cells": [
             "ai",
-            "comms",
             "central",
             "crm",
-            "files"
+            "feed",
+            "files",
+            "messenger"
         ],
         "stage3_consumer_fixtures": [
             "edufy",
@@ -1358,7 +1373,8 @@
             ],
             "composer_sat_offline_solved_cells": [
                 "crm",
-                "comms"
+                "messenger",
+                "feed"
             ],
             "composer_offline_uncached_packagist_cells": [
                 "central",

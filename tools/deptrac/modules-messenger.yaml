@@ -1,0 +1,30 @@
+deptrac:
+  paths:
+    - ../../modules/notifications
+    - ../../modules/messenger
+  exclude_files:
+    - '#/(?:tests|vendor)/#'
+  layers:
+    - name: Notifications_Contracts
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Modules\\Notifications\\Contracts\\' }
+    - name: Notifications_Internal
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Modules\\Notifications\\(?!Contracts\\)' }
+    - name: Messenger_Contracts
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Modules\\Messenger\\Contracts\\' }
+    - name: Messenger_Internal
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Modules\\Messenger\\(?!Contracts\\|Application\\Erasure(?:\\|$)|Infrastructure\\Erasure(?:\\|$)|Presentation\\Http\\Erasure(?:\\|$))' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\Audit\\Application\\Webhooks(?:\\|$)' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\Audit\\Infrastructure\\Webhooks(?:\\|$)' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\Audit\\Presentation\\Http\\Webhooks(?:\\|$)' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\Messenger\\Presentation\\Http\\Erasure\\RequireMessengerTariff(?:\\|$)' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\Messenger\\Presentation\\Http\\Erasure\\RequireOmnichannelWebhookEntitlement(?:\\|$)' }
+  ruleset:
+    Notifications_Contracts: []
+    Notifications_Internal: [Notifications_Contracts]
+    Messenger_Contracts: []
+    Messenger_Internal: [Messenger_Contracts, Notifications_Contracts]
+  skip_violations: {}

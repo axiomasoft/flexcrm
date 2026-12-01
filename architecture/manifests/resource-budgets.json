@@ -2,12 +2,12 @@
   "$schema": "../schemas/resource-budgets.schema.json",
   "schema_version": 1,
   "formula": "ceil64(pm_max_children * php_memory_mb + 256M) [files-worker: 3*256M + 2*384M + 256M = 1792M]",
-  "total_containers": 19,
-  "php_containers": 10,
+  "total_containers": 21,
+  "php_containers": 12,
   "sidecar_infra_containers": 9,
-  "total_mem_mib": 29952,
-  "total_mem_gib": 29.25,
-  "php_mem_gib": 16.0,
+  "total_mem_mib": 32768,
+  "total_mem_gib": 32.0,
+  "php_mem_gib": 18.75,
   "sidecar_infra_mem_gib": 13.25,
   "hardening_defaults": {
     "pull_policy": "never",
@@ -104,7 +104,7 @@
     },
     {
       "index": 7,
-      "service": "comms-http",
+      "service": "messenger-http",
       "category": "php",
       "stack": "php-8.6-fpm-nginx",
       "pm_max_children": 12,
@@ -116,7 +116,7 @@
     },
     {
       "index": 8,
-      "service": "comms-worker",
+      "service": "messenger-worker",
       "category": "php",
       "stack": "php-8.6-cli",
       "pm_max_children": 4,
@@ -128,6 +128,30 @@
     },
     {
       "index": 9,
+      "service": "feed-http",
+      "category": "php",
+      "stack": "php-8.6-fpm-nginx",
+      "pm_max_children": 12,
+      "php_memory_mb": 128,
+      "os_overhead_mb": 256,
+      "mem_limit_mib": 1792,
+      "mem_limit": "1792M",
+      "stop_signal": "SIGQUIT"
+    },
+    {
+      "index": 10,
+      "service": "feed-worker",
+      "category": "php",
+      "stack": "php-8.6-cli",
+      "pm_max_children": 4,
+      "php_memory_mb": 192,
+      "os_overhead_mb": 256,
+      "mem_limit_mib": 1024,
+      "mem_limit": "1024M",
+      "stop_signal": "SIGTERM"
+    },
+    {
+      "index": 11,
       "service": "ai-http",
       "category": "php",
       "stack": "php-8.6-fpm-nginx",
@@ -140,7 +164,7 @@
       "notes": "Stateless Streamable HTTP MCP (2026-07-28/2025-11-25)"
     },
     {
-      "index": 10,
+      "index": 12,
       "service": "ai-worker",
       "category": "php",
       "stack": "php-8.6-cli",
@@ -153,7 +177,7 @@
       "notes": "Proxyma egress ACL"
     },
     {
-      "index": 11,
+      "index": 13,
       "service": "vaulter-collab-hub",
       "category": "sidecar",
       "stack": "node>=26.13.1+libatomic1",
@@ -163,7 +187,7 @@
       "notes": "strict_profile=true, RedisControlTransport (:1234/:1235)"
     },
     {
-      "index": 12,
+      "index": 14,
       "service": "vaulter-sheets-runtime",
       "category": "sidecar",
       "stack": "node>=26.13.1+libatomic1",
@@ -173,7 +197,7 @@
       "notes": "Univer OSS 1.5.2 (:3100)"
     },
     {
-      "index": 13,
+      "index": 15,
       "service": "vaulter-sheets-realtime",
       "category": "sidecar",
       "stack": "node>=26.13.1+libatomic1",
@@ -183,7 +207,7 @@
       "notes": "Public WSS realtime.url + Redis control (:3101)"
     },
     {
-      "index": 14,
+      "index": 16,
       "service": "agent-hub",
       "category": "sidecar",
       "stack": "rust-distroless+bwrap",
@@ -193,7 +217,7 @@
       "notes": "bwrap --unshare-all --new-session"
     },
     {
-      "index": 15,
+      "index": 17,
       "service": "knowkit-docling",
       "category": "sidecar",
       "stack": "python-3.12",
@@ -203,7 +227,7 @@
       "notes": "Offline Docling + Tesseract RU/EN, disk-backed /tmp/docling"
     },
     {
-      "index": 16,
+      "index": 18,
       "service": "clamav",
       "category": "sidecar",
       "stack": "clamav>=1.5.5",
@@ -213,7 +237,7 @@
       "notes": "Volume /var/lib/clamav-data; disk /tmp/scans; NEVER mount /etc/clamav"
     },
     {
-      "index": 17,
+      "index": 19,
       "service": "reverb",
       "category": "infra",
       "stack": "laravel-reverb-php-8.6-ext-uv",
@@ -223,7 +247,7 @@
       "notes": "REVERB_SCALING_ENABLED=true, ulimit nofile: 65536, :8081"
     },
     {
-      "index": 18,
+      "index": 20,
       "service": "redis",
       "category": "infra",
       "stack": "redis-7",
@@ -233,7 +257,7 @@
       "notes": "--appendonly yes --appendfsync everysec --maxmemory-policy noeviction"
     },
     {
-      "index": 19,
+      "index": 21,
       "service": "postgres",
       "category": "infra",
       "stack": "pgvector/pgvector:pg19",

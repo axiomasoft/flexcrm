@@ -41,7 +41,8 @@
       "enum": [
         "crm",
         "files",
-        "comms",
+        "messenger",
+        "feed",
         "ai"
       ],
       "default": "crm"
@@ -136,7 +137,7 @@
         "type": "string",
         "pattern": "^[a-z][a-z0-9_]{1,47}$"
       },
-      "description": "Entity types registered for Chatom chatom_ent_* entity discussions in apps/comms."
+      "description": "Entity types registered for Chatom chatom_ent_* entity discussions in apps/messenger."
     },
     "rls_posture": {
       "type": "string",

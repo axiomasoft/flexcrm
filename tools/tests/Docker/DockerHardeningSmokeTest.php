@@ -7,7 +7,7 @@ namespace Tests\Docker;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Docker hybrid hardening, 19-container budget, init-storage, secret rotation & OCI SBOM/SLSA v1 tests (S10, S12, S16, FM-21..FM-24).
+ * Docker hybrid hardening, 21-container budget, init-storage, secret rotation & OCI SBOM/SLSA v1 tests (S10, S12, S16, FM-21..FM-24).
  */
 final class DockerHardeningSmokeTest extends TestCase
 {
@@ -41,10 +41,10 @@ final class DockerHardeningSmokeTest extends TestCase
 
         $config = json_decode($cfgRes['stdout'], true, 512, JSON_THROW_ON_ERROR);
         $services = $config['services'] ?? [];
-        self::assertCount(19, $services);
+        self::assertCount(21, $services);
 
         $budgets = json_decode((string) file_get_contents($this->repoRoot . '/architecture/manifests/resource-budgets.json'), true, 512, JSON_THROW_ON_ERROR);
-        $expectedSumBytes = 29952 * 1024 * 1024;
+        $expectedSumBytes = 32768 * 1024 * 1024;
         $actualSumBytes = 0;
 
         foreach ($budgets['containers'] as $entry) {
@@ -70,7 +70,7 @@ final class DockerHardeningSmokeTest extends TestCase
         self::assertStringContainsString('appendonly yes', implode(' ', $services['redis']['command'] ?? []));
         self::assertSame('true', $services['reverb']['environment']['REVERB_SCALING_ENABLED'] ?? null);
         self::assertArrayNotHasKey('REVERB_APP_SECRET_FILE', $services['crm-http']['environment'] ?? []);
-        self::assertArrayNotHasKey('REVERB_APP_SECRET_FILE', $services['comms-http']['environment'] ?? []);
+        self::assertArrayNotHasKey('REVERB_APP_SECRET_FILE', $services['messenger-http']['environment'] ?? []);
         self::assertArrayHasKey('REVERB_APP_SECRET_FILE', $services['reverb']['environment'] ?? []);
 
         // Negative test: mutating read_only=false on a copy must fail compose-prod --check

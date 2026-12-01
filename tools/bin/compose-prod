@@ -4,7 +4,7 @@
 declare(strict_types=1);
 
 /**
- * Canonical wrapper & fail-closed linter for root compose.prod.yaml (19 containers, 29.25 GiB).
+ * Canonical wrapper & fail-closed linter for root compose.prod.yaml (21 containers, 32.0 GiB).
  */
 
 $repoRoot = dirname(__DIR__, 2);
@@ -83,8 +83,8 @@ foreach ($budgets['containers'] ?? [] as $entry) {
     $expectedContainers[$entry['service']] = $entry;
 }
 
-if (count($expectedContainers) !== 19) {
-    fwrite(STDERR, "[compose-prod] ERROR: resource-budgets.json must define exactly 19 containers.\n");
+if (count($expectedContainers) !== 21) {
+    fwrite(STDERR, "[compose-prod] ERROR: resource-budgets.json must define exactly 21 containers.\n");
     exit(1);
 }
 
@@ -117,8 +117,8 @@ if (!is_array($services)) {
     exit(1);
 }
 
-if (count($services) !== 19) {
-    $errors[] = sprintf('Expected exactly 19 services in compose.prod.yaml, found %d.', count($services));
+if (count($services) !== 21) {
+    $errors[] = sprintf('Expected exactly 21 services in compose.prod.yaml, found %d.', count($services));
 }
 
 $expectedNames = array_keys($expectedContainers);
@@ -245,9 +245,9 @@ foreach ($services as $name => $svc) {
     }
 }
 
-$expectedTotalBytes = 29952 * 1024 * 1024;
+$expectedTotalBytes = 32768 * 1024 * 1024;
 if ($totalBytes !== $expectedTotalBytes) {
-    $errors[] = sprintf('Total mem_limit mismatch: got %d bytes, expected %d bytes (29.25 GiB).', $totalBytes, $expectedTotalBytes);
+    $errors[] = sprintf('Total mem_limit mismatch: got %d bytes, expected %d bytes (32.0 GiB).', $totalBytes, $expectedTotalBytes);
 }
 
 // Service-specific checks: postgres, redis, clamav, reverb, knowkit-docling
@@ -330,7 +330,7 @@ if ($errors !== []) {
     exit(1);
 }
 
-fwrite(STDOUT, "[compose-prod] OK: 19 hardened services verified (29952 MiB / 29.25 GiB).\n");
+fwrite(STDOUT, "[compose-prod] OK: 21 hardened services verified (32768 MiB / 32.0 GiB).\n");
 exit(0);
 
 /**

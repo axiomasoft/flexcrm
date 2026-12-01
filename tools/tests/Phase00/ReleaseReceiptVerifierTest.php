@@ -315,7 +315,7 @@ final class ReleaseReceiptVerifierTest extends TestCase
             'research_14_delta_status' => 'absorbed_14_of_14',
             'repositories' => $manifestRepos,
             'dry_run' => [
-                'cells' => ['ai', 'comms', 'central', 'crm', 'files'],
+                'cells' => ['ai', 'central', 'crm', 'feed', 'files', 'messenger'],
                 'stage3_consumer_fixtures' => ['edufy', 'flexcms'],
                 'packman_gates_executed' => self::GATES,
                 'php_86_compatible' => true,

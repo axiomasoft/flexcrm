@@ -1,4 +1,4 @@
-# Canonical Production Compose Manifest for FlexCRM (19 containers, 29.25 GiB = 29952 MiB)
+# Canonical Production Compose Manifest for FlexCRM (21 containers, 32.0 GiB = 32768 MiB)
 # Single source of truth across P1.6, P6.5, P10.3, Makefile, compose-prod, and prod-doctor.
 
 name: flexcrm-prod
@@ -236,10 +236,10 @@ services:
       clamav:
         condition: service_healthy
 
-  # ── 7-8. comms (PHP 8.6 HTTP + Worker) ─────────────────────────────────────────
-  comms-http:
+  # ── 7-8. messenger (PHP 8.6 HTTP + Worker) ──
+  messenger-http:
     <<: *hardened-common
-    image: ${FLEXCRM_IMAGE_PREFIX:-flexcrm}/comms-http:${FLEXCRM_IMAGE_TAG:-latest}
+    image: ${FLEXCRM_IMAGE_PREFIX:-flexcrm}/messenger-http:${FLEXCRM_IMAGE_TAG:-latest}
     user: "10001:10001"
     mem_limit: 1792M
     stop_signal: SIGQUIT
@@ -247,7 +247,7 @@ services:
     tmpfs: *php-http-tmpfs
     environment:
       <<: *php-env-base
-      FLEXCRM_CELL: comms
+      FLEXCRM_CELL: messenger
       FLEXCRM_FPM_MAX_CHILDREN: "12"
       FLEXCRM_PHP_MEMORY_LIMIT: 128M
       DB_USERNAME: comms_social_runtime
@@ -255,7 +255,7 @@ services:
       FLEXCRM_SECRETS_DIR: /run/secrets/comms
     volumes:
       - type: volume
-        source: comms-storage
+        source: messenger-storage
         target: /var/lib/flexcrm/storage
         volume:
           nocopy: true
@@ -269,24 +269,26 @@ services:
       redis:
         condition: service_healthy
 
-  comms-worker:
+  messenger-worker:
     <<: *hardened-common
-    image: ${FLEXCRM_IMAGE_PREFIX:-flexcrm}/comms-worker:${FLEXCRM_IMAGE_TAG:-latest}
+    image: ${FLEXCRM_IMAGE_PREFIX:-flexcrm}/messenger-worker:${FLEXCRM_IMAGE_TAG:-latest}
     user: "10001:10001"
     mem_limit: 1024M
+    command: ["queue:work", "--tries=3", "--queue=comms:comms-messages,comms:comms-omnichannel,comms:comms-realtime-intents,comms:webhooks-dispatch,comms:comms-webhooks-outbound,comms:notifications-dispatch"]
     stop_signal: SIGTERM
     stop_grace_period: 35s
     tmpfs: *php-worker-tmpfs
     environment:
       <<: *php-env-base
-      FLEXCRM_CELL: comms
+      FLEXCRM_CELL: messenger
       FLEXCRM_PHP_MEMORY_LIMIT: 192M
       DB_USERNAME: comms_social_worker
+      FLEXCRM_NOTIFICATIONS_PROCESS: worker
       BROADCAST_CONNECTION: "null"
       FLEXCRM_SECRETS_DIR: /run/secrets/comms
     volumes:
       - type: volume
-        source: comms-storage
+        source: messenger-storage
         target: /var/lib/flexcrm/storage
         volume:
           nocopy: true
@@ -300,7 +302,74 @@ services:
       redis:
         condition: service_healthy
 
-  # ── 9-10. ai (PHP 8.6 HTTP + Worker) ──────────────────────────────────────────
+  # ── 9-10. feed (PHP 8.6 HTTP + Worker) ──
+  feed-http:
+    <<: *hardened-common
+    image: ${FLEXCRM_IMAGE_PREFIX:-flexcrm}/feed-http:${FLEXCRM_IMAGE_TAG:-latest}
+    user: "10001:10001"
+    mem_limit: 1792M
+    stop_signal: SIGQUIT
+    stop_grace_period: 30s
+    tmpfs: *php-http-tmpfs
+    environment:
+      <<: *php-env-base
+      FLEXCRM_CELL: feed
+      FLEXCRM_FPM_MAX_CHILDREN: "12"
+      FLEXCRM_PHP_MEMORY_LIMIT: 128M
+      DB_USERNAME: comms_social_runtime
+      BROADCAST_CONNECTION: "null"
+      FLEXCRM_SECRETS_DIR: /run/secrets/comms
+    volumes:
+      - type: volume
+        source: feed-storage
+        target: /var/lib/flexcrm/storage
+        volume:
+          nocopy: true
+      - type: bind
+        source: ${FLEXCRM_SECRETS_DIR:-./secrets}/comms
+        target: /run/secrets/comms
+        read_only: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  feed-worker:
+    <<: *hardened-common
+    image: ${FLEXCRM_IMAGE_PREFIX:-flexcrm}/feed-worker:${FLEXCRM_IMAGE_TAG:-latest}
+    user: "10001:10001"
+    mem_limit: 1024M
+    command: ["queue:work", "--tries=3", "--queue=comms:social-feed-fanout,comms:audit-merkle-seal,comms:erasure-152fz,comms:tenant-outbox-relay"]
+    stop_signal: SIGTERM
+    stop_grace_period: 35s
+    tmpfs: *php-worker-tmpfs
+    environment:
+      <<: *php-env-base
+      FLEXCRM_CELL: feed
+      FLEXCRM_PHP_MEMORY_LIMIT: 192M
+      DB_USERNAME: comms_social_worker
+      FLEXCRM_FEED_PROCESS: worker
+      AUDIT_PROCESS: worker
+      BROADCAST_CONNECTION: "null"
+      FLEXCRM_SECRETS_DIR: /run/secrets/comms
+    volumes:
+      - type: volume
+        source: feed-storage
+        target: /var/lib/flexcrm/storage
+        volume:
+          nocopy: true
+      - type: bind
+        source: ${FLEXCRM_SECRETS_DIR:-./secrets}/comms
+        target: /run/secrets/comms
+        read_only: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  # ── 11-12. ai (PHP 8.6 HTTP + Worker) ──────────────────────────────────────────
   ai-http:
     <<: *hardened-common
     image: ${FLEXCRM_IMAGE_PREFIX:-flexcrm}/ai-http:${FLEXCRM_IMAGE_TAG:-latest}
@@ -362,7 +431,7 @@ services:
       redis:
         condition: service_healthy
 
-  # ── 11-13. Node >= 26.13.1 + libatomic1 Sidecars ───────────────────────────────────────
+  # ── 13-15. Node >= 26.13.1 + libatomic1 Sidecars ───────────────────────────────────────
   vaulter-collab-hub:
     <<: *hardened-common
     image: ${FLEXCRM_IMAGE_PREFIX:-flexcrm}/vaulter-collab-hub:${FLEXCRM_IMAGE_TAG:-latest}
@@ -440,7 +509,7 @@ services:
       redis:
         condition: service_healthy
 
-  # ── 14-16. agent-hub, knowkit-docling, clamav (>=1.5.5) ───────────────────────────────
+  # ── 16-18. agent-hub, knowkit-docling, clamav (>=1.5.5) ───────────────────────────────
   agent-hub:
     <<: *hardened-common
     image: ${FLEXCRM_IMAGE_PREFIX:-flexcrm}/agent-hub:${FLEXCRM_IMAGE_TAG:-latest}
@@ -526,7 +595,7 @@ services:
       retries: 5
       start_period: 60s
 
-  # ── 17-19. Infra: reverb, redis (7), postgres (PG 19) ──────────────────────────────────
+  # ── 19-21. Infra: reverb, redis (7), postgres (PG 19) ──────────────────────────────────
   reverb:
     <<: *hardened-common
     image: ${FLEXCRM_IMAGE_PREFIX:-flexcrm}/reverb:${FLEXCRM_IMAGE_TAG:-latest}
@@ -543,7 +612,7 @@ services:
     tmpfs: *php-worker-tmpfs
     environment:
       <<: *php-env-base
-      FLEXCRM_CELL: comms
+      FLEXCRM_CELL: messenger
       FLEXCRM_PHP_MEMORY_LIMIT: 256M
       DB_USERNAME: comms_social_runtime
       REVERB_SCALING_ENABLED: "true"
@@ -656,7 +725,8 @@ volumes:
   central-storage:
   crm-storage:
   files-storage:
-  comms-storage:
+  messenger-storage:
+  feed-storage:
   ai-storage:
   agent-hub-data:
   knowkit-docling-scratch:
