@@ -154,4 +154,49 @@ final class StateMachineCrossTableIsolationTest extends TestCase
             $db->rollBack();
         }
     }
+
+    public function test_state_machine_preserves_mixed_case_quoted_allowed_tables_and_prevents_dot_collisions(): void
+    {
+        $graph = TransitionGraph::fromArray(['open' => ['won']]);
+        $guard = new StateMachineSqlGuard;
+        $db = new FakePgConnection;
+        $db->beginTransaction();
+
+        try {
+            $sm = (new StateMachine($graph, $guard, ['"MySchema"."MyTable"']))->onConnection($db);
+            $entity = (object) ['status' => 'open'];
+
+            $sm->fire($entity, 'won', function () use ($guard, $db): void {
+                $guard->assertQueryAllowed('UPDATE "MySchema"."MyTable" SET status = \'won\' WHERE id = 1', $db);
+                $guard->assertQueryAllowed('UPDATE "MyTable" SET status = \'won\' WHERE id = 1', $db);
+
+                try {
+                    $guard->assertQueryAllowed('UPDATE myschema.mytable SET status = \'won\' WHERE id = 1', $db);
+                    $this->fail('Expected lowercased table not to match quoted mixed-case StateMachine allowed table.');
+                } catch (DirectStateMutationException) {
+                    $this->addToAssertionCount(1);
+                }
+            });
+
+            $guard->runGuarded('dotted', ['"a.b"."c"', '"my"."x.deals"'], function () use ($guard, $db): void {
+                $guard->assertQueryAllowed('UPDATE "a.b"."c" SET status = \'won\' WHERE id = 1', $db);
+                $guard->assertQueryAllowed('UPDATE "c" SET status = \'won\' WHERE id = 1', $db);
+
+                foreach ([
+                    'UPDATE "a"."b.c" SET status = \'won\' WHERE id = 1',
+                    'UPDATE "b.c" SET status = \'won\' WHERE id = 1',
+                    'UPDATE deals SET status = \'won\' WHERE id = 1',
+                ] as $blockedSql) {
+                    try {
+                        $guard->assertQueryAllowed($blockedSql, $db);
+                        $this->fail('Expected dotted identifier collision to be blocked: '.$blockedSql);
+                    } catch (DirectStateMutationException) {
+                        $this->addToAssertionCount(1);
+                    }
+                }
+            }, $db);
+        } finally {
+            $db->rollBack();
+        }
+    }
 }

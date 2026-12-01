@@ -218,7 +218,7 @@ final class SqlStatementAnalyzer
                     ++$pos;
                 }
                 [$ref, $next] = self::readTableReference($tokens, $pos, 'delete');
-                if ($ref !== null && ! self::isFilteredCte($scopeStack, $ref)) {
+                if ($ref !== null) {
                     $tableRefs[] = $ref;
                 }
                 $i = max($i + 1, $next);
@@ -240,9 +240,7 @@ final class SqlStatementAnalyzer
                 }
                 [$ref, $pos] = self::readTableReference($tokens, $pos, 'update');
                 if ($ref !== null) {
-                    if (! self::isFilteredCte($scopeStack, $ref)) {
-                        $tableRefs[] = $ref;
-                    }
+                    $tableRefs[] = $ref;
                     if (($tokens[$pos] ?? null) === '*') {
                         ++$pos;
                     }
@@ -267,9 +265,7 @@ final class SqlStatementAnalyzer
                 $depth = count($parenStack);
                 [$ref] = self::readTableReference($tokens, $i + 2, 'into');
                 if ($ref !== null) {
-                    if (! self::isFilteredCte($scopeStack, $ref)) {
-                        $tableRefs[] = $ref;
-                    }
+                    $tableRefs[] = $ref;
                     $insertTargets[$depth] = $ref;
                 }
                 ++$i;
@@ -300,9 +296,7 @@ final class SqlStatementAnalyzer
                 }
                 [$ref] = self::readTableReference($tokens, $pos, 'merge');
                 if ($ref !== null) {
-                    if (! self::isFilteredCte($scopeStack, $ref)) {
-                        $tableRefs[] = $ref;
-                    }
+                    $tableRefs[] = $ref;
                     $mergeTargets[$depth] = $ref;
                 }
                 ++$i;
@@ -342,9 +336,7 @@ final class SqlStatementAnalyzer
                         if ($ref === null) {
                             break;
                         }
-                        if (! self::isFilteredCte($scopeStack, $ref)) {
-                            $tableRefs[] = $ref;
-                        }
+                        $tableRefs[] = $ref;
                         $pos = $next;
                         if (($tokens[$pos] ?? null) === '*') {
                             ++$pos;
@@ -359,7 +351,7 @@ final class SqlStatementAnalyzer
                         ++$pos;
                     }
                     [$ref] = self::readTableReference($tokens, $pos, $tok);
-                    if ($ref !== null && ! self::isFilteredCte($scopeStack, $ref)) {
+                    if ($ref !== null) {
                         $tableRefs[] = $ref;
                     }
                 }

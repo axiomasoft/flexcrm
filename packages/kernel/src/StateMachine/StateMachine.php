@@ -57,7 +57,9 @@ final readonly class StateMachine
                 ));
             }
 
-            $this->allowedTables = StateMachineSqlGuard::normalizeAllowedTables($allowedTablesOrConnection);
+            // Validate eagerly without storing normalized keys so StateMachineSqlGuard::enter() normalizes once.
+            StateMachineSqlGuard::normalizeAllowedTables($allowedTablesOrConnection);
+            $this->allowedTables = array_values($allowedTablesOrConnection);
             $this->connection = $connectionOrStateReader;
             $this->stateReader = $stateReaderOrGucName !== null ? $stateReaderOrGucName(...) : null;
             $this->gucName = $gucName;

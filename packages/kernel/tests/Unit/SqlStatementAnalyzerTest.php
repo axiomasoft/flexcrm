@@ -234,4 +234,37 @@ final class SqlStatementAnalyzerTest extends TestCase
             array_map(static fn ($r) => $r->qualified(), $analysis->tableReferences),
         );
     }
+
+    public function test_cte_names_are_only_filtered_in_read_positions_not_dml_write_targets(): void
+    {
+        $update = SqlStatementAnalyzer::analyze(
+            "WITH deals AS (SELECT 1 AS id) UPDATE deals SET status = 'won' FROM deals d WHERE deals.id = d.id",
+        );
+        $this->assertSame(['deals'], array_map(static fn ($r) => $r->qualified(), $update->tableReferences));
+        $this->assertSame(['update'], array_map(static fn ($r) => $r->clause, $update->tableReferences));
+        $this->assertCount(1, $update->mutations);
+        $this->assertSame('deals', $update->mutations[0]->qualified());
+
+        $delete = SqlStatementAnalyzer::analyze(
+            'WITH deals AS (SELECT 1 AS id) DELETE FROM deals USING deals d WHERE deals.id = d.id',
+        );
+        $this->assertSame(['deals'], array_map(static fn ($r) => $r->qualified(), $delete->tableReferences));
+        $this->assertSame(['delete'], array_map(static fn ($r) => $r->clause, $delete->tableReferences));
+
+        $insert = SqlStatementAnalyzer::analyze(
+            'WITH deals AS (SELECT 1 AS id) INSERT INTO deals (id) SELECT id FROM deals ON CONFLICT (id) DO UPDATE SET status = EXCLUDED.status',
+        );
+        $this->assertSame(['deals'], array_map(static fn ($r) => $r->qualified(), $insert->tableReferences));
+        $this->assertSame(['into'], array_map(static fn ($r) => $r->clause, $insert->tableReferences));
+        $this->assertCount(1, $insert->mutations);
+        $this->assertSame('deals', $insert->mutations[0]->qualified());
+
+        $merge = SqlStatementAnalyzer::analyze(
+            "WITH deals AS (SELECT 1 AS id) MERGE INTO deals d USING deals s ON d.id = s.id WHEN MATCHED THEN UPDATE SET status = 'won'",
+        );
+        $this->assertSame(['deals'], array_map(static fn ($r) => $r->qualified(), $merge->tableReferences));
+        $this->assertSame(['merge'], array_map(static fn ($r) => $r->clause, $merge->tableReferences));
+        $this->assertCount(1, $merge->mutations);
+        $this->assertSame('deals', $merge->mutations[0]->qualified());
+    }
 }

@@ -292,7 +292,9 @@ final class StateMachineSqlGuard
                 throw new DirectStateMutationException(sprintf('Invalid allowed table "%s" for StateMachineSqlGuard.', $table));
             }
 
-            $out[] = $second !== null ? $first.'.'.$second : $first;
+            $schema = $second !== null ? $first : null;
+            $tableName = $second ?? $first;
+            $out[] = self::encodeTableKey($schema, $tableName);
         }
 
         return array_values(array_unique($out));
@@ -329,18 +331,34 @@ final class StateMachineSqlGuard
      */
     private static function frameAuthorizesTable(array $allowedTables, ?string $schema, string $table): bool
     {
-        $qualified = $schema !== null ? $schema.'.'.$table : null;
+        if ($schema !== null) {
+            return in_array(self::encodeTableKey($schema, $table), $allowedTables, true);
+        }
 
         foreach ($allowedTables as $allowed) {
-            if ($qualified !== null && $allowed === $qualified) {
-                return true;
-            }
-            if ($schema === null && ($allowed === $table || str_ends_with($allowed, '.'.$table))) {
+            [, $allowedTable] = self::decodeTableKey($allowed);
+            if ($allowedTable === $table) {
                 return true;
             }
         }
 
         return false;
+    }
+
+    private static function encodeTableKey(?string $schema, string $table): string
+    {
+        return json_encode([$schema, $table], JSON_THROW_ON_ERROR);
+    }
+
+    /**
+     * @return array{0: ?string, 1: string}
+     */
+    private static function decodeTableKey(string $key): array
+    {
+        /** @var array{0: ?string, 1: string} $decoded */
+        $decoded = json_decode($key, true, 3, JSON_THROW_ON_ERROR);
+
+        return $decoded;
     }
 
     /**
