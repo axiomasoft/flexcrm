@@ -9,6 +9,7 @@ use FlexChassis\Runtime\TenantSqlGuard;
 use FlexCrm\Modules\DocumentVault\Domain\Acl\SubjectDirectory;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\FilesAclActor;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\FilesAclBindings;
+use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\FlexCrmDrivePermissionGuard;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\RequireProjectedSubjects;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Config\Repository;
@@ -63,6 +64,32 @@ final class FilesAclProfilesAndSubjectsTest extends TestCase
             self::assertSame([], $enumerator->subjectsFor($actor));
             $this->expectException(AuthorizationException::class);
             (new RequireProjectedSubjects($enumerator))->subjectsFor($actor);
+        });
+    }
+
+    public function testDocumentCreationCapabilityDoesNotGrantOtherDriveContexts(): void
+    {
+        $guard = new TenantSqlGuard;
+        $db = $this->createMock(Connection::class);
+        $db->method('transactionLevel')->willReturn(1);
+        $manager = $this->createMock(DatabaseManager::class);
+        $manager->method('connection')->with('pgsql')->willReturn($db);
+        $manager->method('getConnections')->willReturn(['pgsql' => $db]);
+        $resolver = $this->createMock(TenantResolver::class);
+        $resolver->method('current')->willReturn(FilesTestScope::COMPANY);
+        $permission = new FlexCrmDrivePermissionGuard(new FilesAclActor($manager, $guard, $resolver));
+        $actor = (new class extends User {
+            public function can($abilities, $arguments = []): bool
+            {
+                return $abilities === 'office_files.documents.create';
+            }
+        })->setKeyType('string')->forceFill(['id' => FilesTestScope::ACTOR]);
+
+        $guard->within($db, FilesTestScope::forCompany(), static function () use ($permission, $actor): void {
+            self::assertTrue($permission->hasPermissionIn($actor, 'org_user', FilesTestScope::ACTOR, 'documents.create'));
+            foreach (['org_user', 'org_company', 'org_department', 'crm_deal', 'cns_object'] as $type) {
+                self::assertFalse($permission->hasPermissionIn($actor, $type, FilesTestScope::COMPANY, 'documents.create'), $type);
+            }
         });
     }
 

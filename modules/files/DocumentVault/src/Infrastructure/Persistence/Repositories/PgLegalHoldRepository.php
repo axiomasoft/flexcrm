@@ -10,9 +10,11 @@ use FlexCrm\Modules\DocumentVault\Domain\LegalHold\LegalHoldRepository;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\OfficeFilesTransactionContext;
 use Illuminate\Database\Connection;
 use Illuminate\Database\DatabaseManager;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Str;
 use LogicException;
 use Vaulter\Database\VaulterDatabase;
+use Vaulter\Exceptions\Database\ConcurrentUpdateException;
 
 final readonly class PgLegalHoldRepository implements LegalHoldRepository
 {
@@ -31,22 +33,15 @@ final readonly class PgLegalHoldRepository implements LegalHoldRepository
 
         $context = $db->selectOne(<<<'SQL'
             SELECT NULLIF(pg_catalog.current_setting('flexcrm.company_id', true), '') AS company,
-                   NULLIF(pg_catalog.current_setting('vaulter.tenant_id', true), '') AS tenant
-            SQL, [], false);
-        if ($context?->company !== $company || $context?->tenant !== $company) {
+                   NULLIF(pg_catalog.current_setting('vaulter.tenant_id', true), '') AS tenant,
+                   coalesce(CAST(? AS uuid) = ANY(NULLIF(
+                       pg_catalog.current_setting('flexcrm.visible_company_ids', true), '')::uuid[]), false) AS visible
+            SQL, [$company], false);
+        if ($context?->company !== $company || $context?->tenant !== $company || $context?->visible !== true) {
             throw new LogicException('Deletion requires matching transaction-local company and tenant.');
         }
 
-        $db->selectOne(<<<'SQL'
-            SELECT pg_catalog.set_config('flexcrm.company_id', ?, true),
-                   pg_catalog.set_config('flexcrm.visible_company_ids', ?, true),
-                   pg_catalog.set_config('vaulter.tenant_id', ?, true)
-            SQL, [$company, '{'.$company.'}', $company], false);
-
         if ($nodes === []) {
-            // The purge step's first transaction has not yet acquired the drive aggregate lock.
-            $this->vaulter->lockAggregate('drives', $drive);
-
             return $db->table('files.doc_legal_holds')->useWritePdo()->where('company_id', $company)
                 ->where('drive_id', $drive)->whereNull('released_at')->exists();
         }
@@ -83,21 +78,28 @@ final readonly class PgLegalHoldRepository implements LegalHoldRepository
     public function place(ScopeContext $scope, LegalHoldPlacement $hold): string
     {
         $id = (string) Str::uuid7();
-        $this->transaction->run($this->database->connection('pgsql'), $scope, static function (Connection $db) use ($scope, $hold, $id): void {
-            $db->table('files.doc_legal_holds')->insert([
-                'id' => $id,
-                'company_id' => $scope->scopeId,
-                'drive_id' => $hold->drive,
-                'target_type' => $hold->targetType,
-                'target_id' => $hold->target,
-                'basis_code' => $hold->basis,
-                'case_reference' => $hold->caseReference,
-                'reporting_year' => $hold->year,
-                'retention_years' => $hold->retentionYears,
-                'hold_until' => $hold->until?->format('Y-m-d H:i:s.uP'),
-                'placed_by_user_id' => $scope->actorId,
-            ]);
-        });
+        try {
+            $this->transaction->run($this->database->connection('pgsql'), $scope, static function (Connection $db) use ($scope, $hold, $id): void {
+                $db->table('files.doc_legal_holds')->insert([
+                    'id' => $id,
+                    'company_id' => $scope->scopeId,
+                    'drive_id' => $hold->drive,
+                    'target_type' => $hold->targetType,
+                    'target_id' => $hold->target,
+                    'basis_code' => $hold->basis,
+                    'case_reference' => $hold->caseReference,
+                    'reporting_year' => $hold->year,
+                    'retention_years' => $hold->retentionYears,
+                    'hold_until' => $hold->until?->format('Y-m-d H:i:s.uP'),
+                    'placed_by_user_id' => $scope->actorId,
+                ]);
+            });
+        } catch (QueryException $failure) {
+            if (($failure->errorInfo[0] ?? null) === '55P03') {
+                throw new ConcurrentUpdateException($failure);
+            }
+            throw $failure;
+        }
 
         return $id;
     }

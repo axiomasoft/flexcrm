@@ -27,10 +27,6 @@ final readonly class FlexCrmDrivePermissionGuard implements AzGuardGuard
             return in_array($permission, ['documents.view', 'documents.download'], true);
         }
 
-        if ($permission === 'documents.create' && $actor->can('office_files.documents.create')) {
-            return true;
-        }
-
         // Workspace permissions for ordinary company, department and entity
         // participants are represented exclusively by node grants.
         return $contextType === 'org_user' && (string) $contextId === $scope->actorId;

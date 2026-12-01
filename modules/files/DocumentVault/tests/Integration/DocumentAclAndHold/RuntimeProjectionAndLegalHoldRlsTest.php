@@ -84,19 +84,64 @@ final class RuntimeProjectionAndLegalHoldRlsTest extends TestCase
     {
         $this->runtime(function (PDO $db): void {
             $this->establish($db, FilesTestScope::COMPANY);
+            $db->prepare("SELECT set_config('flexcrm.account_id', ?, true), set_config('flexcrm.actor_id', ?, true)")
+                ->execute([FilesTestScope::COMPANY, FilesTestScope::ACTOR]);
+            $hold = $db->query("SELECT id FROM files.doc_legal_holds WHERE released_at IS NULL
+                AND basis_code = 'fz402_art29' AND hold_until > now() LIMIT 1")->fetchColumn();
+            self::assertIsString($hold, 'This fixture requires an unexpired statutory hold.');
+            $target = $db->quote($hold);
             foreach ([
-                'DELETE FROM files.doc_legal_holds WHERE false',
+                "DELETE FROM files.doc_legal_holds WHERE id = $target",
                 'TRUNCATE files.doc_legal_holds',
-                "UPDATE files.doc_legal_holds SET released_at = now(), release_reason = 'unauthorized' WHERE false",
-                "UPDATE files.doc_legal_holds SET hold_until = hold_until - interval '1 day' WHERE false",
-                'UPDATE files.doc_legal_holds SET drive_id = drive_id, target_id = target_id, basis_code = basis_code WHERE false',
+                "UPDATE files.doc_legal_holds SET released_at = now(), release_reason = 'unauthorized' WHERE id = $target",
+                "UPDATE files.doc_legal_holds SET hold_until = hold_until - interval '1 day' WHERE id = $target",
+                "SELECT files.release_expired_legal_hold_v1($target, '".FilesTestScope::ACTOR."', 'unauthorized early release')",
+                "SELECT files.break_glass_release_legal_hold_v1($target, NULL, NULL, NULL, NULL, NULL)",
             ] as $sql) {
                 $this->reject($db, $sql, '42501');
             }
+            $extended = $db->query("SELECT (files.extend_legal_hold_v1($target, hold_until + interval '1 day',
+                retention_years, '".FilesTestScope::ACTOR."')).hold_until > hold_until
+                FROM files.doc_legal_holds WHERE id = $target")->fetchColumn();
+            self::assertTrue($extended);
         });
     }
 
-    private function reject(PDO $db, string $sql, string $state): void
+    public function testWormTriggerRejectsWritesToAnActualHold(): void
+    {
+        $dsn = getenv('FILES_RLS_TEST_DSN') ?: throw new RuntimeException('An isolated PG 19 test DSN is required.');
+        $password = getenv('FILES_MIGRATOR_TEST_PASSWORD') ?: throw new RuntimeException('A test migrator credential is required.');
+        $db = new PDO($dsn, 'office_files_migrator', $password, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+        $db->beginTransaction();
+        try {
+            $db->exec('SET LOCAL ROLE office_files_owner');
+            $this->establish($db, FilesTestScope::COMPANY);
+            $hold = $db->query("SELECT id FROM files.doc_legal_holds WHERE released_at IS NULL
+                AND basis_code = 'fz402_art29' AND hold_until > now() LIMIT 1")->fetchColumn();
+            self::assertIsString($hold, 'This fixture requires an unexpired statutory hold.');
+            $target = $db->quote($hold);
+            // Admit test-only writes far enough to exercise the row trigger itself.
+            $db->exec('GRANT UPDATE ON files.doc_legal_holds TO office_files_owner');
+            $db->exec("CREATE POLICY test_worm_delete ON files.doc_legal_holds FOR DELETE TO office_files_owner
+                USING (company_id = (SELECT current_setting('flexcrm.company_id')::uuid))");
+            $this->reject($db, "DELETE FROM files.doc_legal_holds WHERE id = $target", '42501', 'Physical removal');
+            foreach ([
+                "target_type = CASE WHEN target_type = 'node' THEN 'file_revision' ELSE 'node' END",
+                'target_id = pg_catalog.uuidv7()', 'drive_id = pg_catalog.uuidv7()',
+                "basis_code = 'audit'", 'company_id = pg_catalog.uuidv7()',
+            ] as $change) {
+                $this->reject($db, "UPDATE files.doc_legal_holds SET $change WHERE id = $target", '42501', 'immutable');
+            }
+            $this->reject($db, "UPDATE files.doc_legal_holds SET hold_until = hold_until - interval '1 day' WHERE id = $target",
+                '42501', 'cannot be shortened');
+            $this->reject($db, "UPDATE files.doc_legal_holds SET released_at = now(), released_by_user_id = placed_by_user_id,
+                release_reason = 'unauthorized early release' WHERE id = $target", '42501', 'dual-control');
+        } finally {
+            $db->rollBack();
+        }
+    }
+
+    private function reject(PDO $db, string $sql, string $state, ?string $message = null): void
     {
         $db->exec('SAVEPOINT forbidden_write');
         try {
@@ -104,6 +149,9 @@ final class RuntimeProjectionAndLegalHoldRlsTest extends TestCase
             self::fail('PostgreSQL allowed a prohibited operation.');
         } catch (PDOException $failure) {
             self::assertSame($state, $failure->getCode(), $sql);
+            if ($message !== null) {
+                self::assertStringContainsString($message, $failure->getMessage());
+            }
         } finally {
             $db->exec('ROLLBACK TO SAVEPOINT forbidden_write');
             $db->exec('RELEASE SAVEPOINT forbidden_write');

@@ -29,6 +29,10 @@ final class FilesAclBindings
         $config->set('vaulter-drive.access.subject_enumerator', FlexCrmSubjectEnumerator::class);
         $config->set('vaulter-azguard.guard', FlexCrmDrivePermissionGuard::class);
         $config->set('vaulter-drive.deletion.guard', FlexCrmNodeDeletionGuard::class);
+        $config->set('vaulter.routes.middleware.authenticated', [
+            ...$config->get('vaulter.routes.middleware.authenticated', []),
+            ScopeVaulterDeletion::class,
+        ]);
         $config->set('vaulter-drive.profiles', [
             'default' => PersonalDriveProfile::class,
             'providers' => [

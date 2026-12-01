@@ -32,13 +32,53 @@ final class NodeClosureSchema
             CREATE INDEX idx_v_node_ancestors_desc_full ON files.v_node_ancestors
                 (tenant_id, drive_id, descendant_id, ancestor_id) INCLUDE (depth, crosses_boundary);
 
+            CREATE FUNCTION files.trg_guard_node_rehome() RETURNS trigger
+            LANGUAGE plpgsql SET search_path = pg_catalog, files, pg_temp AS $$
+            BEGIN
+                IF OLD.drive_id IS DISTINCT FROM NEW.drive_id OR (
+                    NEW.parent_id IS DISTINCT FROM OLD.parent_id AND EXISTS (
+                        SELECT 1 FROM files.v_nodes p WHERE p.id = NEW.parent_id
+                            AND p.tenant_id = OLD.tenant_id AND p.drive_id <> OLD.drive_id
+                    )
+                ) THEN
+                    IF EXISTS (
+                            SELECT 1 FROM files.doc_legal_holds h
+                            WHERE (h.company_id, h.drive_id) = (OLD.tenant_id, OLD.drive_id)
+                              AND h.released_at IS NULL AND (
+                                  h.target_type = 'drive'
+                                  OR EXISTS (
+                                      SELECT 1 FROM files.v_node_ancestors a
+                                      WHERE (a.tenant_id, a.drive_id) = (h.company_id, h.drive_id)
+                                        AND h.target_type = 'node'
+                                        AND (a.ancestor_id, a.descendant_id) IN
+                                            ((OLD.id, h.target_id), (h.target_id, OLD.id))
+                                  )
+                                  OR EXISTS (
+                                      SELECT 1 FROM files.v_file_revisions r
+                                      JOIN files.v_files f ON (f.tenant_id, f.id) = (r.tenant_id, r.file_id)
+                                      JOIN files.v_node_ancestors a ON (a.tenant_id, a.descendant_id) = (f.tenant_id, f.node_id)
+                                      WHERE (a.tenant_id, a.drive_id, a.ancestor_id) = (h.company_id, h.drive_id, OLD.id)
+                                        AND h.target_type = 'file_revision' AND r.id = h.target_id
+                                  )
+                              )
+                    ) THEN
+                        RAISE EXCEPTION 'Move would remove a node from a legal hold' USING ERRCODE = 'P0423';
+                    END IF;
+                    RAISE EXCEPTION 'A node cannot change drives' USING ERRCODE = '23514';
+                END IF;
+                IF (OLD.id, OLD.tenant_id) IS DISTINCT FROM (NEW.id, NEW.tenant_id) THEN
+                    RAISE EXCEPTION 'A node identity is immutable' USING ERRCODE = '23514';
+                END IF;
+                RETURN NEW;
+            END $$;
+            REVOKE ALL ON FUNCTION files.trg_guard_node_rehome() FROM PUBLIC;
+            CREATE TRIGGER trg_guard_node_rehome BEFORE UPDATE OF parent_id, tenant_id, drive_id, id ON files.v_nodes
+                FOR EACH ROW EXECUTE FUNCTION files.trg_guard_node_rehome();
+
             CREATE FUNCTION files.trg_sync_node_closure() RETURNS trigger
             LANGUAGE plpgsql SET search_path = pg_catalog, files, pg_temp AS $$
             BEGIN
                 IF TG_OP = 'UPDATE' THEN
-                    IF (OLD.id, OLD.tenant_id, OLD.drive_id) IS DISTINCT FROM (NEW.id, NEW.tenant_id, NEW.drive_id) THEN
-                        RAISE EXCEPTION 'A node identity and drive are immutable' USING ERRCODE = '23514';
-                    END IF;
                     IF (OLD.parent_id, OLD.inherit_grants) IS NOT DISTINCT FROM (NEW.parent_id, NEW.inherit_grants) THEN
                         RETURN NEW;
                     END IF;
@@ -101,7 +141,7 @@ final class NodeClosureSchema
             END $$;
             REVOKE ALL ON FUNCTION files.trg_sync_node_closure() FROM PUBLIC;
             CREATE TRIGGER trg_sync_node_closure
-                AFTER INSERT OR UPDATE OF parent_id, inherit_grants, tenant_id, drive_id, id ON files.v_nodes
+                AFTER INSERT OR UPDATE OF parent_id, inherit_grants ON files.v_nodes
                 FOR EACH ROW EXECUTE FUNCTION files.trg_sync_node_closure();
             SQL);
     }
@@ -141,6 +181,8 @@ final class NodeClosureSchema
     public static function drop(Connection $db): void
     {
         $db->unprepared(<<<'SQL'
+            DROP TRIGGER trg_guard_node_rehome ON files.v_nodes;
+            DROP FUNCTION files.trg_guard_node_rehome();
             DROP TRIGGER trg_sync_node_closure ON files.v_nodes;
             DROP FUNCTION files.trg_sync_node_closure();
             DROP TABLE files.v_node_ancestors;

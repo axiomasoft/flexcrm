@@ -26,6 +26,7 @@ return new class extends Migration
             $this->protect($db, $table, 'company_id', 'office_files_worker');
         }
         $this->protect($db, 'doc_legal_holds', 'company_id', 'office_files_runtime, office_files_worker', insertOnly: true);
+        LegalHoldSchema::createLifecycle($db);
 
         $db->statement('SET LOCAL ROLE office_files_migrator');
         $db->statement("SET LOCAL flexcrm.company_mode = 'system'");

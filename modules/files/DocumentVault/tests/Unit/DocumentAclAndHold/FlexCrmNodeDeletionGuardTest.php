@@ -6,13 +6,20 @@ namespace FlexCrm\Modules\DocumentVault\Tests;
 
 use DocumentVault\Infrastructure\Vaulter\FlexCrmNodeDeletionGuard;
 use FlexCrm\Modules\DocumentVault\Domain\LegalHold\LegalHoldRepository;
+use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\DrivePurgeUploadGuard;
+use Illuminate\Container\Container;
+use Illuminate\Database\Connection;
+use Illuminate\Database\DatabaseManager;
+use Illuminate\Database\Query\Builder;
 use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Vaulter\Configuration\DatabaseOptions;
+use Vaulter\Database\VaulterDatabase;
 use Vaulter\Drive\Contracts\Deletion\DriveContext;
 use Vaulter\Drive\Exceptions\Nodes\NodeDeletionBlockedException;
 
-final class LegalHoldAll5PathsAndPurgePreLookupTest extends TestCase
+final class FlexCrmNodeDeletionGuardTest extends TestCase
 {
     private const string COMPANY = '01900000-0000-7000-8000-000000000001';
     private const string DRIVE = '01900000-0000-7000-8000-000000000002';
@@ -35,7 +42,7 @@ final class LegalHoldAll5PathsAndPurgePreLookupTest extends TestCase
         $holds->expects(self::once())->method('blocksDeletion')->with(self::COMPANY, self::DRIVE, $nodes)->willReturn(true);
 
         try {
-            (new FlexCrmNodeDeletionGuard($holds))->assertCanDelete(new DriveContext(self::COMPANY, self::DRIVE, $nodes, $operation));
+            $this->guard($holds)->assertCanDelete(new DriveContext(self::COMPANY, self::DRIVE, $nodes, $operation));
             self::fail('Guard allowed a held operation.');
         } catch (NodeDeletionBlockedException $error) {
             self::assertSame(423, $error->httpStatus());
@@ -48,7 +55,7 @@ final class LegalHoldAll5PathsAndPurgePreLookupTest extends TestCase
         $holds = $this->createMock(LegalHoldRepository::class);
         $holds->expects(self::never())->method('blocksDeletion');
         $this->expectException(NodeDeletionBlockedException::class);
-        (new FlexCrmNodeDeletionGuard($holds))->assertCanDelete(new DriveContext(null, self::DRIVE, [], 'drive.purge'));
+        $this->guard($holds)->assertCanDelete(new DriveContext(null, self::DRIVE, [], 'drive.purge'));
     }
 
     public function testUnverifiableTransactionFailsClosed(): void
@@ -56,13 +63,41 @@ final class LegalHoldAll5PathsAndPurgePreLookupTest extends TestCase
         $holds = $this->createMock(LegalHoldRepository::class);
         $holds->expects(self::once())->method('blocksDeletion')->willThrowException(new LogicException());
         $this->expectExceptionMessage('legal_hold_custody_unavailable');
-        (new FlexCrmNodeDeletionGuard($holds))->assertCanDelete(new DriveContext(self::COMPANY, self::DRIVE, [], 'drive.purge'));
+        $this->guard($holds)->assertCanDelete(new DriveContext(self::COMPANY, self::DRIVE, [], 'drive.purge'));
     }
 
     public function testVerifiedUnheldDriveCanProceed(): void
     {
         $holds = $this->createMock(LegalHoldRepository::class);
         $holds->expects(self::once())->method('blocksDeletion')->willReturn(false);
-        (new FlexCrmNodeDeletionGuard($holds))->assertCanDelete(new DriveContext(self::COMPANY, self::DRIVE, [], 'drive.purge'));
+        $this->guard($holds, openUploads: false)->assertCanDelete(new DriveContext(self::COMPANY, self::DRIVE, [], 'drive.purge'));
+    }
+
+    public function testDriveWithOpenUploadsWaitsForCleanupOutsidePurge(): void
+    {
+        $holds = $this->createMock(LegalHoldRepository::class);
+        $holds->expects(self::once())->method('blocksDeletion')->willReturn(false);
+        $this->expectException(NodeDeletionBlockedException::class);
+        $this->expectExceptionMessage('upload_cleanup_pending');
+        $this->guard($holds, openUploads: true)->assertCanDelete(new DriveContext(self::COMPANY, self::DRIVE, [], 'drive.delete'));
+    }
+
+    private function guard(LegalHoldRepository $holds, ?bool $openUploads = null): FlexCrmNodeDeletionGuard
+    {
+        $db = $this->createMock(DatabaseManager::class);
+        if ($openUploads === null) {
+            $db->expects(self::never())->method('connection');
+        } else {
+            $builder = $this->createMock(Builder::class);
+            $builder->method('useWritePdo')->willReturnSelf();
+            $builder->method('where')->willReturnSelf();
+            $builder->method('whereIn')->willReturnSelf();
+            $builder->expects(self::once())->method('exists')->willReturn($openUploads);
+            $connection = $this->createMock(Connection::class);
+            $connection->expects(self::once())->method('table')->with('files.v_upload_sessions')->willReturn($builder);
+            $db->expects(self::once())->method('connection')->willReturn($connection);
+        }
+
+        return new FlexCrmNodeDeletionGuard($holds, new DrivePurgeUploadGuard(new VaulterDatabase(new DatabaseOptions, $db, new Container)));
     }
 }

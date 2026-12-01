@@ -42,7 +42,8 @@ final class ListAccessibleNodesVsAccessResolverPropertyTest extends ServiceCompo
 
             public function can($abilities, $arguments = []): bool
             {
-                return $this->auditor && $abilities === 'office_files.compliance.break_glass';
+                return $abilities === 'office_files.documents.create'
+                    || ($this->auditor && $abilities === 'office_files.compliance.break_glass');
             }
         })->setKeyType('string')->forceFill(['id' => $user]);
 
@@ -81,6 +82,7 @@ final class ListAccessibleNodesVsAccessResolverPropertyTest extends ServiceCompo
             });
 
             $ordinary = $this->assertParity($db, $tx, $scope, $drive, $actor);
+            self::assertNotEmpty($ordinary);
             self::assertNotContains($ids[1], $ordinary);
             $switched = self::scope($company, $user, $roles[1]);
             self::assertContains($ids[1], $this->assertParity($db, $tx, $switched, $drive, $actor));

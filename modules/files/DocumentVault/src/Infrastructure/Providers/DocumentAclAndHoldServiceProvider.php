@@ -22,6 +22,7 @@ use FlexCrm\Modules\DocumentVault\Infrastructure\Persistence\Repositories\PgSubj
 use FlexCrm\Modules\DocumentVault\Infrastructure\Persistence\Repositories\RedisAclCommitFence;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\FilesAclBindings;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\PublishVaulterAclFence;
+use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\PurgeDriveQueue;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\RenderLegalHoldMoveProblem;
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Support\ServiceProvider;
@@ -44,6 +45,7 @@ final class DocumentAclAndHoldServiceProvider extends ServiceProvider
     public function boot(TenantSqlGuard $guard): void
     {
         FilesAclBindings::morphs();
+        PurgeDriveQueue::register($this->app);
         $this->callAfterResolving(ExceptionHandler::class, RenderLegalHoldMoveProblem::register(...));
         $this->app->make('events')->listen(EffectivePermissionsChanged::class, PublishVaulterAclFence::class);
         if (in_array(config('database.connections.pgsql.username'), ['office_files_migrator', 'office_files_maintenance'], true)) {

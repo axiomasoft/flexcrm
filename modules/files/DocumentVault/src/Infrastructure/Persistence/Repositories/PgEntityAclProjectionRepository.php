@@ -10,9 +10,11 @@ use FlexCrm\Modules\DocumentVault\Domain\Acl\EntityAclSnapshot;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\OfficeFilesTransactionContext;
 use Illuminate\Database\Connection;
 use Illuminate\Database\DatabaseManager;
+use Illuminate\Support\Str;
 use LogicException;
 use Vaulter\Database\VaulterDatabase;
 use Vaulter\Drive\Access\Roles\RoleRegistry;
+use Vaulter\Exceptions\Database\ConcurrentUpdateException;
 
 final readonly class PgEntityAclProjectionRepository implements EntityAclProjectionRepository
 {
@@ -35,15 +37,14 @@ final readonly class PgEntityAclProjectionRepository implements EntityAclProject
             $ownerType = $entityType === 'crm_deal' ? 'crm_deal' : 'cns_object';
             $driveQuery = $db->table('files.v_drives')->where('tenant_id', $company)->where('profile', $profile)
                 ->where('owner_type', $ownerType)->where('owner_id', $entity);
-            $driveId = (clone $driveQuery)->value('id');
-            if ($driveId === null) {
-                return;
-            }
-
-            $this->vaulter->lockAggregate('drives', $driveId);
-            $drive = $driveQuery->where('id', $driveId)->lockForUpdate()->first(['id', 'root_node_id', 'status', 'acl_sync_epoch']);
+            $drive = (clone $driveQuery)->orderBy('id')->lockForUpdate()->first(['id', 'root_node_id', 'status', 'acl_sync_epoch']);
             if ($drive === null || $drive->status === 'deleting' || $snapshot->epoch <= (int) $drive->acl_sync_epoch) {
                 return;
+            }
+            $driveId = $drive->id;
+            if ($db->scalar('SELECT pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended(?, 0))',
+                ['vaulter:drives:'.$driveId], false) !== true) {
+                throw new ConcurrentUpdateException();
             }
             if ($drive->root_node_id === null) {
                 throw new LogicException('Entity drive has no root for its ACL snapshot.');
@@ -51,7 +52,7 @@ final readonly class PgEntityAclProjectionRepository implements EntityAclProject
 
             $root = $db->table('files.v_nodes')->where('tenant_id', $company)->where('drive_id', $driveId)
                 ->where('id', $drive->root_node_id)->whereNull('parent_id')->whereNull('trashed_at');
-            if (!(clone $root)->lockForUpdate()->first(['id'])) {
+            if (!(clone $root)->orderBy('id')->lockForUpdate()->first(['id'])) {
                 throw new LogicException('Entity ACL projection requires a live root in the verified drive.');
             }
 
@@ -68,14 +69,14 @@ final readonly class PgEntityAclProjectionRepository implements EntityAclProject
                     'entity_id' => $entity, 'acl_epoch' => $snapshot->epoch, 'updated_at' => now(),
                 ]);
                 $db->table('files.v_node_grants')->insert([
-                    'tenant_id' => $company, 'node_id' => $drive->root_node_id,
+                    'id' => (string) Str::uuid7(), 'tenant_id' => $company, 'node_id' => $drive->root_node_id,
                     'subject_type' => $entry['subject_type'], 'subject_id' => $entry['subject_id'],
                     'role_key' => $entry['vaulter_role'], 'role_version' => $this->roles->latest($entry['vaulter_role'])->version,
                     'scope' => 'subtree', 'created_at' => now(), 'updated_at' => now(),
                 ]);
             }
             $root->increment('access_version');
-            $driveQuery->update(['acl_sync_epoch' => $snapshot->epoch]);
+            $driveQuery->where('id', $driveId)->update(['acl_sync_epoch' => $snapshot->epoch]);
         });
     }
 }
