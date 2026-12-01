@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\Repositories;
 
 use FlexChassis\Kernel\Scope\ScopeContext;
+use FlexCrm\Modules\DocumentVault\Application\StorageGauge\Actions\ResolveStorageLimitAction;
 use FlexCrm\Modules\DocumentVault\Contracts\TusPart;
 use FlexCrm\Modules\DocumentVault\Contracts\TusPartRepository;
 use FlexCrm\Modules\DocumentVault\Contracts\TusUploadOptions;
 use FlexCrm\Modules\DocumentVault\Contracts\VaultScope;
 use FlexCrm\Modules\DocumentVault\Domain\Upload\UploadRefusal;
+use FlexCrm\Modules\DocumentVault\Infrastructure\Persistence\Repositories\PgStorageGaugeRepository;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\FilesScope;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\OfficeFilesTransactionContext;
 use Illuminate\Database\Connection;
@@ -31,14 +33,20 @@ final readonly class VaulterTusPartRepository implements TusPartRepository
         private OfficeFilesTransactionContext $transaction,
         private InitiateUploadAction $initiate,
         private VaulterTusSessionReader $sessions,
+        private ResolveStorageLimitAction $storageLimit,
+        private PgStorageGaugeRepository $storageGauge,
     ) {}
 
     public function start(VaultScope $scope, object $actor, string $drive, TusUploadOptions $input): string
     {
-        if ($input->length < 0 || $input->length > 5_368_709_120) {
+        if ($input->length > 5_368_709_120) {
+            throw new UploadRefusal('upload_too_large', 413);
+        }
+        if ($input->length < 0) {
             throw new UploadRefusal('invalid_upload_session', 422);
         }
         $contextScope = FilesScope::context($scope);
+        $limit = $this->storageLimit->execute($contextScope->accountId);
         $initiateInput = new InitiateUploadInput(
             protocol: UploadProtocol::Tus,
             targetParent: $input->parent,
@@ -50,12 +58,13 @@ final readonly class VaulterTusPartRepository implements TusPartRepository
             metadata: ['files_tus_parts' => true],
         );
 
-        return $this->run($contextScope, function () use ($contextScope, $actor, $drive, $initiateInput): string {
+        return $this->run($contextScope, function (Connection $db) use ($contextScope, $actor, $drive, $initiateInput, $input, $limit): string {
             $identity = VaulterTusSessionReader::actor($contextScope, $actor);
             $row = Drive::query()->whereKey($drive)->where('tenant_id', $contextScope->scopeId)->where('disk', 'vaulter_s3')->first();
             if ($row === null) {
                 throw new NotFoundHttpException();
             }
+            $this->storageGauge->assertUploadFits($db, $contextScope->scopeId, $input->length, $limit);
             $context = DriveContext::for($row, $identity, (string) Str::uuid7());
 
             return $this->initiate->execute($context, $initiateInput)->upload_id;

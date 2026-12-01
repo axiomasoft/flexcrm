@@ -1,0 +1,18 @@
+<?php
+
+declare(strict_types=1);
+
+namespace FlexCrm\Modules\DocumentVault\Infrastructure\Persistence\Models;
+
+use Illuminate\Database\Eloquent\Model;
+
+final class AccountRoleReference extends Model
+{
+    protected $table = 'files.ref_acc_roles';
+
+    protected $connection = 'pgsql';
+
+    protected $keyType = 'string';
+
+    public $incrementing = false;
+}
