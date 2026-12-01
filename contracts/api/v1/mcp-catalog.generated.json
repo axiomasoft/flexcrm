@@ -1,0 +1,4521 @@
+{
+  "schema_version": 1,
+  "tools": [
+    {
+      "schema_version": 1,
+      "name": "audit.export_compliance_bundle",
+      "wire_name": "audit_export_compliance_bundle",
+      "module": "audit",
+      "owner_cell": "feed",
+      "description": "Export a confirmed compliance bundle from a sealed audit snapshot.",
+      "pinned": false,
+      "deferred": true,
+      "cache_scope": "none",
+      "read_only": false,
+      "destructive": true,
+      "idempotent": true,
+      "requires_confirmation": true,
+      "tariff_slot": "plan",
+      "required_permissions": [
+        "audit.log.view"
+      ],
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "until": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "from",
+          "until"
+        ]
+      },
+      "output_schema": {
+        "type": "object"
+      },
+      "contract_hash": "jcs-sha256-v1:7b1374bfc7d8f2f74783cc7c44572e1b482110f3e3d21784e54182ed9da25f2b"
+    },
+    {
+      "schema_version": 1,
+      "name": "audit.query_events",
+      "wire_name": "audit_query_events",
+      "module": "audit",
+      "owner_cell": "feed",
+      "description": "Read scoped and redacted events from the audit log.",
+      "pinned": false,
+      "deferred": true,
+      "cache_scope": "none",
+      "read_only": true,
+      "destructive": false,
+      "idempotent": true,
+      "requires_confirmation": false,
+      "tariff_slot": "plan",
+      "required_permissions": [
+        "audit.log.view"
+      ],
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          }
+        },
+        "required": []
+      },
+      "output_schema": {
+        "type": "object"
+      },
+      "contract_hash": "jcs-sha256-v1:45b986b1301e058bc9ea167e0b4637e357cb719117b2a8b6751870696ab2f4fa"
+    },
+    {
+      "schema_version": 1,
+      "name": "audit.verify_merkle_proof",
+      "wire_name": "audit_verify_merkle_proof",
+      "module": "audit",
+      "owner_cell": "feed",
+      "description": "Verify the Merkle inclusion proof of a visible audit event.",
+      "pinned": false,
+      "deferred": true,
+      "cache_scope": "none",
+      "read_only": true,
+      "destructive": false,
+      "idempotent": true,
+      "requires_confirmation": false,
+      "tariff_slot": "plan",
+      "required_permissions": [
+        "audit.log.view"
+      ],
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "event_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "event_id"
+        ]
+      },
+      "output_schema": {
+        "type": "object"
+      },
+      "contract_hash": "jcs-sha256-v1:68bcfabf66247344c452bb1d4df46d2795e70cfc018fa5a983e848acb97b1ac9"
+    },
+    {
+      "name": "billing.get_account_balance",
+      "wire_name": "billing_get_account_balance",
+      "description": "Read the authenticated billing balance.",
+      "risk_class": "read",
+      "tariff_feature": "base:plan",
+      "required_capability": "billing.portal.view",
+      "requires_confirmation": false,
+      "confirmation_ttl_seconds": null,
+      "idempotency_required": false,
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {},
+        "required": []
+      },
+      "contract_hash": "jcs-sha256-v1:22bf96c07855d98e8ee9b98fee0f89fe7ece0b71716302afebdbe5d068dfa1dc"
+    },
+    {
+      "name": "billing.list_invoices",
+      "wire_name": "billing_list_invoices",
+      "description": "List invoices for the authenticated billing scope.",
+      "risk_class": "read",
+      "tariff_feature": "base:plan",
+      "required_capability": "billing.portal.view",
+      "requires_confirmation": false,
+      "confirmation_ttl_seconds": null,
+      "idempotency_required": false,
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "after": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "required": []
+      },
+      "contract_hash": "jcs-sha256-v1:0a84fdefeec515bab9fedf6d4b2f4256151cc40475916eefe75cd8ffea6ca273"
+    },
+    {
+      "name": "commerce.convert_quote_to_order",
+      "wire_name": "commerce_convert_quote_to_order",
+      "description": "Convert an approved quote to an order after confirmation using at1: JCS deduplication.",
+      "risk_class": "mutate_irreversible",
+      "tariff_feature": "app:tenant_commerce",
+      "required_capability": "commerce.quote.convert",
+      "requires_confirmation": true,
+      "confirmation_ttl_seconds": 300,
+      "idempotency_required": true,
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "store_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "channel_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "quote_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "store_id",
+          "channel_id",
+          "quote_id"
+        ]
+      },
+      "idempotency_key_prefix": "at1:",
+      "idempotency_algorithm": "jcs-sha256-v1",
+      "contract_hash": "jcs-sha256-v1:80422f4244765489da27bc533b9a9c3a10723c05c7f2ec61af2936fb9e5acbc4"
+    },
+    {
+      "name": "commerce.create_draft_order",
+      "wire_name": "commerce_create_draft_order",
+      "description": "Create a draft order after confirmation.",
+      "risk_class": "mutate_reversible",
+      "tariff_feature": "app:tenant_commerce",
+      "required_capability": "commerce.order.create",
+      "requires_confirmation": true,
+      "confirmation_ttl_seconds": 300,
+      "idempotency_required": true,
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "store_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "channel_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "line_id": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_.:\\-]{1,64}$"
+                },
+                "variant_id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "quantity": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1000000
+                },
+                "unit_price_minor": {
+                  "oneOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "^(0|[1-9][0-9]{0,18})$"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "line_id",
+                "variant_id",
+                "quantity"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 100
+          }
+        },
+        "required": [
+          "store_id",
+          "channel_id",
+          "lines"
+        ]
+      },
+      "contract_hash": "jcs-sha256-v1:0960d9709617641db4e72d485f378a94f0d412d25288804c2bcc3d4413865100"
+    },
+    {
+      "name": "commerce.create_quote_request",
+      "wire_name": "commerce_create_quote_request",
+      "description": "Create a quote request for a deal after confirmation.",
+      "risk_class": "mutate_reversible",
+      "tariff_feature": "app:tenant_commerce",
+      "required_capability": "commerce.quote.create",
+      "requires_confirmation": true,
+      "confirmation_ttl_seconds": 300,
+      "idempotency_required": true,
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "store_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "channel_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "deal_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "business_unit_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "buyer_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "currency": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$"
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "line_id": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_.:\\-]{1,64}$"
+                },
+                "variant_id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "quantity": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1000000
+                },
+                "unit_price_minor": {
+                  "oneOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "^(0|[1-9][0-9]{0,18})$"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "line_id",
+                "variant_id",
+                "quantity"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 100
+          },
+          "shipping_address": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "country": {
+                "type": "string",
+                "pattern": "^[A-Z]{2}$"
+              },
+              "region": {
+                "type": "string",
+                "pattern": "^[A-Z]{2}-[A-Z0-9]{1,3}$"
+              },
+              "city": {
+                "type": "string",
+                "maxLength": 126
+              },
+              "postal_code": {
+                "type": "string",
+                "maxLength": 24
+              },
+              "lines": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "maxLength": 191
+                },
+                "minItems": 1,
+                "maxItems": 4
+              },
+              "recipient": {
+                "type": "string",
+                "maxLength": 191
+              },
+              "phone": {
+                "type": "string",
+                "maxLength": 32
+              }
+            },
+            "required": [
+              "country",
+              "city",
+              "lines"
+            ]
+          },
+          "billing_address": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "country": {
+                "type": "string",
+                "pattern": "^[A-Z]{2}$"
+              },
+              "region": {
+                "type": "string",
+                "pattern": "^[A-Z]{2}-[A-Z0-9]{1,3}$"
+              },
+              "city": {
+                "type": "string",
+                "maxLength": 126
+              },
+              "postal_code": {
+                "type": "string",
+                "maxLength": 24
+              },
+              "lines": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "maxLength": 191
+                },
+                "minItems": 1,
+                "maxItems": 4
+              },
+              "recipient": {
+                "type": "string",
+                "maxLength": 191
+              },
+              "phone": {
+                "type": "string",
+                "maxLength": 32
+              }
+            },
+            "required": [
+              "country",
+              "city",
+              "lines"
+            ]
+          }
+        },
+        "required": [
+          "store_id",
+          "channel_id",
+          "deal_id",
+          "business_unit_id",
+          "buyer_id",
+          "lines"
+        ]
+      },
+      "contract_hash": "jcs-sha256-v1:ca5d863975dcf2ab66217abec87d7e77cc997476970e12b49afc6c58ae244b35"
+    },
+    {
+      "name": "commerce.get_quote",
+      "wire_name": "commerce_get_quote",
+      "description": "Read a quote in the selected store.",
+      "risk_class": "read",
+      "tariff_feature": "app:tenant_commerce",
+      "required_capability": "commerce.quote.view",
+      "requires_confirmation": false,
+      "confirmation_ttl_seconds": null,
+      "idempotency_required": false,
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "store_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "channel_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "quote_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "store_id",
+          "channel_id",
+          "quote_id"
+        ]
+      },
+      "contract_hash": "jcs-sha256-v1:f7ea3e3087db3b299701b8cc0d473bf4cb7efcdab166586d5ac288000b0cdd8d"
+    },
+    {
+      "name": "commerce.list_orders",
+      "wire_name": "commerce_list_orders",
+      "description": "List orders in the selected store.",
+      "risk_class": "read",
+      "tariff_feature": "app:tenant_commerce",
+      "required_capability": "commerce.order.view",
+      "requires_confirmation": false,
+      "confirmation_ttl_seconds": null,
+      "idempotency_required": false,
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "store_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "channel_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "after": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "store_id",
+          "channel_id"
+        ]
+      },
+      "contract_hash": "jcs-sha256-v1:f39ec0c062db56acf41561289d905e8a5ed3d8c5028edf7921459dbda34bdbeb"
+    },
+    {
+      "name": "commerce.search_catalog",
+      "wire_name": "commerce_search_catalog",
+      "description": "Search the licensed store catalog.",
+      "risk_class": "read",
+      "tariff_feature": "app:tenant_commerce",
+      "required_capability": "commerce.catalog.manage",
+      "requires_confirmation": false,
+      "confirmation_ttl_seconds": null,
+      "idempotency_required": false,
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "store_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "channel_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "after": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "store_id",
+          "channel_id"
+        ]
+      },
+      "contract_hash": "jcs-sha256-v1:25cf1418b8eafb0cc3e28c741ecef77a66e37454ba25c1dc7e2d7dabd204df54"
+    },
+    {
+      "name": "commerce.stage_quote",
+      "wire_name": "commerce_stage_quote",
+      "description": "Stage the selected quote after confirmation.",
+      "risk_class": "mutate_reversible",
+      "tariff_feature": "app:tenant_commerce",
+      "required_capability": "commerce.quote.edit",
+      "requires_confirmation": true,
+      "confirmation_ttl_seconds": 300,
+      "idempotency_required": true,
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "store_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "channel_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "quote_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "valid_until": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "line_id": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_.:\\-]{1,64}$"
+                },
+                "quantity": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1000000
+                },
+                "unit_price_minor": {
+                  "oneOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "^(0|[1-9][0-9]{0,18})$"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "line_id"
+              ]
+            },
+            "maxItems": 100
+          }
+        },
+        "required": [
+          "store_id",
+          "channel_id",
+          "quote_id"
+        ]
+      },
+      "contract_hash": "jcs-sha256-v1:bb96698c7fd897bcf0e1799cd1e983cbe4e1701a527108c7f08f6eb259afc316"
+    },
+    {
+      "name": "commerce.submit_quote_for_approval",
+      "wire_name": "commerce_submit_quote_for_approval",
+      "description": "Submit a staged quote for approval after confirmation.",
+      "risk_class": "mutate_reversible",
+      "tariff_feature": "app:tenant_commerce",
+      "required_capability": "commerce.quote.edit",
+      "requires_confirmation": true,
+      "confirmation_ttl_seconds": 300,
+      "idempotency_required": true,
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "store_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "channel_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "quote_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "store_id",
+          "channel_id",
+          "quote_id"
+        ]
+      },
+      "contract_hash": "jcs-sha256-v1:111df63f3fd45b8a0f99afbdba22480763f552ee6c0d241165e6d49fe5b01044"
+    },
+    {
+      "schema_version": 1,
+      "name": "comms.create_poll",
+      "wire_name": "comms_create_poll",
+      "module": "comms",
+      "owner_cell": "messenger",
+      "description": "Create a poll in an authorized Messenger channel.",
+      "pinned": false,
+      "deferred": true,
+      "cache_scope": "none",
+      "read_only": false,
+      "destructive": false,
+      "idempotent": true,
+      "requires_confirmation": true,
+      "tariff_slot": "plan",
+      "required_permissions": [
+        "comms.channel.post"
+      ],
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "question": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          },
+          "options": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            },
+            "minItems": 2
+          },
+          "is_anonymous": {
+            "type": "boolean"
+          },
+          "allow_multiple": {
+            "type": "boolean"
+          },
+          "allow_vote_change": {
+            "type": "boolean"
+          },
+          "k_anonymity_min": {
+            "type": "integer",
+            "minimum": 5,
+            "maximum": 32767
+          },
+          "closes_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "channel_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "channel_id",
+          "question",
+          "options",
+          "is_anonymous",
+          "closes_at"
+        ]
+      },
+      "output_schema": {
+        "type": "object"
+      },
+      "contract_hash": "jcs-sha256-v1:bcd981eb29aca0a95757ac9ec142fbba1139070ea5497fb9ca3a2cd307d2055f"
+    },
+    {
+      "schema_version": 1,
+      "name": "comms.get_entity_discussion",
+      "wire_name": "comms_get_entity_discussion",
+      "module": "comms",
+      "owner_cell": "messenger",
+      "description": "Read an authorized discussion linked to a CRM entity.",
+      "pinned": false,
+      "deferred": true,
+      "cache_scope": "none",
+      "read_only": true,
+      "destructive": false,
+      "idempotent": true,
+      "requires_confirmation": false,
+      "tariff_slot": "plan",
+      "required_permissions": [
+        "comms.channel.read"
+      ],
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "entity_type": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32
+          },
+          "entity_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          }
+        },
+        "required": [
+          "entity_type",
+          "entity_id"
+        ]
+      },
+      "output_schema": {
+        "type": "object"
+      },
+      "contract_hash": "jcs-sha256-v1:619bc2650d424bd64d30b11b9ec498580a9219c868ba3bb7f5cfa4f7f639ca2e"
+    },
+    {
+      "schema_version": 1,
+      "name": "comms.list_channels",
+      "wire_name": "comms_list_channels",
+      "module": "comms",
+      "owner_cell": "messenger",
+      "description": "List Messenger channels visible to the admitted principal.",
+      "pinned": false,
+      "deferred": true,
+      "cache_scope": "none",
+      "read_only": true,
+      "destructive": false,
+      "idempotent": true,
+      "requires_confirmation": false,
+      "tariff_slot": "plan",
+      "required_permissions": [
+        "comms.channel.read"
+      ],
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          }
+        },
+        "required": []
+      },
+      "output_schema": {
+        "type": "object"
+      },
+      "contract_hash": "jcs-sha256-v1:ded75ab7fdc17f4d71b0c0fce12ff7c73a11b07e35c12a9544a7661a0da288c7"
+    },
+    {
+      "schema_version": 1,
+      "name": "comms.open_direct",
+      "wire_name": "comms_open_direct",
+      "module": "comms",
+      "owner_cell": "messenger",
+      "description": "Open a direct channel with one admitted recipient.",
+      "pinned": false,
+      "deferred": true,
+      "cache_scope": "none",
+      "read_only": false,
+      "destructive": false,
+      "idempotent": true,
+      "requires_confirmation": true,
+      "tariff_slot": "plan",
+      "required_permissions": [
+        "comms.channel.post"
+      ],
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "recipient_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "recipient_id"
+        ]
+      },
+      "output_schema": {
+        "type": "object"
+      },
+      "contract_hash": "jcs-sha256-v1:8efdd7057854c71246c329348940622d3b7c3f5ef774a2034bf101cf74a1095e"
+    },
+    {
+      "schema_version": 1,
+      "name": "comms.post_entity_comment",
+      "wire_name": "comms_post_entity_comment",
+      "module": "comms",
+      "owner_cell": "messenger",
+      "description": "Comment on an authorized CRM entity discussion.",
+      "pinned": false,
+      "deferred": true,
+      "cache_scope": "none",
+      "read_only": false,
+      "destructive": false,
+      "idempotent": true,
+      "requires_confirmation": true,
+      "tariff_slot": "plan",
+      "required_permissions": [
+        "comms.channel.post"
+      ],
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "entity_type": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32
+          },
+          "entity_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 8192
+          }
+        },
+        "required": [
+          "entity_type",
+          "entity_id",
+          "body"
+        ]
+      },
+      "output_schema": {
+        "type": "object"
+      },
+      "contract_hash": "jcs-sha256-v1:4d708eba92241c44c9e3b657a9f6f274aff08c3a407c0e097e88f9613a0495b9"
+    },
+    {
+      "schema_version": 1,
+      "name": "comms.post_message",
+      "wire_name": "comms_post_message",
+      "module": "comms",
+      "owner_cell": "messenger",
+      "description": "Post a message in an authorized Messenger channel.",
+      "pinned": false,
+      "deferred": true,
+      "cache_scope": "none",
+      "read_only": false,
+      "destructive": false,
+      "idempotent": true,
+      "requires_confirmation": true,
+      "tariff_slot": "plan",
+      "required_permissions": [
+        "comms.channel.post"
+      ],
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "channel_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 8192
+          }
+        },
+        "required": [
+          "channel_id",
+          "body"
+        ]
+      },
+      "output_schema": {
+        "type": "object"
+      },
+      "contract_hash": "jcs-sha256-v1:a0a5c47260395b3c15ae050f41764294ddc24e4ca1bbf3d4131e8c5329a8816c"
+    },
+    {
+      "schema_version": 1,
+      "name": "comms.post_omnichannel_whisper",
+      "wire_name": "comms_post_omnichannel_whisper",
+      "module": "comms",
+      "owner_cell": "messenger",
+      "description": "Post a private omnichannel whisper for staff.",
+      "pinned": false,
+      "deferred": true,
+      "cache_scope": "none",
+      "read_only": false,
+      "destructive": false,
+      "idempotent": true,
+      "requires_confirmation": true,
+      "tariff_slot": "plan",
+      "required_permissions": [
+        "comms.omnichannel.whisper"
+      ],
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "binding_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 8192
+          }
+        },
+        "required": [
+          "binding_id",
+          "body"
+        ]
+      },
+      "output_schema": {
+        "type": "object"
+      },
+      "contract_hash": "jcs-sha256-v1:a34ea85fde4a35134e8560c1fbb245cc6b8235e069bf8151dd750b217f45adba"
+    },
+    {
+      "schema_version": 1,
+      "name": "comms.read_messages",
+      "wire_name": "comms_read_messages",
+      "module": "comms",
+      "owner_cell": "messenger",
+      "description": "Read authorized channel messages with PII masked.",
+      "pinned": false,
+      "deferred": true,
+      "cache_scope": "none",
+      "read_only": true,
+      "destructive": false,
+      "idempotent": true,
+      "requires_confirmation": false,
+      "tariff_slot": "plan",
+      "required_permissions": [
+        "comms.channel.read"
+      ],
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          },
+          "channel_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "channel_id"
+        ]
+      },
+      "output_schema": {
+        "type": "object"
+      },
+      "contract_hash": "jcs-sha256-v1:af014337fca3b9efa69039da302951d18827dcc361e166d63bb919f246bca555"
+    },
+    {
+      "schema_version": 1,
+      "name": "comms.search_messages",
+      "wire_name": "comms_search_messages",
+      "module": "comms",
+      "owner_cell": "messenger",
+      "description": "Search messages with live channel access filtering and PII masking.",
+      "pinned": false,
+      "deferred": true,
+      "cache_scope": "none",
+      "read_only": true,
+      "destructive": false,
+      "idempotent": true,
+      "requires_confirmation": false,
+      "tariff_slot": "plan",
+      "required_permissions": [
+        "comms.channel.read"
+      ],
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          },
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "query"
+        ]
+      },
+      "output_schema": {
+        "type": "object"
+      },
+      "contract_hash": "jcs-sha256-v1:55a5a21df3fe209d694dbcd622dd23cff9d20dd7ebdb8fb4393bb2f757698028"
+    },
+    {
+      "schema_version": 1,
+      "name": "comms.send_omnichannel_reply",
+      "wire_name": "comms_send_omnichannel_reply",
+      "module": "comms",
+      "owner_cell": "messenger",
+      "description": "Send a confirmed external omnichannel reply.",
+      "pinned": false,
+      "deferred": true,
+      "cache_scope": "none",
+      "read_only": false,
+      "destructive": false,
+      "idempotent": true,
+      "requires_confirmation": true,
+      "tariff_slot": "plan",
+      "required_permissions": [
+        "comms.omnichannel.reply"
+      ],
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "binding_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 8192
+          }
+        },
+        "required": [
+          "binding_id",
+          "body"
+        ]
+      },
+      "output_schema": {
+        "type": "object"
+      },
+      "contract_hash": "jcs-sha256-v1:a31d6c8053f675c31f9219b918eff3f7353dc5ffa101d954d2df3d2b58534ee6"
+    },
+    {
+      "schema_version": 1,
+      "name": "comms.write_agent_reply_slot",
+      "wire_name": "comms_write_agent_reply_slot",
+      "module": "comms",
+      "owner_cell": "messenger",
+      "description": "Write a reply to the single preallocated agent slot.",
+      "pinned": false,
+      "deferred": true,
+      "cache_scope": "none",
+      "read_only": false,
+      "destructive": false,
+      "idempotent": false,
+      "requires_confirmation": false,
+      "tariff_slot": "plan",
+      "required_permissions": [
+        "comms.channel.post"
+      ],
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "slot_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 8192
+          }
+        },
+        "required": [
+          "slot_id",
+          "body"
+        ]
+      },
+      "output_schema": {
+        "type": "object"
+      },
+      "contract_hash": "jcs-sha256-v1:d99b7c3102d3f115abbc3a713f0829b1cec1c3eca95fc82adfce6555bf7c3a02"
+    },
+    {
+      "name": "crm.append_timeline_note",
+      "wire_name": "crm_append_timeline_note",
+      "description": "Append a note with the target record edit permission and the requested visibility.",
+      "risk_class": "mutate_reversible",
+      "requires_confirmation": true,
+      "tariff_feature": "mcp.write.enabled",
+      "required_capability": "crm.entity.edit",
+      "confirmation_ttl_seconds": 300,
+      "idempotency_required": true,
+      "pinned": false,
+      "cache_scope": "principal",
+      "pii_redaction_mode": "mask_152fz",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "entity_type": {
+            "type": "string",
+            "enum": [
+              "company",
+              "contact",
+              "request",
+              "lead",
+              "deal"
+            ]
+          },
+          "entity_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 12000
+          },
+          "visibility_scope": {
+            "type": "string",
+            "enum": [
+              "public_to_record",
+              "internal_team",
+              "finance_restricted",
+              "private_author"
+            ]
+          }
+        },
+        "required": [
+          "entity_type",
+          "entity_id",
+          "body"
+        ]
+      },
+      "contract_hash": "sha-256:ac20de67b76af6a724a3f6a9b100e9e44917e842abc67aa04828dc96e7f7d40c"
+    },
+    {
+      "name": "crm.attach_quote_items",
+      "wire_name": "crm_attach_quote_items",
+      "description": "Attach an authorized commerce quote with commerce.quote.view.",
+      "risk_class": "mutate_irreversible",
+      "requires_confirmation": true,
+      "tariff_feature": "mcp.write.enabled",
+      "required_capability": "crm.deal.edit",
+      "confirmation_ttl_seconds": 300,
+      "idempotency_required": true,
+      "pinned": false,
+      "cache_scope": "principal",
+      "pii_redaction_mode": "mask_152fz",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "deal_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "quote_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "deal_id",
+          "quote_id"
+        ]
+      },
+      "contract_hash": "sha-256:6b26bffffbefc5b777e5618de022984d80cd2d02ded92ccae895d719d2702cf8"
+    },
+    {
+      "name": "crm.check_duplicates",
+      "wire_name": "crm_check_duplicates",
+      "description": "Check company or contact duplicates and keep inaccessible matches opaque.",
+      "risk_class": "read",
+      "requires_confirmation": false,
+      "tariff_feature": null,
+      "required_capability": "crm.entity.view",
+      "confirmation_ttl_seconds": null,
+      "idempotency_required": false,
+      "pinned": false,
+      "cache_scope": "principal",
+      "pii_redaction_mode": "mask_152fz",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "entity_type": {
+            "type": "string",
+            "enum": [
+              "company",
+              "contact"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 380
+          },
+          "full_name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 380
+          },
+          "primary_email": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 320
+          },
+          "primary_phone": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40
+          },
+          "inn": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 12
+          },
+          "kpp": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 9
+          },
+          "ogrn": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 15
+          },
+          "domain_root": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 253
+          }
+        },
+        "required": [
+          "entity_type"
+        ],
+        "minProperties": 2
+      },
+      "contract_hash": "sha-256:00c520707fe6226eb24dac9b03d0a69aff0344a56af97bb3599c2dc5ce9fd769"
+    },
+    {
+      "name": "crm.claim_conversation",
+      "wire_name": "crm_claim_conversation",
+      "description": "Claim a conversation using optimistic version checking.",
+      "risk_class": "mutate_reversible",
+      "requires_confirmation": true,
+      "tariff_feature": "mcp.write.enabled",
+      "required_capability": "crm.conversation.edit",
+      "confirmation_ttl_seconds": 300,
+      "idempotency_required": true,
+      "pinned": false,
+      "cache_scope": "principal",
+      "pii_redaction_mode": "mask_152fz",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "conversation_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          }
+        },
+        "required": [
+          "conversation_id",
+          "version"
+        ]
+      },
+      "contract_hash": "sha-256:ed7deb6fa982870c21aa06f8aea5349cbcf5aa2b59e2f4fc77fcb18b7e231a72"
+    },
+    {
+      "name": "crm.convert_lead",
+      "wire_name": "crm_convert_lead",
+      "description": "Convert a lead atomically with CRM deal creation permission.",
+      "risk_class": "mutate_irreversible",
+      "requires_confirmation": true,
+      "tariff_feature": "mcp.write.enabled",
+      "required_capability": "crm.lead.edit",
+      "confirmation_ttl_seconds": 300,
+      "idempotency_required": true,
+      "pinned": false,
+      "cache_scope": "principal",
+      "pii_redaction_mode": "mask_152fz",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "lead_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "pipeline_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "crm_company_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "contact_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "company_name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "contact_name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 380
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          }
+        },
+        "required": [
+          "lead_id",
+          "version"
+        ]
+      },
+      "contract_hash": "sha-256:01ba0d0ee3d5164da7cb1f4ddd7ecb2db041973f4d57a27bb1b2981b4fcda594"
+    },
+    {
+      "name": "crm.convert_request",
+      "wire_name": "crm_convert_request",
+      "description": "Convert a request atomically with CRM deal creation permission.",
+      "risk_class": "mutate_irreversible",
+      "requires_confirmation": true,
+      "tariff_feature": "mcp.write.enabled",
+      "required_capability": "crm.request.edit",
+      "confirmation_ttl_seconds": 300,
+      "idempotency_required": true,
+      "pinned": false,
+      "cache_scope": "principal",
+      "pii_redaction_mode": "mask_152fz",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "pipeline_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "crm_company_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "contact_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "company_name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "contact_name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 380
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          }
+        },
+        "required": [
+          "request_id",
+          "version"
+        ]
+      },
+      "contract_hash": "sha-256:068182a594f2fd4e4e860c69e3fe390d2777635ec127a4e9e0573ce7cc1ae755"
+    },
+    {
+      "name": "crm.create_activity",
+      "wire_name": "crm_create_activity",
+      "description": "Record a customer activity with edit permission on all targets.",
+      "risk_class": "mutate_reversible",
+      "requires_confirmation": true,
+      "tariff_feature": "mcp.write.enabled",
+      "required_capability": "crm.entity.edit",
+      "confirmation_ttl_seconds": 300,
+      "idempotency_required": true,
+      "pinned": false,
+      "cache_scope": "principal",
+      "pii_redaction_mode": "mask_152fz",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "activity_type": {
+            "type": "string",
+            "enum": [
+              "email",
+              "call",
+              "meeting"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "planned",
+              "done",
+              "canceled",
+              "missed"
+            ]
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "in",
+              "out"
+            ]
+          },
+          "subject": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "email_meta": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "message_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 998
+              }
+            },
+            "required": [
+              "message_id"
+            ]
+          },
+          "targets": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "entity_type": {
+                  "type": "string",
+                  "enum": [
+                    "company",
+                    "contact",
+                    "request",
+                    "lead",
+                    "deal"
+                  ]
+                },
+                "entity_id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "is_primary": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "entity_type",
+                "entity_id"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 50
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 12000
+          },
+          "scheduled_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "due_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "completed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "duration_sec": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "is_private": {
+            "type": "boolean"
+          },
+          "calendar_event_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "activity_type",
+          "status",
+          "direction",
+          "subject",
+          "targets"
+        ]
+      },
+      "contract_hash": "sha-256:163f2d95e27ade6f83e21b69c6c606b1a23d3c89e400893f41bd7e8bc8534efa"
+    },
+    {
+      "name": "crm.create_request",
+      "wire_name": "crm_create_request",
+      "description": "Create a CRM request and attribute it to the admitted AI agent.",
+      "risk_class": "mutate_reversible",
+      "requires_confirmation": true,
+      "tariff_feature": "mcp.write.enabled",
+      "required_capability": "crm.request.create",
+      "confirmation_ttl_seconds": 300,
+      "idempotency_required": true,
+      "pinned": false,
+      "cache_scope": "principal",
+      "pii_redaction_mode": "mask_152fz",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "subject": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "intake_channel": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32
+          },
+          "pipeline_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 12000
+          },
+          "external_ref": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "requester_name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 380
+          },
+          "requester_company_name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "estimated_amount_minor": {
+            "oneOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "string",
+                "pattern": "^(?:0|[1-9][0-9]{0,18})$"
+              }
+            ]
+          },
+          "currency": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$"
+          }
+        },
+        "required": [
+          "subject",
+          "intake_channel"
+        ]
+      },
+      "contract_hash": "sha-256:208677b216fa697f8c6442336640131eab68afde301940f9045ef650464645c5"
+    },
+    {
+      "name": "crm.get_analytics",
+      "wire_name": "crm_get_analytics",
+      "description": "Read forecast, rotten, funnel or licensed account health analytics.",
+      "risk_class": "read",
+      "requires_confirmation": false,
+      "tariff_feature": null,
+      "required_capability": "crm.deal.view",
+      "confirmation_ttl_seconds": null,
+      "idempotency_required": false,
+      "pinned": false,
+      "cache_scope": "principal",
+      "pii_redaction_mode": "mask_152fz",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "report": {
+            "type": "string",
+            "enum": [
+              "forecast",
+              "rotten",
+              "funnel",
+              "health"
+            ]
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "crm_company_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "report"
+        ]
+      },
+      "contract_hash": "sha-256:597f3cb4918aeb131c61fafcdf88cf2e7669eba4f1193ae6f3ce0bd6322e3075"
+    },
+    {
+      "name": "crm.get_entity_summary",
+      "wire_name": "crm_get_entity_summary",
+      "description": "Read the projected summary of one CRM record with its per-type view permission.",
+      "risk_class": "read",
+      "requires_confirmation": false,
+      "tariff_feature": null,
+      "required_capability": "crm.entity.view",
+      "confirmation_ttl_seconds": null,
+      "idempotency_required": false,
+      "pinned": false,
+      "cache_scope": "principal",
+      "pii_redaction_mode": "mask_152fz",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "entity_type": {
+            "type": "string",
+            "enum": [
+              "company",
+              "contact",
+              "request",
+              "lead",
+              "deal"
+            ]
+          },
+          "entity_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "entity_type",
+          "entity_id"
+        ]
+      },
+      "contract_hash": "sha-256:daa7ee7cd142f96d6c2c6bc3da4cbd48195a9cf39862c35cb828053420d4efef"
+    },
+    {
+      "name": "crm.get_timeline",
+      "wire_name": "crm_get_timeline",
+      "description": "Read a CRM timeline with the target view permission and timeline visibility rules.",
+      "risk_class": "read",
+      "requires_confirmation": false,
+      "tariff_feature": null,
+      "required_capability": "crm.entity.view",
+      "confirmation_ttl_seconds": null,
+      "idempotency_required": false,
+      "pinned": false,
+      "cache_scope": "principal",
+      "pii_redaction_mode": "mask_152fz",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "entity_type": {
+            "type": "string",
+            "enum": [
+              "company",
+              "contact",
+              "request",
+              "lead",
+              "deal"
+            ]
+          },
+          "entity_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "after_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "after_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "include_related": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "contacts",
+                "company"
+              ]
+            },
+            "minItems": 0,
+            "maxItems": 2
+          }
+        },
+        "required": [
+          "entity_type",
+          "entity_id"
+        ],
+        "dependentRequired": {
+          "after_at": [
+            "after_id"
+          ],
+          "after_id": [
+            "after_at"
+          ]
+        }
+      },
+      "contract_hash": "sha-256:3fedbbed469612e2f80a83c4fa693cd9bce7c3f3a6241135f54d569798e3c03a"
+    },
+    {
+      "name": "crm.merge_entities",
+      "wire_name": "crm_merge_entities",
+      "description": "Merge two CRM counterparties with both edit and delete permissions on the selected type.",
+      "risk_class": "mutate_irreversible",
+      "requires_confirmation": true,
+      "tariff_feature": "mcp.write.enabled",
+      "required_capability": "crm.entity.delete",
+      "confirmation_ttl_seconds": 300,
+      "idempotency_required": true,
+      "pinned": false,
+      "cache_scope": "principal",
+      "pii_redaction_mode": "mask_152fz",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "entity_type": {
+            "type": "string",
+            "enum": [
+              "company",
+              "contact"
+            ]
+          },
+          "survivor_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "victim_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "entity_type",
+          "survivor_id",
+          "victim_id"
+        ]
+      },
+      "contract_hash": "sha-256:51127e2ffb140b973a154fcfadcf82f665fae5d45393d1b5fc1b4802c92daeed"
+    },
+    {
+      "name": "crm.move_deal_stage",
+      "wire_name": "crm_move_deal_stage",
+      "description": "Move a deal through its configured stage graph and require the reopen permission when reopening.",
+      "risk_class": "mutate_irreversible",
+      "requires_confirmation": true,
+      "tariff_feature": "mcp.write.enabled",
+      "required_capability": "crm.deal.move_stage",
+      "confirmation_ttl_seconds": 300,
+      "idempotency_required": true,
+      "pinned": false,
+      "cache_scope": "principal",
+      "pii_redaction_mode": "mask_152fz",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "deal_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "stage_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "reopen_reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "lost_reason_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "won",
+              "lost"
+            ]
+          }
+        },
+        "required": [
+          "deal_id",
+          "stage_id",
+          "version"
+        ]
+      },
+      "contract_hash": "sha-256:22b84fcb06e0eac021cc92afe514ca1fff6e8762e8b25991730d12e0be8027ff"
+    },
+    {
+      "name": "crm.search_entities",
+      "wire_name": "crm_search_entities",
+      "description": "Search CRM records with per-type view permission, field projection and PII masking.",
+      "risk_class": "read",
+      "requires_confirmation": false,
+      "tariff_feature": null,
+      "required_capability": "crm.entity.view",
+      "confirmation_ttl_seconds": null,
+      "idempotency_required": false,
+      "pinned": false,
+      "cache_scope": "principal",
+      "pii_redaction_mode": "mask_152fz",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "entity_type": {
+            "type": "string",
+            "enum": [
+              "company",
+              "contact",
+              "request",
+              "lead",
+              "deal"
+            ]
+          },
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "after": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          }
+        },
+        "required": [
+          "entity_type",
+          "query"
+        ]
+      },
+      "contract_hash": "sha-256:60b73b666ed814bc41d0873234bbba0008adb54f400d0bd39cf8b4d75d521fd8"
+    },
+    {
+      "name": "crm.update_deal_items",
+      "wire_name": "crm_update_deal_items",
+      "description": "Replace deal items and totals using exact minor units.",
+      "risk_class": "mutate_irreversible",
+      "requires_confirmation": true,
+      "tariff_feature": "mcp.write.enabled",
+      "required_capability": "crm.deal.edit",
+      "confirmation_ttl_seconds": 300,
+      "idempotency_required": true,
+      "pinned": false,
+      "cache_scope": "principal",
+      "pii_redaction_mode": "mask_152fz",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "deal_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 255
+                },
+                "quantity": {
+                  "oneOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "^[0-9]+(?:[.][0-9]{1,4})?$"
+                    }
+                  ]
+                },
+                "unit_price_minor": {
+                  "oneOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "^(?:0|[1-9][0-9]{0,18})$"
+                    }
+                  ]
+                },
+                "currency": {
+                  "type": "string",
+                  "pattern": "^[A-Z]{3}$"
+                },
+                "tax_mode": {
+                  "type": "string",
+                  "enum": [
+                    "none",
+                    "included",
+                    "excluded"
+                  ]
+                },
+                "tax_rate_code": {
+                  "type": "string",
+                  "enum": [
+                    "vat_22",
+                    "vat_10",
+                    "vat_7",
+                    "vat_5",
+                    "vat_0",
+                    "no_vat"
+                  ]
+                },
+                "discount_type": {
+                  "type": "string",
+                  "enum": [
+                    "none",
+                    "percent",
+                    "fixed"
+                  ]
+                },
+                "discount_bps": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 10000
+                },
+                "discount_minor": {
+                  "oneOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "^(?:0|[1-9][0-9]{0,18})$"
+                    }
+                  ]
+                },
+                "product_ref": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 255
+                },
+                "sku": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 255
+                },
+                "unit_code": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                },
+                "sort_order": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "name",
+                "quantity",
+                "unit_price_minor"
+              ]
+            },
+            "minItems": 0,
+            "maxItems": 500
+          },
+          "doc_discount_type": {
+            "type": "string",
+            "enum": [
+              "none",
+              "percent",
+              "fixed"
+            ]
+          },
+          "doc_discount_bps": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10000
+          },
+          "doc_discount_minor": {
+            "oneOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "string",
+                "pattern": "^(?:0|[1-9][0-9]{0,18})$"
+              }
+            ]
+          }
+        },
+        "required": [
+          "deal_id",
+          "version",
+          "items"
+        ]
+      },
+      "contract_hash": "sha-256:b13d3b858f54323779e29c18fb5b22d1c13702564732ba8bfdc8e3c02dd29c7c"
+    },
+    {
+      "schema_version": 1,
+      "name": "ntf.list_notifications",
+      "wire_name": "ntf_list_notifications",
+      "module": "ntf",
+      "owner_cell": "messenger",
+      "description": "List the principal’s notification inbox.",
+      "pinned": false,
+      "deferred": true,
+      "cache_scope": "none",
+      "read_only": true,
+      "destructive": false,
+      "idempotent": true,
+      "requires_confirmation": false,
+      "tariff_slot": "plan",
+      "required_permissions": [],
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          },
+          "unread_only": {
+            "type": "boolean"
+          }
+        },
+        "required": []
+      },
+      "output_schema": {
+        "type": "object"
+      },
+      "contract_hash": "jcs-sha256-v1:be4a9fb0d0a10f8e37301fbd44016d3a51d22e642bed370a88bd9e4ba18178b8"
+    },
+    {
+      "schema_version": 1,
+      "name": "ntf.mark_read",
+      "wire_name": "ntf_mark_read",
+      "module": "ntf",
+      "owner_cell": "messenger",
+      "description": "Mark one notification in the principal’s inbox as read.",
+      "pinned": false,
+      "deferred": true,
+      "cache_scope": "none",
+      "read_only": false,
+      "destructive": false,
+      "idempotent": false,
+      "requires_confirmation": false,
+      "tariff_slot": "plan",
+      "required_permissions": [],
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "notification_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "notification_id"
+        ]
+      },
+      "output_schema": {
+        "type": "object"
+      },
+      "contract_hash": "jcs-sha256-v1:29360e4e55fa53ee346ba4811a3f8d2e505e5ddcb79f448e918cf09eef8cd6d8"
+    },
+    {
+      "schema_version": 1,
+      "name": "ntf.update_preferences",
+      "wire_name": "ntf_update_preferences",
+      "module": "ntf",
+      "owner_cell": "messenger",
+      "description": "Update one channel preference of the admitted principal.",
+      "pinned": false,
+      "deferred": true,
+      "cache_scope": "none",
+      "read_only": false,
+      "destructive": false,
+      "idempotent": false,
+      "requires_confirmation": false,
+      "tariff_slot": "plan",
+      "required_permissions": [],
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "event_type": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "channel": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "event_type",
+          "channel",
+          "enabled"
+        ]
+      },
+      "output_schema": {
+        "type": "object"
+      },
+      "contract_hash": "jcs-sha256-v1:437b9ce3ab964c7ac93ddf3069329462d90847a32981eca47df2c46658b66586"
+    },
+    {
+      "name": "office.commit_patch",
+      "wire_name": "office_commit_patch",
+      "description": "Commit a confirmed proposal against its recorded digest and the intersection of initiator and approver permissions.",
+      "risk_class": "mutate_irreversible",
+      "requires_confirmation": true,
+      "tariff_feature": "mcp.write.enabled",
+      "required_capability": "office_files.documents.apply_proposal",
+      "confirmation_ttl_seconds": 300,
+      "idempotency_required": true,
+      "pinned": false,
+      "cache_scope": "principal",
+      "pii_redaction_mode": "mask_152fz",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "resource_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "proposal_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "digest": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "command_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          }
+        },
+        "required": [
+          "resource_id",
+          "proposal_id",
+          "digest"
+        ]
+      },
+      "contract_hash": "sha-256:59646e300d826ea7d0d8624a59c23b4214e844a871cb630d11d999366bdc1859"
+    },
+    {
+      "name": "office.describe_document",
+      "wire_name": "office_describe_document",
+      "description": "Describe a visible Office document or a supported command on that resource.",
+      "risk_class": "read",
+      "requires_confirmation": false,
+      "tariff_feature": null,
+      "required_capability": "office_files.nodes.view",
+      "confirmation_ttl_seconds": null,
+      "idempotency_required": false,
+      "pinned": false,
+      "cache_scope": "principal",
+      "pii_redaction_mode": "mask_152fz",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "resource_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "command": {
+            "type": "string",
+            "enum": [
+              "text.replace_exact@1",
+              "text.insert_block@1",
+              "text.delete_block@1",
+              "sheet.fill_formula@1"
+            ]
+          }
+        },
+        "required": [
+          "resource_id"
+        ]
+      },
+      "contract_hash": "sha-256:c5c57464abbe2273a497af31482d37154ebdf24b00e519d5af5d6ea512025c92"
+    },
+    {
+      "name": "office.get_proposal_status",
+      "wire_name": "office_get_proposal_status",
+      "description": "Read the state of an authorized proposal and its optimistic concurrency marker.",
+      "risk_class": "read",
+      "requires_confirmation": false,
+      "tariff_feature": null,
+      "required_capability": "office_files.nodes.view",
+      "confirmation_ttl_seconds": null,
+      "idempotency_required": false,
+      "pinned": false,
+      "cache_scope": "principal",
+      "pii_redaction_mode": "mask_152fz",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "resource_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "proposal_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "resource_id",
+          "proposal_id"
+        ]
+      },
+      "contract_hash": "sha-256:59e4253a55f411be377fa75f0da904afd07a1cbd943667f3bf47814e9ea4a7dc"
+    },
+    {
+      "name": "office.prepare_patch",
+      "wire_name": "office_prepare_patch",
+      "description": "Prepare an isolated proposal. Live journals allow exact text replacement and live sheets allow no AI writes.",
+      "risk_class": "mutate_reversible",
+      "requires_confirmation": false,
+      "tariff_feature": "mcp.write.enabled",
+      "required_capability": "office_files.documents.propose",
+      "confirmation_ttl_seconds": null,
+      "idempotency_required": false,
+      "pinned": false,
+      "cache_scope": "principal",
+      "pii_redaction_mode": "mask_152fz",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "resource_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "command": {
+            "type": "string",
+            "enum": [
+              "text.replace_exact@1",
+              "text.insert_block@1",
+              "text.delete_block@1",
+              "sheet.fill_formula@1"
+            ]
+          },
+          "read_token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "arguments": {
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "block_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "expected": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 16384
+                  },
+                  "replacement": {
+                    "type": "string",
+                    "maxLength": 16384
+                  }
+                },
+                "required": [
+                  "block_id",
+                  "expected",
+                  "replacement"
+                ]
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "after_block_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "text": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 16384
+                  }
+                },
+                "required": [
+                  "after_block_id",
+                  "text"
+                ]
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "block_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "expected": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 16384
+                  }
+                },
+                "required": [
+                  "block_id",
+                  "expected"
+                ]
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "sheet_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 512
+                  },
+                  "range": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 63
+                  },
+                  "formula": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4096
+                  }
+                },
+                "required": [
+                  "sheet_id",
+                  "range",
+                  "formula"
+                ]
+              }
+            ]
+          }
+        },
+        "required": [
+          "resource_id",
+          "command",
+          "read_token",
+          "arguments"
+        ]
+      },
+      "contract_hash": "sha-256:5943463abeca4cb4ab5188cf5d25e46f19f8b35821ef0b9a72dc8d3d9660aebf"
+    },
+    {
+      "name": "office.read_blocks",
+      "wire_name": "office_read_blocks",
+      "description": "Read up to 20 authorized rows and 16 KiB and issue a read token valid for at most 900 seconds.",
+      "risk_class": "read",
+      "requires_confirmation": false,
+      "tariff_feature": null,
+      "required_capability": "office_files.nodes.view",
+      "confirmation_ttl_seconds": null,
+      "idempotency_required": false,
+      "pinned": false,
+      "cache_scope": "principal",
+      "pii_redaction_mode": "mask_152fz",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "resource_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "selector": {
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "text_outline"
+                    ]
+                  }
+                },
+                "required": [
+                  "kind"
+                ]
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "text_block"
+                    ]
+                  },
+                  "block_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  }
+                },
+                "required": [
+                  "kind",
+                  "block_id"
+                ]
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "sheet_range"
+                    ]
+                  },
+                  "sheet_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 512
+                  },
+                  "range": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 63
+                  }
+                },
+                "required": [
+                  "kind",
+                  "sheet_id",
+                  "range"
+                ]
+              }
+            ]
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20
+          },
+          "cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "after_receipt": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          }
+        },
+        "required": [
+          "resource_id",
+          "selector"
+        ]
+      },
+      "contract_hash": "sha-256:4a459501b741354403d3a24ce9a171a9e2dc4e88a21888d4d41a8b55bae87528"
+    },
+    {
+      "name": "office.search_content",
+      "wire_name": "office_search_content",
+      "description": "Search text or sheets visible to the requesting active role.",
+      "risk_class": "read",
+      "requires_confirmation": false,
+      "tariff_feature": null,
+      "required_capability": "office_files.nodes.view",
+      "confirmation_ttl_seconds": null,
+      "idempotency_required": false,
+      "pinned": false,
+      "cache_scope": "principal",
+      "pii_redaction_mode": "mask_152fz",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "resource_type": {
+            "type": "string",
+            "enum": [
+              "text",
+              "sheet"
+            ]
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          }
+        },
+        "required": [
+          "query"
+        ]
+      },
+      "contract_hash": "sha-256:288a209f6e9ae1d4ebef00b29214daf11ccc14e9301938e6c4f1e7f4224b1db6"
+    },
+    {
+      "name": "office.verify_proposal",
+      "wire_name": "office_verify_proposal",
+      "description": "Check target markers and conflicts without applying the proposal.",
+      "risk_class": "read",
+      "requires_confirmation": false,
+      "tariff_feature": null,
+      "required_capability": "office_files.nodes.view",
+      "confirmation_ttl_seconds": null,
+      "idempotency_required": false,
+      "pinned": false,
+      "cache_scope": "principal",
+      "pii_redaction_mode": "mask_152fz",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "resource_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "proposal_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "resource_id",
+          "proposal_id"
+        ]
+      },
+      "contract_hash": "sha-256:dad9feb19dbae694fe9b351b42c8a548c65621e112e54c3054667054d226e398"
+    },
+    {
+      "name": "proc.create_draft_from_prompt",
+      "wire_name": "proc_create_draft_from_prompt",
+      "description": "Save an isolated, unexecuted AI prompt draft for human review.",
+      "risk_class": "mutate_reversible",
+      "requires_confirmation": false,
+      "tariff_feature": "tasks.dynamic_workflows",
+      "required_capability": "proc.definition.edit",
+      "confirmation_ttl_seconds": null,
+      "idempotency_required": true,
+      "pinned": false,
+      "cache_scope": "principal",
+      "pii_redaction_mode": "mask_152fz",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "definition_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "prompt": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 12000
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          }
+        },
+        "required": [
+          "definition_id",
+          "prompt",
+          "revision"
+        ]
+      },
+      "contract_hash": "sha-256:b38967319883b7d882a374861bf0f6e73e088dcd002185e4880177f159cf40b1"
+    },
+    {
+      "name": "proc.delegate_approval",
+      "wire_name": "proc_delegate_approval",
+      "description": "Delegate an approval assignment under cycle and delegation-depth limits.",
+      "risk_class": "mutate_irreversible",
+      "requires_confirmation": true,
+      "tariff_feature": "tasks.approvals",
+      "required_capability": "proc.approval.delegate",
+      "confirmation_ttl_seconds": 300,
+      "idempotency_required": true,
+      "pinned": false,
+      "cache_scope": "principal",
+      "pii_redaction_mode": "mask_152fz",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "step_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "assignment_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "target_user_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          }
+        },
+        "required": [
+          "step_id",
+          "assignment_id",
+          "target_user_id",
+          "version"
+        ]
+      },
+      "contract_hash": "sha-256:586e646f709ec79f4ba8906cb73be5be3dafb370129eb155e721004581851cb3"
+    },
+    {
+      "name": "proc.list_pending_approvals",
+      "wire_name": "proc_list_pending_approvals",
+      "description": "List pending assignments for the acting approver.",
+      "risk_class": "read",
+      "requires_confirmation": false,
+      "tariff_feature": "tasks.approvals",
+      "required_capability": "proc.approval.view",
+      "confirmation_ttl_seconds": null,
+      "idempotency_required": false,
+      "pinned": false,
+      "cache_scope": "principal",
+      "pii_redaction_mode": "mask_152fz",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "after": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          }
+        }
+      },
+      "contract_hash": "sha-256:33af059da85ee2c667b15c3aecf40e95c0987957644e389bf3fb709e7a44a60f"
+    },
+    {
+      "name": "proc.submit_approval_decision",
+      "wire_name": "proc_submit_approval_decision",
+      "description": "Record a decision on an approval assignment under separation of duties.",
+      "risk_class": "mutate_irreversible",
+      "requires_confirmation": true,
+      "tariff_feature": "tasks.approvals",
+      "required_capability": "proc.approval.decide",
+      "confirmation_ttl_seconds": 300,
+      "idempotency_required": true,
+      "pinned": false,
+      "cache_scope": "principal",
+      "pii_redaction_mode": "mask_152fz",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "step_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "assignment_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "decision": {
+            "type": "string",
+            "enum": [
+              "approve",
+              "reject"
+            ]
+          }
+        },
+        "required": [
+          "step_id",
+          "assignment_id",
+          "decision"
+        ]
+      },
+      "contract_hash": "sha-256:a69bccc38aa5280763471cae9d92c7e95bfd78c847156cc1b2b68d02a7c8e2e4"
+    },
+    {
+      "schema_version": 1,
+      "name": "soc.acknowledge_announcement",
+      "wire_name": "soc_acknowledge_announcement",
+      "module": "soc",
+      "owner_cell": "feed",
+      "description": "Acknowledge an announcement on behalf of its confirmed subject.",
+      "pinned": false,
+      "deferred": true,
+      "cache_scope": "none",
+      "read_only": false,
+      "destructive": true,
+      "idempotent": true,
+      "requires_confirmation": true,
+      "tariff_slot": "plan",
+      "required_permissions": [
+        "soc.post.ack"
+      ],
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "post_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "post_id"
+        ]
+      },
+      "output_schema": {
+        "type": "object"
+      },
+      "contract_hash": "jcs-sha256-v1:0bbfee7e83128c3dc60f833f6f696d398767580360a3a8bf6cb8df4a690911ff"
+    },
+    {
+      "schema_version": 1,
+      "name": "soc.create_group",
+      "wire_name": "soc_create_group",
+      "module": "soc",
+      "owner_cell": "feed",
+      "description": "Create one company group within the available tariff quota.",
+      "pinned": false,
+      "deferred": true,
+      "cache_scope": "none",
+      "read_only": false,
+      "destructive": false,
+      "idempotent": true,
+      "requires_confirmation": true,
+      "tariff_slot": "plan",
+      "required_permissions": [
+        "soc.group.create"
+      ],
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "output_schema": {
+        "type": "object"
+      },
+      "contract_hash": "jcs-sha256-v1:104deb2789611cd1ac89329dd797cf8072e3090c913ccc0c7f6a1b8cae7a35b6"
+    },
+    {
+      "schema_version": 1,
+      "name": "soc.create_poll",
+      "wire_name": "soc_create_poll",
+      "module": "soc",
+      "owner_cell": "feed",
+      "description": "Create a company feed poll after confirmation.",
+      "pinned": false,
+      "deferred": true,
+      "cache_scope": "none",
+      "read_only": false,
+      "destructive": false,
+      "idempotent": true,
+      "requires_confirmation": true,
+      "tariff_slot": "plan",
+      "required_permissions": [
+        "soc.post.create"
+      ],
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "question": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          },
+          "options": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            },
+            "minItems": 2
+          },
+          "is_anonymous": {
+            "type": "boolean"
+          },
+          "allow_multiple": {
+            "type": "boolean"
+          },
+          "allow_vote_change": {
+            "type": "boolean"
+          },
+          "k_anonymity_min": {
+            "type": "integer",
+            "minimum": 5,
+            "maximum": 32767
+          },
+          "closes_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "question",
+          "options",
+          "is_anonymous",
+          "closes_at"
+        ]
+      },
+      "output_schema": {
+        "type": "object"
+      },
+      "contract_hash": "jcs-sha256-v1:5439761490134854762b9f1e1371c9b6f8bd5d81917056332c0b8d77eff88af8"
+    },
+    {
+      "schema_version": 1,
+      "name": "soc.create_post",
+      "wire_name": "soc_create_post",
+      "module": "soc",
+      "owner_cell": "feed",
+      "description": "Create a confirmed post on one eligible feed surface.",
+      "pinned": false,
+      "deferred": true,
+      "cache_scope": "none",
+      "read_only": false,
+      "destructive": false,
+      "idempotent": true,
+      "requires_confirmation": true,
+      "tariff_slot": "plan",
+      "required_permissions": [
+        "soc.post.create"
+      ],
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 8192
+          },
+          "attachment_ids": {
+            "type": "array",
+            "maxItems": 10,
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "surface_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "body"
+        ]
+      },
+      "output_schema": {
+        "type": "object"
+      },
+      "contract_hash": "jcs-sha256-v1:6b432c80daca1cf8555bd30c5c47ceda5c902771d109f7d791b807f44d6227fa"
+    },
+    {
+      "schema_version": 1,
+      "name": "soc.get_ack_report",
+      "wire_name": "soc_get_ack_report",
+      "module": "soc",
+      "owner_cell": "feed",
+      "description": "Read the authorized acknowledgement report for an announcement.",
+      "pinned": false,
+      "deferred": true,
+      "cache_scope": "none",
+      "read_only": true,
+      "destructive": false,
+      "idempotent": true,
+      "requires_confirmation": false,
+      "tariff_slot": "plan",
+      "required_permissions": [
+        "soc.post.publish_company"
+      ],
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          },
+          "post_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "post_id"
+        ]
+      },
+      "output_schema": {
+        "type": "object"
+      },
+      "contract_hash": "jcs-sha256-v1:6df9f8774ed5713355a27df40108b661d05902c87e32985e021315f4d7c405f3"
+    },
+    {
+      "schema_version": 1,
+      "name": "soc.get_poll_results",
+      "wire_name": "soc_get_poll_results",
+      "module": "soc",
+      "owner_cell": "feed",
+      "description": "Read authorized poll results with anonymity thresholds enforced.",
+      "pinned": false,
+      "deferred": true,
+      "cache_scope": "none",
+      "read_only": true,
+      "destructive": false,
+      "idempotent": true,
+      "requires_confirmation": false,
+      "tariff_slot": "plan",
+      "required_permissions": [],
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "poll_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "poll_id"
+        ]
+      },
+      "output_schema": {
+        "type": "object"
+      },
+      "contract_hash": "jcs-sha256-v1:9831faf9a0e70883ad5428bd04478696993e9490b54574c1e88f1e624f040772"
+    },
+    {
+      "schema_version": 1,
+      "name": "soc.get_post",
+      "wire_name": "soc_get_post",
+      "module": "soc",
+      "owner_cell": "feed",
+      "description": "Read a visible CompanyFeed post.",
+      "pinned": false,
+      "deferred": true,
+      "cache_scope": "none",
+      "read_only": true,
+      "destructive": false,
+      "idempotent": true,
+      "requires_confirmation": false,
+      "tariff_slot": "plan",
+      "required_permissions": [],
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "post_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "post_id"
+        ]
+      },
+      "output_schema": {
+        "type": "object"
+      },
+      "contract_hash": "jcs-sha256-v1:7556080a1d00ce4890b24fc21300647a3bd7432a297fba3c07f74400cea26a8f"
+    },
+    {
+      "schema_version": 1,
+      "name": "soc.list_feed",
+      "wire_name": "soc_list_feed",
+      "module": "soc",
+      "owner_cell": "feed",
+      "description": "List feed entries visible to the admitted principal.",
+      "pinned": false,
+      "deferred": true,
+      "cache_scope": "none",
+      "read_only": true,
+      "destructive": false,
+      "idempotent": true,
+      "requires_confirmation": false,
+      "tariff_slot": "plan",
+      "required_permissions": [],
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          }
+        },
+        "required": []
+      },
+      "output_schema": {
+        "type": "object"
+      },
+      "contract_hash": "jcs-sha256-v1:2afa9fec7af69f1985d29652b2dda3832808814cfaadb7f03b6a5063531f0d69"
+    },
+    {
+      "schema_version": 1,
+      "name": "soc.list_groups",
+      "wire_name": "soc_list_groups",
+      "module": "soc",
+      "owner_cell": "feed",
+      "description": "List groups visible to the admitted principal.",
+      "pinned": false,
+      "deferred": true,
+      "cache_scope": "none",
+      "read_only": true,
+      "destructive": false,
+      "idempotent": true,
+      "requires_confirmation": false,
+      "tariff_slot": "plan",
+      "required_permissions": [],
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          }
+        },
+        "required": []
+      },
+      "output_schema": {
+        "type": "object"
+      },
+      "contract_hash": "jcs-sha256-v1:a44be0dcf8e9478ca710e4a5bbaa9949636563e3b25538b5912f943e86833243"
+    },
+    {
+      "schema_version": 1,
+      "name": "soc.manage_group_member",
+      "wire_name": "soc_manage_group_member",
+      "module": "soc",
+      "owner_cell": "feed",
+      "description": "Apply a confirmed membership change to one group member.",
+      "pinned": false,
+      "deferred": true,
+      "cache_scope": "none",
+      "read_only": false,
+      "destructive": false,
+      "idempotent": true,
+      "requires_confirmation": true,
+      "tariff_slot": "plan",
+      "required_permissions": [
+        "soc.group.manage"
+      ],
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "group_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "member_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "add",
+              "remove"
+            ]
+          }
+        },
+        "required": [
+          "group_id",
+          "member_id",
+          "action"
+        ]
+      },
+      "output_schema": {
+        "type": "object"
+      },
+      "contract_hash": "jcs-sha256-v1:e242b2955133ad2cb3707d7045b759c4c671d6e468fd3ec4f67580a7885b6774"
+    },
+    {
+      "schema_version": 1,
+      "name": "soc.publish_company_announcement",
+      "wire_name": "soc_publish_company_announcement",
+      "module": "soc",
+      "owner_cell": "feed",
+      "description": "Publish a company announcement after a confirmed reach preview.",
+      "pinned": false,
+      "deferred": true,
+      "cache_scope": "none",
+      "read_only": false,
+      "destructive": true,
+      "idempotent": true,
+      "requires_confirmation": true,
+      "tariff_slot": "plan",
+      "required_permissions": [
+        "soc.post.publish_company"
+      ],
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 8192
+          },
+          "attachment_ids": {
+            "type": "array",
+            "maxItems": 10,
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "requires_ack": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "body"
+        ]
+      },
+      "output_schema": {
+        "type": "object"
+      },
+      "contract_hash": "jcs-sha256-v1:65a81e5728592264bf3674034245dcb1346141dff8679534c70320b278aec85c"
+    },
+    {
+      "schema_version": 1,
+      "name": "soc.search_feed",
+      "wire_name": "soc_search_feed",
+      "module": "soc",
+      "owner_cell": "feed",
+      "description": "Search the CompanyFeed with fresh access filtering.",
+      "pinned": false,
+      "deferred": true,
+      "cache_scope": "none",
+      "read_only": true,
+      "destructive": false,
+      "idempotent": true,
+      "requires_confirmation": false,
+      "tariff_slot": "plan",
+      "required_permissions": [],
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          },
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "query"
+        ]
+      },
+      "output_schema": {
+        "type": "object"
+      },
+      "contract_hash": "jcs-sha256-v1:bbf2715d21acbdaa110ed01d2ba440e80d2215b085c3e9e1ac78f8c5c50bec5c"
+    },
+    {
+      "schema_version": 1,
+      "name": "soc.vote_poll",
+      "wire_name": "soc_vote_poll",
+      "module": "soc",
+      "owner_cell": "feed",
+      "description": "Record the subject’s confirmed choices on one feed poll.",
+      "pinned": false,
+      "deferred": true,
+      "cache_scope": "none",
+      "read_only": false,
+      "destructive": true,
+      "idempotent": true,
+      "requires_confirmation": true,
+      "tariff_slot": "plan",
+      "required_permissions": [
+        "soc.post.create"
+      ],
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "poll_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "option_ids": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "minItems": 1
+          }
+        },
+        "required": [
+          "poll_id",
+          "option_ids"
+        ]
+      },
+      "output_schema": {
+        "type": "object"
+      },
+      "contract_hash": "jcs-sha256-v1:4f3ae37d8a89d53d110b4b169e7d5f0d9c73c8274c54528f39fed5d04a2fb834"
+    },
+    {
+      "name": "sp.create_record",
+      "wire_name": "sp_create_record",
+      "description": "Create a record with the slug-specific create permission and synchronize its typed projections.",
+      "risk_class": "mutate_reversible",
+      "requires_confirmation": true,
+      "tariff_feature": "attributes.entities.custom_create",
+      "required_capability": "sp.dynamic.record.create",
+      "confirmation_ttl_seconds": 300,
+      "idempotency_required": true,
+      "pinned": false,
+      "cache_scope": "principal",
+      "pii_redaction_mode": "mask_152fz",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "slug": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,62}$"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "key": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]{0,62}$"
+                },
+                "value": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 12000
+                    },
+                    {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 255
+                      },
+                      "minItems": 0,
+                      "maxItems": 20
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "amount_minor": {
+                          "oneOf": [
+                            {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            {
+                              "type": "string",
+                              "pattern": "^(?:0|[1-9][0-9]{0,18})$"
+                            }
+                          ]
+                        },
+                        "currency": {
+                          "type": "string",
+                          "pattern": "^[A-Z]{3}$"
+                        }
+                      },
+                      "required": [
+                        "amount_minor",
+                        "currency"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "entity_type": {
+                          "type": "string",
+                          "enum": [
+                            "company",
+                            "contact",
+                            "request",
+                            "lead",
+                            "deal"
+                          ]
+                        },
+                        "entity_id": {
+                          "type": "string",
+                          "format": "uuid"
+                        }
+                      },
+                      "required": [
+                        "entity_type",
+                        "entity_id"
+                      ]
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "key",
+                "value"
+              ]
+            },
+            "minItems": 0,
+            "maxItems": 100
+          }
+        },
+        "required": [
+          "slug",
+          "title"
+        ]
+      },
+      "contract_hash": "sha-256:6d87fc4ebf85696de89bc34033bfe7f84ba5c7cc0cde8d9de2c48dd9b45a6a9a"
+    },
+    {
+      "name": "sp.move_record_stage",
+      "wire_name": "sp_move_record_stage",
+      "description": "Move a record with the slug-specific stage permission and enforce its configured graph.",
+      "risk_class": "mutate_irreversible",
+      "requires_confirmation": true,
+      "tariff_feature": "attributes.entities.custom_create",
+      "required_capability": "sp.dynamic.record.move_stage",
+      "confirmation_ttl_seconds": 300,
+      "idempotency_required": true,
+      "pinned": false,
+      "cache_scope": "principal",
+      "pii_redaction_mode": "mask_152fz",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "slug": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,62}$"
+          },
+          "record_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "stage_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          }
+        },
+        "required": [
+          "slug",
+          "record_id",
+          "stage_id",
+          "version"
+        ]
+      },
+      "contract_hash": "sha-256:63c32af293f4f03c63de8596f2462bd3e1058a9ffa813b4f83f2b8a382b6ca27"
+    },
+    {
+      "name": "sp.search_records",
+      "wire_name": "sp_search_records",
+      "description": "Search visible records with the slug-specific view permission and ready projections.",
+      "risk_class": "read",
+      "requires_confirmation": false,
+      "tariff_feature": "attributes.entities.custom_create",
+      "required_capability": "sp.dynamic.record.view",
+      "confirmation_ttl_seconds": null,
+      "idempotency_required": false,
+      "pinned": false,
+      "cache_scope": "principal",
+      "pii_redaction_mode": "mask_152fz",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "slug": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,62}$"
+          },
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "after": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          }
+        },
+        "required": [
+          "slug"
+        ]
+      },
+      "contract_hash": "sha-256:151920878b99a9607a12a622c33db4c2261c346aad1a208732684a6dd9c90204"
+    },
+    {
+      "name": "tasks.accept_task",
+      "wire_name": "tasks_accept_task",
+      "description": "Accept submitted work as the author or an authorized reviewer.",
+      "risk_class": "mutate_irreversible",
+      "requires_confirmation": true,
+      "tariff_feature": "mcp.write.enabled",
+      "required_capability": "tsk.task.accept",
+      "confirmation_ttl_seconds": 300,
+      "idempotency_required": true,
+      "pinned": false,
+      "cache_scope": "principal",
+      "pii_redaction_mode": "mask_152fz",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "task_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          }
+        },
+        "required": [
+          "task_id",
+          "version"
+        ]
+      },
+      "contract_hash": "sha-256:2b065735bc7de1356b8df00f31634ea1970126f7c763f77d4ee1c28df788ff13"
+    },
+    {
+      "name": "tasks.create_from_template",
+      "wire_name": "tasks_create_from_template",
+      "description": "Instantiate a bounded task template tree and its dependencies.",
+      "risk_class": "mutate_reversible",
+      "requires_confirmation": true,
+      "tariff_feature": "mcp.write.enabled",
+      "required_capability": "tsk.task.create",
+      "confirmation_ttl_seconds": 300,
+      "idempotency_required": true,
+      "pinned": false,
+      "cache_scope": "principal",
+      "pii_redaction_mode": "mask_152fz",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "template_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "project_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "anchor_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "template_id",
+          "project_id",
+          "anchor_at"
+        ]
+      },
+      "contract_hash": "sha-256:7530883f844557e70a9079261ce17feec7fd042517bb90715191f2b07a9984f4"
+    },
+    {
+      "name": "tasks.create_task",
+      "wire_name": "tasks_create_task",
+      "description": "Create an open task and validate its custom fields.",
+      "risk_class": "mutate_reversible",
+      "requires_confirmation": true,
+      "tariff_feature": "mcp.write.enabled",
+      "required_capability": "tsk.task.create",
+      "confirmation_ttl_seconds": 300,
+      "idempotency_required": true,
+      "pinned": false,
+      "cache_scope": "principal",
+      "pii_redaction_mode": "mask_152fz",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 12000
+          },
+          "assignee_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "project_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "stage_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "task_type_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "due_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "requires_acceptance": {
+            "type": "boolean"
+          },
+          "custom_fields": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "key": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]{0,62}$"
+                },
+                "value": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 12000
+                    },
+                    {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 255
+                      },
+                      "minItems": 0,
+                      "maxItems": 20
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "amount_minor": {
+                          "oneOf": [
+                            {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            {
+                              "type": "string",
+                              "pattern": "^(?:0|[1-9][0-9]{0,18})$"
+                            }
+                          ]
+                        },
+                        "currency": {
+                          "type": "string",
+                          "pattern": "^[A-Z]{3}$"
+                        }
+                      },
+                      "required": [
+                        "amount_minor",
+                        "currency"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "entity_type": {
+                          "type": "string",
+                          "enum": [
+                            "company",
+                            "contact",
+                            "request",
+                            "lead",
+                            "deal"
+                          ]
+                        },
+                        "entity_id": {
+                          "type": "string",
+                          "format": "uuid"
+                        }
+                      },
+                      "required": [
+                        "entity_type",
+                        "entity_id"
+                      ]
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "key",
+                "value"
+              ]
+            },
+            "minItems": 0,
+            "maxItems": 100
+          }
+        },
+        "required": [
+          "title"
+        ]
+      },
+      "contract_hash": "sha-256:4483ab7e6ed6fb948b6fd8aa2b082c7346b0346b28e2797f09731dfc51d2fc63"
+    },
+    {
+      "name": "tasks.get_task",
+      "wire_name": "tasks_get_task",
+      "description": "Read an authorized task with PII-masked text and custom data.",
+      "risk_class": "read",
+      "requires_confirmation": false,
+      "tariff_feature": null,
+      "required_capability": "tsk.task.view",
+      "confirmation_ttl_seconds": null,
+      "idempotency_required": false,
+      "pinned": false,
+      "cache_scope": "principal",
+      "pii_redaction_mode": "mask_152fz",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "task_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "task_id"
+        ]
+      },
+      "contract_hash": "sha-256:569220d35378b5f6e68c4a5924fb891579a16977300409dcf55f9c02e5b4fd4a"
+    },
+    {
+      "name": "tasks.link_dependency",
+      "wire_name": "tasks_link_dependency",
+      "description": "Link two tasks in an eligible project while enforcing the DAG and edge cap.",
+      "risk_class": "mutate_reversible",
+      "requires_confirmation": true,
+      "tariff_feature": "tasks.recurrence_dependencies_kpi",
+      "required_capability": "tsk.task.edit",
+      "confirmation_ttl_seconds": 300,
+      "idempotency_required": true,
+      "pinned": false,
+      "cache_scope": "principal",
+      "pii_redaction_mode": "mask_152fz",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "predecessor_task_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "successor_task_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "dependency_type": {
+            "type": "string",
+            "enum": [
+              "FS",
+              "SS",
+              "FF",
+              "SF"
+            ]
+          },
+          "lag_minutes": {
+            "type": "integer",
+            "minimum": -2147483648,
+            "maximum": 2147483647
+          }
+        },
+        "required": [
+          "predecessor_task_id",
+          "successor_task_id"
+        ]
+      },
+      "contract_hash": "sha-256:2c8914236575f3482db2ac798133abda476970603a34ef888426ffd1aee9720b"
+    },
+    {
+      "name": "tasks.reject_task",
+      "wire_name": "tasks_reject_task",
+      "description": "Reject submitted work as the author or an authorized reviewer and record the reason.",
+      "risk_class": "mutate_irreversible",
+      "requires_confirmation": true,
+      "tariff_feature": "mcp.write.enabled",
+      "required_capability": "tsk.task.accept",
+      "confirmation_ttl_seconds": 300,
+      "idempotency_required": true,
+      "pinned": false,
+      "cache_scope": "principal",
+      "pii_redaction_mode": "mask_152fz",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "task_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "reject_reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "task_id",
+          "version",
+          "reject_reason"
+        ]
+      },
+      "contract_hash": "sha-256:5f2b2f769014d286d8a4d87e18669b96f21794c7fcf313c11bbac8b2f1b6ccd9"
+    },
+    {
+      "name": "tasks.search_tasks",
+      "wire_name": "tasks_search_tasks",
+      "description": "Search tasks visible to the active role and group membership.",
+      "risk_class": "read",
+      "requires_confirmation": false,
+      "tariff_feature": null,
+      "required_capability": "tsk.task.view",
+      "confirmation_ttl_seconds": null,
+      "idempotency_required": false,
+      "pinned": false,
+      "cache_scope": "principal",
+      "pii_redaction_mode": "mask_152fz",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "project_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "after": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          }
+        },
+        "required": [
+          "query"
+        ]
+      },
+      "contract_hash": "sha-256:0776820c4faecee5dec764ef10115125b5c4eeec29228a0e0cb7309fa0558c30"
+    },
+    {
+      "name": "tasks.submit_task",
+      "wire_name": "tasks_submit_task",
+      "description": "Submit the task for review as its assignee.",
+      "risk_class": "mutate_irreversible",
+      "requires_confirmation": true,
+      "tariff_feature": "mcp.write.enabled",
+      "required_capability": "tsk.task.edit",
+      "confirmation_ttl_seconds": 300,
+      "idempotency_required": true,
+      "pinned": false,
+      "cache_scope": "principal",
+      "pii_redaction_mode": "mask_152fz",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "task_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          }
+        },
+        "required": [
+          "task_id",
+          "version"
+        ]
+      },
+      "contract_hash": "sha-256:e709eda24b77f1625d7dc65ad3e158e2cd7ea05765fa7334bff0d98e333f70b2"
+    },
+    {
+      "name": "tasks.toggle_checklist_item",
+      "wire_name": "tasks_toggle_checklist_item",
+      "description": "Toggle a checklist item as an eligible task participant.",
+      "risk_class": "mutate_reversible",
+      "requires_confirmation": true,
+      "tariff_feature": "mcp.write.enabled",
+      "required_capability": "tsk.task.edit",
+      "confirmation_ttl_seconds": 300,
+      "idempotency_required": true,
+      "pinned": false,
+      "cache_scope": "principal",
+      "pii_redaction_mode": "mask_152fz",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "task_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "item_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "checked": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "task_id",
+          "item_id",
+          "checked"
+        ]
+      },
+      "contract_hash": "sha-256:d0722b1f53022c10fe0ce450b83ed19a3950f61b615bb8531b0ddbe171c05ebc"
+    },
+    {
+      "name": "vaulter.create_folder",
+      "wire_name": "vaulter_create_folder",
+      "description": "Create a folder in an authorized destination following human confirmation.",
+      "risk_class": "mutate_reversible",
+      "requires_confirmation": true,
+      "tariff_feature": "mcp.write.enabled",
+      "required_capability": "office_files.nodes.create",
+      "confirmation_ttl_seconds": 300,
+      "idempotency_required": true,
+      "pinned": false,
+      "cache_scope": "principal",
+      "pii_redaction_mode": "mask_152fz",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "drive_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "parent_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          }
+        },
+        "required": [
+          "drive_id",
+          "parent_id",
+          "name"
+        ]
+      },
+      "contract_hash": "sha-256:88509bc5adef89df234f37d76e27a0da9da7d8c408c08102e80023d2f7aa454a"
+    },
+    {
+      "name": "vaulter.propose_document_edit",
+      "wire_name": "vaulter_propose_document_edit",
+      "description": "Draft an unapplied text replacement for human review.",
+      "risk_class": "mutate_reversible",
+      "requires_confirmation": false,
+      "tariff_feature": null,
+      "required_capability": "office_files.documents.propose",
+      "confirmation_ttl_seconds": null,
+      "idempotency_required": false,
+      "pinned": false,
+      "cache_scope": "principal",
+      "pii_redaction_mode": "mask_152fz",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "node_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "read_token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "arguments": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "block_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "expected": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 16384
+              },
+              "replacement": {
+                "type": "string",
+                "maxLength": 16384
+              }
+            },
+            "required": [
+              "block_id",
+              "expected",
+              "replacement"
+            ]
+          }
+        },
+        "required": [
+          "node_id",
+          "read_token",
+          "arguments"
+        ]
+      },
+      "contract_hash": "sha-256:59ec05da14513c6c1aa679fb8f103dc9804467e12676f6454b326666a0c5cbb5"
+    },
+    {
+      "name": "vaulter.read_document_excerpt",
+      "wire_name": "vaulter_read_document_excerpt",
+      "description": "Read a masked document excerpt of up to 20 rows and 16 KiB after a live ACL check.",
+      "risk_class": "read",
+      "requires_confirmation": false,
+      "tariff_feature": null,
+      "required_capability": "office_files.nodes.view",
+      "confirmation_ttl_seconds": null,
+      "idempotency_required": false,
+      "pinned": false,
+      "cache_scope": "principal",
+      "pii_redaction_mode": "mask_152fz",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "node_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20
+          }
+        },
+        "required": [
+          "node_id"
+        ]
+      },
+      "contract_hash": "sha-256:6b6cd9900186ca16b56c38fc5caa80a63b522bd51371413d416e8fae18826a64"
+    },
+    {
+      "name": "vaulter.read_sheet_range",
+      "wire_name": "vaulter_read_sheet_range",
+      "description": "Read an authorized range from the published spreadsheet projection.",
+      "risk_class": "read",
+      "requires_confirmation": false,
+      "tariff_feature": "vaulter.sheets",
+      "required_capability": "office_files.nodes.view",
+      "confirmation_ttl_seconds": null,
+      "idempotency_required": false,
+      "pinned": false,
+      "cache_scope": "principal",
+      "pii_redaction_mode": "mask_152fz",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "node_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sheet_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "range": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000
+          }
+        },
+        "required": [
+          "node_id",
+          "sheet_id",
+          "range"
+        ]
+      },
+      "contract_hash": "sha-256:e2cc7de37cedc9f9ed58e238447d1b2dadf9635a9dec0cb6379e5af129cd3469"
+    },
+    {
+      "name": "vaulter.render_template",
+      "wire_name": "vaulter_render_template",
+      "description": "Request a saved render in an authorized folder following human confirmation. Monetary values use decimal strings.",
+      "risk_class": "mutate_reversible",
+      "requires_confirmation": true,
+      "tariff_feature": "vaulter.doc_templates_pdf",
+      "required_capability": "office_files.templates.render",
+      "confirmation_ttl_seconds": 300,
+      "idempotency_required": true,
+      "pinned": false,
+      "cache_scope": "principal",
+      "pii_redaction_mode": "mask_152fz",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "template_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "target_drive_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "target_folder_node_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "output_format": {
+            "type": "string",
+            "enum": [
+              "docx",
+              "pdf",
+              "pdf_a2b"
+            ]
+          },
+          "variables": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 96,
+                  "pattern": "^[A-Za-z0-9_]+(?:\\.[A-Za-z0-9_]+)*$"
+                },
+                "value": {
+                  "type": [
+                    "string",
+                    "integer",
+                    "boolean",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "name",
+                "value"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 200
+          }
+        },
+        "required": [
+          "template_id",
+          "target_drive_id",
+          "target_folder_node_id",
+          "output_format",
+          "variables"
+        ]
+      },
+      "contract_hash": "sha-256:25f73f2b751975db6423dfb01b8b62a476fe50187ae078255ad05dd78ec4b700"
+    },
+    {
+      "name": "vaulter.search_nodes",
+      "wire_name": "vaulter_search_nodes",
+      "description": "Search visible nodes using the active role and ACL commit watermark.",
+      "risk_class": "read",
+      "requires_confirmation": false,
+      "tariff_feature": null,
+      "required_capability": "office_files.company_drive.read",
+      "confirmation_ttl_seconds": null,
+      "idempotency_required": false,
+      "pinned": false,
+      "cache_scope": "principal",
+      "pii_redaction_mode": "mask_152fz",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "drive_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "after": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "drive_id",
+          "query"
+        ]
+      },
+      "contract_hash": "sha-256:cdb0a6f908dfa671580b1b091e45c82799f78de72764eb3f9d440241e2d0560d"
+    },
+    {
+      "name": "vaulter.update_node_grant",
+      "wire_name": "vaulter_update_node_grant",
+      "description": "Change one node grant following human confirmation and a live manage-permissions check.",
+      "risk_class": "mutate_irreversible",
+      "requires_confirmation": true,
+      "tariff_feature": "mcp.write.enabled",
+      "required_capability": "office_files.nodes.manage_permissions",
+      "confirmation_ttl_seconds": 300,
+      "idempotency_required": true,
+      "pinned": false,
+      "cache_scope": "principal",
+      "pii_redaction_mode": "mask_152fz",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "node_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "subject_kind": {
+            "type": "string",
+            "enum": [
+              "org_user",
+              "acc_role",
+              "org_department"
+            ]
+          },
+          "subject_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "grant_role": {
+            "type": "string",
+            "enum": [
+              "viewer",
+              "commenter",
+              "editor",
+              "organizer"
+            ]
+          }
+        },
+        "required": [
+          "node_id",
+          "subject_kind",
+          "subject_id",
+          "grant_role"
+        ]
+      },
+      "contract_hash": "sha-256:38b02ea6188f0f5aa2a55f6e32c9fcd37c33baf1ab734ce0846cb9497e1a519a"
+    }
+  ]
+}

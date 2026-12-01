@@ -1,0 +1,521 @@
+openapi: 3.1.0
+info:
+  title: FlexCRM billing and AiFina API
+  version: 1.0.0
+paths:
+  /api/v1/aifina/facts:
+    get:
+      operationId: pullAiFinaFacts
+      security:
+      - AiFinaServiceToken: []
+      - AiFinaMutualTLS: []
+      parameters:
+      - name: seller_ref
+        in: query
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 200
+        required: true
+      - name: after_seq
+        in: query
+        schema:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,18})$
+        required: false
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 500
+        required: false
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  facts:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      properties:
+                        seq:
+                          type: string
+                          pattern: ^(0|[1-9][0-9]{0,18})$
+                        fact:
+                          $ref: '#/components/schemas/AccountingFact'
+                      required:
+                      - seq
+                      - fact
+                  next_seq:
+                    type: string
+                    pattern: ^(0|[1-9][0-9]{0,18})$
+                required:
+                - facts
+                - next_seq
+        '401':
+          description: Service authentication required
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/P86Problem'
+        '403':
+          description: Seller outside authenticated scope
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/P86Problem'
+        '422':
+          description: Invalid request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/P86Problem'
+        '409':
+          description: Cursor conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/P86Problem'
+  /api/v1/aifina/cursors/ack:
+    post:
+      operationId: ackAiFinaCursor
+      security:
+      - AiFinaServiceToken: []
+      - AiFinaMutualTLS: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                seller_ref:
+                  type: string
+                  minLength: 1
+                  maxLength: 200
+                seq:
+                  oneOf:
+                  - type: string
+                    pattern: ^(0|[1-9][0-9]{0,18})$
+                  - type: integer
+                    minimum: 0
+                    maximum: 9007199254740991
+              required:
+              - seller_ref
+              - seq
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  last_acked_seq:
+                    type: string
+                    pattern: ^(0|[1-9][0-9]{0,18})$
+                required:
+                - last_acked_seq
+        '401':
+          description: Service authentication required
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/P86Problem'
+        '403':
+          description: Seller outside authenticated scope
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/P86Problem'
+        '422':
+          description: Invalid request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/P86Problem'
+        '409':
+          description: Cursor conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/P86Problem'
+  /api/v1/aifina/reconciliation/account-62:
+    get:
+      operationId: getAccount62Reconciliation
+      security:
+      - AiFinaServiceToken: []
+      - AiFinaMutualTLS: []
+      parameters:
+      - name: seller_ref
+        in: query
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 200
+        required: true
+      - name: period_start
+        in: query
+        schema:
+          type: string
+          format: date
+        required: true
+      - name: period_end
+        in: query
+        schema:
+          type: string
+          format: date
+        required: true
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Account62Run'
+        '401':
+          description: Service authentication required
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/P86Problem'
+        '403':
+          description: Seller outside authenticated scope
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/P86Problem'
+        '422':
+          description: Invalid request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/P86Problem'
+        '404':
+          description: Run not found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/P86Problem'
+components:
+  schemas:
+    P86Problem:
+      type: object
+      additionalProperties: false
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+          minimum: 400
+          maximum: 599
+      required:
+      - type
+      - title
+      - status
+    AccountingFact:
+      type: object
+      additionalProperties: false
+      properties:
+        schema:
+          const: billium.accounting.fact.v1
+        sourceFactRef:
+          type: string
+          pattern: ^fact:[a-z0-9._-]+:[0-9a-f]{32}$
+        factKind:
+          type: string
+          enum:
+          - payment.captured
+          - refund.succeeded
+          - invoice.issued
+          - credit_note.issued
+          - write_off.recorded
+          - allocation.applied
+          - allocation.reversed
+          - exposure.over_refund
+          - exposure.over_capture
+          - exposure.discrepancy
+        category:
+          type: string
+          enum:
+          - cash_in
+          - cash_out
+          - receivable
+          - noncash_allocation
+          - noncash_exposure
+        installationRef:
+          type: string
+          minLength: 1
+          maxLength: 200
+        sellerRef:
+          type: string
+          minLength: 1
+          maxLength: 200
+        environment:
+          type: string
+          minLength: 1
+          maxLength: 200
+        sourceLineage:
+          type: string
+          minLength: 1
+          maxLength: 256
+        economicEffectRef:
+          type: string
+          minLength: 1
+          maxLength: 256
+        money:
+          type: object
+          additionalProperties: false
+          properties:
+            minor:
+              oneOf:
+              - type: integer
+                minimum: 1
+                maximum: 9007199254740991
+              - type: string
+                pattern: ^[1-9][0-9]{0,18}$
+            currency:
+              type: string
+              pattern: ^[A-Z]{3}$
+          required:
+          - minor
+          - currency
+        occurredAt:
+          type: string
+          format: date-time
+        snapshotDigest:
+          type: string
+          pattern: ^sha256:[0-9a-f]{64}$
+        originalFactRef:
+          anyOf:
+          - type: string
+            pattern: ^fact:[a-z0-9._-]+:[0-9a-f]{32}$
+          - type: 'null'
+        linkedCashFactRefs:
+          type: array
+          items:
+            type: string
+            pattern: ^fact:[a-z0-9._-]+:[0-9a-f]{32}$
+        exceptional:
+          type: boolean
+      required:
+      - schema
+      - sourceFactRef
+      - factKind
+      - category
+      - installationRef
+      - sellerRef
+      - environment
+      - sourceLineage
+      - economicEffectRef
+      - money
+      - occurredAt
+      - snapshotDigest
+      - originalFactRef
+      - linkedCashFactRefs
+      - exceptional
+      oneOf:
+      - properties:
+          category:
+            const: cash_in
+          factKind:
+            const: payment.captured
+          sourceFactRef:
+            type: string
+            pattern: ^fact:payment\.captured:[0-9a-f]{32}$
+      - properties:
+          category:
+            const: cash_out
+          factKind:
+            const: refund.succeeded
+          sourceFactRef:
+            type: string
+            pattern: ^fact:refund\.succeeded:[0-9a-f]{32}$
+      - properties:
+          category:
+            const: receivable
+          factKind:
+            const: invoice.issued
+          sourceFactRef:
+            type: string
+            pattern: ^fact:invoice\.issued:[0-9a-f]{32}$
+      - properties:
+          category:
+            const: receivable
+          factKind:
+            const: credit_note.issued
+          sourceFactRef:
+            type: string
+            pattern: ^fact:credit_note\.issued:[0-9a-f]{32}$
+      - properties:
+          category:
+            const: receivable
+          factKind:
+            const: write_off.recorded
+          sourceFactRef:
+            type: string
+            pattern: ^fact:write_off\.recorded:[0-9a-f]{32}$
+      - properties:
+          category:
+            const: noncash_allocation
+          factKind:
+            const: allocation.applied
+          sourceFactRef:
+            type: string
+            pattern: ^fact:allocation\.applied:[0-9a-f]{32}$
+      - properties:
+          category:
+            const: noncash_allocation
+          factKind:
+            const: allocation.reversed
+          sourceFactRef:
+            type: string
+            pattern: ^fact:allocation\.reversed:[0-9a-f]{32}$
+      - properties:
+          category:
+            const: noncash_exposure
+          factKind:
+            const: exposure.over_refund
+          sourceFactRef:
+            type: string
+            pattern: ^fact:exposure\.over_refund:[0-9a-f]{32}$
+      - properties:
+          category:
+            const: noncash_exposure
+          factKind:
+            const: exposure.over_capture
+          sourceFactRef:
+            type: string
+            pattern: ^fact:exposure\.over_capture:[0-9a-f]{32}$
+      - properties:
+          category:
+            const: noncash_exposure
+          factKind:
+            const: exposure.discrepancy
+          sourceFactRef:
+            type: string
+            pattern: ^fact:exposure\.discrepancy:[0-9a-f]{32}$
+    Account62Run:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        installation_ref:
+          type: string
+          minLength: 1
+          maxLength: 200
+        seller_ref:
+          type: string
+          minLength: 1
+          maxLength: 200
+        environment:
+          type: string
+          minLength: 1
+          maxLength: 200
+        period_start:
+          type: string
+          format: date
+        period_end:
+          type: string
+          format: date
+        watermark_seq:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,18})$
+        currency_code:
+          type: string
+          pattern: ^[A-Z]{3}$
+        status:
+          type: string
+          enum:
+          - matched
+          - mismatch
+          - resolved
+        break_diagnostics:
+          type: array
+          items:
+            oneOf:
+            - type: object
+              additionalProperties: false
+              properties:
+                reason:
+                  const: balance_drift
+                delta_62_01_minor:
+                  type: string
+                  pattern: ^(0|-?[1-9][0-9]{0,18})$
+                delta_62_02_minor:
+                  type: string
+                  pattern: ^(0|-?[1-9][0-9]{0,18})$
+              required:
+              - reason
+              - delta_62_01_minor
+              - delta_62_02_minor
+            - type: object
+              additionalProperties: false
+              properties:
+                reason:
+                  const: unfolded_position
+                customer_account_id:
+                  type: string
+                contract_id:
+                  type: string
+              required:
+              - reason
+              - customer_account_id
+              - contract_id
+        created_at:
+          type: string
+        ar_open_62_01_minor:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,18})$
+        gl_open_62_01_minor:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,18})$
+        ar_advances_62_02_minor:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,18})$
+        gl_advances_62_02_minor:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,18})$
+        delta_62_01_minor:
+          type: string
+          pattern: ^(0|-?[1-9][0-9]{0,18})$
+        delta_62_02_minor:
+          type: string
+          pattern: ^(0|-?[1-9][0-9]{0,18})$
+      required:
+      - id
+      - installation_ref
+      - seller_ref
+      - environment
+      - period_start
+      - period_end
+      - watermark_seq
+      - currency_code
+      - status
+      - break_diagnostics
+      - created_at
+      - ar_open_62_01_minor
+      - gl_open_62_01_minor
+      - ar_advances_62_02_minor
+      - gl_advances_62_02_minor
+      - delta_62_01_minor
+      - delta_62_02_minor
+  securitySchemes:
+    AiFinaServiceToken:
+      type: http
+      scheme: bearer
+    AiFinaMutualTLS:
+      type: mutualTLS

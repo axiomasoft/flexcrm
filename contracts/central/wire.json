@@ -1,0 +1,126 @@
+{
+  "schema_version": 1,
+  "audience": "central",
+  "operations": {
+    "cp.billing.issue_closing_document": {
+      "method": "POST",
+      "path": "/internal/v1/billing/issue-closing-document",
+      "callers": [
+        "crm"
+      ],
+      "mutation": true,
+      "idempotency": "jcs-sha256-v1",
+      "request": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "invoice_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "invoice_id"
+        ]
+      },
+      "response": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "document_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "document_id"
+        ]
+      }
+    },
+    "cp.billing.get_account_summary": {
+      "method": "POST",
+      "path": "/internal/v1/billing/get-account-summary",
+      "callers": [
+        "crm"
+      ],
+      "mutation": false,
+      "request": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {},
+        "required": []
+      },
+      "response": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "currency": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$"
+          },
+          "open_receivables_minor": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,18})$"
+          },
+          "unallocated_advances_minor": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,18})$"
+          }
+        },
+        "required": [
+          "currency",
+          "open_receivables_minor",
+          "unallocated_advances_minor"
+        ]
+      }
+    }
+  },
+  "mcp_tools": [
+    {
+      "name": "billing.get_account_balance",
+      "wire_name": "billing_get_account_balance",
+      "description": "Read the authenticated billing balance.",
+      "risk_class": "read",
+      "tariff_feature": "base:plan",
+      "required_capability": "billing.portal.view",
+      "requires_confirmation": false,
+      "confirmation_ttl_seconds": null,
+      "idempotency_required": false,
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {},
+        "required": []
+      },
+      "contract_hash": "jcs-sha256-v1:22bf96c07855d98e8ee9b98fee0f89fe7ece0b71716302afebdbe5d068dfa1dc"
+    },
+    {
+      "name": "billing.list_invoices",
+      "wire_name": "billing_list_invoices",
+      "description": "List invoices for the authenticated billing scope.",
+      "risk_class": "read",
+      "tariff_feature": "base:plan",
+      "required_capability": "billing.portal.view",
+      "requires_confirmation": false,
+      "confirmation_ttl_seconds": null,
+      "idempotency_required": false,
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "after": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "required": []
+      },
+      "contract_hash": "jcs-sha256-v1:0a84fdefeec515bab9fedf6d4b2f4256151cc40475916eefe75cd8ffea6ca273"
+    }
+  ]
+}
