@@ -1,0 +1,295 @@
+<?php
+
+declare(strict_types=1);
+
+namespace FlexCrm\Modules\Tasks\Tests\Unit;
+
+use Closure;
+use FlexChassis\Kernel\Database\ScopedDatabasePort;
+use FlexChassis\Kernel\Database\StateMachineSqlGuard;
+use FlexChassis\Kernel\Scope\SchemaSearchPath;
+use FlexChassis\Kernel\Scope\ScopeContext;
+use FlexChassis\Kernel\Scope\ScopeMode;
+use FlexChassis\Wire\WireError;
+use FlexCrm\Modules\AccessControl\Application\Ports\EpochFenceRevalidatorPort;
+use FlexCrm\Modules\AccessControl\Application\SixStageAccessPipeline;
+use FlexCrm\Modules\AccessControl\Contracts\AccessPipelinePort;
+use FlexCrm\Modules\AccessControl\Contracts\FieldPolicyEnforcerPort;
+use FlexCrm\Modules\AccessControl\Contracts\PreparedAuthorization;
+use FlexCrm\Modules\AccessControl\Contracts\ResolvedFieldPolicy;
+use FlexCrm\Modules\AccessControl\Infrastructure\Fls\AntiOracleQueryAstGuard;
+use FlexCrm\Modules\AccessControl\Infrastructure\Fls\FieldPolicyEnforcer;
+use FlexCrm\Modules\Tasks\Application\Kpi\Ports\PerformanceRepository;
+use FlexCrm\Modules\Tasks\Application\Project\Ports\PlanningRepository;
+use FlexCrm\Modules\Tasks\Application\SavedView\SavedViewVisibilityPort;
+use FlexCrm\Modules\Tasks\Application\Task\Ports\TaskEventPublisher;
+use FlexCrm\Modules\Tasks\Application\Task\Ports\TaskRepository;
+use FlexCrm\Modules\Tasks\Application\Task\Ports\TaskStateMachinePort;
+use FlexCrm\Modules\Tasks\Contracts\WakeupPort;
+use FlexCrm\Modules\Tasks\Domain\Project\PlanningResource;
+use FlexCrm\Modules\Tasks\Domain\SavedView\SavedViewVisibility;
+use FlexCrm\Modules\Tasks\Domain\Task\TaskSnapshot;
+use FlexCrm\Modules\Tasks\Domain\Task\TaskTransition;
+use FlexCrm\Modules\Tasks\Infrastructure\StateMachine\TaskStateMachine;
+use Illuminate\Container\Container;
+use Illuminate\Database\Connection;
+use Illuminate\Foundation\Application;
+use Illuminate\Http\Request;
+use Illuminate\Routing\Router;
+use Illuminate\Support\Facades\Facade;
+use Illuminate\Translation\ArrayLoader;
+use Illuminate\Translation\Translator;
+use Illuminate\Validation\Factory;
+use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\TestCase;
+use Symfony\Component\HttpFoundation\Response;
+
+require_once __DIR__.'/bootstrap.php';
+
+#[Group('TasksCore')]
+final class TasksCoreHttpTest extends TestCase
+{
+    private const string COMPANY = '018f0000-0000-7000-8000-000000000001';
+    private const string ACTOR = '018f0000-0000-7000-8000-000000000002';
+    private const string TASK = '018f0000-0000-7000-8000-000000000003';
+    private const string OTHER = '018f0000-0000-7000-8000-000000000004';
+    private const string DEPARTMENT = '018f0000-0000-7000-8000-000000000005';
+    private const string PROJECT = '018f0000-0000-7000-8000-000000000006';
+    private const string STAGE = '018f0000-0000-7000-8000-000000000007';
+
+    private Application $app;
+    private ?Container $priorContainer;
+    private ?Container $priorFacade;
+    private TaskSnapshot $task;
+    private array $record = [];
+    private ?array $grants = null;
+    private bool $licensed = true;
+    private string $scope = 'company';
+
+    protected function setUp(): void
+    {
+        $this->priorContainer = Container::getInstance();
+        $this->priorFacade = Facade::getFacadeApplication();
+        $this->app = new Application(dirname(__DIR__, 5).'/apps/crm');
+        Facade::clearResolvedInstances();
+        Facade::setFacadeApplication($this->app);
+        $this->app->instance('validator', new Factory(new Translator(new ArrayLoader(), 'en'), $this->app));
+
+        $level = 0;
+        $connection = $this->createStub(Connection::class);
+        $connection->method('transactionLevel')->willReturnCallback(static function () use (&$level): int {
+            return $level;
+        });
+        $connection->method('selectOne')->willReturn((object) ['previous_token' => '']);
+        $db = $this->createStub(ScopedDatabasePort::class);
+        $db->method('run')->willReturnCallback(static function (callable $work) use (&$level): mixed {
+            ++$level;
+            try {
+                return $work();
+            } finally {
+                --$level;
+            }
+        });
+        $db->method('connection')->willReturn($connection);
+        $db->method('scope')->willReturn(new ScopeContext(
+            'flexcrm', 'account', 'incarnation', self::COMPANY, ScopeMode::Scoped, [self::COMPANY], self::ACTOR, 'role',
+            SchemaSearchPath::from(['tasks']), scopeGucNoun: 'company',
+        ));
+        $db->method('isActive')->willReturnCallback(static fn (): bool => $connection->transactionLevel() > 0);
+        $fields = new FieldPolicyEnforcer(new AntiOracleQueryAstGuard());
+        $access = new SixStageAccessPipeline(
+            static fn (): Connection => $connection,
+            $this->authorize(...),
+            $fields,
+            $db,
+            $this->createStub(EpochFenceRevalidatorPort::class),
+        );
+        $visibility = $this->createStub(SavedViewVisibilityPort::class);
+        $visibility->method('resolve')->willReturn(new SavedViewVisibility());
+        $tasks = $this->createStub(TaskRepository::class);
+        $tasks->method('find')->willReturnCallback(fn (): TaskSnapshot => $this->task);
+        $tasks->method('details')->willReturnCallback(fn (): array => $this->record);
+        $tasks->method('page')->willReturnCallback(fn (): array => [$this->record]);
+        $tasks->method('create')->willReturnCallback(function (string $company, string $actor, array $input): TaskSnapshot {
+            $this->record = ['id' => self::TASK] + $input;
+
+            return $this->setTask('open', 1, $input['assignee_id']);
+        });
+        $tasks->method('update')->willReturnCallback(function (TaskSnapshot $task, array $input): TaskSnapshot {
+            $this->record = $input + $this->record;
+
+            return $this->setTask($task->status, $task->version + 1, $task->assigneeId);
+        });
+        $tasks->method('applyTransition')->willReturnCallback(fn (TaskSnapshot $task, TaskTransition $action): int =>
+            $this->setTask($action->target(), $task->version + 1, $task->assigneeId)->version);
+
+        foreach ([
+            ScopedDatabasePort::class => $db,
+            AccessPipelinePort::class => $access,
+            FieldPolicyEnforcerPort::class => $fields,
+            PlanningRepository::class => $this->createStub(PlanningRepository::class),
+            TaskRepository::class => $tasks,
+            TaskStateMachinePort::class => new TaskStateMachine($db, new StateMachineSqlGuard(), $tasks),
+            TaskEventPublisher::class => $this->createStub(TaskEventPublisher::class),
+            PerformanceRepository::class => $this->createStub(PerformanceRepository::class),
+            SavedViewVisibilityPort::class => $visibility,
+            WakeupPort::class => $this->createStub(WakeupPort::class),
+        ] as $contract => $instance) {
+            $this->app->instance($contract, $instance);
+        }
+
+        $this->router()->middlewareGroup('api', []);
+        $this->router()->aliasMiddleware('throttle', TasksTestThrottle::class);
+        require dirname(__DIR__, 2).'/src/Application/Task/tasks-routes.php';
+    }
+
+    protected function tearDown(): void
+    {
+        Facade::clearResolvedInstances();
+        Facade::setFacadeApplication($this->priorFacade);
+        Container::setInstance($this->priorContainer);
+    }
+
+    public function testHttpLifecycleUsesTheActionGrantAndChecksTheLockedAssignee(): void
+    {
+        $this->dispatch('POST', '/tasks', ['title' => 'New task'], 201);
+        $this->transition('start', 'in_progress', 1);
+        $this->transition('pause', 'waiting', 2);
+        $this->transition('resume', 'in_progress', 3);
+
+        $this->grants = ['tsk.task.edit'];
+        foreach (['submit', 'complete'] as $action) {
+            self::assertSame('authorization_denied', $this->dispatch('POST', '/'.self::TASK.'/'.$action, [], 403)['error_code']);
+        }
+        $this->grants = ['tsk.task.submit'];
+        $this->transition('submit', 'review', 4);
+        $this->grants = ['tsk.task.accept'];
+        $this->transition('accept', 'done', 5);
+
+        $this->setTask('in_progress', 1, self::OTHER);
+        $this->grants = ['tsk.task.complete'];
+        self::assertSame('tsk_assignee_only', $this->dispatch('POST', '/'.self::TASK.'/complete', [], 403)['error_code']);
+        $this->setTask('in_progress', 1, self::ACTOR);
+        $this->transition('complete', 'done', 1);
+    }
+
+    public function testCustomFieldsRoundTripThroughTheAccessPipeline(): void
+    {
+        $initial = ['references' => [['code' => 'A', 'private' => 'blocked']]];
+        self::assertSame('field_write_forbidden', $this->dispatch('POST', '/tasks', [
+            'title' => 'New task', 'custom_data' => $initial,
+        ], 403)['error_code']);
+        unset($initial['references'][0]['private']);
+        $this->dispatch('POST', '/tasks', ['title' => 'New task', 'custom_data' => $initial], 201);
+        self::assertSame($initial, $this->dispatch('GET', '/tasks/'.self::TASK)['data']['custom_data']);
+        $changed = ['references' => [['code' => 'B'], ['code' => 'C']]];
+        $this->dispatch('PATCH', '/tasks/'.self::TASK, ['version' => 1, 'custom_data' => $changed]);
+        $this->record['custom_data']['references'][0]['private'] = 'stored before policy changed';
+        self::assertSame($changed, $this->dispatch('GET', '/tasks/'.self::TASK)['data']['custom_data']);
+        self::assertSame($changed, $this->dispatch('GET', '/tasks')['data'][0]['custom_data']);
+    }
+
+    public function testCreateAuthorizesEffectiveOwnerDepartmentProjectAndStage(): void
+    {
+        $this->scope = 'own';
+        self::assertSame('authorization_denied', $this->dispatch('POST', '/tasks', [
+            'title' => 'New task', 'assignee_id' => self::OTHER,
+        ], 403)['error_code']);
+        $this->dispatch('POST', '/tasks', ['title' => 'New task'], 201);
+        $this->scope = 'department';
+        $this->dispatch('POST', '/tasks', [
+            'title' => 'New task', 'assignee_id' => self::OTHER, 'department_id' => self::DEPARTMENT,
+            'project_id' => self::PROJECT, 'stage_id' => self::STAGE,
+        ], 201);
+        self::assertSame('authorization_denied', $this->dispatch('POST', '/tasks', [
+            'title' => 'New task', 'department_id' => self::DEPARTMENT, 'project_id' => self::PROJECT, 'stage_id' => self::OTHER,
+        ], 403)['error_code']);
+    }
+
+    public function testProjectReassignmentChecksBothLocationsAndOwnerlessIsNotOwnScope(): void
+    {
+        $project = ['id' => self::PROJECT, 'owner_id' => null, 'department_id' => self::DEPARTMENT];
+        $repo = $this->createMock(PlanningRepository::class);
+        $repo->method('find')->willReturnCallback(static function () use (&$project): array {
+            return $project;
+        });
+        $repo->expects(self::once())->method('update')->with(PlanningResource::Project, self::COMPANY, self::PROJECT, ['owner_id' => self::OTHER]);
+        $this->app->instance(PlanningRepository::class, $repo);
+        $this->scope = 'own';
+        $this->dispatch('GET', '/projects/'.self::PROJECT, [], 403);
+        $project['owner_id'] = self::ACTOR;
+        $this->dispatch('PATCH', '/projects/'.self::PROJECT, ['owner_id' => null], 403);
+        $this->scope = 'department';
+        $this->dispatch('PATCH', '/projects/'.self::PROJECT, ['department_id' => self::OTHER], 403);
+        $this->dispatch('PATCH', '/projects/'.self::PROJECT, ['owner_id' => self::OTHER], 204);
+    }
+
+    public function testUnlicensedTaskAndPlanningRequestsAreDenied(): void
+    {
+        $this->licensed = false;
+        foreach ([['POST', '/tasks', ['title' => 'New task']], ['GET', '/tasks', []], ['GET', '/projects', []]] as [$method, $path, $input]) {
+            self::assertSame('tariff_feature_disabled', $this->dispatch($method, $path, $input, 403)['error_code']);
+        }
+    }
+
+    private function authorize(
+        Connection $db, string $permission, array $fields, ?string $feature, bool $write, ?array $facts,
+    ): PreparedAuthorization {
+        self::assertSame('tasks.processes.enabled', $feature);
+        if (!$this->licensed) {
+            throw new WireError('tariff_feature_disabled', 403, 'The feature is disabled.');
+        }
+        $allowed = match ($this->scope) {
+            'own' => ($facts['owner_id'] ?? null) === self::ACTOR,
+            'department' => ($facts['department_id'] ?? null) === self::DEPARTMENT
+                && ($permission !== 'tsk.task.create'
+                    || ($facts['pipeline_id'] === self::PROJECT && $facts['stage'] === self::STAGE)),
+            default => true,
+        };
+        if (!$allowed || ($this->grants !== null && !in_array($permission, $this->grants, true))) {
+            throw new WireError('authorization_denied', 403, 'The grant does not cover the operation.');
+        }
+
+        return new PreparedAuthorization($db, 'account', self::COMPANY, self::ACTOR, 'user', self::ACTOR, 'role',
+            'owner', 'session', 'assignment', 1, 1, 1, 1, 1, 1, $permission,
+            ResolvedFieldPolicy::resolve($fields, [
+                'default_mode' => 'read_write',
+                'explicit_deny' => ['custom_data.references.private'],
+            ]), dataScope: $this->scope, companyScopeIds: [self::COMPANY], mutation: $write);
+    }
+
+    private function setTask(string $status, int $version, string $assignee): TaskSnapshot
+    {
+        return $this->task = new TaskSnapshot(self::TASK, self::COMPANY, self::ACTOR, $assignee, $status, false, $version);
+    }
+
+    private function transition(string $action, string $status, int $version): void
+    {
+        $data = $this->dispatch('POST', '/'.self::TASK.'/'.$action, ['version' => $version])['data'];
+        self::assertSame(['id' => self::TASK, 'status' => $status, 'version' => $version + 1], $data);
+    }
+
+    private function dispatch(string $method, string $path, array $input = [], int $status = 200): array
+    {
+        $request = Request::create('/api/v1/tasks'.$path, $method, server: ['CONTENT_TYPE' => 'application/json'],
+            content: json_encode((object) $input, JSON_THROW_ON_ERROR));
+        $this->app->instance('request', $request);
+        $response = $this->router()->dispatch($request);
+        self::assertSame($status, $response->getStatusCode(), (string) $response->getContent());
+
+        return $status === 204 ? [] : json_decode((string) $response->getContent(), true, flags: JSON_THROW_ON_ERROR);
+    }
+
+    private function router(): Router
+    {
+        return $this->app->make('router');
+    }
+}
+
+final class TasksTestThrottle
+{
+    public function handle(Request $request, Closure $next): Response
+    {
+        return $next($request);
+    }
+}

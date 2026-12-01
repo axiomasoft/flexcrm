@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:flexcrm:crm:event:tsk.task.due_reminder:v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["company_id", "task_id", "assignee_id", "due_at", "wakeup_id"],
+  "properties": {
+    "company_id": {"type": "string", "format": "uuid"},
+    "task_id": {"type": "string", "format": "uuid"},
+    "assignee_id": {"type": "string", "format": "uuid"},
+    "due_at": {"type": "string", "format": "date-time"},
+    "wakeup_id": {"type": "string", "format": "uuid"}
+  }
+}

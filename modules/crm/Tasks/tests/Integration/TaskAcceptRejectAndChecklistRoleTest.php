@@ -22,8 +22,8 @@ final class TaskAcceptRejectAndChecklistRoleTest extends TasksCorePostgresTestCa
     public function testRejectRequiresReasonAndIncrementsReworkOnlyOnce(): void
     {
         $task = $this->seedTask($this->actor);
-        [$db, , $access, $tasks, $performance, $events] = $this->services($this->actor);
-        $action = new TransitionTaskAction($access, new TaskStateMachine($db, new StateMachineSqlGuard(), $tasks), $performance, $events);
+        [$db, , $access, $tasks, , $events] = $this->services($this->actor);
+        $action = new TransitionTaskAction($access, new TaskStateMachine($db, new StateMachineSqlGuard(), $tasks), $events);
         $action->execute($task, TaskTransition::Start);
         $action->execute($task, TaskTransition::Submit);
         $this->assertWireProblem(422, 'validation_failed', fn () => $action->execute($task, TaskTransition::Reject));

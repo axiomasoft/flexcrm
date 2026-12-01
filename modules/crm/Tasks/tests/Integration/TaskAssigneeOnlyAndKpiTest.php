@@ -42,6 +42,10 @@ final class TaskAssigneeOnlyAndKpiTest extends TasksCorePostgresTestCase
         }
         self::assertSame('done', $mine->execute($task, TaskTransition::Complete)['status']);
         $day = TaskPerformanceProjector::utcDay(new DateTimeImmutable());
+        $credited = $this->tenantTx($this->runtime, fn (PostgresConnection $db): array =>
+            $db->table('tasks.tsk_user_performance_daily')->where('company_id', $this->company)
+                ->where('stat_date', $day)->pluck('completed', 'user_id')->all());
+        self::assertSame([$assignee => 1], array_map('intval', $credited));
         [$db] = $this->services($this->actor);
         $totals = $this->tenantTx($this->worker, function (PostgresConnection $worker) use ($day, $db): array {
             $repo = new PgPerformanceRepository($db);
@@ -71,15 +75,32 @@ final class TaskAssigneeOnlyAndKpiTest extends TasksCorePostgresTestCase
         $write = fn () => $this->tenantTx($this->runtime, fn (PostgresConnection $db): int =>
             $db->update("UPDATE tasks.tsk_tasks SET status = 'done' WHERE company_id = ? AND id = ?", [$this->company, $task]));
         $this->assertSqlState('42501', $write);
+        $this->assertSqlState('42501', fn () => $this->tenantTx($this->runtime, function (PostgresConnection $db) use ($task): void {
+            $db->selectOne("SELECT pg_catalog.set_config('app.fsm_guard_token', 'untrusted', true)", [], false);
+            $db->update("UPDATE tasks.tsk_tasks SET status = 'in_progress' WHERE company_id = ? AND id = ?", [$this->company, $task]);
+        }));
         (new StateMachineSqlGuard())->protectConnection($this->runtime, ['tasks.tsk_tasks' => ['status']]);
         $this->expectException(DirectStateMutationException::class);
         $write();
     }
 
+    public function testRuntimeCannotCommitTheTransitionFunctionWithoutItsEvents(): void
+    {
+        $task = $this->seedTask($this->actor);
+        $transition = "SELECT tasks.apply_task_transition(?::uuid, ?::uuid, 1, 'start', NULL)";
+        $this->assertSqlState('42501', fn () => $this->tenantTx($this->worker, fn (PostgresConnection $db): mixed =>
+            $db->scalar($transition, [$this->company, $task], false)));
+        $this->assertSqlState('42501', fn () => $this->tenantTx($this->runtime, function (PostgresConnection $db) use ($task, $transition): void {
+            self::assertSame(2, (int) $db->scalar($transition, [$this->company, $task], false));
+            $db->statement('SET CONSTRAINTS tasks.trg_tsk_task_transition_events IMMEDIATE');
+        }));
+        self::assertSame('in_progress', $this->transition($this->actor)->execute($task, TaskTransition::Start)['status']);
+    }
+
     private function transition(string $actor): TransitionTaskAction
     {
-        [$db, , $access, $tasks, $performance, $events] = $this->services($actor);
+        [$db, , $access, $tasks, , $events] = $this->services($actor);
 
-        return new TransitionTaskAction($access, new TaskStateMachine($db, new StateMachineSqlGuard(), $tasks), $performance, $events);
+        return new TransitionTaskAction($access, new TaskStateMachine($db, new StateMachineSqlGuard(), $tasks), $events);
     }
 }

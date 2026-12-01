@@ -56,38 +56,18 @@ final readonly class PgTaskRepository implements TaskRepository
         );
     }
 
-    public function applyTransition(TaskSnapshot $task, TaskTransition $action, string $target, DateTimeImmutable $at, ?string $reason): int
+    public function applyTransition(TaskSnapshot $task, TaskTransition $action, ?string $reason): int
     {
-        $db = $this->db->connection();
-        $instant = $at->format('Y-m-d H:i:s.uP');
-        $changes = match ($action) {
-            TaskTransition::Start => ['started_at' => $instant],
-            TaskTransition::Submit => ['submitted_at' => $instant],
-            TaskTransition::Reject => ['rework_count' => $db->raw('rework_count + 1'), 'reject_reason' => $reason],
-            TaskTransition::Accept, TaskTransition::Complete => [
-                'completed_at' => $instant,
-                'completion_on_time' => $task->dueAt !== null && $at <= $task->dueAt,
-                'overdue_at' => $task->overdueAt?->format('Y-m-d H:i:s.uP')
-                    ?? ($task->dueAt !== null && $at > $task->dueAt ? $instant : null),
-            ],
-            default => [],
-        };
-        $changes += ['status' => $target, 'version' => $task->version + 1];
-        $query = $this->task($task->companyId, $task->id)->where('version', $task->version);
-        if ($query->update($changes) !== 1) {
+        $version = $this->db->connection()->scalar(
+            'SELECT tasks.apply_task_transition(?::uuid, ?::uuid, ?::bigint, ?::text, ?::text)',
+            [$task->companyId, $task->id, $task->version, $action->value, $reason],
+            false,
+        );
+        if ($version === null) {
             throw new WireError('stale_version', 409, 'The task changed. Refresh and retry.');
         }
-        $history = match ($action) {
-            TaskTransition::Submit => 'submission_times',
-            TaskTransition::Reject => 'rejection_times',
-            default => null,
-        };
-        if ($history !== null) {
-            $db->update("UPDATE tasks.tsk_tasks SET $history = array_append($history, ?::timestamptz)
-                WHERE company_id = ? AND id = ?", [$instant, $task->companyId, $task->id]);
-        }
 
-        return $task->version + 1;
+        return (int) $version;
     }
 
     public function create(string $company, string $author, array $fields, DateTimeImmutable $at): TaskSnapshot

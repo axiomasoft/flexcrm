@@ -48,13 +48,8 @@ final readonly class TaskDeadlineWakeupHandler implements WakeupHandlerInterface
         $now = new DateTimeImmutable();
         $payload = ['assignee_id' => $task->assigneeId, 'due_at' => $task->dueAt->format('Y-m-d\TH:i:s.uP')];
         if ($this->type === WakeupTypeRegistry::DueReminder && $task->dueAt > $now) {
-            $this->events->write($db, $scope, 'tasks.wakeup.due', $task->id, $task->version, [
-                'wakeup_id' => $lease->id, 'wakeup_type' => $this->type->value,
-                'entity_type' => $wakeup->entityType, 'entity_id' => $task->id,
-                'due_at' => $wakeup->dueAt->format('Y-m-d\TH:i:s.uP'), 'task_due_at' => $payload['due_at'],
-                'dedupe_key' => $wakeup->dedupeKey, 'payload_json' => (array) $wakeup->payload,
-                'assignee_id' => $task->assigneeId,
-            ]);
+            $this->events->write($db, $scope, OutboxTaskEventPublisher::DUE_REMINDER, $task->id, $task->version,
+                $payload + ['wakeup_id' => $lease->id]);
         } elseif ($this->type === WakeupTypeRegistry::OverdueEscalation && $task->dueAt <= $now && $task->overdueAt === null) {
             $this->tasks->markOverdue($db, $task, $now);
             $this->performance->increment($db, $task->companyId, $task->assigneeId, TaskPerformanceProjector::utcDay($now), PerformanceMetric::Overdue, 1);

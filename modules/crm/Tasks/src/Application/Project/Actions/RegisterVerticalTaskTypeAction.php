@@ -6,6 +6,7 @@ namespace FlexCrm\Modules\Tasks\Application\Project\Actions;
 
 use FlexCrm\Modules\AccessControl\Contracts\AccessPipelinePort;
 use FlexCrm\Modules\Tasks\Application\Project\Ports\PlanningRepository;
+use FlexCrm\Modules\Tasks\Application\Task\Services\TaskAccess;
 use FlexCrm\Modules\Tasks\Contracts\TasksVerticalRegistryContract;
 use FlexCrm\Modules\Tasks\Domain\Task\TaskRuleViolation;
 
@@ -20,7 +21,7 @@ final readonly class RegisterVerticalTaskTypeAction implements TasksVerticalRegi
             || ($parentTypeId !== null && preg_match('/\A[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\z/', $parentTypeId) !== 1)) {
             throw TaskRuleViolation::invalidInput('Invalid vertical task type.', 'validation_failed');
         }
-        $grant = $this->access->prepare('tsk.project.manage', [], input: []);
+        $grant = $this->access->prepare('tsk.project.manage', [], feature: TaskAccess::FEATURE, input: []);
 
         return $this->access->execute($grant, fn (): string => $this->records->registerVerticalType(
             $grant->companyId, $verticalKey, 'ext.'.$verticalKey.'.'.$slug, $parentTypeId,

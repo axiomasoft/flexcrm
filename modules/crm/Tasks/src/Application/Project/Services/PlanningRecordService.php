@@ -8,6 +8,7 @@ use FlexChassis\Kernel\Database\ScopedDatabasePort;
 use FlexCrm\Modules\AccessControl\Contracts\AccessPipelinePort;
 use FlexCrm\Modules\AccessControl\Contracts\FieldPolicyEnforcerPort;
 use FlexCrm\Modules\Tasks\Application\Project\Ports\PlanningRepository;
+use FlexCrm\Modules\Tasks\Application\Task\Services\TaskAccess;
 use FlexCrm\Modules\Tasks\Domain\Project\PlanningResource;
 use FlexCrm\Modules\Tasks\Domain\Task\TaskRuleViolation;
 
@@ -25,7 +26,7 @@ final readonly class PlanningRecordService
     /** @return list<array<string, mixed>> */
     public function page(PlanningResource $type, ?string $after): array
     {
-        $grant = $this->access->prepare(self::PERMISSION, ['id', ...$type->fields()], collection: true);
+        $grant = $this->access->prepare(self::PERMISSION, ['id', ...$type->fields()], feature: TaskAccess::FEATURE, collection: true);
         if (!in_array($grant->dataScope, ['company', 'holding_all', 'holding_subtree'], true) || $grant->condition !== []
             || $grant->stageScope !== [] || !in_array($grant->companyId, $grant->companyScopeIds, true)) {
             throw TaskRuleViolation::denied('authorization_denied', 'A company-wide planning scope is required.');
@@ -41,7 +42,7 @@ final readonly class PlanningRecordService
     public function read(PlanningResource $type, string $id): array
     {
         [$company, $actor, $record, $facts] = $this->snapshot($type, $id);
-        $grant = $this->access->prepare(self::PERMISSION, ['id', ...$type->fields()], resource: $facts);
+        $grant = $this->access->prepare(self::PERMISSION, ['id', ...$type->fields()], feature: TaskAccess::FEATURE, resource: $facts);
         $locked = $this->access->execute($grant, fn (): array => $this->lock($type, $company, $actor, $id, $record, $facts));
 
         return $this->fields->projectRead($grant->fields, $locked);
@@ -51,7 +52,7 @@ final readonly class PlanningRecordService
     public function create(PlanningResource $type, array $input): string
     {
         [$company, $actor, , $facts] = $this->snapshot($type, null, $input);
-        $grant = $this->access->prepare(self::PERMISSION, array_keys($input), input: $input, resource: $facts);
+        $grant = $this->access->prepare(self::PERMISSION, array_keys($input), feature: TaskAccess::FEATURE, input: $input, resource: $facts);
 
         return $this->access->execute($grant, function () use ($type, $company, $actor, $input, $facts): string {
             self::checkSnapshot($this->facts($type, $company, $actor, $input, lock: true), $facts);
@@ -64,18 +65,29 @@ final readonly class PlanningRecordService
     public function update(PlanningResource $type, string $id, array $input): void
     {
         [$company, $actor, $record, $facts] = $this->snapshot($type, $id);
-        $grant = $this->access->prepare(self::PERMISSION, array_keys($input), input: $input, resource: $facts);
-        $this->access->execute($grant, function () use ($type, $company, $actor, $id, $record, $facts, $input): void {
+        $fields = array_keys($input);
+        $grant = $this->access->prepare(self::PERMISSION, $fields, feature: TaskAccess::FEATURE, input: $input, resource: $facts);
+        $proposed = $type === PlanningResource::Project
+            ? array_replace($facts, array_intersect_key($input, array_flip(['owner_id', 'department_id'])))
+            : $facts;
+        $destination = $proposed === $facts ? null
+            : $this->access->prepare(self::PERMISSION, $fields, feature: TaskAccess::FEATURE, input: $input, resource: $proposed);
+        $this->access->execute($grant, function () use ($type, $company, $actor, $id, $record, $facts, $input, $destination): void {
             $this->lock($type, $company, $actor, $id, $record, $facts);
             self::checkEditable($type, $record);
-            $this->records->update($type, $company, $id, $input);
+            $write = fn () => $this->records->update($type, $company, $id, $input);
+            if ($destination === null) {
+                $write();
+            } else {
+                $this->access->execute($destination, $write);
+            }
         });
     }
 
     public function delete(PlanningResource $type, string $id): void
     {
         [$company, $actor, $record, $facts] = $this->snapshot($type, $id);
-        $grant = $this->access->prepare(self::PERMISSION, [], input: [], resource: $facts);
+        $grant = $this->access->prepare(self::PERMISSION, [], feature: TaskAccess::FEATURE, input: [], resource: $facts);
         $this->access->execute($grant, function () use ($type, $company, $actor, $id, $record, $facts): void {
             $this->lock($type, $company, $actor, $id, $record, $facts);
             self::checkEditable($type, $record);
@@ -111,7 +123,11 @@ final readonly class PlanningRecordService
             $row = $this->records->find(PlanningResource::Project, $company, $row['project_id'], $lock);
         }
 
-        return ['company_id' => $company, 'owner_id' => $row['owner_id'] ?? $actor, 'department_id' => $row['department_id'] ?? null];
+        return [
+            'company_id' => $company,
+            'owner_id' => $type === PlanningResource::TaskType ? $actor : ($row['owner_id'] ?? null),
+            'department_id' => $row['department_id'] ?? null,
+        ];
     }
 
     private static function checkSnapshot(array $actual, array $expected): void

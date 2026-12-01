@@ -17,6 +17,8 @@ use RuntimeException;
 
 final readonly class TaskAccess
 {
+    public const string FEATURE = 'tasks.processes.enabled';
+
     public function __construct(
         private ScopedDatabasePort $db,
         private AccessPipelinePort $access,
@@ -52,20 +54,20 @@ final readonly class TaskAccess
             $facts['owner_id'] = $task->authorId;
         }
         try {
-            return $this->access->prepare($permission, $fields, input: $input, resource: $facts);
+            return $this->access->prepare($permission, $fields, feature: self::FEATURE, input: $input, resource: $facts);
         } catch (TaskRuleViolation|RuntimeException $error) {
             if ($permission !== 'tsk.task.view' || $input !== null || $task->groupId === null
                 || $this->visibility === null || !self::isAuthorizationDenied($error)) {
                 throw $error;
             }
-            $collection = $this->access->prepare($permission, [], collection: true);
+            $collection = $this->access->prepare($permission, [], feature: self::FEATURE, collection: true);
             $visible = $this->visibility->resolve($collection, SavedViewTarget::Task);
             if (!in_array($task->groupId, $visible->memberGroupIds, true)) {
                 throw $error;
             }
             $facts['group_member_ids'] = [$collection->actorId];
 
-            return $this->access->prepare($permission, $fields, resource: $facts);
+            return $this->access->prepare($permission, $fields, feature: self::FEATURE, resource: $facts);
         }
     }
 

@@ -73,6 +73,27 @@ final class TaskController
 
     #[RequiresPermission('tsk.task.edit')]
     #[RequiresEntitlement('tasks.processes.enabled')]
+    public function start(Request $request, string $id, TransitionTaskAction $action): JsonResponse
+    {
+        return $this->transition($request, $id, TaskTransition::Start, $action);
+    }
+
+    #[RequiresPermission('tsk.task.edit')]
+    #[RequiresEntitlement('tasks.processes.enabled')]
+    public function pause(Request $request, string $id, TransitionTaskAction $action): JsonResponse
+    {
+        return $this->transition($request, $id, TaskTransition::Pause, $action);
+    }
+
+    #[RequiresPermission('tsk.task.edit')]
+    #[RequiresEntitlement('tasks.processes.enabled')]
+    public function resume(Request $request, string $id, TransitionTaskAction $action): JsonResponse
+    {
+        return $this->transition($request, $id, TaskTransition::Resume, $action);
+    }
+
+    #[RequiresPermission('tsk.task.submit')]
+    #[RequiresEntitlement('tasks.processes.enabled')]
     public function submit(Request $request, string $id, TransitionTaskAction $action): JsonResponse
     {
         return $this->transition($request, $id, TaskTransition::Submit, $action);
@@ -92,7 +113,7 @@ final class TaskController
         return $this->transition($request, $id, TaskTransition::Reject, $action);
     }
 
-    #[RequiresPermission('tsk.task.edit')]
+    #[RequiresPermission('tsk.task.complete')]
     #[RequiresEntitlement('tasks.processes.enabled')]
     public function complete(Request $request, string $id, TransitionTaskAction $action): JsonResponse
     {

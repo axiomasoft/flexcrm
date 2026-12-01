@@ -4,6 +4,7 @@
         <testsuite name="TasksCore">
             <file>../Unit/TasksCoreRulesTest.php</file>
             <file>../Unit/TasksCoreProviderTest.php</file>
+            <file>../Unit/TasksCoreHttpTest.php</file>
             <file>TaskAssigneeOnlyAndKpiTest.php</file>
             <file>TaskAcceptRejectAndChecklistRoleTest.php</file>
             <file>TaskPerParentCapsAndTimerConcurrencyTest.php</file>

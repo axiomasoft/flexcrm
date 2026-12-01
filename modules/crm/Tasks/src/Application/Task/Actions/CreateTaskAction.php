@@ -11,6 +11,8 @@ use FlexCrm\Modules\Tasks\Application\Kpi\Services\TaskPerformanceProjector;
 use FlexCrm\Modules\Tasks\Application\Task\Ports\TaskEventPublisher;
 use FlexCrm\Modules\Tasks\Application\Task\Ports\TaskRepository;
 use FlexCrm\Modules\Tasks\Application\Task\Services\ScheduleTaskDeadlines;
+use FlexCrm\Modules\Tasks\Application\Task\Services\TaskAccess;
+use FlexCrm\Modules\Tasks\Application\Task\Services\TaskFieldPaths;
 use FlexCrm\Modules\Tasks\Domain\Task\TaskRuleViolation;
 
 final readonly class CreateTaskAction
@@ -30,9 +32,18 @@ final readonly class CreateTaskAction
         $scope = $this->db->run($this->db->scope(...));
         $actor = $scope->actorId ?? throw TaskRuleViolation::denied('authorization_denied', 'A task actor is required.');
         $fields['assignee_id'] ??= $actor;
-        $grant = $this->access->prepare('tsk.task.create', array_keys($fields), input: $fields, resource: [
-            'company_id' => $scope->scopeId, 'owner_id' => $actor, 'author_id' => $actor,
-        ]);
+        $grant = $this->access->prepare(
+            'tsk.task.create', TaskFieldPaths::forRecord($fields), feature: TaskAccess::FEATURE, input: $fields,
+            resource: [
+                'company_id' => $scope->scopeId,
+                'owner_id' => $fields['assignee_id'],
+                'author_id' => $actor,
+                'assignee_id' => $fields['assignee_id'],
+                'department_id' => $fields['department_id'] ?? null,
+                'pipeline_id' => $fields['project_id'] ?? null,
+                'stage' => $fields['stage_id'] ?? null,
+            ],
+        );
 
         return $this->access->execute($grant, function () use ($grant, $fields): array {
             $at = new DateTimeImmutable();

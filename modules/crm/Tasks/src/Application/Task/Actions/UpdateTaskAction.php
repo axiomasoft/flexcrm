@@ -9,6 +9,7 @@ use FlexCrm\Modules\AccessControl\Contracts\AccessPipelinePort;
 use FlexCrm\Modules\Tasks\Application\Task\Ports\TaskRepository;
 use FlexCrm\Modules\Tasks\Application\Task\Services\ScheduleTaskDeadlines;
 use FlexCrm\Modules\Tasks\Application\Task\Services\TaskAccess;
+use FlexCrm\Modules\Tasks\Application\Task\Services\TaskFieldPaths;
 use FlexCrm\Modules\Tasks\Domain\Task\TaskRuleViolation;
 use FlexCrm\Modules\Tasks\Domain\Task\TaskSnapshot;
 
@@ -26,7 +27,8 @@ final readonly class UpdateTaskAction
     {
         $snapshot = $this->access->snapshot($id);
         $asAuthor = array_key_exists('requires_acceptance', $fields);
-        $grant = $this->access->authorize($snapshot, 'tsk.task.edit', $fields, array_keys($fields), asAuthor: $asAuthor);
+        $paths = TaskFieldPaths::forRecord($fields);
+        $grant = $this->access->authorize($snapshot, 'tsk.task.edit', $fields, $paths, asAuthor: $asAuthor);
         $facts = [];
         foreach (['department_id' => 'department_id', 'project_id' => 'pipeline_id', 'stage_id' => 'stage'] as $field => $fact) {
             if (array_key_exists($field, $fields)) {
@@ -34,7 +36,7 @@ final readonly class UpdateTaskAction
             }
         }
         $destination = $facts === [] ? null
-            : $this->access->authorize($snapshot, 'tsk.task.edit', $fields, array_keys($fields), asAuthor: $asAuthor, destination: $facts);
+            : $this->access->authorize($snapshot, 'tsk.task.edit', $fields, $paths, asAuthor: $asAuthor, destination: $facts);
 
         return $this->access->withLockedTask($snapshot, $grant, function (TaskSnapshot $task) use ($version, $fields, $destination): array {
             if ($task->version !== $version || $task->isClosed()) {

@@ -14,7 +14,7 @@ interface TaskRepository
 {
     public function find(string $company, string $id, bool $lock = false): TaskSnapshot;
 
-    public function applyTransition(TaskSnapshot $task, TaskTransition $action, string $target, DateTimeImmutable $at, ?string $reason): int;
+    public function applyTransition(TaskSnapshot $task, TaskTransition $action, ?string $reason): int;
 
     /** @param array<string, mixed> $fields */
     public function create(string $company, string $author, array $fields, DateTimeImmutable $at): TaskSnapshot;

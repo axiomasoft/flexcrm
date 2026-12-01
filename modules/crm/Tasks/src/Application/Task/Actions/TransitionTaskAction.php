@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Tasks\Application\Task\Actions;
 
-use DateTimeImmutable;
-use FlexCrm\Modules\Tasks\Application\Kpi\Services\TaskPerformanceProjector;
 use FlexCrm\Modules\Tasks\Application\Task\Ports\TaskEventPublisher;
 use FlexCrm\Modules\Tasks\Application\Task\Ports\TaskStateMachinePort;
 use FlexCrm\Modules\Tasks\Application\Task\Services\TaskAccess;
@@ -19,7 +17,6 @@ final readonly class TransitionTaskAction
     public function __construct(
         private TaskAccess $access,
         private TaskStateMachinePort $machine,
-        private TaskPerformanceProjector $performance,
         private TaskEventPublisher $events,
     ) {}
 
@@ -31,7 +28,11 @@ final readonly class TransitionTaskAction
         TaskRules::assertAssignee($snapshot, $actor, $action);
         $grant = $action->reviewDecision()
             ? $this->access->authorizeReview($snapshot, $actor)
-            : $this->access->authorize($snapshot, 'tsk.task.edit');
+            : $this->access->authorize($snapshot, match ($action) {
+                TaskTransition::Submit => 'tsk.task.submit',
+                TaskTransition::Complete => 'tsk.task.complete',
+                default => 'tsk.task.edit',
+            });
         $canAccept = $grant->permission === 'tsk.task.accept';
 
         return $this->access->withLockedTask($snapshot, $grant, function (TaskSnapshot $task) use ($actor, $action, $canAccept, $reason, $version): array {
@@ -39,9 +40,7 @@ final readonly class TransitionTaskAction
                 throw TaskRuleViolation::conflict('stale_version', 'The task changed. Refresh and retry.');
             }
             TaskRules::assertTransition($task, $actor, $action, $canAccept, $reason);
-            $at = new DateTimeImmutable();
-            $nextVersion = $this->machine->fire($task, $action, $at, $reason === null ? null : trim($reason));
-            $this->performance->transitioned($task, $action, $at);
+            $nextVersion = $this->machine->fire($task, $action, $reason === null ? null : trim($reason));
             foreach ($action->events() as $event) {
                 $this->events->publish($event, $task->id, $nextVersion, [
                     'assignee_id' => $task->assigneeId,

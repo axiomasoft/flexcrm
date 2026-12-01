@@ -15,6 +15,8 @@ use LogicException;
 
 final readonly class OutboxTaskEventPublisher implements TaskEventPublisher
 {
+    public const string DUE_REMINDER = 'tsk.task.due_reminder';
+
     public function __construct(
         private ScopedDatabasePort $db,
         private TaskRepository $tasks,
@@ -52,7 +54,7 @@ final readonly class OutboxTaskEventPublisher implements TaskEventPublisher
         );
         $consumers = match ($event) {
             'tsk.timelog.added' => ['crm', 'comms'],
-            'tasks.wakeup.due' => ['comms'],
+            self::DUE_REMINDER => ['comms'],
             default => ['comms', 'ai'],
         };
         if ($this->outbox->write($db, $envelope, $consumers)->eventId !== $envelope->eventId) {

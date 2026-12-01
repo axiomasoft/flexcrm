@@ -6,8 +6,11 @@ namespace FlexCrm\Modules\Tasks\Application\Task\Actions;
 
 use FlexCrm\Modules\AccessControl\Contracts\AccessPipelinePort;
 use FlexCrm\Modules\AccessControl\Contracts\FieldPolicyEnforcerPort;
+use FlexCrm\Modules\AccessControl\Contracts\ResolvedFieldPolicy;
 use FlexCrm\Modules\Tasks\Application\SavedView\SavedViewVisibilityPort;
 use FlexCrm\Modules\Tasks\Application\Task\Ports\TaskRepository;
+use FlexCrm\Modules\Tasks\Application\Task\Services\TaskAccess;
+use FlexCrm\Modules\Tasks\Application\Task\Services\TaskFieldPaths;
 use FlexCrm\Modules\Tasks\Domain\SavedView\SavedViewTarget;
 
 final readonly class ListTasksAction
@@ -29,12 +32,21 @@ final readonly class ListTasksAction
     /** @return list<array<string, mixed>> */
     public function execute(?string $after): array
     {
-        $grant = $this->access->prepare('tsk.task.view', self::FIELDS, collection: true);
+        $grant = $this->access->prepare('tsk.task.view', self::FIELDS, feature: TaskAccess::FEATURE, collection: true);
         $scope = $this->visibility->resolve($grant, SavedViewTarget::Task);
+        $rows = $this->access->execute($grant, fn (): array => $this->tasks->page($grant, $scope, $after));
+        // Discover custom paths on scoped rows before asking the access pipeline to resolve their rules at Tx0.
+        $paths = array_values(array_unique(array_merge(self::FIELDS, ...array_map(TaskFieldPaths::forRecord(...), $rows))));
+        if ($paths !== self::FIELDS) {
+            $grant = $this->access->prepare('tsk.task.view', $paths, feature: TaskAccess::FEATURE, collection: true);
+            $scope = $this->visibility->resolve($grant, SavedViewTarget::Task);
+            $rows = $this->access->execute($grant, fn (): array => $this->tasks->page($grant, $scope, $after));
+        }
 
-        return $this->access->execute($grant, fn (): array => array_map(
-            fn (array $row): array => $this->projection->projectRead($grant->fields, $row),
-            $this->tasks->page($grant, $scope, $after),
-        ));
+        return array_map(function (array $row) use ($grant): array {
+            $rules = array_intersect_key($grant->fields->rules, array_flip(TaskFieldPaths::forRecord($row)));
+
+            return $this->projection->projectRead(ResolvedFieldPolicy::fromRules($rules), $row);
+        }, $rows);
     }
 }

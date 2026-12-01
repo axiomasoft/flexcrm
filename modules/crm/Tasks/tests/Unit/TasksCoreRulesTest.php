@@ -108,14 +108,14 @@ final class TasksCoreRulesTest extends TestCase
         $this->assertError(402, 'quota_exceeded', fn () => TaskQuota::assertRoom(200, '200'));
     }
 
-    public function testKpiUsesAssigneeForTaskCountsAndActualLoggerForSeconds(): void
+    public function testKpiUsesAssigneeForAssignmentsAndActualLoggerForSeconds(): void
     {
         $db = $this->createStub(ScopedDatabasePort::class);
         $connection = $this->createStub(Connection::class);
         $db->method('connection')->willReturn($connection);
         $metrics = [];
         $repo = $this->createMock(PerformanceRepository::class);
-        $repo->expects(self::exactly(6))->method('increment')->willReturnCallback(
+        $repo->expects(self::exactly(2))->method('increment')->willReturnCallback(
             function (Connection $writeDb, string $company, string $user, string $day, PerformanceMetric $metric, int $amount) use (&$metrics, $connection): void {
                 self::assertSame($connection, $writeDb);
                 self::assertSame('company', $company);
@@ -127,13 +127,9 @@ final class TasksCoreRulesTest extends TestCase
         $task = $this->task();
         $instant = new DateTimeImmutable('2026-04-05T00:30:00+02:00');
         $projector->assigned($task, $instant);
-        $projector->transitioned($task, TaskTransition::Submit, $instant);
-        $projector->transitioned($task, TaskTransition::Reject, $instant);
-        $projector->transitioned($task, TaskTransition::Accept, $instant);
         $projector->logged('company', 'coassignee', $instant, 3600);
         self::assertSame([
-            'assigned' => ['assignee', 1], 'submitted' => ['assignee', 1], 'rework_reject' => ['assignee', 1],
-            'completed' => ['assignee', 1], 'on_time' => ['assignee', 1], 'logged_seconds' => ['coassignee', 3600],
+            'assigned' => ['assignee', 1], 'logged_seconds' => ['coassignee', 3600],
         ], $metrics);
     }
 

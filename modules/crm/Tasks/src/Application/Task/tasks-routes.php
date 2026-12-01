@@ -25,6 +25,9 @@ Route::prefix('api/v1/tasks')->middleware(['api', TasksHttpBoundary::class])->gr
         Route::post('tasks', [TaskController::class, 'store']);
         Route::patch('tasks/{id}', [TaskController::class, 'update'])->whereUuid('id');
         Route::delete('tasks/{id}', [TaskController::class, 'destroy'])->whereUuid('id');
+        Route::post('{id}/start', [TaskController::class, 'start'])->whereUuid('id');
+        Route::post('{id}/pause', [TaskController::class, 'pause'])->whereUuid('id');
+        Route::post('{id}/resume', [TaskController::class, 'resume'])->whereUuid('id');
         Route::post('{id}/submit', [TaskController::class, 'submit'])->whereUuid('id');
         Route::post('{id}/accept', [TaskController::class, 'accept'])->whereUuid('id');
         Route::post('{id}/reject', [TaskController::class, 'reject'])->whereUuid('id');

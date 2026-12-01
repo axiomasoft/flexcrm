@@ -32,7 +32,8 @@ return new class extends Migration
         $this->createGuards($db);
         $this->applyAllRls($db);
         $db->unprepared(<<<'SQL'
-            GRANT SELECT, UPDATE ON tasks.tsk_tasks TO crm_core_worker;
+            GRANT SELECT ON tasks.tsk_tasks TO crm_core_worker;
+            GRANT UPDATE (overdue_at, event_sequence) ON tasks.tsk_tasks TO crm_core_worker;
             GRANT SELECT ON tasks.tsk_time_logs TO crm_core_worker;
             GRANT SELECT, INSERT, UPDATE, DELETE ON tasks.tsk_user_performance_daily TO crm_core_worker;
             RESET ROLE;
@@ -44,8 +45,11 @@ return new class extends Migration
         MigrationDownGuard::assertAllowed($this->getConnection());
         $db = $this->connection();
         $tables = implode(', tasks.', array_reverse(self::TABLES));
-        $db->unprepared("SET LOCAL ROLE crm_core_owner; DROP TABLE tasks.$tables;
-            DROP FUNCTION tasks.guard_task_status(), tasks.enforce_task_type_depth(); RESET ROLE");
+        $db->unprepared("SET LOCAL ROLE crm_core_owner;
+            DROP FUNCTION tasks.apply_task_transition(uuid, uuid, bigint, text, text);
+            DROP TABLE tasks.$tables;
+            DROP FUNCTION tasks.guard_task_status(), tasks.require_task_transition_events(), tasks.enforce_task_type_depth();
+            RESET ROLE");
     }
 
     private function connection(): Connection
@@ -309,8 +313,8 @@ return new class extends Migration
                 IF TG_OP = 'UPDATE' AND NEW.status IS NOT DISTINCT FROM OLD.status THEN
                     RETURN NEW;
                 END IF;
-                IF (TG_OP = 'UPDATE' OR NEW.status <> 'open')
-                    AND COALESCE(current_setting('app.fsm_guard_token', true), '') = '' THEN
+                IF (TG_OP = 'INSERT' AND NEW.status <> 'open')
+                    OR (TG_OP = 'UPDATE' AND current_user <> 'crm_core_owner') THEN
                     RAISE EXCEPTION 'tsk_state_machine_required' USING ERRCODE = '42501';
                 END IF;
                 RETURN NEW;
@@ -318,7 +322,152 @@ return new class extends Migration
             $$;
             CREATE TRIGGER trg_tsk_tasks_status BEFORE INSERT OR UPDATE OF status
                 ON tasks.tsk_tasks FOR EACH ROW EXECUTE FUNCTION tasks.guard_task_status();
-            REVOKE ALL ON FUNCTION tasks.enforce_task_type_depth(), tasks.guard_task_status() FROM PUBLIC;
+
+            CREATE FUNCTION tasks.apply_task_transition(
+                p_company uuid, p_task uuid, p_version bigint, p_action text, p_reason text
+            ) RETURNS bigint
+            LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, tasks, pg_temp AS $$
+            DECLARE
+                task tasks.tsk_tasks%ROWTYPE;
+                actor uuid := NULLIF(current_setting('flexcrm.actor_id', true), '')::uuid;
+                next_status text;
+                transition_at timestamptz := clock_timestamp();
+                completing boolean;
+                on_time boolean;
+                newly_overdue boolean;
+                day_utc date;
+            BEGIN
+                IF actor IS NULL OR p_company IS DISTINCT FROM NULLIF(current_setting('flexcrm.company_id', true), '')::uuid THEN
+                    RAISE EXCEPTION 'tsk_state_machine_required' USING ERRCODE = '42501';
+                END IF;
+                SELECT * INTO task FROM tasks.tsk_tasks
+                    WHERE company_id = p_company AND id = p_task AND version = p_version AND deleted_at IS NULL
+                    FOR UPDATE;
+                IF NOT FOUND THEN
+                    RETURN NULL;
+                END IF;
+
+                next_status := CASE
+                    WHEN p_action = 'start' AND task.status = 'open' THEN 'in_progress'
+                    WHEN p_action = 'pause' AND task.status = 'in_progress' THEN 'waiting'
+                    WHEN p_action = 'resume' AND task.status = 'waiting' THEN 'in_progress'
+                    WHEN p_action = 'submit' AND task.status = 'in_progress' THEN 'review'
+                    WHEN p_action = 'accept' AND task.status = 'review' THEN 'done'
+                    WHEN p_action = 'reject' AND task.status = 'review' THEN 'in_progress'
+                    WHEN p_action = 'complete' AND task.status = 'in_progress' AND NOT task.requires_acceptance THEN 'done'
+                    WHEN p_action = 'cancel' AND task.status IN ('open', 'in_progress', 'waiting', 'review') THEN 'cancelled'
+                END;
+                IF next_status IS NULL
+                    OR (p_action = 'reject' AND (NULLIF(btrim(p_reason), '') IS NULL OR length(p_reason) > 2000)) THEN
+                    RAISE EXCEPTION 'tsk_invalid_transition' USING ERRCODE = '23514';
+                END IF;
+                IF p_action IN ('submit', 'complete') AND actor <> task.assignee_id THEN
+                    RAISE EXCEPTION 'tsk_assignee_only' USING ERRCODE = '42501';
+                END IF;
+                IF p_action IN ('accept', 'reject') AND actor <> task.author_id AND NOT EXISTS (
+                    SELECT 1 FROM access.acc_user_role_assignments AS a
+                    JOIN access.acc_roles AS r ON r.id = a.role_id
+                    JOIN access.acc_role_permissions AS p ON p.role_id = r.id
+                    WHERE a.company_id = p_company AND a.principal_type = 'user' AND a.principal_id = actor
+                        AND a.role_id = NULLIF(current_setting('flexcrm.active_role_id', true), '')::uuid
+                        AND a.revoked_at IS NULL AND (a.expires_at IS NULL OR a.expires_at > statement_timestamp())
+                        AND NOT r.is_archived AND r.deleted_at IS NULL
+                        AND p.permission_key = 'tsk.task.accept' AND p.effect = 'allow'
+                        AND coalesce(p.condition_json -> 'task_accept_author_only', 'false'::jsonb) <> 'true'::jsonb
+                ) THEN
+                    RAISE EXCEPTION 'tsk_review_forbidden' USING ERRCODE = '42501';
+                END IF;
+
+                completing := next_status = 'done';
+                on_time := completing AND coalesce(transition_at <= task.due_at, false);
+                newly_overdue := completing AND coalesce(transition_at > task.due_at, false) AND task.overdue_at IS NULL;
+                UPDATE tasks.tsk_tasks
+                    SET status = next_status, version = task.version + 1,
+                        started_at = CASE WHEN p_action = 'start' THEN transition_at ELSE task.started_at END,
+                        submitted_at = CASE WHEN p_action = 'submit' THEN transition_at ELSE task.submitted_at END,
+                        submission_times = CASE WHEN p_action = 'submit' THEN array_append(task.submission_times, transition_at)
+                            ELSE task.submission_times END,
+                        rejection_times = CASE WHEN p_action = 'reject' THEN array_append(task.rejection_times, transition_at)
+                            ELSE task.rejection_times END,
+                        rework_count = task.rework_count + (p_action = 'reject')::int,
+                        reject_reason = CASE WHEN p_action = 'reject' THEN p_reason ELSE task.reject_reason END,
+                        completed_at = CASE WHEN completing THEN transition_at ELSE task.completed_at END,
+                        completion_on_time = CASE WHEN completing THEN on_time ELSE task.completion_on_time END,
+                        overdue_at = CASE WHEN newly_overdue THEN transition_at ELSE task.overdue_at END
+                    WHERE company_id = p_company AND id = p_task;
+
+                IF completing OR p_action IN ('submit', 'reject') THEN
+                    IF current_setting('transaction_isolation') <> 'read committed' THEN
+                        RAISE EXCEPTION 'tsk_projection_requires_read_committed' USING ERRCODE = '25001';
+                    END IF;
+                    day_utc := (transition_at AT TIME ZONE 'UTC')::date;
+                    PERFORM pg_advisory_xact_lock(hashtextextended('tasks.kpi:' || p_company::text || ':' || to_char(day_utc, 'YYYY-MM-DD'), 0));
+                    INSERT INTO tasks.tsk_user_performance_daily AS kpi
+                        (company_id, user_id, stat_date, submitted, completed, on_time, overdue, rework_reject)
+                    VALUES (p_company, task.assignee_id, day_utc, (p_action = 'submit')::int, completing::int,
+                        on_time::int, newly_overdue::int, (p_action = 'reject')::int)
+                    ON CONFLICT (company_id, user_id, stat_date) DO UPDATE SET
+                        submitted = kpi.submitted + EXCLUDED.submitted, completed = kpi.completed + EXCLUDED.completed,
+                        on_time = kpi.on_time + EXCLUDED.on_time, overdue = kpi.overdue + EXCLUDED.overdue,
+                        rework_reject = kpi.rework_reject + EXCLUDED.rework_reject;
+                END IF;
+                RETURN task.version + 1;
+            END;
+            $$;
+
+            -- The application publishes with OutboxWriter in the same transaction. A bare function call
+            -- cannot commit a status change without the corresponding task events.
+            CREATE FUNCTION tasks.require_task_transition_events() RETURNS trigger
+            LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, tasks, pg_temp AS $$
+            DECLARE
+                action text := CASE NEW.status
+                    WHEN 'in_progress' THEN CASE OLD.status WHEN 'open' THEN 'start' WHEN 'waiting' THEN 'resume' ELSE 'reject' END
+                    WHEN 'waiting' THEN 'pause'
+                    WHEN 'review' THEN 'submit'
+                    WHEN 'done' THEN CASE OLD.status WHEN 'review' THEN 'accept' ELSE 'complete' END
+                    WHEN 'cancelled' THEN 'cancel'
+                END;
+                required_events text[] := ARRAY['tsk.task.status_changed'] || CASE action
+                    WHEN 'submit' THEN ARRAY['tsk.task.submitted_for_review']
+                    WHEN 'accept' THEN ARRAY['tsk.task.accepted', 'tsk.task.completed']
+                    WHEN 'reject' THEN ARRAY['tsk.task.rejected']
+                    WHEN 'complete' THEN ARRAY['tsk.task.completed']
+                    ELSE ARRAY[]::text[]
+                END;
+            BEGIN
+                IF EXISTS (
+                    SELECT 1 FROM unnest(required_events) AS required(kind)
+                    WHERE NOT EXISTS (
+                        SELECT 1 FROM integration.events AS event
+                        WHERE event.tx_id = pg_current_xact_id() AND event.company_id = NEW.company_id
+                            AND event.created_at >= transaction_timestamp()
+                            AND event.producer_cell = 'crm' AND event.routing_scope = 'intra_account'
+                            AND event.stream_key = 'tsk:task:' || NEW.id::text AND event.revision = NEW.version
+                            AND event.event_type = required.kind AND event.actor_id IS NOT DISTINCT FROM
+                                NULLIF(current_setting('flexcrm.actor_id', true), '')::uuid
+                            AND event.payload_jcs @> jsonb_build_object('company_id', NEW.company_id, 'task_id', NEW.id,
+                                'assignee_id', NEW.assignee_id, 'from_status', OLD.status, 'status', NEW.status, 'action', action)
+                            AND 2 = (
+                                SELECT count(*) FROM integration.deliveries AS delivery
+                                WHERE delivery.created_at = event.created_at AND delivery.event_created_at = event.created_at
+                                    AND delivery.event_id = event.event_id AND delivery.consumer_name IN ('comms', 'ai')
+                            )
+                    )
+                ) THEN
+                    RAISE EXCEPTION 'tsk_transition_events_required' USING ERRCODE = '42501';
+                END IF;
+                RETURN NULL;
+            END;
+            $$;
+            CREATE CONSTRAINT TRIGGER trg_tsk_task_transition_events AFTER UPDATE ON tasks.tsk_tasks
+                DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (OLD.status IS DISTINCT FROM NEW.status)
+                EXECUTE FUNCTION tasks.require_task_transition_events();
+
+            REVOKE ALL ON FUNCTION tasks.enforce_task_type_depth(), tasks.guard_task_status(),
+                tasks.require_task_transition_events(), tasks.apply_task_transition(uuid, uuid, bigint, text, text)
+                FROM PUBLIC, crm_core_runtime, crm_core_worker, crm_core_maintenance, crm_core_migrator;
+            GRANT EXECUTE ON FUNCTION tasks.apply_task_transition(uuid, uuid, bigint, text, text)
+                TO crm_core_runtime;
             SQL);
     }
 
@@ -388,11 +537,17 @@ return new class extends Migration
             ALTER TABLE tasks.tsk_tasks ENABLE ROW LEVEL SECURITY;
             ALTER TABLE tasks.tsk_tasks FORCE ROW LEVEL SECURITY;
             REVOKE ALL ON tasks.tsk_tasks FROM PUBLIC, crm_core_runtime, crm_core_worker, crm_core_maintenance, crm_core_migrator;
-            GRANT SELECT, INSERT, UPDATE, DELETE ON tasks.tsk_tasks TO crm_core_runtime, crm_core_maintenance, crm_core_migrator;
+            GRANT SELECT, INSERT, DELETE ON tasks.tsk_tasks TO crm_core_runtime;
+            GRANT UPDATE (project_id, stage_id, sprint_id, parent_task_id, task_type_id, proc_instance_id,
+                recurrence_rule_id, occurrence_key, recurrence_detached, title, description, priority, requires_acceptance,
+                department_id, custom_data, planned_start_at, due_at,
+                estimated_minutes, needs_reassignment, version, event_sequence, deleted_at)
+                ON tasks.tsk_tasks TO crm_core_runtime;
+            GRANT SELECT, INSERT, UPDATE, DELETE ON tasks.tsk_tasks TO crm_core_maintenance, crm_core_migrator;
             GRANT SELECT ON tasks.tsk_tasks TO flexcrm_archiver, flexcrm_replicator;
-            CREATE POLICY p_tsk_tasks_select ON tasks.tsk_tasks FOR SELECT TO crm_core_runtime, crm_core_worker USING ((SELECT NULLIF(pg_catalog.current_setting('flexcrm.account_id', true), '')::uuid) IS NOT NULL AND company_id = ANY ((SELECT COALESCE(NULLIF(pg_catalog.current_setting('flexcrm.visible_company_ids', true), ''), '{}')::uuid[])::uuid[]));
+            CREATE POLICY p_tsk_tasks_select ON tasks.tsk_tasks FOR SELECT TO crm_core_runtime, crm_core_worker, crm_core_owner USING ((SELECT NULLIF(pg_catalog.current_setting('flexcrm.account_id', true), '')::uuid) IS NOT NULL AND company_id = ANY ((SELECT COALESCE(NULLIF(pg_catalog.current_setting('flexcrm.visible_company_ids', true), ''), '{}')::uuid[])::uuid[]));
             CREATE POLICY p_tsk_tasks_insert ON tasks.tsk_tasks FOR INSERT TO crm_core_runtime, crm_core_worker WITH CHECK ((SELECT NULLIF(pg_catalog.current_setting('flexcrm.account_id', true), '')::uuid) IS NOT NULL AND company_id = (SELECT NULLIF(pg_catalog.current_setting('flexcrm.company_id', true), '')::uuid) AND company_id = ANY ((SELECT COALESCE(NULLIF(pg_catalog.current_setting('flexcrm.visible_company_ids', true), ''), '{}')::uuid[])::uuid[]));
-            CREATE POLICY p_tsk_tasks_update ON tasks.tsk_tasks FOR UPDATE TO crm_core_runtime, crm_core_worker USING ((SELECT NULLIF(pg_catalog.current_setting('flexcrm.account_id', true), '')::uuid) IS NOT NULL AND company_id = (SELECT NULLIF(pg_catalog.current_setting('flexcrm.company_id', true), '')::uuid) AND company_id = ANY ((SELECT COALESCE(NULLIF(pg_catalog.current_setting('flexcrm.visible_company_ids', true), ''), '{}')::uuid[])::uuid[])) WITH CHECK ((SELECT NULLIF(pg_catalog.current_setting('flexcrm.account_id', true), '')::uuid) IS NOT NULL AND company_id = (SELECT NULLIF(pg_catalog.current_setting('flexcrm.company_id', true), '')::uuid) AND company_id = ANY ((SELECT COALESCE(NULLIF(pg_catalog.current_setting('flexcrm.visible_company_ids', true), ''), '{}')::uuid[])::uuid[]));
+            CREATE POLICY p_tsk_tasks_update ON tasks.tsk_tasks FOR UPDATE TO crm_core_runtime, crm_core_worker, crm_core_owner USING ((SELECT NULLIF(pg_catalog.current_setting('flexcrm.account_id', true), '')::uuid) IS NOT NULL AND company_id = (SELECT NULLIF(pg_catalog.current_setting('flexcrm.company_id', true), '')::uuid) AND company_id = ANY ((SELECT COALESCE(NULLIF(pg_catalog.current_setting('flexcrm.visible_company_ids', true), ''), '{}')::uuid[])::uuid[])) WITH CHECK ((SELECT NULLIF(pg_catalog.current_setting('flexcrm.account_id', true), '')::uuid) IS NOT NULL AND company_id = (SELECT NULLIF(pg_catalog.current_setting('flexcrm.company_id', true), '')::uuid) AND company_id = ANY ((SELECT COALESCE(NULLIF(pg_catalog.current_setting('flexcrm.visible_company_ids', true), ''), '{}')::uuid[])::uuid[]));
             CREATE POLICY p_tsk_tasks_delete ON tasks.tsk_tasks FOR DELETE TO crm_core_runtime, crm_core_worker USING ((SELECT NULLIF(pg_catalog.current_setting('flexcrm.account_id', true), '')::uuid) IS NOT NULL AND company_id = (SELECT NULLIF(pg_catalog.current_setting('flexcrm.company_id', true), '')::uuid) AND company_id = ANY ((SELECT COALESCE(NULLIF(pg_catalog.current_setting('flexcrm.visible_company_ids', true), ''), '{}')::uuid[])::uuid[]));
             CREATE POLICY p_tsk_tasks_system_select ON tasks.tsk_tasks FOR SELECT TO crm_core_maintenance, crm_core_migrator USING ((SELECT pg_catalog.current_setting('flexcrm.company_mode', true)) = 'system');
             CREATE POLICY p_tsk_tasks_system_insert ON tasks.tsk_tasks FOR INSERT TO crm_core_maintenance, crm_core_migrator WITH CHECK ((SELECT pg_catalog.current_setting('flexcrm.company_mode', true)) = 'system');
@@ -495,9 +650,9 @@ return new class extends Migration
             REVOKE ALL ON tasks.tsk_user_performance_daily FROM PUBLIC, crm_core_runtime, crm_core_worker, crm_core_maintenance, crm_core_migrator;
             GRANT SELECT, INSERT, UPDATE, DELETE ON tasks.tsk_user_performance_daily TO crm_core_runtime, crm_core_maintenance, crm_core_migrator;
             GRANT SELECT ON tasks.tsk_user_performance_daily TO flexcrm_archiver, flexcrm_replicator;
-            CREATE POLICY p_tsk_user_performance_daily_select ON tasks.tsk_user_performance_daily FOR SELECT TO crm_core_runtime, crm_core_worker USING ((SELECT NULLIF(pg_catalog.current_setting('flexcrm.account_id', true), '')::uuid) IS NOT NULL AND company_id = ANY ((SELECT COALESCE(NULLIF(pg_catalog.current_setting('flexcrm.visible_company_ids', true), ''), '{}')::uuid[])::uuid[]));
-            CREATE POLICY p_tsk_user_performance_daily_insert ON tasks.tsk_user_performance_daily FOR INSERT TO crm_core_runtime, crm_core_worker WITH CHECK ((SELECT NULLIF(pg_catalog.current_setting('flexcrm.account_id', true), '')::uuid) IS NOT NULL AND company_id = (SELECT NULLIF(pg_catalog.current_setting('flexcrm.company_id', true), '')::uuid) AND company_id = ANY ((SELECT COALESCE(NULLIF(pg_catalog.current_setting('flexcrm.visible_company_ids', true), ''), '{}')::uuid[])::uuid[]));
-            CREATE POLICY p_tsk_user_performance_daily_update ON tasks.tsk_user_performance_daily FOR UPDATE TO crm_core_runtime, crm_core_worker USING ((SELECT NULLIF(pg_catalog.current_setting('flexcrm.account_id', true), '')::uuid) IS NOT NULL AND company_id = (SELECT NULLIF(pg_catalog.current_setting('flexcrm.company_id', true), '')::uuid) AND company_id = ANY ((SELECT COALESCE(NULLIF(pg_catalog.current_setting('flexcrm.visible_company_ids', true), ''), '{}')::uuid[])::uuid[])) WITH CHECK ((SELECT NULLIF(pg_catalog.current_setting('flexcrm.account_id', true), '')::uuid) IS NOT NULL AND company_id = (SELECT NULLIF(pg_catalog.current_setting('flexcrm.company_id', true), '')::uuid) AND company_id = ANY ((SELECT COALESCE(NULLIF(pg_catalog.current_setting('flexcrm.visible_company_ids', true), ''), '{}')::uuid[])::uuid[]));
+            CREATE POLICY p_tsk_user_performance_daily_select ON tasks.tsk_user_performance_daily FOR SELECT TO crm_core_runtime, crm_core_worker, crm_core_owner USING ((SELECT NULLIF(pg_catalog.current_setting('flexcrm.account_id', true), '')::uuid) IS NOT NULL AND company_id = ANY ((SELECT COALESCE(NULLIF(pg_catalog.current_setting('flexcrm.visible_company_ids', true), ''), '{}')::uuid[])::uuid[]));
+            CREATE POLICY p_tsk_user_performance_daily_insert ON tasks.tsk_user_performance_daily FOR INSERT TO crm_core_runtime, crm_core_worker, crm_core_owner WITH CHECK ((SELECT NULLIF(pg_catalog.current_setting('flexcrm.account_id', true), '')::uuid) IS NOT NULL AND company_id = (SELECT NULLIF(pg_catalog.current_setting('flexcrm.company_id', true), '')::uuid) AND company_id = ANY ((SELECT COALESCE(NULLIF(pg_catalog.current_setting('flexcrm.visible_company_ids', true), ''), '{}')::uuid[])::uuid[]));
+            CREATE POLICY p_tsk_user_performance_daily_update ON tasks.tsk_user_performance_daily FOR UPDATE TO crm_core_runtime, crm_core_worker, crm_core_owner USING ((SELECT NULLIF(pg_catalog.current_setting('flexcrm.account_id', true), '')::uuid) IS NOT NULL AND company_id = (SELECT NULLIF(pg_catalog.current_setting('flexcrm.company_id', true), '')::uuid) AND company_id = ANY ((SELECT COALESCE(NULLIF(pg_catalog.current_setting('flexcrm.visible_company_ids', true), ''), '{}')::uuid[])::uuid[])) WITH CHECK ((SELECT NULLIF(pg_catalog.current_setting('flexcrm.account_id', true), '')::uuid) IS NOT NULL AND company_id = (SELECT NULLIF(pg_catalog.current_setting('flexcrm.company_id', true), '')::uuid) AND company_id = ANY ((SELECT COALESCE(NULLIF(pg_catalog.current_setting('flexcrm.visible_company_ids', true), ''), '{}')::uuid[])::uuid[]));
             CREATE POLICY p_tsk_user_performance_daily_delete ON tasks.tsk_user_performance_daily FOR DELETE TO crm_core_runtime, crm_core_worker USING ((SELECT NULLIF(pg_catalog.current_setting('flexcrm.account_id', true), '')::uuid) IS NOT NULL AND company_id = (SELECT NULLIF(pg_catalog.current_setting('flexcrm.company_id', true), '')::uuid) AND company_id = ANY ((SELECT COALESCE(NULLIF(pg_catalog.current_setting('flexcrm.visible_company_ids', true), ''), '{}')::uuid[])::uuid[]));
             CREATE POLICY p_tsk_user_performance_daily_system_select ON tasks.tsk_user_performance_daily FOR SELECT TO crm_core_maintenance, crm_core_migrator USING ((SELECT pg_catalog.current_setting('flexcrm.company_mode', true)) = 'system');
             CREATE POLICY p_tsk_user_performance_daily_system_insert ON tasks.tsk_user_performance_daily FOR INSERT TO crm_core_maintenance, crm_core_migrator WITH CHECK ((SELECT pg_catalog.current_setting('flexcrm.company_mode', true)) = 'system');
