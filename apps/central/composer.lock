@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "618833b17deca7485509febe0fd2f61b",
+    "content-hash": "2cf836835ed61dc4dd2eb5638179d523",
     "packages": [
         {
             "name": "axiomasoft/billium-contracts",
@@ -285,93 +285,6 @@
             }
         },
         {
-            "name": "axiomasoft/commerz-catalog",
-            "version": "0.1.0",
-            "dist": {
-                "type": "path",
-                "url": "../../.private-vendor/commerz/packages/catalog",
-                "reference": "61e375950c92f0bd8ab678a71657e4663bdb5ab9"
-            },
-            "require": {
-                "axiomasoft/commerz": "^0.1",
-                "axiomasoft/packman": "^0.1.2",
-                "axiomasoft/packman-panels": "^0.1.2",
-                "axiomasoft/packman-plugins": "^0.1.2",
-                "axiomasoft/packman-schema": "^0.1.2",
-                "brick/math": "^0.14.2 || ^0.15 || ^0.16 || ^0.17 || ^1.0",
-                "illuminate/contracts": "^13.0",
-                "illuminate/database": "^13.0",
-                "illuminate/support": "^13.0",
-                "php": ">=8.4 <8.7"
-            },
-            "type": "library",
-            "extra": {
-                "laravel": {
-                    "providers": [
-                        "Commerz\\Catalog\\CatalogServiceProvider"
-                    ]
-                },
-                "packman": {
-                    "schema-version": 1,
-                    "package-type": "addon",
-                    "stability": "stable",
-                    "error-prefix": "catalog",
-                    "owns": [
-                        "Attributes",
-                        "Brands",
-                        "Categories",
-                        "Collections",
-                        "Common",
-                        "Configuration",
-                        "Diagnostics",
-                        "Errors",
-                        "Facades",
-                        "Internal",
-                        "Laravel",
-                        "Listings",
-                        "Media",
-                        "Options",
-                        "Panels",
-                        "Plugins",
-                        "Products",
-                        "ProductTypes",
-                        "Projection",
-                        "Relations",
-                        "Routes",
-                        "Schema",
-                        "Search",
-                        "Variants"
-                    ]
-                },
-                "branch-alias": {
-                    "dev-main": "0.1.x-dev"
-                }
-            },
-            "autoload": {
-                "psr-4": {
-                    "Commerz\\Catalog\\": "src/"
-                }
-            },
-            "autoload-dev": {
-                "psr-4": {
-                    "Commerz\\Catalog\\Tests\\": "tests/"
-                }
-            },
-            "license": [
-                "MIT"
-            ],
-            "authors": [
-                {
-                    "name": "Dmitry Vostrikov",
-                    "email": "dv.vostrikov@gmail.com"
-                }
-            ],
-            "description": "Commerz catalog: products, variants, attributes, categories, listings.",
-            "transport-options": {
-                "relative": true
-            }
-        },
-        {
             "name": "axiomasoft/commerz-pricing",
             "version": "0.1.0",
             "dist": {
@@ -608,82 +521,6 @@
                 }
             ],
             "description": "Commerz sales: cart, checkout, orders, payments, fulfillment, returns.",
-            "transport-options": {
-                "relative": true
-            }
-        },
-        {
-            "name": "axiomasoft/commerz-stored-value",
-            "version": "0.1.0",
-            "dist": {
-                "type": "path",
-                "url": "../../.private-vendor/commerz/packages/stored-value",
-                "reference": "6117bbb486e9d769577e9fb52c349f39b7623614"
-            },
-            "require": {
-                "axiomasoft/commerz": "^0.1",
-                "axiomasoft/packman": "^0.1.2",
-                "axiomasoft/packman-panels": "^0.1.2",
-                "axiomasoft/packman-plugins": "^0.1.2",
-                "axiomasoft/packman-schema": "^0.1.2",
-                "illuminate/console": "^13.0",
-                "illuminate/contracts": "^13.0",
-                "illuminate/database": "^13.0",
-                "illuminate/support": "^13.0",
-                "php": ">=8.4 <8.7"
-            },
-            "type": "library",
-            "extra": {
-                "laravel": {
-                    "providers": [
-                        "Commerz\\StoredValue\\StoredValueServiceProvider"
-                    ]
-                },
-                "packman": {
-                    "schema-version": 1,
-                    "package-type": "addon",
-                    "stability": "stable",
-                    "error-prefix": "stored-value",
-                    "owns": [
-                        "Configuration",
-                        "Diagnostics",
-                        "Errors",
-                        "Facades",
-                        "GiftCards",
-                        "Internal",
-                        "Laravel",
-                        "Ledger",
-                        "Panels",
-                        "Plugins",
-                        "Schema",
-                        "Tender",
-                        "Wallets"
-                    ]
-                },
-                "branch-alias": {
-                    "dev-main": "0.1.x-dev"
-                }
-            },
-            "autoload": {
-                "psr-4": {
-                    "Commerz\\StoredValue\\": "src/"
-                }
-            },
-            "autoload-dev": {
-                "psr-4": {
-                    "Commerz\\StoredValue\\Tests\\": "tests/"
-                }
-            },
-            "license": [
-                "MIT"
-            ],
-            "authors": [
-                {
-                    "name": "Dmitry Vostrikov",
-                    "email": "dv.vostrikov@gmail.com"
-                }
-            ],
-            "description": "Commerz stored value: gift cards, customer wallets (store credit), immutable double-entry ledger, and post-tax tender settlement.",
             "transport-options": {
                 "relative": true
             }

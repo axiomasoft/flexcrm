@@ -21,11 +21,9 @@
         "axiomasoft/billium-core": "0.1.0",
         "axiomasoft/billium-server": "0.1.0",
         "axiomasoft/commerz": "0.1.0",
-        "axiomasoft/commerz-catalog": "0.1.0",
         "axiomasoft/commerz-pricing": "0.1.0",
         "axiomasoft/commerz-promotions": "0.1.0",
         "axiomasoft/commerz-sales": "0.1.0",
-        "axiomasoft/commerz-stored-value": "0.1.0",
         "axiomasoft/controllm-contracts": "0.1.0",
         "axiomasoft/controllm": "0.1.0",
         "axiomasoft/controllm-tariffler": "0.1.0",
@@ -109,16 +107,6 @@
         },
         {
             "type": "path",
-            "url": "../../.private-vendor/commerz/packages/catalog",
-            "options": {
-                "reference": "config",
-                "versions": {
-                    "axiomasoft/commerz-catalog": "0.1.0"
-                }
-            }
-        },
-        {
-            "type": "path",
             "url": "../../.private-vendor/commerz/packages/pricing",
             "options": {
                 "reference": "config",
@@ -144,16 +132,6 @@
                 "reference": "config",
                 "versions": {
                     "axiomasoft/commerz-sales": "0.1.0"
-                }
-            }
-        },
-        {
-            "type": "path",
-            "url": "../../.private-vendor/commerz/packages/stored-value",
-            "options": {
-                "reference": "config",
-                "versions": {
-                    "axiomasoft/commerz-stored-value": "0.1.0"
                 }
             }
         },
