@@ -128,13 +128,14 @@ final class MigrationDownGuard
         $patterns = $policy['database_patterns'] ?? null;
         $commentPrefix = $policy['comment_prefix'] ?? null;
         $confirmVariable = $policy['confirm_env'] ?? null;
+        $confirmVal = is_string($confirmVariable) && $confirmVariable !== '' ? $env($confirmVariable) : null;
 
         if (is_string($environment) && is_array($environments) && in_array($environment, $environments, true)
             && is_string($host) && $host !== '' && is_array($hosts) && in_array($host, $hosts, true)
             && ! $config("{$key}.url") && ! $config("{$key}.write") && ! $config("{$key}.read")
             && is_string($database) && $database !== ''
             && is_array($patterns) && self::matchesExtraPattern($database, $patterns)
-            && is_string($confirmVariable) && $confirmVariable !== '' && $env($confirmVariable) === $database
+            && is_string($confirmVal) && $confirmVal !== '' && hash_equals($database, $confirmVal)
             && is_string($commentPrefix) && $commentPrefix !== '') {
             $db ??= self::resolveLaravelConnection($connection);
             if ($db !== null && self::isDirectTarget($db, $host, $database)) {

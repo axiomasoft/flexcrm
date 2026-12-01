@@ -94,14 +94,13 @@ final class TenantSqlTransactionTest extends TestCase
         $this->assertSame('serializable', $observed['isolation']);
         $this->assertSame(1, $observed['tx_level']);
 
-        // Verify the context CTE follows isolation setup and the PID check precedes commit.
+        // Verify the context CTE follows isolation setup with 0 extra RTT before commit.
         $sqls = array_column($db->executedStatements, 'sql');
         $this->assertSame('BEGIN', $sqls[0]);
         $this->assertSame('SET TRANSACTION ISOLATION LEVEL SERIALIZABLE', $sqls[1]);
         $this->assertStringContainsString('WITH binding AS', $sqls[2]);
-        $this->assertSame('SELECT pg_catalog.pg_backend_pid() AS backend_pid', $sqls[3]);
-        $this->assertSame('COMMIT', $sqls[4]);
-        $this->assertCount(5, $sqls);
+        $this->assertSame('COMMIT', $sqls[3]);
+        $this->assertCount(4, $sqls);
 
         // Verify all 7 GUCs + search_path + non-null extension GUC + statement_timeout applied in 1 RTT
         $gucs = $observed['gucs'];
@@ -134,7 +133,8 @@ final class TenantSqlTransactionTest extends TestCase
         $this->assertSame('BEGIN', $sqls[0]);
         $this->assertSame('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY', $sqls[1]);
         $this->assertStringContainsString('WITH binding AS', $sqls[2]);
-        $this->assertSame('COMMIT', $sqls[4]);
+        $this->assertSame('COMMIT', $sqls[3]);
+        $this->assertCount(4, $sqls);
     }
 
     public function test_nested_read_only_call_inside_writable_transaction_refuses_entry(): void
@@ -258,7 +258,7 @@ final class TenantSqlTransactionTest extends TestCase
             $this->assertSame([], $db1->committedWrites);
         }
 
-        // Case 2: pg_backend_pid() drift detected on the default pre-commit path
+        // Case 2: pg_backend_pid() drift detected when strict PID probe is enabled
         $db2 = $this->makeConnection($ctx);
         try {
             TenantSqlTransaction::run(
@@ -267,6 +267,7 @@ final class TenantSqlTransactionTest extends TestCase
                 static function (FakePgConnection $conn): void {
                     $conn->backendPid = 9999;
                 },
+                strictPidProbeOnCommit: true,
             );
             $this->fail('Expected TenantConnectionLostException on backend PID drift.');
         } catch (TenantConnectionLostException) {
@@ -285,7 +286,12 @@ final class TenantSqlTransactionTest extends TestCase
                 $db->stageWrite('should_not_commit');
                 $db->backendPid++;
                 try {
-                    TenantSqlTransaction::run($db, $ctx, fn () => $this->fail('Nested callback ran on a different backend.'));
+                    TenantSqlTransaction::run(
+                        $db,
+                        $ctx,
+                        fn () => $this->fail('Nested callback ran on a different backend.'),
+                        strictPidProbeOnCommit: true,
+                    );
                     $this->fail('Expected nested backend loss.');
                 } catch (TenantConnectionLostException) {
                     $db->backendPid = $originalPid;

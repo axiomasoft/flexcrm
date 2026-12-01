@@ -120,7 +120,9 @@ final readonly class ScopeContext
             }
             $normalizedVisible[] = $visibleId;
         }
-        $this->visibleScopeIds = array_values(array_unique($normalizedVisible));
+        $normalizedVisible = array_values(array_unique($normalizedVisible, SORT_STRING));
+        sort($normalizedVisible, SORT_STRING);
+        $this->visibleScopeIds = $normalizedVisible;
 
         $reserved = array_flip([...array_values($gucNames), 'search_path', 'statement_timeout']);
         $normalizedExtensions = [];
@@ -181,6 +183,32 @@ final readonly class ScopeContext
     public function matchesTransactionIdentity(self $other): bool
     {
         return $this->transactionIdentity() === $other->transactionIdentity();
+    }
+
+    public function withStatementTimeoutMs(?int $statementTimeoutMs): self
+    {
+        if ($this->statementTimeoutMs === $statementTimeoutMs) {
+            return $this;
+        }
+
+        return new self(
+            gucPrefix: $this->gucPrefix,
+            accountId: $this->accountId,
+            incarnation: $this->incarnation,
+            scopeId: $this->scopeId,
+            scopeMode: $this->scopeMode,
+            visibleScopeIds: $this->visibleScopeIds,
+            actorId: $this->actorId,
+            activeRoleId: $this->activeRoleId,
+            searchPath: $this->searchPath,
+            extensionGucs: $this->extensionGucs,
+            activeRoleSlug: $this->activeRoleSlug,
+            scopeGucNoun: $this->scopeGucNoun,
+            scopeDescriptor: $this->scopeDescriptor,
+            binding: $this->binding,
+            verifyBinding: $this->verifyBinding,
+            statementTimeoutMs: $statementTimeoutMs,
+        );
     }
 
     /** @return list<string|int|null|list<string>|array<string, ?string>> */

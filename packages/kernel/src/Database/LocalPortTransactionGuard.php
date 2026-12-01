@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexChassis\Kernel\Database;
 
+use FlexChassis\Kernel\Json\JcsCanonicalizer;
 use Illuminate\Database\ConnectionInterface;
 use ReflectionClass;
 use ReflectionMethod;
@@ -161,7 +162,9 @@ final class LocalPortTransactionGuard
         $copy = $allowlist;
         unset($copy['signature']);
 
-        return hash_hmac('sha256', self::canonicalJson($copy), $hmacSecret);
+        $canonical = (new JcsCanonicalizer())->canonicalizeValue($copy, zeroFloat: true);
+
+        return hash_hmac('sha256', $canonical, $hmacSecret);
     }
 
     /**
@@ -178,26 +181,6 @@ final class LocalPortTransactionGuard
         if (! hash_equals($expected, $sig)) {
             throw new CrossModuleTransactionException('Allowlist signature verification failed.');
         }
-    }
-
-    private static function canonicalJson(mixed $value): string
-    {
-        if (! is_array($value)) {
-            return (string) json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
-        }
-
-        if (array_is_list($value)) {
-            return '['.implode(',', array_map(self::canonicalJson(...), $value)).']';
-        }
-
-        ksort($value, SORT_STRING);
-        $parts = [];
-        foreach ($value as $k => $v) {
-            $parts[] = (string) json_encode((string) $k, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)
-                .':'.self::canonicalJson($v);
-        }
-
-        return '{'.implode(',', $parts).'}';
     }
 
     private static function isForbiddenVerticalClass(string $className): bool
