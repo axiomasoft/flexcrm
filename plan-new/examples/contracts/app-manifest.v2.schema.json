@@ -1,0 +1,91 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://contracts.flexcrm.io/v2/app-manifest.schema.json",
+    "title": "FlexCRM Unified Application & Vertical Manifest v2",
+    "description": "Covers Tier 1 (blueprint_pack), Tier 2 (native_vertical in modules/verticals/*), and Tier 3 (external_app: first_party_sibling seam for future iFina/aifina and verified_partner).",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+        "manifest_version",
+        "app_code",
+        "slug",
+        "display_name",
+        "delivery_tier",
+        "trust_tier",
+        "commercial"
+    ],
+    "properties": {
+        "manifest_version": { "const": 2 },
+        "app_code": { "type": "string", "pattern": "^[a-z][a-z0-9_]{1,23}\\.[a-z][a-z0-9_]{1,31}$" },
+        "slug": { "type": "string", "pattern": "^[a-z][a-z0-9_]{1,31}$" },
+        "display_name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "delivery_tier": {
+            "type": "string",
+            "enum": ["blueprint_pack", "native_vertical", "external_app"]
+        },
+        "trust_tier": {
+            "type": "string",
+            "enum": ["first_party_core", "first_party_sibling", "verified_partner"]
+        },
+        "seam_status": {
+            "type": "string",
+            "enum": ["active", "reserved_seam"],
+            "default": "active"
+        },
+        "commercial": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["tariff_slot", "licensing_mode", "owner_bypass_forbidden"],
+            "properties": {
+                "tariff_slot": { "type": "string", "pattern": "^(plan|app|addon|pack):[a-z][a-z0-9_]{1,47}$" },
+                "external_seat_slot": { "type": ["string", "null"], "pattern": "^app:[a-z][a-z0-9_]{1,39}_external$" },
+                "licensing_mode": {
+                    "type": "string",
+                    "enum": ["per_seat_subset", "per_seat_standalone", "account_flat", "hybrid_base_plus_seats", "free", "included_in_tariff"]
+                },
+                "min_seats": { "type": "integer", "minimum": 0, "default": 1 },
+                "owner_bypass_forbidden": { "const": true }
+            }
+        },
+        "owned_schema": { "type": ["string", "null"], "pattern": "^vert_[a-z][a-z0-9_]{1,27}$" },
+        "entity_types": {
+            "type": "array",
+            "items": { "type": "string", "pattern": "^[a-z][a-z0-9_]{1,23}\\.[a-z][a-z0-9_]{1,39}$" }
+        },
+        "placements": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["placement_id", "slot", "surface_mode", "title", "required_permission"],
+                "properties": {
+                    "placement_id": { "type": "string" },
+                    "slot": {
+                        "type": "string",
+                        "enum": ["nav.global", "entity.card.tab", "entity.card.sidebar", "board.toolbar.action", "settings.section"]
+                    },
+                    "surface_mode": {
+                        "type": "string",
+                        "enum": ["declarative_sdui", "federated_shell_mfe", "sandboxed_frame"]
+                    },
+                    "title": { "type": "string" },
+                    "required_permission": { "type": "string" },
+                    "target_entity_types": { "type": "array", "items": { "type": "string" } }
+                }
+            }
+        },
+        "federation": {
+            "type": ["object", "null"],
+            "additionalProperties": false,
+            "properties": {
+                "oauth_audience_uri": { "type": "string", "format": "uri" },
+                "webhook_events": { "type": "array", "items": { "type": "string" } },
+                "pinned_mcp_tools": {
+                    "type": "object",
+                    "propertyNames": { "pattern": "^(?!mcp__)[a-z][a-z0-9_]{2,63}$" },
+                    "additionalProperties": { "type": "string", "pattern": "^jcs-sha256-v1:[0-9a-f]{64}$" }
+                }
+            }
+        }
+    }
+}

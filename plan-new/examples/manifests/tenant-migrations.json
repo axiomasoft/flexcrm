@@ -1,0 +1,60 @@
+{
+    "schema_version": 1,
+    "target_pg_major": 19,
+    "tracking_table": {
+        "schema": "meta",
+        "table": "schema_migrations"
+    },
+    "role_contours": {
+        "crm": { "owner": "crm_core_owner", "migrator": "crm_core_migrator", "maintenance": "crm_core_maintenance", "runtime": "crm_core_runtime", "worker": "crm_core_worker" },
+        "files": { "owner": "office_files_owner", "migrator": "office_files_migrator", "maintenance": "office_files_maintenance", "runtime": "office_files_runtime", "worker": "office_files_worker" },
+        "messenger": { "owner": "messenger_owner", "migrator": "messenger_migrator", "maintenance": "messenger_maintenance", "runtime": "messenger_runtime", "worker": "messenger_worker" },
+        "feed": { "owner": "feed_owner", "migrator": "feed_migrator", "maintenance": "feed_maintenance", "runtime": "feed_runtime", "worker": "feed_worker" },
+        "ai": { "owner": "ai_gateway_owner", "migrator": "ai_gateway_migrator", "maintenance": "ai_gateway_maintenance", "runtime": "ai_gateway_runtime", "worker": "ai_gateway_worker" }
+    },
+    "phases": ["bootstrap_meta", "kernel_infra", "core_cells", "vertical_packs"],
+    "migrations": [
+        {
+            "seq": 1,
+            "migration_id": "crm:2026_01_01_000001_create_tenant_meta_journal_and_binding",
+            "cell": "crm",
+            "phase": "bootstrap_meta",
+            "path": "apps/crm/database/migrations/2026_01_01_000001_create_tenant_meta_journal_and_binding.php",
+            "checksum_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+            "target_schemas": ["meta", "ext", "public"],
+            "ddl_phase": "expand",
+            "transactional": true,
+            "max_lock_timeout_ms": 2000,
+            "max_statement_timeout_ms": 30000,
+            "depends_on": []
+        },
+        {
+            "seq": 2,
+            "migration_id": "crm:2026_01_01_000002_create_tenant_org_and_rls_helpers",
+            "cell": "crm",
+            "phase": "core_cells",
+            "path": "apps/crm/database/migrations/2026_01_01_000002_create_tenant_org_and_rls_helpers.php",
+            "checksum_sha256": "0000000000000000000000000000000000000000000000000000000000000002",
+            "target_schemas": ["org"],
+            "ddl_phase": "expand",
+            "transactional": true,
+            "max_lock_timeout_ms": 2000,
+            "max_statement_timeout_ms": 30000,
+            "depends_on": ["crm:2026_01_01_000001_create_tenant_meta_journal_and_binding"]
+        },
+        {
+            "seq": 3,
+            "migration_id": "crm:2026_01_01_000031_create_tenant_access_dynamic_roles_and_quotas",
+            "cell": "crm",
+            "phase": "core_cells",
+            "path": "apps/crm/database/migrations/2026_01_01_000031_create_tenant_access_dynamic_roles_and_quotas.php",
+            "checksum_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
+            "target_schemas": ["access"],
+            "ddl_phase": "expand",
+            "transactional": true,
+            "max_lock_timeout_ms": 2000,
+            "max_statement_timeout_ms": 30000,
+            "depends_on": ["crm:2026_01_01_000002_create_tenant_org_and_rls_helpers"]
+        }
+    ]
+}

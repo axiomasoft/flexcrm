@@ -1,0 +1,122 @@
+deptrac:
+  paths:
+    - ../../packages/kernel/src
+    - ../../packages/wire/src
+    - ../../packages/outbox/src
+    - ../../packages/runtime/src
+    - ../../packages/sdk/src
+    - ../../apps/central
+    - ../../apps/crm
+    - ../../apps/files
+    - ../../apps/messenger
+    - ../../apps/feed
+    - ../../apps/ai
+    - ../../modules
+
+  exclude_files:
+    - '#.*/vendor/.*#'
+    - '#.*/tests/.*#'
+    - '#.*/storage/.*#'
+    - '#.*/bootstrap/cache/.*#'
+
+  layers:
+    - name: Chassis
+      collectors:
+        - type: classNameRegex
+          value: '#^FlexChassis\\(Kernel|Wire|Outbox|Runtime)\\.*#'
+
+    - name: Sdk
+      collectors:
+        - type: classNameRegex
+          value: '#^FlexCrm\\Sdk\\.*#'
+
+    - name: ModuleDomain
+      collectors:
+        - type: classNameRegex
+          value: '#^FlexCrm\\(Modules|Verticals)\\[^\\]+\\Domain\\.*#'
+
+    - name: ModuleApplication
+      collectors:
+        - type: classNameRegex
+          value: '#^FlexCrm\\(Modules|Verticals)\\[^\\]+\\Application\\.*#'
+
+    - name: ModuleInfrastructure
+      collectors:
+        - type: classNameRegex
+          value: '#^FlexCrm\\(Modules|Verticals)\\[^\\]+\\Infrastructure\\.*#'
+
+    - name: ModulePresentation
+      collectors:
+        - type: classNameRegex
+          value: '#^FlexCrm\\(Modules|Verticals)\\[^\\]+\\Presentation\\.*#'
+
+    - name: ModuleManifestLayer
+      collectors:
+        - type: classNameRegex
+          value: '#^FlexCrm\\(Modules|Verticals)\\[^\\]+\\[^\\]+ModuleManifest$#'
+
+    - name: CellBootstrapLayer
+      collectors:
+        - type: classNameRegex
+          value: '#^(App|FlexCrm\\Feed|FlexCrm\\Messenger)\\.*#'
+
+    - name: VendorDomainPackages
+      collectors:
+        - type: classNameRegex
+          value: '#^(AzGuard|Tariffler|Billium|Commerz|ControLLM|Vaulter|Chatom|SocKit|KnowKit|AgenTools|AgenToolsPlatform|Proxyma|Packman)\\.*#'
+
+    - name: VendorTenantRuntime
+      collectors:
+        - type: classNameRegex
+          value: '#^Tenant\\.*#'
+
+  ruleset:
+    # Ring 0 Chassis: zero dependencies on Sdk, Modules, Verticals, or VendorDomainPackages (S17)!
+    Chassis:
+      - VendorTenantRuntime
+
+    # Ring 1 SDK: depends ONLY on pure Chassis types (DomainProblem, ScopeContext, MoneyAmount).
+    Sdk:
+      - Chassis
+
+    # Clean Architecture inside every Module AND every Vertical:
+    ModuleDomain:
+      - Chassis
+      - Sdk
+
+    ModuleApplication:
+      - Chassis
+      - Sdk
+      - ModuleDomain
+
+    ModulePresentation:
+      - Chassis
+      - Sdk
+      - ModuleDomain
+      - ModuleApplication
+
+    # Vendor domain packages are locked inside Infrastructure!
+    ModuleInfrastructure:
+      - Chassis
+      - Sdk
+      - ModuleDomain
+      - ModuleApplication
+      - VendorDomainPackages
+      - VendorTenantRuntime
+
+    ModuleManifestLayer:
+      - Chassis
+      - Sdk
+      - ModuleDomain
+      - ModuleApplication
+      - ModuleInfrastructure
+
+    CellBootstrapLayer:
+      - Chassis
+      - Sdk
+      - ModuleManifestLayer
+      - ModuleApplication
+      - ModuleInfrastructure
+      - ModulePresentation
+      - VendorDomainPackages
+      - VendorTenantRuntime

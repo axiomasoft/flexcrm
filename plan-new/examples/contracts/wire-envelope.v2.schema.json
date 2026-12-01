@@ -1,0 +1,62 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://contracts.flexcrm.io/v2/wire-envelope.schema.json",
+    "title": "FlexCRM Signed Inter-Cell Wire Context v2 (`FlexCrm-Context`)",
+    "description": "Canonical RFC 8785 JCS signed context for all 6 cells (`central`, `crm`, `files`, `messenger`, `feed`, `ai`). Zero `X-` header prefixes per RFC 6648; neutral `scope_id`/`scope_mode` inside Ring 0.",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+        "version",
+        "issuer_cell",
+        "audience_cell",
+        "operation_id",
+        "nonce",
+        "issued_at_ms",
+        "deadline_remaining_ms",
+        "account_id",
+        "incarnation",
+        "scope_id",
+        "scope_mode",
+        "actor_user_id",
+        "active_role_id",
+        "policy_epoch",
+        "rev_epoch",
+        "role_epoch",
+        "app_seat_epoch",
+        "trace_id"
+    ],
+    "properties": {
+        "version": { "const": 2 },
+        "issuer_cell": { "type": "string", "enum": ["central", "crm", "files", "messenger", "feed", "ai"] },
+        "audience_cell": { "type": "string", "enum": ["central", "crm", "files", "messenger", "feed", "ai"] },
+        "operation_id": { "type": "string", "format": "uuid" },
+        "idempotency_key": { "type": ["string", "null"], "maxLength": 96 },
+        "nonce": { "type": "string", "minLength": 16, "maxLength": 64 },
+        "issued_at_ms": { "type": "integer", "minimum": 1 },
+        "deadline_remaining_ms": {
+            "description": "Caller admission >= 201ms; receiver admission >= 151ms (150ms protocol reserve).",
+            "type": "integer",
+            "minimum": 151,
+            "maximum": 30000
+        },
+        "account_id": { "type": ["string", "null"], "format": "uuid" },
+        "incarnation": { "type": ["integer", "null"], "minimum": 1 },
+        "scope_id": { "type": ["string", "null"], "format": "uuid" },
+        "scope_mode": { "type": "string", "enum": ["single_company", "holding_subtree", "account_admin", "control_plane"] },
+        "visible_scope_ids": {
+            "type": "array",
+            "items": { "type": "string", "format": "uuid" }
+        },
+        "actor_user_id": { "type": ["string", "null"], "format": "uuid" },
+        "active_role_id": { "type": ["string", "null"], "format": "uuid" },
+        "licensed_app_slots": {
+            "type": "array",
+            "items": { "type": "string", "pattern": "^(plan|app|addon|pack):[a-z][a-z0-9_]{1,47}$" }
+        },
+        "policy_epoch": { "type": "integer", "minimum": 0 },
+        "rev_epoch": { "type": "integer", "minimum": 0 },
+        "role_epoch": { "type": "integer", "minimum": 0 },
+        "app_seat_epoch": { "type": "integer", "minimum": 0 },
+        "trace_id": { "type": "string", "minLength": 8, "maxLength": 64 }
+    }
+}

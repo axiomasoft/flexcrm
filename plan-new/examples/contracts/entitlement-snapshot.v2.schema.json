@@ -1,0 +1,87 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://contracts.flexcrm.io/v2/entitlement-snapshot.schema.json",
+    "title": "FlexCRM Ed25519 EntitlementSnapshot v2",
+    "description": "Compact (<16 KiB) account-level and slot-pool aggregate snapshot signed over RFC 8785 JCS. Per-user seat assignments live in tenant `access.acc_app_seat_assignments`.",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+        "schema_version",
+        "account_id",
+        "incarnation",
+        "snapshot_revision",
+        "policy_epoch",
+        "issued_at",
+        "expires_at",
+        "stale_until",
+        "billing_state",
+        "base_plan",
+        "slots",
+        "features",
+        "limits",
+        "key_id",
+        "signature_ed25519"
+    ],
+    "properties": {
+        "schema_version": { "const": 2 },
+        "account_id": { "type": "string", "format": "uuid" },
+        "incarnation": { "type": "integer", "minimum": 1 },
+        "snapshot_revision": { "type": "integer", "minimum": 1 },
+        "policy_epoch": { "type": "integer", "minimum": 1 },
+        "issued_at": { "type": "string", "format": "date-time" },
+        "expires_at": { "type": "string", "format": "date-time" },
+        "stale_until": { "type": "string", "format": "date-time" },
+        "billing_state": {
+            "type": "string",
+            "enum": ["active", "trial", "grace_over_quota", "past_due_grace", "suspended_unpaid"]
+        },
+        "base_plan": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["slot_key", "plan_code", "purchased_seats", "grace_excess_seats", "pool_epoch", "grace_ends_at"],
+            "properties": {
+                "slot_key": { "const": "plan:base" },
+                "plan_code": { "type": "string", "pattern": "^[a-z][a-z0-9_]{1,31}$" },
+                "purchased_seats": { "type": "integer", "minimum": 1 },
+                "grace_excess_seats": { "type": "integer", "minimum": 0 },
+                "pool_epoch": { "type": "integer", "minimum": 1 },
+                "grace_ends_at": { "type": ["string", "null"], "format": "date-time" }
+            }
+        },
+        "slots": {
+            "type": "object",
+            "propertyNames": { "pattern": "^(app|addon|pack):[a-z][a-z0-9_]{1,47}$" },
+            "additionalProperties": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["licensing_mode", "purchased_seats", "grace_excess_seats", "pool_epoch", "state", "grace_ends_at"],
+                "properties": {
+                    "licensing_mode": {
+                        "type": "string",
+                        "enum": ["per_seat_subset", "per_seat_standalone", "account_flat", "hybrid_base_plus_seats", "free", "included_in_tariff"]
+                    },
+                    "purchased_seats": { "type": ["integer", "null"], "minimum": 0 },
+                    "grace_excess_seats": { "type": "integer", "minimum": 0 },
+                    "pool_epoch": { "type": "integer", "minimum": 1 },
+                    "state": {
+                        "type": "string",
+                        "enum": ["active", "grace_over_quota", "over_quota_enforced", "suspended_unpaid"]
+                    },
+                    "grace_ends_at": { "type": ["string", "null"], "format": "date-time" }
+                }
+            }
+        },
+        "features": {
+            "type": "object",
+            "propertyNames": { "pattern": "^[a-z][a-z0-9_]{1,23}\\.[a-z][a-z0-9_]{1,31}\\.enabled$" },
+            "additionalProperties": { "type": "boolean" }
+        },
+        "limits": {
+            "type": "object",
+            "propertyNames": { "pattern": "^[a-z][a-z0-9_]{1,23}\\.[a-z][a-z0-9_]{1,31}\\.(limit|days)$" },
+            "additionalProperties": { "type": ["integer", "null"], "minimum": 0 }
+        },
+        "key_id": { "type": "string", "minLength": 4, "maxLength": 64 },
+        "signature_ed25519": { "type": "string", "pattern": "^[A-Za-z0-9_-]{86,88}$" }
+    }
+}

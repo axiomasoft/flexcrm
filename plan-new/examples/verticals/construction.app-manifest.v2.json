@@ -1,0 +1,34 @@
+{
+    "manifest_version": 2,
+    "app_code": "flexcrm.construction",
+    "slug": "construction",
+    "display_name": "Строительство: Объекты, Сметы 421/пр и Акты КС-2/КС-3",
+    "delivery_tier": "native_vertical",
+    "trust_tier": "first_party_core",
+    "commercial": {
+        "tariff_slot": "app:construction",
+        "external_seat_slot": "app:construction_external",
+        "licensing_mode": "per_seat_subset",
+        "min_seats": 1,
+        "owner_bypass_forbidden": true
+    },
+    "owned_schema": "vert_construction",
+    "entity_types": [
+        "construction.site_object",
+        "construction.estimate",
+        "construction.work_order",
+        "construction.ks2_act",
+        "construction.ks3_certificate"
+    ],
+    "placements": [
+        {
+            "placement_id": "construction.deal.site_objects_tab",
+            "slot": "entity.card.tab",
+            "surface_mode": "declarative_sdui",
+            "title": "Объекты строительства и КС-2/КС-3",
+            "required_permission": "construction.site_object.view",
+            "target_entity_types": ["sales.deal", "projects.project"]
+        }
+    ],
+    "federation": null
+}

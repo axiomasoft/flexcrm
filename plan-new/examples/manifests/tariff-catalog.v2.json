@@ -1,0 +1,131 @@
+{
+    "catalog_revision": 2,
+    "currency": "RUB",
+    "default_tax_profile": "ru_vat_22",
+    "base_plans": [
+        {
+            "plan_code": "start",
+            "slot_key": "plan:base",
+            "title": "FlexCRM Старт",
+            "seat_tiers_minor": [
+                { "from_seat": 1, "to_seat": 15, "monthly_price_per_seat_minor": 99000 },
+                { "from_seat": 16, "to_seat": null, "monthly_price_per_seat_minor": 89000 }
+            ],
+            "features": {
+                "sales.pipelines.enabled": true,
+                "tasks.core.enabled": true,
+                "projects.spaces.enabled": true,
+                "boards.kanban.enabled": true,
+                "files.drive.enabled": true,
+                "files.collab.enabled": true,
+                "messenger.chat.enabled": true,
+                "feed.company_stream.enabled": true,
+                "ai.mcp.enabled": true
+            },
+            "limits": {
+                "org.companies.limit": 1,
+                "sales.pipelines.limit": 3,
+                "smart_process.types.limit": 2,
+                "files.storage_gb.limit": 25,
+                "audit.retention.days": 90
+            }
+        },
+        {
+            "plan_code": "corporate",
+            "slot_key": "plan:base",
+            "title": "FlexCRM Корпоративный Цифровой Офис",
+            "seat_tiers_minor": [
+                { "from_seat": 1, "to_seat": 50, "monthly_price_per_seat_minor": 199000 },
+                { "from_seat": 51, "to_seat": 250, "monthly_price_per_seat_minor": 169000 },
+                { "from_seat": 251, "to_seat": null, "monthly_price_per_seat_minor": 149000 }
+            ],
+            "features": {
+                "sales.pipelines.enabled": true,
+                "tasks.core.enabled": true,
+                "projects.spaces.enabled": true,
+                "boards.kanban.enabled": true,
+                "workflows.dag.enabled": true,
+                "smart_process.custom.enabled": true,
+                "files.drive.enabled": true,
+                "files.collab.enabled": true,
+                "files.sheets.enabled": true,
+                "files.templates.enabled": true,
+                "messenger.chat.enabled": true,
+                "messenger.omnichannel.enabled": true,
+                "feed.company_stream.enabled": true,
+                "calendar.scheduling.enabled": true,
+                "attendance.timesheets.enabled": true,
+                "commerce.quotes.enabled": true,
+                "ai.mcp.enabled": true,
+                "ai.agents.enabled": true,
+                "ai.rag.enabled": true
+            },
+            "limits": {
+                "org.companies.limit": 10,
+                "sales.pipelines.limit": 50,
+                "smart_process.types.limit": 30,
+                "files.storage_gb.limit": 500,
+                "audit.retention.days": 1825
+            }
+        }
+    ],
+    "app_slots": [
+        {
+            "slot_key": "app:construction",
+            "app_code": "flexcrm.construction",
+            "title": "Отраслевое решение: Строительство (Сметы 421/пр, КС-2/КС-3, Наряды)",
+            "licensing_mode": "per_seat_subset",
+            "min_seats": 1,
+            "monthly_price_per_seat_minor": 290000,
+            "owner_bypass_forbidden": true
+        },
+        {
+            "slot_key": "app:construction_external",
+            "app_code": "flexcrm.construction",
+            "title": "Строительство: Внешний подрядчик / Технадзор",
+            "licensing_mode": "per_seat_standalone",
+            "min_seats": 0,
+            "monthly_price_per_seat_minor": 79000,
+            "owner_bypass_forbidden": true
+        },
+        {
+            "slot_key": "app:accounting",
+            "app_code": "axiomasoft.aifina",
+            "title": "iFina Бухгалтерия и Финансовый Учёт (зарезервированный шов под отдельную разработку iFina)",
+            "availability_status": "reserved_seam",
+            "licensing_mode": "hybrid_base_plus_seats",
+            "monthly_base_fee_minor": 490000,
+            "min_seats": 1,
+            "monthly_price_per_seat_minor": 350000,
+            "owner_bypass_forbidden": true
+        },
+        {
+            "slot_key": "app:hospitality",
+            "app_code": "flexcrm.hospitality",
+            "title": "Отраслевое решение: Отели и PMS (Шахматка, Тарифы, Хаускипинг)",
+            "licensing_mode": "per_seat_subset",
+            "min_seats": 1,
+            "monthly_price_per_seat_minor": 240000,
+            "owner_bypass_forbidden": true
+        }
+    ],
+    "addons": [
+        {
+            "slot_key": "addon:storage_100gb",
+            "title": "Пакет +100 ГБ в хранилище Vaulter",
+            "monthly_unit_price_minor": 150000,
+            "grants_limit_delta": { "files.storage_gb.limit": 100 }
+        },
+        {
+            "slot_key": "addon:extra_company",
+            "title": "Дополнительное юрлицо / компания в холдинге",
+            "monthly_unit_price_minor": 200000,
+            "grants_limit_delta": { "org.companies.limit": 1 }
+        },
+        {
+            "slot_key": "pack:ai_credits_1m",
+            "title": "Пакет 1 000 000 AI-кредитов ControLLM",
+            "one_time_unit_price_minor": 190000
+        }
+    ]
+}

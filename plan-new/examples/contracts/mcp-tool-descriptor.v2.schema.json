@@ -1,0 +1,86 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://contracts.flexcrm.io/v2/mcp-tool-descriptor.schema.json",
+    "title": "FlexCRM Canonical MCP Tool Descriptor v2 (Profile 2026-03-26 / 2025-11-25 / 2026-07-28)",
+    "description": "Compiled deterministically from #[Operation] + #[ExposeMcp] on *Action/*Query classes. Zero manual JSON authoring.",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+        "name",
+        "operation_id",
+        "owner_cell",
+        "owner_module",
+        "handler_class",
+        "description",
+        "required_permissions",
+        "tariff_slot",
+        "requires_app_seat",
+        "hitl_policy",
+        "annotations",
+        "input_schema",
+        "output_schema",
+        "schema_jcs_hash"
+    ],
+    "properties": {
+        "name": {
+            "description": "LLM-safe underscore name <=64 chars, zero dots (compatible with Claude, OpenAI, Gemini).",
+            "type": "string",
+            "pattern": "^(?!mcp__)[a-z][a-z0-9_]{2,63}$"
+        },
+        "operation_id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{1,23}\\.[a-z][a-z0-9_]{1,31}\\.[a-z][a-z0-9_]{1,39}$"
+        },
+        "owner_cell": {
+            "type": "string",
+            "enum": ["central", "crm", "files", "messenger", "feed", "ai"]
+        },
+        "owner_module": { "type": "string", "pattern": "^[a-z][a-z0-9_]{1,31}$" },
+        "handler_class": { "type": "string", "minLength": 10 },
+        "description": { "type": "string", "minLength": 10, "maxLength": 512 },
+        "required_permissions": {
+            "type": "array",
+            "items": { "type": "string", "pattern": "^[a-z][a-z0-9_]{1,23}\\.[a-z][a-z0-9_]{1,31}\\.[a-z][a-z0-9_]{1,31}$" }
+        },
+        "tariff_slot": {
+            "type": "string",
+            "pattern": "^(plan|app|addon|pack):[a-z][a-z0-9_]{1,47}$"
+        },
+        "requires_app_seat": { "type": "boolean" },
+        "hitl_policy": {
+            "type": "string",
+            "enum": ["never", "on_taint", "always_for_agent", "always_two_person"]
+        },
+        "annotations": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint"],
+            "properties": {
+                "readOnlyHint": { "type": "boolean" },
+                "destructiveHint": { "type": "boolean" },
+                "idempotentHint": { "type": "boolean" },
+                "openWorldHint": { "type": "boolean" }
+            }
+        },
+        "input_schema": {
+            "type": "object",
+            "required": ["type", "additionalProperties"],
+            "properties": {
+                "type": { "const": "object" },
+                "additionalProperties": { "const": false }
+            }
+        },
+        "output_schema": {
+            "type": "object",
+            "required": ["type", "additionalProperties"],
+            "properties": {
+                "type": { "const": "object" },
+                "additionalProperties": { "const": false }
+            }
+        },
+        "schema_jcs_hash": {
+            "type": "string",
+            "pattern": "^jcs-sha256-v1:[0-9a-f]{64}$"
+        }
+    }
+}

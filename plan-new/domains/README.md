@@ -1,0 +1,14 @@
+# Доменные архитектурные книги (`plan-new/domains/`)
+
+Каждая из 8 книг детально описывает целевое устройство бизнес- и платформенных модулей соответствующего контура: границы владения таблицами, срез классов `Domain` / `Application` / `Infrastructure`, Wire-порты, Outbox-события, FLS-правила и экспонируемые MCP-инструменты.
+
+| № | Доменная книга | Клетки и модули |
+| --- | --- | --- |
+| **01** | [`01-control-plane-provisioning-identity-and-org.md`](./01-control-plane-provisioning-identity-and-org.md) | `central`: `ControlPlane`, `Provisioning`, `Identity` (`Authen` + `Directory`), `Tenancy`; `crm`: `Organization` (`ltree` подразделений, должностей и групп) |
+| **02** | [`02-access-control-fls-tariffs-and-billing.md`](./02-access-control-fls-tariffs-and-billing.md) | `central`: `Tariffs` (`Tariffler`), `Billing` (`Billium`), `Marketplace`; `crm`: `Access` (`AzGuard`, кастомные роли, `acc_app_seat_assignments`, 4-контурный FLS) |
+| **03** | [`03-core-platform-settings-entities-views-projects-boards-constructors.md`](./03-core-platform-settings-entities-views-projects-boards-constructors.md) | `crm`: `Settings`, `EntityDirectory`, `SavedViews`, `WakeupEngine`, `Projects` (`ProjectSpaces`), `Boards` (`LexoRank` Канбан/Гант), `SmartProcesses` (`ConstructorSDK`) |
+| **04** | [`04-sales-tasks-workflows-automation-calendar-attendance-commerce.md`](./04-sales-tasks-workflows-automation-calendar-attendance-commerce.md) | `crm`: `Sales`, `Tasks`, `Workflows` + стадийные `Automation` Роботы, `Calendar`, `Attendance` (ТК РФ / Т-13), `Commerce` (`Commerz`) |
+| **05** | [`05-digital-office-files-vaulter-collab-sheets-templates.md`](./05-digital-office-files-vaulter-collab-sheets-templates.md) | `files`: `Files` (`Vaulter`), `CollaborativeDocs` (`CollabDocs` Yjs), `Spreadsheets` (`FlexSheets`), `DocumentTemplates` (`Typst`/OOXML) |
+| **06** | [`06-messenger-notifications-feed-audit-and-reverb.md`](./06-messenger-notifications-feed-audit-and-reverb.md) | `messenger`: `Messenger` (`Chatom`), `Notifications` (`Notific`); `feed`: `Feed`, `Audit` (WORM + `Webhooks`) + realtime-шлюз `Laravel Reverb` |
+| **07** | [`07-ai-mcp-hub-agent-runtime-rag-pii-and-office-ai.md`](./07-ai-mcp-hub-agent-runtime-rag-pii-and-office-ai.md) | `ai`: `McpHub`, `AgentRuntime` (`AgenTools` + `ControLLM` + `AgentHub`), `KnowledgeBase` (`KnowKit` `halfvec`), `PiiGateway` (152-ФЗ), `OfficeCopilot` |
+| **08** | [`08-vertical-host-construction-hospitality-and-aifina-federation.md`](./08-vertical-host-construction-hospitality-and-aifina-federation.md) | `VerticalHost` SDK, нативные вертикали `Construction` (421/пр, КС-2/КС-3) и `Hospitality` (`WITHOUT OVERLAPS` PMS), 1st-party система на своей БД **`iFina` (`aifina`)** под единой оболочкой CRM (`AppPlacements` + N−1 `AiFinaExportPort` + федеративный MCP) и контур внешних OAuth 2.1 приложений |

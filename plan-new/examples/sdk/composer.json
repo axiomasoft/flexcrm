@@ -1,0 +1,26 @@
+{
+    "name": "axiomasoft/flex-sdk",
+    "description": "FlexCRM Ring 1 Pure Zero-I/O Product SDK: ModuleManifest, Operation Attributes, EntityRef, Access/Settings/Vertical/Federation Contracts",
+    "type": "library",
+    "license": "proprietary",
+    "require": {
+        "php": "^8.4 || ^8.5 || ^8.6",
+        "ext-json": "*",
+        "axiomasoft/flex-kernel": "@dev"
+    },
+    "autoload": {
+        "psr-4": {
+            "FlexCrm\\Sdk\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "FlexCrm\\Sdk\\Tests\\": "tests/"
+        }
+    },
+    "config": {
+        "sort-packages": true
+    },
+    "minimum-stability": "dev",
+    "prefer-stable": true
+}

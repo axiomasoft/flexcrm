@@ -1,0 +1,47 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://contracts.flexcrm.io/v2/problem-details.schema.json",
+    "title": "FlexCRM RFC 9457 Problem Details v2",
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["type", "title", "status", "detail", "error_code", "retryable", "trace_id"],
+    "properties": {
+        "type": {
+            "type": "string",
+            "pattern": "^urn:flexcrm:error:[a-z][a-z0-9_]{1,23}:[a-z][a-z0-9_]{1,63}$"
+        },
+        "title": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "status": { "type": "integer", "minimum": 400, "maximum": 599 },
+        "detail": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "instance": { "type": "string" },
+        "error_code": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{1,23}\\.[a-z][a-z0-9_]{1,63}$"
+        },
+        "legacy_error_code": {
+            "description": "Populated during N-1 transition window (`sales_deal_not_found`).",
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{2,87}$"
+        },
+        "retryable": { "type": "boolean" },
+        "retry_after_seconds": { "type": ["integer", "null"], "minimum": 1 },
+        "trace_id": { "type": "string", "minLength": 8, "maxLength": 64 },
+        "context": {
+            "type": "object",
+            "additionalProperties": { "type": ["string", "integer", "boolean", "null"] }
+        },
+        "violations": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["pointer", "code", "detail"],
+                "properties": {
+                    "pointer": { "type": "string" },
+                    "code": { "type": "string" },
+                    "detail": { "type": "string" }
+                }
+            }
+        }
+    }
+}

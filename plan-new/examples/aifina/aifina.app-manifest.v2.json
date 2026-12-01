@@ -1,0 +1,85 @@
+{
+    "manifest_version": 2,
+    "app_code": "axiomasoft.aifina",
+    "slug": "aifina",
+    "display_name": "iFina Бухгалтерия и Учёт (посадочный шов под отдельно разрабатываемую систему)",
+    "delivery_tier": "external_app",
+    "trust_tier": "first_party_sibling",
+    "seam_status": "reserved_seam",
+    "commercial": {
+        "tariff_slot": "app:accounting",
+        "external_seat_slot": null,
+        "licensing_mode": "hybrid_base_plus_seats",
+        "min_seats": 1,
+        "owner_bypass_forbidden": true
+    },
+    "owned_schema": null,
+    "entity_types": [
+        "aifina.invoice",
+        "aifina.act_reconciliation",
+        "aifina.posting_journal"
+    ],
+    "placements": [
+        {
+            "placement_id": "aifina.nav.accounting_workspace",
+            "slot": "nav.global",
+            "surface_mode": "federated_shell_mfe",
+            "title": "Бухгалтерия (iFina)",
+            "required_permission": "aifina.ledger.view",
+            "target_entity_types": []
+        },
+        {
+            "placement_id": "aifina.card.counterparty_balance_sidebar",
+            "slot": "entity.card.sidebar",
+            "surface_mode": "declarative_sdui",
+            "title": "Сальдо расчётов (сч. 60/62)",
+            "required_permission": "aifina.ledger.view",
+            "target_entity_types": ["sales.company"]
+        },
+        {
+            "placement_id": "aifina.card.company_reconciliation",
+            "slot": "entity.card.tab",
+            "surface_mode": "federated_shell_mfe",
+            "title": "Взаиморасчёты и Акт сверки",
+            "required_permission": "aifina.reconciliation.view",
+            "target_entity_types": ["sales.company"]
+        },
+        {
+            "placement_id": "aifina.card.deal_postings",
+            "slot": "entity.card.tab",
+            "surface_mode": "federated_shell_mfe",
+            "title": "Проводки по сделке",
+            "required_permission": "aifina.ledger.view",
+            "target_entity_types": ["sales.deal"]
+        },
+        {
+            "placement_id": "aifina.card.ks2_accounting",
+            "slot": "entity.card.tab",
+            "surface_mode": "federated_shell_mfe",
+            "title": "Учёт КС-2 / КС-3",
+            "required_permission": "aifina.ledger.view",
+            "target_entity_types": ["construction.ks2_act"]
+        },
+        {
+            "placement_id": "aifina.settings.integration",
+            "slot": "settings.section",
+            "surface_mode": "federated_shell_mfe",
+            "title": "Настройки iFina",
+            "required_permission": "aifina.settings.manage",
+            "target_entity_types": []
+        }
+    ],
+    "federation": {
+        "oauth_audience_uri": "https://aifina.internal.flexcrm.local/mcp",
+        "webhook_events": [
+            "core.finance.document_ready.v1",
+            "billing.aifina.fact_emitted",
+            "sales.company.requisites_updated.v1"
+        ],
+        "pinned_mcp_tools": {
+            "aifina_get_counterparty_balance": "jcs-sha256-v1:8f3c4e29a1b07d62c5f94180e2d31a7b6c5409f1e2a3b4c5d6e7f8091a2b3c4d",
+            "aifina_list_journal_entries": "jcs-sha256-v1:4a1b2c3d4e5f60718293a4b5c6d7e8f90123456789abcdef0123456789abcdef",
+            "aifina_create_payment_draft": "jcs-sha256-v1:9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c1d0e9f8a7b6c5d4e3f2a1b0c9d8e"
+        }
+    }
+}
