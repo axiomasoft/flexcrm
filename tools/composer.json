@@ -1,0 +1,28 @@
+{
+  "name": "flexcrm/tools",
+  "description": "Isolated tooling, static analysis, and CI gate runner for FlexCRM",
+  "type": "project",
+  "license": "proprietary",
+  "require": {
+    "php": ">=8.4 <8.7",
+    "opis/json-schema": "^2.6"
+  },
+  "require-dev": {
+    "deptrac/deptrac": "^3.0",
+    "nikic/php-parser": "^5.0",
+    "phpstan/phpstan": "^2.3",
+    "phpunit/phpunit": "^11.5",
+    "shipmonk/composer-dependency-analyser": "^1.8.4"
+  },
+  "autoload": {
+    "psr-4": {
+      "FlexCrm\\DbVerify\\": "db-verify/src/",
+      "FlexCrm\\Tools\\ProvisionSim\\": "provision-sim/src/"
+    }
+  },
+  "config": {
+    "sort-packages": true,
+    "vendor-dir": "vendor"
+  },
+  "minimum-stability": "stable"
+}

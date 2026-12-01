@@ -1,13 +1,26 @@
-# Dependencies & caches
+# Composer vendor directories (never commit untracked vendor trees such as packages/kernel/vendor)
 /vendor/
+vendor/
 /.private-vendor/
 /composer.lock
-apps/*/vendor/
 packages/*/vendor/
+apps/*/vendor/
+modules/*/*/vendor/
+modules/*/vendor/
 modules/**/vendor/
+tools/**/vendor/
 node_modules/
+
+# Laravel / runtime generated caches
+apps/*/bootstrap/cache/*.php
+!apps/*/bootstrap/cache/.gitkeep
+
+# Tooling caches
+.phpunit.cache/
 .phpunit.result.cache
 .phpstan/
+.phpstan.cache/
+.deptrac.cache
 .ruff_cache/
 __pycache__/
 *.pyc
@@ -24,6 +37,3 @@ plan/runtime/
 .DS_Store
 .idea/
 .vscode/
-
-.deptrac.cache
-.phpunit.result.cache

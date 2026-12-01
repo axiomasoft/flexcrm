@@ -86,7 +86,7 @@ function verifyBatch(string $path, string $activeProfile, array $expected): arra
 
 function phpunitPath(string $cell): string
 {
-    foreach ([ROOT."/apps/$cell/vendor/bin/phpunit", ROOT.'/vendor/bin/phpunit', ROOT.'/packages/kernel/vendor/bin/phpunit'] as $path) {
+    foreach ([ROOT."/apps/$cell/vendor/bin/phpunit", ROOT.'/tools/vendor/bin/phpunit', ROOT.'/vendor/bin/phpunit'] as $path) {
         if (is_file($path)) {
             return $path;
         }

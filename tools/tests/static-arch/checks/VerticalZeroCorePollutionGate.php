@@ -23,7 +23,10 @@ final class VerticalZeroCorePollutionGate
         }
         foreach ($verticalFiles as $path) {
             $source = self::source($path);
-            $owner = basename(explode('/src/', $path, 2)[0]);
+            $normalized = str_replace('\\', '/', $path);
+            $owner = preg_match('~/modules/verticals/([^/]+)/~', $normalized, $ownerMatch) === 1
+                ? $ownerMatch[1]
+                : basename(explode('/src/', $normalized, 2)[0]);
             if (array_diff(self::namespaceRoots($source), [$owner]) !== []) {
                 $violations[] = "$path depends on a sibling vertical.";
             }

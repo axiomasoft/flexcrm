@@ -85,7 +85,7 @@ cli(static function () use ($argv): int {
     requireThat(is_string($base) && $base !== $candidate && !str_starts_with($base.'/', realpath(ROOT).'/'), 'Use the extracted supervisor baseline outside the candidate tree');
     [$sha, $digest, $archive] = baselineState((getenv('FLEXCRM_SUPERVISOR_STATE_DIR') ?: '/var/lib/flexcrm-supervisor').'/preflight-baseline.json');
     requireThat(json($base.'/.baseline.json') === ['sha' => $sha, 'archive_sha256' => $digest], 'Extracted baseline provenance mismatch');
-    require_once ROOT.'/vendor/autoload.php';
+    loadToolsAutoload();
     $nested = is_dir($base.'/contracts');
     $before = contractInventory($nested ? $base.'/contracts' : $base);
     $expectedFiles = [];

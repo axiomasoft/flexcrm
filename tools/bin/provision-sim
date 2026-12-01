@@ -12,6 +12,10 @@ use FlexCrm\Tools\ProvisionSim\ProvisionSimTeardown;
 use FlexCrm\Tools\ProvisionSim\ProvisionSimVerifier;
 
 $root = dirname(__DIR__, 2);
+$toolsAutoload = dirname(__DIR__).'/vendor/autoload.php';
+if (is_file($toolsAutoload)) {
+    require_once $toolsAutoload;
+}
 
 spl_autoload_register(static function (string $class) use ($root): void {
     $prefixes = [
