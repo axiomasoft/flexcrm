@@ -1,0 +1,195 @@
+openapi: 3.1.0
+info:
+  title: FlexCRM AI MCP Gateway
+  version: 1.0.0
+security:
+  - OAuthBearer: []
+paths:
+  /mcp/v1:
+    post:
+      operationId: mcpBase
+      summary: Discover or invoke MCP tools
+      parameters:
+        - $ref: '#/components/parameters/ProtocolVersion'
+        - $ref: '#/components/parameters/Method'
+        - $ref: '#/components/parameters/ToolName'
+        - $ref: '#/components/parameters/Deadline'
+        - $ref: '#/components/parameters/Origin'
+        - name: mode
+          in: query
+          schema:
+            type: string
+            enum: [full_deferred]
+      requestBody:
+        $ref: '#/components/requestBodies/RpcRequest'
+      responses: &rpcResponses
+        '200':
+          $ref: '#/components/responses/RpcResult'
+        '202':
+          description: Legacy initialization notification accepted
+        '400':
+          $ref: '#/components/responses/RpcError'
+        '401':
+          $ref: '#/components/responses/RpcError'
+        '403':
+          $ref: '#/components/responses/RpcError'
+        '404':
+          $ref: '#/components/responses/RpcError'
+        '406':
+          $ref: '#/components/responses/RpcError'
+        '413':
+          $ref: '#/components/responses/RpcError'
+        '422':
+          $ref: '#/components/responses/RpcError'
+        '429':
+          description: MCP admission rate limit exceeded
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                minimum: 1
+        '503':
+          $ref: '#/components/responses/RpcError'
+        '504':
+          $ref: '#/components/responses/RpcError'
+  /mcp/v1/readonly:
+    post:
+      operationId: mcpReadonly
+      summary: Discover or invoke read-only tools
+      parameters:
+        - $ref: '#/components/parameters/ProtocolVersion'
+        - $ref: '#/components/parameters/Method'
+        - $ref: '#/components/parameters/ToolName'
+        - $ref: '#/components/parameters/Deadline'
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        $ref: '#/components/requestBodies/RpcRequest'
+      responses: *rpcResponses
+  /mcp/v1/toolset/{modules}:
+    post:
+      operationId: mcpToolset
+      summary: Discover or invoke tools for selected modules
+      parameters:
+        - name: modules
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '^[a-z][a-z0-9]{1,15}(,[a-z][a-z0-9]{1,15}){0,24}$'
+        - $ref: '#/components/parameters/ProtocolVersion'
+        - $ref: '#/components/parameters/Method'
+        - $ref: '#/components/parameters/ToolName'
+        - $ref: '#/components/parameters/Deadline'
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        $ref: '#/components/requestBodies/RpcRequest'
+      responses: *rpcResponses
+components:
+  securitySchemes:
+    OAuthBearer:
+      type: http
+      scheme: bearer
+  parameters:
+    ProtocolVersion:
+      name: MCP-Protocol-Version
+      in: header
+      required: true
+      schema:
+        type: string
+        enum: ['2026-07-28', '2025-11-25']
+    Method:
+      name: Mcp-Method
+      in: header
+      description: Required with the primary protocol. Must match the request method.
+      schema:
+        type: string
+    ToolName:
+      name: Mcp-Name
+      in: header
+      description: Required on primary tools/call requests. Must match params.name.
+      schema:
+        type: string
+    Deadline:
+      name: FlexCrm-Deadline-Remaining-Ms
+      in: header
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+    Origin:
+      name: Origin
+      in: header
+      required: true
+      schema:
+        type: string
+        format: uri
+  requestBodies:
+    RpcRequest:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/RpcRequest'
+  schemas:
+    RpcRequest:
+      type: object
+      required: [jsonrpc, method]
+      properties:
+        jsonrpc:
+          const: '2.0'
+        id:
+          type: [integer, string, 'null']
+        method:
+          type: string
+          enum: [server/discover, initialize, notifications/initialized, tools/list, tools/call, resources/list]
+        params:
+          type: object
+      if:
+        properties:
+          method:
+            const: tools/call
+      then:
+        required: [params]
+        properties:
+          params:
+            required: [name]
+            properties:
+              name:
+                type: string
+                pattern: '^[a-z][a-z0-9]{1,15}_[a-z][a-z0-9_]{2,47}$'
+              arguments:
+                type: object
+    RpcResponse:
+      type: object
+      required: [jsonrpc, id]
+      properties:
+        jsonrpc:
+          const: '2.0'
+        id:
+          type: [integer, string, 'null']
+        result:
+          type: object
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: integer
+            message:
+              type: string
+      oneOf:
+        - required: [result]
+        - required: [error]
+  responses:
+    RpcResult:
+      description: JSON-RPC result or tool error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/RpcResponse'
+    RpcError:
+      description: JSON-RPC protocol or admission error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/RpcResponse'

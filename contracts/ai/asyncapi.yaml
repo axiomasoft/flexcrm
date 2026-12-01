@@ -1,0 +1,33 @@
+asyncapi: 3.0.0
+info:
+  title: FlexCRM AI confirmation stream
+  version: 1.0.0
+channels:
+  confirmationPrepared:
+    address: ai.confirmation.prepared
+    description: Confirmation preview persisted on the authenticated AI session stream.
+    messages:
+      confirmationPrepared:
+        $ref: '#/components/messages/ConfirmationPrepared'
+operations:
+  publishConfirmationPrepared:
+    action: send
+    channel:
+      $ref: '#/channels/confirmationPrepared'
+    messages:
+      - $ref: '#/channels/confirmationPrepared/messages/confirmationPrepared'
+components:
+  messages:
+    ConfirmationPrepared:
+      name: ai.confirmation.prepared
+      contentType: application/json
+      payload:
+        type: object
+        additionalProperties: false
+        required: [preview_id, actor_type]
+        properties:
+          preview_id:
+            type: string
+            format: uuid
+          actor_type:
+            const: ai_agent
