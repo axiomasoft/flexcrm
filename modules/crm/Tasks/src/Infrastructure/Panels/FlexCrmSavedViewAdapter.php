@@ -42,7 +42,7 @@ final readonly class FlexCrmSavedViewAdapter implements SavedViewRepository
         return $this->database->run(fn (): array => $this->views->list($this->database->connection(), $scope));
     }
 
-    public function save(ViewContext $context, SaveViewInput $input): SavedViewRef
+    public function save(ViewContext $context, SaveViewInput $input, ?array $command = null): SavedViewRef
     {
         $scope = $this->mapScope($input->scope, $this->admit($context));
         if ($input->id !== null) {
@@ -63,7 +63,7 @@ final readonly class FlexCrmSavedViewAdapter implements SavedViewRepository
         ];
 
         return $this->mutate($scope, fn (Connection $db): SavedViewRef =>
-            $this->views->save($db, $scope, $input->id, $input->expectedRevision, $values));
+            $this->views->save($db, $scope, $input->id, $input->expectedRevision, $values, $command));
     }
 
     public function delete(ViewContext $context, string $viewId): void
@@ -73,9 +73,7 @@ final readonly class FlexCrmSavedViewAdapter implements SavedViewRepository
             return;
         }
         $scope = $this->views::scope($row);
-        if ($scope->ownerId !== null) {
-            $this->schemas->schema($context, $scope->entityHandle);
-        }
+        $this->schemas->schema($context, $scope->entityHandle);
         $this->mutate($scope, fn (Connection $db) => $this->views->delete($db, $scope, $viewId));
     }
 

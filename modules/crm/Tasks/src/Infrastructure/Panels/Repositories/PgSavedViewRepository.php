@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Tasks\Infrastructure\Panels\Repositories;
 
+use FlexChassis\Wire\WireError;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Query\Builder;
 use Packman\Panels\Exceptions\SavedViews\SavedViewException;
@@ -28,7 +29,47 @@ final class PgSavedViewRepository
     }
 
     /** @param array<string, mixed> $values */
-    public function save(Connection $db, ViewScope $scope, ?string $id, string $expectedRevision, array $values): SavedViewRef
+    public function save(
+        Connection $db,
+        ViewScope $scope,
+        ?string $id,
+        string $expectedRevision,
+        array $values,
+        ?array $command = null,
+    ): SavedViewRef {
+        if ($command === null) {
+            return $this->write($db, $scope, $id, $expectedRevision, $values);
+        }
+
+        $key = [
+            'workspace_id' => $scope->workspaceId, 'actor_id' => $values['created_by'],
+            'active_role_id' => $db->scalar("SELECT pg_catalog.current_setting('flexcrm.active_role_id')", [], false),
+            'command_key' => $command['key'],
+        ];
+        $locked = $db->scalar('SELECT pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended(?, 4918))',
+            [json_encode($key, JSON_THROW_ON_ERROR)], false);
+        if ($locked !== true) {
+            throw new WireError('command_in_progress', 409, 'Retry the saved view operation.', retryable: true);
+        }
+        $commands = $db->table('tasks.sys_saved_view_commands')->useWritePdo();
+        $previous = (clone $commands)->where($key)->first();
+        if ($previous !== null) {
+            if (!hash_equals($previous->input_hash, $command['hash'])) {
+                throw new WireError('idempotency_payload_mismatch', 409, 'The saved view command input differs.');
+            }
+            $receipt = json_decode($previous->receipt, true, flags: JSON_THROW_ON_ERROR);
+
+            return new SavedViewRef($receipt['id'], $scope, $receipt['kind'], $receipt['revision'], $receipt['default']);
+        }
+        $result = $this->write($db, $scope, $id, $expectedRevision, $values);
+        $commands->insert($key + ['input_hash' => $command['hash'], 'receipt' => json_encode([
+            'id' => $result->id, 'kind' => $result->kind, 'revision' => $result->revision, 'default' => $result->isDefault,
+        ], JSON_THROW_ON_ERROR)]);
+
+        return $result;
+    }
+
+    private function write(Connection $db, ViewScope $scope, ?string $id, string $expectedRevision, array $values): SavedViewRef
     {
         $scopeKey = self::scopeKey($scope);
         $this->lockScope($db, $scope);

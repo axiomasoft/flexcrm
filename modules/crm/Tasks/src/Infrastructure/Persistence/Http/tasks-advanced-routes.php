@@ -6,10 +6,13 @@ use FlexCrm\Modules\Tasks\Infrastructure\Persistence\Http\TaskDependencyControll
 use FlexCrm\Modules\Tasks\Infrastructure\Persistence\Http\TaskRecurrenceController;
 use FlexCrm\Modules\Tasks\Infrastructure\Persistence\Http\TasksHttpBoundary;
 use FlexCrm\Modules\Tasks\Infrastructure\Persistence\Http\TaskTemplateController;
+use FlexCrm\Modules\Tasks\Presentation\Http\Controllers\ListTaskConfigurationController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('api/v1/tasks')->middleware(['api', TasksHttpBoundary::class])->group(static function (): void {
     Route::middleware('throttle:api-read')->group(static function (): void {
+        Route::get('templates', [ListTaskConfigurationController::class, 'templates']);
+        Route::get('recurrence', [ListTaskConfigurationController::class, 'recurrence']);
         Route::get('templates/{id}', [TaskTemplateController::class, 'show'])->whereUuid('id');
         Route::get('recurrence/{id}', [TaskRecurrenceController::class, 'show'])->whereUuid('id');
     });

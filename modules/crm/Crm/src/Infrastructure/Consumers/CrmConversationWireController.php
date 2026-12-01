@@ -12,11 +12,13 @@ use FlexChassis\Wire\Server\WireCall;
 use FlexChassis\Wire\Server\WireCommandStore;
 use FlexChassis\Wire\Server\WireReplayRace;
 use FlexChassis\Wire\WireError;
-use FlexChassis\Wire\WireOperation;
 use FlexChassis\Wire\WireProtocol;
 use FlexChassis\Wire\WireRequest;
 use FlexChassis\Wire\WireResponse;
 use FlexChassis\Wire\WireResult;
+use FlexCrm\Modules\AccessControl\Infrastructure\Repositories\PgAccessAuthorityRepository;
+use FlexCrm\Modules\AccessControl\Infrastructure\Wire\CrmWireRoleProof;
+use FlexCrm\Modules\OrgStructure\Contracts\AccessProofContract;
 use FlexCrm\Modules\Crm\Application\Conversation\Actions\ResolveInboundConversationAction;
 use FlexCrm\Modules\Crm\Application\Wakeups\Ports\RelationsSweepPort;
 use FlexCrm\Modules\Crm\Contracts\CrmProblem;
@@ -25,6 +27,10 @@ use FlexCrm\Modules\Crm\Domain\Conversation\ConversationChannel;
 use FlexCrm\Modules\Crm\Domain\Conversation\InboundConversation;
 use FlexCrm\Modules\Crm\Domain\Relation\RelationEndpoint;
 use FlexCrm\Modules\OrgStructure\Application\Ports\OrgDirectoryRepositoryPort;
+use FlexCrm\Modules\Crm\Presentation\Wire\CrmWireOperationCatalog;
+use FlexCrm\Modules\Crm\Presentation\Wire\CrmProductWireHandlers;
+use FlexCrm\Modules\DynamicProcesses\Domain\Runtime\WorkflowProblem;
+use FlexCrm\Modules\Tasks\Domain\Task\TaskRuleViolation;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
@@ -41,26 +47,25 @@ final readonly class CrmConversationWireController
 
     public function __construct(
         private WireProtocol $wire,
+        private CrmWireOperationCatalog $catalog,
+        private CrmProductWireHandlers $handlers,
         private WireClient $client,
         private CrmTenantSelection $selections,
         private ScopedDatabasePort $transactions,
         private OrgDirectoryRepositoryPort $directory,
+        private PgAccessAuthorityRepository $authority,
         private ResolveInboundConversationAction $resolve,
         private RelationsSweepPort $entities,
         private WireCommandStore $store = new WireCommandStore('crm', 'crm_inbox_wire_commands', false),
     ) {}
-
-    public static function matches(Request $request): bool
-    {
-        return $request->isMethod('POST') && in_array($request->getPathInfo(), [self::RESOLVE, self::EXISTS], true);
-    }
 
     public function admit(Request $request): Selection
     {
         try {
             $this->client->refuseInsideTransaction();
             $path = $request->getPathInfo();
-            $mutation = $path === self::RESOLVE;
+            $operation = $this->catalog->operation($path)
+                ?? throw new WireError('operation_not_found', 404, 'The CRM Wire operation is unavailable.');
             if (strlen($request->getContent()) > 65536) {
                 throw new WireError('payload_too_large', 413, 'CRM Wire input exceeds 64 KiB.');
             }
@@ -75,11 +80,11 @@ final readonly class CrmConversationWireController
             }
             $call = $this->wire->verifyRequest(
                 new WireRequest($request->method(), $path, $headers, $request->getContent()),
-                new WireOperation($mutation ? 'crm.crm.resolve_inbound_conversation' : 'crm.entities.exists_batch', 'POST', $path, $mutation),
+                $operation,
             );
             $claims = $call->context;
-            $issuers = $mutation ? ['comms'] : ['comms', 'files'];
-            if (!in_array($claims->issuerCell, $issuers, true) || $claims->companyMode->isSystem()
+            $this->catalog->assertIssuer($call);
+            if ($claims->companyMode->isSystem()
                 || $claims->companyId === null || $claims->activeRoleId === null || $claims->activeRoleSlug === null) {
                 throw new WireError('issuer_forbidden', 403, 'The operation requires an authorized company-scoped issuer.');
             }
@@ -88,7 +93,7 @@ final readonly class CrmConversationWireController
                 'activeRoleId' => $claims->activeRoleId, 'activeRoleSlug' => $claims->activeRoleSlug,
                 'orgEpoch' => (string) $claims->orgEpoch, 'actorId' => $claims->actorId,
             ], $claims->incarnation);
-            $request->attributes->set(self::class, $call);
+            $request->attributes->set(WireCall::class, $call);
 
             return $selection;
         } catch (WireError $error) {
@@ -104,32 +109,60 @@ final readonly class CrmConversationWireController
 
     public function __invoke(Request $request): Response
     {
-        $call = $request->attributes->get(self::class);
+        $call = $request->attributes->get(WireCall::class);
         if (!$call instanceof WireCall) {
             return self::response($this->wire->badRequest(new WireError('scope_required', 403, 'CRM Wire admission is required.')));
         }
 
         try {
             $this->client->refuseInsideTransaction();
-            $input = $call->operation->mutation ? self::inbound((array) $call->payload()) : self::references((array) $call->payload());
-            $result = $this->transactions->run(fn (): WireResult => $this->execute($call, $input));
+            $this->catalog->assertPayload($call);
+            $result = match ($call->operation->path) {
+                self::RESOLVE => $this->transactions->run(fn (): WireResult => $this->execute($call, self::inbound((array) $call->payload()))),
+                self::EXISTS => $this->transactions->run(fn (): WireResult => $this->execute($call, self::references((array) $call->payload()))),
+                default => $this->productOperation($request, $call),
+            };
         } catch (WireReplayRace $race) {
             $result = $race->replay;
-        } catch (\InvalidArgumentException) {
+        } catch (\InvalidArgumentException|\ValueError|\DateMalformedStringException) {
             $result = $this->wire->failure(new WireError('validation_failed', 422, 'Invalid CRM Wire input.'), $call->traceparent);
-        } catch (CrmProblem $error) {
+        } catch (CrmProblem|TaskRuleViolation $error) {
             $result = $this->wire->failure(new WireError($error->errorCode, $error->status, $error->getMessage(), $error->retryable), $call->traceparent);
+        } catch (WorkflowProblem $error) {
+            $result = $this->wire->failure(new WireError(strtolower($error->errorCode), $error->status,
+                'The workflow operation was rejected.', $error->errorCode === 'command_in_progress'), $call->traceparent);
         } catch (WireError $error) {
             $result = $this->wire->failure($error, $call->traceparent);
         } catch (QueryException $error) {
-            $result = $this->wire->failure(($error->errorInfo[0] ?? null) === '57014' ? WireDeadlineBudget::exceeded() : self::unavailable(), $call->traceparent);
+            $result = $this->wire->failure(match ($error->errorInfo[0] ?? null) {
+                '57014' => WireDeadlineBudget::exceeded(),
+                '55P03', '40001', '40P01' => new WireError('command_in_progress', 409, 'Retry the CRM Wire operation.', true),
+                '23503' => new WireError('resource_not_found', 404, 'The referenced record is unavailable.'),
+                '22P02', '23514' => new WireError('validation_failed', 422, 'Invalid CRM Wire input.'),
+                default => self::unavailable(),
+            }, $call->traceparent);
         }
 
         return self::response($this->wire->response($call, $result));
     }
 
-    /** @param list<array{entity_type: string, entity_id: string}>|InboundConversation $input */
-    private function execute(WireCall $call, array|InboundConversation $input): WireResult
+    private function productOperation(Request $request, WireCall $call): WireResult
+    {
+        $proof = $this->transactions->run(function () use ($call): CrmWireRoleProof {
+            $this->assertScope($call);
+
+            return CrmWireRoleProof::resolve($this->transactions->connection(), $this->authority, $call);
+        });
+        $previous = $request->attributes->get(AccessProofContract::REQUEST_ATTRIBUTE);
+        $request->attributes->set(AccessProofContract::REQUEST_ATTRIBUTE, $proof);
+        try {
+            return $this->handlers->execute($call);
+        } finally {
+            $request->attributes->set(AccessProofContract::REQUEST_ATTRIBUTE, $previous);
+        }
+    }
+
+    private function assertScope(WireCall $call): void
     {
         $scope = $this->transactions->scope();
         $claims = $call->context;
@@ -146,6 +179,14 @@ final readonly class CrmConversationWireController
         if (!$authority['active'] || $authority['policy_epoch'] !== $claims->policyEpoch || $authority['org_epoch'] !== $claims->orgEpoch) {
             throw new WireError('authorization_changed', 409, 'Tenant authorization has changed.', true);
         }
+    }
+
+    /** @param list<array{entity_type: string, entity_id: string}>|InboundConversation $input */
+    private function execute(WireCall $call, array|InboundConversation $input): WireResult
+    {
+        $this->assertScope($call);
+        $db = $this->transactions->connection();
+        $company = $call->context->companyId;
         if ($input instanceof InboundConversation) {
             $this->store->tryLock($db, $call);
             $replay = $this->store->observeReplay($db, $call);
@@ -153,7 +194,7 @@ final readonly class CrmConversationWireController
                 return $replay;
             }
             $this->pinDeadline($call);
-            $receipt = $this->resolve->execute($db, $scope->scopeId, $input);
+            $receipt = $this->resolve->execute($db, $company, $input);
             $result = WireResult::applied((object) $receipt);
             $this->pinDeadline($call);
             $this->store->remember($db, $call, $result);
@@ -162,7 +203,7 @@ final readonly class CrmConversationWireController
         }
 
         $this->pinDeadline($call);
-        $present = $this->entities->existsBatch($db, $scope->scopeId, $input);
+        $present = $this->entities->existsBatch($db, $company, $input);
         $existing = $orphaned = [];
         foreach ($input as $ref) {
             if (($present[$ref['entity_type'].':'.$ref['entity_id']] ?? false) === true) {

@@ -9,6 +9,7 @@ use FlexChassis\Runtime\QueueRegistry;
 use FlexChassis\Runtime\Tenancy\QueueBoundaryFactory;
 use FlexChassis\Runtime\Tenancy\TenantBindingAdapter;
 use FlexChassis\Runtime\Tenancy\TenantTransactionRunner;
+use FlexCrm\Modules\Crm\Presentation\Http\Controllers\UnsubscribeAdmission;
 use Illuminate\Console\Command;
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Foundation\Application;
@@ -48,9 +49,10 @@ final class TenantRuntimeServiceProvider extends ServiceProvider
             $app->make(TenantRuntime::class),
             $app,
             static function (Request $request) use ($app): Selection {
-                $selection = $app->bound('crm.tenancy.http_admission')
-                    ? ($app->make('crm.tenancy.http_admission'))($request)
-                    : $request->attributes->get(Selection::class);
+                $selection = $request->attributes->get(UnsubscribeAdmission::class)
+                    ?? ($app->bound('crm.tenancy.http_admission')
+                        ? ($app->make('crm.tenancy.http_admission'))($request)
+                        : $request->attributes->get(Selection::class));
                 if (!$selection instanceof Selection || $selection->mode !== 'tenant' || $selection->expectedBinding === null) {
                     throw new ScopeRequired();
                 }
@@ -75,6 +77,7 @@ final class TenantRuntimeServiceProvider extends ServiceProvider
     {
         if ($kernel instanceof LaravelKernel) {
             $kernel->prependMiddleware(ContextRequestBoundaryMiddleware::class);
+            $kernel->prependMiddleware(UnsubscribeAdmission::class);
         }
     }
 }

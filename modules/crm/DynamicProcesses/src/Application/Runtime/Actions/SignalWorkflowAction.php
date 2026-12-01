@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DynamicProcesses\Application\Runtime\Actions;
 
+use Closure;
 use FlexCrm\Modules\DynamicProcesses\Application\Approval\Services\PrepareApprovers;
 use FlexCrm\Modules\DynamicProcesses\Application\Runtime\Services\DagEngine;
 use FlexCrm\Modules\DynamicProcesses\Application\Runtime\Services\WorkflowAccess;
@@ -23,7 +24,7 @@ final readonly class SignalWorkflowAction
         private WorkflowExecutionStore $execution, private DagEngine $engine, private WorkflowFingerprint $fingerprint,
         private PrepareApprovers $approvers) {}
 
-    public function execute(string $type, string $instanceId, string $signal, string $commandId, array $payload): array
+    public function execute(string $type, string $instanceId, string $signal, string $commandId, array $payload, ?Closure $once = null): array
     {
         if (!ApprovalSpec::uuid($instanceId) || !GraphValidator::identifier($signal)
             || $commandId === '' || strlen($commandId) > 128 || !in_array($type, ['wait_event', 'wait_callback'], true)) {
@@ -41,27 +42,32 @@ final readonly class SignalWorkflowAction
         $plans = $this->approvers->forGraph($auth, $snapshot->graph->document,
             $snapshot->instance->initiator_id, $snapshot->instance->initiator_dept_id);
 
-        return $this->access->run($auth, function (ConnectionInterface $db, WorkflowActor $actor) use ($type, $signal, $key, $hash, $encoded, $instanceId, $plans): array {
-            $run = $this->execution->load($db, $actor, $instanceId, $plans);
-            $prior = $this->store->find($db, Record::Step, $run->company, ['signal_operation_id' => $key]);
-            if ($prior !== null) {
-                if ($prior->signal_input_hash !== $hash) {
-                    throw new WorkflowProblem('idempotency_payload_mismatch', 409);
+        return $this->access->run($auth, function (ConnectionInterface $db, WorkflowActor $actor) use ($type, $signal, $key, $hash, $encoded, $instanceId, $plans, $once): array {
+            $write = function () use ($db, $actor, $type, $signal, $key, $hash, $encoded, $instanceId, $plans): array {
+                $this->store->fence($db, $actor->companyId, $key);
+                $run = $this->execution->load($db, $actor, $instanceId, $plans);
+                $prior = $this->store->find($db, Record::Step, $run->company, ['signal_operation_id' => $key]);
+                if ($prior !== null) {
+                    if ($prior->signal_input_hash !== $hash) {
+                        throw new WorkflowProblem('idempotency_payload_mismatch', 409);
+                    }
+
+                    return $this->execution->describe($run->instance);
                 }
+                if ($run->terminal() || $run->instance->status === 'failed') {
+                    throw new WorkflowProblem('WFL_SIGNAL_NOT_EXPECTED', 409);
+                }
+                $nodes = array_filter($run->graph->nodes, static fn (array $node): bool => $node['type'] === $type && $node['signal'] === $signal);
+                $step = $this->store->find($db, Record::Step, $run->company, [
+                    'instance_id' => $instanceId, 'node_type' => $type, 'node_id' => array_keys($nodes), 'status' => 'waiting',
+                ]) ?? throw new WorkflowProblem('WFL_SIGNAL_NOT_EXPECTED', 409);
+                $this->engine->advance($run, $step, ['signal_operation_id' => $key, 'signal_input_hash' => $hash, 'output_json' => $encoded]);
+                $this->engine->tick($run);
 
                 return $this->execution->describe($run->instance);
-            }
-            if ($run->terminal() || $run->instance->status === 'failed') {
-                throw new WorkflowProblem('WFL_SIGNAL_NOT_EXPECTED', 409);
-            }
-            $nodes = array_filter($run->graph->nodes, static fn (array $node): bool => $node['type'] === $type && $node['signal'] === $signal);
-            $step = $this->store->find($db, Record::Step, $run->company, [
-                'instance_id' => $instanceId, 'node_type' => $type, 'node_id' => array_keys($nodes), 'status' => 'waiting',
-            ]) ?? throw new WorkflowProblem('WFL_SIGNAL_NOT_EXPECTED', 409);
-            $this->engine->advance($run, $step, ['signal_operation_id' => $key, 'signal_input_hash' => $hash, 'output_json' => $encoded]);
-            $this->engine->tick($run);
+            };
 
-            return $this->execution->describe($run->instance);
+            return $once === null ? $write() : $once($write);
         });
     }
 }

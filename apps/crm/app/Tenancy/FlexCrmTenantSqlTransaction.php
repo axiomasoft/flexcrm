@@ -14,6 +14,8 @@ use FlexChassis\Runtime\Tenancy\RecoveryGenerationFence;
 use FlexChassis\Runtime\Tenancy\TenantRefBridge;
 use FlexChassis\Runtime\Tenancy\TenantTransactionRunner;
 use FlexChassis\Runtime\TenantSqlGuard;
+use FlexChassis\Wire\Server\WireCall;
+use Illuminate\Http\Request;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Database\DatabaseManager;
 use PDO;
@@ -42,6 +44,22 @@ final readonly class FlexCrmTenantSqlTransaction
         }
 
         $connection = $this->database->connection('tenant');
+        $request = $this->app->bound('request') ? $this->app->make('request') : null;
+        $call = $request instanceof Request ? $request->attributes->get(WireCall::class) : null;
+        if ($call instanceof WireCall) {
+            $work = $fn;
+            $fn = static function ($db) use ($call, $work): mixed {
+                $db->scalar("SELECT pg_catalog.set_config('statement_timeout', ?, true)",
+                    [(string) $call->deadline->statementTimeoutMs()], false);
+                $result = $work($db);
+                if ($db->transactionLevel() === 1) {
+                    $db->scalar("SELECT pg_catalog.set_config('statement_timeout', ?, true)",
+                        [(string) $call->deadline->statementTimeoutMs()], false);
+                }
+
+                return $result;
+            };
+        }
 
         return $this->transactions->run(
             $connection,

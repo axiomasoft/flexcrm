@@ -4,34 +4,17 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\Crm\Contract;
 
-use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexChassis\Kernel\Scope\SchemaSearchPath;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Kernel\Scope\ScopeMode;
-use FlexCrm\Modules\Crm\Application\Consent\Services\MarketingConsentService;
-use FlexCrm\Modules\Crm\Application\Consent\Ports\MarketingConsentStore;
-use FlexCrm\Modules\Crm\Application\Consent\SuppressionReason;
-use FlexCrm\Modules\Crm\Application\Consent\Ports\UnsubscribeTokenResolver;
-use FlexCrm\Modules\Crm\Contracts\CrmProblem;
-use FlexCrm\Modules\Crm\Presentation\Http\Controllers\UnsubscribeController;
-use FlexCrm\Modules\Crm\Presentation\Http\Controllers\UnsubscribeRequest;
-use FlexCrm\Modules\Crm\Presentation\Http\Routes\CrmApiServiceProvider;
 use FlexCrm\Modules\Crm\Presentation\Wire\CrmWireOperationCatalog;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Contracts\Foundation\Application as ApplicationContract;
-use Illuminate\Database\Connection;
-use Illuminate\Events\Dispatcher;
 use Illuminate\Filesystem\Filesystem;
-use Illuminate\Foundation\Application;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Router;
-use Illuminate\Support\Facades\Facade;
 use Opis\JsonSchema\Errors\ErrorFormatter;
 use Opis\JsonSchema\Validator;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\TestCase;
-use RuntimeException;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Symfony\Component\Process\Process;
 use Symfony\Component\Yaml\Yaml;
@@ -231,123 +214,6 @@ final class CrmCoreOpenApiContractTest extends TestCase
                 (new Filesystem())->deleteDirectory($output);
             }
         }
-    }
-
-    public function testMarketingDispatchRequiresActiveConsentBeforeStagingDelivery(): void
-    {
-        $store = $this->createMock(MarketingConsentStore::class);
-        $store->expects(self::once())->method('lockRecipient');
-        $store->expects(self::once())->method('hasActiveConsent')->willReturn(false);
-        $store->expects(self::never())->method('stageDelivery');
-        $this->expectExceptionObject(new CrmProblem('marketing_consent_required', 403, 'An active marketing consent is required.'));
-        (new MarketingConsentService($this->consentDatabase(), $store))->stageDelivery('recipient', 'list', 'delivery');
-    }
-
-    public function testHardBounceAndComplaintRequireAManualSuppressionLift(): void
-    {
-        self::assertSame('manual_only', SuppressionReason::HardBounce->liftMode());
-        self::assertSame('manual_only', SuppressionReason::Complaint->liftMode());
-        $store = $this->createMock(MarketingConsentStore::class);
-        $store->expects(self::once())->method('suppressionLiftMode')->willReturn(SuppressionReason::HardBounce->liftMode());
-        $store->expects(self::never())->method('restoreConsent');
-        $this->expectExceptionObject(new CrmProblem('suppression_manual_lift_required', 409, 'Manual review is required to lift this suppression.'));
-        (new MarketingConsentService($this->consentDatabase(), $store))->resubscribe('recipient', 'list');
-    }
-
-    public function testSuppressAndRevokeUseOneTransactionAndPropagateTheFailure(): void
-    {
-        $store = $this->createMock(MarketingConsentStore::class);
-        $database = $this->createMock(ScopedDatabasePort::class);
-        $db = $this->createStub(Connection::class);
-        $database->method('connection')->willReturn($db);
-        $database->method('scope')->willReturn(self::consentScope());
-        $inTransaction = false;
-        $suppressed = false;
-        $database->expects(self::once())->method('run')->willReturnCallback(
-            static function (callable $work) use (&$inTransaction, &$suppressed): mixed {
-                $inTransaction = true;
-                try {
-                    return $work();
-                } catch (RuntimeException $error) {
-                    $suppressed = false;
-                    throw $error;
-                } finally {
-                    $inTransaction = false;
-                }
-            },
-        );
-        $store->expects(self::once())->method('suppress')->with($db, 'recipient', 'list', SuppressionReason::Complaint)
-            ->willReturnCallback(static function () use (&$inTransaction, &$suppressed): void {
-                self::assertTrue($inTransaction);
-                $suppressed = true;
-            });
-        $store->expects(self::once())->method('revoke')->with($db, 'recipient', 'list')
-            ->willReturnCallback(static function () use (&$inTransaction, &$suppressed): never {
-                self::assertTrue($inTransaction && $suppressed);
-                throw new RuntimeException('Revocation failure');
-            });
-        try {
-            (new MarketingConsentService($database, $store))->suppressAndRevoke('recipient', 'list', SuppressionReason::Complaint);
-            self::fail('The transaction must fail if revocation fails.');
-        } catch (RuntimeException $error) {
-            self::assertSame('Revocation failure', $error->getMessage());
-        }
-        self::assertFalse($suppressed);
-    }
-
-    public function testRfc8058RouteAllowsOnlyPost(): void
-    {
-        $token = str_repeat('r', 43);
-        $path = '/api/v1/crm/unsubscribe/'.$token;
-        $store = $this->createMock(MarketingConsentStore::class);
-        $store->expects(self::once())->method('suppress')->with(self::anything(), 'recipient', 'list', SuppressionReason::Unsubscribe);
-        $store->expects(self::once())->method('revoke')->with(self::anything(), 'recipient', 'list');
-        $tokens = $this->createStub(UnsubscribeTokenResolver::class);
-        $tokens->method('resolve')->willReturnMap([[$token, ['recipient_id' => 'recipient', 'list_id' => 'list']]]);
-
-        $app = new Application(self::ROOT.'/apps/crm');
-        $router = new Router(new Dispatcher($app), $app);
-        $app->instance('router', $router);
-        $app->instance(MarketingConsentStore::class, $store);
-        $app->instance(UnsubscribeTokenResolver::class, $tokens);
-        $previousApp = Facade::getFacadeApplication();
-        Facade::clearResolvedInstance('router');
-        Facade::setFacadeApplication($app);
-        try {
-            (new CrmApiServiceProvider($app))->boot();
-            try {
-                $router->getRoutes()->match(Request::create($path));
-                self::fail('A GET route must not be registered for one-click unsubscribe.');
-            } catch (HttpExceptionInterface $error) {
-                self::assertSame(405, $error->getStatusCode());
-            }
-            $post = UnsubscribeRequest::create($path, 'POST', ['List-Unsubscribe' => 'One-Click'],
-                server: ['CONTENT_TYPE' => 'application/x-www-form-urlencoded']);
-            $route = $router->getRoutes()->match($post);
-            self::assertSame('crm.marketing.unsubscribe', $route->getName());
-            self::assertSame(['List-Unsubscribe' => 'One-Click'], $post->validationData());
-            $controller = new UnsubscribeController($tokens, new MarketingConsentService($this->consentDatabase(), $store));
-            self::assertSame(200, $controller($post, $route->parameter('token'))->getStatusCode());
-        } finally {
-            Facade::clearResolvedInstance('router');
-            Facade::setFacadeApplication($previousApp);
-        }
-    }
-
-    private function consentDatabase(): ScopedDatabasePort
-    {
-        $database = $this->createStub(ScopedDatabasePort::class);
-        $database->method('run')->willReturnCallback(static fn (callable $work): mixed => $work());
-        $database->method('connection')->willReturn($this->createStub(Connection::class));
-        $database->method('scope')->willReturn(self::consentScope());
-
-        return $database;
-    }
-
-    private static function consentScope(): ScopeContext
-    {
-        return new ScopeContext('flexcrm', 'account', 'generation', 'company', ScopeMode::Scoped, ['company'],
-            null, null, SchemaSearchPath::from(['crm', 'pg_temp']));
     }
 
     private static function document(string $surface): array

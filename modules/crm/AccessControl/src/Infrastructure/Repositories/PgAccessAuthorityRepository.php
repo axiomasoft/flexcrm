@@ -57,10 +57,38 @@ final readonly class PgAccessAuthorityRepository implements AccessAuthorityQuery
     public function fetchActiveRoleState(object $db, AccessEvaluationContext $context, ?array $session = null): ?object
     {
         assert($db instanceof Connection);
+        [$sql, $bindings] = self::activeRoleQuery($context, $session);
+        $rows = $db->select(
+            "SELECT DISTINCT active_role_id, department_id, seat_state FROM ({$sql} FOR SHARE OF s, a, f NOWAIT) AS sessions LIMIT 2",
+            $bindings,
+            false,
+        );
+
+        return count($rows) === 1 ? $rows[0] : null;
+    }
+
+    /** Return a live session for a verified signed actor and the same role/epoch facts as Wire access evaluation. */
+    public function wireRoleSession(Connection $db, AccessEvaluationContext $context): ?object
+    {
+        [$sql, $bindings] = self::activeRoleQuery($context, null);
+        $candidates = $db->select(
+            "SELECT DISTINCT ON (department_id) session_key, session_epoch, channel, department_id
+                FROM ({$sql} AND s.channel IN ('web_session', 'oauth_token', 'mcp_session', 'queue_job')
+                      FOR SHARE OF s, a, f NOWAIT) AS sessions
+                ORDER BY department_id, session_id LIMIT 2",
+            $bindings,
+            false,
+        );
+        return count($candidates) === 1 ? $candidates[0] : null;
+    }
+
+    private static function activeRoleQuery(AccessEvaluationContext $context, ?array $session): array
+    {
         // Wire identifies a user actor. Only HTTP admission can identify an API key or a specific session.
         [$type, $principalId] = $session ?? ['user', $context->actorId];
         $sql = <<<'SQL'
-            SELECT s.active_role_id, a.department_id, u.seat_state
+            SELECT s.active_role_id, a.department_id, u.seat_state,
+                   s.id AS session_id, s.session_key, s.session_epoch, s.channel
             FROM access.acc_active_role_sessions s
             JOIN access.acc_user_role_assignments a ON a.id = s.assignment_id
             JOIN access.acc_roles r ON r.id = s.active_role_id
@@ -86,13 +114,8 @@ final readonly class PgAccessAuthorityRepository implements AccessAuthorityQuery
             $sql .= ' AND s.session_key = ? AND s.session_epoch = ? AND s.channel = ?';
             $bindings = [...$bindings, ...array_slice($session, 2)];
         }
-        $rows = $db->select(
-            "SELECT DISTINCT active_role_id, department_id, seat_state FROM ({$sql} FOR SHARE OF s, a, f NOWAIT) AS sessions LIMIT 2",
-            $bindings,
-            false,
-        );
 
-        return count($rows) === 1 ? $rows[0] : null;
+        return [$sql, $bindings];
     }
 
     public function fetchRoleMatrix(object $db, string $roleId): array

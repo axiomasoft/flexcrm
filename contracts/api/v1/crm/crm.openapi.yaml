@@ -3623,7 +3623,7 @@ paths:
       x-azguard: {admission: opaque_unsubscribe_token}
       x-rls: {required: true, schema: crm}
       parameters:
-      - {name: token, in: path, required: true, schema: {type: string, minLength: 1, maxLength: 128, pattern: '^[A-Za-z0-9_-]{32,128}$'}}
+      - {name: token, in: path, required: true, schema: {type: string, minLength: 1, maxLength: 1024, pattern: '^[A-Za-z0-9_-]{32,1024}$'}}
       requestBody:
         required: true
         content:

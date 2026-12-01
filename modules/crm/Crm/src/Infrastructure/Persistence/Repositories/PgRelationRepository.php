@@ -38,7 +38,7 @@ final readonly class PgRelationRepository implements RelationRepository
         ];
     }
 
-    public function attach(string $code, RelationEndpoint $source, RelationEndpoint $target, array $metadata): string
+    public function attach(string $code, RelationEndpoint $source, RelationEndpoint $target, array $metadata, ?string $replaceId = null): string
     {
         $db = $this->database->connection();
         $company = $this->company();
@@ -54,7 +54,8 @@ final readonly class PgRelationRepository implements RelationRepository
             throw new CrmProblem('invalid_relation_type', 422, 'The relation type does not permit these endpoints.');
         }
         $edges = $db->table('crm.crm_relations')->useWritePdo()->where('company_id', $company)
-            ->where('relation_type', $code)->whereNull('archived_at');
+            ->where('relation_type', $code)->whereNull('archived_at')
+            ->when($replaceId !== null, static fn (Builder $query) => $query->where('id', '<>', $replaceId));
         $sameTypeSymmetric = !$definition->is_directed && $source->type === $target->type;
         $from = fn (): int => $this->edgeCount(clone $edges, $source, 'source', $sameTypeSymmetric);
         $to = fn (): int => $this->edgeCount(clone $edges, $target, 'target', $sameTypeSymmetric);
@@ -65,10 +66,19 @@ final readonly class PgRelationRepository implements RelationRepository
             throw new CrmProblem('relation_cardinality_exceeded', 409, 'The relation cardinality limit has been reached.');
         }
 
-        return (string) $db->table('crm.crm_relations')->insertGetId([
-            'company_id' => $company, 'relation_type' => $code, 'source_type' => $source->type, 'source_id' => $source->id,
+        $values = [
+            'relation_type' => $code, 'source_type' => $source->type, 'source_id' => $source->id,
             'target_type' => $target->type, 'target_id' => $target->id,
-            'metadata' => json_encode((object) $metadata, JSON_THROW_ON_ERROR), 'created_by' => $this->database->scope()->actorId,
+            'metadata' => json_encode((object) $metadata, JSON_THROW_ON_ERROR),
+        ];
+        if ($replaceId !== null) {
+            $db->table('crm.crm_relations')->where(['company_id' => $company, 'id' => $replaceId])->update($values);
+
+            return $replaceId;
+        }
+
+        return (string) $db->table('crm.crm_relations')->insertGetId($values + [
+            'company_id' => $company, 'created_by' => $this->database->scope()->actorId,
         ]);
     }
 

@@ -16,6 +16,7 @@ use FlexCrm\Modules\Crm\Contracts\TimelineWriterPort;
 use FlexCrm\Modules\Crm\Infrastructure\Consumers\{ConsumeTimelineEventsCommand, CrmConversationWireController};
 use FlexCrm\Modules\Crm\Infrastructure\Partitions\DetachTimelinePartitionsCommand;
 use FlexCrm\Modules\Crm\Infrastructure\Persistence\Repositories as Pg;
+use FlexCrm\Modules\Crm\Presentation\Wire\CrmWireOperationCatalog;
 use FlexCrm\Modules\Tasks\Domain\Wakeup\WakeupTypeRegistry;
 use Illuminate\Foundation\Application;
 use Illuminate\Http\Request;
@@ -48,7 +49,7 @@ final class CrmTimelineServiceProvider extends ServiceProvider
             }
         }
         $this->app->extend('crm.tenancy.http_admission', static fn (callable $admit, Application $app): callable =>
-            static fn (Request $request) => CrmConversationWireController::matches($request)
+            static fn (Request $request) => $request->isMethod('POST') && $app->make(CrmWireOperationCatalog::class)->operation($request->getPathInfo()) !== null
                 ? $app->make(CrmConversationWireController::class)->admit($request)
                 : $admit($request));
     }
@@ -65,8 +66,9 @@ final class CrmTimelineServiceProvider extends ServiceProvider
         $this->commands([ConsumeTimelineEventsCommand::class, DetachTimelinePartitionsCommand::class]);
         $this->loadRoutesFrom(__DIR__.'/../../Application/Timeline/routes.php');
         if (!$this->app->routesAreCached()) {
-            Route::post(CrmConversationWireController::RESOLVE, CrmConversationWireController::class)->name('crm.crm.resolve_inbound_conversation');
-            Route::post(CrmConversationWireController::EXISTS, CrmConversationWireController::class)->name('crm.entities.exists_batch');
+            foreach ($this->app->make(CrmWireOperationCatalog::class)->operations() as $operation) {
+                Route::post($operation->path, CrmConversationWireController::class)->name($operation->name);
+            }
         }
     }
 }

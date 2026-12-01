@@ -13,7 +13,7 @@ final class ListSavedViewsRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'entity_handle' => ['required', 'string', 'regex:/\A(?:tsk\.task|sp\.[a-z][a-z0-9_]{0,62})\z/'],
+            'entity_handle' => ['required', 'string', 'regex:/\A(?:tsk\.task|sp\.(?!entity\z)[a-z][a-z0-9_]{0,62})\z/'],
             'shared' => ['sometimes', 'in:0,1,true,false'],
         ];
     }

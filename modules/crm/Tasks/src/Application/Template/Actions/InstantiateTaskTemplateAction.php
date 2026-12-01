@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Tasks\Application\Template\Actions;
 
+use Closure;
 use DateTimeImmutable;
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
 use FlexCrm\Modules\AccessControl\Contracts\AccessPipelinePort;
@@ -45,7 +46,7 @@ final readonly class InstantiateTaskTemplateAction
     ) {}
 
     /** @return array{root_task_id: string, task_ids: array<string, string>} */
-    public function execute(string $templateId, string $project, DateTimeImmutable $anchor): array
+    public function execute(string $templateId, string $project, DateTimeImmutable $anchor, ?Closure $once = null): array
     {
         [$company, $template, $tree] = $this->templates->snapshot($templateId);
         $tree ??= throw new LogicException('A template tree is required.');
@@ -123,8 +124,13 @@ final readonly class InstantiateTaskTemplateAction
             ];
         };
 
-        return $this->access->execute($source, fn (): array => $this->access->execute(
-            $dest, $edgeGrant === null ? $instantiate : fn (): array => $this->access->execute($edgeGrant, $instantiate),
-        ));
+        return $this->access->execute($source, function () use ($dest, $edgeGrant, $instantiate, $once): array {
+            $this->access->execute($dest, static fn () => null);
+            if ($edgeGrant !== null) {
+                $this->access->execute($edgeGrant, static fn () => null);
+            }
+
+            return $once === null ? $instantiate() : $once($instantiate);
+        });
     }
 }

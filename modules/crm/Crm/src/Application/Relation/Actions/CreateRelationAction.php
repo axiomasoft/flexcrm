@@ -33,7 +33,7 @@ final readonly class CreateRelationAction
             $this->relations->endpoint($source), $this->relations->endpoint($target),
         ]);
         $input = ['relations' => ['metadata' => $metadata]];
-        $edit = $this->access->prepare('crm.'.$source->type.'.edit', $this->metadataFields($input),
+        $edit = $this->access->prepare('crm.'.$source->type.'.edit', self::metadataFields($input),
             input: $input, resource: $sourceFacts);
         $view = $this->access->prepare('crm.'.$target->type.'.view', [], resource: $targetFacts);
 
@@ -60,7 +60,7 @@ final readonly class CreateRelationAction
             }));
     }
     /** @param array<mixed> $fields @return list<string> */
-    private function metadataFields(array $fields, string $parent = ''): array
+    public static function metadataFields(array $fields, string $parent = ''): array
     {
         $paths = [];
         foreach ($fields as $key => $value) {
@@ -70,7 +70,7 @@ final readonly class CreateRelationAction
             }
             $paths[$path] = true;
             if (is_array($value)) {
-                $paths += array_fill_keys($this->metadataFields($value, $path), true);
+                $paths += array_fill_keys(self::metadataFields($value, $path), true);
             }
         }
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DynamicProcesses\Application\Runtime\Actions;
 
+use Closure;
 use FlexCrm\Modules\DynamicProcesses\Application\Approval\Services\PrepareApprovers;
 use FlexCrm\Modules\DynamicProcesses\Application\Runtime\Services\DagEngine;
 use FlexCrm\Modules\DynamicProcesses\Application\Runtime\Services\WorkflowAccess;
@@ -25,7 +26,7 @@ final readonly class StartWorkflowAction
         private WorkflowFingerprint $fingerprint, private WorkflowExecutionStore $execution, private DagEngine $engine,
         private PrepareApprovers $approvers, private SafeExprEvaluatorPort $expressions) {}
 
-    public function execute(string $definitionId, string $subjectType, string $subjectId, string $commandId, array $context): array
+    public function execute(string $definitionId, string $subjectType, string $subjectId, string $commandId, array $context, ?Closure $once = null): array
     {
         if (!ApprovalSpec::uuid($definitionId) || !ApprovalSpec::uuid($subjectId) || !GraphValidator::identifier($subjectType)
             || $commandId === '' || strlen($commandId) > 128) {
@@ -43,39 +44,45 @@ final readonly class StartWorkflowAction
             return [$prior, $prior === null ? $this->published($db, $actor->companyId, $definitionId) : null];
         });
         if ($prior !== null) {
-            return $this->replay($prior, $hash);
+            $recall = fn (): array => $this->replay($prior, $hash);
+
+            return $once === null ? $recall() : $this->access->run($auth, fn (): array => $once($recall));
         }
         $plans = $this->approvers->forGraph($auth, json_decode($version->graph_json, true, flags: JSON_THROW_ON_ERROR), $auth->actorId, null);
 
-        return $this->access->run($auth, function (ConnectionInterface $db, WorkflowActor $actor) use ($key, $hash, $version, $definitionId, $input, $encoded, $plans): array {
-            $company = $actor->companyId;
-            $this->store->fence($db, $company, $key);
-            $prior = $this->store->find($db, Record::Instance, $company, ['operation_id' => $key]);
-            if ($prior !== null) {
-                return $this->replay($prior, $hash);
-            }
-            $current = $this->published($db, $company, $definitionId, true);
-            if ($current->id !== $version->id) {
-                throw new WorkflowProblem('WFL_VERSION_CHANGED', 409);
-            }
-            if ($current->engine !== 'db_dag') {
-                throw new WorkflowProblem('WFL_ENGINE_UNAVAILABLE', 409);
-            }
-            $instance = $this->store->insert($db, Record::Instance, $company, [
-                'definition_id' => $definitionId, 'version_id' => $current->id, 'engine' => $current->engine,
-                'status' => 'running', 'operation_id' => $key, 'input_hash' => $hash, 'subject_type' => $input['subject_type'],
-                'subject_id' => $input['subject_id'], 'initiator_id' => $actor->actorId, 'context_json' => $encoded,
-            ]);
-            $run = $this->execution->fromRow($db, $actor, $instance, $plans);
-            $document = $run->graph->document;
-            if (isset($document['filter']) && !$this->expressions->evaluate($document['filter'], $run->variables(), $document['expression_schema'])) {
-                throw new WorkflowProblem('WFL_TRIGGER_FILTER_MISMATCH', 409);
-            }
-            $this->execution->event($run, 'proc.instance.started', ['definition_id' => $definitionId]);
-            $this->engine->spawn($run, $run->graph->start);
-            $this->engine->tick($run);
+        return $this->access->run($auth, function (ConnectionInterface $db, WorkflowActor $actor) use ($key, $hash, $version, $definitionId, $input, $encoded, $plans, $once): array {
+            $write = function () use ($db, $actor, $key, $hash, $version, $definitionId, $input, $encoded, $plans): array {
+                $company = $actor->companyId;
+                $this->store->fence($db, $company, $key);
+                $prior = $this->store->find($db, Record::Instance, $company, ['operation_id' => $key]);
+                if ($prior !== null) {
+                    return $this->replay($prior, $hash);
+                }
+                $current = $this->published($db, $company, $definitionId, true);
+                if ($current->id !== $version->id) {
+                    throw new WorkflowProblem('WFL_VERSION_CHANGED', 409);
+                }
+                if ($current->engine !== 'db_dag') {
+                    throw new WorkflowProblem('WFL_ENGINE_UNAVAILABLE', 409);
+                }
+                $instance = $this->store->insert($db, Record::Instance, $company, [
+                    'definition_id' => $definitionId, 'version_id' => $current->id, 'engine' => $current->engine,
+                    'status' => 'running', 'operation_id' => $key, 'input_hash' => $hash, 'subject_type' => $input['subject_type'],
+                    'subject_id' => $input['subject_id'], 'initiator_id' => $actor->actorId, 'context_json' => $encoded,
+                ]);
+                $run = $this->execution->fromRow($db, $actor, $instance, $plans);
+                $document = $run->graph->document;
+                if (isset($document['filter']) && !$this->expressions->evaluate($document['filter'], $run->variables(), $document['expression_schema'])) {
+                    throw new WorkflowProblem('WFL_TRIGGER_FILTER_MISMATCH', 409);
+                }
+                $this->execution->event($run, 'proc.instance.started', ['definition_id' => $definitionId]);
+                $this->engine->spawn($run, $run->graph->start);
+                $this->engine->tick($run);
 
-            return $this->execution->describe($instance);
+                return $this->execution->describe($instance);
+            };
+
+            return $once === null ? $write() : $once($write);
         });
     }
 

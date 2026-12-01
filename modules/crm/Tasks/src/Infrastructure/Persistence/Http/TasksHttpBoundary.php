@@ -10,6 +10,8 @@ use FlexCrm\Modules\Tasks\Domain\Task\TaskRuleViolation;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Packman\Errors\Enums\ErrorCategory;
+use Packman\Panels\Exceptions\SavedViews\SavedViewException;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
 
@@ -21,6 +23,15 @@ final class TasksHttpBoundary
             return $next($request);
         } catch (WireError|TaskRuleViolation $error) {
             return self::problem($error);
+        } catch (SavedViewException $error) {
+            [$code, $status] = match ($error->errorDescriptor()->category) {
+                ErrorCategory::Authorization => ['authorization_denied', 403],
+                ErrorCategory::Conflict => ['saved_view_conflict', 409],
+                ErrorCategory::NotFound => ['resource_not_found', 404],
+                default => ['validation_failed', 422],
+            };
+
+            return self::problem(new WireError($code, $status, $error->getMessage()));
         } catch (TooManyRequestsHttpException) {
             return self::problem(new WireError('rate_limit_exceeded', 429, 'Rate limit exceeded.', retryable: true));
         } catch (QueryException $query) {

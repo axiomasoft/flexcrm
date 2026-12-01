@@ -9,10 +9,11 @@ use FlexChassis\Wire\WireError;
 use FlexChassis\Wire\WireOperation;
 use Illuminate\Contracts\Foundation\Application;
 use LogicException;
+use Opis\JsonSchema\Validator;
 
 final readonly class CrmWireOperationCatalog
 {
-    /** @param array<string, array{operation: WireOperation, callers: list<string>}> $routes */
+    /** @param array<string, array{operation: WireOperation, callers: list<string>, request: string}> $routes */
     private function __construct(private array $routes) {}
 
     public static function load(Application $app): self
@@ -46,6 +47,7 @@ final readonly class CrmWireOperationCatalog
             $routes[$uri] = [
                 'operation' => new WireOperation($name, 'POST', $uri, $record['mutation']),
                 'callers' => $record['callers'],
+                'request' => json_encode($record['request'], JSON_THROW_ON_ERROR),
             ];
         }
 
@@ -55,6 +57,20 @@ final readonly class CrmWireOperationCatalog
     public function operation(string $path): ?WireOperation
     {
         return $this->routes[$path]['operation'] ?? null;
+    }
+
+    /** @return list<WireOperation> */
+    public function operations(): array
+    {
+        return array_column($this->routes, 'operation');
+    }
+
+    public function assertPayload(WireCall $call): void
+    {
+        $schema = $this->routes[$call->operation->path]['request'];
+        if (!(new Validator())->validate($call->payload(), $schema)->isValid()) {
+            throw new WireError('validation_failed', 422, 'Invalid CRM Wire input.');
+        }
     }
 
     public function assertIssuer(WireCall $call): void

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Crm\Application\Stage\Actions;
 
+use Closure;
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
 use FlexChassis\Kernel\Entitlements\LocalEntityCapPort;
 use FlexCrm\Modules\AccessControl\Contracts\AccessPipelinePort;
@@ -32,7 +33,7 @@ final readonly class CreateSalesRecordAction
     ) {}
 
     /** @param array<string, mixed> $input @return array<string, mixed> */
-    public function execute(SalesEntity $entity, array $input, string $key, string $hash): array
+    public function execute(SalesEntity $entity, array $input, string $key, string $hash, ?Closure $beforeCreate = null): array
     {
         $command = 'crm.'.$entity->value.'.create';
         $pipeline = $input['pipeline_id'] ?? null;
@@ -49,7 +50,7 @@ final readonly class CreateSalesRecordAction
         $auth = $this->access->prepare($command, SalesRecordFields::readable($entity), input: $input, resource: $facts);
         $cap = $entity === SalesEntity::Deal ? $this->quotas->prepare($auth->accountId, $command, 'crm.deals.max', $auth->policyEpoch) : null;
 
-        $result = $this->access->execute($auth, function () use ($auth, $entity, $input, $cap, $key, $hash, $command, $stage, $pipeline): array {
+        $result = $this->access->execute($auth, function () use ($auth, $entity, $input, $cap, $key, $hash, $command, $stage, $pipeline, $beforeCreate): array {
             $this->locks->acquireLock('crm_idempotency', $auth->companyId.':'.$command.':'.$key);
             $replay = $this->idempotency->begin($auth->companyId, $command, $key, $hash);
             if ($replay !== null) {
@@ -64,6 +65,9 @@ final readonly class CreateSalesRecordAction
             $cap?->assertAndIncrement($auth->companyId, 'crm.deals.max');
             unset($input['pipeline_id']);
             $input['owner_id'] = $auth->actorId;
+            if ($beforeCreate !== null) {
+                $input += $beforeCreate();
+            }
             $record = SalesRecordFields::project($entity, $this->stages->initialize($entity, $pipeline, $input, $stage));
             $this->idempotency->complete($auth->companyId, $command, $key, 201, ['record' => $record]);
 

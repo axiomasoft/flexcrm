@@ -1611,7 +1611,7 @@
     "description": "Search visible records with the slug-specific view permission and ready projections.",
     "risk_class": "read",
     "requires_confirmation": false,
-    "tariff_feature": null,
+    "tariff_feature": "attributes.entities.custom_create",
     "required_capability": "sp.dynamic.record.view",
     "confirmation_ttl_seconds": null,
     "idempotency_required": false,
@@ -1646,7 +1646,7 @@
         "slug"
       ]
     },
-    "contract_hash": "sha-256:9e18ff9e9d114c976d6f2b89688b17a76a7e1c64502e8ccff190e8f4d1aa4394"
+    "contract_hash": "sha-256:151920878b99a9607a12a622c33db4c2261c346aad1a208732684a6dd9c90204"
   },
   {
     "name": "sp.create_record",

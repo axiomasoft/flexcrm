@@ -8,6 +8,7 @@ use App\Tenancy\OrgScopeExtensionDecoder;
 use App\Tenancy\OrgScopeFacility;
 use FlexChassis\Runtime\Tenancy\TenantRefBridge;
 use FlexChassis\Wire\WireError;
+use FlexCrm\Modules\AccessControl\Infrastructure\Wire\CrmWireRoleProof;
 use FlexCrm\Modules\OrgStructure\Contracts\AccessProofContract;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Http\Request;
@@ -60,7 +61,7 @@ final readonly class AdmittedClaimsExtractor
             'company_mode' => $scope['companyMode'],
             'principal_id' => $proof->principalId(),
             'principal_type' => $proof->principalType() === 'api_key' ? 'api_key' : 'user',
-            'channel' => match ($proof->principalType()) {
+            'channel' => $proof instanceof CrmWireRoleProof ? $proof->channel() : match ($proof->principalType()) {
                 'api_key' => 'api_key',
                 'spa' => 'web_session',
                 'assertion' => $agent === null ? 'oauth_token' : 'mcp_session',

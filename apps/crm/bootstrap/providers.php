@@ -7,12 +7,14 @@ use FlexCrm\Modules\AccessControl\Infrastructure\AccessControlServiceProvider;
 use FlexCrm\Modules\Crm\Infrastructure\Providers\CrmBaseServiceProvider;
 use FlexCrm\Modules\Crm\Infrastructure\Providers\CrmSalesServiceProvider;
 use FlexCrm\Modules\Crm\Infrastructure\Providers\CrmTimelineServiceProvider;
+use FlexCrm\Modules\Crm\Presentation\Http\Routes\CrmApiServiceProvider;
 use FlexCrm\Modules\DynamicProcesses\Infrastructure\Providers\DynamicProcessesServiceProvider;
 use FlexCrm\Modules\DynamicProcesses\Infrastructure\Providers\SmartProcessesServiceProvider;
 use FlexCrm\Modules\OrgStructure\Infrastructure\OrgStructureServiceProvider;
 use FlexCrm\Modules\Tasks\Infrastructure\Providers\TasksAdvancedServiceProvider;
 use FlexCrm\Modules\Tasks\Infrastructure\Providers\TasksCoreServiceProvider;
 use FlexCrm\Modules\Tasks\Infrastructure\Providers\WakeupAndViewsServiceProvider;
+use FlexCrm\Modules\Tasks\Presentation\Http\Routes\SavedViewRoutesServiceProvider;
 use Tenant\Laravel\TenantServiceProvider;
 
 // The scaffold's lockfile has no App namespace mapping.
@@ -26,7 +28,7 @@ require_once dirname(__DIR__, 3).'/modules/crm/Tasks/src/Infrastructure/Provider
 require_once dirname(__DIR__, 3).'/modules/crm/Tasks/src/Infrastructure/Providers/TasksAdvancedServiceProvider.php';
 
 spl_autoload_register(static function (string $class): void {
-    foreach (['Crm', 'DynamicProcesses'] as $module) {
+    foreach (['Crm', 'DynamicProcesses', 'Tasks'] as $module) {
         $prefix = 'FlexCrm\\Modules\\'.$module.'\\';
         if (str_starts_with($class, $prefix)) {
             $file = dirname(__DIR__, 3).'/modules/crm/'.$module.'/src/'.str_replace('\\', '/', substr($class, strlen($prefix))).'.php';
@@ -56,4 +58,6 @@ return [
     DynamicProcessesServiceProvider::class,
     SmartProcessesServiceProvider::class,
     CrmTimelineServiceProvider::class,
+    CrmApiServiceProvider::class,
+    SavedViewRoutesServiceProvider::class,
 ];
