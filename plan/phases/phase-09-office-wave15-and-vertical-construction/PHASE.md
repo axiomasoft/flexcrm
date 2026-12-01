@@ -1,7 +1,7 @@
 # Phase 09 — Digital Office Wave 1.5 (`Calendar` & RU `Attendance` 144-ФЗ), `VerticalHost` Composition Seam, `vert_construction` & `Proxyma` Egress
 
 > **Status:** `FINALIZED — Ready for Swarm Execution` (`P9.1..P9.7`, 7 mechanical task cards).  
-> **Roadmap Position:** **Stage 2 (Wave 1.5 + Reference Industry Vertical)** — extends `apps/crm-core` (`office_ops`) and proves on a live Russian general-contractor vertical (`vert_construction`, **17** physical `cns_*` tables [`16` domain + `cns_subcontractor_access`] + 421/пр + `Proxyma` Joint Claim) that deep industry apps mount cleanly with **zero core pollution** (`ADR-067..074`).
+> **Roadmap Position:** **Stage 2 (Wave 1.5 + Reference Industry Vertical)** — extends `apps/crm` (`office_ops`) and proves on a live Russian general-contractor vertical (`vert_construction`, **17** physical `cns_*` tables [`16` domain + `cns_subcontractor_access`] + 421/пр + `Proxyma` Joint Claim) that deep industry apps mount cleanly with **zero core pollution** (`ADR-067..074`).
 
 ---
 
@@ -11,9 +11,9 @@
 |---|---|
 | **Phase ID** | `Phase 09` (`phase-09-office-wave15-and-vertical-construction`) |
 | **Objective** | Deliver Wave 1.5 Digital Office (`Calendar`: 16 `office_ops.cal_*`, two-phase DST `RecurrenceEngine`, partial GiST `[)` booking, 156-ФЗ consents, atomic `MeetingPairService`, 3-phase CalDAV; `Attendance`: 16 `office_ops.att_*`, ТК РФ 144-ФЗ `120h/240h` cliff, `StateMachine::fire`, holding-safe `att_absences` GiST WITH `company_id WITH =`, T-13 `auto_closed` = `НН` code 30 w/ `0` payable minutes, unified `geo_ip_control_enabled` + `att_employee_lna_acks`, architectural zero-surveillance), build `VerticalHost` via composition (`VerticalModuleContract` + separate `ExtensionPlugin`, zero runtime DDL / zero `DROP TABLE`, 6 zero-core-pollution CI gates), deploy `vert_construction` (**17** physical `cns_*` [`16` domain + `cns_subcontractor_access`, separate from 4 logical projections], 4-contour command-specific fail-closed `RESTRICTIVE` subcontractor RLS, L2 intercompany mirroring, hardened `L2-24` KS-2 anti-overbilling trigger + CO-safe unique index, KS-3 22% VAT, 421/пр Smeta via `AgentHub` + Univer CF-Safe Worktree + `KnowKit` `ai.ai_catalog_mounts`), and mount governed `Proxyma` (`ai_pxm`, 32 `pxm_*`, `OwnerAuthority` + `SqlConnectionParticipant` invoking narrow `SECURITY DEFINER` `ai_pxm.claim_send_locked_v1(...)` keeping `V6`/`W12` green, client-side UKЭP, `unknown_reconcile`). |
-| **Concrete Input Dependencies** | `P0.8` (`proxyma` PHP `<8.7`/Packman `0.1.2`/mTLS), `P4.9` (`crm-core` CRM/Tasks/DynamicProcesses/WakeupDriver), `P5.6` / `P5.7` (`office-files` DocumentTemplates Typst T-13/KS-2/KS-3 + Vaulter/Sheets/LegalHold), `P7.7` (`ai-gateway` MCP/AgentHub/KnowKit/ControLLM) |
+| **Concrete Input Dependencies** | `P0.8` (`proxyma` PHP `<8.7`/Packman `0.1.2`/mTLS), `P4.9` (`crm` CRM/Tasks/DynamicProcesses/WakeupDriver), `P5.6` / `P5.7` (`files` DocumentTemplates Typst T-13/KS-2/KS-3 + Vaulter/Sheets/LegalHold), `P7.7` (`ai` MCP/AgentHub/KnowKit/ControLLM) |
 | **Parallelism** | `parallel = 1` inside `flexcrm` monorepo; strict **`executor != reviewer`** on every task |
-| **Affected Cells / Schemas** | `apps/crm-core` (`office_ops`, `vert_construction`, `org.mod_*`), `apps/ai-gateway` (`ai_pxm`, `ai.ai_catalog_mounts`, `AgentHub`, MCP Hub), `apps/office-files` (`vaulter-sheets`, Typst KS-2/KS-3/T-13, `NodeDeletionGuard`), `apps/comms-social` (`vertical_discussions`), `contracts/`, `architecture/manifests/` |
+| **Affected Cells / Schemas** | `apps/crm` (`office_ops`, `vert_construction`, `org.mod_*`), `apps/ai` (`ai_pxm`, `ai.ai_catalog_mounts`, `AgentHub`, MCP Hub), `apps/files` (`vaulter-sheets`, Typst KS-2/KS-3/T-13, `NodeDeletionGuard`), `apps/messenger` (`vertical_discussions`), `contracts/`, `architecture/manifests/` |
 | **Canonical Specs & ADRs** | [DDL-06 §3–§4](../../specs/ddl/06-ai-commerce-verticals-ops.md) · [Contracts-06 §4–§5](../../specs/contracts/06-ai-mcp-commerce-verticals-ops.md) · [Flow-05 §4 E2E-16](../../specs/flows/05-ai-mcp-hitl-rag-and-verticals.md#4-e2e-16-construction-vertical-e2e-ks-2-anti-overbilling-421пр-smeta--proxyma-egress) · [Access-04](../../specs/access/04-endpoint-and-mcp-authorization-matrix.md) · [Safety-02 #9–#13/#44–#50/DS-09/DS-10](../../specs/safety/02-domain-security-and-ai-invariants.md) · [ADR-067..074](../../decisions/09-verticals-calendar-attendance.md) |
 | **Phase GREEN Auditor** | `agy (:ro git archive) · gemini-4-neon-high` or `codex -s read-only · gpt-6.2-astra · effort=high` *(strictly author-excluded from executors `Hydrogen` & `Sol`)* |
 
@@ -44,13 +44,13 @@ flowchart LR
 
 | Task ID | Mechanical Task Card | Cell(s) | Concrete Deps | Executor | Independent Reviewer (`executor != reviewer`) | Primary Deliverables |
 |---|---|---|---|---|---|---|
-| **`P9.1`** | [P9.1-calendar-dst-rrule-gist-booking-and-meeting-pair.md](./P9.1-calendar-dst-rrule-gist-booking-and-meeting-pair.md) | `apps/crm-core` | `P4.9` | `agy · gemini-4-hydrogen-high` | `codex -s read-only · gpt-6.2-astra · effort=high` | 16 `office_ops.cal_*` (`FORCE RLS`), DST `RecurrenceEngine`, GIST `[)` `#9/#13`, 156-ФЗ consents, `MeetingPairService`, 3-phase `sabre/dav` |
-| **`P9.2`** | [P9.2-attendance-tk-rf-144fz-gist-absences-and-t13-export.md](./P9.2-attendance-tk-rf-144fz-gist-absences-and-t13-export.md) | `apps/crm-core`, `modules/office-files` | **`P4.9, P5.6`** | `codex · gpt-6.2-sol · effort=high` | `agy (:ro git archive) · gemini-4-neon-high` | 16 `office_ops.att_*`, `StateMachine::fire`, 144-ФЗ `120h/240h`, GIST w/ `company_id`, T-13 `t13-timesheet.typ` (`auto_closed`=`НН`/0 min), `geo_ip_control_enabled` + `att_employee_lna_acks`, zero-surveillance `#46`, `app:attendance` |
-| **`P9.3`** | [P9.3-vertical-host-composition-seam-and-zero-pollution-gates.md](./P9.3-vertical-host-composition-seam-and-zero-pollution-gates.md) | `apps/crm-core` | `P4.9, P5.7, P7.7` | `agy · gemini-4-hydrogen-high` | `codex -s read-only · gpt-6.2-astra · effort=high` | Composition `VerticalModuleContract` + `ExtensionPlugin`, upstream `ddl_mode: 'schema_set_managed'`, `app:<slug>`, `VerticalTombstoneResolver`, `423` purge, 6 CI gates |
-| **`P9.4`** | [P9.4-vert-construction-core-16-tables-ks2-ks3-and-rls.md](./P9.4-vert-construction-core-16-tables-ks2-ks3-and-rls.md) | `modules/verticals/Construction`, `apps/crm-core` | `P9.3` | `codex · gpt-6.2-sol · effort=xhigh` | `agy (:ro git archive) · gemini-4-neon-xhigh` | **17** physical `vert_construction.cns_*` (`16` domain + `cns_subcontractor_access`), fail-closed command-specific `RESTRICTIVE` subcon RLS, L2 intercompany, `verify_ks_items_headroom()` + `L2-24` triggers + CO-safe UQ, KS-3 22% VAT, Vaulter/Chatom |
-| **`P9.5`** | [P9.5-vert-construction-421pr-smeta-agenthub-and-univer.md](./P9.5-vert-construction-421pr-smeta-agenthub-and-univer.md) | `Construction`, `apps/ai-gateway`, `apps/office-files` | `P9.4, P7.7` | `agy · gemini-4-hydrogen-high` | `codex -s read-only · gpt-6.2-astra · effort=high` | 421/пр BIM/RIM via `AgentHub` (`bwrap`, 22% VAT, 7-dec), Univer CF-Safe Worktree, Typst KS-2/KS-3, `KnowKit` `ai.ai_catalog_mounts` |
-| **`P9.6`** | [P9.6-proxyma-external-egress-joint-claim-and-ukep-submit.md](./P9.6-proxyma-external-egress-joint-claim-and-ukep-submit.md) | `apps/ai-gateway`, `Construction` | `P7.1, P9.4, P9.5, P0.8` | `agy · gemini-4-hydrogen-xhigh` | `codex -s read-only · gpt-6.2-astra · effort=high` | Additive `ai_pxm.claim_send_locked_v1` (`V6`/`W12` green) + `CommitLatch`, GOST mTLS, client UKЭP, `unknown_reconcile` built on `P7.1`'s installed `ai_pxm` schema |
-| **`P9.7`** | [P9.7-wave15-vertical-rest-mcp-and-e2e-qualification.md](./P9.7-wave15-vertical-rest-mcp-and-e2e-qualification.md) | `apps/crm-core`, `apps/ai-gateway`, `contracts/` | `P9.1, P9.2, P9.6` | `codex · gpt-6.2-sol · effort=high` | `agy (:ro git archive) · gemini-4-neon-high` | OpenAPI 3.1 + 12 `cal.*` + 13 `att.*` + exact **17** `construction.*` MCP tools (`cns.*`, `vert.construction.smeta_ai`, `construction.submit_external_package`), slot toggle E2E, GIST & KS-2 races, 0 core-pollution CI check |
+| **`P9.1`** | [P9.1-calendar-dst-rrule-gist-booking-and-meeting-pair.md](./P9.1-calendar-dst-rrule-gist-booking-and-meeting-pair.md) | `apps/crm` | `P4.9` | `agy · gemini-4-hydrogen-high` | `codex -s read-only · gpt-6.2-astra · effort=high` | 16 `office_ops.cal_*` (`FORCE RLS`), DST `RecurrenceEngine`, GIST `[)` `#9/#13`, 156-ФЗ consents, `MeetingPairService`, 3-phase `sabre/dav` |
+| **`P9.2`** | [P9.2-attendance-tk-rf-144fz-gist-absences-and-t13-export.md](./P9.2-attendance-tk-rf-144fz-gist-absences-and-t13-export.md) | `apps/crm`, `modules/files` | **`P4.9, P5.6`** | `codex · gpt-6.2-sol · effort=high` | `agy (:ro git archive) · gemini-4-neon-high` | 16 `office_ops.att_*`, `StateMachine::fire`, 144-ФЗ `120h/240h`, GIST w/ `company_id`, T-13 `t13-timesheet.typ` (`auto_closed`=`НН`/0 min), `geo_ip_control_enabled` + `att_employee_lna_acks`, zero-surveillance `#46`, `app:attendance` |
+| **`P9.3`** | [P9.3-vertical-host-composition-seam-and-zero-pollution-gates.md](./P9.3-vertical-host-composition-seam-and-zero-pollution-gates.md) | `apps/crm` | `P4.9, P5.7, P7.7` | `agy · gemini-4-hydrogen-high` | `codex -s read-only · gpt-6.2-astra · effort=high` | Composition `VerticalModuleContract` + `ExtensionPlugin`, upstream `ddl_mode: 'schema_set_managed'`, `app:<slug>`, `VerticalTombstoneResolver`, `423` purge, 6 CI gates |
+| **`P9.4`** | [P9.4-vert-construction-core-16-tables-ks2-ks3-and-rls.md](./P9.4-vert-construction-core-16-tables-ks2-ks3-and-rls.md) | `modules/verticals/Construction`, `apps/crm` | `P9.3` | `codex · gpt-6.2-sol · effort=xhigh` | `agy (:ro git archive) · gemini-4-neon-xhigh` | **17** physical `vert_construction.cns_*` (`16` domain + `cns_subcontractor_access`), fail-closed command-specific `RESTRICTIVE` subcon RLS, L2 intercompany, `verify_ks_items_headroom()` + `L2-24` triggers + CO-safe UQ, KS-3 22% VAT, Vaulter/Chatom |
+| **`P9.5`** | [P9.5-vert-construction-421pr-smeta-agenthub-and-univer.md](./P9.5-vert-construction-421pr-smeta-agenthub-and-univer.md) | `Construction`, `apps/ai`, `apps/files` | `P9.4, P7.7` | `agy · gemini-4-hydrogen-high` | `codex -s read-only · gpt-6.2-astra · effort=high` | 421/пр BIM/RIM via `AgentHub` (`bwrap`, 22% VAT, 7-dec), Univer CF-Safe Worktree, Typst KS-2/KS-3, `KnowKit` `ai.ai_catalog_mounts` |
+| **`P9.6`** | [P9.6-proxyma-external-egress-joint-claim-and-ukep-submit.md](./P9.6-proxyma-external-egress-joint-claim-and-ukep-submit.md) | `apps/ai`, `Construction` | `P7.1, P9.4, P9.5, P0.8` | `agy · gemini-4-hydrogen-xhigh` | `codex -s read-only · gpt-6.2-astra · effort=high` | Additive `ai_pxm.claim_send_locked_v1` (`V6`/`W12` green) + `CommitLatch`, GOST mTLS, client UKЭP, `unknown_reconcile` built on `P7.1`'s installed `ai_pxm` schema |
+| **`P9.7`** | [P9.7-wave15-vertical-rest-mcp-and-e2e-qualification.md](./P9.7-wave15-vertical-rest-mcp-and-e2e-qualification.md) | `apps/crm`, `apps/ai`, `contracts/` | `P9.1, P9.2, P9.6` | `codex · gpt-6.2-sol · effort=high` | `agy (:ro git archive) · gemini-4-neon-high` | OpenAPI 3.1 + 12 `cal.*` + 13 `att.*` + exact **17** `construction.*` MCP tools (`cns.*`, `vert.construction.smeta_ai`, `construction.submit_external_package`), slot toggle E2E, GIST & KS-2 races, 0 core-pollution CI check |
 
 ---
 
@@ -73,25 +73,25 @@ php tools/bin/contracts compat --base-dir="${BASE_CONTRACTS_DIR}" --out="${OUT}/
 jq -e '(has("base") | not) and (.note == null) and (.base_operations > 0) and (.compared_operations > 0) and (.base_events > 0) and (.compared_events > 0) and (.breaking == 0) and (.errors == 0)' "${OUT}/contracts-compat.json"
 
 (cd tools/deptrac && ../vendor/bin/deptrac analyse --config-file=layers.yaml --no-progress \
-  && ../vendor/bin/deptrac analyse --config-file=modules-crm-core.yaml --no-progress \
-  && ../vendor/bin/deptrac analyse --config-file=modules-ai-gateway.yaml --no-progress)
+  && ../vendor/bin/deptrac analyse --config-file=modules-crm.yaml --no-progress \
+  && ../vendor/bin/deptrac analyse --config-file=modules-ai.yaml --no-progress)
 php tools/tests/static-arch/run.php
-for cell in crm-core ai-gateway office-files; do
+for cell in crm ai files; do
   php tools/bin/isolation "${cell}" --out="${OUT}/isolation"
   php tools/tests/isolation-gate.php "${OUT}/isolation/${cell}.json"
 done
 
 CRM_TEST_RUN_ID="$(php -r 'echo bin2hex(random_bytes(4));')"
-FLEXCRM_TEST_RUN_ID="${CRM_TEST_RUN_ID}" TEST_RUN_ID="${CRM_TEST_RUN_ID}" DB_TEST_OUT="${OUT}/db" tools/bin/db catalog --cell=crm-core --out="${OUT}/db/crm-catalog.json"
+FLEXCRM_TEST_RUN_ID="${CRM_TEST_RUN_ID}" TEST_RUN_ID="${CRM_TEST_RUN_ID}" DB_TEST_OUT="${OUT}/db" tools/bin/db catalog --cell=crm --out="${OUT}/db/crm-catalog.json"
 test -s "${OUT}/db/crm-catalog.json"
-FLEXCRM_TEST_RUN_ID="${CRM_TEST_RUN_ID}" TEST_RUN_ID="${CRM_TEST_RUN_ID}" DB_TEST_OUT="${OUT}/db" tools/bin/db verify --cell=crm-core --catalog="${OUT}/db/crm-catalog.json"
-FLEXCRM_TEST_RUN_ID="${CRM_TEST_RUN_ID}" TEST_RUN_ID="${CRM_TEST_RUN_ID}" tools/bin/db matrix --cell=crm-core
+FLEXCRM_TEST_RUN_ID="${CRM_TEST_RUN_ID}" TEST_RUN_ID="${CRM_TEST_RUN_ID}" DB_TEST_OUT="${OUT}/db" tools/bin/db verify --cell=crm --catalog="${OUT}/db/crm-catalog.json"
+FLEXCRM_TEST_RUN_ID="${CRM_TEST_RUN_ID}" TEST_RUN_ID="${CRM_TEST_RUN_ID}" tools/bin/db matrix --cell=crm
 
 AI_TEST_RUN_ID="$(php -r 'echo bin2hex(random_bytes(4));')"
-FLEXCRM_TEST_RUN_ID="${AI_TEST_RUN_ID}" TEST_RUN_ID="${AI_TEST_RUN_ID}" DB_TEST_OUT="${OUT}/db" tools/bin/db catalog --cell=ai-gateway --out="${OUT}/db/ai-catalog.json"
+FLEXCRM_TEST_RUN_ID="${AI_TEST_RUN_ID}" TEST_RUN_ID="${AI_TEST_RUN_ID}" DB_TEST_OUT="${OUT}/db" tools/bin/db catalog --cell=ai --out="${OUT}/db/ai-catalog.json"
 test -s "${OUT}/db/ai-catalog.json"
-FLEXCRM_TEST_RUN_ID="${AI_TEST_RUN_ID}" TEST_RUN_ID="${AI_TEST_RUN_ID}" DB_TEST_OUT="${OUT}/db" tools/bin/db verify --cell=ai-gateway --catalog="${OUT}/db/ai-catalog.json"
-tools/bin/suite --cell=crm-core --cell=ai-gateway --junit-out="${OUT}/junit.xml"
+FLEXCRM_TEST_RUN_ID="${AI_TEST_RUN_ID}" TEST_RUN_ID="${AI_TEST_RUN_ID}" DB_TEST_OUT="${OUT}/db" tools/bin/db verify --cell=ai --catalog="${OUT}/db/ai-catalog.json"
+tools/bin/suite --cell=crm --cell=ai --junit-out="${OUT}/junit.xml"
 ```
 
 ### Definition of Done (Phase 09)
