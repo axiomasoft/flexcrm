@@ -1,0 +1,21 @@
+{
+    "name": "flexcrm/mcp-hub",
+    "description": "FlexCRM stateless MCP hub and progressive tool discovery",
+    "type": "library",
+    "license": "proprietary",
+    "require": {
+        "php": "^8.6",
+        "ext-curl": "*",
+        "ext-mbstring": "*",
+        "ext-sodium": "*",
+        "axiomasoft/flex-wire": "^1.0",
+        "axiomasoft/packman": "0.1.2",
+        "knowkit/mcp-bridge": "0.1.0",
+        "opis/json-schema": "^2.6"
+    },
+    "autoload": {
+        "psr-4": {
+            "FlexCrm\\Modules\\McpHub\\": "src/"
+        }
+    }
+}

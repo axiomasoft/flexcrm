@@ -34,7 +34,8 @@
         "agentools/platform-chatom": "0.1.0",
         "agentools/platform-knowledge": "0.1.0",
         "ext-curl": "*",
-        "ext-hash": "*"
+        "ext-hash": "*",
+        "flexcrm/mcp-hub": "^1.0"
     },
     "conflict": {
         "axiomasoft/corex": "*"
@@ -49,11 +50,24 @@
     "repositories": [
         {
             "type": "path",
-            "url": "../../packages/*"
+            "url": "../../packages/*",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/flex-kernel": "1.0.0",
+                    "axiomasoft/flex-wire": "1.0.0"
+                }
+            }
         },
         {
             "type": "path",
-            "url": "../../modules/ai/*"
+            "url": "../../modules/ai/*",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "flexcrm/mcp-hub": "1.0.0"
+                }
+            }
         },
         {
             "type": "path",

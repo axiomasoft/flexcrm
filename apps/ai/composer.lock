@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "2bf112beb95ac3787525ced1e5895054",
+    "content-hash": "cba657899bd5b59930adcae2ce2e5ddc",
     "packages": [
         {
             "name": "agentools/chatom",
@@ -786,6 +786,71 @@
                 "MIT"
             ],
             "description": "Zero-float AI usage normalization, canonical JSON, dual valuation, output clamping, and SPI contracts for ControLLM.",
+            "transport-options": {
+                "relative": true
+            }
+        },
+        {
+            "name": "axiomasoft/flex-kernel",
+            "version": "1.0.0",
+            "dist": {
+                "type": "path",
+                "url": "../../packages/kernel",
+                "reference": "469936b1bbf5b5cdf179540ddf8898050b82ed5b"
+            },
+            "require": {
+                "brick/math": "^1.0",
+                "ext-pdo": "*",
+                "illuminate/database": "^13.0",
+                "php": ">=8.4 <8.7"
+            },
+            "require-dev": {
+                "phpunit/phpunit": "^11.5"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "FlexChassis\\Kernel\\": "src/"
+                }
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "FlexChassis\\Kernel\\Tests\\": "tests/"
+                }
+            },
+            "license": [
+                "MIT"
+            ],
+            "description": "Product-neutral chassis kernel providing scope descriptors, single-RTT tenant SQL transactions, migration and local port guards, declarative state machines, event/port contracts, ltree codec, and zero-float money arithmetic.",
+            "transport-options": {
+                "relative": true
+            }
+        },
+        {
+            "name": "axiomasoft/flex-wire",
+            "version": "1.0.0",
+            "dist": {
+                "type": "path",
+                "url": "../../packages/wire",
+                "reference": "12bec8465ab90e638f8c479af71cb967bc53b0c8"
+            },
+            "require": {
+                "axiomasoft/flex-kernel": "^1.0",
+                "ext-curl": "*",
+                "ext-hash": "*",
+                "ext-mbstring": "*",
+                "php": "^8.6"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "FlexChassis\\Wire\\": "src/"
+                }
+            },
+            "license": [
+                "MIT"
+            ],
+            "description": "Signed cross-cell RPC, canonical JSON and PostgreSQL command idempotency.",
             "transport-options": {
                 "relative": true
             }
@@ -1938,6 +2003,38 @@
             ],
             "time": "2026-11-22T16:52:20+00:00",
             "published-time": "2026-11-22T22:05:57+00:00"
+        },
+        {
+            "name": "flexcrm/mcp-hub",
+            "version": "1.0.0",
+            "dist": {
+                "type": "path",
+                "url": "../../modules/ai/McpHub",
+                "reference": "9442f909220493302091d3aa9b74d543f30e7224"
+            },
+            "require": {
+                "axiomasoft/flex-wire": "^1.0",
+                "axiomasoft/packman": "0.1.2",
+                "ext-curl": "*",
+                "ext-mbstring": "*",
+                "ext-sodium": "*",
+                "knowkit/mcp-bridge": "0.1.0",
+                "opis/json-schema": "^2.6",
+                "php": "^8.6"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "FlexCrm\\Modules\\McpHub\\": "src/"
+                }
+            },
+            "license": [
+                "proprietary"
+            ],
+            "description": "FlexCRM stateless MCP hub and progressive tool discovery",
+            "transport-options": {
+                "relative": true
+            }
         },
         {
             "name": "fruitcake/php-cors",

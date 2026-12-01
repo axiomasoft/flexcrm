@@ -1,0 +1,161 @@
+<?php
+
+declare(strict_types=1);
+
+namespace FlexCrm\Modules\McpHub\Infrastructure;
+
+use FlexChassis\Wire\Jcs\JcsCanonicalizer;
+use FlexChassis\Wire\Signing\WireContext;
+use FlexChassis\Wire\Signing\WireHeaderConfig;
+use FlexChassis\Wire\WireError;
+use FlexCrm\Modules\McpHub\Contracts\McpFailure;
+use FlexCrm\Modules\McpHub\Contracts\McpIdentity;
+use FlexCrm\Modules\McpHub\Contracts\McpPrincipal;
+use InvalidArgumentException;
+use JsonException;
+use SodiumException;
+use stdClass;
+
+final readonly class McpScopeAuthenticator
+{
+    /** @param list<string> $origins @param array<string, string> $publicKeys */
+    public function __construct(
+        private JcsCanonicalizer $jcs,
+        private string $issuer,
+        private array $origins,
+        private array $publicKeys,
+    ) {}
+
+    public function authenticate(?string $origin, ?string $authorization, string $audience, int $now): McpPrincipal
+    {
+        if ($origin === null || !in_array($origin, $this->origins, true)) {
+            throw new McpFailure('origin_forbidden', 403, -32003);
+        }
+        try {
+            if ($this->issuer === '' || !str_starts_with($audience, 'https://') || $authorization === null
+                || strlen($authorization) > 32768
+                || preg_match('/\ABearer ([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)\z/i', $authorization, $parts) !== 1) {
+                throw self::unauthorized();
+            }
+            [, $header, $payload, $signature] = $parts;
+            $protected = $this->decode($header);
+            $kid = $protected->kid ?? null;
+            $key = is_string($kid) && $kid !== '' ? base64_decode($this->publicKeys[$kid] ?? '', true) : false;
+            if (($protected->alg ?? null) !== 'EdDSA' || !is_string($protected->typ ?? null)
+                || strcasecmp($protected->typ, 'at+jwt') !== 0
+                || array_diff(array_keys(get_object_vars($protected)), ['alg', 'typ', 'kid']) !== []
+                || $key === false || strlen($key) !== SODIUM_CRYPTO_SIGN_PUBLICKEYBYTES
+                || !sodium_crypto_sign_verify_detached(self::base64Url($signature), $header.'.'.$payload, $key)) {
+                throw self::unauthorized();
+            }
+            $claims = $this->decode($payload);
+            if (($claims->iss ?? null) !== $this->issuer
+                || !in_array($claims->aud ?? null, [$audience, [$audience]], true)
+                || !is_int($claims->exp ?? null) || !is_int($claims->iat ?? null)
+                || $claims->exp <= $now || $claims->iat < 0 || $claims->iat > $now
+                || (property_exists($claims, 'nbf') && (!is_int($claims->nbf) || $claims->nbf > $now))) {
+                throw self::unauthorized();
+            }
+
+            return $this->principal($claims, $now);
+        } catch (WireError|InvalidArgumentException|JsonException|SodiumException) {
+            throw self::unauthorized();
+        }
+    }
+
+    private function principal(stdClass $claims, int $now): McpPrincipal
+    {
+        $kind = $claims->actor_kind ?? null;
+        $run = $claims->delegation_run_id ?? null;
+        $sub = $claims->sub ?? null;
+        $delegated = property_exists($claims, 'act');
+        if (!$this->uuid($sub) || !in_array($kind, ['user', 'agent', 'system'], true)
+            || ($delegated && (!$claims->act instanceof stdClass || !$this->uuid($claims->act->sub ?? null)
+                || $claims->act->sub === $sub || !$this->uuid($run) || $kind === 'user'
+                || $claims->exp - $claims->iat > 900))
+            || (!$delegated && ($kind !== 'user' || $run !== null))) {
+            throw self::unauthorized();
+        }
+
+        $context = WireContext::fromClaims([
+            'account_id' => $claims->account_id ?? null,
+            'company_id' => $claims->company_id ?? null,
+            'company_mode' => $claims->company_mode ?? null,
+            'incarnation' => $claims->incarnation ?? null,
+            'actor_id' => $sub,
+            'active_role_id' => $claims->active_role_id ?? null,
+            'active_role_slug' => $claims->active_role_slug ?? null,
+            'role_revision' => $claims->role_revision ?? null,
+            'policy_epoch' => $claims->policy_epoch ?? null,
+            'access_epoch' => $claims->access_epoch ?? null,
+            'org_epoch' => $claims->org_epoch ?? null,
+            'issuer_cell' => 'ai',
+            'audience_cell' => 'crm',
+            'issued_at_unix_ms' => $now * 1000,
+            'nonce' => bin2hex(random_bytes(16)),
+            'hop_count' => 0,
+        ], new WireHeaderConfig('FlexCrm', 'ai'));
+        if ($context->companyMode->isSystem() || min($context->roleRevision, $context->accessEpoch, $context->orgEpoch) < 1) {
+            throw self::unauthorized();
+        }
+
+        return new McpPrincipal(
+            new McpIdentity(
+                $context->accountId, $context->incarnation, (string) $context->companyId, $context->companyMode->value,
+                $context->actorId, (string) $context->activeRoleId, (string) $context->activeRoleSlug,
+                $context->roleRevision, $context->policyEpoch, $context->accessEpoch, $context->orgEpoch,
+            ),
+            $kind, $run,
+            $this->claimList($claims->tariff_features ?? null),
+            $this->claimList($claims->agent_capabilities ?? null),
+            $this->claimList($claims->tool_allowlist ?? null),
+            $this->claimList($claims->active_role_capabilities ?? null),
+        );
+    }
+
+    /** @return list<string> */
+    private function claimList(mixed $value): array
+    {
+        if (!is_array($value) || !array_is_list($value) || count($value) > 256) {
+            throw self::unauthorized();
+        }
+        foreach ($value as $claim) {
+            if (!is_string($claim) || preg_match('/\A[a-z][a-z0-9_]*(?:[.:][a-z0-9_]+)*\z/', $claim) !== 1) {
+                throw self::unauthorized();
+            }
+        }
+
+        return $value;
+    }
+
+    private function decode(string $part): stdClass
+    {
+        $json = self::base64Url($part);
+        $claims = json_decode($this->jcs->canonicalize($json, zeroFloat: true), flags: JSON_THROW_ON_ERROR);
+        if (!$claims instanceof stdClass) {
+            throw self::unauthorized();
+        }
+
+        return $claims;
+    }
+
+    private static function base64Url(string $value): string
+    {
+        $decoded = base64_decode(strtr($value, '-_', '+/'), true);
+        if ($decoded === false || rtrim(strtr(base64_encode($decoded), '+/', '-_'), '=') !== $value) {
+            throw self::unauthorized();
+        }
+
+        return $decoded;
+    }
+
+    private function uuid(mixed $value): bool
+    {
+        return is_string($value) && preg_match(WireContext::UUID_V7, $value) === 1;
+    }
+
+    private static function unauthorized(): McpFailure
+    {
+        return new McpFailure('invalid_access_token', 401, -32001);
+    }
+}
