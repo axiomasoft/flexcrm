@@ -109,7 +109,7 @@ final class NotificationDispatchFunction
                     INSERT INTO audit.ntf_realtime_delivery_intents
                         (account_id, company_id, source_event_id, recipient_id, delivery_mode, payload_json, is_mandatory_immediate)
                     VALUES (account, p_company, p_source, p_recipient, 'user_private', '{}', mandatory)
-                    ON CONFLICT (source_event_id, recipient_id) DO NOTHING;
+                    ON CONFLICT DO NOTHING;
                 END IF;
                 RETURN true;
             END $$;

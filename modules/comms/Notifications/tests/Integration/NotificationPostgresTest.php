@@ -5,18 +5,16 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Notifications\Tests\Integration;
 
 use FlexChassis\Kernel\Database\TenantSqlTransaction;
-use FlexChassis\Kernel\Scope\SchemaSearchPath;
 use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Kernel\Scope\ScopeMode;
-use FlexChassis\Kernel\Scope\TenantBindingExpectation;
-use FlexChassis\Testing\ServiceComponentTestCase;
 use FlexCrm\Modules\Notifications\Application\Actions\DispatchNotificationBatchHandler;
 use FlexCrm\Modules\Notifications\Application\Ports\Notifications;
 use PHPUnit\Framework\Attributes\Group;
 use Ramsey\Uuid\Uuid;
 
+require_once __DIR__.'/NotificationDatabaseTestCase.php';
+
 #[Group('postgres')]
-final class NotificationPostgresTest extends ServiceComponentTestCase
+final class NotificationPostgresTest extends NotificationDatabaseTestCase
 {
     public function testMandatoryFanoutSurvivesReplayAndRuntimeRlsKeepsRecipientsSeparate(): void
     {
@@ -51,19 +49,31 @@ final class NotificationPostgresTest extends ServiceComponentTestCase
         self::assertFalse($hidden);
     }
 
-    private function scope(string $actor): ScopeContext
+    public function testReplayCompletesAnInterrupted500RecipientFanout(): void
     {
-        $binding = $this->runtimeConnection()->selectOne(
-            'SELECT protocol, owner_id, resource_ref, incarnation, recovery_generation FROM public.tenant_binding WHERE singleton');
-        self::assertNotNull($binding);
-        $account = '00000000-0000-7000-8000-000000000001';
-        $company = '00000000-0000-7000-8000-000000000004';
-        $role = '00000000-0000-7000-8000-000000000006';
+        $db = $this->runtimeConnection();
+        $actor = Uuid::uuid7()->toString();
+        $event = Uuid::uuid7()->toString();
+        $scope = $this->scope($actor);
+        $batch = [];
+        for ($i = 0; $i < 500; ++$i) {
+            $batch[] = (object) [
+                'source_event_id' => $event,
+                'recipient_id' => Uuid::uuid7()->toString(),
+                'category' => 'requires_ack',
+            ];
+        }
+        $dispatch = $this->app->make(DispatchNotificationBatchHandler::class);
+        $deliver = fn (array $items): int => TenantSqlTransaction::run($db, $scope,
+            fn () => $dispatch->handle($scope->scopeId, $items));
+        $worker = $this->workerDatabase()->connection('pgsql');
+        $count = fn (): int => TenantSqlTransaction::readOnly($worker, $this->scope(null),
+            fn () => $worker->table('audit.ntf_notifications')->where('source_event_id', $event)->count());
 
-        return new ScopeContext('flexcrm', $account, $binding->incarnation, $company, ScopeMode::Scoped, [$company],
-            $actor, $role, SchemaSearchPath::from(['comms', 'social', 'audit', 'integration', 'ext', 'pg_temp']),
-            scopeGucNoun: 'company', binding: new TenantBindingExpectation(
-                $binding->resource_ref, $binding->incarnation, $binding->recovery_generation, $binding->protocol, $binding->owner_id,
-            ));
+        self::assertSame(250, $deliver(array_slice($batch, 0, 250)));
+        self::assertSame(250, $count());
+        self::assertSame(250, $deliver($batch));
+        self::assertSame(0, $deliver($batch));
+        self::assertSame(500, $count());
     }
 }

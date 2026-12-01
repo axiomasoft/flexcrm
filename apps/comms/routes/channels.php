@@ -12,7 +12,6 @@ use FlexCrm\Modules\Messenger\Domain\MessengerAccess;
 use FlexCrm\Modules\Messenger\Domain\MessengerProblem;
 use FlexCrm\Modules\Notifications\Application\Ports\ChannelVersions;
 use FlexCrm\Modules\Notifications\Application\Ports\RealtimeChannelAccess;
-use FlexCrm\Modules\Notifications\Contracts\RealtimeChannelNames;
 use FlexCrm\Modules\Notifications\Domain\RealtimePrincipal;
 use FlexCrm\Modules\Notifications\Domain\NotificationInput;
 use FlexCrm\Modules\Notifications\Application\Ports\RealtimeChannelResources;
@@ -104,10 +103,10 @@ return static function (Application $app, Router $router): void {
         $router->post($path, [RealtimeAuthController::class, 'channel'])->middleware('api');
     }
     $router->post('/api/v1/comms/sync/bootstrap', static function (Request $request, RealtimePrincipalResolver $principals,
-        RealtimeChannelNames $names, RealtimeChannelAccess $channels, RealtimeChannelResources $resources,
-        MessengerTransaction $tx, ChannelVersions $versions) {
+        RealtimeChannelResources $resources, MessengerTransaction $tx, ChannelVersions $versions) {
         $principal = $principals->resolve($request) ?? abort(403);
         $access = $request->attributes->get(MessengerAccess::class);
+        abort_unless($access instanceof MessengerAccess && $access->scope === $principal->scope, 403);
         $requested = $request->input('channels');
         if (!is_array($requested) || count($requested) > 20 || ($requested !== [] && array_is_list($requested))) {
             abort(422);
@@ -132,38 +131,54 @@ return static function (Application $app, Router $router): void {
 
             $result[$id] = ['status' => 'revoked'];
             foreach (['msg', 'ent', 'omni'] as $space) {
-                $destination = $names->parse('private-'.$names->versioned($principal->accountHex, $space, $id, $version));
                 try {
-                    if ($destination === null || !$channels->allows($principal, $destination)) {
-                        continue;
-                    }
-                    if ($space !== 'omni' && !$access instanceof MessengerAccess) {
-                        continue;
-                    }
-                    $result[$id] = $tx->run($principal->scope, static function () use (
-                        $access, $versions, $resources, $space, $id, $version, $after, $revision,
-                    ): array {
-                        if ($versions->current($space, $id, lock: true) !== $version) {
-                            return ['status' => 'revoked'];
+                    $entity = null;
+                    $entityVersion = null;
+                    if ($space === 'ent') {
+                        // CRM authorization may perform network I/O. Recheck its ACL version under the final lock.
+                        $candidate = $tx->run($principal->scope, static function () use ($access, $versions, $resources, $id): ?array {
+                            $current = $versions->current('ent', $id);
+                            $coordinates = $current === null ? null : $resources->entity($access->companyId, $id, $current);
+
+                            return $coordinates === null ? null : [
+                                new EntityReference($coordinates['entity_type'], $coordinates['entity_id']), $current,
+                            ];
+                        });
+                        if ($candidate === null) {
+                            continue;
                         }
-                        if ($space === 'ent') {
-                            $entity = $resources->entity($access->companyId, $id, $version);
-                            if ($entity === null) {
-                                return ['status' => 'revoked'];
+                        [$entity, $entityVersion] = $candidate;
+                        $access->require('comms.messenger.enabled');
+                        app(CrmEntityChannelPolicy::class)->authorize($access, $entity, new EntityChannel($id, $entityVersion, 'active'), null);
+                    }
+                    $response = $tx->run($principal->scope, static function () use (
+                        $access, $versions, $resources, $space, $id, $entity, $entityVersion, $after, $revision,
+                    ): ?array {
+                        $liveVersion = $versions->current($space, $id, lock: true);
+                        if ($liveVersion === null) {
+                            return null;
+                        }
+                        if ($entity !== null) {
+                            if ($entityVersion !== $liveVersion
+                                || app(EnsureEntityChannelHandler::class)->authorizedChannel($access, $entity, $liveVersion)->channelId !== $id) {
+                                return null;
                             }
-                            app(EnsureEntityChannelHandler::class)->authorizedChannel($access,
-                                new EntityReference($entity['entity_type'], $entity['entity_id']), $version);
                         } elseif ($space === 'msg') {
                             app(ChannelPolicy::class)->authorize($access, $id);
+                        } else {
+                            $access->require('comms.omnichannel.read');
                         }
 
                         $items = $after === null && $revision > 0 ? null : $resources->delta($space, $id, $after);
 
                         return $items === null
                             ? ['status' => 'gap_repair_required']
-                            : ['status' => 'delta', 'acl_version' => $version, 'messages' => $items];
+                            : ['status' => 'delta', 'acl_version' => $liveVersion, 'messages' => $items];
                     });
-                    break;
+                    if ($response !== null) {
+                        $result[$id] = $response;
+                        break;
+                    }
                 } catch (MessengerProblem $problem) {
                     if (!in_array($problem->status, [403, 404, 409], true)) {
                         throw $problem;

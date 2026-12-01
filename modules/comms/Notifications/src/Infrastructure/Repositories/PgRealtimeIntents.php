@@ -37,7 +37,7 @@ final readonly class PgRealtimeIntents implements RealtimeIntents
             )
             UPDATE {$table} AS intent
             SET {$state} = 'submitting',
-                attempts = pg_catalog.least(intent.attempts + 1, 30000)::smallint,
+                attempts = LEAST(intent.attempts + 1, 30000)::smallint,
                 lease_token = pg_catalog.uuidv7(),
                 lease_expires_at = pg_catalog.clock_timestamp() + interval '30 seconds'
             FROM next WHERE intent.id = next.id RETURNING intent.*",
@@ -91,7 +91,7 @@ final readonly class PgRealtimeIntents implements RealtimeIntents
             "UPDATE {$table}
              SET {$state} = ?, lease_token = NULL, lease_expires_at = NULL,
                  available_at = pg_catalog.clock_timestamp()
-                     + (pg_catalog.least(300, pg_catalog.power(2, pg_catalog.least(attempts, 8))::int) * interval '1 second')
+                     + (pg_catalog.power(2, LEAST(attempts, 8))::int * interval '1 second')
              WHERE id = ? AND lease_token = ? AND {$state} = 'submitting'
                AND lease_expires_at > pg_catalog.clock_timestamp()",
             [$outcome, $intent->id, $intent->lease],

@@ -87,16 +87,18 @@ final readonly class RedisRealtimeSessions implements RealtimeSessions
 
         $cursor = '0';
         do {
-            $result = $cache->eval("return redis.call('SCAN', ARGV[1], 'MATCH', KEYS[1], 'COUNT', 200)", 1,
-                "unread:badge:{$actor}:*", $cursor);
-            if (!is_array($result) || !is_array($result[1] ?? null)) {
+            // Redis returns physical keys from SCAN. Deleting in Lua avoids applying the client prefix twice.
+            $cursor = $cache->eval(<<<'LUA'
+                local page = redis.call('SCAN', ARGV[1], 'MATCH', KEYS[1], 'COUNT', 200)
+                for _, key in ipairs(page[2]) do
+                    redis.call('DEL', key)
+                end
+                return page[1]
+                LUA, 1, "unread:badge:{$actor}:*", $cursor);
+            if (!is_string($cursor)) {
                 throw new RuntimeException('Unable to scan unread badge keys.');
             }
-            [$cursor, $badges] = $result;
-            if ($badges !== []) {
-                $cache->del(...$badges);
-            }
-        } while ((string) $cursor !== '0');
+        } while ($cursor !== '0');
 
         return $keys;
     }

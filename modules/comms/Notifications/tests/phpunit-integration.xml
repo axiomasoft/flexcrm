@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<phpunit bootstrap="../../../../packages/testing/tests/integration-bootstrap.php" cacheResult="false" failOnWarning="true" failOnRisky="true">
+<phpunit bootstrap="../../../../packages/testing/tests/integration-bootstrap.php" cacheResult="false"
+         failOnWarning="true" failOnRisky="true" failOnSkipped="true" failOnIncomplete="true">
     <testsuites>
         <testsuite name="Notifications integration">
             <directory>Integration</directory>
