@@ -1,0 +1,966 @@
+openapi: 3.1.0
+info: {title: FlexCRM Processes API, version: 1.0.0}
+security:
+- BearerAuth: []
+paths:
+  /api/v1/processes/definitions:
+    get:
+      operationId: listProcessDefinitionRecords
+      summary: List process definition records
+      x-azguard: {permissions: [proc.definition.view], transaction_level: 0}
+      x-rls: {required: true, schema: tasks}
+      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
+      parameters:
+      - {name: after, in: query, required: false, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: {$ref: '#/components/schemas/ProcessDefinitionRecord'}
+                    maxItems: 100
+                required: [data]
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '422': {$ref: '#/components/responses/Problem'}
+        '429': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+    post:
+      operationId: createProcessDefinition
+      summary: Create process definition
+      x-azguard: {permissions: [proc.definition.edit], transaction_level: 0}
+      x-rls: {required: true, schema: tasks}
+      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
+      parameters:
+      - {$ref: '#/components/parameters/IdempotencyKey'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                slug: {type: string, minLength: 1, maxLength: 96}
+                kind:
+                  type: string
+                  enum: [dag_workflow, task_approval, smart_process]
+                is_active: {type: boolean}
+              additionalProperties: false
+              required: [slug, kind]
+      responses:
+        '201':
+          description: Resource created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {$ref: '#/components/schemas/ProcessDefinitionRecord'}
+                required: [data]
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
+        '422': {$ref: '#/components/responses/Problem'}
+        '429': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+  /api/v1/processes/definitions/{id}:
+    get:
+      operationId: getProcessDefinition
+      summary: Get process definition
+      x-azguard: {permissions: [proc.definition.view], transaction_level: 0}
+      x-rls: {required: true, schema: tasks}
+      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
+      parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {$ref: '#/components/schemas/ProcessDefinitionRecord'}
+                required: [data]
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '422': {$ref: '#/components/responses/Problem'}
+        '429': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+    patch:
+      operationId: updateProcessDefinition
+      summary: Update process definition
+      x-azguard: {permissions: [proc.definition.edit], transaction_level: 0}
+      x-rls: {required: true, schema: tasks}
+      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
+      parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {$ref: '#/components/parameters/IdempotencyKey'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                slug: {type: string, minLength: 1, maxLength: 96}
+                kind:
+                  type: string
+                  enum: [dag_workflow, task_approval, smart_process]
+                is_active: {type: boolean}
+              additionalProperties: false
+              minProperties: 1
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {$ref: '#/components/schemas/ProcessDefinitionRecord'}
+                required: [data]
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
+        '422': {$ref: '#/components/responses/Problem'}
+        '429': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+    delete:
+      operationId: deleteProcessDefinition
+      summary: Delete process definition
+      x-azguard: {permissions: [proc.definition.edit], transaction_level: 0}
+      x-rls: {required: true, schema: tasks}
+      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
+      parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {$ref: '#/components/parameters/IdempotencyKey'}
+      responses:
+        '204': {description: No content}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
+        '422': {$ref: '#/components/responses/Problem'}
+        '429': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+  /api/v1/processes/templates:
+    get:
+      operationId: listProcessTemplateRecords
+      summary: List process template records
+      x-azguard: {permissions: [proc.definition.view], transaction_level: 0}
+      x-rls: {required: true, schema: tasks}
+      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
+      parameters:
+      - {name: after, in: query, required: false, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: {$ref: '#/components/schemas/ProcessTemplateRecord'}
+                    maxItems: 100
+                required: [data]
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '422': {$ref: '#/components/responses/Problem'}
+        '429': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+    post:
+      operationId: createProcessTemplate
+      summary: Create process template
+      x-azguard: {permissions: [proc.definition.edit], transaction_level: 0}
+      x-rls: {required: true, schema: tasks}
+      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
+      parameters:
+      - {$ref: '#/components/parameters/IdempotencyKey'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                slug: {type: string, minLength: 1, maxLength: 96}
+                kind:
+                  type: string
+                  enum: [dag_workflow, task_approval, smart_process]
+                blueprint: {type: object}
+              additionalProperties: false
+              required: [slug, kind, blueprint]
+      responses:
+        '201':
+          description: Resource created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {$ref: '#/components/schemas/ProcessTemplateRecord'}
+                required: [data]
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
+        '422': {$ref: '#/components/responses/Problem'}
+        '429': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+  /api/v1/processes/templates/{id}:
+    get:
+      operationId: getProcessTemplate
+      summary: Get process template
+      x-azguard: {permissions: [proc.definition.view], transaction_level: 0}
+      x-rls: {required: true, schema: tasks}
+      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
+      parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {$ref: '#/components/schemas/ProcessTemplateRecord'}
+                required: [data]
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '422': {$ref: '#/components/responses/Problem'}
+        '429': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+    patch:
+      operationId: updateProcessTemplate
+      summary: Update process template
+      x-azguard: {permissions: [proc.definition.edit], transaction_level: 0}
+      x-rls: {required: true, schema: tasks}
+      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
+      parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {$ref: '#/components/parameters/IdempotencyKey'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                slug: {type: string, minLength: 1, maxLength: 96}
+                kind:
+                  type: string
+                  enum: [dag_workflow, task_approval, smart_process]
+                blueprint: {type: object}
+              additionalProperties: false
+              minProperties: 1
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {$ref: '#/components/schemas/ProcessTemplateRecord'}
+                required: [data]
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
+        '422': {$ref: '#/components/responses/Problem'}
+        '429': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+    delete:
+      operationId: deleteProcessTemplate
+      summary: Delete process template
+      x-azguard: {permissions: [proc.definition.edit], transaction_level: 0}
+      x-rls: {required: true, schema: tasks}
+      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
+      parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {$ref: '#/components/parameters/IdempotencyKey'}
+      responses:
+        '204': {description: No content}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
+        '422': {$ref: '#/components/responses/Problem'}
+        '429': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+  /api/v1/processes/drafts:
+    get:
+      operationId: listProcessDraftRecords
+      summary: List process draft records
+      x-azguard: {permissions: [proc.definition.view], transaction_level: 0}
+      x-rls: {required: true, schema: tasks}
+      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
+      parameters:
+      - {name: after, in: query, required: false, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: {$ref: '#/components/schemas/ProcessDraftRecord'}
+                    maxItems: 100
+                required: [data]
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '422': {$ref: '#/components/responses/Problem'}
+        '429': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+  /api/v1/processes/drafts/{id}:
+    get:
+      operationId: getProcessDraft
+      summary: Get process draft
+      x-azguard: {permissions: [proc.definition.view], transaction_level: 0}
+      x-rls: {required: true, schema: tasks}
+      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
+      parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {$ref: '#/components/schemas/ProcessDraftRecord'}
+                required: [data]
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '422': {$ref: '#/components/responses/Problem'}
+        '429': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+    delete:
+      operationId: deleteProcessDraft
+      summary: Delete process draft
+      x-azguard: {permissions: [proc.definition.edit], transaction_level: 0}
+      x-rls: {required: true, schema: tasks}
+      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
+      parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {$ref: '#/components/parameters/IdempotencyKey'}
+      responses:
+        '204': {description: No content}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
+        '422': {$ref: '#/components/responses/Problem'}
+        '429': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+    put:
+      operationId: saveProcessDraft
+      summary: Save process draft
+      x-azguard: {permissions: [proc.definition.edit], transaction_level: 0}
+      x-rls: {required: true, schema: tasks}
+      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
+      parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {$ref: '#/components/parameters/IdempotencyKey'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                revision: {type: integer, minimum: 0, maximum: 2147483647}
+                graph: {type: object}
+                trigger: {type: object}
+              additionalProperties: false
+              required: [revision, graph]
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {type: object}
+                required: [data]
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
+        '422': {$ref: '#/components/responses/Problem'}
+        '429': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+  /api/v1/processes/templates/{id}/install:
+    post:
+      operationId: installProcessTemplate
+      summary: Install process template
+      description: Installs an editable draft.
+      x-azguard: {permissions: [proc.definition.edit], transaction_level: 0}
+      x-rls: {required: true, schema: tasks}
+      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
+      parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {$ref: '#/components/parameters/IdempotencyKey'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                definition_id: {type: string, format: uuid}
+                revision: {type: integer, minimum: 0, maximum: 2147483647}
+              additionalProperties: false
+              required: [definition_id, revision]
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {type: object}
+                required: [data]
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
+        '422': {$ref: '#/components/responses/Problem'}
+        '429': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+  /api/v1/processes/definitions/{id}/publish:
+    post:
+      operationId: publishProcessDefinition
+      summary: Publish process definition
+      description: The publisher must differ from the last editor. Publishing preserves the version pinned by running instances.
+      x-azguard: {permissions: [proc.definition.publish], transaction_level: 0}
+      x-rls: {required: true, schema: tasks}
+      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
+      parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {$ref: '#/components/parameters/IdempotencyKey'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                revision: {type: integer, minimum: 1, maximum: 2147483647}
+              additionalProperties: false
+              required: [revision]
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {type: object}
+                required: [data]
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
+        '422': {$ref: '#/components/responses/Problem'}
+        '429': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+  /api/v1/processes/definitions/{id}/start:
+    post:
+      operationId: startProcessInstance
+      summary: Start process instance
+      x-azguard: {permissions: [proc.definition.edit], transaction_level: 0}
+      x-rls: {required: true, schema: tasks}
+      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
+      parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {$ref: '#/components/parameters/IdempotencyKey'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                subject_type: {type: string, minLength: 1, maxLength: 96}
+                subject_id: {type: string, format: uuid}
+                context: {type: object}
+              additionalProperties: false
+              required: [subject_type, subject_id]
+      responses:
+        '201':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {type: object}
+                required: [data]
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
+        '422': {$ref: '#/components/responses/Problem'}
+        '429': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+  /api/v1/processes/instances/{id}:
+    get:
+      operationId: getProcessInstance
+      summary: Get process instance
+      x-azguard: {permissions: [proc.definition.view], transaction_level: 0}
+      x-rls: {required: true, schema: tasks}
+      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
+      parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {type: object}
+                required: [data]
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '422': {$ref: '#/components/responses/Problem'}
+        '429': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+  /api/v1/processes/instances/{id}/cancel:
+    post:
+      operationId: cancelProcessInstance
+      summary: Cancel process instance
+      x-azguard: {permissions: [proc.definition.edit], transaction_level: 0}
+      x-rls: {required: true, schema: tasks}
+      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
+      parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {$ref: '#/components/parameters/IdempotencyKey'}
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {type: object}
+                required: [data]
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
+        '422': {$ref: '#/components/responses/Problem'}
+        '429': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+  /api/v1/processes/approvals:
+    get:
+      operationId: listPendingApprovals
+      summary: List pending approvals
+      x-azguard: {permissions: [proc.approval.view], transaction_level: 0}
+      x-rls: {required: true, schema: tasks}
+      x-tariff: {exempts_super_admin: false, feature_key: tasks.approvals}
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: {type: object}
+                    maxItems: 100
+                required: [data]
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '422': {$ref: '#/components/responses/Problem'}
+        '429': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+  /api/v1/processes/approvals/{id}/approve:
+    post:
+      operationId: approveApproval
+      summary: Approve approval
+      x-azguard: {permissions: [proc.approval.decide], transaction_level: 0}
+      x-rls: {required: true, schema: tasks}
+      x-tariff: {exempts_super_admin: false, feature_key: tasks.approvals}
+      parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {$ref: '#/components/parameters/IdempotencyKey'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                assignment_id: {type: string, format: uuid}
+              additionalProperties: false
+              required: [assignment_id]
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {type: object}
+                required: [data]
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
+        '422': {$ref: '#/components/responses/Problem'}
+        '429': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+  /api/v1/processes/approvals/{id}/reject:
+    post:
+      operationId: rejectApproval
+      summary: Reject approval
+      x-azguard: {permissions: [proc.approval.decide], transaction_level: 0}
+      x-rls: {required: true, schema: tasks}
+      x-tariff: {exempts_super_admin: false, feature_key: tasks.approvals}
+      parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {$ref: '#/components/parameters/IdempotencyKey'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                assignment_id: {type: string, format: uuid}
+              additionalProperties: false
+              required: [assignment_id]
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {type: object}
+                required: [data]
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
+        '422': {$ref: '#/components/responses/Problem'}
+        '429': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+  /api/v1/processes/approvals/{id}/delegate:
+    post:
+      operationId: delegateApproval
+      summary: Delegate approval
+      x-azguard: {permissions: [proc.approval.delegate], transaction_level: 0}
+      x-rls: {required: true, schema: tasks}
+      x-tariff: {exempts_super_admin: false, feature_key: tasks.approvals}
+      parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {$ref: '#/components/parameters/IdempotencyKey'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                assignment_id: {type: string, format: uuid}
+                target_user_id: {type: string, format: uuid}
+                version: {type: integer, minimum: 1, maximum: 2147483647}
+              additionalProperties: false
+              required: [assignment_id, target_user_id, version]
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {type: object}
+                required: [data]
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
+        '422': {$ref: '#/components/responses/Problem'}
+        '429': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+  /api/v1/processes/incidents:
+    get:
+      operationId: listProcessIncidents
+      summary: List process incidents
+      x-azguard: {permissions: [proc.definition.edit], transaction_level: 0}
+      x-rls: {required: true, schema: tasks}
+      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: {type: object}
+                    maxItems: 100
+                required: [data]
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '422': {$ref: '#/components/responses/Problem'}
+        '429': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+  /api/v1/processes/incidents/{id}/retry:
+    post:
+      operationId: retryProcessIncident
+      summary: Retry process incident
+      x-azguard: {permissions: [proc.definition.edit], transaction_level: 0}
+      x-rls: {required: true, schema: tasks}
+      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
+      parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {$ref: '#/components/parameters/IdempotencyKey'}
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {type: object}
+                required: [data]
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
+        '422': {$ref: '#/components/responses/Problem'}
+        '429': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+  /api/v1/processes/incidents/{id}/skip:
+    post:
+      operationId: skipProcessIncident
+      summary: Skip process incident
+      x-azguard: {permissions: [proc.definition.edit], transaction_level: 0}
+      x-rls: {required: true, schema: tasks}
+      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
+      parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {$ref: '#/components/parameters/IdempotencyKey'}
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {type: object}
+                required: [data]
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
+        '422': {$ref: '#/components/responses/Problem'}
+        '429': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+  /api/v1/processes/incidents/{id}/cancel:
+    post:
+      operationId: cancelProcessIncident
+      summary: Cancel process incident
+      x-azguard: {permissions: [proc.definition.edit], transaction_level: 0}
+      x-rls: {required: true, schema: tasks}
+      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
+      parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {$ref: '#/components/parameters/IdempotencyKey'}
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {type: object}
+                required: [data]
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
+        '422': {$ref: '#/components/responses/Problem'}
+        '429': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+components:
+  securitySchemes:
+    BearerAuth: {type: http, scheme: bearer}
+  parameters:
+    IdempotencyKey: {name: Idempotency-Key, in: header, required: true, schema: {type: string, pattern: '^[!-~]{1,128}$'}}
+  schemas:
+    Problem:
+      title: FlexCrmProblemDetails
+      description: 'RFC 9457 Problem Details (Content-Type: application/problem+json) canonical error payload returned by
+        all 5 FlexCRM macro-cells across REST v1 and Internal Wire endpoints. Enforces strictly urn:flexcrm:error:<snake_case>
+        type URNs, snake_case error_code (zero dots), boolean retryable, optional instance, and typed extension fields (retry_after,
+        upgrade_slot, feature_key, quota_key, quota_class, limit_minor [string|null], current_minor, used_minor, upgrade_hint,
+        policy_epoch, switchable_roles, hold_until, basis_code, legal_hold_id, violations). Raw SQL/PostgreSQL diagnostics,
+        SQLSTATE strings, and stack traces MUST NEVER be emitted.'
+      type: object
+      additionalProperties: false
+      required: [type, title, status, detail, error_code, retryable, trace_id]
+      properties:
+        type: {type: string, format: uri, pattern: '^urn:flexcrm:error:[a-z][a-z0-9_]{1,95}$', description: 'Canonical RFC
+            9457 problem type URN strictly matching urn:flexcrm:error:<error_code> (e.g. urn:flexcrm:error:quota_exceeded,
+            urn:flexcrm:error:command_in_progress, urn:flexcrm:error:att_absence_overlap).'}
+        title: {type: string, minLength: 1, maxLength: 200, description: 'Short, human-readable summary of the problem type.'}
+        status: {type: integer, minimum: 400, maximum: 599, description: 'HTTP status code (e.g. 400, 401, 402, 403, 404,
+            409, 410, 412, 413, 422, 423, 429, 503, 504).'}
+        detail: {type: string, minLength: 1, maxLength: 1000, description: 'Safe, non-oracle explanation specific to this
+            occurrence (never leaks hidden/masked FLS fields, SQL internals, or cross-tenant IDs).'}
+        instance: {type: string, minLength: 1, maxLength: 512, description: Optional URI reference identifying the specific
+            failing request or operation instance.}
+        error_code:
+          type: string
+          minLength: 2
+          maxLength: 96
+          pattern: ^[a-z][a-z0-9_]*$
+          description: Canonical machine-readable snake_case error code aligned with AzGuard RestrictionResult::deny() and
+            S03 error taxonomy (strictly zero dots; e.g. quota_exceeded, att_absence_overlap, cal_resource_slot_conflict,
+            legal_hold_active).
+        retryable: {type: boolean, description: 'True when the caller may safely retry the identical idempotent request after
+            retry_after or jittered backoff (e.g. 409 command_in_progress, 429, 503).'}
+        trace_id: {type: string, pattern: '^[0-9a-f]{32}$', description: W3C 128-bit trace identifier extracted from traceparent
+            for end-to-end correlation.}
+        retry_after: {type: integer, minimum: 0, maximum: 86400, description: Optional backoff delay in seconds mirroring
+            HTTP Retry-After header (e.g. 1 for 409 command_in_progress).}
+        upgrade_slot: {type: string, pattern: '^(?:base|app|addon):[a-z][a-z0-9_]+$', maxLength: 64, description: 'Optional
+            Tariffler slot identifier suggested on 402/403 entitlement errors (e.g. base:enterprise, app:construction, addon:storage).'}
+        feature_key: {type: string, pattern: '^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]+)+$', maxLength: 120, description: 'Optional
+            Tariffler Class A feature key evaluated on 402/403 entitlement rejections (e.g. vert.construction.enabled, vaulter.collab).'}
+        quota_key: {type: string, pattern: '^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]+)+$', maxLength: 120, description: 'Optional
+            Tariffler quota metric key violated on HTTP 402 (e.g. org.seats.max, crm.deals.max, storage.active_bytes, ai.credits.monthly).'}
+        quota_class:
+          type: string
+          enum: [A, B, C, D]
+          description: Optional Tariffler quota enforcement class (A=boolean/tier param, B=CP capacity/seat, C=local entity
+            counter, D=consumable/gauge/rate).
+        limit_minor:
+          type: [string, 'null']
+          pattern: ^(?:0|[1-9][0-9]{0,37})$
+          description: Optional effective quota ceiling encoded as an exact minor-unit decimal string (RuleState::Limited,
+            zero JSON float) OR null (RuleState::Unlimited).
+        current_minor: {$ref: '#/components/schemas/MinorUnitsString', description: Optional current live count or balance
+            encoded as an exact minor-unit decimal string (zero JSON float).}
+        used_minor: {$ref: '#/components/schemas/MinorUnitsString', description: Optional consumed capacity encoded as an
+            exact minor-unit decimal string (zero JSON float).}
+        upgrade_hint: {type: string, minLength: 1, maxLength: 256, description: Optional safe upgrade hint string emitted
+            on 402/403 entitlement denials.}
+        policy_epoch: {type: integer, minimum: 1, description: Optional entitlement policy_epoch evaluated when rejecting
+            the request.}
+        switchable_roles:
+          type: array
+          maxItems: 50
+          items:
+            type: object
+            additionalProperties: false
+            required: [role_id, company_id, code]
+            properties:
+              role_id: {type: string, format: uuid}
+              company_id: {type: string, format: uuid}
+              code: {type: string, minLength: 1, maxLength: 64}
+          description: Optional list of active roles returned on 403 role_inactive or 409 active_role_selection_required.
+        hold_until: {type: string, format: date-time, description: Optional RFC 3339 UTC retention deadline returned on HTTP
+            423 legal_hold_active / cns_legal_hold_402fz.}
+        basis_code:
+          type: string
+          minLength: 2
+          maxLength: 64
+          pattern: ^[a-z][a-z0-9_]*$
+          description: Optional statutory retention basis code returned on HTTP 423 (e.g. fz402_art29, nk_art23, repair_5y,
+            oks_permanent, gph_50y, t13_standard_5y, t13_hazardous_50y).
+        legal_hold_id: {type: string, format: uuid, pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
+          description: Optional UUIDv7 identifier of the active files.doc_legal_holds record blocking deletion.}
+        violations:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items: {$ref: '#/components/schemas/FieldViolation'}
+          description: Optional structured field validation errors returned on HTTP 400/422.
+    MinorUnitsString: {type: string, pattern: '^(?:0|[1-9][0-9]{0,37})$', description: Exact non-negative integer minor-unit
+        string avoiding IEEE-754 >2^53 precision loss.}
+    FieldViolation:
+      type: object
+      additionalProperties: false
+      required: [field, code, message]
+      properties:
+        field: {type: string, minLength: 1, maxLength: 256}
+        pointer: {type: string, pattern: '^(?:/(?:[^/~]|~0|~1)*)*$', description: Optional RFC 6901 JSON Pointer locating
+            the offending member.}
+        code: {type: string, minLength: 2, maxLength: 64, pattern: '^[a-z][a-z0-9_]*$'}
+        message: {type: string, minLength: 1, maxLength: 500}
+    MinorUnits:
+      oneOf:
+      - {type: integer, minimum: 0, maximum: 9007199254740991}
+      - {type: string, pattern: '^(?:0|[1-9][0-9]{0,18})$'}
+    ProcessDefinitionRecord:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        slug: {type: string, minLength: 1, maxLength: 96}
+        kind:
+          type: string
+          enum: [dag_workflow, task_approval, smart_process]
+        is_active: {type: boolean}
+    ProcessTemplateRecord:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        slug: {type: string, minLength: 1, maxLength: 96}
+        kind:
+          type: string
+          enum: [dag_workflow, task_approval, smart_process]
+        blueprint: {type: object}
+    ProcessDraftRecord:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+  responses:
+    Problem:
+      description: RFC 9457 problem details
+      content:
+        application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}

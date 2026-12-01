@@ -1,0 +1,1265 @@
+{
+  "cell": "crm",
+  "version": 1,
+  "entry_transaction_level": 0,
+  "operations": {
+    "crm.crm.search_entities": {
+      "method": "POST",
+      "path": "/internal/v1/crm/search-entities",
+      "callers": [
+        "ai",
+        "files"
+      ],
+      "mutation": false,
+      "request": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "entity_type": {
+            "type": "string",
+            "enum": [
+              "company",
+              "contact",
+              "request",
+              "lead",
+              "deal"
+            ]
+          },
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "after": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          }
+        },
+        "required": [
+          "entity_type",
+          "query"
+        ]
+      },
+      "response": {
+        "type": "object"
+      }
+    },
+    "crm.crm.get_entity_summary": {
+      "method": "POST",
+      "path": "/internal/v1/crm/get-entity-summary",
+      "callers": [
+        "ai",
+        "files"
+      ],
+      "mutation": false,
+      "request": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "entity_type": {
+            "type": "string",
+            "enum": [
+              "company",
+              "contact",
+              "request",
+              "lead",
+              "deal"
+            ]
+          },
+          "entity_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "entity_type",
+          "entity_id"
+        ]
+      },
+      "response": {
+        "type": "object"
+      }
+    },
+    "crm.crm.get_timeline": {
+      "method": "POST",
+      "path": "/internal/v1/crm/get-timeline",
+      "callers": [
+        "ai",
+        "files"
+      ],
+      "mutation": false,
+      "request": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "entity_type": {
+            "type": "string",
+            "enum": [
+              "company",
+              "contact",
+              "request",
+              "lead",
+              "deal"
+            ]
+          },
+          "entity_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "after_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "after_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "include_related": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "contacts",
+                "company"
+              ]
+            },
+            "minItems": 0,
+            "maxItems": 2
+          }
+        },
+        "required": [
+          "entity_type",
+          "entity_id"
+        ],
+        "dependentRequired": {
+          "after_at": [
+            "after_id"
+          ],
+          "after_id": [
+            "after_at"
+          ]
+        }
+      },
+      "response": {
+        "type": "object"
+      }
+    },
+    "crm.crm.check_duplicates": {
+      "method": "POST",
+      "path": "/internal/v1/crm/check-duplicates",
+      "callers": [
+        "ai",
+        "files"
+      ],
+      "mutation": false,
+      "request": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "entity_type": {
+            "type": "string",
+            "enum": [
+              "company",
+              "contact"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 380
+          },
+          "full_name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 380
+          },
+          "primary_email": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 320
+          },
+          "primary_phone": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40
+          },
+          "inn": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 12
+          },
+          "kpp": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 9
+          },
+          "ogrn": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 15
+          },
+          "domain_root": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 253
+          }
+        },
+        "required": [
+          "entity_type"
+        ],
+        "minProperties": 2
+      },
+      "response": {
+        "type": "object"
+      }
+    },
+    "crm.crm.get_analytics": {
+      "method": "POST",
+      "path": "/internal/v1/crm/get-analytics",
+      "callers": [
+        "ai",
+        "files"
+      ],
+      "mutation": false,
+      "request": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "report": {
+            "type": "string",
+            "enum": [
+              "forecast",
+              "rotten",
+              "funnel",
+              "health"
+            ]
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "crm_company_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "report"
+        ]
+      },
+      "response": {
+        "type": "object"
+      }
+    },
+    "crm.crm.create_request": {
+      "method": "POST",
+      "path": "/internal/v1/crm/create-request",
+      "callers": [
+        "ai",
+        "comms"
+      ],
+      "mutation": true,
+      "request": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "subject": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "intake_channel": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32
+          },
+          "pipeline_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 12000
+          },
+          "external_ref": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "requester_name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 380
+          },
+          "requester_company_name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "estimated_amount_minor": {
+            "oneOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "string",
+                "pattern": "^(?:0|[1-9][0-9]{0,18})$"
+              }
+            ]
+          },
+          "currency": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$"
+          }
+        },
+        "required": [
+          "subject",
+          "intake_channel"
+        ]
+      },
+      "response": {
+        "type": "object"
+      },
+      "idempotency": "jcs-sha256-v1",
+      "conflict_code": "command_in_progress"
+    },
+    "crm.crm.append_timeline_entry": {
+      "method": "POST",
+      "path": "/internal/v1/crm/append-timeline-entry",
+      "callers": [
+        "ai",
+        "comms"
+      ],
+      "mutation": true,
+      "request": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "entity_type": {
+            "type": "string",
+            "enum": [
+              "company",
+              "contact",
+              "request",
+              "lead",
+              "deal"
+            ]
+          },
+          "entity_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 12000
+          },
+          "visibility_scope": {
+            "type": "string",
+            "enum": [
+              "public_to_record",
+              "internal_team",
+              "finance_restricted",
+              "private_author"
+            ]
+          }
+        },
+        "required": [
+          "entity_type",
+          "entity_id",
+          "body"
+        ]
+      },
+      "response": {
+        "type": "object"
+      },
+      "idempotency": "jcs-sha256-v1",
+      "conflict_code": "command_in_progress"
+    },
+    "crm.crm.create_activity": {
+      "method": "POST",
+      "path": "/internal/v1/crm/create-activity",
+      "callers": [
+        "ai",
+        "comms"
+      ],
+      "mutation": true,
+      "request": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "activity_type": {
+            "type": "string",
+            "enum": [
+              "email",
+              "call",
+              "meeting"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "planned",
+              "done",
+              "canceled",
+              "missed"
+            ]
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "in",
+              "out"
+            ]
+          },
+          "subject": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "email_meta": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "message_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 998
+              }
+            },
+            "required": [
+              "message_id"
+            ]
+          },
+          "targets": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "entity_type": {
+                  "type": "string",
+                  "enum": [
+                    "company",
+                    "contact",
+                    "request",
+                    "lead",
+                    "deal"
+                  ]
+                },
+                "entity_id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "is_primary": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "entity_type",
+                "entity_id"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 50
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 12000
+          },
+          "scheduled_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "due_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "completed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "duration_sec": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "is_private": {
+            "type": "boolean"
+          },
+          "calendar_event_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "activity_type",
+          "status",
+          "direction",
+          "subject",
+          "targets"
+        ]
+      },
+      "response": {
+        "type": "object"
+      },
+      "idempotency": "jcs-sha256-v1",
+      "conflict_code": "command_in_progress"
+    },
+    "crm.crm.convert_request": {
+      "method": "POST",
+      "path": "/internal/v1/crm/convert-request",
+      "callers": [
+        "ai",
+        "comms"
+      ],
+      "mutation": true,
+      "request": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "pipeline_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "crm_company_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "contact_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "company_name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "contact_name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 380
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          }
+        },
+        "required": [
+          "request_id",
+          "version"
+        ]
+      },
+      "response": {
+        "type": "object"
+      },
+      "idempotency": "jcs-sha256-v1",
+      "conflict_code": "command_in_progress"
+    },
+    "crm.crm.convert_lead": {
+      "method": "POST",
+      "path": "/internal/v1/crm/convert-lead",
+      "callers": [
+        "ai",
+        "comms"
+      ],
+      "mutation": true,
+      "request": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "lead_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "pipeline_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "crm_company_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "contact_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "company_name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "contact_name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 380
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          }
+        },
+        "required": [
+          "lead_id",
+          "version"
+        ]
+      },
+      "response": {
+        "type": "object"
+      },
+      "idempotency": "jcs-sha256-v1",
+      "conflict_code": "command_in_progress"
+    },
+    "crm.crm.move_deal_stage": {
+      "method": "POST",
+      "path": "/internal/v1/crm/move-deal-stage",
+      "callers": [
+        "ai",
+        "comms"
+      ],
+      "mutation": true,
+      "request": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "deal_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "stage_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "reopen_reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "lost_reason_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "won",
+              "lost"
+            ]
+          }
+        },
+        "required": [
+          "deal_id",
+          "stage_id",
+          "version"
+        ]
+      },
+      "response": {
+        "type": "object"
+      },
+      "idempotency": "jcs-sha256-v1",
+      "conflict_code": "command_in_progress"
+    },
+    "crm.crm.update_deal_items": {
+      "method": "POST",
+      "path": "/internal/v1/crm/update-deal-items",
+      "callers": [
+        "ai",
+        "comms"
+      ],
+      "mutation": true,
+      "request": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "deal_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 255
+                },
+                "quantity": {
+                  "oneOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "^[0-9]+(?:[.][0-9]{1,4})?$"
+                    }
+                  ]
+                },
+                "unit_price_minor": {
+                  "oneOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "^(?:0|[1-9][0-9]{0,18})$"
+                    }
+                  ]
+                },
+                "currency": {
+                  "type": "string",
+                  "pattern": "^[A-Z]{3}$"
+                },
+                "tax_mode": {
+                  "type": "string",
+                  "enum": [
+                    "none",
+                    "included",
+                    "excluded"
+                  ]
+                },
+                "tax_rate_code": {
+                  "type": "string",
+                  "enum": [
+                    "vat_22",
+                    "vat_10",
+                    "vat_7",
+                    "vat_5",
+                    "vat_0",
+                    "no_vat"
+                  ]
+                },
+                "discount_type": {
+                  "type": "string",
+                  "enum": [
+                    "none",
+                    "percent",
+                    "fixed"
+                  ]
+                },
+                "discount_bps": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 10000
+                },
+                "discount_minor": {
+                  "oneOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "^(?:0|[1-9][0-9]{0,18})$"
+                    }
+                  ]
+                },
+                "product_ref": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 255
+                },
+                "sku": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 255
+                },
+                "unit_code": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                },
+                "sort_order": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "name",
+                "quantity",
+                "unit_price_minor"
+              ]
+            },
+            "minItems": 0,
+            "maxItems": 500
+          },
+          "doc_discount_type": {
+            "type": "string",
+            "enum": [
+              "none",
+              "percent",
+              "fixed"
+            ]
+          },
+          "doc_discount_bps": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10000
+          },
+          "doc_discount_minor": {
+            "oneOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "string",
+                "pattern": "^(?:0|[1-9][0-9]{0,18})$"
+              }
+            ]
+          }
+        },
+        "required": [
+          "deal_id",
+          "version",
+          "items"
+        ]
+      },
+      "response": {
+        "type": "object"
+      },
+      "idempotency": "jcs-sha256-v1",
+      "conflict_code": "command_in_progress"
+    },
+    "crm.crm.attach_quote_items": {
+      "method": "POST",
+      "path": "/internal/v1/crm/attach-quote-items",
+      "callers": [
+        "ai",
+        "comms"
+      ],
+      "mutation": true,
+      "request": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "deal_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "quote_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "deal_id",
+          "quote_id"
+        ]
+      },
+      "response": {
+        "type": "object"
+      },
+      "idempotency": "jcs-sha256-v1",
+      "conflict_code": "command_in_progress"
+    },
+    "crm.crm.merge_entities": {
+      "method": "POST",
+      "path": "/internal/v1/crm/merge-entities",
+      "callers": [
+        "ai",
+        "comms"
+      ],
+      "mutation": true,
+      "request": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "entity_type": {
+            "type": "string",
+            "enum": [
+              "company",
+              "contact"
+            ]
+          },
+          "survivor_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "victim_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "entity_type",
+          "survivor_id",
+          "victim_id"
+        ]
+      },
+      "response": {
+        "type": "object"
+      },
+      "idempotency": "jcs-sha256-v1",
+      "conflict_code": "command_in_progress"
+    },
+    "crm.crm.claim_conversation": {
+      "method": "POST",
+      "path": "/internal/v1/crm/claim-conversation",
+      "callers": [
+        "ai",
+        "comms"
+      ],
+      "mutation": true,
+      "request": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "conversation_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          }
+        },
+        "required": [
+          "conversation_id",
+          "version"
+        ]
+      },
+      "response": {
+        "type": "object"
+      },
+      "idempotency": "jcs-sha256-v1",
+      "conflict_code": "command_in_progress"
+    },
+    "crm.crm.resolve_inbound_conversation": {
+      "method": "POST",
+      "path": "/internal/v1/crm/resolve-inbound-conversation",
+      "callers": [
+        "comms"
+      ],
+      "mutation": true,
+      "request": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "channel_type": {
+            "type": "string",
+            "enum": [
+              "email",
+              "chat",
+              "messenger",
+              "form",
+              "call",
+              "sms"
+            ]
+          },
+          "external_thread_key": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "external_channel_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 255
+          },
+          "chatom_channel_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "received_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "email": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 320
+          },
+          "phone": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        },
+        "required": [
+          "channel_type",
+          "external_thread_key",
+          "received_at"
+        ],
+        "not": {
+          "required": [
+            "email",
+            "phone"
+          ]
+        }
+      },
+      "response": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "thread_epoch",
+          "status",
+          "version",
+          "match_confidence",
+          "contact_id",
+          "needs_disambiguation"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "thread_epoch": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "status": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "match_confidence": {
+            "type": "string"
+          },
+          "contact_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "needs_disambiguation": {
+            "type": "boolean"
+          }
+        }
+      },
+      "idempotency": "jcs-sha256-v1",
+      "conflict_code": "command_in_progress"
+    },
+    "crm.tasks.create_from_template": {
+      "method": "POST",
+      "path": "/internal/v1/tasks/create-from-template",
+      "callers": [
+        "ai",
+        "verticals"
+      ],
+      "mutation": true,
+      "request": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "template_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "project_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "anchor_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "template_id",
+          "project_id",
+          "anchor_at"
+        ]
+      },
+      "response": {
+        "type": "object"
+      },
+      "idempotency": "jcs-sha256-v1",
+      "conflict_code": "command_in_progress"
+    },
+    "crm.tasks.trigger_approval_chain": {
+      "method": "POST",
+      "path": "/internal/v1/tasks/trigger-approval-chain",
+      "callers": [
+        "ai",
+        "verticals"
+      ],
+      "mutation": true,
+      "request": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "task_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "definition_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "task_id",
+          "definition_id"
+        ]
+      },
+      "response": {
+        "type": "object"
+      },
+      "idempotency": "jcs-sha256-v1",
+      "conflict_code": "command_in_progress"
+    },
+    "crm.processes.signal_instance": {
+      "method": "POST",
+      "path": "/internal/v1/processes/signal-instance",
+      "callers": [
+        "ai",
+        "files",
+        "webhooks"
+      ],
+      "mutation": true,
+      "request": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "instance_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "signal": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "payload": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "instance_id",
+          "signal"
+        ]
+      },
+      "response": {
+        "type": "object"
+      },
+      "idempotency": "jcs-sha256-v1",
+      "conflict_code": "command_in_progress"
+    },
+    "crm.entities.exists_batch": {
+      "method": "POST",
+      "path": "/internal/v1/entities/exists-batch",
+      "callers": [
+        "files",
+        "comms",
+        "integrity_sweep_relations"
+      ],
+      "mutation": false,
+      "request": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "refs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "entity_type": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 32
+                },
+                "entity_id": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "required": [
+                "entity_type",
+                "entity_id"
+              ]
+            },
+            "minItems": 0,
+            "maxItems": 500
+          }
+        },
+        "required": [
+          "refs"
+        ]
+      },
+      "response": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "existing_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "minItems": 0,
+            "maxItems": 500
+          },
+          "orphaned_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "minItems": 0,
+            "maxItems": 500
+          }
+        },
+        "required": [
+          "existing_ids",
+          "orphaned_ids"
+        ]
+      }
+    }
+  }
+}

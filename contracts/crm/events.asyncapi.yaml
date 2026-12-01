@@ -1,0 +1,2408 @@
+asyncapi: 3.0.0
+info:
+  title: CRM domain events
+  version: 1.0.0
+channels:
+  crm.company.created:
+    address: crm.company.created
+    messages:
+      crm.company.created:
+        $ref: '#/components/messages/crm.company.created'
+  crm.company.updated:
+    address: crm.company.updated
+    messages:
+      crm.company.updated:
+        $ref: '#/components/messages/crm.company.updated'
+  crm.company.archived:
+    address: crm.company.archived
+    messages:
+      crm.company.archived:
+        $ref: '#/components/messages/crm.company.archived'
+  crm.company.merged:
+    address: crm.company.merged
+    messages:
+      crm.company.merged:
+        $ref: '#/components/messages/crm.company.merged'
+  crm.contact.created:
+    address: crm.contact.created
+    messages:
+      crm.contact.created:
+        $ref: '#/components/messages/crm.contact.created'
+  crm.contact.updated:
+    address: crm.contact.updated
+    messages:
+      crm.contact.updated:
+        $ref: '#/components/messages/crm.contact.updated'
+  crm.contact.archived:
+    address: crm.contact.archived
+    messages:
+      crm.contact.archived:
+        $ref: '#/components/messages/crm.contact.archived'
+  crm.contact.merged:
+    address: crm.contact.merged
+    messages:
+      crm.contact.merged:
+        $ref: '#/components/messages/crm.contact.merged'
+  crm.request.created:
+    address: crm.request.created
+    messages:
+      crm.request.created:
+        $ref: '#/components/messages/crm.request.created'
+  crm.request.updated:
+    address: crm.request.updated
+    messages:
+      crm.request.updated:
+        $ref: '#/components/messages/crm.request.updated'
+  crm.request.archived:
+    address: crm.request.archived
+    messages:
+      crm.request.archived:
+        $ref: '#/components/messages/crm.request.archived'
+  crm.request.converted:
+    address: crm.request.converted
+    messages:
+      crm.request.converted:
+        $ref: '#/components/messages/crm.request.converted'
+  crm.lead.created:
+    address: crm.lead.created
+    messages:
+      crm.lead.created:
+        $ref: '#/components/messages/crm.lead.created'
+  crm.lead.updated:
+    address: crm.lead.updated
+    messages:
+      crm.lead.updated:
+        $ref: '#/components/messages/crm.lead.updated'
+  crm.lead.archived:
+    address: crm.lead.archived
+    messages:
+      crm.lead.archived:
+        $ref: '#/components/messages/crm.lead.archived'
+  crm.lead.converted:
+    address: crm.lead.converted
+    messages:
+      crm.lead.converted:
+        $ref: '#/components/messages/crm.lead.converted'
+  crm.deal.created:
+    address: crm.deal.created
+    messages:
+      crm.deal.created:
+        $ref: '#/components/messages/crm.deal.created'
+  crm.deal.updated:
+    address: crm.deal.updated
+    messages:
+      crm.deal.updated:
+        $ref: '#/components/messages/crm.deal.updated'
+  crm.deal.archived:
+    address: crm.deal.archived
+    messages:
+      crm.deal.archived:
+        $ref: '#/components/messages/crm.deal.archived'
+  crm.deal.stage_changed:
+    address: crm.deal.stage_changed
+    messages:
+      crm.deal.stage_changed:
+        $ref: '#/components/messages/crm.deal.stage_changed'
+  crm.deal.won:
+    address: crm.deal.won
+    messages:
+      crm.deal.won:
+        $ref: '#/components/messages/crm.deal.won'
+  crm.deal.lost:
+    address: crm.deal.lost
+    messages:
+      crm.deal.lost:
+        $ref: '#/components/messages/crm.deal.lost'
+  crm.deal.acl_changed:
+    address: crm.deal.acl_changed
+    messages:
+      crm.deal.acl_changed:
+        $ref: '#/components/messages/crm.deal.acl_changed'
+  crm.deal.owner_changed:
+    address: crm.deal.owner_changed
+    messages:
+      crm.deal.owner_changed:
+        $ref: '#/components/messages/crm.deal.owner_changed'
+  crm.activity.created:
+    address: crm.activity.created
+    messages:
+      crm.activity.created:
+        $ref: '#/components/messages/crm.activity.created'
+  crm.activity.completed:
+    address: crm.activity.completed
+    messages:
+      crm.activity.completed:
+        $ref: '#/components/messages/crm.activity.completed'
+  crm.record.deleted:
+    address: crm.record.deleted
+    messages:
+      crm.record.deleted:
+        $ref: '#/components/messages/crm.record.deleted'
+  crm.timeline.backfill_requested:
+    address: crm.timeline.backfill_requested
+    messages:
+      crm.timeline.backfill_requested:
+        $ref: '#/components/messages/crm.timeline.backfill_requested'
+  crm.lead_mode.batch_convert_requested:
+    address: crm.lead_mode.batch_convert_requested
+    messages:
+      crm.lead_mode.batch_convert_requested:
+        $ref: '#/components/messages/crm.lead_mode.batch_convert_requested'
+  tsk.task.created:
+    address: tsk.task.created
+    messages:
+      tsk.task.created:
+        $ref: '#/components/messages/tsk.task.created'
+  tsk.task.assigned:
+    address: tsk.task.assigned
+    messages:
+      tsk.task.assigned:
+        $ref: '#/components/messages/tsk.task.assigned'
+  tsk.task.status_changed:
+    address: tsk.task.status_changed
+    messages:
+      tsk.task.status_changed:
+        $ref: '#/components/messages/tsk.task.status_changed'
+  tsk.task.submitted_for_review:
+    address: tsk.task.submitted_for_review
+    messages:
+      tsk.task.submitted_for_review:
+        $ref: '#/components/messages/tsk.task.submitted_for_review'
+  tsk.task.accepted:
+    address: tsk.task.accepted
+    messages:
+      tsk.task.accepted:
+        $ref: '#/components/messages/tsk.task.accepted'
+  tsk.task.rejected:
+    address: tsk.task.rejected
+    messages:
+      tsk.task.rejected:
+        $ref: '#/components/messages/tsk.task.rejected'
+  tsk.task.completed:
+    address: tsk.task.completed
+    messages:
+      tsk.task.completed:
+        $ref: '#/components/messages/tsk.task.completed'
+  tsk.task.overdue:
+    address: tsk.task.overdue
+    messages:
+      tsk.task.overdue:
+        $ref: '#/components/messages/tsk.task.overdue'
+  tsk.task.deleted:
+    address: tsk.task.deleted
+    messages:
+      tsk.task.deleted:
+        $ref: '#/components/messages/tsk.task.deleted'
+  tsk.timelog.added:
+    address: tsk.timelog.added
+    messages:
+      tsk.timelog.added:
+        $ref: '#/components/messages/tsk.timelog.added'
+  tsk.timelog.updated:
+    address: tsk.timelog.updated
+    messages:
+      tsk.timelog.updated:
+        $ref: '#/components/messages/tsk.timelog.updated'
+  tsk.timelog.deleted:
+    address: tsk.timelog.deleted
+    messages:
+      tsk.timelog.deleted:
+        $ref: '#/components/messages/tsk.timelog.deleted'
+  tsk.coassignee.added:
+    address: tsk.coassignee.added
+    messages:
+      tsk.coassignee.added:
+        $ref: '#/components/messages/tsk.coassignee.added'
+  tsk.coassignee.removed:
+    address: tsk.coassignee.removed
+    messages:
+      tsk.coassignee.removed:
+        $ref: '#/components/messages/tsk.coassignee.removed'
+  tsk.dependency.linked:
+    address: tsk.dependency.linked
+    messages:
+      tsk.dependency.linked:
+        $ref: '#/components/messages/tsk.dependency.linked'
+  tsk.dependency.unlinked:
+    address: tsk.dependency.unlinked
+    messages:
+      tsk.dependency.unlinked:
+        $ref: '#/components/messages/tsk.dependency.unlinked'
+  tsk.recurrence.instance_created:
+    address: tsk.recurrence.instance_created
+    messages:
+      tsk.recurrence.instance_created:
+        $ref: '#/components/messages/tsk.recurrence.instance_created'
+  proc.draft.saved:
+    address: proc.draft.saved
+    messages:
+      proc.draft.saved:
+        $ref: '#/components/messages/proc.draft.saved'
+  proc.version.published:
+    address: proc.version.published
+    messages:
+      proc.version.published:
+        $ref: '#/components/messages/proc.version.published'
+  proc.instance.started:
+    address: proc.instance.started
+    messages:
+      proc.instance.started:
+        $ref: '#/components/messages/proc.instance.started'
+  proc.instance.completed:
+    address: proc.instance.completed
+    messages:
+      proc.instance.completed:
+        $ref: '#/components/messages/proc.instance.completed'
+  proc.instance.cancelled:
+    address: proc.instance.cancelled
+    messages:
+      proc.instance.cancelled:
+        $ref: '#/components/messages/proc.instance.cancelled'
+  proc.approval.assigned:
+    address: proc.approval.assigned
+    messages:
+      proc.approval.assigned:
+        $ref: '#/components/messages/proc.approval.assigned'
+  proc.approval.decided:
+    address: proc.approval.decided
+    messages:
+      proc.approval.decided:
+        $ref: '#/components/messages/proc.approval.decided'
+  proc.approval.rerouted:
+    address: proc.approval.rerouted
+    messages:
+      proc.approval.rerouted:
+        $ref: '#/components/messages/proc.approval.rerouted'
+  proc.incident.opened:
+    address: proc.incident.opened
+    messages:
+      proc.incident.opened:
+        $ref: '#/components/messages/proc.incident.opened'
+  sp.by_slug.created:
+    address: sp.{slug}.created
+    messages:
+      sp.by_slug.created:
+        $ref: '#/components/messages/sp.by_slug.created'
+    parameters:
+      slug:
+        description: Registered Smart Process entity slug.
+  sp.by_slug.updated:
+    address: sp.{slug}.updated
+    messages:
+      sp.by_slug.updated:
+        $ref: '#/components/messages/sp.by_slug.updated'
+    parameters:
+      slug:
+        description: Registered Smart Process entity slug.
+  sp.by_slug.stage_changed:
+    address: sp.{slug}.stage_changed
+    messages:
+      sp.by_slug.stage_changed:
+        $ref: '#/components/messages/sp.by_slug.stage_changed'
+    parameters:
+      slug:
+        description: Registered Smart Process entity slug.
+  sp.by_slug.deleted:
+    address: sp.{slug}.deleted
+    messages:
+      sp.by_slug.deleted:
+        $ref: '#/components/messages/sp.by_slug.deleted'
+    parameters:
+      slug:
+        description: Registered Smart Process entity slug.
+  core.saved_view.created:
+    address: core.saved_view.created
+    messages:
+      core.saved_view.created:
+        $ref: '#/components/messages/core.saved_view.created'
+  core.saved_view.updated:
+    address: core.saved_view.updated
+    messages:
+      core.saved_view.updated:
+        $ref: '#/components/messages/core.saved_view.updated'
+  core.saved_view.deleted:
+    address: core.saved_view.deleted
+    messages:
+      core.saved_view.deleted:
+        $ref: '#/components/messages/core.saved_view.deleted'
+operations:
+  crm.company.created:
+    action: send
+    channel:
+      $ref: '#/channels/crm.company.created'
+    messages:
+    - $ref: '#/channels/crm.company.created/messages/crm.company.created'
+  crm.company.updated:
+    action: send
+    channel:
+      $ref: '#/channels/crm.company.updated'
+    messages:
+    - $ref: '#/channels/crm.company.updated/messages/crm.company.updated'
+  crm.company.archived:
+    action: send
+    channel:
+      $ref: '#/channels/crm.company.archived'
+    messages:
+    - $ref: '#/channels/crm.company.archived/messages/crm.company.archived'
+  crm.company.merged:
+    action: send
+    channel:
+      $ref: '#/channels/crm.company.merged'
+    messages:
+    - $ref: '#/channels/crm.company.merged/messages/crm.company.merged'
+  crm.contact.created:
+    action: send
+    channel:
+      $ref: '#/channels/crm.contact.created'
+    messages:
+    - $ref: '#/channels/crm.contact.created/messages/crm.contact.created'
+  crm.contact.updated:
+    action: send
+    channel:
+      $ref: '#/channels/crm.contact.updated'
+    messages:
+    - $ref: '#/channels/crm.contact.updated/messages/crm.contact.updated'
+  crm.contact.archived:
+    action: send
+    channel:
+      $ref: '#/channels/crm.contact.archived'
+    messages:
+    - $ref: '#/channels/crm.contact.archived/messages/crm.contact.archived'
+  crm.contact.merged:
+    action: send
+    channel:
+      $ref: '#/channels/crm.contact.merged'
+    messages:
+    - $ref: '#/channels/crm.contact.merged/messages/crm.contact.merged'
+  crm.request.created:
+    action: send
+    channel:
+      $ref: '#/channels/crm.request.created'
+    messages:
+    - $ref: '#/channels/crm.request.created/messages/crm.request.created'
+  crm.request.updated:
+    action: send
+    channel:
+      $ref: '#/channels/crm.request.updated'
+    messages:
+    - $ref: '#/channels/crm.request.updated/messages/crm.request.updated'
+  crm.request.archived:
+    action: send
+    channel:
+      $ref: '#/channels/crm.request.archived'
+    messages:
+    - $ref: '#/channels/crm.request.archived/messages/crm.request.archived'
+  crm.request.converted:
+    action: send
+    channel:
+      $ref: '#/channels/crm.request.converted'
+    messages:
+    - $ref: '#/channels/crm.request.converted/messages/crm.request.converted'
+  crm.lead.created:
+    action: send
+    channel:
+      $ref: '#/channels/crm.lead.created'
+    messages:
+    - $ref: '#/channels/crm.lead.created/messages/crm.lead.created'
+  crm.lead.updated:
+    action: send
+    channel:
+      $ref: '#/channels/crm.lead.updated'
+    messages:
+    - $ref: '#/channels/crm.lead.updated/messages/crm.lead.updated'
+  crm.lead.archived:
+    action: send
+    channel:
+      $ref: '#/channels/crm.lead.archived'
+    messages:
+    - $ref: '#/channels/crm.lead.archived/messages/crm.lead.archived'
+  crm.lead.converted:
+    action: send
+    channel:
+      $ref: '#/channels/crm.lead.converted'
+    messages:
+    - $ref: '#/channels/crm.lead.converted/messages/crm.lead.converted'
+  crm.deal.created:
+    action: send
+    channel:
+      $ref: '#/channels/crm.deal.created'
+    messages:
+    - $ref: '#/channels/crm.deal.created/messages/crm.deal.created'
+  crm.deal.updated:
+    action: send
+    channel:
+      $ref: '#/channels/crm.deal.updated'
+    messages:
+    - $ref: '#/channels/crm.deal.updated/messages/crm.deal.updated'
+  crm.deal.archived:
+    action: send
+    channel:
+      $ref: '#/channels/crm.deal.archived'
+    messages:
+    - $ref: '#/channels/crm.deal.archived/messages/crm.deal.archived'
+  crm.deal.stage_changed:
+    action: send
+    channel:
+      $ref: '#/channels/crm.deal.stage_changed'
+    messages:
+    - $ref: '#/channels/crm.deal.stage_changed/messages/crm.deal.stage_changed'
+  crm.deal.won:
+    action: send
+    channel:
+      $ref: '#/channels/crm.deal.won'
+    messages:
+    - $ref: '#/channels/crm.deal.won/messages/crm.deal.won'
+  crm.deal.lost:
+    action: send
+    channel:
+      $ref: '#/channels/crm.deal.lost'
+    messages:
+    - $ref: '#/channels/crm.deal.lost/messages/crm.deal.lost'
+  crm.deal.acl_changed:
+    action: send
+    channel:
+      $ref: '#/channels/crm.deal.acl_changed'
+    messages:
+    - $ref: '#/channels/crm.deal.acl_changed/messages/crm.deal.acl_changed'
+  crm.deal.owner_changed:
+    action: send
+    channel:
+      $ref: '#/channels/crm.deal.owner_changed'
+    messages:
+    - $ref: '#/channels/crm.deal.owner_changed/messages/crm.deal.owner_changed'
+  crm.activity.created:
+    action: send
+    channel:
+      $ref: '#/channels/crm.activity.created'
+    messages:
+    - $ref: '#/channels/crm.activity.created/messages/crm.activity.created'
+  crm.activity.completed:
+    action: send
+    channel:
+      $ref: '#/channels/crm.activity.completed'
+    messages:
+    - $ref: '#/channels/crm.activity.completed/messages/crm.activity.completed'
+  crm.record.deleted:
+    action: send
+    channel:
+      $ref: '#/channels/crm.record.deleted'
+    messages:
+    - $ref: '#/channels/crm.record.deleted/messages/crm.record.deleted'
+  crm.timeline.backfill_requested:
+    action: send
+    channel:
+      $ref: '#/channels/crm.timeline.backfill_requested'
+    messages:
+    - $ref: '#/channels/crm.timeline.backfill_requested/messages/crm.timeline.backfill_requested'
+  crm.lead_mode.batch_convert_requested:
+    action: send
+    channel:
+      $ref: '#/channels/crm.lead_mode.batch_convert_requested'
+    messages:
+    - $ref: '#/channels/crm.lead_mode.batch_convert_requested/messages/crm.lead_mode.batch_convert_requested'
+  tsk.task.created:
+    action: send
+    channel:
+      $ref: '#/channels/tsk.task.created'
+    messages:
+    - $ref: '#/channels/tsk.task.created/messages/tsk.task.created'
+  tsk.task.assigned:
+    action: send
+    channel:
+      $ref: '#/channels/tsk.task.assigned'
+    messages:
+    - $ref: '#/channels/tsk.task.assigned/messages/tsk.task.assigned'
+  tsk.task.status_changed:
+    action: send
+    channel:
+      $ref: '#/channels/tsk.task.status_changed'
+    messages:
+    - $ref: '#/channels/tsk.task.status_changed/messages/tsk.task.status_changed'
+  tsk.task.submitted_for_review:
+    action: send
+    channel:
+      $ref: '#/channels/tsk.task.submitted_for_review'
+    messages:
+    - $ref: '#/channels/tsk.task.submitted_for_review/messages/tsk.task.submitted_for_review'
+  tsk.task.accepted:
+    action: send
+    channel:
+      $ref: '#/channels/tsk.task.accepted'
+    messages:
+    - $ref: '#/channels/tsk.task.accepted/messages/tsk.task.accepted'
+  tsk.task.rejected:
+    action: send
+    channel:
+      $ref: '#/channels/tsk.task.rejected'
+    messages:
+    - $ref: '#/channels/tsk.task.rejected/messages/tsk.task.rejected'
+  tsk.task.completed:
+    action: send
+    channel:
+      $ref: '#/channels/tsk.task.completed'
+    messages:
+    - $ref: '#/channels/tsk.task.completed/messages/tsk.task.completed'
+  tsk.task.overdue:
+    action: send
+    channel:
+      $ref: '#/channels/tsk.task.overdue'
+    messages:
+    - $ref: '#/channels/tsk.task.overdue/messages/tsk.task.overdue'
+  tsk.task.deleted:
+    action: send
+    channel:
+      $ref: '#/channels/tsk.task.deleted'
+    messages:
+    - $ref: '#/channels/tsk.task.deleted/messages/tsk.task.deleted'
+  tsk.timelog.added:
+    action: send
+    channel:
+      $ref: '#/channels/tsk.timelog.added'
+    messages:
+    - $ref: '#/channels/tsk.timelog.added/messages/tsk.timelog.added'
+  tsk.timelog.updated:
+    action: send
+    channel:
+      $ref: '#/channels/tsk.timelog.updated'
+    messages:
+    - $ref: '#/channels/tsk.timelog.updated/messages/tsk.timelog.updated'
+  tsk.timelog.deleted:
+    action: send
+    channel:
+      $ref: '#/channels/tsk.timelog.deleted'
+    messages:
+    - $ref: '#/channels/tsk.timelog.deleted/messages/tsk.timelog.deleted'
+  tsk.coassignee.added:
+    action: send
+    channel:
+      $ref: '#/channels/tsk.coassignee.added'
+    messages:
+    - $ref: '#/channels/tsk.coassignee.added/messages/tsk.coassignee.added'
+  tsk.coassignee.removed:
+    action: send
+    channel:
+      $ref: '#/channels/tsk.coassignee.removed'
+    messages:
+    - $ref: '#/channels/tsk.coassignee.removed/messages/tsk.coassignee.removed'
+  tsk.dependency.linked:
+    action: send
+    channel:
+      $ref: '#/channels/tsk.dependency.linked'
+    messages:
+    - $ref: '#/channels/tsk.dependency.linked/messages/tsk.dependency.linked'
+  tsk.dependency.unlinked:
+    action: send
+    channel:
+      $ref: '#/channels/tsk.dependency.unlinked'
+    messages:
+    - $ref: '#/channels/tsk.dependency.unlinked/messages/tsk.dependency.unlinked'
+  tsk.recurrence.instance_created:
+    action: send
+    channel:
+      $ref: '#/channels/tsk.recurrence.instance_created'
+    messages:
+    - $ref: '#/channels/tsk.recurrence.instance_created/messages/tsk.recurrence.instance_created'
+  proc.draft.saved:
+    action: send
+    channel:
+      $ref: '#/channels/proc.draft.saved'
+    messages:
+    - $ref: '#/channels/proc.draft.saved/messages/proc.draft.saved'
+  proc.version.published:
+    action: send
+    channel:
+      $ref: '#/channels/proc.version.published'
+    messages:
+    - $ref: '#/channels/proc.version.published/messages/proc.version.published'
+  proc.instance.started:
+    action: send
+    channel:
+      $ref: '#/channels/proc.instance.started'
+    messages:
+    - $ref: '#/channels/proc.instance.started/messages/proc.instance.started'
+  proc.instance.completed:
+    action: send
+    channel:
+      $ref: '#/channels/proc.instance.completed'
+    messages:
+    - $ref: '#/channels/proc.instance.completed/messages/proc.instance.completed'
+  proc.instance.cancelled:
+    action: send
+    channel:
+      $ref: '#/channels/proc.instance.cancelled'
+    messages:
+    - $ref: '#/channels/proc.instance.cancelled/messages/proc.instance.cancelled'
+  proc.approval.assigned:
+    action: send
+    channel:
+      $ref: '#/channels/proc.approval.assigned'
+    messages:
+    - $ref: '#/channels/proc.approval.assigned/messages/proc.approval.assigned'
+  proc.approval.decided:
+    action: send
+    channel:
+      $ref: '#/channels/proc.approval.decided'
+    messages:
+    - $ref: '#/channels/proc.approval.decided/messages/proc.approval.decided'
+  proc.approval.rerouted:
+    action: send
+    channel:
+      $ref: '#/channels/proc.approval.rerouted'
+    messages:
+    - $ref: '#/channels/proc.approval.rerouted/messages/proc.approval.rerouted'
+  proc.incident.opened:
+    action: send
+    channel:
+      $ref: '#/channels/proc.incident.opened'
+    messages:
+    - $ref: '#/channels/proc.incident.opened/messages/proc.incident.opened'
+  sp.by_slug.created:
+    action: send
+    channel:
+      $ref: '#/channels/sp.by_slug.created'
+    messages:
+    - $ref: '#/channels/sp.by_slug.created/messages/sp.by_slug.created'
+  sp.by_slug.updated:
+    action: send
+    channel:
+      $ref: '#/channels/sp.by_slug.updated'
+    messages:
+    - $ref: '#/channels/sp.by_slug.updated/messages/sp.by_slug.updated'
+  sp.by_slug.stage_changed:
+    action: send
+    channel:
+      $ref: '#/channels/sp.by_slug.stage_changed'
+    messages:
+    - $ref: '#/channels/sp.by_slug.stage_changed/messages/sp.by_slug.stage_changed'
+  sp.by_slug.deleted:
+    action: send
+    channel:
+      $ref: '#/channels/sp.by_slug.deleted'
+    messages:
+    - $ref: '#/channels/sp.by_slug.deleted/messages/sp.by_slug.deleted'
+  core.saved_view.created:
+    action: send
+    channel:
+      $ref: '#/channels/core.saved_view.created'
+    messages:
+    - $ref: '#/channels/core.saved_view.created/messages/core.saved_view.created'
+  core.saved_view.updated:
+    action: send
+    channel:
+      $ref: '#/channels/core.saved_view.updated'
+    messages:
+    - $ref: '#/channels/core.saved_view.updated/messages/core.saved_view.updated'
+  core.saved_view.deleted:
+    action: send
+    channel:
+      $ref: '#/channels/core.saved_view.deleted'
+    messages:
+    - $ref: '#/channels/core.saved_view.deleted/messages/core.saved_view.deleted'
+components:
+  messages:
+    crm.company.created:
+      name: crm.company.created
+      contentType: application/json
+      x-schema-version: 1
+      x-ordering-key: crm:company:{entity_id}
+      x-consumer-cells:
+      - files
+      - comms
+      - ai
+      payload:
+        type: object
+        required:
+        - company_id
+        - entity_id
+        - entity_type
+        properties:
+          company_id:
+            type: string
+            format: uuid
+          entity_id:
+            type: string
+            format: uuid
+          entity_type:
+            const: company
+          owner_id:
+            type: string
+            format: uuid
+          stage_id:
+            type: string
+            format: uuid
+          amount_minor:
+            type:
+            - integer
+            - string
+          currency:
+            type: string
+    crm.company.updated:
+      name: crm.company.updated
+      contentType: application/json
+      x-schema-version: 1
+      x-ordering-key: crm:company:{entity_id}
+      x-consumer-cells:
+      - files
+      - comms
+      - ai
+      payload:
+        type: object
+        required:
+        - company_id
+        - entity_id
+        - entity_type
+        properties:
+          company_id:
+            type: string
+            format: uuid
+          entity_id:
+            type: string
+            format: uuid
+          entity_type:
+            const: company
+          owner_id:
+            type: string
+            format: uuid
+          stage_id:
+            type: string
+            format: uuid
+          amount_minor:
+            type:
+            - integer
+            - string
+          currency:
+            type: string
+    crm.company.archived:
+      name: crm.company.archived
+      contentType: application/json
+      x-schema-version: 1
+      x-ordering-key: crm:company:{entity_id}
+      x-consumer-cells:
+      - files
+      - comms
+      - ai
+      payload:
+        type: object
+        required:
+        - company_id
+        - entity_id
+        - entity_type
+        properties:
+          company_id:
+            type: string
+            format: uuid
+          entity_id:
+            type: string
+            format: uuid
+          entity_type:
+            const: company
+          owner_id:
+            type: string
+            format: uuid
+          stage_id:
+            type: string
+            format: uuid
+          amount_minor:
+            type:
+            - integer
+            - string
+          currency:
+            type: string
+    crm.company.merged:
+      name: crm.company.merged
+      contentType: application/json
+      x-schema-version: 1
+      x-ordering-key: crm:company:{survivor_id}
+      x-consumer-cells:
+      - files
+      - comms
+      - ai
+      payload:
+        type: object
+        required:
+        - survivor_id
+        - victim_id
+        - entity_type
+        properties:
+          survivor_id:
+            type: string
+            format: uuid
+          victim_id:
+            type: string
+            format: uuid
+          entity_type:
+            const: company
+    crm.contact.created:
+      name: crm.contact.created
+      contentType: application/json
+      x-schema-version: 1
+      x-ordering-key: crm:contact:{entity_id}
+      x-consumer-cells:
+      - files
+      - comms
+      - ai
+      payload:
+        type: object
+        required:
+        - company_id
+        - entity_id
+        - entity_type
+        properties:
+          company_id:
+            type: string
+            format: uuid
+          entity_id:
+            type: string
+            format: uuid
+          entity_type:
+            const: contact
+          owner_id:
+            type: string
+            format: uuid
+          stage_id:
+            type: string
+            format: uuid
+          amount_minor:
+            type:
+            - integer
+            - string
+          currency:
+            type: string
+    crm.contact.updated:
+      name: crm.contact.updated
+      contentType: application/json
+      x-schema-version: 1
+      x-ordering-key: crm:contact:{entity_id}
+      x-consumer-cells:
+      - files
+      - comms
+      - ai
+      payload:
+        type: object
+        required:
+        - company_id
+        - entity_id
+        - entity_type
+        properties:
+          company_id:
+            type: string
+            format: uuid
+          entity_id:
+            type: string
+            format: uuid
+          entity_type:
+            const: contact
+          owner_id:
+            type: string
+            format: uuid
+          stage_id:
+            type: string
+            format: uuid
+          amount_minor:
+            type:
+            - integer
+            - string
+          currency:
+            type: string
+    crm.contact.archived:
+      name: crm.contact.archived
+      contentType: application/json
+      x-schema-version: 1
+      x-ordering-key: crm:contact:{entity_id}
+      x-consumer-cells:
+      - files
+      - comms
+      - ai
+      payload:
+        type: object
+        required:
+        - company_id
+        - entity_id
+        - entity_type
+        properties:
+          company_id:
+            type: string
+            format: uuid
+          entity_id:
+            type: string
+            format: uuid
+          entity_type:
+            const: contact
+          owner_id:
+            type: string
+            format: uuid
+          stage_id:
+            type: string
+            format: uuid
+          amount_minor:
+            type:
+            - integer
+            - string
+          currency:
+            type: string
+    crm.contact.merged:
+      name: crm.contact.merged
+      contentType: application/json
+      x-schema-version: 1
+      x-ordering-key: crm:contact:{survivor_id}
+      x-consumer-cells:
+      - files
+      - comms
+      - ai
+      payload:
+        type: object
+        required:
+        - survivor_id
+        - victim_id
+        - entity_type
+        properties:
+          survivor_id:
+            type: string
+            format: uuid
+          victim_id:
+            type: string
+            format: uuid
+          entity_type:
+            const: contact
+    crm.request.created:
+      name: crm.request.created
+      contentType: application/json
+      x-schema-version: 1
+      x-ordering-key: crm:request:{entity_id}
+      x-consumer-cells:
+      - files
+      - comms
+      - ai
+      payload:
+        type: object
+        required:
+        - company_id
+        - entity_id
+        - entity_type
+        properties:
+          company_id:
+            type: string
+            format: uuid
+          entity_id:
+            type: string
+            format: uuid
+          entity_type:
+            const: request
+          owner_id:
+            type: string
+            format: uuid
+          stage_id:
+            type: string
+            format: uuid
+          amount_minor:
+            type:
+            - integer
+            - string
+          currency:
+            type: string
+    crm.request.updated:
+      name: crm.request.updated
+      contentType: application/json
+      x-schema-version: 1
+      x-ordering-key: crm:request:{entity_id}
+      x-consumer-cells:
+      - files
+      - comms
+      - ai
+      payload:
+        type: object
+        required:
+        - company_id
+        - entity_id
+        - entity_type
+        properties:
+          company_id:
+            type: string
+            format: uuid
+          entity_id:
+            type: string
+            format: uuid
+          entity_type:
+            const: request
+          owner_id:
+            type: string
+            format: uuid
+          stage_id:
+            type: string
+            format: uuid
+          amount_minor:
+            type:
+            - integer
+            - string
+          currency:
+            type: string
+    crm.request.archived:
+      name: crm.request.archived
+      contentType: application/json
+      x-schema-version: 1
+      x-ordering-key: crm:request:{entity_id}
+      x-consumer-cells:
+      - files
+      - comms
+      - ai
+      payload:
+        type: object
+        required:
+        - company_id
+        - entity_id
+        - entity_type
+        properties:
+          company_id:
+            type: string
+            format: uuid
+          entity_id:
+            type: string
+            format: uuid
+          entity_type:
+            const: request
+          owner_id:
+            type: string
+            format: uuid
+          stage_id:
+            type: string
+            format: uuid
+          amount_minor:
+            type:
+            - integer
+            - string
+          currency:
+            type: string
+    crm.request.converted:
+      name: crm.request.converted
+      contentType: application/json
+      x-schema-version: 1
+      x-ordering-key: crm:request:{entity_id}
+      x-consumer-cells:
+      - files
+      - comms
+      - ai
+      payload:
+        type: object
+        required:
+        - company_id
+        - entity_id
+        - entity_type
+        properties:
+          company_id:
+            type: string
+            format: uuid
+          entity_id:
+            type: string
+            format: uuid
+          entity_type:
+            const: request
+          target_type:
+            type: string
+          target_id:
+            type: string
+            format: uuid
+    crm.lead.created:
+      name: crm.lead.created
+      contentType: application/json
+      x-schema-version: 1
+      x-ordering-key: crm:lead:{entity_id}
+      x-consumer-cells:
+      - files
+      - comms
+      - ai
+      payload:
+        type: object
+        required:
+        - company_id
+        - entity_id
+        - entity_type
+        properties:
+          company_id:
+            type: string
+            format: uuid
+          entity_id:
+            type: string
+            format: uuid
+          entity_type:
+            const: lead
+          owner_id:
+            type: string
+            format: uuid
+          stage_id:
+            type: string
+            format: uuid
+          amount_minor:
+            type:
+            - integer
+            - string
+          currency:
+            type: string
+    crm.lead.updated:
+      name: crm.lead.updated
+      contentType: application/json
+      x-schema-version: 1
+      x-ordering-key: crm:lead:{entity_id}
+      x-consumer-cells:
+      - files
+      - comms
+      - ai
+      payload:
+        type: object
+        required:
+        - company_id
+        - entity_id
+        - entity_type
+        properties:
+          company_id:
+            type: string
+            format: uuid
+          entity_id:
+            type: string
+            format: uuid
+          entity_type:
+            const: lead
+          owner_id:
+            type: string
+            format: uuid
+          stage_id:
+            type: string
+            format: uuid
+          amount_minor:
+            type:
+            - integer
+            - string
+          currency:
+            type: string
+    crm.lead.archived:
+      name: crm.lead.archived
+      contentType: application/json
+      x-schema-version: 1
+      x-ordering-key: crm:lead:{entity_id}
+      x-consumer-cells:
+      - files
+      - comms
+      - ai
+      payload:
+        type: object
+        required:
+        - company_id
+        - entity_id
+        - entity_type
+        properties:
+          company_id:
+            type: string
+            format: uuid
+          entity_id:
+            type: string
+            format: uuid
+          entity_type:
+            const: lead
+          owner_id:
+            type: string
+            format: uuid
+          stage_id:
+            type: string
+            format: uuid
+          amount_minor:
+            type:
+            - integer
+            - string
+          currency:
+            type: string
+    crm.lead.converted:
+      name: crm.lead.converted
+      contentType: application/json
+      x-schema-version: 1
+      x-ordering-key: crm:lead:{entity_id}
+      x-consumer-cells:
+      - files
+      - comms
+      - ai
+      payload:
+        type: object
+        required:
+        - company_id
+        - entity_id
+        - entity_type
+        properties:
+          company_id:
+            type: string
+            format: uuid
+          entity_id:
+            type: string
+            format: uuid
+          entity_type:
+            const: lead
+          target_type:
+            type: string
+          target_id:
+            type: string
+            format: uuid
+    crm.deal.created:
+      name: crm.deal.created
+      contentType: application/json
+      x-schema-version: 1
+      x-ordering-key: crm:deal:{entity_id}
+      x-consumer-cells:
+      - files
+      - comms
+      - ai
+      payload:
+        type: object
+        required:
+        - company_id
+        - entity_id
+        - entity_type
+        properties:
+          company_id:
+            type: string
+            format: uuid
+          entity_id:
+            type: string
+            format: uuid
+          entity_type:
+            const: deal
+          owner_id:
+            type: string
+            format: uuid
+          stage_id:
+            type: string
+            format: uuid
+          amount_minor:
+            type:
+            - integer
+            - string
+          currency:
+            type: string
+    crm.deal.updated:
+      name: crm.deal.updated
+      contentType: application/json
+      x-schema-version: 1
+      x-ordering-key: crm:deal:{entity_id}
+      x-consumer-cells:
+      - files
+      - comms
+      - ai
+      payload:
+        type: object
+        required:
+        - company_id
+        - entity_id
+        - entity_type
+        properties:
+          company_id:
+            type: string
+            format: uuid
+          entity_id:
+            type: string
+            format: uuid
+          entity_type:
+            const: deal
+          owner_id:
+            type: string
+            format: uuid
+          stage_id:
+            type: string
+            format: uuid
+          amount_minor:
+            type:
+            - integer
+            - string
+          currency:
+            type: string
+    crm.deal.archived:
+      name: crm.deal.archived
+      contentType: application/json
+      x-schema-version: 1
+      x-ordering-key: crm:deal:{entity_id}
+      x-consumer-cells:
+      - files
+      - comms
+      - ai
+      payload:
+        type: object
+        required:
+        - company_id
+        - entity_id
+        - entity_type
+        properties:
+          company_id:
+            type: string
+            format: uuid
+          entity_id:
+            type: string
+            format: uuid
+          entity_type:
+            const: deal
+          owner_id:
+            type: string
+            format: uuid
+          stage_id:
+            type: string
+            format: uuid
+          amount_minor:
+            type:
+            - integer
+            - string
+          currency:
+            type: string
+    crm.deal.stage_changed:
+      name: crm.deal.stage_changed
+      contentType: application/json
+      x-schema-version: 1
+      x-ordering-key: crm:deal:{entity_id}
+      x-consumer-cells:
+      - files
+      - comms
+      - ai
+      - crm
+      payload:
+        type: object
+        required:
+        - company_id
+        - entity_id
+        - entity_type
+        properties:
+          company_id:
+            type: string
+            format: uuid
+          entity_id:
+            type: string
+            format: uuid
+          entity_type:
+            const: deal
+          stage_id:
+            type: string
+            format: uuid
+          from_stage_id:
+            type: string
+            format: uuid
+          owner_id:
+            type: string
+            format: uuid
+    crm.deal.won:
+      name: crm.deal.won
+      contentType: application/json
+      x-schema-version: 1
+      x-ordering-key: crm:deal:{entity_id}
+      x-consumer-cells:
+      - files
+      - comms
+      - ai
+      - crm
+      payload:
+        type: object
+        required:
+        - company_id
+        - entity_id
+        - entity_type
+        properties:
+          company_id:
+            type: string
+            format: uuid
+          entity_id:
+            type: string
+            format: uuid
+          entity_type:
+            const: deal
+          stage_id:
+            type: string
+            format: uuid
+          from_stage_id:
+            type: string
+            format: uuid
+          owner_id:
+            type: string
+            format: uuid
+    crm.deal.lost:
+      name: crm.deal.lost
+      contentType: application/json
+      x-schema-version: 1
+      x-ordering-key: crm:deal:{entity_id}
+      x-consumer-cells:
+      - files
+      - comms
+      - ai
+      - crm
+      payload:
+        type: object
+        required:
+        - company_id
+        - entity_id
+        - entity_type
+        properties:
+          company_id:
+            type: string
+            format: uuid
+          entity_id:
+            type: string
+            format: uuid
+          entity_type:
+            const: deal
+          stage_id:
+            type: string
+            format: uuid
+          from_stage_id:
+            type: string
+            format: uuid
+          owner_id:
+            type: string
+            format: uuid
+    crm.deal.acl_changed:
+      name: crm.deal.acl_changed
+      contentType: application/json
+      x-schema-version: 1
+      x-ordering-key: crm:deal:{entity_id}
+      x-consumer-cells:
+      - files
+      - comms
+      - ai
+      - crm
+      payload:
+        type: object
+        required:
+        - company_id
+        - entity_id
+        - entity_type
+        properties:
+          company_id:
+            type: string
+            format: uuid
+          entity_id:
+            type: string
+            format: uuid
+          entity_type:
+            const: deal
+          stage_id:
+            type: string
+            format: uuid
+          from_stage_id:
+            type: string
+            format: uuid
+          owner_id:
+            type: string
+            format: uuid
+    crm.deal.owner_changed:
+      name: crm.deal.owner_changed
+      contentType: application/json
+      x-schema-version: 1
+      x-ordering-key: crm:deal:{entity_id}
+      x-consumer-cells:
+      - files
+      - comms
+      - ai
+      - crm
+      payload:
+        type: object
+        required:
+        - company_id
+        - entity_id
+        - entity_type
+        properties:
+          company_id:
+            type: string
+            format: uuid
+          entity_id:
+            type: string
+            format: uuid
+          entity_type:
+            const: deal
+          stage_id:
+            type: string
+            format: uuid
+          from_stage_id:
+            type: string
+            format: uuid
+          owner_id:
+            type: string
+            format: uuid
+    crm.activity.created:
+      name: crm.activity.created
+      contentType: application/json
+      x-schema-version: 1
+      x-ordering-key: crm:activity:{activity_id}
+      x-consumer-cells:
+      - comms
+      - ai
+      payload:
+        type: object
+        required:
+        - company_id
+        - activity_id
+        properties:
+          company_id:
+            type: string
+            format: uuid
+          activity_id:
+            type: string
+            format: uuid
+    crm.activity.completed:
+      name: crm.activity.completed
+      contentType: application/json
+      x-schema-version: 1
+      x-ordering-key: crm:activity:{activity_id}
+      x-consumer-cells:
+      - comms
+      - ai
+      payload:
+        type: object
+        required:
+        - company_id
+        - activity_id
+        properties:
+          company_id:
+            type: string
+            format: uuid
+          activity_id:
+            type: string
+            format: uuid
+    crm.record.deleted:
+      name: crm.record.deleted
+      contentType: application/json
+      x-schema-version: 1
+      x-ordering-key: crm:{entity_type}:{entity_id}
+      x-consumer-cells:
+      - files
+      - comms
+      - ai
+      payload:
+        type: object
+        required:
+        - company_id
+        - entity_type
+        - entity_id
+        properties:
+          company_id:
+            type: string
+            format: uuid
+          entity_type:
+            type: string
+          entity_id:
+            type: string
+            format: uuid
+    crm.timeline.backfill_requested:
+      name: crm.timeline.backfill_requested
+      contentType: application/json
+      x-schema-version: 1
+      x-ordering-key: crm:{entity_type}:{entity_id}
+      x-consumer-cells:
+      - crm
+      payload:
+        type: object
+        required:
+        - company_id
+        - entity_type
+        - entity_id
+        properties:
+          company_id:
+            type: string
+            format: uuid
+          entity_type:
+            type: string
+          entity_id:
+            type: string
+            format: uuid
+    crm.lead_mode.batch_convert_requested:
+      name: crm.lead_mode.batch_convert_requested
+      contentType: application/json
+      x-schema-version: 1
+      x-ordering-key: crm:lead_mode:{entity_id}
+      x-consumer-cells:
+      - crm
+      payload:
+        type: object
+        required:
+        - company_id
+        - entity_type
+        - entity_id
+        properties:
+          company_id:
+            type: string
+            format: uuid
+          entity_type:
+            const: lead_mode
+          entity_id:
+            type: string
+            format: uuid
+    tsk.task.created:
+      name: tsk.task.created
+      contentType: application/json
+      x-schema-version: 1
+      x-ordering-key: tsk:task:{task_id}
+      x-consumer-cells:
+      - comms
+      - ai
+      payload:
+        type: object
+        required:
+        - company_id
+        - task_id
+        - assignee_id
+        properties:
+          company_id:
+            type: string
+            format: uuid
+          task_id:
+            type: string
+            format: uuid
+          assignee_id:
+            type: string
+            format: uuid
+    tsk.task.assigned:
+      name: tsk.task.assigned
+      contentType: application/json
+      x-schema-version: 1
+      x-ordering-key: tsk:task:{task_id}
+      x-consumer-cells:
+      - comms
+      - ai
+      payload:
+        type: object
+        required:
+        - company_id
+        - task_id
+        - assignee_id
+        properties:
+          company_id:
+            type: string
+            format: uuid
+          task_id:
+            type: string
+            format: uuid
+          assignee_id:
+            type: string
+            format: uuid
+    tsk.task.status_changed:
+      name: tsk.task.status_changed
+      contentType: application/json
+      x-schema-version: 1
+      x-ordering-key: tsk:task:{task_id}
+      x-consumer-cells:
+      - comms
+      - ai
+      payload:
+        type: object
+        required:
+        - company_id
+        - task_id
+        properties:
+          company_id:
+            type: string
+            format: uuid
+          task_id:
+            type: string
+            format: uuid
+    tsk.task.submitted_for_review:
+      name: tsk.task.submitted_for_review
+      contentType: application/json
+      x-schema-version: 1
+      x-ordering-key: tsk:task:{task_id}
+      x-consumer-cells:
+      - comms
+      - ai
+      payload:
+        type: object
+        required:
+        - company_id
+        - task_id
+        properties:
+          company_id:
+            type: string
+            format: uuid
+          task_id:
+            type: string
+            format: uuid
+    tsk.task.accepted:
+      name: tsk.task.accepted
+      contentType: application/json
+      x-schema-version: 1
+      x-ordering-key: tsk:task:{task_id}
+      x-consumer-cells:
+      - comms
+      - ai
+      payload:
+        type: object
+        required:
+        - company_id
+        - task_id
+        properties:
+          company_id:
+            type: string
+            format: uuid
+          task_id:
+            type: string
+            format: uuid
+    tsk.task.rejected:
+      name: tsk.task.rejected
+      contentType: application/json
+      x-schema-version: 1
+      x-ordering-key: tsk:task:{task_id}
+      x-consumer-cells:
+      - comms
+      - ai
+      payload:
+        type: object
+        required:
+        - company_id
+        - task_id
+        properties:
+          company_id:
+            type: string
+            format: uuid
+          task_id:
+            type: string
+            format: uuid
+    tsk.task.completed:
+      name: tsk.task.completed
+      contentType: application/json
+      x-schema-version: 1
+      x-ordering-key: tsk:task:{task_id}
+      x-consumer-cells:
+      - comms
+      - ai
+      payload:
+        type: object
+        required:
+        - company_id
+        - task_id
+        properties:
+          company_id:
+            type: string
+            format: uuid
+          task_id:
+            type: string
+            format: uuid
+    tsk.task.overdue:
+      name: tsk.task.overdue
+      contentType: application/json
+      x-schema-version: 1
+      x-ordering-key: tsk:task:{task_id}
+      x-consumer-cells:
+      - comms
+      - ai
+      payload:
+        type: object
+        required:
+        - company_id
+        - task_id
+        properties:
+          company_id:
+            type: string
+            format: uuid
+          task_id:
+            type: string
+            format: uuid
+    tsk.task.deleted:
+      name: tsk.task.deleted
+      contentType: application/json
+      x-schema-version: 1
+      x-ordering-key: tsk:task:{task_id}
+      x-consumer-cells:
+      - comms
+      - ai
+      payload:
+        type: object
+        required:
+        - company_id
+        - task_id
+        properties:
+          company_id:
+            type: string
+            format: uuid
+          task_id:
+            type: string
+            format: uuid
+    tsk.timelog.added:
+      name: tsk.timelog.added
+      contentType: application/json
+      x-schema-version: 1
+      x-ordering-key: tsk:task:{task_id}
+      x-consumer-cells:
+      - crm
+      - comms
+      payload:
+        type: object
+        required:
+        - company_id
+        - task_id
+        properties:
+          company_id:
+            type: string
+            format: uuid
+          task_id:
+            type: string
+            format: uuid
+          time_log_id:
+            type: string
+            format: uuid
+          duration_seconds:
+            type: integer
+    tsk.timelog.updated:
+      name: tsk.timelog.updated
+      contentType: application/json
+      x-schema-version: 1
+      x-ordering-key: tsk:task:{task_id}
+      x-consumer-cells:
+      - crm
+      - comms
+      payload:
+        type: object
+        required:
+        - company_id
+        - task_id
+        properties:
+          company_id:
+            type: string
+            format: uuid
+          task_id:
+            type: string
+            format: uuid
+          time_log_id:
+            type: string
+            format: uuid
+          duration_seconds:
+            type: integer
+    tsk.timelog.deleted:
+      name: tsk.timelog.deleted
+      contentType: application/json
+      x-schema-version: 1
+      x-ordering-key: tsk:task:{task_id}
+      x-consumer-cells:
+      - crm
+      - comms
+      payload:
+        type: object
+        required:
+        - company_id
+        - task_id
+        properties:
+          company_id:
+            type: string
+            format: uuid
+          task_id:
+            type: string
+            format: uuid
+          time_log_id:
+            type: string
+            format: uuid
+          duration_seconds:
+            type: integer
+    tsk.coassignee.added:
+      name: tsk.coassignee.added
+      contentType: application/json
+      x-schema-version: 1
+      x-ordering-key: tsk:task:{task_id}
+      x-consumer-cells:
+      - comms
+      - ai
+      payload:
+        type: object
+        required:
+        - company_id
+        - task_id
+        - user_id
+        properties:
+          company_id:
+            type: string
+            format: uuid
+          task_id:
+            type: string
+            format: uuid
+          user_id:
+            type: string
+            format: uuid
+    tsk.coassignee.removed:
+      name: tsk.coassignee.removed
+      contentType: application/json
+      x-schema-version: 1
+      x-ordering-key: tsk:task:{task_id}
+      x-consumer-cells:
+      - comms
+      - ai
+      payload:
+        type: object
+        required:
+        - company_id
+        - task_id
+        - user_id
+        properties:
+          company_id:
+            type: string
+            format: uuid
+          task_id:
+            type: string
+            format: uuid
+          user_id:
+            type: string
+            format: uuid
+    tsk.dependency.linked:
+      name: tsk.dependency.linked
+      contentType: application/json
+      x-schema-version: 1
+      x-ordering-key: tsk:task:{task_id}
+      x-consumer-cells:
+      - comms
+      - ai
+      payload:
+        type: object
+        required:
+        - company_id
+        - task_id
+        properties:
+          company_id:
+            type: string
+            format: uuid
+          task_id:
+            type: string
+            format: uuid
+          dependency_id:
+            type: string
+            format: uuid
+          predecessor_task_id:
+            type: string
+            format: uuid
+          successor_task_id:
+            type: string
+            format: uuid
+    tsk.dependency.unlinked:
+      name: tsk.dependency.unlinked
+      contentType: application/json
+      x-schema-version: 1
+      x-ordering-key: tsk:task:{task_id}
+      x-consumer-cells:
+      - comms
+      - ai
+      payload:
+        type: object
+        required:
+        - company_id
+        - task_id
+        properties:
+          company_id:
+            type: string
+            format: uuid
+          task_id:
+            type: string
+            format: uuid
+          dependency_id:
+            type: string
+            format: uuid
+          predecessor_task_id:
+            type: string
+            format: uuid
+          successor_task_id:
+            type: string
+            format: uuid
+    tsk.recurrence.instance_created:
+      name: tsk.recurrence.instance_created
+      contentType: application/json
+      x-schema-version: 1
+      x-ordering-key: tsk:task:{task_id}
+      x-consumer-cells:
+      - comms
+      - ai
+      payload:
+        type: object
+        required:
+        - company_id
+        - task_id
+        - recurrence_rule_id
+        - occurrence_key
+        - assignee_id
+        properties:
+          company_id:
+            type: string
+            format: uuid
+          task_id:
+            type: string
+            format: uuid
+          recurrence_rule_id:
+            type: string
+            format: uuid
+          occurrence_key:
+            type: string
+          assignee_id:
+            type: string
+            format: uuid
+    proc.draft.saved:
+      name: proc.draft.saved
+      contentType: application/json
+      x-schema-version: 1
+      x-ordering-key: proc:draft:{id}
+      x-consumer-cells:
+      - comms
+      payload:
+        type: object
+        required:
+        - id
+        - definition_id
+        - revision
+        - origin
+        properties:
+          id:
+            type: string
+            format: uuid
+          definition_id:
+            type: string
+            format: uuid
+          revision:
+            type: integer
+          origin:
+            type: string
+    proc.version.published:
+      name: proc.version.published
+      contentType: application/json
+      x-schema-version: 1
+      x-ordering-key: proc:def:{definition_id}
+      x-consumer-cells:
+      - comms
+      - crm
+      payload:
+        type: object
+        required:
+        - id
+        - definition_id
+        - version_no
+        - graph_hash
+        properties:
+          id:
+            type: string
+            format: uuid
+          definition_id:
+            type: string
+            format: uuid
+          version_no:
+            type: integer
+          graph_hash:
+            type: string
+    proc.instance.started:
+      name: proc.instance.started
+      contentType: application/json
+      x-schema-version: 1
+      x-ordering-key: proc:inst:{instance_id}
+      x-consumer-cells:
+      - comms
+      - crm
+      payload:
+        type: object
+        required:
+        - instance_id
+        - version_id
+        properties:
+          instance_id:
+            type: string
+            format: uuid
+          version_id:
+            type: string
+            format: uuid
+          definition_id:
+            type: string
+            format: uuid
+    proc.instance.completed:
+      name: proc.instance.completed
+      contentType: application/json
+      x-schema-version: 1
+      x-ordering-key: proc:inst:{instance_id}
+      x-consumer-cells:
+      - comms
+      - crm
+      payload:
+        type: object
+        required:
+        - instance_id
+        - version_id
+        properties:
+          instance_id:
+            type: string
+            format: uuid
+          version_id:
+            type: string
+            format: uuid
+          definition_id:
+            type: string
+            format: uuid
+    proc.instance.cancelled:
+      name: proc.instance.cancelled
+      contentType: application/json
+      x-schema-version: 1
+      x-ordering-key: proc:inst:{instance_id}
+      x-consumer-cells:
+      - comms
+      - crm
+      payload:
+        type: object
+        required:
+        - instance_id
+        - version_id
+        properties:
+          instance_id:
+            type: string
+            format: uuid
+          version_id:
+            type: string
+            format: uuid
+          definition_id:
+            type: string
+            format: uuid
+    proc.approval.assigned:
+      name: proc.approval.assigned
+      contentType: application/json
+      x-schema-version: 1
+      x-ordering-key: proc:inst:{instance_id}
+      x-consumer-cells:
+      - comms
+      payload:
+        type: object
+        required:
+        - instance_id
+        - version_id
+        properties:
+          instance_id:
+            type: string
+            format: uuid
+          version_id:
+            type: string
+            format: uuid
+          step_id:
+            type: string
+            format: uuid
+          assignment_id:
+            type: string
+            format: uuid
+    proc.approval.decided:
+      name: proc.approval.decided
+      contentType: application/json
+      x-schema-version: 1
+      x-ordering-key: proc:inst:{instance_id}
+      x-consumer-cells:
+      - comms
+      payload:
+        type: object
+        required:
+        - instance_id
+        - version_id
+        properties:
+          instance_id:
+            type: string
+            format: uuid
+          version_id:
+            type: string
+            format: uuid
+          step_id:
+            type: string
+            format: uuid
+          assignment_id:
+            type: string
+            format: uuid
+    proc.approval.rerouted:
+      name: proc.approval.rerouted
+      contentType: application/json
+      x-schema-version: 1
+      x-ordering-key: proc:inst:{instance_id}
+      x-consumer-cells:
+      - comms
+      payload:
+        type: object
+        required:
+        - instance_id
+        - version_id
+        properties:
+          instance_id:
+            type: string
+            format: uuid
+          version_id:
+            type: string
+            format: uuid
+          step_id:
+            type: string
+            format: uuid
+          assignment_id:
+            type: string
+            format: uuid
+    proc.incident.opened:
+      name: proc.incident.opened
+      contentType: application/json
+      x-schema-version: 1
+      x-ordering-key: proc:inst:{instance_id}
+      x-consumer-cells:
+      - comms
+      payload:
+        type: object
+        required:
+        - instance_id
+        - version_id
+        - incident_id
+        - error_code
+        properties:
+          instance_id:
+            type: string
+            format: uuid
+          version_id:
+            type: string
+            format: uuid
+          incident_id:
+            type: string
+            format: uuid
+          error_code:
+            type: string
+    sp.by_slug.created:
+      name: sp.{slug}.created
+      contentType: application/json
+      x-schema-version: 1
+      x-ordering-key: sp:{slug}:{record_id}
+      x-consumer-cells:
+      - comms
+      - ai
+      payload:
+        type: object
+        required:
+        - company_id
+        - entity_def_id
+        - record_id
+        properties:
+          company_id:
+            type: string
+            format: uuid
+          entity_def_id:
+            type: string
+            format: uuid
+          record_id:
+            type: string
+            format: uuid
+    sp.by_slug.updated:
+      name: sp.{slug}.updated
+      contentType: application/json
+      x-schema-version: 1
+      x-ordering-key: sp:{slug}:{record_id}
+      x-consumer-cells:
+      - comms
+      - ai
+      payload:
+        type: object
+        required:
+        - company_id
+        - entity_def_id
+        - record_id
+        properties:
+          company_id:
+            type: string
+            format: uuid
+          entity_def_id:
+            type: string
+            format: uuid
+          record_id:
+            type: string
+            format: uuid
+    sp.by_slug.stage_changed:
+      name: sp.{slug}.stage_changed
+      contentType: application/json
+      x-schema-version: 1
+      x-ordering-key: sp:{slug}:{record_id}
+      x-consumer-cells:
+      - comms
+      - ai
+      payload:
+        type: object
+        required:
+        - company_id
+        - entity_def_id
+        - record_id
+        - from_stage_id
+        - stage_id
+        properties:
+          company_id:
+            type: string
+            format: uuid
+          entity_def_id:
+            type: string
+            format: uuid
+          record_id:
+            type: string
+            format: uuid
+          from_stage_id:
+            type: string
+            format: uuid
+          stage_id:
+            type: string
+            format: uuid
+    sp.by_slug.deleted:
+      name: sp.{slug}.deleted
+      contentType: application/json
+      x-schema-version: 1
+      x-ordering-key: sp:{slug}:{record_id}
+      x-consumer-cells:
+      - comms
+      - ai
+      payload:
+        type: object
+        required:
+        - company_id
+        - entity_def_id
+        - record_id
+        properties:
+          company_id:
+            type: string
+            format: uuid
+          entity_def_id:
+            type: string
+            format: uuid
+          record_id:
+            type: string
+            format: uuid
+    core.saved_view.created:
+      name: core.saved_view.created
+      contentType: application/json
+      x-schema-version: 1
+      x-ordering-key: core:view:{view_id}
+      x-consumer-cells:
+      - comms
+      payload:
+        type: object
+        required:
+        - company_id
+        - view_id
+        properties:
+          company_id:
+            type: string
+            format: uuid
+          view_id:
+            type: string
+            format: uuid
+    core.saved_view.updated:
+      name: core.saved_view.updated
+      contentType: application/json
+      x-schema-version: 1
+      x-ordering-key: core:view:{view_id}
+      x-consumer-cells:
+      - comms
+      payload:
+        type: object
+        required:
+        - company_id
+        - view_id
+        properties:
+          company_id:
+            type: string
+            format: uuid
+          view_id:
+            type: string
+            format: uuid
+    core.saved_view.deleted:
+      name: core.saved_view.deleted
+      contentType: application/json
+      x-schema-version: 1
+      x-ordering-key: core:view:{view_id}
+      x-consumer-cells:
+      - comms
+      payload:
+        type: object
+        required:
+        - company_id
+        - view_id
+        properties:
+          company_id:
+            type: string
+            format: uuid
+          view_id:
+            type: string
+            format: uuid
