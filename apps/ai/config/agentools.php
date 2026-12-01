@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use FlexCrm\Modules\AgentRuntime\Infrastructure\Agentools\FlexCrmDisclosurePolicy;
+use FlexCrm\Modules\AgentRuntime\Infrastructure\ModelTransports\{AdmittedModelDispatchContext, ModelTransportRouter};
 use FlexCrm\Modules\AgentRuntime\Infrastructure\Security\AgentTelemetryProjection;
 
 return [
@@ -11,13 +12,26 @@ return [
         'platform_factory' => env('AI_AGENTOOLS_HOST_FACTORY'),
         'access' => env('AI_AGENT_ACCESS_AUTHORITY'),
         'pii_names' => env('AI_AGENT_PII_NAME_SOURCE'),
-        'smeta' => env('AI_SMETA_HOST_ADAPTER'),
-        'metered_model' => env('AI_AGENT_METERED_MODEL_BACKEND'),
+        'metered_model' => env('AI_AGENT_METERED_MODEL_BACKEND', ModelTransportRouter::class),
+        'model_dispatch' => env('AI_AGENT_MODEL_DISPATCH_CONTEXT', AdmittedModelDispatchContext::class),
     ],
     'transports' => [
-        'agenthub' => ['endpoint' => env('AGENTHUB_BASE_URL'), 'proxyma' => false],
-        'rf_local' => ['endpoint' => env('RF_LLM_BASE_URL'), 'deployment' => env('AI_RF_LLM_DEPLOYMENT'), 'proxyma' => false],
-        'anthropic_native' => ['endpoint' => env('ANTHROPIC_BASE_URL'), 'prompt_cache_enabled' => true, 'proxyma' => false],
+        'agenthub' => [
+            'endpoint' => env('AGENTHUB_BASE_URL', 'http://agent-hub:8080/v1'),
+            'api_key_file' => env('AGENTHUB_API_KEY_FILE', '/run/secrets/ai/agenthub_api_key'),
+            'use_proxyma' => false,
+        ],
+        'rf_local' => [
+            'endpoint' => env('RF_LLM_BASE_URL'),
+            'api_key_file' => env('RF_LLM_API_KEY_FILE', '/run/secrets/ai/rf_llm_api_key'),
+            'deployment' => env('AI_RF_LLM_DEPLOYMENT'),
+            'use_proxyma' => false,
+        ],
+        'anthropic_native' => [
+            'endpoint' => env('ANTHROPIC_BASE_URL', 'https://api.anthropic.com'),
+            'api_key_file' => env('ANTHROPIC_API_KEY_FILE', '/run/secrets/ai/anthropic_api_key'),
+            'use_proxyma' => false,
+        ],
     ],
     'confirmation_gate' => [
         'ttl_seconds' => 300,

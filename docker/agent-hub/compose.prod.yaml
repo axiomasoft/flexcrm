@@ -1,0 +1,6 @@
+# Add after docker/agent-hub/compose.yaml when using the production manifest.
+services:
+  ai-http:
+    networks: [flexcrm-internal, agenthub-api]
+  ai-worker:
+    networks: [flexcrm-internal, agenthub-api]

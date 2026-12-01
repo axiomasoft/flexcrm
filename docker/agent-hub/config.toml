@@ -1,0 +1,135 @@
+# AgentHub FlexCRM sidecar defaults. Enable only provisioned internal model routes.
+http_fallbacks = []
+
+[server]
+bind_addr = "0.0.0.0:8080"
+node_id = "node-local-1"
+shutdown_grace_secs = 30
+admin_allow_loopback = false
+mcp_allowed_origins = []
+admin_allowed_origins = []
+admin_token_secret_ref = "file:/run/secrets/agent-hub/admin_token"
+client_key_pepper_secret_ref = "file:/run/secrets/agent-hub/client_key_pepper"
+max_request_body_bytes = 34603008  # 33 MiB
+
+[database]
+url_env = "DATABASE_URL"
+max_connections = 5
+acquire_timeout_secs = 5
+lock_timeout_ms = 2000
+
+[storage]
+data_root = "/var/lib/agenthub"
+profiles_dir = "/var/lib/agenthub/profiles"
+uploads_dir = "/var/lib/agenthub/uploads"
+files_dir = "/var/lib/agenthub/files"
+staging_dir = "/var/lib/agenthub/staging"
+snapshots_dir = "/var/lib/agenthub/snapshots"
+runtime_dir = "/var/lib/agenthub/runtime"
+results_dir = "/var/lib/agenthub/results"
+locks_dir = "/var/lib/agenthub/locks"
+seed_presets_dir = "/etc/agenthub/seed_presets"
+schemas_dir = "/etc/agenthub/schemas"
+skills_root_dir = "/etc/agenthub/skills"
+
+[sandbox]
+bwrap_bin = "/usr/bin/bwrap"
+cgroup_mode = "fallback_pgroup"
+cgroup_root = "/sys/fs/cgroup/system.slice/agenthub.service"
+ingest_memory_max_bytes = 100663296     # 96 MiB
+ingest_pids_max = 32
+attempt_memory_max_bytes = 134217728    # 128 MiB
+attempt_pids_max = 128
+scratch_tmpfs_bytes = 33554432          # 32 MiB
+max_result_artifact_bytes = 16777216    # 16 MiB
+
+[cli_bundles]
+
+[leases]
+ttl_secs = 30
+heartbeat_interval_secs = 10
+reaper_interval_secs = 5
+
+[scheduler]
+max_5h_utilization = 0.94
+max_7d_utilization = 0.96
+weight_7d = 0.65
+weight_5h = 0.35
+urgency_cap = 3.5
+min_tau_7d = 0.02
+min_tau_5h = 0.05
+beta_warm = 1.00
+unknown_window_assumed_remaining = 0.50
+warm_worker_idle_ttl_secs = 300
+
+[timeouts]
+upload_timeout_secs = 45
+queue_wait_timeout_secs = 60
+spawn_timeout_secs = 10
+handshake_timeout_secs = 15
+idle_no_progress_timeout_secs = 180
+job_deadline_secs = 480
+ingest_timeout_secs = 60
+probe_rpc_timeout_secs = 10
+
+[ingest_limits]
+max_total_upload_bytes = 33554432
+max_part_bytes = 16777216
+max_files = 32
+max_parts = 48
+max_concurrent_uploads_per_tenant = 4
+max_zip_entries = 2000
+max_zip_entry_uncompressed_bytes = 33554432
+max_zip_total_uncompressed_bytes = 134217728
+max_zip_compression_ratio = 100
+max_sheets = 64
+max_rows_per_sheet = 50000
+max_cols_per_sheet = 256
+max_cells_per_workbook = 500000
+max_shared_strings_bytes = 33554432
+max_ole_file_bytes = 33554432
+max_ole_streams = 256
+max_xml_depth = 64
+max_xml_nodes = 500000
+max_xml_attrs_per_node = 128
+max_xml_text_bytes = 67108864
+max_schema_bytes = 262144
+max_pdf_pages = 200
+max_ocr_pixels_per_page = 25000000
+max_ocr_output_bytes = 33554432
+
+[docling_ocr]
+enabled = false
+base_url = "http://docling-ocr:8091"
+timeout_secs = 120
+
+[webhooks]
+worker_poll_interval_secs = 2
+batch_size = 20
+claim_ttl_secs = 60
+request_timeout_secs = 10
+max_attempts = 6
+allowed_host_suffixes = []
+
+[retention]
+orphan_runtime_max_age_secs = 3600
+uploads_ttl_hours = 24
+files_ttl_hours = 24
+results_ttl_hours = 24
+auth_sessions_ttl_hours = 24
+webhook_delivered_ttl_days = 7
+webhook_dead_letter_ttl_days = 30
+job_metadata_ttl_days = 90
+cleanup_after_job_completion = true
+retention_poll_interval_secs = 30
+
+[http_pricing]
+
+[[api_clients]]
+key_id = "flexcrm"
+secret_ref = "env:AGENTHUB_CLIENT_SECRET"
+label = "FlexCRM AI"
+scopes = ["chat:write", "documents:analyze", "jobs:read"]
+max_concurrent_jobs = 2
+max_cost_usd_per_job = "5.00"
+allow_external_egress = false

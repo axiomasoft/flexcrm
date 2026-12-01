@@ -1,0 +1,76 @@
+# For production add both this file and docker/agent-hub/compose.prod.yaml.
+# or -f compose.yaml -f docker/agent-hub/compose.yaml for the development sidecar.
+services:
+  agent-hub:
+    image: ${FLEXCRM_IMAGE_PREFIX:-flexcrm}/agent-hub:${FLEXCRM_IMAGE_TAG:-latest}
+    build:
+      context: ./docker/agent-hub
+      additional_contexts:
+        agenthub_source: ${AGENTHUB_SOURCE:-./.private-vendor/agenthub}
+    user: "1000:1000"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: !override ["no-new-privileges:true"]
+    mem_limit: 256M
+    pids_limit: 128
+    stop_signal: SIGTERM
+    stop_grace_period: 45s
+    tmpfs: !override
+      - /tmp:rw,nosuid,nodev,noexec,size=32m
+      - /run:rw,nosuid,nodev,noexec,size=16m
+    networks: !override [agenthub-api, agenthub-storage]
+    environment: !override
+      RUST_LOG: info
+    volumes: !override
+      - agent-hub-data:/var/lib/agenthub
+      - ${AGENTHUB_CONFIG_FILE:-./docker/agent-hub/config.toml}:/etc/agenthub/agenthub.toml:ro
+      - ${FLEXCRM_SECRETS_DIR:-./secrets}/ai/agenthub_api_key:/run/secrets/ai/agenthub_api_key:ro
+      - ${FLEXCRM_SECRETS_DIR:-./secrets}/agent-hub/database_password:/run/secrets/agent-hub/database_password:ro
+      - ${FLEXCRM_SECRETS_DIR:-./secrets}/agent-hub/admin_token:/run/secrets/agent-hub/admin_token:ro
+      - ${FLEXCRM_SECRETS_DIR:-./secrets}/agent-hub/client_key_pepper:/run/secrets/agent-hub/client_key_pepper:ro
+    healthcheck:
+      test: [CMD, /usr/local/bin/agenthub-server, healthcheck, --url, "http://127.0.0.1:8080/readyz"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+    depends_on:
+      agenthub-db:
+        condition: service_healthy
+
+  agenthub-db:
+    image: ${FLEXCRM_AGENTHUB_POSTGRES_IMAGE:-postgres:19}
+    user: "999:999"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256M
+    networks: [agenthub-storage]
+    environment:
+      PGDATA: /var/lib/postgresql/19/docker
+      POSTGRES_DB: agenthub
+      POSTGRES_USER: agenthub_bootstrap
+      POSTGRES_PASSWORD_FILE: /run/secrets/agent-hub/bootstrap_password
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256 --auth-local=scram-sha-256"
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=16m
+      - /var/run/postgresql:rw,nosuid,nodev,noexec,uid=999,gid=999,size=16m
+    volumes:
+      - agenthub-postgres-data:/var/lib/postgresql
+      - ./docker/agent-hub/init-db.sh:/docker-entrypoint-initdb.d/init-agenthub.sh:ro
+      - ${FLEXCRM_SECRETS_DIR:-./secrets}/agent-hub/database_password:/run/secrets/agent-hub/database_password:ro
+      - ${FLEXCRM_SECRETS_DIR:-./secrets}/agent-hub/bootstrap_password:/run/secrets/agent-hub/bootstrap_password:ro
+    healthcheck:
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, agenthub_bootstrap, -d, agenthub]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+
+networks:
+  agenthub-api:
+    internal: true
+  agenthub-storage:
+    internal: true
+
+volumes:
+  agent-hub-data:
+  agenthub-postgres-data:
