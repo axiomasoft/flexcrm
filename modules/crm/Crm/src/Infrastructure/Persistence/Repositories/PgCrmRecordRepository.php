@@ -1,0 +1,164 @@
+<?php
+
+declare(strict_types=1);
+
+namespace FlexCrm\Modules\Crm\Infrastructure\Persistence\Repositories;
+
+use FlexChassis\Kernel\Database\ScopedDatabasePort;
+use FlexCrm\Modules\Crm\Contracts\CrmProblem;
+use FlexCrm\Modules\Crm\Contracts\CrmRecordRepository;
+use FlexCrm\Modules\Crm\Contracts\RecordType;
+use Illuminate\Database\Query\Builder;
+
+final readonly class PgCrmRecordRepository implements CrmRecordRepository
+{
+    public function __construct(private ScopedDatabasePort $database) {}
+
+    public function create(RecordType $type, string $company, array $fields): array
+    {
+        $id = $this->query($type)->insertGetId(['company_id' => $company] + $this->storageFields($fields));
+
+        $this->updatePrimaryChannels($type, $company, (string) $id, $fields);
+
+        return $this->find($type, (string) $id) ?? throw self::missing();
+    }
+
+    public function find(RecordType $type, string $id, bool $lock = false): ?array
+    {
+        $query = $this->query($type)->where('id', $id)->whereNull('archived_at')->useWritePdo();
+        if ($lock) {
+            $query->lockForUpdate();
+        }
+        $row = $query->first();
+
+        return $row === null ? null : $this->decodeAddresses((array) $row);
+    }
+
+    public function change(RecordType $type, string $company, string $id, array $fields): array
+    {
+        $db = $this->database->connection();
+        if (in_array($type, [RecordType::Company, RecordType::Contact], true)) {
+            $fields['version'] = $db->raw('version + 1');
+            $fields['updated_at'] = $db->raw('pg_catalog.clock_timestamp()');
+        }
+        if (array_key_exists('archived_at', $fields)) {
+            $fields['archived_at'] = $db->raw('pg_catalog.clock_timestamp()');
+        }
+        $changed = $this->query($type)->where('id', $id)->where('company_id', $company)->whereNull('archived_at')
+            ->update($this->storageFields($fields));
+
+        if ($changed !== 1) {
+            throw self::missing();
+        }
+
+        $this->updatePrimaryChannels($type, $company, $id, $fields);
+
+        return array_key_exists('archived_at', $fields) ? [] : ($this->find($type, $id) ?? throw self::missing());
+    }
+
+    public function hasOpenDeals(string $company, string $counterpartyId): bool
+    {
+        $db = $this->database->connection();
+        if ($db->scalar("SELECT pg_catalog.to_regclass('crm.crm_deals')", [], false) === null) {
+            return false;
+        }
+
+        return $db->table('crm.crm_deals')->useWritePdo()->where('company_id', $company)
+            ->where('crm_company_id', $counterpartyId)->where('status', 'open')->whereNull('archived_at')->exists();
+    }
+
+    public function page(RecordType $type, ?string $after, ?string $parent = null): array
+    {
+        $query = $this->query($type)->whereNull('archived_at')->useWritePdo()->orderBy('id')->limit(50);
+        if ($after !== null) {
+            $query->where('id', '>', $after);
+        }
+        $parentKey = match ($type) {
+            RecordType::Requisite => 'crm_company_id',
+            RecordType::BankAccount => 'requisite_id',
+            RecordType::CompanyLink => 'crm_contact_id',
+            default => null,
+        };
+        if ($parentKey !== null) {
+            $query->where($parentKey, $parent);
+        }
+
+        return $query->get()->map(fn (object $row): array => $this->decodeAddresses((array) $row))->all();
+    }
+
+    private function query(RecordType $type): Builder
+    {
+        return $this->database->connection()->table(match ($type) {
+            RecordType::Company => 'crm.crm_companies',
+            RecordType::Contact => 'crm.crm_contacts',
+            RecordType::Pipeline => 'crm.crm_pipelines',
+            RecordType::Stage => 'crm.crm_stages',
+            RecordType::Source => 'crm.crm_sources',
+            RecordType::LostReason => 'crm.crm_lost_reasons',
+            RecordType::Requisite => 'crm.crm_company_requisites',
+            RecordType::BankAccount => 'crm.crm_company_bank_accounts',
+            RecordType::CompanyLink => 'crm.crm_contact_company',
+        });
+    }
+
+    private function storageFields(array $fields): array
+    {
+        $bank = $fields['bank_account'] ?? [];
+        unset($fields['bank_account']);
+        $fields += $bank;
+
+        foreach (['legal_address', 'actual_address', 'postal_address'] as $field) {
+            if (isset($fields[$field])) {
+                $fields[$field] = json_encode($fields[$field], JSON_THROW_ON_ERROR);
+            }
+        }
+
+        return $fields;
+    }
+
+    /** @param array<string, mixed> $fields */
+    private function updatePrimaryChannels(RecordType $type, string $company, string $id, array $fields): void
+    {
+        if (!in_array($type, [RecordType::Contact, RecordType::Company], true)) {
+            return;
+        }
+        $db = $this->database->connection();
+        foreach (['phone', 'email'] as $channel) {
+            $field = 'primary_'.$channel;
+            if (!array_key_exists($field, $fields)) {
+                continue;
+            }
+            $value = $fields[$field];
+            $db->update(<<<'SQL'
+                UPDATE crm.crm_contact_channels SET is_primary = false, archived_at = pg_catalog.clock_timestamp()
+                WHERE company_id = ? AND owner_type = ? AND owner_id = ? AND channel_type = ?
+                  AND is_primary AND archived_at IS NULL AND normalized_value IS DISTINCT FROM ?
+                SQL, [$company, $type->value, $id, $channel, $value]);
+            if ($value !== null) {
+                $db->insert(<<<'SQL'
+                    INSERT INTO crm.crm_contact_channels
+                        (company_id, owner_type, owner_id, channel_type, raw_value, normalized_value, is_primary)
+                    VALUES (?, ?, ?, ?, ?, ?, true)
+                    ON CONFLICT (company_id, owner_type, owner_id, channel_type, normalized_value)
+                        WHERE archived_at IS NULL DO UPDATE SET is_primary = true
+                    SQL, [$company, $type->value, $id, $channel, $value, $value]);
+            }
+        }
+    }
+
+    private function decodeAddresses(array $row): array
+    {
+        foreach (['legal_address', 'actual_address', 'postal_address'] as $field) {
+            if (isset($row[$field])) {
+                $row[$field] = json_decode((string) $row[$field], true, flags: JSON_THROW_ON_ERROR);
+            }
+        }
+
+        return $row;
+    }
+
+    private static function missing(): CrmProblem
+    {
+        return new CrmProblem('resource_not_found', 404, 'The CRM record is unavailable.');
+    }
+}

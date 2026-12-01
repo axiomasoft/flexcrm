@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Tenancy\TenantRuntimeServiceProvider;
 use FlexCrm\Modules\AccessControl\Infrastructure\AccessControlServiceProvider;
+use FlexCrm\Modules\Crm\Infrastructure\Providers\CrmBaseServiceProvider;
 use FlexCrm\Modules\OrgStructure\Infrastructure\OrgStructureServiceProvider;
 use FlexCrm\Modules\Tasks\Infrastructure\Providers\WakeupAndViewsServiceProvider;
 use Tenant\Laravel\TenantServiceProvider;
@@ -17,6 +18,13 @@ require_once dirname(__DIR__, 3).'/modules/crm/AccessControl/src/Infrastructure/
 require_once dirname(__DIR__, 3).'/modules/crm/Tasks/src/Infrastructure/Providers/WakeupAndViewsServiceProvider.php';
 
 spl_autoload_register(static function (string $class): void {
+    $crm = 'FlexCrm\\Modules\\Crm\\';
+    if (str_starts_with($class, $crm)) {
+        $file = dirname(__DIR__, 3).'/modules/crm/Crm/src/'.str_replace('\\', '/', substr($class, strlen($crm))).'.php';
+        if (is_file($file)) {
+            require_once $file;
+        }
+    }
     if (str_starts_with($class, 'App\\Tenancy\\')) {
         $file = dirname(__DIR__).'/app/Tenancy/'.substr($class, strlen('App\\Tenancy\\')).'.php';
         if (is_file($file)) {
@@ -30,5 +38,6 @@ return [
     TenantServiceProvider::class,
     OrgStructureServiceProvider::class,
     AccessControlServiceProvider::class,
+    CrmBaseServiceProvider::class,
     WakeupAndViewsServiceProvider::class,
 ];
