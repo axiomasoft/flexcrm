@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit bootstrap="../../../../../packages/testing/tests/integration-bootstrap.php" cacheResult="false" failOnWarning="true" failOnRisky="true">
+    <testsuites>
+        <testsuite name="TasksAdvanced">
+            <file>../Unit/TasksAdvancedDomainTest.php</file>
+            <file>../Unit/RecurrenceMaterializationTest.php</file>
+            <file>../Unit/TasksAdvancedRoutingTest.php</file>
+            <file>TaskDagCycleConcurrencyTest.php</file>
+            <file>RecurrenceInstanceFirstDstTest.php</file>
+            <file>TaskTemplateBoundsAndQuotaTest.php</file>
+            <file>TasksAdvancedRlsAndTariffTest.php</file>
+        </testsuite>
+    </testsuites>
+    <php>
+        <env name="APP_ENV" value="testing" force="true"/>
+        <env name="TEST_SERVICE_PATH" value="apps/crm" force="true"/>
+    </php>
+</phpunit>
