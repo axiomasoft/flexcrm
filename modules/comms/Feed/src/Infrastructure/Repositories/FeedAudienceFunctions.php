@@ -69,15 +69,10 @@ final class FeedAudienceFunctions
                       AND d.deleted_at IS NULL AND d.path OPERATOR(ext.=) p_path)
             $$;
 
-            CREATE FUNCTION social.search_feed_ids_v1(
-                p_query text,
-                p_dept_paths ext.ltree[] DEFAULT NULL,
-                p_group_ids uuid[] DEFAULT NULL,
-                p_limit integer DEFAULT 20
-            )
+            CREATE FUNCTION social.search_feed_ids_v1(p_query text, p_limit integer)
                 RETURNS TABLE(post_id uuid, rank numeric)
             LANGUAGE sql STABLE SECURITY DEFINER
-            SET search_path = pg_catalog, social, org, ext, pg_temp AS $$
+            SET search_path = pg_catalog, social, ext, pg_temp AS $$
                 WITH ctx AS (
                     SELECT NULLIF(pg_catalog.current_setting('flexcrm.account_id', true), '')::uuid AS account_id,
                            NULLIF(pg_catalog.current_setting('flexcrm.actor_id', true), '')::uuid AS actor_id,
@@ -95,8 +90,6 @@ final class FeedAudienceFunctions
                   AND ((e.company_id IS NULL AND e.surface_kind = 'holding.feed' AND ctx.company_mode = 'holding_all')
                        OR e.company_id = ANY(ctx.cids))
                   AND social.can_read_feed_audience_v1(e.company_id, e.surface_kind, e.dept_path, e.group_id)
-                  AND (p_dept_paths IS NULL OR (e.surface_kind = 'dept.feed' AND e.dept_path IS NOT NULL AND e.dept_path OPERATOR(ext.<@) ANY(p_dept_paths)))
-                  AND (p_group_ids IS NULL OR (e.surface_kind = 'group.feed' AND e.group_id IS NOT NULL AND e.group_id = ANY(p_group_ids)))
                 ORDER BY rank DESC, e.published_at DESC, e.post_id DESC
                 LIMIT least(greatest(coalesce(p_limit, 20), 1), 100)
             $$;
@@ -132,16 +125,16 @@ final class FeedAudienceFunctions
             $$;
 
             REVOKE ALL ON FUNCTION social.can_read_feed_audience_v1(uuid, text, ext.ltree, uuid),
-                social.search_feed_ids_v1(text, ext.ltree[], uuid[], integer), social.feed_announcement_audience_v1(uuid),
+                social.search_feed_ids_v1(text, integer), social.feed_announcement_audience_v1(uuid),
                 social.feed_department_matches_v1(uuid, uuid, ext.ltree) FROM PUBLIC;
             GRANT EXECUTE ON FUNCTION social.can_read_feed_audience_v1(uuid, text, ext.ltree, uuid)
                 TO comms_social_runtime, comms_social_worker;
             GRANT EXECUTE ON FUNCTION social.feed_announcement_audience_v1(uuid) TO comms_social_runtime;
-            GRANT EXECUTE ON FUNCTION social.search_feed_ids_v1(text, ext.ltree[], uuid[], integer) TO comms_social_runtime;
+            GRANT EXECUTE ON FUNCTION social.search_feed_ids_v1(text, integer) TO comms_social_runtime;
             GRANT EXECUTE ON FUNCTION social.feed_department_matches_v1(uuid, uuid, ext.ltree) TO comms_social_runtime;
             ALTER FUNCTION social.feed_department_matches_v1(uuid, uuid, ext.ltree) OWNER TO org_tree_reader;
             ALTER FUNCTION social.can_read_feed_audience_v1(uuid, text, ext.ltree, uuid) OWNER TO org_tree_reader;
-            ALTER FUNCTION social.search_feed_ids_v1(text, ext.ltree[], uuid[], integer) OWNER TO org_tree_reader;
+            ALTER FUNCTION social.search_feed_ids_v1(text, integer) OWNER TO org_tree_reader;
             ALTER FUNCTION social.feed_announcement_audience_v1(uuid) OWNER TO org_tree_reader;
             REVOKE CREATE ON SCHEMA social FROM org_tree_reader;
             SQL);

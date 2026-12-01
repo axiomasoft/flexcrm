@@ -82,11 +82,24 @@ final class CompanyFeedSafetyTest extends TestCase
             $service->results($access, Uuid::uuid7()->toString()));
     }
 
+    public function testPollVoteRequiresTheVoteCapabilityBeforeTransaction(): void
+    {
+        $transaction = $this->createMock(FeedTransaction::class);
+        $transaction->expects($this->never())->method('run');
+        $service = new PollService($transaction, $this->createStub(CompanyFeedStorePort::class), $this->createStub(Polls::class),
+            $this->createStub(FeedEvents::class), $this->createStub(FeedEntitlements::class), $this->createStub(PollKeyCipher::class));
+        $author = new FeedAccess($this->access()->scope, ['soc.post.create']);
+        $this->expectException(FeedProblem::class);
+        $this->expectExceptionMessage('feed-access-denied');
+
+        $service->vote($author, Uuid::uuid7()->toString(), [Uuid::uuid7()->toString()]);
+    }
+
     public function testAcknowledgementEmitsOnlyForNewRow(): void
     {
         $targets = $this->createMock(AnnouncementTargets::class);
         $events = $this->createMock(FeedEvents::class);
-        $action = new AcknowledgeAnnouncementAction($this->transaction(), $targets, $events);
+        $action = new AcknowledgeAnnouncementAction($this->transaction(), $targets, $events, $this->createStub(FeedEntitlements::class));
         $access = $this->access();
         $post = Uuid::uuid7()->toString();
         $at = '2026-06-03 12:00:00+00';
@@ -124,7 +137,7 @@ final class CompanyFeedSafetyTest extends TestCase
                 return $count === 3;
             },
         );
-        $service = new AnnouncementReminders($transaction, $targets, $wire);
+        $service = new AnnouncementReminders($transaction, $targets, $wire, $this->createStub(FeedEntitlements::class));
 
         $this->assertFalse($service->dispatch($access, $post));
         $this->assertSame([

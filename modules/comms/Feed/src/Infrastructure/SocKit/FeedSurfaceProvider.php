@@ -14,6 +14,6 @@ abstract class FeedSurfaceProvider extends SurfaceProvider
     {
         return $surface->panel(new PanelId(FeedPanelProvider::ID))->kind(static::KIND)
             ->host(static::HOST)->label(static::LABEL)->contour(static::CONTOUR)
-            ->features('sockit.posts', 'sockit.groups', 'sockit.reactions');
+            ->features('posts', 'groups', 'reactions');
     }
 }

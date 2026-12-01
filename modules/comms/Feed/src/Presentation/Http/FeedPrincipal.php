@@ -13,13 +13,14 @@ final readonly class FeedPrincipal
     /** @param (\Closure(Request): ?FeedAccess)|null $host */
     public function __construct(private ?\Closure $host = null) {}
 
-
     public function resolve(Request $request): FeedAccess
     {
         $access = $request->attributes->get(FeedAccess::class) ?? ($this->host)?->__invoke($request);
         if (!$access instanceof FeedAccess) {
             throw new FeedProblem(403, 'feed-access-denied');
         }
+
+        $request->attributes->set(FeedAccess::class, $access);
 
         return $access;
     }

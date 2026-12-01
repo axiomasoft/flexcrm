@@ -147,7 +147,7 @@ final class FeedSchema
     public function drop(Connection $db): void
     {
         self::requirePostgres19($db);
-        $db->unprepared('DROP FUNCTION social.sync_feed_announcement_membership_v1(uuid, text); DROP FUNCTION social.search_feed_ids_v1(text, ext.ltree[], uuid[], integer); DROP FUNCTION social.feed_announcement_audience_v1(uuid);');
+        $db->unprepared('DROP FUNCTION social.sync_feed_announcement_membership_v1(uuid, text); DROP FUNCTION social.search_feed_ids_v1(text, integer); DROP FUNCTION social.feed_announcement_audience_v1(uuid);');
         foreach (array_reverse(self::TABLES) as $table) {
             $db->unprepared("DROP TABLE social.{$table}");
         }

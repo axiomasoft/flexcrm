@@ -52,6 +52,7 @@ final readonly class PollService
     /** @param list<string> $options */
     public function vote(FeedAccess $access, string $pollId, array $options): void
     {
+        $access->require('soc.poll.vote');
         $this->entitlements->requireFeature($access, 'soc.feed.enabled');
         if ($options === [] || !array_is_list($options) || count($options) > 50
             || !array_all($options, static fn (mixed $id): bool => is_string($id) && FeedUuid::isCanonicalLower($id))

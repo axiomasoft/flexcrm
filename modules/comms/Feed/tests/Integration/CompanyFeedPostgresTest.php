@@ -22,6 +22,8 @@ use Illuminate\Database\QueryException;
 use PHPUnit\Framework\Attributes\Group;
 use Ramsey\Uuid\Uuid;
 
+require_once __DIR__.'/../Support/FeedPostgresFixture.php';
+
 #[Group('postgres')]
 final class CompanyFeedPostgresTest extends ServiceComponentTestCase
 {
@@ -42,6 +44,94 @@ final class CompanyFeedPostgresTest extends ServiceComponentTestCase
             $tx->run($access->scope, fn () => $stream->search($access, 'migrationfeedkeyword', 20)), 'post_id',
         ));
         self::assertSame('42501', $this->sqlState(fn () => $this->runtimeConnection()->select('SELECT 1 FROM crm.crm_timeline LIMIT 1')));
+    }
+
+    public function testSearchUsesAuthoritativeDepartmentAndGroupMembership(): void
+    {
+        $db = $this->runtimeConnection();
+        $member = FeedPostgresFixture::access($db, []);
+        $company = $member->companyId();
+        $account = $member->accountId();
+        $actor = $member->actorId();
+        $outsider = FeedPostgresFixture::access($db, [], $company, account: $account);
+        $otherCompany = FeedPostgresFixture::access($db, [], actor: $actor, account: $account);
+        $department = $this->id();
+        $group = $this->id();
+        $deptPath = 'd_'.str_replace('-', '', $department);
+        $companyPath = 'c_'.str_replace('-', '', $company);
+        $keyword = 'f'.str_replace('-', '', $this->id());
+        $admin = FeedPostgresFixture::connect($db, (string) getenv('TEST_PGUSERNAME'), admin: true);
+        $admin->table('org.org_companies')->insert(['id' => $company, 'label' => $companyPath, 'path' => $companyPath,
+            'name' => 'Feed search fixture', 'kind' => 'legal_entity']);
+        $admin->table('org.org_users')->insert(['id' => $actor, 'full_name' => 'Feed search fixture', 'email' => $actor.'@example.test']);
+        $admin->table('org.org_departments')->insert(['id' => $department, 'company_id' => $company, 'label' => $deptPath,
+            'name' => 'Feed search fixture', 'path' => $deptPath]);
+        $admin->table('org.org_department_members')->insert(['company_id' => $company, 'department_id' => $department, 'user_id' => $actor]);
+        $now = $admin->raw('statement_timestamp()');
+        $admin->table('social.sck_groups')->insert(['id' => $group, 'installation' => $account, 'panel' => 'flexcrm.social',
+            'surface_kind' => 'flexcrm.group-feed', 'host_type' => 'group', 'host_key' => $company.':'.$group,
+            'surface_incarnation' => 1, 'surface_digest' => hash('sha256', $group), 'name' => 'Feed search fixture',
+            'join_policy' => 'invite', 'revision' => 1, 'membership_generation' => 1, 'created_at' => $now, 'updated_at' => $now]);
+        $admin->table('social.sck_group_members')->insert(['id' => $this->id(), 'group_id' => $group,
+            'actor_ref' => 'user:'.$actor, 'actor_digest' => hash('sha256', $actor), 'state' => 'active', 'revision' => 1,
+            'created_at' => $now, 'updated_at' => $now]);
+
+        $ids = [];
+        foreach ([
+            ['company.feed', $company, null, null],
+            ['dept.feed', $department, null, $deptPath],
+            ['group.feed', $group, $group, null],
+        ] as [$surface, $target, $groupId, $path]) {
+            $id = $ids[] = $this->id();
+            $meta = ['post_id' => $id, 'company_id' => $company, 'surface_kind' => $surface, 'kind' => 'post',
+                'requires_ack' => false, 'author_id' => $actor, 'group_id' => $groupId, 'dept_path' => $path, 'published_at' => $now];
+            $admin->table('social.feed_post_meta')->insert($meta + ['surface_target_id' => $target]);
+            $admin->table('social.feed_stream_entries')->insert($meta + ['title' => $keyword]);
+        }
+
+        $tx = $this->app->make(FeedTransaction::class);
+        $search = fn (FeedAccess $access): array => $tx->run($access->scope, fn (): array => $db->select(
+            'SELECT post_id, pg_typeof(rank)::text AS rank_type FROM social.search_feed_ids_v1(?, ?)', [$keyword, 20], false,
+        ));
+        $matches = $search($member);
+        self::assertEqualsCanonicalizing($ids, array_column($matches, 'post_id'));
+        self::assertSame(['numeric', 'numeric', 'numeric'], array_column($matches, 'rank_type'));
+        self::assertSame([$ids[0]], array_column($search($outsider), 'post_id'));
+        self::assertSame([], $search($otherCompany));
+        self::assertSame('42883', $this->sqlState(fn () => $tx->run($outsider->scope, fn () => $db->select(
+            'SELECT post_id FROM social.search_feed_ids_v1(?, ARRAY[?::ext.ltree], ARRAY[?::uuid], ?)',
+            [$keyword, $deptPath, $group, 20], false,
+        ))));
+
+        $admin->beginTransaction();
+        try {
+            $admin->insert(<<<'SQL'
+                WITH inserted AS (
+                    INSERT INTO social.feed_post_meta (company_id, surface_kind, surface_target_id, kind, author_id)
+                    SELECT ?::uuid, 'company.feed', ?::uuid, 'post', ?::uuid FROM generate_series(1, 5000)
+                    RETURNING post_id, company_id, surface_kind, kind, requires_ack, author_id, published_at
+                )
+                INSERT INTO social.feed_stream_entries
+                    (post_id, company_id, surface_kind, kind, requires_ack, author_id, published_at, title)
+                SELECT inserted.*, 'Unrelated search entry' FROM inserted
+                SQL, [$company, $company, $actor]);
+            $admin->statement('ANALYZE social.feed_stream_entries');
+            $definition = $admin->scalar(<<<'SQL'
+                SELECT prosrc FROM pg_catalog.pg_proc
+                WHERE oid = 'social.search_feed_ids_v1(text,integer)'::regprocedure
+                SQL, [], false);
+            // PostgreSQL hides a SECURITY DEFINER SQL function's inner plan behind a Function Scan.
+            $admin->statement('SET LOCAL ROLE org_tree_reader');
+            $admin->statement('SET LOCAL search_path = pg_catalog, social, ext, pg_temp');
+            $admin->statement('SET LOCAL enable_seqscan = off');
+            $admin->selectOne("SELECT set_config('flexcrm.account_id', ?, true), set_config('flexcrm.actor_id', ?, true),
+                set_config('flexcrm.visible_company_ids', ?, true)", [$account, $actor, '{'.$company.'}'], false);
+            $plan = $admin->select('EXPLAIN (ANALYZE, COSTS OFF) '.str_replace(['p_query', 'p_limit'], ['?', '?'], $definition),
+                [$keyword, $keyword, 20], false);
+            self::assertStringContainsString('Bitmap Index Scan on feed_stream_search', implode("\n", array_column($plan, 'QUERY PLAN')));
+        } finally {
+            $admin->rollBack();
+        }
     }
 
     public function testPollBallotSeparationAndConstraintFailuresUnderRuntimeRole(): void
@@ -97,7 +187,7 @@ final class CompanyFeedPostgresTest extends ServiceComponentTestCase
             SchemaSearchPath::from(['comms', 'social', 'audit', 'integration', 'ext', 'pg_temp']),
             scopeGucNoun: 'company', binding: new TenantBindingExpectation(
                 $binding->resource_ref, $binding->incarnation, $binding->recovery_generation, $binding->protocol, $binding->owner_id,
-            )), ['soc.post.create']);
+            )), ['soc.post.create', 'soc.poll.vote']);
     }
 
     private function id(): string

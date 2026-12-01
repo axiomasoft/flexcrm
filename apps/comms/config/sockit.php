@@ -7,6 +7,13 @@ use FlexCrm\Modules\Feed\Infrastructure\SocKit\CompanySurfaceProvider;
 use FlexCrm\Modules\Feed\Infrastructure\SocKit\DepartmentSurfaceProvider;
 use FlexCrm\Modules\Feed\Infrastructure\SocKit\FeedPanelProvider;
 use FlexCrm\Modules\Feed\Infrastructure\SocKit\GroupSurfaceProvider;
+use FlexCrm\Modules\Feed\Infrastructure\SocKit\FlexCrmOutboxResourceGuard;
+use FlexCrm\Modules\Feed\Infrastructure\SocKit\SocKitActionAuthorizer;
+use FlexCrm\Modules\Feed\Infrastructure\SocKit\SocKitActor;
+use FlexCrm\Modules\Feed\Infrastructure\SocKit\SocKitAudience;
+use FlexCrm\Modules\Feed\Infrastructure\SocKit\SocKitBindings;
+use FlexCrm\Modules\Feed\Infrastructure\SocKit\SocKitResourceAuthority;
+use FlexCrm\Modules\Feed\Infrastructure\SocKit\SocKitTenant;
 use FlexCrm\Modules\Feed\Infrastructure\SocKit\HoldingSurfaceProvider;
 
 return [
@@ -28,6 +35,17 @@ return [
         AnnouncementSurfaceProvider::class, HoldingSurfaceProvider::class,
     ],
     'modules' => ['enabled' => FeedPanelProvider::MODULES],
+    'resolvers' => [
+        'tenant' => SocKitTenant::class,
+        'actor' => SocKitActor::class,
+        'contour' => SocKitAudience::class,
+        'audience' => SocKitBindings::AUDIENCE_RESOLVER,
+        'authorizer' => SocKitActionAuthorizer::class,
+        'groups' => SocKitAudience::class,
+        'surface_policy' => SocKitAudience::class,
+        'targets' => SocKitResourceAuthority::class,
+        'outbox_resource_guard' => FlexCrmOutboxResourceGuard::class,
+    ],
     'privacy' => [
         'floor' => [
             'allowed_scopes' => ['direct', 'group', 'contour'],

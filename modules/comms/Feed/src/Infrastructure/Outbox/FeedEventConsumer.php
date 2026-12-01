@@ -54,8 +54,8 @@ final readonly class FeedEventConsumer implements ConsumerHandlerInterface
 
         $company = $event->scopeId;
         if ($company === null || $event->routingScope !== 'intra_account' || $event->schemaVersion !== 1
-            || $event->producerCell !== ($activity[0] ?? 'crm') || $event->originScopeType !== 'company'
-            || $event->originScopeId !== $company || ($event->payload['company_id'] ?? $company) !== $company
+            || $event->producerCell !== ($activity[0] ?? 'crm') || !$this->validOrigin($event, $company)
+            || ($event->payload['company_id'] ?? $company) !== $company
             || $delivery->eventId !== $event->eventId) {
             throw new RuntimeException('Invalid company feed delivery.');
         }
@@ -77,9 +77,9 @@ final readonly class FeedEventConsumer implements ConsumerHandlerInterface
     private function remind(ScopeContext $scope, EventEnvelope $event): void
     {
         $post = $this->uuid($event->payload['entity_id'] ?? null);
+        $this->uuid($event->payload['wakeup_id'] ?? null);
         $count = $event->payload['payload_json']['reminder_count'] ?? null;
         if (!is_int($count) || !isset(AckReminder::HOURS[$count]) || ($event->payload['entity_type'] ?? null) !== 'soc_post'
-            || ($event->payload['wakeup_id'] ?? null) !== $event->eventId
             || ($event->payload['dedupe_key'] ?? null) !== AckReminder::sourceId($post, $count)) {
             throw new RuntimeException('Invalid acknowledgement reminder wakeup.');
         }
@@ -93,6 +93,15 @@ final readonly class FeedEventConsumer implements ConsumerHandlerInterface
                 return count($recipients);
             });
         } while ($processed === 50);
+    }
+
+    private function validOrigin(EventEnvelope $event, string $company): bool
+    {
+        return match ($event->originScopeType) {
+            'company' => $event->originScopeId === $company,
+            'department', 'entity' => preg_match('/\A[A-Za-z0-9:._-]{1,128}\z/', $event->originScopeId) === 1,
+            default => false,
+        };
     }
 
     private function uuid(mixed $value): string

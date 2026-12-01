@@ -7,3 +7,6 @@ $autoload = getenv('FLEXCRM_FEED_TEST_AUTOLOAD') ?: $root.'/apps/comms/vendor/au
 $loader = require $autoload;
 $loader->addPsr4('FlexCrm\\Modules\\Feed\\', dirname(__DIR__).'/src');
 require_once $root.'/packages/runtime/src/bootstrap.php';
+$loader->addPsr4('FlexCrm\\Modules\\Tasks\\', $root.'/modules/crm/Tasks/src');
+$loader->addPsr4('FlexCrm\\Modules\\OrgStructure\\', $root.'/modules/crm/OrgStructure/src');
+$loader->addPsr4('App\\Tenancy\\', $root.'/apps/crm/app/Tenancy', true);

@@ -6,6 +6,7 @@ namespace FlexCrm\Modules\Feed\Application\Services;
 
 use DateTimeImmutable;
 use FlexCrm\Modules\Feed\Application\Ports\AnnouncementTargets;
+use FlexCrm\Modules\Feed\Application\Ports\FeedEntitlements;
 use FlexCrm\Modules\Feed\Application\Ports\FeedTransaction;
 use FlexCrm\Modules\Feed\Application\Ports\ReminderWakeupPort;
 use FlexCrm\Modules\Feed\Domain\AckReminder;
@@ -17,11 +18,13 @@ final readonly class AnnouncementReminders
         private FeedTransaction $transaction,
         private AnnouncementTargets $targets,
         private ReminderWakeupPort $wakeup,
+        private FeedEntitlements $entitlements,
     ) {}
 
     public function dispatch(FeedAccess $access, string $postId): bool
     {
         $access->require('soc.post.publish_company');
+        $this->entitlements->requireFeature($access, 'soc.feed.enabled');
         $actor = $access->scope->actorId;
         $schedule = $this->transaction->run($access->scope, fn (): array => $this->targets->reminderSchedule($postId, $actor));
         $published = (new DateTimeImmutable($schedule['published_at']))->setTimezone(new \DateTimeZone('UTC'));

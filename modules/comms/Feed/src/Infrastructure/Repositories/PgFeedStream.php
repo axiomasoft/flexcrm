@@ -82,7 +82,7 @@ final readonly class PgFeedStream implements FeedStreamQueryPort
         }
         $rows = $this->database->connection()->select(<<<'SQL'
             WITH matches AS MATERIALIZED (
-                SELECT post_id, rank FROM social.search_feed_ids_v1(?, NULL, NULL, ?)
+                SELECT post_id, rank FROM social.search_feed_ids_v1(?, ?)
             )
             SELECT e.post_id, e.company_id, e.title, e.kind, e.published_at, m.rank::text AS rank,
                 ts_headline('russian', left(coalesce(e.body_plain, ''), 65536), websearch_to_tsquery('russian', ?),

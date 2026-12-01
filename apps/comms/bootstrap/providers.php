@@ -10,6 +10,7 @@ use Chatom\Webhooks\WebhooksServiceProvider;
 use FlexCrm\Modules\Audit\Infrastructure\EventsAuditServiceProvider;
 use FlexCrm\Modules\Feed\CompanyFeedServiceProvider;
 use FlexCrm\Modules\Feed\Domain\FeedAccess;
+use FlexCrm\Modules\Feed\Infrastructure\SocKit\SocKitBindings;
 use FlexCrm\Modules\Feed\Presentation\Http\FeedPrincipal;
 use FlexCrm\Modules\Messenger\Domain\MessengerAccess;
 use FlexCrm\Modules\Messenger\EntityDiscussionsServiceProvider;
@@ -31,6 +32,7 @@ app()->bindIf(FeedPrincipal::class, static fn (): FeedPrincipal => new FeedPrinc
 
 return [
     CompanyFeedServiceProvider::class,
+    SocKitBindings::class,
     EventsAuditServiceProvider::class,
     ChatomServiceProvider::class,
     AttachmentsServiceProvider::class,
