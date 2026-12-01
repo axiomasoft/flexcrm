@@ -55,12 +55,35 @@ $guard = [
     'confirm_env' => 'FLEXCRM_CONFIRM_DESTRUCTIVE_DB',
 ];
 
+$billingUser = env('BILLIUM_DB_USERNAME', $username === 'cp_worker' ? 'cp_worker' : 'cp_runtime');
+if (!in_array($billingUser, ['cp_runtime', 'cp_worker'], true)) {
+    throw new RuntimeException('BILLIUM_DB_USERNAME must be cp_runtime or cp_worker.');
+}
+$billing = array_replace($controlPlane, [
+    'host' => env('BILLIUM_DB_HOST', $controlPlane['host']),
+    'port' => env('BILLIUM_DB_PORT', $controlPlane['port']),
+    'username' => $billingUser,
+    'password' => env('BILLIUM_DB_PASSWORD', $username === $billingUser ? $controlPlane['password'] : ''),
+    'search_path' => 'billing, ext, pg_temp',
+    'application_name' => 'central-billing',
+]);
+$billingMaintenance = array_replace($controlPlane, [
+    'host' => env('BILLIUM_OUTBOX_MAINTENANCE_DB_HOST', $controlPlane['host']),
+    'port' => env('BILLIUM_OUTBOX_MAINTENANCE_DB_PORT', $controlPlane['port']),
+    'username' => 'cp_maintenance',
+    'password' => env('BILLIUM_OUTBOX_MAINTENANCE_DB_PASSWORD', $username === 'cp_maintenance' ? $controlPlane['password'] : ''),
+    'search_path' => 'billing, ext, pg_temp',
+    'application_name' => 'central-billing-outbox-maintenance',
+]);
+
 return [
     'default' => env('DB_CONNECTION', 'pgsql'),
     'connections' => [
         'pgsql' => $controlPlane,
         'central' => $controlPlane,
         'control_plane' => array_replace($controlPlane, ['migration_down_guard' => $guard]),
+        'billing' => $billing,
+        'billing_outbox_maintenance' => $billingMaintenance,
         'tenant_pg_catalog' => array_replace($controlPlane, [
             'search_path' => 'provisioning,pg_temp',
             'migration_down_guard' => $guard,

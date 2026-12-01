@@ -19,6 +19,7 @@
         "axiomasoft/tariffler-sponsorship": "0.1.0",
         "axiomasoft/billium-contracts": "0.1.0",
         "axiomasoft/billium-core": "0.1.0",
+        "axiomasoft/billium-server": "0.1.0",
         "axiomasoft/commerz": "0.1.0",
         "axiomasoft/commerz-catalog": "0.1.0",
         "axiomasoft/commerz-pricing": "0.1.0",
@@ -31,6 +32,10 @@
         "axiomasoft/controllm-laravel": "0.1.0",
         "ext-bcmath": "*",
         "ext-sodium": "*"
+    },
+    "require-dev": {
+        "axiomasoft/billium-testkit": "0.1.0",
+        "phpunit/phpunit": "^13.4"
     },
     "conflict": {
         "axiomasoft/corex": "*",
@@ -69,6 +74,26 @@
                 "reference": "config",
                 "versions": {
                     "axiomasoft/billium-core": "0.1.0"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/billium/packages/server",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/billium-server": "0.1.0"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/billium/packages/testkit",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/billium-testkit": "0.1.0"
                 }
             }
         },
@@ -281,9 +306,17 @@
     },
     "minimum-stability": "stable",
     "prefer-stable": true,
+    "scripts": {
+        "test:saas-billing": [
+            "@putenv APP_ENV=testing",
+            "@putenv TEST_SERVICE_PATH=apps/central",
+            "phpunit --no-configuration --bootstrap ../../packages/testing/tests/integration-bootstrap.php --do-not-record-test-run-history --fail-on-warning --fail-on-risky ../../modules/central/SaasBilling/tests"
+        ]
+    },
     "autoload": {
         "psr-4": {
-            "FlexCrm\\Modules\\AiMetering\\": "../../modules/central/AiMetering/src/"
+            "FlexCrm\\Modules\\AiMetering\\": "../../modules/central/AiMetering/src/",
+            "FlexCrm\\Modules\\SaasBilling\\": "../../modules/central/SaasBilling/src/"
         }
     }
 }
