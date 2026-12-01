@@ -7,6 +7,7 @@ use Chatom\ChatomServiceProvider;
 use Chatom\Poll\PollServiceProvider;
 use Chatom\VoiceMessage\VoiceMessageServiceProvider;
 use Chatom\Webhooks\WebhooksServiceProvider;
+use FlexCrm\Modules\Messenger\EntityDiscussionsServiceProvider;
 use FlexCrm\Modules\Messenger\MessengerServiceProvider;
 
 return [
@@ -16,4 +17,5 @@ return [
     VoiceMessageServiceProvider::class,
     WebhooksServiceProvider::class,
     MessengerServiceProvider::class,
+    EntityDiscussionsServiceProvider::class,
 ];

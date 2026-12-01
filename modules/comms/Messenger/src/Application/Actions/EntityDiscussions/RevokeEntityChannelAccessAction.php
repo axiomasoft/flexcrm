@@ -1,0 +1,55 @@
+<?php
+
+declare(strict_types=1);
+
+namespace FlexCrm\Modules\Messenger\Application\Actions\EntityDiscussions;
+
+use FlexChassis\Runtime\ConnectionHygiene;
+use FlexCrm\Modules\Messenger\Application\Ports\EntityDiscussions\EntityAclCache;
+use FlexCrm\Modules\Messenger\Application\Ports\EntityDiscussions\EntityChannelRepository;
+use FlexCrm\Modules\Messenger\Application\Ports\EntityDiscussions\EntityDiscussionEvents;
+use FlexCrm\Modules\Messenger\Application\Ports\EntityDiscussions\EntitySubscriptions;
+use FlexCrm\Modules\Messenger\Application\Ports\MessengerTransaction;
+use FlexCrm\Modules\Messenger\Domain\EntityDiscussions\EntityReference;
+use FlexCrm\Modules\Messenger\Domain\MessengerAccess;
+use FlexCrm\Modules\Messenger\Domain\MessengerProblem;
+
+final readonly class RevokeEntityChannelAccessAction
+{
+    public function __construct(
+        private ConnectionHygiene $hygiene,
+        private MessengerTransaction $transactions,
+        private EntityChannelRepository $channels,
+        private EntitySubscriptions $subscriptions,
+        private EntityDiscussionEvents $events,
+        private EntityAclCache $cache,
+    ) {}
+
+    public function handle(MessengerAccess $access, EntityReference $entity, string $user, int $expectedVersion): int
+    {
+        $this->hygiene->assertIdle();
+        $version = $this->transactions->run($access->scope, function () use ($access, $entity, $user, $expectedVersion): int {
+            $this->channels->lockProvisioning($access->companyId, $entity);
+            $current = $this->channels->find($access->companyId, $entity);
+            if ($current === null) {
+                throw new MessengerProblem(409, 'entity_channel_missing');
+            }
+            if ($current->aclVersion > $expectedVersion && $this->subscriptions->revoked($access->companyId, $current, $user)) {
+                return $current->aclVersion;
+            }
+            $version = $this->channels->rotate($access->companyId, $entity, $user, $expectedVersion);
+            if ($version === null) {
+                throw new MessengerProblem(409, 'acl_version_conflict');
+            }
+            $this->events->enqueue($access, 'comms.channel.rotated', 'entity:'.$current->channelId, $version, [
+                'channel_id' => $current->channelId, 'acl_version' => $version,
+                'previous_acl_version' => $expectedVersion, 'revoked_user_id' => $user,
+            ]);
+
+            return $version;
+        });
+        $this->cache->rotate($access, $entity, $version);
+
+        return $version;
+    }
+}
