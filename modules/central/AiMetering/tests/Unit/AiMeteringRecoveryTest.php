@@ -1,0 +1,128 @@
+<?php
+
+declare(strict_types=1);
+
+namespace FlexCrm\Modules\AiMetering\Tests\Unit;
+
+use Closure;
+use ControLLM\Contracts\Data\RateCardEntry;
+use ControLLM\Contracts\Data\RateCardSnapshot;
+use ControLLM\Contracts\Math\DualValuationCalculator;
+use ControLLM\Contracts\Math\OutputClampingCalculator as ModelClamping;
+use DateTimeImmutable;
+use FlexChassis\Wire\Client\WireDeadlineBudget;
+use FlexChassis\Wire\Jcs\JcsCanonicalizer;
+use FlexCrm\Modules\AiMetering\Application\Actions\SettleCreditsAction;
+use FlexCrm\Modules\AiMetering\Application\Ports\CreditReservations;
+use FlexCrm\Modules\AiMetering\Application\Ports\CreditSettlement;
+use FlexCrm\Modules\AiMetering\Application\Ports\MeteringLedger;
+use FlexCrm\Modules\AiMetering\Application\Ports\RateCards;
+use FlexCrm\Modules\AiMetering\Application\Services\MeteringReservation;
+use FlexCrm\Modules\AiMetering\Application\Services\QuoteCredits;
+use FlexCrm\Modules\AiMetering\Application\Services\SynchronizeReservation;
+use FlexCrm\Modules\AiMetering\Domain\MeteringRequest;
+use FlexCrm\Modules\AiMetering\Domain\MeteringScope;
+use FlexCrm\Modules\AiMetering\Domain\OutputClampingCalculator;
+use FlexCrm\Modules\AiMetering\Domain\ProviderReceipt;
+use Illuminate\Config\Repository;
+use PHPUnit\Framework\TestCase;
+use stdClass;
+
+final class AiMeteringRecoveryTest extends TestCase
+{
+    public function test_unknown_capture_pins_receipt_before_quota_commit_and_replays(): void
+    {
+        $scope = new MeteringScope('account', 'company', 'incarnation');
+        $reservationId = '019457fe-1bd9-7eff-a2b6-1d3401b7a495';
+        $row = (object) ['state' => 'unknown', 'tariffler_reservation_id' => $reservationId, 'dispatch_fence' => 3];
+        $hold = (object) ['state' => 'pending_reconciliation'];
+        $receipt = (object) [
+            'physical_call_id' => 'call-42', 'dispatch_fence' => 3, 'prompt_tokens' => 1,
+            'completion_tokens' => 1, 'reasoning_tokens' => 0,
+        ];
+        $digest = hash('sha256', (new JcsCanonicalizer())->canonicalize(json_encode($receipt, JSON_THROW_ON_ERROR), true));
+        $request = new MeteringRequest($scope, 'request-digest', WireDeadlineBudget::start(5_000), [
+            'reservation_id' => $reservationId, 'attempt_key' => 'attempt-42', 'dispatch_fence' => 3,
+            'receipt_sha256' => $digest, 'receipt' => $receipt,
+        ]);
+        $ledger = $this->createMock(MeteringLedger::class);
+        $ledger->method('record')->willReturn($row);
+        $plan = (object) ['request' => [
+            'wire' => ['rate_card_id' => 'rate-id', 'provider' => 'provider', 'model' => 'model', 'credits_per_usd' => '100',
+                'reserved_credits_minor' => '500', 'clamped_max_output_tokens' => 4, 'clamped_max_reasoning_tokens' => 0,
+                'max_audio_input_ms' => 0, 'max_audio_output_ms' => 0],
+            'rate_card_digest' => 'rate-digest', 'prompt_tokens' => 1,
+        ]];
+        $catalog = $this->createStub(RateCards::class);
+        $catalog->method('pinned')->willReturn(new RateCardSnapshot('rates', 'central', 'keys',
+            new DateTimeImmutable('2026-07-01T00:00:00Z'), new DateTimeImmutable('2026-08-01T00:00:00Z'),
+            [new RateCardEntry('provider', 'model', textInputMicrosPerMillion: 1_000_000, textOutputMicrosPerMillion: 1_000_000)]));
+        $intent = null;
+        $inTransaction = false;
+        $ledger->method('intent')->willReturnCallback(static function ($record, $kind) use ($plan, &$intent): ?stdClass {
+            return $kind === 'reserve' ? $plan : $intent;
+        });
+        $ledger->method('transaction')->willReturnCallback(static function ($scope, $attempt, $deadline, Closure $execute) use (&$inTransaction): mixed {
+            $inTransaction = true;
+            try {
+                return $execute();
+            } finally {
+                $inTransaction = false;
+            }
+        });
+        $ledger->expects($this->once())->method('pinReceipt')->willReturnCallback(static function ($record, ProviderReceipt $received) use ($digest): void {
+            self::assertSame($digest, $received->digest);
+        });
+        $ledger->method('update')->willReturnCallback(static function ($record, $state, $fields): void {
+            $record->state = $state;
+            $record->pinned_receipt_sha256 = $fields['pinned_receipt_sha256'] ?? $record->pinned_receipt_sha256;
+        });
+        $ledger->method('prepare')->willReturnCallback(static function ($record, $request, $kind, $data, $credits = '0') use (&$intent): stdClass {
+            return $intent ??= (object) ['state' => 'pending', 'request' => $data, 'pending_credits_minor' => $credits];
+        });
+        $ledger->method('finish')->willReturnCallback(static function ($row, $result): void {
+            $row->state = 'succeeded';
+            $row->result = $result;
+        });
+        $credits = $this->createStub(CreditReservations::class);
+        $credits->method('current')->willReturn($hold);
+        $settlement = $this->createMock(CreditSettlement::class);
+        $settlement->expects($this->once())->method('prepareCapture')->willReturnCallback(static function ($scope, $hold, $intent) use (
+            $row, $digest, &$inTransaction,
+        ): Closure {
+            self::assertFalse($inTransaction);
+            self::assertSame('settle_pending', $row->state);
+            self::assertSame($digest, $row->pinned_receipt_sha256);
+            self::assertSame('200', $intent->pending_credits_minor);
+
+            return static function () use (&$inTransaction): array {
+                self::assertTrue($inTransaction);
+
+                return ['credits' => '200', 'digest' => str_repeat('a', 64)];
+            };
+        });
+        $quotes = new QuoteCredits($catalog, new OutputClampingCalculator(new ModelClamping(), new DualValuationCalculator()), new Repository(), $ledger);
+        $capture = new SettleCreditsAction($ledger, new MeteringReservation($ledger), $credits, $settlement, $quotes);
+
+        $first = $capture->execute($request, overdraft: false);
+        $replay = $capture->execute($request, overdraft: false);
+        self::assertSame('settled', $first->data['state']);
+        self::assertSame('200', $first->data['billable_credits_minor']);
+        self::assertSame($first->data, $replay->data);
+        self::assertTrue($replay->replayed);
+    }
+
+    public function test_sweep_preserves_uncertain_dispatch_and_releases_only_expired_holds(): void
+    {
+        $ledger = $this->createMock(MeteringLedger::class);
+        $transitions = [];
+        $ledger->expects($this->exactly(3))->method('update')->willReturnCallback(static function ($row, $state) use (&$transitions): void {
+            $transitions[] = [$row->state, $state];
+        });
+        $sync = new SynchronizeReservation($ledger);
+
+        self::assertSame('released', $sync->execute((object) ['state' => 'reserved'], (object) ['state' => 'expired'])->state);
+        self::assertSame('unknown', $sync->execute((object) ['state' => 'dispatching'], (object) ['state' => 'pending_reconciliation'])->state);
+        self::assertSame([['reserved', 'release_pending'], ['release_pending', 'released'], ['dispatching', 'unknown']], $transitions);
+    }
+}

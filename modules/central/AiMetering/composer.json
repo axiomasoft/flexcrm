@@ -1,0 +1,28 @@
+{
+    "name": "flexcrm/ai-metering",
+    "description": "Central AI credit admission, dispatch fencing, and settlement",
+    "type": "library",
+    "license": "proprietary",
+    "require": {
+        "php": "^8.6",
+        "ext-bcmath": "*",
+        "ext-sodium": "*",
+        "axiomasoft/controllm": "0.1.0",
+        "axiomasoft/controllm-contracts": "0.1.0",
+        "axiomasoft/controllm-laravel": "0.1.0",
+        "axiomasoft/controllm-tariffler": "0.1.0",
+        "axiomasoft/packman-plugins": "0.1.2",
+        "axiomasoft/flex-outbox": "^1.0",
+        "axiomasoft/flex-runtime": "^1.0",
+        "axiomasoft/flex-wire": "^1.0",
+        "axiomasoft/tariffler": "0.1.0",
+        "axiomasoft/tariffler-quotas": "0.1.0",
+        "brick/math": "^1.0",
+        "laravel/framework": "^13.44"
+    },
+    "autoload": {
+        "psr-4": {
+            "FlexCrm\\Modules\\AiMetering\\": "src/"
+        }
+    }
+}

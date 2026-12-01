@@ -62,6 +62,7 @@ return new class extends Migration
                 id uuid PRIMARY KEY DEFAULT uuidv7(),
                 account_id uuid NOT NULL,
                 company_id uuid NOT NULL,
+                incarnation varchar(128) NOT NULL CHECK (incarnation <> ''),
                 attempt_key varchar(96) NOT NULL UNIQUE,
                 tariffler_reservation_id uuid UNIQUE,
                 state text NOT NULL CHECK (state IN ('reserve_pending', 'reserve_denied', 'reserved',
@@ -84,8 +85,8 @@ return new class extends Migration
             BEGIN
                 IF OLD.state IN ('reserve_denied', 'settled', 'settled_conservative',
                         'reconciled_overdraft', 'platform_absorbed', 'released')
-                    OR ROW(NEW.id, NEW.account_id, NEW.company_id, NEW.attempt_key, NEW.created_at)
-                        IS DISTINCT FROM ROW(OLD.id, OLD.account_id, OLD.company_id, OLD.attempt_key, OLD.created_at)
+                    OR ROW(NEW.id, NEW.account_id, NEW.company_id, NEW.incarnation, NEW.attempt_key, NEW.created_at)
+                        IS DISTINCT FROM ROW(OLD.id, OLD.account_id, OLD.company_id, OLD.incarnation, OLD.attempt_key, OLD.created_at)
                     OR (OLD.tariffler_reservation_id IS NOT NULL AND NEW.tariffler_reservation_id IS DISTINCT FROM OLD.tariffler_reservation_id)
                     OR (OLD.pinned_receipt_sha256 IS NOT NULL AND NEW.pinned_receipt_sha256 IS DISTINCT FROM OLD.pinned_receipt_sha256)
                     OR NEW.dispatch_fence < OLD.dispatch_fence
@@ -94,7 +95,7 @@ return new class extends Migration
                         WHEN 'reserved' THEN NEW.state IN ('reserved', 'dispatching', 'release_pending')
                         WHEN 'dispatching' THEN NEW.state IN ('dispatching', 'settle_pending', 'overdraft_pending', 'unknown')
                         WHEN 'settle_pending' THEN NEW.state IN ('settled', 'settled_conservative', 'unknown')
-                        WHEN 'overdraft_pending' THEN NEW.state IN ('reconciled_overdraft', 'unknown')
+                        WHEN 'overdraft_pending' THEN NEW.state IN ('reconciled_overdraft', 'settled_conservative', 'unknown')
                         WHEN 'release_pending' THEN NEW.state IN ('released', 'unknown')
                         WHEN 'refund_pending' THEN NEW.state IN ('released', 'unknown')
                         WHEN 'unknown' THEN NEW.state IN ('unknown', 'settle_pending', 'overdraft_pending',
@@ -117,14 +118,19 @@ return new class extends Migration
                 metering_record_id uuid NOT NULL REFERENCES ai_metering.cllm_metering_records(id),
                 effect_kind text NOT NULL CHECK (effect_kind IN ('reserve','dispatch','capture','overdraft','release','refund')),
                 external_effect_key varchar(96) NOT NULL UNIQUE,
+                wire_effect_key char(64) UNIQUE CHECK (wire_effect_key ~ '^[0-9a-f]{64}$'),
                 pending_credits_minor numeric(38,0) NOT NULL DEFAULT 0 CHECK (pending_credits_minor BETWEEN 0 AND 1e28),
                 state text NOT NULL CHECK (state IN ('pending','submitting','succeeded','failed','unknown')),
                 request_sha256 char(64) NOT NULL CHECK (request_sha256 ~ '^[0-9a-f]{64}$'),
+                request_json jsonb NOT NULL DEFAULT '{}' CHECK (jsonb_typeof(request_json) = 'object'),
                 result_json jsonb,
                 created_at timestamptz NOT NULL DEFAULT now(),
                 updated_at timestamptz NOT NULL DEFAULT now(),
                 UNIQUE (metering_record_id, effect_kind)
             );
+            CREATE INDEX cllm_reserve_intent_budget_route
+                ON ai_metering.cllm_external_effect_intents ((request_json->>'route_id'))
+                WHERE effect_kind = 'reserve';
 
             CREATE TABLE ai_metering.cllm_policy_accounts (
                 account_id uuid PRIMARY KEY,
