@@ -30,6 +30,7 @@ use FlexCrm\Modules\Entitlements\Application\Ports\SnapshotWireAuthorityPort;
 use FlexCrm\Modules\Entitlements\Application\Ports\StorageGaugeRepositoryPort;
 use FlexCrm\Modules\Entitlements\Application\Ports\VerticalSlotRepositoryPort;
 use FlexCrm\Modules\Entitlements\Contracts\AccountEntitlementSeeder;
+use FlexCrm\Modules\Entitlements\Contracts\BillableWindowClosurePort;
 use FlexCrm\Modules\Entitlements\Contracts\EntitlementReader;
 use FlexCrm\Modules\Entitlements\Domain\TariffCatalog;
 use FlexCrm\Modules\Entitlements\Infrastructure\Quotas\TarifflerFiniteGrantCoordinator;
@@ -123,6 +124,7 @@ final class EntitlementsBindings
         $app->bind(EntitlementEvaluationPort::class, TarifflerEntitlementReader::class);
         $app->bind(EntitlementReader::class, TarifflerEntitlementReader::class);
         $app->bind(AccountEntitlementSeeder::class, TarifflerAccountEntitlementSeeder::class);
+        $app->bind(BillableWindowClosurePort::class, Ed25519WindowClosureSigner::class);
         $app->singleton(CanonicalizerPort::class, JcsCanonicalizerAdapter::class);
         $app->singleton(SnapshotFailurePort::class, WireSnapshotFailureAdapter::class);
         $app->bind(SnapshotRepositoryPort::class, PostgresSnapshotRepository::class);

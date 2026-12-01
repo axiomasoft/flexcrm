@@ -12,13 +12,17 @@ use Billium\Documents\Contracts\{DocumentRenderer, DocumentStorage, DocumentTaxS
 use Billium\Execution\Contracts\{CallbackPayloadArchive, MerchantCredentials, PaymentDrivers, ProviderAbsenceVerifier};
 use Billium\Execution\Contracts\Fiscal\FiscalDrivers;
 use Billium\Rating\Contracts\TaxSnapshotPort;
+use FlexChassis\Runtime\QueueRegistry;
 use FlexCrm\Modules\SaasBilling\Application\VerifyAdmissionTokenHandler;
-use FlexCrm\Modules\SaasBilling\Contracts\{BillingOperationPort, FinancialAdmissionPort, RlsContextScopePort};
+use FlexCrm\Modules\SaasBilling\Contracts\{BillingOperationPort, FinancialAdmissionPort, RlsContextScopePort, SubscriptionSchedulePort, UsageRelayPort};
 use FlexCrm\Modules\SaasBilling\Domain\FinancialAdmissionGuard;
 use FlexCrm\Modules\SaasBilling\Infrastructure\Documents\{TypstClosingDocumentRenderer, VaulterBillingDocumentStoreAdapter};
 use FlexCrm\Modules\SaasBilling\Infrastructure\Fiscal\Ffd12CloudKktFiscalDriver;
+use FlexCrm\Modules\SaasBilling\Infrastructure\Jobs\{RelayBillableFeedJob, RunBilliumScheduleCycleJob};
 use FlexCrm\Modules\SaasBilling\Infrastructure\Payment\{FileSecretsMerchantCredentialsAdapter, RuPspPaymentDriver, UtcMicrosProviderAbsenceVerifier, VaulterCallbackPayloadArchiveAdapter};
+use FlexCrm\Modules\SaasBilling\Infrastructure\Schedule\BilliumScheduleAdapter;
 use FlexCrm\Modules\SaasBilling\Infrastructure\Tax\{RuBillingTaxSnapshotAdapter, RuDocumentTaxSnapshotAdapter};
+use FlexCrm\Modules\SaasBilling\Infrastructure\Usage\BillableFeedRelayAdapter;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Support\ServiceProvider;
@@ -66,6 +70,8 @@ final class SaasBillingServiceProvider extends ServiceProvider
             static fn (): FileSecretsAdmissionTokenProvider => $app->make(FileSecretsAdmissionTokenProvider::class), $environment,
         ));
         $this->app->alias(OperationRunner::class, BillingOperationPort::class);
+        $this->app->bind(UsageRelayPort::class, BillableFeedRelayAdapter::class);
+        $this->app->bind(SubscriptionSchedulePort::class, BilliumScheduleAdapter::class);
         $this->app->bind(VaulterBillingDocumentStoreAdapter::class, VaulterBillingDocumentStoreAdapter::fromApplication(...));
         $this->app->bind(TaxSnapshotPort::class, RuBillingTaxSnapshotAdapter::class);
         $this->app->bind(DocumentTaxSnapshotPort::class, RuDocumentTaxSnapshotAdapter::class);
@@ -76,5 +82,11 @@ final class SaasBillingServiceProvider extends ServiceProvider
         $this->app->bind(CallbackPayloadArchive::class, VaulterCallbackPayloadArchiveAdapter::class);
         $this->app->bind(DocumentRenderer::class, TypstClosingDocumentRenderer::class);
         $this->app->bind(DocumentStorage::class, VaulterBillingDocumentStoreAdapter::class);
+    }
+
+    public function boot(QueueRegistry $queues): void
+    {
+        RelayBillableFeedJob::register($queues, $this->app);
+        RunBilliumScheduleCycleJob::register($queues, $this->app);
     }
 }

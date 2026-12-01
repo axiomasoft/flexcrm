@@ -8,11 +8,16 @@ use FlexCrm\Modules\Entitlements\Application\AuthorityContext;
 use FlexCrm\Modules\Entitlements\Application\AuthorityGrant;
 use FlexCrm\Modules\Entitlements\Infrastructure\Database\CentralDatabase;
 use FlexCrm\Modules\Entitlements\Infrastructure\EntitlementsServiceProvider;
+use FlexCrm\Modules\Entitlements\Infrastructure\Snapshot\AccountOverrideService;
 use FlexCrm\Modules\Entitlements\Infrastructure\Snapshot\SnapshotAuthorityGrants;
 use FlexCrm\Modules\GlobalIdentity\Infrastructure\GlobalIdentityServiceProvider;
 use FlexCrm\Modules\Provisioning\Infrastructure\ProvisioningServiceProvider;
 use FlexCrm\Modules\SaasBilling\Infrastructure\SaasBillingServiceProvider;
+use FlexCrm\Modules\SaasBilling\Infrastructure\Schedule\TarifflerDunningSyncBridge;
 use Illuminate\Support\ServiceProvider;
+use Tariffler\Core\Data\AdminProof;
+use Tariffler\Core\Data\Ref;
+use Tariffler\Core\Enums\OverrideAction;
 
 $root = dirname(__DIR__, 3).'/modules/central';
 spl_autoload_register(static function (string $class) use ($root): void {
@@ -58,6 +63,35 @@ if (!class_exists(CentralAiMeteringAuthorityServiceProvider::class, false)) {
     }
 }
 
+if (!class_exists(CentralBillingEntitlementsServiceProvider::class, false)) {
+    final class CentralBillingEntitlementsServiceProvider extends ServiceProvider
+    {
+        public function register(): void
+        {
+            $this->app->when(TarifflerDunningSyncBridge::class)->needs(Closure::class)
+                ->give(static function ($app): Closure {
+                    $overrides = $app->make(AccountOverrideService::class);
+
+                    return static function (
+                        string $account, string $key, string $feature, string $state, DateTimeImmutable $from,
+                        int $revision, string $operation, AdminProof $proof, Ref $evidence,
+                    ) use ($overrides): ?string {
+                        if ($state === 'active') {
+                            return $overrides->revoke(
+                                $account, $key, $from, null, $revision, $operation, $proof, 'dunning_cleared', $evidence,
+                            )->resultRef;
+                        }
+
+                        return $overrides->set(
+                            $account, $key, $feature, OverrideAction::LocalBlock, $from, null,
+                            $revision, $operation, $proof, $proof->actor, $evidence,
+                        )->resultRef;
+                    };
+                });
+        }
+    }
+}
+
 return [
     GlobalIdentityServiceProvider::class,
     EntitlementsServiceProvider::class,
@@ -65,4 +99,5 @@ return [
     AiMeteringServiceProvider::class,
     ProvisioningServiceProvider::class,
     SaasBillingServiceProvider::class,
+    CentralBillingEntitlementsServiceProvider::class,
 ];
