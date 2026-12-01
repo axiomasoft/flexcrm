@@ -30,19 +30,21 @@ final readonly class ChangeCrmRecordAction
      */
     public function execute(RecordType $type, string $id, array $schema, array $input, bool $archive = false, ?string $parentId = null, ?array $idempotency = null): array
     {
-        $current = $this->recordAccess->snapshot($type, $id);
+        $canReplayArchive = $archive && $idempotency !== null && $this->idempotency !== null;
+        $current = $this->recordAccess->snapshot($type, $id, includeArchived: $canReplayArchive);
         CrmRecordAccess::assertParent($type, $current, $parentId);
-        $facts = $this->recordAccess->facts($type, $current);
+        $facts = $this->recordAccess->facts($type, $current, includeArchived: $canReplayArchive);
         $auth = $this->access->prepare($type->permission($archive ? 'delete' : 'edit'), $schema, input: $input, resource: $facts);
         if ($current['company_id'] !== $auth->companyId) {
             throw CrmRecordAccess::missing();
         }
-        $companyArchive = $archive && $type === RecordType::Company;
+        $activeArchive = $archive && !isset($current['archived_at']);
+        $companyArchive = $activeArchive && $type === RecordType::Company;
         $archiveWithDeals = null;
         if ($companyArchive && $this->access->execute($auth, fn (): bool => $this->records->hasOpenDeals($auth->companyId, $id))) {
             $archiveWithDeals = $this->access->prepare('crm.company.archive_with_deals', [], input: [], resource: $facts);
         }
-        $metric = $archive ? $type->quota() : null;
+        $metric = $activeArchive ? $type->quota() : null;
         $cap = $metric === null ? null : $this->quotas->prepare($auth->accountId, 'crm.'.$type->value.'.archive', $metric, $auth->policyEpoch);
         $record = $this->access->execute($auth, function () use ($type, $current, $facts, $input, $archive, $auth, $cap, $metric, $companyArchive, $archiveWithDeals, $idempotency): array {
             $scope = 'crm.'.$type->value.'.'.($archive ? 'archive' : 'update');

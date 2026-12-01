@@ -137,36 +137,7 @@ final class CrmWriteHttpTest extends TestCase
     {
         $records = $this->createMock(CrmRecordRepository::class);
         $records->expects($this->once())->method('create')->willReturn(['id' => 'created-once']);
-        $store = [];
-        $idempotency = new class($store) implements IdempotencyRepository
-        {
-            /** @param array<string, array{hash: string, status: int, payload: array<string, mixed>}> $store */
-            public function __construct(public array &$store) {}
-
-            public function begin(string $companyId, string $scope, string $key, string $inputHash): ?array
-            {
-                $slot = $companyId.'|'.$scope.'|'.$key;
-                if (!isset($this->store[$slot])) {
-                    $this->store[$slot] = ['hash' => $inputHash, 'status' => 102, 'payload' => []];
-
-                    return null;
-                }
-                if ($this->store[$slot]['hash'] !== $inputHash) {
-                    throw new CrmProblem('idempotency_key_conflict', 409, 'Idempotency-Key reused with different payload.');
-                }
-
-                return ['status' => $this->store[$slot]['status'], 'payload' => $this->store[$slot]['payload']];
-            }
-
-            public function complete(string $companyId, string $scope, string $key, int $status, array $payload): void
-            {
-                $slot = $companyId.'|'.$scope.'|'.$key;
-                $this->store[$slot]['status'] = $status;
-                $this->store[$slot]['payload'] = $payload;
-            }
-        };
-
-        $endpoint = $this->endpoint(RecordType::Company, $records, idempotency: $idempotency);
+        $endpoint = $this->endpoint(RecordType::Company, $records, idempotency: self::idempotencyStore());
         $body = '{"name":"Example","entity_kind":"rf_org"}';
         $headers = ['HTTP_IDEMPOTENCY_KEY' => 'idem-key-1'];
         $first = (new CrmHttpBoundary())->handle(self::request(RecordType::Company, $body, $headers), $endpoint->store(...));
@@ -181,6 +152,65 @@ final class CrmWriteHttpTest extends TestCase
         self::assertSame(['data' => ['id' => 'created-once']], json_decode((string) $replay->getContent(), true));
         self::assertSame(409, $conflict->getStatusCode());
         self::assertSame('idempotency_key_conflict', json_decode((string) $conflict->getContent(), true)['error_code']);
+    }
+
+    public function testArchiveReplays204AfterTheRecordIsArchived(): void
+    {
+        $row = ['id' => '018f1111-1111-7111-8111-111111111111', 'company_id' => 'company', 'archived_at' => null];
+        $records = $this->createMock(CrmRecordRepository::class);
+        $records->method('find')->willReturnCallback(
+            static function (RecordType $type, string $id, bool $lock, bool $includeArchived) use (&$row): ?array {
+                return $row['archived_at'] === null || $includeArchived ? $row : null;
+            },
+        );
+        $records->expects($this->once())->method('change')
+            ->with(RecordType::Contact, 'company', $row['id'], ['archived_at' => true])
+            ->willReturnCallback(static function () use (&$row): array {
+                $row['archived_at'] = '2026-04-01 10:00:00+00';
+
+                return [];
+            });
+        $endpoint = $this->endpoint(RecordType::Contact, $records, idempotency: self::idempotencyStore());
+
+        $boundary = new CrmHttpBoundary();
+        $request = self::request(RecordType::Contact, '', ['HTTP_IDEMPOTENCY_KEY' => 'archive-1'], id: $row['id']);
+        self::assertSame(204, $boundary->handle($request, $endpoint->archive(...))->getStatusCode());
+        self::assertSame(204, $boundary->handle($request, $endpoint->archive(...))->getStatusCode());
+        $newCommand = self::request(RecordType::Contact, '', ['HTTP_IDEMPOTENCY_KEY' => 'archive-2'], id: $row['id']);
+        self::assertSame(404, $boundary->handle($newCommand, $endpoint->archive(...))->getStatusCode());
+    }
+
+    public function testMergeReplays204AfterTheVictimIsArchived(): void
+    {
+        $survivor = '018f1111-1111-7111-8111-111111111111';
+        $victim = '018f2222-2222-7222-8222-222222222222';
+        $defaults = ['company_id' => 'company', 'archived_at' => null, 'merged_into_id' => null];
+        $rows = [$survivor => ['id' => $survivor] + $defaults, $victim => ['id' => $victim] + $defaults];
+        $records = $this->createStub(CrmRecordRepository::class);
+        $records->method('find')->willReturnCallback(
+            static function (RecordType $type, string $id, bool $lock, bool $includeArchived) use (&$rows): ?array {
+                return $rows[$id]['archived_at'] === null || $includeArchived ? $rows[$id] : null;
+            },
+        );
+        $merges = $this->createMock(EntityMergeRepository::class);
+        $merges->expects($this->once())->method('lockPair')->willReturn($rows);
+        $merges->expects($this->once())->method('merge')->willReturnCallback(static function () use (&$rows, $survivor, $victim): int {
+            $rows[$victim]['archived_at'] = '2026-04-01 10:00:00+00';
+            $rows[$victim]['merged_into_id'] = $survivor;
+
+            return 2;
+        });
+        $events = $this->createMock(MergeEventPublisher::class);
+        $events->expects($this->once())->method('publish')->with(RecordType::Contact, $survivor, $victim, 2);
+        $endpoint = $this->endpoint(RecordType::Contact, $records, idempotency: self::idempotencyStore(), merges: $merges, events: $events);
+
+        $boundary = new CrmHttpBoundary();
+        $body = json_encode(['survivor_id' => $survivor, 'victim_id' => $victim], JSON_THROW_ON_ERROR);
+        $request = self::request(RecordType::Contact, $body, ['HTTP_IDEMPOTENCY_KEY' => 'merge-1']);
+        self::assertSame(204, $boundary->handle($request, $endpoint->merge(...))->getStatusCode());
+        self::assertSame(204, $boundary->handle($request, $endpoint->merge(...))->getStatusCode());
+        $newCommand = self::request(RecordType::Contact, $body, ['HTTP_IDEMPOTENCY_KEY' => 'merge-2']);
+        self::assertSame(404, $boundary->handle($newCommand, $endpoint->merge(...))->getStatusCode());
     }
 
     public function testHttpBoundaryMapsPlpgsqlAndRateLimitErrorsToRfc9457(): void
@@ -217,6 +247,8 @@ final class CrmWriteHttpTest extends TestCase
         CrmRecordRepository $records,
         bool $quotaExceeded = false,
         ?IdempotencyRepository $idempotency = null,
+        ?EntityMergeRepository $merges = null,
+        ?MergeEventPublisher $events = null,
     ): CrmRecordRequest {
         $access = $this->createStub(AccessPipelinePort::class);
         $fields = $this->createStub(FieldPolicyEnforcerPort::class);
@@ -234,11 +266,12 @@ final class CrmWriteHttpTest extends TestCase
             return $authorization;
         });
         $access->method('execute')->willReturnCallback(static function (PreparedAuthorization $auth, Closure $work) use (&$insideTransaction): mixed {
+            $wasInsideTransaction = $insideTransaction;
             $insideTransaction = true;
             try {
                 return $work();
             } finally {
-                $insideTransaction = false;
+                $insideTransaction = $wasInsideTransaction;
             }
         });
         $quota = $this->createStub(LocalEntityCapPort::class);
@@ -254,33 +287,70 @@ final class CrmWriteHttpTest extends TestCase
                 throw new WireError('quota_exceeded', 402, 'Quota reached.');
             }
         });
-        $recordAccess = new CrmRecordAccess($access, $this->createStub(ScopedDatabasePort::class), $records);
+        $database = $this->createStub(ScopedDatabasePort::class);
+        $database->method('run')->willReturnCallback(static fn (callable $work): mixed => $work());
+        $recordAccess = new CrmRecordAccess($access, $database, $records);
 
         return new CrmRecordRequest(
             new CreateCrmRecordAction($access, $recordAccess, $records, $quota, $idempotency),
             new ChangeCrmRecordAction($access, $recordAccess, $records, $quota, $idempotency),
             new ReadCrmRecordsAction($access, $recordAccess, $records),
             new DuplicateMatcher($access, $this->createStub(DuplicateSearchRepository::class), $this->createStub(DuplicateVisibility::class)),
-            new EntityMergeService($access, $recordAccess, $this->createStub(EntityMergeRepository::class),
-                $this->createStub(MergeEventPublisher::class), $quota, $idempotency),
+            new EntityMergeService($access, $recordAccess, $merges ?? $this->createStub(EntityMergeRepository::class),
+                $events ?? $this->createStub(MergeEventPublisher::class), $quota, $idempotency),
             $fields,
         );
     }
 
     /** @param array<string, string> $server */
-    private static function request(RecordType $type, string $body, array $server = []): Request
+    private static function request(RecordType $type, string $body, array $server = [], ?string $id = null): Request
     {
         $request = Request::create('/api/v1/crm', 'POST', server: ['CONTENT_TYPE' => 'application/json'] + $server, content: $body);
-        $request->setRouteResolver(static fn () => new class($type)
+        $request->setRouteResolver(static fn () => new class($type, $id)
         {
-            public function __construct(private RecordType $type) {}
+            public function __construct(private RecordType $type, private ?string $id) {}
 
             public function parameter(string $key): ?string
             {
-                return $key === 'crmType' ? $this->type->value : null;
+                return match ($key) {
+                    'crmType' => $this->type->value,
+                    'id' => $this->id,
+                    default => null,
+                };
             }
         });
 
         return $request;
+    }
+
+    private static function idempotencyStore(): IdempotencyRepository
+    {
+        return new class implements IdempotencyRepository
+        {
+            /** @var array<string, array{hash: string, status: int, payload: array<string, mixed>}> */
+            private array $store = [];
+
+            public function begin(string $companyId, string $scope, string $key, string $inputHash): ?array
+            {
+                $slot = $companyId.'|'.$scope.'|'.$key;
+                if (!isset($this->store[$slot])) {
+                    $this->store[$slot] = ['hash' => $inputHash, 'status' => 102, 'payload' => []];
+
+                    return null;
+                }
+                if ($this->store[$slot]['hash'] !== $inputHash) {
+                    throw new CrmProblem('idempotency_key_conflict', 409, 'Idempotency-Key reused with different payload.');
+                }
+
+                return ['status' => $this->store[$slot]['status'], 'payload' => $this->store[$slot]['payload']];
+            }
+
+            public function complete(string $companyId, string $scope, string $key, int $status, array $payload): void
+            {
+                $slot = $companyId.'|'.$scope.'|'.$key;
+                $this->store[$slot]['status'] = $status;
+                $this->store[$slot]['payload'] = $payload;
+            }
+        };
     }
 }

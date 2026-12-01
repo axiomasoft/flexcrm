@@ -23,9 +23,12 @@ final readonly class PgCrmRecordRepository implements CrmRecordRepository
         return $this->find($type, (string) $id) ?? throw self::missing();
     }
 
-    public function find(RecordType $type, string $id, bool $lock = false): ?array
+    public function find(RecordType $type, string $id, bool $lock = false, bool $includeArchived = false): ?array
     {
-        $query = $this->query($type)->where('id', $id)->whereNull('archived_at')->useWritePdo();
+        $query = $this->query($type)->where('id', $id)->useWritePdo();
+        if (!$includeArchived) {
+            $query->whereNull('archived_at');
+        }
         if ($lock) {
             $query->lockForUpdate();
         }

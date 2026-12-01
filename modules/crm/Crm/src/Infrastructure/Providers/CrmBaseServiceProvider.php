@@ -25,7 +25,6 @@ use FlexCrm\Modules\Crm\Infrastructure\Persistence\Repositories\PgCrmRecordRepos
 use FlexCrm\Modules\Crm\Infrastructure\Persistence\Repositories\PgDuplicateSearchRepository;
 use FlexCrm\Modules\Crm\Infrastructure\Persistence\Repositories\PgEntityMergeRepository;
 use FlexCrm\Modules\Crm\Infrastructure\Persistence\Repositories\PgIdempotencyRepository;
-use Illuminate\Foundation\Application;
 use Illuminate\Support\ServiceProvider;
 
 final class CrmBaseServiceProvider extends ServiceProvider
@@ -53,8 +52,6 @@ final class CrmBaseServiceProvider extends ServiceProvider
         ] as $table) {
             $sql->register('tenant', 'crm', $table, 'company_id');
         }
-        if ($this->app instanceof Application && !$this->app->routesAreCached()) {
-            $this->loadRoutesFrom($this->app->basePath('routes/api_crm.php'));
-        }
+        $this->loadRoutesFrom(__DIR__.'/../../Presentation/Http/Requests/routes.php');
     }
 }

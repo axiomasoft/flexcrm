@@ -81,10 +81,10 @@ final readonly class DuplicateMatcher
             $probe['name'] = SearchName::normalize($probe[$nameField]);
         }
         if (isset($probe['primary_phone'])) {
-            $probe['primary_phone'] = ChannelNormalizer::normalize('phone', $probe['primary_phone']);
+            $probe['primary_phone'] = ChannelNormalizer::phone($probe['primary_phone']);
         }
         if (isset($probe['primary_email'])) {
-            $probe['primary_email'] = ChannelNormalizer::normalize('email', $probe['primary_email']);
+            $probe['primary_email'] = ChannelNormalizer::email($probe['primary_email']);
         }
         if (isset($probe['domain_root'])) {
             $probe['domain_root'] = strtolower(trim($probe['domain_root']));

@@ -30,18 +30,20 @@ final readonly class EntityMergeService
         if (!in_array($type, [RecordType::Company, RecordType::Contact], true) || $survivorId === $victimId) {
             throw new CrmProblem('invalid_merge', 422, 'Select two different CRM records of the same type.');
         }
-        $survivor = $this->records->snapshot($type, $survivorId);
-        $victim = $this->records->snapshot($type, $victimId);
+        $canReplay = $idempotency !== null && $this->idempotency !== null;
+        $survivor = $this->records->snapshot($type, $survivorId, includeArchived: $canReplay);
+        $victim = $this->records->snapshot($type, $victimId, includeArchived: $canReplay);
         $edit = $this->records->prepare($type, 'edit', [], $survivor, []);
         $delete = $this->records->prepare($type, 'delete', [], $victim, []);
         if ($survivor['company_id'] !== $edit->companyId || $victim['company_id'] !== $edit->companyId) {
             throw CrmRecordAccess::missing();
         }
-        $metric = $type === RecordType::Contact ? $type->quota() : null;
+        $hasArchivedRecord = isset($survivor['archived_at']) || isset($victim['archived_at']);
+        $metric = $type === RecordType::Contact && !$hasArchivedRecord ? $type->quota() : null;
         $cap = $metric === null ? null : $this->quotas->prepare($edit->accountId, 'crm.contact.archive', $metric, $edit->policyEpoch);
-        $traceparent = '00-'.bin2hex(random_bytes(16)).'-'.bin2hex(random_bytes(8)).'-01';
 
-        $this->access->execute($edit, function () use ($edit, $delete, $type, $survivor, $victim, $cap, $metric, $traceparent, $idempotency): void {
+        $this->access->execute($edit, function () use ($edit, $delete, $type, $survivor, $victim, $cap, $metric, $hasArchivedRecord, $idempotency): void {
+            $this->access->execute($delete, static fn (): null => null);
             $scope = 'crm.'.$type->value.'.merge';
             if ($idempotency !== null && $this->idempotency !== null) {
                 $replay = $this->idempotency->begin($edit->companyId, $scope, $idempotency['key'], $idempotency['hash']);
@@ -49,18 +51,20 @@ final readonly class EntityMergeService
                     return;
                 }
             }
-            $this->access->execute($delete, function () use ($edit, $type, $survivor, $victim, $cap, $metric, $traceparent): void {
-                $current = $this->merges->lockPair($type, $edit->companyId, $survivor['id'], $victim['id']);
-                if (($current[$survivor['id']] ?? null) !== $survivor || ($current[$victim['id']] ?? null) !== $victim
-                    || $survivor['merged_into_id'] !== null || $victim['merged_into_id'] !== null) {
-                    throw new CrmProblem('merge_conflict', 409, 'One of the selected records changed.', true);
-                }
-                if ($cap !== null && $metric !== null) {
-                    $cap->assertAndIncrement($edit->companyId, $metric, -1);
-                }
-                $version = $this->merges->merge($type, $edit->companyId, $edit->actorId, $survivor, $victim);
-                $this->events->publish($type, $survivor['id'], $victim['id'], $version, $traceparent);
-            });
+            if ($hasArchivedRecord) {
+                throw CrmRecordAccess::missing();
+            }
+            $current = $this->merges->lockPair($type, $edit->companyId, $survivor['id'], $victim['id']);
+            if (($current[$survivor['id']] ?? null) !== $survivor || ($current[$victim['id']] ?? null) !== $victim
+                || $survivor['merged_into_id'] !== null || $victim['merged_into_id'] !== null) {
+                throw new CrmProblem('merge_conflict', 409, 'One of the selected records changed.', true);
+            }
+            if ($cap !== null && $metric !== null) {
+                $cap->assertAndIncrement($edit->companyId, $metric, -1);
+            }
+            $version = $this->merges->merge($type, $edit->companyId, $edit->actorId, $survivor, $victim);
+            $traceparent = '00-'.bin2hex(random_bytes(16)).'-'.bin2hex(random_bytes(8)).'-01';
+            $this->events->publish($type, $survivor['id'], $victim['id'], $version, $traceparent);
             if ($idempotency !== null && $this->idempotency !== null) {
                 $this->idempotency->complete($edit->companyId, $scope, $idempotency['key'], 204, []);
             }
