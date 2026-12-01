@@ -384,8 +384,12 @@ function deptracConfig(string $cell): string
     $yaml .= "  ruleset:\n";
     foreach ($rows as $row) {
         $name = str_starts_with($row['path'], 'modules/verticals/') ? 'Vertical_'.$row['id'] : $row['id'];
-        $dependencies = array_map(static fn (string $id): string => $id.'_Contracts',
-            $splitCell ? array_intersect($row['depends_on'], array_column($rows, 'id')) : $row['depends_on']);
+        $dependencyIds = $splitCell ? array_intersect($row['depends_on'], array_column($rows, 'id')) : $row['depends_on'];
+        if ($cell === 'crm') {
+            $coreIds = array_column(array_filter($rows, static fn (array $candidate): bool => $candidate['kind'] === 'core'), 'id');
+            requireThat(array_diff($dependencyIds, $coreIds) === [], "CRM modules may only depend on CRM core contracts: $name");
+        }
+        $dependencies = array_map(static fn (string $id): string => $id.'_Contracts', $dependencyIds);
         $yaml .= "    {$name}_Contracts: []\n    {$name}_Internal: [".implode(', ', array_merge([$name.'_Contracts'], $dependencies))."]\n";
     }
     return $yaml."  skip_violations: {}\n";

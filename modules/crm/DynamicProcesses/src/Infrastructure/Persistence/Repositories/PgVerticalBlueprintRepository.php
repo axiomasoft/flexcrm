@@ -13,15 +13,15 @@ final class PgVerticalBlueprintRepository implements VerticalBlueprintRepository
     public function register(ConnectionInterface $db, string $module, string $key, array $blueprint): void
     {
         $db->table('org.mod_records')->upsert([[
-            'module_name' => $module, 'record_type' => 'blueprint', 'record_key' => $key,
+            'module_name' => $module, 'record_type' => 'blueprint', 'reference' => $key,
             'meta' => json_encode($blueprint, JSON_THROW_ON_ERROR),
-        ]], ['module_name', 'record_type', 'record_key'], ['meta']);
+        ]], ['module_name', 'record_type', 'reference'], ['meta']);
     }
 
     public function get(ConnectionInterface $db, string $module, string $key): array
     {
         $meta = $db->table('org.mod_records')->where([
-            'module_name' => $module, 'record_type' => 'blueprint', 'record_key' => $key,
+            'module_name' => $module, 'record_type' => 'blueprint', 'reference' => $key,
         ])->value('meta') ?? throw new SmartProcessProblem('sp_blueprint_not_found', 404);
 
         return json_decode($meta, true, flags: JSON_THROW_ON_ERROR);

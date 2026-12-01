@@ -189,6 +189,7 @@ final class OrgStructureBindings
         $app->singleton(WireClient::class, static function (Application $c): WireClient {
             $transport = new CurlWireTransport([
                 'central' => (string) config('org_structure.control_plane_wire_origin', getenv('FLEXCRM_CONTROL_PLANE_WIRE_ORIGIN') ?: ''),
+                'files' => (string) config('verticals.files_wire_origin', ''),
             ], curl_init(...), curl_exec(...));
 
             return new WireClient($c->make(WireProtocol::class), $transport, $c->make(DatabaseManager::class)->getConnections(...));
@@ -236,6 +237,8 @@ final class OrgStructureBindings
             $c->make(TenantEntitlementCacheRepository::class),
             $c->make(Ed25519SnapshotVerifier::class),
         ));
+        $app->bindIf(\FlexCrm\Modules\OrgStructure\Contracts\VerticalSlotReader::class,
+            static fn (Application $c) => $c->make(TariffGatePort::class));
         $app->singleton(OpaqueCursorCodec::class, static function (): OpaqueCursorCodec {
             $key = (string) config('app.key', '');
 

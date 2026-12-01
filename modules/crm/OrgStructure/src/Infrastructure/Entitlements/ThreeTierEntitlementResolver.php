@@ -15,6 +15,7 @@ use FlexChassis\Wire\Signing\WireContext;
 use FlexChassis\Wire\WireError;
 use FlexChassis\Wire\WireOperation;
 use FlexChassis\Wire\WireOutcome;
+use FlexCrm\Modules\OrgStructure\Contracts\VerticalSlotReader;
 use Illuminate\Database\QueryException;
 use Illuminate\Redis\Connections\Connection;
 use Illuminate\Support\Str;
@@ -22,7 +23,7 @@ use InvalidArgumentException;
 use RuntimeException;
 use stdClass;
 
-final class ThreeTierEntitlementResolver implements TariffGatePort
+final class ThreeTierEntitlementResolver implements TariffGatePort, VerticalSlotReader
 {
     /** @var array<string, array{?stdClass, bool, bool}>|null */
     private ?array $memo = null;
@@ -64,6 +65,23 @@ final class ThreeTierEntitlementResolver implements TariffGatePort
         }
 
         return new EntitlementDecision($snapshot->policy_epoch, $stale);
+    }
+
+    public function verticalSlotState(string $account, string $slot, bool $write, int $minimumEpoch): ?string
+    {
+        if (preg_match('/\Aapp:([a-z][a-z0-9_]{1,30})\z/', $slot, $match) !== 1) {
+            throw new InvalidArgumentException('Invalid vertical slot.');
+        }
+        [$snapshot, $blocked] = $this->resolve($account, 'vert.'.$match[1].'.enabled', $write, $minimumEpoch);
+        $entry = $snapshot?->slots->{$slot} ?? null;
+        $now = $this->now();
+        if ($blocked || $entry === null
+            || (isset($entry->effective_from) && (new DateTimeImmutable($entry->effective_from))->getTimestamp() > $now)
+            || (isset($entry->effective_until) && (new DateTimeImmutable($entry->effective_until))->getTimestamp() <= $now)) {
+            return null;
+        }
+
+        return $entry->state;
     }
 
     public function limitFor(

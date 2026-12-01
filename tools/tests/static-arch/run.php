@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Gate;
 
 require_once __DIR__.'/../../bin/workspace';
+require_once __DIR__.'/checks/ChassisProductLiteralTest.php';
+require_once __DIR__.'/checks/VerticalZeroCorePollutionGate.php';
 
 function scanNoMatches(string $pattern, array $files): int
 {
@@ -37,12 +39,41 @@ function trackedPaths(array $roots): array
     return array_values(array_filter(explode("\0", checked(array_merge(['git', 'ls-files', '-z', '--'], $roots))), 'strlen'));
 }
 
+/** @return list<string> */
+function sourceFiles(array $roots): array
+{
+    $files = [];
+    foreach ($roots as $root) {
+        $paths = new \RecursiveDirectoryIterator(ROOT.'/'.$root, \FilesystemIterator::SKIP_DOTS);
+        $production = new \RecursiveCallbackFilterIterator($paths, static fn (\SplFileInfo $entry): bool =>
+            !$entry->isLink() && !in_array($entry->getFilename(), ['tests', 'vendor', 'storage'], true));
+        foreach (new \RecursiveIteratorIterator($production) as $entry) {
+            if (in_array($entry->getExtension(), ['php', 'sql', 'json'], true)) {
+                $files[] = $entry->getPathname();
+            }
+        }
+    }
+
+    return $files;
+}
+
 function archChecks(): void
 {
+    $core = sourceFiles(['packages', 'modules/crm']);
+    requireThat($core !== [], 'No source files for the vertical isolation check');
+    $verticals = array_filter(modules(), static fn (array $module): bool => $module['kind'] === 'vertical');
+    $issues = VerticalZeroCorePollutionGate::violations(
+        $core,
+        sourceFiles(['modules/verticals']),
+        $verticals,
+        require ROOT.'/apps/crm/config/packman-schema.php',
+        require ROOT.'/apps/crm/config/packman.php',
+    );
+    requireThat($issues === [], implode(PHP_EOL, $issues));
     $runtime = file_get_contents(ROOT.'/packages/runtime/src/Service.php');
     requireThat(str_contains($runtime, 'withEvents(discover: false)') && str_contains($runtime, "'cache.serializable_classes' => false"), 'W2 unsafe Laravel boot policy');
-    $productionFiles = array_values(array_filter(trackedPaths(['apps', 'modules', 'packages']), static fn (string $path): bool =>
-        str_ends_with($path, '.php') && !str_contains($path, '/tests/')));
+    $productionFiles = array_map(static fn (string $path): string => substr($path, strlen(ROOT) + 1),
+        array_values(array_filter(sourceFiles(['apps', 'modules', 'packages']), static fn (string $path): bool => str_ends_with($path, '.php'))));
     $neutral = array_values(array_filter($productionFiles, static fn (string $path): bool => str_starts_with($path, 'packages/')));
     requireThat(scanNoMatches('(^|[^A-Za-z0-9_])(flexcrm|edufy|school_id|construction|smeta|ks2|402-fz)([^A-Za-z0-9_]|$)', $neutral) === 1,
         'W3 product literal or incomplete scan');

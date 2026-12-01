@@ -31,7 +31,6 @@ final readonly class AccessExplainService
     {
         return match (true) {
             str_starts_with($capability, 'ai.') => 'ai.mcp.enabled',
-            str_starts_with($capability, 'cns.') => 'vert.construction.enabled',
             str_starts_with($capability, 'commerce.catalog.') => 'commerce.catalog.enabled',
             str_starts_with($capability, 'commerce.') => 'commerce.enabled',
             str_starts_with($capability, 'att.') => 'attendance.core.enabled',

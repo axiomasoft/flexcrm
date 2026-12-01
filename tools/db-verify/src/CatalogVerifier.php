@@ -67,6 +67,7 @@ final readonly class CatalogVerifier
         $dbMeta = $this->checkV2DatabaseAndTemplateAcl($pdo, $target, $isStagingBuild, $decl, $violations['V2']);
         [$publicTables, $markerRows] = $this->checkV3PublicMarkerFksAndLocks($pdo, $target, $isStagingBuild, $expectedRefRegex, $violations['V3']);
         $this->checkV4AndV5RlsAndPolicies($pdo, $target, $decl, $sockitRlsMode, $expectedTables, $violations['V4'], $violations['V5']);
+        $this->checkVerticalTablePosture($pdo, $violations['V4']);
         $this->checkV6CrossSchemaAndViews($pdo, $target, $decl, $violations['V6']);
         $this->checkV7SecurityDefiners($pdo, $decl['trusted_schemas'], $violations['V7']);
         $this->checkV8Hygiene($pdo, $violations['V8']);
@@ -98,6 +99,44 @@ final readonly class CatalogVerifier
             'passed' => $totalViolations === 0,
             'assertions' => $assertions,
         ];
+    }
+
+    /** @param list<string> $violations */
+    private function checkVerticalTablePosture(PDO $pdo, array &$violations): void
+    {
+        $sql = <<<'SQL'
+            WITH RECURSIVE vertical_tables AS (
+                SELECT c.oid, n.nspname || '.' || c.relname AS qualified_name, c.relrowsecurity, c.relforcerowsecurity
+                  FROM pg_catalog.pg_class c
+                  JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+                 WHERE left(n.nspname, 5) = 'vert_' AND c.relkind IN ('r', 'p')
+            ), column_types AS (
+                SELECT v.qualified_name, a.attname, a.atttypid AS type_oid
+                  FROM vertical_tables v
+                  JOIN pg_catalog.pg_attribute a ON a.attrelid = v.oid
+                 WHERE a.attnum > 0 AND NOT a.attisdropped
+                UNION ALL
+                SELECT c.qualified_name, c.attname, CASE WHEN t.typtype = 'd' THEN t.typbasetype ELSE t.typelem END
+                  FROM column_types c
+                  JOIN pg_catalog.pg_type t ON t.oid = c.type_oid
+                 WHERE t.typtype = 'd' OR (t.typcategory = 'A' AND t.typelem <> 0)
+            )
+            SELECT 'vertical_rls:' || v.qualified_name
+              FROM vertical_tables v
+             WHERE NOT v.relrowsecurity OR NOT v.relforcerowsecurity
+            UNION ALL
+            SELECT 'vertical_float:' || c.qualified_name || '.' || c.attname
+              FROM column_types c
+             WHERE c.type_oid IN ('pg_catalog.float4'::regtype, 'pg_catalog.float8'::regtype)
+            UNION ALL
+            SELECT 'vertical_truncate:' || v.qualified_name || ':' || r.rolname
+              FROM vertical_tables v
+              CROSS JOIN pg_catalog.pg_roles r
+             WHERE r.rolname ~ '_(runtime|worker)$' AND pg_catalog.has_table_privilege(r.oid, v.oid, 'TRUNCATE')
+            SQL;
+        foreach ($pdo->query($sql)->fetchAll(PDO::FETCH_COLUMN) as $violation) {
+            $violations[] = (string) $violation;
+        }
     }
 
     public static function templateBindingReference(string $database, bool $staging = false): ?string

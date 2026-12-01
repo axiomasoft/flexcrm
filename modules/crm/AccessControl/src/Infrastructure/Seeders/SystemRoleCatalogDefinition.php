@@ -30,7 +30,6 @@ final class SystemRoleCatalogDefinition
                 SystemRoleCode::Accountant => self::accountantPermissions(),
                 SystemRoleCode::SalesManager => self::salesPermissions(),
                 SystemRoleCode::ExternalAuditor => self::auditorPermissions(),
-                SystemRoleCode::CnsSubcontractorViewer => self::grants(DataScope::Own, ['cns.object.view', 'cns.work_order.view']),
                 SystemRoleCode::AiAgentService => self::agentPermissions(),
             };
             foreach ($permissions as $key => $permission) {

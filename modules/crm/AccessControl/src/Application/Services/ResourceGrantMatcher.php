@@ -21,7 +21,6 @@ final class ResourceGrantMatcher
         'org_user' => 'org.member.',
         'crm_deal' => 'crm.deal.',
         'tsk_task' => 'tsk.task.',
-        'vertical_object' => 'cns.object.',
     ];
 
     public static function denyReason(stdClass $features, bool $active, array $check, ?array $grant): ?string

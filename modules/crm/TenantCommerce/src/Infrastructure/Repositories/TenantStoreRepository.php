@@ -39,7 +39,7 @@ final readonly class TenantStoreRepository implements TenantCommercePort
             return null;
         }
         // Commerz discovers its schema fingerprint with current_schema().
-        $this->database->connection()->statement('SET LOCAL search_path = commerce, org, access, crm, tasks, office_ops, vert_construction, integration, ext, pg_temp');
+        $this->database->connection()->statement('SET LOCAL search_path = commerce, org, access, crm, tasks, office_ops, integration, ext, pg_temp');
 
         return (array) $row + ['actor_id' => $scope->actorId];
     }

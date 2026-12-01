@@ -146,10 +146,6 @@ final readonly class PgResourceAclRepository implements ResourceAclRepositoryPor
                     ->select('entity.id as resource_id', 'entity.company_id', 'entity.author_id', 'entity.assignee_id as owner_id', 'entity.department_id', 'project.group_id')
                     ->selectRaw('EXISTS (SELECT 1 FROM tasks.tsk_task_coassignees co WHERE co.company_id = entity.company_id AND co.task_id = entity.id AND co.user_id = ?) AS coassigned', [$actorId])
                 : null,
-            'vertical_object' => self::hasRelation($db, 'vert_construction.cns_objects')
-                ? $db->table('vert_construction.cns_objects as entity')->whereIn('entity.id', $ids)
-                    ->select('entity.id as resource_id', 'entity.company_id')
-                : null,
             default => null,
         };
     }

@@ -5,7 +5,7 @@ declare(strict_types=1);
 return [
     'runtime_profile' => 'laravel-pg-database',
     'central_connection' => 'central',
-    'database_search_path' => ['org', 'access', 'crm', 'tasks', 'office_ops', 'commerce', 'vert_construction', 'integration', 'ext', 'pg_temp'],
+    'database_search_path' => ['org', 'access', 'crm', 'tasks', 'office_ops', 'commerce', 'integration', 'ext', 'pg_temp'],
     'cache_stores' => ['tenant'],
     'central_cache_stores' => ['central'],
     'facilities' => [

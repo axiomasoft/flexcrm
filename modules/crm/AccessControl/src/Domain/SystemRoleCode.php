@@ -13,7 +13,6 @@ enum SystemRoleCode: string
     case Accountant = 'accountant';
     case SalesManager = 'sales_manager';
     case ExternalAuditor = 'external_auditor';
-    case CnsSubcontractorViewer = 'cns_subcontractor_viewer';
     case AiAgentService = 'ai_agent_service';
 
     public function scopeCeiling(): DataScope
@@ -24,7 +23,6 @@ enum SystemRoleCode: string
             self::DepartmentHead => DataScope::DepartmentTree,
             self::Employee => DataScope::Coassignee,
             self::SalesManager => DataScope::Department,
-            self::CnsSubcontractorViewer => DataScope::Own,
         };
     }
 
@@ -38,7 +36,6 @@ enum SystemRoleCode: string
             self::Accountant => 50,
             self::SalesManager => 60,
             self::ExternalAuditor => 90,
-            self::CnsSubcontractorViewer => 95,
             self::AiAgentService => 70,
         };
     }
