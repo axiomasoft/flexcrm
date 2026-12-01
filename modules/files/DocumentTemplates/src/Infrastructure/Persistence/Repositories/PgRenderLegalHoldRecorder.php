@@ -15,7 +15,7 @@ final class PgRenderLegalHoldRecorder implements RenderLegalHoldRecorder
     public function place(Connection $db, ScopeContext $scope, RenderClaim $claim, string $revision): ?string
     {
         $policy = $claim->hold;
-        if ($policy === null) {
+        if ($policy === null || !$policy->required) {
             return null;
         }
         if ($db->transactionLevel() < 1) {

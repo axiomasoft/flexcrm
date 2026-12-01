@@ -95,7 +95,7 @@ return new class extends Migration
                 CHECK (status <> 'completed' OR (
                     output_node_id IS NOT NULL AND output_revision_id IS NOT NULL AND output_blob_ref IS NOT NULL
                     AND output_sha256 IS NOT NULL AND output_size_bytes IS NOT NULL
-                    AND (legal_hold_policy_json IS NULL OR output_legal_hold_id IS NOT NULL)
+                    AND (legal_hold_policy_json->'required' IS DISTINCT FROM 'true'::jsonb OR output_legal_hold_id IS NOT NULL)
                 ))
             );
             CREATE INDEX doc_render_jobs_status ON files.doc_render_jobs (company_id, status, created_at);

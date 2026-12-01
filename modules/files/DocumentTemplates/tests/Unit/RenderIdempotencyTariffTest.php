@@ -8,10 +8,16 @@ use DateTimeImmutable;
 use FlexChassis\Runtime\ConnectionHygiene;
 use FlexChassis\Runtime\FileSecrets;
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
+use FlexCrm\Modules\DocumentTemplates\Contracts\LegalHoldPolicyDto;
+use FlexCrm\Modules\DocumentTemplates\Domain\Render\RenderClaim;
 use FlexCrm\Modules\DocumentTemplates\Domain\Render\RenderProblem;
+use FlexCrm\Modules\DocumentTemplates\Domain\Template\TemplateEngine;
+use FlexCrm\Modules\DocumentTemplates\Domain\Template\TemplateVersion;
+use FlexCrm\Modules\DocumentTemplates\Infrastructure\Persistence\Repositories\PgRenderLegalHoldRecorder;
 use FlexCrm\Modules\DocumentTemplates\Infrastructure\Persistence\Repositories\SignedRenderEntitlements;
 use FlexCrm\Modules\DocumentVault\Tests\FilesTestScope;
 use Illuminate\Contracts\Redis\Factory;
+use Illuminate\Database\Connection;
 use Illuminate\Database\DatabaseManager;
 use PHPUnit\Framework\TestCase;
 
@@ -45,6 +51,29 @@ final class RenderIdempotencyTariffTest extends TestCase
     {
         $this->expectExceptionMessage('invalid_legal_hold_policy');
         TemplateFixtures::request(['legal_hold_policy' => TemplateFixtures::policy(['basis_code' => 't13_hazardous_50y'])]);
+    }
+
+    public function testDisabledHoldNeedsNoStatutoryFieldsAndNeverWritesAHold(): void
+    {
+        $scope = FilesTestScope::forCompany();
+        $request = TemplateFixtures::request(['legal_hold_policy' => (object) ['required' => false]]);
+        $policy = $request->legalHoldPolicy;
+        self::assertNotNull($policy);
+        self::assertFalse($policy->required);
+        self::assertNull($policy->basisCode);
+        self::assertEquals($policy, LegalHoldPolicyDto::fromObject((object) $policy->fields()));
+
+        $db = $this->createMock(Connection::class);
+        $db->method('transactionLevel')->willReturn(1);
+        $db->expects(self::never())->method('table');
+        $source = new TemplateVersion($scope->scopeId, $scope->scopeId, 'contract', TemplateEngine::DeclarativeOoxml,
+            $request->folder, $scope->scopeId, $request->snapshotSha256);
+        $recorder = new PgRenderLegalHoldRecorder();
+        foreach ([$policy, LegalHoldPolicyDto::fromObject(TemplateFixtures::policy(['required' => false]))] as $disabled) {
+            $claim = new RenderClaim($scope->scopeId, $scope->scopeId, $source, $request->drive, $request->folder,
+                $request->format, $request->snapshot, $disabled);
+            self::assertNull($recorder->place($db, $scope, $claim, $scope->scopeId));
+        }
     }
 
     public function testSignedSoloPolicyDeniesAnyPrincipal(): void

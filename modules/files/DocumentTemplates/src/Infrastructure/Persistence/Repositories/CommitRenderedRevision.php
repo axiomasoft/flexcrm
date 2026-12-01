@@ -67,7 +67,8 @@ final readonly class CommitRenderedRevision
             payload: [
                 'render_job_id' => $claim->id, 'source_entity_type' => $job->source_entity_type, 'source_entity_id' => $job->source_entity_id,
                 'vaulter_ref' => "vaulter:{$node}:{$revision->id}:{$revision->blob_id}", 'sha256' => $facts->sha256,
-                'bytes_size' => $facts->size, 'legal_hold_id' => $hold, 'hold_until' => $claim->hold?->holdUntil?->format(DATE_ATOM),
+                'bytes_size' => $facts->size, 'legal_hold_id' => $hold,
+                'hold_until' => $hold === null ? null : $claim->hold?->holdUntil?->format(DATE_ATOM),
             ],
         );
         if ($this->outbox->write($db, $event, ['crm', 'comms'])->eventId !== $event->eventId) {

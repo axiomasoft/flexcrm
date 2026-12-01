@@ -33,6 +33,11 @@ final class DocumentTemplatesServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
+        // Keep the shared database queue's retry window longer than the render lease.
+        $config = $this->app->make('config');
+        $retryAfterKey = 'queue.connections.database.retry_after';
+        $config->set($retryAfterKey, max((int) $config->get($retryAfterKey), RenderQueue::LEASE + 1));
+
         $this->app->bind(DocumentTemplatePort::class, FilesDocumentTemplates::class);
         $this->app->bind(TemplateCatalog::class, PgTemplateCatalog::class);
         $this->app->bind(TemplateSourceReader::class, VaultTemplateSourceReader::class);
