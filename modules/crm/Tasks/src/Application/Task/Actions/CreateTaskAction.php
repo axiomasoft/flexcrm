@@ -1,0 +1,48 @@
+<?php
+
+declare(strict_types=1);
+
+namespace FlexCrm\Modules\Tasks\Application\Task\Actions;
+
+use DateTimeImmutable;
+use FlexChassis\Kernel\Database\ScopedDatabasePort;
+use FlexCrm\Modules\AccessControl\Contracts\AccessPipelinePort;
+use FlexCrm\Modules\Tasks\Application\Kpi\Services\TaskPerformanceProjector;
+use FlexCrm\Modules\Tasks\Application\Task\Ports\TaskEventPublisher;
+use FlexCrm\Modules\Tasks\Application\Task\Ports\TaskRepository;
+use FlexCrm\Modules\Tasks\Application\Task\Services\ScheduleTaskDeadlines;
+use FlexCrm\Modules\Tasks\Domain\Task\TaskRuleViolation;
+
+final readonly class CreateTaskAction
+{
+    public function __construct(
+        private ScopedDatabasePort $db,
+        private AccessPipelinePort $access,
+        private TaskRepository $tasks,
+        private TaskPerformanceProjector $performance,
+        private TaskEventPublisher $events,
+        private ScheduleTaskDeadlines $deadlines,
+    ) {}
+
+    /** @param array<string, mixed> $fields @return array{id: string, version: int} */
+    public function execute(array $fields): array
+    {
+        $scope = $this->db->run($this->db->scope(...));
+        $actor = $scope->actorId ?? throw TaskRuleViolation::denied('authorization_denied', 'A task actor is required.');
+        $fields['assignee_id'] ??= $actor;
+        $grant = $this->access->prepare('tsk.task.create', array_keys($fields), input: $fields, resource: [
+            'company_id' => $scope->scopeId, 'owner_id' => $actor, 'author_id' => $actor,
+        ]);
+
+        return $this->access->execute($grant, function () use ($grant, $fields): array {
+            $at = new DateTimeImmutable();
+            $task = $this->tasks->create($grant->companyId, $grant->actorId, $fields, $at);
+            $this->performance->assigned($task, $at);
+            $this->events->publish('tsk.task.created', $task->id, $task->version, ['assignee_id' => $task->assigneeId]);
+            $this->events->publish('tsk.task.assigned', $task->id, $task->version, ['assignee_id' => $task->assigneeId]);
+            $this->deadlines->schedule($task, $at);
+
+            return ['id' => $task->id, 'version' => $task->version];
+        });
+    }
+}

@@ -8,6 +8,7 @@ use FlexCrm\Modules\Crm\Infrastructure\Providers\CrmBaseServiceProvider;
 use FlexCrm\Modules\Crm\Infrastructure\Providers\CrmSalesServiceProvider;
 use FlexCrm\Modules\Crm\Infrastructure\Providers\CrmTimelineServiceProvider;
 use FlexCrm\Modules\OrgStructure\Infrastructure\OrgStructureServiceProvider;
+use FlexCrm\Modules\Tasks\Infrastructure\Providers\TasksCoreServiceProvider;
 use FlexCrm\Modules\Tasks\Infrastructure\Providers\WakeupAndViewsServiceProvider;
 use Tenant\Laravel\TenantServiceProvider;
 
@@ -18,6 +19,7 @@ require_once dirname(__DIR__, 3).'/modules/crm/OrgStructure/src/Infrastructure/O
 require_once dirname(__DIR__, 3).'/modules/crm/AccessControl/src/Infrastructure/AccessControlServiceProvider.php';
 
 require_once dirname(__DIR__, 3).'/modules/crm/Tasks/src/Infrastructure/Providers/WakeupAndViewsServiceProvider.php';
+require_once dirname(__DIR__, 3).'/modules/crm/Tasks/src/Infrastructure/Providers/TasksCoreServiceProvider.php';
 
 spl_autoload_register(static function (string $class): void {
     $crm = 'FlexCrm\\Modules\\Crm\\';
@@ -43,5 +45,6 @@ return [
     CrmBaseServiceProvider::class,
     CrmSalesServiceProvider::class,
     WakeupAndViewsServiceProvider::class,
+    TasksCoreServiceProvider::class,
     CrmTimelineServiceProvider::class,
 ];

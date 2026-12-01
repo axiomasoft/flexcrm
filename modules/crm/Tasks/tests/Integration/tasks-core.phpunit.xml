@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit bootstrap="../../../../../packages/testing/tests/integration-bootstrap.php" cacheResult="false" failOnWarning="true" failOnRisky="true">
+    <testsuites>
+        <testsuite name="TasksCore">
+            <file>../Unit/TasksCoreRulesTest.php</file>
+            <file>../Unit/TasksCoreProviderTest.php</file>
+            <file>TaskAssigneeOnlyAndKpiTest.php</file>
+            <file>TaskAcceptRejectAndChecklistRoleTest.php</file>
+            <file>TaskPerParentCapsAndTimerConcurrencyTest.php</file>
+            <file>TasksRlsAndTariffIsolationTest.php</file>
+        </testsuite>
+    </testsuites>
+    <php>
+        <env name="APP_ENV" value="testing" force="true"/>
+        <env name="TEST_SERVICE_PATH" value="apps/crm" force="true"/>
+    </php>
+</phpunit>

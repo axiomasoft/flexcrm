@@ -1,0 +1,96 @@
+<?php
+
+declare(strict_types=1);
+
+namespace FlexCrm\Modules\Tasks\Tests\Unit;
+
+use Closure;
+use FlexChassis\Kernel\Database\ScopedDatabasePort;
+use FlexChassis\Kernel\Database\StateMachineSqlGuard;
+use FlexChassis\Kernel\Entitlements\TariffGatePort;
+use FlexChassis\Kernel\Scope\SchemaSearchPath;
+use FlexChassis\Kernel\Scope\ScopeContext;
+use FlexChassis\Kernel\Scope\ScopeMode;
+use FlexChassis\Runtime\ScopeAncestrySqlGuard;
+use FlexChassis\Runtime\SqlGuardChain;
+use FlexChassis\Runtime\TenantSqlGuard;
+use FlexChassis\Wire\WireError;
+use FlexCrm\Modules\AccessControl\Contracts\AccessPipelinePort;
+use FlexCrm\Modules\Tasks\Contracts\WakeupHandlerInterface;
+use FlexCrm\Modules\Tasks\Infrastructure\Providers\TasksCoreServiceProvider;
+use FlexCrm\Modules\Tasks\Infrastructure\Providers\WakeupAndViewsServiceProvider;
+use Illuminate\Container\Container;
+use Illuminate\Filesystem\Filesystem;
+use Illuminate\Foundation\Application;
+use Illuminate\Http\Request;
+use Illuminate\Routing\Router;
+use Illuminate\Support\Facades\Facade;
+use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\TestCase;
+use Symfony\Component\HttpFoundation\Response;
+
+require_once __DIR__.'/bootstrap.php';
+
+#[Group('TasksCore')]
+final class TasksCoreProviderTest extends TestCase
+{
+    public function testProviderRegistersCoreWakeupsAndRoutesSoloKpiThroughTheTariffGate(): void
+    {
+        $priorContainer = Container::getInstance();
+        $app = new Application(dirname(__DIR__, 5).'/apps/crm');
+        $app->instance('files', new Filesystem());
+        $app->instance('middleware.disable', false);
+        $request = Request::create('/api/v1/tasks/kpi/performance');
+        $app->instance('request', $request);
+        $database = $this->createStub(ScopedDatabasePort::class);
+        $database->method('run')->willReturnCallback(static fn (callable $work) => $work());
+        $database->method('scope')->willReturn(new ScopeContext(
+            'flexcrm', 'account', 'incarnation', 'company', ScopeMode::Scoped, ['company'], 'actor', 'role',
+            SchemaSearchPath::from(['tasks']), activeRoleSlug: 'super_admin', scopeGucNoun: 'company',
+        ));
+        $app->instance(ScopedDatabasePort::class, $database);
+        $access = $this->createMock(AccessPipelinePort::class);
+        $access->expects(self::never())->method('prepare');
+        $app->instance(AccessPipelinePort::class, $access);
+        $tariff = $this->createMock(TariffGatePort::class);
+        $tariff->expects(self::once())->method('requireFeature')->with('account', 'tasks.recurrence_dependencies_kpi')
+            ->willThrowException(new WireError('tariff_feature_disabled', 403, 'The feature is disabled.'));
+        $app->instance(TariffGatePort::class, $tariff);
+
+        $prior = Facade::getFacadeApplication();
+        Facade::clearResolvedInstance('router');
+        Facade::setFacadeApplication($app);
+        try {
+            $provider = new TasksCoreServiceProvider($app);
+            $provider->register();
+            $tenant = new TenantSqlGuard();
+            $provider->boot($tenant, new SqlGuardChain(new ScopeAncestrySqlGuard(), new StateMachineSqlGuard(), $tenant));
+            /** @var Router $router */
+            $router = $app->make('router');
+            $router->middlewareGroup('api', []);
+            $router->aliasMiddleware('throttle', PassThroughThrottle::class);
+            $response = $router->dispatch($request);
+            self::assertSame(403, $response->getStatusCode());
+            self::assertSame('tariff_feature_disabled', json_decode((string) $response->getContent(), true, flags: JSON_THROW_ON_ERROR)['error_code']);
+
+            $types = [];
+            foreach ($app->tagged(WakeupAndViewsServiceProvider::HANDLERS) as $handler) {
+                self::assertInstanceOf(WakeupHandlerInterface::class, $handler);
+                $types[] = $handler->type()->value;
+            }
+            self::assertSame(['tsk.due_reminder', 'tsk.overdue_escalation', 'tsk.kpi_reconcile'], $types);
+        } finally {
+            Facade::clearResolvedInstance('router');
+            Facade::setFacadeApplication($prior);
+            Container::setInstance($priorContainer);
+        }
+    }
+}
+
+final class PassThroughThrottle
+{
+    public function handle(Request $request, Closure $next): Response
+    {
+        return $next($request);
+    }
+}
