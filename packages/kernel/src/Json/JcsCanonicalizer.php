@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace FlexChassis\Kernel\Json;
 
+use BackedEnum;
 use Brick\Math\BigInteger;
 use JsonException;
+use JsonSerializable;
+use UnitEnum;
 
 /**
  * Pure-PHP RFC 8785 JSON Canonicalization Scheme (JCS) encoder using Dragon4
@@ -22,14 +25,90 @@ final class JcsCanonicalizer
     }
 
     /**
-     * Canonicalizes an arbitrary PHP value directly according to RFC 8785.
+     * Canonicalizes an arbitrary PHP value directly according to RFC 8785 without passing
+     * floats through json_encode() so serialize_precision cannot corrupt binary64 leaves.
      */
     public function canonicalizeValue(mixed $value, bool $zeroFloat = false): string
     {
-        return $this->canonicalize(
-            json_encode($value, self::JSON_FLAGS | JSON_PRESERVE_ZERO_FRACTION),
-            $zeroFloat,
-        );
+        return $this->serialize($this->normalizeValue($value, $zeroFloat, 0));
+    }
+
+    private function normalizeValue(mixed $value, bool $zeroFloat, int $depth): mixed
+    {
+        if ($value === null || is_bool($value) || is_string($value)) {
+            return $value;
+        }
+
+        if (is_int($value)) {
+            if ($zeroFloat && ($value > 9_007_199_254_740_991 || $value < -9_007_199_254_740_991)) {
+                throw new JsonException('JSON numbers must be safe integers when zeroFloat is enabled. Encode exact decimals as strings.');
+            }
+
+            return $zeroFloat ? $value : (float) $value;
+        }
+
+        if (is_float($value)) {
+            if (! is_finite($value)) {
+                throw new JsonException('RFC 8785 forbids NaN and Infinity.');
+            }
+            if ($zeroFloat) {
+                throw new JsonException('JSON numbers must be safe integers when zeroFloat is enabled. Encode exact decimals as strings.');
+            }
+
+            return $value;
+        }
+
+        if ($value instanceof BackedEnum) {
+            return $this->normalizeValue($value->value, $zeroFloat, $depth);
+        }
+
+        if ($value instanceof UnitEnum) {
+            throw new JsonException('Non-backed enums cannot be serialized to JSON.');
+        }
+
+        if ($depth >= StreamingJsonLexer::MAX_DEPTH) {
+            throw new JsonException('JSON nesting limit exceeded.');
+        }
+
+        if ($value instanceof JsonSerializable) {
+            return $this->normalizeValue($value->jsonSerialize(), $zeroFloat, $depth + 1);
+        }
+
+        if ($value instanceof JsonObject) {
+            return $this->normalizeMembers($value->members, $zeroFloat, $depth + 1);
+        }
+
+        if (is_array($value)) {
+            if (array_is_list($value)) {
+                $items = [];
+                foreach ($value as $item) {
+                    $items[] = $this->normalizeValue($item, $zeroFloat, $depth + 1);
+                }
+
+                return $items;
+            }
+
+            return $this->normalizeMembers($value, $zeroFloat, $depth + 1);
+        }
+
+        if (is_object($value)) {
+            return $this->normalizeMembers(get_object_vars($value), $zeroFloat, $depth + 1);
+        }
+
+        throw new JsonException('Unsupported PHP value type for JSON canonicalization.');
+    }
+
+    /**
+     * @param  iterable<array-key, mixed>  $entries
+     */
+    private function normalizeMembers(iterable $entries, bool $zeroFloat, int $nextDepth): JsonObject
+    {
+        $members = [];
+        foreach ($entries as $key => $member) {
+            $members[(string) $key] = $this->normalizeValue($member, $zeroFloat, $nextDepth);
+        }
+
+        return new JsonObject($members);
     }
 
     private function serialize(mixed $value): string

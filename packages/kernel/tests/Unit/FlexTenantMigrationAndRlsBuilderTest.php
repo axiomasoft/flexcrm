@@ -5,8 +5,12 @@ declare(strict_types=1);
 namespace FlexChassis\Kernel\Tests\Unit;
 
 use FlexChassis\Kernel\Database\FlexTenantMigration;
+use FlexChassis\Kernel\Database\MigrationDownGuard;
+use FlexChassis\Kernel\Database\MigrationDownGuardConfig;
 use FlexChassis\Kernel\Database\RlsPolicyBuilder;
+use FlexChassis\Kernel\Database\UnsafeMigrationDownException;
 use FlexChassis\Kernel\Tests\Support\FakePgConnection;
+use Illuminate\Container\Container;
 use Illuminate\Database\ConnectionInterface;
 use InvalidArgumentException;
 use LogicException;
@@ -35,11 +39,37 @@ final class FlexTenantMigrationAndRlsBuilderTest extends TestCase
         $this->assertStringContainsString('WITH CHECK', $statements[4]);
         $this->assertStringContainsString('FOR DELETE USING', $statements[5]);
 
-        $expectedUuidInitPlan = "(SELECT pg_catalog.nullif(pg_catalog.current_setting('tenant.active_scope_id', true), '')::uuid)";
+        $expectedUuidInitPlan = "(SELECT NULLIF(pg_catalog.current_setting('tenant.active_scope_id', true), '')::uuid)";
         $this->assertStringContainsString($expectedUuidInitPlan, $statements[2]);
         $this->assertStringContainsString($expectedUuidInitPlan, $statements[3]);
         $this->assertStringContainsString($expectedUuidInitPlan, $statements[4]);
         $this->assertStringContainsString($expectedUuidInitPlan, $statements[5]);
+
+        // Visible-scope array reader casts PG array literals '{a,b}' directly and explicitly casts scalar subquery to uuid[]
+        $this->assertStringContainsString(
+            "ANY((SELECT COALESCE(NULLIF(pg_catalog.current_setting('tenant.visible_scope_ids', true), '')::uuid[], ARRAY[]::uuid[]))::uuid[])",
+            $statements[2],
+        );
+        $this->assertStringNotContainsString('pg_catalog.nullif', implode("\n", $statements));
+        $this->assertStringNotContainsString('string_to_array', implode("\n", $statements));
+
+        // FOR UPDATE must use write predicate in BOTH USING and WITH CHECK (no broad read predicate)
+        $this->assertSame(
+            'CREATE POLICY "deals_update" ON "sales"."deals" FOR UPDATE USING ("tenant_scope_id" = '.$expectedUuidInitPlan.') WITH CHECK ("tenant_scope_id" = '.$expectedUuidInitPlan.');',
+            $statements[4],
+        );
+
+        // Visibility function form also casts scalar subquery to ::uuid[]
+        $fnStatements = RlsPolicyBuilder::enforceScopedRls(
+            schema: 'sales',
+            table: 'deals',
+            scopeColumn: 'tenant_scope_id',
+            activeScopeGuc: 'tenant.active_scope_id',
+            visibleScopesGuc: 'tenant.visible_scope_ids',
+            modeGuc: 'tenant.scope_mode',
+            visibleScopesFunctionCall: 'org.resolve_visible_scopes_v1()',
+        );
+        $this->assertStringContainsString('ANY((SELECT org.resolve_visible_scopes_v1())::uuid[])', $fnStatements[2]);
 
         $joined = implode("\n", $statements);
         $this->assertStringNotContainsString('FOR ALL', $joined);
@@ -55,7 +85,7 @@ final class FlexTenantMigrationAndRlsBuilderTest extends TestCase
         );
         $this->assertSame($statements, $aliasStatements);
 
-        // Nullable scope uses IS NOT DISTINCT FROM on writes and IS NULL on reads
+        // Nullable scope requires an initialized active-scope or mode context before allowing writes to NULL-scoped rows
         $nullableStatements = RlsPolicyBuilder::enforceScopedRls(
             schema: 'sales',
             table: 'notes',
@@ -67,6 +97,11 @@ final class FlexTenantMigrationAndRlsBuilderTest extends TestCase
         );
         $this->assertStringContainsString('"tenant_scope_id" IS NULL', $nullableStatements[2]);
         $this->assertStringContainsString('IS NOT DISTINCT FROM', $nullableStatements[3]);
+        $this->assertStringContainsString(
+            "(SELECT NULLIF(pg_catalog.current_setting('tenant.active_scope_id', true), '')::uuid) IS NOT NULL OR (SELECT NULLIF(pg_catalog.current_setting('tenant.scope_mode', true), '')) IS NOT NULL",
+            $nullableStatements[3],
+        );
+        $this->assertStringContainsString('IS NOT DISTINCT FROM', $nullableStatements[4]);
     }
 
     public function test_rls_policy_builder_rejects_sql_injection_in_identifiers_and_gucs(): void
@@ -78,6 +113,9 @@ final class FlexTenantMigrationAndRlsBuilderTest extends TestCase
             static fn (): array => RlsPolicyBuilder::enforceScopedRls('sales', 'deals', 'scope_id', "app.a'); DROP TABLE x;--", 'app.v', 'app.m'),
             static fn (): array => RlsPolicyBuilder::enforceScopedRls('sales', 'deals', 'scope_id', 'no_dot_guc', 'app.v', 'app.m'),
             static fn (): array => RlsPolicyBuilder::enforceScopedRls('sales', 'deals', 'scope_id', 'app.a', 'app.v', 'app.m', false, null, 'bad_fn(1)'),
+            // visibleScopesGuc must still be validated even when a visibility function is supplied
+            static fn (): array => RlsPolicyBuilder::enforceScopedRls('sales', 'deals', 'scope_id', 'app.a', 'invalid_visible_guc', 'app.m', false, null, 'org.resolve_visible_scopes_v1()'),
+            static fn (): array => RlsPolicyBuilder::enforceScopedRls('sales', 'deals', 'scope_id', 'app.a', "app.v'); DROP TABLE x;--", 'app.m', false, null, 'org.resolve_visible_scopes_v1()'),
         ];
 
         foreach ($invalidCalls as $call) {
@@ -150,7 +188,7 @@ final class FlexTenantMigrationAndRlsBuilderTest extends TestCase
 
     public function test_flex_tenant_migration_rejects_control_or_system_databases_and_non_null_connection(): void
     {
-        foreach (['postgres', 'flexcrm_control'] as $forbiddenDb) {
+        foreach (['postgres', 'flexcrm_control', 'control_test_42', 'app_test_11223344_acc'] as $forbiddenDb) {
             $db = new FakePgConnection;
             $db->databaseName = $forbiddenDb;
 
@@ -198,5 +236,90 @@ final class FlexTenantMigrationAndRlsBuilderTest extends TestCase
         $this->expectException(LogicException::class);
         $this->expectExceptionMessage('$connection must remain null');
         $badConnMigration->up();
+    }
+
+    public function test_flex_tenant_migration_resolves_active_migrator_connection_and_calls_down_guard_directly(): void
+    {
+        $migratorConn = new FakePgConnection;
+        $migratorConn->databaseName = 'template_flexcrm_v2';
+        $wrongDefaultConn = new FakePgConnection;
+        $wrongDefaultConn->databaseName = 'acc_ffffffffffffffff';
+
+        $previousContainer = Container::getInstance();
+        $container = new Container;
+        $container->instance('migrator', new class($migratorConn) {
+            public ?string $resolvedWith = null;
+
+            public function __construct(private readonly ConnectionInterface $conn) {}
+
+            public function resolveConnection(?string $connection): ConnectionInterface
+            {
+                $this->resolvedWith = $connection;
+
+                return $this->conn;
+            }
+
+            public function getConnection(): string
+            {
+                return 'tenant_custom';
+            }
+        });
+        $container->instance('db', new class($wrongDefaultConn) {
+            public function __construct(private readonly ConnectionInterface $conn) {}
+
+            public function connection(?string $name = null): ConnectionInterface
+            {
+                return $this->conn;
+            }
+
+            public function getDefaultConnection(): string
+            {
+                return 'tenant_default';
+            }
+        });
+        Container::setInstance($container);
+
+        $ranUpOnExpectedConn = false;
+        try {
+            $migration = new class($ranUpOnExpectedConn) extends FlexTenantMigration {
+                public function __construct(private bool &$flag) {}
+
+                protected function ownerRole(): string { return 'sales_owner'; }
+
+                protected function targetSchema(): string { return 'sales'; }
+
+                protected function upTenant(ConnectionInterface $db, RlsPolicyBuilder $rls): void
+                {
+                    $this->flag = ($db->getDatabaseName() === 'template_flexcrm_v2');
+                }
+
+                protected function downTenant(ConnectionInterface $db): void
+                {
+                    $db->statement('DROP TABLE IF EXISTS "sales"."deals"');
+                }
+            };
+
+            $migration->up();
+            $this->assertTrue($ranUpOnExpectedConn);
+            $this->assertSame([], $wrongDefaultConn->executedStatements);
+            $this->assertSame('SET LOCAL ROLE "sales_owner"', $migratorConn->executedStatements[0]['sql']);
+
+            // Subclass cannot override or bypass MigrationDownGuard inside final down()
+            MigrationDownGuard::configureDefault(new MigrationDownGuardConfig(
+                prefix: 'app',
+                runIdEnvVar: 'FLEX_TEST_RUN_ID',
+                allowedHostsEnvVar: 'FLEX_TEST_HOSTS',
+                confirmDbEnvVar: 'FLEX_TEST_CONFIRM',
+            ));
+            try {
+                $this->expectException(UnsafeMigrationDownException::class);
+                $this->expectExceptionCode(99);
+                $migration->down();
+            } finally {
+                MigrationDownGuard::configureDefault(null);
+            }
+        } finally {
+            Container::setInstance($previousContainer);
+        }
     }
 }

@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace FlexChassis\Kernel\Tests\Unit;
 
+use Closure;
 use FlexChassis\Kernel\Database\IsolationLevel;
 use FlexChassis\Kernel\Database\TenantConnectionLostException;
+use FlexChassis\Kernel\Database\TenantContextSwitchException;
 use FlexChassis\Kernel\Database\TenantSqlTransaction;
 use FlexChassis\Kernel\Scope\SchemaSearchPath;
 use FlexChassis\Kernel\Scope\ScopeContext;
@@ -13,6 +15,11 @@ use FlexChassis\Kernel\Scope\ScopeMode;
 use FlexChassis\Kernel\Scope\TenantBindingExpectation;
 use FlexChassis\Kernel\Tests\Support\FakePdo;
 use FlexChassis\Kernel\Tests\Support\FakePgConnection;
+use Generator;
+use Illuminate\Contracts\Database\Query\Expression;
+use Illuminate\Database\ConnectionInterface;
+use Illuminate\Database\Query\Builder;
+use InvalidArgumentException;
 use PDO;
 use PHPUnit\Framework\TestCase;
 
@@ -180,5 +187,124 @@ final class TenantTransactionPoisonPersistenceAndRttTest extends TestCase
         // assertSameBackend() must execute a real pg_backend_pid() query
         $sqls = array_column($db->executedStatements, 'sql');
         $this->assertContains('SELECT pg_catalog.pg_backend_pid() AS backend_pid', $sqls);
+    }
+
+    public function test_nested_run_with_null_context_and_custom_initializer_is_rejected_before_savepoint(): void
+    {
+        $ctx = $this->makeContext();
+        $db = $this->makeConnection($ctx);
+
+        $initializerCalled = false;
+        $innerCallbackCalled = false;
+
+        try {
+            TenantSqlTransaction::run($db, $ctx, static function (FakePgConnection $conn) use ($ctx, &$initializerCalled, &$innerCallbackCalled): void {
+                TenantSqlTransaction::run(
+                    $conn,
+                    null,
+                    static function () use (&$innerCallbackCalled): void {
+                        $innerCallbackCalled = true;
+                    },
+                    customInitializer: static function () use ($ctx, &$initializerCalled): array {
+                        $initializerCalled = true;
+
+                        return ['context' => $ctx, 'backendPid' => 4242];
+                    },
+                );
+            });
+            $this->fail('Expected TenantContextSwitchException for nested null ScopeContext + customInitializer.');
+        } catch (TenantContextSwitchException) {
+            $this->assertFalse($initializerCalled);
+            $this->assertFalse($innerCallbackCalled);
+        }
+
+        // Also reject nested null ScopeContext without customInitializer
+        try {
+            TenantSqlTransaction::run($db, $ctx, static function (FakePgConnection $conn) use (&$innerCallbackCalled): void {
+                TenantSqlTransaction::run($conn, null, static function () use (&$innerCallbackCalled): void {
+                    $innerCallbackCalled = true;
+                });
+            });
+            $this->fail('Expected InvalidArgumentException for nested null ScopeContext.');
+        } catch (InvalidArgumentException) {
+            $this->assertFalse($innerCallbackCalled);
+        }
+
+        $sqls = array_column($db->executedStatements, 'sql');
+        $this->assertNotContains('SAVEPOINT trans2', $sqls);
+    }
+
+    public function test_connection_without_pdo_preserves_fail_closed_frame_poison_state(): void
+    {
+        $ctx = $this->makeContext();
+        $innerConn = $this->makeConnection($ctx);
+        $pdoLessDb = new class($innerConn) implements ConnectionInterface
+        {
+            public function __construct(public FakePgConnection $inner) {}
+
+            public function table($table, $as = null): Builder { return $this->inner->table($table, $as); }
+
+            public function raw($value): Expression { return $this->inner->raw($value); }
+
+            public function selectOne($query, $bindings = [], $useReadPdo = true): mixed { return $this->inner->selectOne($query, $bindings, $useReadPdo); }
+
+            public function scalar($query, $bindings = [], $useReadPdo = true): mixed { return $this->inner->scalar($query, $bindings, $useReadPdo); }
+
+            public function select($query, $bindings = [], $useReadPdo = true, array $fetchUsing = []): array { return $this->inner->select($query, $bindings, $useReadPdo, $fetchUsing); }
+
+            public function cursor($query, $bindings = [], $useReadPdo = true, array $fetchUsing = []): Generator { return $this->inner->cursor($query, $bindings, $useReadPdo, $fetchUsing); }
+
+            public function insert($query, $bindings = []): bool { return $this->inner->insert($query, $bindings); }
+
+            public function update($query, $bindings = []): int { return $this->inner->update($query, $bindings); }
+
+            public function delete($query, $bindings = []): int { return $this->inner->delete($query, $bindings); }
+
+            public function statement($query, $bindings = []): bool { return $this->inner->statement($query, $bindings); }
+
+            public function affectingStatement($query, $bindings = []): int { return $this->inner->affectingStatement($query, $bindings); }
+
+            public function unprepared($query): bool { return $this->inner->unprepared($query); }
+
+            public function prepareBindings(array $bindings): array { return $this->inner->prepareBindings($bindings); }
+
+            public function transaction(Closure $callback, $attempts = 1): mixed { return $this->inner->transaction($callback, $attempts); }
+
+            public function beginTransaction(): void { $this->inner->beginTransaction(); }
+
+            public function commit(): void { $this->inner->commit(); }
+
+            public function rollBack(): void { $this->inner->rollBack(); }
+
+            public function transactionLevel(): int { return $this->inner->transactionLevel(); }
+
+            public function pretend(Closure $callback): array { return $this->inner->pretend($callback); }
+
+            public function getDatabaseName(): string { return $this->inner->getDatabaseName(); }
+        };
+
+        $originalPid = $innerConn->backendPid;
+
+        try {
+            TenantSqlTransaction::run($pdoLessDb, $ctx, function () use ($pdoLessDb, $innerConn, $ctx, $originalPid): void {
+                $innerConn->stageWrite('should_not_commit');
+                $innerConn->backendPid++;
+                try {
+                    TenantSqlTransaction::run(
+                        $pdoLessDb,
+                        $ctx,
+                        fn () => $this->fail('Nested callback should not run after backend PID drift.'),
+                        strictPidProbeOnCommit: true,
+                    );
+                    $this->fail('Expected TenantConnectionLostException in nested run.');
+                } catch (TenantConnectionLostException) {
+                    $innerConn->backendPid = $originalPid;
+                }
+            });
+            $this->fail('Expected outer transaction without PDO to stay poisoned and fail closed.');
+        } catch (TenantConnectionLostException) {
+            $this->assertSame([], $innerConn->committedWrites);
+            $this->assertSame(0, $innerConn->transactionLevel());
+        }
     }
 }

@@ -40,6 +40,7 @@ final class TenantSqlTransaction
      *     pdoId: ?int,
      *     backendPid: int,
      *     depth: int,
+     *     poisoned: bool,
      * }>|null
      */
     private static ?WeakMap $frames = null;
@@ -106,13 +107,23 @@ final class TenantSqlTransaction
                 );
             }
 
-            if ($activeFrame['pdo'] !== null && self::isPoisoned($activeFrame['pdo'])) {
+            if ($activeFrame['poisoned'] || ($activeFrame['pdo'] !== null && self::isPoisoned($activeFrame['pdo']))) {
                 throw new TenantConnectionLostException(
                     'Cannot reuse a TenantSqlTransaction connection whose underlying transport drifted.'
                 );
             }
 
-            if ($ctx !== null && ! $activeFrame['context']->matchesTransactionIdentity($ctx)) {
+            if ($ctx === null) {
+                if ($customInitializer !== null) {
+                    throw new TenantContextSwitchException(
+                        'Cannot enter a nested TenantSqlTransaction with a customInitializer and null ScopeContext.'
+                    );
+                }
+
+                throw new InvalidArgumentException('ScopeContext is required when no customInitializer is supplied.');
+            }
+
+            if (! $activeFrame['context']->matchesTransactionIdentity($ctx)) {
                 throw new TenantContextSwitchException(
                     'Cannot switch tenant, scope, or active role inside an open TenantSqlTransaction.'
                 );
@@ -145,7 +156,7 @@ final class TenantSqlTransaction
                 return $result;
             } catch (Throwable $e) {
                 if ($e instanceof TenantConnectionLostException) {
-                    self::poisonHandles($activeFrame['pdo'], self::extractPdo($db));
+                    self::poisonFrameAndHandles($db, $activeFrame['pdo'], self::extractPdo($db));
                 }
                 self::safeRollBack($db, $activeFrame['depth'] - 1, $activeFrame['pdo']);
                 throw $e;
@@ -239,6 +250,7 @@ final class TenantSqlTransaction
                 'pdoId' => $currentPdoId,
                 'backendPid' => $backendPid,
                 'depth' => 1,
+                'poisoned' => false,
             ];
 
             $result = $fn($db, $resolvedCtx);
@@ -254,7 +266,7 @@ final class TenantSqlTransaction
             return $result;
         } catch (Throwable $e) {
             if ($e instanceof TenantConnectionLostException) {
-                self::poisonHandles($frames[$db]['pdo'] ?? null, $boundPdo, self::extractPdo($db));
+                self::poisonFrameAndHandles($db, $frames[$db]['pdo'] ?? null, $boundPdo, self::extractPdo($db));
             }
             self::safeRollBack($db, 0, $frames[$db]['pdo'] ?? $boundPdo);
             throw $e;
@@ -319,13 +331,14 @@ final class TenantSqlTransaction
         bool $queryBackendPid = false,
     ): void {
         $frame = self::frames()[$db] ?? null;
-        if ($frame === null || ($frame['pdo'] !== null && self::isPoisoned($frame['pdo']))) {
+        if ($frame === null || $frame['poisoned'] || ($frame['pdo'] !== null && self::isPoisoned($frame['pdo']))) {
             throw new TenantConnectionLostException('No intact TenantSqlTransaction frame found for backend verification.');
         }
 
         try {
             $pdo = self::extractPdo($db);
-            if ($frame['pdo'] !== null && ($pdo === null || $pdo !== $frame['pdo'] || spl_object_id($pdo) !== $frame['pdoId'])) {
+            if (($frame['pdo'] === null) !== ($pdo === null)
+                || ($frame['pdo'] !== null && ($pdo !== $frame['pdo'] || spl_object_id($pdo) !== $frame['pdoId']))) {
                 throw new TenantConnectionLostException('Mid-transaction PDO object drift detected.');
             }
 
@@ -354,13 +367,25 @@ final class TenantSqlTransaction
                 }
             }
         } catch (Throwable $e) {
-            self::poisonHandles($frame['pdo'], self::extractPdo($db));
+            self::poisonFrameAndHandles($db, $frame['pdo'], self::extractPdo($db));
             if ($e instanceof TenantConnectionLostException) {
                 throw $e;
             }
 
             throw new TenantConnectionLostException('Failed to verify the active tenant transaction connection.', 0, $e);
         }
+    }
+
+    private static function poisonFrameAndHandles(ConnectionInterface $db, ?PDO ...$handles): void
+    {
+        $frames = self::frames();
+        if (isset($frames[$db])) {
+            $frame = $frames[$db];
+            $frame['poisoned'] = true;
+            $frames[$db] = $frame;
+        }
+
+        self::poisonHandles(...$handles);
     }
 
     private static function poisonHandles(?PDO ...$handles): void
@@ -423,17 +448,13 @@ final class TenantSqlTransaction
                 $db->rollBack();
                 $remainingLevel = $db->transactionLevel();
                 if ($remainingLevel >= $level) {
-                    if ($pdo !== null) {
-                        self::markPoisoned($pdo);
-                    }
+                    self::poisonFrameAndHandles($db, $pdo);
                     break;
                 }
                 $level = $remainingLevel;
             }
         } catch (Throwable) {
-            if ($pdo !== null) {
-                self::markPoisoned($pdo);
-            }
+            self::poisonFrameAndHandles($db, $pdo);
             // Preserve the original failure when connection rollback itself fails after transport loss.
         }
     }
@@ -459,6 +480,7 @@ final class TenantSqlTransaction
      *     pdoId: ?int,
      *     backendPid: int,
      *     depth: int,
+     *     poisoned: bool,
      * }>
      */
     private static function frames(): WeakMap

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexChassis\Kernel\Database;
 
+use Illuminate\Container\Container;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
@@ -22,8 +23,8 @@ abstract class FlexTenantMigration extends Migration
     /** Must remain null so the active tenant or template connection is never overridden. */
     protected $connection = null;
 
-    /** Neutral regex for tenant, template, and run-scoped test database names. */
-    public const string DEFAULT_ALLOWED_DB_PATTERN = '/\A(?:acc_[0-9a-f]{16,64}|template_[a-z][a-z0-9_]*_v[0-9]+|[a-z][a-z0-9_]*_test_[a-z0-9_]+)\z/';
+    /** Neutral regex for tenant and golden-template database names (overridable via allowedDatabasePattern()). */
+    public const string DEFAULT_ALLOWED_DB_PATTERN = '/\A(?:acc_[0-9a-f]{16,64}|template_[a-z][a-z0-9_]*_v[0-9]+)\z/';
 
     final public function up(): void
     {
@@ -43,7 +44,11 @@ abstract class FlexTenantMigration extends Migration
     {
         $db = $this->resolveConnection();
         $this->assertTargetDatabaseAllowed($db);
-        $this->assertDownAllowed($db);
+        MigrationDownGuard::assertAllowed(
+            connection: $this->resolveConnectionName($db),
+            config: $this->migrationDownGuardConfig(),
+            dbConnection: $db,
+        );
         $owner = self::assertSafeIdentifier($this->ownerRole(), 'ownerRole');
 
         $db->statement(sprintf('SET LOCAL ROLE "%s"', $owner));
@@ -76,31 +81,92 @@ abstract class FlexTenantMigration extends Migration
 
     protected function resolveTenantConnection(): ConnectionInterface
     {
-        if (function_exists('app')) {
-            $container = app();
-            if (is_object($container) && method_exists($container, 'bound') && $container->bound('db')) {
-                return $container->make('db')->connection('tenant_direct');
+        $connectionName = $this->getConnection();
+        $container = $this->resolveContainer();
+
+        if (is_object($container) && method_exists($container, 'bound')) {
+            if ($container->bound('migrator')) {
+                $migrator = $container->make('migrator');
+                if (is_object($migrator) && method_exists($migrator, 'resolveConnection')) {
+                    $resolved = $migrator->resolveConnection($connectionName);
+                    if ($resolved instanceof ConnectionInterface) {
+                        return $resolved;
+                    }
+                }
+                if ($connectionName === null && is_object($migrator) && method_exists($migrator, 'getConnection')) {
+                    $migratorConnection = $migrator->getConnection();
+                    if (is_string($migratorConnection) && $migratorConnection !== '') {
+                        $connectionName = $migratorConnection;
+                    }
+                }
+            }
+
+            if ($container->bound('db')) {
+                return $container->make('db')->connection($connectionName);
             }
         }
 
-        if (class_exists(DB::class)) {
-            return DB::connection('tenant_direct');
+        if (class_exists(DB::class) && DB::getFacadeRoot() !== null) {
+            return DB::connection($connectionName);
         }
 
         throw new LogicException('No tenant database connection is available.');
     }
 
-    protected function assertDownAllowed(ConnectionInterface $db): void
+    private function resolveConnectionName(ConnectionInterface $db): string
     {
-        $connectionName = method_exists($db, 'getName') && is_string($db->getName()) && $db->getName() !== ''
-            ? $db->getName()
-            : 'tenant_direct';
+        if (method_exists($db, 'getName')) {
+            $name = $db->getName();
+            if (is_string($name) && $name !== '') {
+                return $name;
+            }
+        }
 
-        MigrationDownGuard::assertAllowed(
-            connection: $connectionName,
-            config: $this->migrationDownGuardConfig(),
-            dbConnection: $db,
-        );
+        $connectionName = $this->getConnection();
+        if (is_string($connectionName) && $connectionName !== '') {
+            return $connectionName;
+        }
+
+        $container = $this->resolveContainer();
+        if (is_object($container) && method_exists($container, 'bound')) {
+            if ($container->bound('migrator')) {
+                $migrator = $container->make('migrator');
+                if (is_object($migrator) && method_exists($migrator, 'getConnection')) {
+                    $migratorConnection = $migrator->getConnection();
+                    if (is_string($migratorConnection) && $migratorConnection !== '') {
+                        return $migratorConnection;
+                    }
+                }
+            }
+
+            if ($container->bound('db')) {
+                $dbManager = $container->make('db');
+                if (is_object($dbManager) && method_exists($dbManager, 'getDefaultConnection')) {
+                    $defaultConnection = $dbManager->getDefaultConnection();
+                    if (is_string($defaultConnection) && $defaultConnection !== '') {
+                        return $defaultConnection;
+                    }
+                }
+            }
+        }
+
+        if (class_exists(DB::class) && DB::getFacadeRoot() !== null) {
+            $defaultConnection = DB::getDefaultConnection();
+            if (is_string($defaultConnection) && $defaultConnection !== '') {
+                return $defaultConnection;
+            }
+        }
+
+        return 'default';
+    }
+
+    private function resolveContainer(): mixed
+    {
+        if (function_exists('app')) {
+            return app();
+        }
+
+        return class_exists(Container::class) ? Container::getInstance() : null;
     }
 
     private function resolveConnection(): ConnectionInterface

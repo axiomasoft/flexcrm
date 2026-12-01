@@ -40,21 +40,21 @@ final readonly class RlsPolicyBuilder
     {
         $guc = self::assertGucName($gucName);
 
-        return "(SELECT pg_catalog.nullif(pg_catalog.current_setting('{$guc}', true), '')::uuid)";
+        return "(SELECT NULLIF(pg_catalog.current_setting('{$guc}', true), '')::uuid)";
     }
 
     public static function gucTextExpr(string $gucName): string
     {
         $guc = self::assertGucName($gucName);
 
-        return "(SELECT pg_catalog.nullif(pg_catalog.current_setting('{$guc}', true), ''))";
+        return "(SELECT NULLIF(pg_catalog.current_setting('{$guc}', true), ''))";
     }
 
     public static function gucUuidArrayExpr(string $gucName): string
     {
         $guc = self::assertGucName($gucName);
 
-        return "(SELECT COALESCE(pg_catalog.string_to_array(pg_catalog.nullif(pg_catalog.current_setting('{$guc}', true), ''), ',')::uuid[], ARRAY[]::uuid[]))";
+        return "(SELECT COALESCE(NULLIF(pg_catalog.current_setting('{$guc}', true), '')::uuid[], ARRAY[]::uuid[]))";
     }
 
     /**
@@ -91,18 +91,17 @@ final readonly class RlsPolicyBuilder
 
         $activeExpr = self::gucUuidExpr($activeScopeGuc);
         $modeExpr = self::gucTextExpr($modeGuc);
+        $visibleExpr = self::gucUuidArrayExpr($visibleScopesGuc);
         if ($visibleScopesFunctionCall !== null) {
             $validFn = self::assertFunctionCall($visibleScopesFunctionCall);
             $visibleExpr = sprintf('(SELECT %s)', $validFn);
-        } else {
-            $visibleExpr = self::gucUuidArrayExpr($visibleScopesGuc);
         }
 
         $qualifiedTable = sprintf('"%s"."%s"', $validSchema, $validTable);
         $quotedColumn = sprintf('"%s"', $validColumn);
 
         $multiScopeExpr = sprintf(
-            "(%s IN ('holding', 'holding_all', 'holding_subtree', 'subtree') AND %s = ANY(%s))",
+            "(%s IN ('holding', 'holding_all', 'holding_subtree', 'subtree') AND %s = ANY(%s::uuid[]))",
             $modeExpr,
             $quotedColumn,
             $visibleExpr,
@@ -113,7 +112,13 @@ final readonly class RlsPolicyBuilder
             : sprintf('(%s = %s OR %s)', $quotedColumn, $activeExpr, $multiScopeExpr);
 
         $writePredicate = $nullableScope
-            ? sprintf('(%s IS NOT DISTINCT FROM %s)', $quotedColumn, $activeExpr)
+            ? sprintf(
+                '((%s IS NOT NULL OR %s IS NOT NULL) AND %s IS NOT DISTINCT FROM %s)',
+                $activeExpr,
+                $modeExpr,
+                $quotedColumn,
+                $activeExpr,
+            )
             : sprintf('%s = %s', $quotedColumn, $activeExpr);
 
         $selectPolicy = self::assertIdentifier($prefix.'_select', 'selectPolicy');
@@ -126,7 +131,7 @@ final readonly class RlsPolicyBuilder
             sprintf('ALTER TABLE %s FORCE ROW LEVEL SECURITY;', $qualifiedTable),
             sprintf('CREATE POLICY "%s" ON %s FOR SELECT USING (%s);', $selectPolicy, $qualifiedTable, $readPredicate),
             sprintf('CREATE POLICY "%s" ON %s FOR INSERT WITH CHECK (%s);', $insertPolicy, $qualifiedTable, $writePredicate),
-            sprintf('CREATE POLICY "%s" ON %s FOR UPDATE USING (%s) WITH CHECK (%s);', $updatePolicy, $qualifiedTable, $readPredicate, $writePredicate),
+            sprintf('CREATE POLICY "%s" ON %s FOR UPDATE USING (%s) WITH CHECK (%s);', $updatePolicy, $qualifiedTable, $writePredicate, $writePredicate),
             sprintf('CREATE POLICY "%s" ON %s FOR DELETE USING (%s);', $deletePolicy, $qualifiedTable, $writePredicate),
         ];
     }

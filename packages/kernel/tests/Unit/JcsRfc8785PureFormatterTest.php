@@ -7,8 +7,11 @@ namespace FlexChassis\Kernel\Tests\Unit;
 use FlexChassis\Kernel\Json\DuplicateJsonKeyException;
 use FlexChassis\Kernel\Json\JcsCanonicalizer;
 use FlexChassis\Kernel\Json\JcsDigest;
+use FlexChassis\Kernel\Json\JsonObject;
 use JsonException;
+use JsonSerializable;
 use PHPUnit\Framework\TestCase;
+use stdClass;
 
 final class JcsRfc8785PureFormatterTest extends TestCase
 {
@@ -20,7 +23,73 @@ final class JcsRfc8785PureFormatterTest extends TestCase
         try {
             $jcs = new JcsCanonicalizer();
 
-            // RFC 8785 Appendix B & ECMA-262 §6.1.6.1.20 exact binary64 vectors
+            // Complete RFC 8785 Appendix B bit-pattern vectors + ECMA-262 §6.1.6.1.20 boundary vectors
+            $appendixBHexVectors = [
+                'x0000000000000000' => '0',
+                'x8000000000000000' => '0',
+                'x0000000000000001' => '5e-324',
+                'x8000000000000001' => '-5e-324',
+                'x7fefffffffffffff' => '1.7976931348623157e+308',
+                'xffefffffffffffff' => '-1.7976931348623157e+308',
+                'x4340000000000000' => '9007199254740992',
+                'xc340000000000000' => '-9007199254740992',
+                'x4430000000000000' => '295147905179352830000',
+                'x44b52d02c7e14af5' => '9.999999999999997e+22',
+                'x44b52d02c7e14af6' => '1e+23',
+                'x44b52d02c7e14af7' => '1.0000000000000001e+23',
+                'x444b1ae4d6e2ef4e' => '999999999999999700000',
+                'x444b1ae4d6e2ef4f' => '999999999999999900000',
+                'x444b1ae4d6e2ef50' => '1e+21',
+                'x3eb0c6f7a0b5ed8c' => '9.999999999999997e-7',
+                'x3eb0c6f7a0b5ed8d' => '0.000001',
+                'x41b3de4355555553' => '333333333.3333332',
+                'x41b3de4355555554' => '333333333.33333325',
+                'x41b3de4355555555' => '333333333.3333333',
+                'x41b3de4355555556' => '333333333.3333334',
+                'x41b3de4355555557' => '333333333.33333343',
+                'xbecbf647612f3696' => '-0.0000033333333333333333',
+                'x43143ff3c1cb0959' => '1424953923781206.2',
+                'x3fd3333333333333' => '0.3',
+                'x4000000000000000' => '2',
+            ];
+
+            foreach ($appendixBHexVectors as $prefixedHex => $expectedStr) {
+                $hex = substr($prefixedHex, 1);
+                $binary = hex2bin($hex);
+                $this->assertIsString($binary);
+                $unpacked = unpack('Evalue', $binary);
+                $this->assertIsArray($unpacked);
+                $floatVal = $unpacked['value'];
+                $this->assertIsFloat($floatVal);
+
+                $this->assertSame(
+                    $expectedStr,
+                    JcsCanonicalizer::formatEcmaNumber($floatVal),
+                    "formatEcmaNumber mismatch for hex {$hex}",
+                );
+                $this->assertSame(
+                    $expectedStr,
+                    $jcs->canonicalizeValue($floatVal),
+                    "canonicalizeValue mismatch under serialize_precision=14 for hex {$hex}",
+                );
+            }
+
+            // Exact float > 14 decimal digits passed through canonicalizeValue() must NOT be truncated by serialize_precision=14
+            $serializable = new class implements JsonSerializable {
+                public function jsonSerialize(): array
+                {
+                    return ['z' => 123456789012345.0, 'a' => new stdClass()];
+                }
+            };
+            $this->assertSame(
+                '{"arr":[123456789012345,1424953923781206.2],"nested":{"a":{},"z":123456789012345},"obj":{"x":0}}',
+                $jcs->canonicalizeValue([
+                    'obj' => new JsonObject(['x' => -0.0]),
+                    'nested' => $serializable,
+                    'arr' => [123456789012345.0, unpack('E', (string) hex2bin('43143ff3c1cb0959'))[1]],
+                ]),
+            );
+
             $numberVectors = [
                 '0' => 0.0,
                 '-0.0' => -0.0,
