@@ -1,0 +1,946 @@
+openapi: 3.1.0
+info:
+  title: FlexCRM Attendance
+  version: 1.0.0
+  description: Planned REST contract for the Attendance module. This checkout provides domain and persistence scaffolding.
+security:
+- CrmSession: []
+paths:
+  /api/v1/attendance/schedules:
+    get:
+      operationId: listAttendanceSchedules
+      summary: List work schedules
+      x-flexcrm-implementation-status: planned
+      responses:
+        '200':
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: false
+                  properties:
+                    name:
+                      type: string
+                      minLength: 1
+                      maxLength: 160
+                    workweek_days:
+                      type: integer
+                      enum:
+                      - 5
+                      - 6
+                    weekly_norm_minutes:
+                      type: integer
+                      minimum: 60
+                      maximum: 2400
+                      multipleOf: 5
+                    control_mode:
+                      type: string
+                      enum:
+                      - both_marks
+                      - start_only
+                    schedule_type:
+                      type: string
+                      enum:
+                      - fixed
+                      - shift
+                      - summed
+                      - part_time
+                    fte_bps:
+                      type: integer
+                      minimum: 1
+                      maximum: 10000
+                    accounting_period:
+                      type: string
+                      enum:
+                      - month
+                      - quarter
+                      - year
+                    norm_reduction_policy:
+                      type: string
+                      enum:
+                      - exclude_absences
+                      - calendar_norm
+                    summed_ot_method:
+                      type: string
+                      enum:
+                      - period_total
+                    is_company_default:
+                      type: boolean
+                    id:
+                      type: string
+                      format: uuid
+                  required: []
+        '401':
+          $ref: '#/components/responses/Wave15Error401'
+        '402':
+          $ref: '#/components/responses/Wave15Error402'
+        '403':
+          $ref: '#/components/responses/Wave15Error403'
+        '404':
+          $ref: '#/components/responses/Wave15Error404'
+        '409':
+          $ref: '#/components/responses/Wave15Error409'
+        '422':
+          $ref: '#/components/responses/Wave15Error422'
+        '423':
+          $ref: '#/components/responses/Wave15Error423'
+    post:
+      operationId: createAttendanceSchedule
+      summary: Create a work schedule
+      x-flexcrm-implementation-status: planned
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 160
+                workweek_days:
+                  type: integer
+                  enum:
+                  - 5
+                  - 6
+                weekly_norm_minutes:
+                  type: integer
+                  minimum: 60
+                  maximum: 2400
+                  multipleOf: 5
+                control_mode:
+                  type: string
+                  enum:
+                  - both_marks
+                  - start_only
+                schedule_type:
+                  type: string
+                  enum:
+                  - fixed
+                  - shift
+                  - summed
+                  - part_time
+                fte_bps:
+                  type: integer
+                  minimum: 1
+                  maximum: 10000
+                accounting_period:
+                  type: string
+                  enum:
+                  - month
+                  - quarter
+                  - year
+                norm_reduction_policy:
+                  type: string
+                  enum:
+                  - exclude_absences
+                  - calendar_norm
+                summed_ot_method:
+                  type: string
+                  enum:
+                  - period_total
+                is_company_default:
+                  type: boolean
+              required:
+              - name
+              - workweek_days
+              - weekly_norm_minutes
+              - control_mode
+              - schedule_type
+      responses:
+        '201':
+          description: Resource created.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                required:
+                - id
+        '401':
+          $ref: '#/components/responses/Wave15Error401'
+        '402':
+          $ref: '#/components/responses/Wave15Error402'
+        '403':
+          $ref: '#/components/responses/Wave15Error403'
+        '404':
+          $ref: '#/components/responses/Wave15Error404'
+        '409':
+          $ref: '#/components/responses/Wave15Error409'
+        '422':
+          $ref: '#/components/responses/Wave15Error422'
+        '423':
+          $ref: '#/components/responses/Wave15Error423'
+  /api/v1/attendance/schedules/{id}:
+    get:
+      operationId: getAttendanceSchedule
+      summary: Read a work schedule
+      x-flexcrm-implementation-status: planned
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  name:
+                    type: string
+                    minLength: 1
+                    maxLength: 160
+                  workweek_days:
+                    type: integer
+                    enum:
+                    - 5
+                    - 6
+                  weekly_norm_minutes:
+                    type: integer
+                    minimum: 60
+                    maximum: 2400
+                    multipleOf: 5
+                  control_mode:
+                    type: string
+                    enum:
+                    - both_marks
+                    - start_only
+                  schedule_type:
+                    type: string
+                    enum:
+                    - fixed
+                    - shift
+                    - summed
+                    - part_time
+                  fte_bps:
+                    type: integer
+                    minimum: 1
+                    maximum: 10000
+                  accounting_period:
+                    type: string
+                    enum:
+                    - month
+                    - quarter
+                    - year
+                  norm_reduction_policy:
+                    type: string
+                    enum:
+                    - exclude_absences
+                    - calendar_norm
+                  summed_ot_method:
+                    type: string
+                    enum:
+                    - period_total
+                  is_company_default:
+                    type: boolean
+                  id:
+                    type: string
+                    format: uuid
+                required: []
+        '401':
+          $ref: '#/components/responses/Wave15Error401'
+        '402':
+          $ref: '#/components/responses/Wave15Error402'
+        '403':
+          $ref: '#/components/responses/Wave15Error403'
+        '404':
+          $ref: '#/components/responses/Wave15Error404'
+        '409':
+          $ref: '#/components/responses/Wave15Error409'
+        '422':
+          $ref: '#/components/responses/Wave15Error422'
+        '423':
+          $ref: '#/components/responses/Wave15Error423'
+    patch:
+      operationId: updateAttendanceSchedule
+      summary: Update a work schedule
+      x-flexcrm-implementation-status: planned
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 160
+                workweek_days:
+                  type: integer
+                  enum:
+                  - 5
+                  - 6
+                weekly_norm_minutes:
+                  type: integer
+                  minimum: 60
+                  maximum: 2400
+                  multipleOf: 5
+                control_mode:
+                  type: string
+                  enum:
+                  - both_marks
+                  - start_only
+                schedule_type:
+                  type: string
+                  enum:
+                  - fixed
+                  - shift
+                  - summed
+                  - part_time
+                fte_bps:
+                  type: integer
+                  minimum: 1
+                  maximum: 10000
+                accounting_period:
+                  type: string
+                  enum:
+                  - month
+                  - quarter
+                  - year
+                norm_reduction_policy:
+                  type: string
+                  enum:
+                  - exclude_absences
+                  - calendar_norm
+                summed_ot_method:
+                  type: string
+                  enum:
+                  - period_total
+                is_company_default:
+                  type: boolean
+              required: []
+      responses:
+        '204':
+          description: Operation completed.
+        '401':
+          $ref: '#/components/responses/Wave15Error401'
+        '402':
+          $ref: '#/components/responses/Wave15Error402'
+        '403':
+          $ref: '#/components/responses/Wave15Error403'
+        '404':
+          $ref: '#/components/responses/Wave15Error404'
+        '409':
+          $ref: '#/components/responses/Wave15Error409'
+        '422':
+          $ref: '#/components/responses/Wave15Error422'
+        '423':
+          $ref: '#/components/responses/Wave15Error423'
+    delete:
+      operationId: deleteAttendanceSchedule
+      summary: Delete a work schedule
+      x-flexcrm-implementation-status: planned
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: Operation completed.
+        '401':
+          $ref: '#/components/responses/Wave15Error401'
+        '402':
+          $ref: '#/components/responses/Wave15Error402'
+        '403':
+          $ref: '#/components/responses/Wave15Error403'
+        '404':
+          $ref: '#/components/responses/Wave15Error404'
+        '409':
+          $ref: '#/components/responses/Wave15Error409'
+        '422':
+          $ref: '#/components/responses/Wave15Error422'
+        '423':
+          $ref: '#/components/responses/Wave15Error423'
+  /api/v1/attendance/days/start:
+    post:
+      operationId: startAttendanceDay
+      summary: Apply the start command to a work day
+      x-flexcrm-implementation-status: planned
+      responses:
+        '200':
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                type: object
+        '401':
+          $ref: '#/components/responses/Wave15Error401'
+        '402':
+          $ref: '#/components/responses/Wave15Error402'
+        '403':
+          $ref: '#/components/responses/Wave15Error403'
+        '404':
+          $ref: '#/components/responses/Wave15Error404'
+        '409':
+          $ref: '#/components/responses/Wave15Error409'
+        '422':
+          $ref: '#/components/responses/Wave15Error422'
+        '423':
+          $ref: '#/components/responses/Wave15Error423'
+  /api/v1/attendance/days/pause:
+    post:
+      operationId: pauseAttendanceDay
+      summary: Apply the pause command to a work day
+      x-flexcrm-implementation-status: planned
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                session_id:
+                  type: string
+                  format: uuid
+                pause_kind:
+                  type: string
+                  enum:
+                  - unpaid_meal_108
+                  - paid_special_109
+              required:
+              - session_id
+              - pause_kind
+      responses:
+        '200':
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                type: object
+        '401':
+          $ref: '#/components/responses/Wave15Error401'
+        '402':
+          $ref: '#/components/responses/Wave15Error402'
+        '403':
+          $ref: '#/components/responses/Wave15Error403'
+        '404':
+          $ref: '#/components/responses/Wave15Error404'
+        '409':
+          $ref: '#/components/responses/Wave15Error409'
+        '422':
+          $ref: '#/components/responses/Wave15Error422'
+        '423':
+          $ref: '#/components/responses/Wave15Error423'
+  /api/v1/attendance/days/resume:
+    post:
+      operationId: resumeAttendanceDay
+      summary: Apply the resume command to a work day
+      x-flexcrm-implementation-status: planned
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                session_id:
+                  type: string
+                  format: uuid
+              required:
+              - session_id
+      responses:
+        '200':
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                type: object
+        '401':
+          $ref: '#/components/responses/Wave15Error401'
+        '402':
+          $ref: '#/components/responses/Wave15Error402'
+        '403':
+          $ref: '#/components/responses/Wave15Error403'
+        '404':
+          $ref: '#/components/responses/Wave15Error404'
+        '409':
+          $ref: '#/components/responses/Wave15Error409'
+        '422':
+          $ref: '#/components/responses/Wave15Error422'
+        '423':
+          $ref: '#/components/responses/Wave15Error423'
+  /api/v1/attendance/days/stop:
+    post:
+      operationId: stopAttendanceDay
+      summary: Apply the stop command to a work day
+      x-flexcrm-implementation-status: planned
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                session_id:
+                  type: string
+                  format: uuid
+              required:
+              - session_id
+      responses:
+        '200':
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                type: object
+        '401':
+          $ref: '#/components/responses/Wave15Error401'
+        '402':
+          $ref: '#/components/responses/Wave15Error402'
+        '403':
+          $ref: '#/components/responses/Wave15Error403'
+        '404':
+          $ref: '#/components/responses/Wave15Error404'
+        '409':
+          $ref: '#/components/responses/Wave15Error409'
+        '422':
+          $ref: '#/components/responses/Wave15Error422'
+        '423':
+          $ref: '#/components/responses/Wave15Error423'
+  /api/v1/attendance/days/confirm:
+    post:
+      operationId: confirmAttendanceDay
+      summary: Apply the confirm command to a work day
+      x-flexcrm-implementation-status: planned
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                session_id:
+                  type: string
+                  format: uuid
+              required:
+              - session_id
+      responses:
+        '200':
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                type: object
+        '401':
+          $ref: '#/components/responses/Wave15Error401'
+        '402':
+          $ref: '#/components/responses/Wave15Error402'
+        '403':
+          $ref: '#/components/responses/Wave15Error403'
+        '404':
+          $ref: '#/components/responses/Wave15Error404'
+        '409':
+          $ref: '#/components/responses/Wave15Error409'
+        '422':
+          $ref: '#/components/responses/Wave15Error422'
+        '423':
+          $ref: '#/components/responses/Wave15Error423'
+  /api/v1/attendance/days/reject:
+    post:
+      operationId: rejectAttendanceDay
+      summary: Apply the reject command to a work day
+      x-flexcrm-implementation-status: planned
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                session_id:
+                  type: string
+                  format: uuid
+              required:
+              - session_id
+      responses:
+        '200':
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                type: object
+        '401':
+          $ref: '#/components/responses/Wave15Error401'
+        '402':
+          $ref: '#/components/responses/Wave15Error402'
+        '403':
+          $ref: '#/components/responses/Wave15Error403'
+        '404':
+          $ref: '#/components/responses/Wave15Error404'
+        '409':
+          $ref: '#/components/responses/Wave15Error409'
+        '422':
+          $ref: '#/components/responses/Wave15Error422'
+        '423':
+          $ref: '#/components/responses/Wave15Error423'
+  /api/v1/attendance/corrections:
+    post:
+      operationId: requestAttendanceCorrection
+      summary: Request a work-day correction within 72 hours
+      x-flexcrm-implementation-status: planned
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                session_id:
+                  type: string
+                  format: uuid
+                proposed_stop_at:
+                  type: string
+                  format: date-time
+              required:
+              - session_id
+              - proposed_stop_at
+      responses:
+        '201':
+          description: Resource created.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                required:
+                - id
+        '401':
+          $ref: '#/components/responses/Wave15Error401'
+        '402':
+          $ref: '#/components/responses/Wave15Error402'
+        '403':
+          $ref: '#/components/responses/Wave15Error403'
+        '404':
+          $ref: '#/components/responses/Wave15Error404'
+        '409':
+          $ref: '#/components/responses/Wave15Error409'
+        '422':
+          $ref: '#/components/responses/Wave15Error422'
+        '423':
+          $ref: '#/components/responses/Wave15Error423'
+  /api/v1/attendance/absences:
+    post:
+      operationId: requestAttendanceAbsence
+      summary: Request an absence covering a half-open date range
+      x-flexcrm-implementation-status: planned
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                starts_on:
+                  type: string
+                  format: date
+                ends_before:
+                  type: string
+                  format: date
+                kind:
+                  type: string
+                  enum:
+                  - vacation
+                  - additional_vacation
+                  - sick_leave
+                  - day_off
+                  - unpaid_leave
+                  - business_trip
+                document_ref:
+                  type: string
+                  format: uuid
+                granularity:
+                  type: string
+                  enum:
+                  - full_day
+                  - partial_day
+                sick_leave_reason:
+                  type: string
+                  enum:
+                  - own_illness
+                  - child_care
+              required:
+              - starts_on
+              - ends_before
+              - kind
+      responses:
+        '201':
+          description: Resource created.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                required:
+                - id
+        '401':
+          $ref: '#/components/responses/Wave15Error401'
+        '402':
+          $ref: '#/components/responses/Wave15Error402'
+        '403':
+          $ref: '#/components/responses/Wave15Error403'
+        '404':
+          $ref: '#/components/responses/Wave15Error404'
+        '409':
+          $ref: '#/components/responses/Wave15Error409'
+        '422':
+          $ref: '#/components/responses/Wave15Error422'
+        '423':
+          $ref: '#/components/responses/Wave15Error423'
+  /api/v1/attendance/timesheets:
+    get:
+      operationId: listAttendanceTimesheets
+      summary: Read timesheets within the active attendance scope
+      x-flexcrm-implementation-status: planned
+      parameters:
+      - name: month
+        in: query
+        required: true
+        schema:
+          type: string
+          pattern: ^[0-9]{4}-(?:0[1-9]|1[0-2])$
+      responses:
+        '200':
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Wave15AttendanceTimesheet'
+        '401':
+          $ref: '#/components/responses/Wave15Error401'
+        '402':
+          $ref: '#/components/responses/Wave15Error402'
+        '403':
+          $ref: '#/components/responses/Wave15Error403'
+        '404':
+          $ref: '#/components/responses/Wave15Error404'
+        '409':
+          $ref: '#/components/responses/Wave15Error409'
+        '422':
+          $ref: '#/components/responses/Wave15Error422'
+        '423':
+          $ref: '#/components/responses/Wave15Error423'
+  /api/v1/attendance/timesheets/export-t13:
+    post:
+      operationId: exportAttendanceT13
+      summary: Render a T-13 snapshot with the selected legal-hold policy
+      x-flexcrm-implementation-status: planned
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                month:
+                  type: string
+                  pattern: ^[0-9]{4}-(?:0[1-9]|1[0-2])$
+                legal_hold_policy:
+                  type: string
+                  enum:
+                  - t13_standard_5y
+                  - t13_hazardous_50y
+              required:
+              - month
+              - legal_hold_policy
+      responses:
+        '202':
+          description: Accepted for processing.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  export_id:
+                    type: string
+                    format: uuid
+                required:
+                - export_id
+        '401':
+          $ref: '#/components/responses/Wave15Error401'
+        '402':
+          $ref: '#/components/responses/Wave15Error402'
+        '403':
+          $ref: '#/components/responses/Wave15Error403'
+        '404':
+          $ref: '#/components/responses/Wave15Error404'
+        '409':
+          $ref: '#/components/responses/Wave15Error409'
+        '422':
+          $ref: '#/components/responses/Wave15Error422'
+        '423':
+          $ref: '#/components/responses/Wave15Error423'
+components:
+  securitySchemes:
+    CrmSession:
+      type: apiKey
+      in: cookie
+      name: flexcrm_session
+      description: Authenticated CRM browser session. Session writes require the CSRF proof.
+  responses:
+    Wave15Error401:
+      description: A valid authentication proof is required.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Wave15Problem'
+    Wave15Error402:
+      description: The operation requires an active subscription or quota.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Wave15Problem'
+    Wave15Error403:
+      description: The active role, tariff or lifecycle state denies access.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Wave15Problem'
+    Wave15Error404:
+      description: The requested record is unavailable in the active scope.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Wave15Problem'
+    Wave15Error409:
+      description: The resource overlaps a reservation or is in a conflicting state.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Wave15Problem'
+    Wave15Error410:
+      description: Vertical data has been purged.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Wave15Problem'
+    Wave15Error422:
+      description: The request fails validation or a domain rule.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Wave15Problem'
+    Wave15Error423:
+      description: An active legal hold or locked period prevents the operation.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Wave15Problem'
+    Wave15Error429:
+      description: The request exceeds the configured rate limit.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Wave15Problem'
+    Wave15Error503:
+      description: The vertical is transitioning or a dependency is unavailable.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Wave15Problem'
+  schemas:
+    Wave15Problem:
+      type: object
+      properties:
+        type:
+          type: string
+          format: uri
+        title:
+          type: string
+          minLength: 1
+          maxLength: 255
+        status:
+          type: integer
+          minimum: 400
+          maximum: 599
+        error_code:
+          type: string
+          minLength: 1
+          maxLength: 255
+        detail:
+          type: string
+          minLength: 1
+          maxLength: 2000
+      required:
+      - type
+      - title
+      - status
+      - error_code
+    Wave15AttendanceTimesheet:
+      type: object
+      properties:
+        codes:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            properties:
+              letter_code:
+                type: string
+                minLength: 1
+                maxLength: 2
+              numeric_code:
+                type: integer
+                minimum: 1
+                maximum: 99
+              payable_minutes:
+                type: integer
+                minimum: 0
+                maximum: 1440
+            required:
+            - letter_code
+            - numeric_code
+            - payable_minutes
+        worked_minutes:
+          type: integer
+          minimum: 0
+          maximum: 1440
+        unconfirmed_excluded_from_payable_hours:
+          const: true
+      description: An auto-closed session appears as НН, numeric code 30, with zero payable minutes.
+x-flexcrm-tariff-slot: app:attendance

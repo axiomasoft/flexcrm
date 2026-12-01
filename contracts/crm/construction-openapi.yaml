@@ -1,0 +1,2000 @@
+openapi: 3.1.0
+info:
+  title: FlexCRM Construction
+  version: 1.0.0
+security:
+- CrmSession: []
+paths:
+  /api/v1/apps/construction/objects:
+    get:
+      operationId: constructionListObjects
+      summary: List visible objects
+      responses:
+        '200':
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        code:
+                          type: string
+                          minLength: 1
+                          maxLength: 64
+                        name:
+                          type: string
+                          minLength: 1
+                          maxLength: 200
+                        object_kind:
+                          type: string
+                          minLength: 1
+                          maxLength: 64
+                        contract_amount_excl_vat_minor:
+                          type: integer
+                          minimum: 0
+                        id:
+                          type: string
+                          format: uuid
+                        status:
+                          type: string
+                          minLength: 1
+                          maxLength: 64
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Wave15Error401'
+        '402':
+          $ref: '#/components/responses/Wave15Error402'
+        '403':
+          $ref: '#/components/responses/Wave15Error403'
+        '404':
+          $ref: '#/components/responses/Wave15Error404'
+        '409':
+          $ref: '#/components/responses/Wave15Error409'
+        '410':
+          $ref: '#/components/responses/Wave15Error410'
+        '422':
+          $ref: '#/components/responses/Wave15Error422'
+        '423':
+          $ref: '#/components/responses/Wave15Error423'
+        '429':
+          $ref: '#/components/responses/Wave15Error429'
+        '503':
+          $ref: '#/components/responses/Wave15Error503'
+    post:
+      operationId: constructionCreateObject
+      summary: Create a construction object
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                code:
+                  type: string
+                  minLength: 1
+                  maxLength: 64
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 200
+                object_kind:
+                  type: string
+                  minLength: 1
+                  maxLength: 64
+                contract_amount_excl_vat_minor:
+                  type: integer
+                  minimum: 0
+              required:
+              - code
+              - name
+      responses:
+        '201':
+          description: Resource created.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                required:
+                - id
+        '401':
+          $ref: '#/components/responses/Wave15Error401'
+        '402':
+          $ref: '#/components/responses/Wave15Error402'
+        '403':
+          $ref: '#/components/responses/Wave15Error403'
+        '404':
+          $ref: '#/components/responses/Wave15Error404'
+        '409':
+          $ref: '#/components/responses/Wave15Error409'
+        '410':
+          $ref: '#/components/responses/Wave15Error410'
+        '422':
+          $ref: '#/components/responses/Wave15Error422'
+        '423':
+          $ref: '#/components/responses/Wave15Error423'
+        '429':
+          $ref: '#/components/responses/Wave15Error429'
+        '503':
+          $ref: '#/components/responses/Wave15Error503'
+  /api/v1/apps/construction/work-orders:
+    get:
+      operationId: constructionListWorkOrders
+      summary: List visible work-orders
+      responses:
+        '200':
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        object_id:
+                          type: string
+                          format: uuid
+                        title:
+                          type: string
+                          minLength: 1
+                          maxLength: 200
+                        assignee_kind:
+                          type: string
+                          enum:
+                          - own_crew
+                          - external_subcontractor
+                          - l2_holding_subcontractor
+                        wbs_node_id:
+                          type:
+                          - string
+                          - 'null'
+                          format: uuid
+                        intercompany_contract_id:
+                          type:
+                          - string
+                          - 'null'
+                          format: uuid
+                        contractor_crm_company_id:
+                          type:
+                          - string
+                          - 'null'
+                          format: uuid
+                        subcontract_amount_minor:
+                          type: integer
+                          minimum: 0
+                        id:
+                          type: string
+                          format: uuid
+                        status:
+                          type: string
+                          minLength: 1
+                          maxLength: 64
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Wave15Error401'
+        '402':
+          $ref: '#/components/responses/Wave15Error402'
+        '403':
+          $ref: '#/components/responses/Wave15Error403'
+        '404':
+          $ref: '#/components/responses/Wave15Error404'
+        '409':
+          $ref: '#/components/responses/Wave15Error409'
+        '410':
+          $ref: '#/components/responses/Wave15Error410'
+        '422':
+          $ref: '#/components/responses/Wave15Error422'
+        '423':
+          $ref: '#/components/responses/Wave15Error423'
+        '429':
+          $ref: '#/components/responses/Wave15Error429'
+        '503':
+          $ref: '#/components/responses/Wave15Error503'
+    post:
+      operationId: constructionCreateWorkOrder
+      summary: Record work orders
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                object_id:
+                  type: string
+                  format: uuid
+                title:
+                  type: string
+                  minLength: 1
+                  maxLength: 200
+                assignee_kind:
+                  type: string
+                  enum:
+                  - own_crew
+                  - external_subcontractor
+                  - l2_holding_subcontractor
+                wbs_node_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+                intercompany_contract_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+                contractor_crm_company_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+                subcontract_amount_minor:
+                  type: integer
+                  minimum: 0
+              required:
+              - object_id
+              - title
+              - assignee_kind
+      responses:
+        '201':
+          description: Resource created.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                required:
+                - id
+        '401':
+          $ref: '#/components/responses/Wave15Error401'
+        '402':
+          $ref: '#/components/responses/Wave15Error402'
+        '403':
+          $ref: '#/components/responses/Wave15Error403'
+        '404':
+          $ref: '#/components/responses/Wave15Error404'
+        '409':
+          $ref: '#/components/responses/Wave15Error409'
+        '410':
+          $ref: '#/components/responses/Wave15Error410'
+        '422':
+          $ref: '#/components/responses/Wave15Error422'
+        '423':
+          $ref: '#/components/responses/Wave15Error423'
+        '429':
+          $ref: '#/components/responses/Wave15Error429'
+        '503':
+          $ref: '#/components/responses/Wave15Error503'
+  /api/v1/apps/construction/ks-acts:
+    get:
+      operationId: constructionListKsActs
+      summary: List visible ks-acts
+      responses:
+        '200':
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        object_id:
+                          type: string
+                          format: uuid
+                        estimate_id:
+                          type: string
+                          format: uuid
+                        work_order_id:
+                          type:
+                          - string
+                          - 'null'
+                          format: uuid
+                        act_number:
+                          type: string
+                          minLength: 1
+                          maxLength: 96
+                        act_kind:
+                          type: string
+                          enum:
+                          - ks2
+                          - ks3
+                          - ks2_ks3_bundle
+                        act_direction:
+                          type: string
+                          enum:
+                          - client_outbound
+                          - subcontract_inbound
+                          - subcontract_outbound
+                        period_from:
+                          type: string
+                          format: date
+                        period_to:
+                          type: string
+                          format: date
+                        id:
+                          type: string
+                          format: uuid
+                        status:
+                          type: string
+                          minLength: 1
+                          maxLength: 64
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Wave15Error401'
+        '402':
+          $ref: '#/components/responses/Wave15Error402'
+        '403':
+          $ref: '#/components/responses/Wave15Error403'
+        '404':
+          $ref: '#/components/responses/Wave15Error404'
+        '409':
+          $ref: '#/components/responses/Wave15Error409'
+        '410':
+          $ref: '#/components/responses/Wave15Error410'
+        '422':
+          $ref: '#/components/responses/Wave15Error422'
+        '423':
+          $ref: '#/components/responses/Wave15Error423'
+        '429':
+          $ref: '#/components/responses/Wave15Error429'
+        '503':
+          $ref: '#/components/responses/Wave15Error503'
+    post:
+      operationId: constructionAssembleKsAct
+      summary: Record ks acts
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                object_id:
+                  type: string
+                  format: uuid
+                estimate_id:
+                  type: string
+                  format: uuid
+                work_order_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+                act_number:
+                  type: string
+                  minLength: 1
+                  maxLength: 96
+                act_kind:
+                  type: string
+                  enum:
+                  - ks2
+                  - ks3
+                  - ks2_ks3_bundle
+                act_direction:
+                  type: string
+                  enum:
+                  - client_outbound
+                  - subcontract_inbound
+                  - subcontract_outbound
+                period_from:
+                  type: string
+                  format: date
+                period_to:
+                  type: string
+                  format: date
+                lines:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      estimate_item_id:
+                        type: string
+                        format: uuid
+                      change_order_id:
+                        type:
+                        - string
+                        - 'null'
+                        format: uuid
+                      accepted_qty:
+                        type: string
+                        pattern: ^(?!0(?:\.0{1,4})?$)(?:0|[1-9][0-9]{0,13})(?:\.[0-9]{1,4})?$
+                      unit_price_minor:
+                        type: integer
+                        minimum: 0
+                    required:
+                    - estimate_item_id
+                    - accepted_qty
+                    - unit_price_minor
+                  maxItems: 250
+              required:
+              - object_id
+              - estimate_id
+              - act_number
+              - act_kind
+              - act_direction
+              - period_from
+              - period_to
+              - lines
+      responses:
+        '201':
+          description: Resource created.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                required:
+                - id
+        '401':
+          $ref: '#/components/responses/Wave15Error401'
+        '402':
+          $ref: '#/components/responses/Wave15Error402'
+        '403':
+          $ref: '#/components/responses/Wave15Error403'
+        '404':
+          $ref: '#/components/responses/Wave15Error404'
+        '409':
+          $ref: '#/components/responses/Wave15Error409'
+        '410':
+          $ref: '#/components/responses/Wave15Error410'
+        '422':
+          $ref: '#/components/responses/Wave15Error422'
+        '423':
+          $ref: '#/components/responses/Wave15Error423'
+        '429':
+          $ref: '#/components/responses/Wave15Error429'
+        '503':
+          $ref: '#/components/responses/Wave15Error503'
+  /api/v1/apps/construction/objects/{id}:
+    patch:
+      operationId: constructionUpdateObject
+      summary: Update a construction object
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 200
+                object_kind:
+                  type: string
+                  minLength: 1
+                  maxLength: 64
+                contract_amount_excl_vat_minor:
+                  type: integer
+                  minimum: 0
+              required: []
+      responses:
+        '204':
+          description: Operation completed.
+        '401':
+          $ref: '#/components/responses/Wave15Error401'
+        '402':
+          $ref: '#/components/responses/Wave15Error402'
+        '403':
+          $ref: '#/components/responses/Wave15Error403'
+        '404':
+          $ref: '#/components/responses/Wave15Error404'
+        '409':
+          $ref: '#/components/responses/Wave15Error409'
+        '410':
+          $ref: '#/components/responses/Wave15Error410'
+        '422':
+          $ref: '#/components/responses/Wave15Error422'
+        '423':
+          $ref: '#/components/responses/Wave15Error423'
+        '429':
+          $ref: '#/components/responses/Wave15Error429'
+        '503':
+          $ref: '#/components/responses/Wave15Error503'
+  /api/v1/apps/construction/requests:
+    post:
+      operationId: constructionCreateRequest
+      summary: Record requests
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                object_id:
+                  type: string
+                  format: uuid
+                request_kind:
+                  type: string
+                  enum:
+                  - material
+                  - subcontract
+                title:
+                  type: string
+                  minLength: 1
+                  maxLength: 200
+              required:
+              - object_id
+              - request_kind
+              - title
+      responses:
+        '201':
+          description: Resource created.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                required:
+                - id
+        '401':
+          $ref: '#/components/responses/Wave15Error401'
+        '402':
+          $ref: '#/components/responses/Wave15Error402'
+        '403':
+          $ref: '#/components/responses/Wave15Error403'
+        '404':
+          $ref: '#/components/responses/Wave15Error404'
+        '409':
+          $ref: '#/components/responses/Wave15Error409'
+        '410':
+          $ref: '#/components/responses/Wave15Error410'
+        '422':
+          $ref: '#/components/responses/Wave15Error422'
+        '423':
+          $ref: '#/components/responses/Wave15Error423'
+        '429':
+          $ref: '#/components/responses/Wave15Error429'
+        '503':
+          $ref: '#/components/responses/Wave15Error503'
+  /api/v1/apps/construction/works:
+    post:
+      operationId: constructionRecordWork
+      summary: Record works
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                work_order_id:
+                  type: string
+                  format: uuid
+                estimate_item_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+                work_date:
+                  type: string
+                  format: date
+                executed_qty:
+                  type: string
+                  pattern: ^(?!0(?:\.0{1,4})?$)(?:0|[1-9][0-9]{0,13})(?:\.[0-9]{1,4})?$
+              required:
+              - work_order_id
+              - work_date
+              - executed_qty
+      responses:
+        '201':
+          description: Resource created.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                required:
+                - id
+        '401':
+          $ref: '#/components/responses/Wave15Error401'
+        '402':
+          $ref: '#/components/responses/Wave15Error402'
+        '403':
+          $ref: '#/components/responses/Wave15Error403'
+        '404':
+          $ref: '#/components/responses/Wave15Error404'
+        '409':
+          $ref: '#/components/responses/Wave15Error409'
+        '410':
+          $ref: '#/components/responses/Wave15Error410'
+        '422':
+          $ref: '#/components/responses/Wave15Error422'
+        '423':
+          $ref: '#/components/responses/Wave15Error423'
+        '429':
+          $ref: '#/components/responses/Wave15Error429'
+        '503':
+          $ref: '#/components/responses/Wave15Error503'
+  /api/v1/apps/construction/estimates/{id}/validate:
+    post:
+      operationId: constructionValidateEstimate421Pr
+      summary: Queue 421/pr estimate validation
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                source_ref:
+                  type: string
+                  maxLength: 512
+                  pattern: ^vaulter:[a-zA-Z0-9_:.\/-]+$
+                source_sha256:
+                  type: string
+                  pattern: ^[a-f0-9]{64}$
+              required:
+              - source_ref
+              - source_sha256
+      responses:
+        '202':
+          description: Accepted for processing.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  operation_id:
+                    type: string
+                    format: uuid
+                  status:
+                    const: validating
+                required:
+                - operation_id
+                - status
+        '401':
+          $ref: '#/components/responses/Wave15Error401'
+        '402':
+          $ref: '#/components/responses/Wave15Error402'
+        '403':
+          $ref: '#/components/responses/Wave15Error403'
+        '404':
+          $ref: '#/components/responses/Wave15Error404'
+        '409':
+          $ref: '#/components/responses/Wave15Error409'
+        '410':
+          $ref: '#/components/responses/Wave15Error410'
+        '422':
+          $ref: '#/components/responses/Wave15Error422'
+        '423':
+          $ref: '#/components/responses/Wave15Error423'
+        '429':
+          $ref: '#/components/responses/Wave15Error429'
+        '503':
+          $ref: '#/components/responses/Wave15Error503'
+  /api/v1/apps/construction/ks-acts/{id}/review:
+    post:
+      operationId: constructionReviewKsAct
+      summary: Move a draft act to review
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: Operation completed.
+        '401':
+          $ref: '#/components/responses/Wave15Error401'
+        '402':
+          $ref: '#/components/responses/Wave15Error402'
+        '403':
+          $ref: '#/components/responses/Wave15Error403'
+        '404':
+          $ref: '#/components/responses/Wave15Error404'
+        '409':
+          $ref: '#/components/responses/Wave15Error409'
+        '410':
+          $ref: '#/components/responses/Wave15Error410'
+        '422':
+          $ref: '#/components/responses/Wave15Error422'
+        '423':
+          $ref: '#/components/responses/Wave15Error423'
+        '429':
+          $ref: '#/components/responses/Wave15Error429'
+        '503':
+          $ref: '#/components/responses/Wave15Error503'
+  /api/v1/apps/construction/ks-acts/{id}/sign:
+    post:
+      operationId: constructionSignKsAct
+      summary: Reserve KS act signing until an immutable artifact is confirmed
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '202':
+          description: Accepted for processing.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  operation_id:
+                    type: string
+                    format: uuid
+                  status:
+                    const: pending_sign
+                required:
+                - operation_id
+                - status
+        '401':
+          $ref: '#/components/responses/Wave15Error401'
+        '402':
+          $ref: '#/components/responses/Wave15Error402'
+        '403':
+          $ref: '#/components/responses/Wave15Error403'
+        '404':
+          $ref: '#/components/responses/Wave15Error404'
+        '409':
+          $ref: '#/components/responses/Wave15Error409'
+        '410':
+          $ref: '#/components/responses/Wave15Error410'
+        '422':
+          $ref: '#/components/responses/Wave15Error422'
+        '423':
+          $ref: '#/components/responses/Wave15Error423'
+        '429':
+          $ref: '#/components/responses/Wave15Error429'
+        '503':
+          $ref: '#/components/responses/Wave15Error503'
+  /api/v1/apps/construction/objects/{id}/requests:
+    get:
+      operationId: constructionListObjectRequests
+      summary: List object requests
+      x-flexcrm-implementation-status: planned
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        request_kind:
+                          type: string
+                          enum:
+                          - material
+                          - subcontract
+                        title:
+                          type: string
+                          minLength: 1
+                          maxLength: 200
+                        id:
+                          type: string
+                          format: uuid
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Wave15Error401'
+        '402':
+          $ref: '#/components/responses/Wave15Error402'
+        '403':
+          $ref: '#/components/responses/Wave15Error403'
+        '404':
+          $ref: '#/components/responses/Wave15Error404'
+        '409':
+          $ref: '#/components/responses/Wave15Error409'
+        '410':
+          $ref: '#/components/responses/Wave15Error410'
+        '422':
+          $ref: '#/components/responses/Wave15Error422'
+        '423':
+          $ref: '#/components/responses/Wave15Error423'
+        '429':
+          $ref: '#/components/responses/Wave15Error429'
+        '503':
+          $ref: '#/components/responses/Wave15Error503'
+    post:
+      operationId: constructionCreateObjectRequests
+      summary: Record object requests
+      x-flexcrm-implementation-status: planned
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                request_kind:
+                  type: string
+                  enum:
+                  - material
+                  - subcontract
+                title:
+                  type: string
+                  minLength: 1
+                  maxLength: 200
+              required:
+              - request_kind
+              - title
+      responses:
+        '201':
+          description: Resource created.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                required:
+                - id
+        '401':
+          $ref: '#/components/responses/Wave15Error401'
+        '402':
+          $ref: '#/components/responses/Wave15Error402'
+        '403':
+          $ref: '#/components/responses/Wave15Error403'
+        '404':
+          $ref: '#/components/responses/Wave15Error404'
+        '409':
+          $ref: '#/components/responses/Wave15Error409'
+        '410':
+          $ref: '#/components/responses/Wave15Error410'
+        '422':
+          $ref: '#/components/responses/Wave15Error422'
+        '423':
+          $ref: '#/components/responses/Wave15Error423'
+        '429':
+          $ref: '#/components/responses/Wave15Error429'
+        '503':
+          $ref: '#/components/responses/Wave15Error503'
+  /api/v1/apps/construction/objects/{id}/work-orders:
+    get:
+      operationId: constructionListObjectWorkOrders
+      summary: List object work orders
+      x-flexcrm-implementation-status: planned
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        title:
+                          type: string
+                          minLength: 1
+                          maxLength: 200
+                        assignee_kind:
+                          type: string
+                          enum:
+                          - own_crew
+                          - external_subcontractor
+                          - l2_holding_subcontractor
+                        wbs_node_id:
+                          type:
+                          - string
+                          - 'null'
+                          format: uuid
+                        intercompany_contract_id:
+                          type:
+                          - string
+                          - 'null'
+                          format: uuid
+                        contractor_crm_company_id:
+                          type:
+                          - string
+                          - 'null'
+                          format: uuid
+                        subcontract_amount_minor:
+                          type: integer
+                          minimum: 0
+                        id:
+                          type: string
+                          format: uuid
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Wave15Error401'
+        '402':
+          $ref: '#/components/responses/Wave15Error402'
+        '403':
+          $ref: '#/components/responses/Wave15Error403'
+        '404':
+          $ref: '#/components/responses/Wave15Error404'
+        '409':
+          $ref: '#/components/responses/Wave15Error409'
+        '410':
+          $ref: '#/components/responses/Wave15Error410'
+        '422':
+          $ref: '#/components/responses/Wave15Error422'
+        '423':
+          $ref: '#/components/responses/Wave15Error423'
+        '429':
+          $ref: '#/components/responses/Wave15Error429'
+        '503':
+          $ref: '#/components/responses/Wave15Error503'
+    post:
+      operationId: constructionCreateObjectWorkOrders
+      summary: Record object work orders
+      x-flexcrm-implementation-status: planned
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                title:
+                  type: string
+                  minLength: 1
+                  maxLength: 200
+                assignee_kind:
+                  type: string
+                  enum:
+                  - own_crew
+                  - external_subcontractor
+                  - l2_holding_subcontractor
+                wbs_node_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+                intercompany_contract_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+                contractor_crm_company_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+                subcontract_amount_minor:
+                  type: integer
+                  minimum: 0
+              required:
+              - title
+              - assignee_kind
+      responses:
+        '201':
+          description: Resource created.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                required:
+                - id
+        '401':
+          $ref: '#/components/responses/Wave15Error401'
+        '402':
+          $ref: '#/components/responses/Wave15Error402'
+        '403':
+          $ref: '#/components/responses/Wave15Error403'
+        '404':
+          $ref: '#/components/responses/Wave15Error404'
+        '409':
+          $ref: '#/components/responses/Wave15Error409'
+        '410':
+          $ref: '#/components/responses/Wave15Error410'
+        '422':
+          $ref: '#/components/responses/Wave15Error422'
+        '423':
+          $ref: '#/components/responses/Wave15Error423'
+        '429':
+          $ref: '#/components/responses/Wave15Error429'
+        '503':
+          $ref: '#/components/responses/Wave15Error503'
+  /api/v1/apps/construction/objects/{id}/works:
+    get:
+      operationId: constructionListObjectWorks
+      summary: List object works
+      x-flexcrm-implementation-status: planned
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        work_order_id:
+                          type: string
+                          format: uuid
+                        estimate_item_id:
+                          type:
+                          - string
+                          - 'null'
+                          format: uuid
+                        work_date:
+                          type: string
+                          format: date
+                        executed_qty:
+                          type: string
+                          pattern: ^(?!0(?:\.0{1,4})?$)(?:0|[1-9][0-9]{0,13})(?:\.[0-9]{1,4})?$
+                        id:
+                          type: string
+                          format: uuid
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Wave15Error401'
+        '402':
+          $ref: '#/components/responses/Wave15Error402'
+        '403':
+          $ref: '#/components/responses/Wave15Error403'
+        '404':
+          $ref: '#/components/responses/Wave15Error404'
+        '409':
+          $ref: '#/components/responses/Wave15Error409'
+        '410':
+          $ref: '#/components/responses/Wave15Error410'
+        '422':
+          $ref: '#/components/responses/Wave15Error422'
+        '423':
+          $ref: '#/components/responses/Wave15Error423'
+        '429':
+          $ref: '#/components/responses/Wave15Error429'
+        '503':
+          $ref: '#/components/responses/Wave15Error503'
+    post:
+      operationId: constructionCreateObjectWorks
+      summary: Record object works
+      x-flexcrm-implementation-status: planned
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                work_order_id:
+                  type: string
+                  format: uuid
+                estimate_item_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+                work_date:
+                  type: string
+                  format: date
+                executed_qty:
+                  type: string
+                  pattern: ^(?!0(?:\.0{1,4})?$)(?:0|[1-9][0-9]{0,13})(?:\.[0-9]{1,4})?$
+              required:
+              - work_order_id
+              - work_date
+              - executed_qty
+      responses:
+        '201':
+          description: Resource created.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                required:
+                - id
+        '401':
+          $ref: '#/components/responses/Wave15Error401'
+        '402':
+          $ref: '#/components/responses/Wave15Error402'
+        '403':
+          $ref: '#/components/responses/Wave15Error403'
+        '404':
+          $ref: '#/components/responses/Wave15Error404'
+        '409':
+          $ref: '#/components/responses/Wave15Error409'
+        '410':
+          $ref: '#/components/responses/Wave15Error410'
+        '422':
+          $ref: '#/components/responses/Wave15Error422'
+        '423':
+          $ref: '#/components/responses/Wave15Error423'
+        '429':
+          $ref: '#/components/responses/Wave15Error429'
+        '503':
+          $ref: '#/components/responses/Wave15Error503'
+  /api/v1/apps/construction/objects/{id}/estimates:
+    get:
+      operationId: constructionListObjectEstimates
+      summary: List object estimates
+      x-flexcrm-implementation-status: planned
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        source_ref:
+                          type: string
+                          maxLength: 512
+                          pattern: ^vaulter:[a-zA-Z0-9_:.\/-]+$
+                        id:
+                          type: string
+                          format: uuid
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Wave15Error401'
+        '402':
+          $ref: '#/components/responses/Wave15Error402'
+        '403':
+          $ref: '#/components/responses/Wave15Error403'
+        '404':
+          $ref: '#/components/responses/Wave15Error404'
+        '409':
+          $ref: '#/components/responses/Wave15Error409'
+        '410':
+          $ref: '#/components/responses/Wave15Error410'
+        '422':
+          $ref: '#/components/responses/Wave15Error422'
+        '423':
+          $ref: '#/components/responses/Wave15Error423'
+        '429':
+          $ref: '#/components/responses/Wave15Error429'
+        '503':
+          $ref: '#/components/responses/Wave15Error503'
+    post:
+      operationId: constructionCreateObjectEstimates
+      summary: Record object estimates
+      x-flexcrm-implementation-status: planned
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                source_ref:
+                  type: string
+                  maxLength: 512
+                  pattern: ^vaulter:[a-zA-Z0-9_:.\/-]+$
+              required:
+              - source_ref
+      responses:
+        '201':
+          description: Resource created.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                required:
+                - id
+        '401':
+          $ref: '#/components/responses/Wave15Error401'
+        '402':
+          $ref: '#/components/responses/Wave15Error402'
+        '403':
+          $ref: '#/components/responses/Wave15Error403'
+        '404':
+          $ref: '#/components/responses/Wave15Error404'
+        '409':
+          $ref: '#/components/responses/Wave15Error409'
+        '410':
+          $ref: '#/components/responses/Wave15Error410'
+        '422':
+          $ref: '#/components/responses/Wave15Error422'
+        '423':
+          $ref: '#/components/responses/Wave15Error423'
+        '429':
+          $ref: '#/components/responses/Wave15Error429'
+        '503':
+          $ref: '#/components/responses/Wave15Error503'
+  /api/v1/apps/construction/objects/{id}/ks-acts:
+    get:
+      operationId: constructionListObjectKsActs
+      summary: List object ks acts
+      x-flexcrm-implementation-status: planned
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        estimate_id:
+                          type: string
+                          format: uuid
+                        work_order_id:
+                          type:
+                          - string
+                          - 'null'
+                          format: uuid
+                        act_number:
+                          type: string
+                          minLength: 1
+                          maxLength: 96
+                        act_kind:
+                          type: string
+                          enum:
+                          - ks2
+                          - ks3
+                          - ks2_ks3_bundle
+                        act_direction:
+                          type: string
+                          enum:
+                          - client_outbound
+                          - subcontract_inbound
+                          - subcontract_outbound
+                        period_from:
+                          type: string
+                          format: date
+                        period_to:
+                          type: string
+                          format: date
+                        lines:
+                          type: array
+                          items:
+                            type: object
+                            additionalProperties: false
+                            properties:
+                              estimate_item_id:
+                                type: string
+                                format: uuid
+                              change_order_id:
+                                type:
+                                - string
+                                - 'null'
+                                format: uuid
+                              accepted_qty:
+                                type: string
+                                pattern: ^(?!0(?:\.0{1,4})?$)(?:0|[1-9][0-9]{0,13})(?:\.[0-9]{1,4})?$
+                              unit_price_minor:
+                                type: integer
+                                minimum: 0
+                            required:
+                            - estimate_item_id
+                            - accepted_qty
+                            - unit_price_minor
+                          maxItems: 250
+                        id:
+                          type: string
+                          format: uuid
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Wave15Error401'
+        '402':
+          $ref: '#/components/responses/Wave15Error402'
+        '403':
+          $ref: '#/components/responses/Wave15Error403'
+        '404':
+          $ref: '#/components/responses/Wave15Error404'
+        '409':
+          $ref: '#/components/responses/Wave15Error409'
+        '410':
+          $ref: '#/components/responses/Wave15Error410'
+        '422':
+          $ref: '#/components/responses/Wave15Error422'
+        '423':
+          $ref: '#/components/responses/Wave15Error423'
+        '429':
+          $ref: '#/components/responses/Wave15Error429'
+        '503':
+          $ref: '#/components/responses/Wave15Error503'
+    post:
+      operationId: constructionCreateObjectKsActs
+      summary: Record object ks acts
+      x-flexcrm-implementation-status: planned
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                estimate_id:
+                  type: string
+                  format: uuid
+                work_order_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+                act_number:
+                  type: string
+                  minLength: 1
+                  maxLength: 96
+                act_kind:
+                  type: string
+                  enum:
+                  - ks2
+                  - ks3
+                  - ks2_ks3_bundle
+                act_direction:
+                  type: string
+                  enum:
+                  - client_outbound
+                  - subcontract_inbound
+                  - subcontract_outbound
+                period_from:
+                  type: string
+                  format: date
+                period_to:
+                  type: string
+                  format: date
+                lines:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      estimate_item_id:
+                        type: string
+                        format: uuid
+                      change_order_id:
+                        type:
+                        - string
+                        - 'null'
+                        format: uuid
+                      accepted_qty:
+                        type: string
+                        pattern: ^(?!0(?:\.0{1,4})?$)(?:0|[1-9][0-9]{0,13})(?:\.[0-9]{1,4})?$
+                      unit_price_minor:
+                        type: integer
+                        minimum: 0
+                    required:
+                    - estimate_item_id
+                    - accepted_qty
+                    - unit_price_minor
+                  maxItems: 250
+              required:
+              - estimate_id
+              - act_number
+              - act_kind
+              - act_direction
+              - period_from
+              - period_to
+              - lines
+      responses:
+        '201':
+          description: Resource created.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                required:
+                - id
+        '401':
+          $ref: '#/components/responses/Wave15Error401'
+        '402':
+          $ref: '#/components/responses/Wave15Error402'
+        '403':
+          $ref: '#/components/responses/Wave15Error403'
+        '404':
+          $ref: '#/components/responses/Wave15Error404'
+        '409':
+          $ref: '#/components/responses/Wave15Error409'
+        '410':
+          $ref: '#/components/responses/Wave15Error410'
+        '422':
+          $ref: '#/components/responses/Wave15Error422'
+        '423':
+          $ref: '#/components/responses/Wave15Error423'
+        '429':
+          $ref: '#/components/responses/Wave15Error429'
+        '503':
+          $ref: '#/components/responses/Wave15Error503'
+  /api/v1/apps/construction/requests/{id}/submit:
+    post:
+      operationId: constructionSubmitRequest
+      summary: Submit a construction request for approval
+      x-flexcrm-implementation-status: planned
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '202':
+          description: Accepted for processing.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  operation_id:
+                    type: string
+                    format: uuid
+                required:
+                - operation_id
+        '401':
+          $ref: '#/components/responses/Wave15Error401'
+        '402':
+          $ref: '#/components/responses/Wave15Error402'
+        '403':
+          $ref: '#/components/responses/Wave15Error403'
+        '404':
+          $ref: '#/components/responses/Wave15Error404'
+        '409':
+          $ref: '#/components/responses/Wave15Error409'
+        '410':
+          $ref: '#/components/responses/Wave15Error410'
+        '422':
+          $ref: '#/components/responses/Wave15Error422'
+        '423':
+          $ref: '#/components/responses/Wave15Error423'
+        '429':
+          $ref: '#/components/responses/Wave15Error429'
+        '503':
+          $ref: '#/components/responses/Wave15Error503'
+  /api/v1/apps/construction/work-orders/{id}/transition:
+    post:
+      operationId: constructionTransitionWorkOrder
+      summary: Advance a work order state
+      x-flexcrm-implementation-status: planned
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '202':
+          description: Accepted for processing.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  operation_id:
+                    type: string
+                    format: uuid
+                required:
+                - operation_id
+        '401':
+          $ref: '#/components/responses/Wave15Error401'
+        '402':
+          $ref: '#/components/responses/Wave15Error402'
+        '403':
+          $ref: '#/components/responses/Wave15Error403'
+        '404':
+          $ref: '#/components/responses/Wave15Error404'
+        '409':
+          $ref: '#/components/responses/Wave15Error409'
+        '410':
+          $ref: '#/components/responses/Wave15Error410'
+        '422':
+          $ref: '#/components/responses/Wave15Error422'
+        '423':
+          $ref: '#/components/responses/Wave15Error423'
+        '429':
+          $ref: '#/components/responses/Wave15Error429'
+        '503':
+          $ref: '#/components/responses/Wave15Error503'
+  /api/v1/apps/construction/estimates/{id}/propose-repair:
+    post:
+      operationId: constructionProposeEstimateRepair
+      summary: Create an unapplied spreadsheet repair draft
+      x-flexcrm-implementation-status: planned
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '202':
+          description: Accepted for processing.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  operation_id:
+                    type: string
+                    format: uuid
+                required:
+                - operation_id
+        '401':
+          $ref: '#/components/responses/Wave15Error401'
+        '402':
+          $ref: '#/components/responses/Wave15Error402'
+        '403':
+          $ref: '#/components/responses/Wave15Error403'
+        '404':
+          $ref: '#/components/responses/Wave15Error404'
+        '409':
+          $ref: '#/components/responses/Wave15Error409'
+        '410':
+          $ref: '#/components/responses/Wave15Error410'
+        '422':
+          $ref: '#/components/responses/Wave15Error422'
+        '423':
+          $ref: '#/components/responses/Wave15Error423'
+        '429':
+          $ref: '#/components/responses/Wave15Error429'
+        '503':
+          $ref: '#/components/responses/Wave15Error503'
+  /api/v1/apps/construction/estimates/{id}/approve:
+    post:
+      operationId: constructionApproveEstimate
+      summary: Approve an estimate subject to 402-ФЗ retention
+      x-flexcrm-implementation-status: planned
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '202':
+          description: Accepted for processing.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  operation_id:
+                    type: string
+                    format: uuid
+                required:
+                - operation_id
+        '401':
+          $ref: '#/components/responses/Wave15Error401'
+        '402':
+          $ref: '#/components/responses/Wave15Error402'
+        '403':
+          $ref: '#/components/responses/Wave15Error403'
+        '404':
+          $ref: '#/components/responses/Wave15Error404'
+        '409':
+          $ref: '#/components/responses/Wave15Error409'
+        '410':
+          $ref: '#/components/responses/Wave15Error410'
+        '422':
+          $ref: '#/components/responses/Wave15Error422'
+        '423':
+          $ref: '#/components/responses/Wave15Error423'
+        '429':
+          $ref: '#/components/responses/Wave15Error429'
+        '503':
+          $ref: '#/components/responses/Wave15Error503'
+  /api/v1/apps/construction/ks-acts/{id}/render-pdf:
+    post:
+      operationId: constructionRenderKsActPdf
+      summary: Queue rendering of the KS act PDF
+      x-flexcrm-implementation-status: planned
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '202':
+          description: Accepted for processing.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  operation_id:
+                    type: string
+                    format: uuid
+                required:
+                - operation_id
+        '401':
+          $ref: '#/components/responses/Wave15Error401'
+        '402':
+          $ref: '#/components/responses/Wave15Error402'
+        '403':
+          $ref: '#/components/responses/Wave15Error403'
+        '404':
+          $ref: '#/components/responses/Wave15Error404'
+        '409':
+          $ref: '#/components/responses/Wave15Error409'
+        '410':
+          $ref: '#/components/responses/Wave15Error410'
+        '422':
+          $ref: '#/components/responses/Wave15Error422'
+        '423':
+          $ref: '#/components/responses/Wave15Error423'
+        '429':
+          $ref: '#/components/responses/Wave15Error429'
+        '503':
+          $ref: '#/components/responses/Wave15Error503'
+  /api/v1/apps/construction/external-submissions:
+    post:
+      operationId: constructionSubmitExternalPackage
+      summary: Queue a confirmed package for governed external delivery
+      x-flexcrm-implementation-status: planned
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                submission_id:
+                  type: string
+                  format: uuid
+              required:
+              - submission_id
+      responses:
+        '202':
+          description: Accepted for processing.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  operation_id:
+                    type: string
+                    format: uuid
+                required:
+                - operation_id
+        '401':
+          $ref: '#/components/responses/Wave15Error401'
+        '402':
+          $ref: '#/components/responses/Wave15Error402'
+        '403':
+          $ref: '#/components/responses/Wave15Error403'
+        '404':
+          $ref: '#/components/responses/Wave15Error404'
+        '409':
+          $ref: '#/components/responses/Wave15Error409'
+        '410':
+          $ref: '#/components/responses/Wave15Error410'
+        '422':
+          $ref: '#/components/responses/Wave15Error422'
+        '423':
+          $ref: '#/components/responses/Wave15Error423'
+        '429':
+          $ref: '#/components/responses/Wave15Error429'
+        '503':
+          $ref: '#/components/responses/Wave15Error503'
+  /api/v1/apps/construction/external-submissions/{id}:
+    get:
+      operationId: constructionGetExternalSubmission
+      summary: Read the current external submission status
+      x-flexcrm-implementation-status: planned
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  status:
+                    type: string
+                    minLength: 1
+                    maxLength: 64
+                required:
+                - id
+                - status
+        '401':
+          $ref: '#/components/responses/Wave15Error401'
+        '402':
+          $ref: '#/components/responses/Wave15Error402'
+        '403':
+          $ref: '#/components/responses/Wave15Error403'
+        '404':
+          $ref: '#/components/responses/Wave15Error404'
+        '409':
+          $ref: '#/components/responses/Wave15Error409'
+        '410':
+          $ref: '#/components/responses/Wave15Error410'
+        '422':
+          $ref: '#/components/responses/Wave15Error422'
+        '423':
+          $ref: '#/components/responses/Wave15Error423'
+        '429':
+          $ref: '#/components/responses/Wave15Error429'
+        '503':
+          $ref: '#/components/responses/Wave15Error503'
+components:
+  securitySchemes:
+    CrmSession:
+      type: apiKey
+      in: cookie
+      name: flexcrm_session
+      description: Authenticated CRM browser session. Session writes require the CSRF proof.
+  responses:
+    Wave15Error401:
+      description: A valid authentication proof is required.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Wave15Problem'
+    Wave15Error402:
+      description: The operation requires an active subscription or quota.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Wave15Problem'
+    Wave15Error403:
+      description: The active role, tariff or lifecycle state denies access.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Wave15Problem'
+    Wave15Error404:
+      description: The requested record is unavailable in the active scope.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Wave15Problem'
+    Wave15Error409:
+      description: The resource overlaps a reservation or is in a conflicting state.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Wave15Problem'
+    Wave15Error410:
+      description: Vertical data has been purged.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Wave15Problem'
+    Wave15Error422:
+      description: The request fails validation or a domain rule.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Wave15Problem'
+    Wave15Error423:
+      description: An active legal hold or locked period prevents the operation.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Wave15Problem'
+    Wave15Error429:
+      description: The request exceeds the configured rate limit.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Wave15Problem'
+    Wave15Error503:
+      description: The vertical is transitioning or a dependency is unavailable.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Wave15Problem'
+  schemas:
+    Wave15Problem:
+      type: object
+      properties:
+        type:
+          type: string
+          format: uri
+        title:
+          type: string
+          minLength: 1
+          maxLength: 255
+        status:
+          type: integer
+          minimum: 400
+          maximum: 599
+        error_code:
+          type: string
+          minLength: 1
+          maxLength: 255
+        detail:
+          type: string
+          minLength: 1
+          maxLength: 2000
+      required:
+      - type
+      - title
+      - status
+      - error_code
+x-flexcrm-tariff-slot: app:construction

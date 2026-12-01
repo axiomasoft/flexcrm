@@ -1,0 +1,680 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:flexcrm:ai:wire:wave15-construction-proxyma:v1",
+  "title": "Construction AI and governed Proxyma Wire operations",
+  "description": "Schemas describe canonical request payloads and the data member of signed applied replies.",
+  "x-required-headers": [
+    "FlexCrm-Context",
+    "FlexCrm-Signature",
+    "FlexCrm-Operation-Id",
+    "X-FlexCrm-Content-Digest",
+    "FlexCrm-Deadline-Remaining-Ms",
+    "traceparent"
+  ],
+  "x-audience-cell": "ai",
+  "x-operations": {
+    "ai.proxyma.verify_submission": {
+      "method": "POST",
+      "path": "/internal/v1/proxyma/verify-submission",
+      "issuerCell": "crm",
+      "idempotencyRequired": false,
+      "successStatus": 200,
+      "request": {
+        "$ref": "#/$defs/ConstructionPackage"
+      },
+      "response": {
+        "$ref": "#/$defs/SignatureReceipt"
+      }
+    },
+    "ai.proxyma.execute_submission": {
+      "method": "POST",
+      "path": "/internal/v1/proxyma/execute-submission",
+      "issuerCell": "crm",
+      "idempotencyRequired": true,
+      "successStatus": 200,
+      "request": {
+        "$ref": "#/$defs/ClaimedConstructionPackage"
+      },
+      "response": {
+        "$ref": "#/$defs/ConstructionSendReceipt"
+      },
+      "x-authorization": {
+        "permission": "cns.external.submit",
+        "slot": "app:construction",
+        "feature": "vert.construction.external_submit",
+        "quotaKey": "vert.construction.external_submit",
+        "confirmation": "two_phase",
+        "confirmationTtlSeconds": 300,
+        "dedupe": "at1: with RFC 8785 arguments fingerprint",
+        "signature": "detached client UKЭP .sig",
+        "jointClaim": "ai_pxm.claim_send_locked_v1",
+        "egressPolicy": [
+          "FIDES P-T",
+          "FIDES P-F"
+        ],
+        "dispatchAfterCommit": true,
+        "onUncertainSend": "unknown_reconcile"
+      },
+      "x-max-body-bytes": 1750000
+    },
+    "ai.proxyma.reconcile_submission": {
+      "method": "POST",
+      "path": "/internal/v1/proxyma/reconcile-submission",
+      "issuerCell": "crm",
+      "idempotencyRequired": true,
+      "successStatus": 200,
+      "request": {
+        "$ref": "#/$defs/ReconcileConstructionRequest"
+      },
+      "response": {
+        "$ref": "#/$defs/ReconcileConstructionReceipt"
+      },
+      "x-read-only": true,
+      "x-idempotency-key-binding": "Original submission key."
+    },
+    "ai.proxyma.route_health": {
+      "method": "POST",
+      "path": "/internal/v1/proxyma/route-health",
+      "issuerCell": "crm",
+      "idempotencyRequired": false,
+      "successStatus": 200,
+      "request": {
+        "$ref": "#/$defs/ProxymaRouteHealthRequest"
+      },
+      "response": {
+        "$ref": "#/$defs/ProxymaRouteHealth"
+      },
+      "x-read-only": true
+    },
+    "ai.proxyma.deliver_webhook": {
+      "method": "POST",
+      "path": "/internal/v1/proxyma/deliver-webhook",
+      "idempotencyRequired": true,
+      "request": {
+        "$ref": "#/$defs/DeliveryRequest"
+      },
+      "response": {
+        "$ref": "#/$defs/DeliveryReceipt"
+      },
+      "issuerCell": "comms",
+      "successStatus": 200
+    },
+    "ai.construction_ai.analyze_smeta_421pr": {
+      "method": "POST",
+      "path": "/internal/v1/construction-ai/analyze-smeta-421pr",
+      "issuerCell": "crm",
+      "idempotencyRequired": true,
+      "successStatus": 202,
+      "request": {
+        "$ref": "#/$defs/SmetaAnalyzeRequest"
+      },
+      "response": {
+        "$ref": "#/$defs/SmetaAnalyzeReceipt"
+      },
+      "x-entitlement": {
+        "feature": "vert.construction.smeta_ai",
+        "quotaKey": "vert.construction.smeta_runs.monthly"
+      }
+    },
+    "ai.construction_ai.propose_smeta_repair": {
+      "method": "POST",
+      "path": "/internal/v1/construction-ai/propose-smeta-repair",
+      "issuerCell": "crm",
+      "idempotencyRequired": true,
+      "successStatus": 200,
+      "request": {
+        "$ref": "#/$defs/SmetaProposeRepairRequest"
+      },
+      "response": {
+        "$ref": "#/$defs/SmetaProposeRepairReceipt"
+      },
+      "x-entitlement": {
+        "feature": "vert.construction.smeta_ai"
+      }
+    }
+  },
+  "$defs": {
+    "DeliveryRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "subscription_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "target_url": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https://",
+          "maxLength": 8192
+        },
+        "body_base64": {
+          "type": "string",
+          "contentEncoding": "base64",
+          "minLength": 1,
+          "maxLength": 349528
+        },
+        "headers": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "X-FlexCrm-Delivery-Id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "X-FlexCrm-Webhook-Timestamp": {
+              "type": "string",
+              "pattern": "^[0-9]{1,10}$"
+            },
+            "X-FlexCrm-Signature": {
+              "type": "string",
+              "pattern": "^t=[0-9]{1,10}(,v1=[a-f0-9]{64}){1,2}$"
+            },
+            "X-FlexCrm-Event-Type": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "X-FlexCrm-Event-Id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "traceparent": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          },
+          "required": [
+            "X-FlexCrm-Delivery-Id",
+            "X-FlexCrm-Webhook-Timestamp",
+            "X-FlexCrm-Signature",
+            "X-FlexCrm-Event-Type",
+            "X-FlexCrm-Event-Id",
+            "traceparent"
+          ]
+        }
+      },
+      "required": [
+        "subscription_id",
+        "target_url",
+        "body_base64",
+        "headers"
+      ]
+    },
+    "DeliveryReceipt": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "delivery_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "attempt_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "http_status": {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 599
+        },
+        "pinned_ip": {
+          "type": "string",
+          "anyOf": [
+            {
+              "format": "ipv4"
+            },
+            {
+              "format": "ipv6"
+            }
+          ]
+        },
+        "receipt_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "replayed": {
+          "type": "boolean"
+        },
+        "retry_after_seconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 86400
+        }
+      },
+      "required": [
+        "delivery_id",
+        "attempt_id",
+        "http_status",
+        "pinned_ip",
+        "receipt_sha256",
+        "replayed"
+      ]
+    },
+    "ConstructionPackage": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "payload_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "payload_base64": {
+          "type": "string",
+          "contentEncoding": "base64",
+          "minLength": 4
+        },
+        "signature_base64": {
+          "type": "string",
+          "contentEncoding": "base64",
+          "minLength": 4
+        }
+      },
+      "required": [
+        "payload_sha256",
+        "payload_base64",
+        "signature_base64"
+      ]
+    },
+    "SignatureReceipt": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "signature_cert_thumbprint": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        }
+      },
+      "required": [
+        "signature_cert_thumbprint"
+      ]
+    },
+    "ClaimedConstructionPackage": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "permit_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "payload_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "payload_base64": {
+          "type": "string",
+          "contentEncoding": "base64",
+          "minLength": 4
+        },
+        "signature_base64": {
+          "type": "string",
+          "contentEncoding": "base64",
+          "minLength": 4
+        }
+      },
+      "required": [
+        "permit_id",
+        "payload_sha256",
+        "payload_base64",
+        "signature_base64"
+      ]
+    },
+    "ConstructionSendReceipt": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "sent",
+            "unknown_reconcile"
+          ]
+        }
+      },
+      "required": [
+        "status"
+      ]
+    },
+    "ReconcileConstructionRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "permit_id": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "required": [
+        "permit_id"
+      ]
+    },
+    "ReconcileConstructionReceipt": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "reconciled_confirmed",
+            "reconciled_not_found",
+            "unknown_reconcile"
+          ]
+        }
+      },
+      "required": [
+        "status"
+      ]
+    },
+    "ProxymaRouteHealthRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "provider": {
+          "type": "string",
+          "enum": [
+            "gge_ecpe",
+            "diadoc",
+            "sbis",
+            "eis_44fz"
+          ]
+        }
+      },
+      "required": [
+        "provider"
+      ]
+    },
+    "ProxymaRouteHealth": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "provider": {
+          "type": "string",
+          "enum": [
+            "gge_ecpe",
+            "diadoc",
+            "sbis",
+            "eis_44fz"
+          ]
+        },
+        "route": {
+          "type": "string",
+          "enum": [
+            "unavailable",
+            "unknown",
+            "closed",
+            "open",
+            "half_open"
+          ]
+        },
+        "route_target": {
+          "type": "string",
+          "enum": [
+            "unavailable",
+            "unknown",
+            "closed",
+            "open",
+            "half_open"
+          ]
+        },
+        "target": {
+          "type": "string",
+          "enum": [
+            "unavailable",
+            "unknown",
+            "closed",
+            "open",
+            "half_open"
+          ]
+        },
+        "profile": {
+          "type": "string",
+          "enum": [
+            "unavailable",
+            "unknown",
+            "closed",
+            "open",
+            "half_open"
+          ]
+        }
+      },
+      "required": [
+        "provider",
+        "route"
+      ]
+    },
+    "SmetaAnalyzeRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "estimate_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "operation_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "source_ref": {
+          "type": "string",
+          "maxLength": 512,
+          "pattern": "^vaulter:[a-zA-Z0-9_:.\\/-]{1,504}$"
+        },
+        "source_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "estimate_version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "method": {
+          "type": "string",
+          "enum": [
+            "bim_smr",
+            "bim_elements",
+            "rim"
+          ]
+        }
+      },
+      "required": [
+        "estimate_id",
+        "operation_id",
+        "source_ref",
+        "source_sha256",
+        "estimate_version",
+        "method"
+      ]
+    },
+    "SmetaAnalyzeReceipt": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "agenthub_job_id": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "required": [
+        "agenthub_job_id"
+      ]
+    },
+    "SmetaProposeRepairRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "estimate_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "operation_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "workbook_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "base_revision": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "operations": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "sheet_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255
+                  },
+                  "row": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "set_range_values"
+                    ]
+                  },
+                  "column": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "cells": {
+                    "type": "array",
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": [
+                          "null",
+                          "string",
+                          "integer",
+                          "boolean"
+                        ]
+                      }
+                    }
+                  }
+                },
+                "required": [
+                  "sheet_id",
+                  "row",
+                  "kind",
+                  "column",
+                  "cells"
+                ]
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "sheet_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255
+                  },
+                  "row": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "insert_row_before",
+                      "delete_row"
+                    ]
+                  },
+                  "count": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                },
+                "required": [
+                  "sheet_id",
+                  "row",
+                  "kind",
+                  "count"
+                ]
+              }
+            ]
+          },
+          "maxItems": 64,
+          "minItems": 1
+        }
+      },
+      "required": [
+        "estimate_id",
+        "operation_id",
+        "workbook_id",
+        "base_revision",
+        "operations"
+      ]
+    },
+    "SmetaProposeRepairReceipt": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "workbook_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "base_revision": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "preview_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "preview_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "changed_ranges": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "sheet_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 255
+              },
+              "range": {
+                "type": "string",
+                "pattern": "^[A-Z0-9:]{1,40}$"
+              }
+            },
+            "required": [
+              "sheet_id",
+              "range"
+            ]
+          },
+          "maxItems": 10064
+        },
+        "requires_hitl_approval": {
+          "const": true
+        }
+      },
+      "required": [
+        "workbook_id",
+        "base_revision",
+        "preview_id",
+        "preview_sha256",
+        "changed_ranges",
+        "requires_hitl_approval"
+      ]
+    }
+  }
+}

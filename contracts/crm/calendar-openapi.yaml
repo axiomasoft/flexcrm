@@ -1,0 +1,1966 @@
+openapi: 3.1.0
+info:
+  title: FlexCRM Calendar and public booking
+  version: 1.0.0
+security:
+- CrmSession: []
+paths:
+  /api/v1/calendars:
+    get:
+      operationId: listCalendars
+      summary: List calendars
+      responses:
+        '200':
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Wave15Calendar'
+        '401':
+          $ref: '#/components/responses/Wave15Error401'
+        '403':
+          $ref: '#/components/responses/Wave15Error403'
+        '404':
+          $ref: '#/components/responses/Wave15Error404'
+        '422':
+          $ref: '#/components/responses/Wave15Error422'
+    post:
+      operationId: createCalendar
+      summary: Create Calendar
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 255
+                kind:
+                  type: string
+                  enum:
+                  - personal
+                  - group
+                  - company
+                  - resource
+                group_id:
+                  type: string
+                  format: uuid
+                is_default:
+                  type: boolean
+                company_default_acl:
+                  type: string
+                  enum:
+                  - none
+                  - view_busy
+                  - view
+                  - edit
+              required:
+              - name
+      responses:
+        '201':
+          description: Resource created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Wave15Calendar'
+        '401':
+          $ref: '#/components/responses/Wave15Error401'
+        '403':
+          $ref: '#/components/responses/Wave15Error403'
+        '409':
+          $ref: '#/components/responses/Wave15Error409'
+        '422':
+          $ref: '#/components/responses/Wave15Error422'
+  /api/v1/calendars/{id}:
+    get:
+      operationId: getCalendar
+      summary: Read Calendar
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Wave15Calendar'
+        '401':
+          $ref: '#/components/responses/Wave15Error401'
+        '403':
+          $ref: '#/components/responses/Wave15Error403'
+        '404':
+          $ref: '#/components/responses/Wave15Error404'
+    put:
+      operationId: putCalendar
+      summary: Update Calendar
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 255
+                is_default:
+                  type: boolean
+                company_default_acl:
+                  type: string
+                  enum:
+                  - none
+                  - view_busy
+                  - view
+                  - edit
+              required: []
+      responses:
+        '200':
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Wave15Calendar'
+        '401':
+          $ref: '#/components/responses/Wave15Error401'
+        '403':
+          $ref: '#/components/responses/Wave15Error403'
+        '404':
+          $ref: '#/components/responses/Wave15Error404'
+        '409':
+          $ref: '#/components/responses/Wave15Error409'
+        '422':
+          $ref: '#/components/responses/Wave15Error422'
+    patch:
+      operationId: updateCalendar
+      summary: Update Calendar
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 255
+                is_default:
+                  type: boolean
+                company_default_acl:
+                  type: string
+                  enum:
+                  - none
+                  - view_busy
+                  - view
+                  - edit
+              required: []
+      responses:
+        '200':
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Wave15Calendar'
+        '401':
+          $ref: '#/components/responses/Wave15Error401'
+        '403':
+          $ref: '#/components/responses/Wave15Error403'
+        '404':
+          $ref: '#/components/responses/Wave15Error404'
+        '409':
+          $ref: '#/components/responses/Wave15Error409'
+        '422':
+          $ref: '#/components/responses/Wave15Error422'
+    delete:
+      operationId: deleteCalendar
+      summary: Remove Calendar
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: Operation completed.
+        '401':
+          $ref: '#/components/responses/Wave15Error401'
+        '403':
+          $ref: '#/components/responses/Wave15Error403'
+        '404':
+          $ref: '#/components/responses/Wave15Error404'
+        '409':
+          $ref: '#/components/responses/Wave15Error409'
+        '422':
+          $ref: '#/components/responses/Wave15Error422'
+  /api/v1/calendar/events:
+    get:
+      operationId: listCalendarEvents
+      summary: List events
+      parameters:
+      - name: calendar_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: from
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date-time
+      - name: until
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date-time
+      responses:
+        '200':
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Wave15CalendarEventInstance'
+        '401':
+          $ref: '#/components/responses/Wave15Error401'
+        '403':
+          $ref: '#/components/responses/Wave15Error403'
+        '404':
+          $ref: '#/components/responses/Wave15Error404'
+        '422':
+          $ref: '#/components/responses/Wave15Error422'
+    post:
+      operationId: createCalendarEvent
+      summary: Create CalendarEvent
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                calendar_id:
+                  type: string
+                  format: uuid
+                title:
+                  type: string
+                  minLength: 1
+                  maxLength: 255
+                description:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 12000
+                dtstart_local:
+                  type: string
+                  pattern: ^[0-9]{4}-[0-9]{2}-[0-9]{2}[T ][0-9]{2}:[0-9]{2}:[0-9]{2}$
+                timezone:
+                  type: string
+                  minLength: 1
+                  maxLength: 75
+                duration_seconds:
+                  type: integer
+                  minimum: 1
+                  maximum: 31622400
+                rrule:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 4096
+                visibility:
+                  type: string
+                  enum:
+                  - default
+                  - public
+                  - private
+                  - confidential
+                transparency:
+                  type: string
+                  enum:
+                  - opaque
+                  - transparent
+                buffer_before_minutes:
+                  type: integer
+                  minimum: 0
+                  maximum: 120
+                buffer_after_minutes:
+                  type: integer
+                  minimum: 0
+                  maximum: 120
+                reminders:
+                  type: array
+                  items:
+                    type: integer
+                    minimum: 0
+                    maximum: 43200
+                  maxItems: 10
+                  uniqueItems: true
+                crm_entity:
+                  type: object
+                  additionalProperties: false
+                  properties:
+                    id:
+                      type: string
+                      format: uuid
+                    type:
+                      type: string
+                      enum:
+                      - deal
+                  required:
+                  - id
+                  - type
+                status:
+                  type: string
+                  enum:
+                  - tentative
+                  - confirmed
+                  - cancelled
+                scope:
+                  type: string
+                  enum:
+                  - this_only
+                  - this_and_following
+                  - all
+                recurrence_id:
+                  type: string
+                  format: date-time
+              required:
+              - calendar_id
+              - title
+              - dtstart_local
+              - timezone
+              - duration_seconds
+      responses:
+        '201':
+          description: Resource created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Wave15CalendarEvent'
+        '401':
+          $ref: '#/components/responses/Wave15Error401'
+        '403':
+          $ref: '#/components/responses/Wave15Error403'
+        '409':
+          $ref: '#/components/responses/Wave15Error409'
+        '422':
+          $ref: '#/components/responses/Wave15Error422'
+  /api/v1/calendar/events/{id}:
+    get:
+      operationId: getCalendarEvent
+      summary: Read CalendarEvent
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Wave15CalendarEvent'
+        '401':
+          $ref: '#/components/responses/Wave15Error401'
+        '403':
+          $ref: '#/components/responses/Wave15Error403'
+        '404':
+          $ref: '#/components/responses/Wave15Error404'
+    put:
+      operationId: putCalendarEvent
+      summary: Update CalendarEvent
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                calendar_id:
+                  type: string
+                  format: uuid
+                title:
+                  type: string
+                  minLength: 1
+                  maxLength: 255
+                description:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 12000
+                dtstart_local:
+                  type: string
+                  pattern: ^[0-9]{4}-[0-9]{2}-[0-9]{2}[T ][0-9]{2}:[0-9]{2}:[0-9]{2}$
+                timezone:
+                  type: string
+                  minLength: 1
+                  maxLength: 75
+                duration_seconds:
+                  type: integer
+                  minimum: 1
+                  maximum: 31622400
+                rrule:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 4096
+                visibility:
+                  type: string
+                  enum:
+                  - default
+                  - public
+                  - private
+                  - confidential
+                transparency:
+                  type: string
+                  enum:
+                  - opaque
+                  - transparent
+                buffer_before_minutes:
+                  type: integer
+                  minimum: 0
+                  maximum: 120
+                buffer_after_minutes:
+                  type: integer
+                  minimum: 0
+                  maximum: 120
+                reminders:
+                  type: array
+                  items:
+                    type: integer
+                    minimum: 0
+                    maximum: 43200
+                  maxItems: 10
+                  uniqueItems: true
+                crm_entity:
+                  type: object
+                  additionalProperties: false
+                  properties:
+                    id:
+                      type: string
+                      format: uuid
+                    type:
+                      type: string
+                      enum:
+                      - deal
+                  required:
+                  - id
+                  - type
+                status:
+                  type: string
+                  enum:
+                  - tentative
+                  - confirmed
+                  - cancelled
+                scope:
+                  type: string
+                  enum:
+                  - this_only
+                  - this_and_following
+                  - all
+                recurrence_id:
+                  type: string
+                  format: date-time
+              required: []
+      responses:
+        '200':
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Wave15CalendarEvent'
+        '401':
+          $ref: '#/components/responses/Wave15Error401'
+        '403':
+          $ref: '#/components/responses/Wave15Error403'
+        '404':
+          $ref: '#/components/responses/Wave15Error404'
+        '409':
+          $ref: '#/components/responses/Wave15Error409'
+        '422':
+          $ref: '#/components/responses/Wave15Error422'
+    patch:
+      operationId: updateCalendarEvent
+      summary: Update CalendarEvent
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                calendar_id:
+                  type: string
+                  format: uuid
+                title:
+                  type: string
+                  minLength: 1
+                  maxLength: 255
+                description:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 12000
+                dtstart_local:
+                  type: string
+                  pattern: ^[0-9]{4}-[0-9]{2}-[0-9]{2}[T ][0-9]{2}:[0-9]{2}:[0-9]{2}$
+                timezone:
+                  type: string
+                  minLength: 1
+                  maxLength: 75
+                duration_seconds:
+                  type: integer
+                  minimum: 1
+                  maximum: 31622400
+                rrule:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 4096
+                visibility:
+                  type: string
+                  enum:
+                  - default
+                  - public
+                  - private
+                  - confidential
+                transparency:
+                  type: string
+                  enum:
+                  - opaque
+                  - transparent
+                buffer_before_minutes:
+                  type: integer
+                  minimum: 0
+                  maximum: 120
+                buffer_after_minutes:
+                  type: integer
+                  minimum: 0
+                  maximum: 120
+                reminders:
+                  type: array
+                  items:
+                    type: integer
+                    minimum: 0
+                    maximum: 43200
+                  maxItems: 10
+                  uniqueItems: true
+                crm_entity:
+                  type: object
+                  additionalProperties: false
+                  properties:
+                    id:
+                      type: string
+                      format: uuid
+                    type:
+                      type: string
+                      enum:
+                      - deal
+                  required:
+                  - id
+                  - type
+                status:
+                  type: string
+                  enum:
+                  - tentative
+                  - confirmed
+                  - cancelled
+                scope:
+                  type: string
+                  enum:
+                  - this_only
+                  - this_and_following
+                  - all
+                recurrence_id:
+                  type: string
+                  format: date-time
+              required: []
+      responses:
+        '200':
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Wave15CalendarEvent'
+        '401':
+          $ref: '#/components/responses/Wave15Error401'
+        '403':
+          $ref: '#/components/responses/Wave15Error403'
+        '404':
+          $ref: '#/components/responses/Wave15Error404'
+        '409':
+          $ref: '#/components/responses/Wave15Error409'
+        '422':
+          $ref: '#/components/responses/Wave15Error422'
+    delete:
+      operationId: deleteCalendarEvent
+      summary: Remove CalendarEvent
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: scope
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - this_only
+          - this_and_following
+          - all
+      - name: recurrence_id
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date-time
+      responses:
+        '204':
+          description: Operation completed.
+        '401':
+          $ref: '#/components/responses/Wave15Error401'
+        '403':
+          $ref: '#/components/responses/Wave15Error403'
+        '404':
+          $ref: '#/components/responses/Wave15Error404'
+        '409':
+          $ref: '#/components/responses/Wave15Error409'
+        '422':
+          $ref: '#/components/responses/Wave15Error422'
+  /api/v1/calendar/resources:
+    get:
+      operationId: listCalendarResources
+      summary: List resources
+      responses:
+        '200':
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Wave15CalendarResource'
+        '401':
+          $ref: '#/components/responses/Wave15Error401'
+        '403':
+          $ref: '#/components/responses/Wave15Error403'
+        '404':
+          $ref: '#/components/responses/Wave15Error404'
+        '422':
+          $ref: '#/components/responses/Wave15Error422'
+    post:
+      operationId: createCalendarResource
+      summary: Create CalendarResource
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                calendar_id:
+                  type: string
+                  format: uuid
+                kind:
+                  type: string
+                  enum:
+                  - meeting_room
+                  - equipment
+                  - vehicle
+                code:
+                  type: string
+                  minLength: 1
+                  maxLength: 100
+                capacity:
+                  type: integer
+                  minimum: 1
+                  maximum: 100000
+                booking_window_days:
+                  type: integer
+                  minimum: 1
+                  maximum: 365
+              required:
+              - calendar_id
+              - kind
+              - code
+              - capacity
+      responses:
+        '201':
+          description: Resource created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Wave15CalendarResource'
+        '401':
+          $ref: '#/components/responses/Wave15Error401'
+        '403':
+          $ref: '#/components/responses/Wave15Error403'
+        '409':
+          $ref: '#/components/responses/Wave15Error409'
+        '422':
+          $ref: '#/components/responses/Wave15Error422'
+  /api/v1/calendar/resources/{id}:
+    get:
+      operationId: getCalendarResource
+      summary: Read CalendarResource
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Wave15CalendarResource'
+        '401':
+          $ref: '#/components/responses/Wave15Error401'
+        '403':
+          $ref: '#/components/responses/Wave15Error403'
+        '404':
+          $ref: '#/components/responses/Wave15Error404'
+    put:
+      operationId: putCalendarResource
+      summary: Update CalendarResource
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                calendar_id:
+                  type: string
+                  format: uuid
+                kind:
+                  type: string
+                  enum:
+                  - meeting_room
+                  - equipment
+                  - vehicle
+                code:
+                  type: string
+                  minLength: 1
+                  maxLength: 100
+                capacity:
+                  type: integer
+                  minimum: 1
+                  maximum: 100000
+                booking_window_days:
+                  type: integer
+                  minimum: 1
+                  maximum: 365
+              required: []
+      responses:
+        '200':
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Wave15CalendarResource'
+        '401':
+          $ref: '#/components/responses/Wave15Error401'
+        '403':
+          $ref: '#/components/responses/Wave15Error403'
+        '404':
+          $ref: '#/components/responses/Wave15Error404'
+        '409':
+          $ref: '#/components/responses/Wave15Error409'
+        '422':
+          $ref: '#/components/responses/Wave15Error422'
+    patch:
+      operationId: updateCalendarResource
+      summary: Update CalendarResource
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                calendar_id:
+                  type: string
+                  format: uuid
+                kind:
+                  type: string
+                  enum:
+                  - meeting_room
+                  - equipment
+                  - vehicle
+                code:
+                  type: string
+                  minLength: 1
+                  maxLength: 100
+                capacity:
+                  type: integer
+                  minimum: 1
+                  maximum: 100000
+                booking_window_days:
+                  type: integer
+                  minimum: 1
+                  maximum: 365
+              required: []
+      responses:
+        '200':
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Wave15CalendarResource'
+        '401':
+          $ref: '#/components/responses/Wave15Error401'
+        '403':
+          $ref: '#/components/responses/Wave15Error403'
+        '404':
+          $ref: '#/components/responses/Wave15Error404'
+        '409':
+          $ref: '#/components/responses/Wave15Error409'
+        '422':
+          $ref: '#/components/responses/Wave15Error422'
+    delete:
+      operationId: deleteCalendarResource
+      summary: Remove CalendarResource
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: Operation completed.
+        '401':
+          $ref: '#/components/responses/Wave15Error401'
+        '403':
+          $ref: '#/components/responses/Wave15Error403'
+        '404':
+          $ref: '#/components/responses/Wave15Error404'
+        '409':
+          $ref: '#/components/responses/Wave15Error409'
+        '422':
+          $ref: '#/components/responses/Wave15Error422'
+  /api/v1/calendar/sync-connections:
+    get:
+      operationId: listCalendarSyncConnections
+      summary: List sync-connections
+      responses:
+        '200':
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Wave15CalendarSyncConnection'
+        '401':
+          $ref: '#/components/responses/Wave15Error401'
+        '403':
+          $ref: '#/components/responses/Wave15Error403'
+        '404':
+          $ref: '#/components/responses/Wave15Error404'
+        '422':
+          $ref: '#/components/responses/Wave15Error422'
+    post:
+      operationId: createCalendarSyncConnection
+      summary: Create CalendarSyncConnection
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                calendar_id:
+                  type: string
+                  format: uuid
+                endpoint:
+                  type: string
+                  format: uri
+                  maxLength: 1024
+                  pattern: ^https://
+                username:
+                  type: string
+                  minLength: 1
+                  maxLength: 255
+                password:
+                  type: string
+                  minLength: 1
+                  maxLength: 1024
+                  writeOnly: true
+              required:
+              - calendar_id
+              - endpoint
+              - username
+              - password
+      responses:
+        '201':
+          description: Resource created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Wave15CalendarSyncConnection'
+        '401':
+          $ref: '#/components/responses/Wave15Error401'
+        '403':
+          $ref: '#/components/responses/Wave15Error403'
+        '409':
+          $ref: '#/components/responses/Wave15Error409'
+        '422':
+          $ref: '#/components/responses/Wave15Error422'
+  /api/v1/calendar/sync-connections/{id}:
+    get:
+      operationId: getCalendarSyncConnection
+      summary: Read CalendarSyncConnection
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Wave15CalendarSyncConnection'
+        '401':
+          $ref: '#/components/responses/Wave15Error401'
+        '403':
+          $ref: '#/components/responses/Wave15Error403'
+        '404':
+          $ref: '#/components/responses/Wave15Error404'
+    put:
+      operationId: putCalendarSyncConnection
+      summary: Update CalendarSyncConnection
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                username:
+                  type: string
+                  minLength: 1
+                  maxLength: 255
+                password:
+                  type: string
+                  minLength: 1
+                  maxLength: 1024
+                  writeOnly: true
+              required: []
+      responses:
+        '200':
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Wave15CalendarSyncConnection'
+        '401':
+          $ref: '#/components/responses/Wave15Error401'
+        '403':
+          $ref: '#/components/responses/Wave15Error403'
+        '404':
+          $ref: '#/components/responses/Wave15Error404'
+        '409':
+          $ref: '#/components/responses/Wave15Error409'
+        '422':
+          $ref: '#/components/responses/Wave15Error422'
+    patch:
+      operationId: updateCalendarSyncConnection
+      summary: Update CalendarSyncConnection
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                username:
+                  type: string
+                  minLength: 1
+                  maxLength: 255
+                password:
+                  type: string
+                  minLength: 1
+                  maxLength: 1024
+                  writeOnly: true
+              required: []
+      responses:
+        '200':
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Wave15CalendarSyncConnection'
+        '401':
+          $ref: '#/components/responses/Wave15Error401'
+        '403':
+          $ref: '#/components/responses/Wave15Error403'
+        '404':
+          $ref: '#/components/responses/Wave15Error404'
+        '409':
+          $ref: '#/components/responses/Wave15Error409'
+        '422':
+          $ref: '#/components/responses/Wave15Error422'
+    delete:
+      operationId: deleteCalendarSyncConnection
+      summary: Remove CalendarSyncConnection
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: Operation completed.
+        '401':
+          $ref: '#/components/responses/Wave15Error401'
+        '403':
+          $ref: '#/components/responses/Wave15Error403'
+        '404':
+          $ref: '#/components/responses/Wave15Error404'
+        '409':
+          $ref: '#/components/responses/Wave15Error409'
+        '422':
+          $ref: '#/components/responses/Wave15Error422'
+  /api/v1/calendars/{id}/shares:
+    put:
+      operationId: shareCalendar
+      summary: Set a calendar ACL entry
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                grantee_type:
+                  type: string
+                  enum:
+                  - user
+                  - department
+                  - group
+                grantee_id:
+                  type: string
+                  format: uuid
+                access_level:
+                  type: string
+                  enum:
+                  - view_busy
+                  - view
+                  - edit
+              required:
+              - grantee_type
+              - grantee_id
+              - access_level
+      responses:
+        '204':
+          description: Operation completed.
+        '401':
+          $ref: '#/components/responses/Wave15Error401'
+        '403':
+          $ref: '#/components/responses/Wave15Error403'
+        '404':
+          $ref: '#/components/responses/Wave15Error404'
+        '422':
+          $ref: '#/components/responses/Wave15Error422'
+  /api/v1/calendar/free-busy:
+    get:
+      operationId: getCalendarFreeBusy
+      summary: Read busy intervals over at most 62 days
+      parameters:
+      - name: from
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date-time
+      - name: until
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date-time
+      - name: calendar_ids[]
+        in: query
+        required: true
+        schema:
+          type: array
+          items:
+            type: string
+            format: uuid
+          maxItems: 20
+          minItems: 1
+          uniqueItems: true
+      responses:
+        '200':
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - type: object
+                  propertyNames:
+                    type: string
+                    format: uuid
+                  additionalProperties:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      properties:
+                        slot:
+                          type: string
+                          minLength: 1
+                          maxLength: 100
+                        transparency:
+                          type: string
+                          enum:
+                          - opaque
+                        status:
+                          type: string
+                          enum:
+                          - tentative
+                          - confirmed
+                      required:
+                      - slot
+                      - transparency
+                      - status
+                - type: array
+                  maxItems: 0
+        '401':
+          $ref: '#/components/responses/Wave15Error401'
+        '403':
+          $ref: '#/components/responses/Wave15Error403'
+        '404':
+          $ref: '#/components/responses/Wave15Error404'
+        '422':
+          $ref: '#/components/responses/Wave15Error422'
+  /api/v1/calendar/booking-types:
+    post:
+      operationId: publishCalendarBookingType
+      summary: Publish a booking type
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                slug:
+                  type: string
+                  pattern: ^[A-Za-z0-9_-]{1,100}$
+                assignment_mode:
+                  type: string
+                  enum:
+                  - single
+                  - collective
+                  - round_robin
+                fixed_hosts:
+                  type: array
+                  items:
+                    type: string
+                    format: uuid
+                  maxItems: 20
+                  uniqueItems: true
+                round_robin:
+                  type: object
+                  maxProperties: 20
+                  additionalProperties:
+                    type: integer
+                    minimum: 1
+                    maximum: 10000
+                hold_ttl_seconds:
+                  type: integer
+                  minimum: 120
+                  maximum: 1800
+                duration_minutes:
+                  type: integer
+                  minimum: 5
+                  maximum: 480
+                pdn_consent_version:
+                  type: string
+                  minLength: 1
+                  maxLength: 100
+                pdn_consent_text_sha256:
+                  type: string
+                  pattern: ^[a-f0-9]{64}$
+              required:
+              - slug
+              - assignment_mode
+              - fixed_hosts
+              - pdn_consent_version
+              - pdn_consent_text_sha256
+      responses:
+        '201':
+          description: Resource created.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  public_token:
+                    type: string
+                    pattern: ^[a-f0-9]{64}$
+                required:
+                - public_token
+        '401':
+          $ref: '#/components/responses/Wave15Error401'
+        '403':
+          $ref: '#/components/responses/Wave15Error403'
+        '409':
+          $ref: '#/components/responses/Wave15Error409'
+        '422':
+          $ref: '#/components/responses/Wave15Error422'
+  /api/v1/calendar/caldav-password:
+    post:
+      operationId: issueCalendarDavPassword
+      summary: Issue a CalDAV application password
+      responses:
+        '201':
+          description: Resource created.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  app_password:
+                    type: string
+                    minLength: 1
+                    maxLength: 1024
+                required:
+                - app_password
+        '401':
+          $ref: '#/components/responses/Wave15Error401'
+        '403':
+          $ref: '#/components/responses/Wave15Error403'
+  /api/v1/calendar/events/{id}/rsvp:
+    post:
+      operationId: respondToCalendarEvent
+      summary: Set the current attendee’s RSVP
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                partstat:
+                  type: string
+                  enum:
+                  - accepted
+                  - declined
+                  - tentative
+              required:
+              - partstat
+      responses:
+        '204':
+          description: Operation completed.
+        '401':
+          $ref: '#/components/responses/Wave15Error401'
+        '403':
+          $ref: '#/components/responses/Wave15Error403'
+        '404':
+          $ref: '#/components/responses/Wave15Error404'
+        '409':
+          $ref: '#/components/responses/Wave15Error409'
+        '422':
+          $ref: '#/components/responses/Wave15Error422'
+  /api/v1/calendar/bookings:
+    post:
+      operationId: bookCalendarResource
+      summary: Reserve a non-recurring resource interval
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          pattern: ^[!-~]{1,128}$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                resource_id:
+                  type: string
+                  format: uuid
+                event_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+                starts_at:
+                  type: string
+                  format: date-time
+                ends_at:
+                  type: string
+                  format: date-time
+                hold_seconds:
+                  type: integer
+                  minimum: 120
+                  maximum: 1800
+                recurring:
+                  type: boolean
+                rrule:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 4096
+              required:
+              - resource_id
+              - starts_at
+              - ends_at
+      responses:
+        '201':
+          description: Resource created.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  status:
+                    type: string
+                    enum:
+                    - held
+                    - confirmed
+        '401':
+          $ref: '#/components/responses/Wave15Error401'
+        '403':
+          $ref: '#/components/responses/Wave15Error403'
+        '404':
+          $ref: '#/components/responses/Wave15Error404'
+        '409':
+          $ref: '#/components/responses/Wave15Error409'
+        '422':
+          $ref: '#/components/responses/Wave15Error422'
+  /api/v1/calendar/bookings/{id}:
+    delete:
+      operationId: releaseCalendarResource
+      summary: Release a resource booking
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: Operation completed.
+        '401':
+          $ref: '#/components/responses/Wave15Error401'
+        '403':
+          $ref: '#/components/responses/Wave15Error403'
+        '404':
+          $ref: '#/components/responses/Wave15Error404'
+        '409':
+          $ref: '#/components/responses/Wave15Error409'
+  /api/v1/calendar/sync-connections/{id}/sync:
+    post:
+      operationId: synchronizeCalendar
+      summary: Synchronize a CalDAV connection
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  pulled:
+                    type: integer
+                    minimum: 0
+                  pushed:
+                    type: integer
+                    minimum: 0
+                required:
+                - pulled
+                - pushed
+        '401':
+          $ref: '#/components/responses/Wave15Error401'
+        '403':
+          $ref: '#/components/responses/Wave15Error403'
+        '404':
+          $ref: '#/components/responses/Wave15Error404'
+        '409':
+          $ref: '#/components/responses/Wave15Error409'
+        '503':
+          $ref: '#/components/responses/Wave15Error503'
+  /api/v1/public/booking/{token}/slots:
+    get:
+      operationId: listPublicCalendarBookingSlots
+      summary: List public booking slots and current consent policy
+      security: []
+      parameters:
+      - name: token
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-f0-9]{64}$
+      - name: from
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date-time
+      - name: until
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date-time
+      responses:
+        '200':
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  slots:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      properties:
+                        start:
+                          type: string
+                          format: date-time
+                        end:
+                          type: string
+                          format: date-time
+                      required:
+                      - start
+                      - end
+                  consent_version:
+                    type: string
+                    minLength: 1
+                    maxLength: 100
+                  consent_text_sha256:
+                    type: string
+                    pattern: ^[a-f0-9]{64}$
+                required:
+                - slots
+                - consent_version
+                - consent_text_sha256
+        '404':
+          $ref: '#/components/responses/Wave15Error404'
+        '422':
+          $ref: '#/components/responses/Wave15Error422'
+        '429':
+          $ref: '#/components/responses/Wave15Error429'
+  /api/v1/public/booking/{token}/hold:
+    post:
+      operationId: holdPublicCalendarBooking
+      summary: Hold a public booking slot
+      security: []
+      parameters:
+      - name: token
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-f0-9]{64}$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                starts_at:
+                  type: string
+                  format: date-time
+              required:
+              - starts_at
+      responses:
+        '201':
+          description: Resource created.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  hold_token:
+                    type: string
+                    pattern: ^[a-f0-9]{64}$
+                  expires_at:
+                    type: string
+                    format: date-time
+                required:
+                - id
+                - hold_token
+                - expires_at
+        '404':
+          $ref: '#/components/responses/Wave15Error404'
+        '409':
+          $ref: '#/components/responses/Wave15Error409'
+        '422':
+          $ref: '#/components/responses/Wave15Error422'
+        '429':
+          $ref: '#/components/responses/Wave15Error429'
+  /api/v1/public/booking/{token}/confirm:
+    post:
+      operationId: confirmPublicCalendarBooking
+      summary: Confirm held booking with the current consent
+      security: []
+      parameters:
+      - name: token
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-f0-9]{64}$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                id:
+                  type: string
+                  format: uuid
+                hold_token:
+                  type: string
+                  pattern: ^[a-f0-9]{64}$
+                pdn_consent:
+                  type: boolean
+                pdn_consent_version:
+                  type: string
+                  minLength: 1
+                  maxLength: 100
+              required:
+              - id
+              - hold_token
+      responses:
+        '200':
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  status:
+                    const: confirmed
+                required:
+                - id
+                - status
+        '404':
+          $ref: '#/components/responses/Wave15Error404'
+        '409':
+          $ref: '#/components/responses/Wave15Error409'
+        '422':
+          $ref: '#/components/responses/Wave15Error422'
+        '429':
+          $ref: '#/components/responses/Wave15Error429'
+components:
+  securitySchemes:
+    CrmSession:
+      type: apiKey
+      in: cookie
+      name: flexcrm_session
+      description: Authenticated CRM browser session. Session writes require the CSRF proof.
+  responses:
+    Wave15Error401:
+      description: A valid authentication proof is required.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Wave15Problem'
+    Wave15Error402:
+      description: The operation requires an active subscription or quota.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Wave15Problem'
+    Wave15Error403:
+      description: The active role, tariff or lifecycle state denies access.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Wave15Problem'
+    Wave15Error404:
+      description: The requested record is unavailable in the active scope.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Wave15Problem'
+    Wave15Error409:
+      description: The resource overlaps a reservation or is in a conflicting state.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Wave15Problem'
+    Wave15Error410:
+      description: Vertical data has been purged.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Wave15Problem'
+    Wave15Error422:
+      description: The request fails validation or a domain rule.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Wave15Problem'
+    Wave15Error423:
+      description: An active legal hold or locked period prevents the operation.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Wave15Problem'
+    Wave15Error429:
+      description: The request exceeds the configured rate limit.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Wave15Problem'
+    Wave15Error503:
+      description: The vertical is transitioning or a dependency is unavailable.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Wave15Problem'
+  schemas:
+    Wave15Problem:
+      type: object
+      properties:
+        type:
+          type: string
+          format: uri
+        title:
+          type: string
+          minLength: 1
+          maxLength: 255
+        status:
+          type: integer
+          minimum: 400
+          maximum: 599
+        error_code:
+          type: string
+          minLength: 1
+          maxLength: 255
+        detail:
+          type: string
+          minLength: 1
+          maxLength: 2000
+      required:
+      - type
+      - title
+      - status
+      - error_code
+    Wave15Calendar:
+      type: object
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+        kind:
+          type: string
+          enum:
+          - personal
+          - group
+          - company
+          - resource
+        group_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        is_default:
+          type: boolean
+        company_default_acl:
+          type: string
+          enum:
+          - none
+          - view_busy
+          - view
+          - edit
+        id:
+          type: string
+          format: uuid
+        company_id:
+          type: string
+          format: uuid
+        owner_user_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+      required:
+      - id
+      - name
+      - kind
+    Wave15CalendarEvent:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        calendar_id:
+          type: string
+          format: uuid
+        title:
+          type: string
+          minLength: 1
+          maxLength: 255
+        description:
+          type:
+          - string
+          - 'null'
+        starts_at:
+          type: string
+          format: date-time
+        ends_at:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum:
+          - tentative
+          - confirmed
+          - cancelled
+        visibility:
+          type: string
+          enum:
+          - default
+          - public
+          - private
+          - confidential
+      description: Fields depend on effective calendar ACL, event visibility and field policy.
+    Wave15CalendarResource:
+      type: object
+      additionalProperties: false
+      properties:
+        calendar_id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum:
+          - meeting_room
+          - equipment
+          - vehicle
+        code:
+          type: string
+          minLength: 1
+          maxLength: 100
+        capacity:
+          type: integer
+          minimum: 1
+          maximum: 100000
+        booking_window_days:
+          type: integer
+          minimum: 1
+          maximum: 365
+        id:
+          type: string
+          format: uuid
+      required:
+      - id
+      - calendar_id
+      - kind
+      - code
+      - capacity
+    Wave15CalendarSyncConnection:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        calendar_id:
+          type: string
+          format: uuid
+        endpoint:
+          type: string
+          format: uri
+          maxLength: 1024
+        provider:
+          type: string
+          minLength: 1
+          maxLength: 64
+        secret_rotated_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        rotation_status:
+          type: string
+          minLength: 1
+          maxLength: 64
+      required:
+      - id
+      - calendar_id
+    Wave15CalendarEventInstance:
+      type: object
+      properties:
+        event_id:
+          type: string
+          format: uuid
+        starts_at:
+          type: string
+          format: date-time
+        ends_at:
+          type: string
+          format: date-time
+        title:
+          type:
+          - string
+          - 'null'
+        status:
+          type: string
+          enum:
+          - tentative
+          - confirmed
+          - cancelled
+      description: Private event fields can be withheld by the active field policy.

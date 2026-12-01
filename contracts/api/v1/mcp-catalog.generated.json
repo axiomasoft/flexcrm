@@ -2,6 +2,442 @@
     "schema_version": 1,
     "tools": [
         {
+            "confirmation_ttl_seconds": 300,
+            "contract_hash": "sha-256:7d320ee81818de93024c551e132134c185a7ba102bb1b15a4ef3a47eb603839f",
+            "description": "Approve a pending absence after human confirmation.",
+            "idempotency_required": true,
+            "input_schema": {
+                "additionalProperties": false,
+                "properties": {
+                    "absence_id": {
+                        "format": "uuid",
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "absence_id"
+                ],
+                "type": "object"
+            },
+            "name": "att.approve_absence",
+            "pinned": false,
+            "required_capability": "att.absence.approve",
+            "requires_confirmation": true,
+            "risk_class": "mutate_irreversible",
+            "tariff_feature": "attendance.core.enabled",
+            "wire_name": "att_approve_absence"
+        },
+        {
+            "confirmation_ttl_seconds": 300,
+            "contract_hash": "sha-256:f3ffbecbbc85c63e01e0f9612044ba741dc6b063b3556de0ebc35166ab81fff6",
+            "description": "Approve a pending session correction after human confirmation.",
+            "idempotency_required": true,
+            "input_schema": {
+                "additionalProperties": false,
+                "properties": {
+                    "correction_id": {
+                        "format": "uuid",
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "correction_id"
+                ],
+                "type": "object"
+            },
+            "name": "att.approve_correction",
+            "pinned": false,
+            "required_capability": "att.correction.approve",
+            "requires_confirmation": true,
+            "risk_class": "mutate_irreversible",
+            "tariff_feature": "attendance.core.enabled",
+            "wire_name": "att_approve_correction"
+        },
+        {
+            "confirmation_ttl_seconds": 300,
+            "contract_hash": "sha-256:7e361203002c10e89e9328428c0885caf1df832ba943944267e8a6428d95159b",
+            "description": "Confirm a pending day session after human confirmation.",
+            "idempotency_required": true,
+            "input_schema": {
+                "additionalProperties": false,
+                "properties": {
+                    "session_id": {
+                        "format": "uuid",
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "session_id"
+                ],
+                "type": "object"
+            },
+            "name": "att.confirm_day_session",
+            "pinned": false,
+            "required_capability": "att.day_session.confirm",
+            "requires_confirmation": true,
+            "risk_class": "mutate_irreversible",
+            "tariff_feature": "attendance.core.enabled",
+            "wire_name": "att_confirm_day_session"
+        },
+        {
+            "confirmation_ttl_seconds": 300,
+            "contract_hash": "sha-256:fa003014449d720fb573ac0f46483c3b3010849dad0dc33d0a5ec9dabf4d935b",
+            "description": "Render an immutable T-13 snapshot under the selected retention policy after human confirmation.",
+            "idempotency_required": true,
+            "input_schema": {
+                "additionalProperties": false,
+                "properties": {
+                    "legal_hold_policy": {
+                        "enum": [
+                            "t13_standard_5y",
+                            "t13_hazardous_50y"
+                        ],
+                        "type": "string"
+                    },
+                    "month": {
+                        "pattern": "^[0-9]{4}-(?:0[1-9]|1[0-2])$",
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "month",
+                    "legal_hold_policy"
+                ],
+                "type": "object"
+            },
+            "name": "att.export_t13",
+            "pinned": false,
+            "required_capability": "att.timesheet.export",
+            "requires_confirmation": true,
+            "risk_class": "mutate_irreversible",
+            "tariff_feature": "attendance.core.enabled",
+            "wire_name": "att_export_t13"
+        },
+        {
+            "confirmation_ttl_seconds": null,
+            "contract_hash": "sha-256:9f1a25329b8a2896e55ba9b4cf75c1c5ebb2ce99b54af374ffe0d378a57edbcb",
+            "description": "Read the current employee’s timesheet for an entitled month.",
+            "idempotency_required": false,
+            "input_schema": {
+                "additionalProperties": false,
+                "properties": {
+                    "month": {
+                        "pattern": "^[0-9]{4}-(?:0[1-9]|1[0-2])$",
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "month"
+                ],
+                "type": "object"
+            },
+            "name": "att.get_my_timesheet",
+            "pinned": false,
+            "required_capability": "ai.mcp.discover",
+            "requires_confirmation": false,
+            "risk_class": "read",
+            "tariff_feature": "attendance.core.enabled",
+            "wire_name": "att_get_my_timesheet"
+        },
+        {
+            "confirmation_ttl_seconds": null,
+            "contract_hash": "sha-256:9d8c033b828ed205095f0c4342ea339a31836e156283706689db1658d438e48b",
+            "description": "Read aggregate team availability counts without diagnoses or personal records.",
+            "idempotency_required": false,
+            "input_schema": {
+                "additionalProperties": false,
+                "properties": {
+                    "date": {
+                        "format": "date",
+                        "type": "string"
+                    },
+                    "department_id": {
+                        "format": "uuid",
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "date"
+                ],
+                "type": "object"
+            },
+            "name": "att.get_team_availability",
+            "output_schema": {
+                "additionalProperties": false,
+                "properties": {
+                    "counts": {
+                        "additionalProperties": false,
+                        "properties": {
+                            "available": {
+                                "minimum": 0,
+                                "type": "integer"
+                            },
+                            "unavailable": {
+                                "minimum": 0,
+                                "type": "integer"
+                            },
+                            "unknown": {
+                                "minimum": 0,
+                                "type": "integer"
+                            }
+                        },
+                        "required": [
+                            "available",
+                            "unavailable",
+                            "unknown"
+                        ],
+                        "type": "object"
+                    },
+                    "date": {
+                        "format": "date",
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "date",
+                    "counts"
+                ],
+                "type": "object"
+            },
+            "pinned": false,
+            "required_capability": "att.timesheet.view_others",
+            "requires_confirmation": false,
+            "risk_class": "read",
+            "tariff_feature": "attendance.core.enabled",
+            "wire_name": "att_get_team_availability"
+        },
+        {
+            "confirmation_ttl_seconds": null,
+            "contract_hash": "sha-256:6b3477ada1820a95cdb86f1d2ca6a26a173be04a92e0febe29a4a025ba81d7bc",
+            "description": "List day sessions awaiting confirmation within the caller’s organizational reach.",
+            "idempotency_required": false,
+            "input_schema": {
+                "additionalProperties": false,
+                "properties": {
+                    "cursor": {
+                        "maxLength": 256,
+                        "minLength": 1,
+                        "type": "string"
+                    },
+                    "limit": {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer"
+                    }
+                },
+                "required": [],
+                "type": "object"
+            },
+            "name": "att.list_pending_confirmations",
+            "pinned": false,
+            "required_capability": "att.day_session.confirm",
+            "requires_confirmation": false,
+            "risk_class": "read",
+            "tariff_feature": "attendance.core.enabled",
+            "wire_name": "att_list_pending_confirmations"
+        },
+        {
+            "confirmation_ttl_seconds": null,
+            "contract_hash": "sha-256:2ee6adde783764573bd776b8f2399e8d7f476effa9facc8c6b49844179c5b136",
+            "description": "List work schedules in the current company.",
+            "idempotency_required": false,
+            "input_schema": {
+                "additionalProperties": false,
+                "properties": {
+                    "cursor": {
+                        "maxLength": 256,
+                        "minLength": 1,
+                        "type": "string"
+                    },
+                    "limit": {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer"
+                    }
+                },
+                "required": [],
+                "type": "object"
+            },
+            "name": "att.list_work_schedules",
+            "pinned": false,
+            "required_capability": "ai.mcp.discover",
+            "requires_confirmation": false,
+            "risk_class": "read",
+            "tariff_feature": "attendance.core.enabled",
+            "wire_name": "att_list_work_schedules"
+        },
+        {
+            "confirmation_ttl_seconds": null,
+            "contract_hash": "sha-256:e249e67404f03399b0684615dccd87f70fa43f03009b7f5a54e6fff9ff5c3851",
+            "description": "Pause the current employee’s own work day.",
+            "idempotency_required": true,
+            "input_schema": {
+                "additionalProperties": false,
+                "properties": {
+                    "pause_kind": {
+                        "enum": [
+                            "unpaid_meal_108",
+                            "paid_special_109"
+                        ],
+                        "type": "string"
+                    },
+                    "session_id": {
+                        "format": "uuid",
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "session_id",
+                    "pause_kind"
+                ],
+                "type": "object"
+            },
+            "name": "att.pause_work_day",
+            "pinned": false,
+            "required_capability": "ai.mcp.discover",
+            "requires_confirmation": false,
+            "risk_class": "mutate_reversible",
+            "tariff_feature": "attendance.core.enabled",
+            "wire_name": "att_pause_work_day"
+        },
+        {
+            "confirmation_ttl_seconds": 300,
+            "contract_hash": "sha-256:431bb8e174555b110e49a10ec63a99c04f53fb6e676c1a20abf7b21791e32460",
+            "description": "Request an absence for the current employee after human confirmation.",
+            "idempotency_required": true,
+            "input_schema": {
+                "additionalProperties": false,
+                "properties": {
+                    "document_ref": {
+                        "format": "uuid",
+                        "type": "string"
+                    },
+                    "ends_before": {
+                        "format": "date",
+                        "type": "string"
+                    },
+                    "granularity": {
+                        "enum": [
+                            "full_day",
+                            "partial_day"
+                        ],
+                        "type": "string"
+                    },
+                    "kind": {
+                        "enum": [
+                            "vacation",
+                            "additional_vacation",
+                            "sick_leave",
+                            "day_off",
+                            "unpaid_leave",
+                            "business_trip"
+                        ],
+                        "type": "string"
+                    },
+                    "sick_leave_reason": {
+                        "enum": [
+                            "own_illness",
+                            "child_care"
+                        ],
+                        "type": "string"
+                    },
+                    "starts_on": {
+                        "format": "date",
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "starts_on",
+                    "ends_before",
+                    "kind"
+                ],
+                "type": "object"
+            },
+            "name": "att.request_absence",
+            "pinned": false,
+            "required_capability": "ai.mcp.discover",
+            "requires_confirmation": true,
+            "risk_class": "mutate_reversible",
+            "tariff_feature": "attendance.core.enabled",
+            "wire_name": "att_request_absence"
+        },
+        {
+            "confirmation_ttl_seconds": 300,
+            "contract_hash": "sha-256:887e32bd55a7bb313dc7edccfac625bc8de03af027526de3ba23933e99e83683",
+            "description": "Request a correction to the current employee’s session after human confirmation.",
+            "idempotency_required": true,
+            "input_schema": {
+                "additionalProperties": false,
+                "properties": {
+                    "proposed_stop_at": {
+                        "format": "date-time",
+                        "type": "string"
+                    },
+                    "session_id": {
+                        "format": "uuid",
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "session_id",
+                    "proposed_stop_at"
+                ],
+                "type": "object"
+            },
+            "name": "att.request_correction",
+            "pinned": false,
+            "required_capability": "ai.mcp.discover",
+            "requires_confirmation": true,
+            "risk_class": "mutate_reversible",
+            "tariff_feature": "attendance.core.enabled",
+            "wire_name": "att_request_correction"
+        },
+        {
+            "confirmation_ttl_seconds": null,
+            "contract_hash": "sha-256:092f21423f439f740d5dd0b324aeb70251d209732d32d08d4f082dd79669146b",
+            "description": "Start the current employee’s own work day.",
+            "idempotency_required": true,
+            "input_schema": {
+                "additionalProperties": false,
+                "properties": {},
+                "required": [],
+                "type": "object"
+            },
+            "name": "att.start_work_day",
+            "pinned": false,
+            "required_capability": "ai.mcp.discover",
+            "requires_confirmation": false,
+            "risk_class": "mutate_reversible",
+            "tariff_feature": "attendance.core.enabled",
+            "wire_name": "att_start_work_day"
+        },
+        {
+            "confirmation_ttl_seconds": null,
+            "contract_hash": "sha-256:a03bc23d1cf1ada29a1f7e08c1db6a9127cf3c5cdb6b39cddd7d94a81e849b25",
+            "description": "Stop the current employee’s own work day.",
+            "idempotency_required": true,
+            "input_schema": {
+                "additionalProperties": false,
+                "properties": {
+                    "session_id": {
+                        "format": "uuid",
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "session_id"
+                ],
+                "type": "object"
+            },
+            "name": "att.stop_work_day",
+            "pinned": false,
+            "required_capability": "ai.mcp.discover",
+            "requires_confirmation": false,
+            "risk_class": "mutate_reversible",
+            "tariff_feature": "attendance.core.enabled",
+            "wire_name": "att_stop_work_day"
+        },
+        {
             "cache_scope": "none",
             "confirmation_ttl_seconds": 300,
             "contract_hash": "sha-256:cec90272836fd34ce0f6a24206947b66091024d482b04aea4191b80cef0d3f16",
@@ -147,6 +583,613 @@
             "risk_class": "read",
             "tariff_feature": "ai.mcp.enabled",
             "wire_name": "billing_list_invoices"
+        },
+        {
+            "confirmation_ttl_seconds": 300,
+            "contract_hash": "sha-256:8fe55b072bc14cb9787279737e6766e11dd57dc46618a9b0c4b69f360f7a47b5",
+            "description": "Reserve a single resource interval after human confirmation.",
+            "idempotency_required": true,
+            "input_schema": {
+                "additionalProperties": false,
+                "properties": {
+                    "ends_at": {
+                        "format": "date-time",
+                        "type": "string"
+                    },
+                    "event_id": {
+                        "format": "uuid",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "hold_seconds": {
+                        "maximum": 1800,
+                        "minimum": 120,
+                        "type": "integer"
+                    },
+                    "resource_id": {
+                        "format": "uuid",
+                        "type": "string"
+                    },
+                    "starts_at": {
+                        "format": "date-time",
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "resource_id",
+                    "starts_at",
+                    "ends_at"
+                ],
+                "type": "object"
+            },
+            "name": "cal.book_resource",
+            "pinned": false,
+            "required_capability": "cal.resource.manage",
+            "requires_confirmation": true,
+            "risk_class": "mutate_reversible",
+            "tariff_feature": "calendar.resource_booking",
+            "wire_name": "cal_book_resource"
+        },
+        {
+            "confirmation_ttl_seconds": 300,
+            "contract_hash": "sha-256:9d9497655334b66bf08c0f5bab376b8b64e61197dab4a53bd9bfa2a8b6f3ebe9",
+            "description": "Cancel a calendar event or occurrence after human confirmation.",
+            "idempotency_required": true,
+            "input_schema": {
+                "additionalProperties": false,
+                "properties": {
+                    "event_id": {
+                        "format": "uuid",
+                        "type": "string"
+                    },
+                    "recurrence_id": {
+                        "format": "date-time",
+                        "type": "string"
+                    },
+                    "recurrence_selection": {
+                        "enum": [
+                            "this_only",
+                            "this_and_following",
+                            "all"
+                        ],
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "event_id"
+                ],
+                "type": "object"
+            },
+            "name": "cal.cancel_event",
+            "pinned": false,
+            "required_capability": "cal.event.edit",
+            "requires_confirmation": true,
+            "risk_class": "mutate_irreversible",
+            "tariff_feature": "mcp.write.enabled",
+            "wire_name": "cal_cancel_event"
+        },
+        {
+            "confirmation_ttl_seconds": 300,
+            "contract_hash": "sha-256:228abb77aae165d0ffd9477552048eefd0418f2bef52fccf80ac20eb67af4b38",
+            "description": "Create a calendar event after human confirmation.",
+            "idempotency_required": true,
+            "input_schema": {
+                "additionalProperties": false,
+                "properties": {
+                    "buffer_after_minutes": {
+                        "maximum": 120,
+                        "minimum": 0,
+                        "type": "integer"
+                    },
+                    "buffer_before_minutes": {
+                        "maximum": 120,
+                        "minimum": 0,
+                        "type": "integer"
+                    },
+                    "calendar_id": {
+                        "format": "uuid",
+                        "type": "string"
+                    },
+                    "crm_entity": {
+                        "additionalProperties": false,
+                        "properties": {
+                            "id": {
+                                "format": "uuid",
+                                "type": "string"
+                            },
+                            "type": {
+                                "enum": [
+                                    "deal"
+                                ],
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "id",
+                            "type"
+                        ],
+                        "type": "object"
+                    },
+                    "description": {
+                        "maxLength": 12000,
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "dtstart_local": {
+                        "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}[T ][0-9]{2}:[0-9]{2}:[0-9]{2}$",
+                        "type": "string"
+                    },
+                    "duration_seconds": {
+                        "maximum": 31622400,
+                        "minimum": 1,
+                        "type": "integer"
+                    },
+                    "reminders": {
+                        "items": {
+                            "maximum": 43200,
+                            "minimum": 0,
+                            "type": "integer"
+                        },
+                        "maxItems": 10,
+                        "type": "array",
+                        "uniqueItems": true
+                    },
+                    "rrule": {
+                        "maxLength": 4096,
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "timezone": {
+                        "maxLength": 75,
+                        "minLength": 1,
+                        "type": "string"
+                    },
+                    "title": {
+                        "maxLength": 255,
+                        "minLength": 1,
+                        "type": "string"
+                    },
+                    "transparency": {
+                        "enum": [
+                            "opaque",
+                            "transparent"
+                        ],
+                        "type": "string"
+                    },
+                    "visibility": {
+                        "enum": [
+                            "default",
+                            "public",
+                            "private",
+                            "confidential"
+                        ],
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "calendar_id",
+                    "title",
+                    "dtstart_local",
+                    "timezone",
+                    "duration_seconds"
+                ],
+                "type": "object"
+            },
+            "name": "cal.create_event",
+            "pinned": false,
+            "required_capability": "cal.event.create",
+            "requires_confirmation": true,
+            "risk_class": "mutate_reversible",
+            "tariff_feature": "mcp.write.enabled",
+            "wire_name": "cal_create_event"
+        },
+        {
+            "confirmation_ttl_seconds": null,
+            "contract_hash": "sha-256:36328e9fbb793b3a43a6920d1a5715d1f24ffff96e8d2afb66a7304b731243b1",
+            "description": "Read busy intervals for up to 20 authorized calendars over at most 62 days.",
+            "idempotency_required": false,
+            "input_schema": {
+                "additionalProperties": false,
+                "properties": {
+                    "calendar_ids": {
+                        "items": {
+                            "format": "uuid",
+                            "type": "string"
+                        },
+                        "maxItems": 20,
+                        "minItems": 1,
+                        "type": "array",
+                        "uniqueItems": true
+                    },
+                    "from": {
+                        "format": "date-time",
+                        "type": "string"
+                    },
+                    "until": {
+                        "format": "date-time",
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "calendar_ids",
+                    "from",
+                    "until"
+                ],
+                "type": "object"
+            },
+            "name": "cal.get_free_busy",
+            "pinned": false,
+            "required_capability": "cal.event.view_busy",
+            "requires_confirmation": false,
+            "risk_class": "read",
+            "tariff_feature": "ai.mcp.enabled",
+            "wire_name": "cal_get_free_busy"
+        },
+        {
+            "confirmation_ttl_seconds": null,
+            "contract_hash": "sha-256:88688e2426c53cdd787dc55d63950b20360cbcc280e9aad3728088bd98d73a92",
+            "description": "List available slots for a published booking link.",
+            "idempotency_required": false,
+            "input_schema": {
+                "additionalProperties": false,
+                "properties": {
+                    "booking_token": {
+                        "pattern": "^[a-f0-9]{64}$",
+                        "type": "string"
+                    },
+                    "from": {
+                        "format": "date-time",
+                        "type": "string"
+                    },
+                    "until": {
+                        "format": "date-time",
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "booking_token",
+                    "from",
+                    "until"
+                ],
+                "type": "object"
+            },
+            "name": "cal.list_booking_slots",
+            "pinned": false,
+            "required_capability": "cal.booking.manage",
+            "requires_confirmation": false,
+            "risk_class": "read",
+            "tariff_feature": "ai.mcp.enabled",
+            "wire_name": "cal_list_booking_slots"
+        },
+        {
+            "confirmation_ttl_seconds": null,
+            "contract_hash": "sha-256:ee20089d2ed0efe5ed446116392f1372afeaf4075be48d44d85ec073fb13afa0",
+            "description": "List owned and shared calendars visible under current calendar ACLs.",
+            "idempotency_required": false,
+            "input_schema": {
+                "additionalProperties": false,
+                "properties": {},
+                "required": [],
+                "type": "object"
+            },
+            "name": "cal.list_calendars",
+            "pinned": false,
+            "required_capability": "cal.calendar.view",
+            "requires_confirmation": false,
+            "risk_class": "read",
+            "tariff_feature": "ai.mcp.enabled",
+            "wire_name": "cal_list_calendars"
+        },
+        {
+            "confirmation_ttl_seconds": null,
+            "contract_hash": "sha-256:d72e3cebdb7c14be5d4aeb19b6c763ca4012cfa3e86a9fd1ff700dc45e917bb3",
+            "description": "List visible events in a calendar window of at most 93 days.",
+            "idempotency_required": false,
+            "input_schema": {
+                "additionalProperties": false,
+                "properties": {
+                    "calendar_id": {
+                        "format": "uuid",
+                        "type": "string"
+                    },
+                    "from": {
+                        "format": "date-time",
+                        "type": "string"
+                    },
+                    "until": {
+                        "format": "date-time",
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "calendar_id",
+                    "from",
+                    "until"
+                ],
+                "type": "object"
+            },
+            "name": "cal.list_events",
+            "pinned": false,
+            "required_capability": "cal.event.view",
+            "requires_confirmation": false,
+            "risk_class": "read",
+            "tariff_feature": "ai.mcp.enabled",
+            "wire_name": "cal_list_events"
+        },
+        {
+            "confirmation_ttl_seconds": null,
+            "contract_hash": "sha-256:d110c1d4902cb15d09a6ebc209199c655c79a1675ed1fa36941c4699c277cea1",
+            "description": "List visible resources available for calendar booking.",
+            "idempotency_required": false,
+            "input_schema": {
+                "additionalProperties": false,
+                "properties": {},
+                "required": [],
+                "type": "object"
+            },
+            "name": "cal.list_resources",
+            "pinned": false,
+            "required_capability": "cal.resource.view",
+            "requires_confirmation": false,
+            "risk_class": "read",
+            "tariff_feature": "calendar.resource_booking",
+            "wire_name": "cal_list_resources"
+        },
+        {
+            "confirmation_ttl_seconds": 300,
+            "contract_hash": "sha-256:07a68082523d11cc5ae7aad67a5cc4f29aeab509b980a0f46f49e644d8efd924",
+            "description": "Release a resource booking after human confirmation.",
+            "idempotency_required": true,
+            "input_schema": {
+                "additionalProperties": false,
+                "properties": {
+                    "booking_id": {
+                        "format": "uuid",
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "booking_id"
+                ],
+                "type": "object"
+            },
+            "name": "cal.release_resource_booking",
+            "pinned": false,
+            "required_capability": "cal.resource.manage",
+            "requires_confirmation": true,
+            "risk_class": "mutate_reversible",
+            "tariff_feature": "calendar.resource_booking",
+            "wire_name": "cal_release_resource_booking"
+        },
+        {
+            "confirmation_ttl_seconds": null,
+            "contract_hash": "sha-256:c9006a53f738baf31eef791da8749f31a8f96b14a2b4207eb865497acd4f8b06",
+            "description": "Set the current attendee’s own RSVP for a calendar event.",
+            "idempotency_required": true,
+            "input_schema": {
+                "additionalProperties": false,
+                "properties": {
+                    "event_id": {
+                        "format": "uuid",
+                        "type": "string"
+                    },
+                    "partstat": {
+                        "enum": [
+                            "accepted",
+                            "declined",
+                            "tentative"
+                        ],
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "event_id",
+                    "partstat"
+                ],
+                "type": "object"
+            },
+            "name": "cal.respond_rsvp",
+            "pinned": false,
+            "required_capability": "cal.event.respond",
+            "requires_confirmation": false,
+            "risk_class": "mutate_reversible",
+            "tariff_feature": "mcp.write.enabled",
+            "wire_name": "cal_respond_rsvp"
+        },
+        {
+            "confirmation_ttl_seconds": 300,
+            "contract_hash": "sha-256:fdcedfee0b2648495ed5238177e9f259a222b983d2c6f1815cde6fd03b804c6c",
+            "description": "Set a calendar ACL entry after human confirmation.",
+            "idempotency_required": true,
+            "input_schema": {
+                "additionalProperties": false,
+                "properties": {
+                    "access_level": {
+                        "enum": [
+                            "view_busy",
+                            "view",
+                            "edit"
+                        ],
+                        "type": "string"
+                    },
+                    "calendar_id": {
+                        "format": "uuid",
+                        "type": "string"
+                    },
+                    "grantee_id": {
+                        "format": "uuid",
+                        "type": "string"
+                    },
+                    "grantee_type": {
+                        "enum": [
+                            "user",
+                            "department",
+                            "group"
+                        ],
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "calendar_id",
+                    "grantee_type",
+                    "grantee_id",
+                    "access_level"
+                ],
+                "type": "object"
+            },
+            "name": "cal.share_calendar",
+            "pinned": false,
+            "required_capability": "cal.calendar.edit",
+            "requires_confirmation": true,
+            "risk_class": "mutate_irreversible",
+            "tariff_feature": "mcp.write.enabled",
+            "wire_name": "cal_share_calendar"
+        },
+        {
+            "confirmation_ttl_seconds": 300,
+            "contract_hash": "sha-256:b14872e277fa0fc1653c3bbe13e8001c7a736c5cf6d2caf62cbcdef950ceb38d",
+            "description": "Update a calendar event or occurrence after human confirmation.",
+            "idempotency_required": true,
+            "input_schema": {
+                "additionalProperties": false,
+                "properties": {
+                    "changes": {
+                        "additionalProperties": false,
+                        "minProperties": 1,
+                        "properties": {
+                            "buffer_after_minutes": {
+                                "maximum": 120,
+                                "minimum": 0,
+                                "type": "integer"
+                            },
+                            "buffer_before_minutes": {
+                                "maximum": 120,
+                                "minimum": 0,
+                                "type": "integer"
+                            },
+                            "calendar_id": {
+                                "format": "uuid",
+                                "type": "string"
+                            },
+                            "crm_entity": {
+                                "additionalProperties": false,
+                                "properties": {
+                                    "id": {
+                                        "format": "uuid",
+                                        "type": "string"
+                                    },
+                                    "type": {
+                                        "enum": [
+                                            "deal"
+                                        ],
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "id",
+                                    "type"
+                                ],
+                                "type": "object"
+                            },
+                            "description": {
+                                "maxLength": 12000,
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "dtstart_local": {
+                                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}[T ][0-9]{2}:[0-9]{2}:[0-9]{2}$",
+                                "type": "string"
+                            },
+                            "duration_seconds": {
+                                "maximum": 31622400,
+                                "minimum": 1,
+                                "type": "integer"
+                            },
+                            "reminders": {
+                                "items": {
+                                    "maximum": 43200,
+                                    "minimum": 0,
+                                    "type": "integer"
+                                },
+                                "maxItems": 10,
+                                "type": "array",
+                                "uniqueItems": true
+                            },
+                            "rrule": {
+                                "maxLength": 4096,
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "timezone": {
+                                "maxLength": 75,
+                                "minLength": 1,
+                                "type": "string"
+                            },
+                            "title": {
+                                "maxLength": 255,
+                                "minLength": 1,
+                                "type": "string"
+                            },
+                            "transparency": {
+                                "enum": [
+                                    "opaque",
+                                    "transparent"
+                                ],
+                                "type": "string"
+                            },
+                            "visibility": {
+                                "enum": [
+                                    "default",
+                                    "public",
+                                    "private",
+                                    "confidential"
+                                ],
+                                "type": "string"
+                            }
+                        },
+                        "required": [],
+                        "type": "object"
+                    },
+                    "event_id": {
+                        "format": "uuid",
+                        "type": "string"
+                    },
+                    "recurrence_id": {
+                        "format": "date-time",
+                        "type": "string"
+                    },
+                    "recurrence_selection": {
+                        "enum": [
+                            "this_only",
+                            "this_and_following",
+                            "all"
+                        ],
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "event_id",
+                    "changes"
+                ],
+                "type": "object"
+            },
+            "name": "cal.update_event",
+            "pinned": false,
+            "required_capability": "cal.event.edit",
+            "requires_confirmation": true,
+            "risk_class": "mutate_reversible",
+            "tariff_feature": "mcp.write.enabled",
+            "wire_name": "cal_update_event"
         },
         {
             "confirmation_ttl_seconds": 300,
@@ -1122,6 +2165,638 @@
             "risk_class": "mutate_reversible",
             "tariff_feature": "ai.mcp.enabled",
             "wire_name": "comms_write_agent_reply_slot"
+        },
+        {
+            "confirmation_ttl_seconds": 300,
+            "contract_hash": "sha-256:09cf361947f19c27f7acc066b9aeed491ebe394512009bdc0ce0f5743c9cc9b1",
+            "description": "Apply a reviewed spreadsheet worktree patch after two-phase human confirmation.",
+            "idempotency_required": true,
+            "input_schema": {
+                "additionalProperties": false,
+                "properties": {
+                    "estimate_id": {
+                        "format": "uuid",
+                        "type": "string"
+                    },
+                    "worktree_id": {
+                        "format": "uuid",
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "estimate_id",
+                    "worktree_id"
+                ],
+                "type": "object"
+            },
+            "name": "construction.apply_smeta_repair",
+            "pinned": false,
+            "required_capability": "cns.estimate.edit",
+            "requires_confirmation": true,
+            "risk_class": "mutate_irreversible",
+            "tariff_feature": "vert.construction.smeta_ai",
+            "wire_name": "construction_apply_smeta_repair"
+        },
+        {
+            "confirmation_ttl_seconds": 300,
+            "contract_hash": "sha-256:08a2faf5fe2105be6c466eba27d0e67847a37fb1bc0beac47bd42dad2df48f11",
+            "description": "Approve an estimate after two-phase human confirmation and record its legal hold.",
+            "idempotency_required": true,
+            "input_schema": {
+                "additionalProperties": false,
+                "properties": {
+                    "estimate_id": {
+                        "format": "uuid",
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "estimate_id"
+                ],
+                "type": "object"
+            },
+            "name": "construction.approve_estimate",
+            "pinned": false,
+            "required_capability": "cns.estimate.approve",
+            "requires_confirmation": true,
+            "risk_class": "mutate_irreversible",
+            "tariff_feature": "vert.construction.enabled",
+            "wire_name": "construction_approve_estimate"
+        },
+        {
+            "confirmation_ttl_seconds": 300,
+            "contract_hash": "sha-256:4ecc4964bfbf1e174f47ee029732864de525d5a101407c8e8fc83f44d7fdaa76",
+            "description": "Assemble a KS-2 act draft after human confirmation.",
+            "idempotency_required": true,
+            "input_schema": {
+                "additionalProperties": false,
+                "properties": {
+                    "act_direction": {
+                        "enum": [
+                            "client_outbound",
+                            "subcontract_inbound",
+                            "subcontract_outbound"
+                        ],
+                        "type": "string"
+                    },
+                    "act_kind": {
+                        "enum": [
+                            "ks2"
+                        ],
+                        "type": "string"
+                    },
+                    "act_number": {
+                        "maxLength": 96,
+                        "minLength": 1,
+                        "type": "string"
+                    },
+                    "estimate_id": {
+                        "format": "uuid",
+                        "type": "string"
+                    },
+                    "lines": {
+                        "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                                "accepted_qty": {
+                                    "pattern": "^(?!0(?:\\.0{1,4})?$)(?:0|[1-9][0-9]{0,13})(?:\\.[0-9]{1,4})?$",
+                                    "type": "string"
+                                },
+                                "change_order_id": {
+                                    "format": "uuid",
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ]
+                                },
+                                "estimate_item_id": {
+                                    "format": "uuid",
+                                    "type": "string"
+                                },
+                                "unit_price_minor": {
+                                    "minimum": 0,
+                                    "type": "integer"
+                                }
+                            },
+                            "required": [
+                                "estimate_item_id",
+                                "accepted_qty",
+                                "unit_price_minor"
+                            ],
+                            "type": "object"
+                        },
+                        "maxItems": 250,
+                        "type": "array"
+                    },
+                    "object_id": {
+                        "format": "uuid",
+                        "type": "string"
+                    },
+                    "period_from": {
+                        "format": "date",
+                        "type": "string"
+                    },
+                    "period_to": {
+                        "format": "date",
+                        "type": "string"
+                    },
+                    "work_order_id": {
+                        "format": "uuid",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "object_id",
+                    "estimate_id",
+                    "act_number",
+                    "act_direction",
+                    "period_from",
+                    "period_to",
+                    "lines"
+                ],
+                "type": "object"
+            },
+            "name": "construction.assemble_ks2_draft",
+            "pinned": false,
+            "required_capability": "cns.ks_act.create",
+            "requires_confirmation": true,
+            "risk_class": "mutate_reversible",
+            "tariff_feature": "vert.construction.ks_acts",
+            "wire_name": "construction_assemble_ks2_draft"
+        },
+        {
+            "confirmation_ttl_seconds": 300,
+            "contract_hash": "sha-256:540db71abac23f814edb93ea0aa8994f4926957c456c0eb1e5c15cfd001b9fc8",
+            "description": "Create a construction request draft after human confirmation.",
+            "idempotency_required": true,
+            "input_schema": {
+                "additionalProperties": false,
+                "properties": {
+                    "object_id": {
+                        "format": "uuid",
+                        "type": "string"
+                    },
+                    "request_kind": {
+                        "enum": [
+                            "material",
+                            "subcontract"
+                        ],
+                        "type": "string"
+                    },
+                    "title": {
+                        "maxLength": 200,
+                        "minLength": 1,
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "object_id",
+                    "request_kind",
+                    "title"
+                ],
+                "type": "object"
+            },
+            "name": "construction.create_request_draft",
+            "pinned": false,
+            "required_capability": "cns.request.create",
+            "requires_confirmation": true,
+            "risk_class": "mutate_reversible",
+            "tariff_feature": "vert.construction.enabled",
+            "wire_name": "construction_create_request_draft"
+        },
+        {
+            "confirmation_ttl_seconds": 300,
+            "contract_hash": "sha-256:c6c742b890eec6e8a5d234d6206992abef48775d86f6ccabea9c27287167527f",
+            "description": "Create a construction work order draft after human confirmation.",
+            "idempotency_required": true,
+            "input_schema": {
+                "additionalProperties": false,
+                "properties": {
+                    "assignee_kind": {
+                        "enum": [
+                            "own_crew",
+                            "external_subcontractor",
+                            "l2_holding_subcontractor"
+                        ],
+                        "type": "string"
+                    },
+                    "contractor_crm_company_id": {
+                        "format": "uuid",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "intercompany_contract_id": {
+                        "format": "uuid",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "object_id": {
+                        "format": "uuid",
+                        "type": "string"
+                    },
+                    "subcontract_amount_minor": {
+                        "minimum": 0,
+                        "type": "integer"
+                    },
+                    "title": {
+                        "maxLength": 200,
+                        "minLength": 1,
+                        "type": "string"
+                    },
+                    "wbs_node_id": {
+                        "format": "uuid",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "object_id",
+                    "title",
+                    "assignee_kind"
+                ],
+                "type": "object"
+            },
+            "name": "construction.create_work_order_draft",
+            "pinned": false,
+            "required_capability": "cns.work_order.create",
+            "requires_confirmation": true,
+            "risk_class": "mutate_reversible",
+            "tariff_feature": "vert.construction.enabled",
+            "wire_name": "construction_create_work_order_draft"
+        },
+        {
+            "confirmation_ttl_seconds": null,
+            "contract_hash": "sha-256:09c6184deca7350f9a855a3c50263b2bee89778da9b6ecb6ade9cc6ef88e47a4",
+            "description": "Read the budget of an authorized construction object.",
+            "idempotency_required": false,
+            "input_schema": {
+                "additionalProperties": false,
+                "properties": {
+                    "object_id": {
+                        "format": "uuid",
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "object_id"
+                ],
+                "type": "object"
+            },
+            "name": "construction.get_object_budget",
+            "pinned": false,
+            "required_capability": "cns.estimate.view",
+            "requires_confirmation": false,
+            "risk_class": "read",
+            "tariff_feature": "vert.construction.enabled",
+            "wire_name": "construction_get_object_budget"
+        },
+        {
+            "confirmation_ttl_seconds": null,
+            "contract_hash": "sha-256:2ab52629139985a58907136417cee9741b3b185812e3b4e14d76281f7c749b3a",
+            "description": "Read remaining billable quantity for an estimate item and optional change order.",
+            "idempotency_required": false,
+            "input_schema": {
+                "additionalProperties": false,
+                "properties": {
+                    "change_order_id": {
+                        "format": "uuid",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "estimate_item_id": {
+                        "format": "uuid",
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "estimate_item_id"
+                ],
+                "type": "object"
+            },
+            "name": "construction.get_overbilling_headroom",
+            "pinned": false,
+            "required_capability": "cns.ks_act.view",
+            "requires_confirmation": false,
+            "risk_class": "read",
+            "tariff_feature": "vert.construction.enabled",
+            "wire_name": "construction_get_overbilling_headroom"
+        },
+        {
+            "confirmation_ttl_seconds": null,
+            "contract_hash": "sha-256:eedbdfad53c951a33df579fe16b2fdc5a51ef3cbdaf8a1fe91b13a4fdfb40ae1",
+            "description": "Read the stored 421/pr estimate validation report.",
+            "idempotency_required": false,
+            "input_schema": {
+                "additionalProperties": false,
+                "properties": {
+                    "estimate_id": {
+                        "format": "uuid",
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "estimate_id"
+                ],
+                "type": "object"
+            },
+            "name": "construction.get_validation_report",
+            "pinned": false,
+            "required_capability": "cns.estimate.view",
+            "requires_confirmation": false,
+            "risk_class": "read",
+            "tariff_feature": "vert.construction.enabled",
+            "wire_name": "construction_get_validation_report"
+        },
+        {
+            "confirmation_ttl_seconds": null,
+            "contract_hash": "sha-256:eaebe7d802ae57d535166b0f616a9f9f91f4aed660545fe1fc6f5e86d14b4f15",
+            "description": "List construction objects visible to the current role.",
+            "idempotency_required": false,
+            "input_schema": {
+                "additionalProperties": false,
+                "properties": {
+                    "cursor": {
+                        "maxLength": 256,
+                        "minLength": 1,
+                        "type": "string"
+                    },
+                    "limit": {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer"
+                    }
+                },
+                "required": [],
+                "type": "object"
+            },
+            "name": "construction.list_objects",
+            "pinned": false,
+            "required_capability": "cns.object.view",
+            "requires_confirmation": false,
+            "risk_class": "read",
+            "tariff_feature": "vert.construction.enabled",
+            "wire_name": "construction_list_objects"
+        },
+        {
+            "confirmation_ttl_seconds": null,
+            "contract_hash": "sha-256:a54a2165069e516353e4389cc7793463bdd06736cfdb5f28f16857fbda625151",
+            "description": "List visible work orders for an optional construction object.",
+            "idempotency_required": false,
+            "input_schema": {
+                "additionalProperties": false,
+                "properties": {
+                    "cursor": {
+                        "maxLength": 256,
+                        "minLength": 1,
+                        "type": "string"
+                    },
+                    "limit": {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer"
+                    },
+                    "object_id": {
+                        "format": "uuid",
+                        "type": "string"
+                    }
+                },
+                "required": [],
+                "type": "object"
+            },
+            "name": "construction.list_work_orders",
+            "pinned": false,
+            "required_capability": "cns.work_order.view",
+            "requires_confirmation": false,
+            "risk_class": "read",
+            "tariff_feature": "vert.construction.enabled",
+            "wire_name": "construction_list_work_orders"
+        },
+        {
+            "confirmation_ttl_seconds": 300,
+            "contract_hash": "sha-256:e99514b83ae63384b8783d1e4f01aaced098e12f8d0ce2f18e1654c16423ed1d",
+            "description": "Record daily construction progress after human confirmation.",
+            "idempotency_required": true,
+            "input_schema": {
+                "additionalProperties": false,
+                "properties": {
+                    "estimate_item_id": {
+                        "format": "uuid",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "executed_qty": {
+                        "pattern": "^(?!0(?:\\.0{1,4})?$)(?:0|[1-9][0-9]{0,13})(?:\\.[0-9]{1,4})?$",
+                        "type": "string"
+                    },
+                    "work_date": {
+                        "format": "date",
+                        "type": "string"
+                    },
+                    "work_order_id": {
+                        "format": "uuid",
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "work_order_id",
+                    "work_date",
+                    "executed_qty"
+                ],
+                "type": "object"
+            },
+            "name": "construction.log_work_progress",
+            "pinned": false,
+            "required_capability": "cns.work.record",
+            "requires_confirmation": true,
+            "risk_class": "mutate_reversible",
+            "tariff_feature": "vert.construction.enabled",
+            "wire_name": "construction_log_work_progress"
+        },
+        {
+            "confirmation_ttl_seconds": null,
+            "contract_hash": "sha-256:5fde3102e8c2d1246b6fc29417d0a3bba79cea238324f4a173c62e50a242d35b",
+            "description": "Propose a repair in an isolated spreadsheet worktree.",
+            "idempotency_required": false,
+            "input_schema": {
+                "additionalProperties": false,
+                "properties": {
+                    "estimate_id": {
+                        "format": "uuid",
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "estimate_id"
+                ],
+                "type": "object"
+            },
+            "name": "construction.propose_smeta_repair",
+            "pinned": false,
+            "required_capability": "cns.estimate.validate",
+            "requires_confirmation": false,
+            "risk_class": "compute_metered",
+            "tariff_feature": "vert.construction.smeta_ai",
+            "wire_name": "construction_propose_smeta_repair"
+        },
+        {
+            "confirmation_ttl_seconds": null,
+            "contract_hash": "sha-256:35a94b3ee12e7731777de273b0bbad8bca3e1be03b801e50c0c82f2b4a2d1fa0",
+            "description": "Check the status of an uncertain submission without resending it.",
+            "idempotency_required": false,
+            "input_schema": {
+                "additionalProperties": false,
+                "properties": {
+                    "submission_id": {
+                        "format": "uuid",
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "submission_id"
+                ],
+                "type": "object"
+            },
+            "name": "construction.reconcile_submission",
+            "pinned": false,
+            "required_capability": "cns.external.view",
+            "requires_confirmation": false,
+            "risk_class": "read",
+            "tariff_feature": "vert.construction.external_submit",
+            "wire_name": "construction_reconcile_submission"
+        },
+        {
+            "confirmation_ttl_seconds": null,
+            "contract_hash": "sha-256:ec39e5f5b423695ecb748cd31d5fba614377e0ca5efe7d773f00b33d56e7b56a",
+            "description": "Search licensed construction normative catalogs.",
+            "idempotency_required": false,
+            "input_schema": {
+                "additionalProperties": false,
+                "properties": {
+                    "cursor": {
+                        "maxLength": 256,
+                        "minLength": 1,
+                        "type": "string"
+                    },
+                    "limit": {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer"
+                    },
+                    "query": {
+                        "maxLength": 255,
+                        "minLength": 1,
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "query"
+                ],
+                "type": "object"
+            },
+            "name": "construction.search_normatives",
+            "pinned": false,
+            "required_capability": "cns.estimate.view",
+            "requires_confirmation": false,
+            "risk_class": "read",
+            "tariff_feature": "vert.construction.enabled",
+            "wire_name": "construction_search_normatives"
+        },
+        {
+            "annotations": {
+                "destructiveHint": true,
+                "idempotentHint": true,
+                "openWorldHint": true,
+                "readOnlyHint": false
+            },
+            "confirmation_ttl_seconds": 300,
+            "contract_hash": "sha-256:5580cbbf69f2f05113725b15f5e5225fa40b8cae02561cd6caa6140970353ad4",
+            "description": "Submit a prepared immutable package after two-phase human confirmation and detached UKЭP signature verification.",
+            "idempotency_required": true,
+            "input_schema": {
+                "additionalProperties": false,
+                "properties": {
+                    "submission_id": {
+                        "format": "uuid",
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "submission_id"
+                ],
+                "type": "object"
+            },
+            "name": "construction.submit_external_package",
+            "pinned": false,
+            "required_capability": "cns.external.submit",
+            "requires_confirmation": true,
+            "risk_class": "external_egress",
+            "tariff_feature": "vert.construction.external_submit",
+            "wire_name": "construction_submit_external_package"
+        },
+        {
+            "confirmation_ttl_seconds": 300,
+            "contract_hash": "sha-256:4ec04428dcc1e8bd53e3f9875201dd534d9ddafa2afe855ea8991aba13b6809d",
+            "description": "Reserve signing for a KS act after two-phase human confirmation.",
+            "idempotency_required": true,
+            "input_schema": {
+                "additionalProperties": false,
+                "properties": {
+                    "ks_act_id": {
+                        "format": "uuid",
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "ks_act_id"
+                ],
+                "type": "object"
+            },
+            "name": "construction.submit_ks_act",
+            "pinned": false,
+            "required_capability": "cns.ks_act.sign",
+            "requires_confirmation": true,
+            "risk_class": "mutate_irreversible",
+            "tariff_feature": "vert.construction.ks_acts",
+            "wire_name": "construction_submit_ks_act"
+        },
+        {
+            "confirmation_ttl_seconds": null,
+            "contract_hash": "sha-256:992ceaf193490539d205d2c7aaf460ec8c666efa53856a16f6d69968bded0318",
+            "description": "Run metered 421/pr validation for an authorized estimate.",
+            "idempotency_required": false,
+            "input_schema": {
+                "additionalProperties": false,
+                "properties": {
+                    "estimate_id": {
+                        "format": "uuid",
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "estimate_id"
+                ],
+                "type": "object"
+            },
+            "name": "construction.validate_estimate_421pr",
+            "pinned": false,
+            "required_capability": "cns.estimate.validate",
+            "requires_confirmation": false,
+            "risk_class": "compute_metered",
+            "tariff_feature": "vert.construction.smeta_ai",
+            "wire_name": "construction_validate_estimate_421pr"
         },
         {
             "cache_scope": "principal",
