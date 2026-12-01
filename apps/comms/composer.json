@@ -214,7 +214,8 @@
     "prefer-stable": true,
     "autoload": {
         "psr-4": {
-            "FlexCrm\\Modules\\Messenger\\": "../../modules/comms/Messenger/src/"
+            "FlexCrm\\Modules\\Messenger\\": "../../modules/comms/Messenger/src/",
+            "FlexCrm\\Modules\\Feed\\": "../../modules/comms/Feed/src/"
         }
     }
 }

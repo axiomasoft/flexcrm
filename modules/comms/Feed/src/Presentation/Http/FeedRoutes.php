@@ -1,0 +1,26 @@
+<?php
+
+declare(strict_types=1);
+
+namespace FlexCrm\Modules\Feed\Presentation\Http;
+
+use Illuminate\Routing\Router;
+
+final class FeedRoutes
+{
+    public static function register(Router $router): void
+    {
+        $router->group(['prefix' => 'api/v1', 'middleware' => ['api']], static function (Router $router): void {
+            $router->get('feed/posts', [FeedController::class, 'index'])->name('feed.posts.index');
+            $router->post('feed/posts', [FeedController::class, 'store'])->name('feed.posts.store');
+            $router->post('feed/posts/{post}/ack', [FeedController::class, 'acknowledge'])->whereUuid('post')->name('feed.posts.ack');
+            $router->get('feed/posts/{post}/ack-report', [FeedController::class, 'ackReport'])->whereUuid('post')->name('feed.posts.ack_report');
+            $router->post('feed/posts/{post}/reminders/reconcile', [FeedController::class, 'reconcileReminders'])->whereUuid('post');
+            $router->get('feed/activity-stream', [FeedController::class, 'activity'])->name('feed.activity');
+            $router->post('groups', [FeedController::class, 'createGroup'])->name('feed.groups.store');
+            $router->post('polls', [PollController::class, 'store'])->name('feed.polls.store');
+            $router->post('polls/{poll}/vote', [PollController::class, 'vote'])->whereUuid('poll')->name('feed.polls.vote');
+            $router->get('polls/{poll}/results', [PollController::class, 'results'])->whereUuid('poll')->name('feed.polls.results');
+        });
+    }
+}

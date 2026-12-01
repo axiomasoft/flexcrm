@@ -1,0 +1,62 @@
+<?php
+
+declare(strict_types=1);
+
+namespace FlexCrm\Modules\Feed\Application\Actions;
+
+use FlexCrm\Modules\Feed\Application\Ports\FeedEntitlements;
+use FlexCrm\Modules\Feed\Application\Ports\FeedEvents;
+use FlexCrm\Modules\Feed\Application\Ports\FeedPublication;
+use FlexCrm\Modules\Feed\Application\Ports\FeedTransaction;
+use FlexCrm\Modules\Feed\Application\Services\AnnouncementReminders;
+use FlexCrm\Modules\Feed\Contracts\CompanyFeedStorePort;
+use FlexCrm\Modules\Feed\Contracts\FeedPost;
+use FlexCrm\Modules\Feed\Contracts\FeedProblem;
+use FlexCrm\Modules\Feed\Domain\FeedAccess;
+
+final readonly class PublishFeedPostAction
+{
+    public function __construct(
+        private FeedTransaction $transaction,
+        private CompanyFeedStorePort $store,
+        private FeedPublication $publication,
+        private FeedEntitlements $entitlements,
+        private AnnouncementReminders $reminders,
+        private FeedEvents $events,
+    ) {}
+
+    /** @return array{post_id:string,reminders_scheduled?:bool} */
+    public function handle(FeedAccess $access, FeedPost $post): array
+    {
+        $access->require('soc.post.publish_company');
+        $this->entitlements->requireFeature($access, 'soc.feed.enabled');
+        if ($post->surface === 'company.feed' && $post->target !== $access->scope->scopeId) {
+            throw new FeedProblem(403, 'feed-access-denied');
+        }
+        if ($post->surface === 'holding.feed') {
+            $access->require('soc.post.publish_holding');
+            if ($post->target !== $access->scope->accountId || $access->scope->scopeMode !== \FlexChassis\Kernel\Scope\ScopeMode::HoldingAll) {
+                throw new FeedProblem(403, 'feed-access-denied');
+            }
+        }
+        if ($post->requiresAck) {
+            $this->entitlements->requireFeature($access, 'soc.announcements.requires_ack');
+        }
+
+        $this->transaction->run($access->scope, function () use ($access, $post): void {
+            if ($this->store->publish($access, $post) !== $post->id) {
+                throw new \LogicException('Feed backend returned a different canonical post ID.');
+            }
+            if ($post->requiresAck) {
+                $this->publication->enrollTargets($post->id);
+            }
+            $this->events->published($access, $post);
+        });
+        $result = ['post_id' => $post->id];
+        if ($post->requiresAck) {
+            $result['reminders_scheduled'] = $this->reminders->dispatch($access, $post->id);
+        }
+
+        return $result;
+    }
+}

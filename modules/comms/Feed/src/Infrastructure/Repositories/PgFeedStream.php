@@ -1,0 +1,96 @@
+<?php
+
+declare(strict_types=1);
+
+namespace FlexCrm\Modules\Feed\Infrastructure\Repositories;
+
+use FlexCrm\Modules\Feed\Contracts\FeedContext;
+use FlexCrm\Modules\Feed\Contracts\FeedProblem;
+use FlexCrm\Modules\Feed\Contracts\FeedStreamQueryPort;
+use FlexCrm\Modules\Feed\Domain\FeedCursor;
+
+final readonly class PgFeedStream implements FeedStreamQueryPort
+{
+    private const string COLUMNS = 'e.post_id, e.company_id, e.kind, e.title, e.body_plain, e.published_at, e.requires_ack, e.pinned_until';
+    private const string STICKIES = <<<'SQL'
+        WITH mandatory AS MATERIALIZED (
+            SELECT e.post_id, e.published_at
+            FROM social.feed_stream_entries e
+            JOIN social.feed_announcement_targets t ON t.post_id = e.post_id
+                AND t.company_id IS NOT DISTINCT FROM e.company_id
+            WHERE e.requires_ack AND NOT e.is_erased AND t.status = 'pending' AND t.user_id = ?
+            ORDER BY e.published_at DESC, e.post_id DESC LIMIT 20
+        ), pinned AS MATERIALIZED (
+            SELECT e.post_id, e.published_at
+            FROM social.feed_stream_entries e
+            WHERE NOT e.is_erased AND e.pinned_until > statement_timestamp()
+              AND NOT EXISTS (SELECT 1 FROM mandatory m WHERE m.post_id = e.post_id)
+            ORDER BY e.pinned_until DESC, e.published_at DESC, e.post_id DESC LIMIT 10
+        )
+        SQL;
+
+    public function __construct(private FeedDatabase $database) {}
+
+    public function page(FeedContext $access, ?string $cursor, int $limit): array
+    {
+        $after = $cursor === null ? null : FeedCursor::decode($cursor);
+        $limit = min(max($limit, 1), 100);
+        $db = $this->database->connection();
+        $bindings = [$access->actorId()];
+        $cursorFilter = '';
+        if ($after !== null) {
+            $cursorFilter = 'AND (e.published_at, e.post_id) < (?::timestamptz, ?::uuid)';
+            $bindings[] = $after->timestamp;
+            $bindings[] = $after->id;
+        }
+        $bindings[] = $limit + 1;
+        $sticky = $after === null ? "
+            UNION ALL SELECT 'sticky_mandatory_ack', ".self::COLUMNS." FROM mandatory m
+                JOIN social.feed_stream_entries e ON e.post_id = m.post_id
+            UNION ALL SELECT 'sticky_pinned', ".self::COLUMNS." FROM pinned p
+                JOIN social.feed_stream_entries e ON e.post_id = p.post_id" : '';
+        $rows = $db->select(self::STICKIES.', page_items AS (
+                SELECT '.self::COLUMNS.' FROM social.feed_stream_entries e
+                WHERE NOT e.is_erased AND NOT EXISTS (SELECT 1 FROM mandatory m WHERE m.post_id = e.post_id)
+                    AND NOT EXISTS (SELECT 1 FROM pinned p WHERE p.post_id = e.post_id)
+                '.$cursorFilter."
+                ORDER BY e.published_at DESC, e.post_id DESC LIMIT ?
+            )
+            SELECT * FROM (SELECT 'items' AS section, w.* FROM page_items w
+                {$sticky}) sections
+            ORDER BY section, CASE WHEN section = 'sticky_pinned' THEN pinned_until END DESC, published_at DESC, post_id DESC",
+            $bindings, false);
+        $result = ['sticky_mandatory_ack' => [], 'sticky_pinned' => [], 'items' => [], 'next_cursor' => null];
+        foreach ($rows as $row) {
+            $section = $row->section;
+            unset($row->section);
+            $result[$section][] = (array) $row;
+        }
+        if (count($result['items']) > $limit) {
+            array_pop($result['items']);
+            $last = $result['items'][array_key_last($result['items'])];
+            $result['next_cursor'] = FeedCursor::encode($last['published_at'], $last['post_id']);
+        }
+
+        return $result;
+    }
+
+    public function search(FeedContext $access, string $query, int $limit): array
+    {
+        if (trim($query) === '' || strlen($query) > 500) {
+            throw new FeedProblem(422, 'invalid-feed-query');
+        }
+        $rows = $this->database->connection()->select(<<<'SQL'
+            WITH matches AS MATERIALIZED (
+                SELECT post_id, rank FROM social.search_feed_ids_v1(?, NULL, NULL, ?)
+            )
+            SELECT e.post_id, e.company_id, e.title, e.kind, e.published_at, m.rank::text AS rank,
+                ts_headline('russian', left(coalesce(e.body_plain, ''), 65536), websearch_to_tsquery('russian', ?),
+                    'StartSel=[[, StopSel=]], MaxFragments=2, MaxWords=16, MinWords=5') AS headline
+            FROM matches m JOIN social.feed_stream_entries e ON e.post_id = m.post_id
+            WHERE NOT e.is_erased ORDER BY m.rank DESC, e.published_at DESC, e.post_id DESC
+            SQL, [$query, $limit, $query], false);
+
+        return array_map(static fn (object $row): array => (array) $row, $rows);
+    }
+}

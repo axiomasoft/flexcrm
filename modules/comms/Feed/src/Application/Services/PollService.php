@@ -1,0 +1,109 @@
+<?php
+
+declare(strict_types=1);
+
+namespace FlexCrm\Modules\Feed\Application\Services;
+
+use DateTimeImmutable;
+use FlexCrm\Modules\Feed\Application\Ports\FeedEntitlements;
+use FlexCrm\Modules\Feed\Application\Ports\FeedEvents;
+use FlexCrm\Modules\Feed\Application\Ports\FeedTransaction;
+use FlexCrm\Modules\Feed\Application\Ports\PollKeyCipher;
+use FlexCrm\Modules\Feed\Application\Ports\Polls;
+use FlexCrm\Modules\Feed\Contracts\CompanyFeedStorePort;
+use FlexCrm\Modules\Feed\Contracts\FeedPost;
+use FlexCrm\Modules\Feed\Contracts\FeedProblem;
+use FlexCrm\Modules\Feed\Contracts\FeedUuid;
+use FlexCrm\Modules\Feed\Contracts\PollDefinition;
+use FlexCrm\Modules\Feed\Domain\FeedAccess;
+
+final readonly class PollService
+{
+    public function __construct(
+        private FeedTransaction $transaction,
+        private CompanyFeedStorePort $store,
+        private Polls $polls,
+        private FeedEvents $events,
+        private FeedEntitlements $entitlements,
+        private PollKeyCipher $encryption,
+    ) {}
+
+    public function create(FeedAccess $access, FeedPost $post, PollDefinition $poll): string
+    {
+        $access->require('soc.post.create');
+        $this->entitlements->requireFeature($access, 'soc.feed.enabled');
+        $limit = $this->entitlements->limit($access, 'soc.poll_options_max');
+        if ($post->kind !== 'poll' || $post->surface !== 'company.feed' || $post->target !== $access->scope->scopeId) {
+            throw new FeedProblem(422, 'invalid-poll-post');
+        }
+        $key = $poll->anonymous && $poll->changeable ? $this->encryption->encrypt(random_bytes(32)) : null;
+        return $this->transaction->run($access->scope, function () use ($access, $post, $poll, $key, $limit): string {
+            $poll->enforceLimit($limit);
+            if ($this->store->publish($access, $post) !== $post->id) {
+                throw new \LogicException('Feed backend returned a different canonical poll post ID.');
+            }
+            $this->polls->create($post->id, $post->company($access), $poll, $key);
+            $this->events->published($access, $post);
+
+            return $poll->id;
+        });
+    }
+
+    /** @param list<string> $options */
+    public function vote(FeedAccess $access, string $pollId, array $options): void
+    {
+        $this->entitlements->requireFeature($access, 'soc.feed.enabled');
+        if ($options === [] || !array_is_list($options) || count($options) > 50
+            || !array_all($options, static fn (mixed $id): bool => is_string($id) && FeedUuid::isCanonicalLower($id))
+            || count($options) !== count(array_unique($options))) {
+            throw new FeedProblem(422, 'invalid-poll-options');
+        }
+
+        $this->transaction->run($access->scope, function () use ($access, $pollId, $options): void {
+            $poll = $this->polls->find($pollId, forVote: true);
+            if (!$poll['open']) {
+                throw new FeedProblem(409, 'poll-closed');
+            }
+            if ($poll['company_id'] !== $access->scope->scopeId) {
+                throw new FeedProblem(403, 'feed-access-denied');
+            }
+            if (!$poll['multiple'] && count($options) !== 1) {
+                throw new FeedProblem(422, 'single-poll-option-required');
+            }
+
+            $this->polls->requireOptions($pollId, $options);
+            $actor = $access->scope->actorId;
+            $inserted = $this->polls->participate($pollId, $actor, $poll['company_id']);
+            if (!$inserted && !$poll['changeable']) {
+                throw new FeedProblem(409, 'poll-already-voted');
+            }
+            if ($poll['anonymous']) {
+                $token = $poll['changeable']
+                    ? hash_hmac('sha256', $pollId.':'.$actor, $this->encryption->decrypt($this->polls->key($pollId)))
+                    : null;
+                $this->polls->replaceBallot($pollId, $poll['company_id'], $options, $token);
+            } else {
+                $this->polls->replacePublicVote($pollId, $poll['company_id'], $options, $actor);
+            }
+            $this->events->pollVoted($access, $pollId, $poll['anonymous'], $poll['total'] + (int) $inserted >= $poll['minimum'], new DateTimeImmutable());
+        });
+    }
+
+    /** @return array{results_suppressed:bool,vote_count:?int,options:?array} */
+    public function results(FeedAccess $access, string $pollId): array
+    {
+        $this->entitlements->requireFeature($access, 'soc.feed.enabled');
+        return $this->transaction->run($access->scope, function () use ($pollId): array {
+            $poll = $this->polls->find($pollId, forVote: false);
+            if ($poll['anonymous'] && $poll['total'] < $poll['minimum']) {
+                return ['results_suppressed' => true, 'vote_count' => null, 'options' => null];
+            }
+
+            return [
+                'results_suppressed' => false,
+                'vote_count' => $poll['total'],
+                'options' => $this->polls->tally($pollId, $poll['anonymous']),
+            ];
+        });
+    }
+}

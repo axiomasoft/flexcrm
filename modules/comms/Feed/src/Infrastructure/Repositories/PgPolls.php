@@ -1,0 +1,133 @@
+<?php
+
+declare(strict_types=1);
+
+namespace FlexCrm\Modules\Feed\Infrastructure\Repositories;
+
+use FlexCrm\Modules\Feed\Application\Ports\Polls;
+use FlexCrm\Modules\Feed\Contracts\FeedProblem;
+use FlexCrm\Modules\Feed\Contracts\PollDefinition;
+
+final readonly class PgPolls implements Polls
+{
+    public function __construct(private FeedDatabase $database) {}
+
+    public function create(string $postId, ?string $companyId, PollDefinition $poll, ?string $key): void
+    {
+        $db = $this->database->connection();
+        $db->table('social.feed_polls')->insert([
+            'post_id' => $postId, 'poll_id' => $poll->id, 'company_id' => $companyId, 'question' => $poll->question,
+            'is_anonymous' => $poll->anonymous, 'allow_multiple' => $poll->multiple, 'allow_vote_change' => $poll->changeable,
+            'k_anonymity_min' => $poll->minimum, 'closes_at' => $poll->closesAt->format('Y-m-d H:i:s.uP'),
+        ]);
+        $options = [];
+        foreach ($poll->options as $index => $label) {
+            $options[] = ['poll_id' => $poll->id, 'company_id' => $companyId, 'position' => $index + 1, 'label' => $label];
+        }
+        $db->table('social.feed_poll_options')->insert($options);
+        if ($key !== null) {
+            $db->insert("INSERT INTO social.feed_poll_ephemeral_keys (poll_id, company_id, ciphertext)
+                VALUES (?, ?, decode(?, 'hex'))", [$poll->id, $companyId, bin2hex($key)]);
+        }
+    }
+
+    public function find(string $pollId, bool $forVote): array
+    {
+        $locking = $forVote ? 'FOR UPDATE' : 'FOR SHARE';
+        $row = $this->database->connection()->selectOne("SELECT is_anonymous, allow_multiple, allow_vote_change,
+            closed_at IS NULL AND closes_at > clock_timestamp() AS open, total_voters, k_anonymity_min, company_id
+            FROM social.feed_polls WHERE poll_id = ? {$locking}", [$pollId], false);
+        if ($row === null) {
+            throw new FeedProblem(404, 'poll-not-found');
+        }
+
+        return [
+            'anonymous' => $row->is_anonymous === true, 'multiple' => $row->allow_multiple === true,
+            'changeable' => $row->allow_vote_change === true, 'open' => $row->open === true,
+            'total' => (int) $row->total_voters, 'minimum' => (int) $row->k_anonymity_min,
+            'company_id' => $row->company_id,
+        ];
+    }
+
+    public function requireOptions(string $pollId, array $options): void
+    {
+        if ($this->database->connection()->table('social.feed_poll_options')
+            ->where('poll_id', $pollId)->whereIn('option_id', $options)->count() !== count($options)) {
+            throw new FeedProblem(422, 'invalid-poll-option');
+        }
+    }
+
+    public function participate(string $pollId, string $actorId, ?string $companyId): bool
+    {
+        $db = $this->database->connection();
+        $row = $db->selectOne('INSERT INTO social.feed_poll_participation (poll_id, user_id, company_id)
+            VALUES (?, ?, ?) ON CONFLICT (poll_id, user_id) DO NOTHING RETURNING true AS inserted',
+            [$pollId, $actorId, $companyId], false);
+        if ($row === null) {
+            return false;
+        }
+        $db->table('social.feed_polls')->where('poll_id', $pollId)->increment('total_voters');
+
+        return true;
+    }
+
+    public function key(string $pollId): string
+    {
+        $key = $this->database->connection()->scalar("SELECT encode(ciphertext, 'hex')
+            FROM social.feed_poll_ephemeral_keys WHERE poll_id = ? AND destroyed_at IS NULL", [$pollId], false);
+        if (!is_string($key) || ($decoded = hex2bin($key)) === false) {
+            throw new FeedProblem(409, 'poll-key-unavailable');
+        }
+
+        return $decoded;
+    }
+
+    public function replaceBallot(string $pollId, ?string $companyId, array $options, ?string $token): void
+    {
+        $db = $this->database->connection();
+        if ($token !== null) {
+            $db->delete("DELETE FROM social.feed_poll_ballots WHERE poll_id = ? AND ballot_token_hash = decode(?, 'hex')", [$pollId, $token]);
+        }
+        foreach ($options as $option) {
+            $db->insert("INSERT INTO social.feed_poll_ballots (poll_id, company_id, option_id, ballot_token_hash)
+                VALUES (?, ?, ?, decode(?, 'hex'))", [$pollId, $companyId, $option, $token]);
+        }
+    }
+
+    public function replacePublicVote(string $pollId, ?string $companyId, array $options, string $actorId): void
+    {
+        $db = $this->database->connection();
+        $db->table('social.feed_poll_public_votes')->where('poll_id', $pollId)->where('user_id', $actorId)->delete();
+        $db->table('social.feed_poll_public_votes')->insert(array_map(static fn (string $option): array => [
+            'poll_id' => $pollId, 'company_id' => $companyId, 'option_id' => $option, 'user_id' => $actorId,
+        ], $options));
+    }
+
+    public function tally(string $pollId, bool $anonymous): array
+    {
+        $table = $anonymous ? 'feed_poll_ballots' : 'feed_poll_public_votes';
+        $rows = $this->database->connection()->select("SELECT o.option_id, o.label, count(v.option_id) AS votes
+            FROM social.feed_poll_options o LEFT JOIN social.{$table} v ON v.poll_id = o.poll_id AND v.option_id = o.option_id
+            WHERE o.poll_id = ? GROUP BY o.option_id, o.label, o.position ORDER BY o.position", [$pollId], false);
+
+        return array_map(static fn (object $row): array => [
+            'option_id' => $row->option_id, 'label' => $row->label, 'votes' => (int) $row->votes,
+        ], $rows);
+    }
+
+    public function closeDue(int $limit): int
+    {
+        $db = $this->database->connection();
+        $rows = $db->select('SELECT poll_id FROM social.feed_polls WHERE closed_at IS NULL AND closes_at <= clock_timestamp()
+            ORDER BY closes_at, poll_id LIMIT ? FOR UPDATE SKIP LOCKED', [$limit], false);
+        foreach ($rows as $row) {
+            $db->table('social.feed_poll_ephemeral_keys')->where('poll_id', $row->poll_id)->whereNull('destroyed_at')
+                ->update(['ciphertext' => null, 'destroyed_at' => $db->raw('statement_timestamp()')]);
+            $db->table('social.feed_poll_ballots')->where('poll_id', $row->poll_id)->whereNotNull('ballot_token_hash')
+                ->update(['ballot_token_hash' => null]);
+            $db->table('social.feed_polls')->where('poll_id', $row->poll_id)->update(['closed_at' => $db->raw('statement_timestamp()')]);
+        }
+
+        return count($rows);
+    }
+}

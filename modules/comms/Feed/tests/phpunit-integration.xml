@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit bootstrap="bootstrap.php" cacheResult="false" failOnWarning="true" failOnRisky="true">
+    <testsuites>
+        <testsuite name="Company Feed PostgreSQL integration tests">
+            <directory>Integration</directory>
+        </testsuite>
+    </testsuites>
+    <php>
+        <env name="TEST_SERVICE_PATH" value="apps/comms" force="true"/>
+        <env name="APP_ENV" value="testing" force="true"/>
+    </php>
+</phpunit>

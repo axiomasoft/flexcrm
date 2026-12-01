@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit bootstrap="bootstrap.php" cacheResult="false" failOnWarning="true" failOnRisky="true">
+    <testsuites>
+        <testsuite name="Company Feed unit tests">
+            <directory>Unit</directory>
+        </testsuite>
+    </testsuites>
+</phpunit>
