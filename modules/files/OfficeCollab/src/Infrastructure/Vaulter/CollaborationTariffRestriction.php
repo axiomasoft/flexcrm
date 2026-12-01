@@ -1,0 +1,25 @@
+<?php
+
+declare(strict_types=1);
+
+namespace FlexCrm\Modules\OfficeCollab\Infrastructure\Vaulter;
+
+use FlexChassis\Kernel\Ports\TariffGatePort;
+use Illuminate\Contracts\Container\Container;
+use Illuminate\Http\Exceptions\HttpResponseException;
+use Illuminate\Http\JsonResponse;
+
+final readonly class CollaborationTariffRestriction
+{
+    public const string FEATURE = 'vaulter.collab';
+
+    public function __construct(private Container $container) {}
+
+    public function requireFeature(string $accountId): void
+    {
+        if (!$this->container->bound(TariffGatePort::class)
+            || !$this->container->make(TariffGatePort::class)->hasFeature($accountId, self::FEATURE)) {
+            throw new HttpResponseException(new JsonResponse(['code' => 'tariff_feature_disabled'], 403));
+        }
+    }
+}
