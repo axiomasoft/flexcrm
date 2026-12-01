@@ -1,0 +1,20 @@
+{
+    "name": "flexcrm/mod-provisioning",
+    "type": "library",
+    "license": "proprietary",
+    "require": {
+        "php": "^8.6",
+        "axiomasoft/flex-outbox": "^1.0",
+        "axiomasoft/flex-runtime": "^1.0",
+        "axiomasoft/flex-wire": "^1.0",
+        "axiomasoft/tenant": "1.0.0",
+        "axiomasoft/tenant-postgres": "1.0.0",
+        "brick/math": "^1.0",
+        "laravel/framework": "^13.44"
+    },
+    "autoload": {
+        "psr-4": {
+            "FlexCrm\\Modules\\Provisioning\\": "src/"
+        }
+    }
+}

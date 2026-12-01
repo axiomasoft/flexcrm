@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "f5780c5a65700a452300e553748e363f",
+    "content-hash": "f094190623e54c77f2489836f1d9299e",
     "packages": [
         {
             "name": "agentools/chatom",
@@ -12,7 +12,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/chatom/integrations/agentools-chatom",
-                "reference": "b5185f07f3fe1504d572e6c99246f203624f412d"
+                "reference": "773a0600073704223d106e2edd2180896a2d0a9d"
             },
             "require": {
                 "axiomasoft/chatom": "^1.0@RC",
@@ -40,6 +40,7 @@
             ],
             "description": "Candidate AgenTools–Chatom typed transcript, delivery and lifecycle adapters; no generation runtime.",
             "transport-options": {
+                "symlink": true,
                 "relative": true
             }
         },
@@ -49,7 +50,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/agentools-platform/packages/agentools-chatom",
-                "reference": "b2fcee839e16ee109642678985dcc05b3bc2335a"
+                "reference": "3fcd3e8033181adfe73fa856daf328baf5025e9a"
             },
             "require": {
                 "agentools/chatom": "^0.1",
@@ -83,6 +84,7 @@
             ],
             "description": "Private explicit Chatom text history and persisted-response composition over the owning platform APIs.",
             "transport-options": {
+                "symlink": true,
                 "relative": true
             }
         },
@@ -92,7 +94,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/agentools-platform/packages/agentools-core",
-                "reference": "f542f810e2a292bb5a115d1c43de4af0e20509a4"
+                "reference": "5f84d0d13f95bb4438f6b4ee80875a56eedc27aa"
             },
             "require": {
                 "php": ">=8.4 <8.7"
@@ -137,6 +139,7 @@
             ],
             "description": "Private pure values and ports for the additive AgenTools platform.",
             "transport-options": {
+                "symlink": true,
                 "relative": true
             }
         },
@@ -146,7 +149,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/agentools-platform/extensions/knowledge",
-                "reference": "ffbb7604e5f78c1ac7c95e5d7622c0672a33001e"
+                "reference": "53bf32b4ca58f298a483a8b1e5f1fcd185f42a3c"
             },
             "require": {
                 "php": ">=8.3"
@@ -193,6 +196,7 @@
             ],
             "description": "Private optional owner-referenced knowledge ingest and immutable release ports.",
             "transport-options": {
+                "symlink": true,
                 "relative": true
             }
         },
@@ -202,7 +206,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/agentools-platform/packages/agentools-laravel",
-                "reference": "7a9d616263f44e19b1a7268c05461fcc4bcbbc9c"
+                "reference": "09ed2a330d479aec1a5d24f6a344eeab91bfa8a8"
             },
             "require": {
                 "agentools/platform-core": "^0.1",
@@ -257,6 +261,7 @@
             ],
             "description": "Private opt-in Laravel host composition with scoped admission and durable Actions.",
             "transport-options": {
+                "symlink": true,
                 "relative": true
             }
         },
@@ -266,7 +271,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/agentools-platform/packages/agentools-model-adapter",
-                "reference": "f892cae4db5f1c53d7a76f58e404719516b211ac"
+                "reference": "7519a9e412baa515018d0e32fd555858db41352f"
             },
             "require": {
                 "agentools/platform-core": "^0.1",
@@ -316,6 +321,7 @@
             ],
             "description": "Private proposal-only model transports with bounded HTTP IO.",
             "transport-options": {
+                "symlink": true,
                 "relative": true
             }
         },
@@ -325,7 +331,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/agentools-platform/packages/agentools-postgres",
-                "reference": "f599c9b539a5b13ce2210e201f006d6aad6b6f30"
+                "reference": "8d6d039a22d05f16ee37654fd6e81cb3dff24801"
             },
             "require": {
                 "agentools/platform-core": "^0.1",
@@ -385,6 +391,7 @@
             ],
             "description": "Private additive PostgreSQL persistence and versioned platform migrations.",
             "transport-options": {
+                "symlink": true,
                 "relative": true
             }
         },
@@ -394,7 +401,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/agentools-platform/php",
-                "reference": "410ab1bb934c1fea564bc11f939022cce3c0c049"
+                "reference": "c7a94037eafda7e33d5ae8a7a2be1be94cec9c46"
             },
             "require": {
                 "ext-mbstring": "*",
@@ -458,6 +465,7 @@
             ],
             "description": "PHP contracts and validators for the AgenTools protocol.",
             "transport-options": {
+                "symlink": true,
                 "relative": true
             }
         },
@@ -467,7 +475,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/chatom/packages/core",
-                "reference": "9a1de517282f3b1ac02573ef7ef622aec279d3cd"
+                "reference": "b8a9fcac62b4b2b728adc8fd0018c726bf29a660"
             },
             "require": {
                 "axiomasoft/packman": "^0.1.2",
@@ -715,6 +723,7 @@
                 "source": "https://github.com/axiomasoft/chatom"
             },
             "transport-options": {
+                "symlink": true,
                 "relative": true
             }
         },
@@ -724,7 +733,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/controllm/packages/core",
-                "reference": "5f19eefeddec2dba74789fb7d3a457d234b328a1"
+                "reference": "34e530b682079d2d825226bfc8982937cb87c234"
             },
             "require": {
                 "axiomasoft/controllm-contracts": "^0.1.0",
@@ -754,6 +763,7 @@
             ],
             "description": "ControLLM core domain — Ed25519 signed rate cards, 15-state PG FSM, Tx0 receipt store, reservation coordinator, and spend analytics.",
             "transport-options": {
+                "symlink": true,
                 "relative": true
             }
         },
@@ -763,7 +773,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/controllm/packages/contracts",
-                "reference": "0d151c16e8659d43919f760cef7d6a207b39c1af"
+                "reference": "973f7d4068152682e4d4480d41bc19b616d34cd9"
             },
             "require": {
                 "axiomasoft/packman": "0.1.2",
@@ -787,6 +797,7 @@
             ],
             "description": "Zero-float AI usage normalization, canonical JSON, dual valuation, output clamping, and SPI contracts for ControLLM.",
             "transport-options": {
+                "symlink": true,
                 "relative": true
             }
         },
@@ -796,7 +807,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../packages/kernel",
-                "reference": "469936b1bbf5b5cdf179540ddf8898050b82ed5b"
+                "reference": "4a535404ef59301ddadddb91062e849d2e04e102"
             },
             "require": {
                 "brick/math": "^1.0",
@@ -823,6 +834,92 @@
             ],
             "description": "Product-neutral chassis kernel providing scope descriptors, single-RTT tenant SQL transactions, migration and local port guards, declarative state machines, event/port contracts, ltree codec, and zero-float money arithmetic.",
             "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
+        },
+        {
+            "name": "axiomasoft/flex-outbox",
+            "version": "1.0.0",
+            "dist": {
+                "type": "path",
+                "url": "../../packages/outbox",
+                "reference": "d3ba7e6f79b796ff49cae12cb02b08e8a56f4b2a"
+            },
+            "require": {
+                "axiomasoft/flex-kernel": "^1.0",
+                "axiomasoft/flex-wire": "^1.0",
+                "ext-hash": "*",
+                "ext-json": "*",
+                "ext-pdo": "*",
+                "ext-redis": "*",
+                "illuminate/database": "^13.0",
+                "php": "^8.6",
+                "psr/clock": "^1.0"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "FlexChassis\\Outbox\\": "src/"
+                }
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "FlexChassis\\Outbox\\Tests\\": "tests/"
+                }
+            },
+            "license": [
+                "MIT"
+            ],
+            "description": "Product-neutral dual-contour transactional outbox, sharded Redis 7 dirty-set coordinator, fenced consumer, 3-phase remote custody intent worker, and 64-shard NATS JetStream trigger seam.",
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
+        },
+        {
+            "name": "axiomasoft/flex-runtime",
+            "version": "1.0.0",
+            "dist": {
+                "type": "path",
+                "url": "../../packages/runtime",
+                "reference": "35128e42a974fa8440d5b77013e37d83b781bc18"
+            },
+            "require": {
+                "axiomasoft/flex-kernel": "^1.0",
+                "axiomasoft/flex-outbox": "^1.0",
+                "axiomasoft/flex-wire": "^1.0",
+                "ext-hash": "*",
+                "ext-json": "*",
+                "ext-pdo": "*",
+                "ext-pdo_pgsql": "*",
+                "ext-sodium": "*",
+                "laravel/framework": "^13.44",
+                "php": ">=8.4 <8.7"
+            },
+            "require-dev": {
+                "phpunit/phpunit": "^11.5 || ^12.0"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "FlexChassis\\Runtime\\": "src/"
+                }
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "FlexChassis\\Runtime\\Tests\\": [
+                        "tests/Unit/",
+                        "tests/Integration/"
+                    ]
+                }
+            },
+            "license": [
+                "MIT"
+            ],
+            "description": "Product-neutral Laravel service boot, connection and queue boundaries.",
+            "transport-options": {
+                "symlink": true,
                 "relative": true
             }
         },
@@ -832,7 +929,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../packages/wire",
-                "reference": "12bec8465ab90e638f8c479af71cb967bc53b0c8"
+                "reference": "c5f72c5deba9675d82d31d9f21b5c483b087e845"
             },
             "require": {
                 "axiomasoft/flex-kernel": "^1.0",
@@ -852,6 +949,7 @@
             ],
             "description": "Signed cross-cell RPC, canonical JSON and PostgreSQL command idempotency.",
             "transport-options": {
+                "symlink": true,
                 "relative": true
             }
         },
@@ -861,10 +959,10 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/packman/packages/core",
-                "reference": "fe035d545fdd138cc087aa4568934b66ea49b113"
+                "reference": "39e5726cdc3db0cf0e1a689b346bbdb0bb063724"
             },
             "require": {
-                "php": "^8.4",
+                "php": ">=8.4 <8.7",
                 "psr/clock": "^1.0"
             },
             "suggest": {
@@ -939,6 +1037,7 @@
                 "security": "https://github.com/axiomasoft/packman/blob/main/SECURITY.md"
             },
             "transport-options": {
+                "symlink": true,
                 "relative": true
             }
         },
@@ -948,7 +1047,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/packman/packages/panels",
-                "reference": "d74522f3d058a73984aff78b15220fee9c240113"
+                "reference": "e0fd59254ab7a56f49b0f42ca149567a62c3f9b7"
             },
             "require": {
                 "axiomasoft/packman": "^0.1",
@@ -956,7 +1055,7 @@
                 "illuminate/contracts": "^12.0|^13.0",
                 "illuminate/database": "^12.0|^13.0",
                 "illuminate/support": "^12.0|^13.0",
-                "php": "^8.4",
+                "php": ">=8.4 <8.7",
                 "psr/clock": "^1.0"
             },
             "suggest": {
@@ -1004,6 +1103,7 @@
                 "security": "https://github.com/axiomasoft/packman/blob/main/SECURITY.md"
             },
             "transport-options": {
+                "symlink": true,
                 "relative": true
             }
         },
@@ -1013,7 +1113,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/packman/packages/plugins",
-                "reference": "82ac1ce6c83925e0e46977f5079f0d7b9e00f406"
+                "reference": "b944e5dfd0925f94117737c69d0f36e5e0e59349"
             },
             "require": {
                 "axiomasoft/packman": "^0.1.1",
@@ -1021,7 +1121,7 @@
                 "illuminate/container": "^12.0|^13.0",
                 "illuminate/contracts": "^12.0|^13.0",
                 "illuminate/support": "^12.0|^13.0",
-                "php": "^8.4"
+                "php": ">=8.4 <8.7"
             },
             "conflict": {
                 "axiomasoft/packman-schema": "<0.1.1"
@@ -1070,6 +1170,7 @@
                 "security": "https://github.com/axiomasoft/packman/blob/main/SECURITY.md"
             },
             "transport-options": {
+                "symlink": true,
                 "relative": true
             }
         },
@@ -1079,7 +1180,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/packman/packages/schema",
-                "reference": "2e7af752d057c7e797edd3825d5b2533429e39a4"
+                "reference": "eac530cc3ac1996625b0ea818ff77ab8fea53b5f"
             },
             "require": {
                 "axiomasoft/packman": "^0.1",
@@ -1087,7 +1188,7 @@
                 "illuminate/contracts": "^12.0|^13.0",
                 "illuminate/database": "^12.0|^13.0",
                 "illuminate/support": "^12.0|^13.0",
-                "php": "^8.4",
+                "php": ">=8.4 <8.7",
                 "psr/clock": "^1.0"
             },
             "type": "library",
@@ -1131,6 +1232,7 @@
                 "security": "https://github.com/axiomasoft/packman/blob/main/SECURITY.md"
             },
             "transport-options": {
+                "symlink": true,
                 "relative": true
             }
         },
@@ -1140,7 +1242,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/proxyma/packages/core",
-                "reference": "f74ecdcc3b797d59c7cba1f045135fa105040001"
+                "reference": "f28a51f7780b2237a8aee52efc153a8ef307133d"
             },
             "require": {
                 "axiomasoft/packman": "^0.1.2",
@@ -1206,6 +1308,7 @@
             ],
             "description": "Proxyma core — governed egress routing, quota admission, health, and policy runtime for Laravel.",
             "transport-options": {
+                "symlink": true,
                 "relative": true
             }
         },
@@ -1215,7 +1318,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/tenant/packages/core",
-                "reference": "944ecd8ccc8988b69d080a4027e14c268747e0dc"
+                "reference": "1e746af217b2aea2913ae304f1475e0724bda842"
             },
             "require": {
                 "axiomasoft/packman": "^0.1.2",
@@ -1256,6 +1359,7 @@
             ],
             "description": "Portable isolation context and scoped execution contracts.",
             "transport-options": {
+                "symlink": true,
                 "relative": true
             }
         },
@@ -1265,7 +1369,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/tenant/packages/laravel",
-                "reference": "bee7a0c35e38df83fa40398e51465cdc9d58f702"
+                "reference": "5cf235344a9151e090708145b1f6da702bdbc4f0"
             },
             "require": {
                 "axiomasoft/packman": "^0.1.2",
@@ -1326,6 +1430,7 @@
             ],
             "description": "Guarded Laravel facilities for the Tenant runtime.",
             "transport-options": {
+                "symlink": true,
                 "relative": true
             }
         },
@@ -1335,7 +1440,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/vaulter-ai/packages/agentools",
-                "reference": "8b62ac735d53697889cd1549ca743da82b96b9c9"
+                "reference": "2fff7357ac17253c06aed7cf68949318ce43fbdf"
             },
             "require": {
                 "agentools/sdk": "^1.0",
@@ -1377,6 +1482,7 @@
             "description": "Vaulter AI AgenTools adapter: ToolPort, ToolDescriptorRegistry, and ActionKeyMap over agentools/sdk.",
             "homepage": "https://github.com/axiomasoft/vaulter-ai",
             "transport-options": {
+                "symlink": true,
                 "relative": true
             }
         },
@@ -1386,7 +1492,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/vaulter-ai/packages/core",
-                "reference": "ddc7c5952abd019bc83b701b6c0d9fa07e322a54"
+                "reference": "a07216ed72e4e8cd63964a4ed1016e45da2ea93a"
             },
             "require": {
                 "axiomasoft/packman": "^0.1",
@@ -1435,6 +1541,7 @@
             "description": "Vaulter AI Office SDK core: wire protocol v1, JCS proposal digest, registry, search/read/describe operations and HTTP controller.",
             "homepage": "https://github.com/axiomasoft/vaulter-ai",
             "transport-options": {
+                "symlink": true,
                 "relative": true
             }
         },
@@ -1444,7 +1551,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/vaulter-ai/packages/laravel-ai",
-                "reference": "31a17d9c0b19a9471dbd5150c74f40175e8b91bf"
+                "reference": "72b2a6a612dc0d2cd92c807978526a3dbdc2f211"
             },
             "require": {
                 "axiomasoft/vaulter-ai-core": "self.version",
@@ -1489,6 +1596,7 @@
             "description": "Vaulter AI Laravel AI executor adapter: OfficeAgent, OfficeTool, and resumable step execution over Office SDK core.",
             "homepage": "https://github.com/axiomasoft/vaulter-ai",
             "transport-options": {
+                "symlink": true,
                 "relative": true
             }
         },
@@ -1550,8 +1658,7 @@
                     "type": "github"
                 }
             ],
-            "time": "2026-09-12T10:28:18+00:00",
-            "published-time": "2026-09-12T12:23:30+00:00"
+            "time": "2026-09-12T10:28:18+00:00"
         },
         {
             "name": "carbonphp/carbon-doctrine-types",
@@ -1625,8 +1732,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-09-06T14:11:38+00:00",
-            "published-time": "2026-09-06T14:15:00+00:00"
+            "time": "2026-09-06T14:11:38+00:00"
         },
         {
             "name": "dflydev/dot-access-data",
@@ -1701,8 +1807,7 @@
                 "issues": "https://github.com/dflydev/dflydev-dot-access-data/issues",
                 "source": "https://github.com/dflydev/dflydev-dot-access-data/tree/v3.0.3"
             },
-            "time": "2024-07-08T12:26:09+00:00",
-            "published-time": "2024-07-08T12:27:13+00:00"
+            "time": "2024-07-08T12:26:09+00:00"
         },
         {
             "name": "doctrine/inflector",
@@ -1792,8 +1897,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-10-26T08:14:14+00:00",
-            "published-time": "2026-10-26T20:06:59+00:00"
+            "time": "2026-10-26T08:14:14+00:00"
         },
         {
             "name": "doctrine/lexer",
@@ -1868,8 +1972,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-10-01T06:59:29+00:00",
-            "published-time": "2026-10-01T07:01:28+00:00"
+            "time": "2026-10-01T06:59:29+00:00"
         },
         {
             "name": "dragonmantank/cron-expression",
@@ -1933,8 +2036,7 @@
                     "type": "github"
                 }
             ],
-            "time": "2026-10-19T17:53:57+00:00",
-            "published-time": "2026-10-19T17:54:31+00:00"
+            "time": "2026-10-19T17:53:57+00:00"
         },
         {
             "name": "egulias/email-validator",
@@ -2001,8 +2103,103 @@
                     "type": "github"
                 }
             ],
-            "time": "2026-11-22T16:52:20+00:00",
-            "published-time": "2026-11-22T22:05:57+00:00"
+            "time": "2026-11-22T16:52:20+00:00"
+        },
+        {
+            "name": "flexcrm/agent-runtime",
+            "version": "dev-flexcrm/candidate-E0.3",
+            "dist": {
+                "type": "path",
+                "url": "../../modules/ai/AgentRuntime",
+                "reference": "f85e1305c81bfeb9f920f4c96fc1d2a82107e9c4"
+            },
+            "require": {
+                "agentools/platform-core": "0.1.0",
+                "agentools/platform-laravel": "0.1.0",
+                "agentools/platform-postgres": "0.1.0",
+                "axiomasoft/flex-kernel": "^1.0",
+                "axiomasoft/flex-runtime": "^1.0",
+                "axiomasoft/flex-wire": "^1.0",
+                "ext-curl": "*",
+                "ext-dom": "*",
+                "ext-mbstring": "*",
+                "ext-openssl": "*",
+                "ext-sodium": "*",
+                "php": "^8.6",
+                "wapmorgan/morphos": "3.2.30"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "FlexCrm\\Modules\\AgentRuntime\\": "src/"
+                }
+            },
+            "license": [
+                "proprietary"
+            ],
+            "description": "FlexCRM agent authorization, confirmation and model security boundaries",
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
+        },
+        {
+            "name": "flexcrm/external-egress",
+            "version": "dev-flexcrm/candidate-E0.3",
+            "dist": {
+                "type": "path",
+                "url": "../../modules/ai/ExternalEgress",
+                "reference": "fe2038f7260548daa69a473647b360ac856b771b"
+            },
+            "require": {
+                "axiomasoft/flex-wire": "^1.0",
+                "axiomasoft/proxyma-core": "0.1.0",
+                "ext-curl": "*",
+                "ext-hash": "*",
+                "php": "^8.6"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "FlexCrm\\Modules\\ExternalEgress\\": "src/"
+                }
+            },
+            "license": [
+                "proprietary"
+            ],
+            "description": "FlexCRM ExternalEgress module",
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
+        },
+        {
+            "name": "flexcrm/knowledge-rag",
+            "version": "dev-flexcrm/candidate-E0.3",
+            "dist": {
+                "type": "path",
+                "url": "../../modules/ai/KnowledgeRag",
+                "reference": "d4399c7ae0c4a4841d73f66d39e8fcb53b651e0d"
+            },
+            "require": {
+                "flexcrm/mcp-hub": "^1.0",
+                "knowkit/core": "0.1.0",
+                "php": "^8.6"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "FlexCrm\\Modules\\KnowledgeRag\\": "src/"
+                }
+            },
+            "license": [
+                "proprietary"
+            ],
+            "description": "Tenant-isolated knowledge retrieval for FlexCRM AI",
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
         },
         {
             "name": "flexcrm/mcp-hub",
@@ -2010,7 +2207,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../modules/ai/McpHub",
-                "reference": "9442f909220493302091d3aa9b74d543f30e7224"
+                "reference": "d042cd66cbcd347d11d2960446b4f4fd13ad2a74"
             },
             "require": {
                 "axiomasoft/flex-wire": "^1.0",
@@ -2033,6 +2230,7 @@
             ],
             "description": "FlexCRM stateless MCP hub and progressive tool discovery",
             "transport-options": {
+                "symlink": true,
                 "relative": true
             }
         },
@@ -2105,8 +2303,7 @@
                     "type": "github"
                 }
             ],
-            "time": "2025-12-03T09:33:47+00:00",
-            "published-time": "2025-12-03T09:37:01+00:00"
+            "time": "2025-12-03T09:33:47+00:00"
         },
         {
             "name": "graham-campbell/result-type",
@@ -2168,8 +2365,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-08-24T09:06:52+00:00",
-            "published-time": "2026-08-24T09:07:57+00:00"
+            "time": "2026-08-24T09:06:52+00:00"
         },
         {
             "name": "guzzlehttp/guzzle",
@@ -2296,8 +2492,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-22T16:48:13+00:00",
-            "published-time": "2026-11-22T16:50:37+00:00"
+            "time": "2026-11-22T16:48:13+00:00"
         },
         {
             "name": "guzzlehttp/promises",
@@ -2381,8 +2576,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-21T03:48:02+00:00",
-            "published-time": "2026-11-21T03:48:27+00:00"
+            "time": "2026-11-21T03:48:02+00:00"
         },
         {
             "name": "guzzlehttp/psr7",
@@ -2503,8 +2697,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-22T00:00:35+00:00",
-            "published-time": "2026-11-22T00:01:04+00:00"
+            "time": "2026-11-22T00:00:35+00:00"
         },
         {
             "name": "guzzlehttp/uri-template",
@@ -2590,8 +2783,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-08-24T17:13:02+00:00",
-            "published-time": "2026-08-24T17:13:22+00:00"
+            "time": "2026-08-24T17:13:02+00:00"
         },
         {
             "name": "knowkit/agentools-bridge",
@@ -2599,7 +2791,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/knowkit/packages/agentools-bridge",
-                "reference": "e95d3502341c6735c2561e517d3a2930add93316"
+                "reference": "7ba2df7dba8372ac570e7d7deea519ebd947e456"
             },
             "require": {
                 "agentools/platform-core": "^0.1",
@@ -2626,6 +2818,7 @@
             ],
             "description": "Optional pinned AgenTools compatibility and exact legacy identity adapter",
             "transport-options": {
+                "symlink": true,
                 "relative": true
             }
         },
@@ -2635,7 +2828,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/knowkit/packages/answer",
-                "reference": "c286bf5c001aff512f46362bf2e5d5cc0305cdd2"
+                "reference": "1f0f8bf5477c2623df55843742e0291203659023"
             },
             "require": {
                 "knowkit/context-compilers": "^0.1",
@@ -2665,6 +2858,7 @@
             ],
             "description": "Optional bounded grounded-answer contracts and explicit model transport bindings",
             "transport-options": {
+                "symlink": true,
                 "relative": true
             }
         },
@@ -2674,7 +2868,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/knowkit/packages/chatom",
-                "reference": "808bf517afe3a039c1a854c37a7f82dbe6dd1477"
+                "reference": "8daf3afaa28fb36ad661ef5f875b8939f0370642"
             },
             "require": {
                 "axiomasoft/chatom": "^1.0",
@@ -2701,6 +2895,7 @@
             ],
             "description": "Optional explicit Chatom binding and route ownership contracts",
             "transport-options": {
+                "symlink": true,
                 "relative": true
             }
         },
@@ -2710,7 +2905,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/knowkit/packages/context-compilers",
-                "reference": "a700f415a181f0d7a4d3b0f53648a4bf688ce5b8"
+                "reference": "56d79ff962afba45b63361e8a4073a4fe75de095"
             },
             "require": {
                 "knowkit/core": "^0.1",
@@ -2730,6 +2925,7 @@
             ],
             "description": "Prompt cache compilation, citation alias mapping, and compact context codecs for KnowKit",
             "transport-options": {
+                "symlink": true,
                 "relative": true
             }
         },
@@ -2739,7 +2935,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/knowkit/packages/core",
-                "reference": "1364d2e5d480f6d7b19ba30b137ba88ad1f67d9a"
+                "reference": "317266324589dd2919756eec54afc33562c7c99f"
             },
             "require": {
                 "ext-json": "*",
@@ -2774,6 +2970,7 @@
             ],
             "description": "Independent KnowKit domain, application, ports, registry and adapters",
             "transport-options": {
+                "symlink": true,
                 "relative": true
             }
         },
@@ -2783,7 +2980,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/knowkit/packages/http",
-                "reference": "bdd1de8e39309197be7734e0df490b2f8bc7a03a"
+                "reference": "71bb1c9a50de90f8ac45721df4262840ce176fd8"
             },
             "require": {
                 "knowkit/core": "^0.1",
@@ -2803,6 +3000,7 @@
             ],
             "description": "Explicit versioned HTTP transport for KnowKit host applications",
             "transport-options": {
+                "symlink": true,
                 "relative": true
             }
         },
@@ -2812,7 +3010,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/knowkit/packages/laravel",
-                "reference": "eefc0f127bcb40e02040bc53e9ee2035f1a95c76"
+                "reference": "fd98af6d0eec7a1f9ad153405245cc04833faed5"
             },
             "require": {
                 "illuminate/bus": "^12.0 || ^13.0",
@@ -2842,6 +3040,7 @@
             ],
             "description": "Explicit Laravel delivery integration for the independent KnowKit core",
             "transport-options": {
+                "symlink": true,
                 "relative": true
             }
         },
@@ -2851,7 +3050,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/knowkit/packages/mcp-bridge",
-                "reference": "b2307f4fe17b0383b86faba7dd590d896729417f"
+                "reference": "5d9d662c129571c14d7626d791ac295dd987c3a0"
             },
             "require": {
                 "axiomasoft/packman": "^0.1",
@@ -2873,6 +3072,7 @@
             ],
             "description": "Stateless MCP 2026 server, progressive discovery client, and source connector for KnowKit",
             "transport-options": {
+                "symlink": true,
                 "relative": true
             }
         },
@@ -2882,7 +3082,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/knowkit/packages/pgvector",
-                "reference": "e27a6bda0c823f0c50862c5cabf3cc33f912ebd3"
+                "reference": "afba23eb833e37710d8d7e31e2dfea5b4a85397f"
             },
             "require": {
                 "ext-pdo_pgsql": "*",
@@ -2903,21 +3103,22 @@
             ],
             "description": "Optional PostgreSQL embedding receipt and vector adapters for KnowKit",
             "transport-options": {
+                "symlink": true,
                 "relative": true
             }
         },
         {
             "name": "laravel/ai",
-            "version": "v1.4.2",
+            "version": "v1.4.3",
             "source": {
                 "type": "git",
                 "url": "https://github.com/laravel/ai.git",
-                "reference": "d7098eceb1aa7311669d36898c43cc450f08a928"
+                "reference": "b0c3251d3af6c5b14a1ef17d084f80233674609f"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/laravel/ai/zipball/d7098eceb1aa7311669d36898c43cc450f08a928",
-                "reference": "d7098eceb1aa7311669d36898c43cc450f08a928",
+                "url": "https://api.github.com/repos/laravel/ai/zipball/b0c3251d3af6c5b14a1ef17d084f80233674609f",
+                "reference": "b0c3251d3af6c5b14a1ef17d084f80233674609f",
                 "shasum": ""
             },
             "require": {
@@ -2986,8 +3187,7 @@
                 "issues": "https://github.com/laravel/ai/issues",
                 "source": "https://github.com/laravel/ai"
             },
-            "time": "2026-11-23T13:39:29+00:00",
-            "published-time": "2026-11-24T17:02:57+00:00"
+            "time": "2026-11-27T17:03:00+00:00"
         },
         {
             "name": "laravel/framework",
@@ -3220,8 +3420,7 @@
                 "issues": "https://github.com/laravel/framework/issues",
                 "source": "https://github.com/laravel/framework"
             },
-            "time": "2026-11-24T16:10:06+00:00",
-            "published-time": "2026-11-24T16:10:17+00:00"
+            "time": "2026-11-24T16:10:06+00:00"
         },
         {
             "name": "laravel/prompts",
@@ -3279,8 +3478,7 @@
             "support": {
                 "source": "https://github.com/laravel/prompts/tree/v0.3.28"
             },
-            "time": "2026-11-23T14:41:10+00:00",
-            "published-time": "2026-11-24T16:27:03+00:00"
+            "time": "2026-11-23T14:41:10+00:00"
         },
         {
             "name": "laravel/serializable-closure",
@@ -3341,8 +3539,7 @@
                 "issues": "https://github.com/laravel/serializable-closure/issues",
                 "source": "https://github.com/laravel/serializable-closure"
             },
-            "time": "2026-10-14T21:20:29+00:00",
-            "published-time": "2026-11-10T16:11:08+00:00"
+            "time": "2026-10-14T21:20:29+00:00"
         },
         {
             "name": "league/commonmark",
@@ -3449,8 +3646,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-26T14:08:53+00:00",
-            "published-time": "2026-11-26T14:12:37+00:00"
+            "time": "2026-11-26T14:08:53+00:00"
         },
         {
             "name": "league/config",
@@ -3532,8 +3728,7 @@
                     "type": "github"
                 }
             ],
-            "time": "2022-12-11T20:36:23+00:00",
-            "published-time": "2022-12-11T20:36:45+00:00"
+            "time": "2022-12-11T20:36:23+00:00"
         },
         {
             "name": "league/flysystem",
@@ -3616,8 +3811,7 @@
                 "issues": "https://github.com/thephpleague/flysystem/issues",
                 "source": "https://github.com/thephpleague/flysystem/tree/3.36.0"
             },
-            "time": "2026-09-02T08:00:27+00:00",
-            "published-time": "2026-09-02T08:01:40+00:00"
+            "time": "2026-09-02T08:00:27+00:00"
         },
         {
             "name": "league/flysystem-local",
@@ -3666,8 +3860,7 @@
             "support": {
                 "source": "https://github.com/thephpleague/flysystem-local/tree/3.35.3"
             },
-            "time": "2026-08-12T13:29:21+00:00",
-            "published-time": "2026-08-22T12:57:18+00:00"
+            "time": "2026-08-12T13:29:21+00:00"
         },
         {
             "name": "league/mime-type-detection",
@@ -3723,8 +3916,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-07-09T11:49:27+00:00",
-            "published-time": "2026-07-09T11:50:09+00:00"
+            "time": "2026-07-09T11:49:27+00:00"
         },
         {
             "name": "league/uri",
@@ -3823,8 +4015,7 @@
                     "type": "github"
                 }
             ],
-            "time": "2026-11-28T14:19:41+00:00",
-            "published-time": "2026-11-28T14:27:14+00:00"
+            "time": "2026-11-28T14:19:41+00:00"
         },
         {
             "name": "league/uri-interfaces",
@@ -3908,8 +4099,7 @@
                     "type": "github"
                 }
             ],
-            "time": "2026-11-28T14:18:10+00:00",
-            "published-time": "2026-11-28T14:27:18+00:00"
+            "time": "2026-11-28T14:18:10+00:00"
         },
         {
             "name": "mmccook/php-json-canonicalization-scheme",
@@ -3967,8 +4157,7 @@
                     "type": "github"
                 }
             ],
-            "time": "2023-08-07T18:12:27+00:00",
-            "published-time": "2023-08-07T18:14:48+00:00"
+            "time": "2023-08-07T18:12:27+00:00"
         },
         {
             "name": "monolog/monolog",
@@ -4073,8 +4262,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-16T10:43:05+00:00",
-            "published-time": "2026-11-16T10:45:37+00:00"
+            "time": "2026-11-16T10:43:05+00:00"
         },
         {
             "name": "nesbot/carbon",
@@ -4180,8 +4368,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-10-25T14:32:48+00:00",
-            "published-time": "2026-10-25T14:41:05+00:00"
+            "time": "2026-10-25T14:32:48+00:00"
         },
         {
             "name": "nette/schema",
@@ -4248,8 +4435,7 @@
                 "issues": "https://github.com/nette/schema/issues",
                 "source": "https://github.com/nette/schema/tree/v1.4.0"
             },
-            "time": "2026-10-22T02:12:50+00:00",
-            "published-time": "2026-10-22T02:14:45+00:00"
+            "time": "2026-10-22T02:12:50+00:00"
         },
         {
             "name": "nette/utils",
@@ -4340,8 +4526,7 @@
                 "issues": "https://github.com/nette/utils/issues",
                 "source": "https://github.com/nette/utils/tree/v4.1.6"
             },
-            "time": "2026-10-20T17:07:56+00:00",
-            "published-time": "2026-10-20T17:48:30+00:00"
+            "time": "2026-10-20T17:07:56+00:00"
         },
         {
             "name": "nunomaduro/termwind",
@@ -4428,8 +4613,7 @@
                     "type": "github"
                 }
             ],
-            "time": "2026-11-07T03:57:16+00:00",
-            "published-time": "2026-11-07T04:01:24+00:00"
+            "time": "2026-11-07T03:57:16+00:00"
         },
         {
             "name": "opis/json-schema",
@@ -4494,8 +4678,7 @@
                 "issues": "https://github.com/opis/json-schema/issues",
                 "source": "https://github.com/opis/json-schema/tree/2.6.3"
             },
-            "time": "2026-11-24T20:14:32+00:00",
-            "published-time": "2026-11-24T20:18:28+00:00"
+            "time": "2026-11-24T20:14:32+00:00"
         },
         {
             "name": "opis/string",
@@ -4557,8 +4740,7 @@
                 "issues": "https://github.com/opis/string/issues",
                 "source": "https://github.com/opis/string/tree/2.2.0"
             },
-            "time": "2026-11-24T21:41:01+00:00",
-            "published-time": "2026-11-24T21:46:44+00:00"
+            "time": "2026-11-24T21:41:01+00:00"
         },
         {
             "name": "opis/uri",
@@ -4621,8 +4803,7 @@
                 "issues": "https://github.com/opis/uri/issues",
                 "source": "https://github.com/opis/uri/tree/1.2.0"
             },
-            "time": "2026-11-24T20:01:02+00:00",
-            "published-time": "2026-11-24T20:08:31+00:00"
+            "time": "2026-11-24T20:01:02+00:00"
         },
         {
             "name": "phpoption/phpoption",
@@ -4697,8 +4878,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-08-24T00:54:40+00:00",
-            "published-time": "2026-08-24T01:09:05+00:00"
+            "time": "2026-08-24T00:54:40+00:00"
         },
         {
             "name": "psr/clock",
@@ -4746,8 +4926,7 @@
                 "issues": "https://github.com/php-fig/clock/issues",
                 "source": "https://github.com/php-fig/clock/tree/1.0.0"
             },
-            "time": "2022-11-25T14:36:26+00:00",
-            "published-time": "2022-11-25T14:59:22+00:00"
+            "time": "2022-11-25T14:36:26+00:00"
         },
         {
             "name": "psr/container",
@@ -4800,8 +4979,7 @@
                 "issues": "https://github.com/php-fig/container/issues",
                 "source": "https://github.com/php-fig/container/tree/2.0.2"
             },
-            "time": "2021-11-05T16:47:00+00:00",
-            "published-time": "2021-11-05T16:53:27+00:00"
+            "time": "2021-11-05T16:47:00+00:00"
         },
         {
             "name": "psr/event-dispatcher",
@@ -4851,8 +5029,7 @@
                 "issues": "https://github.com/php-fig/event-dispatcher/issues",
                 "source": "https://github.com/php-fig/event-dispatcher/tree/1.0.0"
             },
-            "time": "2019-01-08T18:20:26+00:00",
-            "published-time": "2019-03-25T15:31:44+00:00"
+            "time": "2019-01-08T18:20:26+00:00"
         },
         {
             "name": "psr/http-client",
@@ -4904,8 +5081,7 @@
             "support": {
                 "source": "https://github.com/php-fig/http-client"
             },
-            "time": "2023-09-23T14:17:50+00:00",
-            "published-time": "2023-09-23T14:18:12+00:00"
+            "time": "2023-09-23T14:17:50+00:00"
         },
         {
             "name": "psr/http-factory",
@@ -4960,8 +5136,7 @@
             "support": {
                 "source": "https://github.com/php-fig/http-factory"
             },
-            "time": "2024-04-15T12:06:14+00:00",
-            "published-time": "2024-05-10T07:32:19+00:00"
+            "time": "2024-04-15T12:06:14+00:00"
         },
         {
             "name": "psr/http-message",
@@ -5014,8 +5189,7 @@
             "support": {
                 "source": "https://github.com/php-fig/http-message/tree/2.0"
             },
-            "time": "2023-04-04T09:54:51+00:00",
-            "published-time": "2023-04-04T09:55:35+00:00"
+            "time": "2023-04-04T09:54:51+00:00"
         },
         {
             "name": "psr/log",
@@ -5065,8 +5239,7 @@
             "support": {
                 "source": "https://github.com/php-fig/log/tree/3.0.2"
             },
-            "time": "2024-09-11T13:17:53+00:00",
-            "published-time": "2024-09-11T13:21:14+00:00"
+            "time": "2024-09-11T13:17:53+00:00"
         },
         {
             "name": "psr/simple-cache",
@@ -5117,8 +5290,7 @@
             "support": {
                 "source": "https://github.com/php-fig/simple-cache/tree/3.0.0"
             },
-            "time": "2021-10-29T13:26:27+00:00",
-            "published-time": "2021-10-29T13:27:19+00:00"
+            "time": "2021-10-29T13:26:27+00:00"
         },
         {
             "name": "ramsey/collection",
@@ -5194,8 +5366,7 @@
                 "issues": "https://github.com/ramsey/collection/issues",
                 "source": "https://github.com/ramsey/collection/tree/2.1.1"
             },
-            "time": "2025-03-22T05:38:12+00:00",
-            "published-time": "2025-03-22T05:39:22+00:00"
+            "time": "2025-03-22T05:38:12+00:00"
         },
         {
             "name": "ramsey/uuid",
@@ -5272,8 +5443,7 @@
                 "issues": "https://github.com/ramsey/uuid/issues",
                 "source": "https://github.com/ramsey/uuid/tree/4.10.0"
             },
-            "time": "2026-11-14T23:23:20+00:00",
-            "published-time": "2026-11-14T23:35:39+00:00"
+            "time": "2026-11-14T23:23:20+00:00"
         },
         {
             "name": "symfony/clock",
@@ -5350,8 +5520,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-10-12T14:32:11+00:00",
-            "published-time": "2026-11-28T12:13:22+00:00"
+            "time": "2026-10-12T14:32:11+00:00"
         },
         {
             "name": "symfony/console",
@@ -5451,8 +5620,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-24T16:01:15+00:00",
-            "published-time": "2026-11-28T12:13:07+00:00"
+            "time": "2026-11-24T16:01:15+00:00"
         },
         {
             "name": "symfony/css-selector",
@@ -5521,8 +5689,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-10-18T14:56:39+00:00",
-            "published-time": "2026-11-28T12:11:16+00:00"
+            "time": "2026-10-18T14:56:39+00:00"
         },
         {
             "name": "symfony/deprecation-contracts",
@@ -5593,8 +5760,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-09-16T14:15:10+00:00",
-            "published-time": "2026-11-04T11:25:34+00:00"
+            "time": "2026-09-16T14:15:10+00:00"
         },
         {
             "name": "symfony/error-handler",
@@ -5675,8 +5841,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-27T14:48:42+00:00",
-            "published-time": "2026-11-28T12:13:29+00:00"
+            "time": "2026-11-27T14:48:42+00:00"
         },
         {
             "name": "symfony/event-dispatcher",
@@ -5764,8 +5929,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-04T11:35:44+00:00",
-            "published-time": "2026-11-28T12:11:10+00:00"
+            "time": "2026-11-04T11:35:44+00:00"
         },
         {
             "name": "symfony/event-dispatcher-contracts",
@@ -5845,8 +6009,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-09-16T14:15:10+00:00",
-            "published-time": "2026-11-04T11:25:36+00:00"
+            "time": "2026-09-16T14:15:10+00:00"
         },
         {
             "name": "symfony/finder",
@@ -5914,8 +6077,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-27T14:09:33+00:00",
-            "published-time": "2026-11-28T12:12:27+00:00"
+            "time": "2026-11-27T14:09:33+00:00"
         },
         {
             "name": "symfony/http-foundation",
@@ -5997,8 +6159,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-27T14:09:33+00:00",
-            "published-time": "2026-11-28T12:13:01+00:00"
+            "time": "2026-11-27T14:09:33+00:00"
         },
         {
             "name": "symfony/http-kernel",
@@ -6118,8 +6279,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-28T12:09:59+00:00",
-            "published-time": "2026-11-28T12:13:18+00:00"
+            "time": "2026-11-28T12:09:59+00:00"
         },
         {
             "name": "symfony/mailer",
@@ -6209,8 +6369,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-27T14:25:25+00:00",
-            "published-time": "2026-11-28T12:13:46+00:00"
+            "time": "2026-11-27T14:25:25+00:00"
         },
         {
             "name": "symfony/mime",
@@ -6303,8 +6462,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-27T14:25:25+00:00",
-            "published-time": "2026-11-28T12:11:31+00:00"
+            "time": "2026-11-27T14:25:25+00:00"
         },
         {
             "name": "symfony/polyfill-ctype",
@@ -6387,8 +6545,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-04-10T16:19:22+00:00",
-            "published-time": "2026-04-26T14:44:50+00:00"
+            "time": "2026-04-10T16:19:22+00:00"
         },
         {
             "name": "symfony/polyfill-deepclone",
@@ -6475,8 +6632,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-10-14T07:17:09+00:00",
-            "published-time": "2026-10-14T09:42:25+00:00"
+            "time": "2026-10-14T07:17:09+00:00"
         },
         {
             "name": "symfony/polyfill-intl-grapheme",
@@ -6558,8 +6714,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-10-15T09:18:53+00:00",
-            "published-time": "2026-10-28T10:07:44+00:00"
+            "time": "2026-10-15T09:18:53+00:00"
         },
         {
             "name": "symfony/polyfill-intl-idn",
@@ -6646,8 +6801,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-09-23T14:40:04+00:00",
-            "published-time": "2026-09-30T10:23:39+00:00"
+            "time": "2026-09-23T14:40:04+00:00"
         },
         {
             "name": "symfony/polyfill-intl-normalizer",
@@ -6732,8 +6886,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-09-23T22:02:09+00:00",
-            "published-time": "2026-09-30T10:23:47+00:00"
+            "time": "2026-09-23T22:02:09+00:00"
         },
         {
             "name": "symfony/polyfill-mbstring",
@@ -6818,8 +6971,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-10-28T09:35:49+00:00",
-            "published-time": "2026-10-28T10:07:45+00:00"
+            "time": "2026-10-28T09:35:49+00:00"
         },
         {
             "name": "symfony/polyfill-php80",
@@ -6903,8 +7055,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-09-25T15:50:05+00:00",
-            "published-time": "2026-09-30T10:23:35+00:00"
+            "time": "2026-09-25T15:50:05+00:00"
         },
         {
             "name": "symfony/polyfill-php82",
@@ -6984,8 +7135,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-09-25T15:50:05+00:00",
-            "published-time": "2026-09-30T10:23:32+00:00"
+            "time": "2026-09-25T15:50:05+00:00"
         },
         {
             "name": "symfony/polyfill-php84",
@@ -7065,8 +7215,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-09-23T22:01:09+00:00",
-            "published-time": "2026-09-30T10:23:33+00:00"
+            "time": "2026-09-23T22:01:09+00:00"
         },
         {
             "name": "symfony/polyfill-php85",
@@ -7146,8 +7295,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-10-30T15:20:09+00:00",
-            "published-time": "2026-11-15T14:20:22+00:00"
+            "time": "2026-10-30T15:20:09+00:00"
         },
         {
             "name": "symfony/polyfill-php86",
@@ -7227,8 +7375,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-09-25T15:46:47+00:00",
-            "published-time": "2026-09-30T10:23:43+00:00"
+            "time": "2026-09-25T15:46:47+00:00"
         },
         {
             "name": "symfony/polyfill-time",
@@ -7311,8 +7458,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-08-07T13:08:13+00:00",
-            "published-time": "2026-08-24T11:45:15+00:00"
+            "time": "2026-08-07T13:08:13+00:00"
         },
         {
             "name": "symfony/polyfill-uuid",
@@ -7395,8 +7541,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-09-24T05:20:52+00:00",
-            "published-time": "2026-09-30T10:23:49+00:00"
+            "time": "2026-09-24T05:20:52+00:00"
         },
         {
             "name": "symfony/process",
@@ -7468,8 +7613,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-23T09:50:06+00:00",
-            "published-time": "2026-11-28T12:12:23+00:00"
+            "time": "2026-11-23T09:50:06+00:00"
         },
         {
             "name": "symfony/routing",
@@ -7559,8 +7703,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-24T18:01:43+00:00",
-            "published-time": "2026-11-28T12:12:00+00:00"
+            "time": "2026-11-24T18:01:43+00:00"
         },
         {
             "name": "symfony/service-contracts",
@@ -7647,8 +7790,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-10-20T17:38:25+00:00",
-            "published-time": "2026-11-04T11:25:33+00:00"
+            "time": "2026-10-20T17:38:25+00:00"
         },
         {
             "name": "symfony/string",
@@ -7738,8 +7880,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-27T13:28:56+00:00",
-            "published-time": "2026-11-28T12:12:38+00:00"
+            "time": "2026-11-27T13:28:56+00:00"
         },
         {
             "name": "symfony/translation",
@@ -7838,8 +7979,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-26T07:35:06+00:00",
-            "published-time": "2026-11-28T12:11:43+00:00"
+            "time": "2026-11-26T07:35:06+00:00"
         },
         {
             "name": "symfony/translation-contracts",
@@ -7921,8 +8061,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-10-03T08:17:19+00:00",
-            "published-time": "2026-11-04T11:25:31+00:00"
+            "time": "2026-10-03T08:17:19+00:00"
         },
         {
             "name": "symfony/uid",
@@ -8000,8 +8139,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-10-12T14:31:36+00:00",
-            "published-time": "2026-10-14T06:45:54+00:00"
+            "time": "2026-10-12T14:31:36+00:00"
         },
         {
             "name": "symfony/var-dumper",
@@ -8089,8 +8227,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-12T10:33:36+00:00",
-            "published-time": "2026-11-28T12:12:43+00:00"
+            "time": "2026-11-12T10:33:36+00:00"
         },
         {
             "name": "symfony/yaml",
@@ -8167,8 +8304,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-27T13:28:56+00:00",
-            "published-time": "2026-11-28T12:11:52+00:00"
+            "time": "2026-11-27T13:28:56+00:00"
         },
         {
             "name": "tijsverkoyen/css-to-inline-styles",
@@ -8223,8 +8359,7 @@
                 "issues": "https://github.com/tijsverkoyen/CssToInlineStyles/issues",
                 "source": "https://github.com/tijsverkoyen/CssToInlineStyles/tree/v2.4.0"
             },
-            "time": "2025-12-02T11:56:42+00:00",
-            "published-time": "2025-12-11T21:29:16+00:00"
+            "time": "2025-12-02T11:56:42+00:00"
         },
         {
             "name": "vlucas/phpdotenv",
@@ -8308,8 +8443,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-23T00:53:11+00:00",
-            "published-time": "2026-11-23T00:53:39+00:00"
+            "time": "2026-11-23T00:53:11+00:00"
         },
         {
             "name": "voku/portable-ascii",
@@ -8383,8 +8517,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-04-26T05:33:54+00:00",
-            "published-time": "2026-04-26T05:43:38+00:00"
+            "time": "2026-04-26T05:33:54+00:00"
         },
         {
             "name": "wapmorgan/morphos",
@@ -8450,18 +8583,23 @@
         }
     ],
     "minimum-stability": "stable",
-    "stability-flags": {},
+    "stability-flags": {
+        "flexcrm/agent-runtime": 20,
+        "flexcrm/external-egress": 20,
+        "flexcrm/knowledge-rag": 20,
+        "flexcrm/mcp-hub": 20
+    },
     "prefer-stable": true,
     "prefer-lowest": false,
     "platform": {
         "php": "^8.6",
         "ext-curl": "*",
-        "ext-hash": "*",
         "ext-dom": "*",
+        "ext-hash": "*",
         "ext-mbstring": "*",
         "ext-openssl": "*",
         "ext-sodium": "*"
     },
     "platform-dev": {},
-    "plugin-api-version": "2.11.0"
+    "plugin-api-version": "2.6.0"
 }

@@ -14,6 +14,86 @@
     "laravel/framework": "*",
     "axiomasoft/corex": "*"
   },
+  "repositories": [
+    {
+      "type": "path",
+      "url": "packages/*",
+      "options": {
+        "symlink": true,
+        "reference": "config",
+        "versions": {
+          "axiomasoft/flex-kernel": "1.0.0",
+          "axiomasoft/flex-outbox": "1.0.0",
+          "axiomasoft/flex-runtime": "1.0.0",
+          "axiomasoft/flex-testing": "1.0.0",
+          "axiomasoft/flex-wire": "1.0.0"
+        }
+      }
+    },
+    {
+      "type": "path",
+      "url": "modules/ai/*",
+      "options": {
+        "symlink": true
+      }
+    },
+    {
+      "type": "path",
+      "url": "modules/central/*",
+      "options": {
+        "symlink": true
+      }
+    },
+    {
+      "type": "path",
+      "url": "modules/crm/*",
+      "options": {
+        "symlink": true
+      }
+    },
+    {
+      "type": "path",
+      "url": "modules/verticals/*",
+      "options": {
+        "symlink": true
+      }
+    },
+    {
+      "type": "path",
+      "url": "modules/files/*",
+      "options": {
+        "symlink": true
+      }
+    },
+    {
+      "type": "path",
+      "url": "modules/feed",
+      "options": {
+        "symlink": true
+      }
+    },
+    {
+      "type": "path",
+      "url": "modules/audit",
+      "options": {
+        "symlink": true
+      }
+    },
+    {
+      "type": "path",
+      "url": "modules/messenger",
+      "options": {
+        "symlink": true
+      }
+    },
+    {
+      "type": "path",
+      "url": "modules/notifications",
+      "options": {
+        "symlink": true
+      }
+    }
+  ],
   "config": {
     "sort-packages": true
   },

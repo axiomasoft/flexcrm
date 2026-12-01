@@ -1,5 +1,5 @@
 {
-    "name": "flexcrm/crm",
+    "name": "flexcrm/app-crm",
     "description": "FlexCRM Core Business & Verticals Cell",
     "type": "project",
     "license": "proprietary",
@@ -10,7 +10,7 @@
         "sabre/dav": "^4.7.1",
         "laravel/framework": "^13.44",
         "brick/math": "^1.0",
-        "flexcrm/construction": "^1.0",
+        "flexcrm/construction": "*@dev",
         "opis/json-schema": "^2.6",
         "axiomasoft/packman": "0.1.2",
         "axiomasoft/packman-modules": "0.1.2",
@@ -31,7 +31,16 @@
         "axiomasoft/commerz-sales": "0.1.0",
         "axiomasoft/commerz-shipping": "0.1.0",
         "axiomasoft/commerz-stored-value": "0.1.0",
-        "axiomasoft/commerz-subscriptions": "0.1.0"
+        "axiomasoft/commerz-subscriptions": "0.1.0",
+        "flexcrm/attendance-module": "*@dev",
+        "flexcrm/calendar-module": "*@dev",
+        "flexcrm/crm-module": "*@dev",
+        "flexcrm/dynamic-processes": "*@dev",
+        "flexcrm/mod-access-control": "*@dev",
+        "flexcrm/mod-org-structure": "*@dev",
+        "flexcrm/mod-tasks": "*@dev",
+        "flexcrm/tenant-commerce": "*@dev",
+        "flexcrm/vertical-host": "*@dev"
     },
     "conflict": {
         "axiomasoft/corex": "*"
@@ -46,16 +55,31 @@
     "repositories": [
         {
             "type": "path",
-            "url": "../../packages/*"
+            "url": "../../packages/*",
+            "options": {
+                "symlink": true,
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/flex-kernel": "1.0.0",
+                    "axiomasoft/flex-outbox": "1.0.0",
+                    "axiomasoft/flex-runtime": "1.0.0",
+                    "axiomasoft/flex-testing": "1.0.0",
+                    "axiomasoft/flex-wire": "1.0.0"
+                }
+            }
         },
         {
             "type": "path",
-            "url": "../../modules/crm/*"
+            "url": "../../modules/crm/*",
+            "options": {
+                "symlink": true
+            }
         },
         {
             "type": "path",
             "url": "../../modules/verticals/Construction",
             "options": {
+                "symlink": true,
                 "reference": "config",
                 "versions": {
                     "flexcrm/construction": "1.0.0"
@@ -64,12 +88,16 @@
         },
         {
             "type": "path",
-            "url": "../../modules/verticals/*"
+            "url": "../../modules/verticals/*",
+            "options": {
+                "symlink": true
+            }
         },
         {
             "type": "path",
             "url": "../../.private-vendor/azguard/packages/core",
             "options": {
+                "symlink": true,
                 "reference": "config",
                 "versions": {
                     "axiomasoft/azguard": "2.0.0"
@@ -80,6 +108,7 @@
             "type": "path",
             "url": "../../.private-vendor/azguard/packages/audit",
             "options": {
+                "symlink": true,
                 "reference": "config",
                 "versions": {
                     "axiomasoft/azguard-audit": "2.0.0"
@@ -90,6 +119,7 @@
             "type": "path",
             "url": "../../.private-vendor/azguard/packages/scopes",
             "options": {
+                "symlink": true,
                 "reference": "config",
                 "versions": {
                     "axiomasoft/azguard-scopes": "2.0.0"
@@ -100,6 +130,7 @@
             "type": "path",
             "url": "../../.private-vendor/commerz/packages/core",
             "options": {
+                "symlink": true,
                 "reference": "config",
                 "versions": {
                     "axiomasoft/commerz": "0.1.0"
@@ -110,6 +141,7 @@
             "type": "path",
             "url": "../../.private-vendor/commerz/packages/b2b",
             "options": {
+                "symlink": true,
                 "reference": "config",
                 "versions": {
                     "axiomasoft/commerz-b2b": "0.1.0"
@@ -120,6 +152,7 @@
             "type": "path",
             "url": "../../.private-vendor/commerz/packages/catalog",
             "options": {
+                "symlink": true,
                 "reference": "config",
                 "versions": {
                     "axiomasoft/commerz-catalog": "0.1.0"
@@ -130,6 +163,7 @@
             "type": "path",
             "url": "../../.private-vendor/commerz/packages/inventory",
             "options": {
+                "symlink": true,
                 "reference": "config",
                 "versions": {
                     "axiomasoft/commerz-inventory": "0.1.0"
@@ -140,6 +174,7 @@
             "type": "path",
             "url": "../../.private-vendor/commerz/packages/pricing",
             "options": {
+                "symlink": true,
                 "reference": "config",
                 "versions": {
                     "axiomasoft/commerz-pricing": "0.1.0"
@@ -150,6 +185,7 @@
             "type": "path",
             "url": "../../.private-vendor/commerz/packages/promotions",
             "options": {
+                "symlink": true,
                 "reference": "config",
                 "versions": {
                     "axiomasoft/commerz-promotions": "0.1.0"
@@ -160,6 +196,7 @@
             "type": "path",
             "url": "../../.private-vendor/commerz/packages/sales",
             "options": {
+                "symlink": true,
                 "reference": "config",
                 "versions": {
                     "axiomasoft/commerz-sales": "0.1.0"
@@ -170,6 +207,7 @@
             "type": "path",
             "url": "../../.private-vendor/commerz/packages/shipping",
             "options": {
+                "symlink": true,
                 "reference": "config",
                 "versions": {
                     "axiomasoft/commerz-shipping": "0.1.0"
@@ -180,6 +218,7 @@
             "type": "path",
             "url": "../../.private-vendor/commerz/packages/stored-value",
             "options": {
+                "symlink": true,
                 "reference": "config",
                 "versions": {
                     "axiomasoft/commerz-stored-value": "0.1.0"
@@ -190,6 +229,7 @@
             "type": "path",
             "url": "../../.private-vendor/commerz/packages/subscriptions",
             "options": {
+                "symlink": true,
                 "reference": "config",
                 "versions": {
                     "axiomasoft/commerz-subscriptions": "0.1.0"
@@ -200,6 +240,7 @@
             "type": "path",
             "url": "../../.private-vendor/packman/packages/core",
             "options": {
+                "symlink": true,
                 "reference": "config",
                 "versions": {
                     "axiomasoft/packman": "0.1.2"
@@ -210,6 +251,7 @@
             "type": "path",
             "url": "../../.private-vendor/packman/packages/modules",
             "options": {
+                "symlink": true,
                 "reference": "config",
                 "versions": {
                     "axiomasoft/packman-modules": "0.1.2"
@@ -220,6 +262,7 @@
             "type": "path",
             "url": "../../.private-vendor/packman/packages/panels",
             "options": {
+                "symlink": true,
                 "reference": "config",
                 "versions": {
                     "axiomasoft/packman-panels": "0.1.2"
@@ -230,6 +273,7 @@
             "type": "path",
             "url": "../../.private-vendor/packman/packages/plugins",
             "options": {
+                "symlink": true,
                 "reference": "config",
                 "versions": {
                     "axiomasoft/packman-plugins": "0.1.2"
@@ -240,6 +284,7 @@
             "type": "path",
             "url": "../../.private-vendor/packman/packages/schema",
             "options": {
+                "symlink": true,
                 "reference": "config",
                 "versions": {
                     "axiomasoft/packman-schema": "0.1.2"
@@ -250,6 +295,7 @@
             "type": "path",
             "url": "../../.private-vendor/tenant/packages/core",
             "options": {
+                "symlink": true,
                 "reference": "config",
                 "versions": {
                     "axiomasoft/tenant": "1.0.0"
@@ -260,6 +306,7 @@
             "type": "path",
             "url": "../../.private-vendor/tenant/packages/laravel",
             "options": {
+                "symlink": true,
                 "reference": "config",
                 "versions": {
                     "axiomasoft/tenant-laravel": "1.0.0"
@@ -275,8 +322,7 @@
     },
     "autoload": {
         "psr-4": {
-            "App\\": "app/",
-            "FlexCrm\\Modules\\TenantCommerce\\": "../../modules/crm/TenantCommerce/src/"
+            "App\\": "app/"
         }
     },
     "minimum-stability": "stable",

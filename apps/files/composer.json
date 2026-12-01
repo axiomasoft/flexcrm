@@ -1,5 +1,5 @@
 {
-    "name": "flexcrm/files",
+    "name": "flexcrm/app-files",
     "description": "FlexCRM Digital Office & DMS Cell",
     "type": "project",
     "license": "proprietary",
@@ -26,7 +26,11 @@
         "axiomasoft/vaulter-ai-documents": "1.0.0",
         "axiomasoft/vaulter-ai-sheets": "1.0.0",
         "axiomasoft/vaulter-ai-collaboration": "1.0.0",
-        "agentools/sdk": "1.0.0"
+        "agentools/sdk": "1.0.0",
+        "flexcrm/document-templates": "*@dev",
+        "flexcrm/document-vault": "*@dev",
+        "flexcrm/office-collab": "*@dev",
+        "flexcrm/spreadsheets": "*@dev"
     },
     "conflict": {
         "axiomasoft/corex": "*"
@@ -41,16 +45,31 @@
     "repositories": [
         {
             "type": "path",
-            "url": "../../packages/*"
+            "url": "../../packages/*",
+            "options": {
+                "symlink": true,
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/flex-kernel": "1.0.0",
+                    "axiomasoft/flex-outbox": "1.0.0",
+                    "axiomasoft/flex-runtime": "1.0.0",
+                    "axiomasoft/flex-testing": "1.0.0",
+                    "axiomasoft/flex-wire": "1.0.0"
+                }
+            }
         },
         {
             "type": "path",
-            "url": "../../modules/files/*"
+            "url": "../../modules/files/*",
+            "options": {
+                "symlink": true
+            }
         },
         {
             "type": "path",
             "url": "../../.private-vendor/agentools-platform/php",
             "options": {
+                "symlink": true,
                 "reference": "config",
                 "versions": {
                     "agentools/sdk": "1.0.0"
@@ -61,6 +80,7 @@
             "type": "path",
             "url": "../../.private-vendor/azguard/packages/core",
             "options": {
+                "symlink": true,
                 "reference": "config",
                 "versions": {
                     "axiomasoft/azguard": "2.0.0"
@@ -71,6 +91,7 @@
             "type": "path",
             "url": "../../.private-vendor/packman/packages/core",
             "options": {
+                "symlink": true,
                 "reference": "config",
                 "versions": {
                     "axiomasoft/packman": "0.1.2"
@@ -81,6 +102,7 @@
             "type": "path",
             "url": "../../.private-vendor/packman/packages/panels",
             "options": {
+                "symlink": true,
                 "reference": "config",
                 "versions": {
                     "axiomasoft/packman-panels": "0.1.2"
@@ -91,6 +113,7 @@
             "type": "path",
             "url": "../../.private-vendor/packman/packages/plugins",
             "options": {
+                "symlink": true,
                 "reference": "config",
                 "versions": {
                     "axiomasoft/packman-plugins": "0.1.2"
@@ -101,6 +124,7 @@
             "type": "path",
             "url": "../../.private-vendor/packman/packages/schema",
             "options": {
+                "symlink": true,
                 "reference": "config",
                 "versions": {
                     "axiomasoft/packman-schema": "0.1.2"
@@ -111,6 +135,7 @@
             "type": "path",
             "url": "../../.private-vendor/tenant/packages/core",
             "options": {
+                "symlink": true,
                 "reference": "config",
                 "versions": {
                     "axiomasoft/tenant": "1.0.0"
@@ -121,6 +146,7 @@
             "type": "path",
             "url": "../../.private-vendor/tenant/packages/laravel",
             "options": {
+                "symlink": true,
                 "reference": "config",
                 "versions": {
                     "axiomasoft/tenant-laravel": "1.0.0"
@@ -131,6 +157,7 @@
             "type": "path",
             "url": "../../.private-vendor/vaulter-ai/packages/collaboration",
             "options": {
+                "symlink": true,
                 "reference": "config",
                 "versions": {
                     "axiomasoft/vaulter-ai-collaboration": "1.0.0"
@@ -141,6 +168,7 @@
             "type": "path",
             "url": "../../.private-vendor/vaulter-ai/packages/core",
             "options": {
+                "symlink": true,
                 "reference": "config",
                 "versions": {
                     "axiomasoft/vaulter-ai-core": "1.0.0"
@@ -151,6 +179,7 @@
             "type": "path",
             "url": "../../.private-vendor/vaulter-ai/packages/documents",
             "options": {
+                "symlink": true,
                 "reference": "config",
                 "versions": {
                     "axiomasoft/vaulter-ai-documents": "1.0.0"
@@ -161,6 +190,7 @@
             "type": "path",
             "url": "../../.private-vendor/vaulter-ai/packages/sheets",
             "options": {
+                "symlink": true,
                 "reference": "config",
                 "versions": {
                     "axiomasoft/vaulter-ai-sheets": "1.0.0"
@@ -171,6 +201,7 @@
             "type": "path",
             "url": "../../.private-vendor/vaulter/packages/azguard",
             "options": {
+                "symlink": true,
                 "reference": "config",
                 "versions": {
                     "axiomasoft/vaulter-azguard": "1.0.0"
@@ -181,6 +212,7 @@
             "type": "path",
             "url": "../../.private-vendor/vaulter-collaboration/packages/collaboration",
             "options": {
+                "symlink": true,
                 "reference": "config",
                 "versions": {
                     "axiomasoft/vaulter-collaboration": "1.0.0"
@@ -191,6 +223,7 @@
             "type": "path",
             "url": "../../.private-vendor/vaulter/packages/core",
             "options": {
+                "symlink": true,
                 "reference": "config",
                 "versions": {
                     "axiomasoft/vaulter-core": "1.0.0"
@@ -201,6 +234,7 @@
             "type": "path",
             "url": "../../.private-vendor/vaulter/packages/documents",
             "options": {
+                "symlink": true,
                 "reference": "config",
                 "versions": {
                     "axiomasoft/vaulter-documents": "1.0.0"
@@ -211,6 +245,7 @@
             "type": "path",
             "url": "../../.private-vendor/vaulter/packages/drive",
             "options": {
+                "symlink": true,
                 "reference": "config",
                 "versions": {
                     "axiomasoft/vaulter-drive": "1.0.0"
@@ -221,6 +256,7 @@
             "type": "path",
             "url": "../../.private-vendor/vaulter-editor-pro/packages/exchange",
             "options": {
+                "symlink": true,
                 "reference": "config",
                 "versions": {
                     "axiomasoft/vaulter-editor-pro-exchange": "1.0.0"
@@ -231,6 +267,7 @@
             "type": "path",
             "url": "../../.private-vendor/vaulter-editor-pro/packages/review",
             "options": {
+                "symlink": true,
                 "reference": "config",
                 "versions": {
                     "axiomasoft/vaulter-editor-pro-review": "1.0.0"
@@ -241,6 +278,7 @@
             "type": "path",
             "url": "../../.private-vendor/vaulter/packages/media",
             "options": {
+                "symlink": true,
                 "reference": "config",
                 "versions": {
                     "axiomasoft/vaulter-media": "1.0.0"
@@ -251,6 +289,7 @@
             "type": "path",
             "url": "../../.private-vendor/vaulter-sheets/packages/sheets",
             "options": {
+                "symlink": true,
                 "reference": "config",
                 "versions": {
                     "axiomasoft/vaulter-sheets": "1.0.0"
@@ -261,7 +300,8 @@
     "config": {
         "sort-packages": true,
         "allow-plugins": {
-            "php-http/discovery": false
+            "php-http/discovery": false,
+            "tbachert/spi": false
         }
     },
     "minimum-stability": "stable",

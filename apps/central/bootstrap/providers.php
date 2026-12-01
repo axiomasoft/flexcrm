@@ -19,20 +19,6 @@ use Tariffler\Core\Data\AdminProof;
 use Tariffler\Core\Data\Ref;
 use Tariffler\Core\Enums\OverrideAction;
 
-$root = dirname(__DIR__, 3).'/modules/central';
-spl_autoload_register(static function (string $class) use ($root): void {
-    foreach (['Provisioning', 'GlobalIdentity', 'Entitlements', 'AiMetering', 'SaasBilling'] as $module) {
-        $prefix = "FlexCrm\\Modules\\{$module}\\";
-        if (str_starts_with($class, $prefix)) {
-            $path = $root.'/'.$module.'/src/'.str_replace('\\', '/', substr($class, strlen($prefix))).'.php';
-            if (is_file($path)) {
-                require_once $path;
-            }
-            return;
-        }
-    }
-});
-
 // Central composes the metering port with the existing account entitlement authority.
 if (!class_exists(CentralAiMeteringAuthorityServiceProvider::class, false)) {
     final class CentralAiMeteringAuthorityServiceProvider extends ServiceProvider

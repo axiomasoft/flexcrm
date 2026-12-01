@@ -36,29 +36,6 @@ use Vaulter\Sheets\VaulterSheetsServiceProvider;
 use Vaulter\VaulterServiceProvider;
 use Vaulter\Webhooks\VaulterWebhooksServiceProvider;
 
-spl_autoload_register(static function (string $class): void {
-    foreach (['OfficeCollab', 'Spreadsheets', 'DocumentTemplates'] as $module) {
-        $prefix = 'FlexCrm\\Modules\\'.$module.'\\';
-        if (str_starts_with($class, $prefix)) {
-            $path = dirname(__DIR__, 3).'/modules/files/'.$module.'/src/'.str_replace('\\', '/', substr($class, strlen($prefix))).'.php';
-            if (is_file($path)) {
-                require_once $path;
-            }
-
-            return;
-        }
-    }
-    foreach (['FlexCrm\\Modules\\DocumentVault\\', 'DocumentVault\\Infrastructure\\Vaulter\\'] as $prefix) {
-        if (str_starts_with($class, $prefix)) {
-            $base = $prefix === 'DocumentVault\\Infrastructure\\Vaulter\\' ? '/Infrastructure/Vaulter/' : '/';
-            $path = dirname(__DIR__, 3).'/modules/files/DocumentVault/src'.$base.str_replace('\\', '/', substr($class, strlen($prefix))).'.php';
-            if (is_file($path)) {
-                require_once $path;
-            }
-        }
-    }
-});
-
 if (!class_exists(FilesSheetsScopeServiceProvider::class, false)) {
     final class FilesSheetsScopeServiceProvider extends ServiceProvider
     {
