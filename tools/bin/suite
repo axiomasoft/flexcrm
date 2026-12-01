@@ -84,14 +84,14 @@ function verifyBatch(string $path, string $activeProfile, array $expected): arra
         'receipt_failures' => 0, 'expected_count' => count($expected), 'tests' => $tests, 'skipped_tests' => 0];
 }
 
-function phpunitPath(string $cell): string
+function phpunitPath(string $cell = ''): string
 {
-    foreach ([ROOT."/apps/$cell/vendor/bin/phpunit", ROOT.'/tools/vendor/bin/phpunit', ROOT.'/vendor/bin/phpunit'] as $path) {
-        if (is_file($path)) {
-            return $path;
-        }
+    $path = ROOT.'/tools/vendor/bin/phpunit';
+    if (is_file($path)) {
+        return $path;
     }
-    throw new \RuntimeException("PHPUnit unavailable for $cell");
+    $target = $cell !== '' ? " for $cell" : '';
+    throw new \RuntimeException("Isolated tools PHPUnit runner unavailable{$target}: missing tools/vendor/bin/phpunit (run composer --working-dir=tools install)");
 }
 
 function suiteChild(string $cell, string $name, string $directory, string $batchId, string $activeProfile): void

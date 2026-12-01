@@ -206,18 +206,15 @@ function freshFacts(string $revision): array
 
 function loadToolsAutoload(): void
 {
-    foreach ([ROOT.'/tools/vendor/autoload.php', ROOT.'/vendor/autoload.php'] as $autoload) {
-        if (is_file($autoload)) {
-            require_once $autoload;
-            return;
-        }
-    }
-    throw new RuntimeException('Composer autoloader not found in tools/vendor/autoload.php or vendor/autoload.php');
+    $autoload = ROOT.'/tools/vendor/autoload.php';
+    requireThat(is_file($autoload), 'Tools Composer autoloader missing: tools/vendor/autoload.php (run composer --working-dir=tools install)');
+    require_once $autoload;
 }
 
 function validateSchema(string $schema, mixed $data): void
 {
     loadToolsAutoload();
+    requireThat(class_exists(\Opis\JsonSchema\Validator::class), 'Opis\\JsonSchema\\Validator is unavailable in tools/vendor/autoload.php');
     $path = ROOT.'/architecture/schemas/'.$schema.'.schema.json';
     $validator = new \Opis\JsonSchema\Validator();
     requireThat($validator->validate($data, file_get_contents($path))->isValid(), "Schema validation failed: $schema");

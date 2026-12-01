@@ -9,7 +9,7 @@ require_once __DIR__.'/workspace';
 
 cli(static function () use ($argv): void {
     requireThat(count($argv) === 1, 'Usage: docs-check');
-    $paths = explode("\0", checked(['git', 'ls-files', '-z', '*.md', ':(exclude)plan/**', ':(exclude)plan-new/**', ':(exclude).antigravity/**']));
+    $paths = explode("\0", checked(['git', 'ls-files', '-z', '*.md', ':(exclude)plan/**', ':(exclude).antigravity/**']));
     if (!in_array('AGENTS.md', $paths, true)) {
         $paths[] = 'AGENTS.md';
     }
