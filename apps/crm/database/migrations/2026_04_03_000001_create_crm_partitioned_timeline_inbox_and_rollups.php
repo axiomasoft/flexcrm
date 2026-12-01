@@ -1,0 +1,85 @@
+<?php
+
+declare(strict_types=1);
+
+use FlexChassis\Kernel\Database\MigrationDownGuard;
+use FlexChassis\Wire\Server\WireCommandStore;
+use Illuminate\Database\Connection;
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Support\Facades\DB;
+
+return new class extends Migration
+{
+    protected $connection = 'tenant_direct';
+
+    private const array TABLES = [
+        'crm_timeline', 'crm_timeline_targets', 'crm_activities', 'crm_activity_targets',
+        'crm_conversations', 'crm_routing_cursors', 'crm_activity_rollups', 'crm_deal_metrics_daily',
+        'crm_owner_pipeline_daily', 'crm_conversion_funnel_daily', 'crm_rotten_queue',
+        'crm_forecast_rollup', 'crm_health_overrides', 'crm_account_health',
+    ];
+
+    public function getConnection(): string
+    {
+        return config()->has('database.connections.tenant_bootstrap_admin')
+            ? 'tenant_bootstrap_admin' : 'tenant_direct';
+    }
+
+    private function connection(): Connection
+    {
+        $db = DB::connection($this->getConnection());
+        if ($db->transactionLevel() !== 1 || !$db->scalar(
+            "SELECT pg_catalog.current_setting('server_version_num')::int / 10000 = 19", [], false,
+        )) {
+            throw new RuntimeException('CRM timeline migration requires a PostgreSQL 19 transaction.');
+        }
+
+        $db->unprepared("SET LOCAL lock_timeout = '2s'; SET LOCAL statement_timeout = '60s'; SET LOCAL ROLE crm_core_owner; SET LOCAL search_path = pg_catalog, crm, pg_temp");
+
+        return $db;
+    }
+
+    public function up(): void
+    {
+        $db = $this->connection();
+        $directory = dirname(__DIR__, 4).'/modules/crm/Crm/src/Infrastructure/Persistence/Sql';
+        foreach (['timeline-inbox', 'timeline-rollups', 'timeline-partitions', 'timeline-quota'] as $name) {
+            $sql = file_get_contents($directory.'/'.$name.'.sql');
+            if ($sql === false || trim($sql) === '') {
+                throw new RuntimeException('Missing CRM migration SQL: '.$name);
+            }
+            $db->unprepared($sql);
+        }
+
+        $db->unprepared((new WireCommandStore('crm', 'crm_inbox_wire_commands', false))->schemaSql('flexcrm.account_id'));
+        $db->unprepared('REVOKE ALL ON crm.crm_inbox_wire_commands FROM PUBLIC, crm_core_worker; GRANT SELECT, INSERT, UPDATE ON crm.crm_inbox_wire_commands TO crm_core_runtime; GRANT SELECT ON crm.crm_inbox_wire_commands TO flexcrm_archiver, flexcrm_replicator');
+        foreach (self::TABLES as $table) {
+            $db->statement('SELECT crm.apply_timeline_table_policies(CAST(? AS name))', [$table]);
+        }
+        $db->unprepared(<<<'SQL'
+            ALTER TABLE crm.crm_requests ADD CONSTRAINT crm_requests_conversation_fk
+                FOREIGN KEY (company_id, conversation_id) REFERENCES crm.crm_conversations (company_id, id) NOT VALID;
+            CREATE INDEX crm_relations_sweep_idx ON crm.crm_relations (company_id, id) WHERE archived_at IS NULL;
+            SELECT crm.ensure_timeline_horizon();
+            RESET ROLE;
+            SQL);
+    }
+
+    public function down(): void
+    {
+        MigrationDownGuard::assertAllowed($this->getConnection());
+        $db = $this->connection();
+        $tables = implode(', ', array_map(static fn (string $table): string => 'crm.'.$table, self::TABLES));
+        $db->unprepared(<<<SQL
+            DROP INDEX crm.crm_relations_sweep_idx;
+            ALTER TABLE crm.crm_requests DROP CONSTRAINT crm_requests_conversation_fk;
+            DROP FUNCTION crm.ensure_timeline_horizon(), crm.ensure_timeline_partition(date), crm.apply_timeline_table_policies(name);
+            DROP FUNCTION crm.reconcile_entity_quotas(uuid);
+            DROP POLICY p_crm_deals_quota_reconcile ON crm.crm_deals;
+            DROP POLICY p_crm_contacts_quota_reconcile ON crm.crm_contacts;
+            DROP POLICY p_crm_pipelines_quota_reconcile ON crm.crm_pipelines;
+            DROP TABLE $tables, crm.crm_inbox_wire_commands;
+            RESET ROLE;
+            SQL);
+    }
+};

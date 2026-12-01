@@ -15,6 +15,18 @@
             <file>DealQuoteSyncTest.php</file>
             <file>StageTransitionerGatesAndStateMachineTest.php</file>
         </testsuite>
+        <testsuite name="CrmTimelineAndInbox">
+            <file>../Unit/AccountHealthGateTest.php</file>
+            <file>../Unit/TimelineInboxRulesTest.php</file>
+            <file>../Unit/TimelineWriteOwnershipTest.php</file>
+            <file>../Unit/SweepRelationsActionTest.php</file>
+            <file>../Unit/CrmWakeupAndTimelineActionsTest.php</file>
+            <file>SingleWritePathTimelineTest.php</file>
+            <file>TimelinePartitionAndDetachTest.php</file>
+            <file>EmailActivityQ29DedupeTest.php</file>
+            <file>ConversationSkipLockedConcurrencyTest.php</file>
+            <file>RollupsRottenAndHealthGateTest.php</file>
+        </testsuite>
     </testsuites>
     <php>
         <env name="APP_ENV" value="testing" force="true"/>

@@ -1,0 +1,50 @@
+<?php
+
+declare(strict_types=1);
+
+namespace FlexCrm\Modules\Crm\Application\Timeline\Actions;
+
+use DateTimeImmutable;
+use FlexCrm\Modules\AccessControl\Contracts\AccessPipelinePort;
+use FlexCrm\Modules\Crm\Application\Stage\Services\SalesCommandReplay;
+use FlexCrm\Modules\Crm\Application\Timeline\Services\TimelineAccess;
+use FlexCrm\Modules\Crm\Contracts\CrmProblem;
+use FlexCrm\Modules\Crm\Contracts\TimelineEntryDto;
+use FlexCrm\Modules\Crm\Contracts\TimelineWriterPort;
+use FlexCrm\Modules\Crm\Domain\Timeline\TimelineTarget;
+use FlexCrm\Modules\Crm\Domain\Timeline\TimelineVisibility;
+
+final readonly class AddTimelineNoteAction
+{
+    public function __construct(
+        private AccessPipelinePort $access,
+        private TimelineAccess $records,
+        private TimelineWriterPort $writer,
+        private SalesCommandReplay $replay,
+    ) {}
+
+    /** @return array{id: string, occurred_at: string} */
+    public function execute(TimelineTarget $target, TimelineVisibility $visibility, string $body, array $command): array
+    {
+        [$auth, $facts] = $this->records->prepare($target, 'edit', input: ['body' => $body, 'visibility_scope' => $visibility->value]);
+        $finance = null;
+        if ($visibility === TimelineVisibility::Finance && !in_array($visibility, $this->records->scopes($facts, $finance), true)) {
+            throw new CrmProblem('authorization_denied', 403, 'Finance timeline visibility is unavailable.');
+        }
+
+        return $this->access->execute($auth, function ($db) use ($auth, $facts, $target, $visibility, $body, $finance, $command): array {
+            $this->records->assertCurrent($target, $facts);
+            if ($finance !== null) {
+                $this->access->execute($finance, static fn () => null);
+            }
+
+            return $this->replay->execute($auth->companyId, 'timeline:add:'.$auth->actorId, $command, function () use ($db, $auth, $target, $visibility, $body): array {
+                $entry = $this->writer->append($db, new TimelineEntryDto(
+                    $auth->companyId, new DateTimeImmutable(), 'note', $visibility, 'crm', [$target], $auth->actorId, body: $body,
+                ));
+
+                return ['id' => $entry->id, 'occurred_at' => $entry->timestamp()];
+            });
+        });
+    }
+}
