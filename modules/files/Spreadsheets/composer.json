@@ -1,0 +1,15 @@
+{
+    "name": "flexcrm/spreadsheets",
+    "description": "Files workbook commands, cell projections and exchange safeguards",
+    "type": "library",
+    "license": "proprietary",
+    "require": {
+        "php": "^8.6",
+        "axiomasoft/vaulter-sheets": "1.0.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "FlexCrm\\Modules\\Spreadsheets\\": "src/"
+        }
+    }
+}
