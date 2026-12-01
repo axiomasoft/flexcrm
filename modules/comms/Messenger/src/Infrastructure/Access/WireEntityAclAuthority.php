@@ -10,11 +10,12 @@ use FlexChassis\Runtime\Wire\MountedWireKeys;
 use FlexChassis\Wire\Client\CurlWireTransport;
 use FlexChassis\Wire\Client\WireClient;
 use FlexChassis\Wire\Client\WireDeadlineBudget;
+use FlexChassis\Wire\Client\WireTransportInterface;
 use FlexChassis\Wire\Signing\WireContext;
 use FlexChassis\Wire\Signing\WireHeaderConfig;
 use FlexChassis\Wire\WireOperation;
-use FlexChassis\Wire\WireProtocol;
 use FlexChassis\Wire\WireOutcome;
+use FlexChassis\Wire\WireProtocol;
 use FlexCrm\Modules\Messenger\Application\Ports\EntityDiscussions\EntityAclAuthority;
 use FlexCrm\Modules\Messenger\Domain\EntityDiscussions\EntityAccessDecision;
 use FlexCrm\Modules\Messenger\Domain\EntityDiscussions\EntityReference;
@@ -27,7 +28,23 @@ use Throwable;
 
 final readonly class WireEntityAclAuthority implements EntityAclAuthority
 {
-    public function __construct(private DatabaseManager $database) {}
+    public function __construct(
+        private DatabaseManager $database,
+        private WireProtocol $protocol,
+        private WireTransportInterface $transport,
+    ) {}
+
+    public static function fromEnvironment(DatabaseManager $database): self
+    {
+        $headers = new WireHeaderConfig('FlexCrm', 'comms', signatureSuffix: 'Context-Sig');
+        $keys = new MountedWireKeys(new FileSecrets((string) (getenv('COMMS_WIRE_KEY_DIR') ?: '/run/secrets/comms/wire')));
+        $transport = new CurlWireTransport([
+            'crm' => (string) getenv('FLEXCRM_CRM_WIRE_ORIGIN'),
+            'files' => (string) getenv('FLEXCRM_FILES_WIRE_ORIGIN'),
+        ], curl_init(...), curl_exec(...));
+
+        return new self($database, new WireProtocol($headers, $keys), $transport);
+    }
 
     public function evaluate(MessengerAccess $access, EntityReference $entity, bool $provisioning): EntityAccessDecision
     {
@@ -36,32 +53,18 @@ final readonly class WireEntityAclAuthority implements EntityAclAuthority
         if (!is_bool($result->allowed ?? null)) {
             throw $this->unavailable();
         }
-        if ($result->allowed && $access->scope->scopeMode !== ScopeMode::Scoped && ($result->company_id ?? null) !== $access->companyId) {
-            throw $this->unavailable();
-        }
-        $archived = $result->archived ?? null;
-        if ($provisioning && $result->allowed && $entity->type === 'deal' && $archived === null
-            && $access->scope->scopeMode === ScopeMode::Scoped) {
-            // The current CRM deal evaluator excludes archived deals in SQL.
-            // Its narrower response proves only the admitted caller may follow.
-            return new EntityAccessDecision(true, false, [$access->actorId => 'participant']);
-        }
-        $subscribers = [];
-        if ($provisioning && $result->allowed && $archived === false) {
-            $initial = $result->initial_subscribers ?? null;
-            if (!is_array($initial) || count($initial) > 500) {
-                throw $this->unavailable();
-            }
-            foreach ($initial as $subscriber) {
-                if (!EntityReference::isUuid($subscriber->user_id ?? null)
-                    || !in_array($subscriber->reason ?? null, ['creator', 'owner', 'assignee', 'watcher', 'participant'], true)) {
-                    throw $this->unavailable();
-                }
-                $subscribers[$subscriber->user_id] = $subscriber->reason;
-            }
+        if (!$provisioning || !$result->allowed) {
+            return new EntityAccessDecision($result->allowed);
         }
 
-        return new EntityAccessDecision($result->allowed, is_bool($archived) ? $archived : null, $subscribers);
+        // CRM excludes archived deals in the evaluator. Tasks have no archived state.
+        // An allow for either entity verifies only the requesting actor as a subscriber.
+        if (in_array($entity->type, ['deal', 'task'], true)) {
+            return new EntityAccessDecision(true, false, [$access->actorId => 'participant']);
+        }
+
+        // The ACL decision carries no lifecycle evidence for the other entity types.
+        throw $this->unavailable();
     }
 
     public function checkBatch(MessengerAccess $access, array $entities): array
@@ -79,12 +82,12 @@ final readonly class WireEntityAclAuthority implements EntityAclAuthority
                 if (!$results instanceof stdClass) {
                     throw $this->unavailable();
                 }
-                foreach ($batch as $key => $unused) {
-                    if (!is_bool($results->{$key}->allowed ?? null)) {
+                foreach (array_keys($batch) as $key) {
+                    $allowed = $results->{$key}->allowed ?? null;
+                    if (!is_bool($allowed)) {
                         throw $this->unavailable();
                     }
-                    $decisions[$key] = $results->{$key}->allowed && ($access->scope->scopeMode === ScopeMode::Scoped
-                        || ($results->{$key}->company_id ?? null) === $access->companyId);
+                    $decisions[$key] = $allowed;
                 }
             }
         }
@@ -112,19 +115,14 @@ final readonly class WireEntityAclAuthority implements EntityAclAuthority
             throw $this->unavailable();
         }
         try {
-            $headers = new WireHeaderConfig('FlexCrm', 'comms', signatureSuffix: 'Context-Sig');
-            $keys = new MountedWireKeys(new FileSecrets((string) (getenv('COMMS_WIRE_KEY_DIR') ?: '/run/secrets/comms/wire')));
-            $transport = new CurlWireTransport([
-                'crm' => (string) getenv('FLEXCRM_CRM_WIRE_ORIGIN'),
-                'files' => (string) getenv('FLEXCRM_FILES_WIRE_ORIGIN'),
-            ], curl_init(...), curl_exec(...));
-            $client = new WireClient(new WireProtocol($headers, $keys), new BoundedAclWireTransport($transport, $deadline), $this->database->getConnections(...));
-            $claims = array_replace($access->wireClaims, ['audience_cell' => $cell]);
+            $client = new WireClient($this->protocol, new BoundedAclWireTransport($this->transport, $deadline), $this->database->getConnections(...));
+            // Channel rows are bound to the active company. Holding-wide allows cannot prove that binding.
+            $claims = array_replace($access->wireClaims, ['audience_cell' => $cell, 'company_mode' => ScopeMode::Scoped->value]);
             $path = $cell === 'crm' ? '/internal/v1/access/' : '/internal/v1/vaulter/access/';
             // The chassis reserves 150ms on receipt. The transport separately caps the actual call.
             $receipt = $client->call(
                 new WireOperation($cell.'.access.'.$operation, 'POST', $path.$operation, mutation: false),
-                WireContext::fromClaims($claims, $headers), (string) Uuid::uuid7(), null, json_encode($body, JSON_THROW_ON_ERROR),
+                WireContext::fromClaims($claims, $this->protocol->headers), (string) Uuid::uuid7(), null, json_encode($body, JSON_THROW_ON_ERROR),
                 budget: WireDeadlineBudget::start(250),
             );
             if (hrtime(true) < $deadline && $receipt->result->outcome === WireOutcome::Applied && $receipt->result->data !== null) {

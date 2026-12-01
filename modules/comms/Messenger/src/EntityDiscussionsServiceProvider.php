@@ -37,17 +37,18 @@ use FlexCrm\Modules\Messenger\Infrastructure\Repositories\Omnichannel\PgOmnichan
 use FlexCrm\Modules\Messenger\Infrastructure\Repositories\Omnichannel\QueuedOmnichannelIngress;
 use FlexCrm\Modules\Messenger\Infrastructure\Repositories\Omnichannel\RedisTelegramRateLimiter;
 use FlexCrm\Modules\Messenger\Presentation\Http\EntityDiscussions\EntityDiscussionRoutes;
+use Illuminate\Database\DatabaseManager;
 use Illuminate\Foundation\Application;
 use Illuminate\Routing\Router;
 use Illuminate\Support\ServiceProvider;
-use InvalidArgumentException;
 
 final class EntityDiscussionsServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
         foreach ([
-            EntityAclAuthority::class => WireEntityAclAuthority::class, EntityAclCache::class => RedisEntityAclCache::class,
+            EntityAclAuthority::class => static fn ($app) => WireEntityAclAuthority::fromEnvironment($app->make(DatabaseManager::class)),
+            EntityAclCache::class => RedisEntityAclCache::class, EntityCapabilityVerifier::class => SignedEntityCapability::class,
             EntityChannelRepository::class => PgEntityChannelRepository::class, EntitySubscriptions::class => PgEntitySubscriptions::class,
             EntityDiscussionEvents::class => PgEntityDiscussionEvents::class, EntityMessageSearch::class => PgEntityMessageSearch::class,
             SpaceChatGateway::class => PgMemberlessChat::class, OmnichannelMessages::class => PgOmnichannelMessages::class,
@@ -57,7 +58,6 @@ final class EntityDiscussionsServiceProvider extends ServiceProvider
         ] as $port => $adapter) {
             $this->app->bindIf($port, $adapter);
         }
-        $this->app->bindIf(EntityCapabilityVerifier::class, SignedEntityCapability::class);
         $this->app->when(SignedEntityCapability::class)->needs(FileSecrets::class)->give(
             static fn () => new FileSecrets((string) (getenv('COMMS_ENTITY_CAP_KEY_DIR') ?: '/run/secrets/comms/acl')),
         );
@@ -69,7 +69,7 @@ final class EntityDiscussionsServiceProvider extends ServiceProvider
         $queue->register(QueuedOmnichannelIngress::TYPE, function (array $payload): void {
             $body = base64_decode((string) ($payload['body_base64'] ?? ''), true);
             if ($body === false) {
-                throw new InvalidArgumentException('Malformed webhook queue envelope.');
+                throw new \InvalidArgumentException('Malformed webhook queue envelope.');
             }
             $this->app->make(ProcessOmnichannelWebhook::class)->handle($payload['provider'], $payload['binding_key'], $payload['delivery_id'], $body);
         });
