@@ -1,9 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<phpunit bootstrap="../../packages/testing/tests/integration-bootstrap.php" cacheResult="false" failOnWarning="true" failOnRisky="true">
+<phpunit bootstrap="../../packages/testing/tests/integration-bootstrap.php" recordTestRunHistory="false" failOnWarning="true" failOnRisky="true">
     <testsuites>
         <testsuite name="Integration">
             <directory>../../packages/runtime/tests/Integration</directory>
             <directory>../../packages/testing/tests/Integration</directory>
+        </testsuite>
+        <testsuite name="SaasBilling">
+            <directory>../../modules/central/SaasBilling/tests</directory>
         </testsuite>
     </testsuites>
     <php>

@@ -8,21 +8,30 @@ use Billium\Core\BilliumCoreServiceProvider;
 use Billium\Core\Contracts\Runner\OperationRunner;
 use Billium\Core\Contracts\Runtime\CallerContext;
 use Billium\Core\Contracts\Runtime\FinancialSessionAdmission;
-use FlexCrm\Modules\SaasBilling\Application\Actions\VerifyAdmissionTokenAction;
+use Billium\Core\Database\BilliumSchemaSetProvider;
+use Billium\Core\Database\ExecutionSchemaSetProvider;
 use FlexCrm\Modules\SaasBilling\Application\VerifyAdmissionTokenHandler;
 use FlexCrm\Modules\SaasBilling\Contracts\BillingOperationPort;
-use FlexCrm\Modules\SaasBilling\Contracts\FinancialAdmissionAnchorPort;
 use FlexCrm\Modules\SaasBilling\Contracts\FinancialAdmissionPort;
 use FlexCrm\Modules\SaasBilling\Contracts\RlsContextScopePort;
 use FlexCrm\Modules\SaasBilling\Domain\FinancialAdmissionGuard;
-use FlexCrm\Modules\SaasBilling\Infrastructure\Repositories\FinancialSessionAnchorRepository;
 use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Database\DatabaseManager;
 use Illuminate\Support\ServiceProvider;
 use RuntimeException;
 use Symfony\Component\Clock\NativeClock;
 
 final class SaasBillingServiceProvider extends ServiceProvider
 {
+    /** @return list<string> */
+    public static function schemaMigrationPaths(): array
+    {
+        return array_map(static fn ($set): string => $set->path, [
+            ...(new BilliumSchemaSetProvider())->sets(),
+            ...(new ExecutionSchemaSetProvider())->sets(),
+        ]);
+    }
+
     public function register(): void
     {
         $config = $this->app['config'];
@@ -39,30 +48,28 @@ final class SaasBillingServiceProvider extends ServiceProvider
         }
         $config->set('saas_billing.process_ref', $processRef);
 
-        $this->app->scoped(ScopedFinancialSessionAdmission::class);
-        $this->app->alias(ScopedFinancialSessionAdmission::class, FinancialSessionAdmission::class);
+        $this->app->scoped(FileSecretsAdmissionTokenProvider::class);
+        $this->app->alias(FileSecretsAdmissionTokenProvider::class, FinancialSessionAdmission::class);
         $this->app->register(BilliumCoreServiceProvider::class);
 
-        $this->app->bind(FinancialAdmissionPort::class, FileSecretsAdmissionTokenProvider::class);
-        $this->app->bind(FinancialAdmissionAnchorPort::class, FinancialSessionAnchorRepository::class);
-        $this->app->bind(VerifyAdmissionTokenAction::class, static fn (Application $app) => new VerifyAdmissionTokenAction(
+        $this->app->alias(FileSecretsAdmissionTokenProvider::class, FinancialAdmissionPort::class);
+        $this->app->bind(VerifyAdmissionTokenHandler::class, static fn (Application $app) => new VerifyAdmissionTokenHandler(
             $app->make(FinancialAdmissionPort::class),
-            $app->make(FinancialAdmissionAnchorPort::class),
             new FinancialAdmissionGuard(),
             new NativeClock(),
             $processRef,
         ));
         $this->app->bind(RlsContextScopePort::class, static fn (Application $app) => new BilliumRlsSessionBridge(
-            $app->make(BillingConnections::class),
+            $app->make(DatabaseManager::class),
             $app->make(CallerContext::class),
             $environment,
         ));
         $this->app->extend(OperationRunner::class, static fn (OperationRunner $runner, Application $app) => new BilliumOperationRunnerAdapter(
-            $app->make(BillingConnections::class),
+            $app->make(DatabaseManager::class),
             static fn (): OperationRunner => $runner,
             static fn (): CallerContext => $app->make(CallerContext::class),
             static fn (): VerifyAdmissionTokenHandler => $app->make(VerifyAdmissionTokenHandler::class),
-            static fn (): ScopedFinancialSessionAdmission => $app->make(ScopedFinancialSessionAdmission::class),
+            static fn (): FileSecretsAdmissionTokenProvider => $app->make(FileSecretsAdmissionTokenProvider::class),
             $environment,
         ));
         $this->app->alias(OperationRunner::class, BillingOperationPort::class);

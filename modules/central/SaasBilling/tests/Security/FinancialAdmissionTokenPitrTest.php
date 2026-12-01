@@ -4,14 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\SaasBilling\Tests\Security;
 
-use FlexCrm\Modules\SaasBilling\Application\Actions\ExecuteFinancialEffectAction;
-use FlexCrm\Modules\SaasBilling\Application\Actions\VerifyAdmissionTokenAction;
 use FlexCrm\Modules\SaasBilling\Application\VerifyAdmissionTokenHandler;
-use FlexCrm\Modules\SaasBilling\Contracts\FinancialAdmissionAnchorPort;
+use FlexCrm\Modules\SaasBilling\Contracts\RlsContextScopePort;
 use FlexCrm\Modules\SaasBilling\Domain\BillingAdmissionDeniedException;
 use FlexCrm\Modules\SaasBilling\Domain\BillingScope;
 use FlexCrm\Modules\SaasBilling\Domain\FinancialAdmissionGuard;
-use FlexCrm\Modules\SaasBilling\Infrastructure\BillingConnections;
 use FlexCrm\Modules\SaasBilling\Infrastructure\FileSecretsAdmissionTokenProvider;
 use Illuminate\Database\Connection;
 use Illuminate\Database\DatabaseManager;
@@ -53,7 +50,7 @@ final class FinancialAdmissionTokenPitrTest extends TestCase
 
     public function test_missing_mount_denies_before_the_driver(): void
     {
-        $this->assertDenied($this->effect());
+        $this->assertDenied($this->admission());
     }
 
     #[DataProvider('expiryCases')]
@@ -61,12 +58,12 @@ final class FinancialAdmissionTokenPitrTest extends TestCase
     {
         $this->write(['expiresAt' => $expiry]);
         if (!$allowed) {
-            $this->assertDenied($this->effect());
+            $this->assertDenied($this->admission());
 
             return;
         }
 
-        self::assertSame('accepted', $this->effect()->execute($this->scope(), 'active', $this->driver(...)));
+        self::assertSame('accepted', $this->runFinancialEffect($this->admission()));
         self::assertSame(1, $this->driverCalls);
     }
 
@@ -84,7 +81,7 @@ final class FinancialAdmissionTokenPitrTest extends TestCase
     public function test_pitr_generations_deny_before_the_driver(string $staleField, int $restored): void
     {
         $this->write([]);
-        $this->assertDenied($this->effect(array_replace(self::ANCHOR, [$staleField => $restored])));
+        $this->assertDenied($this->admission(array_replace(self::ANCHOR, [$staleField => $restored])));
     }
 
     public static function restoreCases(): iterable
@@ -98,7 +95,7 @@ final class FinancialAdmissionTokenPitrTest extends TestCase
     public function test_untrusted_or_malformed_claims_deny_before_the_driver(array $claims): void
     {
         $this->write($claims);
-        $this->assertDenied($this->effect());
+        $this->assertDenied($this->admission());
     }
 
     public static function invalidClaims(): iterable
@@ -119,7 +116,7 @@ final class FinancialAdmissionTokenPitrTest extends TestCase
         $this->write([]);
         $valid = file_get_contents($this->directory.self::FILE);
         file_put_contents($this->directory.self::FILE, '{"nonce":"another",'.substr($valid, 1));
-        $this->assertDenied($this->effect());
+        $this->assertDenied($this->admission());
     }
 
     public function test_external_driver_requires_transaction_level_zero(): void
@@ -129,16 +126,16 @@ final class FinancialAdmissionTokenPitrTest extends TestCase
         $db->method('transactionLevel')->willReturn(1);
         $this->expectException(LogicException::class);
         try {
-            $this->effect(connections: [$db])->execute($this->scope(), 'active', $this->driver(...));
+            $this->runFinancialEffect($this->admission(connections: [$db]));
         } finally {
             self::assertSame(0, $this->driverCalls);
         }
     }
 
-    private function assertDenied(ExecuteFinancialEffectAction $effect): void
+    private function assertDenied(VerifyAdmissionTokenHandler $admission): void
     {
         try {
-            $effect->execute($this->scope(), 'active', $this->driver(...));
+            $this->runFinancialEffect($admission);
             self::fail('An invalid financial admission reached the driver.');
         } catch (BillingAdmissionDeniedException) {
             self::assertSame(0, $this->driverCalls);
@@ -159,29 +156,24 @@ final class FinancialAdmissionTokenPitrTest extends TestCase
         );
     }
 
-    private function effect(array $anchor = self::ANCHOR, array $connections = []): ExecuteFinancialEffectAction
+    private function admission(array $anchor = self::ANCHOR, array $connections = []): VerifyAdmissionTokenHandler
     {
         $databases = $this->createStub(DatabaseManager::class);
         $databases->method('getConnections')->willReturn($connections);
-        $repository = $this->createStub(FinancialAdmissionAnchorPort::class);
-        $repository->method('current')->willReturn($anchor);
+        $scope = $this->createStub(RlsContextScopePort::class);
+        $scope->method('read')->willReturn($anchor);
 
-        return new ExecuteFinancialEffectAction(new VerifyAdmissionTokenHandler(new VerifyAdmissionTokenAction(
-            new FileSecretsAdmissionTokenProvider(new BillingConnections($databases), $this->directory),
-            $repository,
+        return new VerifyAdmissionTokenHandler(
+            new FileSecretsAdmissionTokenProvider($databases, $scope, $this->directory),
             new FinancialAdmissionGuard(),
             new MockClock(self::NOW),
             'process-a',
-        )));
+        );
     }
 
-    private function scope(): BillingScope
+    private function runFinancialEffect(VerifyAdmissionTokenHandler $admission): string
     {
-        return new BillingScope('installation-a', 'seller-a', 'test');
-    }
-
-    private function driver(): string
-    {
+        $admission->handle(new BillingScope('installation-a', 'seller-a', 'test'), 'active');
         $this->driverCalls++;
 
         return 'accepted';

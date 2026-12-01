@@ -4,10 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\SaasBilling\Domain;
 
-use FlexCrm\Modules\SaasBilling\Contracts\BillingScopeReference;
 use InvalidArgumentException;
 
-final readonly class BillingScope implements BillingScopeReference
+final readonly class BillingScope
 {
     public function __construct(
         public string $installationRef,

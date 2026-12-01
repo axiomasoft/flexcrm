@@ -9,7 +9,6 @@ use Billium\Core\Data\Runtime\Caller;
 use Closure;
 use FlexCrm\Modules\SaasBilling\Domain\BillingAdmissionDeniedException;
 use FlexCrm\Modules\SaasBilling\Domain\BillingScope;
-use FlexCrm\Modules\SaasBilling\Infrastructure\BillingConnections;
 use FlexCrm\Modules\SaasBilling\Infrastructure\BilliumRlsSessionBridge;
 use Illuminate\Database\Connection;
 use Illuminate\Database\DatabaseManager;
@@ -33,7 +32,7 @@ final class BilliumRlsSessionBridgeTest extends TestCase
         );
 
         $scope = new BillingScope('installation', 'seller', 'test', 'namespace');
-        self::assertSame('materialized', $this->bridge($db)->read($scope, static function (Connection $selected) use ($db): string {
+        self::assertSame('materialized', $this->bridge($db)->read($scope->installationRef, $scope->sellerRef, $scope->environment, $scope->intentOwnerNamespace, static function (Connection $selected) use ($db): string {
             self::assertSame($db, $selected);
 
             return 'materialized';
@@ -46,7 +45,7 @@ final class BilliumRlsSessionBridgeTest extends TestCase
         $db = $this->createMock(Connection::class);
         $db->expects($this->never())->method('transaction');
         $this->expectException(BillingAdmissionDeniedException::class);
-        $this->bridge($db)->read($scope, static fn () => null);
+        $this->bridge($db)->read($scope->installationRef, $scope->sellerRef, $scope->environment, $scope->intentOwnerNamespace, static fn () => null);
     }
 
     public static function foreignScopes(): iterable
@@ -68,6 +67,6 @@ final class BilliumRlsSessionBridgeTest extends TestCase
             'seller', 'test', 'installation', 'actor', intentOwnerNamespaces: ['namespace'],
         ));
 
-        return new BilliumRlsSessionBridge(new BillingConnections($databases), $callers, 'test');
+        return new BilliumRlsSessionBridge($databases, $callers, 'test');
     }
 }

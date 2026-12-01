@@ -16,8 +16,10 @@ use FlexCrm\Modules\SaasBilling\Application\VerifyAdmissionTokenHandler;
 use FlexCrm\Modules\SaasBilling\Contracts\BillingOperationPort;
 use FlexCrm\Modules\SaasBilling\Domain\BillingAdmissionDeniedException;
 use FlexCrm\Modules\SaasBilling\Domain\BillingScope;
+use Illuminate\Database\DatabaseManager;
 use InvalidArgumentException;
 use LogicException;
+use PDO;
 
 final readonly class BilliumOperationRunnerAdapter implements BillingOperationPort, OperationRunner
 {
@@ -25,10 +27,10 @@ final readonly class BilliumOperationRunnerAdapter implements BillingOperationPo
      * @param Closure(): OperationRunner $runner
      * @param Closure(): CallerContext $callers
      * @param Closure(): VerifyAdmissionTokenHandler $admission
-     * @param Closure(): ScopedFinancialSessionAdmission $sessions
+     * @param Closure(): FileSecretsAdmissionTokenProvider $sessions
      */
     public function __construct(
-        private BillingConnections $connections,
+        private DatabaseManager $databases,
         private Closure $runner,
         private Closure $callers,
         private Closure $admission,
@@ -47,11 +49,11 @@ final readonly class BilliumOperationRunnerAdapter implements BillingOperationPo
 
     public function run(OperationSpec $spec, Closure $body): StoredOutcome
     {
-        $billing = $this->connections->billing();
+        $billing = $this->databases->connection('billing');
         if ($billing->transactionLevel() !== 0) {
             throw new LogicException('The Billium operation runner requires a root transaction.');
         }
-        $this->connections->assertRoot();
+        self::assertRoot($this->databases);
 
         $caller = ($this->callers)()->current();
         if ($spec->environment !== $this->environment || $caller->environment !== $spec->environment
@@ -74,6 +76,16 @@ final readonly class BilliumOperationRunnerAdapter implements BillingOperationPo
         $token = new FinancialAdmissionToken(...$claims);
 
         return ($this->sessions)()->withToken($token, static fn (): StoredOutcome => $runner->run($spec, $body));
+    }
+
+    public static function assertRoot(DatabaseManager $databases): void
+    {
+        foreach ($databases->getConnections() as $connection) {
+            $pdo = $connection->getRawPdo();
+            if ($connection->transactionLevel() !== 0 || ($pdo instanceof PDO && $pdo->inTransaction())) {
+                throw new LogicException('Billing operations require transaction level zero.');
+            }
+        }
     }
 
     public function assertCurrent(TransactionContext $context, ?string $moduleId = null): void

@@ -4,12 +4,65 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\SaasBilling\Tests\Feature;
 
-use FlexCrm\Modules\SaasBilling\Infrastructure\Repositories\BilliumRlsPolicies;
-use FlexCrm\Modules\SaasBilling\Infrastructure\Repositories\RuntimeGrants;
+use BilliumRlsPolicies;
+use BilliumRuntimeGrants;
+use FlexChassis\Runtime\PostgresIdentity;
+use FlexChassis\Testing\PostgresCatalog;
+use FlexChassis\Testing\TestGuardConfig;
+use FlexChassis\Testing\TestResourceGuard;
 use Illuminate\Database\Connection;
+use Illuminate\Database\PostgresConnection;
+use PDO;
 use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\TestCase;
 
-require_once __DIR__.'/BilliumDatabaseTestCase.php';
+require_once dirname(__DIR__, 5).'/apps/central/database/migrations/2026_01_01_000020_create_control_plane_billing_billium_tables_and_rls.php';
+
+abstract class BilliumDatabaseTestCase extends TestCase
+{
+    final protected function connect(string $role): PDO
+    {
+        $config = TestGuardConfig::forPrefix('flexcrm');
+        $host = $this->requiredEnv('FLEXCRM_DB_CONTROL_HOST');
+        $port = $this->requiredEnv('FLEXCRM_DB_CONTROL_PORT');
+        $database = $this->requiredEnv('FLEXCRM_DB_CONTROL_DATABASE');
+        $config->assertEnvironmentAndHost($host);
+        self::assertSame('cp', $config->kind($database, $config->runId()));
+        self::assertMatchesRegularExpression('/\A[0-9]{1,5}\z/', $port);
+        $password = $role === 'cp_migrator'
+            ? $this->requiredEnv('FLEXCRM_DB_CONTROL_PASSWORD')
+            : $this->requiredEnv('FLEXCRM_DB_PASSWORD_'.strtoupper($role));
+        $pdo = new PDO("pgsql:host={$host};port={$port};dbname={$database};connect_timeout=5", $role, $password, [
+            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+            PDO::ATTR_EMULATE_PREPARES => false,
+            \Pdo\Pgsql::ATTR_DISABLE_PREPARES => true,
+        ]);
+        PostgresIdentity::verify($pdo, $database, $role, restricted: true);
+        self::assertSame(19, intdiv((int) $pdo->query('SHOW server_version_num')->fetchColumn(), 10000));
+        (new TestResourceGuard($config, new PostgresCatalog($host, static fn (): PDO => $pdo)))
+            ->assertOwnedDestructiveTarget($database);
+        $pdo->exec("SET search_path = billing, ext, pg_temp; SET lock_timeout = '2s'; SET statement_timeout = '10s'");
+
+        return $pdo;
+    }
+
+    final protected function owner(): PostgresConnection
+    {
+        $pdo = $this->connect('cp_migrator');
+        $pdo->exec('SET ROLE cp_owner');
+
+        return new PostgresConnection($pdo, (string) $pdo->query('SELECT current_database()')->fetchColumn());
+    }
+
+    private function requiredEnv(string $name): string
+    {
+        $value = getenv($name);
+        self::assertIsString($value, "Required PostgreSQL test setting {$name}");
+        self::assertNotSame('', $value, "Required PostgreSQL test setting {$name}");
+
+        return $value;
+    }
+}
 
 #[Group('postgres')]
 final class BilliumSchemaAndPrivilegeAuditTest extends BilliumDatabaseTestCase
@@ -43,7 +96,7 @@ final class BilliumSchemaAndPrivilegeAuditTest extends BilliumDatabaseTestCase
             self::assertTrue($table->relrowsecurity, $table->relname);
             self::assertFalse($table->relforcerowsecurity, $table->relname);
             self::assertSame('cp_owner', $table->owner);
-            self::assertEqualsCanonicalizing(RuntimeGrants::ROLES, explode(',', trim($table->roles, '{}')));
+            self::assertEqualsCanonicalizing(BilliumRuntimeGrants::ROLES, explode(',', trim($table->roles, '{}')));
             $mapped[$table->policy_group][] = $table->relname;
         }
         self::assertEquals(BilliumRlsPolicies::GROUP_COUNTS, array_map(count(...), $mapped));
@@ -71,7 +124,7 @@ final class BilliumSchemaAndPrivilegeAuditTest extends BilliumDatabaseTestCase
     public function test_both_billing_roles_have_the_pinned_ledger_routine_acl(): void
     {
         $db = $this->owner();
-        RuntimeGrants::assertEffectiveLedgerGrants($db);
+        BilliumRuntimeGrants::assertEffectiveLedgerGrants($db);
         $rows = $db->select(<<<'SQL'
             SELECT p.proname, p.prosecdef, p.proconfig::text AS config, pg_catalog.pg_get_userbyid(p.proowner) AS owner,
                    pg_catalog.has_function_privilege('cp_runtime', p.oid, 'EXECUTE') AS runtime,
@@ -80,12 +133,12 @@ final class BilliumSchemaAndPrivilegeAuditTest extends BilliumDatabaseTestCase
                      WHERE a.grantee = 0 AND a.privilege_type = 'EXECUTE') AS public
               FROM pg_catalog.pg_proc p
              WHERE p.pronamespace = 'billing'::regnamespace AND p.proname = ANY(?::text[])
-            SQL, ['{'.implode(',', [...RuntimeGrants::ROUTINES, ...RuntimeGrants::PRIVATE_ROUTINES]).'}']);
+            SQL, ['{'.implode(',', [...BilliumRuntimeGrants::ROUTINES, ...BilliumRuntimeGrants::PRIVATE_ROUTINES]).'}']);
         self::assertCount(45, $rows);
         $publicRoutines = [];
         foreach ($rows as $row) {
             self::assertFalse($row->public, $row->proname);
-            if (in_array($row->proname, RuntimeGrants::ROUTINES, true)) {
+            if (in_array($row->proname, BilliumRuntimeGrants::ROUTINES, true)) {
                 $publicRoutines[] = $row->proname;
                 self::assertSame('cp_owner', $row->owner);
                 self::assertTrue($row->prosecdef);
@@ -95,8 +148,8 @@ final class BilliumSchemaAndPrivilegeAuditTest extends BilliumDatabaseTestCase
                 self::assertFalse($row->runtime || $row->worker, $row->proname);
             }
         }
-        self::assertEqualsCanonicalizing(RuntimeGrants::ROUTINES, $publicRoutines);
-        foreach (RuntimeGrants::ROLES as $role) {
+        self::assertEqualsCanonicalizing(BilliumRuntimeGrants::ROUTINES, $publicRoutines);
+        foreach (BilliumRuntimeGrants::ROLES as $role) {
             self::assertFalse($db->scalar(
                 "SELECT pg_catalog.has_table_privilege(?, 'billing.billium_feed_bootstrap_pin_auth', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE')",
                 [$role],
@@ -104,14 +157,62 @@ final class BilliumSchemaAndPrivilegeAuditTest extends BilliumDatabaseTestCase
         }
     }
 
-    public function test_reapplying_the_billing_acl_yields_the_same_catalog_snapshot(): void
+    public function test_reconciliation_children_reference_the_scoped_run(): void
+    {
+        $db = $this->owner();
+        $foreignKeys = $db->select(<<<'SQL'
+            SELECT child.relname AS child, parent.relname AS parent,
+                   ARRAY(SELECT a.attname FROM unnest(fk.conkey) WITH ORDINALITY AS k(num, position)
+                         JOIN pg_catalog.pg_attribute a ON a.attrelid = fk.conrelid AND a.attnum = k.num
+                         ORDER BY k.position)::text AS child_columns,
+                   ARRAY(SELECT a.attname FROM unnest(fk.confkey) WITH ORDINALITY AS k(num, position)
+                         JOIN pg_catalog.pg_attribute a ON a.attrelid = fk.confrelid AND a.attnum = k.num
+                         ORDER BY k.position)::text AS parent_columns
+              FROM pg_catalog.pg_constraint fk
+              JOIN pg_catalog.pg_class child ON child.oid = fk.conrelid
+              JOIN pg_catalog.pg_class parent ON parent.oid = fk.confrelid
+             WHERE fk.contype = 'f' AND fk.convalidated
+               AND child.relnamespace = 'billing'::regnamespace
+               AND parent.relnamespace = 'billing'::regnamespace
+               AND child.relname IN ('billium_execution_recon_binding', 'billium_execution_recon_page', 'billium_execution_recon_item')
+            SQL);
+        $links = array_map(static fn (object $key): array => (array) $key, $foreignKeys);
+        self::assertContains([
+            'child' => 'billium_execution_recon_binding', 'parent' => 'billium_execution_reconciliation_run',
+            'child_columns' => '{run_id}', 'parent_columns' => '{id}',
+        ], $links);
+        self::assertContains([
+            'child' => 'billium_execution_recon_page', 'parent' => 'billium_execution_recon_binding',
+            'child_columns' => '{run_id}', 'parent_columns' => '{run_id}',
+        ], $links);
+        self::assertContains([
+            'child' => 'billium_execution_recon_item', 'parent' => 'billium_execution_recon_page',
+            'child_columns' => '{run_id,page_no}', 'parent_columns' => '{run_id,page_no}',
+        ], $links);
+
+        $dependencies = $db->select(<<<'SQL'
+            SELECT DISTINCT child.relname AS child, parent.relname AS parent
+              FROM pg_catalog.pg_policy p
+              JOIN pg_catalog.pg_class child ON child.oid = p.polrelid
+              JOIN pg_catalog.pg_depend d ON d.classid = 'pg_catalog.pg_policy'::regclass AND d.objid = p.oid
+              JOIN pg_catalog.pg_class parent ON d.refclassid = 'pg_catalog.pg_class'::regclass AND d.refobjid = parent.oid
+             WHERE child.relnamespace = 'billing'::regnamespace AND child.oid <> parent.oid
+               AND child.relname IN ('billium_execution_recon_page', 'billium_execution_recon_item')
+            SQL);
+        self::assertEqualsCanonicalizing([
+            ['child' => 'billium_execution_recon_page', 'parent' => 'billium_execution_reconciliation_run'],
+            ['child' => 'billium_execution_recon_item', 'parent' => 'billium_execution_reconciliation_run'],
+        ], array_map(static fn (object $dependency): array => (array) $dependency, $dependencies));
+    }
+
+    public function test_reapplying_the_migration_acl_yields_the_same_catalog_snapshot(): void
     {
         $db = $this->owner();
         $db->beginTransaction();
         try {
-            RuntimeGrants::apply($db);
+            BilliumRuntimeGrants::apply($db);
             $first = $this->snapshot($db);
-            RuntimeGrants::apply($db);
+            BilliumRuntimeGrants::apply($db);
             self::assertSame($first, $this->snapshot($db));
         } finally {
             $db->rollBack();

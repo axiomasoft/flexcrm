@@ -13,7 +13,7 @@ use Billium\Core\Internal\Runner\LockSet;
 use Illuminate\Database\QueryException;
 use PHPUnit\Framework\Attributes\Group;
 
-require_once __DIR__.'/BilliumDatabaseTestCase.php';
+require_once __DIR__.'/BilliumSchemaAndPrivilegeAuditTest.php';
 
 #[Group('postgres')]
 final class BilliumLockSetAndOnlineDdlTest extends BilliumDatabaseTestCase

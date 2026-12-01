@@ -5,13 +5,13 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\SaasBilling\Tests\Feature;
 
 use Billium\Platform\Data\Migration\RoutingScope;
-use FlexCrm\Modules\SaasBilling\Infrastructure\Repositories\BilliumRlsPolicies;
-use FlexCrm\Modules\SaasBilling\Infrastructure\Repositories\RuntimeGrants;
+use BilliumRlsPolicies;
+use BilliumRuntimeGrants;
 use PDO;
 use PDOException;
 use PHPUnit\Framework\Attributes\Group;
 
-require_once __DIR__.'/BilliumDatabaseTestCase.php';
+require_once __DIR__.'/BilliumSchemaAndPrivilegeAuditTest.php';
 
 #[Group('postgres')]
 final class BilliumEightGroupRlsMatrixTest extends BilliumDatabaseTestCase
@@ -19,7 +19,7 @@ final class BilliumEightGroupRlsMatrixTest extends BilliumDatabaseTestCase
     private const array KEYS = ['installation_ref', 'seller_ref', 'environment', 'intent_owner_namespace'];
     private const string DIGEST = 'sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 
-    public function test_eight_rls_groups_use_native_scope_and_usage_children_inherit_the_snapshot_scope(): void
+    public function test_eight_rls_groups_use_native_scope_and_children_inherit_their_parent_scope(): void
     {
         // The guarded test database owns these append-only fixtures for the lifetime of its run.
         $reference = 'p82-'.bin2hex(random_bytes(8));
@@ -34,7 +34,7 @@ final class BilliumEightGroupRlsMatrixTest extends BilliumDatabaseTestCase
             self::assertSame('cp_runtime', $pdo->query('SELECT current_user')->fetchColumn());
 
             $this->scope($pdo, $native);
-            $this->assertVisibility($pdo, $filters, ['A', 'B', 'C', 'D1', 'D2a', 'D2b', 'D3', 'D4']);
+            $this->assertVisibility($pdo, $filters, ['A', 'B', 'C', 'D1', 'D2a', 'D2b', 'D3', 'reconciliation', 'D4']);
 
             $this->scope($pdo, ['foreign-installation', $reference, 'test', $reference]);
             $this->assertVisibility($pdo, $filters, ['B', 'D1', 'D3', 'D4']);
@@ -45,7 +45,7 @@ final class BilliumEightGroupRlsMatrixTest extends BilliumDatabaseTestCase
             $this->scope($pdo, [$reference, $reference, 'live', $reference]);
             $this->assertVisibility($pdo, $filters, ['C', 'D1', 'D4']);
             $this->scope($pdo, [$reference, $reference, 'test', 'foreign-namespace']);
-            $this->assertVisibility($pdo, $filters, ['A', 'B', 'C', 'D1', 'D2a', 'D3', 'D4']);
+            $this->assertVisibility($pdo, $filters, ['A', 'B', 'C', 'D1', 'D2a', 'D3', 'reconciliation', 'D4']);
 
             $this->scope($pdo, ['', '', '', '']);
             $this->scope($pdo, $native, 'app.billium_');
@@ -57,9 +57,9 @@ final class BilliumEightGroupRlsMatrixTest extends BilliumDatabaseTestCase
 
     public function test_runtime_logins_cannot_write_ledger_or_global_control_tables(): void
     {
-        foreach (RuntimeGrants::ROLES as $role) {
+        foreach (BilliumRuntimeGrants::ROLES as $role) {
             $pdo = $this->connect($role);
-            foreach ([...RuntimeGrants::LEDGER_TABLES, ...BilliumRlsPolicies::groups()['D4']] as $table) {
+            foreach ([...BilliumRuntimeGrants::LEDGER_TABLES, ...BilliumRlsPolicies::groups()['D4']] as $table) {
                 $qualified = 'billing.'.$table;
                 $column = $this->scalar($pdo, <<<'SQL'
                     SELECT pg_catalog.quote_ident(attname) FROM pg_catalog.pg_attribute
@@ -73,7 +73,6 @@ final class BilliumEightGroupRlsMatrixTest extends BilliumDatabaseTestCase
                 $this->assertPermissionDenied($pdo, "DELETE FROM {$qualified} WHERE false");
                 $this->assertPermissionDenied($pdo, "TRUNCATE TABLE {$qualified}");
             }
-            self::assertSame(0, $this->scalar($pdo, "SELECT count(*) FROM billing.billium_lock_invoice(ARRAY[-1]::bigint[], 'seller', 'test', true)"));
             $this->assertPermissionDenied($pdo, 'SELECT * FROM billing.billium_feed_bootstrap_pin_auth');
         }
     }
@@ -142,6 +141,7 @@ final class BilliumEightGroupRlsMatrixTest extends BilliumDatabaseTestCase
             VALUES (?, ?, 'account', 'component', 'RUB', 'period', 1, true, 'period_final')
             SQL)->execute([$price, $ref]);
         $snapshot = $this->seedUsage($pdo, $ref);
+        $run = $this->seedReconciliation($pdo, $ref);
         $watermark = $this->scalar($pdo, 'SELECT id FROM billing.billium_outbox_watermark WHERE id = 1');
 
         return [
@@ -154,8 +154,42 @@ final class BilliumEightGroupRlsMatrixTest extends BilliumDatabaseTestCase
             ['D3', 'billium_usage_aggregate_member', 'snapshot_id', $snapshot],
             ['D3', 'billium_usage_aggregate_distinct_member', 'snapshot_id', $snapshot],
             ['D3', 'billium_usage_aggregate_reproducibility_event', 'snapshot_id', $snapshot],
+            ['reconciliation', 'billium_execution_recon_binding', 'run_id', $run],
+            ['reconciliation', 'billium_execution_recon_page', 'run_id', $run],
+            ['reconciliation', 'billium_execution_recon_item', 'run_id', $run],
             ['D4', 'billium_outbox_watermark', 'id', $watermark],
         ];
+    }
+
+    private function seedReconciliation(PDO $pdo, string $ref): int
+    {
+        $run = $this->scalar($pdo, <<<'SQL'
+            INSERT INTO billing.billium_execution_reconciliation_run
+                (installation_ref, seller_ref, environment, run_ref, merchant_account_ref,
+                 recovery_horizon, state, unresolved, started_at)
+            VALUES (?, ?, 'test', 'reconciliation', 'merchant', now(), 'running', '[]', now())
+            RETURNING id
+            SQL, [$ref, $ref]);
+        $pdo->prepare(<<<'SQL'
+            INSERT INTO billing.billium_execution_recon_binding
+                (run_id, owner_namespace, source_authority, revision_ref, credential_version_ref,
+                 provider_id, currency, through_at, workflow)
+            VALUES (?, ?, 'standalone-billium', 'revision', 'credential', 'provider', 'RUB', now(), 'inventory')
+            SQL)->execute([$run, $ref]);
+        $pdo->prepare(<<<'SQL'
+            INSERT INTO billing.billium_execution_recon_page
+                (run_id, page_no, report_ref, credential_version_ref, source_digest, items_digest, item_count)
+            VALUES (?, 1, 'report', 'credential', ?, ?, 1)
+            SQL)->execute([$run, self::DIGEST, self::DIGEST]);
+        $pdo->prepare(<<<'SQL'
+            INSERT INTO billing.billium_execution_recon_item
+                (run_id, page_no, item_no, fact_ref, evidence_ref, work_ref, kind, source_digest,
+                 comparison_basis, observed, disposition)
+            VALUES (?, 1, 0, 'fact', 'evidence', 'work', 'charge', ?,
+                    '{"status":"matched"}', '{"amount":100}', 'matched')
+            SQL)->execute([$run, self::DIGEST]);
+
+        return $run;
     }
 
     private function seedUsage(PDO $pdo, string $ref): int

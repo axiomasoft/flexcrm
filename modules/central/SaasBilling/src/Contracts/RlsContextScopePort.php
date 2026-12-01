@@ -9,5 +9,11 @@ use Closure;
 interface RlsContextScopePort
 {
     /** Execute and materialize a database read in a root, read-only scoped transaction. */
-    public function read(BillingScopeReference $scope, Closure $query): mixed;
+    public function read(
+        string $installationRef,
+        string $sellerRef,
+        string $environment,
+        ?string $intentOwnerNamespace,
+        Closure $query,
+    ): mixed;
 }

@@ -12,16 +12,14 @@ use Billium\Core\Data\Runner\StoredOutcome;
 use Billium\Core\Data\Runtime\Caller;
 use Billium\Core\Enums\Modules\ModuleOperationClass;
 use Billium\Core\Enums\Runtime\FinancialMode;
-use FlexCrm\Modules\SaasBilling\Application\Actions\VerifyAdmissionTokenAction;
 use FlexCrm\Modules\SaasBilling\Application\ExecuteBillingOperationHandler;
 use FlexCrm\Modules\SaasBilling\Application\VerifyAdmissionTokenHandler;
-use FlexCrm\Modules\SaasBilling\Contracts\FinancialAdmissionAnchorPort;
 use FlexCrm\Modules\SaasBilling\Contracts\FinancialAdmissionPort;
+use FlexCrm\Modules\SaasBilling\Contracts\RlsContextScopePort;
 use FlexCrm\Modules\SaasBilling\Domain\BillingAdmissionDeniedException;
 use FlexCrm\Modules\SaasBilling\Domain\FinancialAdmissionGuard;
-use FlexCrm\Modules\SaasBilling\Infrastructure\BillingConnections;
 use FlexCrm\Modules\SaasBilling\Infrastructure\BilliumOperationRunnerAdapter;
-use FlexCrm\Modules\SaasBilling\Infrastructure\ScopedFinancialSessionAdmission;
+use FlexCrm\Modules\SaasBilling\Infrastructure\FileSecretsAdmissionTokenProvider;
 use Illuminate\Database\Connection;
 use Illuminate\Database\DatabaseManager;
 use LogicException;
@@ -44,13 +42,13 @@ final class BilliumOperationRunnerTest extends TestCase
         $runner->expects($this->never())->method('run');
         $this->expectException(LogicException::class);
 
-        $handler = $this->handler($runner, new ScopedFinancialSessionAdmission(), 1);
+        $handler = $this->handler($runner, $this->session(), 1);
         $handler->handle($this->operation(), static fn () => throw new LogicException('Unexpected operation body.'));
     }
 
     public function test_admitted_claims_are_available_only_during_the_vendor_root(): void
     {
-        $session = new ScopedFinancialSessionAdmission();
+        $session = $this->session();
         $runner = $this->createMock(OperationRunner::class);
         $spec = $this->operation();
         $receipt = $this->createStub(Receipt::class);
@@ -72,7 +70,7 @@ final class BilliumOperationRunnerTest extends TestCase
 
     public function test_vendor_failure_clears_admission(): void
     {
-        $session = new ScopedFinancialSessionAdmission();
+        $session = $this->session();
         $runner = $this->createMock(OperationRunner::class);
         $runner->expects($this->once())->method('run')->willThrowException(new LogicException('Vendor refused'));
         $this->expectExceptionMessage('Vendor refused');
@@ -90,7 +88,7 @@ final class BilliumOperationRunnerTest extends TestCase
         $runner->expects($this->never())->method('run');
         $this->expectException(BillingAdmissionDeniedException::class);
 
-        $this->handler($runner, new ScopedFinancialSessionAdmission(), stale: true)
+        $this->handler($runner, $this->session(), stale: true)
             ->handle($this->operation(), static fn () => null);
     }
 
@@ -99,9 +97,17 @@ final class BilliumOperationRunnerTest extends TestCase
         return new OperationSpec('billing.record', 'seller-a', 'test', FinancialMode::Active, ModuleOperationClass::NewIntent, ['ledger']);
     }
 
+    private function session(): FileSecretsAdmissionTokenProvider
+    {
+        return new FileSecretsAdmissionTokenProvider(
+            $this->createStub(DatabaseManager::class),
+            $this->createStub(RlsContextScopePort::class),
+        );
+    }
+
     private function handler(
         OperationRunner $runner,
-        ScopedFinancialSessionAdmission $session,
+        FileSecretsAdmissionTokenProvider $session,
         int $transactionLevel = 0,
         bool $stale = false,
     ): ExecuteBillingOperationHandler {
@@ -117,27 +123,25 @@ final class BilliumOperationRunnerTest extends TestCase
             'expiresAt' => '2026-12-01T13:05:00Z',
             'permittedModes' => ['active'],
         ]);
-        $anchors = $this->createStub(FinancialAdmissionAnchorPort::class);
-        $anchors->method('current')->willReturn(array_replace(self::CURRENT, [
+        $token->method('currentAnchor')->willReturn(array_replace(self::CURRENT, [
             'state' => 'active',
             'authorityEpoch' => $stale ? 14 : 15,
         ]));
         $callers = $this->createStub(CallerContext::class);
         $callers->method('current')->willReturn(new Caller('seller-a', 'test', 'installation-a', 'actor-a'));
-        $verify = new VerifyAdmissionTokenHandler(new VerifyAdmissionTokenAction(
+        $verify = new VerifyAdmissionTokenHandler(
             $token,
-            $anchors,
             new FinancialAdmissionGuard(),
             new MockClock('2026-12-01T13:00:00Z'),
             'process-a',
-        ));
+        );
 
         return new ExecuteBillingOperationHandler(new BilliumOperationRunnerAdapter(
-            new BillingConnections($databases),
+            $databases,
             static fn (): OperationRunner => $runner,
             static fn (): CallerContext => $callers,
             static fn (): VerifyAdmissionTokenHandler => $verify,
-            static fn (): ScopedFinancialSessionAdmission => $session,
+            static fn (): FileSecretsAdmissionTokenProvider => $session,
             'test',
         ));
     }
