@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Spreadsheets\Infrastructure\Persistence\Repositories;
 
-use FlexChassis\Kernel\Scope\ScopeContext;
+use Closure;
 use FlexCrm\Modules\Spreadsheets\Contracts\SheetProjectionResultDto;
 use FlexCrm\Modules\Spreadsheets\Contracts\SheetRangeDto;
 use FlexCrm\Modules\Spreadsheets\Contracts\SheetScope;
@@ -13,11 +13,10 @@ use FlexCrm\Modules\Spreadsheets\Domain\Projection\SheetProjectionRepository;
 use FlexCrm\Modules\Spreadsheets\Domain\Shared\SpreadsheetProblem;
 use FlexCrm\Modules\Spreadsheets\Infrastructure\Vaulter\FilesSheetScope;
 use FlexCrm\Modules\Spreadsheets\Infrastructure\Vaulter\FilesSheetTarget;
-use Illuminate\Contracts\Redis\Factory as RedisFactory;
+use Illuminate\Contracts\Container\Container;
 use Illuminate\Database\Connection;
-use Illuminate\Database\DatabaseManager;
-use Throwable;
-use Vaulter\Database\WaitForLsn;
+use Vaulter\Configuration\DatabaseOptions;
+use Vaulter\Database\VaulterDatabase;
 use Vaulter\Documents\DocumentsManager;
 use Vaulter\Documents\Exceptions\NotADocumentException;
 use Vaulter\Drive\Exceptions\Access\PermissionDeniedException;
@@ -33,13 +32,14 @@ final readonly class VaulterSheetProjectionRepository implements SheetProjection
 {
     private const string REPLICA = 'files_acl_replica';
 
+    /** @param Closure(?string, ?string): Connection $readConnection */
     public function __construct(
         private SheetTenantTransactions $transactions,
         private DocumentsManager $documents,
         private ReadCellProjection $projections,
-        private ?DatabaseManager $database = null,
-        private ?RedisFactory $redis = null,
-        private ?WaitForLsn $wait = null,
+        private Container $container,
+        private DatabaseOptions $options,
+        private Closure $readConnection,
     ) {}
 
     public function read(SheetScope $scope, SheetTarget $target, SheetRangeDto $selection): SheetProjectionResultDto
@@ -52,81 +52,54 @@ final readonly class VaulterSheetProjectionRepository implements SheetProjection
         $driveContext = FilesSheetTarget::drive($target);
         $node = $target->nodeId();
 
-        [$standby, $expectRecovery] = $this->standbyConnection($scopeContext);
-        $work = function (Connection $db) use ($driveContext, $node, $selection, $bounds, $expectRecovery): SheetProjectionResultDto {
-            if ($db->scalar('SELECT pg_catalog.pg_is_in_recovery()', [], false) !== $expectRecovery) {
-                throw new SpreadsheetProblem('projection_unavailable', 503);
-            }
-            $document = $this->authorize($driveContext, $node);
-            $head = $this->projections->ready($document) ?? throw new SpreadsheetProblem('projection_pending', 409);
-            $ranges = $this->projections->ranges($head, $selection->sheet, [$selection->range => $bounds], $selection->limit);
-            if ($this->authorize($driveContext, $node) !== $document || ($this->projections->ready($document)['id'] ?? null) !== $head['id']) {
-                throw new SpreadsheetProblem('projection_pending', 409);
-            }
-            $marker = $head['marker'];
-
-            return new SheetProjectionResultDto(
-                $marker->generation,
-                $marker->position,
-                $marker->sha256,
-                ReadWorkbookRange::selectFields($ranges, $selection->fields),
-            );
-        };
-
+        $preferred = ($this->readConnection)($scopeContext->scopeId, $scopeContext->actorId);
+        $standby = $preferred->getName() === self::REPLICA ? $preferred : null;
         try {
-            return $standby !== null
-                ? $this->transactions->runOn($standby, $scopeContext, $work)
-                : $this->transactions->run($scopeContext, $work);
+            return $this->transactions->run($scopeContext, function (Connection $primary) use (
+                $driveContext, $node, $scopeContext, $selection, $bounds, $standby,
+            ): SheetProjectionResultDto {
+                if ($primary->scalar('SELECT pg_catalog.pg_is_in_recovery()', [], false) !== false) {
+                    throw new SpreadsheetProblem('projection_unavailable', 503);
+                }
+                // Vaulter metadata and its online ACL checks use the primary tenant frame.
+                $document = $this->authorize($driveContext, $node);
+                $head = $this->projections->ready($document) ?? throw new SpreadsheetProblem('projection_pending', 409);
+                $rectangle = [$selection->range => $bounds];
+                $ranges = $standby === null
+                    ? $this->projections->ranges($head, $selection->sheet, $rectangle, $selection->limit)
+                    : $this->transactions->runOn($standby, $scopeContext, function (Connection $replica) use (
+                        $document, $head, $rectangle, $selection,
+                    ): array {
+                        if ($replica->scalar('SELECT pg_catalog.pg_is_in_recovery()', [], false) !== true) {
+                            throw new SpreadsheetProblem('projection_unavailable', 503);
+                        }
+                        $database = new VaulterDatabase(
+                            $this->options, new SheetProjectionDatabaseManager($replica), $this->container,
+                        );
+                        $reader = $this->container->make(ReadCellProjection::class, ['database' => $database]);
+                        $replicaHead = $reader->ready($document);
+                        if ($replicaHead === null || $replicaHead['id'] !== $head['id']) {
+                            throw new SpreadsheetProblem('projection_pending', 409);
+                        }
+
+                        return $reader->ranges($replicaHead, $selection->sheet, $rectangle, $selection->limit);
+                    });
+                if ($this->authorize($driveContext, $node) !== $document
+                    || ($this->projections->ready($document)['id'] ?? null) !== $head['id']) {
+                    throw new SpreadsheetProblem('projection_pending', 409);
+                }
+                $marker = $head['marker'];
+
+                return new SheetProjectionResultDto(
+                    $marker->generation,
+                    $marker->position,
+                    $marker->sha256,
+                    ReadWorkbookRange::selectFields($ranges, $selection->fields),
+                );
+            });
         } catch (WorkbookProblem $problem) {
             throw new SpreadsheetProblem($problem->problem, $problem->status, $problem->detail);
         }
-    }
-
-    /** @return array{?Connection, bool} */
-    private function standbyConnection(ScopeContext $scope): array
-    {
-        if ($this->database === null || $this->redis === null || $this->wait === null
-            || $scope->scopeId === null || $scope->actorId === null) {
-            return [null, false];
-        }
-        $primary = $this->database->connection('pgsql');
-        if ($primary->transactionLevel() !== 0) {
-            return [null, false];
-        }
-        try {
-            $standby = $this->database->connection(self::REPLICA);
-            if ($standby->transactionLevel() !== 0 || $standby->getDriverName() !== 'pgsql') {
-                return [null, false];
-            }
-            $lsn = $this->redis->connection()->get('flexcrm:acl_lsn:'.$scope->scopeId.':'.$scope->actorId);
-            if (!$this->validLsn($lsn) || $standby->scalar('SELECT pg_catalog.pg_is_in_recovery()', [], false) !== true) {
-                return [null, false];
-            }
-            $current = $primary->scalar('SELECT pg_catalog.pg_current_wal_insert_lsn()::text', [], false);
-            if (!$this->validLsn($current) || self::compareLsn($current, $lsn) < 0) {
-                return [null, false];
-            }
-            if ($this->wait->wait($standby, $current, 200)) {
-                return [$standby, true];
-            }
-        } catch (Throwable) {
-            // Fall back to primary when dedicated ACL replica is absent or unavailable.
-        }
-
-        return [null, false];
-    }
-
-    private function validLsn(mixed $lsn): bool
-    {
-        return is_string($lsn) && preg_match('~\A[0-9A-Fa-f]{1,8}/[0-9A-Fa-f]{1,8}\z~', $lsn) === 1;
-    }
-
-    private static function compareLsn(string $left, string $right): int
-    {
-        [$lh, $ll] = explode('/', $left);
-        [$rh, $rl] = explode('/', $right);
-
-        return [hexdec($lh), hexdec($ll)] <=> [hexdec($rh), hexdec($rl)];
     }
 
     private function authorize(DriveContext $context, string $node): string

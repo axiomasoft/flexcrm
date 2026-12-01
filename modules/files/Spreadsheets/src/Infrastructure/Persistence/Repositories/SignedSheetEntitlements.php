@@ -16,12 +16,22 @@ use Throwable;
 
 final readonly class SignedSheetEntitlements implements SheetEntitlementReader
 {
-    public function __construct(private Factory $redis, private JcsCanonicalizer $jcs) {}
+    public function __construct(
+        private Factory $redis,
+        private JcsCanonicalizer $jcs,
+        private FileSecrets $secrets,
+    ) {}
 
     public function allows(string $account): bool
     {
+        return $this->current($account)['allowed'] ?? false;
+    }
+
+    /** @return array{epoch: int, allowed: bool}|null */
+    public function current(string $account): ?array
+    {
         if (!Str::isUuid($account)) {
-            return false;
+            return null;
         }
         try {
             $feature = TariffEntitlementRestriction::FEATURE;
@@ -29,29 +39,35 @@ final readonly class SignedSheetEntitlements implements SheetEntitlementReader
                 'ent:epoch:v1:'.$account, 'ent:kill:v1:'.$account.':'.$feature, 'ent:snap:v1:'.$account,
             ]);
             if (!is_array($values)) {
-                return false;
+                return null;
             }
             $values = array_values($values);
             if (count($values) !== 3) {
-                return false;
+                return null;
             }
             [$epoch, $kill, $body] = $values;
-            if (($kill !== null && $kill !== false) || !is_string($epoch) || preg_match('/\A[1-9][0-9]{0,15}\z/', $epoch) !== 1
-                || (int) $epoch > 9_007_199_254_740_991 || !is_string($body) || strlen($body) > 1_048_576
+            if (!is_string($epoch) || preg_match('/\A[1-9][0-9]{0,15}\z/', $epoch) !== 1 || (int) $epoch > 9_007_199_254_740_991) {
+                return null;
+            }
+            if ($kill === '1') {
+                return ['epoch' => (int) $epoch, 'allowed' => false];
+            }
+            if (($kill !== null && $kill !== false) || !is_string($body) || strlen($body) > 1_048_576
                 || $body !== $this->jcs->canonicalize($body, zeroFloat: true)) {
-                return false;
+                return null;
             }
             $claims = json_decode($body, flags: JSON_THROW_ON_ERROR);
             if (!$claims instanceof stdClass || ($claims->schema_version ?? null) !== 1 || ($claims->signing_alg ?? null) !== 'Ed25519'
                 || ($claims->account_id ?? null) !== $account || ($claims->policy_epoch ?? null) !== (int) $epoch
                 || !is_string($claims->key_id ?? null) || !is_string($claims->signature_ed25519 ?? null)
-                || ($claims->features->{$feature} ?? null) !== true || !$this->isCurrent($claims)) {
-                return false;
+                || !($claims->features ?? null) instanceof stdClass || !$this->isCurrent($claims)
+                || !$this->verify($claims)) {
+                return null;
             }
 
-            return $this->verify($claims);
+            return ['epoch' => (int) $epoch, 'allowed' => ($claims->features->{$feature} ?? false) === true];
         } catch (Throwable) {
-            return false;
+            return null;
         }
     }
 
@@ -67,8 +83,7 @@ final readonly class SignedSheetEntitlements implements SheetEntitlementReader
 
     private function verify(stdClass $claims): bool
     {
-        $secrets = new FileSecrets('/run/secrets/files/tariffler-ed25519');
-        $ring = json_decode($this->jcs->canonicalize($secrets->read('keys.json'), zeroFloat: true), flags: JSON_THROW_ON_ERROR);
+        $ring = json_decode($this->jcs->canonicalize($this->secrets->read('keys.json'), zeroFloat: true), flags: JSON_THROW_ON_ERROR);
         $key = $ring->keys->{$claims->key_id} ?? null;
         $public = is_string($key->public_key ?? null) ? base64_decode($key->public_key, true) : false;
         $signature = base64_decode($claims->signature_ed25519, true);

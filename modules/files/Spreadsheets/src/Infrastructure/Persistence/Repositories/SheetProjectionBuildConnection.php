@@ -6,8 +6,10 @@ namespace FlexCrm\Modules\Spreadsheets\Infrastructure\Persistence\Repositories;
 
 use Closure;
 use FlexChassis\Kernel\Scope\ScopeContext;
+use Generator;
 use Illuminate\Database\Connection;
 use Illuminate\Database\PostgresConnection;
+use LogicException;
 use PDO;
 
 final class SheetProjectionBuildConnection extends PostgresConnection
@@ -67,6 +69,15 @@ final class SheetProjectionBuildConnection extends PostgresConnection
     {
         return $this->tenant->run($this->scope,
             static fn (Connection $primary): array => $primary->select($query, $bindings, false, $fetchUsing));
+    }
+
+    public function cursor($query, $bindings = [], $useReadPdo = true, array $fetchUsing = []): Generator
+    {
+        if ($this->primary === null) {
+            throw new LogicException('Workbook history cursors require an active tenant transaction.');
+        }
+
+        yield from $this->primary->cursor($query, $bindings, false, $fetchUsing);
     }
 
     public function statement($query, $bindings = []): bool

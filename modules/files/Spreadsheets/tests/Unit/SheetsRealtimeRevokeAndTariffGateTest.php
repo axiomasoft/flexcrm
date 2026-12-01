@@ -29,13 +29,17 @@ use Illuminate\Http\Request;
 use Illuminate\Routing\Route;
 use PDO;
 use PHPUnit\Framework\TestCase;
+use Vaulter\Collaboration\CollaborationCall;
 use Vaulter\Collaboration\CollaborationCallResolver;
 use Vaulter\Collaboration\Configuration\CollaborationOptions;
 use Vaulter\Collaboration\Revocation\PermissionVersions;
 use Vaulter\Collaboration\RoomTokens;
 use Vaulter\Configuration\DatabaseOptions;
 use Vaulter\Database\VaulterDatabase;
+use Vaulter\Sheets\Realtime\AppendWorkbookMutation;
+use Vaulter\Sheets\Realtime\WorkbookRealtimeController;
 use Vaulter\Sheets\Realtime\WorkbookRoomDriver;
+use Vaulter\Sheets\Realtime\WorkbookRoomSession;
 use Vaulter\ValueObjects\Access\ActorRef;
 
 final class SheetsRealtimeRevokeAndTariffGateTest extends TestCase
@@ -90,7 +94,6 @@ final class SheetsRealtimeRevokeAndTariffGateTest extends TestCase
         $ownerSecret = str_repeat('s', 40);
         file_put_contents($ownerFile, $ownerSecret);
 
-        $previousConfig = $GLOBALS['_test_config_owner_file'] ?? null;
         $this->withOwnerConfig($ownerFile, function () use ($credentials, $token, $ownerSecret): void {
             $primary = new Connection(new PDO('sqlite::memory:'));
             $manager = $this->createStub(DatabaseManager::class);
@@ -161,6 +164,56 @@ final class SheetsRealtimeRevokeAndTariffGateTest extends TestCase
                 return $c->transaction(fn () => $w($c));
             }, new TenantSqlGuard());
             $container = new Container();
+            $options = new DatabaseOptions(connection: 'pgsql');
+            $primaryDb = new VaulterDatabase($options, $manager, $container);
+            $container->instance(VaulterDatabase::class, $primaryDb);
+            $container->bind(WorkbookRoomSession::class, static fn () => new class($primary) {
+                public function __construct(private Connection $primary) {}
+                public function context(CollaborationCall $call): string
+                {
+                    TestCase::assertSame(1, $this->primary->transactionLevel());
+
+                    return $call->ref->nodeId;
+                }
+            });
+            $container->bind(AppendWorkbookMutation::class, static function (Container $app, array $parameters) use ($primary, $primaryDb, $idle) {
+                self::assertSame($primaryDb, $app->make(VaulterDatabase::class));
+                self::assertNotSame($primaryDb, $parameters['database']);
+
+                return new class($parameters['database'], $primary, $idle) {
+                    public function __construct(
+                        private VaulterDatabase $database,
+                        private Connection $primary,
+                        private IdleTransactionPort $idle,
+                    ) {}
+
+                    /** @return array{ok: true} */
+                    public function execute(string $context, string $node): array
+                    {
+                        TestCase::assertSame($node, $context);
+                        for ($i = 0; $i < 2; $i++) {
+                            $this->idle->assertIdle();
+                            $this->database->connection()->transaction(function (): void {
+                                TestCase::assertSame(1, $this->primary->transactionLevel());
+                                $history = iterator_to_array($this->database->connection()->cursor('SELECT 9 AS version'));
+                                TestCase::assertSame(9, $history[0]->version);
+                            });
+                        }
+                        $this->idle->assertIdle();
+
+                        return ['ok' => true];
+                    }
+                };
+            });
+            $container->bind(WorkbookRealtimeController::class, static fn () => new class {
+                public function ready(Request $request): JsonResponse
+                {
+                    TestCase::assertNull($request->user());
+                    TestCase::assertFalse($request->attributes->has(ScopeContext::class));
+
+                    return new JsonResponse(['protocol' => WorkbookRoomDriver::VERSION]);
+                }
+            });
 
             $admission = new SheetsRealtimeAdmission(
                 $container,
@@ -169,35 +222,41 @@ final class SheetsRealtimeRevokeAndTariffGateTest extends TestCase
                 $fence,
                 $tx,
                 $idle,
-                new DatabaseOptions(connection: 'pgsql'),
+                $options,
             );
 
+            $ready = Request::create('/api/v1/sheets/realtime/owner/ready', 'POST');
+            $readyRoute = (new Route('POST', 'api/v1/sheets/realtime/owner/ready', static fn () => new JsonResponse([])))
+                ->name('vaulter.sheets.realtime.owner.ready');
+            $ready->setRouteResolver(static fn () => $readyRoute);
+            $browserMiddleware = static fn () => self::fail('Signed owner calls must bypass browser middleware.');
+            self::assertSame(401, $admission->handle($ready, $browserMiddleware)->getStatusCode());
+            $ready->headers->set('X-Vaulter-Sheets-Owner', $ownerSecret);
+            self::assertSame(200, $admission->handle($ready, $browserMiddleware)->getStatusCode());
+
+            $room = $credentials->verify($token)->call;
             $request = Request::create('/api/v1/sheets/realtime/owner/append', 'POST', server: [
                 'HTTP_AUTHORIZATION' => 'Bearer '.$token,
                 'HTTP_X_VAULTER_SHEETS_OWNER' => $ownerSecret,
-            ]);
+            ], content: json_encode([
+                'room' => $room->room, 'owner_id' => $room->principal->id, 'owner_fence' => 1, 'base_seq' => 0,
+                'if_match' => '"1.0"',
+                'intent' => [
+                    'command_id' => 'test-append', 'expected_generation' => 1, 'policy' => 'exact_base',
+                    'commands' => [['kind' => 'set_number', 'sheet_id' => 'sheet', 'row' => 1, 'column' => 1, 'value' => 9, 'expected' => null]],
+                ],
+            ], JSON_THROW_ON_ERROR));
             $route = (new Route('POST', 'api/v1/sheets/realtime/owner/{action}', static fn () => new JsonResponse([])))
                 ->name('vaulter.sheets.realtime.owner.call');
             $route->bind($request);
             $request->setRouteResolver(static fn () => $route);
 
-            $response = $admission->handle($request, function () use ($container, $primary, $idle): JsonResponse {
-                $vdb = $container->make(VaulterDatabase::class);
-                // Tx0 executes inside a tenant TX, leaving primary idle for :3100 calculation.
-                $vdb->connection()->transaction(static function () use ($primary): void {
-                    self::assertSame(1, $primary->transactionLevel());
-                });
-                $idle->assertIdle();
-                // Tx1 executes inside a second tenant TX.
-                $vdb->connection()->transaction(static function () use ($primary): void {
-                    self::assertSame(1, $primary->transactionLevel());
-                });
-                $idle->assertIdle();
-
-                return new JsonResponse(['ok' => true]);
-            });
-            self::assertSame(200, $response->getStatusCode());
+            $response = $admission->handle($request, $browserMiddleware);
+            self::assertSame(200, $response->getStatusCode(), (string) $response->getContent());
             self::assertSame(3, $frames);
+            self::assertSame($primaryDb, $container->make(VaulterDatabase::class));
+            self::assertFalse($request->attributes->has(ScopeContext::class));
+            self::assertFalse($request->attributes->has(SheetsRealtimeAdmission::VERIFIED_REALTIME_SCOPE));
         });
         @unlink($ownerFile);
     }
@@ -257,7 +316,13 @@ final class SheetsRealtimeRevokeAndTariffGateTest extends TestCase
                 'token_ttl' => 300,
             ],
         ]);
-        $tokens = new RoomTokens($options);
+        $database = new \Illuminate\Database\SQLiteConnection(new PDO('sqlite::memory:'));
+        $database->statement('CREATE TABLE v_collaboration_permission_versions (scope_key TEXT, version INTEGER)');
+        $manager = $this->createStub(DatabaseManager::class);
+        $manager->method('connection')->willReturn($database);
+        $tables = new DatabaseOptions(tablePrefix: 'v_');
+        $versions = new PermissionVersions(new VaulterDatabase($tables, $manager, new Container()), $tables);
+        $tokens = new RoomTokens($options, $versions, new CollaborationCallResolver($options));
         $encrypter = new Encrypter(str_repeat('c', 32), 'AES-256-CBC');
         $credentials = new SheetsRoomCredentials($options, $tokens, $encrypter);
 

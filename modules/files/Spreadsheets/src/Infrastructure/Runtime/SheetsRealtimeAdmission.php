@@ -17,10 +17,21 @@ use FlexCrm\Modules\Spreadsheets\Infrastructure\Vaulter\FilesSheetScope;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
+use stdClass;
 use Symfony\Component\HttpFoundation\Response;
 use Vaulter\Configuration\DatabaseOptions;
 use Vaulter\Database\VaulterDatabase;
+use Vaulter\Collaboration\Persistence\RoomWriteConflict;
+use Vaulter\Drive\Exceptions\Access\PermissionDeniedException;
+use Vaulter\Drive\Exceptions\Nodes\NodeNotFoundException;
+use Vaulter\Sheets\Data\WorkbookCommand;
 use Vaulter\Sheets\Data\WorkbookProblem;
+use Vaulter\Sheets\Realtime\AppendWorkbookMutation;
+use Vaulter\Sheets\Realtime\WorkbookRealtimeController;
+use Vaulter\Sheets\Realtime\WorkbookRoomSession;
+use Vaulter\Sheets\Runtime\StrictJson;
+use Vaulter\Sheets\Runtime\WireException;
 
 /**
  * Authenticates signed Univer (:3101) owner webhooks, enforces tenant RLS frames,
@@ -47,14 +58,16 @@ final readonly class SheetsRealtimeAdmission
         if (!is_string($name) || !str_starts_with($name, 'vaulter.sheets.realtime.owner.')) {
             return $next($request);
         }
-        if ($name === 'vaulter.sheets.realtime.owner.ready') {
-            return $next($request);
-        }
-
         $this->idle->assertIdle();
+        $previousAttributes = $request->attributes->all();
 
         try {
             $this->assertOwnerToken($request);
+            // These signed owner requests have their own scope proof. The remaining
+            // hub middleware expects an authenticated browser user.
+            if ($name === 'vaulter.sheets.realtime.owner.ready') {
+                return $this->container->make(WorkbookRealtimeController::class)->ready($request);
+            }
             $room = $this->credentials->verify($request->bearerToken());
             $this->tariffs->requireFeature($room->scope->accountId);
 
@@ -63,39 +76,71 @@ final readonly class SheetsRealtimeAdmission
 
             $action = (string) $request->route()?->parameter('action');
             if ($action === 'append') {
-                return $this->runAppend($request, $next, $room);
+                return $this->runAppend($request, $room);
             }
 
-            return $this->transactions->run($room->scope, function () use ($request, $next, $room): Response {
+            return $this->transactions->run($room->scope, function () use ($request, $room, $action): Response {
                 $this->assertPermissions($room);
 
-                return $next($request);
+                return $this->container->make(WorkbookRealtimeController::class)->owner($request, $action);
             });
+        } catch (RoomWriteConflict $conflict) {
+            return new JsonResponse(['code' => $conflict->reason], 409);
+        } catch (NodeNotFoundException|PermissionDeniedException) {
+            return new JsonResponse(['code' => 'resource_unavailable'], 404);
         } catch (WorkbookProblem|SpreadsheetProblem $problem) {
             $status = $problem->problem === 'STALE_PERMISSION_VERSION' ? 403 : $problem->status;
 
             return new JsonResponse(['code' => $problem->problem, 'detail' => $problem->detail], $status);
         } finally {
-            $request->attributes->remove(self::VERIFIED_REALTIME_SCOPE);
+            foreach ([ScopeContext::class, self::VERIFIED_REALTIME_SCOPE] as $attribute) {
+                $request->attributes->remove($attribute);
+                if (array_key_exists($attribute, $previousAttributes)) {
+                    $request->attributes->set($attribute, $previousAttributes[$attribute]);
+                }
+            }
         }
     }
 
-    private function runAppend(Request $request, Closure $next, SheetsRoomCredential $room): Response
+    private function runAppend(Request $request, SheetsRoomCredential $room): Response
     {
-        $this->transactions->run($room->scope, fn () => $this->assertPermissions($room));
+        $bytes = $request->getContent();
+        if (strlen($bytes) > 1_048_576) {
+            throw new SpreadsheetProblem('limit_exceeded', 413);
+        }
+        try {
+            $body = StrictJson::decode($bytes);
+        } catch (WireException) {
+            throw new SpreadsheetProblem('invalid_command', 422);
+        }
+        if (!$body instanceof stdClass || !is_string($body->room ?? null)
+            || !is_string($body->owner_id ?? null) || !Str::isUuid($body->owner_id)
+            || !is_int($body->owner_fence ?? null) || $body->owner_fence < 1 || $body->owner_fence > 9_007_199_254_740_991
+            || !is_int($body->base_seq ?? null) || $body->base_seq < 0 || $body->base_seq > 9_007_199_254_740_991
+            || !($body->intent ?? null) instanceof stdClass || (isset($body->if_match) && !is_string($body->if_match))) {
+            throw new SpreadsheetProblem('invalid_command', 422);
+        }
+        if ($body->room !== $room->call->room) {
+            throw new SpreadsheetProblem('room_credential_invalid', 401);
+        }
+        $command = WorkbookCommand::fromWire($body->intent, $body->if_match ?? null);
+        $context = $this->transactions->run($room->scope, function () use ($room) {
+            $this->assertPermissions($room);
+
+            return $this->container->make(WorkbookRoomSession::class)->context($room->call);
+        });
         $build = new SheetProjectionBuildConnection(
             $room->scope,
             $this->transactions,
             fn () => $this->assertPermissions($room),
         );
         $scopedDb = new VaulterDatabase($this->dbOptions, new SheetProjectionDatabaseManager($build), $this->container);
-        $this->container->forgetScopedInstances();
-        $this->container->instance(VaulterDatabase::class, $scopedDb);
-        try {
-            return $next($request);
-        } finally {
-            $this->container->forgetScopedInstances();
-        }
+        $append = $this->container->make(AppendWorkbookMutation::class, ['database' => $scopedDb]);
+        $receipt = $append->execute(
+            $context, $room->call->ref->nodeId, $body->owner_id, $body->owner_fence, $body->base_seq, $command, $room->call,
+        );
+
+        return new JsonResponse($receipt, headers: ['Cache-Control' => 'no-store']);
     }
 
     private function assertPermissions(SheetsRoomCredential $room): void

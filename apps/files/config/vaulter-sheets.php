@@ -12,6 +12,7 @@ return [
     'runtime_url' => env('SHEETS_RUNTIME_URL', 'http://vaulter-sheets-runtime:3100'),
     'runtime_token_file' => env('SHEETS_RUNTIME_TOKEN_FILE', '/run/secrets/files/sheets_runtime.token'),
     'runtime_timeout_seconds' => 25,
+    'replica_db_url' => env('SHEETS_REPLICA_DB_URL'),
     'lease_seconds' => 60,
     'realtime' => [
         'url' => env('SHEETS_REALTIME_URL', 'wss://sheets.flexcrm.local:3101'),
