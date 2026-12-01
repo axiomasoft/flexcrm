@@ -203,7 +203,7 @@ ALTER TABLE office_ops.cal_calendar_changes
 ALTER TABLE office_ops.cal_sync_outbound_intents
     ADD connection_id uuid NOT NULL,
     ADD cal_event_id uuid NOT NULL,
-    ADD status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','in_flight','pushed','reconcile','rebase')),
+    ADD status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','in_flight','pushed','superseded','reconcile','rebase')),
     ADD operation_id uuid NOT NULL DEFAULT pg_catalog.uuidv7(),
     ADD claimed_at timestamptz,
     ADD revision bigint NOT NULL DEFAULT 1,

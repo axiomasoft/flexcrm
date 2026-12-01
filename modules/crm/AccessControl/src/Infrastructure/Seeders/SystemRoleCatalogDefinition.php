@@ -67,6 +67,8 @@ final class SystemRoleCatalogDefinition
             'margin' => FieldPolicyMode::ReadWrite, 'inn' => FieldPolicyMode::ReadWrite, 'salary' => $payroll]))
             + self::grants($scope, ['org.company.view', 'org.member' => ['view', 'invite', 'edit']],
                 self::fields(['org.member.salary' => $payroll, 'salary' => $payroll]))
+            + self::calendarPermissions($scope)
+            + self::grants($scope, ['cal.booking.manage', 'cal.sync.manage'], self::fields([]))
             + self::grants($scope, ['tsk.task.submit', 'tsk.task.complete'], condition: ['task_assignee_only' => true])
             + self::grants($scope, ['tsk.task.accept'], condition: ['task_accept_author_or_perm' => $owner])
             + self::grants($scope, ['soc.post.publish_company'], condition: ['requires_ack' => true])
@@ -92,6 +94,7 @@ final class SystemRoleCatalogDefinition
             + self::grants(DataScope::DepartmentTree, ['org.department.view', 'org.member.view', 'tsk.task' => ['view', 'edit', 'create'],
                 'cal.resource.view', 'att.day_session.confirm', 'att.correction.approve', 'att.absence.approve',
                 'att.timesheet.view_others', 'ai.agent.view', 'office_files.company_drive.read'], condition: $leadOnly)
+            + self::calendarPermissions(DataScope::Own)
             + self::grants(DataScope::DepartmentTree, ['tsk.task.accept'], condition: $leadOnly + ['task_accept_author_or_perm' => true]);
     }
 
@@ -102,7 +105,8 @@ final class SystemRoleCatalogDefinition
                 condition: ['include_member_of_group' => true])
             + self::grants(DataScope::Own, ['tsk.task.submit', 'tsk.task.complete'], condition: ['task_assignee_only' => true])
             + self::grants(DataScope::Own, ['soc.post.view'], condition: ['requires_ack' => true])
-            + self::grants(DataScope::Own, ['cal.event.own', 'ai.agent.view']);
+            + self::grants(DataScope::Own, ['cal.event.own', 'ai.agent.view'])
+            + self::calendarPermissions(DataScope::Own);
     }
 
     private static function accountantPermissions(): array
@@ -133,7 +137,8 @@ final class SystemRoleCatalogDefinition
                 condition: ['include_member_of_group' => true])
             + self::grants(DataScope::Own, ['tsk.task.accept'], condition: ['task_accept_author_only' => true])
             + self::grants(DataScope::Own, ['soc.post.view', 'cal.event.own', 'ai.agent.view',
-                'commerce.catalog.view', 'commerce.quote' => ['view', 'create', 'edit'], 'commerce.order' => ['view', 'create', 'edit']]);
+                'commerce.catalog.view', 'commerce.quote' => ['view', 'create', 'edit'], 'commerce.order' => ['view', 'create', 'edit']])
+            + self::calendarPermissions(DataScope::Own);
     }
 
     private static function auditorPermissions(): array
@@ -160,6 +165,14 @@ final class SystemRoleCatalogDefinition
             + self::grants(DataScope::Own, self::crm(['create_draft']), self::fields($hidden))
             + self::grants(DataScope::Coassignee, ['tsk.task.view', 'office_files.company_drive.read'],
                 self::fields($hidden, FieldPolicyMode::ReadOnly));
+    }
+
+    private static function calendarPermissions(DataScope $scope): array
+    {
+        return self::grants($scope, [
+            'cal.calendar' => ['view', 'edit'], 'cal.event' => ['view', 'view_busy', 'create', 'edit', 'respond'],
+            'cal.dav.use',
+        ], self::fields([]));
     }
 
     private static function crm(array $actions): array

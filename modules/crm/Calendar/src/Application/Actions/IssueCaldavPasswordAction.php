@@ -7,17 +7,21 @@ namespace FlexCrm\Modules\Calendar\Application\Actions;
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
 use FlexCrm\Modules\AccessControl\Contracts\AccessPipelinePort;
 use FlexCrm\Modules\Calendar\Contracts\CaldavPasswordStore;
+use FlexCrm\Modules\Calendar\Contracts\CalendarCredentialRouting;
 use FlexCrm\Modules\Calendar\Domain\CalendarProblem;
 use Illuminate\Database\Connection;
 
 final readonly class IssueCaldavPasswordAction
 {
-    public function __construct(private ScopedDatabasePort $database, private AccessPipelinePort $access, private CaldavPasswordStore $store) {}
+    public function __construct(private ScopedDatabasePort $database, private AccessPipelinePort $access, private CaldavPasswordStore $store,
+        private CalendarCredentialRouting $routing) {}
 
     public function execute(): string
     {
-        $grant = $this->access->prepare('cal.dav.use', []);
+        $grant = $this->access->prepare('cal.dav.use', [], input: []);
         $password = bin2hex(random_bytes(32));
+        $scope = $this->database->run($this->database->scope(...));
+        $this->routing->dav($password, $scope);
         $hash = password_hash($password, PASSWORD_ARGON2ID);
         $this->access->execute($grant, function (Connection $db) use ($hash): void {
             if (!$this->store->replace($db, $this->database->scope(), $hash)) {

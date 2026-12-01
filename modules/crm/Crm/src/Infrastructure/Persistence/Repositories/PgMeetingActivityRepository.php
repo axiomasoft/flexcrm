@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace FlexCrm\Modules\Calendar\Infrastructure\Repositories;
+namespace FlexCrm\Modules\Crm\Infrastructure\Persistence\Repositories;
 
 use DateTimeImmutable;
-use FlexCrm\Modules\Calendar\Contracts\MeetingActivityStore;
-use FlexCrm\Modules\Calendar\Domain\CalendarProblem;
+use FlexCrm\Modules\Crm\Contracts\MeetingActivitySyncPort;
+use FlexCrm\Modules\Crm\Contracts\CrmProblem;
 use FlexCrm\Modules\Crm\Contracts\TimelineEntryDto;
 use FlexCrm\Modules\Crm\Contracts\TimelineWriterPort;
 use FlexCrm\Modules\Crm\Domain\Timeline\TimelineTarget;
@@ -15,7 +15,7 @@ use Illuminate\Database\Connection;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Str;
 
-final readonly class PgMeetingActivityRepository implements MeetingActivityStore
+final readonly class PgMeetingActivityRepository implements MeetingActivitySyncPort
 {
     public function __construct(private TimelineWriterPort $timeline) {}
 
@@ -40,10 +40,10 @@ final readonly class PgMeetingActivityRepository implements MeetingActivityStore
     public function sync(Connection $db, string $company, string $actor, object $event, ?string $deal, bool $allowDetails): string
     {
         $id = $event->paired_crm_activity_id ?? (string) Str::uuid7();
-        $activities = $db->table('crm.crm_activities')->useWritePdo()->where('id', $id);
+        $activities = $db->table('crm.crm_activities')->useWritePdo()->where(['company_id' => $company, 'id' => $id]);
         $activity = $event->paired_crm_activity_id !== null ? $activities->lock('FOR UPDATE NOWAIT')->first() : null;
         if ($event->paired_crm_activity_id !== null && ($activity === null || $activity->company_id !== $company
-            || $activity->activity_type !== 'meeting' || $activity->calendar_event_id !== $event->id)) {
+            || $activity->archived_at !== null || $activity->activity_type !== 'meeting' || $activity->calendar_event_id !== $event->id)) {
             throw $this->mismatch();
         }
 
@@ -62,7 +62,8 @@ final readonly class PgMeetingActivityRepository implements MeetingActivityStore
         $end = $start->modify('+'.$event->duration_seconds.' seconds');
         $private = in_array($event->visibility, ['private', 'confidential'], true);
         $values = [
-            'status' => $event->status === 'cancelled' ? 'canceled' : 'planned',
+            'status' => $event->status === 'cancelled' ? 'canceled'
+                : (in_array($activity?->status, ['done', 'missed'], true) ? $activity->status : 'planned'),
             'scheduled_at' => $start->format(DATE_ATOM), 'due_at' => $end->format(DATE_ATOM),
             'duration_sec' => $event->duration_seconds, 'is_private' => $private,
             'subject' => $allowDetails && !$private ? (mb_substr($event->title, 0, 255) ?: 'Meeting') : 'Meeting',
@@ -84,14 +85,14 @@ final readonly class PgMeetingActivityRepository implements MeetingActivityStore
             sourceRefType: 'activity', sourceRefId: $id, title: $values['subject'],
         ));
         if ($cursor->id === '') {
-            throw CalendarProblem::contention();
+            throw new CrmProblem('command_in_progress', 409, 'Retry the meeting command.', true);
         }
 
         return $id;
     }
 
-    private function mismatch(): CalendarProblem
+    private function mismatch(): CrmProblem
     {
-        return new CalendarProblem('cross_company_pairing_forbidden', 422, 'The meeting and CRM record must belong to the same company.');
+        return new CrmProblem('cross_company_pairing_forbidden', 422, 'The meeting and CRM record must belong to the same company.');
     }
 }

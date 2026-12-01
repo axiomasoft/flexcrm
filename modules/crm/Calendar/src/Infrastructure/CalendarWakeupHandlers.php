@@ -8,6 +8,7 @@ use DateTimeImmutable;
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexChassis\Outbox\Writer\OutboxWriter;
 use FlexCrm\Modules\Calendar\Application\Actions\MaterializeOccurrencesAction;
+use FlexCrm\Modules\Calendar\Application\Services\CalendarWakeupScheduler;
 use FlexCrm\Modules\Calendar\Contracts\CalendarEventStore;
 use FlexCrm\Modules\Calendar\Contracts\CalendarSyncStore;
 use FlexCrm\Modules\Calendar\Contracts\CalendarWakeupStore;
@@ -16,8 +17,8 @@ use FlexCrm\Modules\Calendar\Contracts\ResourceBookingPort;
 use FlexCrm\Modules\Calendar\Domain\CalendarProblem;
 use FlexCrm\Modules\Tasks\Contracts\WakeupContext;
 use FlexCrm\Modules\Tasks\Contracts\WakeupHandlerInterface;
-use FlexCrm\Modules\Tasks\Domain\Wakeup\WakeupOutcome;
-use FlexCrm\Modules\Tasks\Domain\Wakeup\WakeupTypeRegistry;
+use FlexCrm\Modules\Tasks\Contracts\WakeupOutcome;
+use FlexCrm\Modules\Tasks\Contracts\WakeupTypeRegistry;
 use Illuminate\Database\Connection;
 use Illuminate\Database\ConnectionInterface;
 
@@ -26,6 +27,7 @@ final readonly class CalendarWakeupHandlers implements WakeupHandlerInterface
     public function __construct(private WakeupTypeRegistry $kind, private CalendarEventStore $events,
         private CalendarSyncStore $sync, private ResourceBookingPort $resources, private PublicBookingStore $public,
         private CalendarWakeupStore $reminders, private MaterializeOccurrencesAction $materialize,
+        private CalendarWakeupScheduler $scheduler,
         private OutboxWriter $outbox = new OutboxWriter(rejectFloats: true)) {}
 
     public static function kinds(): array
@@ -74,6 +76,7 @@ final readonly class CalendarWakeupHandlers implements WakeupHandlerInterface
             return WakeupOutcome::Obsolete;
         }
         $this->materialize->execute($db, $event, $now, true);
+        $this->scheduler->horizon($db, $company, $id, $now);
 
         return WakeupOutcome::Done;
     }
@@ -86,8 +89,10 @@ final readonly class CalendarWakeupHandlers implements WakeupHandlerInterface
             return WakeupOutcome::Obsolete;
         }
         if ($row->next_status !== $row->rotation_status && $row->next_status === 'overdue_alert') {
-            $this->publish($db, $scope, $lease, 'cal.sync.secret_rotation_overdue',
-                ['connection_id' => $id, 'severity' => 'critical']);
+            $this->publish($db, $scope, $lease, 'cal.sync.failed', 'events_audit', [
+                'connection_id' => $id, 'severity' => 'critical', 'reason' => 'secret_rotation_overdue',
+                'after_diff' => ['rotation_status' => 'overdue_alert', 'severity' => 'critical'],
+            ]);
         }
 
         return WakeupOutcome::Done;
@@ -99,18 +104,18 @@ final readonly class CalendarWakeupHandlers implements WakeupHandlerInterface
         if ($reminder === null) {
             return WakeupOutcome::Obsolete;
         }
-        $this->publish($db, $scope, $lease, 'cal.reminder.fired', ['event_id' => $reminder->event_id, 'user_id' => $reminder->user_id]);
+        $this->publish($db, $scope, $lease, 'cal.reminder.fired', 'notifications', ['event_id' => $reminder->event_id, 'user_id' => $reminder->user_id]);
 
         return WakeupOutcome::Done;
     }
 
-    private function publish(Connection $db, ScopeContext $scope, WakeupContext $lease, string $type, array $payload): void
+    private function publish(Connection $db, ScopeContext $scope, WakeupContext $lease, string $type, string $consumer, array $payload): void
     {
         $envelope = $this->outbox->buildEnvelope(
             $lease->id, $type, 'crm', 'intra_account', $scope->accountId, $lease->companyId, 'company', $lease->companyId,
             'system', null, null, $type.':'.$lease->id, 1, 1, null, ['company_id' => $lease->companyId] + $payload,
         );
-        if ($this->outbox->write($db, $envelope, ['comms'])->eventId !== $envelope->eventId) {
+        if ($this->outbox->write($db, $envelope, [$consumer])->eventId !== $envelope->eventId) {
             throw new \LogicException('Calendar outbox receipt does not match the wakeup.');
         }
     }

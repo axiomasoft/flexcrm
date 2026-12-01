@@ -6,6 +6,41 @@ namespace FlexCrm\Modules\Calendar\Domain;
 
 final class FreeBusySweepLine
 {
+    /** Each offered slot has a host that is available for its full duration. */
+    public function slots(array $segments, int $duration): array
+    {
+        $continuous = [];
+        $nextEnd = [];
+        for ($i = count($segments) - 1; $i >= 0; --$i) {
+            $segment = $segments[$i];
+            $previous = $segments[$i + 1] ?? null;
+            $ends = [];
+            foreach ($segment['hosts'] ?: [''] as $host) {
+                $ends[$host] = $previous !== null && $segment['end'] === $previous['start']
+                    ? ($nextEnd[$host] ?? $segment['end']) : $segment['end'];
+            }
+            $continuous[$i] = $nextEnd = $ends;
+        }
+
+        $result = [];
+        $cursor = PHP_INT_MIN;
+        foreach ($segments as $key => $segment) {
+            $end = max($continuous[$key]);
+            $start = max($cursor, $segment['start']);
+            while ($start < $segment['end'] && $start + $duration <= $end) {
+                $cursor = $start + $duration;
+                $hosts = array_keys(array_filter($continuous[$key], static fn (int $until): bool => $until >= $cursor));
+                $result[] = ['start' => $start, 'end' => $cursor, 'hosts' => $hosts === [''] ? [] : $hosts];
+                if (count($result) === 1000) {
+                    return $result;
+                }
+                $start = $cursor;
+            }
+        }
+
+        return $result;
+    }
+
     /** @param array<string,list<array{start:int,end:int,transparency:string,status:string}>> $busy */
     public function available(int $from, int $until, array $busy, array $fixed, array $roundRobin = []): array
     {

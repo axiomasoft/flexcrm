@@ -7,6 +7,7 @@ namespace FlexCrm\Modules\Calendar\Presentation\Http\Routes;
 use Closure;
 use FlexChassis\Wire\WireError;
 use FlexCrm\Modules\Calendar\Domain\CalendarProblem;
+use FlexCrm\Modules\Crm\Contracts\CrmProblem;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -22,7 +23,7 @@ final class CalendarHttpBoundary
             $response->headers->set('Referrer-Policy', 'no-referrer');
 
             return $response;
-        } catch (WireError|CalendarProblem $error) {
+        } catch (WireError|CalendarProblem|CrmProblem $error) {
             return $this->problem($error->status, $error->errorCode, $error->getMessage());
         } catch (QueryException $query) {
             [$status, $code, $detail] = match ($query->errorInfo[0] ?? null) {

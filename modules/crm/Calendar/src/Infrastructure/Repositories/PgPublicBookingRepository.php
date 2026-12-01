@@ -111,12 +111,9 @@ final class PgPublicBookingRepository implements PublicBookingStore
         }
     }
 
-    public function create(Connection $db, string $company, array $fields): string
+    public function create(Connection $db, string $company, string $token, array $fields): void
     {
-        $token = bin2hex(random_bytes(32));
         $db->table('office_ops.cal_booking_types')->insert(['company_id' => $company, 'public_token' => hash('sha256', $token)] + $fields);
-
-        return $token;
     }
 
     public function expire(Connection $db, string $company, string $id): bool

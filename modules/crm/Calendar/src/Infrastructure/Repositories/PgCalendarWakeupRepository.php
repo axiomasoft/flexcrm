@@ -10,6 +10,31 @@ use Illuminate\Database\Connection;
 
 final class PgCalendarWakeupRepository implements CalendarWakeupStore
 {
+    public function configureReminders(Connection $db, object $event, string $user, array $offsets): void
+    {
+        $table = $db->table('office_ops.cal_reminders')->useWritePdo();
+        $key = ['company_id' => $event->company_id, 'event_id' => $event->id, 'user_id' => $user, 'trigger_kind' => 'before_start'];
+        $existing = (clone $table)->where($key);
+        $current = $existing->pluck('offset_minutes')->all();
+        (clone $existing)->whereNotIn('offset_minutes', $offsets)->delete();
+        foreach (array_diff($offsets, $current) as $offset) {
+            $table->insert($key + ['offset_minutes' => $offset]);
+        }
+    }
+
+    public function reminders(Connection $db, object $event): array
+    {
+        return $db->table('office_ops.cal_reminders')->useWritePdo()
+            ->where(['company_id' => $event->company_id, 'event_id' => $event->id, 'trigger_kind' => 'before_start'])
+            ->orderBy('id')->lockForUpdate()->get()->all();
+    }
+
+    public function setReminderDue(Connection $db, object $reminder, ?DateTimeImmutable $due, ?string $wakeup): void
+    {
+        $db->table('office_ops.cal_reminders')->where(['company_id' => $reminder->company_id, 'id' => $reminder->id])
+            ->update(['next_fire_at' => $due?->format(DATE_ATOM), 'wakeup_id' => $wakeup, 'fired_at' => null]);
+    }
+
     public function reminder(Connection $db, string $company, string $id, DateTimeImmutable $due): ?object
     {
         return $db->selectOne(<<<'SQL'

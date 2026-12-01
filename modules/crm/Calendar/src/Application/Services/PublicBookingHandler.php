@@ -28,13 +28,10 @@ final readonly class PublicBookingHandler
         return $this->withToken($token, $ip, false, function (Connection $db, object $type) use ($from, $until): array {
             [$fixed, $roundRobin] = $this->hosts($type);
             $slots = $this->available($db, $type, $fixed, $roundRobin, $from, $until);
-            $duration = $type->duration_minutes * 60;
-            $result = [];
-            foreach ($slots as $slot) {
-                for ($start = $slot['start']; $start + $duration <= $slot['end'] && count($result) < 1000; $start += $duration) {
-                    $result[] = ['start' => gmdate(DATE_ATOM, $start), 'end' => gmdate(DATE_ATOM, $start + $duration)];
-                }
-            }
+            $slots = $this->availability->slots($slots, $type->duration_minutes * 60);
+            $result = array_map(static fn (array $slot): array => [
+                'start' => gmdate(DATE_ATOM, $slot['start']), 'end' => gmdate(DATE_ATOM, $slot['end']),
+            ], $slots);
 
             return ['slots' => $result, 'consent_version' => $type->pdn_consent_version,
                 'consent_text_sha256' => $type->pdn_consent_text_sha256];
@@ -51,8 +48,10 @@ final readonly class PublicBookingHandler
                 }
                 [$fixed, $roundRobin, $weights] = $this->hosts($type);
                 $this->store->lockHosts($db, $type->company_id, [...$fixed, ...$roundRobin]);
-                $end = $start->modify('+'.$type->duration_minutes.' minutes');
+                $duration = $type->duration_minutes * 60;
+                $end = $start->setTimestamp($start->getTimestamp() + $duration);
                 $slots = $this->available($db, $type, $fixed, $roundRobin, $start, $end);
+                $slots = $this->availability->slots($slots, $duration);
                 $hosts = $slots[0]['hosts'] ?? [];
                 if (count($slots) !== 1 || $slots[0]['start'] !== $start->getTimestamp()
                     || $slots[0]['end'] !== $end->getTimestamp()) {

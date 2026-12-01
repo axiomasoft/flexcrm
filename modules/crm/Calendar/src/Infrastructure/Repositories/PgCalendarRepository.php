@@ -111,10 +111,23 @@ final readonly class PgCalendarRepository implements CalendarQueryPort, Calendar
 
     private function visibleCalendars(Connection $db, ScopeContext $scope): Builder
     {
-        return $db->table('office_ops.cal_calendars')->useWritePdo()->select('cal_calendars.*')
-            ->selectSub($db->table('office_ops.cal_calendar_shares')->selectRaw('max(access_rank)')
-                ->whereColumn('calendar_id', 'cal_calendars.id')->where('grantee_type', 'user')
-                ->where('grantee_id', $scope->actorId), 'share_rank');
+        $departments = $db->table('org.org_department_members as member')
+            ->join('org.org_departments as department', static fn ($join) => $join
+                ->on('department.company_id', 'member.company_id')->on('department.id', 'member.department_id'))
+            ->whereColumn('member.company_id', 'share.company_id')->whereColumn('member.department_id', 'share.grantee_id')
+            ->where('member.user_id', $scope->actorId)->whereNull('department.deleted_at');
+        $groups = $db->table('access.acc_node_ancestors as membership')
+            ->whereColumn('membership.company_id', 'share.company_id')->whereColumn('membership.ancestor_id', 'share.grantee_id')
+            ->where(['membership.resource_type' => 'group_membership', 'membership.descendant_id' => $scope->actorId,
+                'membership.depth' => 1]);
+        $shares = $db->table('office_ops.cal_calendar_shares as share')->selectRaw('max(share.access_rank)')
+            ->whereColumn('share.company_id', 'cal_calendars.company_id')->whereColumn('share.calendar_id', 'cal_calendars.id')
+            ->where(static fn (Builder $query) => $query
+                ->where(['share.grantee_type' => 'user', 'share.grantee_id' => $scope->actorId])
+                ->orWhere(static fn (Builder $department) => $department->where('share.grantee_type', 'department')->whereExists($departments))
+                ->orWhere(static fn (Builder $group) => $group->where('share.grantee_type', 'group')->whereExists($groups)));
+
+        return $db->table('office_ops.cal_calendars')->useWritePdo()->select('cal_calendars.*')->selectSub($shares, 'share_rank');
     }
 
     private function rank(object $row, ScopeContext $scope): int

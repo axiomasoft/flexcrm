@@ -7,6 +7,7 @@ namespace FlexCrm\Modules\Calendar\Application\Services;
 use DateTimeImmutable;
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
 use FlexCrm\Modules\AccessControl\Contracts\AccessPipelinePort;
+use FlexCrm\Modules\Calendar\Contracts\CalendarCredentialRouting;
 use FlexCrm\Modules\Calendar\Contracts\CalendarDirectoryStore;
 use FlexCrm\Modules\Calendar\Contracts\CalendarQueryPort;
 use FlexCrm\Modules\Calendar\Contracts\PublicBookingStore;
@@ -18,7 +19,8 @@ use Illuminate\Support\Str;
 final readonly class CalendarDirectoryService
 {
     public function __construct(private ScopedDatabasePort $database, private AccessPipelinePort $access,
-        private CalendarQueryPort $queries, private CalendarDirectoryStore $directory, private PublicBookingStore $booking) {}
+        private CalendarQueryPort $queries, private CalendarDirectoryStore $directory, private PublicBookingStore $booking,
+        private CalendarCredentialRouting $routing) {}
 
     public function calendars(?string $id = null): array|object
     {
@@ -33,12 +35,15 @@ final readonly class CalendarDirectoryService
     {
         $grant = $this->access->prepare('cal.calendar.edit', array_keys($fields), input: $fields);
 
-        return $this->access->execute($grant, function (Connection $db) use ($id, $fields): object {
+        return $this->access->execute($grant, function (Connection $db) use ($id, $fields, $grant): object {
             $scope = $this->database->scope();
             $company = $scope->scopeId ?? throw CalendarProblem::denied();
             if ($id === null) {
                 $id = (string) Str::uuid7();
                 $fields += ['kind' => 'personal', 'caldav_uri' => $id];
+                if ($grant->dataScope === 'own' && $fields['kind'] !== 'personal') {
+                    throw CalendarProblem::denied();
+                }
                 $fields['owner_user_id'] = $scope->actorId ?? throw CalendarProblem::denied();
             } else {
                 $existing = $this->queries->calendar($db, $scope, $id, Acl::EDIT, true);
@@ -138,14 +143,28 @@ final readonly class CalendarDirectoryService
             || array_filter(array_keys($rr), static fn ($key): bool => !Str::isUuid($key))) {
             throw CalendarProblem::invalid('Invalid booking hosts.');
         }
-        $grant = $this->access->prepare('cal.booking.manage', array_keys($input), input: $input);
+        // The UUID map is represented as a list of typed entries for recursive field authorization.
+        $authorizationInput = $input;
+        if (array_key_exists('round_robin', $input)) {
+            $authorizationInput['round_robin'] = [];
+            foreach ($rr as $host => $weight) {
+                $authorizationInput['round_robin'][] = ['host_id' => $host, 'weight' => $weight];
+            }
+        }
+        $grant = $this->access->prepare('cal.booking.manage',
+            [...array_keys($input), 'round_robin.host_id', 'round_robin.weight'], input: $authorizationInput);
         $fields = array_diff_key($input, ['fixed_hosts' => true, 'round_robin' => true]) + [
             'fixed_host_user_ids' => '{'.implode(',', $fixed).'}', 'rr_hosts_jsonb' => json_encode((object) $rr, JSON_THROW_ON_ERROR),
             'is_public' => true,
         ];
 
-        return $this->access->execute($grant, function (Connection $db) use ($fields): string {
-            return $this->booking->create($db, $this->database->scope()->scopeId ?? throw CalendarProblem::denied(), $fields);
+        $token = bin2hex(random_bytes(32));
+        $scope = $this->database->run($this->database->scope(...));
+        $this->routing->booking($token, $scope);
+        $this->access->execute($grant, function (Connection $db) use ($token, $fields): void {
+            $this->booking->create($db, $this->database->scope()->scopeId ?? throw CalendarProblem::denied(), $token, $fields);
         });
+
+        return $token;
     }
 }

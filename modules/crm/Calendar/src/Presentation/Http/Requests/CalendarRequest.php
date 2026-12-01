@@ -54,6 +54,8 @@ final class CalendarRequest
             'visibility' => ['in:default,public,private,confidential'], 'transparency' => ['in:opaque,transparent'],
             'buffer_before_minutes' => ['integer', 'between:0,120'], 'buffer_after_minutes' => ['integer', 'between:0,120'],
             'scope' => ['in:this_only,this_and_following,all'], 'recurrence_id' => self::INSTANT,
+            'reminders' => ['array', 'list', 'max:10'],
+            'reminders.*' => ['integer:strict', 'between:0,43200', 'distinct'],
             'crm_entity' => ['array:id,type'], 'crm_entity.id' => ['required_with:crm_entity', 'uuid'],
             'crm_entity.type' => ['required_with:crm_entity', 'in:deal'],
         ];

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Tasks\Contracts;
 
 use DateTimeImmutable;
-use FlexCrm\Modules\Tasks\Domain\Wakeup\WakeupSchedule;
 
 final readonly class WakeupContext
 {

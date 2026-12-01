@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Tasks\Contracts;
 
-use FlexCrm\Modules\Tasks\Domain\Wakeup\WakeupSchedule;
-use FlexCrm\Modules\Tasks\Domain\Wakeup\WakeupTypeRegistry;
 use Illuminate\Database\ConnectionInterface;
 
 interface WakeupPort

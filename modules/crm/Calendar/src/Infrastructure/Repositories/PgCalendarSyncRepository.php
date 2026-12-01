@@ -88,20 +88,32 @@ final class PgCalendarSyncRepository implements CalendarSyncStore
         ]);
     }
 
-    public function stage(Connection $db, object $event, string $ical): void
+    public function stage(Connection $db, object $event, string $ical, ?string $connectionId = null): void
     {
         $db->statement(<<<'SQL'
             INSERT INTO office_ops.cal_sync_outbound_intents
                 (company_id, connection_id, cal_event_id, ical_data)
             SELECT company_id, id, ?, ? FROM office_ops.cal_sync_connections
             WHERE company_id = ? AND calendar_id = ? AND provider = 'caldav'
+                AND (?::uuid IS NULL OR id = ?::uuid)
             ON CONFLICT (connection_id, cal_event_id) DO UPDATE SET
                 ical_data = EXCLUDED.ical_data, revision = cal_sync_outbound_intents.revision + 1,
                 status = CASE WHEN cal_sync_outbound_intents.status IN ('in_flight', 'reconcile', 'rebase')
                          THEN cal_sync_outbound_intents.status ELSE 'pending' END,
                 operation_id = CASE WHEN cal_sync_outbound_intents.status IN ('in_flight', 'reconcile', 'rebase')
                                THEN cal_sync_outbound_intents.operation_id ELSE pg_catalog.uuidv7() END
-            SQL, [$event->id, $ical, $event->company_id, $event->calendar_id]);
+            SQL, [$event->id, $ical, $event->company_id, $event->calendar_id, $connectionId, $connectionId]);
+    }
+
+    public function acceptRemote(Connection $db, string $connectionId, string $eventId): void
+    {
+        $intent = $db->table('office_ops.cal_sync_outbound_intents')->useWritePdo()
+            ->where(['connection_id' => $connectionId, 'cal_event_id' => $eventId]);
+        $current = (clone $intent)->lock('FOR UPDATE NOWAIT')->first(['status']);
+        if ($current?->status === 'in_flight') {
+            throw CalendarProblem::contention();
+        }
+        $intent->whereIn('status', ['pending', 'reconcile', 'rebase'])->update(['status' => 'superseded']);
     }
 
     public function claim(Connection $db, string $id): ?object
@@ -149,6 +161,15 @@ final class PgCalendarSyncRepository implements CalendarSyncStore
             ->update(['status' => 'reconcile']);
 
         return $table->whereIn('status', ['reconcile', 'rebase'])->exists();
+    }
+
+    public function retryAbsentCreate(Connection $db, object $map): void
+    {
+        $db->table('office_ops.cal_sync_outbound_intents')->where([
+            'connection_id' => $map->connection_id, 'cal_event_id' => $map->cal_event_id,
+        ])->whereIn('status', ['reconcile', 'rebase'])->update([
+            'status' => 'pending', 'operation_id' => $db->raw('pg_catalog.uuidv7()'),
+        ]);
     }
 
     public function uncertain(Connection $db, object $map): ?object

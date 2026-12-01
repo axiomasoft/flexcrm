@@ -19,6 +19,7 @@ use FlexCrm\Modules\Calendar\Contracts\CalDavTransport;
 use FlexCrm\Modules\Calendar\Contracts\CaldavCodec;
 use FlexCrm\Modules\Calendar\Contracts\CalendarEventStore;
 use FlexCrm\Modules\Calendar\Contracts\CalendarSyncStore;
+use FlexCrm\Modules\Calendar\Contracts\CalendarWakeupStore;
 use FlexCrm\Modules\Calendar\Contracts\CaldavObjectStore;
 use FlexCrm\Modules\Calendar\Contracts\SyncKeyRing;
 use FlexCrm\Modules\Calendar\Domain\CalSyncJcsHasher;
@@ -117,9 +118,9 @@ final class CalDavThreePhaseEchoAndSecretRotationTest extends TestCase
         $objects = $this->createStub(CaldavObjectStore::class);
         $hasher = new CalSyncJcsHasher(new JcsCanonicalCalendarJson(new JcsCanonicalizer()));
         $materialize = new MaterializeOccurrencesAction($events, new RecurrenceEngine(new RruleFirewall()));
-        $changes = new RecordCalendarChangeAction($events, $objects, $store, $codec);
-        $reconcile = new ReconcileCalDavPullAction($store, $events, $objects, $hasher, $codec, $materialize, $changes,
-            new CalendarWakeupScheduler($this->createStub(WakeupPort::class)));
+        $wakeups = new CalendarWakeupScheduler($this->createStub(WakeupPort::class));
+        $changes = new RecordCalendarChangeAction($events, $objects, $store, $codec, $this->createStub(CalendarWakeupStore::class), $wakeups);
+        $reconcile = new ReconcileCalDavPullAction($store, $events, $objects, $hasher, $codec, $materialize, $changes, $wakeups);
 
         self::assertSame(['pulled' => 0, 'pushed' => 1],
             (new CalDavThreePhaseSyncHandler($database, $store, $transport, $codec, $hasher, $keys, $cipher, $reconcile))->execute($id));

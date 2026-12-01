@@ -12,6 +12,7 @@ use FlexCrm\Modules\Crm\Application\Health\Ports\AccountHealthRepository;
 use FlexCrm\Modules\Crm\Application\Timeline\Ports\{TimelineReaderPort, TimelineRelatedRecordsPort};
 use FlexCrm\Modules\Crm\Application\Wakeups\Ports\{CrmWakeupRepository, RelationsSweepPort};
 use FlexCrm\Modules\Crm\Application\Wakeups\Services\CrmWakeupHandlerFactory;
+use FlexCrm\Modules\Crm\Contracts\MeetingActivitySyncPort;
 use FlexCrm\Modules\Crm\Contracts\TimelineWriterPort;
 use FlexCrm\Modules\Crm\Infrastructure\Consumers\{ConsumeTimelineEventsCommand, CrmConversationWireController};
 use FlexCrm\Modules\Crm\Infrastructure\Partitions\DetachTimelinePartitionsCommand;
@@ -29,6 +30,7 @@ final class CrmTimelineServiceProvider extends ServiceProvider
     {
         foreach ([
             TimelineWriterPort::class => Pg\TimelineWriter::class,
+            MeetingActivitySyncPort::class => Pg\PgMeetingActivityRepository::class,
             TimelineReaderPort::class => Pg\PgTimelineReader::class,
             TimelineRelatedRecordsPort::class => Pg\PgTimelineRelatedRecords::class,
             ActivityRepository::class => Pg\PgActivityRepository::class,

@@ -6,8 +6,8 @@ namespace FlexCrm\Modules\Calendar\Application\Services;
 
 use DateTimeImmutable;
 use FlexCrm\Modules\Tasks\Contracts\WakeupPort;
-use FlexCrm\Modules\Tasks\Domain\Wakeup\WakeupSchedule;
-use FlexCrm\Modules\Tasks\Domain\Wakeup\WakeupTypeRegistry;
+use FlexCrm\Modules\Tasks\Contracts\WakeupSchedule;
+use FlexCrm\Modules\Tasks\Contracts\WakeupTypeRegistry;
 use Illuminate\Database\Connection;
 
 final readonly class CalendarWakeupScheduler
@@ -16,10 +16,8 @@ final readonly class CalendarWakeupScheduler
 
     public function horizon(Connection $db, string $company, string $id, DateTimeImmutable $due): void
     {
-        $monthStart = $due->modify('first day of next month midnight');
-        for ($month = 0; $month < 13; ++$month) {
-            $this->schedule($db, $company, $id, $monthStart->modify('+'.$month.' months'), WakeupTypeRegistry::CalendarHorizon, 'cal.event');
-        }
+        $monthStart = $due->setTimezone(new \DateTimeZone('UTC'))->modify('first day of next month midnight');
+        $this->schedule($db, $company, $id, $monthStart, WakeupTypeRegistry::CalendarHorizon, 'cal.event');
     }
 
     public function resourceHold(Connection $db, string $company, string $id, DateTimeImmutable $due): void

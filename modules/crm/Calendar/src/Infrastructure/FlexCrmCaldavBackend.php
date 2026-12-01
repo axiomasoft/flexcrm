@@ -134,9 +134,10 @@ final class FlexCrmCaldavBackend extends AbstractBackend implements SyncSupport
             }
             $event = $this->events->save($db, $calendar->company_id, $current->id ?? (string) Str::uuid7(),
                 $fields + ['calendar_id' => $calendar->id, 'ical_object_uri' => $uri]);
+            $this->events->replaceOverrides($db, $event, $parsed['overrides']);
             $this->materialize->execute($db, $event, new DateTimeImmutable(), false);
             if ($event->rrule !== null && $event->status !== 'cancelled') {
-                $this->wakeups->horizon($db, $event->company_id, $event->id, new DateTimeImmutable('tomorrow UTC'));
+                $this->wakeups->horizon($db, $event->company_id, $event->id, new DateTimeImmutable());
             }
 
             return $this->changes->execute($db, $event, $event->status === 'cancelled' ? 'deleted' : ($create ? 'added' : 'modified'), $ical);

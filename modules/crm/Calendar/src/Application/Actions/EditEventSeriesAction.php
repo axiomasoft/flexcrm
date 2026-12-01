@@ -28,7 +28,7 @@ final readonly class EditEventSeriesAction
         $id = (string) Str::uuid7();
         $before = $this->events->save($db, $event->company_id, $event->id, ['rrule' => $split['previous_rule']]);
         $fields = array_intersect_key((array) $event, array_flip(['calendar_id', 'title', 'description', 'status', 'visibility',
-            'transparency', 'timezone', 'duration_seconds', 'tzdata_version', 'buffer_before_minutes', 'buffer_after_minutes', 'booking_type_id']));
+            'transparency', 'timezone', 'duration_seconds', 'tzdata_version', 'buffer_before_minutes', 'buffer_after_minutes', 'booking_type_id', 'ical_data']));
         $fields = $changes + $fields;
         $start = $this->recurrence->start($fields['dtstart_local'] ?? $split['following_local'], $fields['timezone']);
         $next = $this->events->save($db, $event->company_id, $id, [
@@ -47,8 +47,14 @@ final readonly class EditEventSeriesAction
     private function override(Connection $db, object $event, DateTimeImmutable $at, array $changes): object
     {
         $matches = $this->recurrence->expand($event->dtstart_local, $event->timezone, $event->rrule, $at, $at->modify('+1 second'));
-        if ($matches === [] || isset($changes['rrule'])) {
+        if ($matches === [] || array_key_exists('rrule', $changes)) {
             throw CalendarProblem::invalid('The selected recurrence does not accept that edit.');
+        }
+        foreach ($this->events->overrides($db, $event->id) as $override) {
+            if (new DateTimeImmutable($override->recurrence_id_utc) == $at) {
+                $changes += json_decode($override->changes, true, flags: JSON_THROW_ON_ERROR);
+                break;
+            }
         }
         $this->events->override($db, $event, $at, $matches[0]['local'], $changes);
         $this->materialize->execute($db, $event, new DateTimeImmutable(), false);

@@ -57,22 +57,30 @@ final readonly class ReconcileCalDavPullAction
                 || ($local !== null && $remote['rrule'] !== null && $this->objects->hasActiveResourceBookings($db, $local))) {
                 throw new CalendarProblem('cal.sync.paired_meeting_conflict', 409, 'A linked meeting requires a CRM update.');
             }
-            [$merged, $conflicts] = $this->merge($local, $map->raw_ical, $remote);
+            $baseIcal = $matched ? $intent->sent_ical : $map->raw_ical;
+            $base = $baseIcal === null ? null : $this->codec->parse($baseIcal);
+            $ours = $local === null ? null : $this->codec->parse($local->ical_data ?? $this->codec->render($local));
+            [$merged, $conflicts] = $this->merge($ours['fields'] ?? null, $base['fields'] ?? null, $remote);
+            $keepLocalOverrides = $ours !== null && $base !== null
+                && $base['overrides'] === $data['overrides'] && $base['overrides'] !== $ours['overrides'] && $merged['rrule'] !== null;
             $event = $this->events->save($db, $connection->company_id, $local->id ?? (string) Str::uuid7(),
-                $merged + ['calendar_id' => $connection->calendar_id]);
-            $this->materialize->execute($db, $event, new DateTimeImmutable(), false);
-            $this->changes->execute($db, $event, $event->status === 'cancelled' ? 'deleted' : ($local === null ? 'added' : 'modified'),
-                $merged === $remote ? $item['ical'] : null, false);
-            $this->sync->updateMap($db, $map->id, $fields + ['cal_event_id' => $event->id,
-                'last_conflict_fields' => json_encode($conflicts, JSON_THROW_ON_ERROR)]);
-            if ($merged !== $remote) {
-                $this->sync->stage($db, $event, $this->codec->render($event));
+                $merged + ['calendar_id' => $connection->calendar_id, 'ical_data' => $item['ical']]);
+            if (!$keepLocalOverrides || $event->rrule === null) {
+                $this->events->replaceOverrides($db, $event, $event->rrule === null ? [] : $data['overrides']);
             }
-            if ($intent !== null) {
-                $this->sync->recover($db, $intent, $matched, $merged !== $remote || $intent->revision !== $intent->sent_revision);
+            $this->materialize->execute($db, $event, new DateTimeImmutable(), false);
+            $push = $merged !== $remote || $keepLocalOverrides;
+            $ical = $push ? $this->codec->render($event, $this->events->overrides($db, $event->id)) : $item['ical'];
+            $this->changes->execute($db, $event, $event->status === 'cancelled' ? 'deleted' : ($local === null ? 'added' : 'modified'),
+                $ical, false);
+            $this->sync->updateMap($db, $map->id, $fields + ['cal_event_id' => $event->id, 'last_pushed_etag' => null,
+                'last_conflict_fields' => json_encode($conflicts, JSON_THROW_ON_ERROR)]);
+            $this->sync->acceptRemote($db, $connection->id, $event->id);
+            if ($push) {
+                $this->sync->stage($db, $event, $ical, $connection->id);
             }
             if ($event->rrule !== null && $event->status !== 'cancelled') {
-                $this->wakeups->horizon($db, $event->company_id, $event->id, new DateTimeImmutable('tomorrow UTC'));
+                $this->wakeups->horizon($db, $event->company_id, $event->id, new DateTimeImmutable());
             }
         }
 
@@ -86,7 +94,12 @@ final readonly class ReconcileCalDavPullAction
 
     private function cancel(Connection $db, ?object $map): void
     {
-        if ($map?->cal_event_id === null || $map->external_etag === null) {
+        if ($map?->cal_event_id === null) {
+            return;
+        }
+        if ($map->external_etag === null) {
+            $this->sync->retryAbsentCreate($db, $map);
+
             return;
         }
         $event = $this->events->event($db, $map->cal_event_id, true);
@@ -98,6 +111,7 @@ final readonly class ReconcileCalDavPullAction
             $this->materialize->execute($db, $event, new DateTimeImmutable(), false);
             $this->changes->execute($db, $event, 'deleted', stage: false);
         }
+        $this->sync->acceptRemote($db, $map->connection_id, $event->id);
         $this->sync->updateMap($db, $map->id, ['external_etag' => null, 'last_pushed_etag' => null, 'last_synced_hash' => null]);
     }
 
@@ -106,13 +120,11 @@ final readonly class ReconcileCalDavPullAction
         return $this->hashes->hash($this->codec->parse($ical)['semantics']);
     }
 
-    private function merge(?object $local, ?string $baseIcal, array $remote): array
+    private function merge(?array $local, ?array $base, array $remote): array
     {
-        if ($local === null || $baseIcal === null) {
+        if ($local === null || $base === null) {
             return [$remote, []];
         }
-        $base = $this->codec->parse($baseIcal)['fields'];
-        $local = $this->codec->parse($this->codec->render($local))['fields'];
         $result = $remote;
         $conflicts = [];
         $groups = [['dtstart_local', 'timezone', 'dtstart_utc', 'dst_adjusted', 'duration_seconds', 'rrule'], ['title'],

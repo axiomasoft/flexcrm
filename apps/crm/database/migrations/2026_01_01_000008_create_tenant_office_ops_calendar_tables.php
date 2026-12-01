@@ -37,8 +37,14 @@ return new class extends Migration
         $db->unprepared(<<<'SQL'
             SET LOCAL lock_timeout = '2s';
             SET LOCAL statement_timeout = '60s';
-            CREATE SCHEMA IF NOT EXISTS office_ops AUTHORIZATION crm_core_owner;
-            SET LOCAL ROLE crm_core_owner;
+            DO $$
+            BEGIN
+                IF pg_catalog.to_regnamespace('office_ops') IS NULL THEN
+                    CREATE SCHEMA office_ops AUTHORIZATION crm_core_owner;
+                END IF;
+            END;
+            $$;
+            SET LOCAL ROLE crm_core_migrator;
             SET LOCAL search_path = office_ops, ext, pg_temp;
             REVOKE ALL ON SCHEMA office_ops FROM PUBLIC;
             GRANT USAGE ON SCHEMA office_ops TO crm_core_runtime, crm_core_worker,
@@ -61,25 +67,32 @@ return new class extends Migration
         }
         $db->unprepared($ddl);
 
-        $db->unprepared(<<<'SQL'
-            GRANT CREATE ON SCHEMA office_ops TO org_tree_reader;
-            SET LOCAL ROLE org_tree_reader;
+        $privileged = $db->scalar("SELECT pg_catalog.pg_has_role(session_user, 'org_tree_reader', 'SET')", [], false) === true;
+        if ($privileged) {
+            $db->unprepared('GRANT CREATE ON SCHEMA office_ops TO org_tree_reader; SET LOCAL ROLE org_tree_reader');
+        }
+        // Fleet migrations use the runtime's already admitted company and its normal RLS policy.
+        $security = $privileged ? 'DEFINER' : 'INVOKER';
+        $db->unprepared(<<<SQL
             CREATE FUNCTION office_ops.resolve_public_booking_token(p_token text)
             RETURNS TABLE (booking_type_id uuid, company_id uuid)
-            LANGUAGE sql STABLE SECURITY DEFINER
+            LANGUAGE sql STABLE SECURITY {$security}
             SET search_path = pg_catalog, office_ops, pg_temp
-            AS $function$
+            AS \$function\$
                 SELECT b.id, b.company_id
                 FROM office_ops.cal_booking_types AS b
                 WHERE p_token ~ '^[0-9a-f]{64}$' AND b.is_public
+                  AND b.company_id = (SELECT NULLIF(pg_catalog.current_setting('flexcrm.company_id', true), '')::uuid)
+                  AND (SELECT NULLIF(pg_catalog.current_setting('flexcrm.account_id', true), '')) IS NOT NULL
                   AND b.public_token = pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(p_token, 'UTF8')), 'hex')
-            $function$;
+            \$function\$;
             REVOKE ALL ON FUNCTION office_ops.resolve_public_booking_token(text) FROM PUBLIC;
             GRANT EXECUTE ON FUNCTION office_ops.resolve_public_booking_token(text) TO crm_core_runtime;
-            SET LOCAL ROLE crm_core_owner;
-            REVOKE CREATE ON SCHEMA office_ops FROM org_tree_reader;
-            RESET ROLE;
             SQL);
+        if ($privileged) {
+            $db->unprepared('SET LOCAL ROLE crm_core_migrator; REVOKE CREATE ON SCHEMA office_ops FROM org_tree_reader');
+        }
+        $db->unprepared('RESET ROLE');
     }
 
     private function rowPolicies(string $table): string
@@ -111,7 +124,15 @@ return new class extends Migration
         $connection = $this->getConnection();
         $db = DB::connection($connection);
         MigrationDownGuard::assertAllowed($connection, dbConnection: $db);
-        $db->unprepared('SET LOCAL ROLE org_tree_reader; DROP FUNCTION office_ops.resolve_public_booking_token(text); SET LOCAL ROLE crm_core_owner');
+        $db->unprepared('SET LOCAL ROLE crm_core_migrator');
+        $definer = $db->scalar(
+            "SELECT prosecdef FROM pg_catalog.pg_proc WHERE oid = 'office_ops.resolve_public_booking_token(text)'::regprocedure",
+            [], false,
+        );
+        if ($definer === true) {
+            $db->unprepared('SET LOCAL ROLE org_tree_reader');
+        }
+        $db->unprepared('DROP FUNCTION office_ops.resolve_public_booking_token(text); SET LOCAL ROLE crm_core_migrator');
         $tables = implode(', office_ops.', self::TABLES);
         $db->unprepared("DROP TABLE office_ops.{$tables}; RESET ROLE");
     }

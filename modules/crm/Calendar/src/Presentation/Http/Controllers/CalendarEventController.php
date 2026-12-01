@@ -6,7 +6,6 @@ namespace FlexCrm\Modules\Calendar\Presentation\Http\Controllers;
 
 use FlexCrm\Modules\Calendar\Application\Services\ManageEventHandler;
 use FlexCrm\Modules\Calendar\Presentation\Http\Requests\CalendarRequest as Input;
-use FlexCrm\Modules\Calendar\Presentation\Http\Resources\CalendarResource as View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -24,12 +23,12 @@ final readonly class CalendarEventController
 
     public function show(string $id): JsonResponse
     {
-        return new JsonResponse(View::event($this->events->read($id)));
+        return new JsonResponse($this->events->read($id));
     }
 
     public function save(Request $request, ?string $id = null): JsonResponse
     {
-        return new JsonResponse(View::event($this->events->save($id, Input::validated($request, Input::event($id === null)))),
+        return new JsonResponse($this->events->save($id, Input::validated($request, Input::event($id === null))),
             $id === null ? 201 : 200);
     }
 

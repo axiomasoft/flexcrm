@@ -13,6 +13,7 @@ use FlexCrm\Modules\Crm\Application\Analytics\Ports\ActivityRollupPort;
 use FlexCrm\Modules\Crm\Application\Stage\Services\SalesCommandReplay;
 use FlexCrm\Modules\Crm\Application\Timeline\Services\TimelineAccess;
 use FlexCrm\Modules\Crm\Contracts\CrmProblem;
+use FlexCrm\Modules\Crm\Contracts\PairedCalendarEventPort;
 use FlexCrm\Modules\Crm\Contracts\TimelineEntryDto;
 use FlexCrm\Modules\Crm\Contracts\TimelineWriterPort;
 use FlexCrm\Modules\Crm\Domain\Timeline\TimelineTarget;
@@ -40,6 +41,7 @@ final readonly class ManageActivities
         private SalesCommandReplay $replay,
         private ActivityRollupPort $rollups,
         private TimelineWriterPort $timeline,
+        private PairedCalendarEventPort $calendar,
     ) {}
 
     public function page(?string $after): array
@@ -89,6 +91,8 @@ final readonly class ManageActivities
             $this->recheck($allProofs);
             $result = $this->replay->execute($grant->companyId, 'activity:edit:'.$grant->actorId.':'.$grant->activeRoleId, $command,
                 function () use ($db, $activity, $targets, $newTargets, $grant, $id, $input, $archive): array {
+                    $event = $activity['calendar_event_id'] === null ? null
+                        : $this->calendar->lockForActivity($db, $grant->companyId, $activity['calendar_event_id'], $id);
                     if ($this->snapshot($id, $db, true, true) !== [$activity, $targets]) {
                         throw self::changed();
                     }
@@ -104,6 +108,12 @@ final readonly class ManageActivities
                     }
                     if ($archive) {
                         $changes['archived_at'] = $now;
+                    }
+                    if ($event !== null) {
+                        if ($newTargets !== $targets) {
+                            throw CrmProblem::invalidInput();
+                        }
+                        $changes = $this->calendar->applyActivityEdit($db, $event, $changes, $archive);
                     }
                     $this->activities($db)->where('id', $id)->update($changes);
                     $targetModels = self::targets($newTargets);

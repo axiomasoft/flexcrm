@@ -27,13 +27,17 @@ interface CalendarSyncStore
 
     public function checkpoint(Connection $db, string $id, ?string $cursor): void;
 
-    public function stage(Connection $db, object $event, string $ical): void;
+    public function stage(Connection $db, object $event, string $ical, ?string $connectionId = null): void;
+
+    public function acceptRemote(Connection $db, string $connectionId, string $eventId): void;
 
     public function claim(Connection $db, string $id): ?object;
 
     public function finish(Connection $db, object $claim, string $status, ?string $etag, ?string $hash): void;
 
     public function fenceExpiredClaims(Connection $db, string $id): bool;
+
+    public function retryAbsentCreate(Connection $db, object $map): void;
 
     public function uncertain(Connection $db, object $map): ?object;
 

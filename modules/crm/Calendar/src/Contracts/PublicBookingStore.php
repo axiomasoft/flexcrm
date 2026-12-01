@@ -22,7 +22,7 @@ interface PublicBookingStore
 
     public function confirm(Connection $db, object $type, string $id, string $hash, string $maskedIp, string $consentVersion): void;
 
-    public function create(Connection $db, string $company, array $fields): string;
+    public function create(Connection $db, string $company, string $token, array $fields): void;
 
     public function expire(Connection $db, string $company, string $id): bool;
 }

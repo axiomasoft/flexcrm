@@ -23,6 +23,8 @@ interface CalendarEventStore
 
     public function override(Connection $db, object $event, DateTimeImmutable $occurrence, string $local, array $fields): void;
 
+    public function replaceOverrides(Connection $db, object $event, array $overrides): void;
+
     public function moveOverrides(Connection $db, object $event, string $newId, DateTimeImmutable $from): void;
 
     public function respond(Connection $db, string $company, string $id, string $actor, string $status): bool;

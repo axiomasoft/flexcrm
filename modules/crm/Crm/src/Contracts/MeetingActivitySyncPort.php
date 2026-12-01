@@ -2,13 +2,13 @@
 
 declare(strict_types=1);
 
-namespace FlexCrm\Modules\Calendar\Contracts;
+namespace FlexCrm\Modules\Crm\Contracts;
 
 use FlexChassis\Kernel\Database\InTransactionPort;
 use Illuminate\Database\Connection;
 
 #[InTransactionPort('Persist CRM meeting state after locking the calendar event.')]
-interface MeetingActivityStore
+interface MeetingActivitySyncPort
 {
     public function dealFacts(Connection $db, string $id, bool $lock = false): ?array;
 

@@ -89,7 +89,17 @@ final class PgCalendarEventRepository implements CalendarEventStore, MeetingPair
             'recurrence_id_local' => $local, 'override_kind' => $cancelled ? 'cancelled' : 'modified',
             'overridden_fields' => '{'.implode(',', array_keys($fields)).'}',
             'changes' => json_encode((object) $fields, JSON_THROW_ON_ERROR),
-        ]], ['event_id', 'recurrence_id_utc'], ['override_kind', 'overridden_fields', 'changes']);
+        ]], ['event_id', 'recurrence_id_utc'], ['recurrence_id_local', 'override_kind', 'overridden_fields', 'changes']);
+    }
+
+    public function replaceOverrides(Connection $db, object $event, array $overrides): void
+    {
+        $table = $db->table('office_ops.cal_event_overrides')->where(['event_id' => $event->id, 'company_id' => $event->company_id]);
+        $table->whereNotIn('recurrence_id_utc', array_column($overrides, 'recurrence_id'))->delete();
+        foreach ($overrides as $exception) {
+            $this->override($db, $event, new DateTimeImmutable($exception['recurrence_id']),
+                $exception['recurrence_local'], $exception['changes']);
+        }
     }
 
     public function moveOverrides(Connection $db, object $event, string $newId, DateTimeImmutable $from): void

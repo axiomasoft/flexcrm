@@ -9,6 +9,7 @@ use FlexChassis\Runtime\QueueRegistry;
 use FlexChassis\Runtime\Tenancy\QueueBoundaryFactory;
 use FlexChassis\Runtime\Tenancy\TenantBindingAdapter;
 use FlexChassis\Runtime\Tenancy\TenantTransactionRunner;
+use FlexCrm\Modules\Calendar\Contracts\CalendarCredentialRouting;
 use FlexCrm\Modules\Crm\Presentation\Http\Controllers\UnsubscribeAdmission;
 use Illuminate\Console\Command;
 use Illuminate\Contracts\Http\Kernel;
@@ -29,6 +30,7 @@ final class TenantRuntimeServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->singleton(TenantTransactionRunner::class);
+        $this->app->bind(CalendarCredentialRouting::class, CalendarCredentialAdmission::class);
         $this->app->singleton('tenant.decorate', static fn () => OrgScopeFacility::decorate(...));
         $this->app->singleton(QueueBoundaryFactory::class, static fn (Application $app) => new QueueBoundaryFactory(
             $app->make(QueueRegistry::class), $app->make(TenantRuntime::class),
@@ -49,7 +51,8 @@ final class TenantRuntimeServiceProvider extends ServiceProvider
             $app->make(TenantRuntime::class),
             $app,
             static function (Request $request) use ($app): Selection {
-                $selection = $request->attributes->get(UnsubscribeAdmission::class)
+                $selection = $request->attributes->get(CalendarCredentialAdmission::class)
+                    ?? $request->attributes->get(UnsubscribeAdmission::class)
                     ?? ($app->bound('crm.tenancy.http_admission')
                         ? ($app->make('crm.tenancy.http_admission'))($request)
                         : $request->attributes->get(Selection::class));
@@ -78,6 +81,7 @@ final class TenantRuntimeServiceProvider extends ServiceProvider
         if ($kernel instanceof LaravelKernel) {
             $kernel->prependMiddleware(ContextRequestBoundaryMiddleware::class);
             $kernel->prependMiddleware(UnsubscribeAdmission::class);
+            $kernel->prependMiddleware(CalendarCredentialAdmission::class);
         }
     }
 }
