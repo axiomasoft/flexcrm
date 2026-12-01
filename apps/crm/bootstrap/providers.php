@@ -8,6 +8,7 @@ use FlexCrm\Modules\Crm\Infrastructure\Providers\CrmBaseServiceProvider;
 use FlexCrm\Modules\Crm\Infrastructure\Providers\CrmSalesServiceProvider;
 use FlexCrm\Modules\Crm\Infrastructure\Providers\CrmTimelineServiceProvider;
 use FlexCrm\Modules\DynamicProcesses\Infrastructure\Providers\DynamicProcessesServiceProvider;
+use FlexCrm\Modules\DynamicProcesses\Infrastructure\Providers\SmartProcessesServiceProvider;
 use FlexCrm\Modules\OrgStructure\Infrastructure\OrgStructureServiceProvider;
 use FlexCrm\Modules\Tasks\Infrastructure\Providers\TasksAdvancedServiceProvider;
 use FlexCrm\Modules\Tasks\Infrastructure\Providers\TasksCoreServiceProvider;
@@ -53,5 +54,6 @@ return [
     TasksCoreServiceProvider::class,
     TasksAdvancedServiceProvider::class,
     DynamicProcessesServiceProvider::class,
+    SmartProcessesServiceProvider::class,
     CrmTimelineServiceProvider::class,
 ];
