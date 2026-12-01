@@ -16,7 +16,8 @@ final readonly class DagExecution
     public string $company;
 
     public function __construct(public ConnectionInterface $db, public WorkflowActor $actor,
-        public stdClass $instance, public stdClass $version, public array $approvalPlans = [])
+        public stdClass $instance, public stdClass $version, public array $approvalPlans = [],
+        public bool $allowLocalApprovers = false)
     {
         if ($instance->engine !== 'db_dag' || $version->engine !== 'db_dag') {
             throw new WorkflowProblem('WFL_ENGINE_UNAVAILABLE', 409);

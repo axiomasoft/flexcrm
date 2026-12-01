@@ -57,7 +57,7 @@ final readonly class ApprovalWakeups
         ], static fn (string $role): bool => true);
         try {
             $target = $this->approvers->local($db, $run->company, $run->instance->initiator_id, $run->instance->initiator_dept_id,
-                $spec, array_column($slots, 'effective_user_id'))[0];
+                $spec, array_column($slots, 'effective_user_id'), allowLocalOnly: true)[0];
         } catch (WorkflowProblem $error) {
             $this->states->fire($db, Record::Assignment, $row, 'escalated');
             $step = $this->store->find($db, Record::Step, $run->company, ['id' => $approval->step_id])

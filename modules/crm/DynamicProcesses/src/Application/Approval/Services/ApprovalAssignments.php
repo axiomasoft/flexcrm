@@ -28,7 +28,8 @@ final readonly class ApprovalAssignments
     {
         $spec = ApprovalSpec::parse($node, static fn (string $role): bool => true);
         $slots = $run->approvalPlans[$node['id']] ?? $this->resolver->local(
-            $run->db, $run->company, $run->instance->initiator_id, $run->instance->initiator_dept_id, $spec);
+            $run->db, $run->company, $run->instance->initiator_id, $run->instance->initiator_dept_id, $spec,
+            allowLocalOnly: $run->allowLocalApprovers);
         if (is_string($slots)) {
             throw new WorkflowProblem($slots);
         }

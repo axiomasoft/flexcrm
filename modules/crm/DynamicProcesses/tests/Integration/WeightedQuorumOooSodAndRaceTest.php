@@ -16,6 +16,7 @@ use FlexCrm\Modules\DynamicProcesses\Contracts\WorkflowRuntimePort;
 use FlexCrm\Modules\DynamicProcesses\Contracts\WorkflowSignalPort;
 use FlexCrm\Modules\DynamicProcesses\Domain\Runtime\WorkflowProblem;
 use FlexCrm\Modules\Tasks\Application\Wakeup\Actions\ExecuteWakeupAction;
+use FlexCrm\Modules\Tasks\Contracts\WakeupContext;
 use FlexCrm\Modules\Tasks\Domain\Wakeup\WakeupTypeRegistry;
 use FlexCrm\Modules\Tasks\Infrastructure\Wakeup\Repositories\WakeupClaimer;
 use Illuminate\Container\Container;
@@ -201,6 +202,89 @@ final class WeightedQuorumOooSodAndRaceTest extends WorkflowPostgresTestCase
         self::assertSame($won ? 'done' : 'obsolete', $wakeup);
         self::assertSame($won ? 0 : 1, $this->tenantTx($this->runtime, fn (PostgresConnection $db): int =>
             $db->table('tasks.proc_steps')->where('instance_id', $instance)->where('node_id', 'end')->count()));
+    }
+
+    public function testEscalationReroutesWhenAttendanceIsAvailable(): void
+    {
+        $voter = UuidV7::generate();
+        $alternate = UuidV7::generate();
+        [$instance, , $slots] = $this->approval('parallel_any', [$voter]);
+        $slot = $slots[0];
+        $app = $this->withDirectory($this->container($this->actor, $this->worker), $alternate);
+        $schedule = $app->make(WorkflowWakeups::class);
+        $this->tenantTx($this->runtime, fn (PostgresConnection $db) => $schedule->schedule(
+            $db, $this->company, WakeupTypeRegistry::ApprovalEscalate, $slot->id.':'.$slot->version, 'proc.approval_assignment',
+            $slot->id, new DateTimeImmutable('-1 minute'), ['epoch' => (int) $slot->version],
+        ));
+
+        $this->runWakeupWithAttendance($app, WakeupTypeRegistry::ApprovalEscalate, $slot->id);
+
+        $this->tenantTx($this->runtime, static function (PostgresConnection $db) use ($instance, $slot, $alternate): void {
+            $assignment = $db->table('tasks.proc_approval_assignments')->where('id', $slot->id)->first();
+            self::assertSame('pending', $assignment->status);
+            self::assertSame('escalated', $assignment->acting_mode);
+            self::assertSame($alternate, $assignment->effective_user_id);
+            self::assertSame((int) $slot->version + 1, (int) $assignment->version);
+            self::assertSame(0, $db->table('tasks.proc_incidents')->where('instance_id', $instance)->count());
+        });
+    }
+
+    public function testStepResumeAssignsApprovalWhenAttendanceIsAvailable(): void
+    {
+        $definition = $this->definition();
+        $voter = UuidV7::generate();
+        $app = $this->withDirectory($this->container($this->actor));
+        $nodes = [['id' => 'start', 'type' => 'start']];
+        $edges = [];
+        $previous = 'start';
+        // Start plus nine decisions exhaust the inline tick before the approval.
+        for ($i = 1; $i <= 9; $i++) {
+            $id = 'decision'.$i;
+            $nodes[] = ['id' => $id, 'type' => 'decision'];
+            $edges[] = ['from' => $previous, 'to' => $id];
+            $edges[] = ['from' => $id, 'to' => 'reject', 'when' => ['value' => false]];
+            $previous = $id;
+        }
+        $nodes[] = ['id' => 'approval', 'type' => 'approval', 'approvers' => [['type' => 'user', 'user_id' => $voter]]];
+        $nodes[] = ['id' => 'end', 'type' => 'end'];
+        $nodes[] = ['id' => 'reject', 'type' => 'reject'];
+        $edges[] = ['from' => $previous, 'to' => 'approval'];
+        $edges[] = ['from' => 'approval', 'to' => 'end'];
+        $app->make(SaveWorkflowDraftAction::class)->studio($definition, 0, ['nodes' => $nodes, 'edges' => $edges]);
+        $this->container(UuidV7::generate())->make(PublishWorkflowAction::class)->execute($definition, 1);
+        $instance = $app->make(WorkflowRuntimePort::class)->startInstance($definition, 'task', UuidV7::generate(), 'resume-approval');
+        self::assertSame('running', $instance['status']);
+
+        $worker = $this->withDirectory($this->container($this->actor, $this->worker));
+        $this->runWakeupWithAttendance($worker, WakeupTypeRegistry::StepResume, $instance['id']);
+
+        $this->tenantTx($this->runtime, static function (PostgresConnection $db) use ($instance, $voter): void {
+            self::assertSame('waiting_approval', $db->table('tasks.proc_instances')->where('id', $instance['id'])->value('status'));
+            $approval = $db->table('tasks.proc_approval_steps')->where('instance_id', $instance['id'])->first();
+            self::assertNotNull($approval);
+            self::assertSame($voter, $db->table('tasks.proc_approval_assignments')->where('approval_step_id', $approval->id)
+                ->where('status', 'pending')->value('effective_user_id'));
+            self::assertSame(0, $db->table('tasks.proc_incidents')->where('instance_id', $instance['id'])->count());
+        });
+    }
+
+    private function runWakeupWithAttendance(Container $app, WakeupTypeRegistry $type, string $entityId): void
+    {
+        $absence = $this->createMock(AbsenceLookup::class);
+        $absence->method('available')->willReturn(true);
+        $absence->expects(self::never())->method('active');
+        $app->instance(AbsenceLookup::class, $absence);
+
+        $claimer = new WakeupClaimer();
+        $leases = $this->tenantTx($this->worker, fn (PostgresConnection $db): array =>
+            $claimer->claim($db, 'attendance-worker', [$type], 20, 60));
+        $lease = array_find($leases, static fn (WakeupContext $lease): bool => $lease->wakeup->entityId === $entityId);
+        self::assertNotNull($lease);
+        $handler = $app->makeWith(WorkflowWakeupHandler::class, ['registeredType' => $type]);
+        $this->tenantTx($this->worker, fn (PostgresConnection $db) =>
+            (new ExecuteWakeupAction($claimer))->execute($db, $this->scope(), $lease, $handler));
+        self::assertSame('done', $this->tenantTx($this->runtime, static fn (PostgresConnection $db): string =>
+            $db->table('tasks.sys_wakeups')->where('id', $lease->id)->value('status')));
     }
 
     private function approval(string $topology, array $users): array

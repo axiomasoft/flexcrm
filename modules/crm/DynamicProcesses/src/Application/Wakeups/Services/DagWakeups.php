@@ -30,7 +30,7 @@ final readonly class DagWakeups
         if ($this->store->find($db, Record::Instance, $actor->companyId, ['id' => $id]) === null) {
             return false;
         }
-        $run = $this->execution->load($db, $actor, $id);
+        $run = $this->execution->load($db, $actor, $id, allowLocalApprovers: true);
         if ($run->terminal() || ($run->instance->status === 'failed' && $lease->wakeup->type !== Wakeup::TimerFire)) {
             return false;
         }
@@ -62,7 +62,7 @@ final readonly class DagWakeups
         if ($original === null || !is_int($attempt)) {
             return false;
         }
-        $run = $this->execution->load($db, $actor, $original->instance_id);
+        $run = $this->execution->load($db, $actor, $original->instance_id, allowLocalApprovers: true);
         $incident = $this->store->find($db, Record::Incident, $actor->companyId, ['id' => $id], true);
         if ($incident === null || $incident->status !== 'retrying' || $run->instance->status !== 'failed'
             || $attempt !== (int) $incident->retry_count + 1 || $attempt > (int) $incident->max_retries) {

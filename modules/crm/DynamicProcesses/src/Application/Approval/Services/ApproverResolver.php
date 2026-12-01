@@ -23,9 +23,10 @@ final readonly class ApproverResolver
     }
 
     public function local(ConnectionInterface $db, string $company, string $initiator, ?string $department, ApprovalSpec $spec,
-        array $excluded = []): array
+        array $excluded = [], bool $allowLocalOnly = false): array
     {
-        if ($this->absence->available()) {
+        // Leased wakeups can resolve only from the company directory because they run in Tx1.
+        if (!$allowLocalOnly && $this->absence->available()) {
             throw new WorkflowProblem('APPROVER_PREPARATION_REQUIRED');
         }
 

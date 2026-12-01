@@ -11,6 +11,7 @@ use FlexCrm\Modules\DynamicProcesses\Domain\Runtime\WorkflowProblem;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
+use InvalidArgumentException;
 use JsonException;
 
 final class WorkflowRequest
@@ -25,7 +26,7 @@ final class WorkflowRequest
         try {
             $json = (new JcsCanonicalizer())->canonicalize($raw, true);
             $input = json_decode($json, true, 32, JSON_THROW_ON_ERROR);
-        } catch (JsonException|WireError) {
+        } catch (InvalidArgumentException|JsonException|WireError) {
             throw new WorkflowProblem('validation_failed');
         }
         $validator = Validator::make($input, $rules);

@@ -16,20 +16,22 @@ final readonly class WorkflowExecutionStore
 {
     public function __construct(private WorkflowRepository $store, private WorkflowEvents $events) {}
 
-    public function load(ConnectionInterface $db, WorkflowActor $actor, string $id, array $plans = []): DagExecution
+    public function load(ConnectionInterface $db, WorkflowActor $actor, string $id, array $plans = [],
+        bool $allowLocalApprovers = false): DagExecution
     {
         $instance = $this->store->find($db, Record::Instance, $actor->companyId, ['id' => $id], true)
             ?? throw new WorkflowProblem('WFL_INSTANCE_NOT_FOUND', 404);
 
-        return $this->fromRow($db, $actor, $instance, $plans);
+        return $this->fromRow($db, $actor, $instance, $plans, $allowLocalApprovers);
     }
 
-    public function fromRow(ConnectionInterface $db, WorkflowActor $actor, stdClass $instance, array $plans = []): DagExecution
+    public function fromRow(ConnectionInterface $db, WorkflowActor $actor, stdClass $instance, array $plans = [],
+        bool $allowLocalApprovers = false): DagExecution
     {
         $version = $this->store->find($db, Record::Version, $actor->companyId, ['id' => $instance->version_id])
             ?? throw new WorkflowProblem('WFL_VERSION_NOT_FOUND', 404);
 
-        return new DagExecution($db, $actor, $instance, $version, $plans);
+        return new DagExecution($db, $actor, $instance, $version, $plans, $allowLocalApprovers);
     }
 
     public function event(DagExecution $run, string $event, array $payload = []): void
