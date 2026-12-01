@@ -1,0 +1,83 @@
+{
+  "slug": "construction",
+  "version": "1.0.0",
+  "display_name": "Construction & KS-2/KS-3 Vertical",
+  "owner_cell": "crm-core",
+  "schema_name": "vert_construction",
+  "schema_set_name": "vert-construction",
+  "tariff_slot": "app:construction",
+  "contract_class": "FlexCrm\\Verticals\\Construction\\Domain\\ConstructionVerticalModule",
+  "extension_plugin_class": "FlexCrm\\Verticals\\Construction\\Domain\\ConstructionExtensionPlugin",
+  "rest_prefix": "/api/v1/apps/construction",
+  "event_prefix": "cns.",
+  "feature_flags": [
+    "vert.construction.enabled",
+    "vert.construction.ks_acts",
+    "vert.construction.smeta_ai",
+    "vert.construction.subcontractor_portal",
+    "vert.construction.external_submit"
+  ],
+  "quota_metrics": [
+    "vert.construction.objects.max",
+    "vert.construction.smeta_runs.monthly"
+  ],
+  "permissions": [
+    "cns.object.view",
+    "cns.object.create",
+    "cns.object.edit",
+    "cns.request.create",
+    "cns.request.approve",
+    "cns.work_order.view",
+    "cns.work_order.create",
+    "cns.work.record",
+    "cns.estimate.view",
+    "cns.estimate.validate",
+    "cns.estimate.edit",
+    "cns.estimate.approve",
+    "cns.ks_act.view",
+    "cns.ks_act.create",
+    "cns.ks_act.sign",
+    "cns.subcontractor.manage",
+    "cns.external.view",
+    "cns.external.submit"
+  ],
+  "mcp_tools": [
+    "construction.list_objects",
+    "construction.get_object_budget",
+    "construction.list_work_orders",
+    "construction.get_validation_report",
+    "construction.get_overbilling_headroom",
+    "construction.search_normatives",
+    "construction.reconcile_submission",
+    "construction.create_request_draft",
+    "construction.create_work_order_draft",
+    "construction.log_work_progress",
+    "construction.assemble_ks2_draft",
+    "construction.validate_estimate_421pr",
+    "construction.propose_smeta_repair",
+    "construction.apply_smeta_repair",
+    "construction.approve_estimate",
+    "construction.submit_ks_act",
+    "construction.submit_external_package"
+  ],
+  "drive_profiles": [
+    {
+      "profile_code": "vertical_object",
+      "entity_type": "cns_object",
+      "root_folder_template": "Objects/{object_code}",
+      "default_folders": [
+        "01_Сметы",
+        "02_КС-2_КС-3",
+        "03_Проектная_документация",
+        "04_Фотофиксация"
+      ],
+      "inherit_grants_default": false,
+      "retention_legal_hold_capable": true
+    }
+  ],
+  "discussion_entity_types": [
+    "vertical_record"
+  ],
+  "rls_posture": "enable_force_rls",
+  "zero_runtime_ddl": true
+}

@@ -1,0 +1,22 @@
+{
+    "name": "flexcrm/construction",
+    "description": "FlexCRM reference construction vertical",
+    "type": "packman-module",
+    "license": "proprietary",
+    "require": {
+        "php": "^8.6",
+        "brick/math": "^1.0",
+        "laravel/framework": "^13.44"
+    },
+    "autoload": {
+        "psr-4": {
+            "FlexCrm\\Verticals\\Construction\\": "src/"
+        }
+    },
+    "extra": {
+        "packman": {
+            "module": "FlexCrm\\Verticals\\Construction\\Domain\\ConstructionVerticalModule",
+            "plugin": "FlexCrm\\Verticals\\Construction\\Domain\\ConstructionExtensionPlugin"
+        }
+    }
+}

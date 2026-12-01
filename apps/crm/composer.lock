@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "d727e762e87d4d9a85d45dd7592de4cd",
+    "content-hash": "41fe4afd3d2781fcbc84713e1bb9be78",
     "packages": [
         {
             "name": "axiomasoft/azguard",
@@ -2046,6 +2046,39 @@
             ],
             "time": "2026-11-22T16:52:20+00:00",
             "published-time": "2026-11-22T22:05:57+00:00"
+        },
+        {
+            "name": "flexcrm/construction",
+            "version": "1.0.0",
+            "dist": {
+                "type": "path",
+                "url": "../../modules/verticals/Construction",
+                "reference": "1b1be78411c66cd98905c1797517b5c900d6b2dc"
+            },
+            "require": {
+                "php": "^8.6",
+                "brick/math": "^1.0",
+                "laravel/framework": "^13.44"
+            },
+            "type": "packman-module",
+            "extra": {
+                "packman": {
+                    "module": "FlexCrm\\Verticals\\Construction\\Domain\\ConstructionVerticalModule",
+                    "plugin": "FlexCrm\\Verticals\\Construction\\Domain\\ConstructionExtensionPlugin"
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "FlexCrm\\Verticals\\Construction\\": "src/"
+                }
+            },
+            "license": [
+                "proprietary"
+            ],
+            "description": "FlexCRM reference construction vertical",
+            "transport-options": {
+                "relative": true
+            }
         },
         {
             "name": "fruitcake/php-cors",

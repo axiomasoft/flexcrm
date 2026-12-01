@@ -19,6 +19,7 @@ use FlexCrm\Modules\Tasks\Infrastructure\Providers\WakeupAndViewsServiceProvider
 use FlexCrm\Modules\Tasks\Presentation\Http\Routes\SavedViewRoutesServiceProvider;
 use FlexCrm\Modules\TenantCommerce\Infrastructure\TenantCommerceServiceProvider;
 use FlexCrm\Modules\VerticalHost\Infrastructure\VerticalHostServiceProvider;
+use FlexCrm\Verticals\Construction\Infrastructure\ConstructionServiceProvider;
 use Tenant\Laravel\TenantServiceProvider;
 
 // The scaffold's lockfile has no App namespace mapping.
@@ -67,5 +68,6 @@ return [
     AttendanceServiceProvider::class,
     SavedViewRoutesServiceProvider::class,
     TenantCommerceServiceProvider::class,
+    ConstructionServiceProvider::class,
     VerticalHostServiceProvider::class,
 ];

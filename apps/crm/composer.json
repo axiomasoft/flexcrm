@@ -10,6 +10,7 @@
         "sabre/dav": "^4.7.1",
         "laravel/framework": "^13.44",
         "brick/math": "^1.0",
+        "flexcrm/construction": "^1.0",
         "opis/json-schema": "^2.6",
         "axiomasoft/packman": "0.1.2",
         "axiomasoft/packman-modules": "0.1.2",
@@ -50,6 +51,16 @@
         {
             "type": "path",
             "url": "../../modules/crm/*"
+        },
+        {
+            "type": "path",
+            "url": "../../modules/verticals/Construction",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "flexcrm/construction": "1.0.0"
+                }
+            }
         },
         {
             "type": "path",
