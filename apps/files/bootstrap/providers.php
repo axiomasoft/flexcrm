@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use FlexChassis\Runtime\TenantSqlGuard;
+use FlexCrm\Modules\DocumentTemplates\Infrastructure\Providers\DocumentTemplatesServiceProvider;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Providers\DocumentAclAndHoldServiceProvider;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Providers\DocumentVaultServiceProvider;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Persistence\Repositories\AclReadConnection;
@@ -36,7 +37,7 @@ use Vaulter\VaulterServiceProvider;
 use Vaulter\Webhooks\VaulterWebhooksServiceProvider;
 
 spl_autoload_register(static function (string $class): void {
-    foreach (['OfficeCollab', 'Spreadsheets'] as $module) {
+    foreach (['OfficeCollab', 'Spreadsheets', 'DocumentTemplates'] as $module) {
         $prefix = 'FlexCrm\\Modules\\'.$module.'\\';
         if (str_starts_with($class, $prefix)) {
             $path = dirname(__DIR__, 3).'/modules/files/'.$module.'/src/'.str_replace('\\', '/', substr($class, strlen($prefix))).'.php';
@@ -149,6 +150,7 @@ return [
     OfficeCollabServiceProvider::class,
     EditorProServiceProvider::class,
     SpreadsheetsServiceProvider::class,
+    DocumentTemplatesServiceProvider::class,
     PackmanServiceProvider::class,
     VaulterServiceProvider::class,
     VaulterMediaServiceProvider::class,

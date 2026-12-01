@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit bootstrap="bootstrap.php" recordTestRunHistory="false" failOnWarning="true" failOnRisky="true">
+    <testsuites>
+        <testsuite name="DocumentTemplates">
+            <directory suffix="Test.php">.</directory>
+        </testsuite>
+    </testsuites>
+    <php>
+        <env name="FLEXCRM_PROFILE" value="m1-mvp" force="true"/>
+        <env name="APP_ENV" value="testing" force="true"/>
+        <env name="CHASSIS_UNIT_TEST" value="1" force="true"/>
+    </php>
+</phpunit>

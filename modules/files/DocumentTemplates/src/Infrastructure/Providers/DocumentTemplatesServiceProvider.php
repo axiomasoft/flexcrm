@@ -1,0 +1,56 @@
+<?php
+
+declare(strict_types=1);
+
+namespace FlexCrm\Modules\DocumentTemplates\Infrastructure\Providers;
+
+use FlexChassis\Runtime\FileSecrets;
+use FlexChassis\Runtime\QueueRegistry;
+use FlexCrm\Modules\DocumentTemplates\Application\Render\Actions\RunDocumentRenderAction;
+use FlexCrm\Modules\DocumentTemplates\Contracts\DocumentTemplatePort;
+use FlexCrm\Modules\DocumentTemplates\Domain\Render\DocumentRenderer;
+use FlexCrm\Modules\DocumentTemplates\Domain\Render\RenderArtifactStore;
+use FlexCrm\Modules\DocumentTemplates\Domain\Render\RenderEntitlements;
+use FlexCrm\Modules\DocumentTemplates\Domain\Render\RenderJobStore;
+use FlexCrm\Modules\DocumentTemplates\Domain\Template\TemplateCatalog;
+use FlexCrm\Modules\DocumentTemplates\Domain\Template\TemplateSourceReader;
+use FlexCrm\Modules\DocumentTemplates\Infrastructure\LibreOffice\DualTrackDocumentRenderer;
+use FlexCrm\Modules\DocumentTemplates\Infrastructure\Persistence\FilesDocumentTemplates;
+use FlexCrm\Modules\DocumentTemplates\Infrastructure\Persistence\Http\DocumentTemplateRoutes;
+use FlexCrm\Modules\DocumentTemplates\Infrastructure\Persistence\RenderQueue;
+use FlexCrm\Modules\DocumentTemplates\Infrastructure\Persistence\Repositories\PgRenderJobs;
+use FlexCrm\Modules\DocumentTemplates\Infrastructure\Persistence\Repositories\PgRenderLegalHoldRecorder;
+use FlexCrm\Modules\DocumentTemplates\Infrastructure\Persistence\Repositories\RenderLegalHoldRecorder;
+use FlexCrm\Modules\DocumentTemplates\Infrastructure\Persistence\Repositories\PgTemplateCatalog;
+use FlexCrm\Modules\DocumentTemplates\Infrastructure\Persistence\Repositories\SignedRenderEntitlements;
+use FlexCrm\Modules\DocumentTemplates\Infrastructure\Vaulter\VaultRenderArtifactStore;
+use FlexCrm\Modules\DocumentTemplates\Infrastructure\Vaulter\VaultTemplateSourceReader;
+use Illuminate\Foundation\Application;
+use Illuminate\Routing\Router;
+use Illuminate\Support\ServiceProvider;
+
+final class DocumentTemplatesServiceProvider extends ServiceProvider
+{
+    public function register(): void
+    {
+        $this->app->bind(DocumentTemplatePort::class, FilesDocumentTemplates::class);
+        $this->app->bind(TemplateCatalog::class, PgTemplateCatalog::class);
+        $this->app->bind(TemplateSourceReader::class, VaultTemplateSourceReader::class);
+        $this->app->bind(RenderJobStore::class, PgRenderJobs::class);
+        $this->app->bind(RenderLegalHoldRecorder::class, PgRenderLegalHoldRecorder::class);
+        $this->app->bind(RenderArtifactStore::class, VaultRenderArtifactStore::class);
+        $this->app->bind(DocumentRenderer::class, DualTrackDocumentRenderer::class);
+        $this->app->bind(RenderEntitlements::class, SignedRenderEntitlements::class);
+        $this->app->when(SignedRenderEntitlements::class)->needs(FileSecrets::class)
+            ->give(static fn () => new FileSecrets('/run/secrets/files/tariffler-ed25519'));
+    }
+
+    public function boot(Router $router, QueueRegistry $queue): void
+    {
+        $queue->register(RenderQueue::TYPE, fn (array $payload) =>
+            RenderQueue::handle($this->app->make(RunDocumentRenderAction::class), $payload));
+        if ($this->app instanceof Application && !$this->app->routesAreCached()) {
+            DocumentTemplateRoutes::register($router);
+        }
+    }
+}

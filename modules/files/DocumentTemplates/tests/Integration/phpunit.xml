@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit bootstrap="bootstrap.php" failOnWarning="true" failOnRisky="true">
+    <testsuites>
+        <testsuite name="DocumentTemplates">
+            <directory suffix="Test.php">.</directory>
+            <directory suffix="Test.php">../Unit</directory>
+        </testsuite>
+    </testsuites>
+    <php>
+        <env name="FLEXCRM_PROFILE" value="m1-mvp" force="true"/>
+        <env name="APP_ENV" value="testing" force="true"/>
+        <env name="APP_KEY" value="base64:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=" force="true"/>
+        <env name="TEST_SERVICE_PATH" value="apps/files" force="true"/>
+        <env name="VAULTER_COLLAB_JWT_KEYS" value="test:0123456789abcdef0123456789abcdef" force="true"/>
+        <env name="VAULTER_COLLAB_JWT_ACTIVE_KID" value="test" force="true"/>
+        <env name="VAULTER_COLLAB_WEBHOOK_SECRET" value="abcdef0123456789abcdef0123456789" force="true"/>
+    </php>
+</phpunit>

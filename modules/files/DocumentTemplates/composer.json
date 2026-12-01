@@ -1,0 +1,19 @@
+{
+    "name": "flexcrm/document-templates",
+    "type": "library",
+    "require": {
+        "php": "^8.6",
+        "ext-dom": "*",
+        "ext-sodium": "*",
+        "ext-xmlreader": "*",
+        "ext-zip": "*",
+        "flexcrm/document-vault": "@dev",
+        "axiomasoft/vaulter-editor-pro-exchange": "1.0.0",
+        "symfony/process": "^8.1"
+    },
+    "autoload": {
+        "psr-4": {
+            "FlexCrm\\Modules\\DocumentTemplates\\": "src/"
+        }
+    }
+}
