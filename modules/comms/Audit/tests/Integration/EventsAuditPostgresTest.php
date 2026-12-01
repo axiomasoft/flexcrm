@@ -127,6 +127,32 @@ final class EventsAuditPostgresTest extends ServiceComponentTestCase
         self::assertSame(0, (int) $count);
     }
 
+    public function testFencedDeliveryAppendsAnOpaqueOriginId(): void
+    {
+        $db = $this->runtimeConnection();
+        $worker = $this->connection('comms_social_worker', 'TEST_AUDIT_WORKER_PASSWORD');
+        $scope = Fixture::scope($this->binding($db));
+        $writer = new OutboxWriter();
+        $eventId = (string) Uuid::uuid7();
+        $origin = 'external:thread-42';
+        $event = $writer->buildEnvelope(
+            eventId: $eventId, eventType: 'messenger.message.updated', producerCell: 'comms', routingScope: 'intra_account',
+            accountId: Fixture::ACCOUNT, scopeId: Fixture::COMPANY, originScopeType: 'entity', originScopeId: $origin,
+            actorType: 'system', actorId: null, activeRoleId: null, orderingKey: 'audit-test:'.$eventId, orderingSeq: 1,
+            revision: 1, traceparent: null, payload: ['after_diff' => ['body' => 'private']],
+        );
+        TenantSqlTransaction::run($db, $scope, fn () => $writer->write($db, $event, [AuditIngestor::CONSUMER]));
+        $handler = new AuditIngestor($this->append($worker), fn (?string $company) => Fixture::scope($scope->binding, $company, null));
+        $result = (new FencedConsumer())->consumeBatch($worker, $handler, 'audit-origin-test', 100);
+
+        self::assertGreaterThanOrEqual(1, $result->ackedCount);
+        $rows = $this->log($db)->page($scope, null, null, 100);
+        $rows = array_values(array_filter($rows, static fn (array $row): bool => $row['operation_id'] === $eventId));
+        self::assertCount(1, $rows);
+        self::assertSame(Uuid::uuid5(Fixture::ACCOUNT, "flexcrm.audit.origin.v1\0comms\0entity\0".$origin)->toString(), $rows[0]['entity_id']);
+        self::assertSame(AuditRedactor::CHANGE, $rows[0]['after_diff']);
+    }
+
     private function binding(Connection $db): TenantBindingExpectation
     {
         $row = $db->selectOne('SELECT protocol, owner_id, resource_ref, incarnation, recovery_generation FROM public.tenant_binding WHERE singleton');

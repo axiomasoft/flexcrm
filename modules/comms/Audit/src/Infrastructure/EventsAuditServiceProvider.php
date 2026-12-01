@@ -6,6 +6,7 @@ namespace FlexCrm\Modules\Audit\Infrastructure;
 
 use FlexChassis\Runtime\FileSecrets;
 use FlexCrm\Modules\Audit\Application\Actions\AppendAuditRecordAction;
+use FlexCrm\Modules\Audit\Application\Actions\AppendEncryptedAuditRecordAction;
 use FlexCrm\Modules\Audit\Application\Ports\AuditArchiveCopy;
 use FlexCrm\Modules\Audit\Application\Ports\AuditArchives;
 use FlexCrm\Modules\Audit\Application\Ports\AuditEncryptionIntents;
@@ -27,12 +28,14 @@ use FlexCrm\Modules\Audit\Infrastructure\Repositories\PgAuditPartitions;
 use FlexCrm\Modules\Audit\Infrastructure\Repositories\PgAuditSeals;
 use FlexCrm\Modules\Audit\Infrastructure\Repositories\PgAuditTransportState;
 use FlexCrm\Modules\Audit\Infrastructure\Security\AuditNetworkFingerprint;
+use FlexCrm\Modules\Audit\Infrastructure\Security\AuditEncryptionPolicy;
 use FlexCrm\Modules\Audit\Infrastructure\Security\AuditProcessScope;
 use FlexCrm\Modules\Audit\Infrastructure\Security\JcsAuditCanonicalizer;
 use FlexCrm\Modules\Audit\Infrastructure\Security\SodiumAuditSigner;
 use FlexCrm\Modules\Audit\Infrastructure\Transport\AuditIngestor;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Connection;
+use Illuminate\Foundation\Application as LaravelApplication;
 use Illuminate\Routing\Router;
 use Illuminate\Support\ServiceProvider;
 
@@ -60,12 +63,13 @@ final class EventsAuditServiceProvider extends ServiceProvider
             ->give(fn () => $this->app->make(FileSecrets::class.'@audit'));
         $this->app->when(PgAuditArchiveCopy::class)->needs(Connection::class)->give(fn () => $this->app->make('db')->connection());
         $this->app->bind(AuditIngestor::class, static fn (Application $app) =>
-            new AuditIngestor($app->make(AppendAuditRecordAction::class), $app->make(AuditProcessScope::class)->resolve(...)));
+            new AuditIngestor($app->make(AppendAuditRecordAction::class), $app->make(AuditProcessScope::class)->resolve(...),
+                $app->make(AuditEncryptionPolicy::class), $app->make(AppendEncryptedAuditRecordAction::class)));
     }
 
     public function boot(Router $router): void
     {
-        if ($this->app->routesAreCached()) {
+        if ($this->app instanceof LaravelApplication && $this->app->routesAreCached()) {
             return;
         }
         $routes = 'FlexCrm\\Modules\\Audit\\Presentation\\Http\\AuditRoutes';

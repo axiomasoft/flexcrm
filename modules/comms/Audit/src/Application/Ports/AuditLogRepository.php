@@ -10,7 +10,9 @@ use FlexCrm\Modules\Audit\Domain\AuditPartition;
 
 interface AuditLogRepository
 {
-    public function append(ScopeContext $scope, array $row): string;
+    public function append(ScopeContext $scope, array $row, ?string $inputHash = null): string;
+
+    public function replay(ScopeContext $scope, string $operationId, string $inputHash): ?string;
 
     /** @return list<array<string,mixed>> */
     public function poll(ScopeContext $scope, AuditCursor $cursor, int $limit, ?AuditPartition $partition = null): array;

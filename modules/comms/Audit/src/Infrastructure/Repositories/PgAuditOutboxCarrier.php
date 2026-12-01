@@ -25,7 +25,7 @@ final readonly class PgAuditOutboxCarrier implements AuditOutboxCarrier
             throw new InvalidArgumentException('Outbox event payload commitment does not match.');
         }
         foreach ($consumers as $consumer) {
-            if (!is_string($consumer) || preg_match('/\A[a-z][a-z0-9._-]{0,62}\z/', $consumer) !== 1) {
+            if (preg_match('/\A[a-z][a-z0-9._-]{0,62}\z/', $consumer) !== 1) {
                 throw new InvalidArgumentException('Invalid audit outbox consumer.');
             }
         }

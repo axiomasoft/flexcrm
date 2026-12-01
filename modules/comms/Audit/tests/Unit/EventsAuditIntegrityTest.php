@@ -4,20 +4,44 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Audit\Tests\Unit;
 
+use FlexChassis\Kernel\Database\TransactionState;
+use FlexChassis\Outbox\Contracts\ConsumedDelivery;
+use FlexChassis\Outbox\Contracts\DirtySetSignalInterface;
+use FlexChassis\Outbox\Contracts\EventPublisherInterface;
+use FlexChassis\Outbox\Transport\NatsJetStreamTriggerSeam;
+use FlexChassis\Outbox\Transport\NatsPublishBridgeInterface;
+use FlexChassis\Outbox\Writer\OutboxWriter;
+use FlexChassis\Runtime\FileSecrets;
 use FlexChassis\Testing\ModuleTestCase;
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
+use FlexCrm\Modules\Audit\Application\Actions\AppendAuditRecordAction;
+use FlexCrm\Modules\Audit\Application\Actions\AppendEncryptedAuditRecordAction;
+use FlexCrm\Modules\Audit\Application\Actions\VerifyAuditHistoryAction;
+use FlexCrm\Modules\Audit\Application\Ports\AuditEncryptionIntents;
+use FlexCrm\Modules\Audit\Application\Ports\AuditLogRepository;
+use FlexCrm\Modules\Audit\Application\Ports\AuditOutboxCarrier;
+use FlexCrm\Modules\Audit\Application\Ports\AuditSeals;
+use FlexCrm\Modules\Audit\Application\Ports\AuditTransportState;
 use FlexCrm\Modules\Audit\Application\Services\AuditMerkleVerifier;
 use FlexCrm\Modules\Audit\Contracts\AuditSigner;
+use FlexCrm\Modules\Audit\Contracts\AuditSubjectEncryption;
 use FlexCrm\Modules\Audit\Domain\ActiveAuditRole;
 use FlexCrm\Modules\Audit\Domain\AuditCanonicalRow;
 use FlexCrm\Modules\Audit\Domain\AuditCursor;
 use FlexCrm\Modules\Audit\Domain\AuditMerkleTree;
 use FlexCrm\Modules\Audit\Domain\AuditRedactor;
 use FlexCrm\Modules\Audit\Domain\AuditSignedHead;
+use FlexCrm\Modules\Audit\Infrastructure\Security\AuditEncryptionPolicy;
+use FlexCrm\Modules\Audit\Infrastructure\Security\AuditSignedGrant;
 use FlexCrm\Modules\Audit\Infrastructure\Security\JcsAuditCanonicalizer;
+use FlexCrm\Modules\Audit\Infrastructure\Transport\AuditIngestor;
 use FlexCrm\Modules\Audit\Infrastructure\Transport\NatsJetStreamEventPublisher;
+use FlexCrm\Modules\Audit\Infrastructure\Transport\PostgresOutboxEventPublisher;
 use FlexCrm\Modules\Audit\Tests\Support\AuditFixture as Fixture;
+use Illuminate\Database\ConnectionInterface;
 use InvalidArgumentException;
+use Ramsey\Uuid\Uuid;
+use RuntimeException;
 use UnexpectedValueException;
 
 final class EventsAuditIntegrityTest extends ModuleTestCase
@@ -106,8 +130,48 @@ final class EventsAuditIntegrityTest extends ModuleTestCase
     public function testCursorSupportsFullXid8AndRejectsOverflowingBigint(): void
     {
         self::assertSame('18446744073709551615', (new AuditCursor('18446744073709551615', '9223372036854775807'))->txId);
+        self::assertFalse((new AuditCursor('18446744073709551615'))->isAtOrBefore(new AuditCursor('18446744073709551614')));
         $this->expectException(InvalidArgumentException::class);
         new AuditCursor('18446744073709551615', '9223372036854775808');
+    }
+
+    public function testVerificationDistinguishesAnUnsealedTailFromAMissingFinalizedMembership(): void
+    {
+        $scope = Fixture::scope(role: null);
+        $row = $this->row();
+        $log = $this->createStub(AuditLogRepository::class);
+        $log->method('export')->willReturn(['snapshot_xmin' => '43', 'events' => [$row]]);
+        $seals = $this->createStub(AuditSeals::class);
+        $seals->method('proof')->willReturn(null);
+        $seals->method('cursor')->willReturnOnConsecutiveCalls(new AuditCursor('42', '11'), new AuditCursor('42', '12'));
+        $verify = new VerifyAuditHistoryAction($log, $seals, new AuditMerkleVerifier($this->canonical(), $this->createStub(AuditSigner::class)));
+
+        self::assertSame(['verified' => 0, 'unsealed' => 1], $verify->handle($scope, null));
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Missing Merkle membership within the finalized audit range');
+        $verify->handle($scope, null);
+    }
+
+    public function testOutboxOriginUsesAnOpaqueIdentifier(): void
+    {
+        $origin = 'external:thread-42';
+        $log = $this->createMock(AuditLogRepository::class);
+        $log->expects(self::once())->method('append')->willReturnCallback(function ($scope, array $row) use ($origin): string {
+            self::assertSame(Uuid::uuid5(Fixture::ACCOUNT, "flexcrm.audit.origin.v1\0comms\0entity\0".$origin)->toString(), $row['entity_id']);
+            self::assertSame(AuditRedactor::CHANGE, $row['after_diff']);
+
+            return Fixture::ENTITY;
+        });
+        $event = (new OutboxWriter())->buildEnvelope(
+            eventId: Fixture::ENTITY, eventType: 'messenger.message.updated', producerCell: 'comms', routingScope: 'intra_account',
+            accountId: Fixture::ACCOUNT, scopeId: Fixture::COMPANY, originScopeType: 'entity', originScopeId: $origin,
+            actorType: 'system', actorId: null, activeRoleId: null, orderingKey: 'thread', orderingSeq: 1,
+            revision: 1, traceparent: null, payload: ['after_diff' => ['body' => 'private']],
+        );
+        $time = $event->occurredAt->format(DATE_ATOM);
+        $ingestor = new AuditIngestor(new AppendAuditRecordAction(new AuditRedactor(), $log),
+            static fn (?string $company) => Fixture::scope(company: $company, role: null));
+        $ingestor->handle(new ConsumedDelivery(Fixture::ACTOR, $time, Fixture::ENTITY, $time, Fixture::ROLE, 1, 1, 0, $event));
     }
 
     public function testJetStreamConfigurationUsesPerAccountFnv1aAndSixtyFourFileStreams(): void
@@ -121,6 +185,179 @@ final class EventsAuditIntegrityTest extends ModuleTestCase
         self::assertSame('FLEXCRM_EVT_S63', $streams[63]['name']);
         self::assertSame('file', $streams[$shard]['storage']);
         self::assertSame(3, $streams[$shard]['num_replicas']);
+    }
+
+    public function testRedactorAcceptsCanonicalMultiCellEventsAndRejectsUntrustedNames(): void
+    {
+        $redactor = new AuditRedactor();
+        $actor = ['type' => 'system'];
+        $canonicalPairs = [
+            ['tenancy.account.activated', 'account'],
+            ['cns.ks_act.approved', 'ks_act'],
+            ['vaulter.node.created', 'node'],
+            ['messenger.message.updated', 'message'],
+            ['ai.tool.audited', 'tool'],
+        ];
+        foreach ($canonicalPairs as [$action, $entity]) {
+            $row = $redactor->redact(
+                array_replace(Fixture::input(), ['action' => $action, 'entity_type' => $entity]),
+                Fixture::COMPANY,
+                Fixture::ENTITY,
+                $actor,
+                null,
+            );
+            self::assertSame($action, $row['action']);
+            self::assertSame($entity, $row['entity_type']);
+        }
+
+        foreach ([
+            ['alice.bob', 'alice'],
+            ['messenger.message.updated', 'deal'],
+            ['unregistered.event.happened', 'message'],
+        ] as [$badAction, $badEntity]) {
+            try {
+                $redactor->redact(
+                    array_replace(Fixture::input(), ['action' => $badAction, 'entity_type' => $badEntity]),
+                    Fixture::COMPANY,
+                    Fixture::ENTITY,
+                    $actor,
+                    null,
+                );
+                self::fail("Expected rejection for {$badAction}/{$badEntity}.");
+            } catch (InvalidArgumentException) {
+                self::addToAssertionCount(1);
+            }
+        }
+    }
+
+    public function testOutboxIngestorEnforcesProducerCellAndEncryptsThroughEntitlementPolicy(): void
+    {
+        $dir = sys_get_temp_dir().'/audit-ingestor-'.bin2hex(random_bytes(6));
+        mkdir($dir, 0700, true);
+        $previous = getenv('AUDIT_PII_ENTITLEMENT_FILE');
+        putenv('AUDIT_PII_ENTITLEMENT_FILE=entitlement');
+        try {
+            $keys = sodium_crypto_sign_keypair();
+            file_put_contents($dir.'/entitlement-verification.json', json_encode([
+                'keys' => ['k1' => base64_encode(sodium_crypto_sign_publickey($keys))],
+            ], JSON_THROW_ON_ERROR));
+            $jcs = new JcsCanonicalizer();
+            $encode = static fn (array $data): string => sodium_bin2base64(
+                $jcs->canonicalize(json_encode($data, JSON_THROW_ON_ERROR), zeroFloat: true),
+                SODIUM_BASE64_VARIANT_URLSAFE_NO_PADDING,
+            );
+            $unsigned = $encode(['alg' => 'EdDSA', 'kid' => 'k1', 'typ' => 'flexcrm-audit-entitlement+jwt'])
+                .'.'.$encode([
+                    'account_id' => Fixture::ACCOUNT, 'incarnation' => Fixture::scope()->incarnation, 'policy_epoch' => 1,
+                    'base_plan' => 'holding_enterprise@2026-01', 'subject_encryption_opt_in' => true,
+                    'aud' => 'comms-audit', 'iat' => time(), 'exp' => time() + 30,
+                ]);
+            $token = $unsigned.'.'.sodium_bin2base64(
+                sodium_crypto_sign_detached($unsigned, sodium_crypto_sign_secretkey($keys)),
+                SODIUM_BASE64_VARIANT_URLSAFE_NO_PADDING,
+            );
+            file_put_contents($dir.'/entitlement', $token);
+
+            $intentPrepared = false;
+            $appended = [];
+            $log = $this->createMock(AuditLogRepository::class);
+            $log->expects(self::once())->method('append')->willReturnCallback(function ($scope, array $row) use (&$appended): string {
+                $appended = $row;
+
+                return Fixture::ENTITY;
+            });
+            $intents = $this->createMock(AuditEncryptionIntents::class);
+            $intents->expects(self::once())->method('prepare')->willReturnCallback(function () use (&$intentPrepared): void {
+                $intentPrepared = true;
+            });
+            $kms = $this->createMock(AuditSubjectEncryption::class);
+            $kms->expects(self::once())->method('encrypt')->willReturnCallback(function () use (&$intentPrepared): array {
+                self::assertTrue($intentPrepared);
+
+                return ['pii_diff_ciphertext' => 'bada55', 'pii_subject_key_id' => Fixture::ENTITY];
+            });
+
+            $append = new AppendAuditRecordAction(new AuditRedactor(), $log);
+            $ingestor = new AuditIngestor(
+                $append,
+                static fn (?string $company) => Fixture::scope(company: $company, role: null),
+                new AuditEncryptionPolicy(new FileSecrets($dir), new AuditSignedGrant(new FileSecrets($dir), new JcsCanonicalizer())),
+                new AppendEncryptedAuditRecordAction($append, $intents, $kms),
+            );
+
+            $event = (new OutboxWriter())->buildEnvelope(
+                eventId: Fixture::ENTITY, eventType: 'cns.ks_act.approved', producerCell: 'crm', routingScope: 'intra_account',
+                accountId: Fixture::ACCOUNT, scopeId: Fixture::COMPANY, originScopeType: 'entity', originScopeId: 'ks-act:99',
+                actorType: 'system', actorId: null, activeRoleId: null, orderingKey: 'ks-act', orderingSeq: 1,
+                revision: 1, traceparent: null, payload: ['pii_subject_id' => Fixture::ACTOR, 'after_diff' => ['secret' => 'v']],
+            );
+            $time = $event->occurredAt->format(DATE_ATOM);
+            $ingestor->handle(new ConsumedDelivery(Fixture::ACTOR, $time, Fixture::ENTITY, $time, Fixture::ROLE, 1, 1, 0, $event));
+            self::assertSame('cns.ks_act.approved', $appended['action']);
+            self::assertSame('ks_act', $appended['entity_type']);
+            self::assertSame('bada55', $appended['pii_diff_ciphertext']);
+            self::assertSame(Fixture::ENTITY, $appended['pii_subject_key_id']);
+
+            $spoofed = (new OutboxWriter())->buildEnvelope(
+                eventId: '0194f3a2-0000-7000-8000-000000000302', eventType: 'crm.deal.won', producerCell: 'files', routingScope: 'intra_account',
+                accountId: Fixture::ACCOUNT, scopeId: Fixture::COMPANY, originScopeType: 'entity', originScopeId: Fixture::ENTITY,
+                actorType: 'system', actorId: null, activeRoleId: null, orderingKey: 'deal', orderingSeq: 1,
+                revision: 1, traceparent: null, payload: ['after_diff' => ['amount' => 10]],
+            );
+            $this->expectException(InvalidArgumentException::class);
+            $ingestor->handle(new ConsumedDelivery(Fixture::ACTOR, $time, '0194f3a2-0000-7000-8000-000000000302', $time, Fixture::ROLE, 1, 1, 0, $spoofed));
+        } finally {
+            putenv($previous === false ? 'AUDIT_PII_ENTITLEMENT_FILE' : 'AUDIT_PII_ENTITLEMENT_FILE='.$previous);
+            array_map('unlink', glob($dir.'/*') ?: []);
+            @rmdir($dir);
+        }
+    }
+
+    public function testNatsPublisherFlushesDeferredMessagesOutsideTransactions(): void
+    {
+        $txLevel = 0;
+        $db = $this->createMock(ConnectionInterface::class);
+        $db->method('transactionLevel')->willReturnCallback(static function () use (&$txLevel): int { return $txLevel; });
+        $db->method('beginTransaction')->willReturnCallback(static function () use (&$txLevel): void { ++$txLevel; });
+        $db->method('commit')->willReturnCallback(static function () use (&$txLevel): void { --$txLevel; });
+        $db->method('rollBack')->willReturnCallback(static function () use (&$txLevel): void { --$txLevel; });
+        $db->method('statement')->willReturn(true);
+        $db->method('scalar')->willReturn(true);
+        $db->method('selectOne')->willReturnCallback(static fn (string $sql): object => str_contains($sql, 'publish_event_v1')
+            ? (object) ['created_at' => '2026-06-02T00:00:00Z']
+            : (object) ['binding_ok' => true, 'backend_pid' => 1]);
+
+        $primaryOutbox = $this->createStub(EventPublisherInterface::class);
+        $bridge = $this->createMock(NatsPublishBridgeInterface::class);
+        $bridge->expects(self::once())->method('publish')->willReturnCallback(static function () use (&$txLevel): bool {
+            self::assertSame(0, $txLevel);
+
+            return true;
+        });
+        $seam = new NatsJetStreamTriggerSeam(
+            $primaryOutbox,
+            $this->createStub(DirtySetSignalInterface::class),
+            new OutboxWriter(),
+            NatsJetStreamEventPublisher::router(),
+            $bridge,
+        );
+        $state = $this->createStub(AuditTransportState::class);
+        $state->method('active')->willReturn(true);
+        $publisher = new NatsJetStreamEventPublisher(
+            $db,
+            new PostgresOutboxEventPublisher($this->createStub(AuditOutboxCarrier::class)),
+            $state,
+            $seam,
+        );
+        $event = (new OutboxWriter())->buildEnvelope(
+            eventId: Fixture::ENTITY, eventType: 'messenger.message.updated', producerCell: 'comms', routingScope: 'intra_account',
+            accountId: Fixture::ACCOUNT, scopeId: Fixture::COMPANY, originScopeType: 'entity', originScopeId: Fixture::ENTITY,
+            actorType: 'system', actorId: null, activeRoleId: null, orderingKey: 'thread', orderingSeq: 1,
+            revision: 1, traceparent: null, payload: ['after_diff' => ['ok' => true]],
+        );
+
+        $receipt = $publisher->publish(Fixture::scope(role: null), $event, ['analytics']);
+        self::assertSame(Fixture::ENTITY, $receipt->eventId);
     }
 
     private function row(): array

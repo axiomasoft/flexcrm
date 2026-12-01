@@ -8,5 +8,5 @@ use FlexChassis\Kernel\Scope\ScopeContext;
 
 interface AuditEncryptionIntents
 {
-    public function prepare(ScopeContext $scope, string $operationId, string $subjectId): void;
+    public function prepare(ScopeContext $scope, string $operationId, string $subjectId, string $inputHash): void;
 }

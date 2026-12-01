@@ -8,5 +8,6 @@ use FlexChassis\Kernel\Scope\ScopeContext;
 
 interface AuditOutboxLoad
 {
-    public function oldestPendingAgeMs(ScopeContext $scope): ?int;
+    /** @return array{published_count: int, oldest_pending_age_ms: int}|null */
+    public function sample(ScopeContext $scope): ?array;
 }

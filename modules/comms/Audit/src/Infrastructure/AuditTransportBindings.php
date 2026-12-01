@@ -16,6 +16,10 @@ use FlexCrm\Modules\Audit\Contracts\AuditAnchor;
 use FlexCrm\Modules\Audit\Contracts\AuditArchiveStorage;
 use FlexCrm\Modules\Audit\Contracts\AuditSubjectEncryption;
 use FlexCrm\Modules\Audit\Contracts\EventPublisherPort;
+use FlexCrm\Modules\Audit\Infrastructure\Security\AuditEncryptionPolicy;
+use FlexCrm\Modules\Audit\Infrastructure\Security\AuditSignedGrant;
+use FlexCrm\Modules\Audit\Infrastructure\Security\AuditWireAdmission;
+use FlexCrm\Modules\Audit\Infrastructure\Security\PgAuditWireAdmission;
 use FlexCrm\Modules\Audit\Infrastructure\Transport\AwsAuditArchiveStorage;
 use FlexCrm\Modules\Audit\Infrastructure\Transport\HttpAuditAnchor;
 use FlexCrm\Modules\Audit\Infrastructure\Transport\HttpAuditSubjectEncryption;
@@ -29,8 +33,10 @@ final class AuditTransportBindings
     {
         $app->singleton(FileSecrets::class.'@audit', static fn () =>
             new FileSecrets((string) (getenv('AUDIT_SECRET_DIR') ?: '/run/secrets/comms/audit')));
-        $app->when([HttpAuditAnchor::class, HttpAuditSubjectEncryption::class])->needs(FileSecrets::class)
+        $app->when([AuditEncryptionPolicy::class, AuditSignedGrant::class, HttpAuditAnchor::class, HttpAuditSubjectEncryption::class])
+            ->needs(FileSecrets::class)
             ->give(static fn () => $app->make(FileSecrets::class.'@audit'));
+        $app->bindIf(AuditWireAdmission::class, PgAuditWireAdmission::class);
         $app->when(HttpAuditAnchor::class)->needs('$url')->give(static fn () => (string) getenv('AUDIT_ANCHOR_URL'));
         $app->when(HttpAuditSubjectEncryption::class)->needs('$url')->give(static fn () => (string) getenv('AUDIT_SUBJECT_KMS_URL'));
         $app->when(AwsAuditArchiveStorage::class)->needs('$bucket')->give(static fn () => (string) getenv('AUDIT_ARCHIVE_BUCKET'));

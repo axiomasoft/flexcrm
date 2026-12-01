@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Audit\Infrastructure\Transport;
 
 use FlexChassis\Kernel\Database\TenantSqlTransaction;
+use FlexChassis\Kernel\Database\TransactionState;
 use FlexChassis\Kernel\Events\EventEnvelope;
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexChassis\Outbox\Transport\Nats64ShardSubjectRouter;
@@ -15,6 +16,7 @@ use FlexCrm\Modules\Audit\Contracts\PublishedEventReceipt;
 use FlexCrm\Modules\Audit\Domain\AuditScope;
 use Illuminate\Database\ConnectionInterface;
 use InvalidArgumentException;
+use Throwable;
 
 final readonly class NatsJetStreamEventPublisher implements EventPublisherPort
 {
@@ -37,8 +39,16 @@ final readonly class NatsJetStreamEventPublisher implements EventPublisherPort
 
         $this->seam->activateForAccount($event->accountId);
         try {
-            $receipt = TenantSqlTransaction::run($this->db, $scope,
-                fn () => $this->seam->publish($this->db, $event, [...$consumers, AuditIngestor::CONSUMER]));
+            try {
+                $receipt = TenantSqlTransaction::run($this->db, $scope,
+                    fn () => $this->seam->publish($this->db, $event, [...$consumers, AuditIngestor::CONSUMER]));
+            } catch (Throwable $error) {
+                $this->seam->discardDeferredMessages($this->db);
+                throw $error;
+            }
+            if (!TransactionState::isOpen($this->db)) {
+                $this->seam->flushDeferredMessages($this->db);
+            }
         } finally {
             $this->seam->deactivateForAccount($event->accountId);
         }

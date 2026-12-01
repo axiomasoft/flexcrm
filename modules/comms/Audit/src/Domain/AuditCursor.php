@@ -25,4 +25,14 @@ final readonly class AuditCursor
     {
         return new self($event['tx_id'], $event['seq']);
     }
+
+    public function isAtOrBefore(self $other): bool
+    {
+        $txOrder = (strlen($this->txId) <=> strlen($other->txId)) ?: strcmp($this->txId, $other->txId);
+        if ($txOrder !== 0) {
+            return $txOrder < 0;
+        }
+
+        return ((strlen($this->seq) <=> strlen($other->seq)) ?: strcmp($this->seq, $other->seq)) <= 0;
+    }
 }

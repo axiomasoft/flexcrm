@@ -9,6 +9,7 @@
         "axiomasoft/flex-runtime": "^1.0",
         "axiomasoft/flex-wire": "^1.0",
         "laravel/framework": "^13.44",
+        "ramsey/uuid": "^4.10",
         "symfony/process": "^8.0"
     },
     "autoload": {

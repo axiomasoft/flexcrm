@@ -11,14 +11,16 @@ final class AuditMaintenanceCommands
 {
     public static function register(): void
     {
-        Artisan::starting(static fn (Artisan $artisan) => $artisan->resolveCommands([
-            EnsureAuditPartitionsCommand::class,
-            SealAuditMerkleCommand::class,
-            VerifyAuditMerkleCommand::class,
-            ArchiveAuditPartitionsCommand::class,
-            ConsumeAuditOutboxCommand::class,
-            ObserveAuditTransportCommand::class,
-        ]));
+        Artisan::starting(static function (Artisan $artisan): void {
+            $artisan->resolveCommands([
+                EnsureAuditPartitionsCommand::class,
+                SealAuditMerkleCommand::class,
+                VerifyAuditMerkleCommand::class,
+                ArchiveAuditPartitionsCommand::class,
+                ConsumeAuditOutboxCommand::class,
+                ObserveAuditTransportCommand::class,
+            ]);
+        });
     }
 
     public static function schedule(Schedule $schedule): void
@@ -30,6 +32,7 @@ final class AuditMaintenanceCommands
             $schedule->command('audit:partitions:archive-expired')->hourly();
         } elseif ($process === 'worker') {
             $schedule->command('audit:outbox:consume')->everyTenSeconds();
+            $schedule->command('audit:transport:observe')->everyTenSeconds()->withoutOverlapping(1);
         }
     }
 }

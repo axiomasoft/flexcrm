@@ -8,6 +8,10 @@ use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexChassis\Outbox\Contracts\ConsumedDelivery;
 use FlexChassis\Outbox\Contracts\ConsumerHandlerInterface;
 use FlexCrm\Modules\Audit\Application\Actions\AppendAuditRecordAction;
+use FlexCrm\Modules\Audit\Application\Actions\AppendEncryptedAuditRecordAction;
+use FlexCrm\Modules\Audit\Domain\AuditRedactor;
+use FlexCrm\Modules\Audit\Infrastructure\Security\AuditEncryptionPolicy;
+use Ramsey\Uuid\Uuid;
 use RuntimeException;
 
 final readonly class AuditIngestor implements ConsumerHandlerInterface
@@ -15,7 +19,8 @@ final readonly class AuditIngestor implements ConsumerHandlerInterface
     public const string CONSUMER = 'events_audit';
 
     /** @param \Closure(?string): ScopeContext $scopeForCompany */
-    public function __construct(private AppendAuditRecordAction $append, private \Closure $scopeForCompany) {}
+    public function __construct(private AppendAuditRecordAction $append, private \Closure $scopeForCompany,
+        private ?AuditEncryptionPolicy $policy = null, private ?AppendEncryptedAuditRecordAction $encrypted = null) {}
 
     public function consumerName(): string
     {
@@ -31,14 +36,44 @@ final readonly class AuditIngestor implements ConsumerHandlerInterface
             throw new RuntimeException('Outbox delivery does not match the audit worker tenant.');
         }
 
-        $this->append->handle($scope, [
-            'action' => $event->eventType,
-            'entity_type' => $event->originScopeType,
-            'entity_id' => $event->originScopeId,
+        $inputHash = hash('sha256', json_encode([
+            $event->eventType, $event->producerCell, $event->originScopeType, $event->originScopeId,
+            $event->actorType, $event->actorId, $event->activeRoleId, $event->traceparent, $event->payloadSha256,
+        ], JSON_THROW_ON_ERROR));
+        if ($this->append->replay($scope, $event->eventId, $inputHash) !== null) {
+            return;
+        }
+        $originScopes = ['control_plane', 'account', 'company', 'department', 'entity', 'vertical'];
+        if (!in_array($event->originScopeType, $originScopes, true)
+            || preg_match('/\A[A-Za-z0-9:._-]{1,128}\z/', $event->originScopeId) !== 1) {
+            throw new \InvalidArgumentException('Audit outbox event carries invalid origin scope metadata.');
+        }
+        [$action, $entityType] = \FlexCrm\Modules\Audit\Domain\AuditEventNames::resolveForCell(
+            $event->producerCell,
+            $event->eventType,
+        );
+        $input = [
+            'action' => $action,
+            'entity_type' => $entityType,
+            'entity_id' => AuditRedactor::uuid($event->originScopeId) ? $event->originScopeId : Uuid::uuid5(
+                $event->accountId,
+                implode("\0", ['flexcrm.audit.origin.v1', $event->producerCell, $event->originScopeType, $event->originScopeId]),
+            )->toString(),
             'before_diff' => $event->payload['before_diff'] ?? null,
             'after_diff' => $event->payload['after_diff'] ?? null,
-        ], $event->eventId, [
+            'pii_subject_id' => $event->payload['pii_subject_id'] ?? null,
+        ];
+        $actor = [
             'type' => $event->actorType, 'id' => $event->actorId, 'active_role_id' => $event->activeRoleId,
-        ], $event->traceparent);
+        ];
+        $subject = $event->actorType === 'anonymous' ? null : $this->policy?->subject($scope, $input);
+        if ($subject !== null) {
+            $encrypted = $this->encrypted ?? throw new RuntimeException('Audit subject encryption is unavailable.');
+            $row = $encrypted->prepare($scope, $input, $event->eventId, $subject, $actor, $event->traceparent, $inputHash);
+            $this->append->appendPrepared($scope, $row, $inputHash);
+
+            return;
+        }
+        $this->append->handle($scope, $input, $event->eventId, $actor, $event->traceparent, $inputHash);
     }
 }

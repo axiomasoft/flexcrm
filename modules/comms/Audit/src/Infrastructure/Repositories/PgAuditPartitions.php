@@ -17,6 +17,13 @@ final readonly class PgAuditPartitions implements AuditPartitions
 
     public function ensure(): void
     {
+        $this->requireMaintenance();
+        $this->requireOwnership('sys_audit_log');
+        $this->createUpcoming();
+    }
+
+    public function createUpcoming(): void
+    {
         $current = new DateTimeImmutable((string) $this->db->scalar(
             "SELECT to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-01')",
         ).'T00:00:00Z');

@@ -21,11 +21,10 @@ final class AuditRedactor
         $action = $input['action'] ?? null;
         $type = $input['entity_type'] ?? null;
         $id = $input['entity_id'] ?? null;
-        if (!is_string($action) || !preg_match('/\A[a-z][a-z0-9_]*(?:[.][a-z][a-z0-9_]*){1,5}\z/', $action)
-            || strlen($action) > 128 || !is_string($type) || !preg_match('/\A[a-z][a-z_]{0,47}\z/', $type)
-            || !self::uuid($id) || !self::uuid($operationId) || ($companyId !== null && !self::uuid($companyId))) {
-            throw new InvalidArgumentException('Audit requires a named action and opaque identifiers.');
+        if (!self::uuid($id) || !self::uuid($operationId) || ($companyId !== null && !self::uuid($companyId))) {
+            throw new InvalidArgumentException('Audit requires opaque UUID identifiers.');
         }
+        [$action, $type] = AuditEventNames::resolve($action, $type);
         $kind = $actor['type'] ?? null;
         if (!in_array($kind, ['human', 'user', 'ai_agent', 'service', 'system', 'anonymous'], true)) {
             throw new InvalidArgumentException('Unknown audit actor type.');

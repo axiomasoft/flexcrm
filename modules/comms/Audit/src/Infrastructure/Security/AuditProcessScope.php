@@ -8,11 +8,31 @@ use FlexChassis\Kernel\Scope\SchemaSearchPath;
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexChassis\Kernel\Scope\ScopeMode;
 use FlexChassis\Kernel\Scope\TenantBindingExpectation;
+use FlexChassis\Wire\Signing\WireContext;
+use FlexChassis\Wire\WireError;
+use FlexCrm\Modules\Audit\Domain\AuditRedactor;
 use FlexCrm\Modules\Audit\Domain\AuditScope;
 use RuntimeException;
 
 final class AuditProcessScope
 {
+    public function forIdentity(WireContext $identity, array $visible, int $timeoutMs): ScopeContext
+    {
+        $process = $this->resolve();
+        if ($identity->accountId !== $process->accountId || $identity->incarnation !== $process->incarnation
+            || $identity->companyMode->isSystem() || $identity->companyId === null || $identity->activeRoleId === null
+            || !array_is_list($visible) || !in_array($identity->companyId, $visible, true)
+            || count($visible) !== count(array_filter($visible, AuditRedactor::uuid(...)))
+            || ($identity->companyMode === ScopeMode::Scoped && $visible !== [$identity->companyId])) {
+            throw new WireError('audit_scope_denied', 403, 'The identity does not match the audit tenant and company scope.');
+        }
+
+        return new ScopeContext('flexcrm', $process->accountId, $process->incarnation, $identity->companyId,
+            $identity->companyMode, $visible, $identity->actorId, $identity->activeRoleId, $process->searchPath,
+            activeRoleSlug: $identity->activeRoleSlug, scopeGucNoun: 'company', binding: $process->binding,
+            statementTimeoutMs: $timeoutMs);
+    }
+
     public function resolve(?string $companyId = null): ScopeContext
     {
         $incarnation = $this->required('AUDIT_TENANT_INCARNATION');

@@ -17,15 +17,15 @@ final readonly class ObserveAuditOutboxLoadAction
         private AuditTransportState $state,
     ) {}
 
-    public function handle(ScopeContext $scope, int $measuredEps): bool
+    public function handle(ScopeContext $scope): bool
     {
         AuditScope::requireBound($scope);
-        if (!$scope->scopeMode->isSystem() || $measuredEps < 0) {
-            throw new InvalidArgumentException('Audit transport sampling requires a maintenance scope and a measured events rate.');
+        if (!$scope->scopeMode->isSystem()) {
+            throw new InvalidArgumentException('Audit transport sampling requires a worker system scope.');
         }
-        $age = $this->load->oldestPendingAgeMs($scope);
+        $sample = $this->load->sample($scope);
 
-        return $this->state->observe($scope, $age !== null && $measuredEps > 200,
-            $age !== null && $age > 1000);
+        return $this->state->observe($scope, $sample['published_count'] ?? null,
+            ($sample['oldest_pending_age_ms'] ?? 0) > 1000);
     }
 }

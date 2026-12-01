@@ -15,7 +15,7 @@ final class AuditPolicies
     private const ACTOR = "(SELECT NULLIF(current_setting('flexcrm.actor_id', true), '')::uuid) IS NOT NULL";
     private const ROLE = "(SELECT NULLIF(current_setting('flexcrm.active_role_id', true), '')::uuid) IS NOT NULL";
     private const COMPANY = "(SELECT NULLIF(current_setting('flexcrm.company_id', true), '')::uuid)";
-    private const VISIBLE = "(SELECT NULLIF(current_setting('flexcrm.visible_company_ids', true), '')::uuid[])";
+    private const VISIBLE = "(SELECT NULLIF(current_setting('flexcrm.visible_company_ids', true), ''))::uuid[]";
     private const MODE = "(SELECT NULLIF(current_setting('flexcrm.company_mode', true), ''))";
     private const DENY = 'false AND '.self::ACCOUNT;
 

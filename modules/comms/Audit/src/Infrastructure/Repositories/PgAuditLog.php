@@ -26,29 +26,42 @@ final readonly class PgAuditLog implements AuditLogRepository
 
     public function __construct(private ConnectionInterface $db, private AuditCanonicalRow $canonical) {}
 
-    public function append(ScopeContext $scope, array $row): string
+    public function append(ScopeContext $scope, array $row, ?string $inputHash = null): string
     {
         AuditScope::requireBound($scope);
 
-        return TenantSqlTransaction::run($this->db, $scope, fn () => $this->appendInScope($row));
+        return TenantSqlTransaction::run($this->db, $scope, fn () => $this->appendInScope($row,
+            $inputHash ?? hash('sha256', $this->canonical->encode($row))));
     }
 
-    private function appendInScope(array $row): string
+    public function replay(ScopeContext $scope, string $operationId, string $inputHash): ?string
+    {
+        AuditScope::requireBound($scope);
+
+        return TenantSqlTransaction::readOnly($this->db, $scope, fn () => $this->receipt($operationId, $inputHash));
+    }
+
+    private function receipt(string $operation, string $digest): ?string
+    {
+        $receipt = $this->db->selectOne(
+            'SELECT event_id, input_hash FROM audit.sys_audit_append_receipts WHERE operation_id = ?', [$operation], false,
+        );
+        if ($receipt !== null && !hash_equals($receipt->input_hash, $digest)) {
+            throw new WireError('audit_operation_conflict', 409, 'Audit operation was already used.');
+        }
+
+        return $receipt?->event_id;
+    }
+
+    private function appendInScope(array $row, string $digest): string
     {
         $operation = $row['operation_id'];
-        $digest = hash('sha256', $this->canonical->encode($row));
         if (!$this->db->scalar('SELECT pg_try_advisory_xact_lock(hashtextextended(?, 6402))', [$operation])) {
             throw new WireError('audit_append_in_progress', 409, 'Audit append is in progress.', true);
         }
-        $receipt = $this->db->selectOne(
-            'SELECT event_id, input_hash FROM audit.sys_audit_append_receipts WHERE operation_id = ?', [$operation],
-        );
+        $receipt = $this->receipt($operation, $digest);
         if ($receipt !== null) {
-            if (!hash_equals($receipt->input_hash, $digest)) {
-                throw new WireError('audit_operation_conflict', 409, 'Audit operation was already used.');
-            }
-
-            return $receipt->event_id;
+            return $receipt;
         }
 
         $generated = $this->db->selectOne(<<<'SQL'

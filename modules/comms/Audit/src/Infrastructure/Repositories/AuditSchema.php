@@ -15,6 +15,12 @@ final class AuditSchema
         if ((int) DB::scalar('SHOW server_version_num') < 190000) {
             throw new RuntimeException('EventsAudit requires PostgreSQL 19.');
         }
+        if (!DB::scalar("SELECT pg_has_role(current_user, 'comms_social_maintenance', 'SET')")) {
+            throw new RuntimeException('Grant comms_social_migrator SET on comms_social_maintenance for the audit migration.');
+        }
+        if (!DB::scalar("SELECT has_schema_privilege('comms_social_maintenance', 'audit', 'CREATE')")) {
+            DB::statement('GRANT CREATE ON SCHEMA audit TO comms_social_maintenance');
+        }
 
         DB::unprepared(<<<'SQL'
             CREATE TABLE audit.sys_audit_log (
@@ -65,7 +71,8 @@ final class AuditSchema
             ) PARTITION BY RANGE (created_at);
             CREATE INDEX ON audit.sys_audit_log USING brin (created_at, seq)
                 WITH (pages_per_range = 32, autosummarize = on);
-            CREATE INDEX ON audit.sys_audit_log USING brin (tx_id)
+            -- Stock PostgreSQL has no BRIN operator class for xid8. Numeric preserves its unsigned range.
+            CREATE INDEX ON audit.sys_audit_log USING brin ((tx_id::text::numeric))
                 WITH (pages_per_range = 32, autosummarize = on);
             CREATE INDEX ON audit.sys_audit_log (tx_id, seq);
             CREATE INDEX ON audit.sys_audit_log (company_id, created_at DESC, seq DESC);
@@ -82,7 +89,8 @@ final class AuditSchema
             CREATE TABLE audit.sys_audit_encryption_intents (
                 operation_id text PRIMARY KEY,
                 company_id uuid,
-                subject_id uuid NOT NULL
+                subject_id uuid NOT NULL,
+                input_hash text NOT NULL CHECK (length(input_hash) = 64)
             );
             CREATE INDEX ON audit.sys_audit_encryption_intents (company_id, operation_id);
 
@@ -99,6 +107,7 @@ final class AuditSchema
             CREATE TABLE audit.sys_audit_transport_state (
                 account_id uuid PRIMARY KEY,
                 sampled_at timestamptz NOT NULL,
+                published_count bigint,
                 eps_since timestamptz,
                 oldest_since timestamptz
             );
@@ -213,18 +222,10 @@ final class AuditSchema
         DB::unprepared($wire->schemaSql('flexcrm.account_id'));
         (new AuditPolicies())->install();
         $partitions = new PgAuditPartitions(DB::connection());
-        $partitions->ensure();
-        if (DB::scalar("SELECT pg_has_role(current_user, 'comms_social_maintenance', 'SET')
-            AND has_schema_privilege('comms_social_maintenance', 'audit', 'CREATE')")) {
-            foreach ($partitions->attached() as $partition) {
-                DB::statement("ALTER TABLE audit.{$partition->name} OWNER TO comms_social_maintenance");
-            }
-            DB::statement('ALTER TABLE audit.sys_audit_log OWNER TO comms_social_maintenance');
-        } elseif (DB::scalar('SELECT current_user') === 'comms_social_migrator') {
-            foreach ($partitions->attached() as $partition) {
-                DB::statement("ALTER TABLE audit.{$partition->name} OWNER TO comms_social_owner");
-            }
-            DB::statement('ALTER TABLE audit.sys_audit_log OWNER TO comms_social_owner');
+        $partitions->createUpcoming();
+        foreach ($partitions->attached() as $partition) {
+            DB::statement("ALTER TABLE audit.{$partition->name} OWNER TO comms_social_maintenance");
         }
+        DB::statement('ALTER TABLE audit.sys_audit_log OWNER TO comms_social_maintenance');
     }
 }

@@ -11,7 +11,7 @@ final readonly class AuditMerkleTree
     /** @var list<list<string>> */
     private array $levels;
 
-    /** @param non-empty-list<string> $leaves Binary SHA-256 digests in transaction cursor order. */
+    /** @param list<string> $leaves Binary SHA-256 digests in transaction cursor order. */
     public function __construct(array $leaves)
     {
         if ($leaves === [] || count(array_filter($leaves, static fn (string $leaf) => strlen($leaf) !== 32)) !== 0) {

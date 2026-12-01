@@ -14,9 +14,10 @@ final class VerifyAuditMerkleCommand extends Command
 
     public function handle(AuditProcessScope $context, VerifyAuditHistoryAction $verify): int
     {
-        $count = $verify->handle($context->resolve(), $this->argument('event'));
-        $this->info("Verified {$count} audit records.");
+        $result = $verify->handle($context->resolve(), $this->argument('event'));
+        $this->info("Verified {$result['verified']} audit records.");
+        $this->info("Unsealed audit records: {$result['unsealed']}.");
 
-        return self::SUCCESS;
+        return $result['verified'] > 0 ? self::SUCCESS : self::FAILURE;
     }
 }
