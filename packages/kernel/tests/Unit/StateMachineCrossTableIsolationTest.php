@@ -124,4 +124,34 @@ final class StateMachineCrossTableIsolationTest extends TestCase
             $db->rollBack();
         }
     }
+
+    public function test_preserves_quoted_identifier_case_in_allowed_and_protected_table_comparisons(): void
+    {
+        $guard = new StateMachineSqlGuard;
+        $db = new FakePgConnection;
+        $db->beginTransaction();
+
+        try {
+            $guard->runGuarded('custom', ['"MySchema"."MyTable"'], function () use ($guard, $db): void {
+                $guard->assertQueryAllowed('UPDATE "MySchema"."MyTable" SET status = \'won\' WHERE id = 1', $db);
+                $guard->assertQueryAllowed('UPDATE "MyTable" SET status = \'won\' WHERE id = 1', $db);
+
+                try {
+                    $guard->assertQueryAllowed('UPDATE myschema.mytable SET status = \'won\' WHERE id = 1', $db);
+                    $this->fail('Expected lowercase unquoted table not to match quoted mixed-case allowed table.');
+                } catch (DirectStateMutationException) {
+                    $this->addToAssertionCount(1);
+                }
+            }, $db);
+
+            $this->expectException(DirectStateMutationException::class);
+            $guard->assertQueryAllowed(
+                'UPDATE "MySchema"."MyTable" SET status = \'closed\' WHERE id = 1',
+                $db,
+                ['"MySchema"."MyTable"' => ['status']],
+            );
+        } finally {
+            $db->rollBack();
+        }
+    }
 }

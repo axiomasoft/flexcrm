@@ -20,84 +20,191 @@ final class SqlStatementAnalyzer
         $tableRefs = [];
         $mutations = [];
 
+        /** @var list<array{isFromFunction: bool, inWithList: bool, isRecursive: bool, cteScopeDepth: int, pendingCte: ?string}> $parenStack */
+        $parenStack = [];
+        /** @var list<array{depth: int, ctes: array<string, true>}> $scopeStack */
+        $scopeStack = [['depth' => 0, 'ctes' => []]];
+        /** @var array<int, SqlTableReference> $insertTargets */
+        $insertTargets = [];
+        /** @var array<int, SqlTableReference> $mergeTargets */
+        $mergeTargets = [];
+
         $i = 0;
         while ($i < $count) {
             $tok = $tokens[$i];
 
-            // 1. CTE declarations: WITH [RECURSIVE] cte_name [(cols)] AS [NOT] [MATERIALIZED] (...)
-            if ($tok === 'with') {
-                $pos = $i + 1;
-                if (($tokens[$pos] ?? null) === 'recursive') {
-                    ++$pos;
-                }
-                while ($pos < $count && self::isIdentifierToken($tokens[$pos])) {
-                    $cteName = strtolower(self::unquoteIdentifier($tokens[$pos]));
-                    $look = $pos + 1;
-                    if (($tokens[$look] ?? null) === '(') {
-                        $look = self::skipBalancedParens($tokens, $look);
-                    }
-                    if (($tokens[$look] ?? null) === 'as') {
-                        $cteNames[$cteName] = true;
-                        ++$look;
-                        if (($tokens[$look] ?? null) === 'not') {
-                            ++$look;
-                        }
-                        if (($tokens[$look] ?? null) === 'materialized') {
-                            ++$look;
-                        }
-                        if (($tokens[$look] ?? null) === '(') {
-                            // Do NOT skip the CTE body in outer loop — inner SELECT/UPDATE/DELETE/INSERT must be inspected.
-                            $endBody = self::skipBalancedParens($tokens, $look);
-                            if (($tokens[$endBody] ?? null) === ',') {
-                                $pos = $endBody + 1;
-
-                                continue;
-                            }
-                        }
-                    }
-                    break;
+            if ($tok === ';') {
+                if ($parenStack === []) {
+                    $scopeStack = [['depth' => 0, 'ctes' => []]];
+                    $insertTargets = [];
+                    $mergeTargets = [];
                 }
                 ++$i;
 
                 continue;
             }
 
-            // 2. FROM / JOIN (ignore IS [NOT] DISTINCT FROM and EXTRACT/TRIM/SUBSTRING/OVERLAY/POSITION(... FROM ...))
+            if ($tok === '(') {
+                $prev = $i > 0 ? $tokens[$i - 1] : null;
+                $parenStack[] = [
+                    'isFromFunction' => in_array($prev, ['extract', 'trim', 'substring', 'overlay', 'position'], true),
+                    'inWithList' => false,
+                    'isRecursive' => false,
+                    'cteScopeDepth' => 0,
+                    'pendingCte' => null,
+                ];
+                ++$i;
+
+                continue;
+            }
+
+            if ($tok === ')') {
+                if ($parenStack !== []) {
+                    $popped = array_pop($parenStack);
+                    $newDepth = count($parenStack);
+
+                    while (count($scopeStack) > 1 && $scopeStack[array_key_last($scopeStack)]['depth'] > $newDepth) {
+                        array_pop($scopeStack);
+                    }
+                    unset($insertTargets[$newDepth + 1], $mergeTargets[$newDepth + 1]);
+
+                    if ($popped['inWithList']) {
+                        if ($popped['pendingCte'] !== null) {
+                            self::addCteToScope($scopeStack, $popped['cteScopeDepth'], $popped['pendingCte']);
+                        }
+                        if (($tokens[$i + 1] ?? null) === ',') {
+                            $parsed = self::parseCteHeader($tokens, $i + 2);
+                            if ($parsed !== null) {
+                                [$cteName, $bodyOpenParen] = $parsed;
+                                $cteNames[$cteName] = true;
+                                if ($popped['isRecursive']) {
+                                    self::addCteToScope($scopeStack, $popped['cteScopeDepth'], $cteName);
+                                    $pendingCte = null;
+                                } else {
+                                    $pendingCte = $cteName;
+                                }
+                                $parenStack[] = [
+                                    'isFromFunction' => false,
+                                    'inWithList' => true,
+                                    'isRecursive' => $popped['isRecursive'],
+                                    'cteScopeDepth' => $popped['cteScopeDepth'],
+                                    'pendingCte' => $pendingCte,
+                                ];
+                                $i = $bodyOpenParen + 1;
+
+                                continue;
+                            }
+                        }
+                    }
+                }
+                ++$i;
+
+                continue;
+            }
+
+            // 1. CTE declarations: WITH [RECURSIVE] cte_name [(cols)] AS [NOT] [MATERIALIZED] (...)
+            if ($tok === 'with') {
+                $depth = count($parenStack);
+                $pos = $i + 1;
+                $isRecursive = ($tokens[$pos] ?? null) === 'recursive';
+                if ($isRecursive) {
+                    ++$pos;
+                }
+                $parsed = self::parseCteHeader($tokens, $pos);
+                if ($parsed !== null) {
+                    [$cteName, $bodyOpenParen] = $parsed;
+                    if ($scopeStack[array_key_last($scopeStack)]['depth'] < $depth) {
+                        $scopeStack[] = ['depth' => $depth, 'ctes' => []];
+                    }
+                    $cteNames[$cteName] = true;
+                    if ($isRecursive) {
+                        self::addCteToScope($scopeStack, $depth, $cteName);
+                        $pendingCte = null;
+                    } else {
+                        $pendingCte = $cteName;
+                    }
+                    $parenStack[] = [
+                        'isFromFunction' => false,
+                        'inWithList' => true,
+                        'isRecursive' => $isRecursive,
+                        'cteScopeDepth' => $depth,
+                        'pendingCte' => $pendingCte,
+                    ];
+                    $i = $bodyOpenParen + 1;
+
+                    continue;
+                }
+                ++$i;
+
+                continue;
+            }
+
+            // 2. FROM / JOIN (ignore IS [NOT] DISTINCT FROM, ROWS FROM(...), and EXTRACT/TRIM/SUBSTRING/OVERLAY/POSITION(... FROM ...))
             if ($tok === 'from' || $tok === 'join') {
                 $prev = $i > 0 ? $tokens[$i - 1] : null;
-                if ($tok === 'from' && ($prev === 'distinct' || self::isInsideFunctionFrom($tokens, $i))) {
+                $topParen = $parenStack === [] ? null : $parenStack[array_key_last($parenStack)];
+                $insideFunctionFrom = $topParen !== null && $topParen['isFromFunction'];
+                if ($tok === 'from' && ($prev === 'distinct' || $prev === 'rows' || $insideFunctionFrom)) {
                     ++$i;
 
                     continue;
                 }
-                $pos = $i + 1;
-                if (($tokens[$pos] ?? null) === 'only') {
-                    ++$pos;
+
+                if ($tok === 'join') {
+                    $pos = $i + 1;
+                    if (($tokens[$pos] ?? null) === 'only') {
+                        ++$pos;
+                    }
+                    if (($tokens[$pos] ?? null) === 'lateral') {
+                        ++$pos;
+                    }
+                    [$ref] = self::readTableReference($tokens, $pos, 'join');
+                    if ($ref !== null && ! self::isFilteredCte($scopeStack, $ref)) {
+                        $tableRefs[] = $ref;
+                    }
+                    ++$i;
+
+                    continue;
                 }
-                if (($tokens[$pos] ?? null) === 'lateral') {
-                    ++$pos;
-                }
-                [$ref, $next] = self::readTableReference($tokens, $pos, $tok);
-                if ($ref !== null) {
-                    $tableRefs[] = $ref;
-                    if ($tok === 'from') {
-                        $scan = self::skipTableAlias($tokens, $next);
-                        while (($tokens[$scan] ?? null) === ',') {
-                            $cPos = $scan + 1;
-                            if (($tokens[$cPos] ?? null) === 'only') {
-                                ++$cPos;
+
+                $scan = $i + 1;
+                while ($scan < $count) {
+                    if (($tokens[$scan] ?? null) === 'only') {
+                        ++$scan;
+                    }
+                    if (($tokens[$scan] ?? null) === 'lateral') {
+                        ++$scan;
+                    }
+
+                    if (
+                        ($tokens[$scan] ?? null) === 'rows'
+                        && ($tokens[$scan + 1] ?? null) === 'from'
+                        && ($tokens[$scan + 2] ?? null) === '('
+                    ) {
+                        $scan = self::skipBalancedParens($tokens, $scan + 2);
+                        $scan = self::skipFromItemSuffix($tokens, $scan);
+                    } elseif (($tokens[$scan] ?? null) === '(') {
+                        $scan = self::skipBalancedParens($tokens, $scan);
+                        $scan = self::skipFromItemSuffix($tokens, $scan);
+                    } else {
+                        [$ref, $next] = self::readTableReference($tokens, $scan, 'from');
+                        if ($ref !== null) {
+                            if (! self::isFilteredCte($scopeStack, $ref)) {
+                                $tableRefs[] = $ref;
                             }
-                            if (($tokens[$cPos] ?? null) === 'lateral') {
-                                ++$cPos;
-                            }
-                            [$cRef, $cNext] = self::readTableReference($tokens, $cPos, 'from');
-                            if ($cRef === null) {
-                                break;
-                            }
-                            $tableRefs[] = $cRef;
-                            $scan = self::skipTableAlias($tokens, $cNext);
+                            $scan = self::skipFromItemSuffix($tokens, $next);
+                        } elseif (($tokens[$next] ?? null) === '(') {
+                            $scan = self::skipBalancedParens($tokens, $next);
+                            $scan = self::skipFromItemSuffix($tokens, $scan);
+                        } else {
+                            break;
                         }
                     }
+
+                    if (($tokens[$scan] ?? null) !== ',') {
+                        break;
+                    }
+                    ++$scan;
                 }
                 ++$i;
 
@@ -111,7 +218,7 @@ final class SqlStatementAnalyzer
                     ++$pos;
                 }
                 [$ref, $next] = self::readTableReference($tokens, $pos, 'delete');
-                if ($ref !== null) {
+                if ($ref !== null && ! self::isFilteredCte($scopeStack, $ref)) {
                     $tableRefs[] = $ref;
                 }
                 $i = max($i + 1, $next);
@@ -133,7 +240,9 @@ final class SqlStatementAnalyzer
                 }
                 [$ref, $pos] = self::readTableReference($tokens, $pos, 'update');
                 if ($ref !== null) {
-                    $tableRefs[] = $ref;
+                    if (! self::isFilteredCte($scopeStack, $ref)) {
+                        $tableRefs[] = $ref;
+                    }
                     if (($tokens[$pos] ?? null) === '*') {
                         ++$pos;
                     }
@@ -155,90 +264,104 @@ final class SqlStatementAnalyzer
 
             // 5. INSERT INTO <table> ... [ON CONFLICT ... DO UPDATE SET ...]
             if ($tok === 'insert' && ($tokens[$i + 1] ?? null) === 'into') {
-                [$ref, $pos] = self::readTableReference($tokens, $i + 2, 'into');
+                $depth = count($parenStack);
+                [$ref] = self::readTableReference($tokens, $i + 2, 'into');
                 if ($ref !== null) {
-                    $tableRefs[] = $ref;
-                    $depth = 0;
-                    for ($j = $pos; $j < $count; ++$j) {
-                        if ($tokens[$j] === '(') {
-                            ++$depth;
-                        } elseif ($tokens[$j] === ')') {
-                            if ($depth === 0) {
-                                break;
-                            }
-                            --$depth;
-                        } elseif ($depth === 0 && $tokens[$j] === ';') {
-                            break;
-                        } elseif (
-                            $depth === 0
-                            && $tokens[$j] === 'do'
-                            && ($tokens[$j + 1] ?? null) === 'update'
-                            && ($tokens[$j + 2] ?? null) === 'set'
-                        ) {
-                            [$cols, $nextPos] = self::parseSetAssignments($tokens, $j + 3);
-                            if ($cols !== []) {
-                                $mutations[] = new SqlColumnMutation($ref->schema, $ref->table, $cols);
-                            }
-                            $j = $nextPos - 1;
-                        }
+                    if (! self::isFilteredCte($scopeStack, $ref)) {
+                        $tableRefs[] = $ref;
                     }
+                    $insertTargets[$depth] = $ref;
                 }
                 ++$i;
+
+                continue;
+            }
+
+            if ($tok === 'do' && ($tokens[$i + 1] ?? null) === 'update' && ($tokens[$i + 2] ?? null) === 'set') {
+                $depth = count($parenStack);
+                $target = $insertTargets[$depth] ?? null;
+                if ($target !== null) {
+                    [$cols] = self::parseSetAssignments($tokens, $i + 3);
+                    if ($cols !== []) {
+                        $mutations[] = new SqlColumnMutation($target->schema, $target->table, $cols);
+                    }
+                }
+                $i += 3;
 
                 continue;
             }
 
             // 6. MERGE INTO [ONLY] <table> ... WHEN ... THEN UPDATE SET ...
             if ($tok === 'merge' && ($tokens[$i + 1] ?? null) === 'into') {
+                $depth = count($parenStack);
                 $pos = $i + 2;
                 if (($tokens[$pos] ?? null) === 'only') {
                     ++$pos;
                 }
-                [$ref, $pos] = self::readTableReference($tokens, $pos, 'merge');
+                [$ref] = self::readTableReference($tokens, $pos, 'merge');
                 if ($ref !== null) {
-                    $tableRefs[] = $ref;
-                    $depth = 0;
-                    for ($j = $pos; $j < $count; ++$j) {
-                        if ($tokens[$j] === '(') {
-                            ++$depth;
-                        } elseif ($tokens[$j] === ')') {
-                            if ($depth === 0) {
-                                break;
-                            }
-                            --$depth;
-                        } elseif ($depth === 0 && $tokens[$j] === ';') {
-                            break;
-                        } elseif (
-                            $depth === 0
-                            && $tokens[$j] === 'then'
-                            && ($tokens[$j + 1] ?? null) === 'update'
-                            && ($tokens[$j + 2] ?? null) === 'set'
-                        ) {
-                            [$cols, $nextPos] = self::parseSetAssignments($tokens, $j + 3);
-                            if ($cols !== []) {
-                                $mutations[] = new SqlColumnMutation($ref->schema, $ref->table, $cols);
-                            }
-                            $j = $nextPos - 1;
-                        }
+                    if (! self::isFilteredCte($scopeStack, $ref)) {
+                        $tableRefs[] = $ref;
                     }
+                    $mergeTargets[$depth] = $ref;
                 }
                 ++$i;
 
                 continue;
             }
 
-            // 7. TRUNCATE [TABLE] [ONLY] <table> / LOCK [TABLE] [ONLY] <table> / COPY <table>
-            if ($tok === 'truncate' || $tok === 'lock' || $tok === 'copy') {
+            if ($tok === 'then' && ($tokens[$i + 1] ?? null) === 'update' && ($tokens[$i + 2] ?? null) === 'set') {
+                $depth = count($parenStack);
+                $target = $mergeTargets[$depth] ?? null;
+                if ($target !== null) {
+                    [$cols] = self::parseSetAssignments($tokens, $i + 3);
+                    if ($cols !== []) {
+                        $mutations[] = new SqlColumnMutation($target->schema, $target->table, $cols);
+                    }
+                }
+                $i += 3;
+
+                continue;
+            }
+
+            // 7. TRUNCATE [TABLE] [ONLY] <table> [, ...] / LOCK [TABLE] [ONLY] <table> [, ...] / COPY <table>
+            if (
+                ($tok === 'truncate' || $tok === 'lock' || $tok === 'copy')
+                && ($i === 0 || ($tokens[$i - 1] ?? null) === ';')
+            ) {
                 $pos = $i + 1;
-                if (($tokens[$pos] ?? null) === 'table') {
-                    ++$pos;
-                }
-                if (($tokens[$pos] ?? null) === 'only') {
-                    ++$pos;
-                }
-                [$ref] = self::readTableReference($tokens, $pos, $tok);
-                if ($ref !== null) {
-                    $tableRefs[] = $ref;
+                if ($tok !== 'copy') {
+                    if (($tokens[$pos] ?? null) === 'table') {
+                        ++$pos;
+                    }
+                    while ($pos < $count) {
+                        if (($tokens[$pos] ?? null) === 'only') {
+                            ++$pos;
+                        }
+                        [$ref, $next] = self::readTableReference($tokens, $pos, $tok);
+                        if ($ref === null) {
+                            break;
+                        }
+                        if (! self::isFilteredCte($scopeStack, $ref)) {
+                            $tableRefs[] = $ref;
+                        }
+                        $pos = $next;
+                        if (($tokens[$pos] ?? null) === '*') {
+                            ++$pos;
+                        }
+                        if (($tokens[$pos] ?? null) !== ',') {
+                            break;
+                        }
+                        ++$pos;
+                    }
+                } else {
+                    if (($tokens[$pos] ?? null) === 'only') {
+                        ++$pos;
+                    }
+                    [$ref] = self::readTableReference($tokens, $pos, $tok);
+                    if ($ref !== null && ! self::isFilteredCte($scopeStack, $ref)) {
+                        $tableRefs[] = $ref;
+                    }
                 }
                 ++$i;
 
@@ -248,15 +371,7 @@ final class SqlStatementAnalyzer
             ++$i;
         }
 
-        $filteredRefs = [];
-        foreach ($tableRefs as $ref) {
-            if ($ref->schema === null && isset($cteNames[$ref->table])) {
-                continue;
-            }
-            $filteredRefs[] = $ref;
-        }
-
-        return new SqlStatementAnalysis(array_keys($cteNames), $filteredRefs, $mutations);
+        return new SqlStatementAnalysis(array_keys($cteNames), $tableRefs, $mutations);
     }
 
     /** @return list<string> */
@@ -323,6 +438,71 @@ final class SqlStatementAnalyzer
     }
 
     /**
+     * Parses `<cte_name> [(col_list)] AS [NOT] [MATERIALIZED] (` starting at $pos.
+     *
+     * @param  list<string>  $tokens
+     * @return ?array{0: string, 1: int}
+     */
+    private static function parseCteHeader(array $tokens, int $pos): ?array
+    {
+        if (! isset($tokens[$pos]) || ! self::isIdentifierToken($tokens[$pos])) {
+            return null;
+        }
+
+        $cteName = self::unquoteIdentifier($tokens[$pos]);
+        $look = $pos + 1;
+        if (($tokens[$look] ?? null) === '(') {
+            $look = self::skipBalancedParens($tokens, $look);
+        }
+        if (($tokens[$look] ?? null) !== 'as') {
+            return null;
+        }
+        ++$look;
+        if (($tokens[$look] ?? null) === 'not') {
+            ++$look;
+        }
+        if (($tokens[$look] ?? null) === 'materialized') {
+            ++$look;
+        }
+        if (($tokens[$look] ?? null) !== '(') {
+            return null;
+        }
+
+        return [$cteName, $look];
+    }
+
+    /**
+     * @param  list<array{depth: int, ctes: array<string, true>}>  $scopeStack
+     */
+    private static function addCteToScope(array &$scopeStack, int $depth, string $cteName): void
+    {
+        for ($idx = count($scopeStack) - 1; $idx >= 0; --$idx) {
+            if ($scopeStack[$idx]['depth'] === $depth) {
+                $scopeStack[$idx]['ctes'][$cteName] = true;
+
+                return;
+            }
+        }
+    }
+
+    /**
+     * @param  list<array{depth: int, ctes: array<string, true>}>  $scopeStack
+     */
+    private static function isFilteredCte(array $scopeStack, SqlTableReference $ref): bool
+    {
+        if ($ref->schema !== null) {
+            return false;
+        }
+        foreach ($scopeStack as $scope) {
+            if (isset($scope['ctes'][$ref->table])) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * @param  list<string>  $tokens
      * @return array{0: ?SqlTableReference, 1: int}
      */
@@ -333,11 +513,11 @@ final class SqlStatementAnalyzer
         }
 
         $rejectFunctionCalls = $clause === 'from' || $clause === 'join';
-        $first = strtolower(self::unquoteIdentifier($tokens[$pos]));
+        $first = self::unquoteIdentifier($tokens[$pos]);
         ++$pos;
 
         if (($tokens[$pos] ?? null) === '.' && isset($tokens[$pos + 1]) && self::isIdentifierToken($tokens[$pos + 1])) {
-            $second = strtolower(self::unquoteIdentifier($tokens[$pos + 1]));
+            $second = self::unquoteIdentifier($tokens[$pos + 1]);
             $pos += 2;
             if ($rejectFunctionCalls && ($tokens[$pos] ?? null) === '(') {
                 return [null, $pos];
@@ -361,8 +541,9 @@ final class SqlStatementAnalyzer
     {
         $clauseStops = [
             'where', 'join', 'inner', 'left', 'right', 'full', 'cross', 'natural',
-            'on', 'using', 'group', 'order', 'having', 'limit', 'offset', 'union',
-            'intersect', 'except', 'returning', 'set', 'values', 'for', 'window', ';', ')', ',',
+            'on', 'using', 'group', 'order', 'having', 'limit', 'offset', 'fetch',
+            'union', 'intersect', 'except', 'returning', 'set', 'values', 'into',
+            'for', 'window', 'with', 'tablesample', ';', ')', ',',
             ...$stopOn,
         ];
         if (($tokens[$pos] ?? null) === 'as' && isset($tokens[$pos + 1])) {
@@ -376,26 +557,26 @@ final class SqlStatementAnalyzer
     }
 
     /** @param list<string> $tokens */
-    private static function isInsideFunctionFrom(array $tokens, int $fromIndex): bool
+    private static function skipFromItemSuffix(array $tokens, int $pos): int
     {
-        $depth = 0;
-        for ($k = $fromIndex - 1; $k >= 0; --$k) {
-            if ($tokens[$k] === ';' && $depth === 0) {
-                return false;
+        if (($tokens[$pos] ?? null) === 'with' && ($tokens[$pos + 1] ?? null) === 'ordinality') {
+            $pos += 2;
+        }
+        if (($tokens[$pos] ?? null) === 'tablesample' && isset($tokens[$pos + 1])) {
+            $pos += 2;
+            if (($tokens[$pos] ?? null) === '(') {
+                $pos = self::skipBalancedParens($tokens, $pos);
             }
-            if ($tokens[$k] === ')') {
-                ++$depth;
-            } elseif ($tokens[$k] === '(') {
-                if ($depth === 0) {
-                    $fn = $tokens[$k - 1] ?? null;
-
-                    return in_array($fn, ['extract', 'trim', 'substring', 'overlay', 'position'], true);
-                }
-                --$depth;
+            if (($tokens[$pos] ?? null) === 'repeatable' && ($tokens[$pos + 1] ?? null) === '(') {
+                $pos = self::skipBalancedParens($tokens, $pos + 1);
             }
         }
+        $afterAlias = self::skipTableAlias($tokens, $pos);
+        if ($afterAlias > $pos && ($tokens[$afterAlias] ?? null) === '(') {
+            return self::skipBalancedParens($tokens, $afterAlias);
+        }
 
-        return false;
+        return $afterAlias;
     }
 
     /** @param list<string> $tokens */
@@ -428,13 +609,19 @@ final class SqlStatementAnalyzer
         $i = $start;
         $expectTarget = true;
         $depth = 0;
+        $caseDepth = 0;
 
         while ($i < $count) {
             $tok = $tokens[$i];
-            if ($depth === 0 && in_array($tok, ['from', 'where', 'returning', 'when', ';', ')'], true)) {
-                break;
+            if ($depth === 0 && $caseDepth === 0) {
+                if (in_array($tok, ['where', 'returning', 'when', ';', ')'], true)) {
+                    break;
+                }
+                if ($tok === 'from' && ($i === 0 || $tokens[$i - 1] !== 'distinct')) {
+                    break;
+                }
             }
-            if ($expectTarget && $depth === 0) {
+            if ($expectTarget && $depth === 0 && $caseDepth === 0) {
                 if ($tok === '(') {
                     $j = $i + 1;
                     while ($j < $count && $tokens[$j] !== ')') {
@@ -475,7 +662,11 @@ final class SqlStatementAnalyzer
                 ++$depth;
             } elseif ($tok === ')') {
                 $depth = max(0, $depth - 1);
-            } elseif ($tok === ',' && $depth === 0) {
+            } elseif ($tok === 'case') {
+                ++$caseDepth;
+            } elseif ($tok === 'end') {
+                $caseDepth = max(0, $caseDepth - 1);
+            } elseif ($tok === ',' && $depth === 0 && $caseDepth === 0) {
                 $expectTarget = true;
             }
             ++$i;

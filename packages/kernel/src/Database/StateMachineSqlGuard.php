@@ -275,16 +275,36 @@ final class StateMachineSqlGuard
             throw new DirectStateMutationException('StateMachineSqlGuard requires at least one explicit allowed table.');
         }
 
+        $unquoted = '[a-zA-Z_][a-zA-Z0-9_$]*';
+        $quoted = '"(?:""|[^"\x00])+"';
+        $pattern = "/\\A({$unquoted}|{$quoted})(?:\\.({$unquoted}|{$quoted}))?\\z/";
+
         $out = [];
         foreach ($allowedTables as $table) {
-            $normalized = strtolower(trim($table));
-            if ($normalized === '' || $normalized === '*' || preg_match('/\A[a-z_][a-z0-9_]*(?:\.[a-z_][a-z0-9_]*)?\z/', $normalized) !== 1) {
+            $trimmed = trim($table);
+            if ($trimmed === '' || $trimmed === '*' || preg_match($pattern, $trimmed, $match) !== 1) {
                 throw new DirectStateMutationException(sprintf('Invalid allowed table "%s" for StateMachineSqlGuard.', $table));
             }
-            $out[] = $normalized;
+
+            $first = self::normalizeAllowedSegment($match[1]);
+            $second = isset($match[2]) ? self::normalizeAllowedSegment($match[2]) : null;
+            if ($first === '' || ($second !== null && $second === '')) {
+                throw new DirectStateMutationException(sprintf('Invalid allowed table "%s" for StateMachineSqlGuard.', $table));
+            }
+
+            $out[] = $second !== null ? $first.'.'.$second : $first;
         }
 
         return array_values(array_unique($out));
+    }
+
+    private static function normalizeAllowedSegment(string $segment): string
+    {
+        if ($segment[0] === '"') {
+            return str_replace('""', '"', substr($segment, 1, -1));
+        }
+
+        return strtolower($segment);
     }
 
     /**
@@ -330,11 +350,27 @@ final class StateMachineSqlGuard
     private function resolveProtectedColumns(?string $schema, string $table, array $protectedTables): array
     {
         $qualified = $schema !== null ? $schema.'.'.$table : $table;
+        $quotedTable = '"'.str_replace('"', '""', $table).'"';
+        $quotedQualified = $schema !== null
+            ? '"'.str_replace('"', '""', $schema).'".'.$quotedTable
+            : $quotedTable;
+
         $columns = array_merge(
             $protectedTables['*'] ?? [],
             $protectedTables[$qualified] ?? [],
             $protectedTables[$table] ?? [],
+            $protectedTables[$quotedQualified] ?? [],
+            $protectedTables[$quotedTable] ?? [],
         );
+
+        if ($schema !== null) {
+            $quotedSchema = '"'.str_replace('"', '""', $schema).'"';
+            $columns = array_merge(
+                $columns,
+                $protectedTables[$quotedSchema.'.'.$table] ?? [],
+                $protectedTables[$schema.'.'.$quotedTable] ?? [],
+            );
+        }
 
         return array_values(array_unique(array_map('strtolower', $columns)));
     }

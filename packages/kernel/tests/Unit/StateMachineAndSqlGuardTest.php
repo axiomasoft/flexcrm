@@ -175,4 +175,41 @@ final class StateMachineAndSqlGuardTest extends TestCase
             }
         }
     }
+
+    public function test_legacy_state_machine_constructor_supports_connection_as_third_argument(): void
+    {
+        $graph = TransitionGraph::fromArray(['open' => ['closed']]);
+        $guard = new StateMachineSqlGuard;
+        $db = new FakePgConnection;
+        $db->beginTransaction();
+
+        try {
+            $legacy = new StateMachine($graph, $guard, $db, static fn (object $e): string => $e->phase, 'app.legacy_guc');
+            $entity = (object) ['phase' => 'open'];
+
+            $token = $legacy->fire($entity, 'closed', function (object $target, string $next, string $token) use ($db, $guard): string {
+                $this->assertSame($token, $db->transactionGucs['app.legacy_guc'] ?? null);
+                // Legacy N-1 StateMachine must still NOT authorize arbitrary SQL tables on StateMachineSqlGuard.
+                try {
+                    $guard->assertQueryAllowed("UPDATE sales.deals SET status = 'won'", $db);
+                    $this->fail('Legacy unscoped StateMachine must not authorize real SQL tables.');
+                } catch (DirectStateMutationException) {
+                    $this->addToAssertionCount(1);
+                }
+
+                return $token;
+            });
+
+            $this->assertNotEmpty($token);
+            $this->assertSame('', $db->transactionGucs['app.legacy_guc'] ?? null);
+
+            $namedGuc = new StateMachine($graph, $guard, $db, gucName: 'app.named_guc');
+            $namedGuc->fire((object) ['status' => 'open'], 'closed', function () use ($db): void {
+                $this->assertNotEmpty($db->transactionGucs['app.named_guc'] ?? '');
+            });
+            $this->assertSame('', $db->transactionGucs['app.named_guc'] ?? null);
+        } finally {
+            $db->rollBack();
+        }
+    }
 }

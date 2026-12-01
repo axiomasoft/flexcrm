@@ -10,6 +10,7 @@ use FlexChassis\Kernel\Database\StateMachineSqlGuard;
 use Illuminate\Database\ConnectionInterface;
 use InvalidArgumentException;
 use ReflectionMethod;
+use TypeError;
 
 /**
  * Enforces single-write-path state transitions validated against TransitionGraph
@@ -20,22 +21,70 @@ final readonly class StateMachine
     /** @var non-empty-list<string> */
     private array $allowedTables;
 
+    private ?ConnectionInterface $connection;
+
     private ?Closure $stateReader;
 
+    private string $gucName;
+
     /**
-     * @param  non-empty-list<string>  $allowedTables
-     * @param  (callable(object): string)|null  $stateReader
+     * @param  non-empty-list<string>|ConnectionInterface|null  $allowedTablesOrConnection
+     * @param  ConnectionInterface|(callable(object): string)|null  $connectionOrStateReader
+     * @param  (callable(object): string)|string|null  $stateReaderOrGucName
      */
     public function __construct(
         private TransitionGraph $graph,
         private StateMachineSqlGuard $sqlGuard,
-        array $allowedTables,
-        private ?ConnectionInterface $connection = null,
-        ?callable $stateReader = null,
-        private string $gucName = StateMachineSqlGuard::DEFAULT_GUC_NAME,
+        array|ConnectionInterface|null $allowedTablesOrConnection = null,
+        mixed $connectionOrStateReader = null,
+        mixed $stateReaderOrGucName = null,
+        string $gucName = StateMachineSqlGuard::DEFAULT_GUC_NAME,
     ) {
-        $this->allowedTables = StateMachineSqlGuard::normalizeAllowedTables($allowedTables);
-        $this->stateReader = $stateReader !== null ? $stateReader(...) : null;
+        if (is_array($allowedTablesOrConnection)) {
+            if ($connectionOrStateReader !== null && ! $connectionOrStateReader instanceof ConnectionInterface) {
+                throw new TypeError(sprintf(
+                    '%s::__construct(): Argument #4 ($connection) must be of type ?%s, %s given.',
+                    self::class,
+                    ConnectionInterface::class,
+                    get_debug_type($connectionOrStateReader),
+                ));
+            }
+            if ($stateReaderOrGucName !== null && ! is_callable($stateReaderOrGucName)) {
+                throw new TypeError(sprintf(
+                    '%s::__construct(): Argument #5 ($stateReader) must be of type ?callable, %s given.',
+                    self::class,
+                    get_debug_type($stateReaderOrGucName),
+                ));
+            }
+
+            $this->allowedTables = StateMachineSqlGuard::normalizeAllowedTables($allowedTablesOrConnection);
+            $this->connection = $connectionOrStateReader;
+            $this->stateReader = $stateReaderOrGucName !== null ? $stateReaderOrGucName(...) : null;
+            $this->gucName = $gucName;
+
+            return;
+        }
+
+        if ($connectionOrStateReader !== null && ! is_callable($connectionOrStateReader)) {
+            throw new TypeError(sprintf(
+                '%s::__construct(): Legacy argument #4 ($stateReader) must be of type ?callable, %s given.',
+                self::class,
+                get_debug_type($connectionOrStateReader),
+            ));
+        }
+        if ($stateReaderOrGucName !== null && ! is_string($stateReaderOrGucName)) {
+            throw new TypeError(sprintf(
+                '%s::__construct(): Legacy argument #5 ($gucName) must be of type string, %s given.',
+                self::class,
+                get_debug_type($stateReaderOrGucName),
+            ));
+        }
+
+        // Legacy N-1 callers omit $allowedTables; use a non-wildcard sentinel that cannot authorize real SQL tables.
+        $this->allowedTables = ['__n1_unscoped_entity__'];
+        $this->connection = $allowedTablesOrConnection;
+        $this->stateReader = $connectionOrStateReader !== null ? $connectionOrStateReader(...) : null;
+        $this->gucName = $stateReaderOrGucName ?? $gucName;
     }
 
     public function onConnection(ConnectionInterface $connection): self

@@ -81,7 +81,7 @@ final class SqlStatementAnalyzerTest extends TestCase
 
         $analysis = SqlStatementAnalyzer::analyze($sql);
 
-        $this->assertSame(['outer_cte', 'second_cte', 'inner_cte'], $analysis->cteNames);
+        $this->assertSame(['outer_cte', 'inner_cte', 'second_cte'], $analysis->cteNames);
         $this->assertSame(
             ['sales.leads', 'sales.deals', 'sales.audit_log'],
             array_map(static fn ($r) => $r->qualified(), $analysis->tableReferences),
@@ -143,5 +143,95 @@ final class SqlStatementAnalyzerTest extends TestCase
                 $this->addToAssertionCount(1);
             }
         }
+    }
+
+    public function test_preserves_double_quoted_identifier_case_while_lowercasing_unquoted(): void
+    {
+        $analysis = SqlStatementAnalyzer::analyze(
+            'UPDATE "MySchema"."MyTable" SET status = \'closed\' FROM MySchema.MyTable',
+        );
+
+        $this->assertCount(2, $analysis->tableReferences);
+        $this->assertSame('MySchema', $analysis->tableReferences[0]->schema);
+        $this->assertSame('MyTable', $analysis->tableReferences[0]->table);
+        $this->assertSame('MySchema.MyTable', $analysis->tableReferences[0]->qualified());
+        $this->assertSame('myschema', $analysis->tableReferences[1]->schema);
+        $this->assertSame('mytable', $analysis->tableReferences[1]->table);
+        $this->assertSame('myschema.mytable', $analysis->tableReferences[1]->qualified());
+
+        $this->assertCount(1, $analysis->mutations);
+        $this->assertSame('MySchema.MyTable', $analysis->mutations[0]->qualified());
+        $this->assertSame(['status'], $analysis->mutations[0]->columns);
+    }
+
+    public function test_captures_all_set_columns_past_case_when_end_expressions(): void
+    {
+        $update = SqlStatementAnalyzer::analyze(
+            "UPDATE sales.deals SET a = CASE WHEN x THEN 1 ELSE 2 END, b = CASE y WHEN 1 THEN CASE WHEN z THEN 3 ELSE 4 END ELSE 5 END, status = 'closed' WHERE id = 1",
+        );
+        $this->assertCount(1, $update->mutations);
+        $this->assertSame(['a', 'b', 'status'], $update->mutations[0]->columns);
+
+        $merge = SqlStatementAnalyzer::analyze(
+            "MERGE INTO sales.deals d USING src s ON d.id = s.id WHEN MATCHED THEN UPDATE SET a = CASE WHEN s.flag THEN 1 ELSE 2 END, status = 'closed' WHEN NOT MATCHED THEN INSERT (id) VALUES (s.id)",
+        );
+        $this->assertCount(1, $merge->mutations);
+        $this->assertSame(['a', 'status'], $merge->mutations[0]->columns);
+    }
+
+    public function test_walks_comma_from_past_set_returning_functions_and_extracts_all_truncate_lock_tables(): void
+    {
+        $fromSql = <<<'SQL'
+            SELECT *
+            FROM unnest(ARRAY[1, 2]) AS u(val),
+                 sales.alpha,
+                 pg_catalog.jsonb_each(doc) WITH ORDINALITY AS j(k, v, ord),
+                 (SELECT id FROM sales.nested_only) sub,
+                 sales.beta
+            SQL;
+        $fromAnalysis = SqlStatementAnalyzer::analyze($fromSql);
+        $this->assertSame(
+            ['sales.alpha', 'sales.beta', 'sales.nested_only'],
+            array_map(static fn ($r) => $r->qualified(), $fromAnalysis->tableReferences),
+        );
+
+        $ddlAnalysis = SqlStatementAnalyzer::analyze(
+            'TRUNCATE TABLE ONLY s.t1, s.t2 *, t3 RESTART IDENTITY; LOCK TABLE ONLY s.l1, s.l2 IN ACCESS EXCLUSIVE MODE',
+        );
+        $this->assertSame(
+            ['s.t1', 's.t2', 't3', 's.l1', 's.l2'],
+            array_map(static fn ($r) => $r->qualified(), $ddlAnalysis->tableReferences),
+        );
+        $this->assertSame(
+            ['truncate', 'truncate', 'truncate', 'lock', 'lock'],
+            array_map(static fn ($r) => $r->clause, $ddlAnalysis->tableReferences),
+        );
+    }
+
+    public function test_cte_names_are_resolved_strictly_within_their_query_scope(): void
+    {
+        $sql = <<<'SQL'
+            WITH outer_cte AS (
+                WITH inner_cte AS (
+                    SELECT id FROM sales.leads
+                )
+                SELECT id FROM inner_cte
+            ),
+            "MyCte" AS (
+                SELECT 1
+            )
+            SELECT * FROM outer_cte
+            JOIN inner_cte ON true
+            JOIN "MyCte" ON true
+            JOIN mycte ON true;
+            SELECT * FROM outer_cte
+            SQL;
+
+        $analysis = SqlStatementAnalyzer::analyze($sql);
+
+        $this->assertSame(
+            ['sales.leads', 'inner_cte', 'mycte', 'outer_cte'],
+            array_map(static fn ($r) => $r->qualified(), $analysis->tableReferences),
+        );
     }
 }

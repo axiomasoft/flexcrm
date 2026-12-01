@@ -9,9 +9,6 @@ use RuntimeException;
 
 interface TariffGatePort
 {
-    #[\NoDiscard]
-    public function decide(EntitlementCheckRequest $req): EntitlementDecision;
-
     /**
      * @template T
      *
