@@ -10,6 +10,7 @@ use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\OfficeFilesTransactionC
 use FlexCrm\Modules\OfficeCollab\Application\Revocation\Services\FourVectorPermissionVersionService;
 use FlexCrm\Modules\OfficeCollab\Domain\Revocation\PermissionChanged;
 use FlexCrm\Modules\OfficeCollab\Domain\Revocation\PermissionScope;
+use FlexCrm\Modules\OfficeCollab\Infrastructure\Providers\EditorProServiceProvider;
 use FlexCrm\Modules\OfficeCollab\Infrastructure\Providers\OfficeCollabServiceProvider;
 use FlexCrm\Modules\OfficeCollab\Infrastructure\Vaulter\CollaborationTariffRevocations;
 use FlexCrm\Modules\Spreadsheets\Infrastructure\Persistence\Repositories\SheetTenantTransactions;
@@ -27,6 +28,7 @@ use Packman\PackmanServiceProvider;
 use Vaulter\AzGuard\VaulterAzGuardServiceProvider;
 use Vaulter\Collaboration\VaulterCollaborationServiceProvider;
 use Vaulter\Documents\VaulterDocumentsServiceProvider;
+use Vaulter\EditorPro\Review\EditorProReviewServiceProvider;
 use Vaulter\Drive\VaulterDriveServiceProvider;
 use Vaulter\Media\VaulterMediaServiceProvider;
 use Vaulter\Sheets\VaulterSheetsServiceProvider;
@@ -145,6 +147,7 @@ return [
     DocumentVaultServiceProvider::class,
     DocumentAclAndHoldServiceProvider::class,
     OfficeCollabServiceProvider::class,
+    EditorProServiceProvider::class,
     SpreadsheetsServiceProvider::class,
     PackmanServiceProvider::class,
     VaulterServiceProvider::class,
@@ -152,6 +155,7 @@ return [
     VaulterDriveServiceProvider::class,
     VaulterAzGuardServiceProvider::class,
     VaulterDocumentsServiceProvider::class,
+    EditorProReviewServiceProvider::class,
     VaulterCollaborationServiceProvider::class,
     VaulterSheetsServiceProvider::class,
     ...(class_exists(VaulterWebhooksServiceProvider::class) ? [VaulterWebhooksServiceProvider::class] : []),
