@@ -10,6 +10,8 @@ use stdClass;
 
 interface CreditSettlement
 {
+    public function assertOverdraftEligible(MeteringScope $scope, stdClass $row): void;
+
     /** @return Closure(): array{credits: string, digest: string} */
     public function prepareCapture(MeteringScope $scope, stdClass $row, stdClass $intent, bool $overdraft): Closure;
 

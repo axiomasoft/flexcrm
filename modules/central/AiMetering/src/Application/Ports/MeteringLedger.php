@@ -40,7 +40,7 @@ interface MeteringLedger
 
     public function publishCreditThresholds(stdClass $record, string $route, string $cap, string $credits): void;
 
-    public function intent(stdClass $record, string $kind): ?stdClass;
+    public function intent(stdClass $record, string $kind, ?MeteringRequest $request = null): ?stdClass;
 
     /** @param array<string, mixed> $data */
     public function prepare(stdClass $record, MeteringRequest $request, string $kind, array $data = [], string $credits = '0'): stdClass;

@@ -140,14 +140,23 @@ final readonly class TarifflerCreditsRepository implements CreditReservations
         return $receipt->dispatchAuthorized === true && $receipt->command->replayed === false;
     }
 
-    public function renew(MeteringScope $scope, stdClass $row, DateTimeImmutable $lease, string $key): bool
+    public function renew(MeteringScope $scope, string $id, int $version, int $fence, DateTimeImmutable $lease, string $key): ?array
     {
         $query = $this->scopes->query($scope);
         $identity = CommandIdentity::fromPayload($query->space, $this->scopes->source($scope), DispatchReservation::RENEW, $key,
-            DispatchReservation::input($query, $row->id, $row->state_version, $row->fence, leaseUntil: $lease));
+            DispatchReservation::input($query, $id, $version, $fence, leaseUntil: $lease));
 
-        return $this->accepted($this->authority->run($scope->account, $identity->kind, $identity->operationKey,
-            fn () => $this->dispatch->renew($identity, $query, $row->id, $row->state_version, $row->fence, $lease)));
+        $receipt = $this->authority->run($scope->account, $identity->kind, $identity->operationKey,
+            fn () => $this->dispatch->renew($identity, $query, $id, $version, $fence, $lease));
+        if (!$this->accepted($receipt)) {
+            return null;
+        }
+
+        return [
+            'dispatch_fence' => $receipt->fence ?? throw MeteringProblem::unavailable(),
+            'state_version' => $receipt->stateVersion ?? throw MeteringProblem::unavailable(),
+            'lease_until' => ($receipt->leaseUntil ?? throw MeteringProblem::unavailable())->format(DATE_RFC3339_EXTENDED),
+        ];
     }
 
     public function release(MeteringScope $scope, stdClass $row, string $key, ?string $evidence): bool

@@ -4,18 +4,32 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\AiMetering\Tests\Integration;
 
+use Closure;
 use ControLLM\Catalog\Ed25519SnapshotSigner;
 use ControLLM\Contracts\Data\RateCardEntry;
 use ControLLM\Contracts\Data\RateCardSnapshot;
 use ControLLM\Tariffler\AiCreditsMeterDefinition;
 use DateTimeImmutable;
+use FlexChassis\Wire\Client\WireDeadlineBudget;
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
+use FlexCrm\Modules\AiMetering\Application\Actions\AuthorizeDispatchAction;
+use FlexCrm\Modules\AiMetering\Application\Actions\RenewReservationAction;
+use FlexCrm\Modules\AiMetering\Application\Actions\ReserveCreditsAction;
+use FlexCrm\Modules\AiMetering\Application\Actions\SettleCreditsAction;
+use FlexCrm\Modules\AiMetering\Application\Actions\SweepReservationsAction;
+use FlexCrm\Modules\AiMetering\Application\Ports\CreditSettlement;
+use FlexCrm\Modules\AiMetering\Domain\MeteringProblem;
+use FlexCrm\Modules\AiMetering\Domain\MeteringRequest;
+use FlexCrm\Modules\AiMetering\Domain\MeteringResult;
+use FlexCrm\Modules\AiMetering\Domain\MeteringScope;
+use FlexCrm\Modules\AiMetering\Infrastructure\Repositories\TarifflerCreditsRepository;
 use FlexCrm\Modules\Entitlements\Application\TariffCatalogSeeder;
 use Illuminate\Database\PostgresConnection;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Bootstrap\HandleExceptions;
 use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Tariffler\Core\Catalog\AssignPlan;
 use Tariffler\Core\Data\AdminProof;
@@ -32,6 +46,116 @@ use Tariffler\Quotas\Funding\GrantLedger;
 #[Group('pg-integration')]
 final class AiMeteringConcurrentReserveTest extends TestCase
 {
+    public function test_real_tariffler_dispatch_uses_the_attempt_key_and_replays(): void
+    {
+        $this->withFundedReservation(function (Application $app, PostgresConnection $db, MeteringScope $scope, array $binding, MeteringResult $reserve): void {
+            $id = $binding['reservation_id'];
+            $attempt = $binding['attempt_key'];
+            $request = $this->request($scope, 'dispatch', $binding);
+            $action = $app->make(AuthorizeDispatchAction::class);
+
+            $fresh = $action->execute($request);
+            self::assertTrue($fresh->data['dispatch_authorized']);
+            self::assertFalse($fresh->replayed);
+            self::assertSame($attempt, $fresh->data['attempt_key']);
+            self::assertNotSame(strtolower($attempt), $fresh->data['external_effect_key']);
+            $credits = $app->make(TarifflerCreditsRepository::class);
+            $hold = $credits->current($id);
+            self::assertSame(strtolower($attempt), $hold->dispatch_attempt);
+            self::assertSame($fresh->data['dispatch_fence'], $hold->fence);
+            self::assertFalse($credits->authorize($scope, $id, strtolower($attempt), $reserve->data['state_version'],
+                $reserve->data['dispatch_fence'], $fresh->data['external_effect_key']));
+
+            $replay = $action->execute($request);
+            self::assertTrue($replay->replayed);
+            self::assertEquals(array_replace($fresh->data, ['replayed' => true]), $replay->data);
+        });
+    }
+
+    public function test_grant_funded_dispatch_rejects_overdraft_and_can_still_capture(): void
+    {
+        $this->withFundedReservation(function (Application $app, PostgresConnection $db, MeteringScope $scope, array $binding): void {
+            $dispatch = $app->make(AuthorizeDispatchAction::class)->execute($this->request($scope, 'dispatch', $binding));
+            $db->table('ai_metering.cllm_policy_accounts')->where('account_id', $scope->account)->update(['overdraft_enabled' => true]);
+
+            $action = $app->make(SettleCreditsAction::class);
+            try {
+                $action->execute($this->settlementRequest($scope, $dispatch, true), overdraft: true);
+                self::fail('The grant-funded hold accepted overdraft.');
+            } catch (MeteringProblem $problem) {
+                self::assertSame(402, $problem->status);
+            }
+            self::assertSame(0, $db->table('ai_metering.cllm_usage_receipts')->count());
+            self::assertSame('dispatching', $db->table('ai_metering.cllm_metering_records')->value('state'));
+            self::assertSame(0, $db->table('ai_metering.cllm_external_effect_intents')->where('effect_kind', 'overdraft')->count());
+
+            $captured = $action->execute($this->settlementRequest($scope, $dispatch, false), overdraft: false);
+            self::assertSame('settled', $captured->data['state']);
+        });
+    }
+
+    #[TestWith([false, 'settle_pending', 'capture'])]
+    #[TestWith([true, 'overdraft_pending', 'overdraft'])]
+    public function test_sweep_escalates_expired_dispatch_after_receipt_persistence(bool $overdraft, string $pending, string $kind): void
+    {
+        $this->withFundedReservation(function (Application $app, PostgresConnection $db, MeteringScope $scope, array $binding) use ($overdraft, $pending, $kind): void {
+            $dispatch = $app->make(AuthorizeDispatchAction::class)->execute($this->request($scope, 'dispatch', $binding));
+            $db->table('ai_metering.cllm_policy_accounts')->where('account_id', $scope->account)->update(['overdraft_enabled' => true]);
+            $request = $this->settlementRequest($scope, $dispatch, $overdraft);
+
+            $crash = MeteringProblem::unavailable();
+            $settlement = $this->createMock(CreditSettlement::class);
+            $settlement->expects($this->exactly((int) $overdraft))->method('assertOverdraftEligible');
+            $settlement->expects($this->once())->method('prepareCapture')->willThrowException($crash);
+            $app->instance(CreditSettlement::class, $settlement);
+            try {
+                $app->make(SettleCreditsAction::class)->execute($request, $overdraft);
+                self::fail('Settlement continued past the simulated crash.');
+            } catch (MeteringProblem $problem) {
+                self::assertSame($crash, $problem);
+            }
+            self::assertSame($request->input['receipt_sha256'], $db->table('ai_metering.cllm_usage_receipts')->value('receipt_sha256'));
+            self::assertSame($pending, $db->table('ai_metering.cllm_metering_records')->value('state'));
+
+            $held = $db->table('entitlements.trf_pool_balances')->value('held');
+            $reservations = $db->table('entitlements.trf_reservations')->where('id', $binding['reservation_id']);
+            self::assertSame('dispatching', $reservations->value('state'));
+            $reservations->update(['lease_until' => CommandJournal::now($db)->modify('-1 second')]);
+            $sweep = $app->make(SweepReservationsAction::class);
+            self::assertSame(1, $sweep->execute());
+            self::assertSame('pending_reconciliation', $reservations->value('state'));
+            self::assertSame($held, $db->table('entitlements.trf_pool_balances')->value('held'));
+            self::assertSame($pending, $db->table('ai_metering.cllm_metering_records')->value('state'));
+            self::assertSame('pending', $db->table('ai_metering.cllm_external_effect_intents')->where('effect_kind', $kind)->value('state'));
+            self::assertSame(0, $sweep->execute());
+        });
+    }
+
+    public function test_renewal_replays_its_original_result_after_a_later_renewal(): void
+    {
+        $this->withFundedReservation(function (Application $app, PostgresConnection $db, MeteringScope $scope, array $binding): void {
+            $hold = $app->make(TarifflerCreditsRepository::class)->current($binding['reservation_id']);
+            $lease = new DateTimeImmutable($hold->lease_until);
+            $a = $this->request($scope, 'renew-a', $binding + ['lease_until' => $lease->modify('+1 second')->format(DATE_RFC3339_EXTENDED)]);
+            $b = $this->request($scope, 'renew-b', $binding + ['lease_until' => $lease->modify('+2 seconds')->format(DATE_RFC3339_EXTENDED)]);
+            $action = $app->make(RenewReservationAction::class);
+            $first = $action->execute($a);
+            $second = $action->execute($b);
+            self::assertTrue($first->data['accepted']);
+            self::assertFalse($first->replayed);
+            self::assertTrue($second->data['accepted']);
+            self::assertGreaterThan($first->data['state_version'], $second->data['state_version']);
+
+            $replay = $action->execute($a);
+            self::assertTrue($replay->replayed);
+            self::assertEquals($first->data, $replay->data);
+
+            $this->expectException(MeteringProblem::class);
+            $this->expectExceptionMessage(MeteringProblem::conflict()->getMessage());
+            $action->execute($this->request($scope, 'renew-a', $b->input));
+        });
+    }
+
     public function test_twenty_independent_runtime_sessions_reserve_without_a_deadlock(): void
     {
         require_once __DIR__.'/AiMeteringPostgresFixture.php';
@@ -183,5 +307,57 @@ final class AiMeteringConcurrentReserveTest extends TestCase
         });
 
         return base64_encode(sodium_crypto_sign_publickey($keys));
+    }
+
+    private function request(MeteringScope $scope, string $key, array $input): MeteringRequest
+    {
+        return new MeteringRequest($scope, hash('sha256', json_encode($input, JSON_THROW_ON_ERROR)),
+            WireDeadlineBudget::start(5_000), $input, 'p71-'.$key);
+    }
+
+    private function settlementRequest(MeteringScope $scope, MeteringResult $dispatch, bool $overdraft): MeteringRequest
+    {
+        $receipt = (object) [
+            'physical_call_id' => 'p71-provider-call', 'dispatch_fence' => $dispatch->data['dispatch_fence'],
+            'prompt_tokens' => 1, 'completion_tokens' => 1, 'reasoning_tokens' => 0, 'overdraft' => $overdraft,
+        ];
+        $canonical = (new JcsCanonicalizer())->canonicalize(json_encode($receipt, JSON_THROW_ON_ERROR), true);
+
+        return $this->request($scope, $overdraft ? 'overdraft' : 'capture', [
+            'attempt_key' => $dispatch->data['attempt_key'], 'reservation_id' => $dispatch->data['reservation_id'],
+            'dispatch_fence' => $receipt->dispatch_fence, 'receipt_sha256' => hash('sha256', $canonical), 'receipt' => $receipt,
+        ]);
+    }
+
+    /** @param Closure(Application, PostgresConnection, MeteringScope, array{attempt_key: string, reservation_id: string}, MeteringResult): void $test */
+    private function withFundedReservation(Closure $test): void
+    {
+        require_once __DIR__.'/AiMeteringPostgresFixture.php';
+        $fixture = new AiMeteringPostgresFixture();
+        try {
+            [$app, $db] = $fixture->boot();
+            $funding = $this->seedFunding($app, $db);
+            $key = $this->seedRateCard($app->make('db')->connection('control_plane'));
+            $app['config']->set([
+                'controllm.meter_id' => $funding['meter'],
+                'controllm.rate_card_keys' => ['p71-key' => $key],
+                'controllm.model_limits' => ['provider:model' => ['max_context_tokens' => 20, 'hard_max_output_tokens' => 10]],
+                'controllm.credits_per_usd' => '100',
+            ]);
+            $scope = new MeteringScope($funding['account'], $funding['company'], 'p71');
+            $attempt = strtoupper((string) Str::uuid7());
+            $reserve = $app->make(ReserveCreditsAction::class)->execute($this->request($scope, 'reserve', [
+                'provider' => 'provider', 'model' => 'model', 'prompt_tokens' => 1, 'max_output_tokens' => 1,
+                'max_credits_per_run' => '10000', 'attempt_key' => $attempt,
+            ]));
+            self::assertArrayHasKey('reservation_id', $reserve->data);
+            $test($app, $db, $scope, ['attempt_key' => $attempt, 'reservation_id' => $reserve->data['reservation_id']], $reserve);
+        } finally {
+            try {
+                $fixture->close();
+            } finally {
+                HandleExceptions::flushState($this);
+            }
+        }
     }
 }

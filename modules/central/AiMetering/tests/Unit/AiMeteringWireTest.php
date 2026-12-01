@@ -37,6 +37,7 @@ use FlexCrm\Modules\AiMetering\Domain\OutputClampingCalculator;
 use FlexCrm\Modules\AiMetering\Presentation\Wire\AiMeteringWireController;
 use Illuminate\Config\Repository;
 use Illuminate\Http\Request;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use stdClass;
@@ -47,7 +48,9 @@ final class AiMeteringWireTest extends TestCase
     private const string ACCOUNT = '019457fe-1bd9-7eff-a2b6-1d3401b7a493';
     private const string COMPANY = '019457fe-1bd9-7eff-a2b6-1d3401b7a494';
 
-    public function test_signed_dispatch_is_fresh_once_then_replayed_and_can_report_unknown(): void
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function test_signed_dispatch_is_fresh_once_even_if_a_concurrent_replay_finalizes_first(bool $replayFinalizesFirst): void
     {
         $record = (object) ['state' => 'reserved', 'tariffler_reservation_id' => self::RESERVATION, 'attempt_key' => 'attempt-1',
             'dispatch_fence' => 1];
@@ -93,19 +96,29 @@ final class AiMeteringWireTest extends TestCase
         $credits = $this->createMock(CreditReservations::class);
         $credits->method('current')->willReturn($hold);
         $credits->method('dispatchPermitted')->willReturn(true);
-        $credits->expects($this->once())->method('authorize')->willReturnCallback(static function ($scope, $id, $attempt, $version, $fence, $key)
-            use ($hold, &$intent, &$inTransaction): bool {
+        $input = ['reservation_id' => self::RESERVATION, 'attempt_key' => 'attempt-1'];
+        $controller = $this->controller($ledger, $credits);
+        $credits->expects($this->exactly($replayFinalizesFirst ? 2 : 1))->method('authorize')->willReturnCallback(function ($scope, $id, $attempt, $version, $fence, $key)
+            use ($hold, &$intent, &$inTransaction, $replayFinalizesFirst, $controller, $input): bool {
             self::assertFalse($inTransaction);
             self::assertSame('pending', $intent->state);
             self::assertSame([self::RESERVATION, 'attempt-1', 1, 1], [$id, $attempt, $version, $fence]);
+            self::assertNotSame($attempt, $key);
+            if ($hold->state === 'dispatching') {
+                return false;
+            }
             $hold->state = 'dispatching';
             $hold->state_version = $hold->fence = 2;
-            $hold->dispatch_attempt = $key;
+            $hold->dispatch_attempt = $attempt;
+            if ($replayFinalizesFirst) {
+                $replay = $this->send($controller, 'ai', 'authorize-dispatch', $input);
+                self::assertTrue($replay->result->data->dispatch_authorized);
+                self::assertTrue($replay->replayed);
+                self::assertSame('succeeded', $intent->state);
+            }
 
             return true;
         });
-        $input = ['reservation_id' => self::RESERVATION, 'attempt_key' => 'attempt-1'];
-        $controller = $this->controller($ledger, $credits);
         $first = $this->send($controller, 'ai', 'authorize-dispatch', $input);
         self::assertSame(WireOutcome::Applied, $first->result->outcome);
         self::assertTrue($first->result->data->dispatch_authorized);

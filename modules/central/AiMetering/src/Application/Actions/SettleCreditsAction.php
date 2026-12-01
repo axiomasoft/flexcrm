@@ -54,8 +54,11 @@ final readonly class SettleCreditsAction
                 || $this->ledger->intent($record, $overdraft ? 'capture' : 'overdraft') !== null) {
                 throw MeteringProblem::conflict();
             }
-            if ($overdraft && $this->ledger->policy($request->scope)->overdraft_enabled !== true) {
-                throw MeteringProblem::exhausted();
+            if ($overdraft) {
+                if ($this->ledger->policy($request->scope)->overdraft_enabled !== true) {
+                    throw MeteringProblem::exhausted();
+                }
+                $this->settlement->assertOverdraftEligible($request->scope, $hold);
             }
             $this->ledger->pinReceipt($record, $receipt);
             $this->ledger->update($record, $pending, [

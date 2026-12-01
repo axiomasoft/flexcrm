@@ -22,7 +22,8 @@ interface CreditReservations
 
     public function authorize(MeteringScope $scope, string $id, string $attempt, int $version, int $fence, string $key): bool;
 
-    public function renew(MeteringScope $scope, stdClass $row, DateTimeImmutable $lease, string $key): bool;
+    /** @return array{dispatch_fence: int, state_version: int, lease_until: string}|null */
+    public function renew(MeteringScope $scope, string $id, int $version, int $fence, DateTimeImmutable $lease, string $key): ?array;
 
     public function release(MeteringScope $scope, stdClass $row, string $key, ?string $evidence): bool;
 

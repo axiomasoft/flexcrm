@@ -116,7 +116,7 @@ return new class extends Migration
             CREATE TABLE ai_metering.cllm_external_effect_intents (
                 id uuid PRIMARY KEY DEFAULT uuidv7(),
                 metering_record_id uuid NOT NULL REFERENCES ai_metering.cllm_metering_records(id),
-                effect_kind text NOT NULL CHECK (effect_kind IN ('reserve','dispatch','capture','overdraft','release','refund')),
+                effect_kind text NOT NULL CHECK (effect_kind IN ('reserve','dispatch','capture','overdraft','release','refund','renew')),
                 external_effect_key varchar(96) NOT NULL UNIQUE,
                 wire_effect_key char(64) UNIQUE CHECK (wire_effect_key ~ '^[0-9a-f]{64}$'),
                 pending_credits_minor numeric(38,0) NOT NULL DEFAULT 0 CHECK (pending_credits_minor BETWEEN 0 AND 1e28),
@@ -126,8 +126,10 @@ return new class extends Migration
                 result_json jsonb,
                 created_at timestamptz NOT NULL DEFAULT now(),
                 updated_at timestamptz NOT NULL DEFAULT now(),
-                UNIQUE (metering_record_id, effect_kind)
+                CHECK (effect_kind <> 'renew' OR wire_effect_key IS NOT NULL)
             );
+            CREATE UNIQUE INDEX cllm_single_effect_per_record
+                ON ai_metering.cllm_external_effect_intents (metering_record_id, effect_kind) WHERE effect_kind <> 'renew';
             CREATE INDEX cllm_reserve_intent_budget_route
                 ON ai_metering.cllm_external_effect_intents ((request_json->>'route_id'))
                 WHERE effect_kind = 'reserve';

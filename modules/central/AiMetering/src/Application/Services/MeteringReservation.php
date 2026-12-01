@@ -37,4 +37,11 @@ final readonly class MeteringReservation
     {
         return ['reservation_id' => $record->tariffler_reservation_id, 'attempt_key' => $record->attempt_key];
     }
+
+    public static function dispatchAttempt(string $attempt): string
+    {
+        // Tariffler canonicalizes UUID attempts in its command payload and reservation row.
+        return preg_match('/\A[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\z/i', $attempt) === 1
+            ? strtolower($attempt) : $attempt;
+    }
 }

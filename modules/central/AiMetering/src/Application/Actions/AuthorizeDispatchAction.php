@@ -49,17 +49,26 @@ final readonly class AuthorizeDispatchAction
         }
 
         $request->deadline->statementTimeoutMs();
-        $fresh = $this->credits->authorize($scope, $id, $attempt, $intent->request['version'], $intent->request['fence'], $intent->external_effect_key);
+        $fresh = $this->credits->authorize($scope, $id, MeteringReservation::dispatchAttempt($attempt),
+            $intent->request['version'], $intent->request['fence'], $intent->external_effect_key);
 
         return $this->ledger->transaction($scope, $attempt, $request->deadline, function () use ($request, $id, $fresh): MeteringResult {
             $record = $this->reservation->require($request);
             $intent = $this->ledger->prepare($record, $request, 'dispatch');
             if ($intent->state !== 'pending') {
+                // A concurrent replay can persist the result before the fresh caller returns from Tariffler.
+                $fence = (int) $record->dispatch_fence;
+                if ($fresh && $intent->state === 'succeeded' && $record->state === 'dispatching'
+                    && ($intent->result['dispatch_fence'] ?? null) === $fence
+                    && $this->canDispatch($request, $record, $this->credits->current($id), $fence)) {
+                    return new MeteringResult(array_replace($intent->result, ['replayed' => false]));
+                }
+
                 return $this->replay($intent);
             }
             $hold = $this->credits->current($id);
             $dispatching = in_array($hold->state, ['dispatching', 'pending_reconciliation'], true)
-                && $hold->dispatch_attempt === $intent->external_effect_key;
+                && $hold->dispatch_attempt === MeteringReservation::dispatchAttempt($record->attempt_key);
             $result = MeteringReservation::binding($record) + ['dispatch_authorized' => $dispatching, 'replayed' => !$fresh && $dispatching];
             if ($dispatching && $record->state === 'reserved') {
                 $fence = $intent->request['fence'] + 1;
@@ -75,9 +84,7 @@ final readonly class AuthorizeDispatchAction
                         'max_audio_output_ms' => $wire['max_audio_output_ms'],
                     ],
                 ];
-                if ($hold->state !== 'dispatching' || $hold->fence !== $fence
-                    || new DateTimeImmutable($hold->lease_until) <= new DateTimeImmutable()
-                    || !$this->permitted($request, $record, $hold)) {
+                if (!$this->canDispatch($request, $record, $hold, $fence)) {
                     $result['replayed'] = true;
                 }
             } elseif ($dispatching) {
@@ -87,6 +94,14 @@ final readonly class AuthorizeDispatchAction
 
             return new MeteringResult($result, $result['replayed']);
         });
+    }
+
+    private function canDispatch(MeteringRequest $request, stdClass $record, stdClass $hold, int $fence): bool
+    {
+        return $hold->state === 'dispatching' && $hold->fence === $fence
+            && $hold->dispatch_attempt === MeteringReservation::dispatchAttempt($record->attempt_key)
+            && new DateTimeImmutable($hold->lease_until) > new DateTimeImmutable()
+            && $this->permitted($request, $record, $hold);
     }
 
     private function permitted(MeteringRequest $request, stdClass $record, stdClass $hold): bool

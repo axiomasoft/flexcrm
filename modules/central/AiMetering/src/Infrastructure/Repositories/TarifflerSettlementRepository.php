@@ -41,12 +41,18 @@ final readonly class TarifflerSettlementRepository implements CreditSettlement
         private QuotaStore $quotas,
     ) {}
 
+    public function assertOverdraftEligible(MeteringScope $scope, stdClass $row): void
+    {
+        $snapshot = $this->usage->snapshot($this->database->connection(), $row);
+        $this->assertOverdraftSnapshot($scope, $snapshot);
+    }
+
     public function prepareCapture(MeteringScope $scope, stdClass $row, stdClass $intent, bool $overdraft): Closure
     {
         $db = $this->database->connection();
         $snapshot = $this->usage->snapshot($db, $row);
-        if ($overdraft && ($snapshot->billable_max === '0' || !$this->scopes->allowsConsent($scope, $snapshot->consent->id ?? null))) {
-            throw MeteringProblem::exhausted();
+        if ($overdraft) {
+            $this->assertOverdraftSnapshot($scope, $snapshot);
         }
         $fact = $this->fact($scope, $row, $snapshot, $intent);
         $query = $this->scopes->query($scope);
@@ -108,6 +114,13 @@ final readonly class TarifflerSettlementRepository implements CreditSettlement
 
             return $this->confirmed(new AllocationResult($receipt));
         };
+    }
+
+    private function assertOverdraftSnapshot(MeteringScope $scope, stdClass $snapshot): void
+    {
+        if ($snapshot->billable_max === '0' || !$this->scopes->allowsConsent($scope, $snapshot->consent->id ?? null)) {
+            throw MeteringProblem::exhausted();
+        }
     }
 
     private function fact(MeteringScope $scope, stdClass $row, stdClass $snapshot, stdClass $intent, int $revision = 1): UsageFact

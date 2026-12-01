@@ -189,9 +189,13 @@ final readonly class PostgresMeteringLedger implements MeteringLedger
         }
     }
 
-    public function intent(stdClass $record, string $kind): ?stdClass
+    public function intent(stdClass $record, string $kind, ?MeteringRequest $request = null): ?stdClass
     {
-        $row = $this->table('cllm_external_effect_intents')->where('metering_record_id', $record->id)->where('effect_kind', $kind)->first();
+        $query = $this->table('cllm_external_effect_intents')->where('metering_record_id', $record->id)->where('effect_kind', $kind);
+        if ($kind === 'renew') {
+            $query->where('wire_effect_key', $this->wireEffectKey($request, $kind) ?? throw MeteringProblem::conflict());
+        }
+        $row = $query->first();
         if ($row !== null) {
             $row->request = json_decode($row->request_json, true, flags: JSON_THROW_ON_ERROR);
             $row->result = $row->result_json === null ? null : json_decode($row->result_json, true, flags: JSON_THROW_ON_ERROR);
@@ -202,23 +206,28 @@ final readonly class PostgresMeteringLedger implements MeteringLedger
 
     public function prepare(stdClass $record, MeteringRequest $request, string $kind, array $data = [], string $credits = '0'): stdClass
     {
-        $wireKey = $request->idempotencyKey === null ? null : $request->scope->effectKey($request->idempotencyKey, 'wire:'.$kind);
-        $intent = $this->intent($record, $kind);
+        $wireKey = $this->wireEffectKey($request, $kind);
+        $intent = $this->intent($record, $kind, $request);
         if ($intent === null) {
             $this->table('cllm_external_effect_intents')->insertOrIgnore([
                 'metering_record_id' => $record->id, 'effect_kind' => $kind,
-                'external_effect_key' => $request->scope->effectKey($record->attempt_key, $kind),
+                'external_effect_key' => $kind === 'renew' ? $wireKey : $request->scope->effectKey($record->attempt_key, $kind),
                 'wire_effect_key' => $wireKey,
                 'pending_credits_minor' => $credits, 'state' => 'pending', 'request_sha256' => $request->digest,
                 'request_json' => json_encode((object) $data, JSON_THROW_ON_ERROR),
             ]);
-            $intent = $this->intent($record, $kind) ?? throw MeteringProblem::conflict();
+            $intent = $this->intent($record, $kind, $request) ?? throw MeteringProblem::conflict();
         }
         if (!hash_equals($intent->request_sha256, $request->digest) || $intent->wire_effect_key !== $wireKey) {
             throw MeteringProblem::conflict();
         }
 
         return $intent;
+    }
+
+    private function wireEffectKey(?MeteringRequest $request, string $kind): ?string
+    {
+        return $request?->idempotencyKey === null ? null : $request->scope->effectKey($request->idempotencyKey, 'wire:'.$kind);
     }
 
     public function finish(stdClass $intent, array $result, bool $succeeded = true): void
@@ -249,12 +258,17 @@ final readonly class PostgresMeteringLedger implements MeteringLedger
     {
         return $this->table('cllm_metering_records as m')
             ->join('entitlements.trf_reservations as r', 'r.id', '=', 'm.tariffler_reservation_id')
-            ->whereIn('m.state', ['reserved', 'dispatching', 'unknown', 'release_pending'])
             ->where(function (Builder $query): void {
-                $query->whereIn('r.state', ['pending_reconciliation', 'released', 'expired'])
-                    ->orWhere(fn (Builder $q) => $q->whereIn('r.state', ['held', 'dispatching'])
-                        ->whereRaw('r.lease_until <= pg_catalog.statement_timestamp()'));
-            })->whereRaw("NOT (m.state IN ('unknown', 'release_pending') AND r.state = 'pending_reconciliation')")
+                $query->where(function (Builder $q): void {
+                    $q->whereIn('m.state', ['reserved', 'dispatching', 'unknown', 'release_pending'])
+                        ->where(function (Builder $q): void {
+                            $q->whereIn('r.state', ['pending_reconciliation', 'released', 'expired'])
+                                ->orWhere(fn (Builder $q) => $q->whereIn('r.state', ['held', 'dispatching'])
+                                    ->whereRaw('r.lease_until <= pg_catalog.statement_timestamp()'));
+                        })->whereRaw("NOT (m.state IN ('unknown', 'release_pending') AND r.state = 'pending_reconciliation')");
+                })->orWhere(fn (Builder $q) => $q->whereIn('m.state', ['settle_pending', 'overdraft_pending'])
+                    ->where('r.state', 'dispatching')->whereRaw('r.lease_until <= pg_catalog.statement_timestamp()'));
+            })
             ->orderBy('r.lease_until')->orderBy('r.id')->limit($limit)->get(['m.*'])->all();
     }
 

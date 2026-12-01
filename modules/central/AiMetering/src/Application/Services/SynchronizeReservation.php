@@ -22,7 +22,7 @@ final readonly class SynchronizeReservation
 
         if ($hold->state === 'pending_reconciliation' && $record->state === 'reserved') {
             $intent = $this->ledger->intent($record, 'dispatch');
-            if ($intent !== null && $hold->dispatch_attempt === $intent->external_effect_key) {
+            if ($intent !== null && $hold->dispatch_attempt === MeteringReservation::dispatchAttempt($record->attempt_key)) {
                 $fence = $intent->request['fence'] + 1;
                 $this->ledger->update($record, 'dispatching', ['dispatch_fence' => $fence]);
                 $record->state = 'dispatching';
