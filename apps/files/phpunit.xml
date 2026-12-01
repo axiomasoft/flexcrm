@@ -5,6 +5,9 @@
             <directory>../../packages/runtime/tests/Integration</directory>
             <directory>../../packages/testing/tests/Integration</directory>
         </testsuite>
+        <testsuite name="SpreadsheetsWorktree">
+            <file>../../modules/files/Spreadsheets/tests/Feature/CfSafeWorktreePatchTest.php</file>
+        </testsuite>
     </testsuites>
     <php>
         <env name="APP_ENV" value="testing" force="true"/>

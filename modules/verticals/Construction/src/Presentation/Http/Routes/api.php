@@ -21,6 +21,7 @@ Route::prefix('api/v1/apps/construction')->middleware([
         Route::post('requests', 'createRequest');
         Route::post('work-orders', 'createOrder');
         Route::post('works', 'recordWork');
+        Route::post('estimates/{id}/validate', 'validateEstimate')->whereUuid('id');
         Route::post('ks-acts', 'createAct');
         Route::post('ks-acts/{id}/review', 'reviewAct')->whereUuid('id');
         Route::post('ks-acts/{id}/sign', 'reserveAct')->whereUuid('id');

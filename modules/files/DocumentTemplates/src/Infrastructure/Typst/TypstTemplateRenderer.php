@@ -14,6 +14,8 @@ final readonly class TypstTemplateRenderer
 {
     private const array FORMS = ['upd-5.03', 'ks-2', 'ks-3', 't-13', 'invoice', 'ep-stamp'];
 
+    private const array CONSTRUCTION_FORMS = ['ks2_okud_0322005_v1', 'ks3_okud_0322006_v1'];
+
     public function __construct(
         private TypstTemplateValidator $validator,
         private TiptapTypstDocument $tiptap,
@@ -41,7 +43,12 @@ final readonly class TypstTemplateRenderer
             return $this->tiptap->compile($source);
         }
         $this->validator->assertSafe($source);
-        if (!in_array($code, self::FORMS, true) || file_get_contents(__DIR__.'/typst-templates/'.$code.'.typ') !== $source) {
+        $directory = match (true) {
+            in_array($code, self::CONSTRUCTION_FORMS, true) => dirname(__DIR__, 3).'/resources/typst/construction',
+            in_array($code, self::FORMS, true) => __DIR__.'/typst-templates',
+            default => throw new RenderProblem('template_security_violation'),
+        };
+        if (file_get_contents($directory.'/'.$code.'.typ') !== $source) {
             throw new RenderProblem('template_security_violation');
         }
 

@@ -1,0 +1,53 @@
+openapi: 3.1.0
+info:
+  title: FlexCRM Construction
+  version: v1
+paths:
+  /api/v1/apps/construction/estimates/{id}/validate:
+    post:
+      operationId: constructionValidateEstimate421Pr
+      summary: Queue a 421/пр estimate validation
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [source_ref, source_sha256]
+              properties:
+                source_ref:
+                  type: string
+                  maxLength: 512
+                  pattern: '^vaulter:[a-zA-Z0-9_:.\/-]+$'
+                source_sha256:
+                  type: string
+                  pattern: '^[0-9a-f]{64}$'
+      responses:
+        '202':
+          description: Validation intent persisted or an identical intent is already pending.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [operation_id, status]
+                properties:
+                  operation_id:
+                    type: string
+                    format: uuid
+                  status:
+                    const: validating
+        '403':
+          description: Construction validation is forbidden.
+        '404':
+          description: Estimate unavailable in the active scope.
+        '409':
+          description: A conflicting operation or estimate state prevents validation.
+        '422':
+          description: Invalid estimate source.

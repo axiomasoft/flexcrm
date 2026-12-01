@@ -8,6 +8,7 @@ use FlexCrm\Verticals\Construction\Application\AssembleAndSignKsActHandler;
 use FlexCrm\Verticals\Construction\Application\LogDailyWorkHandler;
 use FlexCrm\Verticals\Construction\Application\ManageObjectHandler;
 use FlexCrm\Verticals\Construction\Application\ManageRequestAndWorkOrderHandler;
+use FlexCrm\Verticals\Construction\Application\ValidateEstimate421PrHandler;
 use FlexCrm\Verticals\Construction\Contracts\ConstructionQueryPort;
 use FlexCrm\Verticals\Construction\Presentation\Http\Requests\ConstructionRequest;
 use Illuminate\Http\JsonResponse;
@@ -72,6 +73,16 @@ final readonly class ConstructionController
     {
         $handler->submitForReview($id);
         return response()->noContent();
+    }
+
+    public function validateEstimate(Request $request, ValidateEstimate421PrHandler $handler, string $id): JsonResponse
+    {
+        $input = $request->validate([
+            'source_ref' => ['required', 'string', 'max:512', 'regex:/\Avaulter:[a-zA-Z0-9_:.\/-]+\z/'],
+            'source_sha256' => ['required', 'string', 'regex:/\A[0-9a-f]{64}\z/'],
+        ]);
+        $operationId = $handler->enqueue($id, $input['source_ref'], $input['source_sha256']);
+        return response()->json(['operation_id' => $operationId, 'status' => 'validating'], 202);
     }
 
     public function reserveAct(AssembleAndSignKsActHandler $handler, string $id): JsonResponse

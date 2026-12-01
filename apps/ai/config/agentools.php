@@ -11,6 +11,7 @@ return [
         'platform_factory' => env('AI_AGENTOOLS_HOST_FACTORY'),
         'access' => env('AI_AGENT_ACCESS_AUTHORITY'),
         'pii_names' => env('AI_AGENT_PII_NAME_SOURCE'),
+        'smeta' => env('AI_SMETA_HOST_ADAPTER'),
         'metered_model' => env('AI_AGENT_METERED_MODEL_BACKEND'),
     ],
     'transports' => [

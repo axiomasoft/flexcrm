@@ -21,6 +21,11 @@
             <directory>../../modules/crm/Calendar/tests/Concurrency</directory>
             <directory>../../modules/crm/Calendar/tests/Security</directory>
         </testsuite>
+        <testsuite name="ConstructionSmeta">
+            <file>../../modules/verticals/Construction/tests/Unit/Smeta421PrGoldenVectorsTest.php</file>
+            <file>../../modules/verticals/Construction/tests/Unit/KnowKitConstructionCatalogMountsTest.php</file>
+            <file>../../modules/verticals/Construction/tests/Unit/Ks2Ks3TypstRenderAndLegalHoldTest.php</file>
+        </testsuite>
     </testsuites>
     <php>
         <env name="APP_ENV" value="testing" force="true"/>
