@@ -1,0 +1,565 @@
+openapi: 3.1.0
+info:
+  title: Files v1 — Document templates
+  version: 1.0.0
+security:
+- bearerAuth: []
+paths:
+  /api/v1/templates:
+    get:
+      operationId: listTemplates
+      x-acl:
+        permissions:
+        - office_files.templates.manage
+        active_role_required: true
+        scope: company
+        schema: files
+      x-tariff:
+        slots:
+        - base:plan
+        exempts_super_admin: false
+        feature_key: vaulter.doc_templates_pdf
+      parameters:
+      - name: after
+        in: query
+        required: false
+        schema: {type: string, format: uuid}
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: {type: object}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '422': {$ref: '#/components/responses/Problem'}
+    post:
+      operationId: createTemplate
+      x-acl:
+        permissions:
+        - office_files.templates.manage
+        active_role_required: true
+        scope: company
+        schema: files
+      x-tariff:
+        slots:
+        - base:plan
+        exempts_super_admin: false
+        feature_key: vaulter.doc_templates_pdf
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                code: {type: string, minLength: 1}
+                title: {type: string, minLength: 1}
+                engine: {type: string, enum: [typst_system, ooxml_declarative, tiptap_typst]}
+                entity_scope: {type: string, minLength: 1}
+                source_node_id: {type: string, format: uuid}
+                source_revision_id: {type: string, format: uuid}
+                schema_variables:
+                  type: array
+                  items: {type: string, minLength: 1}
+                  maxItems: 200
+              required:
+              - code
+              - title
+              - engine
+              - entity_scope
+              - source_node_id
+              - source_revision_id
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: {type: object}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
+        '422': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '412': {$ref: '#/components/responses/Problem'}
+        '428': {$ref: '#/components/responses/Problem'}
+  /api/v1/templates/{id}:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    get:
+      operationId: showTemplate
+      x-acl:
+        permissions:
+        - office_files.templates.manage
+        active_role_required: true
+        scope: company
+        schema: files
+      x-tariff:
+        slots:
+        - base:plan
+        exempts_super_admin: false
+        feature_key: vaulter.doc_templates_pdf
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: {type: object}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '422': {$ref: '#/components/responses/Problem'}
+    put:
+      operationId: updateTemplate
+      x-acl:
+        permissions:
+        - office_files.templates.manage
+        active_role_required: true
+        scope: company
+        schema: files
+      x-tariff:
+        slots:
+        - base:plan
+        exempts_super_admin: false
+        feature_key: vaulter.doc_templates_pdf
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                code: {type: string, minLength: 1}
+                title: {type: string, minLength: 1}
+                engine: {type: string, enum: [typst_system, ooxml_declarative, tiptap_typst]}
+                entity_scope: {type: string, minLength: 1}
+                source_node_id: {type: string, format: uuid}
+                source_revision_id: {type: string, format: uuid}
+                schema_variables:
+                  type: array
+                  items: {type: string, minLength: 1}
+                  maxItems: 200
+              required:
+              - code
+              - title
+              - engine
+              - entity_scope
+              - source_node_id
+              - source_revision_id
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: {type: object}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
+        '422': {$ref: '#/components/responses/Problem'}
+    delete:
+      operationId: deactivateTemplate
+      x-acl:
+        permissions:
+        - office_files.templates.manage
+        active_role_required: true
+        scope: company
+        schema: files
+      x-tariff:
+        slots:
+        - base:plan
+        exempts_super_admin: false
+        feature_key: vaulter.doc_templates_pdf
+      responses:
+        '204':
+          description: No content
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
+        '412': {$ref: '#/components/responses/Problem'}
+        '422': {$ref: '#/components/responses/Problem'}
+        '423': {$ref: '#/components/responses/Problem'}
+        '428': {$ref: '#/components/responses/Problem'}
+  /api/v1/templates/{id}/render:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    post:
+      operationId: renderTemplate
+      x-acl:
+        permissions:
+        - office_files.templates.render
+        active_role_required: true
+        scope: company
+        schema: files
+      x-tariff:
+        slots:
+        - base:plan
+        exempts_super_admin: false
+        feature_key: vaulter.doc_templates_pdf
+        quota_key: storage.active_bytes
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: false
+        schema: {type: string, pattern: '^jcs-sha256-v1:[0-9a-f]{64}$'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                target_drive_id:
+                  type: string
+                  format: uuid
+                target_folder_node_id:
+                  type: string
+                  format: uuid
+                output_formats:
+                  type: array
+                  minItems: 1
+                  maxItems: 1
+                  items:
+                    type: string
+                    enum:
+                    - docx
+                    - pdf
+                    - pdf_a2b
+                idempotency_key:
+                  type: string
+                  pattern: ^jcs-sha256-v1:[0-9a-f]{64}$
+                legal_hold_policy:
+                  type: object
+                  additionalProperties: false
+                  properties:
+                    enabled:
+                      const: true
+                    basis_code:
+                      type: string
+                      enum:
+                      - fz402_art29
+                      - nk_art23
+                      - repair_5y
+                      - oks_permanent
+                      - gph_50y
+                      - t13_standard_5y
+                      - t13_hazardous_50y
+                    reporting_year:
+                      type: integer
+                      minimum: 1900
+                    retention_years:
+                      type:
+                      - integer
+                      - 'null'
+                      minimum: 1
+                    hold_until:
+                      type:
+                      - string
+                      - 'null'
+                      format: date-time
+                  required:
+                  - enabled
+                  - basis_code
+                  - reporting_year
+                snapshot:
+                  type: object
+                source_entity_type:
+                  type: string
+                  minLength: 1
+                source_entity_id:
+                  type: string
+                  format: uuid
+                data_snapshot_sha256:
+                  type: string
+                  pattern: ^[0-9a-f]{64}$
+                output_format: {type: string, enum: [docx, pdf, pdf_a2b]}
+              required:
+              - target_drive_id
+              - target_folder_node_id
+              - snapshot
+              oneOf:
+              - required:
+                - output_format
+              - required:
+                - output_formats
+      responses:
+        '202':
+          description: Render admitted
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  render_job_id:
+                    type: string
+                    format: uuid
+                  status:
+                    type: string
+                    enum:
+                    - queued
+                    - rendering
+                    - completed
+                    - failed
+                  vaulter_ref:
+                    type:
+                    - string
+                    - 'null'
+                    pattern: ^vaulter:[^:]+:[^:]+:[^:]+$
+                  legal_hold_id:
+                    type:
+                    - string
+                    - 'null'
+                    format: uuid
+                  sha256:
+                    type:
+                    - string
+                    - 'null'
+                    pattern: ^[0-9a-f]{64}$
+                  bytes_size:
+                    type:
+                    - integer
+                    - 'null'
+                    minimum: 0
+                  error_code:
+                    type:
+                    - string
+                    - 'null'
+                required:
+                - render_job_id
+                - status
+        '401': {$ref: '#/components/responses/Problem'}
+        '402': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
+        '413': {$ref: '#/components/responses/Problem'}
+        '422': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+  /api/v1/templates/jobs/{job}:
+    parameters:
+    - name: job
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    get:
+      operationId: showTemplateRenderJob
+      x-acl:
+        permissions:
+        - office_files.templates.render
+        active_role_required: true
+        scope: company
+        schema: files
+      x-tariff:
+        slots:
+        - base:plan
+        exempts_super_admin: false
+        feature_key: vaulter.doc_templates_pdf
+      responses:
+        '200':
+          description: Render receipt
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  render_job_id:
+                    type: string
+                    format: uuid
+                  status:
+                    type: string
+                    enum:
+                    - queued
+                    - rendering
+                    - completed
+                    - failed
+                  vaulter_ref:
+                    type:
+                    - string
+                    - 'null'
+                    pattern: ^vaulter:[^:]+:[^:]+:[^:]+$
+                  legal_hold_id:
+                    type:
+                    - string
+                    - 'null'
+                    format: uuid
+                  sha256:
+                    type:
+                    - string
+                    - 'null'
+                    pattern: ^[0-9a-f]{64}$
+                  bytes_size:
+                    type:
+                    - integer
+                    - 'null'
+                    minimum: 0
+                  error_code:
+                    type:
+                    - string
+                    - 'null'
+                required:
+                - render_job_id
+                - status
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '422': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+  schemas:
+    ProblemDetails:
+      title: FlexCrmProblemDetails
+      description: 'RFC 9457 Problem Details (Content-Type: application/problem+json) canonical error payload returned by
+        all 5 FlexCRM macro-cells across REST v1 and Internal Wire endpoints. Enforces strictly urn:flexcrm:error:<snake_case>
+        type URNs, snake_case error_code (zero dots), boolean retryable, optional instance, and typed extension fields (retry_after,
+        upgrade_slot, feature_key, quota_key, quota_class, limit_minor [string|null], current_minor, used_minor, upgrade_hint,
+        policy_epoch, switchable_roles, hold_until, basis_code, legal_hold_id, violations). Raw SQL/PostgreSQL diagnostics,
+        SQLSTATE strings, and stack traces MUST NEVER be emitted.'
+      type: object
+      additionalProperties: false
+      required:
+      - type
+      - title
+      - status
+      - detail
+      - error_code
+      - retryable
+      - trace_id
+      properties:
+        type:
+          type: string
+          format: uri
+          pattern: ^urn:flexcrm:error:[a-z][a-z0-9_]{1,95}$
+          description: Canonical RFC 9457 problem type URN strictly matching urn:flexcrm:error:<error_code> (e.g. urn:flexcrm:error:quota_exceeded,
+            urn:flexcrm:error:command_in_progress, urn:flexcrm:error:att_absence_overlap).
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: Short, human-readable summary of the problem type.
+        status:
+          type: integer
+          minimum: 400
+          maximum: 599
+          description: HTTP status code (e.g. 400, 401, 402, 403, 404, 409, 410, 412, 413, 422, 423, 429, 503, 504).
+        detail:
+          type: string
+          minLength: 1
+          maxLength: 1000
+          description: Safe, non-oracle explanation specific to this occurrence (never leaks hidden/masked FLS fields, SQL
+            internals, or cross-tenant IDs).
+        error_code:
+          type: string
+          minLength: 2
+          maxLength: 96
+          pattern: ^[a-z][a-z0-9_]*$
+          description: Canonical machine-readable snake_case error code aligned with AzGuard RestrictionResult::deny() and
+            S03 error taxonomy (strictly zero dots; e.g. quota_exceeded, att_absence_overlap, cal_resource_slot_conflict,
+            legal_hold_active).
+        retryable:
+          type: boolean
+          description: True when the caller may safely retry the identical idempotent request after retry_after or jittered
+            backoff (e.g. 409 command_in_progress, 429, 503).
+        trace_id:
+          type: string
+          pattern: ^[0-9a-f]{32}$
+          description: W3C 128-bit trace identifier extracted from traceparent for end-to-end correlation.
+        retry_after:
+          type: integer
+          minimum: 0
+          maximum: 86400
+          description: Optional backoff delay in seconds mirroring HTTP Retry-After header (e.g. 1 for 409 command_in_progress).
+        feature_key:
+          type: string
+          pattern: ^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]+)+$
+          maxLength: 120
+          description: Optional Tariffler Class A feature key evaluated on 402/403 entitlement rejections (e.g. vert.construction.enabled,
+            vaulter.collab).
+        quota_key:
+          type: string
+          pattern: ^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]+)+$
+          maxLength: 120
+          description: Optional Tariffler quota metric key violated on HTTP 402 (e.g. org.seats.max, crm.deals.max, storage.active_bytes,
+            ai.credits.monthly).
+        quota_class:
+          type: string
+          enum:
+          - A
+          - B
+          - C
+          - D
+          description: Optional Tariffler quota enforcement class (A=boolean/tier param, B=CP capacity/seat, C=local entity
+            counter, D=consumable/gauge/rate).
+        limit_minor:
+          type:
+          - string
+          - 'null'
+          pattern: ^(?:0|[1-9][0-9]{0,37})$
+          description: Optional effective quota ceiling encoded as an exact minor-unit decimal string (RuleState::Limited,
+            zero JSON float) OR null (RuleState::Unlimited).
+        current_minor:
+          $ref: '#/components/schemas/ProblemDetails/$defs/MinorUnitsString'
+          description: Optional current live count or balance encoded as an exact minor-unit decimal string (zero JSON float).
+        hold_until:
+          type: string
+          format: date-time
+          description: Optional RFC 3339 UTC retention deadline returned on HTTP 423 legal_hold_active / cns_legal_hold_402fz.
+        basis_code:
+          type: string
+          minLength: 2
+          maxLength: 64
+          pattern: ^[a-z][a-z0-9_]*$
+          description: Optional statutory retention basis code returned on HTTP 423 (e.g. fz402_art29, nk_art23, repair_5y,
+            oks_permanent, gph_50y, t13_standard_5y, t13_hazardous_50y).
+        legal_hold_id:
+          type: string
+          format: uuid
+          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+          description: Optional UUIDv7 identifier of the active files.doc_legal_holds record blocking deletion.
+        violations:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items: {$ref: '#/components/schemas/ProblemDetails/$defs/FieldViolation'}
+          description: Optional structured field validation errors returned on HTTP 400/422.
+      $defs:
+        MinorUnitsString:
+          type: string
+          pattern: ^(?:0|[1-9][0-9]{0,37})$
+          description: Exact non-negative integer minor-unit string avoiding IEEE-754 >2^53 precision loss.
+        FieldViolation:
+          type: object
+          additionalProperties: false
+          required:
+          - field
+          - code
+          - message
+          properties:
+            field: {type: string, minLength: 1, maxLength: 256}
+            pointer:
+              type: string
+              pattern: ^(?:/(?:[^/~]|~0|~1)*)*$
+              description: Optional RFC 6901 JSON Pointer locating the offending member.
+            code: {type: string, minLength: 2, maxLength: 64, pattern: '^[a-z][a-z0-9_]*$'}
+            message: {type: string, minLength: 1, maxLength: 500}
+  responses:
+    Problem:
+      description: RFC 9457 problem details
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/ProblemDetails'}

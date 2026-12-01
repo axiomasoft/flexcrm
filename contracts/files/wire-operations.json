@@ -1,0 +1,996 @@
+{
+  "cell": "files",
+  "version": 1,
+  "entry_transaction_level": 0,
+  "operations": {
+    "files.drives.ensure_entity_drive": {
+      "method": "POST",
+      "path": "/internal/v1/files/drives/ensure-entity-drive",
+      "callers": [
+        "crm"
+      ],
+      "request": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "profile": {
+            "type": "string",
+            "enum": [
+              "crm_entity",
+              "vertical_object"
+            ]
+          },
+          "entity_type": {
+            "type": "string",
+            "minLength": 1
+          },
+          "entity_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "seed_folders": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "maxItems": 100,
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "profile",
+          "entity_type",
+          "entity_id"
+        ]
+      },
+      "responses": {
+        "200": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "drive_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "root_node_id": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "required": [
+            "drive_id",
+            "root_node_id"
+          ]
+        }
+      }
+    },
+    "files.uploads.create_session": {
+      "method": "POST",
+      "path": "/internal/v1/files/uploads/create-session",
+      "callers": [
+        "comms"
+      ],
+      "request": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "drive_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "parent_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "length": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5368709120
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "mime_type": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "drive_id",
+          "length"
+        ]
+      },
+      "responses": {
+        "200": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "upload_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "upload_token": {
+              "type": "string",
+              "minLength": 1
+            },
+            "expires_at": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          "required": [
+            "upload_id",
+            "upload_token",
+            "expires_at"
+          ]
+        }
+      },
+      "authorization": [
+        "active_role",
+        "can_create_in",
+        "storage.active_bytes"
+      ]
+    },
+    "files.blobs.bind_pointer": {
+      "method": "POST",
+      "path": "/internal/v1/files/blobs/bind-pointer",
+      "callers": [
+        "comms"
+      ],
+      "request": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "upload_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "node_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revision_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "upload_id",
+          "node_id",
+          "revision_id"
+        ]
+      },
+      "responses": {
+        "200": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "vaulter_ref": {
+              "type": "string",
+              "pattern": "^vaulter:[^:]+:[^:]+:[^:]+$"
+            }
+          },
+          "required": [
+            "vaulter_ref"
+          ]
+        }
+      },
+      "authorization": [
+        "active_role",
+        "node.download",
+        "scan_status.clean"
+      ]
+    },
+    "files.acl.bump_permission_version": {
+      "method": "POST",
+      "path": "/internal/v1/files/acl/bump-permission-version",
+      "callers": [
+        "crm",
+        "central"
+      ],
+      "request": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "scope_vector": {
+            "type": "string",
+            "enum": [
+              "drive",
+              "node",
+              "subject",
+              "global"
+            ]
+          },
+          "target_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "scope_vector"
+        ]
+      },
+      "responses": {
+        "200": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "scope_key": {
+              "type": "string",
+              "minLength": 1
+            },
+            "version": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "required": [
+            "scope_key",
+            "version"
+          ]
+        }
+      }
+    },
+    "files.acl.evaluate_batch": {
+      "method": "POST",
+      "path": "/internal/v1/files/acl/evaluate-batch",
+      "callers": [
+        "ai",
+        "comms"
+      ],
+      "request": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "node_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "maxItems": 200,
+            "uniqueItems": true
+          },
+          "ability": {
+            "type": "string",
+            "enum": [
+              "view",
+              "download",
+              "edit"
+            ]
+          }
+        },
+        "required": [
+          "node_ids",
+          "ability"
+        ]
+      },
+      "responses": {
+        "200": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "allowed_ids": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "maxItems": 200,
+              "uniqueItems": true
+            },
+            "acl_lsn": {
+              "type": "string",
+              "pattern": "^[0-9A-Fa-f]{1,8}/[0-9A-Fa-f]{1,8}$"
+            }
+          },
+          "required": [
+            "allowed_ids",
+            "acl_lsn"
+          ]
+        }
+      },
+      "authorization": [
+        "active_role",
+        "live_node_acl"
+      ]
+    },
+    "files.templates.render_from_snapshot": {
+      "method": "POST",
+      "path": "/internal/v1/files/templates/render-from-snapshot",
+      "callers": [
+        "crm"
+      ],
+      "request": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "template_code": {
+            "type": "string",
+            "minLength": 1
+          },
+          "target_drive_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "target_folder_node_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "output_formats": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 1,
+            "items": {
+              "type": "string",
+              "enum": [
+                "docx",
+                "pdf",
+                "pdf_a2b"
+              ]
+            }
+          },
+          "idempotency_key": {
+            "type": "string",
+            "pattern": "^jcs-sha256-v1:[0-9a-f]{64}$"
+          },
+          "legal_hold_policy": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "enabled": {
+                "const": true
+              },
+              "basis_code": {
+                "type": "string",
+                "enum": [
+                  "fz402_art29",
+                  "nk_art23",
+                  "repair_5y",
+                  "oks_permanent",
+                  "gph_50y",
+                  "t13_standard_5y",
+                  "t13_hazardous_50y"
+                ]
+              },
+              "reporting_year": {
+                "type": "integer",
+                "minimum": 1900
+              },
+              "retention_years": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 1
+              },
+              "hold_until": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              }
+            },
+            "required": [
+              "enabled",
+              "basis_code",
+              "reporting_year"
+            ]
+          },
+          "snapshot": {
+            "type": "object"
+          },
+          "source_entity_type": {
+            "type": "string",
+            "minLength": 1
+          },
+          "source_entity_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "data_snapshot_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        },
+        "required": [
+          "template_code",
+          "target_drive_id",
+          "target_folder_node_id",
+          "output_formats",
+          "snapshot"
+        ]
+      },
+      "responses": {
+        "202": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "render_job_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "queued",
+                "rendering",
+                "completed",
+                "failed"
+              ]
+            },
+            "vaulter_ref": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "pattern": "^vaulter:[^:]+:[^:]+:[^:]+$"
+            },
+            "legal_hold_id": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            },
+            "sha256": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "bytes_size": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "error_code": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "render_job_id",
+            "status"
+          ]
+        }
+      },
+      "tariff_feature": "vaulter.doc_templates_pdf"
+    },
+    "files.legal_hold.place": {
+      "method": "POST",
+      "path": "/internal/v1/files/legal-holds/place",
+      "callers": [
+        "crm",
+        "central"
+      ],
+      "request": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "node_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revision_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "basis_code": {
+            "type": "string",
+            "enum": [
+              "fz402_art29",
+              "nk_art23",
+              "repair_5y",
+              "oks_permanent",
+              "gph_50y",
+              "t13_standard_5y",
+              "t13_hazardous_50y"
+            ]
+          },
+          "hold_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "node_id",
+          "basis_code",
+          "hold_until"
+        ]
+      },
+      "responses": {
+        "200": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "legal_hold_id": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "required": [
+            "legal_hold_id"
+          ]
+        }
+      }
+    },
+    "files.legal_hold.evaluate_batch": {
+      "method": "POST",
+      "path": "/internal/v1/files/legal-holds/evaluate-batch",
+      "callers": [
+        "crm"
+      ],
+      "request": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "drive_profile": {
+            "type": "string",
+            "enum": [
+              "crm_entity",
+              "vertical_object"
+            ]
+          },
+          "entity_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "maxItems": 500,
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "drive_profile",
+          "entity_ids"
+        ]
+      },
+      "responses": {
+        "200": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "held_node_ids": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "maxItems": 500,
+              "uniqueItems": true
+            }
+          },
+          "required": [
+            "held_node_ids"
+          ]
+        }
+      }
+    },
+    "files.documents.get_read_snapshot": {
+      "method": "POST",
+      "path": "/internal/v1/files/documents/get-read-snapshot",
+      "callers": [
+        "ai"
+      ],
+      "request": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "node_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "cursor": {
+            "type": "string",
+            "minLength": 1
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20
+          }
+        },
+        "required": [
+          "node_id"
+        ]
+      },
+      "responses": {
+        "200": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "excerpt": {
+              "type": "string",
+              "maxLength": 16384
+            },
+            "read_token": {
+              "type": "string",
+              "minLength": 1
+            },
+            "expires_at": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          "required": [
+            "excerpt",
+            "read_token",
+            "expires_at"
+          ]
+        }
+      },
+      "max_excerpt_bytes": 16384,
+      "max_read_token_ttl_seconds": 900
+    },
+    "files.documents.apply_proposal": {
+      "method": "POST",
+      "path": "/internal/v1/files/documents/apply-proposal",
+      "callers": [
+        "ai"
+      ],
+      "request": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "node_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "proposal_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "digest": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        },
+        "required": [
+          "node_id",
+          "proposal_id",
+          "digest"
+        ]
+      },
+      "responses": {
+        "200": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "proposal_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "revision_id": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "required": [
+            "proposal_id",
+            "revision_id"
+          ]
+        }
+      },
+      "authorization": [
+        "live_node_acl",
+        "verified_approval",
+        "initiator_approver_intersection"
+      ],
+      "live_commands": [
+        "text.replace_exact@1"
+      ]
+    },
+    "files.nodes.request_erasure": {
+      "method": "POST",
+      "path": "/internal/v1/files/nodes/request-erasure",
+      "callers": [
+        "comms"
+      ],
+      "request": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "node_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "node_id"
+        ]
+      },
+      "responses": {
+        "200": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "erasure_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "status": {
+              "const": "completed"
+            },
+            "purged_at": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "held_artifacts": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "node_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "revision_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "uuid"
+                  },
+                  "legal_hold_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "hold_until": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "node_id",
+                  "legal_hold_id"
+                ]
+              },
+              "maxItems": 500,
+              "uniqueItems": true
+            }
+          },
+          "required": [
+            "erasure_id",
+            "status",
+            "purged_at"
+          ]
+        },
+        "202": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "erasure_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "status": {
+              "const": "accepted"
+            }
+          },
+          "required": [
+            "erasure_id",
+            "status"
+          ]
+        },
+        "423": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "erasure_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "status": {
+              "const": "legally_held"
+            },
+            "error_code": {
+              "const": "legal_hold_active"
+            },
+            "held_artifacts": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "node_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "revision_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "uuid"
+                  },
+                  "legal_hold_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "hold_until": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "node_id",
+                  "legal_hold_id"
+                ]
+              },
+              "maxItems": 500,
+              "uniqueItems": true
+            }
+          },
+          "required": [
+            "erasure_id",
+            "status",
+            "error_code",
+            "held_artifacts"
+          ]
+        }
+      }
+    },
+    "files.nodes.get_erasure_status": {
+      "method": "GET",
+      "path": "/internal/v1/files/nodes/erasure/{erasure_id}",
+      "callers": [
+        "comms"
+      ],
+      "request": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {},
+        "required": []
+      },
+      "responses": {
+        "200": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "erasure_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "accepted",
+                "completed",
+                "legally_held"
+              ]
+            },
+            "purged_at": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "held_artifacts": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "node_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "revision_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "uuid"
+                  },
+                  "legal_hold_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "hold_until": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "node_id",
+                  "legal_hold_id"
+                ]
+              },
+              "maxItems": 500,
+              "uniqueItems": true
+            }
+          },
+          "required": [
+            "erasure_id",
+            "status"
+          ]
+        }
+      },
+      "path_parameters": {
+        "erasure_id": {
+          "type": "string",
+          "format": "uuid"
+        }
+      }
+    },
+    "files.entities.exists_batch": {
+      "method": "POST",
+      "path": "/internal/v1/files/entities/exists-batch",
+      "callers": [
+        "crm"
+      ],
+      "request": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "node_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "maxItems": 500,
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "node_ids"
+        ]
+      },
+      "responses": {
+        "200": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "existing_ids": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "maxItems": 500,
+              "uniqueItems": true
+            }
+          },
+          "required": [
+            "existing_ids"
+          ]
+        }
+      }
+    }
+  }
+}

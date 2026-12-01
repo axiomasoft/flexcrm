@@ -1,0 +1,433 @@
+asyncapi: 3.0.0
+info:
+  title: Files domain events
+  version: 1.0.0
+channels:
+  vaulter.node.created:
+    address: vaulter.node.created
+    messages:
+      vaulter.node.created:
+        $ref: '#/components/messages/vaulter.node.created'
+  vaulter.node.moved:
+    address: vaulter.node.moved
+    messages:
+      vaulter.node.moved:
+        $ref: '#/components/messages/vaulter.node.moved'
+  vaulter.node.trashed:
+    address: vaulter.node.trashed
+    messages:
+      vaulter.node.trashed:
+        $ref: '#/components/messages/vaulter.node.trashed'
+  vaulter.node.purged:
+    address: vaulter.node.purged
+    messages:
+      vaulter.node.purged:
+        $ref: '#/components/messages/vaulter.node.purged'
+  vaulter.revision.committed:
+    address: vaulter.revision.committed
+    messages:
+      vaulter.revision.committed:
+        $ref: '#/components/messages/vaulter.revision.committed'
+  vaulter.acl.effective_permissions_changed:
+    address: vaulter.acl.effective_permissions_changed
+    messages:
+      vaulter.acl.effective_permissions_changed:
+        $ref: '#/components/messages/vaulter.acl.effective_permissions_changed'
+  vaulter.inheritance.changed:
+    address: vaulter.inheritance.changed
+    messages:
+      vaulter.inheritance.changed:
+        $ref: '#/components/messages/vaulter.inheritance.changed'
+  vaulter.sheets.projection_ready:
+    address: vaulter.sheets.projection_ready
+    messages:
+      vaulter.sheets.projection_ready:
+        $ref: '#/components/messages/vaulter.sheets.projection_ready'
+  vaulter.erasure.completed:
+    address: vaulter.erasure.completed
+    messages:
+      vaulter.erasure.completed:
+        $ref: '#/components/messages/vaulter.erasure.completed'
+  files.legal_hold.placed:
+    address: files.legal_hold.placed
+    messages:
+      files.legal_hold.placed:
+        $ref: '#/components/messages/files.legal_hold.placed'
+  files.legal_hold.released:
+    address: files.legal_hold.released
+    messages:
+      files.legal_hold.released:
+        $ref: '#/components/messages/files.legal_hold.released'
+  files.render.completed:
+    address: files.render.completed
+    messages:
+      files.render.completed:
+        $ref: '#/components/messages/files.render.completed'
+  files.render.failed:
+    address: files.render.failed
+    messages:
+      files.render.failed:
+        $ref: '#/components/messages/files.render.failed'
+operations:
+  vaulter.node.created:
+    action: send
+    channel:
+      $ref: '#/channels/vaulter.node.created'
+    messages:
+    - $ref: '#/channels/vaulter.node.created/messages/vaulter.node.created'
+  vaulter.node.moved:
+    action: send
+    channel:
+      $ref: '#/channels/vaulter.node.moved'
+    messages:
+    - $ref: '#/channels/vaulter.node.moved/messages/vaulter.node.moved'
+  vaulter.node.trashed:
+    action: send
+    channel:
+      $ref: '#/channels/vaulter.node.trashed'
+    messages:
+    - $ref: '#/channels/vaulter.node.trashed/messages/vaulter.node.trashed'
+  vaulter.node.purged:
+    action: send
+    channel:
+      $ref: '#/channels/vaulter.node.purged'
+    messages:
+    - $ref: '#/channels/vaulter.node.purged/messages/vaulter.node.purged'
+  vaulter.revision.committed:
+    action: send
+    channel:
+      $ref: '#/channels/vaulter.revision.committed'
+    messages:
+    - $ref: '#/channels/vaulter.revision.committed/messages/vaulter.revision.committed'
+  vaulter.acl.effective_permissions_changed:
+    action: send
+    channel:
+      $ref: '#/channels/vaulter.acl.effective_permissions_changed'
+    messages:
+    - $ref: '#/channels/vaulter.acl.effective_permissions_changed/messages/vaulter.acl.effective_permissions_changed'
+  vaulter.inheritance.changed:
+    action: send
+    channel:
+      $ref: '#/channels/vaulter.inheritance.changed'
+    messages:
+    - $ref: '#/channels/vaulter.inheritance.changed/messages/vaulter.inheritance.changed'
+  vaulter.sheets.projection_ready:
+    action: send
+    channel:
+      $ref: '#/channels/vaulter.sheets.projection_ready'
+    messages:
+    - $ref: '#/channels/vaulter.sheets.projection_ready/messages/vaulter.sheets.projection_ready'
+  vaulter.erasure.completed:
+    action: send
+    channel:
+      $ref: '#/channels/vaulter.erasure.completed'
+    messages:
+    - $ref: '#/channels/vaulter.erasure.completed/messages/vaulter.erasure.completed'
+  files.legal_hold.placed:
+    action: send
+    channel:
+      $ref: '#/channels/files.legal_hold.placed'
+    messages:
+    - $ref: '#/channels/files.legal_hold.placed/messages/files.legal_hold.placed'
+  files.legal_hold.released:
+    action: send
+    channel:
+      $ref: '#/channels/files.legal_hold.released'
+    messages:
+    - $ref: '#/channels/files.legal_hold.released/messages/files.legal_hold.released'
+  files.render.completed:
+    action: send
+    channel:
+      $ref: '#/channels/files.render.completed'
+    messages:
+    - $ref: '#/channels/files.render.completed/messages/files.render.completed'
+  files.render.failed:
+    action: send
+    channel:
+      $ref: '#/channels/files.render.failed'
+    messages:
+    - $ref: '#/channels/files.render.failed/messages/files.render.failed'
+components:
+  messages:
+    vaulter.node.created:
+      name: vaulter.node.created
+      contentType: application/json
+      payload:
+        type: object
+        additionalProperties: false
+        properties:
+          node_id: &id001
+            type: string
+            format: uuid
+          drive_id: *id001
+        required:
+        - node_id
+        - drive_id
+      x-ordering-key: vaulter:node:{node_id}
+      x-consumer-cells:
+      - ai
+      - comms
+      x-schema-version: 1
+    vaulter.node.moved:
+      name: vaulter.node.moved
+      contentType: application/json
+      payload:
+        type: object
+        additionalProperties: false
+        properties:
+          node_id: *id001
+          drive_id: *id001
+          parent_id: &id002
+            type:
+            - string
+            - 'null'
+            format: uuid
+          previous_parent_id: *id002
+        required:
+        - node_id
+        - drive_id
+      x-ordering-key: vaulter:node:{node_id}
+      x-consumer-cells:
+      - ai
+      - comms
+      x-schema-version: 1
+    vaulter.node.trashed:
+      name: vaulter.node.trashed
+      contentType: application/json
+      payload:
+        type: object
+        additionalProperties: false
+        properties:
+          node_id: *id001
+          drive_id: *id001
+        required:
+        - node_id
+        - drive_id
+      x-ordering-key: vaulter:node:{node_id}
+      x-consumer-cells:
+      - ai
+      - comms
+      x-schema-version: 1
+    vaulter.node.purged:
+      name: vaulter.node.purged
+      contentType: application/json
+      payload:
+        type: object
+        additionalProperties: false
+        properties:
+          node_id: *id001
+          drive_id: *id001
+        required:
+        - node_id
+        - drive_id
+      x-ordering-key: vaulter:node:{node_id}
+      x-consumer-cells:
+      - ai
+      - comms
+      x-schema-version: 1
+    vaulter.revision.committed:
+      name: vaulter.revision.committed
+      contentType: application/json
+      payload:
+        type: object
+        additionalProperties: false
+        properties:
+          node_id: *id001
+          drive_id: *id001
+          revision_id: *id001
+          blob_ref: &id005
+            type: string
+            minLength: 1
+          sha256: &id004
+            type: string
+            pattern: ^[0-9a-f]{64}$
+        required:
+        - node_id
+        - drive_id
+        - revision_id
+      x-ordering-key: vaulter:node:{node_id}
+      x-consumer-cells:
+      - ai
+      - comms
+      x-schema-version: 1
+    vaulter.acl.effective_permissions_changed:
+      name: vaulter.acl.effective_permissions_changed
+      contentType: application/json
+      payload:
+        type: object
+        additionalProperties: false
+        properties:
+          node_id: *id001
+          drive_id: *id001
+        required:
+        - node_id
+        - drive_id
+      x-ordering-key: vaulter:node:{node_id}
+      x-consumer-cells:
+      - ai
+      - comms
+      x-schema-version: 1
+    vaulter.inheritance.changed:
+      name: vaulter.inheritance.changed
+      contentType: application/json
+      payload:
+        type: object
+        additionalProperties: false
+        properties:
+          node_id: *id001
+          drive_id: *id001
+          inherit_grants:
+            type: boolean
+        required:
+        - node_id
+        - drive_id
+        - inherit_grants
+      x-ordering-key: vaulter:node:{node_id}
+      x-consumer-cells:
+      - ai
+      - comms
+      x-schema-version: 1
+    vaulter.sheets.projection_ready:
+      name: vaulter.sheets.projection_ready
+      contentType: application/json
+      payload:
+        type: object
+        additionalProperties: false
+        properties:
+          document_id: *id001
+          build_id: *id001
+          generation: &id003
+            type: integer
+            minimum: 0
+          position: *id003
+          sha256: *id004
+        required:
+        - document_id
+        - build_id
+        - generation
+        - position
+        - sha256
+      x-ordering-key: vaulter:node:{node_id}
+      x-consumer-cells:
+      - ai
+      - crm
+      x-schema-version: 1
+    vaulter.erasure.completed:
+      name: vaulter.erasure.completed
+      contentType: application/json
+      payload:
+        type: object
+        additionalProperties: false
+        properties:
+          erasure_id: *id001
+          node_id: *id001
+          purged_at:
+            type: string
+            format: date-time
+          status:
+            const: completed
+        required:
+        - erasure_id
+        - node_id
+        - purged_at
+      x-ordering-key: vaulter:node:{node_id}
+      x-consumer-cells:
+      - comms
+      x-schema-version: 1
+    files.legal_hold.placed:
+      name: files.legal_hold.placed
+      contentType: application/json
+      payload:
+        type: object
+        additionalProperties: false
+        properties:
+          node_id: *id001
+          legal_hold_id: *id001
+          basis_code: *id005
+          hold_until: &id006
+            type:
+            - string
+            - 'null'
+            format: date-time
+        required:
+        - node_id
+        - legal_hold_id
+        - basis_code
+      x-ordering-key: files:node:{node_id}
+      x-consumer-cells:
+      - crm
+      - comms
+      x-schema-version: 1
+    files.legal_hold.released:
+      name: files.legal_hold.released
+      contentType: application/json
+      payload:
+        type: object
+        additionalProperties: false
+        properties:
+          node_id: *id001
+          legal_hold_id: *id001
+          basis_code: *id005
+          hold_until: *id006
+        required:
+        - node_id
+        - legal_hold_id
+        - basis_code
+      x-ordering-key: files:node:{node_id}
+      x-consumer-cells:
+      - crm
+      - comms
+      x-schema-version: 1
+    files.render.completed:
+      name: files.render.completed
+      contentType: application/json
+      payload:
+        type: object
+        additionalProperties: false
+        properties:
+          render_job_id: *id001
+          source_entity_type: &id007
+            type:
+            - string
+            - 'null'
+          source_entity_id: *id002
+          vaulter_ref:
+            type: string
+            pattern: ^vaulter:[^:]+:[^:]+:[^:]+$
+          sha256: *id004
+          bytes_size: *id003
+          legal_hold_id: *id002
+          hold_until: *id006
+        required:
+        - render_job_id
+        - source_entity_type
+        - source_entity_id
+        - vaulter_ref
+        - sha256
+        - bytes_size
+        - legal_hold_id
+        - hold_until
+      x-ordering-key: files:node:{node_id}
+      x-consumer-cells:
+      - crm
+      - comms
+      x-schema-version: 1
+    files.render.failed:
+      name: files.render.failed
+      contentType: application/json
+      payload:
+        type: object
+        additionalProperties: false
+        properties:
+          render_job_id: *id001
+          source_entity_type: *id007
+          source_entity_id: *id002
+          error_code: *id005
+        required:
+        - render_job_id
+        - error_code
+      x-ordering-key: files:node:{node_id}
+      x-consumer-cells:
+      - crm
+      - comms
+      x-schema-version: 1
