@@ -4,7 +4,11 @@ declare(strict_types=1);
 
 namespace FlexChassis\Kernel\Tests\Unit;
 
+use Closure;
 use DateTimeImmutable;
+use FlexChassis\Kernel\Entitlements\EntitlementCheckRequest;
+use FlexChassis\Kernel\Entitlements\EntitlementDecision;
+use FlexChassis\Kernel\Entitlements\TariffGatePort as CanonicalTariffGatePort;
 use FlexChassis\Kernel\Events\DomainEvent;
 use FlexChassis\Kernel\Events\EventCodec;
 use FlexChassis\Kernel\Events\EventEnvelope;
@@ -252,14 +256,34 @@ final class EventsAndPortsTest extends TestCase
 
         $tariff = new class implements TariffGatePort
         {
-            public function hasFeature(string $accountId, string $featureKey): bool
+            #[\NoDiscard]
+            public function decide(EntitlementCheckRequest $req): EntitlementDecision
+            {
+                return new EntitlementDecision(
+                    policyEpoch: $req->minimumPolicyEpoch ?? 1,
+                    stale: false,
+                    seatOrdinal: $req->requiresUserSeat ? 1 : null,
+                    allowed: $req->featureKey === 'audit_export' || $req->featureKey === null,
+                    limit: $req->quotaKey !== null ? '1000.00' : null,
+                );
+            }
+
+            public function withinRequest(Closure $work): mixed
+            {
+                return $work($this);
+            }
+
+            public function hasFeature(string $accountId, string $featureKey, bool $write = false, int $minimumEpoch = 1): bool
             {
                 return $featureKey === 'audit_export';
             }
 
-            public function requireFeature(string $accountId, string $featureKey): void {}
+            public function requireFeature(string $accountId, string $featureKey, bool $write = false, int $minimumEpoch = 1): EntitlementDecision
+            {
+                return new EntitlementDecision($minimumEpoch, false);
+            }
 
-            public function limitFor(string $accountId, string $quotaKey): ?string
+            public function limitFor(string $accountId, string $quotaKey, bool $write = false, int $minimumEpoch = 1, bool $localEntityCap = false): ?string
             {
                 return '1000.00';
             }
@@ -327,6 +351,19 @@ final class EventsAndPortsTest extends TestCase
         };
 
         $this->assertStringContainsString($scope->accountId, $audit->record('deal.won', 'deal', 'd1', [], $scope));
+        $this->assertInstanceOf(CanonicalTariffGatePort::class, $tariff);
+        $decision = $tariff->decide(new EntitlementCheckRequest(
+            accountId: $scope->accountId,
+            featureKey: 'audit_export',
+            minimumPolicyEpoch: 4,
+            readStaleWindowSeconds: 30,
+            requiresUserSeat: true,
+            appSlotKey: 'app:audit',
+        ));
+        $this->assertSame(4, $decision->policyEpoch);
+        $this->assertFalse($decision->stale);
+        $this->assertSame(1, $decision->seatOrdinal);
+        $this->assertTrue($decision->allowed);
         $this->assertTrue($tariff->hasFeature($scope->accountId, 'audit_export'));
         $this->assertSame('1000.00', $tariff->limitFor($scope->accountId, 'api_rpm'));
         $this->assertSame($scope->accountId, $mcpTool->invoke($scope, ['q' => 'acme'])['account_id']);

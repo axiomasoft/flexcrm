@@ -4,39 +4,66 @@ declare(strict_types=1);
 
 namespace FlexChassis\Kernel\Database;
 
+use FlexChassis\Kernel\Database\Sql\SqlStatementAnalysis;
+use FlexChassis\Kernel\Database\Sql\SqlStatementAnalyzer;
 use Illuminate\Database\Connection;
 use Illuminate\Database\ConnectionInterface;
 use Throwable;
 use WeakMap;
 
 /**
- * Transaction-local guard token manager enforcing the single-write-path invariant
- * for state transitions across PHP execution and PostgreSQL SQL guards.
+ * Instance-scoped transaction-local guard token manager enforcing the single-write-path
+ * invariant for state transitions across PHP execution and PostgreSQL SQL guards.
  */
 final class StateMachineSqlGuard
 {
     public const string DEFAULT_GUC_NAME = 'app.fsm_guard_token';
 
-    /** @var WeakMap<object, list<array{entityType: string, token: string, gucName: string, previousToken: string}>>|null */
-    private static ?WeakMap $connectionStacks = null;
+    /** @var array<string, list<string>> */
+    public const array DEFAULT_PROTECTED_TABLES = [
+        '*' => ['status', 'stage_id', 'state'],
+    ];
 
-    /** @var list<array{entityType: string, token: string, gucName: string}> */
-    private static array $localStack = [];
+    /** @var array<string, list<string>> */
+    public const array DEFAULT_PROTECTED_COLUMNS = self::DEFAULT_PROTECTED_TABLES;
+
+    /**
+     * Instance-scoped per-connection frame stack (zero static global state).
+     *
+     * @var WeakMap<ConnectionInterface, list<array{
+     *     entityType: string,
+     *     allowedTables: non-empty-list<string>,
+     *     token: string,
+     *     gucName: string,
+     *     previousToken: string,
+     * }>>
+     */
+    private WeakMap $connectionStacks;
+
+    /** @var list<array{entityType: string, allowedTables: non-empty-list<string>, token: string, gucName: string}> */
+    private array $localStack = [];
+
+    public function __construct()
+    {
+        $this->connectionStacks = new WeakMap;
+    }
 
     /**
      * @template TReturn
      *
+     * @param  non-empty-list<string>  $allowedTables  Exact table(s) authorized for this transition (e.g. ['sales.deals']); '*' is forbidden.
      * @param  callable(string): TReturn  $callback
      * @return TReturn
      */
     public function runGuarded(
         string $entityType,
+        array $allowedTables,
         callable $callback,
         ?ConnectionInterface $db = null,
         string $gucName = self::DEFAULT_GUC_NAME,
     ): mixed {
         $token = bin2hex(random_bytes(16));
-        $this->enter($entityType, $token, $db, $gucName);
+        $this->enter($entityType, $allowedTables, $token, $db, $gucName);
 
         $failed = false;
         try {
@@ -45,12 +72,16 @@ final class StateMachineSqlGuard
             $failed = true;
             throw $e;
         } finally {
-            $this->leave($db, $gucName, $failed);
+            $this->leave($db, $gucName, $token, $failed);
         }
     }
 
+    /**
+     * @param  non-empty-list<string>  $allowedTables
+     */
     public function enter(
         string $entityType,
+        array $allowedTables,
         string $token,
         ?ConnectionInterface $db = null,
         string $gucName = self::DEFAULT_GUC_NAME,
@@ -59,8 +90,10 @@ final class StateMachineSqlGuard
             throw new DirectStateMutationException('StateMachineSqlGuard requires non-empty entityType, token, and gucName.');
         }
 
+        $normalizedTables = self::normalizeAllowedTables($allowedTables);
+
         if ($db !== null) {
-            if ($db->transactionLevel() <= 0) {
+            if (! TransactionState::isOpen($db)) {
                 throw new DirectStateMutationException('Database-backed state transition must execute inside an active transaction.');
             }
 
@@ -77,39 +110,58 @@ final class StateMachineSqlGuard
                 false,
             );
 
-            $stacks = self::connectionStacks();
-            $stack = $stacks[$db] ?? [];
+            $stack = $this->connectionStacks[$db] ?? [];
             $stack[] = [
                 'entityType' => $entityType,
+                'allowedTables' => $normalizedTables,
                 'token' => $token,
                 'gucName' => $gucName,
                 'previousToken' => (string) (((array) $row)['previous_token'] ?? ''),
             ];
-            $stacks[$db] = $stack;
+            $this->connectionStacks[$db] = $stack;
 
             return;
         }
 
-        self::$localStack[] = ['entityType' => $entityType, 'token' => $token, 'gucName' => $gucName];
+        $this->localStack[] = [
+            'entityType' => $entityType,
+            'allowedTables' => $normalizedTables,
+            'token' => $token,
+            'gucName' => $gucName,
+        ];
     }
 
-    public function leave(?ConnectionInterface $db = null, string $gucName = self::DEFAULT_GUC_NAME, bool $unwinding = false): void
-    {
+    public function leave(
+        ?ConnectionInterface $db = null,
+        string $gucName = self::DEFAULT_GUC_NAME,
+        ?string $expectedToken = null,
+        bool $unwinding = false,
+    ): void {
         if ($db !== null) {
-            $stacks = self::connectionStacks();
-            $stack = $stacks[$db] ?? [];
-            $frame = array_pop($stack);
-            if ($frame === null) {
+            $stack = $this->connectionStacks[$db] ?? [];
+            if ($stack === []) {
                 return;
             }
 
-            if ($stack === []) {
-                unset($stacks[$db]);
-            } else {
-                $stacks[$db] = $stack;
+            $frame = $stack[array_key_last($stack)];
+            if ($frame['gucName'] !== $gucName || ($expectedToken !== null && ! hash_equals($frame['token'], $expectedToken))) {
+                if (! $unwinding) {
+                    throw new DirectStateMutationException(sprintf(
+                        'StateMachineSqlGuard mismatched leave(): expected GUC "%s" with matching token, got "%s".',
+                        $frame['gucName'],
+                        $gucName,
+                    ));
+                }
             }
 
-            if ($db->transactionLevel() > 0) {
+            array_pop($stack);
+            if ($stack === []) {
+                unset($this->connectionStacks[$db]);
+            } else {
+                $this->connectionStacks[$db] = $stack;
+            }
+
+            if (TransactionState::isOpen($db)) {
                 try {
                     $db->selectOne(
                         'SELECT pg_catalog.set_config(CAST(? AS text), CAST(? AS text), true) AS token',
@@ -126,7 +178,18 @@ final class StateMachineSqlGuard
             return;
         }
 
-        array_pop(self::$localStack);
+        if ($this->localStack === []) {
+            return;
+        }
+
+        $frame = $this->localStack[array_key_last($this->localStack)];
+        if (! $unwinding && (
+            $frame['gucName'] !== $gucName || ($expectedToken !== null && ! hash_equals($frame['token'], $expectedToken))
+        )) {
+            throw new DirectStateMutationException('StateMachineSqlGuard local stack mismatch on leave().');
+        }
+
+        array_pop($this->localStack);
     }
 
     public function isActive(?ConnectionInterface $db = null): bool
@@ -136,21 +199,15 @@ final class StateMachineSqlGuard
 
     public function currentToken(?ConnectionInterface $db = null): ?string
     {
-        if ($db !== null) {
-            $stack = self::connectionStacks()[$db] ?? [];
+        $stack = $db !== null ? ($this->connectionStacks[$db] ?? []) : $this->localStack;
 
-            return $stack === [] ? null : $stack[count($stack) - 1]['token'];
-        }
-
-        return self::$localStack === [] ? null : self::$localStack[count(self::$localStack) - 1]['token'];
+        return $stack === [] ? null : $stack[array_key_last($stack)]['token'];
     }
 
     /**
-     * Register the guard before queries run on a Laravel connection with protected tables.
-     *
      * @param  array<string, list<string>>  $protectedTables
      */
-    public function protectConnection(Connection $db, array $protectedTables): void
+    public function protectConnection(Connection $db, array $protectedTables = self::DEFAULT_PROTECTED_TABLES): void
     {
         $db->beforeExecuting(function (string $sql, array $bindings, Connection $connection) use ($protectedTables): void {
             $this->assertQueryAllowed($sql, $connection, $protectedTables);
@@ -158,57 +215,125 @@ final class StateMachineSqlGuard
     }
 
     /**
-     * Rejects direct SQL mutations against protected state columns outside StateMachine::fire().
-     *
-     * @param  array<string, list<string>>  $protectedTables  Map of table (or '*' wildcard) => protected state column names.
-     *
-     * @throws DirectStateMutationException
+     * @param  array<string, list<string>>  $protectedTables
      */
     public function assertQueryAllowed(
         string $sql,
         ?ConnectionInterface $db = null,
-        array $protectedTables = ['*' => ['status', 'stage_id', 'state']],
+        array $protectedTables = self::DEFAULT_PROTECTED_TABLES,
     ): void {
-        if (($db === null || $db->transactionLevel() > 0) && $this->isActive($db)) {
+        $this->assertAnalysisAllowed(SqlStatementAnalyzer::analyze($sql), $db, $protectedTables);
+    }
+
+    /**
+     * Single-pass entrypoint used by SQL guard chains (zero re-tokenization).
+     *
+     * @param  array<string, list<string>>  $protectedTables
+     */
+    public function assertAnalysisAllowed(
+        SqlStatementAnalysis $analysis,
+        ?ConnectionInterface $db = null,
+        array $protectedTables = self::DEFAULT_PROTECTED_TABLES,
+    ): void {
+        if ($analysis->mutations === []) {
             return;
         }
 
-        $mutations = SqlMutationColumns::columns($sql);
-        if ($mutations === []) {
-            return;
+        $activeFrame = $this->activeFrame($db);
+
+        foreach ($analysis->mutations as $mutation) {
+            $qualified = $mutation->qualified();
+            $protectedCols = $this->resolveProtectedColumns($mutation->schema, $mutation->table, $protectedTables);
+            if ($protectedCols === []) {
+                continue;
+            }
+
+            $mutatedProtected = array_values(array_intersect($mutation->columns, $protectedCols));
+            if ($mutatedProtected === []) {
+                continue;
+            }
+
+            if ($activeFrame !== null && self::frameAuthorizesTable($activeFrame['allowedTables'], $mutation->schema, $mutation->table)) {
+                continue;
+            }
+
+            throw new DirectStateMutationException(sprintf(
+                'Direct SQL mutation of protected state column "%s.%s" outside authorized StateMachine::fire() for this table is forbidden.',
+                $qualified,
+                $mutatedProtected[0],
+            ));
+        }
+    }
+
+    /**
+     * @param  list<string>  $allowedTables
+     * @return non-empty-list<string>
+     */
+    public static function normalizeAllowedTables(array $allowedTables): array
+    {
+        if ($allowedTables === []) {
+            throw new DirectStateMutationException('StateMachineSqlGuard requires at least one explicit allowed table.');
         }
 
-        foreach ($mutations as ['table' => $table, 'columns' => $columns]) {
-            $protectedCols = $this->resolveProtectedColumns($table, $protectedTables);
-            foreach ($columns as $column) {
-                if (in_array(strtolower($column), $protectedCols, true)) {
-                    throw new DirectStateMutationException(sprintf(
-                        'Direct SQL mutation of protected state column "%s.%s" outside StateMachine::fire() is forbidden.',
-                        $table,
-                        $column,
-                    ));
-                }
+        $out = [];
+        foreach ($allowedTables as $table) {
+            $normalized = strtolower(trim($table));
+            if ($normalized === '' || $normalized === '*' || preg_match('/\A[a-z_][a-z0-9_]*(?:\.[a-z_][a-z0-9_]*)?\z/', $normalized) !== 1) {
+                throw new DirectStateMutationException(sprintf('Invalid allowed table "%s" for StateMachineSqlGuard.', $table));
+            }
+            $out[] = $normalized;
+        }
+
+        return array_values(array_unique($out));
+    }
+
+    /**
+     * @return ?array{entityType: string, allowedTables: non-empty-list<string>, token: string, gucName: string}
+     */
+    private function activeFrame(?ConnectionInterface $db): ?array
+    {
+        if ($db !== null) {
+            if (! TransactionState::isOpen($db)) {
+                return null;
+            }
+            $stack = $this->connectionStacks[$db] ?? [];
+
+            return $stack === [] ? null : $stack[array_key_last($stack)];
+        }
+
+        return $this->localStack === [] ? null : $this->localStack[array_key_last($this->localStack)];
+    }
+
+    /**
+     * @param  non-empty-list<string>  $allowedTables
+     */
+    private static function frameAuthorizesTable(array $allowedTables, ?string $schema, string $table): bool
+    {
+        $qualified = $schema !== null ? $schema.'.'.$table : null;
+
+        foreach ($allowedTables as $allowed) {
+            if ($qualified !== null && $allowed === $qualified) {
+                return true;
+            }
+            if ($schema === null && ($allowed === $table || str_ends_with($allowed, '.'.$table))) {
+                return true;
             }
         }
+
+        return false;
     }
 
     /**
      * @param  array<string, list<string>>  $protectedTables
      * @return list<string>
      */
-    private function resolveProtectedColumns(string $table, array $protectedTables): array
+    private function resolveProtectedColumns(?string $schema, string $table, array $protectedTables): array
     {
-        $parts = array_map(
-            static fn (string $part): string => strtolower(SqlMutationColumns::unquoteIdentifier($part)),
-            explode('.', $table),
-        );
-        $normalized = implode('.', $parts);
-        $shortName = $parts[array_key_last($parts)] ?? $normalized;
-
+        $qualified = $schema !== null ? $schema.'.'.$table : $table;
         $columns = array_merge(
             $protectedTables['*'] ?? [],
-            $protectedTables[$normalized] ?? [],
-            $protectedTables[$shortName] ?? [],
+            $protectedTables[$qualified] ?? [],
+            $protectedTables[$table] ?? [],
         );
 
         return array_values(array_unique(array_map('strtolower', $columns)));
@@ -216,23 +341,6 @@ final class StateMachineSqlGuard
 
     private static function isAbortedTransactionError(Throwable $e): bool
     {
-        $code = (string) $e->getCode();
-        if ($code === '25P02') {
-            return true;
-        }
-
-        return str_contains($e->getMessage(), '25P02');
-    }
-
-    /**
-     * @return WeakMap<object, list<array{entityType: string, token: string, gucName: string, previousToken: string}>>
-     */
-    private static function connectionStacks(): WeakMap
-    {
-        if (self::$connectionStacks === null) {
-            self::$connectionStacks = new WeakMap;
-        }
-
-        return self::$connectionStacks;
+        return (string) $e->getCode() === '25P02' || str_contains($e->getMessage(), '25P02');
     }
 }

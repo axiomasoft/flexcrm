@@ -29,7 +29,7 @@ final class StateMachineAndSqlGuardTest extends TestCase
 
         $guard = new StateMachineSqlGuard;
         $db = new FakePgConnection;
-        $sm = new StateMachine($graph, $guard, $db);
+        $sm = new StateMachine($graph, $guard, ['crm.deals'], $db);
 
         $entity = new class
         {
@@ -105,7 +105,7 @@ final class StateMachineAndSqlGuardTest extends TestCase
         $guard = new StateMachineSqlGuard;
 
         try {
-            $guard->runGuarded('item', fn () => $this->fail('Callback ran after a failed guard entry.'), $db);
+            $guard->runGuarded('item', ['tasks.items'], fn () => $this->fail('Callback ran after a failed guard entry.'), $db);
             $this->fail('Expected guard entry failure.');
         } catch (RuntimeException $e) {
             $this->assertSame('set_config failed', $e->getMessage());
@@ -121,13 +121,13 @@ final class StateMachineAndSqlGuardTest extends TestCase
         $db->transactionGucs['app.outer_guard'] = 'original';
 
         try {
-            $guard->runGuarded('outer', function (string $outerToken) use ($db, $guard): void {
-                $guard->runGuarded('inner', function (string $innerToken) use ($db, $outerToken): void {
+            $guard->runGuarded('outer', ['crm.deals'], function (string $outerToken) use ($db, $guard): void {
+                $guard->runGuarded('inner', ['tasks.items'], function (string $innerToken) use ($db, $outerToken): void {
                     $this->assertSame($outerToken, $db->transactionGucs['app.outer_guard']);
                     $this->assertSame($innerToken, $db->transactionGucs['app.inner_guard']);
                 }, $db, 'app.inner_guard');
                 $this->assertSame('', $db->transactionGucs['app.inner_guard']);
-                $guard->runGuarded('same setting', static fn () => null, $db, 'app.outer_guard');
+                $guard->runGuarded('same setting', ['crm.deals'], static fn () => null, $db, 'app.outer_guard');
                 $this->assertSame($outerToken, $db->transactionGucs['app.outer_guard']);
                 $this->assertSame($outerToken, $guard->currentToken($db));
             }, $db, 'app.outer_guard');
