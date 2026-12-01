@@ -7,6 +7,7 @@ use FlexCrm\Modules\AccessControl\Infrastructure\AccessControlServiceProvider;
 use FlexCrm\Modules\Crm\Infrastructure\Providers\CrmBaseServiceProvider;
 use FlexCrm\Modules\Crm\Infrastructure\Providers\CrmSalesServiceProvider;
 use FlexCrm\Modules\Crm\Infrastructure\Providers\CrmTimelineServiceProvider;
+use FlexCrm\Modules\DynamicProcesses\Infrastructure\Providers\DynamicProcessesServiceProvider;
 use FlexCrm\Modules\OrgStructure\Infrastructure\OrgStructureServiceProvider;
 use FlexCrm\Modules\Tasks\Infrastructure\Providers\TasksAdvancedServiceProvider;
 use FlexCrm\Modules\Tasks\Infrastructure\Providers\TasksCoreServiceProvider;
@@ -24,11 +25,13 @@ require_once dirname(__DIR__, 3).'/modules/crm/Tasks/src/Infrastructure/Provider
 require_once dirname(__DIR__, 3).'/modules/crm/Tasks/src/Infrastructure/Providers/TasksAdvancedServiceProvider.php';
 
 spl_autoload_register(static function (string $class): void {
-    $crm = 'FlexCrm\\Modules\\Crm\\';
-    if (str_starts_with($class, $crm)) {
-        $file = dirname(__DIR__, 3).'/modules/crm/Crm/src/'.str_replace('\\', '/', substr($class, strlen($crm))).'.php';
-        if (is_file($file)) {
-            require_once $file;
+    foreach (['Crm', 'DynamicProcesses'] as $module) {
+        $prefix = 'FlexCrm\\Modules\\'.$module.'\\';
+        if (str_starts_with($class, $prefix)) {
+            $file = dirname(__DIR__, 3).'/modules/crm/'.$module.'/src/'.str_replace('\\', '/', substr($class, strlen($prefix))).'.php';
+            if (is_file($file)) {
+                require_once $file;
+            }
         }
     }
     if (str_starts_with($class, 'App\\Tenancy\\')) {
@@ -49,5 +52,6 @@ return [
     WakeupAndViewsServiceProvider::class,
     TasksCoreServiceProvider::class,
     TasksAdvancedServiceProvider::class,
+    DynamicProcessesServiceProvider::class,
     CrmTimelineServiceProvider::class,
 ];
