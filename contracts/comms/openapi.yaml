@@ -804,6 +804,7 @@ paths:
   /api/v1/erasure/receipts/{id}:
     get:
       operationId: getErasureReceipt
+      description: Retrieves the signed receipt by receipt ID or erasure request ID.
       responses:
         '200':
           description: OK
@@ -2378,6 +2379,9 @@ components:
           type: integer
           minimum: 1
           maximum: 6
+        receipt_id:
+          type: [string, 'null']
+          format: uuid
         spaces_checked:
           type: array
           items:

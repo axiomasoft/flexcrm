@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Notifications\Infrastructure\Repositories;
 
 use FlexChassis\Kernel\Scope\ScopeContext;
+use FlexChassis\Kernel\Ports\TariffGatePort;
 use FlexChassis\Runtime\SafeTenantRuntime;
 use FlexCrm\Modules\Notifications\Application\Ports\NotificationEventStore;
 use Illuminate\Database\Connection;
@@ -13,7 +14,8 @@ use LogicException;
 
 final readonly class PgNotificationEvents implements NotificationEventStore
 {
-    public function __construct(private DatabaseManager $database, private SafeTenantRuntime $runtime) {}
+    public function __construct(private DatabaseManager $database, private SafeTenantRuntime $runtime,
+        private TariffGatePort $tariffs) {}
 
     public function clear(ScopeContext $scope, string $event, string $actor, ?string $company): void
     {
@@ -31,18 +33,23 @@ final readonly class PgNotificationEvents implements NotificationEventStore
     /** @param callable(list<string>, bool): void $stage */
     public function forTargets(ScopeContext $scope, string $company, string $post, string $event, ?string $after, callable $stage): ?string
     {
-        return $this->run($scope, static function (Connection $db) use ($scope, $company, $post, $event, $after, $stage): ?string {
+        $limit = min(50, (int) ($this->tariffs->limitFor($scope->accountId, 'soc.fanout_batch_size') ?? '50'));
+        if ($limit < 1) {
+            throw new LogicException('Feed fanout is disabled by the signed tariff.');
+        }
+
+        return $this->run($scope, static function (Connection $db) use ($scope, $company, $post, $event, $after, $stage, $limit): ?string {
             $rows = $after === null
                 ? $db->select(
                     "SELECT user_id FROM social.feed_announcement_targets
-                     WHERE company_id = ? AND post_id = ? AND status = 'pending' ORDER BY user_id LIMIT 50",
-                    [$company, $post],
+                     WHERE company_id = ? AND post_id = ? AND status = 'pending' ORDER BY user_id LIMIT ?",
+                    [$company, $post, $limit],
                     false,
                 )
                 : $db->select(
                     "SELECT user_id FROM social.feed_announcement_targets
-                     WHERE company_id = ? AND post_id = ? AND status = 'pending' AND user_id > ? ORDER BY user_id LIMIT 50",
-                    [$company, $post, $after],
+                     WHERE company_id = ? AND post_id = ? AND status = 'pending' AND user_id > ? ORDER BY user_id LIMIT ?",
+                    [$company, $post, $after, $limit],
                     false,
                 );
             $users = array_map(static fn (object $row): string => (string) $row->user_id, $rows);
@@ -64,7 +71,7 @@ final readonly class PgNotificationEvents implements NotificationEventStore
                 ]);
             }
 
-            return count($users) === 50 ? end($users) : null;
+            return count($users) === $limit ? end($users) : null;
         });
     }
 

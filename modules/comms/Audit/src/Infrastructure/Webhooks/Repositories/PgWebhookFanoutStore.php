@@ -7,19 +7,25 @@ namespace FlexCrm\Modules\Audit\Infrastructure\Webhooks\Repositories;
 use FlexChassis\Kernel\Database\TenantSqlTransaction;
 use FlexChassis\Kernel\Events\EventEnvelope;
 use FlexChassis\Kernel\Scope\ScopeContext;
+use FlexChassis\Kernel\Ports\TariffGatePort;
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
 use FlexCrm\Modules\Audit\Application\Webhooks\Ports\{WebhookEventProjection, WebhookFanoutStore};
 use Illuminate\Database\ConnectionInterface;
 
 final readonly class PgWebhookFanoutStore implements WebhookFanoutStore
 {
-    public function __construct(private ConnectionInterface $db, private WebhookEventProjection $projection) {}
+    public function __construct(private ConnectionInterface $db, private WebhookEventProjection $projection,
+        private TariffGatePort $tariffs) {}
 
     public function stage(ScopeContext $scope, EventEnvelope $event): array
     {
         if ($scope->accountId !== $event->accountId || $scope->scopeId === null || $scope->scopeId !== $event->scopeId) {
             throw new \InvalidArgumentException('Outbox event is outside the verified company scope.');
         }
+        if (!$this->tariffs->hasFeature($scope->accountId, 'comms.webhooks.enabled')) {
+            return [];
+        }
+
         $subscriptions = TenantSqlTransaction::readOnly($this->db, $scope, fn () => $this->db
             ->table('comms.webhook_subscriptions')->where('is_active', true)->whereNull('deleted_at')
             ->whereRaw('? = ANY(event_types)', [$event->eventType])->get(['id', 'target_url', 'active_role_id', 'revision']));

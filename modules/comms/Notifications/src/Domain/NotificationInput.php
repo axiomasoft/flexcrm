@@ -9,7 +9,7 @@ use stdClass;
 
 final readonly class NotificationInput
 {
-    private const array MANDATORY = ['requires_ack', 'security', 'role_revoke', 'hitl'];
+    private const array MANDATORY = ['requires_ack', 'security', 'role_revoke', 'hitl', 'webhook_subscription_paused'];
     public const array MODES = ['instant', 'hourly', 'daily', 'off'];
 
     public function __construct(

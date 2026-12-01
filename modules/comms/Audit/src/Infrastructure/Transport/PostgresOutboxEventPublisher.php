@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Audit\Infrastructure\Transport;
 
+use FlexCrm\Modules\Audit\Application\Webhooks\Services\WebhookControl;
+use FlexCrm\Modules\Audit\Infrastructure\Webhooks\OutboundWebhookOutboxConsumer;
+
 use FlexChassis\Kernel\Events\EventEnvelope;
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\Audit\Application\Ports\AuditOutboxCarrier;
@@ -21,6 +24,10 @@ final readonly class PostgresOutboxEventPublisher implements EventPublisherPort
             throw new InvalidArgumentException('Audit event publishing requires ScopeContext and EventEnvelope.');
         }
         NatsJetStreamEventPublisher::requireScope($scope, $event);
+
+        if ($event->producerCell === 'comms' && $event->scopeId !== null && in_array($event->eventType, WebhookControl::EVENT_TYPES, true)) {
+            $consumers[] = OutboundWebhookOutboxConsumer::CONSUMER;
+        }
 
         return $this->carrier->enqueue($scope, $event, [...$consumers, AuditIngestor::CONSUMER]);
     }

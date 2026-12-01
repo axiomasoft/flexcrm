@@ -9,14 +9,12 @@ use FlexCrm\Modules\Messenger\Application\Erasure\ErasureRequest;
 use FlexCrm\Modules\Messenger\Application\Erasure\Ports\ErasureJobs;
 use FlexCrm\Modules\Messenger\Application\Erasure\Services\SubjectErasureOrchestrator;
 use FlexCrm\Modules\Messenger\Domain\{MessengerAccess, MessengerProblem};
-use Illuminate\Contracts\Container\Container;
 use Illuminate\Http\{JsonResponse, Request};
-use Ramsey\Uuid\Uuid;
 
 final readonly class ErasureController
 {
     /** @param Closure(string): string $canonicalize */
-    public function __construct(private ErasureJobs $jobs, private Container $container, private Closure $canonicalize) {}
+    public function __construct(private ErasureJobs $jobs, private SubjectErasureOrchestrator $orchestrator, private Closure $canonicalize) {}
 
     public function submit(Request $request): JsonResponse
     {
@@ -33,15 +31,11 @@ final readonly class ErasureController
         $keys = $request->headers->all('Idempotency-Key');
         $command = ErasureRequest::from(count($keys) === 1 ? $keys[0] : '', (array) $input);
         $job = $this->jobs->submit($scope, $command);
-        if ($this->container->bound(SubjectErasureOrchestrator::class)) {
-            $job = $this->container->make(SubjectErasureOrchestrator::class)->advance($scope, $job['id']);
-        } elseif ($job['phase'] === 1) {
-            $lease = Uuid::uuid7()->toString();
-            if ($this->jobs->claim($scope, $job['id'], $lease) !== null) {
-                $this->jobs->checkpoint($scope, $job['id'], $lease, ['status' => 'preflight_failed']);
+        if ($job['phase'] === 1) {
+            $job = $this->orchestrator->advance($scope, $job['id']);
+            if ($job['status'] === 'preflight_failed') {
+                throw new MessengerProblem(503, 'preflight_failed');
             }
-
-            throw new MessengerProblem(503, 'preflight_failed');
         }
 
         return new JsonResponse($this->publicJob($job), 202, ['Cache-Control' => 'no-store']);
@@ -71,6 +65,6 @@ final readonly class ErasureController
 
     private function publicJob(array $job): array
     {
-        return array_intersect_key($job, array_flip(['id', 'status', 'phase', 'spaces_checked']));
+        return array_intersect_key($job, array_flip(['id', 'status', 'phase', 'spaces_checked', 'receipt_id']));
     }
 }

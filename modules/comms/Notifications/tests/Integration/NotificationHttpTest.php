@@ -149,7 +149,7 @@ final class NotificationHttpTest extends NotificationDatabaseTestCase
         self::assertSame('ntf.created', $received['event']);
         self::assertSame($notification, json_decode($received['data'], true, flags: JSON_THROW_ON_ERROR)['source_event_id']);
 
-        (new PgNotificationEvents($database, $runtime))->clear($system, Uuid::uuid7()->toString(), $scope->actorId, $scope->scopeId);
+        (new PgNotificationEvents($database, $runtime, $this->createStub(\FlexChassis\Kernel\Ports\TariffGatePort::class)))->clear($system, Uuid::uuid7()->toString(), $scope->actorId, $scope->scopeId);
         $started = hrtime(true);
         self::assertTrue($worker->process($system));
         self::assertNull($socket->receive());

@@ -39,6 +39,23 @@ final readonly class NotificationEvents implements ConsumerHandlerInterface
         if ($this->handleRevocation($delivery)) {
             return;
         }
+        if ($event->eventType === 'webhook.subscription.paused') {
+            $scope = $this->scope($delivery, 'comms', 'intra_account');
+            if (($event->payload['is_mandatory_immediate'] ?? null) !== true) {
+                throw new RuntimeException('Automatic webhook pause requires mandatory notification.');
+            }
+            $company = NotificationInput::uuid($event->scopeId);
+            $item = (object) [
+                'source_event_id' => $event->eventId,
+                'recipient_id' => NotificationInput::uuid($event->payload['recipient_id'] ?? null),
+                'category' => 'webhook_subscription_paused',
+                'is_mandatory_immediate' => true,
+                'payload' => (object) ['subscription_id' => NotificationInput::uuid($event->payload['subscription_id'] ?? null)],
+            ];
+            $this->repository->batch($scope, fn () => $this->dispatch->handle($company, [$item]));
+
+            return;
+        }
         if (!in_array($event->eventType, ['soc.post.published', 'soc.post.ack_reminder_due'], true)) {
             return;
         }

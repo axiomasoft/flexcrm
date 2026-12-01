@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Audit\Tests\Unit;
 
+use FlexChassis\Kernel\Ports\TariffGatePort;
 use FlexChassis\Kernel\Scope\{SchemaSearchPath, ScopeContext, ScopeMode};
 use FlexChassis\Wire\Client\WireClient;
 use FlexChassis\Wire\Server\WireCall;
@@ -88,9 +89,10 @@ final class OutboundWebhookDeliveryTest extends TestCase
             'previous_secret' => null, 'started' => time(),
         ];
         $store = $this->createMock(WebhookDeliveryStore::class);
-        $store->method('claim')->willReturnCallback(static function () use ($claimed, &$attempt): array {
-            return $claimed + ['attempt_count' => ++$attempt];
+        $store->method('claim')->willReturnCallback(static function ($scope, $id, $token) use ($claimed, &$attempt): array {
+            return $claimed + ['attempt_count' => ++$attempt, 'operation_id' => $token, 'attempt_headers' => null, 'recovering' => false];
         });
+        $store->method('prepare')->willReturn(true);
         $store->expects($this->exactly(11))->method('settle')->willReturnCallback(
             static function ($scope, $id, $token, $result, $status, $delay) use (&$states): void {
                 $states[] = [$status, $result->status, $delay];
@@ -98,9 +100,11 @@ final class OutboundWebhookDeliveryTest extends TestCase
         );
         $cipher = $this->createStub(WebhookSecretCipher::class);
         $cipher->method('decrypt')->willReturn(self::SECRET);
+        $tariffs = $this->createStub(TariffGatePort::class);
+        $tariffs->method('hasFeature')->willReturn(true);
         $job = new DeliverOutboundWebhookJob($store, new WireProxymaWebhookDelivery(
             new WireClient($fixture->protocol('comms'), $transport, static fn (): array => []), $context,
-        ), $cipher);
+        ), $cipher, $tariffs);
         $scope = new ScopeContext('flexcrm', F::ACCOUNT, F::INCARNATION, F::COMPANY, ScopeMode::Scoped, [F::COMPANY],
             F::ACTOR, F::ROLE, SchemaSearchPath::from(['comms']));
 

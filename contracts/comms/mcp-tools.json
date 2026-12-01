@@ -1,17 +1,22 @@
 [
     {
+        "schema_version": 1,
         "name": "comms.list_channels",
         "wire_name": "comms_list_channels",
+        "module": "comms",
+        "owner_cell": "comms",
         "description": "List Messenger channels visible to the admitted principal.",
-        "risk_class": "read",
-        "requires_confirmation": false,
-        "tariff_feature": "comms.messenger.enabled",
-        "required_capability": "comms.channel.read",
-        "confirmation_ttl_seconds": null,
-        "idempotency_required": false,
         "pinned": false,
+        "deferred": true,
         "cache_scope": "none",
-        "pii_redaction_mode": "mask_152fz",
+        "read_only": true,
+        "destructive": false,
+        "idempotent": true,
+        "requires_confirmation": false,
+        "tariff_slot": "plan",
+        "required_permissions": [
+            "comms.channel.read"
+        ],
         "input_schema": {
             "type": "object",
             "additionalProperties": false,
@@ -29,21 +34,29 @@
             },
             "required": []
         },
-        "contract_hash": "sha-256:1c1f303bac65cc16e142dfd2f9bbd2d2137f70295fcfd38ef4177937014863e8"
+        "output_schema": {
+            "type": "object"
+        },
+        "contract_hash": "jcs-sha256-v1:e4b367adc7429329b413fdc330abbc09b9b7d5df37afeefbff719df3994a9605"
     },
     {
+        "schema_version": 1,
         "name": "comms.read_messages",
         "wire_name": "comms_read_messages",
+        "module": "comms",
+        "owner_cell": "comms",
         "description": "Read authorized channel messages with PII masked.",
-        "risk_class": "read",
-        "requires_confirmation": false,
-        "tariff_feature": "comms.messenger.enabled",
-        "required_capability": "comms.channel.read",
-        "confirmation_ttl_seconds": null,
-        "idempotency_required": false,
         "pinned": false,
+        "deferred": true,
         "cache_scope": "none",
-        "pii_redaction_mode": "mask_152fz",
+        "read_only": true,
+        "destructive": false,
+        "idempotent": true,
+        "requires_confirmation": false,
+        "tariff_slot": "plan",
+        "required_permissions": [
+            "comms.channel.read"
+        ],
         "input_schema": {
             "type": "object",
             "additionalProperties": false,
@@ -67,21 +80,29 @@
                 "channel_id"
             ]
         },
-        "contract_hash": "sha-256:af6e90db452b91b8f947ea2bde381e7a0915dae6b84b0781cf4c7f96ffa269bd"
+        "output_schema": {
+            "type": "object"
+        },
+        "contract_hash": "jcs-sha256-v1:a0f1b1cc5249661bae09f1c8334b0bc5bd14c5f46139baa720df769364d60b29"
     },
     {
+        "schema_version": 1,
         "name": "comms.search_messages",
         "wire_name": "comms_search_messages",
+        "module": "comms",
+        "owner_cell": "comms",
         "description": "Search messages with live channel access filtering and PII masking.",
-        "risk_class": "read",
-        "requires_confirmation": false,
-        "tariff_feature": "comms.messenger.enabled",
-        "required_capability": "comms.channel.read",
-        "confirmation_ttl_seconds": null,
-        "idempotency_required": false,
         "pinned": false,
+        "deferred": true,
         "cache_scope": "none",
-        "pii_redaction_mode": "mask_152fz",
+        "read_only": true,
+        "destructive": false,
+        "idempotent": true,
+        "requires_confirmation": false,
+        "tariff_slot": "plan",
+        "required_permissions": [
+            "comms.channel.read"
+        ],
         "input_schema": {
             "type": "object",
             "additionalProperties": false,
@@ -106,21 +127,29 @@
                 "query"
             ]
         },
-        "contract_hash": "sha-256:697c3b6cf7299fa0e2f490bdd1b03b1f43268766320ff1b7a19dd7decadde722"
+        "output_schema": {
+            "type": "object"
+        },
+        "contract_hash": "jcs-sha256-v1:3473852686453ed351e87d4b45e5a07439096c09de44464d4873f7beacc08d29"
     },
     {
+        "schema_version": 1,
         "name": "comms.get_entity_discussion",
         "wire_name": "comms_get_entity_discussion",
+        "module": "comms",
+        "owner_cell": "comms",
         "description": "Read an authorized discussion linked to a CRM entity.",
-        "risk_class": "read",
-        "requires_confirmation": false,
-        "tariff_feature": "comms.messenger.enabled",
-        "required_capability": "comms.channel.read",
-        "confirmation_ttl_seconds": null,
-        "idempotency_required": false,
         "pinned": false,
+        "deferred": true,
         "cache_scope": "none",
-        "pii_redaction_mode": "mask_152fz",
+        "read_only": true,
+        "destructive": false,
+        "idempotent": true,
+        "requires_confirmation": false,
+        "tariff_slot": "plan",
+        "required_permissions": [
+            "comms.channel.read"
+        ],
         "input_schema": {
             "type": "object",
             "additionalProperties": false,
@@ -150,21 +179,29 @@
                 "entity_id"
             ]
         },
-        "contract_hash": "sha-256:fa1ae0f1acc3fa0ad89ebb4ef929e05daaace3827c797bccd7271bbb02ea6bf8"
+        "output_schema": {
+            "type": "object"
+        },
+        "contract_hash": "jcs-sha256-v1:10a39d914240c7fc8c146a99777e2aa5f7211f39b9000728fb0cf4277f2c935e"
     },
     {
+        "schema_version": 1,
         "name": "comms.post_message",
         "wire_name": "comms_post_message",
+        "module": "comms",
+        "owner_cell": "comms",
         "description": "Post a message in an authorized Messenger channel.",
-        "risk_class": "mutate_reversible",
-        "requires_confirmation": true,
-        "tariff_feature": "comms.messenger.enabled",
-        "required_capability": "comms.channel.post",
-        "confirmation_ttl_seconds": 300,
-        "idempotency_required": true,
         "pinned": false,
+        "deferred": true,
         "cache_scope": "none",
-        "pii_redaction_mode": "mask_152fz",
+        "read_only": false,
+        "destructive": false,
+        "idempotent": true,
+        "requires_confirmation": true,
+        "tariff_slot": "plan",
+        "required_permissions": [
+            "comms.channel.post"
+        ],
         "input_schema": {
             "type": "object",
             "additionalProperties": false,
@@ -184,21 +221,29 @@
                 "body"
             ]
         },
-        "contract_hash": "sha-256:e0375499be9d5f02d4faae4db4c19dcd21988d74905c94ae19d8a472bca332c2"
+        "output_schema": {
+            "type": "object"
+        },
+        "contract_hash": "jcs-sha256-v1:b4824806457cb0d9a8e85cb9b79579b8d900fa6b8de4b2f8e1114460c8895292"
     },
     {
+        "schema_version": 1,
         "name": "comms.open_direct",
         "wire_name": "comms_open_direct",
+        "module": "comms",
+        "owner_cell": "comms",
         "description": "Open a direct channel with one admitted recipient.",
-        "risk_class": "mutate_reversible",
-        "requires_confirmation": true,
-        "tariff_feature": "comms.messenger.enabled",
-        "required_capability": "comms.channel.post",
-        "confirmation_ttl_seconds": 300,
-        "idempotency_required": true,
         "pinned": false,
+        "deferred": true,
         "cache_scope": "none",
-        "pii_redaction_mode": "mask_152fz",
+        "read_only": false,
+        "destructive": false,
+        "idempotent": true,
+        "requires_confirmation": true,
+        "tariff_slot": "plan",
+        "required_permissions": [
+            "comms.channel.post"
+        ],
         "input_schema": {
             "type": "object",
             "additionalProperties": false,
@@ -212,21 +257,29 @@
                 "recipient_id"
             ]
         },
-        "contract_hash": "sha-256:85e76cae380525ef6884888a2e6a240d09a546383124a705aa4137b32e6ac46f"
+        "output_schema": {
+            "type": "object"
+        },
+        "contract_hash": "jcs-sha256-v1:c82ac1b0e211b26c22830a7e2ee596fd06f205f97a46517041944d5a9cf0264f"
     },
     {
+        "schema_version": 1,
         "name": "comms.post_entity_comment",
         "wire_name": "comms_post_entity_comment",
+        "module": "comms",
+        "owner_cell": "comms",
         "description": "Comment on an authorized CRM entity discussion.",
-        "risk_class": "mutate_reversible",
-        "requires_confirmation": true,
-        "tariff_feature": "comms.messenger.enabled",
-        "required_capability": "comms.channel.post",
-        "confirmation_ttl_seconds": 300,
-        "idempotency_required": true,
         "pinned": false,
+        "deferred": true,
         "cache_scope": "none",
-        "pii_redaction_mode": "mask_152fz",
+        "read_only": false,
+        "destructive": false,
+        "idempotent": true,
+        "requires_confirmation": true,
+        "tariff_slot": "plan",
+        "required_permissions": [
+            "comms.channel.post"
+        ],
         "input_schema": {
             "type": "object",
             "additionalProperties": false,
@@ -252,21 +305,29 @@
                 "body"
             ]
         },
-        "contract_hash": "sha-256:86f915a2f0f560a9560f766af9e6e96d105ab6339c247289dd2c9871a5e5b18f"
+        "output_schema": {
+            "type": "object"
+        },
+        "contract_hash": "jcs-sha256-v1:8733b52c897570c25745ce4178ee538ee1981988e6a52e3596a73ed690b806e5"
     },
     {
+        "schema_version": 1,
         "name": "comms.post_omnichannel_whisper",
         "wire_name": "comms_post_omnichannel_whisper",
+        "module": "comms",
+        "owner_cell": "comms",
         "description": "Post a private omnichannel whisper for staff.",
-        "risk_class": "mutate_reversible",
-        "requires_confirmation": true,
-        "tariff_feature": "comms.messenger.enabled",
-        "required_capability": "comms.omnichannel.whisper",
-        "confirmation_ttl_seconds": 300,
-        "idempotency_required": true,
         "pinned": false,
+        "deferred": true,
         "cache_scope": "none",
-        "pii_redaction_mode": "mask_152fz",
+        "read_only": false,
+        "destructive": false,
+        "idempotent": true,
+        "requires_confirmation": true,
+        "tariff_slot": "plan",
+        "required_permissions": [
+            "comms.omnichannel.whisper"
+        ],
         "input_schema": {
             "type": "object",
             "additionalProperties": false,
@@ -286,21 +347,29 @@
                 "body"
             ]
         },
-        "contract_hash": "sha-256:872f9dcbaffcc818b505a322da385c0738c7ee967f58cef9218e5dd3e4e604da"
+        "output_schema": {
+            "type": "object"
+        },
+        "contract_hash": "jcs-sha256-v1:9da1538517c21089b51ac883388be05100b1c5225362694bc5738e5bd8dd50fe"
     },
     {
+        "schema_version": 1,
         "name": "comms.send_omnichannel_reply",
         "wire_name": "comms_send_omnichannel_reply",
+        "module": "comms",
+        "owner_cell": "comms",
         "description": "Send a confirmed external omnichannel reply.",
-        "risk_class": "external_egress",
-        "requires_confirmation": true,
-        "tariff_feature": "comms.messenger.enabled",
-        "required_capability": "comms.omnichannel.reply",
-        "confirmation_ttl_seconds": 300,
-        "idempotency_required": true,
         "pinned": false,
+        "deferred": true,
         "cache_scope": "none",
-        "pii_redaction_mode": "mask_152fz",
+        "read_only": false,
+        "destructive": false,
+        "idempotent": true,
+        "requires_confirmation": true,
+        "tariff_slot": "plan",
+        "required_permissions": [
+            "comms.omnichannel.reply"
+        ],
         "input_schema": {
             "type": "object",
             "additionalProperties": false,
@@ -320,21 +389,29 @@
                 "body"
             ]
         },
-        "contract_hash": "sha-256:8b43f5bae2ff28724881afeeb828452fe8d7ae2ce44525f4cde02d7edc520321"
+        "output_schema": {
+            "type": "object"
+        },
+        "contract_hash": "jcs-sha256-v1:19b5205d712c1aef63bedcac3e10d9b9e7db3bc1860984f1bf719f5310ec8e62"
     },
     {
+        "schema_version": 1,
         "name": "comms.create_poll",
         "wire_name": "comms_create_poll",
+        "module": "comms",
+        "owner_cell": "comms",
         "description": "Create a poll in an authorized Messenger channel.",
-        "risk_class": "mutate_reversible",
-        "requires_confirmation": true,
-        "tariff_feature": "comms.messenger.enabled",
-        "required_capability": "comms.channel.post",
-        "confirmation_ttl_seconds": 300,
-        "idempotency_required": true,
         "pinned": false,
+        "deferred": true,
         "cache_scope": "none",
-        "pii_redaction_mode": "mask_152fz",
+        "read_only": false,
+        "destructive": false,
+        "idempotent": true,
+        "requires_confirmation": true,
+        "tariff_slot": "plan",
+        "required_permissions": [
+            "comms.channel.post"
+        ],
         "input_schema": {
             "type": "object",
             "additionalProperties": false,
@@ -385,21 +462,29 @@
                 "closes_at"
             ]
         },
-        "contract_hash": "sha-256:7a3558be3d19652f068fe5049aa0ff0729e51fd614c1b307a37f7cb6ddcfa665"
+        "output_schema": {
+            "type": "object"
+        },
+        "contract_hash": "jcs-sha256-v1:c58eff6617e63686464570157ce1899e07fb11db6baba5a34c820b9a37ff3041"
     },
     {
+        "schema_version": 1,
         "name": "comms.write_agent_reply_slot",
         "wire_name": "comms_write_agent_reply_slot",
+        "module": "comms",
+        "owner_cell": "comms",
         "description": "Write a reply to the single preallocated agent slot.",
-        "risk_class": "mutate_reversible",
-        "requires_confirmation": false,
-        "tariff_feature": "comms.messenger.enabled",
-        "required_capability": "comms.channel.post",
-        "confirmation_ttl_seconds": null,
-        "idempotency_required": false,
         "pinned": false,
+        "deferred": true,
         "cache_scope": "none",
-        "pii_redaction_mode": "mask_152fz",
+        "read_only": false,
+        "destructive": false,
+        "idempotent": false,
+        "requires_confirmation": false,
+        "tariff_slot": "plan",
+        "required_permissions": [
+            "comms.channel.post"
+        ],
         "input_schema": {
             "type": "object",
             "additionalProperties": false,
@@ -419,21 +504,27 @@
                 "body"
             ]
         },
-        "contract_hash": "sha-256:1fbb48e0ffa3ea6ba3d58806b1532673b47359057a811382ea0c5e8f9eab6e0b"
+        "output_schema": {
+            "type": "object"
+        },
+        "contract_hash": "jcs-sha256-v1:d721264886b3149e6f2a5ff8d59b163ee3e66edca9a5501bb751477915bf69c9"
     },
     {
+        "schema_version": 1,
         "name": "soc.list_feed",
         "wire_name": "soc_list_feed",
+        "module": "soc",
+        "owner_cell": "comms",
         "description": "List feed entries visible to the admitted principal.",
-        "risk_class": "read",
-        "requires_confirmation": false,
-        "tariff_feature": "soc.feed.enabled",
-        "required_capability": null,
-        "confirmation_ttl_seconds": null,
-        "idempotency_required": false,
         "pinned": false,
+        "deferred": true,
         "cache_scope": "none",
-        "pii_redaction_mode": "mask_152fz",
+        "read_only": true,
+        "destructive": false,
+        "idempotent": true,
+        "requires_confirmation": false,
+        "tariff_slot": "plan",
+        "required_permissions": [],
         "input_schema": {
             "type": "object",
             "additionalProperties": false,
@@ -451,21 +542,27 @@
             },
             "required": []
         },
-        "contract_hash": "sha-256:dd104439dabae25bbb7f6de6637388304d65934376eb2c4afee81c4d86eebeba"
+        "output_schema": {
+            "type": "object"
+        },
+        "contract_hash": "jcs-sha256-v1:7d052f4f0913128119a91528995328a43f76eec7d742e235b9e749e67f358d01"
     },
     {
+        "schema_version": 1,
         "name": "soc.get_post",
         "wire_name": "soc_get_post",
+        "module": "soc",
+        "owner_cell": "comms",
         "description": "Read a visible CompanyFeed post.",
-        "risk_class": "read",
-        "requires_confirmation": false,
-        "tariff_feature": "soc.feed.enabled",
-        "required_capability": null,
-        "confirmation_ttl_seconds": null,
-        "idempotency_required": false,
         "pinned": false,
+        "deferred": true,
         "cache_scope": "none",
-        "pii_redaction_mode": "mask_152fz",
+        "read_only": true,
+        "destructive": false,
+        "idempotent": true,
+        "requires_confirmation": false,
+        "tariff_slot": "plan",
+        "required_permissions": [],
         "input_schema": {
             "type": "object",
             "additionalProperties": false,
@@ -479,21 +576,27 @@
                 "post_id"
             ]
         },
-        "contract_hash": "sha-256:269ec3404839daa6d0037b1403eeb599f45cc905e5c69ea2c0011b152ad042c9"
+        "output_schema": {
+            "type": "object"
+        },
+        "contract_hash": "jcs-sha256-v1:6294fa274a85693d75ada2fab8fbed0e38dcffbc3ea48e92b0576fcf2137bffb"
     },
     {
+        "schema_version": 1,
         "name": "soc.search_feed",
         "wire_name": "soc_search_feed",
+        "module": "soc",
+        "owner_cell": "comms",
         "description": "Search the CompanyFeed with fresh access filtering.",
-        "risk_class": "read",
-        "requires_confirmation": false,
-        "tariff_feature": "soc.feed.enabled",
-        "required_capability": null,
-        "confirmation_ttl_seconds": null,
-        "idempotency_required": false,
         "pinned": false,
+        "deferred": true,
         "cache_scope": "none",
-        "pii_redaction_mode": "mask_152fz",
+        "read_only": true,
+        "destructive": false,
+        "idempotent": true,
+        "requires_confirmation": false,
+        "tariff_slot": "plan",
+        "required_permissions": [],
         "input_schema": {
             "type": "object",
             "additionalProperties": false,
@@ -518,21 +621,27 @@
                 "query"
             ]
         },
-        "contract_hash": "sha-256:2af9b7f3fcd00934b872c46c5b20172891fba14d732bcaaec907a4c1b4f3310d"
+        "output_schema": {
+            "type": "object"
+        },
+        "contract_hash": "jcs-sha256-v1:c7e41f816e0dfd2088c797368677d5ea7d904f361279bc2d25b83f906c31ebfb"
     },
     {
+        "schema_version": 1,
         "name": "soc.list_groups",
         "wire_name": "soc_list_groups",
+        "module": "soc",
+        "owner_cell": "comms",
         "description": "List groups visible to the admitted principal.",
-        "risk_class": "read",
-        "requires_confirmation": false,
-        "tariff_feature": "soc.feed.enabled",
-        "required_capability": null,
-        "confirmation_ttl_seconds": null,
-        "idempotency_required": false,
         "pinned": false,
+        "deferred": true,
         "cache_scope": "none",
-        "pii_redaction_mode": "mask_152fz",
+        "read_only": true,
+        "destructive": false,
+        "idempotent": true,
+        "requires_confirmation": false,
+        "tariff_slot": "plan",
+        "required_permissions": [],
         "input_schema": {
             "type": "object",
             "additionalProperties": false,
@@ -550,21 +659,29 @@
             },
             "required": []
         },
-        "contract_hash": "sha-256:960fca4ab330c23a2945c0aa46f7731cebdc74354e21cc7ba3bd27f053aeba48"
+        "output_schema": {
+            "type": "object"
+        },
+        "contract_hash": "jcs-sha256-v1:81375a3816bbaf493bab88cf18c61f46c0c7ea0819f0a095c7dcbd641f3c10d5"
     },
     {
+        "schema_version": 1,
         "name": "soc.get_ack_report",
         "wire_name": "soc_get_ack_report",
+        "module": "soc",
+        "owner_cell": "comms",
         "description": "Read the authorized acknowledgement report for an announcement.",
-        "risk_class": "read",
-        "requires_confirmation": false,
-        "tariff_feature": "soc.feed.enabled",
-        "required_capability": "soc.post.publish_company",
-        "confirmation_ttl_seconds": null,
-        "idempotency_required": false,
         "pinned": false,
+        "deferred": true,
         "cache_scope": "none",
-        "pii_redaction_mode": "mask_152fz",
+        "read_only": true,
+        "destructive": false,
+        "idempotent": true,
+        "requires_confirmation": false,
+        "tariff_slot": "plan",
+        "required_permissions": [
+            "soc.post.publish_company"
+        ],
         "input_schema": {
             "type": "object",
             "additionalProperties": false,
@@ -588,21 +705,27 @@
                 "post_id"
             ]
         },
-        "contract_hash": "sha-256:be0d6b650e80e0da107c3cdf17bd95543578e41ef6b80c6e2a2073a83d6b62b7"
+        "output_schema": {
+            "type": "object"
+        },
+        "contract_hash": "jcs-sha256-v1:8d8a1373cb89b85b34a9f8ca5829ce539795e69139d040b83f05c2570952e256"
     },
     {
+        "schema_version": 1,
         "name": "soc.get_poll_results",
         "wire_name": "soc_get_poll_results",
+        "module": "soc",
+        "owner_cell": "comms",
         "description": "Read authorized poll results with anonymity thresholds enforced.",
-        "risk_class": "read",
-        "requires_confirmation": false,
-        "tariff_feature": "soc.feed.enabled",
-        "required_capability": null,
-        "confirmation_ttl_seconds": null,
-        "idempotency_required": false,
         "pinned": false,
+        "deferred": true,
         "cache_scope": "none",
-        "pii_redaction_mode": "mask_152fz",
+        "read_only": true,
+        "destructive": false,
+        "idempotent": true,
+        "requires_confirmation": false,
+        "tariff_slot": "plan",
+        "required_permissions": [],
         "input_schema": {
             "type": "object",
             "additionalProperties": false,
@@ -616,21 +739,29 @@
                 "poll_id"
             ]
         },
-        "contract_hash": "sha-256:ea0e303e803de9a38d86a53dd4d9c811e294e2f2b1159769bef0b3e8c4402eaf"
+        "output_schema": {
+            "type": "object"
+        },
+        "contract_hash": "jcs-sha256-v1:2396a3265b092509b4a7c0c88b519aa8fcb4c30b5cac1b82507f5239bd23c264"
     },
     {
+        "schema_version": 1,
         "name": "soc.create_post",
         "wire_name": "soc_create_post",
+        "module": "soc",
+        "owner_cell": "comms",
         "description": "Create a confirmed post on one eligible feed surface.",
-        "risk_class": "mutate_reversible",
-        "requires_confirmation": true,
-        "tariff_feature": "soc.feed.enabled",
-        "required_capability": "soc.post.create",
-        "confirmation_ttl_seconds": 300,
-        "idempotency_required": true,
         "pinned": false,
+        "deferred": true,
         "cache_scope": "none",
-        "pii_redaction_mode": "mask_152fz",
+        "read_only": false,
+        "destructive": false,
+        "idempotent": true,
+        "requires_confirmation": true,
+        "tariff_slot": "plan",
+        "required_permissions": [
+            "soc.post.create"
+        ],
         "input_schema": {
             "type": "object",
             "additionalProperties": false,
@@ -657,21 +788,29 @@
                 "body"
             ]
         },
-        "contract_hash": "sha-256:5332bfa746c535064acf5ed98d1e841955babf64890d18326a4399eba67b0c2c"
+        "output_schema": {
+            "type": "object"
+        },
+        "contract_hash": "jcs-sha256-v1:b8e68191769b3ccdd9351fbbebcdec4cb62c08ccd4bbb6e0eec0637cdefccdd3"
     },
     {
+        "schema_version": 1,
         "name": "soc.publish_company_announcement",
         "wire_name": "soc_publish_company_announcement",
+        "module": "soc",
+        "owner_cell": "comms",
         "description": "Publish a company announcement after a confirmed reach preview.",
-        "risk_class": "mutate_irreversible",
-        "requires_confirmation": true,
-        "tariff_feature": "soc.feed.enabled",
-        "required_capability": "soc.post.publish_company",
-        "confirmation_ttl_seconds": 300,
-        "idempotency_required": true,
         "pinned": false,
+        "deferred": true,
         "cache_scope": "none",
-        "pii_redaction_mode": "mask_152fz",
+        "read_only": false,
+        "destructive": true,
+        "idempotent": true,
+        "requires_confirmation": true,
+        "tariff_slot": "plan",
+        "required_permissions": [
+            "soc.post.publish_company"
+        ],
         "input_schema": {
             "type": "object",
             "additionalProperties": false,
@@ -697,21 +836,29 @@
                 "body"
             ]
         },
-        "contract_hash": "sha-256:10c702b4418fa10bd570703cada3eab76dbcab5f8043f44fdc72905a1cd48aed"
+        "output_schema": {
+            "type": "object"
+        },
+        "contract_hash": "jcs-sha256-v1:992dd1ff430937e94acb5f3076a6e0bd05198b98fa68a1ca9ecdecb912726703"
     },
     {
+        "schema_version": 1,
         "name": "soc.acknowledge_announcement",
         "wire_name": "soc_acknowledge_announcement",
+        "module": "soc",
+        "owner_cell": "comms",
         "description": "Acknowledge an announcement on behalf of its confirmed subject.",
-        "risk_class": "mutate_irreversible",
-        "requires_confirmation": true,
-        "tariff_feature": "soc.feed.enabled",
-        "required_capability": "soc.post.ack",
-        "confirmation_ttl_seconds": 300,
-        "idempotency_required": true,
         "pinned": false,
+        "deferred": true,
         "cache_scope": "none",
-        "pii_redaction_mode": "mask_152fz",
+        "read_only": false,
+        "destructive": true,
+        "idempotent": true,
+        "requires_confirmation": true,
+        "tariff_slot": "plan",
+        "required_permissions": [
+            "soc.post.ack"
+        ],
         "input_schema": {
             "type": "object",
             "additionalProperties": false,
@@ -725,21 +872,29 @@
                 "post_id"
             ]
         },
-        "contract_hash": "sha-256:009ed359ddaaa00a47ae867f681dd985ce39fb5eba224ae24d1253636568f22c"
+        "output_schema": {
+            "type": "object"
+        },
+        "contract_hash": "jcs-sha256-v1:c8583643c66ac00abf974971d46671a95a1a8e796f6a90583886e262bf65e537"
     },
     {
+        "schema_version": 1,
         "name": "soc.create_poll",
         "wire_name": "soc_create_poll",
+        "module": "soc",
+        "owner_cell": "comms",
         "description": "Create a company feed poll after confirmation.",
-        "risk_class": "mutate_reversible",
-        "requires_confirmation": true,
-        "tariff_feature": "soc.feed.enabled",
-        "required_capability": "soc.post.create",
-        "confirmation_ttl_seconds": 300,
-        "idempotency_required": true,
         "pinned": false,
+        "deferred": true,
         "cache_scope": "none",
-        "pii_redaction_mode": "mask_152fz",
+        "read_only": false,
+        "destructive": false,
+        "idempotent": true,
+        "requires_confirmation": true,
+        "tariff_slot": "plan",
+        "required_permissions": [
+            "soc.post.create"
+        ],
         "input_schema": {
             "type": "object",
             "additionalProperties": false,
@@ -785,21 +940,29 @@
                 "closes_at"
             ]
         },
-        "contract_hash": "sha-256:97bce76337d5181aa422278e67df516eb1060ef93eeb5e475c5dc142c0bd1afc"
+        "output_schema": {
+            "type": "object"
+        },
+        "contract_hash": "jcs-sha256-v1:1475b2df777baa9eb4e1416c42206e943e778e417b435fb0417752f595163cf6"
     },
     {
+        "schema_version": 1,
         "name": "soc.vote_poll",
         "wire_name": "soc_vote_poll",
+        "module": "soc",
+        "owner_cell": "comms",
         "description": "Record the subject’s confirmed choices on one feed poll.",
-        "risk_class": "mutate_irreversible",
-        "requires_confirmation": true,
-        "tariff_feature": "soc.feed.enabled",
-        "required_capability": "soc.post.create",
-        "confirmation_ttl_seconds": 300,
-        "idempotency_required": true,
         "pinned": false,
+        "deferred": true,
         "cache_scope": "none",
-        "pii_redaction_mode": "mask_152fz",
+        "read_only": false,
+        "destructive": true,
+        "idempotent": true,
+        "requires_confirmation": true,
+        "tariff_slot": "plan",
+        "required_permissions": [
+            "soc.post.create"
+        ],
         "input_schema": {
             "type": "object",
             "additionalProperties": false,
@@ -823,21 +986,29 @@
                 "option_ids"
             ]
         },
-        "contract_hash": "sha-256:f9e14aa6677a212e34dca4b0396f9df2c030713cd803c1aa2432367327993725"
+        "output_schema": {
+            "type": "object"
+        },
+        "contract_hash": "jcs-sha256-v1:f5c65ff864b5a838ca787bc8cc5c749245c967d90775f176d81cf524a5600aa0"
     },
     {
+        "schema_version": 1,
         "name": "soc.create_group",
         "wire_name": "soc_create_group",
+        "module": "soc",
+        "owner_cell": "comms",
         "description": "Create one company group within the available tariff quota.",
-        "risk_class": "mutate_reversible",
-        "requires_confirmation": true,
-        "tariff_feature": "soc.feed.enabled",
-        "required_capability": "soc.group.create",
-        "confirmation_ttl_seconds": 300,
-        "idempotency_required": true,
         "pinned": false,
+        "deferred": true,
         "cache_scope": "none",
-        "pii_redaction_mode": "mask_152fz",
+        "read_only": false,
+        "destructive": false,
+        "idempotent": true,
+        "requires_confirmation": true,
+        "tariff_slot": "plan",
+        "required_permissions": [
+            "soc.group.create"
+        ],
         "input_schema": {
             "type": "object",
             "additionalProperties": false,
@@ -852,21 +1023,29 @@
                 "name"
             ]
         },
-        "contract_hash": "sha-256:4bbc6149c598d30f12eba571e1840db9e9607d4d1599aed0d1042b50b00e0acd"
+        "output_schema": {
+            "type": "object"
+        },
+        "contract_hash": "jcs-sha256-v1:77c7329cca9cbeae24833e97e060a0812c24ff6ef364c40528c83e63f3dc416d"
     },
     {
+        "schema_version": 1,
         "name": "soc.manage_group_member",
         "wire_name": "soc_manage_group_member",
+        "module": "soc",
+        "owner_cell": "comms",
         "description": "Apply a confirmed membership change to one group member.",
-        "risk_class": "mutate_reversible",
-        "requires_confirmation": true,
-        "tariff_feature": "soc.feed.enabled",
-        "required_capability": "soc.group.manage",
-        "confirmation_ttl_seconds": 300,
-        "idempotency_required": true,
         "pinned": false,
+        "deferred": true,
         "cache_scope": "none",
-        "pii_redaction_mode": "mask_152fz",
+        "read_only": false,
+        "destructive": false,
+        "idempotent": true,
+        "requires_confirmation": true,
+        "tariff_slot": "plan",
+        "required_permissions": [
+            "soc.group.manage"
+        ],
         "input_schema": {
             "type": "object",
             "additionalProperties": false,
@@ -893,21 +1072,27 @@
                 "action"
             ]
         },
-        "contract_hash": "sha-256:6f60126975106f6734a7013bf8d7d4f55cd2bb446d55ee355625911f56acb92e"
+        "output_schema": {
+            "type": "object"
+        },
+        "contract_hash": "jcs-sha256-v1:feb3634477cc47ab6e55d0c6bad041db9ba9b66b16843a6874957859848457cf"
     },
     {
+        "schema_version": 1,
         "name": "ntf.list_notifications",
         "wire_name": "ntf_list_notifications",
+        "module": "ntf",
+        "owner_cell": "comms",
         "description": "List the principal’s notification inbox.",
-        "risk_class": "read",
-        "requires_confirmation": false,
-        "tariff_feature": null,
-        "required_capability": null,
-        "confirmation_ttl_seconds": null,
-        "idempotency_required": false,
         "pinned": false,
+        "deferred": true,
         "cache_scope": "none",
-        "pii_redaction_mode": "mask_152fz",
+        "read_only": true,
+        "destructive": false,
+        "idempotent": true,
+        "requires_confirmation": false,
+        "tariff_slot": "plan",
+        "required_permissions": [],
         "input_schema": {
             "type": "object",
             "additionalProperties": false,
@@ -928,21 +1113,27 @@
             },
             "required": []
         },
-        "contract_hash": "sha-256:27f28b1b2e4a0d97cda8d9a809dcf52b2dd90f2164dbc241f362e7d211a4ba2f"
+        "output_schema": {
+            "type": "object"
+        },
+        "contract_hash": "jcs-sha256-v1:3b6591efedc143ad4ea729a367ea854cba8a2248c5dbfa15999cccf12996e36e"
     },
     {
+        "schema_version": 1,
         "name": "ntf.mark_read",
         "wire_name": "ntf_mark_read",
+        "module": "ntf",
+        "owner_cell": "comms",
         "description": "Mark one notification in the principal’s inbox as read.",
-        "risk_class": "mutate_reversible",
-        "requires_confirmation": false,
-        "tariff_feature": null,
-        "required_capability": null,
-        "confirmation_ttl_seconds": null,
-        "idempotency_required": false,
         "pinned": false,
+        "deferred": true,
         "cache_scope": "none",
-        "pii_redaction_mode": "mask_152fz",
+        "read_only": false,
+        "destructive": false,
+        "idempotent": false,
+        "requires_confirmation": false,
+        "tariff_slot": "plan",
+        "required_permissions": [],
         "input_schema": {
             "type": "object",
             "additionalProperties": false,
@@ -956,21 +1147,27 @@
                 "notification_id"
             ]
         },
-        "contract_hash": "sha-256:7694735007db34b158bad6980139a9336ee6cb36c101fd2a40ea18ebd3af1794"
+        "output_schema": {
+            "type": "object"
+        },
+        "contract_hash": "jcs-sha256-v1:8ca4dcbd478b50a933e6bbd23d4b042ac00d3a0f67d7becc751e77df454ee8cb"
     },
     {
+        "schema_version": 1,
         "name": "ntf.update_preferences",
         "wire_name": "ntf_update_preferences",
+        "module": "ntf",
+        "owner_cell": "comms",
         "description": "Update one channel preference of the admitted principal.",
-        "risk_class": "mutate_reversible",
-        "requires_confirmation": false,
-        "tariff_feature": null,
-        "required_capability": null,
-        "confirmation_ttl_seconds": null,
-        "idempotency_required": false,
         "pinned": false,
+        "deferred": true,
         "cache_scope": "none",
-        "pii_redaction_mode": "mask_152fz",
+        "read_only": false,
+        "destructive": false,
+        "idempotent": false,
+        "requires_confirmation": false,
+        "tariff_slot": "plan",
+        "required_permissions": [],
         "input_schema": {
             "type": "object",
             "additionalProperties": false,
@@ -995,21 +1192,29 @@
                 "enabled"
             ]
         },
-        "contract_hash": "sha-256:f00aa8f0904302c0dae05c4c68ff4a2719ef41566c48e2d86ff68fb3cef1ed45"
+        "output_schema": {
+            "type": "object"
+        },
+        "contract_hash": "jcs-sha256-v1:b8d14764edaeb1300838a0edb4b9bfd3bc76b51edc042ab1f413e6aca470c0fd"
     },
     {
+        "schema_version": 1,
         "name": "audit.query_events",
         "wire_name": "audit_query_events",
+        "module": "audit",
+        "owner_cell": "comms",
         "description": "Read scoped and redacted events from the audit log.",
-        "risk_class": "read",
-        "requires_confirmation": false,
-        "tariff_feature": null,
-        "required_capability": "audit.log.view",
-        "confirmation_ttl_seconds": null,
-        "idempotency_required": false,
         "pinned": false,
+        "deferred": true,
         "cache_scope": "none",
-        "pii_redaction_mode": "mask_152fz",
+        "read_only": true,
+        "destructive": false,
+        "idempotent": true,
+        "requires_confirmation": false,
+        "tariff_slot": "plan",
+        "required_permissions": [
+            "audit.log.view"
+        ],
         "input_schema": {
             "type": "object",
             "additionalProperties": false,
@@ -1027,21 +1232,29 @@
             },
             "required": []
         },
-        "contract_hash": "sha-256:ac71feb58aca093db3b7788657aefb3d2d2187b265a4c89f7bb9c538aa8e67cb"
+        "output_schema": {
+            "type": "object"
+        },
+        "contract_hash": "jcs-sha256-v1:b2a21012d929e443e3e664c5717da602c74d2c373f965ebd69cb117042140422"
     },
     {
+        "schema_version": 1,
         "name": "audit.verify_merkle_proof",
         "wire_name": "audit_verify_merkle_proof",
+        "module": "audit",
+        "owner_cell": "comms",
         "description": "Verify the Merkle inclusion proof of a visible audit event.",
-        "risk_class": "read",
-        "requires_confirmation": false,
-        "tariff_feature": null,
-        "required_capability": "audit.log.view",
-        "confirmation_ttl_seconds": null,
-        "idempotency_required": false,
         "pinned": false,
+        "deferred": true,
         "cache_scope": "none",
-        "pii_redaction_mode": "mask_152fz",
+        "read_only": true,
+        "destructive": false,
+        "idempotent": true,
+        "requires_confirmation": false,
+        "tariff_slot": "plan",
+        "required_permissions": [
+            "audit.log.view"
+        ],
         "input_schema": {
             "type": "object",
             "additionalProperties": false,
@@ -1055,21 +1268,29 @@
                 "event_id"
             ]
         },
-        "contract_hash": "sha-256:7f48afe8b7f8a87456491105cffeca59dc32aaac8d0897669310c3a84c9d810c"
+        "output_schema": {
+            "type": "object"
+        },
+        "contract_hash": "jcs-sha256-v1:f2ac9e620c307a30f43729d86ee7a10015b2046068ff9da88c541538b3e83b90"
     },
     {
+        "schema_version": 1,
         "name": "audit.export_compliance_bundle",
         "wire_name": "audit_export_compliance_bundle",
+        "module": "audit",
+        "owner_cell": "comms",
         "description": "Export a confirmed compliance bundle from a sealed audit snapshot.",
-        "risk_class": "mutate_irreversible",
-        "requires_confirmation": true,
-        "tariff_feature": null,
-        "required_capability": "audit.log.view",
-        "confirmation_ttl_seconds": 300,
-        "idempotency_required": true,
         "pinned": false,
+        "deferred": true,
         "cache_scope": "none",
-        "pii_redaction_mode": "mask_152fz",
+        "read_only": false,
+        "destructive": true,
+        "idempotent": true,
+        "requires_confirmation": true,
+        "tariff_slot": "plan",
+        "required_permissions": [
+            "audit.log.view"
+        ],
         "input_schema": {
             "type": "object",
             "additionalProperties": false,
@@ -1088,6 +1309,9 @@
                 "until"
             ]
         },
-        "contract_hash": "sha-256:dda5d5d6686ee3a6abbffc3e6d84cff225a1d8204b2ff048697a6d2a3ee2c29b"
+        "output_schema": {
+            "type": "object"
+        },
+        "contract_hash": "jcs-sha256-v1:f43cb8927abdbdcb3861bb87903a02fef9bcea584468b17c091c5e3938613710"
     }
 ]

@@ -17,6 +17,7 @@ final readonly class ErasureRequest
     ) {
         if (preg_match('/\A[A-Za-z0-9_.:-]{1,96}\z/', $key) !== 1 || !Uuid::isValid($subjectId)
             || strtolower($subjectId) !== $subjectId
+            || $subjectId === \FlexCrm\Modules\Messenger\Application\Erasure\Services\SubjectErasureOrchestrator::DELETED_USER
             || !in_array($subjectType, ['user', 'external_contact'], true)
             || !in_array($mode, ['anonymize_business_context', 'full_purge'], true)) {
             throw new MessengerProblem(422, 'invalid_erasure_request');

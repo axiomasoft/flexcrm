@@ -65,7 +65,7 @@ final class SignedCommsEntitlements implements TariffGatePort
         if (!Uuid::isValid($account) || !in_array($key, self::KEYS, true)) {
             throw new RuntimeException('Invalid Comms entitlement lookup.');
         }
-        if ($this->snapshot?->account_id === $account && $this->expires > time()) {
+        if ($key !== 'comms.webhooks.enabled' && $this->snapshot?->account_id === $account && $this->expires > time()) {
             return $this->snapshot;
         }
 

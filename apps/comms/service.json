@@ -126,6 +126,7 @@
         "comms-omnichannel",
         "comms-realtime-intents",
         "webhooks-dispatch",
+        "comms-webhooks-outbound",
         "social-feed-fanout",
         "notifications-dispatch",
         "audit-merkle-seal",
@@ -155,6 +156,9 @@
         "integration:partitions:ensure",
         "integration:partitions:detach-expired",
         "comms:intents:reconcile",
+        "comms:webhooks:consume",
+        "comms:webhooks:schedule",
+        "comms:erasure:advance",
         "social:ack-reminders:dispatch",
         "outbox:reconcile"
       ]

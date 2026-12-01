@@ -72,13 +72,13 @@ final readonly class PgFinalizeErasure implements FinalizeErasure
                 VALUES (?, decode(?, 'hex'), '152-ФЗ Art. 21 / RKN #179', ?,
                     ARRAY['messages','feed','attachments','derived'], ?, ?)
                 SQL, [$scope->scopeId, $hash, $job['erasure_mode'], $scope->actorId, $anchor]);
-            $this->db->insert(<<<'SQL'
+            $receiptId = $this->db->scalar(<<<'SQL'
                 INSERT INTO comms.msg_erasure_receipts
                     (account_id, company_id, erasure_job_id, subject_hash, outcome, canonical_payload_jcs, signature)
-                VALUES (?, ?, ?, ?, ?, ?::jsonb, decode(?, 'hex'))
-                SQL, [$scope->accountId, $scope->scopeId, $job['id'], $hash, $outcome, $payload, bin2hex($signature)]);
+                VALUES (?, ?, ?, ?, ?, ?::jsonb, decode(?, 'hex')) RETURNING id
+                SQL, [$scope->accountId, $scope->scopeId, $job['id'], $hash, $outcome, $payload, bin2hex($signature)], false);
 
-            return array_replace($job, ['status' => $outcome]);
+            return array_replace($job, ['status' => $outcome, 'receipt_id' => $receiptId]);
         });
     }
 }

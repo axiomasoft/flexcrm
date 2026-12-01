@@ -8,12 +8,14 @@ use FlexCrm\Modules\Messenger\Presentation\Http\Omnichannel\OmnichannelControlle
 use FlexCrm\Modules\Messenger\Presentation\Http\Omnichannel\OmnichannelWebhookController;
 use FlexCrm\Modules\Messenger\Presentation\Http\RequireMessengerAccess;
 use Illuminate\Routing\Router;
+use FlexCrm\Modules\Messenger\Presentation\Http\Erasure\RequireOmnichannelWebhookEntitlement;
+use FlexCrm\Modules\Messenger\Presentation\Http\Erasure\RequireMessengerTariff;
 
 final class EntityDiscussionRoutes
 {
     public static function register(Router $router): void
     {
-        $router->group(['prefix' => 'api/v1/discussions', 'middleware' => ['api', RequireMessengerAccess::class]], static function (Router $router): void {
+        $router->group(['prefix' => 'api/v1/discussions', 'middleware' => ['api', RequireMessengerAccess::class, RequireMessengerTariff::class]], static function (Router $router): void {
             $router->get('search', [EntityDiscussionController::class, 'search']);
             $router->get('badges', [EntityDiscussionController::class, 'badges']);
             $router->get('{entityType}/{entityId}/messages', [EntityDiscussionController::class, 'index']);
@@ -27,10 +29,11 @@ final class EntityDiscussionRoutes
             }
         });
 
-        $router->group(['prefix' => 'api/v1/comms/omnichannel', 'middleware' => ['api', RequireMessengerAccess::class]], static function (Router $router): void {
+        $router->group(['prefix' => 'api/v1/comms/omnichannel', 'middleware' => ['api', RequireMessengerAccess::class, RequireMessengerTariff::class]], static function (Router $router): void {
             $router->post('{bindingId}/reply', [OmnichannelController::class, 'reply'])->whereUuid('bindingId');
             $router->post('{bindingId}/whisper', [OmnichannelController::class, 'whisper'])->whereUuid('bindingId');
         });
-        $router->post('webhooks/omni/{provider}/{binding_key}', OmnichannelWebhookController::class);
+        $router->post('webhooks/omni/{provider}/{binding_key}', OmnichannelWebhookController::class)
+            ->middleware(RequireOmnichannelWebhookEntitlement::class);
     }
 }

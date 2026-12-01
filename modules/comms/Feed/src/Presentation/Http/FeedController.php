@@ -39,7 +39,7 @@ final readonly class FeedController
         $access = $this->principal->resolve($request);
         $data = $request->validate([
             'kind' => 'required|in:post,announcement', 'title' => 'required|string|max:1024',
-            'body' => 'nullable|string|max:65536', 'requires_ack' => 'boolean',
+            'body' => 'nullable|string|max:65536', 'attachments' => 'sometimes|array', 'requires_ack' => 'boolean',
             'applicable_to_new_hires' => 'boolean', 'ack_deadline_at' => 'nullable|date',
             'pinned_until' => 'nullable|date', 'surface' => 'sometimes|in:company.feed,group.feed,dept.feed,holding.feed',
             'target_id' => 'nullable|uuid', 'department_path' => 'nullable|string|max:1024',
@@ -57,7 +57,7 @@ final readonly class FeedController
             isset($data['pinned_until']) ? new DateTimeImmutable($data['pinned_until']) : null,
         );
 
-        return new JsonResponse($publish->handle($access, $post), 201);
+        return new JsonResponse($publish->handle($access, $post, $data['attachments'] ?? []), 201);
     }
 
     #[RequiresPermission('soc.post.acknowledge')]

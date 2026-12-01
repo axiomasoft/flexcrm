@@ -6,6 +6,7 @@ namespace FlexCrm\Modules\Feed\Infrastructure\Outbox;
 
 use FlexChassis\Kernel\Events\EventEnvelope;
 use FlexChassis\Kernel\Scope\ScopeContext;
+use FlexChassis\Kernel\Ports\TariffGatePort;
 use FlexChassis\Outbox\Contracts\ConsumedDelivery;
 use FlexChassis\Outbox\Contracts\ConsumerHandlerInterface;
 use FlexCrm\Modules\Feed\Application\Ports\ActivityStream;
@@ -35,6 +36,7 @@ final readonly class FeedEventConsumer implements ConsumerHandlerInterface
         private AnnouncementTargets $targets,
         private FeedEvents $events,
         private ActivityStream $activity,
+        private TariffGatePort $tariffs,
     ) {}
 
     public function consumerName(): string
@@ -83,16 +85,20 @@ final readonly class FeedEventConsumer implements ConsumerHandlerInterface
             || ($event->payload['dedupe_key'] ?? null) !== AckReminder::sourceId($post, $count)) {
             throw new RuntimeException('Invalid acknowledgement reminder wakeup.');
         }
+        $limit = min(50, (int) ($this->tariffs->limitFor($scope->accountId, 'soc.fanout_batch_size') ?? '50'));
+        if ($limit < 1) {
+            throw new RuntimeException('Feed fanout is disabled by the signed tariff.');
+        }
         do {
-            $processed = $this->transaction->run($scope, function () use ($scope, $post, $count): int {
-                $recipients = $this->targets->applyReminder($post, $count, 50);
+            $processed = $this->transaction->run($scope, function () use ($scope, $post, $count, $limit): int {
+                $recipients = $this->targets->applyReminder($post, $count, $limit);
                 foreach ($recipients as $recipient) {
                     $this->events->reminderDue($scope, $post, $recipient, $count);
                 }
 
                 return count($recipients);
             });
-        } while ($processed === 50);
+        } while ($processed === $limit);
     }
 
     private function validOrigin(EventEnvelope $event, string $company): bool

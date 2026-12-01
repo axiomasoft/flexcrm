@@ -42,7 +42,7 @@ final class SubjectErasureOrchestratorTest extends TestCase
             self::assertSame(503, $e->status);
             self::assertSame('preflight_failed', $e->problemCode);
         }
-        self::assertSame(['id' => self::JOB, 'phase' => 1, 'status' => 'preflight_failed'], $state);
+        self::assertSame(['id' => self::JOB, 'phase' => 1, 'status' => 'preflight_failed', 'retry_seconds' => 60], $state);
     }
 
     public function testKnowKitOutageResumesAndAcceptedFileWithholdsTerminalReceipt(): void
@@ -89,7 +89,7 @@ final class SubjectErasureOrchestratorTest extends TestCase
         });
         $orchestrator = new SubjectErasureOrchestrator($this->jobs($state), $participants, $finalize);
         $scope = $this->scope();
-        for ($i = 0; $i < 5; ++$i) {
+        for ($i = 0; $i < 7; ++$i) {
             $orchestrator->advance($scope, self::JOB);
         }
         try {
@@ -102,8 +102,6 @@ final class SubjectErasureOrchestratorTest extends TestCase
         self::assertSame(['derived_completed' => true], $state['checkpoint']);
         $transport->fault = null;
         self::assertSame('awaiting_cell_completion', $orchestrator->advance($scope, self::JOB)['status']);
-        self::assertSame('accepted', $orchestrator->advance($scope, self::JOB)['cell_receipts_json']['files']['status']);
-        self::assertSame('legally_held', $orchestrator->advance($scope, self::JOB)['cell_receipts_json']['files']['status']);
         self::assertSame('completed_with_legal_holds', $orchestrator->advance($scope, self::JOB)['status']);
     }
 

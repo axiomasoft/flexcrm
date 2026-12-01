@@ -35,7 +35,7 @@ final readonly class OutboundWebhookOutboxConsumer implements ConsumerHandlerInt
     public function handle(ConsumedDelivery $delivery): void
     {
         $event = $delivery->envelope;
-        if ($event->producerCell !== 'comms' || $event->routingScope !== 'intra_account' || $event->actorType === 'ai_agent'
+        if ($event->producerCell !== 'comms' || $event->routingScope !== 'intra_account' || $event->actorType === 'ai_agent' || $event->scopeId === null
             || !in_array($event->eventType, WebhookControl::EVENT_TYPES, true) || self::containsWhisper($event->payload)) {
             return;
         }

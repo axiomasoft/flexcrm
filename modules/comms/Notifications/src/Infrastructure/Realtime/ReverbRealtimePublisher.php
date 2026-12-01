@@ -50,7 +50,17 @@ final class ReverbRealtimePublisher implements RealtimePublisherPort
         $this->post('/users/'.$userKey.'/terminate_connections', []);
     }
 
+    public function probe(): void
+    {
+        $this->request('GET', '/channels', []);
+    }
+
     private function post(string $resource, array $payload): void
+    {
+        $this->request('POST', $resource, $payload);
+    }
+
+    private function request(string $method, string $resource, array $payload): void
     {
         $this->hygiene->assertIdle();
         if (hrtime(true) < $this->probeAfter) {
@@ -59,18 +69,22 @@ final class ReverbRealtimePublisher implements RealtimePublisherPort
         [$key, $secret, $app, $options] = $this->credentials->read();
         $path = '/apps/'.$app.$resource;
         $body = json_encode((object) $payload, JSON_THROW_ON_ERROR);
-        $query = ['auth_key' => $key, 'auth_timestamp' => time(), 'auth_version' => '1.0', 'body_md5' => md5($body)];
+        $query = ['auth_key' => $key, 'auth_timestamp' => time(), 'auth_version' => '1.0'];
+        if ($method === 'POST') {
+            $query['body_md5'] = md5($body);
+        }
         ksort($query);
         $canonicalQuery = implode('&', array_map(
             static fn (string $param, string|int $value): string => "{$param}={$value}",
             array_keys($query),
             $query,
         ));
-        $query['auth_signature'] = hash_hmac('sha256', "POST\n{$path}\n{$canonicalQuery}", $secret);
+        $query['auth_signature'] = hash_hmac('sha256', "{$method}\n{$path}\n{$canonicalQuery}", $secret);
         $url = sprintf('%s://%s:%d%s?%s', $options['scheme'], $options['host'], $options['port'], $path,
             http_build_query($query, '', '&', PHP_QUERY_RFC3986));
         try {
-            $response = $this->http->connectTimeout(0.5)->timeout(2)->withoutRedirecting()->withBody($body, 'application/json')->post($url);
+            $request = $this->http->connectTimeout(0.5)->timeout(2)->withoutRedirecting();
+            $response = $method === 'GET' ? $request->get($url) : $request->withBody($body, 'application/json')->post($url);
         } catch (ConnectionException) {
             $this->failed();
             throw new RuntimeException('Reverb did not acknowledge the request.');

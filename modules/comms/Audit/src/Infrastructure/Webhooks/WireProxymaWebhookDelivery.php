@@ -32,6 +32,9 @@ final readonly class WireProxymaWebhookDelivery implements ProxymaWebhookDeliver
             return new DeliveryResult(null, 'proxyma_delivery_uncertain', uncertain: true);
         }
         if ($result->outcome === WireOutcome::NotApplied) {
+            if ($result->status === 409) {
+                return new DeliveryResult(null, 'proxyma_delivery_uncertain', uncertain: true);
+            }
             $retryAfter = $result->problem->retry_after ?? null;
             return in_array($result->status, [403, 422], true)
                 ? new DeliveryResult($result->status, 'proxyma_destination_forbidden')

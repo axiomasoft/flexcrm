@@ -39,7 +39,7 @@ final readonly class SubjectErasureOrchestrator
             $changes = $this->changes($scope, $job);
         } catch (Throwable) {
             $failed = $job['phase'] === 1;
-            $this->jobs->checkpoint($scope, $id, $lease, $failed ? ['status' => 'preflight_failed'] : []);
+            $this->jobs->checkpoint($scope, $id, $lease, $failed ? ['status' => 'preflight_failed', 'retry_seconds' => 60] : ['retry_seconds' => 30]);
 
             throw new MessengerProblem(503, $failed ? 'preflight_failed' : 'erasure_dependency_unavailable');
         }
@@ -52,7 +52,7 @@ final readonly class SubjectErasureOrchestrator
         return match ($job['phase']) {
             1 => $this->preflight($scope),
             2 => $this->sessions($scope, $job),
-            3 => $this->record($job, 'files', $this->participants->files($scope, $job)) + ['phase' => 4],
+            3 => $this->files($scope, $job),
             4 => $this->chunk($this->participants->content($scope, $job, self::BATCH_SIZE), 5),
             5 => $this->derived($scope, $job),
             6 => $this->reconcile($scope, $job),
@@ -75,6 +75,13 @@ final readonly class SubjectErasureOrchestrator
         $this->participants->terminateSessions($scope, $job);
 
         return ['phase' => 3];
+    }
+
+    private function files(ScopeContext $scope, array $job): array
+    {
+        $receipt = $this->participants->files($scope, $job);
+
+        return $this->record($job, 'files', $receipt) + ($receipt->terminal() ? ['phase' => 4] : ['retry_seconds' => 15]);
     }
 
     private function derived(ScopeContext $scope, array $job): array
@@ -101,7 +108,7 @@ final readonly class SubjectErasureOrchestrator
             return $this->record($job, 'files', $this->participants->files($scope, $job));
         }
         if (($job['cell_receipts_json']['ai']['status'] ?? null) === 'accepted') {
-            return $this->record($job, 'ai', $this->participants->knowKit($scope, $job));
+            return $this->record($job, 'ai', $this->participants->knowKit($scope, $job)) + ['retry_seconds' => 15];
         }
 
         throw new \RuntimeException('A required cell receipt is missing.');

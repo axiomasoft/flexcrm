@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Feed\Tests\Unit;
 
+use FlexChassis\Kernel\Ports\TariffGatePort;
 use FlexChassis\Outbox\Contracts\ConsumedDelivery;
 use FlexChassis\Outbox\Writer\OutboxWriter;
 use FlexCrm\Modules\Feed\Application\Ports\{ActivityStream, AnnouncementTargets, FeedEvents, FeedTransaction};
@@ -56,7 +57,8 @@ final class CompanyFeedWakeupEnvelopeTest extends TestCase
         $events->expects($this->once())->method('reminderDue')->with(
             $this->callback(static fn ($scope): bool => $scope->scopeId === $company), $post, $recipient, 1,
         );
-        $consumer = new FeedEventConsumer(new FeedWorkerScope(), $tx, $targets, $events, $this->createStub(ActivityStream::class));
+        $consumer = new FeedEventConsumer(new FeedWorkerScope(), $tx, $targets, $events, $this->createStub(ActivityStream::class),
+            $this->createStub(TariffGatePort::class));
         $variables = [
             'FLEXCRM_FEED_ACCOUNT_ID' => $account,
             'FLEXCRM_FEED_TENANT_INCARNATION' => 'v1',

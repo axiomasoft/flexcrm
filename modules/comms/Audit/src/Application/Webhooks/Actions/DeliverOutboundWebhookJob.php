@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Audit\Application\Webhooks\Actions;
 
+use FlexChassis\Kernel\Ports\TariffGatePort;
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\Audit\Application\Webhooks\DeliveryResult;
 use FlexCrm\Modules\Audit\Application\Webhooks\Ports\{ProxymaWebhookDelivery, WebhookDeliveryStore, WebhookSecretCipher};
@@ -18,10 +19,12 @@ final readonly class DeliverOutboundWebhookJob
         private WebhookDeliveryStore $store,
         private ProxymaWebhookDelivery $proxyma,
         private WebhookSecretCipher $cipher,
+        private TariffGatePort $tariffs,
     ) {}
 
     public function handle(ScopeContext $scope, string $id): void
     {
+        $enabled = $this->tariffs->hasFeature($scope->accountId, 'comms.webhooks.enabled');
         $token = Uuid::uuid7()->toString();
         $delivery = $this->store->claim($scope, $id, $token);
         if ($delivery === null) {
@@ -29,22 +32,38 @@ final readonly class DeliverOutboundWebhookJob
         }
 
         $now = time();
-        try {
-            $headers = $this->headers($scope, $delivery, $now);
-        } catch (\InvalidArgumentException | \RuntimeException) {
-            $this->record($scope, $delivery, $token, new DeliveryResult(503, 'webhook_signing_unavailable'));
+        $operation = $delivery['operation_id'];
+        $headers = $delivery['attempt_headers'] === null ? null
+            : json_decode($delivery['attempt_headers'], true, flags: JSON_THROW_ON_ERROR);
+        $uncertain = $delivery['recovering'] && ($headers !== null || $operation === null);
+        if (!$enabled || $operation === null || ($headers !== null && $now - (int) $headers['X-FlexCrm-Webhook-Timestamp'] >= 300)) {
+            $error = $uncertain ? 'proxyma_delivery_unresolved' : 'webhook_tariff_disabled';
+            $this->record($scope, $delivery, $token, new DeliveryResult(410, $error));
 
             return;
         }
-
         if ($now >= $delivery['started'] + 86400) {
-            $this->record($scope, $delivery, $token, new DeliveryResult(410, 'webhook_delivery_expired'));
+            $error = $uncertain ? 'proxyma_delivery_unresolved' : 'webhook_delivery_expired';
+            $this->record($scope, $delivery, $token, new DeliveryResult(410, $error));
 
             return;
         }
+        if ($headers === null) {
+            try {
+                $headers = $this->headers($scope, $delivery, $now);
+            } catch (\InvalidArgumentException | \RuntimeException) {
+                $this->record($scope, $delivery, $token, new DeliveryResult(503, 'webhook_signing_unavailable'));
+
+                return;
+            }
+            if (!$this->store->prepare($scope, $id, $token, $headers)) {
+                return;
+            }
+        }
 
         try {
-            $result = $this->proxyma->deliver($token, $delivery['subscription_id'], $delivery['destination_url'],
+            // Recover an expired lease by replaying the exact Wire operation and committed request body.
+            $result = $this->proxyma->deliver($operation, $delivery['subscription_id'], $delivery['destination_url'],
                 $delivery['raw_body'], $headers);
         } catch (\Throwable) {
             $result = new DeliveryResult(null, 'proxyma_delivery_uncertain', uncertain: true);

@@ -8,6 +8,7 @@ use DateTimeImmutable;
 use DateTimeZone;
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexChassis\Outbox\Writer\OutboxWriter;
+use FlexCrm\Modules\Audit\Infrastructure\Webhooks\OutboundWebhookOutboxConsumer;
 use FlexCrm\Modules\Feed\Application\Ports\FeedEvents;
 use FlexCrm\Modules\Feed\Contracts\FeedPost;
 use FlexCrm\Modules\Feed\Domain\AckReminder;
@@ -102,7 +103,11 @@ final readonly class PgFeedEvents implements FeedEvents
         $receipt = $this->outbox->write(
             $this->database->connection(),
             $envelope,
-            ($payload['is_mandatory_immediate'] ?? false) ? ['notifications', 'events_audit'] : ['events_audit'],
+            [
+                'events_audit',
+                OutboundWebhookOutboxConsumer::CONSUMER,
+                ...(($payload['is_mandatory_immediate'] ?? false) ? ['notifications'] : []),
+            ],
         );
         if ($receipt->eventId !== $id) {
             throw new RuntimeException('Feed outbox publication returned a mismatched receipt.');

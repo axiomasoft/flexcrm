@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Feed\Application\Actions;
 
+use Brick\Math\BigInteger;
 use FlexCrm\Modules\Feed\Application\Ports\FeedEntitlements;
 use FlexCrm\Modules\Feed\Application\Ports\FeedEvents;
 use FlexCrm\Modules\Feed\Application\Ports\FeedPublication;
@@ -26,10 +27,18 @@ final readonly class PublishFeedPostAction
     ) {}
 
     /** @return array{post_id:string,reminders_scheduled?:bool} */
-    public function handle(FeedAccess $access, FeedPost $post): array
+    public function handle(FeedAccess $access, FeedPost $post, array $attachments = []): array
     {
         $access->require('soc.post.publish_company');
         $this->entitlements->requireFeature($access, 'soc.feed.enabled');
+        if ($attachments !== []) {
+            $count = count($attachments);
+            $limit = $this->entitlements->limit($access, 'soc.post_attachments_max');
+            if ($count > 10 || ($limit !== null && BigInteger::of($limit)->isLessThan($count))) {
+                throw new FeedProblem(402, 'quota_exceeded');
+            }
+            throw new FeedProblem(422, 'feed-media-association-unavailable');
+        }
         if ($post->surface === 'company.feed' && $post->target !== $access->scope->scopeId) {
             throw new FeedProblem(403, 'feed-access-denied');
         }

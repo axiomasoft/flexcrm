@@ -89,6 +89,30 @@
       "direction": "inbound"
     },
     {
+      "name": "cp.entitlements.get_signed_snapshot",
+      "method": "GET",
+      "path": "/internal/v1/entitlements/{accountId}/snapshot",
+      "direction": "outbound"
+    },
+    {
+      "name": "files.uploads.create_session",
+      "method": "POST",
+      "path": "/internal/v1/files/uploads/create-session",
+      "direction": "outbound"
+    },
+    {
+      "name": "files.blobs.bind_pointer",
+      "method": "POST",
+      "path": "/internal/v1/files/blobs/bind-pointer",
+      "direction": "outbound"
+    },
+    {
+      "name": "files.acl.evaluate_batch",
+      "method": "POST",
+      "path": "/internal/v1/files/acl/evaluate-batch",
+      "direction": "outbound"
+    },
+    {
       "name": "crm.access.evaluate",
       "method": "POST",
       "path": "/internal/v1/access/evaluate",

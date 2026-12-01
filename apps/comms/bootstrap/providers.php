@@ -28,6 +28,7 @@ use FlexCrm\Modules\Messenger\Application\Ports\MessengerTransaction;
 use FlexCrm\Modules\Messenger\Domain\MessengerAccess;
 use FlexCrm\Modules\Messenger\EntityDiscussionsServiceProvider;
 use FlexCrm\Modules\Messenger\Infrastructure\Realtime\FlexCrmChannelNamer;
+use FlexCrm\Modules\Messenger\Infrastructure\Erasure\KnowKitErasureReceiptConsumer;
 use FlexCrm\Modules\Messenger\MessengerServiceProvider;
 use FlexCrm\Modules\Notifications\Application\Ports\ChannelVersions;
 use FlexCrm\Modules\Notifications\Contracts\RealtimeChannelNames;
@@ -80,6 +81,7 @@ app()->booted(static function (Application $app): void {
 app()->bind(ConsumeFeedEventsCommand::class, ConsumeCommsEventsCommand::class);
 app()->bind(CommsEventConsumer::class, static fn (Application $app) => new CommsEventConsumer(
     $app->make(NotificationEvents::class), $app->make(FeedEventConsumer::class),
+    $app->make(KnowKitErasureReceiptConsumer::class),
 ));
 app()->bindIf(NotificationWireAdmission::class, static fn (Application $app) => new class(
     $app->make('db')->connection('pgsql'), $app->make(PgAuditEpochFence::class),
@@ -107,6 +109,8 @@ app()->bindIf(NotificationWireAdmission::class, static fn (Application $app) => 
     }
 });
 
+require_once __DIR__.'/CommsFeaturesServiceProvider.php';
+
 return [
     CompanyFeedServiceProvider::class,
     SocKitBindings::class,
@@ -121,4 +125,5 @@ return [
     ApplicationManagerServiceProvider::class,
     ReverbServiceProvider::class,
     NotificationsServiceProvider::class,
+    \FlexCrm\Comms\CommsFeaturesServiceProvider::class,
 ];

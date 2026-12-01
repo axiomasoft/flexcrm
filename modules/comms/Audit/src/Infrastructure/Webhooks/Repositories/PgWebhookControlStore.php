@@ -58,11 +58,11 @@ final readonly class PgWebhookControlStore implements WebhookControlStore
             $inserted = $this->db->affectingStatement(
                 'INSERT INTO comms.webhook_subscriptions
                 (id, account_id, company_id, create_key, target_url, event_types, active_role_id,
-                    signing_secret_encrypted, command_receipts)
-                VALUES (?, ?, ?, ?, ?, ?::text[], ?, decode(?, \'hex\'), ?::jsonb)
+                    signing_secret_encrypted, command_receipts, operator_id)
+                VALUES (?, ?, ?, ?, ?, ?::text[], ?, decode(?, \'hex\'), ?::jsonb, ?)
                 ON CONFLICT (company_id, create_key) DO NOTHING',
                 [$id, $scope->accountId, $scope->scopeId, $key, $values['target_url'], $events,
-                    $values['active_role_id'] ?? null, $values['signing_secret_encrypted'], $this->encode(['create' => $digest])],
+                    $values['active_role_id'] ?? null, $values['signing_secret_encrypted'], $this->encode(['create' => $digest]), $scope->actorId],
             );
             $saved = $this->db->table('comms.webhook_subscriptions')->where('create_key', $key)->sole(['id', 'command_receipts']);
             $ledger = json_decode($saved->command_receipts, true, flags: JSON_THROW_ON_ERROR);
@@ -170,7 +170,7 @@ final readonly class PgWebhookControlStore implements WebhookControlStore
             $values = ['is_active' => false, 'deleted_at' => $now];
         }
         if ($command === 'replay') {
-            if ($row->status !== 'dead_lettered'
+            if ($row->status !== 'dead_lettered' || $row->last_error_code === 'proxyma_delivery_unresolved'
                 || !$this->table(false)->where('id', $row->subscription_id)->where('is_active', true)->exists()) {
                 throw new WebhookProblem(409, 'webhook_replay_unavailable');
             }
@@ -184,6 +184,9 @@ final readonly class PgWebhookControlStore implements WebhookControlStore
         }
         if (($values['is_active'] ?? null) === true) {
             $values += ['consecutive_failures' => 0, 'circuit_open_until' => null];
+        }
+        if ($command === 'update') {
+            $values += ['operator_id' => $scope->actorId];
         }
         $query->increment('revision', 1, $values);
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Messenger\Infrastructure\Repositories\EntityDiscussions;
 
 use FlexChassis\Outbox\Writer\OutboxWriter;
+use FlexCrm\Modules\Audit\Infrastructure\Webhooks\OutboundWebhookOutboxConsumer;
 use FlexCrm\Modules\Messenger\Application\Ports\EntityDiscussions\EntityDiscussionEvents;
 use FlexCrm\Modules\Messenger\Domain\MessengerAccess;
 use Illuminate\Database\DatabaseManager;
@@ -21,15 +22,13 @@ final readonly class PgEntityDiscussionEvents implements EntityDiscussionEvents
         if ($db->transactionLevel() === 0) {
             throw new LogicException('Comms outbox writes require a transaction.');
         }
-        ['canonical' => $json, 'digest' => $digest] = (new OutboxWriter(rejectFloats: true))->canonicalizePayload($payload);
-        $row = $db->selectOne(<<<'SQL'
-            SELECT integration.enqueue_outbox_v1(
-                ?, 'comms', 'intra_account', ?, ?, ?, ?, ?, 'company', ?, 'human', ?, ?, ?, ?::jsonb, ?
-            ) AS event_id
-            SQL, [(string) Uuid::uuid7(), $event, $stream, $sequence, $access->scope->accountId, $access->companyId,
-            $access->companyId, $access->actorId, $access->scope->activeRoleId, $sequence, $json, $digest], useReadPdo: false);
-        if ($row === null) {
-            throw new LogicException('Comms outbox did not return an event ID.');
+        $writer = new OutboxWriter(rejectFloats: true);
+        $id = Uuid::uuid7()->toString();
+        $envelope = $writer->buildEnvelope($id, $event, 'comms', 'intra_account', $access->scope->accountId,
+            $access->companyId, 'company', $access->companyId, 'human', $access->actorId,
+            $access->scope->activeRoleId, $stream, $sequence, $sequence, null, $payload);
+        if ($writer->write($db, $envelope, [OutboundWebhookOutboxConsumer::CONSUMER])->eventId !== $id) {
+            throw new LogicException('Comms outbox did not return the expected event ID.');
         }
     }
 }

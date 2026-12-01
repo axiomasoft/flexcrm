@@ -8,12 +8,13 @@ use FlexCrm\Modules\Messenger\Presentation\Http\Controllers\AttachmentController
 use FlexCrm\Modules\Messenger\Presentation\Http\Controllers\ChannelController;
 use FlexCrm\Modules\Messenger\Presentation\Http\Controllers\MessageController;
 use Illuminate\Routing\Router;
+use FlexCrm\Modules\Messenger\Presentation\Http\Erasure\RequireMessengerTariff;
 
 final class MessengerRoutes
 {
     public static function register(Router $router): void
     {
-        $router->group(['prefix' => 'api/v1/comms', 'middleware' => ['api', RequireMessengerAccess::class]], static function (Router $router): void {
+        $router->group(['prefix' => 'api/v1/comms', 'middleware' => ['api', RequireMessengerAccess::class, RequireMessengerTariff::class]], static function (Router $router): void {
             $router->post('direct', [ChannelController::class, 'direct'])->name('comms.direct');
             $router->get('channels', [ChannelController::class, 'index'])->name('comms.channels.index');
             $router->post('channels', [ChannelController::class, 'store'])->name('comms.channels.store');
