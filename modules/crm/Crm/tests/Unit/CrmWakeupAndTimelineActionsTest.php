@@ -34,6 +34,7 @@ use FlexCrm\Modules\Crm\Application\Wakeups\Ports\RelationsSweepPort;
 use FlexCrm\Modules\Crm\Application\Wakeups\Services\CrmWakeupHandlerFactory;
 use FlexCrm\Modules\Crm\Contracts\CrmProblem;
 use FlexCrm\Modules\Crm\Contracts\CrmRecordRepository;
+use FlexCrm\Modules\Crm\Contracts\RecordType;
 use FlexCrm\Modules\Crm\Contracts\TimelineEntryDto;
 use FlexCrm\Modules\Crm\Contracts\TimelineWriterPort;
 use FlexCrm\Modules\Crm\Domain\Activity\ActivityInput;
@@ -127,17 +128,26 @@ final class CrmWakeupAndTimelineActionsTest extends TestCase
 
     public function testReadTimelineActionSlicesLookaheadAtFiftyRowsAndSkipsForbiddenRelatedTargets(): void
     {
+        $target = new TimelineTarget('deal', self::ENTITY);
         $policy = ResolvedFieldPolicy::resolve([], []);
         $auth = new PreparedAuthorization(new stdClass(), self::ACCOUNT, self::COMPANY, self::ACTOR,
             'user', self::ACTOR, self::ACTOR, 'sales', self::ACTOR, self::ACTOR, 1, 1, 1, 1, 1, 1, 'crm.deal.view', $policy);
         $db = $this->createStub(\FlexChassis\Kernel\Database\ScopedDatabasePort::class);
         $db->method('run')->willReturnCallback(static fn (callable $read): mixed => $read());
-        $records = $this->createStub(CrmRecordRepository::class);
-        $records->method('find')->willReturnCallback(static fn ($c, string $type, string $id): ?array => $id === self::ENTITY
-            ? ['company_id' => self::COMPANY, 'id' => self::ENTITY] : null);
-        $access = $this->createStub(AccessPipelinePort::class);
-        $access->method('prepare')->willReturnCallback(static function (string $perm, array $fields, ?array $resource = null) use ($auth): PreparedAuthorization {
-            if (($resource['id'] ?? null) !== self::ENTITY) {
+        $records = $this->createMock(CrmRecordRepository::class);
+        $records->expects(self::once())->method('find')->with(RecordType::Contact, self::CONTACT_A)
+            ->willReturn(['company_id' => self::COMPANY]);
+        $sales = $this->createStub(SalesRecordRepository::class);
+        $sales->method('findVisible')->willReturn([
+            'company_id' => self::COMPANY,
+            'owner_id' => self::ACTOR,
+            'owner_department_id' => null,
+            'pipeline_id' => '019bb366-5a00-7000-8000-000000000006',
+            'stage_id' => '019bb366-5a00-7000-8000-000000000007',
+        ]);
+        $access = $this->createMock(AccessPipelinePort::class);
+        $access->expects(self::exactly(3))->method('prepare')->willReturnCallback(static function (string $permission) use ($auth): PreparedAuthorization {
+            if ($permission === 'crm.contact.view') {
                 throw new CrmProblem('authorization_denied', 403, 'Denied');
             }
 
@@ -154,11 +164,13 @@ final class CrmWakeupAndTimelineActionsTest extends TestCase
         for ($i = 1; $i <= 51; $i++) {
             $rows[] = ['id' => '019bb366-5a00-7000-8000-'.str_pad((string) $i, 12, '0', STR_PAD_LEFT), 'occurred_at' => '2026-05-01T10:00:00.000000+00:00', 'payload' => ['secret' => true]];
         }
-        $reader = $this->createStub(TimelineReaderPort::class);
-        $reader->method('page')->willReturn($rows);
+        $reader = $this->createMock(TimelineReaderPort::class);
+        $reader->expects(self::once())->method('page')->with(
+            self::anything(), self::COMPANY, [$target], self::ACTOR, TimelineVisibility::allowed(true), null, [],
+        )->willReturn($rows);
 
-        $result = (new ReadTimelineAction($access, $fields, new TimelineAccess($access, $db, $records, $this->createStub(SalesRecordRepository::class)), $reader, $related))
-            ->execute(new TimelineTarget('deal', self::ENTITY), null, ['contacts']);
+        $result = (new ReadTimelineAction($access, $fields, new TimelineAccess($access, $db, $records, $sales), $reader, $related))
+            ->execute($target, null, ['contacts']);
 
         self::assertCount(50, $result['data']);
         self::assertArrayNotHasKey('payload', $result['data'][0]);
@@ -196,7 +208,10 @@ final class CrmWakeupAndTimelineActionsTest extends TestCase
         $input = new ActivityInput('email', 'done', 'in', 'Hello', [new TimelineTarget('deal', self::ENTITY)], emailMeta: ['message_id' => 'm1@ex']);
 
         $activities = $this->createMock(ActivityRepository::class);
-        $activities->method('create')->willReturnOnCalls(['id' => self::ACTOR, 'created' => true], ['id' => self::ACTOR, 'created' => false]);
+        $activities->method('create')->willReturnOnConsecutiveCalls(
+            ['id' => self::ACTOR, 'created' => true],
+            ['id' => self::ACTOR, 'created' => false],
+        );
         $timeline = $this->createMock(TimelineWriterPort::class);
         $timeline->expects(self::once())->method('append')->willReturn(new TimelineCursor(self::ENTITY, new DateTimeImmutable()));
         $rollups = $this->createMock(ActivityRollupPort::class);
@@ -218,17 +233,20 @@ final class CrmWakeupAndTimelineActionsTest extends TestCase
         );
         $envelope = new EventEnvelope(
             self::ACTOR, 'comms.message.sent', 1, new DateTimeImmutable('2026-05-01T00:00:00Z'), 'comms', 'intra_account',
-            self::ACCOUNT, self::COMPANY, 'company', self::COMPANY, 'human', self::ACTOR, null,
-            self::COMPANY, 1, 0, 'jcs-sha256-v1:'.str_repeat('0', 64), null, null, null,
-            ['timeline' => ['visibility_scope' => 'record', 'targets' => ['bad-target']]],
+            self::ACCOUNT, self::COMPANY, 'company', self::COMPANY, 'human', self::ACTOR, self::ACTOR,
+            self::COMPANY, 1, 0, 'jcs-sha256-v1:'.str_repeat('0', 64),
+            traceparent: '00-0123456789abcdef0123456789abcdef-0123456789abcdef-01',
+            causationId: null,
+            correlationId: null,
+            payload: ['timeline' => ['visibility_scope' => 'record', 'targets' => ['bad-target']]],
         );
         $delivery = new ConsumedDelivery(self::ACTOR, '2026-05-01T00:00:00Z', self::ACTOR, '2026-05-01T00:00:00Z', 'lease', 1, 1, 0, $envelope);
 
         try {
             $consumer->handle($delivery);
             self::fail('Malformed timeline consumer target must be rejected.');
-        } catch (UnexpectedValueException) {
-            self::addToAssertionCount(1);
+        } catch (UnexpectedValueException $error) {
+            self::assertSame('Timeline delivery requires valid target entries.', $error->getMessage());
         }
 
         $this->expectException(CrmProblem::class);

@@ -20,6 +20,7 @@ use FlexCrm\Modules\Crm\Application\Analytics\Ports\AnalyticsRepository;
 use FlexCrm\Modules\Crm\Application\Health\Actions\CreateHealthOverrideAction;
 use FlexCrm\Modules\Crm\Application\Health\Actions\ReadAccountHealthAction;
 use FlexCrm\Modules\Crm\Application\Health\Ports\AccountHealthRepository;
+use FlexCrm\Modules\Crm\Application\Request\Ports\ConversionRepository;
 use FlexCrm\Modules\Crm\Application\Stage\Ports\SalesRecordRepository;
 use FlexCrm\Modules\Crm\Application\Stage\Services\SalesCommandReplay;
 use FlexCrm\Modules\Crm\Application\Timeline\Services\TimelineAccess;
@@ -29,6 +30,7 @@ use FlexCrm\Modules\Crm\Application\Wakeups\Ports\RelationsSweepPort;
 use FlexCrm\Modules\Crm\Application\Wakeups\Services\CrmWakeupHandler;
 use FlexCrm\Modules\Crm\Application\Wakeups\Services\CrmWakeupHandlerFactory;
 use FlexCrm\Modules\Crm\Contracts\CrmRecordRepository;
+use FlexCrm\Modules\Crm\Contracts\IdempotencyRepository;
 use FlexCrm\Modules\Crm\Domain\Health\HealthScores;
 use FlexCrm\Modules\Crm\Infrastructure\Persistence\Repositories\PgAccountHealthRepository;
 use FlexCrm\Modules\OrgStructure\Contracts\SignedSnapshotVerifierInterface;
@@ -75,17 +77,22 @@ final class AccountHealthGateTest extends TestCase
             $tariffs = $this->createMock(TariffGatePort::class);
             $tariffs->expects(self::once())->method('requireFeature')->with(self::ACCOUNT, 'crm.account_health.enabled', true, 1)
                 ->willThrowException(new WireError('tariff_feature_disabled', 403, 'Disabled.'));
-            $salesRecords = $this->createStub(SalesRecordRepository::class);
             $action = new CreateHealthOverrideAction(
                 $access,
-                new TimelineAccess($access, $db, $records, $salesRecords),
+                new TimelineAccess($access, $db, $records, $this->createStub(SalesRecordRepository::class)),
                 $this->createStub(AccountHealthRepository::class),
                 $tariffs,
                 $this->createStub(WakeupPort::class),
-                new SalesCommandReplay($salesRecords),
+                new SalesCommandReplay(
+                    $this->createStub(ConversionRepository::class),
+                    $this->createStub(IdempotencyRepository::class),
+                ),
             );
             try {
-                $action->execute(self::RECORD, 80, 'healthy', 'Manual override', new DateTimeImmutable('+7 days'), ['command_id' => self::RECORD]);
+                $action->execute(self::RECORD, 80, 'healthy', 'Manual override', new DateTimeImmutable('+7 days'), [
+                    'key' => self::RECORD,
+                    'hash' => 'jcs-sha256-v1:'.str_repeat('0', 64),
+                ]);
                 self::fail('Disabled account health override must be rejected.');
             } catch (WireError $error) {
                 self::assertSame(403, $error->status);
