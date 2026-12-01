@@ -48,18 +48,23 @@ final class ProgressiveDiscoveryTest extends TestCase
         self::assertTrue($first['tools'][8]['defer_loading']);
         self::assertArrayNotHasKey('cache_control', $first['tools'][8]);
         self::assertSame('1h', $first['system'][0]['cache_control']['ttl']);
+        $compiled = $first;
         for ($turn = 1; $turn <= 10; ++$turn) {
-            $previous = $messages;
-            $messages = $compiler->appendHydration($messages, $tail, 'tool-'.$turn);
+            $previous = $compiled['messages'];
+            $messages = $compiler->appendHydration($previous, $tail, 'tool-'.$turn);
             self::assertSame($previous, array_slice($messages, 0, -1));
             self::assertSame('tool-'.$turn, $messages[$turn - 1]['content'][0]['tool_use_id']);
 
-            $compiled = $compiler->withCacheBreakpoints($tools, $system, $messages, 0);
+            $compiled = $compiler->withCacheBreakpoints($compiled['tools'], $compiled['system'], $messages, 0);
             self::assertSame($stablePrefix, json_encode($compiled['tools'], JSON_THROW_ON_ERROR));
             self::assertSame($first['system'], $compiled['system']);
             self::assertSame('5m', $compiled['messages'][0]['content'][0]['cache_control']['ttl']);
             if ($turn > 1) {
                 self::assertSame('5m', $compiled['messages'][$turn - 2]['content'][0]['cache_control']['ttl']);
+            }
+            self::assertSame($turn < 3 ? 3 : 4, substr_count(json_encode($compiled, JSON_THROW_ON_ERROR), '"cache_control"'));
+            if ($turn > 3) {
+                self::assertArrayNotHasKey('cache_control', $compiled['messages'][$turn - 3]['content'][0]);
             }
         }
     }

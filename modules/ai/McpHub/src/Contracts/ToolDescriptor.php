@@ -18,6 +18,9 @@ final readonly class ToolDescriptor
         public array $capabilities,
         private string $schemaJson,
         public string $contractHash,
+        public bool $requiresConfirmation = false,
+        public ?int $confirmationTtlSeconds = null,
+        public bool $requiresIdempotency = false,
     ) {}
 
     public function schemaJson(): string

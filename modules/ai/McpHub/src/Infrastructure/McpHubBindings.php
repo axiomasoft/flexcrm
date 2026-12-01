@@ -109,16 +109,22 @@ final class McpHubBindings
         $contract = json_decode($jcs->canonicalize($raw, zeroFloat: true), flags: JSON_THROW_ON_ERROR);
         $operations = [];
         foreach ($contract->operations as $name => $operation) {
-            if (!str_starts_with($name, 'crm.') || !in_array('ai', $operation->callers, true) || $operation->mutation !== false) {
+            if (!str_starts_with($name, 'crm.') || !in_array('ai', $operation->callers, true)
+                || !is_bool($operation->mutation ?? null)
+                || ($operation->mutation && ($operation->idempotency ?? null) !== 'jcs-sha256-v1')) {
                 continue;
             }
-            $operations[substr($name, 4)] = [
+            $toolName = match ($name) {
+                'crm.crm.append_timeline_entry' => 'crm.append_timeline_note',
+                default => substr($name, 4),
+            };
+            $operations[$toolName] = [
                 'cell' => 'crm',
-                'operation' => new WireOperation($name, $operation->method, $operation->path, mutation: false),
+                'operation' => new WireOperation($name, $operation->method, $operation->path, $operation->mutation),
                 'schema' => $jcs->canonicalize(json_encode($operation->request, JSON_THROW_ON_ERROR), zeroFloat: true),
             ];
         }
 
-        return new WireOperationInvoker($app->make(McpWireClient::class), $operations);
+        return new WireOperationInvoker($app->make(McpWireClient::class), $operations, $app->make(CanonicalJson::class));
     }
 }

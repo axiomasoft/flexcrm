@@ -18,7 +18,13 @@ final readonly class McpWireClient
 {
     public function __construct(private WireClient $client, private WireHeaderConfig $headers) {}
 
-    public function call(McpCallContext $context, string $cell, WireOperation $operation, stdClass $body): WireResult
+    public function call(
+        McpCallContext $context,
+        string $cell,
+        WireOperation $operation,
+        stdClass $body,
+        ?string $idempotencyKey = null,
+    ): WireResult
     {
         $identity = $context->principal->identity;
         $claims = [
@@ -43,7 +49,7 @@ final readonly class McpWireClient
             $operation,
             WireContext::fromClaims($claims, $this->headers, $operation->accountLevel),
             (string) Str::uuid7(),
-            null,
+            $idempotencyKey,
             json_encode($body, JSON_THROW_ON_ERROR),
             $context->traceparent,
             budget: WireDeadlineBudget::start($context->deadline->inboundMs, startedAtNs: $context->deadline->startedAtNs),

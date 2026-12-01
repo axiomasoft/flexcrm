@@ -25,7 +25,7 @@ final readonly class AuthorizedToolCatalog
             if (($readOnly && $tool->risk !== ToolRiskClass::Read)
                 || ($modules !== [] && !in_array(explode('.', $tool->name, 2)[0], $modules, true))
                 || ($tool->feature !== null && !in_array($tool->feature, $principal->features, true))
-                || (!$meta && $tool->capabilities === [])
+                || $tool->capabilities === []
                 || !in_array($tool->name, $principal->allowedTools, true)
                 || array_diff($tool->capabilities, $principal->agentCapabilities) !== []
                 || array_diff($tool->capabilities, $principal->activeRoleCapabilities) !== []) {

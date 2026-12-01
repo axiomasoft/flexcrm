@@ -32,8 +32,13 @@ final class CanonicalToolRegistry
         $risk = $this->risk($descriptor);
         $feature = $descriptor->tariff_feature ?? $descriptor->tariff_slot ?? null;
         $capabilities = $descriptor->required_permissions ?? [$descriptor->required_capability ?? null];
+        $requiresConfirmation = $descriptor->requires_confirmation ?? false;
+        $confirmationTtl = $descriptor->confirmation_ttl_seconds ?? null;
+        $requiresIdempotency = $descriptor->idempotency_required ?? false;
         if (!$schema instanceof stdClass || !is_string($description) || $risk === null
             || ($feature !== null && (!is_string($feature) || $feature === ''))
+            || !is_bool($requiresConfirmation) || !is_bool($requiresIdempotency)
+            || ($confirmationTtl !== null && (!is_int($confirmationTtl) || $confirmationTtl < 1 || $confirmationTtl > 300))
             || !is_array($capabilities) || !array_is_list($capabilities)) {
             throw new McpFailure('invalid_tool_descriptor');
         }
@@ -57,6 +62,7 @@ final class CanonicalToolRegistry
             $name, $wireName, $description, $risk, $feature, $capabilities,
             $this->jcs->canonicalize(json_encode($schema, JSON_THROW_ON_ERROR), zeroFloat: true),
             'sha-256:'.$digest,
+            $requiresConfirmation, $confirmationTtl, $requiresIdempotency,
         );
     }
 

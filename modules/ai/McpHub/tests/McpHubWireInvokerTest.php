@@ -31,7 +31,7 @@ final class McpHubWireInvokerTest extends TestCase
     private const string ID = '018f8712-12a6-7340-8d15-c206c35e8887';
     private const string TRACE = '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01';
 
-    public function testPublishedCatalogUsesOnlyIdenticalReadSchemasOnWire(): void
+    public function testPublishedCatalogBindsMatchingAiCallableOperations(): void
     {
         $summary = new WireOperation('crm.crm.get_entity_summary', 'POST', '/internal/v1/crm/get-entity-summary', mutation: false);
         [$wire, $transport] = $this->wire($summary);
@@ -43,7 +43,10 @@ final class McpHubWireInvokerTest extends TestCase
         $invoker = $app->make(OperationInvoker::class);
         $bound = array_filter($catalog, $invoker->supports(...));
         self::assertSame([
-            'crm_check_duplicates', 'crm_get_analytics', 'crm_get_entity_summary', 'crm_get_timeline', 'crm_search_entities',
+            'crm_append_timeline_note', 'crm_attach_quote_items', 'crm_check_duplicates', 'crm_claim_conversation',
+            'crm_convert_lead', 'crm_convert_request', 'crm_create_activity', 'crm_create_request',
+            'crm_get_analytics', 'crm_get_entity_summary', 'crm_get_timeline', 'crm_merge_entities',
+            'crm_move_deal_stage', 'crm_search_entities', 'crm_update_deal_items', 'tasks_create_from_template',
         ], array_keys($bound));
         $result = $invoker->invoke($this->context(), $catalog['crm_get_entity_summary'], (object) [
             'entity_type' => 'deal', 'entity_id' => self::ID,

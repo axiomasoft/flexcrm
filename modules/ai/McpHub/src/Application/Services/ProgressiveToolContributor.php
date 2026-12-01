@@ -11,6 +11,7 @@ final class ProgressiveToolContributor implements McpToolContributor
     public const string DISCOVER = 'flex_discover_tools';
     public const string DESCRIBE = 'flex_describe_tool';
     public const string INVOKE = 'flex_invoke_deferred';
+    public const string CAPABILITY = 'ai.mcp.discover';
 
     public function descriptors(): iterable
     {
@@ -39,7 +40,7 @@ final class ProgressiveToolContributor implements McpToolContributor
             'name' => $name,
             'description' => $description,
             'risk_class' => $name === 'flex.invoke_deferred' ? 'mutate_reversible' : 'read',
-            'required_permissions' => [],
+            'required_permissions' => [self::CAPABILITY],
             'input_schema' => (object) [
                 'type' => 'object',
                 'additionalProperties' => false,

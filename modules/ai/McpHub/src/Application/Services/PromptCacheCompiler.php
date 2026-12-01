@@ -83,8 +83,18 @@ final readonly class PromptCacheCompiler
         if ($lastPinned !== null) {
             $tools[$lastPinned]['cache_control'] = ['type' => 'ephemeral', 'ttl' => '1h'];
         }
+        foreach (array_keys($system) as $index) {
+            unset($system[$index]['cache_control']);
+        }
         if ($system !== []) {
             $system[array_key_last($system)]['cache_control'] = ['type' => 'ephemeral', 'ttl' => '1h'];
+        }
+        foreach ($messages as $index => $message) {
+            foreach (is_array($message['content'] ?? null) ? $message['content'] : [] as $block => $value) {
+                if (is_array($value)) {
+                    unset($messages[$index]['content'][$block]['cache_control']);
+                }
+            }
         }
         $anchors = $firstHydration !== null ? [$firstHydration] : [];
         for ($index = count($messages) - 2; $index >= 0; --$index) {

@@ -20,5 +20,6 @@ final readonly class McpPrincipal
         public array $agentCapabilities,
         public array $allowedTools,
         public array $activeRoleCapabilities,
+        public ?McpToolConfirmation $confirmation = null,
     ) {}
 }

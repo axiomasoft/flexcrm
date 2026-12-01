@@ -11,6 +11,7 @@ use FlexChassis\Wire\WireError;
 use FlexCrm\Modules\McpHub\Contracts\McpFailure;
 use FlexCrm\Modules\McpHub\Contracts\McpIdentity;
 use FlexCrm\Modules\McpHub\Contracts\McpPrincipal;
+use FlexCrm\Modules\McpHub\Contracts\McpToolConfirmation;
 use InvalidArgumentException;
 use JsonException;
 use SodiumException;
@@ -110,6 +111,29 @@ final readonly class McpScopeAuthenticator
             $this->claimList($claims->agent_capabilities ?? null),
             $this->claimList($claims->tool_allowlist ?? null),
             $this->claimList($claims->active_role_capabilities ?? null),
+            $this->confirmation($claims, $delegated),
+        );
+    }
+
+    private function confirmation(stdClass $claims, bool $delegated): ?McpToolConfirmation
+    {
+        if (!property_exists($claims, 'tool_confirmation')) {
+            return null;
+        }
+        // The issuer may attest a same-subject human approval inside a short-lived access token.
+        $proof = $claims->tool_confirmation;
+        if ($delegated || $claims->exp - $claims->iat > 300 || !$proof instanceof stdClass
+            || !is_string($proof->tool_name ?? null)
+            || preg_match('/\A[a-z][a-z0-9]{1,15}\.[a-z][a-z0-9_]{2,47}\z/', $proof->tool_name) !== 1
+            || !is_string($proof->contract_hash ?? null) || preg_match('/\Asha-256:[a-f0-9]{64}\z/', $proof->contract_hash) !== 1
+            || !is_string($proof->arguments_fingerprint ?? null) || preg_match('/\Asha-256:[a-f0-9]{64}\z/', $proof->arguments_fingerprint) !== 1
+            || !is_string($proof->idempotency_key ?? null) || preg_match('/\Aat1:[A-Za-z0-9_-]{8,124}\z/', $proof->idempotency_key) !== 1) {
+            throw self::unauthorized();
+        }
+
+        return new McpToolConfirmation(
+            $proof->tool_name, $proof->contract_hash, $proof->arguments_fingerprint, $proof->idempotency_key,
+            $claims->iat, $claims->exp,
         );
     }
 

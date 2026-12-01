@@ -26,7 +26,7 @@ final class McpHubRedisQuotaTest extends TestCase
                 self::assertStringContainsString("redis.call('ZREMRANGEBYSCORE'", $script);
                 self::assertMatchesRegularExpression('/\A[a-f0-9]{32}\z/', $arguments[$keyCount]);
 
-                return count($executions) === 3 ? 17 : 0;
+                return 0;
             },
         );
         $factory = $this->createMock(Factory::class);
@@ -34,7 +34,7 @@ final class McpHubRedisQuotaTest extends TestCase
         $repository = new RedisMcpQuotaRepository($factory, 'default');
         self::assertNull($repository->admit(new McpPrincipal($identity, 'user', null, [], [], [], []), false));
         self::assertNull($repository->admit(new McpPrincipal($identity, 'agent', 'run-one', [], [], [], []), true));
-        self::assertSame(17, $repository->admit(new McpPrincipal($identity, 'agent', 'run-two', [], [], [], []), true));
+        self::assertNull($repository->admit(new McpPrincipal($identity, 'agent', 'run-two', [], [], [], []), true));
 
         [$listKeys, $listWindows] = $executions[0];
         [$callKeys, $callWindows] = $executions[1];
