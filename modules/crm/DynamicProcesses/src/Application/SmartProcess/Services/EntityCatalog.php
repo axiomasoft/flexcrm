@@ -39,7 +39,7 @@ final readonly class EntityCatalog
     public function describe(ConnectionInterface $db, PreparedAuthorization $auth, stdClass $entity, bool $detail = true): array
     {
         $row = array_intersect_key((array) $entity, array_flip(self::FIELDS));
-        $row['permission_keys'] = explode(',', trim($entity->permission_keys, '{}'));
+        $row['permission_keys'] = self::permissionKeys($entity);
         if ($detail) {
             $row['fields'] = array_values(array_map(static function (stdClass $field): array {
                 return [
@@ -62,5 +62,11 @@ final readonly class EntityCatalog
         }
 
         return $this->access->project($auth, $row);
+    }
+
+    /** @return non-empty-list<string> */
+    public static function permissionKeys(stdClass $entity): array
+    {
+        return explode(',', trim($entity->permission_keys, '{}'));
     }
 }

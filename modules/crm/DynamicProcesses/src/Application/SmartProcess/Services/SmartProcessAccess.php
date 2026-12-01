@@ -15,8 +15,6 @@ use LogicException;
 
 final readonly class SmartProcessAccess
 {
-    public const string FEATURE = 'attributes.entities.custom_create';
-
     public function __construct(
         private AccessPipelinePort $access,
         private FieldPolicyEnforcerPort $fields,
@@ -30,7 +28,7 @@ final readonly class SmartProcessAccess
         }
         $paths = array_values(array_unique([...$schema, ...WorkflowFieldPaths::input($input ?? [])]));
 
-        return $this->access->prepare($permission, $paths, feature: self::FEATURE, input: $input, resource: $facts, collection: $collection);
+        return $this->access->prepare($permission, $paths, input: $input, resource: $facts, collection: $collection);
     }
 
     public function scopedRead(Closure $work): mixed

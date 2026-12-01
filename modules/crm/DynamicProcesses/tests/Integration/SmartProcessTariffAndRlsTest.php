@@ -34,6 +34,16 @@ final class SmartProcessTariffAndRlsTest extends SmartProcessPostgresTestCase
         $this->data($this->dispatch('POST', '/entities', $input), 201);
     }
 
+    public function testDisablingCustomCreationPreservesExistingOperations(): void
+    {
+        $this->createEntity('existing');
+        $record = $this->data($this->dispatch('POST', '/existing/records', ['title' => 'Existing record']), 201);
+        $this->featureEnabled = false;
+        $this->limit = '0';
+        self::assertSame($record['id'], $this->data($this->dispatch('GET', '/existing/records/'.$record['id']), 200)['id']);
+        self::assertSame(204, $this->dispatch('DELETE', '/entities/existing')->getStatusCode());
+    }
+
     public function testRuntimeCannotReadAnotherCompanyRecordsOrProjections(): void
     {
         $this->createEntity('scoped', [

@@ -13,6 +13,7 @@
             <file>StrategyCProjectionAndOrphanPurgeTest.php</file>
             <file>Safety21StageTransitionAndDynamicAclTest.php</file>
             <file>SmartProcessTariffAndRlsTest.php</file>
+            <file>SmartProcessProductionAccessTest.php</file>
         </testsuite>
     </testsuites>
     <php>

@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DynamicProcesses\Application\SmartProcess\Services;
 
+use FlexChassis\Wire\WireError;
 use FlexCrm\Modules\AccessControl\Contracts\PreparedAuthorization;
 use FlexCrm\Modules\DynamicProcesses\Application\Projection\Ports\ProjectionRepository;
-use FlexCrm\Modules\DynamicProcesses\Application\Projection\Services\ProjectionSynchronizer;
 use FlexCrm\Modules\DynamicProcesses\Application\Runtime\Services\WorkflowFieldPaths;
 use FlexCrm\Modules\DynamicProcesses\Application\Schema\Services\FieldSchema;
 use FlexCrm\Modules\DynamicProcesses\Application\SmartProcess\Ports\SmartProcessEvents;
@@ -26,8 +26,8 @@ final readonly class SmartProcessRecords
         private ProjectionRepository $fields,
         private FieldSchema $schema,
         private CustomFieldValidatorPort $validator,
-        private ProjectionSynchronizer $projections,
         private SmartProcessEvents $events,
+        private StageWorkflow $workflow,
     ) {}
 
     public function create(string $slug, array $input): array
@@ -38,18 +38,30 @@ final readonly class SmartProcessRecords
             throw new SmartProcessProblem('authorization_denied', 403);
         }
 
-        return $this->access->run($auth, function (ConnectionInterface $db) use ($auth, $slug, $input): array {
+        $snapshot = $this->access->run($auth, fn (ConnectionInterface $db): stdClass => $this->initialStage(
+            $db, $company, $this->store->entity($db, $company, $slug)->id,
+        ));
+        $definition = $snapshot->on_enter_proc_def_id;
+        $prepared = $definition === null ? null : $this->workflow->prepare($auth, $definition);
+
+        return $this->access->run($auth, function (ConnectionInterface $db) use ($auth, $slug, $input, $snapshot, $definition, $prepared): array {
             $company = $auth->companyId;
             $entity = $this->lockedEntity($db, $company, $slug);
-            $stages = $this->store->stages($db, $company, $entity->id);
-            $initial = array_find($stages, static fn (stdClass $stage): bool => $stage->stage_kind === 'initial')
-                ?? throw new SmartProcessProblem('sp_initial_stage_required');
+            $initial = $this->initialStage($db, $company, $entity->id);
+            if ($initial->id !== $snapshot->id || $initial->on_enter_proc_def_id !== $definition) {
+                throw new SmartProcessProblem('sp_stage_definition_changed', 409);
+            }
             $data = $this->data($db, $company, $entity, $initial, $input['data'] ?? [], true);
             $record = $this->store->insertRecord($db, $company, $entity->id, [
                 'stage_id' => $initial->id, 'owner_id' => $auth->actorId, 'title' => $input['title'],
                 'data' => json_encode((object) $data, JSON_THROW_ON_ERROR),
             ]);
-            $this->projections->synchronize($db, $company, $entity->field_schema_id, $record);
+            if ($definition !== null && $prepared !== null) {
+                $instance = $this->workflow->start($db, $auth, $definition, $prepared, $record);
+                if ($instance !== null) {
+                    $this->store->updateRecord($db, $company, $record->id, ['active_proc_inst_id' => $instance]);
+                }
+            }
             $this->events->publish($db, $auth, $slug, 'created', $record);
 
             return $this->project($auth, $record);
@@ -83,9 +95,6 @@ final readonly class SmartProcessRecords
             }
             $this->store->updateRecord($db, $auth->companyId, $current->id, $changes);
             $current = $this->store->record($db, $auth->companyId, $definition->id, $current->id);
-            if (isset($changes['data'])) {
-                $this->projections->synchronize($db, $auth->companyId, $definition->field_schema_id, $current);
-            }
             $this->events->publish($db, $auth, $slug, 'updated', $current);
 
             return $this->project($auth, $current);
@@ -99,7 +108,6 @@ final readonly class SmartProcessRecords
         $this->access->run($auth, function (ConnectionInterface $db) use ($auth, $slug, $entity, $record, $version): void {
             [, $current] = $this->current($db, $auth, $slug, $entity, $record, $version);
             $this->store->archiveRecord($db, $auth->companyId, $current->id, ++$current->version);
-            $this->projections->clear($db, $auth->companyId, $current->id);
             $this->events->publish($db, $auth, $slug, 'deleted', $current);
         });
     }
@@ -128,7 +136,14 @@ final readonly class SmartProcessRecords
         }
         $fields = array_values(array_unique([...self::FIELDS, ...WorkflowFieldPaths::input($this->output($record))]));
 
-        return $this->access->prepare("sp.$slug.$operation", $input, $fields, $facts);
+        try {
+            return $this->access->prepare("sp.$slug.$operation", $input, $fields, $facts);
+        } catch (WireError $error) {
+            if ($error->errorCode === 'authorization_denied' && $error->status === 403) {
+                throw new SmartProcessProblem('sp_record_not_found', 404);
+            }
+            throw $error;
+        }
     }
 
     public function current(ConnectionInterface $db, PreparedAuthorization $auth, string $slug, stdClass $entity, stdClass $snapshot, ?int $version = null): array
@@ -174,6 +189,12 @@ final readonly class SmartProcessRecords
         $this->fields->lockSchema($db, $entity->field_schema_id);
 
         return $this->store->entity($db, $company, $slug);
+    }
+
+    private function initialStage(ConnectionInterface $db, string $company, string $entity): stdClass
+    {
+        return array_find($this->store->stages($db, $company, $entity), static fn (stdClass $stage): bool => $stage->stage_kind === 'initial')
+            ?? throw new SmartProcessProblem('sp_initial_stage_required');
     }
 
     private function output(stdClass $record): array

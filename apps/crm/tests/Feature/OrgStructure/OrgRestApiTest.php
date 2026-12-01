@@ -158,6 +158,13 @@ abstract class OrgHttpPostgresTestCase extends RuntimeTestCase
         return '10';
     }
 
+    protected function entitlementPolicy(): SnapshotPolicy
+    {
+        return new SnapshotPolicy('active', 'none', 'holding', null,
+            ['base:plan' => ['state' => 'active', 'plan_version' => 'enterprise@1']],
+            ['org.holding_mode' => true], ['org.departments.max' => $this->departmentQuota(), 'org.seats.max' => $this->seatQuota()]);
+    }
+
     private function prepareEntitlementSnapshot(): void
     {
         $this->entitlementKeys = sys_get_temp_dir().'/flexcrm-org-entitlements-'.bin2hex(random_bytes(8));
@@ -168,11 +175,8 @@ abstract class OrgHttpPostgresTestCase extends RuntimeTestCase
             $keyId => ['status' => 'active', 'public_key' => base64_encode(sodium_crypto_sign_publickey($pair))],
         ]], JSON_THROW_ON_ERROR));
         $this->app['config']->set('org_structure.entitlement_public_keys', $this->entitlementKeys);
-        $policy = new SnapshotPolicy('active', 'none', 'holding', null,
-            ['base:plan' => ['state' => 'active', 'plan_version' => 'enterprise@1']],
-            ['org.holding_mode' => true], ['org.departments.max' => $this->departmentQuota(), 'org.seats.max' => $this->seatQuota()]);
         $this->entitlementSnapshot = (new Ed25519SnapshotSigner(new JcsCanonicalizer()))
-            ->sign(self::ACCOUNT, 1, new DateTimeImmutable(), $policy, $keyId, sodium_crypto_sign_secretkey($pair));
+            ->sign(self::ACCOUNT, 1, new DateTimeImmutable(), $this->entitlementPolicy(), $keyId, sodium_crypto_sign_secretkey($pair));
         sodium_memzero($pair);
     }
 
@@ -246,8 +250,9 @@ abstract class OrgHttpPostgresTestCase extends RuntimeTestCase
                     'path' => $label, 'name' => $company === self::COMPANY ? 'Mercury Operations' : 'Mercury Foreign Department']);
             }
             $snapshot = $this->entitlementSnapshot->provisioningFields();
+            $claims = $this->entitlementSnapshot->claims();
             $db->table('org.org_entitlement_cache')->insert(['id' => 1, 'account_id' => self::ACCOUNT, 'policy_epoch' => 1,
-                'base_plan_version' => 'enterprise@1', 'org_mode' => 'holding',
+                'base_plan_version' => $claims->slots->{'base:plan'}->plan_version, 'org_mode' => $claims->org_mode,
                 'payload_json' => $snapshot['payload'], 'payload_jcs' => $snapshot['payload'],
                 'key_id' => $snapshot['key_id'], 'ed25519_sig' => $snapshot['signature'], 'issued_at' => $snapshot['issued_at'],
                 'expires_at' => $snapshot['expires_at'], 'stale_until' => $snapshot['stale_until']]);

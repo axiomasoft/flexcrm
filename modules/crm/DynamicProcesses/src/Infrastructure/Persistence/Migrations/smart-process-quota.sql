@@ -23,7 +23,8 @@ BEGIN
         RAISE EXCEPTION 'command_in_progress' USING ERRCODE = '55P03';
     END IF;
 
-    SELECT (payload_json -> 'limits' ->> 'attributes.entities.custom_create.max')::numeric INTO v_cached_limit
+    SELECT CASE WHEN jsonb_exists(payload_json -> 'limits', v_metric)
+        THEN (payload_json -> 'limits' ->> v_metric)::numeric ELSE 0 END INTO v_cached_limit
     FROM org.org_entitlement_cache WHERE id = 1 AND account_id = v_account;
     IF p_delta > 0 AND least(p_limit, v_cached_limit) = 0 THEN
         RAISE EXCEPTION 'tariff_feature_disabled' USING ERRCODE = '42501';

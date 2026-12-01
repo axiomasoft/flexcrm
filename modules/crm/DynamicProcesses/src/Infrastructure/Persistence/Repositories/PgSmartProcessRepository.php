@@ -126,6 +126,13 @@ final class PgSmartProcessRepository implements SmartProcessRepository
         $db->table('tasks.proc_records')->where('company_id', $company)->where('id', $id)->update($changes);
     }
 
+    public function transitionRecord(ConnectionInterface $db, stdClass $record, string $target): void
+    {
+        $db->selectOne('SELECT tasks.proc_transition_record(?, ?, ?, ?, ?, ?)', [
+            $record->company_id, $record->entity_def_id, $record->id, $record->stage_id, $record->version, $target,
+        ], false);
+    }
+
     public function archiveRecord(ConnectionInterface $db, string $company, string $id, int $version): void
     {
         $db->table('tasks.proc_records')->where('company_id', $company)->where('id', $id)

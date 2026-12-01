@@ -66,6 +66,15 @@ return new class($statements) extends Migration
                 SQL);
         }
         $db->unprepared(<<<SQL
+            REVOKE UPDATE ON tasks.proc_records FROM crm_core_runtime;
+            GRANT UPDATE (title, owner_id, department_id, data, active_proc_inst_id, is_locked, version, archived_at)
+                ON tasks.proc_records TO crm_core_runtime;
+            CREATE POLICY p_proc_records_transition_select ON tasks.proc_records FOR SELECT TO crm_core_owner USING ({$active});
+            CREATE POLICY p_proc_records_transition_update ON tasks.proc_records FOR UPDATE TO crm_core_owner
+                USING ({$active}) WITH CHECK ({$active});
+            CREATE POLICY p_proc_entities_transition_select ON tasks.proc_custom_entities FOR SELECT TO crm_core_owner USING ({$active});
+            CREATE POLICY p_proc_stages_transition_select ON tasks.proc_entity_stages FOR SELECT TO crm_core_owner USING ({$active});
+            CREATE POLICY p_proc_fields_transition_select ON tasks.proc_field_defs FOR SELECT TO crm_core_owner USING ({$active});
             GRANT SELECT (field_schema_id) ON tasks.tsk_task_types TO crm_core_worker;
             GRANT UPDATE (index_state) ON tasks.proc_field_defs TO crm_core_worker;
             GRANT INSERT, UPDATE, DELETE ON tasks.proc_idx_text, tasks.proc_idx_num, tasks.proc_idx_ts, tasks.proc_idx_uuid TO crm_core_worker;
@@ -87,9 +96,11 @@ return new class($statements) extends Migration
             DROP TRIGGER trg_tsk_tasks_purge_proc_idx ON tasks.tsk_tasks;
             DROP TRIGGER trg_tsk_tasks_sync_proc_idx ON tasks.tsk_tasks;
             DROP VIEW tasks.proc_entity_records;
+            DROP TRIGGER trg_proc_records_sync_proc_idx ON tasks.proc_records;
             DROP TRIGGER trg_proc_records_purge_proc_idx ON tasks.proc_records;
             DROP TRIGGER trg_proc_records_guard_stage ON tasks.proc_records;
-            DROP FUNCTION tasks.proc_purge_projections(), tasks.proc_sync_task_projections(), tasks.proc_guard_stage();
+            DROP FUNCTION tasks.proc_transition_record(uuid, uuid, uuid, uuid, integer, uuid);
+            DROP FUNCTION tasks.proc_purge_projections(), tasks.proc_sync_task_projections(), tasks.proc_sync_record_projections(), tasks.proc_guard_stage();
             DROP FUNCTION tasks.proc_project_field(text, uuid, uuid, tasks.proc_field_defs, jsonb);
             DROP FUNCTION tasks.proc_clear_projections(uuid, text, uuid, uuid);
             DROP FUNCTION tasks.proc_lock_field_schema(uuid, boolean);

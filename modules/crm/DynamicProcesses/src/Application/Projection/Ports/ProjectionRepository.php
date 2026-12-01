@@ -17,9 +17,5 @@ interface ProjectionRepository
 
     public function changeIndex(ConnectionInterface $db, string $company, string $id, array $changes): void;
 
-    public function synchronizeRecord(ConnectionInterface $db, string $company, string $schema, stdClass $record): void;
-
-    public function clearRecord(ConnectionInterface $db, string $company, string $id): void;
-
     public function backfillChunk(ConnectionInterface $db, string $company, stdClass $field, ?string $after): ?string;
 }

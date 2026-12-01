@@ -10,11 +10,13 @@ use FlexChassis\Kernel\Entitlements\EntitlementDecision;
 use FlexChassis\Kernel\Entitlements\TariffGatePort;
 use FlexChassis\Wire\WireError;
 use FlexCrm\Modules\AccessControl\Contracts\AccessPipelinePort;
+use FlexCrm\Modules\AccessControl\Contracts\DynamicPermissionRegistrarPort;
 use FlexCrm\Modules\AccessControl\Contracts\FieldPolicyEnforcerPort;
 use FlexCrm\Modules\AccessControl\Contracts\PreparedAuthorization;
 use FlexCrm\Modules\AccessControl\Contracts\ResolvedFieldPolicy;
 use FlexCrm\Modules\AccessControl\Infrastructure\Fls\AntiOracleQueryAstGuard;
 use FlexCrm\Modules\AccessControl\Infrastructure\Fls\FieldPolicyEnforcer;
+use FlexCrm\Modules\AccessControl\Infrastructure\Repositories\PgDynamicPermissionRegistrar;
 use FlexCrm\Modules\DynamicProcesses\Application\SmartProcess\Ports\SmartProcessEvents;
 use FlexCrm\Modules\DynamicProcesses\Infrastructure\Providers\DynamicProcessesServiceProvider;
 use FlexCrm\Modules\DynamicProcesses\Infrastructure\Providers\SmartProcessesServiceProvider;
@@ -58,11 +60,12 @@ abstract class SmartProcessPostgresTestCase extends TasksCorePostgresTestCase
         $fields = new FieldPolicyEnforcer(new AntiOracleQueryAstGuard());
         $access = $this->createStub(AccessPipelinePort::class);
         $access->method('prepare')->willReturnCallback(function (
-            string $permission, array $schema, ?string $feature, ?array $input
+            string $permission, array $schema, ?string $feature, ?array $input, array $query, ?array $facts
         ) use ($fields): PreparedAuthorization {
             self::assertSame(0, $this->runtime->transactionLevel());
-            self::assertSame('attributes.entities.custom_create', $feature);
-            if ($this->activeRole === 'observer' && !str_ends_with($permission, '.view')) {
+            self::assertNull($feature);
+            if ($this->activeRole === 'observer' && (!str_ends_with($permission, '.view')
+                || ($facts !== null && ($facts['owner_id'] ?? null) !== $this->actor))) {
                 throw new WireError('authorization_denied', 403, 'The fixture role only has view permission.');
             }
             $policy = ResolvedFieldPolicy::resolve($schema, ['default_mode' => 'read_write']);
@@ -78,16 +81,21 @@ abstract class SmartProcessPostgresTestCase extends TasksCorePostgresTestCase
         $access->method('execute')->willReturnCallback(fn (PreparedAuthorization $auth, callable $work) =>
             $this->tenantTx($this->runtime, $work));
         $tariff = $this->createStub(TariffGatePort::class);
-        $tariff->method('requireFeature')->willReturnCallback(function (): EntitlementDecision {
+        $tariff->method('withinRequest')->willReturnCallback(static fn (callable $work): mixed => $work($tariff));
+        $tariff->method('requireFeature')->willReturnCallback(function (string $account, string $feature): EntitlementDecision {
             self::assertSame(0, $this->runtime->transactionLevel());
-            if (!$this->featureEnabled) {
+            self::assertSame($this->account, $account);
+            self::assertContains($feature, ['attributes.entities.custom_create', 'tasks.dynamic_workflows']);
+            if ($feature === 'attributes.entities.custom_create' && !$this->featureEnabled) {
                 throw new WireError('tariff_feature_disabled', 403, 'The fixture plan disables Smart Processes.');
             }
 
             return new EntitlementDecision(1, false);
         });
-        $tariff->method('limitFor')->willReturnCallback(function (): ?string {
+        $tariff->method('limitFor')->willReturnCallback(function (string $account, string $key): ?string {
             self::assertSame(0, $this->runtime->transactionLevel());
+            self::assertSame($this->account, $account);
+            self::assertSame('attributes.entities.custom_create', $key);
 
             return $this->limit;
         });
@@ -96,6 +104,7 @@ abstract class SmartProcessPostgresTestCase extends TasksCorePostgresTestCase
         $this->app->instance(SavedViewCompilerPort::class, new SavedViewQueryCompiler(new AntiOracleQueryAstGuard(), new SavedViewRowScope(), $visibility));
         $this->app->instance(ScopedDatabasePort::class, $database);
         $this->app->instance(AccessPipelinePort::class, $access);
+        $this->app->bind(DynamicPermissionRegistrarPort::class, PgDynamicPermissionRegistrar::class);
         $this->app->instance(FieldPolicyEnforcerPort::class, $fields);
         $this->app->instance(TariffGatePort::class, $tariff);
         $this->app->instance(WakeupPort::class, new PgWakeupRepository());
@@ -150,6 +159,7 @@ abstract class SmartProcessPostgresTestCase extends TasksCorePostgresTestCase
                 }, company: $company);
                 $this->admin->table('access.acc_quota_counters')->where('company_id', $company)->delete();
             }
+            $this->admin->table('access.azg_permissions')->where('panel', 'crm')->where('tenant_id', $this->account)->delete();
         }
         Facade::clearResolvedInstances();
         Facade::setFacadeApplication(null);

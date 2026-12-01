@@ -27,5 +27,7 @@ interface SmartProcessRepository
 
     public function updateRecord(ConnectionInterface $db, string $company, string $id, array $changes): void;
 
+    public function transitionRecord(ConnectionInterface $db, stdClass $record, string $target): void;
+
     public function archiveRecord(ConnectionInterface $db, string $company, string $id, int $version): void;
 }

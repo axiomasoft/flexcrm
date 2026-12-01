@@ -35,21 +35,6 @@ final class PgProjectionRepository implements ProjectionRepository
         $db->table('tasks.proc_field_defs')->where('company_id', $company)->where('id', $id)->update($changes);
     }
 
-    public function synchronizeRecord(ConnectionInterface $db, string $company, string $schema, stdClass $record): void
-    {
-        $db->select(<<<'SQL'
-            SELECT tasks.proc_project_field('sp_record', ?::uuid, ?::uuid, f, ?::jsonb -> f.field_key)
-            FROM tasks.proc_field_defs f
-            WHERE company_id = ? AND schema_id = ? AND index_state IN ('ready','backfilling')
-            ORDER BY f.id
-            SQL, [$record->id, $record->entity_def_id, $record->data, $company, $schema], false);
-    }
-
-    public function clearRecord(ConnectionInterface $db, string $company, string $id): void
-    {
-        $db->selectOne("SELECT tasks.proc_clear_projections(?::uuid, 'sp_record', ?::uuid, NULL)", [$company, $id], false);
-    }
-
     public function backfillChunk(ConnectionInterface $db, string $company, stdClass $field, ?string $after): ?string
     {
         [$owner, $table, $scope, $data, $definitions, $active] = match ($field->owner_kind) {

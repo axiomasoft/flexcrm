@@ -151,6 +151,42 @@ BEGIN
 END;
 $$;
 
+CREATE FUNCTION tasks.proc_sync_record_projections()
+RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
+DECLARE
+    v_schema uuid;
+    v_previous uuid;
+    f tasks.proc_field_defs%ROWTYPE;
+BEGIN
+    IF TG_OP = 'UPDATE' THEN
+        IF ROW(OLD.company_id, OLD.entity_def_id, OLD.id, OLD.data, OLD.archived_at)
+            IS NOT DISTINCT FROM ROW(NEW.company_id, NEW.entity_def_id, NEW.id, NEW.data, NEW.archived_at) THEN
+            RETURN NEW;
+        END IF;
+        IF ROW(OLD.company_id, OLD.entity_def_id, OLD.id) IS DISTINCT FROM ROW(NEW.company_id, NEW.entity_def_id, NEW.id) THEN
+            SELECT field_schema_id INTO v_previous FROM tasks.proc_custom_entities
+            WHERE company_id = OLD.company_id AND id = OLD.entity_def_id;
+            PERFORM tasks.proc_lock_field_schema(v_previous, false);
+            PERFORM tasks.proc_clear_projections(OLD.company_id, 'sp_record', OLD.id, NULL);
+        END IF;
+    END IF;
+
+    SELECT field_schema_id INTO STRICT v_schema FROM tasks.proc_custom_entities
+    WHERE company_id = NEW.company_id AND id = NEW.entity_def_id;
+    PERFORM tasks.proc_lock_field_schema(v_schema, false);
+    IF NEW.archived_at IS NOT NULL THEN
+        PERFORM tasks.proc_clear_projections(NEW.company_id, 'sp_record', NEW.id, NULL);
+        RETURN NEW;
+    END IF;
+    FOR f IN SELECT * FROM tasks.proc_field_defs WHERE company_id = NEW.company_id
+        AND schema_id = v_schema AND index_state IN ('ready', 'backfilling') ORDER BY id
+    LOOP
+        PERFORM tasks.proc_project_field('sp_record', NEW.id, NEW.entity_def_id, f, NEW.data -> f.field_key);
+    END LOOP;
+    RETURN NEW;
+END;
+$$;
+
 CREATE FUNCTION tasks.proc_guard_stage()
 RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
 BEGIN
@@ -159,17 +195,71 @@ BEGIN
             AND s.entity_def_id = NEW.entity_def_id AND s.id = NEW.stage_id AND s.stage_kind = 'initial') THEN
             RAISE EXCEPTION 'proc_initial_stage_required' USING ERRCODE = '23514';
         END IF;
-    ELSIF OLD.stage_id IS DISTINCT FROM NEW.stage_id AND (OLD.is_locked
-        OR COALESCE(current_setting('app.sp_stage_guard_token', true), '') !~ '^[a-f0-9]{32}$') THEN
+    ELSIF OLD.stage_id IS DISTINCT FROM NEW.stage_id AND current_user <> 'crm_core_owner' THEN
         RAISE EXCEPTION 'proc_direct_stage_mutation' USING ERRCODE = '23514';
     END IF;
     RETURN NEW;
 END;
 $$;
 
+CREATE FUNCTION tasks.proc_transition_record(p_company uuid, p_entity uuid, p_record uuid,
+    p_from uuid, p_version integer, p_target uuid)
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE
+    v_schema uuid;
+    v_record tasks.proc_records%ROWTYPE;
+    v_target tasks.proc_entity_stages%ROWTYPE;
+BEGIN
+    SELECT field_schema_id INTO v_schema FROM tasks.proc_custom_entities
+    WHERE company_id = p_company AND id = p_entity AND NOT is_archived;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'proc_transition_entity_unavailable' USING ERRCODE = '23514';
+    END IF;
+    PERFORM tasks.proc_lock_field_schema(v_schema, false);
+
+    SELECT * INTO v_record FROM tasks.proc_records
+    WHERE company_id = p_company AND entity_def_id = p_entity AND id = p_record AND archived_at IS NULL
+    FOR UPDATE NOWAIT;
+    IF NOT FOUND OR v_record.is_locked OR v_record.stage_id IS DISTINCT FROM p_from
+        OR v_record.version IS DISTINCT FROM p_version THEN
+        RAISE EXCEPTION 'proc_transition_record_unavailable' USING ERRCODE = '23514';
+    END IF;
+
+    SELECT * INTO v_target FROM tasks.proc_entity_stages
+    WHERE company_id = p_company AND entity_def_id = p_entity AND id = p_target;
+    IF NOT FOUND OR NOT EXISTS (
+        SELECT FROM tasks.proc_entity_stages
+        WHERE company_id = p_company AND entity_def_id = p_entity AND id = p_from
+            AND p_target = ANY (allowed_next_stage_ids)
+    ) THEN
+        RAISE EXCEPTION 'proc_stage_transition_denied' USING ERRCODE = '23514';
+    END IF;
+
+    IF EXISTS (
+        SELECT FROM (
+            SELECT unnest(v_target.required_field_keys) AS field_key
+            UNION
+            SELECT field_key FROM tasks.proc_field_defs
+            WHERE company_id = p_company AND schema_id = v_schema
+                AND (is_required OR v_target.slug = ANY (required_on_statuses))
+        ) required
+        CROSS JOIN LATERAL (SELECT v_record.data -> required.field_key AS value) field
+        WHERE field.value IS NULL OR field.value IN ('null'::jsonb, '[]'::jsonb)
+            OR (jsonb_typeof(field.value) = 'string' AND btrim(field.value #>> '{}', E' \t\n\r' || chr(11)) = '')
+    ) THEN
+        RAISE EXCEPTION 'proc_required_custom_field' USING ERRCODE = '23514';
+    END IF;
+
+    UPDATE tasks.proc_records SET stage_id = p_target, version = p_version + 1
+    WHERE company_id = p_company AND id = p_record;
+END;
+$$;
+
 REVOKE ALL ON FUNCTION tasks.proc_lock_field_schema(uuid, boolean), tasks.proc_clear_projections(uuid, text, uuid, uuid),
     tasks.proc_project_field(text, uuid, uuid, tasks.proc_field_defs, jsonb), tasks.proc_sync_task_projections(),
-    tasks.proc_purge_projections(), tasks.proc_guard_stage() FROM PUBLIC;
+    tasks.proc_purge_projections(), tasks.proc_sync_record_projections(), tasks.proc_guard_stage() FROM PUBLIC;
+REVOKE ALL ON FUNCTION tasks.proc_transition_record(uuid, uuid, uuid, uuid, integer, uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION tasks.proc_transition_record(uuid, uuid, uuid, uuid, integer, uuid) TO crm_core_runtime;
 GRANT EXECUTE ON FUNCTION tasks.proc_lock_field_schema(uuid, boolean), tasks.proc_clear_projections(uuid, text, uuid, uuid),
     tasks.proc_project_field(text, uuid, uuid, tasks.proc_field_defs, jsonb)
     TO crm_core_runtime, crm_core_worker, crm_core_maintenance, crm_core_migrator;
@@ -178,6 +268,8 @@ CREATE TRIGGER trg_tsk_tasks_sync_proc_idx AFTER INSERT OR UPDATE OF custom_data
     FOR EACH ROW EXECUTE FUNCTION tasks.proc_sync_task_projections();
 CREATE TRIGGER trg_tsk_tasks_purge_proc_idx AFTER DELETE ON tasks.tsk_tasks
     FOR EACH ROW EXECUTE FUNCTION tasks.proc_purge_projections('task');
+CREATE TRIGGER trg_proc_records_sync_proc_idx AFTER INSERT OR UPDATE OF data, archived_at, company_id, entity_def_id, id ON tasks.proc_records
+    FOR EACH ROW EXECUTE FUNCTION tasks.proc_sync_record_projections();
 CREATE TRIGGER trg_proc_records_purge_proc_idx AFTER DELETE ON tasks.proc_records
     FOR EACH ROW EXECUTE FUNCTION tasks.proc_purge_projections('sp_record');
 CREATE TRIGGER trg_proc_records_guard_stage BEFORE INSERT OR UPDATE OF stage_id ON tasks.proc_records

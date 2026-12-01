@@ -7,6 +7,7 @@ namespace FlexCrm\Modules\DynamicProcesses\Tests\Unit;
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
 use FlexChassis\Kernel\Entitlements\TariffGatePort;
 use FlexCrm\Modules\AccessControl\Contracts\AccessPipelinePort;
+use FlexCrm\Modules\AccessControl\Contracts\DynamicPermissionRegistrarPort;
 use FlexCrm\Modules\AccessControl\Contracts\FieldPolicyEnforcerPort;
 use FlexCrm\Modules\DynamicProcesses\Contracts\SmartProcessRegistryPort;
 use FlexCrm\Modules\DynamicProcesses\Contracts\VerticalSmartProcessRegistryPort;
@@ -67,7 +68,8 @@ final class SmartProcessRouterTest extends TestCase
 
     public function testProviderResolvesVerticalBlueprintRegistry(): void
     {
-        foreach ([ScopedDatabasePort::class, AccessPipelinePort::class, FieldPolicyEnforcerPort::class, TariffGatePort::class] as $port) {
+        foreach ([ScopedDatabasePort::class, AccessPipelinePort::class, FieldPolicyEnforcerPort::class,
+            DynamicPermissionRegistrarPort::class, TariffGatePort::class] as $port) {
             $this->app->instance($port, $this->createStub($port));
         }
         self::assertInstanceOf(VerticalSmartProcessRegistryPort::class, $this->app->make(VerticalSmartProcessRegistryPort::class));

@@ -6,6 +6,7 @@ namespace FlexCrm\Modules\DynamicProcesses\Application\SmartProcess\Services;
 
 use FlexChassis\Kernel\Entitlements\TariffGatePort;
 use FlexCrm\Modules\AccessControl\Contracts\PreparedAuthorization;
+use FlexCrm\Modules\DynamicProcesses\Application\Approval\ApproverDirectory;
 use FlexCrm\Modules\DynamicProcesses\Application\Approval\Services\PrepareApprovers;
 use FlexCrm\Modules\DynamicProcesses\Application\Runtime\Services\DagEngine;
 use FlexCrm\Modules\DynamicProcesses\Application\Runtime\Services\WorkflowExecutionStore;
@@ -24,6 +25,7 @@ final readonly class StageWorkflow
         private SmartProcessAccess $access,
         private WorkflowRepository $workflows,
         private TariffGatePort $tariff,
+        private ApproverDirectory $directory,
         private PrepareApprovers $approvers,
         private WorkflowFingerprint $fingerprint,
         private WorkflowExecutionStore $execution,
@@ -31,31 +33,34 @@ final readonly class StageWorkflow
         private SafeExprEvaluatorPort $expressions,
     ) {}
 
-    public function prepare(PreparedAuthorization $auth, string $definition, ?string $department): array
+    public function prepare(PreparedAuthorization $auth, string $definition): array
     {
         $this->tariff->requireFeature($auth->accountId, 'tasks.dynamic_workflows', true, $auth->policyEpoch);
-        $version = $this->access->run($auth, fn (ConnectionInterface $db): stdClass => $this->published($db, $auth->companyId, $definition));
+        [$version, $department] = $this->access->run($auth, fn (ConnectionInterface $db): array => [
+            $this->published($db, $auth->companyId, $definition),
+            $this->directory->department($db, $auth->companyId, $auth->actorId),
+        ]);
 
         return [$version->id, $this->approvers->forGraph($auth, json_decode($version->graph_json, true, flags: JSON_THROW_ON_ERROR),
-            $auth->actorId, $department)];
+            $auth->actorId, $department), $department];
     }
 
-    public function start(ConnectionInterface $db, PreparedAuthorization $auth, string $definition, array $prepared, stdClass $record, string $stage): ?string
+    public function start(ConnectionInterface $db, PreparedAuthorization $auth, string $definition, array $prepared, stdClass $record): ?string
     {
-        [$expectedVersion, $plans] = $prepared;
+        [$expectedVersion, $plans, $department] = $prepared;
         $version = $this->published($db, $auth->companyId, $definition, true);
         if ($version->id !== $expectedVersion) {
             throw new SmartProcessProblem('sp_workflow_version_changed', 409);
         }
         $recordData = json_decode($record->data, true, flags: JSON_THROW_ON_ERROR);
         // Keep exact, potentially non-JCS-safe integers out of the signed workflow context.
-        $subject = ['stage_id' => $stage] + self::exactContext($recordData);
-        $command = $this->fingerprint->operation(['sp.stage', $auth->companyId, $record->id, $stage, $record->version + 1]);
+        $subject = ['stage_id' => $record->stage_id] + self::exactContext($recordData);
+        $command = $this->fingerprint->operation(['sp.stage', $auth->companyId, $record->id, $record->stage_id, $record->version]);
         $context = ['subject' => $subject];
         $graph = json_decode($version->graph_json, true, flags: JSON_THROW_ON_ERROR);
         if (isset($graph['filter']) && !$this->expressions->evaluate($graph['filter'], [
             'subject' => ['id' => $record->id, 'type' => 'sp_record'] + $subject,
-            'initiator' => ['id' => $auth->actorId, 'department_id' => $record->department_id],
+            'initiator' => ['id' => $auth->actorId, 'department_id' => $department],
             'context' => ['causation_depth' => 0], 'approval' => [],
         ], $graph['expression_schema'])) {
             return null;
@@ -64,7 +69,7 @@ final readonly class StageWorkflow
             'definition_id' => $definition, 'version_id' => $version->id, 'engine' => $version->engine,
             'status' => 'running', 'operation_id' => $command, 'input_hash' => $this->fingerprint->digest($context),
             'subject_type' => 'sp_record', 'subject_id' => $record->id, 'initiator_id' => $auth->actorId,
-            'initiator_dept_id' => $record->department_id, 'context_json' => $this->fingerprint->encode($context),
+            'initiator_dept_id' => $department, 'context_json' => $this->fingerprint->encode($context),
         ]);
         $actor = new WorkflowActor($auth->accountId, $auth->companyId, $auth->actorId, $auth->activeRoleId, 'human');
         $run = $this->execution->fromRow($db, $actor, $instance, $plans);

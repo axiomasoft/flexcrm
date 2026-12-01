@@ -14,6 +14,8 @@ use Illuminate\Http\Request;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
+require_once __DIR__.'/bootstrap.php';
+
 final class SmartProcessFieldValidationTest extends TestCase
 {
     private const string UUID = '018f0000-0000-7000-8000-000000000001';

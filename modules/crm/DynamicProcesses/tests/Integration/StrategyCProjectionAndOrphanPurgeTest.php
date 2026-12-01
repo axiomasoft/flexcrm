@@ -67,6 +67,27 @@ final class StrategyCProjectionAndOrphanPurgeTest extends SmartProcessPostgresTe
         self::assertSame([0, 0, 0, 0], $this->projectionCounts($task));
     }
 
+    public function testDirectRecordWritesMaintainProjectionsAndRejectDuplicates(): void
+    {
+        $entity = $this->createEntity('direct', $this->fields());
+        $data = ['label' => 'First', 'units' => 12, 'logged' => '2026-07-14', 'linked' => $this->actor];
+        $insert = fn (PostgresConnection $db, array $values): string => $db->table('tasks.proc_records')->insertGetId([
+            'company_id' => $this->company, 'entity_def_id' => $entity['id'], 'owner_id' => $this->actor,
+            'stage_id' => $entity['stages'][0]['id'], 'title' => 'Direct', 'data' => json_encode($values, JSON_THROW_ON_ERROR),
+        ]);
+        $first = $this->tenantTx($this->runtime, fn (PostgresConnection $db): string => $insert($db, $data));
+        self::assertSame([1, 1, 1, 1], $this->projectionCounts($first));
+        $this->assertSqlState('23505', fn () => $this->tenantTx($this->runtime, fn (PostgresConnection $db): string => $insert($db, $data)));
+        $second = $this->tenantTx($this->runtime, fn (PostgresConnection $db): string => $insert($db, ['label' => 'Second'] + $data));
+        $update = static fn (PostgresConnection $db, string $value): int => $db->table('tasks.proc_records')->where('id', $second)
+            ->update(['data' => $value]);
+        $this->assertSqlState('23505', fn () => $this->tenantTx($this->runtime, fn (PostgresConnection $db): int => $update($db, '{"label":"first"}')));
+        self::assertSame([1, 1, 1, 1], $this->projectionCounts($second));
+        $this->tenantTx($this->runtime, fn (PostgresConnection $db): int => $update($db, '{"label":"Updated"}'));
+        self::assertSame([1, 0, 0, 0], $this->projectionCounts($second));
+        self::assertSame([$second], array_column($this->data($this->dispatch('GET', '/direct/records?search_field=label&search=dated'), 200), 'id'));
+    }
+
     public function testBackfillEnablesFilteringOnlyAfterItsFinalChunk(): void
     {
         $this->createEntity('requests', [['key' => 'priority', 'type' => 'integer']]);
@@ -76,7 +97,7 @@ final class StrategyCProjectionAndOrphanPurgeTest extends SmartProcessPostgresTe
             'PATCH', '/entities/requests/fields/priority/index', ['is_indexed' => true],
         ), 200));
         $filter = rawurlencode('{"filters":{"op":"eq","field":"data.priority","value":5}}');
-        self::assertSame(422, $this->dispatch('GET', '/requests/records?view='.$filter)->getStatusCode());
+        self::assertSame(400, $this->dispatch('GET', '/requests/records?view='.$filter)->getStatusCode());
 
         $job = $this->tenantTx($this->runtime, fn (PostgresConnection $db) => $db->table('tasks.sys_wakeups')
             ->where('company_id', $this->company)->where('wakeup_type', 'proc.idx_backfill')->first());

@@ -68,7 +68,7 @@ final class FlexCrmAccessPanelProvider extends PanelProvider
             ->consistency(Reads::Primary, StateRefresh::Check)
             ->fields(FieldTarget::RoleGrant, [Field::string('role_id')->rules(['uuid'])->inMeta()])
             ->fields(FieldTarget::PermissionGrant, [Field::string('role_id')->rules(['uuid'])->inMeta()])
-            ->permissions([DatabaseSource::make()->storage('default')->decisionFields(
+            ->permissions([DatabaseSource::make()->storage('default')->dynamicPermissions()->decisionFields(
                 roleGrant: ['role_id'], permissionGrant: ['role_id'],
             ), 'dynamic_roles'])
             ->grantConditions([ActiveRoleGrantCondition::class])

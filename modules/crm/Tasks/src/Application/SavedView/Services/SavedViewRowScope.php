@@ -13,7 +13,7 @@ final class SavedViewRowScope
     /** @param list<int|string> $bindings */
     public function predicate(SavedViewTarget $target, PreparedAuthorization $auth, SavedViewVisibility $snapshot, array &$bindings): string
     {
-        if ($auth->mutation || $auth->stageScope !== [] || array_diff(array_keys($auth->condition),
+        if ($auth->mutation || ($target === SavedViewTarget::Task && $auth->stageScope !== []) || array_diff(array_keys($auth->condition),
             ['dept_membership_filter', 'tree_from_all_memberships', 'include_member_of_group', 'task_assignee_only']) !== []
             || ($target === SavedViewTarget::Task ? $auth->permission !== 'tsk.task.view'
                 : !preg_match('/\Asp\.[a-z][a-z0-9_]{0,62}\.view\z/', $auth->permission))) {
@@ -46,6 +46,19 @@ final class SavedViewRowScope
             $bindings[] = explode('.', $auth->permission)[1];
             $where .= ' AND EXISTS (SELECT 1 FROM tasks.proc_custom_entities e
                 WHERE e.company_id = r.company_id AND e.id = r.entity_def_id AND e.slug = ?)';
+            if ($auth->stageScope !== []) {
+                $bindings[] = json_encode($auth->stageScope, JSON_THROW_ON_ERROR);
+                $where .= <<<'SQL'
+                    AND EXISTS (
+                        SELECT 1 FROM (SELECT ?::jsonb AS scope) grant_scope
+                        CROSS JOIN LATERAL (
+                            SELECT COALESCE(NULLIF(scope -> 'pipelines' -> (r.entity_def_id::text), 'null'::jsonb),
+                                            scope -> 'default') -> 'visible_stages' AS stages
+                        ) rule
+                        WHERE jsonb_typeof(rule.stages) = 'array' AND jsonb_exists(rule.stages, r.stage_id::text)
+                    )
+                    SQL;
+            }
         }
 
         return $where;

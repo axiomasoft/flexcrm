@@ -16,7 +16,7 @@ final class PgApproverDirectory implements ApproverDirectory
             'user' => [$spec['user_id']],
             'role' => array_column($db->select(<<<'SQL'
                 SELECT DISTINCT a.principal_id AS user_id
-                FROM access.acc_role_assignments a JOIN access.acc_roles r ON r.id = a.role_id
+                FROM access.acc_user_role_assignments a JOIN access.acc_roles r ON r.id = a.role_id
                 WHERE a.company_id = ? AND a.principal_type = 'user' AND r.code = ?
                     AND (r.company_id IS NULL OR r.company_id = a.company_id)
                     AND r.deleted_at IS NULL AND NOT r.is_archived AND a.revoked_at IS NULL
@@ -41,7 +41,7 @@ final class PgApproverDirectory implements ApproverDirectory
         return array_values(array_unique([...$primary, ...array_column($heads, 'user_id')]));
     }
 
-    private function department(ConnectionInterface $db, string $company, string $user, ?string $explicit, string $policy): ?string
+    public function department(ConnectionInterface $db, string $company, string $user, ?string $explicit = null, string $policy = 'reject'): ?string
     {
         $rows = $db->select(<<<'SQL'
             SELECT m.department_id, m.is_primary

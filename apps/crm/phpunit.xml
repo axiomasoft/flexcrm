@@ -5,6 +5,16 @@
             <directory>../../packages/runtime/tests/Integration</directory>
             <directory>../../packages/testing/tests/Integration</directory>
         </testsuite>
+        <testsuite name="SmartProcesses">
+            <file>../../modules/crm/DynamicProcesses/tests/Unit/SmartProcessFieldValidationTest.php</file>
+            <file>../../modules/crm/DynamicProcesses/tests/Unit/SmartProcessIndexWakeupTest.php</file>
+            <file>../../modules/crm/DynamicProcesses/tests/Unit/SmartProcessRouterTest.php</file>
+            <file>../../modules/crm/DynamicProcesses/tests/Integration/Safety19ZeroRuntimeDdlTest.php</file>
+            <file>../../modules/crm/DynamicProcesses/tests/Integration/StrategyCProjectionAndOrphanPurgeTest.php</file>
+            <file>../../modules/crm/DynamicProcesses/tests/Integration/Safety21StageTransitionAndDynamicAclTest.php</file>
+            <file>../../modules/crm/DynamicProcesses/tests/Integration/SmartProcessTariffAndRlsTest.php</file>
+            <file>../../modules/crm/DynamicProcesses/tests/Integration/SmartProcessProductionAccessTest.php</file>
+        </testsuite>
     </testsuites>
     <php>
         <env name="APP_ENV" value="testing" force="true"/>

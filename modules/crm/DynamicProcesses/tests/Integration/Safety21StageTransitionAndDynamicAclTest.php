@@ -58,17 +58,27 @@ final class Safety21StageTransitionAndDynamicAclTest extends SmartProcessPostgre
 
     public function testConnectionGuardAndDatabaseTriggerRejectDirectStageWrites(): void
     {
-        $entity = $this->createEntity('tickets', extra: [
+        $entity = $this->createEntity('tickets', [['key' => 'resolution', 'type' => 'text']], [
             'stages' => [
                 ['slug' => 'new', 'name' => 'New', 'kind' => 'initial', 'allowed_next' => ['won']],
-                ['slug' => 'won', 'name' => 'Won', 'kind' => 'won'],
+                ['slug' => 'won', 'name' => 'Won', 'kind' => 'won', 'required_field_keys' => ['resolution']],
+                ['slug' => 'lost', 'name' => 'Lost', 'kind' => 'lost'],
             ],
         ]);
         $record = $this->data($this->dispatch('POST', '/tickets/records', ['title' => 'New']), 201);
         $target = $entity['stages'][1]['id'];
         $update = static fn (PostgresConnection $db): int => $db->update('UPDATE tasks.proc_records SET stage_id = ? WHERE id = ?', [$target, $record['id']]);
 
-        $this->assertSqlState('23514', fn () => $this->tenantTx($this->freshRuntime(), $update));
+        $this->assertSqlState('42501', fn () => $this->tenantTx($this->freshRuntime(), static function (PostgresConnection $db) use ($update): void {
+            $db->selectOne("SELECT pg_catalog.set_config('app.sp_stage_guard_token', repeat('a', 32), true)");
+            $update($db);
+        }));
+        foreach ([$target, $entity['stages'][2]['id']] as $stage) {
+            $this->assertSqlState('23514', fn () => $this->tenantTx($this->freshRuntime(), fn (PostgresConnection $db) =>
+                $db->selectOne('SELECT tasks.proc_transition_record(?, ?, ?, ?, ?, ?)', [
+                    $this->company, $entity['id'], $record['id'], $record['stage_id'], 1, $stage,
+                ])));
+        }
         $this->expectException(DirectStateMutationException::class);
         $this->tenantTx($this->runtime, $update);
     }
