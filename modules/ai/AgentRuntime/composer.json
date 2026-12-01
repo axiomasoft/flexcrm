@@ -1,0 +1,26 @@
+{
+    "name": "flexcrm/agent-runtime",
+    "description": "FlexCRM agent authorization, confirmation and model security boundaries",
+    "type": "library",
+    "license": "proprietary",
+    "require": {
+        "php": "^8.6",
+        "ext-curl": "*",
+        "ext-dom": "*",
+        "ext-mbstring": "*",
+        "ext-openssl": "*",
+        "ext-sodium": "*",
+        "agentools/platform-core": "0.1.0",
+        "agentools/platform-laravel": "0.1.0",
+        "agentools/platform-postgres": "0.1.0",
+        "axiomasoft/flex-kernel": "^1.0",
+        "axiomasoft/flex-runtime": "^1.0",
+        "axiomasoft/flex-wire": "^1.0",
+        "wapmorgan/morphos": "3.2.30"
+    },
+    "autoload": {
+        "psr-4": {
+            "FlexCrm\\Modules\\AgentRuntime\\": "src/"
+        }
+    }
+}

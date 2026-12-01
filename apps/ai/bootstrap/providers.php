@@ -2,7 +2,9 @@
 
 declare(strict_types=1);
 
-use FlexCrm\Modules\AgentRuntime\Infrastructure\Metering\AgentRuntimeServiceProvider;
+use AgenToolsPlatform\Laravel\AgenToolsServiceProvider;
+use FlexCrm\Modules\AgentRuntime\Infrastructure\AgentRuntimeServiceProvider;
+use FlexCrm\Modules\AgentRuntime\Infrastructure\Metering\AgentRuntimeServiceProvider as AgentMeteringServiceProvider;
 use FlexCrm\Modules\ExternalEgress\Infrastructure\ExternalEgressServiceProvider;
 use FlexCrm\Modules\McpHub\Infrastructure\McpHubServiceProvider;
 use Packman\PackmanServiceProvider;
@@ -16,6 +18,8 @@ return [
     SchemaServiceProvider::class,
     ProxymaServiceProvider::class,
     ExternalEgressServiceProvider::class,
+    AgenToolsServiceProvider::class,
+    AgentMeteringServiceProvider::class,
     AgentRuntimeServiceProvider::class,
     McpHubServiceProvider::class,
 ];

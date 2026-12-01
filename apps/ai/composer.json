@@ -34,7 +34,12 @@
         "agentools/platform-chatom": "0.1.0",
         "agentools/platform-knowledge": "0.1.0",
         "ext-curl": "*",
+        "ext-dom": "*",
         "ext-hash": "*",
+        "ext-mbstring": "*",
+        "ext-openssl": "*",
+        "ext-sodium": "*",
+        "wapmorgan/morphos": "3.2.30",
         "flexcrm/mcp-hub": "^1.0"
     },
     "conflict": {
