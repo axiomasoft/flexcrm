@@ -15,6 +15,7 @@ use FlexCrm\Modules\Tasks\Infrastructure\Providers\TasksAdvancedServiceProvider;
 use FlexCrm\Modules\Tasks\Infrastructure\Providers\TasksCoreServiceProvider;
 use FlexCrm\Modules\Tasks\Infrastructure\Providers\WakeupAndViewsServiceProvider;
 use FlexCrm\Modules\Tasks\Presentation\Http\Routes\SavedViewRoutesServiceProvider;
+use FlexCrm\Modules\TenantCommerce\Infrastructure\TenantCommerceServiceProvider;
 use Tenant\Laravel\TenantServiceProvider;
 
 // The scaffold's lockfile has no App namespace mapping.
@@ -60,4 +61,5 @@ return [
     CrmTimelineServiceProvider::class,
     CrmApiServiceProvider::class,
     SavedViewRoutesServiceProvider::class,
+    TenantCommerceServiceProvider::class,
 ];

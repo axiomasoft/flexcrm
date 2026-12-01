@@ -259,6 +259,12 @@
             "php-http/discovery": false
         }
     },
+    "autoload": {
+        "psr-4": {
+            "App\\": "app/",
+            "FlexCrm\\Modules\\TenantCommerce\\": "../../modules/crm/TenantCommerce/src/"
+        }
+    },
     "minimum-stability": "stable",
     "prefer-stable": true
 }

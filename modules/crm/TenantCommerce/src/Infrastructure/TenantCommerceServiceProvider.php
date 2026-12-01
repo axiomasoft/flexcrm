@@ -1,0 +1,80 @@
+<?php
+
+declare(strict_types=1);
+
+namespace FlexCrm\Modules\TenantCommerce\Infrastructure;
+
+use Commerz\B2b\B2bServiceProvider;
+use Commerz\B2b\Quotes\Contracts\OrderPlacementPort;
+use Commerz\Catalog\CatalogServiceProvider;
+use Commerz\CommerzServiceProvider;
+use Commerz\Inventory\InventoryServiceProvider;
+use Commerz\Panels\Contracts\PanelPermissions;
+use Commerz\Ports\Assets\Contracts\AssetResolverPort;
+use Commerz\Ports\Customers\Contracts\CustomerDirectory;
+use Commerz\Ports\Stock\Contracts\{StockAvailability, StockReservations, StockReturns};
+use Commerz\Ports\Stock\Internal\UnlimitedStock;
+use Commerz\Pricing\PricingServiceProvider;
+use Commerz\Promotions\PromotionsServiceProvider;
+use Commerz\Sales\SalesServiceProvider;
+use Commerz\Shipping\ShippingServiceProvider;
+use Commerz\StoredValue\StoredValueServiceProvider;
+use Commerz\Subscriptions\SubscriptionsServiceProvider;
+use FlexChassis\Runtime\TenantSqlGuard;
+use FlexCrm\Modules\TenantCommerce\Contracts\FxSnapshotPort;
+use FlexCrm\Modules\TenantCommerce\Contracts\QuoteDealSyncPort;
+use FlexCrm\Modules\TenantCommerce\Contracts\TenantCommercePort;
+use FlexCrm\Modules\TenantCommerce\Domain\StockModePolicy;
+use FlexCrm\Modules\TenantCommerce\Infrastructure\Repositories\CommerzOrderRepository;
+use FlexCrm\Modules\TenantCommerce\Infrastructure\Repositories\CrmQuoteDealSyncRepository;
+use FlexCrm\Modules\TenantCommerce\Infrastructure\Repositories\OrderFxSnapshotRepository;
+use FlexCrm\Modules\TenantCommerce\Infrastructure\Repositories\TenantStoreRepository;
+use Illuminate\Support\ServiceProvider;
+use LogicException;
+
+final class TenantCommerceServiceProvider extends ServiceProvider
+{
+    public function register(): void
+    {
+        $config = $this->app->make('config');
+        $host = $config->get('tenant_commerce') ?? $config->get('commerz');
+        if (($host['schema'] ?? null) !== 'commerce' || ($host['schema_scope'] ?? null) !== 'tenant'
+            || ($host['math'] ?? null) !== 'brick' || ($host['connection'] ?? null) !== 'tenant'
+            || $config->get('packman.schema.auto_load_migrations') !== false) {
+            throw new LogicException('Invalid tenant Commerz configuration.');
+        }
+        $stock = StockModePolicy::validate($host['stock_mode'] ?? null);
+        $config->set('tenant_commerce', $host);
+        $config->set('commerz', [
+            'schema_scope' => 'tenant', 'connection' => 'tenant', 'stock' => $stock->value, 'customers' => CrmCustomerDirectoryAdapter::class,
+        ]);
+
+        foreach ([CommerzServiceProvider::class, CatalogServiceProvider::class, PricingServiceProvider::class,
+            InventoryServiceProvider::class, ShippingServiceProvider::class, PromotionsServiceProvider::class,
+            StoredValueServiceProvider::class, SalesServiceProvider::class, B2bServiceProvider::class,
+            SubscriptionsServiceProvider::class] as $provider) {
+            $this->app->register($provider);
+        }
+        $this->app->bind(TenantCommercePort::class, TenantStoreRepository::class);
+        $this->app->bind(FxSnapshotPort::class, OrderFxSnapshotRepository::class);
+        $this->app->bind(QuoteDealSyncPort::class, CrmQuoteDealSyncRepository::class);
+        $this->app->when(CrmQuoteDealSyncRepository::class)->needs('$quoteSnapshotClass')->giveConfig('tenant_commerce.crm_quote_snapshot');
+        $this->app->bind(AssetResolverPort::class, CommerzAssetResolverAdapter::class);
+        $this->app->bind(CustomerDirectory::class, CrmCustomerDirectoryAdapter::class);
+        $this->app->bind(PanelPermissions::class, AzGuardPanelPermissionsAdapter::class);
+        $this->app->bind(OrderPlacementPort::class, CommerzOrderRepository::class);
+    }
+
+    public function boot(TenantSqlGuard $guard): void
+    {
+        if ($this->app->make('config')->get('tenant_commerce.stock_mode') === StockModePolicy::Unlimited->value) {
+            foreach ([StockAvailability::class, StockReservations::class, StockReturns::class] as $port) {
+                $this->app->bind($port, UnlimitedStock::class);
+            }
+        }
+        foreach (['tcom_company_stores', 'tcom_deal_quote_links', 'tcom_order_fx_snapshots'] as $table) {
+            $guard->register('tenant', 'commerce', $table, 'company_id');
+        }
+        $this->loadRoutesFrom(__DIR__.'/../Presentation/Routes/api.php');
+    }
+}
