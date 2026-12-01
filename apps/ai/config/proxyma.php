@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 use Proxyma\Domain\Policy\TenantKey;
 
+$gostSecrets = '/run/secrets/ai/gost-mtls';
+$russianCa = $gostSecrets.'/russian-trusted-root.pem';
+
 return [
     // Dedicated tenant DB connection with `search_path = ai_pxm, ext, pg_temp` (same `acc_<hex>` DB for joint claims).
     'connection' => 'tenant_ai_pxm',
@@ -86,9 +89,17 @@ return [
     ],
 
     'tls' => [
-        'origin_bundles' => [],
-        'proxy_bundles' => [],
-        'proxy_client_certs' => [],
+        'origin_bundles' => array_fill_keys([
+            'gosuslugi.ru', 'ecpe.gosuslugi.ru', 'gge.ru', 'ecpe.gge.ru', 'diadoc.ru', 'api.diadoc.ru',
+            'diadoc-api.kontur.ru', 'online.sbis.ru', 'zakupki.gov.ru',
+        ], $russianCa),
+        'proxy_bundles' => ['gost-egress-gateway.internal' => $gostSecrets.'/proxy-ca.pem'],
+        'proxy_client_certs' => [
+            'gost-egress-gateway.internal' => [
+                'cert_path' => $gostSecrets.'/client.crt',
+                'key_path' => $gostSecrets.'/client.key',
+            ],
+        ],
         'origin_client_certs' => [],
     ],
 
@@ -116,6 +127,13 @@ return [
             'receipt_key_directory' => env('PROXYMA_WEBHOOK_RECEIPT_KEY_DIRECTORY', '/run/secrets/ai/proxyma'),
             'metering_receipt_directory' => env('CONTROLLM_RECEIPT_DIRECTORY', storage_path('app/controllm/receipts')),
             'metering_central_origin' => env('FLEXCRM_CENTRAL_WIRE_ORIGIN'),
+            'construction_routes' => [
+                'gge_ecpe' => ['host' => 'ecpe.gge.ru', 'submit' => env('PROXYMA_GGE_SUBMIT_PATH'), 'status' => env('PROXYMA_GGE_STATUS_PATH')],
+                'diadoc' => ['host' => 'diadoc-api.kontur.ru', 'submit' => env('PROXYMA_DIADOC_SUBMIT_PATH'), 'status' => env('PROXYMA_DIADOC_STATUS_PATH')],
+                'sbis' => ['host' => 'online.sbis.ru', 'submit' => env('PROXYMA_SBIS_SUBMIT_PATH'), 'status' => env('PROXYMA_SBIS_STATUS_PATH')],
+                'eis_44fz' => ['host' => 'zakupki.gov.ru', 'submit' => env('PROXYMA_EIS_SUBMIT_PATH'), 'status' => env('PROXYMA_EIS_STATUS_PATH')],
+            ],
+            'ukep_verifier' => env('PROXYMA_UKEP_VERIFIER'),
             'ssrf_ip_pinning' => true,                // `CURLOPT_CONNECT_TO` + `CURLOPT_RESOLVE`
             'follow_redirects' => false,              // `CURLOPT_FOLLOWLOCATION = false`, `MAXREDIRS = 0`
             'forbid_socks5h' => true,                 // Prevents remote proxy DNS resolution bypass

@@ -8,7 +8,11 @@ use FlexChassis\Runtime\FileSecrets;
 use FlexChassis\Runtime\Wire\MountedWireKeys;
 use FlexChassis\Wire\Signing\WireHeaderConfig;
 use FlexChassis\Wire\WireProtocol;
-use FlexCrm\Modules\ExternalEgress\Contracts\WebhookEgressPort;
+use FlexCrm\Modules\ExternalEgress\Contracts\{GovernedEgressPort, SubmissionReconcilePort, UkepSignatureVerifierPort, WebhookEgressPort};
+use FlexCrm\Modules\ExternalEgress\Domain\{LlmSseProxymaProhibition, ProviderRoutePolicy, WebhookDestinationPolicy};
+use FlexCrm\Modules\ExternalEgress\Infrastructure\Proxyma\FlexCrmEgressExtensionProvider;
+use FlexCrm\Modules\ExternalEgress\Infrastructure\Ukep\DetachedCadesVerifier;
+use FlexCrm\Modules\ExternalEgress\Presentation\Wire\ProxymaWireController;
 use FlexCrm\Modules\ExternalEgress\Infrastructure\Proxyma\WebhookProxymaTransport;
 use FlexCrm\Modules\ExternalEgress\Infrastructure\Proxyma\WebhookProxymaWireEndpoint;
 use FlexCrm\Modules\ExternalEgress\Presentation\Wire\DeliverWebhookWireController;
@@ -16,9 +20,11 @@ use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Routing\Router;
 use Illuminate\Support\ServiceProvider;
+use Proxyma\Configuration\ProxymaOptions;
 use Proxyma\Contracts\Authorization\Authorizer;
 use Proxyma\Contracts\Authorization\TenantContextResolver;
 use Proxyma\Contracts\Execution\PhysicalTransport;
+use Proxyma\Infrastructure\Http\PhysicalHttpTransport;
 
 final class ExternalEgressServiceProvider extends ServiceProvider
 {
@@ -27,6 +33,13 @@ final class ExternalEgressServiceProvider extends ServiceProvider
         $this->app->bind(WireProtocol::class, static fn () => new WireProtocol(new WireHeaderConfig('FlexCrm', 'ai'),
             new MountedWireKeys(new FileSecrets((string) config('proxyma.policy.project_defaults.wire_key_directory')))));
         $this->app->bind(WebhookEgressPort::class, WebhookProxymaTransport::class);
+        $this->app->bind(GovernedEgressPort::class, FlexCrmEgressExtensionProvider::class);
+        $this->app->bind(SubmissionReconcilePort::class, FlexCrmEgressExtensionProvider::class);
+        $this->app->when(FlexCrmEgressExtensionProvider::class)->needs(PhysicalTransport::class)->give(PhysicalHttpTransport::class);
+        $prefix = 'proxyma.policy.project_defaults.';
+        $this->app->bind(UkepSignatureVerifierPort::class, static fn () => new DetachedCadesVerifier((string) config($prefix.'ukep_verifier')));
+        $this->app->bind(ProviderRoutePolicy::class, static fn ($app) => new ProviderRoutePolicy(
+            config($prefix.'construction_routes', []), $app->make(WebhookDestinationPolicy::class)));
         $this->app->bind(Authorizer::class, WebhookProxymaTransport::authorization(...));
         $this->app->bind(TenantContextResolver::class, WebhookProxymaTransport::authorization(...));
         $this->app->bind(PhysicalTransport::class, WebhookProxymaTransport::physical(...));
@@ -46,7 +59,12 @@ final class ExternalEgressServiceProvider extends ServiceProvider
         if (config('packman.schema.auto_load_migrations') !== false) {
             throw new \RuntimeException('Proxyma requires host-managed migrations.');
         }
+        ProxymaOptions::fromArray(config('proxyma'));
+        LlmSseProxymaProhibition::assertEnabled(config('proxyma.policy.project_defaults'));
         if (!$this->app->routesAreCached()) {
+            foreach (ProxymaWireController::OPERATIONS as $path => $operation) {
+                $router->post(ProxymaWireController::PATH.$path, ProxymaWireController::class)->name('ai.proxyma.'.$operation);
+            }
             $router->post(WebhookProxymaWireEndpoint::PATH, DeliverWebhookWireController::class)
                 ->name(WebhookProxymaWireEndpoint::OPERATION);
         }
