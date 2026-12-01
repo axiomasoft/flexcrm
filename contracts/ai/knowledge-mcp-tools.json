@@ -1,0 +1,84 @@
+[
+  {
+    "risk_class": "read",
+    "required_capability": "kb.chunks.view",
+    "name": "kb.search_chunks",
+    "description": "Search authorized knowledge chunks in the active company.",
+    "input_schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "query_text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024,
+          "pattern": "\\S"
+        },
+        "top_k": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20
+        }
+      },
+      "required": [
+        "query_text"
+      ]
+    }
+  },
+  {
+    "risk_class": "read",
+    "required_capability": "kb.chunks.view",
+    "name": "kb.search_catalogs",
+    "description": "Search entitled, read-only curated knowledge catalogs.",
+    "input_schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "query_text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024,
+          "pattern": "\\S"
+        },
+        "top_k": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20
+        },
+        "catalog_code": {
+          "type": "string",
+          "pattern": "^[a-z0-9_][a-z0-9_.-]{0,63}$"
+        }
+      },
+      "required": [
+        "query_text"
+      ]
+    }
+  },
+  {
+    "risk_class": "read",
+    "required_capability": "kb.chunks.view",
+    "name": "kb.disclose_evidence",
+    "description": "Recheck source access and disclose currently authorized evidence.",
+    "input_schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "evidence_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048
+          },
+          "minItems": 1,
+          "maxItems": 20,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "evidence_ids"
+      ]
+    }
+  }
+]

@@ -386,7 +386,8 @@
     "autoload": {
         "psr-4": {
             "FlexCrm\\Modules\\AgentRuntime\\": "../../modules/ai/AgentRuntime/src/",
-            "FlexCrm\\Modules\\ExternalEgress\\": "../../modules/ai/ExternalEgress/src/"
+            "FlexCrm\\Modules\\ExternalEgress\\": "../../modules/ai/ExternalEgress/src/",
+            "FlexCrm\\Modules\\KnowledgeRag\\": "../../modules/ai/KnowledgeRag/src/"
         }
     }
 }

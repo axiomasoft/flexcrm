@@ -1,0 +1,236 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:flexcrm:ai:wire:knowkit:v1",
+  "title": "Signed AI knowledge operations",
+  "x-operations": {
+    "ai.knowkit.search_federated": {
+      "method": "POST",
+      "path": "/internal/v1/knowkit/rag/search-federated",
+      "idempotencyRequired": false,
+      "request": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "query_text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024,
+            "pattern": "\\S"
+          },
+          "top_k": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20
+          },
+          "include_catalogs": {
+            "type": "boolean"
+          },
+          "source_filters": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "folder": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9_]{1,64}(\\.[a-zA-Z0-9_]{1,64}){0,15}$"
+              }
+            },
+            "required": []
+          }
+        },
+        "required": [
+          "query_text"
+        ]
+      },
+      "response": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "chunks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "evidence_id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 2048
+                },
+                "snippet": {
+                  "type": "string"
+                },
+                "taint_level": {
+                  "type": "string",
+                  "enum": [
+                    "T_SYSTEM",
+                    "U_INTERNAL_CONTENT",
+                    "U_EXTERNAL_UNTRUSTED"
+                  ]
+                },
+                "taint_flags": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "evidence_id",
+                "snippet",
+                "taint_level",
+                "taint_flags"
+              ]
+            },
+            "maxItems": 20
+          },
+          "catalogs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "catalog_code": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9_][a-z0-9_.-]{0,63}$"
+                },
+                "reference": {
+                  "type": "string"
+                },
+                "classification": {
+                  "type": "string",
+                  "const": "CURATED_CATALOG_RO"
+                },
+                "snippet": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "catalog_code",
+                "reference",
+                "classification"
+              ]
+            },
+            "maxItems": 20
+          }
+        },
+        "required": [
+          "chunks",
+          "catalogs"
+        ]
+      }
+    },
+    "ai.knowkit.verify_mount": {
+      "method": "POST",
+      "path": "/internal/v1/knowkit/catalogs/verify-mount",
+      "idempotencyRequired": false,
+      "request": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "catalog_code": {
+            "type": "string",
+            "pattern": "^[a-z0-9_][a-z0-9_.-]{0,63}$"
+          }
+        },
+        "required": [
+          "catalog_code"
+        ]
+      },
+      "response": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "verified": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "verified"
+        ]
+      }
+    },
+    "ai.knowkit.purge_subject": {
+      "method": "POST",
+      "path": "/internal/v1/knowkit/erasure/purge-subject",
+      "idempotencyRequired": true,
+      "request": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "erasure_job_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+          },
+          "subject_erasure_hmac": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "source_refs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "source_system": {
+                  "type": "string",
+                  "enum": [
+                    "vaulter",
+                    "crm",
+                    "chatom",
+                    "soc",
+                    "tsk"
+                  ]
+                },
+                "source_entity_id": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                }
+              },
+              "required": [
+                "source_system",
+                "source_entity_id"
+              ]
+            },
+            "maxItems": 200
+          }
+        },
+        "required": [
+          "erasure_job_id",
+          "subject_erasure_hmac",
+          "source_refs"
+        ]
+      },
+      "response": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "erasure_op_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "accepted",
+              "completed"
+            ]
+          },
+          "purged_chunk_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "purged_pii_rows": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "erasure_op_id",
+          "status",
+          "purged_chunk_count",
+          "purged_pii_rows"
+        ]
+      }
+    }
+  }
+}

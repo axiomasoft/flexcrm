@@ -6,6 +6,7 @@ use AgenToolsPlatform\Laravel\AgenToolsServiceProvider;
 use FlexCrm\Modules\AgentRuntime\Infrastructure\AgentRuntimeServiceProvider;
 use FlexCrm\Modules\AgentRuntime\Infrastructure\Metering\AgentRuntimeServiceProvider as AgentMeteringServiceProvider;
 use FlexCrm\Modules\ExternalEgress\Infrastructure\ExternalEgressServiceProvider;
+use FlexCrm\Modules\KnowledgeRag\Infrastructure\KnowledgeRagServiceProvider;
 use FlexCrm\Modules\McpHub\Infrastructure\McpHubServiceProvider;
 use Packman\PackmanServiceProvider;
 use Packman\Plugins\Laravel\PluginsServiceProvider;
@@ -22,4 +23,5 @@ return [
     AgentMeteringServiceProvider::class,
     AgentRuntimeServiceProvider::class,
     McpHubServiceProvider::class,
+    KnowledgeRagServiceProvider::class,
 ];

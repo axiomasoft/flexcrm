@@ -4,6 +4,7 @@
         <testsuite name="Unit">
             <directory>../../packages/runtime/tests/Unit</directory>
             <directory>../../packages/testing/tests/Unit</directory>
+            <directory>../../modules/ai/KnowledgeRag/tests</directory>
         </testsuite>
     </testsuites>
     <php>
