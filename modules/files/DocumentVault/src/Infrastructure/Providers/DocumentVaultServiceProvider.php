@@ -25,6 +25,7 @@ final class DocumentVaultServiceProvider extends ServiceProvider
         };
         $disableVendorMigrations();
         $this->app->booting($disableVendorMigrations);
+        $this->mergeConfigFrom(__DIR__.'/../Vaulter/files-vaulter.php', 'files-vaulter');
         FilesVaultBindings::register($this->app);
         $this->app->singleton(BlobRetention::class, static fn () => new BlobRetention(
             config('vaulter-media.gc.grace_hours'), config('vaulter-media.gc.orphan_grace_hours'),
@@ -48,16 +49,12 @@ final class DocumentVaultServiceProvider extends ServiceProvider
         }
 
         $this->commands([S3ConditionalPutSelfTestCommand::class, VerifyRecoveryCommand::class]);
-        $verifyS3 = fn () => $this->app->make(S3ConditionalPutProbe::class)->verify();
-        if (!$this->app->runningInConsole()) {
-            $verifyS3();
-        }
-        $this->app->make('events')->listen(CommandStarting::class, static function (CommandStarting $event) use ($verifyS3): void {
+        $this->app->make('events')->listen(CommandStarting::class, function (CommandStarting $event): void {
             if (in_array($event->command, ['vaulter:blobs:gc', 'vaulter:blobs:reconcile'], true)) {
                 throw new \LogicException('Vault blob maintenance requires the Files custody workflow.');
             }
-            if (in_array($event->command, ['queue:work', 'queue:listen', 'schedule:work', 'octane:start', 'serve'], true)) {
-                $verifyS3();
+            if (in_array($event->command, ['queue:work', 'queue:listen', 'schedule:work', 'serve'], true)) {
+                $this->app->make(S3ConditionalPutProbe::class)->verify();
             }
         });
     }

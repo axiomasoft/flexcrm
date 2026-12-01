@@ -10,9 +10,9 @@ use FlexCrm\Modules\DocumentVault\Contracts\TusUploadRepository;
 use FlexCrm\Modules\DocumentVault\Contracts\VaultScope;
 use FlexCrm\Modules\DocumentVault\Domain\Upload\UploadRefusal;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\FilesScope;
-use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\OfficeFilesTransactionContext;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\VaulterStagedUpload;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\VaulterTusSession;
+use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\VaultTransaction;
 use Illuminate\Database\Connection;
 use Illuminate\Database\DatabaseManager;
 use LogicException;
@@ -31,7 +31,7 @@ final readonly class VaulterTusUploadRepository implements TusUploadRepository
 {
     public function __construct(
         private DatabaseManager $database,
-        private OfficeFilesTransactionContext $transaction,
+        private VaultTransaction $transaction,
         private TusIdempotencyRegistry $idempotencyRegistry,
         private IngestFileAction $ingest,
         private VaulterTusSessionReader $sessionReader,

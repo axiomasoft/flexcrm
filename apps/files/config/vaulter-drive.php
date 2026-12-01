@@ -16,6 +16,8 @@ return [
     ],
     'deletion' => ['guard' => RequireVerifiedDeletionCustody::class],
     'features' => ['share_links' => false, 'public_listing' => false],
+    // Vaulter ContentDelivery also rejects encryption_key_id even in direct_signed mode.
+    // chk_v_blobs_key_pair requires the key ID whenever wrapped_dek is present.
     'downloads' => ['delivery_mode' => 'strict', 'direct_ttl_seconds' => 60],
     'uploads' => [
         'max_file_size' => 5_368_709_120,

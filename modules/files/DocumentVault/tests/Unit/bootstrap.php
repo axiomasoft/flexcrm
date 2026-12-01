@@ -8,3 +8,4 @@ require_once $autoload;
 require_once $root.'/packages/runtime/src/bootstrap.php';
 require_once $root.'/apps/files/bootstrap/providers.php';
 require_once __DIR__.'/FilesTestScope.php';
+require_once __DIR__.'/VaultDatabaseFixture.php';

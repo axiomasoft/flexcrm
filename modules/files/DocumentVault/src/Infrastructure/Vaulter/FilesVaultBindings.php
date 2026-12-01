@@ -68,6 +68,7 @@ final class FilesVaultBindings
         $app->bind(TusPartStorage::class, S3TusPartStorage::class);
         $app->bind(TusStaging::class, VaulterTusStaging::class);
         $app->bind(TusUploadRepository::class, VaulterTusUploadRepository::class);
+        $app->bind(VaultTransaction::class, OfficeFilesTransactionContext::class);
         $app->bind(WrappedKeyRepository::class, PgWrappedKeyRepository::class);
         $app->bind(DownloadRepository::class, VaulterDownloadRepository::class);
         $app->bind(BlobReader::class, EncryptedBlobReader::class);

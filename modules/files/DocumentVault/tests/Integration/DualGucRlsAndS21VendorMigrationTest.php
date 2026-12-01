@@ -9,6 +9,7 @@ use FlexCrm\Modules\DocumentVault\Infrastructure\Crypto\FlexCrmKeyManagementPort
 use FlexCrm\Modules\DocumentVault\Infrastructure\Http\VaultDownloadController;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Http\VaultTusController;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Http\VaultUploadController;
+use FlexCrm\Modules\DocumentVault\Infrastructure\Storage\S3ConditionalPutProbe;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\OfficeFilesTransactionContext;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\Repositories\PreparedBlobStore;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\VaulterCoreTables;
@@ -16,10 +17,12 @@ use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Contracts\Encryption\Encrypter as EncrypterContract;
 use Illuminate\Encryption\Encrypter;
 use Illuminate\Foundation\Bootstrap\HandleExceptions;
+use Illuminate\Foundation\Http\Kernel as HttpKernel;
 use Illuminate\Routing\Router;
 use Vaulter\Kernel as VaulterKernel;
 use Vaulter\Media\Contracts\Cas\BlobStore;
 use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\Attributes\WithEnvironmentVariable;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Vaulter\Configuration\VaulterOptions;
@@ -82,6 +85,24 @@ final class DualGucRlsAndS21VendorMigrationTest extends TestCase
                 self::assertDoesNotMatchRegularExpression('~/(?:vendor/axiomasoft|\.private(?:-vendor)?)/~', $path);
             }
             self::assertFalse($app->make('config')->get('packman.schema.auto_load_migrations'));
+        } finally {
+            $app->flush();
+            HandleExceptions::flushState($this);
+        }
+    }
+
+    #[Group('files-app')]
+    #[WithEnvironmentVariable('APP_RUNNING_IN_CONSOLE', 'false')]
+    public function testHttpBootDoesNotResolveTheS3Probe(): void
+    {
+        $app = require dirname(__DIR__, 5).'/apps/files/bootstrap/app.php';
+        try {
+            $app->booting(static function () use ($app): void {
+                $app->singleton(S3ConditionalPutProbe::class, static fn () => throw new RuntimeException('S3 probe resolved during HTTP boot.'));
+            });
+            $app->make(HttpKernel::class)->bootstrap();
+            self::assertFalse($app->runningInConsole());
+            self::assertTrue($app->isBooted());
         } finally {
             $app->flush();
             HandleExceptions::flushState($this);

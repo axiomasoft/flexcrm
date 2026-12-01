@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\DocumentVault\Tests;
 
 use DateTimeImmutable;
+use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\DocumentVault\Application\Gc\Actions\DeleteExpiredBlobAction;
 use FlexCrm\Modules\DocumentVault\Application\Upload\Actions\CommitScannedBlobAction;
 use FlexCrm\Modules\DocumentVault\Application\Upload\Actions\CompleteTusUploadAction;
@@ -20,36 +21,57 @@ use FlexCrm\Modules\DocumentVault\Contracts\TusUploadRepository;
 use FlexCrm\Modules\DocumentVault\Contracts\UploadScanner;
 use FlexCrm\Modules\DocumentVault\Contracts\VaultKeyManagement;
 use FlexCrm\Modules\DocumentVault\Domain\Custody\BlobRetention;
-use FlexCrm\Modules\DocumentVault\Domain\Upload\UploadRefusal;
-use Illuminate\Contracts\Auth\Access\Authorizable;
+use FlexCrm\Modules\DocumentVault\Infrastructure\Http\RenderVaultProblem;
+use FlexCrm\Modules\DocumentVault\Infrastructure\Http\VaultUploadController;
+use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\Repositories\TusIdempotencyRegistry;
+use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\Repositories\VaulterTusUploadRepository;
+use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\VaultTransaction;
+use Illuminate\Database\Connection;
+use Illuminate\Foundation\Application;
+use Illuminate\Foundation\Auth\User;
+use Illuminate\Http\Request;
 use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
+use Vaulter\Drive\Access\Drivers\DatabasePermissionDriver;
+use Vaulter\Drive\Contracts\Access\PermissionDriver;
+use Vaulter\Drive\Enums\Access\Effect;
+use Vaulter\Drive\Enums\Uploads\UploadStatus;
 
 final class TusIdempotencyBeforeExpiryAndGcTest extends TestCase
 {
+    private const UPLOAD = '0194f3a0-0005-7000-8000-00000000000a';
+
     public function testReplayReturnsReceiptWithoutReadingOrScanningBytes(): void
     {
-        $scope = FilesTestScope::vault();
-        $actor = $this->createStub(Authorizable::class);
-        $receipt = ['node_id' => 'node', 'revision_id' => 'rev'];
-        $uploads = $this->createMock(TusUploadRepository::class);
-        $uploads->expects(self::once())->method('prepare')->with($scope, $actor, 'upload', 'commit-key')->willReturn($receipt);
-        $uploads->expects(self::never())->method('complete');
-        self::assertSame($receipt, $this->action($uploads)->execute($scope, $actor, 'upload', 'commit-key'));
+        VaultDatabaseFixture::run($this, function (Application $app, Connection $db): void {
+            $receipt = ['node_id' => VaultDatabaseFixture::NODE, 'revision_id' => VaultDatabaseFixture::REVISION];
+            $request = $this->expiredUpload($db, 'commit-key', UploadStatus::Committed, [
+                'result_node_id' => $receipt['node_id'],
+                'result_revision_id' => $receipt['revision_id'],
+                'assembled_blob_id' => VaultDatabaseFixture::BLOB,
+                'result_blob_id' => VaultDatabaseFixture::BLOB,
+            ]);
+            $app->make(TusIdempotencyRegistry::class)->store($db, FilesTestScope::forCompany(), self::UPLOAD, 'commit-key', $receipt);
+
+            $response = $this->controller($app)->complete($request);
+
+            self::assertSame(200, $response->getStatusCode());
+            self::assertSame($receipt, $response->getData(true));
+        });
     }
 
     public function testNewExpiredUploadReturnsNonRetryable422(): void
     {
-        $uploads = $this->createMock(TusUploadRepository::class);
-        $uploads->expects(self::once())->method('prepare')->willThrowException(new UploadRefusal('upload_session_expired', 422));
-        $uploads->expects(self::never())->method('complete');
-        try {
-            $this->action($uploads)->execute(FilesTestScope::vault(), $this->createStub(Authorizable::class), 'upload', 'new-key');
-            self::fail('Expired upload was accepted.');
-        } catch (UploadRefusal $failure) {
-            self::assertSame(422, $failure->status);
-            self::assertSame('upload_session_expired', $failure->problem);
-        }
+        VaultDatabaseFixture::run($this, function (Application $app, Connection $db): void {
+            $request = $this->expiredUpload($db, 'new-key', UploadStatus::Initiated);
+            $controller = $this->controller($app);
+            $response = (new RenderVaultProblem())->handle($request, $controller->complete(...));
+
+            self::assertSame(422, $response->getStatusCode());
+            $problem = json_decode($response->getContent(), true, flags: JSON_THROW_ON_ERROR);
+            self::assertSame('upload_session_expired', $problem['code']);
+            self::assertFalse($problem['retryable']);
+        });
     }
 
     public function testGcRejectsGraceEquality(): void
@@ -106,6 +128,45 @@ final class TusIdempotencyBeforeExpiryAndGcTest extends TestCase
         $objects->method('exists')->willReturn(true);
 
         self::assertFalse((new DeleteExpiredBlobAction($repo, $objects))->execute(FilesTestScope::vault(), 'id', new DateTimeImmutable()));
+    }
+
+    private function expiredUpload(Connection $db, string $key, UploadStatus $status, array $result = []): Request
+    {
+        $db->table('v_upload_sessions')->insert($result + [
+            'id' => self::UPLOAD,
+            'upload_id' => self::UPLOAD,
+            'tenant_id' => FilesTestScope::COMPANY,
+            'drive_id' => VaultDatabaseFixture::DRIVE,
+            'target_node_id' => VaultDatabaseFixture::NODE,
+            'created_by' => FilesTestScope::ACTOR,
+            'status' => $status->value,
+            'expires_at' => new DateTimeImmutable('-1 hour'),
+            'total_size_bytes' => 7,
+            'received_bytes' => 7,
+        ]);
+        $request = Request::create('/api/v1/files/uploads/complete', 'POST', ['upload_id' => self::UPLOAD]);
+        $request->headers->set('Idempotency-Key', $key);
+        $request->attributes->set(ScopeContext::class, FilesTestScope::forCompany());
+        $request->setUserResolver(static fn () => (new User())->setKeyType('string')->forceFill(['id' => FilesTestScope::ACTOR]));
+
+        return $request;
+    }
+
+    private function controller(Application $app): VaultUploadController
+    {
+        $driver = $this->createStub(PermissionDriver::class);
+        $driver->method('override')->willReturn(Effect::Allow);
+        $app->instance(DatabasePermissionDriver::class, $driver);
+
+        $transaction = $this->createMock(VaultTransaction::class);
+        $transaction->expects(self::once())->method('run')->willReturnCallback(
+            static fn (Connection $db, ScopeContext $scope, callable $work): mixed => $db->transaction(static fn () => $work($db)),
+        );
+        $app->instance(VaultTransaction::class, $transaction);
+        $uploads = $app->make(TusUploadRepository::class);
+        self::assertInstanceOf(VaulterTusUploadRepository::class, $uploads);
+
+        return new VaultUploadController($this->action($uploads));
     }
 
     private function action(TusUploadRepository $uploads): CompleteTusUploadAction

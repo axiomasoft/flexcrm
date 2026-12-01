@@ -11,7 +11,7 @@ use FlexChassis\Runtime\SafeTenantRuntime;
 use Illuminate\Database\Connection;
 use LogicException;
 
-final readonly class OfficeFilesTransactionContext
+final readonly class OfficeFilesTransactionContext implements VaultTransaction
 {
     public function __construct(private SafeTenantRuntime $runtime) {}
 

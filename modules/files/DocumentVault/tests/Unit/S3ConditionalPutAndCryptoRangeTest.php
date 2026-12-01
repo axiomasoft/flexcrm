@@ -25,18 +25,29 @@ use FlexCrm\Modules\DocumentVault\Infrastructure\Http\VaultDownloadController;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Storage\S3ConditionalPutProbe;
 use GuzzleHttp\Promise\Create;
 use GuzzleHttp\Psr7\Response;
+use Illuminate\Database\Connection;
 use Illuminate\Encryption\Encrypter;
 use Illuminate\Foundation\Auth\User;
+use Illuminate\Foundation\Application;
 use Illuminate\Http\Request;
 use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Vaulter\Configuration\VaulterOptions;
 use Vaulter\Drive\Configuration\DriveOptions;
+use Vaulter\Drive\Content\ContentDelivery;
 use Vaulter\Drive\Contracts\Deletion\DriveContext;
 use Vaulter\Drive\Exceptions\Nodes\NodeDeletionBlockedException;
+use Vaulter\Drive\Exceptions\Profiles\ProfileRestrictionException;
+use Vaulter\Drive\Models\Drive;
+use Vaulter\Drive\Models\FileRevision;
+use Vaulter\Drive\Models\Node;
+use Vaulter\Drive\Operations\DriveContext as DeliveryContext;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\RequireVerifiedDeletionCustody;
 use Vaulter\Media\Configuration\MediaOptions;
+use Vaulter\Media\Content\ImmutableContentIdentity;
+use Vaulter\Media\Content\SignedContentUrl;
+use Vaulter\Media\Contracts\Cas\DirectContentUrlSigner;
 use Vaulter\Media\Encryption\EncryptedReadStream;
 use Vaulter\Media\Encryption\InvalidEncryptedSegment;
 use Vaulter\Media\Encryption\SegmentedSecretStreamCipher as SodiumSegments;
@@ -116,6 +127,34 @@ final class S3ConditionalPutAndCryptoRangeTest extends TestCase
             fclose($encrypted);
             sodium_memzero($dek);
         }
+    }
+
+    public function testDirectUrlRejectsEncryptedBlobEvenWithDirectSigningEnabled(): void
+    {
+        VaultDatabaseFixture::run($this, function (Application $app, Connection $db): void {
+            $app->make('config')->set('vaulter-drive.downloads.delivery_mode', 'direct_signed');
+            $signer = $this->createMock(DirectContentUrlSigner::class);
+            $signer->expects(self::once())->method('sign')->willReturnCallback(
+                static fn (ImmutableContentIdentity $identity, \DateTimeImmutable $expiresAt): SignedContentUrl => new SignedContentUrl(
+                    'https://storage.example/file', $expiresAt, $identity->fingerprint(), $identity->storageVersion,
+                ),
+            );
+            $app->instance(DirectContentUrlSigner::class, $signer);
+            $delivery = $app->make(ContentDelivery::class);
+            $context = DeliveryContext::system(Drive::query()->findOrFail(VaultDatabaseFixture::DRIVE), 'delivery-test');
+            $node = Node::query()->findOrFail(VaultDatabaseFixture::NODE);
+            $revision = FileRevision::query()->findOrFail(VaultDatabaseFixture::REVISION);
+
+            self::assertSame('https://storage.example/file', $delivery->directUrl($context, $node, $revision, 30)->url);
+
+            $db->table('v_blobs')->where('id', VaultDatabaseFixture::BLOB)->update([
+                'wrapped_dek' => 'wrapped-key-fixture',
+                'encryption_key_id' => FilesTestScope::ROLE,
+            ]);
+            $this->expectException(ProfileRestrictionException::class);
+            $this->expectExceptionMessage('[direct_content_url]');
+            $delivery->directUrl($context, $node, $revision, 30);
+        });
     }
 
     public function testInvalidRangeReturns416WithoutOpeningObject(): void
