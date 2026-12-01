@@ -109,12 +109,17 @@ return new class extends Migration
 
     private function enter(Connection $db): void
     {
+        $pattern = '^acc_[0-9a-f]+$';
+        $run = getenv('FLEXCRM_TEST_RUN_ID');
+        if (is_string($run) && preg_match('/\A[0-9a-f]{8}\z/', $run) === 1 && app()->environment('testing')) {
+            $pattern = '^acc_([0-9a-f]+|[0-9a-f]{16}_sim_'.$run.')$';
+        }
         if (config('packman.schema.auto_load_migrations') !== false
             || (!$db->pretending() && ($db->transactionLevel() < 1 || $db->scalar(<<<'SQL'
-                SELECT current_database() ~ '^acc_[0-9a-f]+$' AND current_database() = ?
+                SELECT current_database() ~ ? AND current_database() = ?
                     AND session_user = 'ai_gateway_migrator' AND current_setting('server_version_num')::int / 10000 = 19
                     AND to_regclass('public.tenant_binding') IS NOT NULL
-                SQL, [$db->getDatabaseName()], false) !== true))) {
+                SQL, [$pattern, $db->getDatabaseName()], false) !== true))) {
             throw new RuntimeException('Proxyma migrations require PostgreSQL 19 tenant DB, ai_gateway_migrator and host-managed schema.');
         }
         $db->unprepared("SET LOCAL ROLE ai_gateway_owner; SET LOCAL search_path = ai_pxm, ext, pg_temp; SET LOCAL lock_timeout = '2s'");

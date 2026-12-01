@@ -15,21 +15,12 @@ use FlexChassis\Runtime\PostgresIdentity;
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
 use FlexChassis\Wire\Server\WireCall;
 use FlexChassis\Wire\WireError;
-use FlexChassis\Wire\WireOperation;
-use FlexChassis\Wire\WireOutcome;
-use FlexChassis\Wire\WireProtocol;
-use FlexChassis\Wire\WireRequest;
-use FlexChassis\Wire\WireResult;
-use FlexCrm\Modules\ExternalEgress\Application\DeliverWebhookHandler;
 use FlexCrm\Modules\ExternalEgress\Contracts\WebhookEgressPort;
 use FlexCrm\Modules\ExternalEgress\Domain\WebhookDestinationPolicy;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Connectors\PostgresConnector;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Database\PostgresConnection;
-use Illuminate\Http\Request;
-use Illuminate\Redis\RedisManager;
-use Symfony\Component\HttpFoundation\Response;
 use InvalidArgumentException;
 use Proxyma\Application\Authorization\AuthorizationDenied;
 use Proxyma\Contracts\Authorization\Authorizer;
@@ -46,11 +37,12 @@ use Throwable;
 final readonly class WebhookProxymaTransport implements WebhookEgressPort
 {
     public function __construct(private Application $app, private DatabaseManager $connections,
-        private Request $request, private WebhookDestinationPolicy $policy) {}
+        private WebhookDestinationPolicy $policy) {}
 
     public function deliver(string $subscription, string $url, string $body, array $headers): array
     {
         $call = self::currentCall($this->app);
+        $request = $this->app->make('request');
         $this->policy->host($url);
         $safe = new SafeUrl($url);
         $tenant = new TenantKey($call->context->accountId.':'.$call->context->companyId);
@@ -96,7 +88,7 @@ final readonly class WebhookProxymaTransport implements WebhookEgressPort
             trafficKey: 'edo_and_webhooks', sendLimit: 1);
 
         $result = $this->app->make(OutboundClient::class)->execute($outbound, $context);
-        $address = $this->request->attributes->get('proxyma.webhook.pinned_ip');
+        $address = $request->attributes->get('proxyma.webhook.pinned_ip');
         if ($result instanceof ExecutionBlocked && $result->reason === BlockedReason::UrlPolicyDenied) {
             if ($address === null) {
                 $receipts->revoke($tenant->value, $key, true);
@@ -139,12 +131,6 @@ final readonly class WebhookProxymaTransport implements WebhookEgressPort
         return $receipt + ['replayed' => false];
     }
 
-    public static function wireEndpoint(Application $app): WebhookProxymaWireEndpoint
-    {
-        return new WebhookProxymaWireEndpoint($app->make(WireProtocol::class), $app->make(DeliverWebhookHandler::class),
-            $app->make(DatabaseManager::class), $app->make(RedisManager::class));
-    }
-
     public static function connection(Application $app, array $config, string $name): PostgresConnection
     {
         return new class(static fn () => (new PostgresConnector())->connect($config),
@@ -167,7 +153,10 @@ final readonly class WebhookProxymaTransport implements WebhookEgressPort
                     $principal = $call->context;
                     $dbName = $this->getDatabaseName();
                     $role = $this->getConfig('username');
-                    if (!in_array($role, ['ai_gateway_runtime', 'ai_gateway_worker'], true) || !preg_match('/\Aacc_[0-9a-f]+\z/', $dbName)) {
+                    $testDatabase = preg_match('/\Aacc_[0-9a-f]{16}_sim_([0-9a-f]{8})\z/', $dbName, $match) === 1
+                        && $match[1] === getenv('FLEXCRM_TEST_RUN_ID') && $this->app->environment('testing');
+                    if (!in_array($role, ['ai_gateway_runtime', 'ai_gateway_worker'], true)
+                        || (!$testDatabase && preg_match('/\Aacc_[0-9a-f]+\z/', $dbName) !== 1)) {
                         throw new RuntimeException('An explicit AI tenant database and runtime role are required.');
                     }
                     $pdo = $this->getPdo();
@@ -207,7 +196,7 @@ final readonly class WebhookProxymaTransport implements WebhookEgressPort
     public static function currentCall(Application $app): WireCall
     {
         $call = $app->make('request')->attributes->get(WireCall::class);
-        if (!$call instanceof WireCall || $call->operation->name !== 'ai.proxyma.deliver_webhook'
+        if (!$call instanceof WireCall || $call->operation->name !== WebhookProxymaWireEndpoint::OPERATION
             || $call->context->issuerCell !== 'comms' || $call->context->companyId === null
             || $call->context->companyMode->isSystem()) {
             throw new AuthorizationDenied();
@@ -244,9 +233,9 @@ final readonly class WebhookProxymaTransport implements WebhookEgressPort
     public static function physical(Application $app): PhysicalTransport
     {
         return new readonly class($app->make(PhysicalHttpTransport::class), $app->make(WebhookDestinationPolicy::class),
-            $app->make('request'), $app->make(DatabaseManager::class)) implements PhysicalTransport {
-            public function __construct(private PhysicalHttpTransport $http, private WebhookDestinationPolicy $policy,
-                private Request $request, private DatabaseManager $connections) {}
+            $app, $app->make(DatabaseManager::class)) implements PhysicalTransport {
+            public function __construct(private PhysicalTransport $http, private WebhookDestinationPolicy $policy,
+                private Application $app, private DatabaseManager $connections) {}
 
             public function sendOnce(AuthorizedWireRequest $request): AttemptResult
             {
@@ -263,169 +252,11 @@ final readonly class WebhookProxymaTransport implements WebhookEgressPort
                 if ($request->prepared === null || $request->prepared->proxy !== null) {
                     throw new InvalidArgumentException('Webhook egress requires direct, locally pinned TLS.');
                 }
-                $this->request->attributes->set('proxyma.webhook.pinned_ip', $request->prepared->destination->address);
+                $address = $request->prepared->destination->address;
+                $this->policy->assertPublic($address);
+                $this->app->make('request')->attributes->set('proxyma.webhook.pinned_ip', $address);
                 return $this->http->sendOnce($request);
             }
         };
-    }
-}
-
-final readonly class WebhookDeliveryRepository
-{
-    private const TABLE = 'ai_pxm.webhook_delivery_receipts';
-
-    public function __construct(private PostgresConnection $db) {}
-
-    /** @return array<string, mixed>|null */
-    public function existing(string $tenant, string $delivery, string $key, string $digest): ?array
-    {
-        $row = $this->db->table(self::TABLE)->useWritePdo()->where('tenant_key', $tenant)->where('idempotency_key', $key)->first();
-        if ($row === null) {
-            return null;
-        }
-        if ($row->delivery_id !== $delivery || !hash_equals($row->request_digest, $digest)) {
-            throw new WireError('idempotency_conflict', 409, 'The webhook key already binds another request.');
-        }
-        if ($row->receipt === null) {
-            throw new WireError('webhook_delivery_unknown', 503, 'The existing attempt has an unconfirmed outcome.', true);
-        }
-        $receipt = json_decode($row->receipt, true, flags: JSON_THROW_ON_ERROR);
-        if (($receipt['redirect_denied'] ?? false) === true) {
-            throw new WireError('destination_forbidden', 422, 'Webhook redirects are forbidden.');
-        }
-        return ['replayed' => true] + $receipt;
-    }
-
-    /** @return array<string, mixed>|null */
-    public function claim(string $tenant, string $delivery, string $key, WireCall $call, string $subscription, string $fingerprint): ?array
-    {
-        return $this->db->transaction(function () use ($tenant, $delivery, $key, $call, $subscription, $fingerprint): ?array {
-            if ($this->db->scalar('SELECT pg_try_advisory_xact_lock(hashtextextended(?, 0))',
-                ['proxyma:webhook:'.$tenant.':'.$delivery], false) !== true) {
-                throw new WireError('command_in_progress', 409, 'The webhook is already being claimed.', true, 1);
-            }
-            $known = $this->existing($tenant, $delivery, $key, $call->inputHash->value);
-            if ($known !== null) {
-                return $known;
-            }
-            $last = $this->db->table(self::TABLE)->useWritePdo()->where('tenant_key', $tenant)->where('delivery_id', $delivery)
-                ->orderByDesc('created_at')->orderByDesc('idempotency_key')->first();
-            if ($last !== null) {
-                if (!hash_equals($last->delivery_digest, $fingerprint)) {
-                    throw new WireError('delivery_conflict', 409, 'The delivery ID already binds another payload.');
-                }
-                if ($last->receipt === null) {
-                    throw new WireError('webhook_delivery_unknown', 503, 'The preceding attempt has an unconfirmed outcome.', true);
-                }
-                $receipt = json_decode($last->receipt, true, flags: JSON_THROW_ON_ERROR);
-                if (($receipt['redirect_denied'] ?? false) === true) {
-                    throw new WireError('destination_forbidden', 422, 'Webhook redirects are forbidden.');
-                }
-                if ($receipt['http_status'] !== 429 && $receipt['http_status'] < 500) {
-                    return ['replayed' => true] + $receipt;
-                }
-            }
-
-            $this->db->table(self::TABLE)->insert([
-                'tenant_key' => $tenant, 'delivery_id' => $delivery, 'idempotency_key' => $key,
-                'request_digest' => $call->inputHash->value, 'delivery_digest' => $fingerprint,
-            ]);
-            $scope = 'webhook-subscription:'.$subscription;
-            $this->db->table('ai_pxm.pxm_budgets')->insertOrIgnore([
-                'tenant_key' => $tenant, 'scope_key' => $scope, 'emission_interval_us' => 1_000_000,
-                'burst' => 1, 'max_inflight' => 1, 'mandatory' => true,
-            ]);
-            $reserved = $this->db->affectingStatement(<<<'SQL'
-                UPDATE ai_pxm.pxm_budgets
-                SET tat = GREATEST(tat, statement_timestamp()) + emission_interval_us * interval '1 microsecond',
-                    send_tat = GREATEST(send_tat, statement_timestamp()) + emission_interval_us * interval '1 microsecond'
-                WHERE tenant_key = ? AND scope_key = ?
-                  AND GREATEST(tat, send_tat) <= statement_timestamp()
-                  AND (cooldown_until IS NULL OR cooldown_until <= statement_timestamp())
-                SQL, [$tenant, $scope]);
-            if ($reserved !== 1) {
-                throw new WireError('webhook_rate_limited', 429, 'The subscription rate limit is active.', true, 1);
-            }
-            return null;
-        });
-    }
-
-    public function revoke(string $tenant, string $key, bool $beforeSend): void
-    {
-        if ($beforeSend) {
-            $this->db->table(self::TABLE)->where('tenant_key', $tenant)->where('idempotency_key', $key)
-                ->whereNull('receipt')->delete();
-        }
-    }
-
-    /** @param array<string, mixed> $receipt */
-    public function complete(string $tenant, string $key, array $receipt): void
-    {
-        if ($this->db->table(self::TABLE)->where('tenant_key', $tenant)->where('idempotency_key', $key)
-            ->whereNull('receipt')->update(['receipt' => json_encode($receipt, JSON_THROW_ON_ERROR)]) !== 1) {
-            throw new RuntimeException('The durable webhook receipt could not be recorded.');
-        }
-    }
-}
-
-final readonly class WebhookProxymaWireEndpoint
-{
-    public const PATH = '/internal/v1/proxyma/deliver-webhook';
-    public const OPERATION = 'ai.proxyma.deliver_webhook';
-
-    public function __construct(private WireProtocol $wire, private DeliverWebhookHandler $deliver,
-        private DatabaseManager $connections, private RedisManager $redis) {}
-
-    public function __invoke(Request $request): Response
-    {
-        try {
-            foreach ($this->connections->getConnections() as $connection) {
-                if ($connection->transactionLevel() !== 0 || $connection->getRawPdo() instanceof \PDO
-                    && $connection->getRawPdo()->inTransaction()) {
-                    throw new WireError('wire_inside_transaction', 503, 'Webhook delivery requires Tx0.', true);
-                }
-            }
-            if (strlen($request->getContent()) > 360_448) {
-                throw new WireError('payload_too_large', 413, 'Webhook request exceeds its size limit.');
-            }
-            $call = $this->wire->verifyRequest(
-                new WireRequest($request->method(), $request->getPathInfo(), $request->headers->all(), $request->getContent()),
-                new WireOperation(self::OPERATION, 'POST', self::PATH),
-            );
-        } catch (WireError $error) {
-            $response = $this->wire->badRequest($error);
-            return new Response($response->body, $response->status, $response->headers);
-        }
-
-        try {
-            if ($call->context->issuerCell !== 'comms' || $call->context->companyMode->isSystem()
-                || $call->context->companyId === null || (string) config('proxyma.policy.project_defaults.tenant_account_id') !== $call->context->accountId
-                || (string) config('proxyma.policy.project_defaults.tenant_incarnation') !== $call->context->incarnation) {
-                throw new WireError('forbidden_issuer', 403, 'Webhook delivery requires the Comms identity and the deployed tenant binding.');
-            }
-            if (!$this->redis->connection()->set('proxyma:webhook:nonce:'.$call->context->nonce, '1', 'EX', 65, 'NX')) {
-                throw new WireError('wire_replay_detected', 409, 'The Wire nonce was already used.');
-            }
-            $request->attributes->set(WireCall::class, $call);
-            $result = $this->deliver->execute($call->payload(), $call->traceparent);
-            $wireResult = WireResult::applied((object) $result);
-            if ($result['replayed'] === true) {
-                $wireResult = $wireResult->asReplay();
-            }
-        } catch (Throwable $failure) {
-            $problem = match (true) {
-                $failure instanceof WireError => $failure,
-                $failure instanceof InvalidArgumentException => new WireError('destination_forbidden', 422, 'Webhook destination is forbidden.'),
-                default => new WireError('webhook_delivery_unknown', 503, 'Webhook delivery could not be confirmed.', true),
-            };
-            $wireResult = $this->wire->failure($problem, $call->traceparent,
-                $problem->status >= 500 ? WireOutcome::Unknown : WireOutcome::NotApplied);
-        } finally {
-            $request->attributes->remove(WireCall::class);
-            $request->attributes->remove('proxyma.webhook.pinned_ip');
-        }
-
-        $response = $this->wire->response($call, $wireResult);
-        return new Response($response->body, $response->status, $response->headers);
     }
 }

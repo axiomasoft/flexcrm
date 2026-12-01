@@ -39,7 +39,7 @@ final readonly class PostgresDispatchGuardRepository implements DispatchGuardSto
     {
         $from = match ($state) {
             'denied' => ['authorized', 'denied'],
-            'aborted_replayed' => ['denied', 'aborted_replayed'],
+            'aborted_replayed' => ['authorized', 'denied', 'aborted_replayed'],
             'unknown' => ['dispatching', 'unknown'],
             'settled' => ['dispatching', 'unknown', 'aborted_replayed'],
             default => throw new RuntimeException('Invalid dispatch guard transition.'),

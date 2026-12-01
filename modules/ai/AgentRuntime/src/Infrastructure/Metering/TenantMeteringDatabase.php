@@ -21,12 +21,19 @@ final readonly class TenantMeteringDatabase
     public function connection(): PostgresConnection
     {
         $db = $this->connections->connection('pgsql');
-        if (!$db instanceof PostgresConnection || !preg_match('/\Aacc_[0-9a-f]+\z/', $db->getDatabaseName())
+        if (!$db instanceof PostgresConnection || !self::isTenantDatabase($db->getDatabaseName())
             || !in_array($db->getConfig('username'), ['ai_gateway_runtime', 'ai_gateway_worker'], true)
             || $db->scalar("SELECT current_setting('server_version_num')::int / 10000 = 19", [], false) !== true) {
             throw new RuntimeException('AI metering requires a scoped PostgreSQL 19 AI tenant connection.');
         }
         return $db;
+    }
+
+    private static function isTenantDatabase(string $database): bool
+    {
+        return preg_match('/\Aacc_[0-9a-f]+\z/', $database) === 1
+            || (preg_match('/\Aacc_[0-9a-f]{16}_sim_([0-9a-f]{8})\z/', $database, $match) === 1
+                && $match[1] === getenv('FLEXCRM_TEST_RUN_ID') && app()->environment('testing'));
     }
 
     public function run(WireContext $context, Closure $work): mixed

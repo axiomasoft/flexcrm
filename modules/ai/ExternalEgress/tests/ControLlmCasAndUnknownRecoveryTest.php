@@ -15,6 +15,7 @@ use FlexCrm\Modules\AgentRuntime\Infrastructure\Metering\DispatchGuardStore;
 use FlexCrm\Modules\AgentRuntime\Infrastructure\Metering\DispatchOutcome;
 use FlexCrm\Modules\AgentRuntime\Infrastructure\Metering\MeteringWirePort;
 use FlexCrm\Modules\AgentRuntime\Infrastructure\Metering\ReceiptStorage;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 
@@ -24,10 +25,14 @@ final class ControLlmCasAndUnknownRecoveryTest extends TestCase
     private const EFFECT = 'decaf0decaf0decaf0decaf0decaf0decaf0decaf0decaf0decaf0decaf0abcd';
     private const RESERVATION = ['reservation_id' => self::ID, 'attempt_key' => 'attempt', 'metering_record_id' => self::ID];
 
-    public function test_fresh_denial_never_attempts_cas_or_provider_io(): void
+    #[DataProvider('denialReplayFlags')]
+    public function test_denial_never_attempts_cas_or_provider_io(bool $bodyReplay, bool $wireReplay): void
     {
         $wire = $this->createMock(MeteringWirePort::class);
-        $wire->expects(self::once())->method('call')->willReturn($this->authorization(false, false));
+        $denial = $this->authorization(false, $bodyReplay);
+        $wire->expects(self::once())->method('call')->willReturn($wireReplay
+            ? new WireReceipt($denial->operationId, $denial->inputHash, $denial->result->asReplay())
+            : $denial);
         $guards = $this->createMock(DispatchGuardStore::class);
         $guards->expects(self::never())->method('acquire');
         $guards->expects(self::once())->method('mark')->with(self::anything(), self::ID, 'attempt', 'denied');
@@ -41,6 +46,13 @@ final class ControLlmCasAndUnknownRecoveryTest extends TestCase
             return;
         }
         self::fail('The denial should stop dispatch.');
+    }
+
+    public static function denialReplayFlags(): iterable
+    {
+        yield 'fresh denial' => [false, false];
+        yield 'replayed denial in payload' => [true, false];
+        yield 'replayed denial in Wire envelope' => [false, true];
     }
 
     public function test_fresh_call_and_replayed_retry_send_exactly_once(): void

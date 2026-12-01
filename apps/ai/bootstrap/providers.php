@@ -13,7 +13,7 @@ return [
     PackmanServiceProvider::class,
     PluginsServiceProvider::class,
     SchemaServiceProvider::class,
-    ExternalEgressServiceProvider::class,
     ProxymaServiceProvider::class,
+    ExternalEgressServiceProvider::class,
     AgentRuntimeServiceProvider::class,
 ];

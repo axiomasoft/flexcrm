@@ -11,6 +11,7 @@ use FlexChassis\Wire\WireProtocol;
 use FlexCrm\Modules\ExternalEgress\Contracts\WebhookEgressPort;
 use FlexCrm\Modules\ExternalEgress\Infrastructure\Proxyma\WebhookProxymaTransport;
 use FlexCrm\Modules\ExternalEgress\Infrastructure\Proxyma\WebhookProxymaWireEndpoint;
+use FlexCrm\Modules\ExternalEgress\Presentation\Wire\DeliverWebhookWireController;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Routing\Router;
@@ -26,7 +27,6 @@ final class ExternalEgressServiceProvider extends ServiceProvider
         $this->app->bind(WireProtocol::class, static fn () => new WireProtocol(new WireHeaderConfig('FlexCrm', 'ai'),
             new MountedWireKeys(new FileSecrets((string) config('proxyma.policy.project_defaults.wire_key_directory')))));
         $this->app->bind(WebhookEgressPort::class, WebhookProxymaTransport::class);
-        $this->app->bind(WebhookProxymaWireEndpoint::class, WebhookProxymaTransport::wireEndpoint(...));
         $this->app->bind(Authorizer::class, WebhookProxymaTransport::authorization(...));
         $this->app->bind(TenantContextResolver::class, WebhookProxymaTransport::authorization(...));
         $this->app->bind(PhysicalTransport::class, WebhookProxymaTransport::physical(...));
@@ -47,9 +47,8 @@ final class ExternalEgressServiceProvider extends ServiceProvider
             throw new \RuntimeException('Proxyma requires host-managed migrations.');
         }
         if (!$this->app->routesAreCached()) {
-            $router->post('/internal/v1/proxyma/deliver-webhook',
-                'FlexCrm\\Modules\\ExternalEgress\\Presentation\\Wire\\DeliverWebhookWireController')
-                ->name('ai.proxyma.deliver_webhook');
+            $router->post(WebhookProxymaWireEndpoint::PATH, DeliverWebhookWireController::class)
+                ->name(WebhookProxymaWireEndpoint::OPERATION);
         }
     }
 }

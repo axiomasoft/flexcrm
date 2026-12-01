@@ -68,7 +68,7 @@ final readonly class ControLlmWireMeteringAdapter implements AiMeteringPort
             'replayed' => $authorization->replayed || $data->replayed,
         ];
 
-        if ($result->dispatchAuthorized !== true && $result->replayed === false) {
+        if ($result->dispatchAuthorized !== true) {
             $this->guards->mark($context, $id, $attempt, 'denied');
             throw new DispatchOutcome('ai-credits-exhausted', 402);
         }
