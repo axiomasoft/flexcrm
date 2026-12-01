@@ -2,6 +2,18 @@
 
 declare(strict_types=1);
 
+use FlexCrm\Modules\AgentRuntime\Infrastructure\Metering\AgentRuntimeServiceProvider;
+use FlexCrm\Modules\ExternalEgress\Infrastructure\ExternalEgressServiceProvider;
+use Packman\PackmanServiceProvider;
+use Packman\Plugins\Laravel\PluginsServiceProvider;
+use Packman\Schema\Laravel\SchemaServiceProvider;
+use Proxyma\Laravel\ProxymaServiceProvider;
+
 return [
-    // Explicit deterministic ServiceProvider registration (W2: dont-discover = ["*"])
+    PackmanServiceProvider::class,
+    PluginsServiceProvider::class,
+    SchemaServiceProvider::class,
+    ExternalEgressServiceProvider::class,
+    ProxymaServiceProvider::class,
+    AgentRuntimeServiceProvider::class,
 ];

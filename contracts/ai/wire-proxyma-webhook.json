@@ -1,0 +1,150 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:flexcrm:ai:wire:proxyma-webhook:v1",
+  "title": "Governed outbound webhook delivery",
+  "x-required-headers": [
+    "FlexCrm-Context",
+    "FlexCrm-Signature",
+    "FlexCrm-Operation-Id",
+    "X-FlexCrm-Content-Digest",
+    "FlexCrm-Deadline-Remaining-Ms",
+    "Idempotency-Key",
+    "traceparent"
+  ],
+  "x-issuer-cell": "comms",
+  "x-audience-cell": "ai",
+  "x-operations": {
+    "ai.proxyma.deliver_webhook": {
+      "method": "POST",
+      "path": "/internal/v1/proxyma/deliver-webhook",
+      "idempotencyRequired": true,
+      "request": {
+        "$ref": "#/$defs/DeliveryRequest"
+      },
+      "response": {
+        "$ref": "#/$defs/DeliveryReceipt"
+      }
+    }
+  },
+  "$ref": "#/$defs/DeliveryReceipt",
+  "$defs": {
+    "DeliveryRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "subscription_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "target_url": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https://",
+          "maxLength": 8192
+        },
+        "body_base64": {
+          "type": "string",
+          "contentEncoding": "base64",
+          "minLength": 1,
+          "maxLength": 349528
+        },
+        "headers": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "X-FlexCrm-Delivery-Id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "X-FlexCrm-Webhook-Timestamp": {
+              "type": "string",
+              "pattern": "^[0-9]{1,10}$"
+            },
+            "X-FlexCrm-Signature": {
+              "type": "string",
+              "pattern": "^t=[0-9]{1,10}(,v1=[a-f0-9]{64}){1,2}$"
+            },
+            "X-FlexCrm-Event-Type": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "X-FlexCrm-Event-Id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "traceparent": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          },
+          "required": [
+            "X-FlexCrm-Delivery-Id",
+            "X-FlexCrm-Webhook-Timestamp",
+            "X-FlexCrm-Signature",
+            "X-FlexCrm-Event-Type",
+            "X-FlexCrm-Event-Id",
+            "traceparent"
+          ]
+        }
+      },
+      "required": [
+        "subscription_id",
+        "target_url",
+        "body_base64",
+        "headers"
+      ]
+    },
+    "DeliveryReceipt": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "delivery_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "attempt_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "http_status": {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 599
+        },
+        "pinned_ip": {
+          "type": "string",
+          "anyOf": [
+            {
+              "format": "ipv4"
+            },
+            {
+              "format": "ipv6"
+            }
+          ]
+        },
+        "receipt_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "replayed": {
+          "type": "boolean"
+        },
+        "retry_after_seconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 86400
+        }
+      },
+      "required": [
+        "delivery_id",
+        "attempt_id",
+        "http_status",
+        "pinned_ip",
+        "receipt_sha256",
+        "replayed"
+      ]
+    }
+  }
+}

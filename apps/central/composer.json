@@ -28,7 +28,9 @@
         "axiomasoft/controllm-contracts": "0.1.0",
         "axiomasoft/controllm": "0.1.0",
         "axiomasoft/controllm-tariffler": "0.1.0",
-        "axiomasoft/controllm-laravel": "0.1.0"
+        "axiomasoft/controllm-laravel": "0.1.0",
+        "ext-bcmath": "*",
+        "ext-sodium": "*"
     },
     "conflict": {
         "axiomasoft/corex": "*",
@@ -278,5 +280,10 @@
         }
     },
     "minimum-stability": "stable",
-    "prefer-stable": true
+    "prefer-stable": true,
+    "autoload": {
+        "psr-4": {
+            "FlexCrm\\Modules\\AiMetering\\": "../../modules/central/AiMetering/src/"
+        }
+    }
 }

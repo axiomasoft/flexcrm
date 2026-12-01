@@ -32,7 +32,9 @@
         "agentools/platform-postgres": "0.1.0",
         "agentools/platform-model-adapter": "0.1.0",
         "agentools/platform-chatom": "0.1.0",
-        "agentools/platform-knowledge": "0.1.0"
+        "agentools/platform-knowledge": "0.1.0",
+        "ext-curl": "*",
+        "ext-hash": "*"
     },
     "conflict": {
         "axiomasoft/corex": "*"
@@ -361,5 +363,11 @@
         }
     },
     "minimum-stability": "stable",
-    "prefer-stable": true
+    "prefer-stable": true,
+    "autoload": {
+        "psr-4": {
+            "FlexCrm\\Modules\\AgentRuntime\\": "../../modules/ai/AgentRuntime/src/",
+            "FlexCrm\\Modules\\ExternalEgress\\": "../../modules/ai/ExternalEgress/src/"
+        }
+    }
 }

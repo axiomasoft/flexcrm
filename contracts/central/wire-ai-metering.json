@@ -1,0 +1,835 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:flexcrm:central:wire:ai-metering:v2",
+  "title": "AI metering Wire v2",
+  "x-required-headers": [
+    "FlexCrm-Context",
+    "FlexCrm-Signature",
+    "FlexCrm-Operation-Id",
+    "X-FlexCrm-Content-Digest",
+    "FlexCrm-Deadline-Remaining-Ms",
+    "Idempotency-Key",
+    "traceparent"
+  ],
+  "x-issuer-cell": "ai",
+  "x-audience-cell": "central",
+  "x-operations": {
+    "cp.ai_metering.budget_preview": {
+      "method": "POST",
+      "path": "/internal/v1/ai-metering/budget-preview",
+      "idempotencyRequired": true,
+      "request": {
+        "$ref": "#/$defs/BudgetRequest"
+      },
+      "response": {
+        "$ref": "#/$defs/Budget"
+      }
+    },
+    "cp.ai_metering.reserve_v2": {
+      "method": "POST",
+      "path": "/internal/v1/ai-metering/reserve-v2",
+      "idempotencyRequired": true,
+      "request": {
+        "$ref": "#/$defs/ReserveRequest"
+      },
+      "response": {
+        "$ref": "#/$defs/Reservation"
+      }
+    },
+    "cp.ai_metering.authorize_dispatch": {
+      "method": "POST",
+      "path": "/internal/v1/ai-metering/authorize-dispatch",
+      "idempotencyRequired": true,
+      "request": {
+        "$ref": "#/$defs/ReservationBinding"
+      },
+      "response": {
+        "$ref": "#/$defs/DispatchAuthorization"
+      }
+    },
+    "cp.ai_metering.capture_v2": {
+      "method": "POST",
+      "path": "/internal/v1/ai-metering/capture-v2",
+      "idempotencyRequired": true,
+      "request": {
+        "$ref": "#/$defs/SettlementRequest"
+      },
+      "response": {
+        "$ref": "#/$defs/Settlement"
+      }
+    },
+    "cp.ai_metering.record_overdraft_v2": {
+      "method": "POST",
+      "path": "/internal/v1/ai-metering/record-overdraft-v2",
+      "idempotencyRequired": true,
+      "request": {
+        "$ref": "#/$defs/SettlementRequest"
+      },
+      "response": {
+        "$ref": "#/$defs/Settlement"
+      }
+    },
+    "cp.ai_metering.release_v2": {
+      "method": "POST",
+      "path": "/internal/v1/ai-metering/release-v2",
+      "idempotencyRequired": true,
+      "request": {
+        "$ref": "#/$defs/ReleaseRequest"
+      },
+      "response": {
+        "$ref": "#/$defs/Release"
+      }
+    },
+    "cp.ai_metering.refund_v2": {
+      "method": "POST",
+      "path": "/internal/v1/ai-metering/refund-v2",
+      "idempotencyRequired": true,
+      "request": {
+        "$ref": "#/$defs/RefundRequest"
+      },
+      "response": {
+        "$ref": "#/$defs/Settlement"
+      }
+    },
+    "cp.ai_metering.renew_v2": {
+      "method": "POST",
+      "path": "/internal/v1/ai-metering/renew-v2",
+      "idempotencyRequired": true,
+      "request": {
+        "$ref": "#/$defs/RenewRequest"
+      },
+      "response": {
+        "$ref": "#/$defs/Renew"
+      }
+    },
+    "cp.ai_metering.status_v2": {
+      "method": "POST",
+      "path": "/internal/v1/ai-metering/status-v2",
+      "idempotencyRequired": true,
+      "request": {
+        "$ref": "#/$defs/StatusRequest"
+      },
+      "response": {
+        "$ref": "#/$defs/Status"
+      }
+    }
+  },
+  "$ref": "#/$defs/Reservation",
+  "$defs": {
+    "BudgetRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "provider": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "prompt_tokens": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000000
+        },
+        "max_output_tokens": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000000
+        },
+        "max_reasoning_tokens": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "max_credits_per_run": {
+          "type": "string",
+          "pattern": "^(?:0|[1-9][0-9]{0,27}|10000000000000000000000000000)$"
+        },
+        "max_audio_input_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000000
+        },
+        "max_audio_output_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000000
+        }
+      },
+      "required": [
+        "provider",
+        "model",
+        "prompt_tokens",
+        "max_output_tokens",
+        "max_credits_per_run"
+      ]
+    },
+    "ReserveRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "provider": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "prompt_tokens": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000000
+        },
+        "max_output_tokens": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000000
+        },
+        "max_reasoning_tokens": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "max_credits_per_run": {
+          "type": "string",
+          "pattern": "^(?:0|[1-9][0-9]{0,27}|10000000000000000000000000000)$"
+        },
+        "attempt_key": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9:._-]{1,96}$"
+        },
+        "max_audio_input_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000000
+        },
+        "max_audio_output_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000000
+        }
+      },
+      "required": [
+        "provider",
+        "model",
+        "prompt_tokens",
+        "max_output_tokens",
+        "max_credits_per_run",
+        "attempt_key"
+      ]
+    },
+    "Budget": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "clamped_max_output_tokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "clamped_max_reasoning_tokens": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000000
+        },
+        "reserved_credits_minor": {
+          "type": "string",
+          "pattern": "^(?:0|[1-9][0-9]{0,27}|10000000000000000000000000000)$"
+        },
+        "rate_card_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "provider": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "credits_per_usd": {
+          "type": "string",
+          "pattern": "^(?:0|[1-9][0-9]{0,27}|10000000000000000000000000000)$"
+        },
+        "max_audio_input_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000000
+        },
+        "max_audio_output_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000000
+        }
+      },
+      "required": [
+        "clamped_max_output_tokens",
+        "clamped_max_reasoning_tokens",
+        "reserved_credits_minor",
+        "rate_card_id",
+        "provider",
+        "model",
+        "credits_per_usd",
+        "max_audio_input_ms",
+        "max_audio_output_ms"
+      ]
+    },
+    "Reservation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "clamped_max_output_tokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "clamped_max_reasoning_tokens": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000000
+        },
+        "reserved_credits_minor": {
+          "type": "string",
+          "pattern": "^(?:0|[1-9][0-9]{0,27}|10000000000000000000000000000)$"
+        },
+        "rate_card_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "provider": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "credits_per_usd": {
+          "type": "string",
+          "pattern": "^(?:0|[1-9][0-9]{0,27}|10000000000000000000000000000)$"
+        },
+        "reservation_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "attempt_key": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9:._-]{1,96}$"
+        },
+        "metering_record_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "dispatch_fence": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "state_version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "max_audio_input_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000000
+        },
+        "max_audio_output_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000000
+        }
+      },
+      "required": [
+        "clamped_max_output_tokens",
+        "clamped_max_reasoning_tokens",
+        "reserved_credits_minor",
+        "rate_card_id",
+        "provider",
+        "model",
+        "credits_per_usd",
+        "reservation_id",
+        "attempt_key",
+        "metering_record_id",
+        "dispatch_fence",
+        "state_version",
+        "max_audio_input_ms",
+        "max_audio_output_ms"
+      ]
+    },
+    "ReservationBinding": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "reservation_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "attempt_key": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9:._-]{1,96}$"
+        }
+      },
+      "required": [
+        "reservation_id",
+        "attempt_key"
+      ]
+    },
+    "DispatchAuthorization": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "reservation_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "attempt_key": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9:._-]{1,96}$"
+        },
+        "dispatch_authorized": {
+          "type": "boolean"
+        },
+        "replayed": {
+          "type": "boolean"
+        },
+        "external_effect_key": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "dispatch_fence": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "limits": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "max_output_tokens": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100000000
+            },
+            "max_reasoning_tokens": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100000000
+            },
+            "max_audio_input_ms": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100000000
+            },
+            "max_audio_output_ms": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100000000
+            }
+          },
+          "required": [
+            "max_output_tokens",
+            "max_reasoning_tokens",
+            "max_audio_input_ms",
+            "max_audio_output_ms"
+          ]
+        }
+      },
+      "required": [
+        "reservation_id",
+        "attempt_key",
+        "dispatch_authorized",
+        "replayed"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "dispatch_authorized": {
+                "const": true
+              },
+              "replayed": {
+                "const": false
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "external_effect_key",
+              "dispatch_fence",
+              "limits"
+            ]
+          }
+        }
+      ]
+    },
+    "ProviderReceipt": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "physical_call_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "dispatch_fence": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "prompt_tokens": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000000
+        },
+        "completion_tokens": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000000
+        },
+        "reasoning_tokens": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000000
+        },
+        "overdraft": {
+          "type": "boolean"
+        },
+        "audio_input_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000000
+        },
+        "audio_output_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000000
+        }
+      },
+      "required": [
+        "physical_call_id",
+        "dispatch_fence",
+        "prompt_tokens",
+        "completion_tokens",
+        "reasoning_tokens"
+      ]
+    },
+    "SettlementRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "reservation_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "attempt_key": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9:._-]{1,96}$"
+        },
+        "dispatch_fence": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "receipt_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "receipt": {
+          "$ref": "#/$defs/ProviderReceipt"
+        }
+      },
+      "required": [
+        "reservation_id",
+        "attempt_key",
+        "dispatch_fence",
+        "receipt_sha256",
+        "receipt"
+      ]
+    },
+    "Settlement": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "reservation_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "reserve_pending",
+            "reserve_denied",
+            "reserved",
+            "dispatching",
+            "settle_pending",
+            "overdraft_pending",
+            "release_pending",
+            "refund_pending",
+            "settled",
+            "settled_conservative",
+            "reconciled_overdraft",
+            "unknown",
+            "abandoned_unknown",
+            "platform_absorbed",
+            "released"
+          ]
+        },
+        "billable_credits_minor": {
+          "type": "string",
+          "pattern": "^(?:0|[1-9][0-9]{0,27}|10000000000000000000000000000)$"
+        },
+        "usage_digest": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "reservation_id",
+        "state",
+        "billable_credits_minor",
+        "usage_digest"
+      ]
+    },
+    "ReleaseRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "reservation_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "attempt_key": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9:._-]{1,96}$"
+        },
+        "dispatch_fence": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "no_effect_evidence": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        }
+      },
+      "required": [
+        "reservation_id",
+        "attempt_key"
+      ]
+    },
+    "Release": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "reservation_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "state": {
+          "const": "released"
+        }
+      },
+      "required": [
+        "reservation_id",
+        "state"
+      ]
+    },
+    "RefundRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "reservation_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "attempt_key": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9:._-]{1,96}$"
+        },
+        "dispatch_fence": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "receipt_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "receipt": {
+          "$ref": "#/$defs/ProviderReceipt"
+        },
+        "predecessor_digest": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        }
+      },
+      "required": [
+        "reservation_id",
+        "attempt_key",
+        "dispatch_fence",
+        "receipt_sha256",
+        "receipt",
+        "predecessor_digest"
+      ]
+    },
+    "RenewRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "reservation_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "attempt_key": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9:._-]{1,96}$"
+        },
+        "lease_until": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "reservation_id",
+        "attempt_key",
+        "lease_until"
+      ]
+    },
+    "Renew": {
+      "type": "object",
+      "required": [
+        "accepted",
+        "reservation_id",
+        "dispatch_fence",
+        "state_version",
+        "lease_until"
+      ]
+    },
+    "StatusRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "reservation_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "attempt_key": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9:._-]{1,96}$"
+        },
+        "dispatch_fence": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "report_unknown": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "reservation_id",
+        "attempt_key"
+      ]
+    },
+    "Status": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "reservation_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "attempt_key": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9:._-]{1,96}$"
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "reserve_pending",
+            "reserve_denied",
+            "reserved",
+            "dispatching",
+            "settle_pending",
+            "overdraft_pending",
+            "release_pending",
+            "refund_pending",
+            "settled",
+            "settled_conservative",
+            "reconciled_overdraft",
+            "unknown",
+            "abandoned_unknown",
+            "platform_absorbed",
+            "released"
+          ]
+        },
+        "dispatch_fence": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "external_effect_key": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reservation_state": {
+          "type": "string"
+        },
+        "state_version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "lease_until": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "reservation_id",
+        "attempt_key",
+        "state",
+        "dispatch_fence",
+        "external_effect_key"
+      ]
+    }
+  }
+}
