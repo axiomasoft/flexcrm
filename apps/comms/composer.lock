@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "1b35b5e7bc138438005a937a55c40a1d",
+    "content-hash": "cf01f5b128089f9d592ef82d8c20298c",
     "packages": [
         {
             "name": "axiomasoft/chatom",
@@ -2323,6 +2323,33 @@
             },
             "time": "2023-08-08T05:53:35+00:00",
             "published-time": "2023-08-08T08:34:49+00:00"
+        },
+        {
+            "name": "flexcrm/notifications",
+            "version": "0.1.0",
+            "dist": {
+                "type": "path",
+                "url": "../../modules/comms/Notifications",
+                "reference": "fcc21f6b818937d60ee38182ed8ad13707db073a"
+            },
+            "require": {
+                "laravel/framework": "^13.44",
+                "laravel/reverb": ">=1.14.0 <=1.14.0",
+                "php": "^8.6"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "FlexCrm\\Modules\\Notifications\\": "src/"
+                }
+            },
+            "license": [
+                "proprietary"
+            ],
+            "description": "Comms notification inbox and tenant realtime intents",
+            "transport-options": {
+                "relative": true
+            }
         },
         {
             "name": "fruitcake/php-cors",

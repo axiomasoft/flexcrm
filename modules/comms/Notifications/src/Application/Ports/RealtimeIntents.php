@@ -1,0 +1,19 @@
+<?php
+
+declare(strict_types=1);
+
+namespace FlexCrm\Modules\Notifications\Application\Ports;
+
+use FlexChassis\Kernel\Scope\ScopeContext;
+use FlexCrm\Modules\Notifications\Domain\RealtimeIntent;
+
+interface RealtimeIntents
+{
+    public function claim(ScopeContext $scope, bool $notification, bool $reconcile): ?RealtimeIntent;
+
+    public function canPublish(ScopeContext $scope, RealtimeIntent $intent): bool;
+
+    public function finish(ScopeContext $scope, RealtimeIntent $intent, string $state): bool;
+
+    public function expireLeases(ScopeContext $scope): int;
+}

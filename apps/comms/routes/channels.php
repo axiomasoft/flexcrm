@@ -1,0 +1,177 @@
+<?php
+
+declare(strict_types=1);
+
+use FlexCrm\Modules\Messenger\Application\Actions\EntityDiscussions\EnsureEntityChannelHandler;
+use FlexCrm\Modules\Messenger\Application\Ports\MessengerTransaction;
+use FlexCrm\Modules\Messenger\Application\Services\ChannelPolicy;
+use FlexCrm\Modules\Messenger\Application\Services\EntityDiscussions\CrmEntityChannelPolicy;
+use FlexCrm\Modules\Messenger\Domain\EntityDiscussions\EntityChannel;
+use FlexCrm\Modules\Messenger\Domain\EntityDiscussions\EntityReference;
+use FlexCrm\Modules\Messenger\Domain\MessengerAccess;
+use FlexCrm\Modules\Messenger\Domain\MessengerProblem;
+use FlexCrm\Modules\Notifications\Application\Ports\ChannelVersions;
+use FlexCrm\Modules\Notifications\Application\Ports\RealtimeChannelAccess;
+use FlexCrm\Modules\Notifications\Contracts\RealtimeChannelNames;
+use FlexCrm\Modules\Notifications\Domain\RealtimePrincipal;
+use FlexCrm\Modules\Notifications\Domain\NotificationInput;
+use FlexCrm\Modules\Notifications\Application\Ports\RealtimeChannelResources;
+use FlexCrm\Modules\Notifications\Presentation\Http\RealtimeAuthController;
+use FlexCrm\Modules\Notifications\Presentation\Http\RealtimePrincipalResolver;
+use Illuminate\Foundation\Application;
+use Illuminate\Http\Request;
+use Illuminate\Routing\Router;
+
+return static function (Application $app, Router $router): void {
+    $app->bindIf(RealtimePrincipalResolver::class, static fn () => new class implements RealtimePrincipalResolver {
+        public function resolve(Request $request): ?RealtimePrincipal
+        {
+            $access = $request->attributes->get(MessengerAccess::class);
+            if (!$access instanceof MessengerAccess) {
+                return null;
+            }
+            $admission = $request->attributes->get(RealtimePrincipal::class);
+            if ($admission instanceof RealtimePrincipal && $admission->scope === $access->scope) {
+                return $admission;
+            }
+
+            $user = $request->user();
+            if ($user === null || (string) $user->getAuthIdentifier() !== $access->actorId) {
+                return null;
+            }
+            $token = method_exists($user, 'currentAccessToken') ? $user->currentAccessToken() : null;
+            if ($token instanceof \Illuminate\Database\Eloquent\Model && $token->getKey() !== null) {
+                $session = 'token:'.$token->getKey();
+            } elseif ($request->hasSession() && $request->session()->isStarted()) {
+                $session = 'session:'.$request->session()->getId();
+            } else {
+                return null;
+            }
+
+            return new RealtimePrincipal($access->scope, hash('sha256', $session));
+        }
+    });
+    $app->bindIf(RealtimeChannelAccess::class, static fn (Application $app) => new class($app) implements RealtimeChannelAccess {
+        public function __construct(private readonly Application $app) {}
+
+        public function allows(RealtimePrincipal $principal, array $channel): bool
+        {
+            $access = $this->app->make('request')->attributes->get(MessengerAccess::class);
+            if (!$access instanceof MessengerAccess || $access->scope !== $principal->scope
+                || $channel['account'] !== $principal->accountHex) {
+                return false;
+            }
+            if ($channel['type'] === 'user') {
+                return $channel['id'] === $access->actorId;
+            }
+
+            $tx = $this->app->make(MessengerTransaction::class);
+            if ($channel['type'] === 'ent') {
+                $access->require('comms.messenger.enabled');
+                if ($channel['version'] === null) {
+                    return false;
+                }
+                $coordinates = $tx->run($access->scope, fn () => $this->app->make(RealtimeChannelResources::class)
+                    ->entity($access->companyId, $channel['id'], $channel['version']));
+                if ($coordinates === null) {
+                    return false;
+                }
+                $entity = new EntityReference($coordinates['entity_type'], $coordinates['entity_id']);
+                $this->app->make(CrmEntityChannelPolicy::class)->authorize($access, $entity,
+                    new EntityChannel($channel['id'], $channel['version'], 'active'), null);
+
+                return $tx->run($access->scope, fn () => $this->app->make(EnsureEntityChannelHandler::class)
+                    ->authorizedChannel($access, $entity, $channel['version'])->channelId) === $channel['id'];
+            }
+
+            return $tx->run($access->scope, fn () => match ($channel['type']) {
+                'msg' => (int) $this->app->make(ChannelPolicy::class)->authorize($access, $channel['id'])['acl_version'] === $channel['version'],
+                'omni' => in_array('comms.omnichannel.read', $access->capabilities, true)
+                    && $this->app->make(ChannelVersions::class)->current('omni', $channel['id']) === $channel['version'],
+                'company', 'dept', 'group' => $this->app->make(RealtimeChannelResources::class)->member($channel['type'], $channel['id']),
+                default => false,
+            });
+        }
+    });
+
+    if ($app->routesAreCached()) {
+        return;
+    }
+    foreach (['/broadcasting/user-auth', '/api/v1/realtime/user-auth'] as $path) {
+        $router->post($path, [RealtimeAuthController::class, 'user'])->middleware('api');
+    }
+    foreach (['/broadcasting/auth', '/api/v1/realtime/auth'] as $path) {
+        $router->post($path, [RealtimeAuthController::class, 'channel'])->middleware('api');
+    }
+    $router->post('/api/v1/comms/sync/bootstrap', static function (Request $request, RealtimePrincipalResolver $principals,
+        RealtimeChannelNames $names, RealtimeChannelAccess $channels, RealtimeChannelResources $resources,
+        MessengerTransaction $tx, ChannelVersions $versions) {
+        $principal = $principals->resolve($request) ?? abort(403);
+        $access = $request->attributes->get(MessengerAccess::class);
+        $requested = $request->input('channels');
+        if (!is_array($requested) || count($requested) > 20 || ($requested !== [] && array_is_list($requested))) {
+            abort(422);
+        }
+        $result = [];
+        foreach ($requested as $rawId => $state) {
+            $id = (string) $rawId;
+            $version = is_array($state) ? $state['acl_version'] ?? null : null;
+            $after = is_array($state) ? $state['after_message_id'] ?? null : null;
+            $revision = is_array($state) ? $state['since_revision'] ?? 0 : null;
+            try {
+                NotificationInput::uuid($id);
+                if ($after !== null) {
+                    NotificationInput::uuid($after);
+                }
+            } catch (InvalidArgumentException) {
+                abort(422);
+            }
+            if (!is_int($version) || $version < 1 || !is_int($revision) || $revision < 0) {
+                abort(422);
+            }
+
+            $result[$id] = ['status' => 'revoked'];
+            foreach (['msg', 'ent', 'omni'] as $space) {
+                $destination = $names->parse('private-'.$names->versioned($principal->accountHex, $space, $id, $version));
+                try {
+                    if ($destination === null || !$channels->allows($principal, $destination)) {
+                        continue;
+                    }
+                    if ($space !== 'omni' && !$access instanceof MessengerAccess) {
+                        continue;
+                    }
+                    $result[$id] = $tx->run($principal->scope, static function () use (
+                        $access, $versions, $resources, $space, $id, $version, $after, $revision,
+                    ): array {
+                        if ($versions->current($space, $id, lock: true) !== $version) {
+                            return ['status' => 'revoked'];
+                        }
+                        if ($space === 'ent') {
+                            $entity = $resources->entity($access->companyId, $id, $version);
+                            if ($entity === null) {
+                                return ['status' => 'revoked'];
+                            }
+                            app(EnsureEntityChannelHandler::class)->authorizedChannel($access,
+                                new EntityReference($entity['entity_type'], $entity['entity_id']), $version);
+                        } elseif ($space === 'msg') {
+                            app(ChannelPolicy::class)->authorize($access, $id);
+                        }
+
+                        $items = $after === null && $revision > 0 ? null : $resources->delta($space, $id, $after);
+
+                        return $items === null
+                            ? ['status' => 'gap_repair_required']
+                            : ['status' => 'delta', 'acl_version' => $version, 'messages' => $items];
+                    });
+                    break;
+                } catch (MessengerProblem $problem) {
+                    if (!in_array($problem->status, [403, 404, 409], true)) {
+                        throw $problem;
+                    }
+                }
+            }
+        }
+
+        return response()->json(['channels' => $result], headers: ['Cache-Control' => 'no-store']);
+    })->middleware('api');
+};

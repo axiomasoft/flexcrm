@@ -1,0 +1,107 @@
+<?php
+
+declare(strict_types=1);
+
+namespace FlexCrm\Modules\Notifications\Infrastructure\Outbox;
+
+use FlexChassis\Kernel\Scope\ScopeContext;
+use FlexChassis\Outbox\Contracts\ConsumedDelivery;
+use FlexChassis\Outbox\Contracts\ConsumerHandlerInterface;
+use FlexCrm\Modules\Notifications\Application\Actions\DispatchNotificationBatchHandler;
+use FlexCrm\Modules\Notifications\Domain\NotificationInput;
+use FlexCrm\Modules\Notifications\Infrastructure\NotificationProcessScope;
+use FlexCrm\Modules\Notifications\Application\Ports\NotificationEventStore;
+use RuntimeException;
+
+final readonly class NotificationEvents implements ConsumerHandlerInterface
+{
+    private const array REVOKES = [
+        'access.active_role.switched' => ['crm', 'intra_account', 'user_id'],
+        'access.assignment.revoked' => ['crm', 'intra_account', 'user_id'],
+        'identity.membership.revoked' => ['central', 'cross_plane', 'identity_id'],
+        'org.user.deactivated' => ['crm', 'intra_account', 'user_id'],
+    ];
+
+    public function __construct(
+        private NotificationProcessScope $scopes,
+        private NotificationEventStore $repository,
+        private DispatchNotificationBatchHandler $dispatch,
+    ) {}
+
+    public function consumerName(): string
+    {
+        return 'notifications';
+    }
+
+    public function handle(ConsumedDelivery $delivery): void
+    {
+        $event = $delivery->envelope;
+        if ($this->handleRevocation($delivery)) {
+            return;
+        }
+        if (!in_array($event->eventType, ['soc.post.published', 'soc.post.ack_reminder_due'], true)) {
+            return;
+        }
+        $scope = $this->scope($delivery, 'comms', 'intra_account');
+        $company = NotificationInput::uuid($event->scopeId);
+        $post = NotificationInput::uuid($event->payload['post_id'] ?? null);
+        if (($event->payload['is_mandatory_immediate'] ?? null) !== true) {
+            return;
+        }
+        if ($event->eventType === 'soc.post.ack_reminder_due') {
+            $source = NotificationInput::uuid($event->payload['source_event_id'] ?? null);
+            $user = NotificationInput::uuid($event->payload['recipient_id'] ?? null);
+            $this->repository->batch($scope, fn () => $this->dispatch->handle($company, [$this->ackItem($source, $user, $post)]));
+
+            return;
+        }
+
+        $cursor = null;
+        do {
+            $cursor = $this->repository->forTargets($scope, $company, $post, $event->eventId, $cursor,
+                fn (array $users, bool $personal) => $this->dispatch->handle($company, array_map(
+                    fn (string $user): object => $this->ackItem($event->eventId, $user, $post), $users,
+                ), $personal));
+        } while ($cursor !== null);
+    }
+
+    public function handleRevocation(ConsumedDelivery $delivery): bool
+    {
+        $event = $delivery->envelope;
+        $type = self::REVOKES[$event->eventType] ?? null;
+        if ($type === null) {
+            return false;
+        }
+        [$producer, $routing, $actorKey] = $type;
+        $scope = $this->scope($delivery, $producer, $routing);
+        $actor = NotificationInput::uuid($event->payload[$actorKey] ?? null);
+        if (($event->payload['account_id'] ?? $scope->accountId) !== $scope->accountId
+            || ($event->payload['company_id'] ?? $event->scopeId) !== $event->scopeId
+            || ($event->eventType === 'access.active_role.switched' && $event->actorType === 'human' && $actor !== $event->actorId)) {
+            throw new RuntimeException('Revocation subject and route do not match.');
+        }
+        $this->repository->clear($scope, $event->eventId, $actor, $event->scopeId);
+
+        return true;
+    }
+
+    private function scope(ConsumedDelivery $delivery, string $producer, string $routing): ScopeContext
+    {
+        $scope = $this->scopes->worker();
+        $event = $delivery->envelope;
+        if ($event->accountId !== $scope->accountId || $event->producerCell !== $producer
+            || $event->routingScope !== $routing || $event->schemaVersion !== 1 || $event->eventId !== $delivery->eventId) {
+            throw new RuntimeException('Notification delivery has an invalid producer or routing envelope.');
+        }
+
+        return $scope;
+    }
+
+    private function ackItem(string $source, string $recipient, string $post): object
+    {
+        return (object) [
+            'source_event_id' => $source, 'recipient_id' => $recipient,
+            'category' => 'requires_ack', 'payload' => (object) ['post_id' => $post],
+        ];
+    }
+}
