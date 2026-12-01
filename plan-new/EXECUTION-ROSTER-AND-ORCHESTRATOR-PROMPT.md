@@ -126,3 +126,13 @@
 
 - Основной промпт для старта последовательного выполнения всего плана: **[`prompts/01-MAIN-ORCHESTRATOR-LAUNCH-PROMPT.md`](prompts/01-MAIN-ORCHESTRATOR-LAUNCH-PROMPT.md)**
 - Промпт периодического аудита эффективности и самоконтроля (вызывается автоматически на `CP-2..CP-5`, а также вручную по вашему запросу в любой момент): **[`prompts/02-SUBAGENT-EFFICIENCY-AND-ANTIDRAG-AUDIT.md`](prompts/02-SUBAGENT-EFFICIENCY-AND-ANTIDRAG-AUDIT.md)**
+
+---
+
+## 6. Зафиксированные операционные грабли (переносимость между машинами)
+
+1. **`agy` + `Idle Watchdog`:** всегда запускать `agy` с `--output-format stream-json` (а не `--output-format json`, который буферизует весь вывод до конца хода и вызывает ложный `IDLE_TIMEOUT` во время активного чтения/мышления); глубина мониторинга файлов в `WATCH_DIR` должна быть `>= 8` (`find ... -maxdepth 8`).
+2. **Явный `--effort` в `agy`:** всегда передавать оба флага `--model <модель> --effort <medium|high|xhigh>` (чтобы гарантированно не наследовать `low` из настроек родительской сессии).
+3. **Каталог состояния супервизора:** если `/var/lib/flexcrm-supervisor` недоступен на запись (`Permission denied`), использовать `${FLEXCRM_SUPERVISOR_STATE_DIR:-$HOME/.local/state/flexcrm-supervisor/plan-new}` (вне git-дерева).
+4. **Инструменты хоста (`rg` / `php 8.6`):** если `rg` не установлен, в барьерах использовать `grep -rnE`; если системный `php` ниже `8.6`, запускать `php -l` через `docker run --rm -v ... php:8.6-fpm-trixie`.
+5. **Чистота worktree на карточках `E0.3..E11.4`:** каждая карточка монорепозитория выполняется в изолированном `git worktree`, после `APPROVED`-ревью вливается в `main` через `git merge --ff-only`, а временный worktree и candidate-ветка немедленно удаляются.
