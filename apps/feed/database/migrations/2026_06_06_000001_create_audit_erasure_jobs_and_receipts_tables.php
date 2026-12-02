@@ -91,14 +91,19 @@ return new class extends FlexTenantMigration
             CREATE INDEX sys_erasure_receipts_company_idx ON audit.sys_erasure_receipts (company_id, erasure_job_id);
             SQL);
 
+        $accountExpr = "(SELECT NULLIF(pg_catalog.current_setting('flexcrm.account_id', true), '')::uuid)";
         $companyActive = "(SELECT COALESCE(NULLIF(pg_catalog.current_setting('flexcrm.active_company_id', true), ''), NULLIF(pg_catalog.current_setting('flexcrm.company_id', true), ''))::uuid)";
-        $scope = "account_id = (SELECT NULLIF(pg_catalog.current_setting('flexcrm.account_id', true), '')::uuid)
+        $systemMode = "(SELECT pg_catalog.current_setting('flexcrm.company_mode', true)) = 'system'";
+        $scope = "account_id = {$accountExpr}
             AND company_id = {$companyActive}
             AND company_id = ANY ((SELECT COALESCE(NULLIF(pg_catalog.current_setting('flexcrm.visible_company_ids', true), '')::uuid[], ARRAY[]::uuid[]))::uuid[])";
-        $workerScope = "account_id = (SELECT NULLIF(pg_catalog.current_setting('flexcrm.account_id', true), '')::uuid)
-            AND (SELECT pg_catalog.current_setting('flexcrm.company_mode', true)) = 'system'
+        $workerScope = "account_id = {$accountExpr}
+            AND {$systemMode}
             AND company_id = {$companyActive}";
-        $deny = "false AND (SELECT NULLIF(pg_catalog.current_setting('flexcrm.account_id', true), '')::uuid) IS NOT NULL";
+        $workerScanScope = "account_id = {$accountExpr}
+            AND {$systemMode}
+            AND ({$companyActive} IS NULL OR company_id = {$companyActive})";
+        $deny = "false AND {$accountExpr} IS NOT NULL";
         $roles = 'feed_runtime, feed_worker';
 
         foreach (['sys_erasure_jobs', 'sys_erasure_receipts'] as $table) {
@@ -108,30 +113,26 @@ return new class extends FlexTenantMigration
                 GRANT SELECT, INSERT ON audit.{$table} TO {$roles};
                 GRANT SELECT, INSERT, UPDATE, DELETE, MAINTAIN ON TABLE audit.{$table} TO feed_maintenance;
                 GRANT SELECT ON TABLE audit.{$table} TO flexcrm_archiver, flexcrm_replicator;
-                CREATE POLICY erasure_select ON audit.{$table} AS PERMISSIVE FOR SELECT TO {$roles} USING ({$scope});
-                CREATE POLICY erasure_insert ON audit.{$table} AS PERMISSIVE FOR INSERT TO {$roles} WITH CHECK ({$scope});
                 CREATE POLICY erasure_maintenance ON audit.{$table} AS PERMISSIVE FOR ALL TO feed_maintenance USING (true) WITH CHECK (true);");
         }
+
+        $jobsSelect = "({$scope}) OR (current_user = 'feed_worker' AND {$workerScanScope})";
+        $jobsUpdate = "({$scope}) OR (current_user = 'feed_worker' AND {$workerScope})";
+        $receiptsScope = "({$scope}) OR (current_user = 'feed_worker' AND {$workerScope})";
 
         $db->unprepared(<<<SQL
             GRANT UPDATE (status, phase, spaces_checked, cell_receipts_json, inventory_snapshot, checkpoint,
                     held_artifacts, lease_token, lease_until, next_attempt_at) ON audit.sys_erasure_jobs TO {$roles};
-            CREATE POLICY erasure_update ON audit.sys_erasure_jobs AS PERMISSIVE FOR UPDATE TO {$roles} USING ({$scope}) WITH CHECK ({$scope});
+            CREATE POLICY erasure_select ON audit.sys_erasure_jobs AS PERMISSIVE FOR SELECT TO {$roles} USING ({$jobsSelect});
+            CREATE POLICY erasure_insert ON audit.sys_erasure_jobs AS PERMISSIVE FOR INSERT TO {$roles} WITH CHECK ({$scope});
+            CREATE POLICY erasure_update ON audit.sys_erasure_jobs AS PERMISSIVE FOR UPDATE TO {$roles} USING ({$jobsUpdate}) WITH CHECK ({$jobsUpdate});
             CREATE POLICY erasure_delete ON audit.sys_erasure_jobs AS PERMISSIVE FOR DELETE TO {$roles} USING ({$deny});
+
+            REVOKE UPDATE, DELETE, TRUNCATE ON audit.sys_erasure_receipts FROM {$roles};
+            CREATE POLICY erasure_select ON audit.sys_erasure_receipts AS PERMISSIVE FOR SELECT TO {$roles} USING ({$receiptsScope});
+            CREATE POLICY erasure_insert ON audit.sys_erasure_receipts AS PERMISSIVE FOR INSERT TO {$roles} WITH CHECK ({$receiptsScope});
             CREATE POLICY erasure_receipt_update ON audit.sys_erasure_receipts AS PERMISSIVE FOR UPDATE TO {$roles} USING ({$deny}) WITH CHECK ({$deny});
             CREATE POLICY erasure_receipt_delete ON audit.sys_erasure_receipts AS PERMISSIVE FOR DELETE TO {$roles} USING ({$deny});
-            REVOKE UPDATE, DELETE, TRUNCATE ON audit.sys_erasure_receipts FROM {$roles};
-
-            CREATE POLICY erasure_worker_scan ON audit.sys_erasure_jobs AS PERMISSIVE FOR SELECT TO feed_worker
-                USING (account_id = (SELECT NULLIF(pg_catalog.current_setting('flexcrm.account_id', true), '')::uuid)
-                    AND (SELECT pg_catalog.current_setting('flexcrm.company_mode', true)) = 'system'
-                    AND ({$companyActive} IS NULL OR company_id = {$companyActive}));
-            CREATE POLICY erasure_worker_update ON audit.sys_erasure_jobs AS PERMISSIVE FOR UPDATE TO feed_worker
-                USING ({$workerScope}) WITH CHECK ({$workerScope});
-            CREATE POLICY erasure_worker_receipt_read ON audit.sys_erasure_receipts AS PERMISSIVE FOR SELECT TO feed_worker
-                USING ({$workerScope});
-            CREATE POLICY erasure_worker_receipt_insert ON audit.sys_erasure_receipts AS PERMISSIVE FOR INSERT TO feed_worker
-                WITH CHECK ({$workerScope});
             SQL);
 
         $this->feedErasurePolicies($db);

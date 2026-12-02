@@ -168,17 +168,31 @@ return new class extends FlexTenantMigration
             )
             ->applyToTable();
 
+        $catalogMountsPredicate = <<<'SQL'
+            EXISTS (
+                SELECT 1
+                FROM public.tenant_binding tb
+                WHERE tb.binding_id = 1
+                  AND tb.account_id IS NOT NULL
+                  AND tb.account_id = (SELECT NULLIF(pg_catalog.current_setting('flexcrm.account_id', true), '')::uuid)
+            )
+            AND company_id = (SELECT COALESCE(
+                NULLIF(pg_catalog.current_setting('flexcrm.active_company_id', true), ''),
+                NULLIF(pg_catalog.current_setting('flexcrm.company_id', true), '')
+            )::uuid)
+            SQL;
+
         $rls->forTable('ai_catalog_mounts')
             ->forRuntimeRoles(['ai_gateway_runtime', 'ai_gateway_worker'])
             ->withMaintenanceRole('ai_gateway_maintenance')
             ->withDenyGuardGuc('flexcrm.account_id')
             ->readOnlyForRuntime(['ai_gateway_worker'], allowDelete: false)
             ->withCustomPredicates(
-                select: $predicate,
-                insert: $predicate,
-                updateUsing: $predicate,
-                updateCheck: $predicate,
-                delete: $predicate,
+                select: $catalogMountsPredicate,
+                insert: $catalogMountsPredicate,
+                updateUsing: $catalogMountsPredicate,
+                updateCheck: $catalogMountsPredicate,
+                delete: $catalogMountsPredicate,
             )
             ->applyToTable();
 

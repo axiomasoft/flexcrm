@@ -116,22 +116,28 @@ return new class extends FlexTenantMigration
             CREATE INDEX webhook_dlq_company_idx ON audit.webhook_dlq (company_id, dead_lettered_at DESC);
             SQL);
 
+        $accountExpr = "(SELECT NULLIF(pg_catalog.current_setting('flexcrm.account_id', true), '')::uuid)";
         $companyActive = "(SELECT COALESCE(NULLIF(pg_catalog.current_setting('flexcrm.active_company_id', true), ''), NULLIF(pg_catalog.current_setting('flexcrm.company_id', true), ''))::uuid)";
-        $scope = "account_id = (SELECT NULLIF(pg_catalog.current_setting('flexcrm.account_id', true), '')::uuid)
+        $scope = "account_id = {$accountExpr}
             AND company_id = {$companyActive}
             AND (company_id = ANY ((SELECT COALESCE(NULLIF(pg_catalog.current_setting('flexcrm.visible_company_ids', true), '')::uuid[], ARRAY[]::uuid[]))::uuid[])
                 OR ((SELECT pg_catalog.current_setting('flexcrm.company_mode', true)) = 'system' AND current_user = 'feed_worker'))";
-        $deny = "false AND (SELECT NULLIF(pg_catalog.current_setting('flexcrm.account_id', true), '')::uuid) IS NOT NULL";
+        $workerScanScope = "account_id = {$accountExpr}
+            AND (SELECT pg_catalog.current_setting('flexcrm.company_mode', true)) = 'system'
+            AND {$companyActive} IS NULL";
+        $scanReadScope = "({$scope}) OR (current_user = 'feed_worker' AND {$workerScanScope})";
+        $deny = "false AND {$accountExpr} IS NOT NULL";
         $roles = 'feed_runtime, feed_worker';
 
         foreach (['webhook_subscriptions', 'webhook_deliveries', 'webhook_dlq'] as $table) {
+            $selectScope = $table === 'webhook_dlq' ? $scope : $scanReadScope;
             $db->unprepared("ALTER TABLE audit.{$table} ENABLE ROW LEVEL SECURITY;
                 ALTER TABLE audit.{$table} FORCE ROW LEVEL SECURITY;
                 REVOKE ALL ON audit.{$table} FROM PUBLIC, {$roles};
                 GRANT SELECT, INSERT ON audit.{$table} TO {$roles};
                 GRANT SELECT, INSERT, UPDATE, DELETE, MAINTAIN ON TABLE audit.{$table} TO feed_maintenance;
                 GRANT SELECT ON TABLE audit.{$table} TO flexcrm_archiver, flexcrm_replicator;
-                CREATE POLICY webhook_select ON audit.{$table} AS PERMISSIVE FOR SELECT TO {$roles} USING ({$scope});
+                CREATE POLICY webhook_select ON audit.{$table} AS PERMISSIVE FOR SELECT TO {$roles} USING ({$selectScope});
                 CREATE POLICY webhook_insert ON audit.{$table} AS PERMISSIVE FOR INSERT TO {$roles} WITH CHECK ({$scope});
                 CREATE POLICY webhook_maintenance ON audit.{$table} AS PERMISSIVE FOR ALL TO feed_maintenance USING (true) WITH CHECK (true);");
         }
@@ -149,14 +155,6 @@ return new class extends FlexTenantMigration
             CREATE POLICY webhook_delete ON audit.webhook_deliveries AS PERMISSIVE FOR DELETE TO {$roles} USING ({$deny});
             CREATE POLICY webhook_dlq_update ON audit.webhook_dlq AS PERMISSIVE FOR UPDATE TO {$roles} USING ({$scope}) WITH CHECK ({$scope});
             CREATE POLICY webhook_dlq_delete ON audit.webhook_dlq AS PERMISSIVE FOR DELETE TO {$roles} USING ({$scope});
-            CREATE POLICY webhook_worker_scan ON audit.webhook_deliveries AS PERMISSIVE FOR SELECT TO feed_worker
-                USING (account_id = (SELECT NULLIF(pg_catalog.current_setting('flexcrm.account_id', true), '')::uuid)
-                    AND (SELECT pg_catalog.current_setting('flexcrm.company_mode', true)) = 'system'
-                    AND {$companyActive} IS NULL);
-            CREATE POLICY webhook_worker_scan ON audit.webhook_subscriptions AS PERMISSIVE FOR SELECT TO feed_worker
-                USING (account_id = (SELECT NULLIF(pg_catalog.current_setting('flexcrm.account_id', true), '')::uuid)
-                    AND (SELECT pg_catalog.current_setting('flexcrm.company_mode', true)) = 'system'
-                    AND {$companyActive} IS NULL);
             SQL);
     }
 

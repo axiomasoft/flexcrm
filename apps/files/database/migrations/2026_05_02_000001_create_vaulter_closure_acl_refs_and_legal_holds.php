@@ -114,13 +114,13 @@ return new class extends FlexTenantMigration
         $db->statement("REVOKE ALL ON {$relation} FROM PUBLIC, {$readers}, {$systemRoles}");
         $db->statement("GRANT SELECT ON {$relation} TO {$readers}, {$systemRoles}, flexcrm_archiver, flexcrm_replicator");
         $db->statement("GRANT INSERT ON {$relation} TO {$writers}, {$systemRoles}");
-        $db->statement("GRANT SELECT, INSERT, UPDATE, DELETE, MAINTAIN ON TABLE {$relation} TO office_files_maintenance");
+        $db->statement("GRANT MAINTAIN ON TABLE {$relation} TO office_files_maintenance");
         $db->statement("ALTER TABLE {$relation} ENABLE ROW LEVEL SECURITY");
         $db->statement("ALTER TABLE {$relation} FORCE ROW LEVEL SECURITY");
         $db->statement("CREATE POLICY p_{$table}_select ON {$relation} AS PERMISSIVE FOR SELECT TO {$readers} USING ({$read})");
         $db->statement("CREATE POLICY p_{$table}_insert ON {$relation} AS PERMISSIVE FOR INSERT TO {$writers} WITH CHECK ({$write})");
         if (!$insertOnly) {
-            $db->statement("GRANT UPDATE, DELETE ON {$relation} TO {$writers}, office_files_migrator");
+            $db->statement("GRANT UPDATE, DELETE ON {$relation} TO {$writers}, {$systemRoles}");
             $db->statement("CREATE POLICY p_{$table}_update ON {$relation} AS PERMISSIVE FOR UPDATE TO {$writers} USING ({$write}) WITH CHECK ({$write})");
             $db->statement("CREATE POLICY p_{$table}_delete ON {$relation} AS PERMISSIVE FOR DELETE TO {$writers} USING ({$write})");
         } else {

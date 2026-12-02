@@ -29,7 +29,7 @@ final class AuditSchema
     private const string ACTOR_SET = "(SELECT COALESCE(NULLIF(pg_catalog.current_setting('flexcrm.actor_user_id', true), ''), NULLIF(pg_catalog.current_setting('flexcrm.actor_id', true), ''))::uuid) IS NOT NULL";
     private const string ROLE_SET = "(SELECT NULLIF(pg_catalog.current_setting('flexcrm.active_role_id', true), '')::uuid) IS NOT NULL";
     private const string COMPANY_ACTIVE = "(SELECT COALESCE(NULLIF(pg_catalog.current_setting('flexcrm.active_company_id', true), ''), NULLIF(pg_catalog.current_setting('flexcrm.company_id', true), ''))::uuid)";
-    private const string VISIBLE = "(SELECT COALESCE(NULLIF(pg_catalog.current_setting('flexcrm.visible_company_ids', true), '')::uuid[], ARRAY[]::uuid[]))";
+    private const string VISIBLE = "(SELECT COALESCE(NULLIF(pg_catalog.current_setting('flexcrm.visible_company_ids', true), '')::uuid[], ARRAY[]::uuid[]))::uuid[]";
     private const string MODE = "(SELECT NULLIF(pg_catalog.current_setting('flexcrm.company_mode', true), ''))";
     private const string DENY = "false AND (SELECT NULLIF(pg_catalog.current_setting('flexcrm.account_id', true), '')::uuid) IS NOT NULL";
 
@@ -268,19 +268,26 @@ final class AuditSchema
             CREATE OR REPLACE FUNCTION audit.ensure_partition_v1(p_month date) RETURNS text
                 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, audit, pg_temp AS $$
             DECLARE
+                v_month_start date;
                 v_from timestamptz;
                 v_to timestamptz;
                 v_part text;
                 v_chk text;
                 v_rel regclass;
             BEGIN
-                v_from := pg_catalog.make_timestamptz(
+                IF p_month IS NULL THEN
+                    RAISE EXCEPTION 'Audit partition month must not be null'
+                        USING ERRCODE = '55000';
+                END IF;
+
+                v_month_start := pg_catalog.make_date(
                     EXTRACT(YEAR FROM p_month)::integer,
                     EXTRACT(MONTH FROM p_month)::integer,
-                    1, 0, 0, 0, 'UTC'
+                    1
                 );
-                v_to := v_from + interval '1 month';
-                v_part := 'sys_audit_log_p' || pg_catalog.to_char(v_from AT TIME ZONE 'UTC', 'YYYY_MM');
+                v_from := v_month_start::timestamp AT TIME ZONE 'UTC';
+                v_to := ((v_month_start + interval '1 month')::date)::timestamp AT TIME ZONE 'UTC';
+                v_part := 'sys_audit_log_p' || pg_catalog.to_char(v_month_start, 'YYYY_MM');
                 v_chk := 'chk_' || v_part || '_bounds';
 
                 IF NOT pg_catalog.pg_try_advisory_xact_lock(
@@ -363,12 +370,20 @@ final class AuditSchema
             ) RETURNS boolean
                 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, audit, pg_temp AS $$
             DECLARE
-                v_matches text[];
+                v_bound_expr text;
+                v_bound_matches text[];
                 v_upper_bound timestamptz;
+                v_cutoff timestamptz;
                 v_rel regclass;
                 v_has_legal_hold_col boolean;
                 v_tenant_hold boolean := false;
+                v_audit_hold boolean := false;
             BEGIN
+                IF p_pitr_window IS NULL OR p_pitr_window < interval '0' THEN
+                    RAISE EXCEPTION 'Invalid PITR window: %', coalesce(p_pitr_window::text, '<null>')
+                        USING ERRCODE = '55000';
+                END IF;
+
                 IF p_part_name IS NULL OR p_part_name !~ '^sys_audit_log_p?([0-9]{4})_([0-9]{2})$' THEN
                     RAISE EXCEPTION 'Invalid audit partition name: %', coalesce(p_part_name, '<null>')
                         USING ERRCODE = '55000';
@@ -385,12 +400,25 @@ final class AuditSchema
                         USING ERRCODE = '55000';
                 END IF;
 
-                v_matches := pg_catalog.regexp_match(p_part_name, '^sys_audit_log_p?([0-9]{4})_([0-9]{2})$');
-                v_upper_bound := pg_catalog.make_timestamptz(
-                    v_matches[1]::integer, v_matches[2]::integer, 1, 0, 0, 0, 'UTC'
-                ) + interval '1 month';
+                SELECT pg_catalog.pg_get_expr(c.relpartbound, c.oid)
+                  INTO v_bound_expr
+                  FROM pg_catalog.pg_class c
+                 WHERE c.oid = v_rel;
 
-                IF v_upper_bound >= pg_catalog.clock_timestamp() - p_pitr_window THEN
+                v_bound_matches := pg_catalog.regexp_match(
+                    v_bound_expr,
+                    '^FOR VALUES FROM \((?:''[^'']+''|MINVALUE)\) TO \(''([^'']+)''\)$'
+                );
+                IF v_bound_matches IS NULL THEN
+                    RAISE EXCEPTION 'Audit partition % has invalid or unbounded range bound: %',
+                        p_part_name, coalesce(v_bound_expr, '<null>')
+                        USING ERRCODE = '55000';
+                END IF;
+
+                v_upper_bound := v_bound_matches[1]::timestamptz;
+                v_cutoff := ((pg_catalog.clock_timestamp() AT TIME ZONE 'UTC') - p_pitr_window) AT TIME ZONE 'UTC';
+
+                IF v_upper_bound >= v_cutoff THEN
                     RAISE EXCEPTION 'Audit partition % upper bound % is within PITR window %',
                         p_part_name, v_upper_bound, p_pitr_window
                         USING ERRCODE = '55000';
@@ -414,7 +442,10 @@ final class AuditSchema
                     END IF;
                 END IF;
 
-                IF EXISTS (SELECT 1 FROM audit.legal_holds WHERE released_at IS NULL) THEN
+                PERFORM pg_catalog.set_config('audit.detach_guard', '1', true);
+                v_audit_hold := EXISTS (SELECT 1 FROM audit.legal_holds WHERE released_at IS NULL);
+                PERFORM pg_catalog.set_config('audit.detach_guard', '', true);
+                IF v_audit_hold THEN
                     RAISE EXCEPTION 'Active audit legal hold blocks detaching partition %', p_part_name
                         USING ERRCODE = '55000';
                 END IF;
@@ -560,6 +591,9 @@ final class AuditSchema
                 'insert' => [self::SERVICE_ROLES, self::ACCOUNT_EQ],
                 'update' => [self::SERVICE_ROLES, self::ACCOUNT_EQ, self::ACCOUNT_EQ],
                 'delete' => [self::SERVICE_ROLES, self::DENY],
+                'extra_policies' => [
+                    "CREATE POLICY legal_holds_owner_select ON audit.legal_holds AS PERMISSIVE FOR SELECT TO feed_owner USING (released_at IS NULL AND (SELECT pg_catalog.current_setting('audit.detach_guard', true)) = '1');",
+                ],
             ],
             'sys_audit_outbox_pending' => [
                 'grants' => [
@@ -615,6 +649,9 @@ final class AuditSchema
             $sql .= "CREATE POLICY {$table}_insert ON {$qualified} AS PERMISSIVE FOR INSERT TO {$insRoles} WITH CHECK ({$insPred});\n";
             $sql .= "CREATE POLICY {$table}_update ON {$qualified} AS PERMISSIVE FOR UPDATE TO {$updRoles} USING ({$updUsing}) WITH CHECK ({$updCheck});\n";
             $sql .= "CREATE POLICY {$table}_delete ON {$qualified} AS PERMISSIVE FOR DELETE TO {$delRoles} USING ({$delPred});\n";
+            foreach ($spec['extra_policies'] ?? [] as $extraPolicy) {
+                $sql .= $extraPolicy."\n";
+            }
             $sql .= "CREATE POLICY {$table}_maint ON {$qualified} AS PERMISSIVE FOR ALL TO ".self::MAINTENANCE_ROLE." USING (true) WITH CHECK (true);\n";
 
             $conn->unprepared($sql);
