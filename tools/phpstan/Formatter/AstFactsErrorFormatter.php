@@ -33,7 +33,7 @@ final class AstFactsErrorFormatter implements ErrorFormatter
             'collectors' => count(ExportAstFactsRule::COLLECTORS),
         ];
 
-        if ($analysisResult->hasErrors()) {
+        if ($analysisResult->hasErrors() || $analysisResult->hasInternalErrors()) {
             if ($statusFile !== false && $statusFile !== '') {
                 writeJson($statusFile, ['coverage' => $coverage]);
             }
@@ -104,6 +104,52 @@ final class AstFactsErrorFormatter implements ErrorFormatter
                 }
 
                 requireThat($files !== [], 'AST analysis collected no files for '.$cell);
+                $expectedFiles = [];
+                $ignoredDirs = ['vendor', '.private-vendor', 'storage', 'node_modules', '.git', '.build', 'generated'];
+                foreach (array_unique($paths) as $relRoot) {
+                    $absRoot = $repo.$relRoot;
+                    if (! is_dir($absRoot)) {
+                        continue;
+                    }
+                    $iter = new \RecursiveIteratorIterator(
+                        new \RecursiveCallbackFilterIterator(
+                            new \RecursiveDirectoryIterator($absRoot, \FilesystemIterator::SKIP_DOTS),
+                            static function (\SplFileInfo $entry) use ($ignoredDirs): bool {
+                                if ($entry->isLink()) {
+                                    return false;
+                                }
+                                if ($entry->isDir()) {
+                                    return ! in_array($entry->getFilename(), $ignoredDirs, true);
+                                }
+
+                                return true;
+                            },
+                        ),
+                    );
+                    /** @var \SplFileInfo $item */
+                    foreach ($iter as $item) {
+                        if (! $item->isFile() || ! str_ends_with($item->getFilename(), '.php')) {
+                            continue;
+                        }
+                        $absPath = str_replace('\\', '/', $item->getPathname());
+                        $relPath = str_starts_with($absPath, $repo) ? substr($absPath, strlen($repo)) : '';
+                        if ($relPath === '' || preg_match('~\Aapps/[^/]+/bootstrap/cache/~', $relPath) === 1) {
+                            continue;
+                        }
+                        $expectedFiles[$relPath] = true;
+                    }
+                }
+                $missingFiles = array_keys(array_diff_key($expectedFiles, $files));
+                requireThat(
+                    $missingFiles === [],
+                    sprintf(
+                        'Partial AST analysis for %s cannot overwrite complete facts (%d of %d PHP files missing, e.g. %s)',
+                        $cell,
+                        count($missingFiles),
+                        count($expectedFiles),
+                        $missingFiles[0] ?? '',
+                    ),
+                );
                 foreach ($rows as &$group) {
                     usort($group, static fn (array $a, array $b): int =>
                         [$a['path'], $a['line'], $a['kind'] ?? '', encoded($a)] <=> [$b['path'], $b['line'], $b['kind'] ?? '', encoded($b)]);

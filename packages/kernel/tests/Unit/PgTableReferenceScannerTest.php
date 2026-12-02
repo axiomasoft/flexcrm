@@ -160,4 +160,50 @@ final class PgTableReferenceScannerTest extends TestCase
             );
         }
     }
+
+    public function test_parses_parenthesized_joins_comma_after_join_and_forward_recursive_cte_siblings(): void
+    {
+        $parenthesizedJoin = $this->scanner->scan(
+            'SELECT * FROM (sales.report_a JOIN sales.report_b ON true)',
+        );
+        self::assertFalse($parenthesizedJoin['dynamic_sql_unverifiable']);
+        self::assertSame([
+            ['schema' => 'sales', 'table' => 'report_a', 'access' => 'READ'],
+            ['schema' => 'sales', 'table' => 'report_b', 'access' => 'READ'],
+        ], $parenthesizedJoin['tables']);
+
+        $nestedParenJoin = $this->scanner->scan(
+            'SELECT * FROM ((sales.report_a JOIN sales.report_b ON true) LEFT JOIN sales.report_c ON true) AS j, sales.report_d',
+        );
+        self::assertFalse($nestedParenJoin['dynamic_sql_unverifiable']);
+        self::assertSame([
+            ['schema' => 'sales', 'table' => 'report_a', 'access' => 'READ'],
+            ['schema' => 'sales', 'table' => 'report_b', 'access' => 'READ'],
+            ['schema' => 'sales', 'table' => 'report_c', 'access' => 'READ'],
+            ['schema' => 'sales', 'table' => 'report_d', 'access' => 'READ'],
+        ], $nestedParenJoin['tables']);
+
+        $commaAfterJoin = $this->scanner->scan(
+            'SELECT * FROM sales.a JOIN sales.b ON sales.a.id IN (1, 2) AND EXISTS (SELECT 1 FROM sales.nested_sub), sales.c WHERE sales.a.x = 1 ORDER BY sales.a.id, sales.c.id',
+        );
+        self::assertFalse($commaAfterJoin['dynamic_sql_unverifiable']);
+        self::assertSame([
+            ['schema' => 'sales', 'table' => 'a', 'access' => 'READ'],
+            ['schema' => 'sales', 'table' => 'b', 'access' => 'READ'],
+            ['schema' => 'sales', 'table' => 'nested_sub', 'access' => 'READ'],
+            ['schema' => 'sales', 'table' => 'c', 'access' => 'READ'],
+        ], $commaAfterJoin['tables']);
+
+        $forwardRecursive = $this->scanner->scan(<<<'SQL'
+            WITH RECURSIVE
+                cte_a AS (SELECT id FROM cte_b),
+                cte_b AS (SELECT id FROM sales.deals)
+            SELECT * FROM cte_a
+            SQL);
+        self::assertFalse($forwardRecursive['dynamic_sql_unverifiable']);
+        self::assertSame(['cte_a', 'cte_b'], $forwardRecursive['cte_names']);
+        self::assertSame([
+            ['schema' => 'sales', 'table' => 'deals', 'access' => 'READ'],
+        ], $forwardRecursive['tables']);
+    }
 }

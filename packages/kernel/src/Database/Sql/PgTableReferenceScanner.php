@@ -194,6 +194,24 @@ final readonly class PgTableReferenceScanner
         'default' => true,
     ];
 
+    /** @var array<string, true> */
+    private const array FROM_END_KEYWORDS = [
+        'where' => true,
+        'group' => true,
+        'having' => true,
+        'window' => true,
+        'union' => true,
+        'intersect' => true,
+        'except' => true,
+        'order' => true,
+        'limit' => true,
+        'offset' => true,
+        'fetch' => true,
+        'for' => true,
+        'returning' => true,
+        'set' => true,
+    ];
+
     /**
      * Scans a PostgreSQL SQL string and extracts all table references with access modes.
      *
@@ -246,10 +264,105 @@ final readonly class PgTableReferenceScanner
             }
         };
 
-        /** @var list<array{isFromFunction: bool, inWithList: bool, isRecursive: bool, cteScopeDepth: int, pendingCte: ?string}> $parenStack */
+        /** @var list<array{isFromFunction: bool, inWithList: bool, isRecursive: bool, cteScopeDepth: int, pendingCte: ?string, inFromClause: bool}> $parenStack */
         $parenStack = [];
+        $topLevelInFrom = false;
         /** @var non-empty-list<array{depth: int, ctes: array<string, true>}> $scopeStack */
         $scopeStack = [['depth' => 0, 'ctes' => []]];
+
+        $isInFrom = static function () use (&$parenStack, &$topLevelInFrom): bool {
+            if ($parenStack === []) {
+                return $topLevelInFrom;
+            }
+
+            return $parenStack[array_key_last($parenStack)]['inFromClause'];
+        };
+
+        $setInFrom = static function (bool $active) use (&$parenStack, &$topLevelInFrom): void {
+            if ($parenStack === []) {
+                $topLevelInFrom = $active;
+            } else {
+                $parenStack[array_key_last($parenStack)]['inFromClause'] = $active;
+            }
+        };
+
+        $parseFromItem = function (int $pos) use ($tokens, $count, &$parenStack, &$scopeStack, &$unverifiable, $addTable): int {
+            while ($pos < $count) {
+                while ($pos < $count && ($tokens[$pos] === 'only' || $tokens[$pos] === 'lateral')) {
+                    ++$pos;
+                }
+
+                if (
+                    ($tokens[$pos] ?? null) === 'rows'
+                    && ($tokens[$pos + 1] ?? null) === 'from'
+                    && ($tokens[$pos + 2] ?? null) === '('
+                ) {
+                    $after = $this->skipBalancedParens($tokens, $pos + 2);
+
+                    return $this->skipFromItemSuffix($tokens, $after);
+                }
+
+                if (($tokens[$pos] ?? null) === '(') {
+                    $probe = $pos;
+                    while ($probe < $count && $tokens[$probe] === '(') {
+                        ++$probe;
+                    }
+                    $probeTok = $tokens[$probe] ?? null;
+                    if (in_array($probeTok, ['select', 'with', 'values', 'table'], true)) {
+                        $parenStack[] = [
+                            'isFromFunction' => false,
+                            'inWithList' => false,
+                            'isRecursive' => false,
+                            'cteScopeDepth' => 0,
+                            'pendingCte' => null,
+                            'inFromClause' => false,
+                        ];
+
+                        return $pos + 1;
+                    }
+
+                    $parenStack[] = [
+                        'isFromFunction' => false,
+                        'inWithList' => false,
+                        'isRecursive' => false,
+                        'cteScopeDepth' => 0,
+                        'pendingCte' => null,
+                        'inFromClause' => true,
+                    ];
+                    ++$pos;
+
+                    continue;
+                }
+
+                [$ref, $next, $bad] = $this->readTableReference($tokens, $pos, rejectFunctionCalls: true);
+                if ($bad) {
+                    $unverifiable = true;
+
+                    return max($pos + 1, $next);
+                }
+                if ($ref !== null) {
+                    if (! $this->isFilteredCte($scopeStack, $ref['schema'], $ref['table'])) {
+                        $addTable($ref['schema'], $ref['table'], 'READ');
+                    }
+                    if (($tokens[$next] ?? null) === '||') {
+                        $unverifiable = true;
+                    }
+
+                    return $this->skipFromItemSuffix($tokens, $next);
+                }
+                if (($tokens[$next] ?? null) === '(') {
+                    return $next;
+                }
+
+                $unverifiable = true;
+
+                return max($pos + 1, $next);
+            }
+
+            $unverifiable = true;
+
+            return $pos;
+        };
 
         $atStatementStart = true;
         $i = 0;
@@ -260,6 +373,7 @@ final readonly class PgTableReferenceScanner
             if ($tok === ';') {
                 if ($parenStack === []) {
                     $scopeStack = [['depth' => 0, 'ctes' => []]];
+                    $topLevelInFrom = false;
                     $atStatementStart = true;
                 }
                 ++$i;
@@ -304,6 +418,7 @@ final readonly class PgTableReferenceScanner
                     'isRecursive' => false,
                     'cteScopeDepth' => 0,
                     'pendingCte' => null,
+                    'inFromClause' => false,
                 ];
                 ++$i;
 
@@ -346,6 +461,7 @@ final readonly class PgTableReferenceScanner
                                 'isRecursive' => $popped['isRecursive'],
                                 'cteScopeDepth' => $popped['cteScopeDepth'],
                                 'pendingCte' => $pendingCte,
+                                'inFromClause' => false,
                             ];
                             $i = $bodyOpenParen + 1;
 
@@ -376,6 +492,22 @@ final readonly class PgTableReferenceScanner
                     $cteNames[$cteName] = true;
                     if ($isRecursive) {
                         $this->addCteToScope($scopeStack, $depth, $cteName);
+                        // Pre-register forward sibling CTEs in the same WITH RECURSIVE list
+                        $scanOpenParen = $bodyOpenParen;
+                        while (true) {
+                            $afterBody = $this->skipBalancedParens($tokens, $scanOpenParen);
+                            if (($tokens[$afterBody] ?? null) !== ',') {
+                                break;
+                            }
+                            $siblingParsed = $this->parseCteHeader($tokens, $afterBody + 1);
+                            if ($siblingParsed === null) {
+                                break;
+                            }
+                            [$siblingName, $siblingOpenParen] = $siblingParsed;
+                            $cteNames[$siblingName] = true;
+                            $this->addCteToScope($scopeStack, $depth, $siblingName);
+                            $scanOpenParen = $siblingOpenParen;
+                        }
                         $pendingCte = null;
                     } else {
                         $pendingCte = $cteName;
@@ -386,6 +518,7 @@ final readonly class PgTableReferenceScanner
                         'isRecursive' => $isRecursive,
                         'cteScopeDepth' => $depth,
                         'pendingCte' => $pendingCte,
+                        'inFromClause' => false,
                     ];
                     $i = $bodyOpenParen + 1;
 
@@ -630,40 +763,10 @@ final readonly class PgTableReferenceScanner
 
                         continue;
                     }
-                    $scan = $i + 1;
-                    while ($scan < $count) {
-                        if (($tokens[$scan] ?? null) === 'only') {
-                            ++$scan;
-                        }
-                        if (($tokens[$scan] ?? null) === 'lateral') {
-                            ++$scan;
-                        }
-                        if (($tokens[$scan] ?? null) === '(') {
-                            $scan = $this->skipBalancedParens($tokens, $scan);
-                            $scan = $this->skipFromItemSuffix($tokens, $scan);
-                        } else {
-                            [$ref, $next, $bad] = $this->readTableReference($tokens, $scan, rejectFunctionCalls: true);
-                            if ($bad) {
-                                $unverifiable = true;
-                                break;
-                            }
-                            if ($ref !== null) {
-                                if (! $this->isFilteredCte($scopeStack, $ref['schema'], $ref['table'])) {
-                                    $addTable($ref['schema'], $ref['table'], 'READ');
-                                }
-                                $scan = $this->skipFromItemSuffix($tokens, $next);
-                            } elseif (($tokens[$next] ?? null) === '(') {
-                                $scan = $this->skipBalancedParens($tokens, $next);
-                                $scan = $this->skipFromItemSuffix($tokens, $scan);
-                            } else {
-                                break;
-                            }
-                        }
-                        if (($tokens[$scan] ?? null) !== ',') {
-                            break;
-                        }
-                        ++$scan;
-                    }
+                    $setInFrom(true);
+                    $i = max($i + 1, $parseFromItem($i + 1));
+
+                    continue;
                 }
                 ++$i;
 
@@ -683,13 +786,41 @@ final readonly class PgTableReferenceScanner
                 continue;
             }
 
-            // 18. READ: FROM / JOIN (with false-FROM suppression & SRF filtering)
+            // 18. READ: FROM / JOIN / comma in active FROM list (with false-FROM suppression & parenthesized joins)
+            if ($tok === ',' && $isInFrom()) {
+                $i = max($i + 1, $parseFromItem($i + 1));
+
+                continue;
+            }
+
+            if (
+                $isInFrom()
+                && (
+                    isset(self::FROM_END_KEYWORDS[$tok])
+                    || ($tok === 'on' && ($tokens[$i + 1] ?? null) === 'conflict')
+                    || ($tok === 'when' && (($tokens[$i + 1] ?? null) === 'matched' || (($tokens[$i + 1] ?? null) === 'not' && ($tokens[$i + 2] ?? null) === 'matched')))
+                )
+            ) {
+                $setInFrom(false);
+                ++$i;
+
+                continue;
+            }
+
             if ($tok === 'from' || $tok === 'join') {
                 $prev = $i > 0 ? $tokens[$i - 1] : null;
                 $topParen = $parenStack === [] ? null : $parenStack[array_key_last($parenStack)];
                 $insideFunctionFrom = $topParen !== null && $topParen['isFromFunction'];
 
-                if ($tok === 'from' && ($prev === 'distinct' || $prev === 'rows' || $insideFunctionFrom)) {
+                if (
+                    $tok === 'from'
+                    && (
+                        $prev === 'distinct'
+                        || $prev === 'rows'
+                        || ($prev === 'values' && ($tokens[$i - 2] ?? null) === 'for')
+                        || $insideFunctionFrom
+                    )
+                ) {
                     ++$i;
 
                     continue;
@@ -701,99 +832,8 @@ final readonly class PgTableReferenceScanner
                     continue;
                 }
 
-                if ($tok === 'join') {
-                    $pos = $i + 1;
-                    if (($tokens[$pos] ?? null) === 'only') {
-                        ++$pos;
-                    }
-                    if (($tokens[$pos] ?? null) === 'lateral') {
-                        ++$pos;
-                    }
-                    if (($tokens[$pos] ?? null) === '(') {
-                        // Subquery or parenthesized join; inner SELECT/JOIN will be walked naturally
-                        ++$i;
-
-                        continue;
-                    }
-                    if (($tokens[$pos] ?? null) === 'rows' && ($tokens[$pos + 1] ?? null) === 'from' && ($tokens[$pos + 2] ?? null) === '(') {
-                        ++$i;
-
-                        continue;
-                    }
-                    [$ref, $next, $bad] = $this->readTableReference($tokens, $pos, rejectFunctionCalls: true);
-                    if ($bad) {
-                        $unverifiable = true;
-                    } elseif ($ref !== null) {
-                        if (! $this->isFilteredCte($scopeStack, $ref['schema'], $ref['table'])) {
-                            $addTable($ref['schema'], $ref['table'], 'READ');
-                        }
-                    } elseif (($tokens[$next] ?? null) !== '(') {
-                        $unverifiable = true;
-                    }
-                    ++$i;
-
-                    continue;
-                }
-
-                // FROM list: FROM item1 [, item2 ...]
-                $scan = $i + 1;
-                $parsedAnyItem = false;
-                while ($scan < $count) {
-                    if (($tokens[$scan] ?? null) === 'only') {
-                        ++$scan;
-                    }
-                    if (($tokens[$scan] ?? null) === 'lateral') {
-                        ++$scan;
-                    }
-
-                    if (
-                        ($tokens[$scan] ?? null) === 'rows'
-                        && ($tokens[$scan + 1] ?? null) === 'from'
-                        && ($tokens[$scan + 2] ?? null) === '('
-                    ) {
-                        $parsedAnyItem = true;
-                        $scan = $this->skipBalancedParens($tokens, $scan + 2);
-                        $scan = $this->skipFromItemSuffix($tokens, $scan);
-                    } elseif (($tokens[$scan] ?? null) === '(') {
-                        $parsedAnyItem = true;
-                        $scan = $this->skipBalancedParens($tokens, $scan);
-                        $scan = $this->skipFromItemSuffix($tokens, $scan);
-                    } else {
-                        [$ref, $next, $bad] = $this->readTableReference($tokens, $scan, rejectFunctionCalls: true);
-                        if ($bad) {
-                            $unverifiable = true;
-                            break;
-                        }
-                        if ($ref !== null) {
-                            $parsedAnyItem = true;
-                            if (! $this->isFilteredCte($scopeStack, $ref['schema'], $ref['table'])) {
-                                $addTable($ref['schema'], $ref['table'], 'READ');
-                            }
-                            // Detect invalid concatenation directly after a table name (e.g. FROM tbl || suffix)
-                            if (($tokens[$next] ?? null) === '||') {
-                                $unverifiable = true;
-                                break;
-                            }
-                            $scan = $this->skipFromItemSuffix($tokens, $next);
-                        } elseif (($tokens[$next] ?? null) === '(') {
-                            $parsedAnyItem = true;
-                            $scan = $this->skipBalancedParens($tokens, $next);
-                            $scan = $this->skipFromItemSuffix($tokens, $scan);
-                        } else {
-                            $unverifiable = true;
-                            break;
-                        }
-                    }
-
-                    if (($tokens[$scan] ?? null) !== ',') {
-                        break;
-                    }
-                    ++$scan;
-                }
-                if (! $parsedAnyItem) {
-                    $unverifiable = true;
-                }
-                ++$i;
+                $setInFrom(true);
+                $i = max($i + 1, $parseFromItem($i + 1));
 
                 continue;
             }

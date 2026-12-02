@@ -66,7 +66,7 @@ final readonly class NamingLintRunner
         /**
      * Exact file-pinned, count-capped Phase 03-04 legacy debt registry bound to target
      * refactor cards (E3.1 / E4.3 / E4.4 / E4.5). Any new violation in any file or exceeding
-     * max_count fails immediately even outside --strict mode. Zero packages/* debt allowed.
+     * max_count fails immediately even outside --strict mode.
      *
      * @var array<string, array{target_card: string, max_count: int}>
      */
@@ -263,6 +263,7 @@ final readonly class NamingLintRunner
         'NL-CF07-PG-GUC|apps/crm/database/migrations/2026_04_02_000001_create_crm_requests_leads_deals_and_relations.php' => ['target_card' => 'E4.5', 'max_count' => 1],
         'NL-CF07-PG-GUC|apps/crm/database/migrations/2026_04_07_000001_create_dynamic_processes_and_approvals.php' => ['target_card' => 'E4.5', 'max_count' => 1],
         'NL-CF07-PG-GUC|modules/crm/DynamicProcesses/src/Application/SmartProcess/Services/StageTransitioner.php' => ['target_card' => 'E4.5', 'max_count' => 1],
+        'NL-CF07-PG-GUC|packages/kernel/src/Database/StateMachineSqlGuard.php' => ['target_card' => 'E4.5', 'max_count' => 1],
         'NL-CF09-MCP-NAME|contracts/ai/knowledge-mcp-tools.json' => ['target_card' => 'E4.3', 'max_count' => 3],
         'NL-CF09-MCP-NAME|contracts/ai/wave15-vertical-mcp.json' => ['target_card' => 'E4.3', 'max_count' => 42],
         'NL-CF09-MCP-NAME|contracts/api/v1/mcp-catalog.generated.json' => ['target_card' => 'E4.3', 'max_count' => 133],
@@ -420,10 +421,7 @@ final readonly class NamingLintRunner
         // Check Wire headers and PG GUC in PHP, SQL, YAML, and JSON contract files (skipping tests)
         if (! $this->isTestPath($path) && preg_match('/\.(?:php|sql|ya?ml|json)\z/i', $path) === 1) {
             array_push($violations, ...$this->lintWireHeaders($path, $content));
-            // Ring-0 neutral chassis packages (S17) cannot embed product-prefixed `flexcrm.*` defaults
-            if (! $this->isNeutralChassisPath($path)) {
-                array_push($violations, ...$this->lintPgGucs($path, $content));
-            }
+            array_push($violations, ...$this->lintPgGucs($path, $content));
         }
 
         return $violations;
@@ -784,10 +782,5 @@ final readonly class NamingLintRunner
     private function isTestPath(string $path): bool
     {
         return str_contains('/'.$path, '/tests/') || str_ends_with($path, 'Test.php');
-    }
-
-    private function isNeutralChassisPath(string $path): bool
-    {
-        return preg_match('~\Apackages/(?:kernel|wire|outbox|runtime|testing)/~', $path) === 1;
     }
 }

@@ -109,8 +109,12 @@ step=0
 finish() {
   local status="$?"
   trap - EXIT
-  if [[ "$status" != 0 && "$step" -gt 0 ]]; then
-    jq --argjson index "$((step - 1))" '.steps[$index].status="failed"' "$state" >"$state.tmp"
+  if [[ "$status" != 0 ]]; then
+    if [[ "$step" -gt 0 ]]; then
+      jq --argjson index "$((step - 1))" '.passed=false | .steps[$index].status="failed"' "$state" >"$state.tmp"
+    else
+      jq '.passed=false' "$state" >"$state.tmp"
+    fi
     mv "$state.tmp" "$state"
   fi
   cp -- "$state" "$receipt"
@@ -347,16 +351,26 @@ pass
 
 # ── Step 12: evidence-attest ────────────────────────────────────────────────────────
 start 12
-if [[ -n "${FLEXCRM_RELEASE_EVIDENCE:-}" ]]; then
-  release_batch="$(jq -er '.batch.path' "$FLEXCRM_RELEASE_EVIDENCE")"
-  if [[ "$release_batch" != /* ]]; then
-    release_batch="$(dirname "$FLEXCRM_RELEASE_EVIDENCE")/$release_batch"
-  fi
-  test "$(realpath "$batch")" = "$(realpath "$release_batch")"
-  "$PHP_BIN" tools/bin/release-admit "--evidence=$FLEXCRM_RELEASE_EVIDENCE" "--out=$work/release-admit.json"
-  jq -e '.passed == true and .binding_mode == "live" and (.receipt_binding | test("^[0-9a-f]{64}$"))' "$work/release-admit.json" >/dev/null
-  update --slurpfile release "$work/release-admit.json" '.release_admit = $release[0]'
+: "${FLEXCRM_RELEASE_EVIDENCE:?FLEXCRM_RELEASE_EVIDENCE is required for release-eligible gate runs}"
+test -f "$FLEXCRM_RELEASE_EVIDENCE"
+release_batch="$(jq -er '.batch.path' "$FLEXCRM_RELEASE_EVIDENCE")"
+if [[ "$release_batch" != /* ]]; then
+  release_batch="$(dirname "$FLEXCRM_RELEASE_EVIDENCE")/$release_batch"
 fi
+test "$(realpath "$batch")" = "$(realpath "$release_batch")"
+"$PHP_BIN" tools/bin/release-admit "--evidence=$FLEXCRM_RELEASE_EVIDENCE" "--out=$work/release-admit.json"
+jq -e '.passed == true and .binding_mode == "live" and (.receipt_binding | test("^[0-9a-f]{64}$"))' "$work/release-admit.json" >/dev/null
+update --slurpfile release "$work/release-admit.json" '.release_admit = $release[0]'
+
+if [[ "$requested" == nightly && -x tools/bin/verify-oci-attestations.sh && -n "${FLEXCRM_NIGHTLY_OCI_TAR:-}" ]]; then
+  tools/bin/verify-oci-attestations.sh "$FLEXCRM_NIGHTLY_OCI_TAR"
+fi
+
+: "${FLEXCRM_ATTEST_ED25519_KEY_FILE:?FLEXCRM_ATTEST_ED25519_KEY_FILE is required for release-eligible gate runs}"
+test -f "$FLEXCRM_ATTEST_ED25519_KEY_FILE" && test -r "$FLEXCRM_ATTEST_ED25519_KEY_FILE"
+
+pass
+update '.passed = true'
 
 "$PHP_BIN" -r '
   require "tools/vendor/autoload.php";
@@ -371,22 +385,19 @@ fi
       }
   }
   $keyFile = getenv("FLEXCRM_ATTEST_ED25519_KEY_FILE");
-  if (is_string($keyFile) && $keyFile !== "" && is_file($keyFile)) {
-      $secretKey = base64_decode(trim((string) file_get_contents($keyFile)), true);
-      $keyId = getenv("FLEXCRM_ATTEST_KEY_ID") ?: "ed25519:release";
-  } else {
-      $kp = $attestor->generateKeyPair();
-      $secretKey = $kp["secret_key"];
-      $keyId = $kp["keyid"];
+  if (!is_string($keyFile) || $keyFile === "" || !is_file($keyFile) || !is_readable($keyFile)) {
+      fwrite(STDERR, "FLEXCRM_ATTEST_ED25519_KEY_FILE is missing or unreadable.\n");
+      exit(1);
   }
+  $rawKey = file_get_contents($keyFile);
+  $secretKey = is_string($rawKey) ? base64_decode(trim($rawKey), true) : false;
+  if (!is_string($secretKey) || strlen($secretKey) !== SODIUM_CRYPTO_SIGN_SECRETKEYBYTES) {
+      fwrite(STDERR, "FLEXCRM_ATTEST_ED25519_KEY_FILE does not contain a valid base64-encoded Ed25519 secret key.\n");
+      exit(1);
+  }
+  $keyId = getenv("FLEXCRM_ATTEST_KEY_ID") ?: "ed25519:release";
   $gateState = json_decode(file_get_contents($argv[1]), true, 512, JSON_THROW_ON_ERROR);
   $bundle = $attestor->writeAttestationBundle($argv[2], $argv[3], $caps, $gateState, $secretKey, $keyId);
   fwrite(STDOUT, json_encode($bundle, JSON_THROW_ON_ERROR) . "\n");
 ' "$state" "$work/attestation" "$CANDIDATE_SHA" >"$work/attest-meta.json"
 update --slurpfile attest "$work/attest-meta.json" '.evidence_attestation = $attest[0]'
-
-if [[ "$requested" == nightly && -x tools/bin/verify-oci-attestations.sh && -n "${FLEXCRM_NIGHTLY_OCI_TAR:-}" ]]; then
-  tools/bin/verify-oci-attestations.sh "$FLEXCRM_NIGHTLY_OCI_TAR"
-fi
-pass
-update '.passed = true'

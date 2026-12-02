@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Tools\Tests\Unit;
 
 use FilesystemIterator;
+use FlexCrm\Analysis\AstFactsErrorFormatter;
 use FlexCrm\Analysis\AzGuardPermissionCollector;
 use FlexCrm\Analysis\CallEdgeCollector;
 use FlexCrm\Analysis\CapabilityUseCollector;
@@ -365,5 +366,133 @@ final class AstCollectorsParityTest extends RuleTestCase
         ], onlyFiles: false);
         self::assertTrue(ExportAstFactsRule::exportFactsIfPermitted($completeNode, $outDir, $allSix, '1'));
         self::assertCount(6, glob($outDir.'/*.json') ?: []);
+    }
+
+    public function test_sql_collector_flags_unresolved_db_raw_and_ignores_builder_update_arrays(): void
+    {
+        $fixture = $this->writeFixture('modules/crm/Sales/src/Infrastructure/QueryRepo.php', <<<'PHP'
+            <?php
+            declare(strict_types=1);
+            namespace FlexCrm\Modules\Sales\Infrastructure;
+
+            final class DB {
+                public static function raw(string $value): string { return $value; }
+                public static function table(string $table): QueryBuilder { return new QueryBuilder(); }
+            }
+            final class QueryBuilder {
+                /** @param array<string, mixed> $values */
+                public function update(array $values): int { return 0; }
+                /** @param array<string, mixed> $values */
+                public function insert(array $values): bool { return true; }
+            }
+            final class QueryRepo {
+                public function run(string $dynamicSql): void {
+                    DB::raw($dynamicSql);
+                    DB::raw('COUNT(*)');
+                    DB::table('sales.deals')->update(['status' => 'won']);
+                    $payload = ['status' => 'lost'];
+                    DB::table('sales.deals')->update($payload);
+                    (new QueryBuilder())->insert(['id' => 1]);
+                }
+            }
+            PHP);
+
+        $errors = $this->gatherAnalyserErrors([$fixture]);
+        self::assertSame([], $errors);
+
+        $sqlFacts = $this->capturedData[SqlTableAccessCollector::class][$fixture] ?? [];
+        $rawFacts = array_values(array_filter($sqlFacts, static fn (array $f): bool => str_ends_with((string) ($f['source'] ?? ''), '::raw')));
+        self::assertCount(1, $rawFacts);
+        self::assertTrue($rawFacts[0]['dynamic_sql_unverifiable']);
+        self::assertSame('<dynamic>', $rawFacts[0]['table']);
+
+        // Only DB::table('sales.deals') calls should appear; Builder::update/insert must NOT be treated as dynamic raw SQL
+        $updateFacts = array_values(array_filter($sqlFacts, static fn (array $f): bool => str_ends_with((string) ($f['source'] ?? ''), '::update') || str_ends_with((string) ($f['source'] ?? ''), '::insert')));
+        self::assertSame([], $updateFacts);
+        foreach ($sqlFacts as $sf) {
+            if (! str_ends_with((string) ($sf['source'] ?? ''), '::raw')) {
+                self::assertFalse($sf['dynamic_sql_unverifiable']);
+            }
+        }
+    }
+
+    public function test_ast_facts_error_formatter_refuses_to_overwrite_existing_artifact_on_partial_analysis(): void
+    {
+        require_once __DIR__.'/../../bin/workspace';
+
+        $outDir = $this->tempDir.'/ast-partial-out';
+        mkdir($outDir, 0700, true);
+        $committedFile = $outDir.'/crm.json';
+        file_put_contents($committedFile, '{"sentinel":"keep"}');
+        $statusFile = $this->tempDir.'/status.json';
+
+        $prevEnv = [
+            'FLEXCRM_AST_OUT_DIR' => getenv('FLEXCRM_AST_OUT_DIR'),
+            'FLEXCRM_AST_CELL' => getenv('FLEXCRM_AST_CELL'),
+            'FLEX_EXPORT_AST_FACTS' => getenv('FLEX_EXPORT_AST_FACTS'),
+            'FLEXCRM_AST_STATUS' => getenv('FLEXCRM_AST_STATUS'),
+        ];
+
+        try {
+            putenv('FLEXCRM_AST_OUT_DIR='.$outDir);
+            putenv('FLEXCRM_AST_CELL=crm');
+            putenv('FLEX_EXPORT_AST_FACTS=1');
+            putenv('FLEXCRM_AST_STATUS='.$statusFile);
+
+            $formatter = new AstFactsErrorFormatter(
+                self::getContainer()->getByType(\PHPStan\Command\ErrorFormatter\TableErrorFormatter::class),
+            );
+
+            $singleFile = \FlexCrm\Gate\ROOT.'/apps/crm/bootstrap/app.php';
+            $collected = [
+                new \PHPStan\Collectors\CollectedData(
+                    [['kind' => 'file_seen', 'owner' => null, 'cell' => 'crm', 'line' => 1]],
+                    $singleFile,
+                    CallEdgeCollector::class,
+                ),
+            ];
+
+            $analysisResult = new \PHPStan\Command\AnalysisResult(
+                fileSpecificErrors: [],
+                notFileSpecificErrors: [],
+                internalErrors: [],
+                warnings: [],
+                collectedData: $collected,
+                defaultLevelUsed: false,
+                projectConfigFile: null,
+                savedResultCache: false,
+                peakMemoryUsageBytes: 0,
+                isResultCacheUsed: false,
+                processedFiles: [$singleFile],
+                resultCacheExisted: false,
+                workerCount: 1,
+                fixableIgnoredErrors: [],
+            );
+
+            $buffer = '';
+            $output = new class($buffer) implements \PHPStan\Command\Output {
+                public function __construct(private string &$buf) {}
+                public function writeFormatted(string $message): void { $this->buf .= $message; }
+                public function writeLineFormatted(string $message): void { $this->buf .= $message."\n"; }
+                public function writeRaw(string $message): void { $this->buf .= $message; }
+                public function getStyle(): \PHPStan\Command\OutputStyle { throw new \LogicException('Unused'); }
+                public function isVerbose(): bool { return false; }
+                public function isVeryVerbose(): bool { return false; }
+                public function isDebug(): bool { return false; }
+                public function isDecorated(): bool { return false; }
+            };
+
+            $exitCode = $formatter->formatErrors($analysisResult, $output);
+
+            self::assertSame(1, $exitCode);
+            self::assertSame('{"sentinel":"keep"}', file_get_contents($committedFile));
+            $status = json_decode((string) file_get_contents($statusFile), true, 512, JSON_THROW_ON_ERROR);
+            self::assertSame('partial', $status['coverage']['status']);
+            self::assertStringContainsString('Partial AST analysis for crm', $buffer);
+        } finally {
+            foreach ($prevEnv as $key => $val) {
+                putenv($val === false ? $key : $key.'='.$val);
+            }
+        }
     }
 }

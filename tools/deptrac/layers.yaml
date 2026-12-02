@@ -71,9 +71,12 @@ deptrac:
     - name: VendorDomainPackages
       collectors:
         - { type: classLike, value: '^(?:AxiomaSoft|Packman|Tenant|Tariffler|AzGuard|Vaulter|Billium|Commerz|Chatom|SocKit|KnowKit|AgenTools|AgenToolsPlatform|Proxyma|ControLLM)\\' }
+    - name: Eloquent
+      collectors:
+        - { type: classLike, value: '^Illuminate\\Database\\Eloquent\\' }
     - name: FrameworkAndVendor
       collectors:
-        - { type: classLike, value: '^(?:Illuminate|Laravel|Symfony|Brick|Opis|Psr|Carbon|Ramsey|League|GuzzleHttp|Monolog|OpenTelemetry|PHPUnit|PhpParser|PHPStan|React|Ratchet|Spatie|Doctrine|Webmozart|ParagonIE|Firebase|Lcobucci|Cron|Egulias|voku|SebastianBergmann|Aws|Composer|PragmaRX|Predis|RRule|Sabre|FlexCrm\\DbVerify)\\' }
+        - { type: classLike, value: '^(?!Illuminate\\Database\\Eloquent\\)(?:Illuminate|Laravel|Symfony|Brick|Opis|Psr|Carbon|Ramsey|League|GuzzleHttp|Monolog|OpenTelemetry|PHPUnit|PhpParser|PHPStan|React|Ratchet|Spatie|Doctrine|Webmozart|ParagonIE|Firebase|Lcobucci|Cron|Egulias|voku|SebastianBergmann|Aws|Composer|PragmaRX|Predis|RRule|Sabre|FlexCrm\\DbVerify)\\' }
   ruleset:
     SharedContracts:
       - PhpInternal
@@ -120,6 +123,7 @@ deptrac:
       - ChassisKernel
       - ChassisRuntimeWireOutbox
       - VendorDomainPackages
+      - Eloquent
       - FrameworkAndVendor
     ModulePresentation:
       - PhpInternal
@@ -163,6 +167,7 @@ deptrac:
       - ChassisKernel
       - ChassisRuntimeWireOutbox
       - VendorDomainPackages
+      - Eloquent
       - FrameworkAndVendor
     VerticalPresentation:
       - PhpInternal
@@ -192,5 +197,6 @@ deptrac:
       - VerticalInfrastructure
       - VerticalPresentation
       - VendorDomainPackages
+      - Eloquent
       - FrameworkAndVendor
   skip_violations: {}

@@ -218,4 +218,27 @@ final class NamingLintRunnerTest extends TestCase
         self::assertContains('packages/sdk/src/BadServiceInterface.php', $paths);
         self::assertContains('modules/crm/Sales/src/Application/NewBadCommandHandler.php', $paths);
     }
+
+    public function test_rejects_banned_app_guc_literals_in_neutral_chassis_packages(): void
+    {
+        $this->writeFixture('packages/kernel/src/TenantHelper.php', <<<'PHP'
+            <?php
+            declare(strict_types=1);
+            namespace FlexChassis\Kernel;
+            final class TenantHelper {
+                public const string BANNED = 'app.tenant_id';
+            }
+            PHP);
+
+        $ratchet = $this->runner->run($this->tempDir, strict: false);
+        self::assertFalse($ratchet['ok']);
+        self::assertCount(1, $ratchet['violations']);
+        self::assertSame(NamingLintRunner::RULE_PG_GUC, $ratchet['violations'][0]['rule']);
+        self::assertSame('app.tenant_id', $ratchet['violations'][0]['symbol']);
+
+        $strict = $this->runner->run($this->tempDir, strict: true);
+        self::assertFalse($strict['ok']);
+        self::assertCount(1, $strict['violations']);
+        self::assertSame(NamingLintRunner::RULE_PG_GUC, $strict['violations'][0]['rule']);
+    }
 }

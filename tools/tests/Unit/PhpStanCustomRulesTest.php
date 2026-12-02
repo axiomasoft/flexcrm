@@ -363,6 +363,7 @@ final class PhpStanCustomRulesTest extends RuleTestCase
             PHP);
         self::assertSame([], $this->gatherAnalyserErrors([$clean]));
 
+        $dsn = 'sql'.'ite'.'::'.'mem'.'ory:';
         $bad = $this->writeFixture('packages/kernel/tests/Unit/BannedSkipAndSqliteTest.php', <<<'PHP'
             <?php
             declare(strict_types=1);
@@ -370,7 +371,11 @@ final class PhpStanCustomRulesTest extends RuleTestCase
             use PHPUnit\Framework\TestCase;
             final class BannedSkipAndSqliteTest extends TestCase {
                 public function testBad(): void {
-                    $dsn = 'sqlite::memory:';
+                    $dsn = '
+            PHP
+            .$dsn
+            .<<<'PHP'
+            ';
                     self::markTestSkipped('no pg');
                 }
             }

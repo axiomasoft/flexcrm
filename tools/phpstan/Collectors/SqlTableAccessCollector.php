@@ -23,7 +23,7 @@ final class SqlTableAccessCollector implements Collector
 {
     private const string TABLE_METHOD_REGEX = '/(?:^|\\\\)(?:DB|[A-Za-z]*Connection(?:Interface)?|Builder|QueryBuilder)::(?:table|from|join|leftJoin|rightJoin|crossJoin|joinWhere)$/i';
 
-    private const string RAW_SQL_METHOD_REGEX = '/(?:^|\\\\)(?:DB|[A-Za-z]*Connection(?:Interface)?|PDO|Builder|QueryBuilder)::(?:select|selectOne|selectFromWriteConnection|scalar|cursor|insert|update|delete|statement|unprepared|raw|prepare|query|exec|affectingStatement)$/i';
+    private const string RAW_SQL_METHOD_REGEX = '/(?:^|\\\\)(?:DB|[A-Za-z]*Connection(?:Interface)?|PDO)::(?:select|selectOne|selectFromWriteConnection|scalar|cursor|insert|update|delete|statement|unprepared|raw|prepare|query|exec|affectingStatement)$/i';
 
     private PgTableReferenceScanner $scanner;
 
@@ -162,19 +162,15 @@ final class SqlTableAccessCollector implements Collector
         // 4. Raw SQL execution: DB::select/insert/update/delete/statement/unprepared/raw, ConnectionInterface::*, PDO::prepare/query/exec
         if (preg_match(self::RAW_SQL_METHOD_REGEX, $target) === 1) {
             $firstArg = $node->getArgs()[0]->value ?? null;
-            if ($firstArg === null) {
+            if ($firstArg === null || $firstArg instanceof Expr\Array_ || $scope->getType($firstArg)->isArray()->yes()) {
                 return null;
             }
 
-            // Skip DB::raw() fragments that are expressions (e.g. "COUNT(*)", "NOW()") rather than SQL statements
+            // Skip DB::raw() fragments that are constant non-statement expressions (e.g. "COUNT(*)", "NOW()")
             $isRawExpr = str_ends_with(strtolower($target), '::raw');
 
             $resolved = $this->resolveConstantStrings($firstArg, $scope);
             if ($resolved === []) {
-                if ($isRawExpr) {
-                    return null;
-                }
-
                 return [
                     'kind' => 'sql_table_access',
                     'source' => $target,
