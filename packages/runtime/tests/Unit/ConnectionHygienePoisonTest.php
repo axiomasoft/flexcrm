@@ -50,8 +50,11 @@ final class ConnectionHygienePoisonTest extends TestCase
         $statements = [];
         $pdo->method('exec')->willReturnCallback(static function (string $sql) use (&$statements): int|false {
             $statements[] = $sql;
-            return count($statements) <= 2 ? 0 : false;
+            return count($statements) <= 1 ? 0 : false;
         });
+        \FlexChassis\Kernel\Database\TenantSqlTransaction::markPoisoned($pdo);
+        self::assertTrue(\FlexChassis\Kernel\Database\TenantSqlTransaction::isPoisoned($pdo));
+
         $connection = $this->createStub(Connection::class);
         $connection->method('getDriverName')->willReturn('pgsql');
         $connection->method('transactionLevel')->willReturn(0);
@@ -61,7 +64,8 @@ final class ConnectionHygienePoisonTest extends TestCase
         $database->method('getConnections')->willReturn(['tenant' => $connection]);
         $hygiene = new ConnectionHygiene($database);
         $hygiene->resetAll();
-        self::assertSame(['DISCARD ALL', 'SELECT pg_catalog.pg_advisory_unlock_all()'], $statements);
+        self::assertSame(['DISCARD ALL'], $statements);
+        self::assertFalse(\FlexChassis\Kernel\Database\TenantSqlTransaction::isPoisoned($pdo));
 
         $this->expectException(RuntimePoisonedException::class);
         $this->expectExceptionCode(75);

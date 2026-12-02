@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexChassis\Runtime;
 
+use FlexChassis\Kernel\Database\TenantSqlTransaction;
 use FlexChassis\Kernel\Scope\SchemaSearchPath;
 use FlexChassis\Outbox\DirtySet\RuntimePoisonedException;
 use Illuminate\Database\DatabaseManager;
@@ -53,10 +54,10 @@ final readonly class ConnectionHygiene
                 if ($driver !== 'pgsql') {
                     continue;
                 }
-                if ($pdo->exec('DISCARD ALL') === false
-                    || $pdo->exec('SELECT pg_catalog.pg_advisory_unlock_all()') === false) {
+                if ($pdo->exec('DISCARD ALL') === false) {
                     throw new RuntimePoisonedException('PostgreSQL session reset failed.', self::POISON_EXIT);
                 }
+                TenantSqlTransaction::clearPoison($pdo);
                 $normalizedPath = self::normalizeSearchPath($searchPath);
                 if ($normalizedPath !== null) {
                     $setting = $pdo->prepare("SELECT pg_catalog.set_config('search_path', ?, false)");

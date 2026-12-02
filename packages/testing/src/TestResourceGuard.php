@@ -35,7 +35,7 @@ final readonly class TestResourceGuard
 
     public static function assertConfirmed(string $database, ?string $confirmation): void
     {
-        if ($confirmation !== $database) {
+        if ($database === '' || !is_string($confirmation) || !hash_equals($database, $confirmation)) {
             throw new UnsafeDatabaseTargetException('Confirm the exact database name before interactive teardown.');
         }
     }

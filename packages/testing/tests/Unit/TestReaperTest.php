@@ -122,9 +122,18 @@ final class TestReaperTest extends TestCase
             putenv($config->runIdEnvVar);
             putenv($config->allowedDbHostsEnvVar);
             $path = $journal->path('1234abcd');
+            $journalDir = dirname($path);
+            if (is_dir($journalDir.'/locks')) {
+                foreach (glob($journalDir.'/locks/*.lock') ?: [] as $lockFile) {
+                    unlink($lockFile);
+                }
+                rmdir($journalDir.'/locks');
+            }
             if (is_file($path)) {
                 unlink($path);
-                rmdir(dirname($path));
+            }
+            if (is_dir($journalDir)) {
+                rmdir($journalDir);
             }
             rmdir($tmpRoot);
         }

@@ -32,7 +32,7 @@ final class SafeTenantRuntime
                 if (!is_string($username) || $username === '') {
                     throw new LogicException('Tenant frames require an explicit PostgreSQL login role.');
                 }
-                PostgresIdentity::verify($connection->getPdo(), $connection->getDatabaseName(), $username, restricted: true);
+                PostgresIdentity::verifyOnce($connection->getPdo(), $connection->getDatabaseName(), $username, restricted: true);
                 return $this->guard->within($connection, $context, static fn () => $work($db));
             });
         });

@@ -6,8 +6,8 @@ namespace FlexChassis\Testing;
 
 use FlexChassis\Kernel\Database\MigrationDownGuard;
 use FlexChassis\Kernel\Database\MigrationDownGuardConfig;
+use FlexChassis\Kernel\Database\Sql\SqlStatementAnalyzer;
 use FlexChassis\Runtime\PostgresIdentity;
-use FlexChassis\Runtime\SqlTokens;
 use Illuminate\Console\Events\CommandStarting;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Contracts\Events\Dispatcher;
@@ -117,7 +117,7 @@ final class LaravelDestructiveGuard
 
     private function checkSql(string $sql, Connection $db, bool $cli): void
     {
-        $tokens = SqlTokens::read($sql);
+        $tokens = SqlStatementAnalyzer::tokenize($sql);
         try {
             $previous = ';';
             foreach ($tokens as $index => $token) {

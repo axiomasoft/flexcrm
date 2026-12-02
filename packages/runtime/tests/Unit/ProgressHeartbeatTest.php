@@ -13,18 +13,35 @@ final class ProgressHeartbeatTest extends TestCase
     public function testMissingStaleAndFreshProgress(): void
     {
         $directory = sys_get_temp_dir().'/progress-test-'.bin2hex(random_bytes(8));
-        $heartbeat = new ProgressHeartbeat($directory);
+        $nowNs = 10_000_000_000;
+        $bootId = 'boot-alpha';
+        $heartbeat = new ProgressHeartbeat(
+            $directory,
+            static function () use (&$nowNs): int {
+                return $nowNs;
+            },
+            static function () use (&$bootId): string {
+                return $bootId;
+            },
+        );
+
         self::assertFalse($heartbeat->isFresh('worker'));
         try {
             $heartbeat->mark('worker');
             self::assertTrue($heartbeat->isFresh('worker'));
-            touch($directory.'/worker', time() - 121);
+
+            $nowNs += 121 * 1_000_000_000;
             self::assertFalse($heartbeat->isFresh('worker'));
+
             $this->expectException(InvalidArgumentException::class);
             $heartbeat->mark('../outside');
         } finally {
-            unlink($directory.'/worker');
-            rmdir($directory);
+            if (is_file($directory.'/worker')) {
+                unlink($directory.'/worker');
+            }
+            if (is_dir($directory)) {
+                rmdir($directory);
+            }
         }
     }
 }

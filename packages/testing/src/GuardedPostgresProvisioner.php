@@ -161,31 +161,27 @@ final class GuardedPostgresProvisioner
         if ($pdo->inTransaction()) {
             throw new UnsafeDatabaseTargetException('Test database provisioning requires an idle PostgreSQL connection.');
         }
-        $lock = $pdo->prepare('SELECT pg_catalog.pg_advisory_lock(pg_catalog.hashtextextended(?, 0))');
-        if ($lock === false || !$lock->execute([$this->config->prefix.':'.$database])) {
-            throw new RuntimeException('Could not acquire test database lock.');
+
+        $lockDir = $this->journal->locksDirectory();
+        $lockFile = $lockDir.'/'.hash('sha256', $this->catalog->host()."\0".$this->config->prefix."\0".$database).'.lock';
+        clearstatcache(true, $lockFile);
+        $info = @lstat($lockFile);
+        if ($info !== false && (($info['mode'] & 0170000) !== 0100000 || $info['uid'] !== posix_geteuid() || $info['nlink'] !== 1)) {
+            throw new RuntimeException('Unsafe provisioning lock file.');
         }
-        $lock->closeCursor();
-        $failed = false;
+        $handle = fopen($lockFile, 'c+b');
+        if ($handle === false) {
+            throw new RuntimeException('Cannot open provisioning lock file.');
+        }
+
         try {
-            $work($pdo);
-        } catch (\Throwable $e) {
-            $failed = true;
-            throw $e;
-        } finally {
-            try {
-                $unlock = $pdo->prepare('SELECT pg_catalog.pg_advisory_unlock(pg_catalog.hashtextextended(?, 0))');
-                if ($unlock === false || !$unlock->execute([$this->config->prefix.':'.$database])
-                    || filter_var($unlock->fetchColumn(), FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) !== true) {
-                    if (!$failed) {
-                        throw new RuntimeException('Could not release test database lock.');
-                    }
-                }
-            } catch (\Throwable $unlockError) {
-                if (!$failed) {
-                    throw $unlockError;
-                }
+            if (!flock($handle, LOCK_EX)) {
+                throw new RuntimeException('Could not acquire provisioning file lock.');
             }
+            $work($pdo);
+        } finally {
+            @flock($handle, LOCK_UN);
+            fclose($handle);
         }
     }
 

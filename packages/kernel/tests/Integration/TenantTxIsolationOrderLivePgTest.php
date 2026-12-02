@@ -12,18 +12,24 @@ use FlexChassis\Kernel\Scope\SchemaSearchPath;
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexChassis\Kernel\Scope\ScopeMode;
 use FlexChassis\Kernel\Scope\TenantBindingExpectation;
+use FlexChassis\Testing\GuardedPostgresProvisioner;
+use FlexChassis\Testing\PostgresAdmin;
+use FlexChassis\Testing\TestGuardConfig;
+use FlexChassis\Testing\TestRunJournal;
 use Generator;
 use Illuminate\Contracts\Database\Query\Expression;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\Query\Builder;
 use PDO;
+use Pdo\Pgsql;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Throwable;
 
 /**
- * Live PostgreSQL 19 integration verification of TenantSqlTransaction:
- * - Strictly gates on PG_DSN environment variable (skips cleanly when unset).
+ * Live PostgreSQL 19 integration verification of TenantSqlTransaction (S18: zero skipped tests):
+ * - Fails hard if PG_TEST_HOST / PG_TEST_ADMIN_USER are missing.
+ * - Provisions and drops a disposable guarded database via GuardedPostgresProvisioner.
  * - Verifies SET TRANSACTION ISOLATION LEVEL executes strictly before CTE (0 SQLSTATE 25001).
  * - Verifies 1-RTT 7-GUC + search_path + extension GUC application, post-commit reset,
  *   savepoint rollback, and tenant_binding mismatch failure.
@@ -32,84 +38,90 @@ final class TenantTxIsolationOrderLivePgTest extends TestCase
 {
     public function test_live_postgres_isolation_order_cte_gucs_and_savepoint_behavior(): void
     {
-        $dsn = getenv('PG_DSN');
-        if ($dsn === false || trim($dsn) === '') {
-            $this->markTestSkipped('Live PostgreSQL test skipped because PG_DSN is unset.');
+        $host = getenv('PG_TEST_HOST') ?: '';
+        $port = getenv('PG_TEST_PORT') ?: '5432';
+        $adminDb = getenv('PG_TEST_ADMIN_DB') ?: 'postgres';
+        $user = getenv('PG_TEST_ADMIN_USER') ?: '';
+        $password = getenv('PG_TEST_ADMIN_PASSWORD') ?: '';
+        if ($host === '' || $user === '') {
+            self::fail('Live PG integration test requires PG_TEST_HOST, PG_TEST_ADMIN_USER, PG_TEST_ADMIN_PASSWORD and TEST_RUN_ID (S18 forbids skipping).');
         }
 
-        $user = getenv('PG_USER');
-        $password = getenv('PG_PASSWORD');
+        $prefix = getenv('TEST_GUARD_PREFIX') ?: 'chassis';
+        $defaultConfig = TestGuardConfig::forPrefix($prefix);
+        $config = getenv($defaultConfig->runIdEnvVar) === false && getenv('TEST_RUN_ID') !== false
+            ? new TestGuardConfig($prefix, 'TEST_RUN_ID', $defaultConfig->allowedDbHostsEnvVar, $defaultConfig->dbNamePatterns)
+            : $defaultConfig;
 
-        $pdo = new PDO(
-            $dsn,
-            $user !== false ? $user : null,
-            $password !== false ? $password : null,
-            [
-                PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-                PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-            ],
-        );
+        $runId = $config->runId();
+        $admin = new PostgresAdmin($host, $port, $adminDb, $user, $password);
+        $journal = new TestRunJournal($config);
+        $provisioner = new GuardedPostgresProvisioner($config, $admin->catalog(), $journal);
 
-        $conn = $this->wrapPdoConnection($pdo);
-        $accountId = '0194f3a0-0002-7000-8000-000000000003';
-        $incarnation = '0194f3a0-0003-7000-8000-000000000004';
-        $scopeId = '0194f3a0-0005-7000-8000-000000000006';
-        $actorId = '0194f3a0-0004-7000-8000-000000000005';
-        $roleId = '0194f3a0-0006-7000-8000-000000000007';
-
-        $ctx = new ScopeContext(
-            gucPrefix: 'tenant_ns',
-            accountId: $accountId,
-            incarnation: $incarnation,
-            scopeId: $scopeId,
-            scopeMode: ScopeMode::Scoped,
-            visibleScopeIds: [$scopeId],
-            actorId: $actorId,
-            activeRoleId: $roleId,
-            searchPath: SchemaSearchPath::from(['public']),
-            extensionGucs: ['ext_cell.tenant_id' => $scopeId],
-            activeRoleSlug: 'auditor',
-            binding: new TenantBindingExpectation(
-                resourceRef: 'pg:live-test',
-                incarnation: $incarnation,
-                recoveryGeneration: '00112233445566778899aabbccddeeff',
-            ),
-        );
-
-        $createdBindingTable = false;
-        $insertedProbeRow = false;
+        $dbName = sprintf('acc_%s_sim_%s', bin2hex(random_bytes(8)), $runId);
+        $provisioner->create($dbName);
+        $pdo = null;
 
         try {
-            $exists = $pdo->query("SELECT to_regclass('public.tenant_binding')")->fetchColumn();
-            if ($exists === null || $exists === false) {
-                $pdo->exec(<<<'SQL'
-                    CREATE TABLE public.tenant_binding (
-                        singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
-                        protocol text NOT NULL,
-                        owner_id text NOT NULL,
-                        resource_ref text NOT NULL,
-                        incarnation text NOT NULL,
-                        recovery_generation text NOT NULL
-                    )
-                    SQL);
-                $createdBindingTable = true;
-            }
+            $pdo = new PDO(
+                sprintf('pgsql:host=%s;port=%s;dbname=%s', $host, $port, $dbName),
+                $user,
+                $password,
+                [
+                    Pgsql::ATTR_DISABLE_PREPARES => true,
+                    PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+                    PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+                ],
+            );
 
-            $count = (int) $pdo->query('SELECT count(*) FROM public.tenant_binding WHERE singleton = true')->fetchColumn();
-            if ($count === 0) {
-                $stmt = $pdo->prepare(<<<'SQL'
-                    INSERT INTO public.tenant_binding (singleton, protocol, owner_id, resource_ref, incarnation, recovery_generation)
-                    VALUES (true, ?, ?, ?, ?, ?)
-                    SQL);
-                $stmt->execute([
-                    $ctx->binding->protocol,
-                    $ctx->binding->ownerId,
-                    $ctx->binding->resourceRef,
-                    $incarnation,
-                    $ctx->binding->recoveryGeneration,
-                ]);
-                $insertedProbeRow = true;
-            }
+            $conn = $this->wrapPdoConnection($pdo);
+            $accountId = '0194f3a0-0002-7000-8000-000000000003';
+            $incarnation = '0194f3a0-0003-7000-8000-000000000004';
+            $scopeId = '0194f3a0-0005-7000-8000-000000000006';
+            $actorId = '0194f3a0-0004-7000-8000-000000000005';
+            $roleId = '0194f3a0-0006-7000-8000-000000000007';
+
+            $ctx = new ScopeContext(
+                gucPrefix: 'tenant_ns',
+                accountId: $accountId,
+                incarnation: $incarnation,
+                scopeId: $scopeId,
+                scopeMode: ScopeMode::Scoped,
+                visibleScopeIds: [$scopeId],
+                actorId: $actorId,
+                activeRoleId: $roleId,
+                searchPath: SchemaSearchPath::from(['public']),
+                extensionGucs: ['ext_cell.tenant_id' => $scopeId],
+                activeRoleSlug: 'auditor',
+                binding: new TenantBindingExpectation(
+                    resourceRef: 'pg:live-test',
+                    incarnation: $incarnation,
+                    recoveryGeneration: '00112233445566778899aabbccddeeff',
+                ),
+            );
+
+            $pdo->exec(<<<'SQL'
+                CREATE TABLE public.tenant_binding (
+                    singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
+                    protocol text NOT NULL,
+                    owner_id text NOT NULL,
+                    resource_ref text NOT NULL,
+                    incarnation text NOT NULL,
+                    recovery_generation text NOT NULL
+                )
+                SQL);
+
+            $stmt = $pdo->prepare(<<<'SQL'
+                INSERT INTO public.tenant_binding (singleton, protocol, owner_id, resource_ref, incarnation, recovery_generation)
+                VALUES (true, ?, ?, ?, ?, ?)
+                SQL);
+            $stmt->execute([
+                $ctx->binding->protocol,
+                $ctx->binding->ownerId,
+                $ctx->binding->resourceRef,
+                $incarnation,
+                $ctx->binding->recoveryGeneration,
+            ]);
 
             $pdo->exec('CREATE TEMP TABLE p12_live_tx_probe (label text NOT NULL)');
 
@@ -182,12 +194,8 @@ final class TenantTxIsolationOrderLivePgTest extends TestCase
             $this->expectException(TenantBindingMismatchException::class);
             TenantSqlTransaction::run($conn, $mismatchedCtx, static fn (): string => 'never');
         } finally {
-            if ($insertedProbeRow) {
-                $pdo->exec('DELETE FROM public.tenant_binding WHERE singleton = true');
-            }
-            if ($createdBindingTable) {
-                $pdo->exec('DROP TABLE IF EXISTS public.tenant_binding');
-            }
+            $pdo = null;
+            $provisioner->drop($dbName, confirmation: $dbName);
         }
     }
 

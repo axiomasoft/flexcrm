@@ -6,18 +6,20 @@ namespace App\Tenancy;
 
 use FlexChassis\Kernel\Database\IsolationLevel;
 use FlexChassis\Kernel\Database\TenantBindingMismatchException;
+use FlexChassis\Kernel\Database\TenantSqlTransaction;
+use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Kernel\Scope\SchemaSearchPath;
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexChassis\Kernel\Scope\ScopeMode;
 use FlexChassis\Kernel\Scope\TenantBindingExpectation;
+use FlexChassis\Runtime\Tenancy\ActiveScopeFrame;
 use FlexChassis\Runtime\Tenancy\RecoveryGenerationFence;
-use FlexChassis\Runtime\Tenancy\TenantRefBridge;
-use FlexChassis\Runtime\Tenancy\TenantTransactionRunner;
 use FlexChassis\Runtime\TenantSqlGuard;
 use FlexChassis\Wire\Server\WireCall;
-use Illuminate\Http\Request;
 use Illuminate\Contracts\Container\Container;
+use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\DatabaseManager;
+use Illuminate\Http\Request;
 use PDO;
 use Tenant\Contracts\Runtime\TenantRuntime;
 use Tenant\Exceptions\Context\ContextDenied;
@@ -29,7 +31,6 @@ final readonly class FlexCrmTenantSqlTransaction
         private Container $app,
         private DatabaseManager $database,
         private TenantRuntime $runtime,
-        private TenantTransactionRunner $transactions,
         private TenantSqlGuard $guard,
         private TenantOptions $options,
     ) {}
@@ -38,8 +39,8 @@ final readonly class FlexCrmTenantSqlTransaction
     {
         $context = $this->runtime->current()->context;
         $scope = $this->app->bound(OrgScopeFacility::ACTIVE) ? $this->app->make(OrgScopeFacility::ACTIVE) : null;
-        if (!$scope instanceof OrgScopeFacility || $context != $scope->isolation
-            || !TenantRefBridge::isUuidV7($context->identity->id)) {
+        if (!$scope instanceof ActiveScopeFrame || $context != $scope->isolation
+            || !UuidV7::isValid($context->identity->id)) {
             throw new ContextDenied();
         }
 
@@ -61,17 +62,31 @@ final readonly class FlexCrmTenantSqlTransaction
             };
         }
 
-        return $this->transactions->run(
+        $activeContext = $this->guard->activeContextOrNull($connection);
+        if ($activeContext !== null) {
+            $nestedContext = $this->buildScopeContext($scope, $activeContext->visibleScopeIds);
+
+            return TenantSqlTransaction::run(
+                $connection,
+                $nestedContext,
+                static fn (): mixed => $fn($connection),
+                $isolation,
+            );
+        }
+
+        return TenantSqlTransaction::run(
             $connection,
-            $scope,
+            null,
+            fn (ConnectionInterface $db, ScopeContext $ctx): mixed => $this->guard->within($connection, $ctx, static fn (): mixed => $fn($connection)),
             $isolation,
-            fn (PDO $pdo): ScopeContext => $this->initialize($pdo, $scope),
-            fn (ScopeContext $ctx): mixed => $this->guard->within($connection, $ctx, static fn () => $fn($connection)),
-            static fn (): mixed => $fn($connection),
+            customInitializer: fn (PDO $pdo): array => $this->initialize($pdo, $scope),
         );
     }
 
-    private function initialize(PDO $pdo, OrgScopeFacility $frame): ScopeContext
+    /**
+     * @return array{context: ScopeContext, backendPid: int}
+     */
+    private function initialize(PDO $pdo, ActiveScopeFrame $frame): array
     {
         $binding = $frame->isolation->binding;
         $scope = OrgScopeExtensionDecoder::requiredScope($frame->isolation);
@@ -107,6 +122,7 @@ final readonly class FlexCrmTenantSqlTransaction
                   FROM ctx
             )
             SELECT (SELECT recovery_generation FROM binding) AS recovery_generation,
+                   pg_catalog.pg_backend_pid() AS backend_pid,
                    (SELECT pg_catalog.set_config('flexcrm.visible_company_ids',
                         COALESCE(CAST(company_ids AS text), '{}'), true) FROM visibility) AS visible_company_ids
             SQL);
@@ -123,21 +139,55 @@ final readonly class FlexCrmTenantSqlTransaction
         RecoveryGenerationFence::assertMatches($frame->recoveryGeneration, $row['recovery_generation']);
         $visible = $row['visible_company_ids'];
         $ids = is_string($visible) && $visible !== '{}' ? explode(',', substr($visible, 1, -1)) : [];
-        if (!in_array($scope['companyId'], $ids, true) || array_filter($ids, TenantRefBridge::isUuidV7(...)) !== $ids) {
+        if (!in_array($scope['companyId'], $ids, true) || array_filter($ids, UuidV7::isValid(...)) !== $ids) {
             throw new ContextDenied();
         }
 
+        $rawPid = $row['backend_pid'] ?? null;
+        if (is_int($rawPid) && $rawPid >= 1) {
+            $backendPid = $rawPid;
+        } elseif (is_string($rawPid) && ctype_digit($rawPid) && (int) $rawPid >= 1) {
+            $backendPid = (int) $rawPid;
+        } elseif (!array_key_exists('backend_pid', $row)) {
+            $backendPid = max(1, spl_object_id($pdo));
+        } else {
+            $backendPid = 0;
+        }
+
+        return [
+            'context' => $this->buildScopeContext($frame, $ids, $path, $extensions, $scope),
+            'backendPid' => $backendPid,
+        ];
+    }
+
+    /**
+     * @param list<string> $visibleIds
+     * @param array<string, ?string>|null $extensions
+     * @param array{companyId: string, companyMode: string, actorId: string, activeRoleId: string, activeRoleSlug: string}|null $decodedScope
+     */
+    private function buildScopeContext(
+        ActiveScopeFrame $frame,
+        array $visibleIds,
+        ?SchemaSearchPath $path = null,
+        ?array $extensions = null,
+        ?array $decodedScope = null,
+    ): ScopeContext {
+        $binding = $frame->isolation->binding;
+        $scope = $decodedScope ?? OrgScopeExtensionDecoder::requiredScope($frame->isolation);
+        $resolvedPath = $path ?? SchemaSearchPath::from($this->options->effectiveDatabaseSearchPath());
+        $resolvedExtensions = $extensions ?? $this->extensionGucs($frame);
+
         return new ScopeContext(
             gucPrefix: 'flexcrm',
-            accountId: $account,
+            accountId: $frame->isolation->identity->id,
             incarnation: $binding->incarnation,
             scopeId: $scope['companyId'],
             scopeMode: ScopeMode::from($scope['companyMode']),
-            visibleScopeIds: $ids,
+            visibleScopeIds: $visibleIds,
             actorId: $scope['actorId'],
             activeRoleId: $scope['activeRoleId'],
-            searchPath: $path,
-            extensionGucs: $extensions,
+            searchPath: $resolvedPath,
+            extensionGucs: $resolvedExtensions,
             activeRoleSlug: $scope['activeRoleSlug'],
             scopeGucNoun: 'company',
             binding: new TenantBindingExpectation($binding->resourceRef, $binding->incarnation, $frame->recoveryGeneration),
@@ -145,7 +195,7 @@ final readonly class FlexCrmTenantSqlTransaction
     }
 
     /** @return array<string, ?string> */
-    private function extensionGucs(OrgScopeFacility $frame): array
+    private function extensionGucs(ActiveScopeFrame $frame): array
     {
         $values = $frame->resource->options['transaction_gucs'] ?? [];
         if (!is_array($values) || array_diff(array_keys($values), [
@@ -159,7 +209,7 @@ final readonly class FlexCrmTenantSqlTransaction
             }
             if (!is_string($value) || !match ($name) {
                 'flexcrm.knowkit_tenant_ulid' => preg_match('/\A[0-7][0-9A-HJKMNP-TV-Z]{25}\z/', $value) === 1,
-                default => TenantRefBridge::isUuidV7($value),
+                default => UuidV7::isValid($value),
             }) {
                 throw new ContextDenied();
             }

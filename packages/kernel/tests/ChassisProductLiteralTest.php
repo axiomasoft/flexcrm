@@ -10,11 +10,22 @@ use RecursiveIteratorIterator;
 use SplFileInfo;
 
 /**
- * Enforces W3 / I-8 product and vertical neutrality across all packages/<pkg>/src/** trees.
+ * Unified Phase 01 S17 + S09 neutrality and hygiene gate across all
+ * packages/{kernel,wire,outbox,runtime,testing}/{src,database} (.php and .sql files).
  */
 final class ChassisProductLiteralTest extends TestCase
 {
-    private const string FORBIDDEN_PATTERN = '/\b(?:flexcrm|edufy|school_id|construction|smeta|vaulter|tariffler|billium|commerz|azguard|ks2)\b|402-fz|Illuminate\\\\Database\\\\Eloquent|curl_(?:init|exec)|CURL_LOCK_DATA_COOKIE/i';
+    private const string FORBIDDEN_PATTERN =
+        '/(?:flexcrm|edufy|vaulter|packman|tariffler|billium|commerz|azguard|chatom|sockit|knowkit|proxyma|402-fz)'
+        .'|\b(?:school_id|company_id|company_mode|construction|smeta|ks2|comms|cns|aifina'
+        .'|cp_runtime|cp_worker|crm_core_runtime|crm_core_worker|office_files_runtime|office_files_worker'
+        .'|comms_social_runtime|comms_social_worker|ai_gateway_runtime|ai_gateway_worker'
+        .'|mark_recorded|archive_pending|archive_completed|archive_failed'
+        .'|verify_epoch_fence_v1|acc_epoch_fence)\b'
+        .'|Illuminate\\\\Database\\\\Eloquent|PDO::PGSQL_|curl_(?:init|exec)|CURL_LOCK_DATA_COOKIE|pg_(?:try_)?advisory_lock\(/i';
+
+    /** @var list<string> */
+    private const array EXPECTED_PACKAGES = ['kernel', 'wire', 'outbox', 'runtime', 'testing'];
 
     private string $tempDir = '';
 
@@ -33,33 +44,47 @@ final class ChassisProductLiteralTest extends TestCase
         parent::tearDown();
     }
 
-    public function test_real_chassis_packages_src_contain_zero_product_or_vertical_literals(): void
+    public function test_real_chassis_packages_src_and_database_contain_zero_forbidden_literals(): void
     {
         $packagesRoot = dirname(__DIR__, 2);
         $this->assertDirectoryExists($packagesRoot);
 
+        foreach (self::EXPECTED_PACKAGES as $pkg) {
+            $this->assertDirectoryExists($packagesRoot.'/'.$pkg.'/src', "Expected chassis package '{$pkg}/src' to exist.");
+        }
+
         $report = self::scanPackagesRoot($packagesRoot);
-        $this->assertGreaterThan(0, $report['scanned_files'], 'Expected at least one PHP source file under packages/*/src.');
-        $this->assertSame([], $report['violations'], 'Forbidden product/vertical/vendor terms found in packages/*/src: '.json_encode($report['violations']));
+        $this->assertGreaterThan(0, $report['scanned_files'], 'Expected PHP/SQL files under packages/*/{src,database}.');
+        $this->assertSame(
+            [],
+            $report['violations'],
+            'Forbidden product/vertical/vendor/advisory-lock literals found in packages/*/{src,database}: '.json_encode($report['violations']),
+        );
     }
 
-    public function test_scanner_trips_on_injected_product_vertical_and_eloquent_literals(): void
+    public function test_scanner_trips_on_injected_product_vendor_eloquent_sql_and_advisory_lock_literals(): void
     {
         $samples = [
-            'product_lower' => '<?php $x = "'."flex".'crm";',
-            'product_camel' => '<?php namespace '."Flex"."Crm".'\\Kernel;',
-            'sister_product' => '<?php $y = "'."ed"."ufy".'";',
-            'school_col' => '<?php $c = "'."school"."_id".'";',
-            'vertical_cns' => '<?php $v = "'."con"."struction".'";',
-            'smeta_term' => '<?php $s = "'."sm"."eta".'";',
-            'vendor_vaulter' => '<?php $p = "'."vaul"."ter".'";',
-            'eloquent_import' => '<?php use '.'Illuminate\\Database\\'.'Eloquent\\Model;',
+            'product_lower' => ['src/Bad.php', '<?php $x = "'."flex".'crm";'],
+            'product_camel' => ['src/Bad.php', '<?php namespace '."Flex"."Crm".'\\Kernel;'],
+            'sister_product' => ['src/Bad.php', '<?php $y = "'."ed"."ufy".'";'],
+            'school_col' => ['src/Bad.php', '<?php $c = "'."school"."_id".'";'],
+            'company_col' => ['src/Bad.php', '<?php $c = "'."company"."_id".'";'],
+            'vertical_cns' => ['src/Bad.php', '<?php $v = "'."con"."struction".'";'],
+            'comms_term' => ['src/Bad.php', '<?php $v = "'."co"."mms".'";'],
+            'cns_term' => ['src/Bad.php', '<?php $v = "'."cn"."s".'";'],
+            'aifina_term' => ['src/Bad.php', '<?php $v = "'."ai"."fina".'";'],
+            'vendor_vaulter_camel' => ['src/Bad.php', '<?php function to'."Vaulter".'HostUuid(): void {}'],
+            'vendor_packman' => ['src/Bad.php', '<?php $k = "'."pack"."man".'.schema";'],
+            'eloquent_import' => ['src/Bad.php', '<?php use '.'Illuminate\\Database\\'.'Eloquent\\Model;'],
+            'session_advisory_lock' => ['database/Bad.sql', 'SELECT pg_catalog.'."pg_advisory"."_lock".'(1);'],
+            'try_advisory_lock' => ['src/Bad.php', '<?php $sql = "SELECT '."pg_try_advisory"."_lock".'(1)";'],
         ];
 
-        foreach ($samples as $name => $phpCode) {
-            $pkgSrc = $this->tempDir.'/pkg_'.$name.'/src';
-            mkdir($pkgSrc, 0755, true);
-            file_put_contents($pkgSrc.'/Bad.php', $phpCode);
+        foreach ($samples as $name => [$relPath, $code]) {
+            $fullPath = $this->tempDir.'/pkg_'.$name.'/'.$relPath;
+            mkdir(dirname($fullPath), 0755, true);
+            file_put_contents($fullPath, $code);
 
             $report = self::scanPackagesRoot($this->tempDir);
             $this->assertNotEmpty($report['violations'], "Scanner failed to detect forbidden term in fixture '{$name}'.");
@@ -85,25 +110,27 @@ final class ChassisProductLiteralTest extends TestCase
             if ($entry === '.' || $entry === '..') {
                 continue;
             }
-            $srcDir = $packagesRoot.'/'.$entry.'/src';
-            if (! is_dir($srcDir)) {
-                continue;
-            }
-
-            $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($srcDir));
-            /** @var SplFileInfo $file */
-            foreach ($iterator as $file) {
-                if (! $file->isFile() || $file->getExtension() !== 'php') {
+            foreach (['src', 'database'] as $subdir) {
+                $targetDir = $packagesRoot.'/'.$entry.'/'.$subdir;
+                if (!is_dir($targetDir)) {
                     continue;
                 }
-                $scanned++;
-                $content = (string) file_get_contents($file->getPathname());
-                if (preg_match_all(self::FORBIDDEN_PATTERN, $content, $matches) > 0) {
-                    foreach (array_unique($matches[0]) as $matched) {
-                        $violations[] = [
-                            'file' => $file->getPathname(),
-                            'match' => $matched,
-                        ];
+
+                $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($targetDir));
+                /** @var SplFileInfo $file */
+                foreach ($iterator as $file) {
+                    if (!$file->isFile() || !in_array(strtolower($file->getExtension()), ['php', 'sql'], true)) {
+                        continue;
+                    }
+                    $scanned++;
+                    $content = (string) file_get_contents($file->getPathname());
+                    if (preg_match_all(self::FORBIDDEN_PATTERN, $content, $matches) > 0) {
+                        foreach (array_unique($matches[0]) as $matched) {
+                            $violations[] = [
+                                'file' => $file->getPathname(),
+                                'match' => $matched,
+                            ];
+                        }
                     }
                 }
             }
@@ -119,7 +146,7 @@ final class ChassisProductLiteralTest extends TestCase
                 continue;
             }
             $path = $dir.'/'.$item;
-            if (is_dir($path) && ! is_link($path)) {
+            if (is_dir($path) && !is_link($path)) {
                 $this->deleteDirectory($path);
             } else {
                 @unlink($path);

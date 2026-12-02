@@ -44,11 +44,12 @@ final class Service
                     Route::get('/ready', static function () {
                         try {
                             $connectionName = config('runtime.readiness_connection');
+                            $schema = config('runtime.readiness_schema', 'integration');
                             $db = app(DatabaseManager::class)->connection(is_string($connectionName) ? $connectionName : null);
-                            $result = (new ConsumerDiagnosticsReader())->read($db);
-                            return response()->json($result->toArray(), $result->readyStatusCode());
+                            $result = (new ConsumerDiagnosticsReader(is_string($schema) && $schema !== '' ? $schema : 'integration'))->read($db);
+                            return response()->json($result->toArray(), $result->readyStatusCode(), ['Cache-Control' => 'no-store']);
                         } catch (Throwable) {
-                            return response()->json(['ready' => false], 503);
+                            return response()->json(['ready' => false], 503, ['Cache-Control' => 'no-store']);
                         }
                     });
                 },
@@ -196,6 +197,7 @@ final class Service
         }
         $options[Pgsql::ATTR_DISABLE_PREPARES] = true;
         $options[PDO::ATTR_PERSISTENT] = false;
+        $options[PDO::ATTR_EMULATE_PREPARES] = false;
 
         return $options;
     }

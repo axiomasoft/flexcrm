@@ -159,7 +159,10 @@ final class ServiceBootTest extends ModuleTestCase
             /** @var Application $app */
             $app = require $cell.'/bootstrap/app.php';
             $app->afterBootstrapping(LoadConfiguration::class, static function (Application $app): void {
-                $app->make('config')->set('packman.schema.auto_load_migrations', true);
+                $cfg = $app->make('config');
+                self::assertFalse($cfg->get('packman.schema.auto_load_migrations'));
+                $cfg->set('runtime.pinned_config_false', ['packman.schema.auto_load_migrations']);
+                $cfg->set('packman.schema.auto_load_migrations', true);
             });
             $app->afterBootstrapping(RegisterProviders::class, static function (Application $app): void {
                 self::assertFalse($app->make('config')->get('packman.schema.auto_load_migrations'));
@@ -169,6 +172,10 @@ final class ServiceBootTest extends ModuleTestCase
             $app->make(Kernel::class)->bootstrap();
             $config = $app->make('config');
             self::assertSame(false, $config->get('packman.schema.auto_load_migrations'));
+            self::assertSame(
+                $app->make(\FlexChassis\Kernel\Database\StateMachineSqlGuard::class),
+                $app->make(\FlexChassis\Kernel\Database\StateMachineSqlGuard::class),
+            );
             self::assertSame(false, $config->get('cache.serializable_classes'));
             self::assertSame('local', $config->get('runtime.trusted_proxy'));
             self::assertSame($namespace.'_cache_', $config->get('cache.prefix'));

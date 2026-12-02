@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace FlexChassis\Runtime\Tests;
 
 use FlexChassis\Kernel\Database\DirectStateMutationException;
+use FlexChassis\Kernel\Database\Sql\SqlStatementAnalyzer;
 use FlexChassis\Kernel\Database\StateMachineSqlGuard;
 use FlexChassis\Kernel\Scope\SchemaSearchPath;
 use FlexChassis\Kernel\Scope\ScopeContext;
@@ -12,7 +13,6 @@ use FlexChassis\Kernel\Scope\ScopeDescriptor;
 use FlexChassis\Kernel\Scope\ScopeMode;
 use FlexChassis\Runtime\ScopeAncestrySqlGuard;
 use FlexChassis\Runtime\SqlGuardChain;
-use FlexChassis\Runtime\SqlTokens;
 use FlexChassis\Runtime\TenantSqlGuard;
 use Illuminate\Database\Connection;
 use LogicException;
@@ -22,10 +22,10 @@ use PHPUnit\Framework\TestCase;
 
 final class SqlGuardChainTest extends TestCase
 {
-    public function testSqlTokensSkipNestedCommentsAndQuotedBodies(): void
+    public function testSqlAnalyzerTokenizerSkipsNestedCommentsAndQuotedBodies(): void
     {
         self::assertSame(['select', "''", ',', '"Mixed"', ';', 'truncate', 'sample'],
-            SqlTokens::read("SELECT /* nested /* skip */ tail */ \$fn\$DROP DATABASE hidden\$fn\$, \"Mixed\";\n-- line\nTRUNCATE sample"));
+            SqlStatementAnalyzer::tokenize("SELECT /* nested /* skip */ tail */ \$fn\$DROP DATABASE hidden\$fn\$, \"Mixed\";\n-- line\nTRUNCATE sample"));
     }
 
     public function testRegisteredTableRejectsUnverifiedFrame(): void
@@ -33,7 +33,8 @@ final class SqlGuardChainTest extends TestCase
         $connection = new Connection(new PDO('sqlite::memory:'), 'target', '', ['name' => 'tenant', 'driver' => 'pgsql', 'username' => 'tenant_runtime']);
         $guard = new TenantSqlGuard();
         $guard->register('tenant', 'docs', 'records', 'scope_id');
-        self::assertCount(1, $guard->targets($connection, SqlTokens::read('WITH q AS (SELECT * FROM "docs"."records") SELECT * FROM q')));
+        $analysis = SqlStatementAnalyzer::analyze('WITH q AS (SELECT * FROM "docs"."records") SELECT * FROM q');
+        self::assertCount(1, $guard->targets($connection, $analysis));
         $this->expectException(LogicException::class);
         $guard->context($connection);
     }

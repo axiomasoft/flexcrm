@@ -4,12 +4,30 @@ declare(strict_types=1);
 
 namespace FlexChassis\Runtime;
 
+use Closure;
 use InvalidArgumentException;
 use RuntimeException;
 
 final readonly class ProgressHeartbeat
 {
-    public function __construct(private string $directory) {}
+    /** @var Closure(): int */
+    private Closure $monotonicNs;
+
+    /** @var Closure(): string */
+    private Closure $bootId;
+
+    /**
+     * @param (Closure(): int)|null $monotonicNs
+     * @param (Closure(): string)|null $bootId
+     */
+    public function __construct(
+        private string $directory,
+        ?Closure $monotonicNs = null,
+        ?Closure $bootId = null,
+    ) {
+        $this->monotonicNs = $monotonicNs ?? static fn (): int => (int) hrtime(true);
+        $this->bootId = $bootId ?? static fn (): string => trim((string) (@file_get_contents('/proc/sys/kernel/random/boot_id') ?: 'unknown'));
+    }
 
     public function mark(string $role): void
     {
@@ -17,19 +35,31 @@ final readonly class ProgressHeartbeat
         if (!is_dir($this->directory) && !@mkdir($this->directory, 0700, true) && !is_dir($this->directory)) {
             throw new RuntimeException('Cannot create progress heartbeat directory.');
         }
-        if (!touch($file)) {
+        $payload = json_encode([
+            'boot_id' => ($this->bootId)(),
+            'monotonic_ns' => ($this->monotonicNs)(),
+        ], JSON_THROW_ON_ERROR);
+        $tmp = $file.'.'.bin2hex(random_bytes(6)).'.tmp';
+        if (@file_put_contents($tmp, $payload, LOCK_EX) === false || !@rename($tmp, $file)) {
+            @unlink($tmp);
             throw new RuntimeException('Cannot write progress heartbeat.');
         }
     }
 
     public function isFresh(string $role, int $maxAgeSeconds = 120): bool
     {
-        $file = $this->file($role);
-        clearstatcache(true, $file);
-        $updated = @filemtime($file);
-        $now = time();
+        $raw = @file_get_contents($this->file($role));
+        if (!is_string($raw) || $raw === '') {
+            return false;
+        }
+        $data = json_decode($raw, true);
+        $currentBoot = ($this->bootId)();
+        if ($currentBoot === '' || !is_array($data) || !is_int($data['monotonic_ns'] ?? null) || ($data['boot_id'] ?? null) !== $currentBoot) {
+            return false;
+        }
+        $deltaNs = ($this->monotonicNs)() - $data['monotonic_ns'];
 
-        return $updated !== false && $updated <= $now && ($now - $updated) <= $maxAgeSeconds;
+        return $maxAgeSeconds >= 0 && $deltaNs >= 0 && $deltaNs <= $maxAgeSeconds * 1_000_000_000;
     }
 
     private function file(string $role): string

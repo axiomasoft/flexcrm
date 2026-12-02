@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexChassis\Runtime;
 
+use FlexChassis\Kernel\Database\StateMachineSqlGuard;
 use FlexChassis\Outbox\DirtySet\RuntimePoisonedException;
 use Illuminate\Console\Events\CommandStarting;
 use Illuminate\Console\Events\ScheduledTaskFinished;
@@ -18,13 +19,22 @@ final class RuntimeServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        config()->set('packman.schema.auto_load_migrations', false);
-        $this->app->booting(static function (): void {
-            config()->set('packman.schema.auto_load_migrations', false);
+        $enforcePinnedFlags = static function (): void {
             config()->set('cache.serializable_classes', false);
-        });
+            $pinnedFalse = config('runtime.pinned_config_false', []);
+            if (is_array($pinnedFalse)) {
+                foreach ($pinnedFalse as $key) {
+                    if (is_string($key) && $key !== '') {
+                        config()->set($key, false);
+                    }
+                }
+            }
+        };
+        $enforcePinnedFlags();
+        $this->app->booting($enforcePinnedFlags);
 
         $this->app->singleton(ConnectionHygiene::class);
+        $this->app->singleton(StateMachineSqlGuard::class);
         $this->app->singleton(TenantSqlGuard::class);
         $this->app->singleton(SqlGuardChain::class);
         $this->app->singleton(ProgressHeartbeat::class, static fn (Application $app) =>

@@ -20,6 +20,22 @@ final readonly class TestRunJournal
         return $this->directory.'/'.$this->config->runId($runId).'.ndjson';
     }
 
+    public function locksDirectory(): string
+    {
+        $this->assertDirectory(create: true);
+        $locksDir = $this->directory.'/locks';
+        if (!is_dir($locksDir)) {
+            @mkdir($locksDir, 0700, true);
+        }
+        clearstatcache(true, $locksDir);
+        $info = @lstat($locksDir);
+        if ($info === false || ($info['mode'] & 0170077) !== 0040000 || $info['uid'] !== posix_geteuid()) {
+            throw new RuntimeException('Test provisioning locks directory must be 0700 and owned by the runner.');
+        }
+
+        return $locksDir;
+    }
+
     public static function localOwner(): string
     {
         $namespace = @readlink('/proc/self/ns/pid');

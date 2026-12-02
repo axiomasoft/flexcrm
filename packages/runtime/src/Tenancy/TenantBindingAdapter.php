@@ -5,8 +5,9 @@ declare(strict_types=1);
 namespace FlexChassis\Runtime\Tenancy;
 
 use Closure;
+use FlexChassis\Kernel\Identifiers\UuidV7;
+use FlexChassis\Kernel\Json\JcsCanonicalizer;
 use FlexChassis\Runtime\PostgresIdentity;
-use FlexChassis\Wire\Jcs\JcsCanonicalizer;
 use Illuminate\Database\Connectors\PostgresConnector;
 use InvalidArgumentException;
 use PDO;
@@ -28,8 +29,13 @@ final readonly class TenantBindingAdapter implements RuntimeConnectionVerifier, 
     /**
      * @param array<string, string> $trustedKeys Ed25519 public keys, indexed by key ID
      * @param (Closure(array<string, mixed>): PDO)|null $connect
+     * @param (Closure(): int)|null $unixSeconds
      */
-    public function __construct(private array $trustedKeys, private ?Closure $connect = null) {}
+    public function __construct(
+        private array $trustedKeys,
+        private ?Closure $connect = null,
+        private ?Closure $unixSeconds = null,
+    ) {}
 
     public function fromRoute(array $route, array $options = []): FacetAccess
     {
@@ -81,15 +87,16 @@ final readonly class TenantBindingAdapter implements RuntimeConnectionVerifier, 
                 throw new BindingMismatch();
             }
         }
+        $nowSec = $this->unixSeconds !== null ? ($this->unixSeconds)() : time();
         $expiry = $signed['expires_at'] ?? null;
         if (!is_int($signed['port']) || $signed['port'] < 1 || $signed['port'] > 65535
-            || (array_key_exists('expires_at', $signed) && (!is_int($expiry) || $expiry <= time()))) {
+            || (array_key_exists('expires_at', $signed) && (!is_int($expiry) || $expiry <= $nowSec))) {
             throw new BindingMismatch();
         }
         $this->assertSignature($signed);
         if ($signed['resource_ref'] !== $input->expected->resourceRef
             || $signed['incarnation'] !== $input->expected->incarnation
-            || !TenantRefBridge::isUuidV7($signed['incarnation'])) {
+            || !UuidV7::isValid($signed['incarnation'])) {
             throw new StaleIncarnation();
         }
         if ($signed['route_revision'] !== $input->expected->routeRevision) {
@@ -100,7 +107,17 @@ final readonly class TenantBindingAdapter implements RuntimeConnectionVerifier, 
         $route = $access->route;
         $port = $route['port'] ?? 5432;
         $pdoOptions = $route['options'] ?? [];
-        $requiredOptions = [Pgsql::ATTR_DISABLE_PREPARES => true, PDO::ATTR_PERSISTENT => false, PDO::ATTR_EMULATE_PREPARES => false];
+        $requiredOptions = [
+            Pgsql::ATTR_DISABLE_PREPARES => true,
+            PDO::ATTR_PERSISTENT => false,
+            PDO::ATTR_EMULATE_PREPARES => false,
+        ];
+        $allowedOptionalOptions = [
+            PDO::ATTR_TIMEOUT => static fn (mixed $v): bool => is_int($v) && $v >= 1 && $v <= 60,
+            PDO::ATTR_ERRMODE => static fn (mixed $v): bool => $v === PDO::ERRMODE_EXCEPTION,
+            PDO::ATTR_DEFAULT_FETCH_MODE => static fn (mixed $v): bool => in_array($v, [PDO::FETCH_ASSOC, PDO::FETCH_OBJ], true),
+            PDO::ATTR_STRINGIFY_FETCHES => static fn (mixed $v): bool => $v === false,
+        ];
         $routeKeys = ['driver', 'host', 'port', 'database', 'username', 'password', 'sslmode',
             'sslcert', 'sslkey', 'sslrootcert', 'options'];
         if (array_diff(array_keys($route), $routeKeys) !== [] || array_key_exists('options', $access->options)
@@ -111,14 +128,24 @@ final readonly class TenantBindingAdapter implements RuntimeConnectionVerifier, 
             || (string) $signed['port'] !== (is_int($port) || is_string($port) ? (string) $port : null)
             || !is_string($route['username'] ?? null) || !is_string($route['password'] ?? null)
             || $route['username'] === '' || $route['password'] === ''
-            || !is_array($pdoOptions) || array_diff_key($pdoOptions, $requiredOptions) !== []) {
+            || !is_array($pdoOptions)) {
             throw new BindingMismatch();
         }
-        foreach ($requiredOptions as $key => $value) {
-            if (($pdoOptions[$key] ?? null) !== $value) {
+        foreach ($requiredOptions as $key => $expectedVal) {
+            if (($pdoOptions[$key] ?? null) !== $expectedVal) {
                 throw new BindingMismatch();
             }
         }
+        foreach ($pdoOptions as $key => $val) {
+            if (array_key_exists($key, $requiredOptions)) {
+                continue;
+            }
+            $validator = $allowedOptionalOptions[$key] ?? null;
+            if ($validator === null || !$validator($val)) {
+                throw new BindingMismatch();
+            }
+        }
+
         return $access;
     }
 
@@ -151,6 +178,8 @@ final readonly class TenantBindingAdapter implements RuntimeConnectionVerifier, 
 
     private function verifyMarker(BindingVerificationInput $input, PostgresBindingAccess $access, PDO $pdo): VerifiedBinding
     {
+        $expiry = $access->options['signed_route']['expires_at'] ?? null;
+
         try {
             if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'pgsql' || $pdo->getAttribute(PDO::ATTR_PERSISTENT) !== false
                 || $pdo->inTransaction()) {
@@ -158,7 +187,8 @@ final readonly class TenantBindingAdapter implements RuntimeConnectionVerifier, 
             }
             PostgresIdentity::verify($pdo, $access->route['database'], $access->route['username'], restricted: true);
             $statement = $pdo->prepare(<<<'SQL'
-                SELECT recovery_generation
+                SELECT recovery_generation,
+                       FLOOR(EXTRACT(EPOCH FROM pg_catalog.clock_timestamp()))::bigint AS pg_now_sec
                   FROM public.tenant_binding
                  WHERE singleton AND protocol = 'tenant.binding/1' AND owner_id = 'tenant-postgres'
                    AND resource_ref = ? AND incarnation = ?
@@ -170,8 +200,18 @@ final readonly class TenantBindingAdapter implements RuntimeConnectionVerifier, 
                 || !is_array($row = $statement->fetch(PDO::FETCH_ASSOC)) || $statement->fetch(PDO::FETCH_ASSOC) !== false) {
                 throw new InvalidArgumentException();
             }
+            if (is_int($expiry)) {
+                $rawPgNow = $row['pg_now_sec'] ?? null;
+                if (!is_int($rawPgNow) && (!is_string($rawPgNow) || preg_match('/\A-?[0-9]+\z/', $rawPgNow) !== 1)) {
+                    throw new InvalidArgumentException();
+                }
+            }
         } catch (Throwable) {
             throw new BindingMismatch();
+        }
+
+        if (is_int($expiry) && $expiry <= (int) $row['pg_now_sec']) {
+            throw new StaleRoute();
         }
 
         $generation = $access->options['recovery_generation'];

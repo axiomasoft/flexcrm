@@ -6,9 +6,24 @@ namespace FlexChassis\Runtime;
 
 use PDO;
 use RuntimeException;
+use WeakMap;
 
 final class PostgresIdentity
 {
+    /** @var WeakMap<PDO, string>|null */
+    private static ?WeakMap $verified = null;
+
+    public static function verifyOnce(PDO $pdo, string $database, string $login, bool $restricted = false): void
+    {
+        self::$verified ??= new WeakMap();
+        $key = $database."\0".$login."\0".($restricted ? '1' : '0');
+        if ((self::$verified[$pdo] ?? null) === $key) {
+            return;
+        }
+        self::verify($pdo, $database, $login, $restricted);
+        self::$verified[$pdo] = $key;
+    }
+
     public static function verify(PDO $pdo, string $database, string $login, bool $restricted = false): void
     {
         if ($database === '' || $login === '') {

@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace FlexChassis\Runtime\Tenancy;
 
+use FlexChassis\Runtime\Http\ContextRequestBoundaryMiddleware;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Tenant\Exceptions\TenantFailure;
 
@@ -31,9 +33,17 @@ final class RecoveryGenerationFence extends TenantFailure implements HttpExcepti
         throw new self();
     }
 
-    public function render(): JsonResponse
+    public function render(string $typePrefix = 'urn:app:error:', ?Request $request = null): JsonResponse
     {
-        return new JsonResponse(['code' => self::CODE], $this->getStatusCode());
+        return ContextRequestBoundaryMiddleware::problem(
+            $request,
+            $typePrefix,
+            'fenced_recovery_generation',
+            'Fenced recovery generation',
+            503,
+            'Tenant database recovery generation is fenced.',
+            retryable: true,
+        );
     }
 
     public function getStatusCode(): int

@@ -4,7 +4,7 @@
     "type": "library",
     "license": "MIT",
     "require": {
-        "php": ">=8.4 <8.7",
+        "php": "^8.6",
         "ext-hash": "*",
         "ext-json": "*",
         "ext-pdo": "*",
@@ -13,10 +13,12 @@
         "axiomasoft/flex-kernel": "^1.0",
         "axiomasoft/flex-outbox": "^1.0",
         "axiomasoft/flex-wire": "^1.0",
+        "axiomasoft/tenant": "^1.0",
+        "axiomasoft/tenant-laravel": "^1.0",
         "laravel/framework": "^13.44"
     },
     "require-dev": {
-        "phpunit/phpunit": "^11.5 || ^12.0"
+        "phpunit/phpunit": "^11.5 || ^12.0 || ^13.0"
     },
     "autoload": {
         "psr-4": {

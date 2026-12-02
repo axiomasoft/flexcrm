@@ -5,21 +5,20 @@ declare(strict_types=1);
 namespace App\Tenancy;
 
 use Closure;
-use FlexChassis\Outbox\DirtySet\RuntimePoisonedException;
+use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Runtime\ConnectionHygiene;
 use FlexChassis\Runtime\Tenancy\RecoveryGenerationFence;
-use FlexChassis\Runtime\Tenancy\TenantRefBridge;
+use FlexChassis\Runtime\Tenancy\ScopeFacility;
 use Illuminate\Cache\CacheManager;
+use Illuminate\Container\Container;
 use Illuminate\Contracts\Config\Repository;
 use Tenant\Contracts\Context\ContextResolver;
-use Illuminate\Container\Container;
 use Tenant\Contracts\Runtime\Facility;
 use Tenant\Contracts\Runtime\FrameState;
 use Tenant\Contracts\Runtime\ParticipantFactory;
 use Tenant\Contracts\Runtime\PhaseContext;
 use Tenant\Contracts\Runtime\RestoreContext;
 use Tenant\Contracts\Runtime\TenantRuntime;
-use Tenant\Data\Composition\CapabilityId;
 use Tenant\Data\Composition\ParticipantDeclaration;
 use Tenant\Data\Context\ContextState;
 use Tenant\Data\Context\FacetBindings;
@@ -37,15 +36,26 @@ use Tenant\Exceptions\Verification\StaleIncarnation;
 use Tenant\Exceptions\Verification\StaleRoute;
 use Tenant\Laravel\Data\ResourceDescriptor;
 
+/**
+ * Thin FlexCRM tenancy adapter delegating frame lifecycle to stateless FlexChassis\Runtime\Tenancy\ScopeFacility.
+ */
 final readonly class OrgScopeFacility implements Facility
 {
     public const string ACTIVE = 'crm.tenancy.org_scope';
 
-    public IsolationContext $isolation;
-    public ResourceDescriptor $resource;
-    public string $recoveryGeneration;
+    private ScopeFacility $facility;
 
-    public function __construct(private Container $app, private ConnectionHygiene $hygiene) {}
+    public function __construct(Container $app, ConnectionHygiene $hygiene)
+    {
+        $this->facility = new ScopeFacility(
+            app: $app,
+            hygiene: $hygiene,
+            activeBindingKey: self::ACTIVE,
+            validateIsolation: static function (IsolationContext $isolation): void {
+                OrgScopeExtensionDecoder::requiredScope($isolation);
+            },
+        );
+    }
 
     public static function contextResolver(Container $app): ContextResolver
     {
@@ -72,54 +82,22 @@ final readonly class OrgScopeFacility implements Facility
 
     public function prepare(PhaseContext $context, FrameState $state): void
     {
-        $previous = $this->app->bound(self::ACTIVE) ? $this->app->make(self::ACTIVE) : null;
-        $state->put('previous', $previous);
-
-        if ($context->candidate()->kind !== 'active') {
-            return;
-        }
-        $isolation = $context->candidate()->context;
-        OrgScopeExtensionDecoder::requiredScope($isolation);
-        $access = $context->require(new CapabilityId('tenant:database'));
-        if (!$isolation instanceof IsolationContext || !$access instanceof ResourceDescriptor) {
-            throw new ContextDenied();
-        }
-        $generation = $access->options['recovery_generation'] ?? null;
-        RecoveryGenerationFence::assertMatches($generation, $access->options['signed_route']['recovery_generation'] ?? null);
-        $this->isolation = $isolation;
-        $this->resource = $access;
-        $this->recoveryGeneration = $generation;
+        $this->facility->prepare($context, $state);
     }
 
     public function activate(PhaseContext $context, FrameState $state): void
     {
-        $this->app->forgetInstance(self::ACTIVE);
-        if (isset($this->isolation)) {
-            $this->app->instance(self::ACTIVE, $this);
-        }
+        $this->facility->activate($context, $state);
     }
 
     public function restore(RestoreContext $context, FrameState $state): void
     {
-        $this->app->forgetInstance(self::ACTIVE);
-        $previous = $state->get('previous');
-        if ($previous instanceof self) {
-            $this->app->instance(self::ACTIVE, $previous);
-        }
-
-        try {
-            $this->hygiene->assertIdle();
-        } catch (RuntimePoisonedException $failure) {
-            throw new RuntimePoisoned([$failure]);
-        }
+        $this->facility->restore($context, $state);
     }
 
     public function verify(RestoreContext $context, FrameState $state): void
     {
-        $active = $this->app->bound(self::ACTIVE) ? $this->app->make(self::ACTIVE) : null;
-        if ($active !== $state->get('previous')) {
-            throw new RuntimePoisoned();
-        }
+        $this->facility->verify($context, $state);
     }
 }
 
@@ -133,7 +111,7 @@ final readonly class OrgScopeRouteResolver implements ContextResolver
     {
         $identity = $selection->identity;
         $expected = $selection->expectedBinding;
-        if ($selection->mode !== 'tenant' || $identity === null || !TenantRefBridge::isUuidV7($identity->id) || $expected === null) {
+        if ($selection->mode !== 'tenant' || $identity === null || !UuidV7::isValid($identity->id) || $expected === null) {
             throw new ContextDenied();
         }
         // The publisher must replace this record atomically and expire it with the signed route.
