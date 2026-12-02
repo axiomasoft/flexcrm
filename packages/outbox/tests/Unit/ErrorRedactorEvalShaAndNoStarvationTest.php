@@ -70,6 +70,39 @@ final class ErrorRedactorEvalShaAndNoStarvationTest extends TestCase
         $this->assertStringContainsString('[WireError wire=invalid_signature http=401', $wireRedacted);
     }
 
+    public function test_error_redactor_strips_free_form_pii_customer_names_and_json_access_token(): void
+    {
+        $runtime = new RuntimeException(
+            'Sync failed for Customer Ivan Petrov (Alice Smith) payload {"access_token":"ya29.super-secret-oauth-token","refresh_token":"rt_12345","full_name":"Ivan Petrov"}',
+            429,
+        );
+        $redactedRuntime = ErrorRedactor::redact($runtime);
+
+        $this->assertSame('[RuntimeException code=429] category=runtime_error', $redactedRuntime);
+        $this->assertStringNotContainsString('Ivan Petrov', $redactedRuntime);
+        $this->assertStringNotContainsString('Alice Smith', $redactedRuntime);
+        $this->assertStringNotContainsString('access_token', $redactedRuntime);
+        $this->assertStringNotContainsString('ya29.super-secret-oauth-token', $redactedRuntime);
+        $this->assertStringNotContainsString('refresh_token', $redactedRuntime);
+
+        $pdo = new PDOException('Customer Jane Doe failed with {"access_token":"secret_bearer_xyz"}');
+        $pdo->errorInfo = ['23505', 7, 'duplicate key for Jane Doe'];
+        $redactedPdo = ErrorRedactor::redact($pdo);
+
+        $this->assertSame('[PDOException sqlstate=23505] category=database_integrity', $redactedPdo);
+        $this->assertStringNotContainsString('Jane Doe', $redactedPdo);
+        $this->assertStringNotContainsString('access_token', $redactedPdo);
+        $this->assertStringNotContainsString('secret_bearer_xyz', $redactedPdo);
+
+        $wire = new WireError('upstream_rejected', 502, 'OAuth failure {"access_token":"jwt.secret.token","customer":"Bob"}');
+        $redactedWire = ErrorRedactor::redact($wire);
+
+        $this->assertSame('[WireError wire=upstream_rejected http=502] category=wire_error', $redactedWire);
+        $this->assertStringNotContainsString('access_token', $redactedWire);
+        $this->assertStringNotContainsString('jwt.secret.token', $redactedWire);
+        $this->assertStringNotContainsString('Bob', $redactedWire);
+    }
+
     public function test_php_redis_client_uses_evalsha_and_recovers_from_noscript_after_script_flush(): void
     {
         $script = 'return {KEYS[1], ARGV[1]}';

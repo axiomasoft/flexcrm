@@ -216,7 +216,11 @@ final readonly class RemoteCustodyEffectStore
         );
         $record = $prepared['record'];
 
-        if ($record->status === $resolvedSuccess || $record->status === $resolvedFailure) {
+        if (
+            $this->states->isTerminalSuccess($record->status)
+            || $record->status === $resolvedSuccess
+            || $record->status === $resolvedFailure
+        ) {
             return [
                 'record' => $record,
                 'receipt' => null,

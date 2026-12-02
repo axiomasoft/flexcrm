@@ -99,12 +99,15 @@ final class FaultIsolatedWorkerLoop
         } catch (Throwable $redisError) {
             // Tenant DB work succeeded — DO NOT quarantine the healthy tenant!
             // Inflight lease expires naturally after inflightTtlMs (30s) and sweeper guarantees recovery.
-            if ($this->onSettlementError !== null) {
-                ($this->onSettlementError)($claim, $redisError);
+            try {
+                if ($this->onSettlementError !== null) {
+                    ($this->onSettlementError)($claim, $redisError);
+                }
+            } finally {
+                ($this->exitHandler)(self::EX_TEMPFAIL);
             }
-            ($this->exitHandler)(self::EX_TEMPFAIL);
 
-            return WorkerStepResult::settlementFailure($claim->accountId, $slice->processedCount, $needsRequeue, self::EX_TEMPFAIL);
+            return WorkerStepResult::settlementFailure($claim->accountId, $slice->processedCount, false, self::EX_TEMPFAIL);
         }
     }
 

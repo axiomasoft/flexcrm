@@ -84,7 +84,24 @@ final class OutboxSchemaBuildersS17Test extends TestCase
         // Bug #14: release_delivery_v1 & claim_deliveries_v1 close events.published_at + custom maxAttempts = 9
         $this->assertStringContainsString('release_delivery_v1(', $routinesSql);
         $this->assertStringContainsString('WITH dlq_expired AS', $routinesSql);
+        $this->assertStringContainsString('SELECT DISTINCT dlq_expired.event_created_at, dlq_expired.event_id', $routinesSql);
+        $this->assertStringContainsString('ORDER BY dlq_expired.event_created_at ASC, dlq_expired.event_id ASC', $routinesSql);
         $this->assertStringContainsString('AND d.attempts >= 9', $routinesSql);
+
+        // Upgrade-safe DROP FUNCTION IF EXISTS before CREATE OR REPLACE for changed signatures / RETURNS TABLE
+        foreach ([
+            'publish_event_v1(uuid, text, text, text, text, bigint, uuid, uuid, text, text, text, uuid, uuid, bigint, jsonb, varchar, varchar, uuid, uuid, timestamptz, jsonb, text[], integer)',
+            'enqueue_outbox_v1(uuid, text, text, text, text, bigint, uuid, uuid, text, text, text, uuid, uuid, bigint, jsonb, varchar, varchar, uuid, uuid, timestamptz, jsonb, integer)',
+            'claim_deliveries_v1(text, text, integer, integer, text, bigint)',
+            'claim_intents_v1(text, integer, integer)',
+        ] as $sig) {
+            $dropPos = strpos($routinesSql, "DROP FUNCTION IF EXISTS \"custom_outbox\".{$sig};");
+            $fnName = substr($sig, 0, (int) strpos($sig, '('));
+            $createPos = strpos($routinesSql, "CREATE OR REPLACE FUNCTION \"custom_outbox\".{$fnName}(");
+            $this->assertNotFalse($dropPos, "Missing DROP FUNCTION IF EXISTS for {$fnName}");
+            $this->assertNotFalse($createPos, "Missing CREATE OR REPLACE FUNCTION for {$fnName}");
+            $this->assertLessThan($createPos, $dropPos);
+        }
 
         // Bug #15: consumer_diagnostics_v1 has statement_timeout='2s' and GRANT EXECUTE to readiness + publisher roles
         $this->assertStringContainsString("SET statement_timeout = '2s'", $routinesSql);
@@ -126,5 +143,28 @@ final class OutboxSchemaBuildersS17Test extends TestCase
         $installer = new IntegrationSchemaInstaller();
         $this->expectException(InvalidArgumentException::class);
         $installer->installSql(roleToCellMap: null);
+    }
+
+    public function test_schema_config_rejects_scope_column_colliding_with_returns_table_columns(): void
+    {
+        foreach ([
+            'attempts',
+            'event_id',
+            'delivery_id',
+            'delivery_created_at',
+            'event_created_at',
+            'out_of_order_deferrals',
+            'lease_token',
+            'lease_expires_at',
+            'last_acked_seq',
+            'min_other_active_seq',
+        ] as $reserved) {
+            try {
+                new OutboxSchemaConfig(scopeColumn: $reserved);
+                $this->fail(sprintf('Expected OutboxSchemaConfig to reject reserved column "%s".', $reserved));
+            } catch (InvalidArgumentException) {
+                $this->addToAssertionCount(1);
+            }
+        }
     }
 }

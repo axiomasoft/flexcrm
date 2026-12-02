@@ -4,13 +4,20 @@ declare(strict_types=1);
 
 namespace FlexChassis\Outbox\Support;
 
+use DomainException;
 use FlexChassis\Wire\WireError;
+use InvalidArgumentException;
+use LogicException;
 use PDOException;
+use RuntimeException;
 use Throwable;
 
 /**
  * Produces deterministic, PII- and secret-free diagnostic strings safe for persistence in
  * `deliveries.last_error_detail`, `carrier_intents.last_error_redacted`, and sweeper reports (Bug #19).
+ *
+ * Persists ONLY allowlisted diagnostic metadata (exception class, SQLSTATE/code, safe category)
+ * and never appends free-form exception message text.
  */
 final class ErrorRedactor
 {
@@ -21,49 +28,36 @@ final class ErrorRedactor
         $shortClass = ($pos = strrpos($error::class, '\\')) !== false
             ? substr($error::class, $pos + 1)
             : $error::class;
+        if (preg_match('/\A[A-Za-z_][A-Za-z0-9_]*\z/', $shortClass) !== 1) {
+            $shortClass = 'AnonymousThrowable';
+        }
 
         $meta = [$shortClass];
+        $sqlState = null;
+
         if ($error instanceof WireError) {
-            $meta[] = 'wire='.$error->errorCode;
+            $wireCode = preg_match('/\A[A-Za-z0-9_.:-]{1,64}\z/', $error->errorCode) === 1
+                ? $error->errorCode
+                : 'redacted_wire_error';
+            $meta[] = 'wire='.$wireCode;
             $meta[] = 'http='.$error->status;
-        }
-        if ($error instanceof PDOException) {
-            $sqlState = is_string($error->errorInfo[0] ?? null) ? $error->errorInfo[0] : (string) $error->getCode();
-            if (preg_match('/\A[0-9A-Z]{5}\z/', $sqlState) === 1) {
+        } elseif ($error instanceof PDOException) {
+            $candidateState = is_string($error->errorInfo[0] ?? null)
+                ? $error->errorInfo[0]
+                : (string) $error->getCode();
+            if (preg_match('/\A[0-9A-Z]{5}\z/', $candidateState) === 1) {
+                $sqlState = $candidateState;
                 $meta[] = 'sqlstate='.$sqlState;
             }
         } elseif ($error->getCode() !== 0 && $error->getCode() !== '') {
-            $meta[] = 'code='.(string) $error->getCode();
+            $rawCode = (string) $error->getCode();
+            if (preg_match('/\A[A-Za-z0-9_.:-]{1,32}\z/', $rawCode) === 1) {
+                $meta[] = 'code='.$rawCode;
+            }
         }
 
-        // Strip Laravel QueryException SQL + bindings block entirely before regex scrubbing.
-        $msg = $error->getMessage();
-        $sqlMarker = stripos($msg, '(Connection:');
-        if ($sqlMarker !== false) {
-            $msg = substr($msg, 0, $sqlMarker);
-        }
-        $sqlMarker2 = stripos($msg, '(SQL:');
-        if ($sqlMarker2 !== false) {
-            $msg = substr($msg, 0, $sqlMarker2);
-        }
-
-        // Scrub credentials, tokens, URLs with auth/query, emails, phones, quoted literals, long hex/base64.
-        $patterns = [
-            '#(?:Bearer|Basic|Token)\s+[A-Za-z0-9._~+/=-]{8,}#i' => '[REDACTED_TOKEN]',
-            '#\b(password|passwd|pwd|secret|token|api[_-]?key|signature|sig)\s*[:=]\s*(?:\'[^\']*\'|"[^"]*"|[^\s,;]+)#i' => '$1=[REDACTED]',
-            '#([a-z][a-z0-9+.-]*://)[^\s/]+@#i' => '$1[REDACTED_CREDS]@',
-            '#(\?[A-Za-z0-9._~%&+=-]+)#' => '?[REDACTED_QUERY]',
-            '#[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}#' => '[REDACTED_EMAIL]',
-            '#\+?[0-9][0-9\s().-]{7,18}[0-9]#' => '[REDACTED_NUM]',
-            '#\'(?:[^\']|\'\'){1,512}\'#' => "'[REDACTED]'",
-            '#\b[0-9a-f]{32,}\b#i' => '[REDACTED_HEX]',
-            '#[\r\n\t]+#' => ' ',
-        ];
-        $scrubbed = preg_replace(array_keys($patterns), array_values($patterns), $msg) ?? '';
-        $scrubbed = trim(preg_replace('/\s{2,}/', ' ', $scrubbed) ?? '');
-
-        $prefix = '['.implode(' ', $meta).']';
-        $full = $scrubbed !== '' ? $prefix.' '.$scrubbed : $prefix;
+        $category = self::classifyCategory($error, $sqlState);
+        $full = '['.implode(' ', $meta).'] category='.$category;
         $limit = max(32, $maxBytes);
 
         if (function_exists('mb_strcut')) {
@@ -71,6 +65,38 @@ final class ErrorRedactor
         }
 
         return self::truncateUtf8Bytes($full, $limit);
+    }
+
+    private static function classifyCategory(Throwable $error, ?string $sqlState): string
+    {
+        if ($error instanceof WireError) {
+            return 'wire_error';
+        }
+
+        if ($error instanceof PDOException) {
+            if ($sqlState !== null) {
+                return match (true) {
+                    str_starts_with($sqlState, '23') => 'database_integrity',
+                    str_starts_with($sqlState, '40') => 'database_serialization',
+                    str_starts_with($sqlState, '42') => 'database_syntax_or_access',
+                    str_starts_with($sqlState, '08') => 'database_connection',
+                    $sqlState === '57014' => 'database_timeout',
+                    default => 'database_error',
+                };
+            }
+
+            return 'database_error';
+        }
+
+        if ($error instanceof InvalidArgumentException || $error instanceof DomainException || $error instanceof LogicException) {
+            return 'logic_or_validation';
+        }
+
+        if ($error instanceof RuntimeException) {
+            return 'runtime_error';
+        }
+
+        return 'throwable_error';
     }
 
     private static function truncateUtf8Bytes(string $value, int $maxBytes): string

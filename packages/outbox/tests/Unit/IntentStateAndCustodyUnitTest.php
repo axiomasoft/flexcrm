@@ -7,10 +7,12 @@ namespace FlexChassis\Outbox\Tests\Unit;
 use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Kernel\Tests\Support\FakePgConnection;
 use FlexChassis\Outbox\Contracts\RemoteCustodyRequest;
+use FlexChassis\Outbox\Intent\CustodyStateMap;
 use FlexChassis\Outbox\Intent\IntentState;
 use FlexChassis\Outbox\Intent\InvalidIntentTransitionException;
 use FlexChassis\Outbox\Intent\RemoteCustodyEffectStore;
 use FlexChassis\Outbox\Intent\WireRemoteCustodyTransport;
+use FlexChassis\Outbox\Contracts\RemoteCustodyTransportInterface;
 use FlexChassis\Outbox\Tests\Support\OutboxFixture;
 use FlexChassis\Outbox\Writer\OutboxIoInTransactionException;
 use FlexChassis\Wire\Client\WireClient;
@@ -121,5 +123,76 @@ final class IntentStateAndCustodyUnitTest extends TestCase
         } finally {
             $db->rollBack();
         }
+    }
+
+    public function test_execute_three_phase_skips_dispatch_when_status_is_terminal_success_in_state_map(): void
+    {
+        $states = new CustodyStateMap(
+            initialStatus: 'queued',
+            inProgressStatus: 'dispatching',
+            uncertainStatus: 'ambiguous',
+            successStatus: 'settled',
+            failureStatus: 'rejected',
+            extraAllowedStatuses: ['archived_ok'],
+            terminalSuccessStatuses: ['settled', 'archived_ok'],
+        );
+
+        $canonical = (new JcsCanonicalizer())->canonicalize('{"op":"seat"}', true);
+        $digest = JcsDigest::ofCanonical($canonical)->value;
+        $effectId = UuidV7::generate();
+        $opId = UuidV7::generate();
+
+        $row = (object) [
+            'id' => $effectId,
+            'account_id' => OutboxFixture::ACCOUNT_A,
+            'scope_id' => OutboxFixture::COMPANY_A,
+            'effect_kind' => 'seat_acquire',
+            'idempotency_key' => 'seat:terminal-success',
+            'operation_id' => $opId,
+            'input_digest' => $digest,
+            'status' => 'archived_ok',
+            'remote_replayed' => true,
+            'remote_status' => 200,
+        ];
+
+        $db = new class(new \PDO('sqlite::memory:'), $row) extends \Illuminate\Database\Connection
+        {
+            public function __construct(\PDO $pdo, private object $row)
+            {
+                parent::__construct($pdo);
+            }
+
+            public function selectOne($query, $bindings = [], $useReadPdo = true): mixed
+            {
+                return $this->row;
+            }
+        };
+
+        $transport = new class implements RemoteCustodyTransportInterface
+        {
+            public int $calls = 0;
+
+            public function dispatch(RemoteCustodyRequest $request): \FlexChassis\Wire\Client\WireReceipt
+            {
+                $this->calls++;
+                throw new \RuntimeException('Transport dispatch must NOT be called for terminalSuccessStatuses.');
+            }
+        };
+
+        $store = new RemoteCustodyEffectStore(states: $states);
+        $result = $store->executeThreePhase(
+            db: $db,
+            transport: $transport,
+            accountId: OutboxFixture::ACCOUNT_A,
+            scopeId: OutboxFixture::COMPANY_A,
+            effectKind: 'seat_acquire',
+            idempotencyKey: 'seat:terminal-success',
+            payload: ['op' => 'seat'],
+        );
+
+        $this->assertSame(0, $transport->calls);
+        $this->assertNull($result['receipt']);
+        $this->assertTrue($result['finalize']->alreadyFinalized);
+        $this->assertSame('archived_ok', $result['finalize']->currentStatus);
     }
 }

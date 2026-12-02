@@ -207,4 +207,40 @@ final class DirtySetFairnessAndQuarantineUnitTest extends TestCase
         $this->assertNotNull($ready);
         $this->assertSame('acc_ready_71', $ready->accountId);
     }
+
+    public function test_claim_next_advances_cursor_by_visited_entries_and_stops_after_one_wrap(): void
+    {
+        $redis = new InMemoryDirtySetRedis();
+        $coordinator = new RedisDirtySetCoordinator($redis, shardCount: 1, keyPrefix: 'cursor_wrap', inflightTtlMs: 30_000);
+        $keys = $coordinator->keySchema();
+        $nowMs = 1_800_000_000_000;
+
+        // 80 entries: first 2 ready, next 78 blocked (inflight)
+        for ($i = 0; $i < 80; $i++) {
+            $acc = sprintf('acc_%03d', $i);
+            $coordinator->signal($acc, 1000 + $i);
+            if ($i >= 2) {
+                $redis->zAdd($keys->inflightKey(0), $nowMs + 20_000, $acc);
+            }
+        }
+
+        // Claim #1 claims acc_000 (1st entry in 64-entry page). Cursor must advance to 0 (not 64),
+        // so acc_001 is claimed next rather than skipped!
+        $first = $coordinator->claimNext(0, $nowMs);
+        $this->assertNotNull($first);
+        $this->assertSame('acc_000', $first->accountId);
+        $this->assertSame(1, $redis->lastClaimVisitedCount);
+
+        $second = $coordinator->claimNext(0, $nowMs);
+        $this->assertNotNull($second);
+        $this->assertSame('acc_001', $second->accountId);
+        $this->assertSame(1, $redis->lastClaimVisitedCount);
+
+        // Now all 78 remaining dirty accounts are inflight. Put acc_080 ready at index 0 after wrapping:
+        // Set cursor mid-list (offset 40) with all 78 blocked -> must stop after 1 wrap (78 visited, not 512).
+        $redis->strings[$keys->claimCursorKey(0)] = '40';
+        $none = $coordinator->claimNext(0, $nowMs);
+        $this->assertNull($none);
+        $this->assertSame(78, $redis->lastClaimVisitedCount);
+    }
 }

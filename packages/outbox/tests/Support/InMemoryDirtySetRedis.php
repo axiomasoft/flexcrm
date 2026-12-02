@@ -29,6 +29,8 @@ final class InMemoryDirtySetRedis implements DirtySetRedisInterface
 
     public int $lastBudgetMs = 0;
 
+    public int $lastClaimVisitedCount = 0;
+
     public function zAddNx(string $key, int $score, string $member, int $budgetMs = 50): bool
     {
         $this->lastBudgetMs = $budgetMs;
@@ -172,19 +174,36 @@ final class InMemoryDirtySetRedis implements DirtySetRedisInterface
             $maxScan = 512;
             $scanned = 0;
             $offset = $startOffset;
+            $wrapped = false;
+            $wrapEnd = $startOffset;
 
             while ($scanned < $maxScan && $claim === false) {
-                $page = $this->zRangeWithScores($dirtyKey, $offset, $offset + $pageSize - 1);
+                $count = $pageSize;
+                if ($wrapped) {
+                    $left = $wrapEnd - $offset;
+                    if ($left <= 0) {
+                        break;
+                    }
+                    if ($left < $count) {
+                        $count = $left;
+                    }
+                }
+
+                $page = $this->zRangeWithScores($dirtyKey, $offset, $offset + $count - 1);
                 if ($page === []) {
-                    if ($offset > 0) {
+                    if (! $wrapped && $startOffset > 0) {
+                        $wrapped = true;
                         $offset = 0;
                     } else {
+                        $offset = 0;
                         break;
                     }
                 } else {
+                    $visited = 0;
                     $removedFromDirty = 0;
                     foreach ($page as $member => $dirtyScore) {
                         $member = (string) $member;
+                        $visited++;
                         $scanned++;
 
                         $qScore = $this->zScore($quarantineKey, $member);
@@ -199,28 +218,41 @@ final class InMemoryDirtySetRedis implements DirtySetRedisInterface
                                 $this->zRem($quarantineKey, $member);
                                 $this->zAdd($inflightKey, $expiresAt, $member);
                                 $this->hashes[$ownersKey][$member] = (string) $args[3];
+                                $removedFromDirty++;
                                 $claim = [$member, (string) $dirtyScore, (string) $expiresAt];
                                 break;
                             }
                         }
                     }
 
-                    $entriesInPage = count($page);
-                    $offset = $offset + $entriesInPage - $removedFromDirty;
-                    if ($entriesInPage < $pageSize) {
-                        if ($startOffset > 0) {
-                            $offset = 0;
-                            $startOffset = 0;
-                        } else {
+                    $offset = $offset + $visited - $removedFromDirty;
+                    if ($wrapped) {
+                        $wrapEnd -= $removedFromDirty;
+                    }
+
+                    if ($claim === false) {
+                        if ($visited < $count) {
+                            if (! $wrapped && $startOffset > 0) {
+                                $wrapped = true;
+                                $offset = 0;
+                            } else {
+                                if (! $wrapped) {
+                                    $offset = 0;
+                                }
+                                break;
+                            }
+                        } elseif ($wrapped && $offset >= $wrapEnd) {
                             break;
                         }
                     }
                 }
             }
 
+            $this->lastClaimVisitedCount = $scanned;
+
             if ($cursorKey !== null) {
                 $remaining = $this->zCard($dirtyKey);
-                if ($remaining === 0 || $offset >= $remaining) {
+                if ($remaining === 0 || $offset === 0 || $offset >= $remaining) {
                     unset($this->strings[$cursorKey]);
                 } else {
                     $this->strings[$cursorKey] = (string) $offset;

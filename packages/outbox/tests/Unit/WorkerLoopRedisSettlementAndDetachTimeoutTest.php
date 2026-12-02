@@ -96,9 +96,42 @@ final class WorkerLoopRedisSettlementAndDetachTimeoutTest extends TestCase
 
         $this->assertFalse($step->quarantined);
         $this->assertTrue($step->settlementFailed);
+        $this->assertFalse($step->requeuedTail);
         $this->assertSame(75, $capturedExit);
         $this->assertSame(1, $settlementCallbackCount);
         $this->assertFalse($quarantine->isQuarantined('acc_healthy_2', 2000));
+    }
+
+    public function test_worker_invokes_exit_handler_even_when_settlement_error_callback_throws(): void
+    {
+        $redis = new InMemoryDirtySetRedis();
+        $coordinator = new RedisDirtySetCoordinator($redis, shardCount: 1, keyPrefix: 'bug18_callback_throws');
+        $quarantine = new TenantQuarantinePolicy($redis, shardCount: 1, keyPrefix: 'bug18_callback_throws');
+
+        $coordinator->signal('acc_healthy_3', 1000);
+        $redis->failOnSettle = true;
+
+        $capturedExit = null;
+
+        $loop = new FaultIsolatedWorkerLoop(
+            coordinator: $coordinator,
+            quarantine: $quarantine,
+            exitHandler: static function (int $code) use (&$capturedExit): void {
+                $capturedExit = $code;
+            },
+            onSettlementError: static function (): void {
+                throw new RuntimeException('logger unavailable');
+            },
+        );
+
+        try {
+            $loop->runOnce(static fn (): TenantSliceResult => new TenantSliceResult(50, true), 2000);
+            $this->fail('Expected onSettlementError exception to propagate after exitHandler.');
+        } catch (RuntimeException $e) {
+            $this->assertSame('logger unavailable', $e->getMessage());
+        }
+
+        $this->assertSame(75, $capturedExit);
     }
 
     public function test_detach_partition_concurrently_restores_session_timeouts_on_failure_and_success(): void

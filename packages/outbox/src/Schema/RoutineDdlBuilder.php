@@ -50,6 +50,8 @@ WITH settlement_lease AS MATERIALIZED (
 SQL;
 
         return <<<SQL
+DROP FUNCTION IF EXISTS {$qSchema}.publish_event_v1(uuid, text, text, text, text, bigint, uuid, uuid, text, text, text, uuid, uuid, bigint, jsonb, varchar, varchar, uuid, uuid, timestamptz, jsonb, text[], integer);
+
 CREATE OR REPLACE FUNCTION {$qSchema}.publish_event_v1(
     p_event_id uuid,
     p_producer_cell text,
@@ -131,6 +133,8 @@ BEGIN
     RETURN v_created_at;
 END;
 \$\$;
+
+DROP FUNCTION IF EXISTS {$qSchema}.enqueue_outbox_v1(uuid, text, text, text, text, bigint, uuid, uuid, text, text, text, uuid, uuid, bigint, jsonb, varchar, varchar, uuid, uuid, timestamptz, jsonb, integer);
 
 CREATE OR REPLACE FUNCTION {$qSchema}.enqueue_outbox_v1(
     p_event_id uuid,
@@ -441,6 +445,8 @@ AS \$\$
     );
 \$\$;
 
+DROP FUNCTION IF EXISTS {$qSchema}.claim_deliveries_v1(text, text, integer, integer, text, bigint);
+
 CREATE OR REPLACE FUNCTION {$qSchema}.claim_deliveries_v1(
     p_consumer_name text,
     p_worker_id text,
@@ -523,9 +529,9 @@ BEGIN
                AND d.attempts >= {$maxAttempts}
             RETURNING d.event_created_at, d.event_id
         )
-        SELECT DISTINCT event_created_at, event_id
+        SELECT DISTINCT dlq_expired.event_created_at, dlq_expired.event_id
           FROM dlq_expired
-         ORDER BY event_created_at ASC, event_id ASC
+         ORDER BY dlq_expired.event_created_at ASC, dlq_expired.event_id ASC
     LOOP
         PERFORM 1
           FROM {$qSchema}.events e
@@ -1226,6 +1232,8 @@ BEGIN
     RETURN v_updated;
 END;
 \$\$;
+
+DROP FUNCTION IF EXISTS {$qSchema}.claim_intents_v1(text, integer, integer);
 
 CREATE OR REPLACE FUNCTION {$qSchema}.claim_intents_v1(
     p_state text DEFAULT 'pending',

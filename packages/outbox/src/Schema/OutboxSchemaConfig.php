@@ -42,6 +42,15 @@ final readonly class OutboxSchemaConfig
         'tx_id',
         'created_at',
         'published_at',
+        'delivery_id',
+        'delivery_created_at',
+        'event_created_at',
+        'attempts',
+        'out_of_order_deferrals',
+        'lease_token',
+        'lease_expires_at',
+        'last_acked_seq',
+        'min_other_active_seq',
     ];
 
     /** @var non-empty-list<string> */

@@ -67,20 +67,37 @@ local pageSize = 64
 local maxScan = 512
 local scanned = 0
 local offset = startOffset
+local wrapped = false
+local wrapEnd = startOffset
 
 while scanned < maxScan and not claim do
-    local page = redis.call('ZRANGE', KEYS[1], offset, offset + pageSize - 1, 'WITHSCORES')
+    local count = pageSize
+    if wrapped then
+        local left = wrapEnd - offset
+        if left <= 0 then
+            break
+        end
+        if left < count then
+            count = left
+        end
+    end
+
+    local page = redis.call('ZRANGE', KEYS[1], offset, offset + count - 1, 'WITHSCORES')
     if #page == 0 then
-        if offset > 0 then
+        if not wrapped and startOffset > 0 then
+            wrapped = true
             offset = 0
         else
+            offset = 0
             break
         end
     else
+        local visited = 0
         local removedFromDirty = 0
         for i = 1, #page, 2 do
             local member = page[i]
             local dirtyScore = page[i + 1]
+            visited = visited + 1
             scanned = scanned + 1
 
             local quarantine = redis.call('ZSCORE', KEYS[3], member)
@@ -95,19 +112,30 @@ while scanned < maxScan and not claim do
                     redis.call('ZREM', KEYS[3], member)
                     redis.call('ZADD', KEYS[2], expiresAt, member)
                     redis.call('HSET', KEYS[4], member, ARGV[4])
+                    removedFromDirty = removedFromDirty + 1
                     claim = {member, tostring(dirtyScore), tostring(expiresAt)}
                     break
                 end
             end
         end
 
-        local entriesInPage = math.floor(#page / 2)
-        offset = offset + entriesInPage - removedFromDirty
-        if entriesInPage < pageSize then
-            if startOffset > 0 then
-                offset = 0
-                startOffset = 0
-            else
+        offset = offset + visited - removedFromDirty
+        if wrapped then
+            wrapEnd = wrapEnd - removedFromDirty
+        end
+
+        if not claim then
+            if visited < count then
+                if not wrapped and startOffset > 0 then
+                    wrapped = true
+                    offset = 0
+                else
+                    if not wrapped then
+                        offset = 0
+                    end
+                    break
+                end
+            elseif wrapped and offset >= wrapEnd then
                 break
             end
         end
@@ -115,7 +143,7 @@ while scanned < maxScan and not claim do
 end
 
 local remaining = redis.call('ZCARD', KEYS[1])
-if remaining == 0 or offset >= remaining then
+if remaining == 0 or offset == 0 or offset >= remaining then
     redis.call('DEL', KEYS[5])
 else
     redis.call('SET', KEYS[5], tostring(offset), 'PX', 60000)
