@@ -6,8 +6,10 @@ namespace FlexChassis\Runtime;
 
 use FlexChassis\Kernel\Database\StateMachineSqlGuard;
 use FlexChassis\Outbox\DirtySet\RuntimePoisonedException;
+use FlexChassis\Runtime\Http\ContextRequestBoundaryMiddleware;
 use Illuminate\Console\Events\CommandStarting;
 use Illuminate\Console\Events\ScheduledTaskFinished;
+use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Database\Events\ConnectionEstablished;
@@ -57,6 +59,15 @@ final class RuntimeServiceProvider extends ServiceProvider
     public function boot(TenantQueueRegistrar $queues, SqlGuardChain $sql, Dispatcher $events, DatabaseManager $db): void
     {
         $queues->register();
+        $this->callAfterResolving(ExceptionHandler::class, function (ExceptionHandler $handler): void {
+            $prefix = $this->app->bound('config')
+                ? $this->app->make('config')->get('runtime.problem_type_prefix', 'urn:app:error:')
+                : 'urn:app:error:';
+            ContextRequestBoundaryMiddleware::registerExceptionRenderer(
+                $handler,
+                is_string($prefix) && $prefix !== '' ? $prefix : 'urn:app:error:',
+            );
+        });
         $events->listen(ConnectionEstablished::class, static fn (ConnectionEstablished $e) => $sql->attach($e->connection));
         foreach ($db->getConnections() as $connection) {
             $sql->attach($connection);

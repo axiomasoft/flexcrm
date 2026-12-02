@@ -14,8 +14,9 @@ final class RecoveryGenerationFence extends TenantFailure implements HttpExcepti
 {
     public const string CODE = 'FENCED_RECOVERY_GENERATION';
 
-    private function __construct()
-    {
+    private function __construct(
+        private readonly string $problemTypePrefix = 'urn:app:error:',
+    ) {
         parent::__construct('unavailable');
         $this->message = self::CODE;
     }
@@ -28,16 +29,16 @@ final class RecoveryGenerationFence extends TenantFailure implements HttpExcepti
         }
     }
 
-    public static function reject(): never
+    public static function reject(string $problemTypePrefix = 'urn:app:error:'): never
     {
-        throw new self();
+        throw new self($problemTypePrefix);
     }
 
-    public function render(string $typePrefix = 'urn:app:error:', ?Request $request = null): JsonResponse
+    public function render(?Request $request = null): JsonResponse
     {
         return ContextRequestBoundaryMiddleware::problem(
             $request,
-            $typePrefix,
+            $this->problemTypePrefix,
             'fenced_recovery_generation',
             'Fenced recovery generation',
             503,

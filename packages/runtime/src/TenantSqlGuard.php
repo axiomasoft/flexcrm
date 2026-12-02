@@ -82,7 +82,11 @@ final class TenantSqlGuard
 
         $stmt = $pdo->prepare(<<<'SQL'
             SELECT n.nspname AS schema_name, t.relname AS table_name, a.attname AS column_name, a.attnotnull AS required
-              FROM pg_catalog.unnest(CAST(? AS text[]), CAST(? AS text[]), CAST(? AS text[])) AS req(s, tbl, col)
+              FROM ROWS FROM (
+                  pg_catalog.unnest(CAST(? AS text[])),
+                  pg_catalog.unnest(CAST(? AS text[])),
+                  pg_catalog.unnest(CAST(? AS text[]))
+              ) AS req(s, tbl, col)
               JOIN pg_catalog.pg_namespace n ON n.nspname = req.s
               JOIN pg_catalog.pg_class t ON t.relnamespace = n.oid AND t.relname = req.tbl
               JOIN pg_catalog.pg_attribute a ON a.attrelid = t.oid AND a.attname = req.col

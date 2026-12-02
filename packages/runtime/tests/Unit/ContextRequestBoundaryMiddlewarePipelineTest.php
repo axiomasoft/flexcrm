@@ -6,10 +6,15 @@ namespace FlexChassis\Runtime\Tests;
 
 use Closure;
 use FlexChassis\Runtime\Http\ContextRequestBoundaryMiddleware;
+use FlexChassis\Runtime\RuntimeServiceProvider;
 use FlexChassis\Runtime\Tenancy\RecoveryGenerationFence;
 use Illuminate\Container\Container;
+use Illuminate\Contracts\Debug\ExceptionHandler;
+use Illuminate\Foundation\Application;
+use Illuminate\Foundation\Exceptions\Handler;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Pipeline;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\Response;
@@ -192,7 +197,91 @@ final class ContextRequestBoundaryMiddlewarePipelineTest extends TestCase
             self::assertSame('fenced_recovery_generation', $body['error_code']);
             self::assertTrue($body['retryable']);
             self::assertMatchesRegularExpression('/\A[0-9a-f]{32}\z/', $body['trace_id']);
+
+            // Verify Laravel's $e->render($request) contract passes Request as FIRST parameter without coercing headers/cookies into type.
+            $traceId = '4bf92f3577b34da6a3ce929d0e0e4736';
+            $request = Request::create('/api/v1/items', 'GET', [], ['session' => 'secret-cookie']);
+            $request->headers->set('Traceparent', "00-{$traceId}-00f067aa0ba902b7-01");
+            $request->headers->set('Authorization', 'Bearer secret-token');
+
+            $withRequest = $fence->render($request);
+            self::assertSame(503, $withRequest->getStatusCode());
+            self::assertSame('application/problem+json', $withRequest->headers->get('Content-Type'));
+            $withRequestBody = json_decode((string) $withRequest->getContent(), true, flags: JSON_THROW_ON_ERROR);
+            self::assertSame('urn:app:error:fenced_recovery_generation', $withRequestBody['type']);
+            self::assertStringNotContainsString('secret-cookie', $withRequestBody['type']);
+            self::assertStringNotContainsString('secret-token', $withRequestBody['type']);
+            self::assertSame($traceId, $withRequestBody['trace_id']);
         }
+    }
+
+    #[DataProvider('tenancyFailures')]
+    public function testControllerThrownTenancyAndFenceExceptionsRenderRfc9457ViaLaravelHandlerAndPipeline(
+        Closure $makeFailure,
+        int $expectedStatus,
+        string $expectedCode,
+        bool $expectedRetryable,
+    ): void {
+        $app = new Application();
+        $config = new \Illuminate\Config\Repository([
+            'runtime' => ['service_id' => 'test-cell'],
+            'queue' => [
+                'connections' => [
+                    'database' => ['after_commit' => false],
+                    'sync' => ['after_commit' => false],
+                ],
+                'failed' => ['database' => 'central'],
+            ],
+            'tenant' => ['central_cache_stores' => ['central']],
+        ]);
+        $app->instance('config', $config);
+        $app->instance(\Illuminate\Contracts\Config\Repository::class, $config);
+        $events = new \Illuminate\Events\Dispatcher($app);
+        $app->instance('events', $events);
+        $app->instance(\Illuminate\Contracts\Events\Dispatcher::class, $events);
+        $db = $this->createStub(\Illuminate\Database\DatabaseManager::class);
+        $db->method('getConnections')->willReturn([]);
+        $app->instance(\Illuminate\Database\DatabaseManager::class, $db);
+        $logger = new \Psr\Log\NullLogger();
+        $app->instance('log', $logger);
+        $app->instance(\Psr\Log\LoggerInterface::class, $logger);
+        $app->singleton(ExceptionHandler::class, static fn (Application $c): Handler => new Handler($c));
+
+        $provider = new RuntimeServiceProvider($app);
+        $provider->register();
+        $provider->boot(
+            $app->make(\FlexChassis\Runtime\TenantQueueRegistrar::class),
+            $app->make(\FlexChassis\Runtime\SqlGuardChain::class),
+            $events,
+            $db,
+        );
+
+        $middleware = $this->makeMiddleware();
+        $traceId = '4bf92f3577b34da6a3ce929d0e0e4736';
+        $request = Request::create('/api/v1/items', 'GET');
+        $request->headers->set('Traceparent', "00-{$traceId}-00f067aa0ba902b7-01");
+
+        // Simulate Laravel's Routing\Pipeline catching a controller exception and delegating to ExceptionHandler.
+        $response = $middleware->handle(
+            $request,
+            static fn (Request $req): Response => (new Pipeline($app))
+                ->send($req)
+                ->then(static function () use ($makeFailure): never {
+                    throw $makeFailure();
+                }),
+        );
+
+        self::assertSame($expectedStatus, $response->getStatusCode());
+        self::assertSame('application/problem+json', $response->headers->get('Content-Type'));
+        self::assertStringContainsString('no-store', (string) $response->headers->get('Cache-Control'));
+
+        $body = json_decode((string) $response->getContent(), true, flags: JSON_THROW_ON_ERROR);
+        self::assertIsArray($body);
+        self::assertSame('urn:app:error:'.$expectedCode, $body['type']);
+        self::assertSame($expectedStatus, $body['status']);
+        self::assertSame($expectedCode, $body['error_code']);
+        self::assertSame($expectedRetryable, $body['retryable']);
+        self::assertSame($traceId, $body['trace_id']);
     }
 
     public function testBareStreamedResponseInsideTenantFrameReturnsRfc9457DetachedTransferError(): void

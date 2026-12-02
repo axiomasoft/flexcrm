@@ -88,7 +88,13 @@ final class TenantSqlGuardPrecisionAnd25P02Test extends TestCase
 
         $pdo = $this->createMock(PDO::class);
         $pdo->method('inTransaction')->willReturn(false);
-        $pdo->expects(self::once())->method('prepare')->with(self::stringContains('pg_catalog.unnest'))->willReturn($batchStmt);
+        $pdo->expects(self::once())->method('prepare')->with(self::callback(static function (string $sql): bool {
+            self::assertStringContainsString('ROWS FROM', $sql);
+            self::assertSame(3, substr_count($sql, 'pg_catalog.unnest(CAST(? AS text[]))'));
+            self::assertStringNotContainsString('pg_catalog.unnest(CAST(? AS text[]),', $sql);
+
+            return true;
+        }))->willReturn($batchStmt);
 
         $connection = $this->createStub(Connection::class);
         $connection->method('getName')->willReturn('tenant');

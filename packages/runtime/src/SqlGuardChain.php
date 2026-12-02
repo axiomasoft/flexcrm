@@ -52,6 +52,13 @@ final class SqlGuardChain
         }
         $this->attached[$connection] = true;
 
+        $connection->beforeStartingTransaction(function (Connection $db): void {
+            if ($db->pretending()) {
+                return;
+            }
+            $this->verify($db);
+        });
+
         $connection->beforeExecuting(function (string $sql, array $bindings, Connection $db): void {
             if ($db->pretending()) {
                 return;

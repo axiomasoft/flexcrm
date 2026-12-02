@@ -90,6 +90,109 @@ final class SqlGuardChainDefaultProtectionTest extends TestCase
         self::assertSame(1, $identityQueries->count, 'PostgresIdentity::verifyOnce must execute pg_roles check only once per PDO.');
     }
 
+    public function testFreshConnectionFirstOperationBeginTransactionWarmsUpMetadataBeforeBegin(): void
+    {
+        $trace = [];
+        $inTx = false;
+
+        $identityStmt = $this->createStub(PDOStatement::class);
+        $identityStmt->method('fetch')->willReturn([
+            'database' => 'target_db',
+            'login' => 'cell_runtime',
+            'role' => 'cell_runtime',
+            'rolsuper' => false,
+            'rolbypassrls' => false,
+            'rolcanlogin' => true,
+            'rolcreatedb' => false,
+            'rolcreaterole' => false,
+            'rolreplication' => false,
+        ]);
+
+        $batchStmt = $this->createMock(PDOStatement::class);
+        $batchStmt->expects(self::once())
+            ->method('execute')
+            ->with(['{sales}', '{deals}', '{scope_id}'])
+            ->willReturn(true);
+        $batchStmt->expects(self::once())
+            ->method('fetchAll')
+            ->with(PDO::FETCH_ASSOC)
+            ->willReturn([
+                ['schema_name' => 'sales', 'table_name' => 'deals', 'column_name' => 'scope_id', 'required' => true],
+            ]);
+
+        $selectStmt = $this->createStub(PDOStatement::class);
+        $selectStmt->method('execute')->willReturn(true);
+        $selectStmt->method('fetchAll')->willReturn([]);
+
+        $pdo = $this->createMock(PDO::class);
+        $pdo->method('inTransaction')->willReturnCallback(static function () use (&$inTx): bool {
+            return $inTx;
+        });
+        $pdo->expects(self::once())->method('query')->willReturnCallback(static function () use (&$trace, &$inTx, $identityStmt): PDOStatement {
+            self::assertFalse($inTx, 'Identity verification must run before BEGIN.');
+            $trace[] = 'identity';
+
+            return $identityStmt;
+        });
+        $pdo->expects(self::exactly(2))->method('prepare')->willReturnCallback(static function (string $sql) use (&$trace, &$inTx, $batchStmt, $selectStmt): PDOStatement {
+            if (str_contains($sql, 'pg_catalog.unnest')) {
+                self::assertFalse($inTx, 'warmUpIfIdle() must run BEFORE BEGIN when first operation is beginTransaction().');
+                $trace[] = 'warmup';
+
+                return $batchStmt;
+            }
+            self::assertTrue($inTx, 'Domain query must run inside TX without extra catalog probes.');
+            $trace[] = 'query';
+
+            return $selectStmt;
+        });
+        $pdo->expects(self::once())->method('beginTransaction')->willReturnCallback(static function () use (&$trace, &$inTx): bool {
+            $inTx = true;
+            $trace[] = 'begin';
+
+            return true;
+        });
+        $pdo->expects(self::once())->method('rollBack')->willReturnCallback(static function () use (&$trace, &$inTx): bool {
+            $inTx = false;
+            $trace[] = 'rollback';
+
+            return true;
+        });
+
+        $connection = new Connection($pdo, 'target_db', '', [
+            'name' => 'tenant',
+            'driver' => 'pgsql',
+            'username' => 'cell_runtime',
+        ]);
+
+        $tenantGuard = new TenantSqlGuard();
+        $tenantGuard->register('tenant', 'sales', 'deals', 'scope_id');
+        $chain = new SqlGuardChain(new ScopeAncestrySqlGuard(), new StateMachineSqlGuard(), $tenantGuard);
+        $chain->attach($connection);
+
+        $connection->beginTransaction();
+        try {
+            $context = new \FlexChassis\Kernel\Scope\ScopeContext(
+                gucPrefix: 'tenant',
+                accountId: 'acc-1',
+                incarnation: 'inc-1',
+                scopeId: 'scope-1',
+                scopeMode: \FlexChassis\Kernel\Scope\ScopeMode::Scoped,
+                visibleScopeIds: ['scope-1'],
+                actorId: 'actor-1',
+                activeRoleId: 'role-1',
+                searchPath: \FlexChassis\Kernel\Scope\SchemaSearchPath::from(['sales']),
+            );
+            $tenantGuard->within($connection, $context, static function () use ($connection): void {
+                $connection->select('SELECT * FROM sales.deals WHERE id = ?', [1]);
+            });
+        } finally {
+            $connection->rollBack();
+        }
+
+        self::assertSame(['identity', 'warmup', 'begin', 'query', 'rollback'], $trace);
+    }
+
     /**
      * @param (callable(SqlGuardChain): void)|null $configure
      * @return array{0: Connection, 1: StateMachineSqlGuard, 2: object{count: int}}
