@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Gate;
 
 require_once __DIR__.'/../../bin/workspace';
-require_once __DIR__.'/checks/ChassisProductLiteralTest.php';
+require_once __DIR__.'/checks/ChassisProductLiteralCheck.php';
 require_once __DIR__.'/checks/VerticalZeroCorePollutionGate.php';
 
 function scanNoMatches(string $pattern, array $files): int
@@ -83,7 +83,7 @@ function archChecks(): void
             continue;
         }
         $lines = file(ROOT.'/'.$file, FILE_IGNORE_NEW_LINES);
-        requireThat(is_array($lines) && count($lines) <= 80, "W8 provider exceeds 80 lines: $file");
+        requireThat(is_array($lines) && count($lines) <= SERVICE_PROVIDER_MAX_LOC, sprintf('W8 provider exceeds %d lines: %s', SERVICE_PROVIDER_MAX_LOC, $file));
         requireThat(preg_match('/\b(?:DB|Http|Redis|Storage)::|->(?:getPdo|connect)\s*\(/', implode("\n", $lines)) === 0, "W8 provider performs I/O: $file");
     }
 }

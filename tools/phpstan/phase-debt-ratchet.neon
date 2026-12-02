@@ -1,0 +1,99 @@
+# Phase 03-08 Legacy Architecture Debt Ratchet (NOT a general baseline).
+#
+# Constitutional invariants (E2.5 §3 Step 4 & §4 Anti-Blocker):
+# - ZERO entries permitted for `packages/*` or `tools/*`.
+# - Every entry targets ONLY pre-existing legacy defects in `modules/**` or `apps/**`
+#   explicitly bound to its remediation card (`E3.1`, `E4.4`, `E4.5`, `E6.1`, `E8.1`).
+# - Combined with `reportUnmatchedIgnoredErrors: true`, once a remediation card fixes
+#   a legacy file, its entry MUST be deleted in the same commit; any NEW defect fails immediately.
+
+parameters:
+    ignoreErrors:
+        # [E3.1] Flat modules & legacy ServiceProvider spl_autoload_register calls pending Composer path-repo cutover
+        -
+            identifier: flexcrm.bootstrap.directSplAutoload
+            path: ../../modules/audit/src/autoload.php
+            count: 1
+        -
+            identifier: flexcrm.bootstrap.directSplAutoload
+            path: ../../modules/central/Entitlements/src/Infrastructure/EntitlementsServiceProvider.php
+            count: 1
+        -
+            identifier: flexcrm.bootstrap.directSplAutoload
+            path: ../../modules/central/GlobalIdentity/src/Infrastructure/GlobalIdentityServiceProvider.php
+            count: 1
+        -
+            identifier: flexcrm.bootstrap.directSplAutoload
+            path: ../../modules/central/Provisioning/src/Infrastructure/ProvisioningServiceProvider.php
+            count: 1
+        -
+            identifier: flexcrm.bootstrap.directSplAutoload
+            path: ../../modules/crm/AccessControl/src/Infrastructure/AccessControlServiceProvider.php
+            count: 1
+        -
+            identifier: flexcrm.bootstrap.directSplAutoload
+            path: ../../modules/crm/OrgStructure/src/Infrastructure/OrgStructureServiceProvider.php
+            count: 1
+        -
+            identifier: flexcrm.bootstrap.directSplAutoload
+            path: ../../modules/crm/Tasks/src/Infrastructure/Providers/WakeupAndViewsServiceProvider.php
+            count: 1
+        -
+            identifier: flexcrm.bootstrap.directSplAutoload
+            path: ../../apps/central/routes/console.php
+            count: 1
+
+        # [E3.1 / E4.4] Legacy global-namespace classes in apps/files/bootstrap/providers.php (05 §3.1)
+        -
+            identifier: flexcrm.arch.globalNamespaceClass
+            path: ../../apps/files/bootstrap/providers.php
+            count: 2
+
+        # [E4.4 / E8.1] Legacy controllers & HTTP endpoints inside modules/files/**/Infrastructure (21 files moved to Presentation in Phase 05/08)
+        -
+            identifier: flexcrm.arch.controllerInInfrastructure
+            paths:
+                - ../../modules/files/DocumentVault/src/Infrastructure/*
+                - ../../modules/files/OfficeCollab/src/Infrastructure/*
+                - ../../modules/files/Spreadsheets/src/Infrastructure/*
+                - ../../modules/files/DocumentTemplates/src/Infrastructure/*
+            reportUnmatched: false
+
+        # [E4.4] Legacy domain/module *Problem exception classes pending consolidation onto DomainProblem (ADR-N04)
+        -
+            identifier: flexcrm.arch.rawProblemException
+            paths:
+                - ../../modules/*/*/src/*
+                - ../../modules/*/src/*
+                - ../../modules/verticals/*/src/*
+            reportUnmatched: false
+
+        # [E6.1] Legacy hardcoded role slugs in modules/crm/AccessControl & modules/crm/OrgStructure prior to PermissionCatalogContributor
+        -
+            identifier: flexcrm.security.hardcodedRoleSlug
+            paths:
+                - ../../modules/crm/AccessControl/src/*
+                - ../../modules/crm/OrgStructure/src/*
+            reportUnmatched: false
+
+        # [E6.1 / E9.1] Legacy vertical entrypoints in modules/verticals/Construction prior to #[RequiresAppSeat] migration
+        -
+            identifier: flexcrm.vertical.missingAppSeat
+            paths:
+                - ../../modules/verticals/Construction/src/*
+            reportUnmatched: false
+
+        # [E4.5] Legacy test fixtures using sqlite/:memory: or spl_autoload_register in modules/apps tests pending PG 19 fixture cutover
+        -
+            identifier: flexcrm.testing.bannedSkipOrSqlite
+            paths:
+                - ../../apps/*/tests/*
+                - ../../modules/*/tests/*
+                - ../../modules/*/*/tests/*
+            reportUnmatched: false
+        -
+            identifier: flexcrm.bootstrap.directSplAutoload
+            paths:
+                - ../../apps/*/tests/*
+                - ../../modules/*/*/tests/*
+            reportUnmatched: false

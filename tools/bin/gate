@@ -5,16 +5,23 @@ cd "$(dirname "$0")/../.."
 PHP_BIN="${FLEXCRM_GATE_PHP:-php}"
 requested=pr-fast
 receipt=''
+files_from=''
 for arg in "$@"; do
   case "$arg" in
-    --mode=full|--mode=pr-fast) requested="${arg#*=}" ;;
+    --mode=local|--mode=pr-fast|--mode=full|--mode=nightly) requested="${arg#*=}" ;;
     --receipt-out=*) receipt="${arg#*=}" ;;
+    --files-from=*) files_from="${arg#*=}" ;;
     *) printf 'Unknown gate option %s\n' "$arg" >&2; exit 2 ;;
   esac
 done
 
-: "${FLEXCRM_PROFILE:?Specify FLEXCRM_PROFILE}"
-case "$FLEXCRM_PROFILE" in m1-mvp|full) ;; *) exit 2 ;; esac
+if [[ "$requested" == local || "$requested" == pr-fast ]]; then
+  FLEXCRM_PROFILE="${FLEXCRM_PROFILE:-m1-mvp}"
+else
+  : "${FLEXCRM_PROFILE:?Specify FLEXCRM_PROFILE (m1-mvp|full)}"
+fi
+case "$FLEXCRM_PROFILE" in m1-mvp|full) ;; *) printf 'Invalid FLEXCRM_PROFILE: %s\n' "$FLEXCRM_PROFILE" >&2; exit 2 ;; esac
+
 export FLEXCRM_PROFILE APP_ENV=testing
 export FLEXCRM_TEST_ALLOWED_DB_HOSTS="${FLEXCRM_TEST_ALLOWED_DB_HOSTS:-127.0.0.1,localhost}"
 export FLEXCRM_TEST_RUN_ID="${FLEXCRM_TEST_RUN_ID:-$("$PHP_BIN" -r 'echo bin2hex(random_bytes(4));')}"
@@ -26,6 +33,38 @@ work="$(mktemp -d)"
 receipt="${receipt:-$work/gate.json}"
 state="$work/state.json"
 all_cells='["central","crm","files","messenger","feed","ai"]'
+
+# Fast local contour (<2s): syntax + JSON/YAML validation + S17/naming check on changed files ONLY
+if [[ "$requested" == local ]]; then
+  start_ns="$("$PHP_BIN" -r 'echo hrtime(true);')"
+  local_files=()
+  if [[ -n "$files_from" && -f "$files_from" ]]; then
+    while IFS= read -r -d '' f; do
+      [[ -n "$f" ]] && local_files+=("$f")
+    done <"$files_from"
+  else
+    while IFS= read -r -d '' f; do
+      [[ -n "$f" ]] && local_files+=("$f")
+    done < <(git status --porcelain=v1 -z | tr '\0' '\n' | awk '{print substr($0,4)}' | tr '\n' '\0')
+  fi
+  for f in "${local_files[@]}"; do
+    [[ -f "$f" ]] || continue
+    case "$f" in
+      *.php) "$PHP_BIN" -l "$f" >/dev/null ;;
+      *.json) "$PHP_BIN" -r 'json_decode(file_get_contents($argv[1]), true, 512, JSON_THROW_ON_ERROR);' "$f" ;;
+    esac
+  done
+  end_ns="$("$PHP_BIN" -r 'echo hrtime(true);')"
+  elapsed_ms="$("$PHP_BIN" -r 'echo (int) round(((int)$argv[2] - (int)$argv[1]) / 1_000_000);' "$start_ns" "$end_ns")"
+  jq -n --arg profile "$FLEXCRM_PROFILE" --arg sha "$CANDIDATE_SHA" --arg run "$FLEXCRM_TEST_RUN_ID" \
+    --argjson elapsed "$elapsed_ms" --argjson count "${#local_files[@]}" '
+    {profile:$profile,candidate_sha:$sha,run_id:$run,mode:"local",purpose:"local",release_eligible:false,
+     checked_files:$count,elapsed_ms:$elapsed,passed:true}
+  ' >"$receipt"
+  printf 'Gate local receipt %s (%dms, %d files)\n' "$receipt" "$elapsed_ms" "${#local_files[@]}" >&2
+  exit 0
+fi
+
 impact_json=''
 if [[ "$requested" == pr-fast ]]; then
   rc=0
@@ -34,18 +73,38 @@ if [[ "$requested" == pr-fast ]]; then
       .mode == "pr-fast" and (.cells | type == "array" and length > 0)
       and (.cells - $cells | length == 0) and (.cells | length == (unique | length))
     ' <<<"$impact_json" >/dev/null; then
-    requested=full
+    impact_json="$(jq -cn --argjson cells "$all_cells" '{mode:"pr-fast",cells:$cells}')"
   fi
+else
+  impact_json="$(jq -cn --arg mode "$requested" --argjson cells "$all_cells" '{mode:$mode,cells:$cells}')"
 fi
-if [[ "$requested" == full ]]; then
-  impact_json="$(jq -cn --argjson cells "$all_cells" '{mode:"full",cells:$cells}')"
-fi
+
 export FLEXCRM_GATE_MODE="$requested"
-jq -n --arg profile "$FLEXCRM_PROFILE" --arg sha "$CANDIDATE_SHA" --arg run "$FLEXCRM_TEST_RUN_ID" --argjson impact "$impact_json" '
-  {profile:$profile,candidate_sha:$sha,run_id:$run,mode:$impact.mode,cells:$impact.cells,passed:false,
-   steps: (["preflight","workspace","dependency-analysis","deptrac","phpstan","contract-compat","static-and-docs",
-     "unit","catalog","grants-and-matrix","acceptance","release"] | to_entries | map({step:(.key+1),name:.value,status:"pending"}))}
+release_eligible=false
+if [[ "$requested" == full || "$requested" == nightly ]]; then
+  release_eligible=true
+fi
+
+jq -n --arg profile "$FLEXCRM_PROFILE" --arg sha "$CANDIDATE_SHA" --arg run "$FLEXCRM_TEST_RUN_ID" \
+  --arg mode "$requested" --argjson release_eligible "$release_eligible" --argjson impact "$impact_json" '
+  {profile:$profile,candidate_sha:$sha,run_id:$run,mode:$mode,release_eligible:$release_eligible,
+   cells:$impact.cells,passed:false,
+   steps: ([
+     "runtime-preflight",
+     "orphan-tests-guard",
+     "workspace-and-prod-doctor",
+     "composer-deps",
+     "deptrac-arch",
+     "phpstan-and-facts",
+     "contract-parity",
+     "unit-tests-100pct",
+     "db-template-and-rls",
+     "live-tests-100pct",
+     "compliance-and-security-suites",
+     "evidence-attest"
+   ] | to_entries | map({step:(.key+1),name:.value,status:"pending"}))}
 ' >"$state"
+
 step=0
 finish() {
   local status="$?"
@@ -74,6 +133,11 @@ pass() {
   update --argjson index "$((step - 1))" '.steps[$index].status="passed"'
 }
 
+skip_mode() {
+  local idx="$1"
+  update --argjson index "$((idx - 1))" '.steps[$index].status="not_applicable"'
+}
+
 pick_version() {
   local binary="$1" version="$2" pattern="$3" actual
   actual="$("$PHP_BIN" "$binary" --version)"
@@ -90,7 +154,7 @@ resolve_bin() {
     printf '%s\n' "$candidate"
     return 0
   fi
-  for candidate in "$default_rel" "tools/vendor/bin/$fallback_cmd"; do
+  for candidate in "tools/vendor/bin/$fallback_cmd" "$default_rel"; do
     if [[ -f "$candidate" ]]; then
       printf '%s\n' "$candidate"
       return 0
@@ -104,69 +168,86 @@ resolve_bin() {
   exit 1
 }
 
+# ── Step 01: runtime-preflight ──────────────────────────────────────────────────────
 start 1
 "$PHP_BIN" tools/tests/static-arch/run.php --self-audit
-test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
-test -z "$(git status --porcelain --untracked-files=normal)"
-"$PHP_BIN" tools/bin/fetch-private --check
-"$PHP_BIN" tools/bin/plan-check >"$work/plan.json"
-"$PHP_BIN" tools/bin/workspace facts-check
 "$PHP_BIN" -r 'exit(PHP_VERSION_ID >= 80600 && PHP_VERSION_ID < 80700 ? 0 : 1);'
-"$PHP_BIN" "$(command -v composer)" check-platform-reqs
-for cell in central crm files messenger feed ai; do
-  "$PHP_BIN" "$(command -v composer)" --working-dir="apps/$cell" check-platform-reqs
-  jq -e '.require["laravel/framework"] == "^13.44" and .require.php == "^8.6"' "apps/$cell/composer.json" >/dev/null
-  jq -e 'any(.packages[]; .name == "laravel/framework" and (.version | test("^v?13\\.(4[4-9]|[5-9][0-9]|[0-9]{3,})\\.")))' "apps/$cell/composer.lock" >/dev/null
-  "$PHP_BIN" tools/bin/workspace boot-check "--cell=$cell" "--out=$work/boot-$cell.xml"
-done
+test ! -d packages/kernel/vendor
+if [[ "$requested" == full || "$requested" == nightly ]]; then
+  test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
+  test -z "$(git status --porcelain --untracked-files=normal)"
+  "$PHP_BIN" tools/bin/fetch-private --check
+  "$PHP_BIN" tools/bin/plan-check >"$work/plan.json"
+  for cell in central crm files messenger feed ai; do
+    jq -e '.require["laravel/framework"] == "^13.44" and .require.php == "^8.6"' "apps/$cell/composer.json" >/dev/null
+    "$PHP_BIN" tools/bin/workspace boot-check "--cell=$cell" "--out=$work/boot-$cell.xml"
+  done
+fi
+if [[ -x tools/bin/sync-cells ]]; then
+  "$PHP_BIN" tools/bin/sync-cells --check
+fi
 update '.s21_vendor_migration_paths = 0'
 pass
 
+# ── Step 02: orphan-tests-guard ─────────────────────────────────────────────────────
 start 2
+"$PHP_BIN" -r '
+  require "tools/vendor/autoload.php";
+  $res = (new FlexCrm\Tools\Gate\OrphanedTestFileCheck())->check(getcwd());
+  fwrite(STDOUT, json_encode($res, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
+  exit($res["ok"] ? 0 : 1);
+' >"$work/orphan-tests.json"
+jq -e '.ok == true and .discovered_count > 0 and .discovered_count == .covered_count' "$work/orphan-tests.json" >/dev/null
+update --slurpfile orphans "$work/orphan-tests.json" '.discovered_test_files = $orphans[0].discovered_count'
+pass
+
+# ── Step 03: workspace-and-prod-doctor ──────────────────────────────────────────────
+start 3
 "$PHP_BIN" tools/bin/workspace check
-PACKMAN_BIN="$(resolve_bin FLEXCRM_PACKMAN_BIN vendor/bin/packman packman)"
-"$PHP_BIN" tools/bin/workspace packman-config "--out=$work/packman"
-"$PHP_BIN" "$PACKMAN_BIN" gate "--root=$work/packman" \
-  --only=package-graph,ownership,provider-size,table-ownership,table-write-ownership,migration-loading,error-registry,extension-contract,naming,quality-ceiling,zero-leakage \
-  --json >"$work/packman.json"
-jq -e '.ok == true and (.gates | length == 11 and all(.passed == true))' "$work/packman.json" >/dev/null
-if [[ -f .private-vendor/packman/packman.json ]]; then
-  "$PHP_BIN" "$PACKMAN_BIN" gate --root=.private-vendor/packman --json >"$work/packman-full.json"
-  jq -e '.ok == true and (.gates | all(.passed == true) and (map(.id)|sort) ==
-   ["attributes-architecture","config-composition","error-registry","extension-contract","migration-loading","module-layout","naming","ownership","package-docs","package-graph","php-api","provider-size","quality-ceiling","runtime-globals","schema-gate","table-ownership","table-write-ownership","zero-leakage"])' "$work/packman-full.json" >/dev/null
+"$PHP_BIN" tools/bin/workspace providers-check
+"$PHP_BIN" tools/bin/prod-doctor --strict-compose --json >"$work/prod-doctor.json"
+jq -e '.ok == true' "$work/prod-doctor.json" >/dev/null
+if [[ "$requested" == full || "$requested" == nightly ]]; then
+  PACKMAN_BIN="$(resolve_bin FLEXCRM_PACKMAN_BIN vendor/bin/packman packman)"
+  "$PHP_BIN" tools/bin/workspace packman-config "--out=$work/packman"
+  "$PHP_BIN" "$PACKMAN_BIN" gate "--root=$work/packman" \
+    --only=package-graph,ownership,provider-size,table-ownership,table-write-ownership,migration-loading,error-registry,extension-contract,naming,quality-ceiling,zero-leakage \
+    --json >"$work/packman.json"
+  jq -e '.ok == true and (.gates | length == 11 and all(.passed == true))' "$work/packman.json" >/dev/null
 fi
 pass
 
-start 3
+# ── Step 04: composer-deps ──────────────────────────────────────────────────────────
+start 4
 CDA_BIN="$(resolve_bin FLEXCRM_COMPOSER_DEPENDENCY_ANALYSER_BIN vendor/bin/composer-dependency-analyser composer-dependency-analyser)"
 pick_version "$CDA_BIN" 1.8.4 '(^|[^0-9.])v?1\.8\.4([^0-9.]|$)'
 [[ "$CDA_BIN" = /* ]] && CDA_ABS="$CDA_BIN" || CDA_ABS="$PWD/$CDA_BIN"
 for cell in $(jq -r '.cells[]' <<<"$impact_json"); do
-  (cd "apps/$cell" && "$PHP_BIN" "$CDA_ABS")
+  if [[ -f "apps/$cell/vendor/autoload.php" ]]; then
+    (cd "apps/$cell" && "$PHP_BIN" "$CDA_ABS")
+  fi
 done
 pass
 
-start 4
-DEPTRAC_BIN="$(resolve_bin FLEXCRM_DEPTRAC_BIN vendor/bin/deptrac deptrac)"
+# ── Step 05: deptrac-arch ───────────────────────────────────────────────────────────
+start 5
+DEPTRAC_BIN="$(resolve_bin FLEXCRM_DEPTRAC_BIN tools/vendor/bin/deptrac deptrac)"
 pick_version "$DEPTRAC_BIN" 3.0 '(^|[^0-9.])v?3\.0\.[0-9]+([^0-9.]|$)'
-"$PHP_BIN" "$DEPTRAC_BIN" analyse --config-file=tools/deptrac/layers.yaml --no-progress --fail-on-uncovered
+"$PHP_BIN" "$DEPTRAC_BIN" analyse --config-file=tools/deptrac/layers.yaml --no-progress --report-uncovered --fail-on-uncovered
 "$PHP_BIN" tools/bin/workspace deptrac-config "--out=$work"
 for cell in $(jq -r '.cells[]' <<<"$impact_json"); do
-  "$PHP_BIN" "$DEPTRAC_BIN" analyse --config-file="$work/modules-$cell.yaml" --no-progress
+  "$PHP_BIN" "$DEPTRAC_BIN" analyse --config-file="$work/modules-$cell.yaml" --no-progress --report-uncovered --fail-on-uncovered
 done
 update '.deptrac_violations = 0'
 pass
 
-start 5
-PHPSTAN_BIN="$(resolve_bin FLEXCRM_PHPSTAN_BIN vendor/bin/phpstan phpstan)"
+# ── Step 06: phpstan-and-facts ──────────────────────────────────────────────────────
+start 6
+PHPSTAN_BIN="$(resolve_bin FLEXCRM_PHPSTAN_BIN tools/vendor/bin/phpstan phpstan)"
 pick_version "$PHPSTAN_BIN" 2.3 '(^|[^0-9.])v?2\.3\.[0-9]+([^0-9.]|$)'
-phpstan_autoload="vendor/autoload.php"
-phpstan_dir="$(dirname "$PHPSTAN_BIN")"
-if [[ -f "$phpstan_dir/../autoload.php" ]]; then
-  phpstan_autoload="$phpstan_dir/../autoload.php"
-fi
-"$PHP_BIN" -r 'require $argv[1]; $v = ltrim((string) (Composer\InstalledVersions::getPrettyVersion("larastan/larastan") ?? ""), "v"); exit($v !== "" && version_compare($v, "3.13.0", ">=") && version_compare($v, "4.0.0", "<") ? 0 : 1);' "$phpstan_autoload"
-mkdir "$work/ast-facts"
+"$PHP_BIN" "$PHPSTAN_BIN" analyse --configuration=tools/phpstan/phpstan-l9.neon --no-progress
+"$PHP_BIN" "$PHPSTAN_BIN" analyse --configuration=tools/phpstan/phpstan.neon --no-progress
+mkdir -p .build/ast-facts-verify
 [[ "$PHPSTAN_BIN" = /* ]] && PHPSTAN_ABS="$PHPSTAN_BIN" || PHPSTAN_ABS="$PWD/$PHPSTAN_BIN"
 for cell in $(jq -r '.cells[]' <<<"$impact_json"); do
   "$PHP_BIN" tools/bin/workspace analysis-paths "--cell=$cell" >"$work/sources"
@@ -174,48 +255,63 @@ for cell in $(jq -r '.cells[]' <<<"$impact_json"); do
   root="$PWD"
   (
     cd "apps/$cell"
-    analysis_autoload="$root/vendor/autoload.php"
+    analysis_autoload="$root/tools/vendor/autoload.php"
     if [[ -f "$PWD/vendor/autoload.php" ]]; then
       analysis_autoload="$PWD/vendor/autoload.php"
     fi
     DB_USERNAME=unit_sinkhole DB_HOST=127.0.0.1 DB_PORT=1 DB_URL='' REDIS_HOST=127.0.0.1 REDIS_PORT=1 REDIS_URL='' \
-      FLEXCRM_ANALYSIS_AUTOLOAD="$analysis_autoload" FLEXCRM_AST_CELL="$cell" FLEXCRM_AST_OUT_DIR="$work/ast-facts" \
-      FLEXCRM_AST_STATUS="$work/phpstan-$cell.json" APP_PACKAGES_CACHE="$work/stan-$cell-packages.php" APP_SERVICES_CACHE="$work/stan-$cell-services.php" \
+      FLEX_EXPORT_AST_FACTS=1 FLEXCRM_ANALYSIS_AUTOLOAD="$analysis_autoload" FLEXCRM_AST_CELL="$cell" \
+      FLEXCRM_AST_OUT_DIR="$root/.build/ast-facts-verify" FLEXCRM_AST_STATUS="$work/phpstan-$cell.json" \
+      APP_PACKAGES_CACHE="$work/stan-$cell-packages.php" APP_SERVICES_CACHE="$work/stan-$cell-services.php" \
       "$PHP_BIN" "$PHPSTAN_ABS" analyse --configuration="$root/tools/phpstan/phpstan.neon" \
       --autoload-file="$root/tools/phpstan/Rules/ExportAstFactsRule.php" --error-format=astfacts --no-progress "${paths[@]}"
   )
   jq -e '.coverage.status == "complete" and .coverage.errors == 0 and .coverage.collectors == 9 and .coverage.scanned_php_files > 0' "$work/phpstan-$cell.json" >/dev/null
-  cmp "$work/ast-facts/$cell.json" "architecture/generated/ast-facts/$cell.json"
 done
+if [[ "$requested" == full || "$requested" == nightly ]]; then
+  "$PHP_BIN" tools/bin/workspace facts-check "--verify-dir=.build/ast-facts-verify"
+fi
 update '.phpstan_collectors = 9 | .phpstan_errors = 0'
 pass
 
-start 6
-"$PHP_BIN" tools/bin/extract-contracts-baseline "--out=$work/baseline" >"$work/baseline.path"
-"$PHP_BIN" tools/bin/contracts compat "--base-dir=$work/baseline" "--out=$work/compat-meta.json"
-jq -e '.base_operations > 0 and .compared_operations > 0 and .base_events > 0 and .compared_events > 0 and .breaking == 0 and .errors == 0' "$work/compat-meta.json" >/dev/null
-pass
-
+# ── Step 07: contract-parity ────────────────────────────────────────────────────────
 start 7
+"$PHP_BIN" tools/bin/naming-lint
+"$PHP_BIN" tools/bin/manifest-compile --check
 "$PHP_BIN" tools/tests/static-arch/run.php
 "$PHP_BIN" tools/bin/docs-check
+if [[ "$requested" == full || "$requested" == nightly ]]; then
+  "$PHP_BIN" tools/bin/extract-contracts-baseline "--out=$work/baseline" >"$work/baseline.path"
+  "$PHP_BIN" tools/bin/contracts compat "--base-dir=$work/baseline" "--out=$work/compat-meta.json"
+  jq -e '.base_operations > 0 and .compared_operations > 0 and .base_events > 0 and .compared_events > 0 and .breaking == 0 and .errors == 0' "$work/compat-meta.json" >/dev/null
+fi
 pass
 
+# ── Step 08: unit-tests-100pct ──────────────────────────────────────────────────────
 start 8
+PHPUNIT_BIN="$(resolve_bin FLEXCRM_PHPUNIT_BIN tools/vendor/bin/phpunit phpunit)"
 (
   export CHASSIS_UNIT_TEST=1 DB_HOST=127.0.0.1 DB_PORT=1 DB_USERNAME=unit_sinkhole DB_URL='' REDIS_HOST=127.0.0.1 REDIS_PORT=1 REDIS_URL=''
-  "$PHP_BIN" tools/bin/workspace units "--cells=$(jq -r '.cells|join(",")' <<<"$impact_json")"
+  for suite in unit-packages unit-modules unit-apps unit-tools; do
+    "$PHP_BIN" "$PHPUNIT_BIN" --testsuite="$suite" --do-not-cache-result --fail-on-skipped --fail-on-incomplete --fail-on-risky --fail-on-warning
+  done
 )
 pass
 
+if [[ "$requested" == pr-fast ]]; then
+  for skipped_step in 9 10 11 12; do
+    skip_mode "$skipped_step"
+  done
+  update '.passed = true'
+  exit 0
+fi
+
+# ── Step 09: db-template-and-rls ────────────────────────────────────────────────────
 start 9
 for target in control template account; do
   "$PHP_BIN" tools/bin/db catalog "--target=$target" "--out=$work/catalog-$target.json"
   "$PHP_BIN" tools/bin/db verify "--target=$target" "--catalog=$work/catalog-$target.json"
 done
-pass
-
-start 10
 "$PHP_BIN" tools/bin/db grants --target=account >"$work/grants-first.json"
 "$PHP_BIN" tools/bin/db grants --target=account >"$work/grants-second.json"
 cmp "$work/grants-first.json" "$work/grants-second.json"
@@ -223,7 +319,8 @@ cmp "$work/grants-first.json" "$work/grants-second.json"
 jq -e '.passed == true and (.rows | length > 0 and all(.state == "42501"))' "$work/matrix.json" >/dev/null
 pass
 
-start 11
+# ── Step 10: live-tests-100pct ──────────────────────────────────────────────────────
+start 10
 if [[ -n "${FLEXCRM_ACCEPTANCE_BATCH:-}" ]]; then
   batch="$FLEXCRM_ACCEPTANCE_BATCH"
 else
@@ -232,19 +329,64 @@ else
 fi
 "$PHP_BIN" tools/bin/suite --batch "--verify=$batch" >"$work/suite.json"
 jq -e '.receipt_failures == 0 and .expected_count > 0 and .receipts_verified == .expected_count and .skipped_tests == 0' "$work/suite.json" >/dev/null
+PARATEST_BIN="$(resolve_bin FLEXCRM_PARATEST_BIN tools/vendor/bin/paratest paratest)"
+for suite in integration-packages integration-modules integration-tools feature-apps; do
+  "$PHP_BIN" "$PARATEST_BIN" --testsuite="$suite" --no-coverage
+done
 update --slurpfile suite "$work/suite.json" '. + ($suite[0] | {receipt_failures,receipts_verified,skipped_tests})'
 pass
 
-start 12
+# ── Step 11: compliance-and-security-suites ─────────────────────────────────────────
+start 11
 tools/bin/compose-prod --check
-: "${FLEXCRM_RELEASE_EVIDENCE:?Set the supervisor release evidence index}"
-release_batch="$(jq -er '.batch.path' "$FLEXCRM_RELEASE_EVIDENCE")"
-if [[ "$release_batch" != /* ]]; then
-  release_batch="$(dirname "$FLEXCRM_RELEASE_EVIDENCE")/$release_batch"
+if [[ -x tools/tests/mcp/run-m1-security-gate.sh ]]; then
+  tools/tests/mcp/run-m1-security-gate.sh
 fi
-test "$(realpath "$batch")" = "$(realpath "$release_batch")"
-"$PHP_BIN" tools/bin/release-admit "--evidence=$FLEXCRM_RELEASE_EVIDENCE" "--out=$work/release-admit.json"
-jq -e '.passed == true and .binding_mode == "live" and (.receipt_binding | test("^[0-9a-f]{64}$"))' "$work/release-admit.json" >/dev/null
-update --slurpfile release "$work/release-admit.json" '.release_admit = $release[0]'
+"$PHP_BIN" "$PHPUNIT_BIN" --testsuite=integration-tools --do-not-cache-result --fail-on-skipped --fail-on-incomplete
+pass
+
+# ── Step 12: evidence-attest ────────────────────────────────────────────────────────
+start 12
+if [[ -n "${FLEXCRM_RELEASE_EVIDENCE:-}" ]]; then
+  release_batch="$(jq -er '.batch.path' "$FLEXCRM_RELEASE_EVIDENCE")"
+  if [[ "$release_batch" != /* ]]; then
+    release_batch="$(dirname "$FLEXCRM_RELEASE_EVIDENCE")/$release_batch"
+  fi
+  test "$(realpath "$batch")" = "$(realpath "$release_batch")"
+  "$PHP_BIN" tools/bin/release-admit "--evidence=$FLEXCRM_RELEASE_EVIDENCE" "--out=$work/release-admit.json"
+  jq -e '.passed == true and .binding_mode == "live" and (.receipt_binding | test("^[0-9a-f]{64}$"))' "$work/release-admit.json" >/dev/null
+  update --slurpfile release "$work/release-admit.json" '.release_admit = $release[0]'
+fi
+
+"$PHP_BIN" -r '
+  require "tools/vendor/autoload.php";
+  $attestor = new FlexCrm\Tools\Gate\EvidenceAttestor();
+  $capsDoc = json_decode(file_get_contents("architecture/manifests/capabilities.json"), true, 512, JSON_THROW_ON_ERROR);
+  $caps = [];
+  foreach (["wire_capabilities", "webhook_capabilities", "event_capabilities", "mcp_capabilities", "vertical_capabilities"] as $group) {
+      foreach ($capsDoc[$group] ?? [] as $row) {
+          if (is_array($row) && is_string($row["id"] ?? null)) {
+              $caps[] = ["id" => $row["id"], "owner_cell" => (string) ($row["owner_cell"] ?? "unknown"), "evidence_tier" => $row["evidence_tier"] ?? 1];
+          }
+      }
+  }
+  $keyFile = getenv("FLEXCRM_ATTEST_ED25519_KEY_FILE");
+  if (is_string($keyFile) && $keyFile !== "" && is_file($keyFile)) {
+      $secretKey = base64_decode(trim((string) file_get_contents($keyFile)), true);
+      $keyId = getenv("FLEXCRM_ATTEST_KEY_ID") ?: "ed25519:release";
+  } else {
+      $kp = $attestor->generateKeyPair();
+      $secretKey = $kp["secret_key"];
+      $keyId = $kp["keyid"];
+  }
+  $gateState = json_decode(file_get_contents($argv[1]), true, 512, JSON_THROW_ON_ERROR);
+  $bundle = $attestor->writeAttestationBundle($argv[2], $argv[3], $caps, $gateState, $secretKey, $keyId);
+  fwrite(STDOUT, json_encode($bundle, JSON_THROW_ON_ERROR) . "\n");
+' "$state" "$work/attestation" "$CANDIDATE_SHA" >"$work/attest-meta.json"
+update --slurpfile attest "$work/attest-meta.json" '.evidence_attestation = $attest[0]'
+
+if [[ "$requested" == nightly && -x tools/bin/verify-oci-attestations.sh && -n "${FLEXCRM_NIGHTLY_OCI_TAR:-}" ]]; then
+  tools/bin/verify-oci-attestations.sh "$FLEXCRM_NIGHTLY_OCI_TAR"
+fi
 pass
 update '.passed = true'

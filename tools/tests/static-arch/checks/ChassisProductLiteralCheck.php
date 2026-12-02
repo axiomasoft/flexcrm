@@ -4,19 +4,19 @@ declare(strict_types=1);
 
 namespace FlexCrm\Gate;
 
-final class ChassisProductLiteralTest
+final class ChassisProductLiteralCheck
 {
-    /** @param list<string> $paths @param list<array> $verticals */
+    /** @param list<string> $paths @param list<array<string, mixed>> $verticals @return list<string> */
     public static function violations(array $paths, array $verticals): array
     {
         $tokens = ['construction', 'smeta', 'ks2', 'ks3', '421pr', 'gge'];
         $prefixes = ['cns[_.]'];
         foreach ($verticals as $vertical) {
             foreach ($vertical['owns_schemas'] as $schema) {
-                $prefixes[] = preg_quote($schema, '~').'(?![a-z0-9_])';
+                $prefixes[] = preg_quote((string) $schema, '~').'(?![a-z0-9_])';
             }
             foreach ($vertical['owns_prefixes'] as $prefix) {
-                $prefixes[] = preg_quote($prefix, '~');
+                $prefixes[] = preg_quote((string) $prefix, '~');
             }
         }
         $pattern = '~(?<![a-z0-9])(?:'.implode('|', $prefixes).'|(?:'.implode('|', $tokens).')(?![a-z0-9]))~i';

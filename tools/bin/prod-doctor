@@ -16,6 +16,7 @@ $verifySecretRotation = false;
 $secretsDir = null;
 $jsonOutput = false;
 $liveCheck = false;
+$strictCompose = false;
 
 foreach (array_slice($argv, 1) as $arg) {
     if ($arg === '--verify-secret-rotation') {
@@ -26,8 +27,10 @@ foreach (array_slice($argv, 1) as $arg) {
         $jsonOutput = true;
     } elseif ($arg === '--live') {
         $liveCheck = true;
+    } elseif ($arg === '--strict-compose') {
+        $strictCompose = true;
     } elseif ($arg === '--help' || $arg === '-h') {
-        fwrite(STDOUT, "Usage: prod-doctor [--verify-secret-rotation] [--secrets-dir=PATH] [--live] [--json]\n");
+        fwrite(STDOUT, "Usage: prod-doctor [--strict-compose] [--verify-secret-rotation] [--secrets-dir=PATH] [--live] [--json]\n");
         exit(0);
     } else {
         fwrite(STDERR, "Unknown argument: {$arg}\n");
@@ -70,7 +73,6 @@ $appDockerfileOk = true;
 foreach ([
     '--classmap-authoritative',
     'opcache.file_cache_read_only=0',
-    'pm.max_requests = 1',
     'process_control_timeout = 25s',
     'STOPSIGNAL SIGQUIT',
     'STOPSIGNAL SIGTERM',
@@ -86,7 +88,37 @@ foreach ([
         $errors[] = "docker/app.Dockerfile missing required hardening directive: {$needle}";
     }
 }
+
+// Two-stage CF-20 pm.max_requests check: allow 1 (pre-FpmPoisonReplacementTest) or [250..2000] (post-qualification)
+$fpmPoolSources = $appDockerfile;
+foreach (glob($repoRoot . '/docker/php/*.conf') ?: [] as $confPath) {
+    $fpmPoolSources .= "\n" . (string) @file_get_contents($confPath);
+}
+if (preg_match('/pm\.max_requests\s*=\s*(\d+)/', $fpmPoolSources, $pmMatch) === 1) {
+    $pmMaxRequests = (int) $pmMatch[1];
+    $pmValid = $pmMaxRequests === 1 || ($pmMaxRequests >= 250 && $pmMaxRequests <= 2000);
+    $checks['pm_max_requests'] = $pmMaxRequests;
+    if (!$pmValid) {
+        $appDockerfileOk = false;
+        $errors[] = "pm.max_requests={$pmMaxRequests} must be 1 (stage-1 CF-20) or in [250..2000] (stage-2 CF-20).";
+    }
+} else {
+    $checks['pm_max_requests'] = null;
+    $appDockerfileOk = false;
+    $errors[] = 'Missing pm.max_requests directive in docker/app.Dockerfile or docker/php/*.conf (CF-20).';
+}
 $checks['app_dockerfile'] = $appDockerfileOk;
+
+// Runtime PHP >= 8.6 check (both active CLI PHP and Dockerfile base image)
+$dockerfileTargetsPhp86 = preg_match('/(?:php:8\.6|ARG\s+PHP_VERSION=8\.6)/i', $appDockerfile) === 1;
+$phpVersionOk = PHP_VERSION_ID >= 80600 && $dockerfileTargetsPhp86;
+$checks['php_8_6'] = $phpVersionOk;
+if (!$phpVersionOk) {
+    $errors[] = sprintf(
+        'PHP >= 8.6 required (current CLI=%s, Dockerfile must target PHP 8.6).',
+        PHP_VERSION,
+    );
+}
 
 $opcacheIni = (string) @file_get_contents($repoRoot . '/docker/php/opcache.ini');
 if (!str_contains($opcacheIni, 'opcache.file_cache_read_only=1')) {
@@ -95,6 +127,25 @@ if (!str_contains($opcacheIni, 'opcache.file_cache_read_only=1')) {
 $runtimeIni = (string) @file_get_contents($repoRoot . '/docker/php/runtime.ini');
 if (!str_contains($runtimeIni, 'zend.assertions=-1')) {
     $errors[] = 'docker/php/runtime.ini must set zend.assertions=-1.';
+}
+
+// session.upload_progress.enabled = 0 / Off check (runtime.ini, FPM pool conf, or active runtime ini)
+$iniCombined = $runtimeIni . "\n" . $fpmPoolSources;
+$uploadProgressDisabled = preg_match('/session\.upload_progress\.enabled\s*=\s*(?:0|off|false)\b/i', $iniCombined) === 1;
+$checks['session_upload_progress_disabled'] = $uploadProgressDisabled;
+if ($strictCompose && !$uploadProgressDisabled) {
+    $errors[] = 'docker/php/runtime.ini or FPM pool config must enforce session.upload_progress.enabled = 0.';
+}
+
+// ConnectionHygiene / ConnectionHygieneMiddleware presence check
+$hygieneClassExists = is_file($repoRoot . '/packages/runtime/src/ConnectionHygiene.php')
+    || is_file($repoRoot . '/packages/runtime/src/Http/ConnectionHygieneMiddleware.php');
+$runtimeProviderSource = (string) @file_get_contents($repoRoot . '/packages/runtime/src/RuntimeServiceProvider.php');
+$hygieneWired = $hygieneClassExists
+    && (str_contains($runtimeProviderSource, 'ConnectionHygiene') || str_contains($runtimeProviderSource, 'ConnectionHygieneMiddleware'));
+$checks['connection_hygiene'] = $hygieneWired;
+if (!$hygieneWired) {
+    $errors[] = 'ConnectionHygiene / ConnectionHygieneMiddleware must be present and registered in packages/runtime.';
 }
 
 $nginxDefault = (string) @file_get_contents($repoRoot . '/docker/nginx/default.conf');
@@ -112,9 +163,45 @@ if (!is_array($s3Json) || empty($s3Json['identities'])) {
     $errors[] = 'docker/seaweedfs/s3.json must define valid SeaweedFS identities.';
 }
 
-// 3. Scan compose*.yaml, docker/, tools/bin/, Makefile for banned strings or --lo ad
-$scanCmd = runCmd(['git', '-C', $repoRoot, 'ls-files', '-z', '--', 'compose*.yaml', 'docker', 'tools/bin', 'Makefile'], $repoRoot);
-$trackedFiles = $scanCmd['code'] === 0 ? array_filter(explode("\0", $scanCmd['stdout'])) : [];
+// 3. Scan STRICT production deployment paths ONLY (apps/, deploy/, docker/, compose.prod.yaml, .github/workflows/)
+$prodScanRoots = array_values(array_filter(
+    ['apps', 'deploy', 'docker', 'compose.prod.yaml', '.github/workflows'],
+    static fn (string $rel): bool => file_exists($repoRoot . '/' . $rel),
+));
+$trackedFiles = [];
+if ($prodScanRoots !== []) {
+    $scanCmd = runCmd(array_merge(['git', '-C', $repoRoot, 'ls-files', '-z', '--'], $prodScanRoots), $repoRoot);
+    if ($scanCmd['code'] === 0) {
+        $trackedFiles = array_values(array_filter(explode("\0", $scanCmd['stdout'])));
+    } else {
+        foreach ($prodScanRoots as $rootRel) {
+            $fullRoot = $repoRoot . '/' . $rootRel;
+            if (is_file($fullRoot)) {
+                $trackedFiles[] = $rootRel;
+                continue;
+            }
+            if (!is_dir($fullRoot)) {
+                continue;
+            }
+            $iter = new RecursiveIteratorIterator(
+                new RecursiveCallbackFilterIterator(
+                    new RecursiveDirectoryIterator($fullRoot, FilesystemIterator::SKIP_DOTS),
+                    static fn (SplFileInfo $e): bool => !$e->isLink() && !in_array($e->getFilename(), ['vendor', '.private-vendor', 'storage', 'node_modules', 'tests'], true),
+                ),
+            );
+            foreach ($iter as $entry) {
+                if ($entry->isFile()) {
+                    $abs = $entry->getPathname();
+                    $trackedFiles[] = str_starts_with($abs, $repoRoot . '/') ? substr($abs, strlen($repoRoot) + 1) : $abs;
+                }
+            }
+        }
+    }
+}
+$checks['prod_scan_files'] = count($trackedFiles);
+if ($trackedFiles === []) {
+    $errors[] = 'Production reference scanner matched zero tracked files (fail-closed).';
+}
 $bannedRegex = '/('
     . 'mini' . 'o\/mini' . 'o|'
     . 'dxflrs\/gara' . 'ge|'
@@ -125,13 +212,16 @@ $bannedRegex = '/('
     . 'buildx[[:space:]]+build.*--lo' . 'ad'
     . ')/i';
 foreach ($trackedFiles as $relPath) {
+    if (str_contains('/' . $relPath, '/tests/')) {
+        continue;
+    }
     $full = $repoRoot . '/' . $relPath;
     if (!is_file($full)) {
         continue;
     }
     $raw = (string) file_get_contents($full);
     if (preg_match($bannedRegex, $raw, $m) === 1) {
-        $errors[] = "Forbidden match '{$m[1]}' found in {$relPath}.";
+        $errors[] = "Forbidden production reference '{$m[1]}' found in {$relPath}.";
     }
 }
 

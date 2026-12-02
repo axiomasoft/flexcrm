@@ -1,19 +1,72 @@
 includes:
-    - ../../vendor/larastan/larastan/extension.neon
-    - ../../vendor/axiomasoft/packman-modules/extension.neon
+    - ../vendor/larastan/larastan/extension.neon
+    - ../vendor/phpstan/phpstan-strict-rules/rules.neon
     - ast-facts.neon
+    - phase-debt-ratchet.neon
 
 parameters:
-    level: 5
+    level: 8
     phpVersion: 80600
+    reportUnmatchedIgnoredErrors: true
     noImplicitQueryBuilderCall: true
+    paths:
+        - ../../packages/kernel/src
+        - ../../packages/kernel/tests
+        - ../../packages/wire/src
+        - ../../packages/wire/tests
+        - ../../packages/outbox/src
+        - ../../packages/outbox/tests
+        - ../../packages/runtime/src
+        - ../../packages/runtime/tests
+        - ../../packages/testing/src
+        - ../../packages/testing/tests
+        - ../../packages/sdk/src
+        - ../../packages/sdk/tests
+        - ../../modules
+        - ../../apps
+        - ../src
+        - ../phpstan
+        - ../tests
     excludePaths:
         analyse:
-            - ../../apps/*/tests/* (?)
+            - ../../vendor/* (?)
+            - ../../.private-vendor/* (?)
+            - ../vendor/* (?)
             - ../../apps/*/vendor/* (?)
-            - ../../modules/*/tests/* (?)
-            - ../../modules/*/*/tests/* (?)
+            - ../../apps/*/storage/* (?)
+            - ../../apps/*/bootstrap/cache/* (?)
             - ../../modules/*/vendor/* (?)
             - ../../modules/*/*/vendor/* (?)
-            - ../../packages/*/tests/* (?)
             - ../../packages/*/vendor/* (?)
+
+services:
+    -
+        class: FlexCrm\Analysis\NoControllerInInfrastructureRule
+        tags: [phpstan.rules.rule]
+    -
+        class: FlexCrm\Analysis\NoRawProblemExceptionRule
+        tags: [phpstan.rules.rule]
+    -
+        class: FlexCrm\Analysis\NoHardcodedRoleSlugRule
+        tags: [phpstan.rules.rule]
+    -
+        class: FlexCrm\Analysis\NoHardcodedEntityTypeListRule
+        tags: [phpstan.rules.rule]
+    -
+        class: FlexCrm\Analysis\NoFloatInMoneyOrSchemaRule
+        tags: [phpstan.rules.rule]
+    -
+        class: FlexCrm\Analysis\NoDirectSplAutoloadRule
+        tags: [phpstan.rules.rule]
+    -
+        class: FlexCrm\Analysis\NoGlobalNamespaceClassRule
+        tags: [phpstan.rules.rule]
+    -
+        class: FlexCrm\Analysis\NoS17BusinessLiteralsInPackagesRule
+        tags: [phpstan.rules.rule]
+    -
+        class: FlexCrm\Analysis\RequireAppSeatOnVerticalEntrypointRule
+        tags: [phpstan.rules.rule]
+    -
+        class: FlexCrm\Analysis\BanMarkTestSkippedAndSqliteRule
+        tags: [phpstan.rules.rule]

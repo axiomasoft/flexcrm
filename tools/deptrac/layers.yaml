@@ -1,40 +1,196 @@
 deptrac:
   paths:
+    - ../../packages/kernel/src
+    - ../../packages/wire/src
+    - ../../packages/outbox/src
+    - ../../packages/runtime/src
+    - ../../packages/testing/src
+    - ../../packages/sdk/src
     - ../../modules
+    - ../../apps
   exclude_files:
-    - '#/(?:tests|vendor)/#'
+    - '#/(?:tests|vendor|\.private-vendor|storage|database|bootstrap/cache)/#'
+    - '#/bootstrap/app\.php$#'
+    - '#/bootstrap/providers\.php$#'
   layers:
-    - name: Contracts
+    - name: PhpInternal
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\[^\\]+\\Contracts\\' }
-    - name: Domain
+        - { type: classLike, value: '^(?:NoDiscard|Override|SensitiveParameter|Deprecated|Attribute|Pdo\\|CurlSharePersistentHandle|Uri\\)' }
+    - name: SharedContracts
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\[^\\]+\\Domain\\' }
-    - name: Application
-      collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\[^\\]+\\Application\\' }
-    - name: Infrastructure
-      collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\[^\\]+\\Infrastructure\\' }
-    - name: Presentation
-      collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\[^\\]+\\Presentation\\' }
+        - { type: classLike, value: '^FlexCrm\\Contracts\\' }
     - name: ChassisKernel
       collectors:
         - { type: classLike, value: '^FlexChassis\\Kernel\\' }
     - name: ChassisRuntimeWireOutbox
       collectors:
-        - { type: classLike, value: '^FlexChassis\\(?:Runtime|Wire|Outbox|Testing)\\' }
+        - { type: classLike, value: '^FlexChassis\\(?:Runtime|Wire|Outbox)\\' }
+    - name: ChassisTesting
+      collectors:
+        - { type: classLike, value: '^FlexChassis\\Testing\\' }
+    - name: FlexCrmSdk
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Sdk\\' }
+    - name: ModuleContracts
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Modules\\[^\\]+\\(?:(?:Domain|Application)\\(?:[^\\]+\\)?)?Contracts\\' }
+    - name: ModuleDomain
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Modules\\[^\\]+\\Domain\\(?!.*\\Contracts\\)' }
+    - name: ModuleApplication
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Modules\\[^\\]+\\Application\\(?!.*\\Contracts\\)' }
+    - name: ModuleInfrastructure
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Modules\\[^\\]+\\Infrastructure\\' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\[^\\]+\\[^\\]+ServiceProvider$' }
+        - { type: classLike, value: '^DocumentVault\\Infrastructure\\' }
+    - name: ModulePresentation
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Modules\\[^\\]+\\Presentation\\' }
+    - name: VerticalContracts
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Verticals\\[^\\]+\\(?:(?:Domain|Application)\\(?:[^\\]+\\)?)?Contracts\\' }
+    - name: VerticalDomain
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Verticals\\[^\\]+\\Domain\\(?!.*\\Contracts\\)' }
+    - name: VerticalApplication
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Verticals\\[^\\]+\\Application\\(?!.*\\Contracts\\)' }
+    - name: VerticalInfrastructure
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Verticals\\[^\\]+\\Infrastructure\\' }
+        - { type: classLike, value: '^FlexCrm\\Verticals\\[^\\]+\\[^\\]+ServiceProvider$' }
+    - name: VerticalPresentation
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Verticals\\[^\\]+\\Presentation\\' }
+    - name: AppCompositionRoot
+      collectors:
+        - { type: classLike, value: '^App\\' }
+        - { type: directory, value: 'apps/[^/]+/(?:app|bootstrap|routes|config)/' }
     - name: VendorDomainPackages
       collectors:
-        - { type: classLike, value: '^(?:AxiomaSoft|Packman|Tenant|Tariffler|AzGuard|Vaulter|Billium|Commerz|Chatom|SocKit|KnowKit|AgenTools|Proxyma|ControLLM|Illuminate\\Database)\\' }
-    - name: Framework
+        - { type: classLike, value: '^(?:AxiomaSoft|Packman|Tenant|Tariffler|AzGuard|Vaulter|Billium|Commerz|Chatom|SocKit|KnowKit|AgenTools|AgenToolsPlatform|Proxyma|ControLLM)\\' }
+    - name: FrameworkAndVendor
       collectors:
-        - { type: classLike, value: '^Illuminate\\(?:Contracts|Container|Support|Http|Routing|Foundation|Validation)\\' }
+        - { type: classLike, value: '^(?:Illuminate|Laravel|Symfony|Brick|Opis|Psr|Carbon|Ramsey|League|GuzzleHttp|Monolog|OpenTelemetry|PHPUnit|PhpParser|PHPStan|React|Ratchet|Spatie|Doctrine|Webmozart|ParagonIE|Firebase|Lcobucci|Cron|Egulias|voku|SebastianBergmann|Aws|Composer|PragmaRX|Predis|RRule|Sabre|FlexCrm\\DbVerify)\\' }
   ruleset:
-    Contracts: []
-    Domain: [Contracts, ChassisKernel]
-    Application: [Domain, Contracts, ChassisKernel]
-    Infrastructure: [Application, Domain, Contracts, ChassisKernel, ChassisRuntimeWireOutbox, VendorDomainPackages, Framework]
-    Presentation: [Application, Domain, Contracts, Infrastructure, ChassisKernel, Framework]
+    SharedContracts:
+      - PhpInternal
+      - FlexCrmSdk
+    ChassisKernel:
+      - PhpInternal
+      - FrameworkAndVendor
+    ChassisRuntimeWireOutbox:
+      - PhpInternal
+      - ChassisKernel
+      - FrameworkAndVendor
+    ChassisTesting:
+      - PhpInternal
+      - ChassisKernel
+      - ChassisRuntimeWireOutbox
+      - FrameworkAndVendor
+    FlexCrmSdk:
+      - PhpInternal
+    ModuleContracts:
+      - PhpInternal
+      - SharedContracts
+      - FlexCrmSdk
+      - ChassisKernel
+    ModuleDomain:
+      - PhpInternal
+      - ModuleContracts
+      - SharedContracts
+      - FlexCrmSdk
+      - ChassisKernel
+    ModuleApplication:
+      - PhpInternal
+      - ModuleDomain
+      - ModuleContracts
+      - SharedContracts
+      - FlexCrmSdk
+      - ChassisKernel
+    ModuleInfrastructure:
+      - PhpInternal
+      - ModuleApplication
+      - ModuleDomain
+      - ModuleContracts
+      - SharedContracts
+      - FlexCrmSdk
+      - ChassisKernel
+      - ChassisRuntimeWireOutbox
+      - VendorDomainPackages
+      - FrameworkAndVendor
+    ModulePresentation:
+      - PhpInternal
+      - ModuleApplication
+      - ModuleDomain
+      - ModuleContracts
+      - ModuleInfrastructure
+      - SharedContracts
+      - FlexCrmSdk
+      - ChassisKernel
+      - FrameworkAndVendor
+    VerticalContracts:
+      - PhpInternal
+      - SharedContracts
+      - ModuleContracts
+      - FlexCrmSdk
+      - ChassisKernel
+    VerticalDomain:
+      - PhpInternal
+      - VerticalContracts
+      - ModuleContracts
+      - SharedContracts
+      - FlexCrmSdk
+      - ChassisKernel
+    VerticalApplication:
+      - PhpInternal
+      - VerticalDomain
+      - VerticalContracts
+      - ModuleContracts
+      - SharedContracts
+      - FlexCrmSdk
+      - ChassisKernel
+    VerticalInfrastructure:
+      - PhpInternal
+      - VerticalApplication
+      - VerticalDomain
+      - VerticalContracts
+      - ModuleContracts
+      - SharedContracts
+      - FlexCrmSdk
+      - ChassisKernel
+      - ChassisRuntimeWireOutbox
+      - VendorDomainPackages
+      - FrameworkAndVendor
+    VerticalPresentation:
+      - PhpInternal
+      - VerticalApplication
+      - VerticalDomain
+      - VerticalContracts
+      - VerticalInfrastructure
+      - ModuleContracts
+      - SharedContracts
+      - FlexCrmSdk
+      - ChassisKernel
+      - FrameworkAndVendor
+    AppCompositionRoot:
+      - PhpInternal
+      - SharedContracts
+      - FlexCrmSdk
+      - ChassisKernel
+      - ChassisRuntimeWireOutbox
+      - ModuleContracts
+      - ModuleDomain
+      - ModuleApplication
+      - ModuleInfrastructure
+      - ModulePresentation
+      - VerticalContracts
+      - VerticalDomain
+      - VerticalApplication
+      - VerticalInfrastructure
+      - VerticalPresentation
+      - VendorDomainPackages
+      - FrameworkAndVendor
   skip_violations: {}

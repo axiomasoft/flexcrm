@@ -9,7 +9,7 @@ final class VerticalZeroCorePollutionGate
     /** @param list<string> $core @param list<string> $verticalFiles */
     public static function violations(array $core, array $verticalFiles, array $verticals, array $schema, array $packman): array
     {
-        $violations = ChassisProductLiteralTest::violations($core, $verticals);
+        $violations = ChassisProductLiteralCheck::violations($core, $verticals);
         if (($schema['auto_load_migrations'] ?? null) !== false
             || ($schema['ddl_mode'] ?? null) !== 'schema_set_managed'
             || ($packman['schema'] ?? null) !== $schema

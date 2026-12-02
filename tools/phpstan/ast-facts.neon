@@ -1,10 +1,16 @@
 parameters:
+    scanFiles:
+        - ../bin/workspace
     scanDirectories:
+        - Support
         - Collectors
         - Rules
         - Formatter
 
 services:
+    -
+        class: FlexCrm\Analysis\ManifestsResultCacheMetaExtension
+        tags: [phpstan.resultCacheMetaExtension]
     -
         class: FlexCrm\Analysis\WireHandlerBindingCollector
         tags: [phpstan.collector]
@@ -12,7 +18,7 @@ services:
         class: FlexCrm\Analysis\ContainerPortBindingCollector
         tags: [phpstan.collector]
     -
-        class: FlexCrm\Analysis\EloquentTableAccessCollector
+        class: FlexCrm\Analysis\SqlTableAccessCollector
         tags: [phpstan.collector]
     -
         class: FlexCrm\Analysis\CallEdgeCollector

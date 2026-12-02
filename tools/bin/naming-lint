@@ -1,0 +1,94 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+namespace FlexCrm\Tools\Bin;
+
+use FlexCrm\Tools\Lint\NamingLintRunner;
+use Throwable;
+
+$repoRoot = dirname(__DIR__, 2);
+
+if (is_file($repoRoot.'/tools/vendor/autoload.php')) {
+    require_once $repoRoot.'/tools/vendor/autoload.php';
+} else {
+    require_once $repoRoot.'/tools/src/Lint/NamingLintRunner.php';
+}
+
+$strict = false;
+$jsonOutput = false;
+$rootOverride = null;
+/** @var list<string> $targetPaths */
+$targetPaths = [];
+
+foreach (array_slice($argv, 1) as $arg) {
+    if ($arg === '--strict') {
+        $strict = true;
+    } elseif ($arg === '--json') {
+        $jsonOutput = true;
+    } elseif (str_starts_with($arg, '--root=')) {
+        $rootOverride = substr($arg, strlen('--root='));
+    } elseif ($arg === '--help' || $arg === '-h') {
+        fwrite(STDOUT, "Usage: naming-lint [--strict] [--json] [--root=PATH] [path ...]\n");
+        exit(0);
+    } elseif (str_starts_with($arg, '-')) {
+        fwrite(STDERR, "Unknown option: {$arg}\n");
+        exit(2);
+    } else {
+        $targetPaths[] = $arg;
+    }
+}
+
+try {
+    $runner = new NamingLintRunner();
+    $result = $runner->run(
+        $rootOverride ?? $repoRoot,
+        strict: $strict,
+        targetPaths: $targetPaths !== [] ? $targetPaths : null,
+    );
+
+    if ($jsonOutput) {
+        fwrite(
+            STDOUT,
+            json_encode($result, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)."\n",
+        );
+    } elseif ($result['ok']) {
+        fwrite(
+            STDOUT,
+            sprintf(
+                "[naming-lint] OK (mode=%s, scanned=%d, violations=0, ratcheted_debt=%d)\n",
+                $strict ? 'strict' : 'ratchet',
+                $result['scanned_files'],
+                count($result['ratcheted']),
+            ),
+        );
+    } else {
+        foreach ($result['violations'] as $violation) {
+            fwrite(
+                STDERR,
+                sprintf(
+                    "[%s] %s:%d %s\n",
+                    $violation['rule'],
+                    $violation['path'],
+                    $violation['line'],
+                    $violation['message'],
+                ),
+            );
+        }
+        fwrite(
+            STDERR,
+            sprintf(
+                "[naming-lint] FAILED (mode=%s, violations=%d, ratcheted_debt=%d)\n",
+                $strict ? 'strict' : 'ratchet',
+                count($result['violations']),
+                count($result['ratcheted']),
+            ),
+        );
+    }
+
+    exit($result['ok'] ? 0 : 1);
+} catch (Throwable $exception) {
+    fwrite(STDERR, '[naming-lint] ERROR: '.$exception->getMessage()."\n");
+    exit(1);
+}

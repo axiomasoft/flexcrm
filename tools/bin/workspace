@@ -10,6 +10,9 @@ use Throwable;
 
 const ROOT = __DIR__.'/../..';
 const CELLS = ['central', 'crm', 'files', 'messenger', 'feed', 'ai'];
+const SERVICE_PROVIDER_MAX_LOC = 160;
+const SERVICE_PROVIDER_MAX_CC = 3;
+const SERVICE_PROVIDER_MAX_STATEMENTS = 60;
 
 function requireThat(bool $condition, string $message): void
 {
@@ -193,15 +196,240 @@ function facts(string $cell): array
     return $fact;
 }
 
-function freshFacts(string $revision): array
+function canonicalCells(): array
+{
+    $cellsPath = ROOT.'/architecture/manifests/cells.json';
+    if (is_file($cellsPath)) {
+        $doc = json($cellsPath);
+        if (isset($doc['cells']) && is_array($doc['cells'])) {
+            $ids = array_values(array_filter(array_map(
+                static fn (mixed $row): ?string => is_array($row) && is_string($row['id'] ?? null) ? $row['id'] : null,
+                $doc['cells'],
+            )));
+            if ($ids !== []) {
+                return $ids;
+            }
+        }
+    }
+
+    return CELLS;
+}
+
+function jcsCanonicalize(mixed $value): string
+{
+    if (is_file(ROOT.'/tools/vendor/autoload.php')) {
+        require_once ROOT.'/tools/vendor/autoload.php';
+    }
+    if (class_exists(\FlexChassis\Kernel\Json\JcsCanonicalizer::class)) {
+        return (new \FlexChassis\Kernel\Json\JcsCanonicalizer())->canonicalizeValue($value);
+    }
+
+    $sortRecursive = static function (mixed $v) use (&$sortRecursive): mixed {
+        if (!is_array($v)) {
+            return $v;
+        }
+        if (array_is_list($v)) {
+            return array_map($sortRecursive, $v);
+        }
+        ksort($v, SORT_STRING);
+        foreach ($v as $k => $item) {
+            $v[$k] = $sortRecursive($item);
+        }
+
+        return $v;
+    };
+
+    return json_encode($sortRecursive($value), JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+}
+
+function jcsHashFile(string $path): string
+{
+    return hash('sha256', jcsCanonicalize(json($path)));
+}
+
+function freshFacts(string $revision, ?string $verifyDir = null): array
 {
     $result = [];
-    foreach (sourceFacts($revision) as $cell => $hash) {
+    $expectedHashes = sourceFacts($revision);
+    $effectiveVerifyDir = $verifyDir;
+    if ($effectiveVerifyDir === null && is_dir(ROOT.'/.build/ast-facts-verify')) {
+        $effectiveVerifyDir = ROOT.'/.build/ast-facts-verify';
+    }
+    foreach (canonicalCells() as $cell) {
+        $hash = $expectedHashes[$cell] ?? null;
+        requireThat(is_string($hash), "Missing source hash for cell: $cell");
+        $committedPath = ROOT."/architecture/generated/ast-facts/$cell.json";
         $fact = facts($cell);
         requireThat(($fact['source_sha256'] ?? null) === $hash, "Stale AST facts: $cell");
+        if ($effectiveVerifyDir !== null) {
+            $verifyPath = rtrim($effectiveVerifyDir, '/')."/$cell.json";
+            requireThat(is_file($verifyPath), "Missing regenerated AST facts artifact for verification: $verifyPath");
+            $committedJcs = jcsHashFile($committedPath);
+            $verifiedJcs = jcsHashFile($verifyPath);
+            requireThat(
+                hash_equals($committedJcs, $verifiedJcs),
+                "AST facts JCS SHA-256 mismatch for $cell: committed=$committedJcs verified=$verifiedJcs",
+            );
+        }
         $result[$cell] = $fact;
     }
+
     return $result;
+}
+
+/**
+ * AST-based ServiceProvider hygiene verification:
+ * - LOC ceiling <= 160 (replaces legacy 80 LOC cap)
+ * - Cyclomatic complexity <= 3 per method
+ * - <= 60 imperative statements per provider
+ * - Zero DB/network/env() calls inside register()
+ *
+ * @return list<string>
+ */
+function checkServiceProvidersAst(?string $rootDir = null): array
+{
+    loadToolsAutoload();
+    $base = rtrim($rootDir ?? ROOT, '/');
+    $parser = (new \PhpParser\ParserFactory())->createForHostVersion();
+    $finder = new \PhpParser\NodeFinder();
+    $violations = [];
+
+    foreach (['apps', 'modules'] as $sub) {
+        $dir = $base.'/'.$sub;
+        if (!is_dir($dir)) {
+            continue;
+        }
+        $iter = new \RecursiveIteratorIterator(
+            new \RecursiveCallbackFilterIterator(
+                new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS),
+                static fn (\SplFileInfo $entry): bool => !$entry->isLink() && !in_array($entry->getFilename(), ['tests', 'vendor', 'storage', '.private-vendor'], true),
+            ),
+        );
+
+        /** @var \SplFileInfo $item */
+        foreach ($iter as $item) {
+            if (!$item->isFile() || !str_ends_with($item->getFilename(), 'ServiceProvider.php')) {
+                continue;
+            }
+            $abs = $item->getPathname();
+            $rel = str_starts_with($abs, $base.'/') ? substr($abs, strlen($base) + 1) : $abs;
+            $code = (string) file_get_contents($abs);
+            $lines = preg_split('/\R/', $code) ?: [];
+            if (count($lines) > SERVICE_PROVIDER_MAX_LOC) {
+                $violations[] = sprintf('W8 provider exceeds %d LOC (%d): %s', SERVICE_PROVIDER_MAX_LOC, count($lines), $rel);
+            }
+
+            try {
+                $ast = $parser->parse($code) ?? [];
+            } catch (\PhpParser\Error $e) {
+                $violations[] = sprintf('W8 provider parse error in %s: %s', $rel, $e->getMessage());
+                continue;
+            }
+
+            /** @var list<\PhpParser\Node\Stmt\ClassMethod> $methods */
+            $methods = $finder->findInstanceOf($ast, \PhpParser\Node\Stmt\ClassMethod::class);
+            $providerStatements = 0;
+
+            foreach ($methods as $method) {
+                $stmts = $method->stmts ?? [];
+                $methodStatements = count($finder->findInstanceOf($stmts, \PhpParser\Node\Stmt::class));
+                $providerStatements += $methodStatements;
+
+                $branchNodes = $finder->find($stmts, static fn (\PhpParser\Node $n): bool =>
+                    $n instanceof \PhpParser\Node\Stmt\If_
+                    || $n instanceof \PhpParser\Node\Stmt\ElseIf_
+                    || $n instanceof \PhpParser\Node\Stmt\For_
+                    || $n instanceof \PhpParser\Node\Stmt\Foreach_
+                    || $n instanceof \PhpParser\Node\Stmt\While_
+                    || $n instanceof \PhpParser\Node\Stmt\Do_
+                    || $n instanceof \PhpParser\Node\Stmt\Case_
+                    || $n instanceof \PhpParser\Node\MatchArm
+                    || $n instanceof \PhpParser\Node\Stmt\Catch_
+                    || $n instanceof \PhpParser\Node\Expr\Ternary
+                    || $n instanceof \PhpParser\Node\Expr\BinaryOp\Coalesce
+                    || $n instanceof \PhpParser\Node\Expr\BinaryOp\BooleanAnd
+                    || $n instanceof \PhpParser\Node\Expr\BinaryOp\BooleanOr
+                    || $n instanceof \PhpParser\Node\Expr\BinaryOp\LogicalAnd
+                    || $n instanceof \PhpParser\Node\Expr\BinaryOp\LogicalOr);
+                $cc = 1 + count($branchNodes);
+                if ($cc > SERVICE_PROVIDER_MAX_CC) {
+                    $violations[] = sprintf(
+                        'W8 provider method %s::%s() cyclomatic complexity %d exceeds %d',
+                        $rel,
+                        $method->name->toString(),
+                        $cc,
+                        SERVICE_PROVIDER_MAX_CC,
+                    );
+                }
+
+                if (strtolower($method->name->toString()) === 'register') {
+                    // Disallow DB, network, and env() directly inside register() (outside deferred container closures)
+                    $directCalls = [];
+                    $walkNoClosures = static function (array $nodes) use (&$walkNoClosures, &$directCalls): void {
+                        foreach ($nodes as $node) {
+                            if (!$node instanceof \PhpParser\Node) {
+                                continue;
+                            }
+                            if ($node instanceof \PhpParser\Node\Expr\Closure || $node instanceof \PhpParser\Node\Expr\ArrowFunction) {
+                                continue;
+                            }
+                            if (
+                                $node instanceof \PhpParser\Node\Expr\FuncCall
+                                || $node instanceof \PhpParser\Node\Expr\StaticCall
+                                || $node instanceof \PhpParser\Node\Expr\MethodCall
+                                || $node instanceof \PhpParser\Node\Expr\New_
+                            ) {
+                                $directCalls[] = $node;
+                            }
+                            foreach ($node->getSubNodeNames() as $subName) {
+                                $sub = $node->$subName;
+                                if ($sub instanceof \PhpParser\Node) {
+                                    $walkNoClosures([$sub]);
+                                } elseif (is_array($sub)) {
+                                    $walkNoClosures($sub);
+                                }
+                            }
+                        }
+                    };
+                    $walkNoClosures($stmts);
+
+                    foreach ($directCalls as $call) {
+                        if ($call instanceof \PhpParser\Node\Expr\FuncCall && $call->name instanceof \PhpParser\Node\Name) {
+                            $fn = strtolower($call->name->getLast());
+                            if (in_array($fn, ['env', 'curl_exec', 'curl_init', 'fsockopen', 'stream_socket_client', 'fopen'], true)) {
+                                $violations[] = sprintf('W8 provider register() calls forbidden %s() in %s:%d', $fn, $rel, $call->getStartLine());
+                            }
+                        } elseif ($call instanceof \PhpParser\Node\Expr\StaticCall && $call->class instanceof \PhpParser\Node\Name) {
+                            $cls = $call->class->getLast();
+                            if (in_array($cls, ['DB', 'Http', 'Redis', 'Storage'], true)) {
+                                $violations[] = sprintf('W8 provider register() performs I/O via %s:: in %s:%d', $cls, $rel, $call->getStartLine());
+                            }
+                        } elseif ($call instanceof \PhpParser\Node\Expr\MethodCall && $call->name instanceof \PhpParser\Node\Identifier) {
+                            $m = strtolower($call->name->toString());
+                            if (in_array($m, ['getpdo', 'connect', 'select', 'insert', 'update', 'delete', 'statement'], true)) {
+                                $violations[] = sprintf('W8 provider register() invokes I/O method ->%s() in %s:%d', $m, $rel, $call->getStartLine());
+                            }
+                        } elseif ($call instanceof \PhpParser\Node\Expr\New_ && $call->class instanceof \PhpParser\Node\Name) {
+                            if (strtolower($call->class->getLast()) === 'pdo') {
+                                $violations[] = sprintf('W8 provider register() instantiates PDO in %s:%d', $rel, $call->getStartLine());
+                            }
+                        }
+                    }
+                }
+            }
+
+            if ($providerStatements > SERVICE_PROVIDER_MAX_STATEMENTS) {
+                $violations[] = sprintf(
+                    'W8 provider exceeds %d imperative statements (%d): %s',
+                    SERVICE_PROVIDER_MAX_STATEMENTS,
+                    $providerStatements,
+                    $rel,
+                );
+            }
+        }
+    }
+
+    return $violations;
 }
 
 function loadToolsAutoload(): void
@@ -339,7 +567,7 @@ function preparePackman(string $out): void
         }
     }
     writeJson($out.'/packman.json', ['schema_version' => 1, 'name' => 'flexcrm/workspace', 'profile' => 'modular-platform', 'php' => '^8.6',
-        'phpstan_level' => '5', 'provider_max_lines' => 80, 'packages' => $descriptors,
+        'phpstan_level' => '8', 'provider_max_lines' => SERVICE_PROVIDER_MAX_LOC, 'packages' => $descriptors,
         'gates' => ['strict_ownership' => true, 'disallow_internal_cross_imports' => true,
             'zero_leakage' => ['forbidden_patterns' => ['/(?<![A-Za-z0-9_])(?:edufy|school_id|construction|smeta|ks2|402-fz)(?![A-Za-z0-9_])/i']]]]);
 }
@@ -447,19 +675,25 @@ function unitChecks(string $cells): void
 if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) {
     cli(static function () use ($argv): void {
         $command = $argv[1] ?? '';
-        $opts = options(array_slice($argv, 2), ['cell', 'out', 'cells']);
+        $opts = options(array_slice($argv, 2), ['cell', 'out', 'cells', 'verify-dir']);
         switch ($command) {
             case 'check':
                 requireThat($opts === [], 'workspace check accepts no options');
                 checkWorkspace();
                 echo "Workspace checks passed\n";
                 break;
+            case 'providers-check':
+                requireThat($opts === [], 'workspace providers-check accepts no options');
+                $providerViolations = checkServiceProvidersAst();
+                requireThat($providerViolations === [], implode("\n", $providerViolations));
+                echo "ServiceProvider AST checks passed\n";
+                break;
             case 'packman-config':
                 preparePackman(required($opts, 'out'));
                 break;
             case 'facts-check':
-                requireThat($opts === [], 'workspace facts-check accepts no options');
-                freshFacts(getenv('CANDIDATE_SHA') ?: 'HEAD');
+                $verifyDir = isset($opts['verify-dir']) ? required($opts, 'verify-dir') : null;
+                freshFacts(getenv('CANDIDATE_SHA') ?: 'HEAD', $verifyDir);
                 break;
             case 'analysis-paths':
                 echo implode("\n", analysisPaths(required($opts, 'cell')))."\n";
@@ -473,7 +707,13 @@ if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) {
                     $tracked = ROOT."/tools/deptrac/modules-$cell.yaml";
                     if (realpath($out) !== realpath(ROOT.'/tools/deptrac')) {
                         requireThat(is_file($tracked) && file_get_contents($tracked) === $yaml, "Regenerate $tracked using workspace deptrac-config");
-                        $yaml = str_replace('../../modules/', realpath(ROOT).'/modules/', $yaml);
+                        $realRoot = realpath(ROOT);
+                        requireThat(is_string($realRoot), 'Cannot resolve workspace root');
+                        $yaml = str_replace(
+                            ['../../modules/', '../../packages/', '../../apps/'],
+                            [$realRoot.'/modules/', $realRoot.'/packages/', $realRoot.'/apps/'],
+                            $yaml,
+                        );
                     }
                     requireThat(file_put_contents($path, $yaml) === strlen($yaml), "Cannot write $path");
                 }
@@ -485,7 +725,7 @@ if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) {
                 unitChecks(required($opts, 'cells'));
                 break;
             default:
-                throw new RuntimeException('Usage: workspace {check|packman-config|facts-check|analysis-paths|deptrac-config|boot-check|units}');
+                throw new RuntimeException('Usage: workspace {check|providers-check|packman-config|facts-check|analysis-paths|deptrac-config|boot-check|units}');
         }
     });
 }

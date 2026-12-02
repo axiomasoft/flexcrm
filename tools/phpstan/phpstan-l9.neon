@@ -1,0 +1,66 @@
+includes:
+    - ../vendor/phpstan/phpstan-strict-rules/rules.neon
+
+parameters:
+    level: 9
+    phpVersion: 80600
+    reportUnmatchedIgnoredErrors: true
+    paths:
+        - ../../packages/kernel/src
+        - ../../packages/wire/src
+        - ../../packages/outbox/src
+        - ../../packages/runtime/src
+        - ../../packages/testing/src
+        - ../../packages/sdk/src
+        - ../../modules
+    excludePaths:
+        analyse:
+            - ../../vendor/* (?)
+            - ../../.private-vendor/* (?)
+            - ../../packages/*/vendor/* (?)
+            - ../../packages/*/tests/* (?)
+            - ../../modules/*/vendor/* (?)
+            - ../../modules/*/*/vendor/* (?)
+            - ../../modules/*/tests/* (?)
+            - ../../modules/*/*/tests/* (?)
+            - ../../modules/*/src/Application/* (?)
+            - ../../modules/*/*/src/Application/* (?)
+            - ../../modules/*/src/Infrastructure/* (?)
+            - ../../modules/*/*/src/Infrastructure/* (?)
+            - ../../modules/*/src/Presentation/* (?)
+            - ../../modules/*/*/src/Presentation/* (?)
+            - ../../modules/verticals/*/src/Application/* (?)
+            - ../../modules/verticals/*/src/Infrastructure/* (?)
+            - ../../modules/verticals/*/src/Presentation/* (?)
+
+services:
+    -
+        class: FlexCrm\Analysis\ManifestsResultCacheMetaExtension
+        tags: [phpstan.resultCacheMetaExtension]
+    -
+        class: FlexCrm\Analysis\NoControllerInInfrastructureRule
+        tags: [phpstan.rules.rule]
+    -
+        class: FlexCrm\Analysis\NoRawProblemExceptionRule
+        tags: [phpstan.rules.rule]
+    -
+        class: FlexCrm\Analysis\NoHardcodedRoleSlugRule
+        tags: [phpstan.rules.rule]
+    -
+        class: FlexCrm\Analysis\NoHardcodedEntityTypeListRule
+        tags: [phpstan.rules.rule]
+    -
+        class: FlexCrm\Analysis\NoFloatInMoneyOrSchemaRule
+        tags: [phpstan.rules.rule]
+    -
+        class: FlexCrm\Analysis\NoDirectSplAutoloadRule
+        tags: [phpstan.rules.rule]
+    -
+        class: FlexCrm\Analysis\NoGlobalNamespaceClassRule
+        tags: [phpstan.rules.rule]
+    -
+        class: FlexCrm\Analysis\NoS17BusinessLiteralsInPackagesRule
+        tags: [phpstan.rules.rule]
+    -
+        class: FlexCrm\Analysis\RequireAppSeatOnVerticalEntrypointRule
+        tags: [phpstan.rules.rule]
