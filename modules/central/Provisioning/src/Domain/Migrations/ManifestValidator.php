@@ -47,6 +47,54 @@ final readonly class ManifestValidator
 
     private const string VERTICAL_SLUG_PATTERN = '/\A[a-z][a-z0-9_]{1,47}\z/';
 
+    private const string PATH_ALLOWLIST_PATTERN = '/\A(?:apps\/(?:crm|files|messenger|feed|ai)|modules\/verticals\/[A-Za-z0-9_]+|packages\/outbox)\/database\/migrations\/[A-Za-z0-9_]+\.php\z/';
+
+    private const string EXPECTED_SCHEMA_REF = '../schemas/tenant-migrations.schema.json';
+
+    /** @var list<string> */
+    private const array TOP_LEVEL_REQUIRED_KEYS = [
+        '$schema',
+        'schema_version',
+        'target_pg_major',
+        'tracking_table',
+        'role_contours',
+        'phases',
+        'migrations',
+    ];
+
+    /** @var list<string> */
+    private const array ENTRY_REQUIRED_KEYS = [
+        'seq',
+        'migration_id',
+        'cell',
+        'phase',
+        'path',
+        'checksum_sha256',
+        'target_schemas',
+        'ddl_phase',
+        'transactional',
+        'max_lock_timeout_ms',
+        'max_statement_timeout_ms',
+        'depends_on',
+    ];
+
+    /** @var list<string> */
+    private const array ENTRY_ALLOWED_KEYS = [
+        'seq',
+        'migration_id',
+        'cell',
+        'vertical_slug',
+        'phase',
+        'path',
+        'checksum_sha256',
+        'target_schemas',
+        'ddl_phase',
+        'transactional',
+        'max_lock_timeout_ms',
+        'max_statement_timeout_ms',
+        'depends_on',
+    ];
+
     /**
      * Loads and validates `tenant-migrations.json` from disk against the workspace.
      *
@@ -79,6 +127,17 @@ final readonly class ManifestValidator
     {
         $violations = [];
 
+        foreach (array_diff(array_keys($manifest), self::TOP_LEVEL_REQUIRED_KEYS) as $extraKey) {
+            $violations[] = "Unexpected top-level manifest property '{$extraKey}'.";
+        }
+        foreach (self::TOP_LEVEL_REQUIRED_KEYS as $requiredKey) {
+            if (!array_key_exists($requiredKey, $manifest)) {
+                $violations[] = "Missing required top-level manifest property '{$requiredKey}'.";
+            }
+        }
+        if (($manifest['$schema'] ?? null) !== self::EXPECTED_SCHEMA_REF) {
+            $violations[] = sprintf('$schema must equal "%s".', self::EXPECTED_SCHEMA_REF);
+        }
         if (($manifest['schema_version'] ?? null) !== 1) {
             $violations[] = 'schema_version must equal 1.';
         }
@@ -91,6 +150,8 @@ final readonly class ManifestValidator
         if (($manifest['phases'] ?? null) !== self::CANONICAL_PHASES) {
             $violations[] = 'phases must strictly equal [bootstrap_meta, kernel_infra, core_cells, vertical_packs].';
         }
+
+        $this->validateAgainstJsonSchema($manifest, $workspaceRoot, $violations);
 
         $contours = $manifest['role_contours'] ?? null;
         [$cellToContour, $cellOwnedSchemas] = $this->validateRoleContours($contours, $violations);
@@ -126,6 +187,16 @@ final readonly class ManifestValidator
             $lockMs = $entry['max_lock_timeout_ms'] ?? null;
             $stmtMs = $entry['max_statement_timeout_ms'] ?? null;
             $dependsOn = $entry['depends_on'] ?? null;
+            $label = is_string($id) ? $id : "index {$index}";
+
+            foreach (array_diff(array_keys($entry), self::ENTRY_ALLOWED_KEYS) as $extraEntryKey) {
+                $violations[] = "Unexpected property '{$extraEntryKey}' at migration '{$label}'.";
+            }
+            foreach (self::ENTRY_REQUIRED_KEYS as $requiredEntryKey) {
+                if (!array_key_exists($requiredEntryKey, $entry)) {
+                    $violations[] = "Missing required property '{$requiredEntryKey}' at migration '{$label}'.";
+                }
+            }
 
             if (!is_int($seq) || $seq < 1) {
                 $violations[] = "migrations[{$index}].seq must be an integer >= 1.";
@@ -160,6 +231,13 @@ final readonly class ManifestValidator
                 $maxPhaseIdx = max($maxPhaseIdx, $phaseIdx);
             }
 
+            if (array_key_exists('vertical_slug', $entry)) {
+                $verticalSlug = $entry['vertical_slug'];
+                if (!is_string($verticalSlug) || preg_match(self::VERTICAL_SLUG_PATTERN, $verticalSlug) !== 1) {
+                    $violations[] = "Invalid vertical_slug at migration '{$label}'.";
+                }
+            }
+
             if ($phase === 'vertical_packs') {
                 $verticalSlug = $entry['vertical_slug'] ?? null;
                 if (!is_string($verticalSlug) || preg_match(self::VERTICAL_SLUG_PATTERN, $verticalSlug) !== 1) {
@@ -179,9 +257,10 @@ final readonly class ManifestValidator
             } else {
                 if (str_starts_with($path, 'apps/central/')) {
                     $violations[] = "Control-plane migration '{$path}' is forbidden in tenant-migrations.json.";
-                }
-                if (preg_match('~(?:^|/)(?:vendor|\.private-vendor|\.private)(?:/|$)~', $path) === 1) {
+                } elseif (preg_match('~(?:^|/)(?:vendor|\.private-vendor|\.private)(?:/|$)~', $path) === 1) {
                     $violations[] = "Vendor migration '{$path}' violates S21.";
+                } elseif (preg_match(self::PATH_ALLOWLIST_PATTERN, $path) !== 1) {
+                    $violations[] = "Migration path '{$path}' at '{$label}' is outside the tenant migration allowlist.";
                 }
                 if (isset($seenPaths[$path])) {
                     $violations[] = "Duplicate migration path '{$path}'.";
@@ -203,15 +282,22 @@ final readonly class ManifestValidator
                 $violations[] = "Invalid checksum_sha256 at migration '{$id}'.";
             }
 
-            if (!is_array($targetSchemas) || $targetSchemas === []) {
+            if (!is_array($targetSchemas) || !array_is_list($targetSchemas) || $targetSchemas === []) {
                 $violations[] = "target_schemas must be a non-empty list at '{$id}'.";
             } else {
+                $seenTargetSchemas = [];
                 $allowed = is_string($cell) ? ($cellOwnedSchemas[$cell] ?? []) : [];
                 foreach ($targetSchemas as $schemaName) {
                     if (!is_string($schemaName) || preg_match(self::SCHEMA_IDENT_PATTERN, $schemaName) !== 1) {
                         $violations[] = "Invalid target schema identifier at '{$id}'.";
-                    } elseif ($allowed !== [] && !in_array($schemaName, $allowed, true)) {
-                        $violations[] = "Schema ownership violation at '{$id}': '{$schemaName}' is not owned by cell '{$cell}'.";
+                    } else {
+                        if (isset($seenTargetSchemas[$schemaName])) {
+                            $violations[] = "Duplicate target schema '{$schemaName}' at '{$id}'.";
+                        }
+                        $seenTargetSchemas[$schemaName] = true;
+                        if ($allowed !== [] && !in_array($schemaName, $allowed, true)) {
+                            $violations[] = "Schema ownership violation at '{$id}': '{$schemaName}' is not owned by cell '{$cell}'.";
+                        }
                     }
                 }
             }
@@ -230,6 +316,18 @@ final readonly class ManifestValidator
             }
             if (!is_array($dependsOn) || !array_is_list($dependsOn)) {
                 $violations[] = "depends_on must be a list at '{$id}'.";
+            } else {
+                $seenDeps = [];
+                foreach ($dependsOn as $depItem) {
+                    if (!is_string($depItem) || preg_match(self::MIGRATION_ID_PATTERN, $depItem) !== 1) {
+                        $violations[] = "Invalid depends_on entry at '{$label}'.";
+                        continue;
+                    }
+                    if (isset($seenDeps[$depItem])) {
+                        $violations[] = "Duplicate dependency '{$depItem}' in depends_on at '{$label}'.";
+                    }
+                    $seenDeps[$depItem] = true;
+                }
             }
         }
 
@@ -345,11 +443,19 @@ final readonly class ManifestValidator
             return [$cellToContour, $cellOwnedSchemas];
         }
 
+        foreach (array_diff(array_keys($contours), self::CANONICAL_CONTOURS) as $extraContour) {
+            $violations[] = "Unexpected role contour '{$extraContour}'.";
+        }
+
         foreach (self::CANONICAL_CONTOURS as $contour) {
             $spec = $contours[$contour] ?? null;
             if (!is_array($spec)) {
                 $violations[] = "Missing role contour '{$contour}'.";
                 continue;
+            }
+            $allowedContourKeys = ['cells', 'owner', 'migrator', 'maintenance', 'runtime', 'worker', 'owned_schemas'];
+            foreach (array_diff(array_keys($spec), $allowedContourKeys) as $extraKey) {
+                $violations[] = "Unexpected property '{$extraKey}' in role contour '{$contour}'.";
             }
             $expectedRoles = [
                 'owner' => $contour.'_owner',
@@ -365,23 +471,43 @@ final readonly class ManifestValidator
             }
 
             $ownedSchemas = $spec['owned_schemas'] ?? [];
-            if (!is_array($ownedSchemas) || $ownedSchemas === []) {
+            if (!is_array($ownedSchemas) || !array_is_list($ownedSchemas) || $ownedSchemas === []) {
                 $violations[] = "Contour '{$contour}' must declare non-empty owned_schemas.";
                 continue;
             }
+            $seenContourSchemas = [];
             foreach ($ownedSchemas as $schemaName) {
-                if (!is_string($schemaName)) {
+                if (!is_string($schemaName) || preg_match(self::SCHEMA_IDENT_PATTERN, $schemaName) !== 1) {
+                    $violations[] = "Invalid owned_schemas entry in contour '{$contour}'.";
                     continue;
                 }
+                if (isset($seenContourSchemas[$schemaName])) {
+                    $violations[] = "Duplicate owned_schemas entry '{$schemaName}' in contour '{$contour}'.";
+                }
+                $seenContourSchemas[$schemaName] = true;
                 if (isset($schemaOwnerContour[$schemaName]) && $schemaOwnerContour[$schemaName] !== $contour) {
                     $violations[] = "Schema '{$schemaName}' cannot be owned by both '{$schemaOwnerContour[$schemaName]}' and '{$contour}'.";
                 }
                 $schemaOwnerContour[$schemaName] = $contour;
             }
 
-            foreach ($spec['cells'] ?? [] as $cell) {
-                if (!is_string($cell)) {
+            $cells = $spec['cells'] ?? null;
+            if (!is_array($cells) || !array_is_list($cells) || $cells === []) {
+                $violations[] = "Contour '{$contour}' must declare non-empty cells.";
+                continue;
+            }
+            $seenContourCells = [];
+            foreach ($cells as $cell) {
+                if (!is_string($cell) || !in_array($cell, ['meta', 'crm', 'files', 'messenger', 'feed', 'ai', 'vertical'], true)) {
+                    $violations[] = "Invalid cell in contour '{$contour}'.";
                     continue;
+                }
+                if (isset($seenContourCells[$cell])) {
+                    $violations[] = "Duplicate cell '{$cell}' in contour '{$contour}'.";
+                }
+                $seenContourCells[$cell] = true;
+                if (isset($cellToContour[$cell]) && $cellToContour[$cell] !== $contour) {
+                    $violations[] = "Cell '{$cell}' cannot belong to multiple role contours.";
                 }
                 $cellToContour[$cell] = $contour;
                 $cellOwnedSchemas[$cell] = array_values(array_map('strval', $ownedSchemas));
@@ -389,5 +515,43 @@ final readonly class ManifestValidator
         }
 
         return [$cellToContour, $cellOwnedSchemas];
+    }
+
+    /**
+     * @param  array<string, mixed>  $manifest
+     * @param  list<string>  $violations
+     */
+    private function validateAgainstJsonSchema(array $manifest, string $workspaceRoot, array &$violations): void
+    {
+        if (!class_exists(\Opis\JsonSchema\Validator::class)) {
+            return;
+        }
+
+        $schemaPath = rtrim($workspaceRoot, '/').'/architecture/schemas/tenant-migrations.schema.json';
+        if (!is_file($schemaPath)) {
+            $fallback = dirname(__DIR__, 6).'/architecture/schemas/tenant-migrations.schema.json';
+            if (!is_file($fallback)) {
+                return;
+            }
+            $schemaPath = $fallback;
+        }
+
+        $schemaRaw = file_get_contents($schemaPath);
+        if (!is_string($schemaRaw)) {
+            return;
+        }
+
+        $encoded = json_encode($manifest, JSON_THROW_ON_ERROR);
+        $decoded = json_decode($encoded, false, 512, JSON_THROW_ON_ERROR);
+        $result = (new \Opis\JsonSchema\Validator())->validate($decoded, $schemaRaw);
+        if (!$result->isValid()) {
+            $error = $result->error();
+            $message = 'JSON Schema validation failed against tenant-migrations.schema.json.';
+            if ($error !== null && class_exists(\Opis\JsonSchema\Errors\ErrorFormatter::class)) {
+                $formatted = (new \Opis\JsonSchema\Errors\ErrorFormatter())->format($error, false);
+                $message .= ' '.json_encode($formatted, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
+            }
+            $violations[] = $message;
+        }
     }
 }

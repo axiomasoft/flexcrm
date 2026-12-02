@@ -111,10 +111,10 @@ return new class extends FlexTenantMigration
         $db->unprepared(<<<SQL
             ALTER TABLE {$table} ENABLE ROW LEVEL SECURITY;
             ALTER TABLE {$table} FORCE ROW LEVEL SECURITY;
-            CREATE POLICY tenant_select ON {$table} FOR SELECT USING ({$predicate});
-            CREATE POLICY tenant_insert ON {$table} FOR INSERT WITH CHECK ({$predicate});
-            CREATE POLICY tenant_update ON {$table} FOR UPDATE USING ({$predicate}) WITH CHECK ({$predicate});
-            CREATE POLICY tenant_delete ON {$table} FOR DELETE USING ({$predicate});
+            CREATE POLICY tenant_select ON {$table} FOR SELECT TO ai_gateway_runtime, ai_gateway_worker USING ({$predicate});
+            CREATE POLICY tenant_insert ON {$table} FOR INSERT TO ai_gateway_runtime, ai_gateway_worker WITH CHECK ({$predicate});
+            CREATE POLICY tenant_update ON {$table} FOR UPDATE TO ai_gateway_runtime, ai_gateway_worker USING ({$predicate}) WITH CHECK ({$predicate});
+            CREATE POLICY tenant_delete ON {$table} FOR DELETE TO ai_gateway_runtime, ai_gateway_worker USING ({$predicate});
             REVOKE ALL ON {$table} FROM PUBLIC, ai_gateway_runtime, ai_gateway_worker;
             GRANT {$grants} ON {$table} TO ai_gateway_runtime, ai_gateway_worker;
             GRANT SELECT ON {$table} TO flexcrm_archiver, flexcrm_replicator;

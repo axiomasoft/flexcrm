@@ -82,6 +82,10 @@ final class PublicMigrationsThreeLevelBanTest extends TestCase
 
         (new GrantsApplier())->bootstrapDatabaseHygieneAndExtensions($pdo, 'template_flexcrm_v1');
         self::assertContains('REVOKE CREATE ON SCHEMA public FROM PUBLIC', $executedSql);
+        $joinedSql = implode("\n", $executedSql);
+        self::assertStringContainsString('CREATE SCHEMA IF NOT EXISTS "meta" AUTHORIZATION "crm_core_owner"', $joinedSql);
+        self::assertStringContainsString('CREATE TABLE IF NOT EXISTS public.tenant_binding', $joinedSql);
+        self::assertStringContainsString('ALTER TABLE public.tenant_binding OWNER TO crm_core_owner;', $joinedSql);
 
         // Executor strictly rejects flexcrm_control and system databases via regex filter.
         foreach (['flexcrm_control', 'postgres', 'template0', 'template1', 'flexcrm_test_1122aabb_cp'] as $forbiddenDb) {

@@ -23,6 +23,10 @@ abstract class FlexTenantMigration extends Migration
     /** Must remain null so the active tenant or template connection is never overridden. */
     protected $connection = null;
 
+    private ?int $manifestLockTimeoutMs = null;
+
+    private ?int $manifestStatementTimeoutMs = null;
+
     /** Neutral regex for tenant and golden-template database names (overridable via allowedDatabasePattern()). */
     public const string DEFAULT_ALLOWED_DB_PATTERN = '/\A(?:acc_[0-9a-f]{16,64}|template_[a-z][a-z0-9_]*_v[0-9]+)\z/';
 
@@ -33,10 +37,13 @@ abstract class FlexTenantMigration extends Migration
         $owner = self::assertSafeIdentifier($this->ownerRole(), 'ownerRole');
         $schema = self::assertSafeIdentifier($this->targetSchema(), 'targetSchema');
 
+        $lockLiteral = $this->manifestLockTimeoutMs !== null ? $this->manifestLockTimeoutMs.'ms' : '5s';
+        $stmtLiteral = $this->manifestStatementTimeoutMs !== null ? $this->manifestStatementTimeoutMs.'ms' : '60s';
+
         if ($this->withinTransaction === false) {
             $db->statement(sprintf('SET ROLE "%s"', $owner));
-            $db->statement("SET lock_timeout = '5s'");
-            $db->statement("SET statement_timeout = '60s'");
+            $db->statement("SET lock_timeout = '{$lockLiteral}'");
+            $db->statement("SET statement_timeout = '{$stmtLiteral}'");
             try {
                 $this->upTenant($db, new RlsPolicyBuilder($db, $schema));
             } finally {
@@ -49,8 +56,8 @@ abstract class FlexTenantMigration extends Migration
         }
 
         $db->statement(sprintf('SET LOCAL ROLE "%s"', $owner));
-        $db->statement("SET LOCAL lock_timeout = '5s'");
-        $db->statement("SET LOCAL statement_timeout = '60s'");
+        $db->statement("SET LOCAL lock_timeout = '{$lockLiteral}'");
+        $db->statement("SET LOCAL statement_timeout = '{$stmtLiteral}'");
 
         $this->upTenant($db, new RlsPolicyBuilder($db, $schema));
     }
@@ -79,6 +86,25 @@ abstract class FlexTenantMigration extends Migration
 
         $db->statement(sprintf('SET LOCAL ROLE "%s"', $owner));
         $this->downTenant($db);
+    }
+
+    /**
+     * Binds manifest-specified `max_lock_timeout_ms` and `max_statement_timeout_ms` so
+     * `up()` does not overwrite executor timeouts with hardcoded defaults.
+     */
+    final public function withTimeouts(int $lockTimeoutMs, int $statementTimeoutMs): static
+    {
+        if ($lockTimeoutMs < 1 || $lockTimeoutMs > 60000) {
+            throw new InvalidArgumentException("lockTimeoutMs must be within [1..60000]; got {$lockTimeoutMs}.");
+        }
+        if ($statementTimeoutMs < 1 || $statementTimeoutMs > 3600000) {
+            throw new InvalidArgumentException("statementTimeoutMs must be within [1..3600000]; got {$statementTimeoutMs}.");
+        }
+
+        $this->manifestLockTimeoutMs = $lockTimeoutMs;
+        $this->manifestStatementTimeoutMs = $statementTimeoutMs;
+
+        return $this;
     }
 
     /**

@@ -94,4 +94,38 @@ final class TenantMigrationManifestBijectionTest extends TestCase
         $this->expectExceptionMessage('Control-plane migration');
         $validator->validate($manifest2, $root, checkDiskBijection: false);
     }
+
+    public function test_validator_enforces_schema_duplicate_deps_and_path_allowlist_without_bijection(): void
+    {
+        $root = dirname(__DIR__, 5);
+        $validator = new ManifestValidator();
+
+        $dupDepsManifest = $validator->validateFromWorkspace($root);
+        $depId = $dupDepsManifest['migrations'][0]['migration_id'];
+        $dupDepsManifest['migrations'][1]['depends_on'] = [$depId, $depId];
+
+        try {
+            $validator->validate($dupDepsManifest, $root, checkDiskBijection: false);
+            self::fail('Expected duplicate dependency rejection.');
+        } catch (InvalidArgumentException $e) {
+            self::assertStringContainsString('Duplicate dependency', $e->getMessage());
+        }
+
+        $badPathManifest = $validator->validateFromWorkspace($root);
+        $badPathManifest['migrations'][0]['path'] = 'tools/bin/db';
+
+        try {
+            $validator->validate($badPathManifest, $root, checkDiskBijection: false);
+            self::fail('Expected path allowlist rejection.');
+        } catch (InvalidArgumentException $e) {
+            self::assertStringContainsString('allowlist', $e->getMessage());
+        }
+
+        $extraPropManifest = $validator->validateFromWorkspace($root);
+        $extraPropManifest['unexpected_root_prop'] = true;
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Unexpected top-level manifest property');
+        $validator->validate($extraPropManifest, $root, checkDiskBijection: false);
+    }
 }

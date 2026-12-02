@@ -115,7 +115,7 @@
             "cell": "crm",
             "phase": "bootstrap_meta",
             "path": "apps/crm/database/migrations/2026_01_01_000001_create_tenant_meta_journal_and_binding.php",
-            "checksum_sha256": "60b114cb1fb4cef9c5fe4a4931fac231706f47845118a7f01a20c76708d9221f",
+            "checksum_sha256": "fd8e66d220aab9cef633cc8b2713b7fc789b7f674a6502f8495d93ad026395e9",
             "target_schemas": [
                 "meta",
                 "public"
@@ -205,7 +205,7 @@
             "cell": "crm",
             "phase": "core_cells",
             "path": "apps/crm/database/migrations/2026_01_01_000031_create_tenant_access_dynamic_roles_and_quotas.php",
-            "checksum_sha256": "9ae584cdaa1ea274c382dfd2818df12603350f5b930ed5d0464a030ed5ca1b3f",
+            "checksum_sha256": "f3580363d3ecf312920fb799e09f24d46734ba7b5242d9713cd73c74a8bc36c7",
             "target_schemas": [
                 "access"
             ],
@@ -873,7 +873,7 @@
             "cell": "ai",
             "phase": "core_cells",
             "path": "apps/ai/database/migrations/2026_07_01_000001_create_tenant_ai_llm_dispatch_guards_table.php",
-            "checksum_sha256": "a2f79bdc2ef7b4ab43768a9e13759f4ea038fed95385a20a51f5d901f1a658c3",
+            "checksum_sha256": "98ebefd4978a485f2a8f6ca7052ebceccf164f8e3bef5de9fdf8975777e777de",
             "target_schemas": [
                 "ai"
             ],
@@ -891,7 +891,7 @@
             "cell": "ai",
             "phase": "core_cells",
             "path": "apps/ai/database/migrations/2026_07_01_000002_create_tenant_ai_pxm_base_egress_tables.php",
-            "checksum_sha256": "3e22014abaa779098aba6ad72a104fcd63f1d09e8cda944c5e76e882bcc7182c",
+            "checksum_sha256": "22d146305adda020fd6932500ecd912477a5a1bed9633a392e06ecb674822d06",
             "target_schemas": [
                 "ai_pxm"
             ],
@@ -909,7 +909,7 @@
             "cell": "ai",
             "phase": "core_cells",
             "path": "apps/ai/database/migrations/2026_07_03_000001_create_tenant_ai_host_tables_and_rls.php",
-            "checksum_sha256": "41033878d4f7d1128deabf9c79545fe954cd41950f37f087f9d18d038625bd08",
+            "checksum_sha256": "cdacd02748496c9ec5e8b577744f06e116d218248ab15c5af753e35a6e38cfea",
             "target_schemas": [
                 "ai"
             ],
@@ -927,7 +927,7 @@
             "cell": "ai",
             "phase": "core_cells",
             "path": "apps/ai/database/migrations/2026_07_03_000002_create_tenant_ai_agt_agentools_tables_and_rls.php",
-            "checksum_sha256": "003b086a94150bdd52e3eab77ddaa07516779e5965cfc3c0c9c2d15f28c02919",
+            "checksum_sha256": "57647c64c7fc9dedbd3f1146e3170610b3333516476819182f45f5979cda38b2",
             "target_schemas": [
                 "ai_agt"
             ],
@@ -945,7 +945,7 @@
             "cell": "ai",
             "phase": "core_cells",
             "path": "apps/ai/database/migrations/2026_07_05_000001_create_tenant_ai_run_delegations_table.php",
-            "checksum_sha256": "23c832ca2af32026c2d0dcd2de8105ef6e9c28cc807d7fa20a573d7fcfdcde03",
+            "checksum_sha256": "5dc7cd00298a59f0f0c21873cf63527825b337ff7bd67c53216c41c423916161",
             "target_schemas": [
                 "ai"
             ],
@@ -963,7 +963,7 @@
             "cell": "ai",
             "phase": "core_cells",
             "path": "apps/ai/database/migrations/2026_07_06_000001_create_tenant_ai_knk_and_persistent_hnsw_tables.php",
-            "checksum_sha256": "9294d42121329e4c06cd8977980c30fa183d42350be203089e5b7775d6e79b8a",
+            "checksum_sha256": "030e0a2e0312f6ff4e0c17cbf1899b5b2a4230326108334a32b251a6155adff3",
             "target_schemas": [
                 "ai_knk"
             ],
@@ -981,7 +981,7 @@
             "cell": "ai",
             "phase": "core_cells",
             "path": "apps/ai/database/migrations/2026_07_06_000002_create_tenant_ai_rag_bindings_and_catalog_mounts.php",
-            "checksum_sha256": "0b0a57640444ecdb738440d1a07724e205697774f1bafb7fd17c3d7005a2f0ba",
+            "checksum_sha256": "8ebecddd46bf0c3c358b03f95152d073fd21a0cbc4a9c0bc0370e6d13db95cb3",
             "target_schemas": [
                 "ai"
             ],
@@ -1017,7 +1017,7 @@
             "cell": "ai",
             "phase": "core_cells",
             "path": "apps/ai/database/migrations/2026_12_01_000001_create_ai_catalog_mounts.php",
-            "checksum_sha256": "465de44e1edfa31639946cb83f07e49262ac3c48e95ab56e9beefbeabd8e5f7d",
+            "checksum_sha256": "57ab2ad63ccd784b034bf446bcb7ec987e6eaea28e87442864149864f794f93c",
             "target_schemas": [
                 "ai"
             ],

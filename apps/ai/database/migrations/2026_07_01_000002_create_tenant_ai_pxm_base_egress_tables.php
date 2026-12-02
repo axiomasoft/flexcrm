@@ -97,10 +97,10 @@ return new class extends FlexTenantMigration
             $db->unprepared(<<<SQL
                 ALTER TABLE {$table} ENABLE ROW LEVEL SECURITY;
                 ALTER TABLE {$table} FORCE ROW LEVEL SECURITY;
-                CREATE POLICY tenant_select ON {$table} FOR SELECT USING ({$tenant});
-                CREATE POLICY tenant_insert ON {$table} FOR INSERT WITH CHECK ({$tenant});
-                CREATE POLICY tenant_update ON {$table} FOR UPDATE USING ({$tenant}) WITH CHECK ({$tenant});
-                CREATE POLICY tenant_delete ON {$table} FOR DELETE USING ({$tenant});
+                CREATE POLICY tenant_select ON {$table} FOR SELECT TO ai_gateway_runtime, ai_gateway_worker USING ({$tenant});
+                CREATE POLICY tenant_insert ON {$table} FOR INSERT TO ai_gateway_runtime, ai_gateway_worker WITH CHECK ({$tenant});
+                CREATE POLICY tenant_update ON {$table} FOR UPDATE TO ai_gateway_runtime, ai_gateway_worker USING ({$tenant}) WITH CHECK ({$tenant});
+                CREATE POLICY tenant_delete ON {$table} FOR DELETE TO ai_gateway_runtime, ai_gateway_worker USING ({$tenant});
                 SQL);
         }
         $db->unprepared(<<<'SQL'

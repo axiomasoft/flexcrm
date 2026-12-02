@@ -183,6 +183,37 @@ final class FlexTenantMigrationAndRlsBuilderTest extends TestCase
             $this->assertSame("SET LOCAL statement_timeout = '60s'", $sqls[2]);
             $this->assertSame('ALTER TABLE "sales"."deals" ENABLE ROW LEVEL SECURITY;', $sqls[3]);
             $this->assertSame('ALTER TABLE "sales"."deals" FORCE ROW LEVEL SECURITY;', $sqls[4]);
+
+            // Manifest-specified timeouts via withTimeouts() must be preserved instead of hardcoded 5s/60s.
+            $dbCustom = new FakePgConnection;
+            $dbCustom->databaseName = $allowedDb;
+            $ranCustom = false;
+            $customMigration = new class($dbCustom, $ranCustom) extends FlexTenantMigration {
+                public function __construct(
+                    private readonly ConnectionInterface $conn,
+                    private bool &$flag,
+                ) {}
+
+                protected function ownerRole(): string { return 'sales_owner'; }
+
+                protected function targetSchema(): string { return 'sales'; }
+
+                protected function resolveTenantConnection(): ConnectionInterface { return $this->conn; }
+
+                protected function upTenant(ConnectionInterface $db, RlsPolicyBuilder $rls): void
+                {
+                    $this->flag = true;
+                }
+
+                protected function downTenant(ConnectionInterface $db): void {}
+            };
+            $customMigration->withTimeouts(2000, 180000);
+            $customMigration->up();
+            $this->assertTrue($ranCustom);
+            $customSqls = array_column($dbCustom->executedStatements, 'sql');
+            $this->assertSame('SET LOCAL ROLE "sales_owner"', $customSqls[0]);
+            $this->assertSame("SET LOCAL lock_timeout = '2000ms'", $customSqls[1]);
+            $this->assertSame("SET LOCAL statement_timeout = '180000ms'", $customSqls[2]);
         }
     }
 

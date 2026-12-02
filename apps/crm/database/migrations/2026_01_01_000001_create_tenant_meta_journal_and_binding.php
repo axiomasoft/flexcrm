@@ -48,7 +48,13 @@ return new class extends FlexTenantMigration {
     protected function upTenant(ConnectionInterface $db, RlsPolicyBuilder $rls): void
     {
         $db->unprepared(<<<'SQL'
-            CREATE SCHEMA IF NOT EXISTS meta AUTHORIZATION crm_core_owner;
+            DO $$
+            BEGIN
+                IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_namespace WHERE nspname = 'meta') THEN
+                    CREATE SCHEMA meta AUTHORIZATION crm_core_owner;
+                END IF;
+            END
+            $$;
             REVOKE ALL ON SCHEMA meta FROM PUBLIC;
             GRANT USAGE, CREATE ON SCHEMA meta TO crm_core_owner, crm_core_migrator;
             GRANT USAGE ON SCHEMA meta TO
@@ -186,10 +192,35 @@ return new class extends FlexTenantMigration {
             SET search_path = pg_catalog, meta, pg_temp
             AS $$
             DECLARE
-                v_existing char(64);
+                v_existing      char(64);
+                v_allowed_cells text[];
             BEGIN
                 IF session_user !~ '_migrator$' THEN
                     RAISE EXCEPTION 'Only *_migrator roles may record schema migrations'
+                        USING ERRCODE = '42501';
+                END IF;
+
+                v_allowed_cells := CASE session_user
+                    WHEN 'crm_core_migrator'     THEN ARRAY['meta', 'crm', 'vertical']
+                    WHEN 'office_files_migrator' THEN ARRAY['files']
+                    WHEN 'messenger_migrator'    THEN ARRAY['messenger']
+                    WHEN 'feed_migrator'         THEN ARRAY['feed']
+                    WHEN 'ai_gateway_migrator'   THEN ARRAY['ai']
+                    ELSE NULL
+                END;
+
+                IF v_allowed_cells IS NULL
+                    OR p_cell_id IS NULL
+                    OR NOT (p_cell_id = ANY (v_allowed_cells)) THEN
+                    RAISE EXCEPTION 'Role % is not authorized to record migrations for cell %',
+                        session_user, COALESCE(p_cell_id, '<null>')
+                        USING ERRCODE = '42501';
+                END IF;
+
+                IF p_migration_id IS NULL
+                    OR pg_catalog.split_part(p_migration_id, ':', 1) <> p_cell_id THEN
+                    RAISE EXCEPTION 'Migration ID % does not match cell %',
+                        COALESCE(p_migration_id, '<null>'), p_cell_id
                         USING ERRCODE = '42501';
                 END IF;
 
@@ -231,24 +262,30 @@ return new class extends FlexTenantMigration {
             GRANT EXECUTE ON FUNCTION meta.record_migration_applied_v1(integer, text, text, text, text, char(64), integer) TO
                 crm_core_migrator, office_files_migrator, messenger_migrator, feed_migrator, ai_gateway_migrator;
 
-            CREATE TABLE IF NOT EXISTS public.tenant_binding (
-                binding_id              smallint    PRIMARY KEY DEFAULT 1 CHECK (binding_id = 1),
-                plane_kind              text        NOT NULL CHECK (plane_kind IN ('tenant_template', 'tenant_data')),
-                account_id              uuid        NULL,
-                incarnation             bigint      NOT NULL DEFAULT 1 CHECK (incarnation >= 1),
-                recovery_generation     bigint      NOT NULL DEFAULT 0 CHECK (recovery_generation >= 0),
-                resource_ref            text        NOT NULL CHECK (
-                    (plane_kind = 'tenant_template' AND account_id IS NULL AND resource_ref ~ '^template:template_flexcrm_v[0-9]+$') OR
-                    (plane_kind = 'tenant_data'     AND account_id IS NOT NULL AND resource_ref = 'account:' || account_id::text)
-                ),
-                template_version        integer     NOT NULL CHECK (template_version >= 1),
-                schema_digest           char(64)    NOT NULL CHECK (schema_digest ~ '^[0-9a-f]{64}$'),
-                schema_digest_signature text        NULL,
-                signing_kid             text        NULL,
-                legal_hold_active       boolean     NOT NULL DEFAULT false,
-                bound_at                timestamptz NOT NULL DEFAULT pg_catalog.clock_timestamp(),
-                updated_at              timestamptz NOT NULL DEFAULT pg_catalog.clock_timestamp()
-            );
+            DO $$
+            BEGIN
+                IF pg_catalog.to_regclass('public.tenant_binding') IS NULL THEN
+                    CREATE TABLE public.tenant_binding (
+                        binding_id              smallint    PRIMARY KEY DEFAULT 1 CHECK (binding_id = 1),
+                        plane_kind              text        NOT NULL CHECK (plane_kind IN ('tenant_template', 'tenant_data')),
+                        account_id              uuid        NULL,
+                        incarnation             bigint      NOT NULL DEFAULT 1 CHECK (incarnation >= 1),
+                        recovery_generation     bigint      NOT NULL DEFAULT 0 CHECK (recovery_generation >= 0),
+                        resource_ref            text        NOT NULL CHECK (
+                            (plane_kind = 'tenant_template' AND account_id IS NULL AND resource_ref ~ '^template:template_flexcrm_v[0-9]+$') OR
+                            (plane_kind = 'tenant_data'     AND account_id IS NOT NULL AND resource_ref = 'account:' || account_id::text)
+                        ),
+                        template_version        integer     NOT NULL CHECK (template_version >= 1),
+                        schema_digest           char(64)    NOT NULL CHECK (schema_digest ~ '^[0-9a-f]{64}$'),
+                        schema_digest_signature text        NULL,
+                        signing_kid             text        NULL,
+                        legal_hold_active       boolean     NOT NULL DEFAULT false,
+                        bound_at                timestamptz NOT NULL DEFAULT pg_catalog.clock_timestamp(),
+                        updated_at              timestamptz NOT NULL DEFAULT pg_catalog.clock_timestamp()
+                    );
+                END IF;
+            END
+            $$;
 
             REVOKE ALL ON TABLE public.tenant_binding FROM PUBLIC;
             GRANT SELECT ON TABLE public.tenant_binding TO

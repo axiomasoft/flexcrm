@@ -93,22 +93,41 @@ final readonly class SchemaDigestCalculator
     }
 
     /**
-     * Post-clone verification on a tenant database `acc_<hex>`: stamps `account:<uuid>`
-     * into `public.tenant_binding` and verifies the live `pg_catalog` digest matches the signed template digest.
+     * Post-clone verification on a tenant database `acc_<hex>`: requires a trusted Ed25519
+     * public key for `$signingKid`, verifies the signature over `$expectedSchemaDigest`,
+     * verifies the live `pg_catalog` digest matches `$expectedSchemaDigest`, and stamps
+     * `account:<uuid>` into `public.tenant_binding`.
+     *
+     * @param  array<string, string>  $trustedPublicKeys  map of `signing_kid => public_key_base64url`
      */
     public function verifyAndBindAccountClone(
         PDO $accountPdo,
         string $accountId,
         string $expectedSchemaDigest,
         int $templateVersion,
-        ?string $signature = null,
-        ?string $signingKid = null,
+        string $signature,
+        string $signingKid,
+        array $trustedPublicKeys,
     ): void {
         if (preg_match('/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/', $accountId) !== 1) {
             throw new InvalidArgumentException("Invalid account UUID: {$accountId}");
         }
         if (preg_match('/\A[0-9a-f]{64}\z/', $expectedSchemaDigest) !== 1) {
             throw new InvalidArgumentException("Invalid expected schema_digest: {$expectedSchemaDigest}");
+        }
+        if ($templateVersion < 1) {
+            throw new InvalidArgumentException("Invalid template_version: {$templateVersion}");
+        }
+        if (trim($signingKid) === '') {
+            throw new InvalidArgumentException('Signing key_id (signing_kid) must not be empty.');
+        }
+
+        $trustedPublicKey = $trustedPublicKeys[$signingKid] ?? null;
+        if (!is_string($trustedPublicKey) || trim($trustedPublicKey) === '') {
+            throw new RuntimeException("No trusted Ed25519 public key configured for signing_kid '{$signingKid}'.");
+        }
+        if (trim($signature) === '' || !$this->verifySignature($expectedSchemaDigest, $signature, $trustedPublicKey)) {
+            throw new RuntimeException("Invalid Ed25519 schema_digest signature for signing_kid '{$signingKid}'.");
         }
 
         $actualDigest = $this->computeDigestHex($accountPdo);
@@ -134,8 +153,8 @@ final readonly class SchemaDigestCalculator
                 resource_ref = EXCLUDED.resource_ref,
                 template_version = EXCLUDED.template_version,
                 schema_digest = EXCLUDED.schema_digest,
-                schema_digest_signature = COALESCE(EXCLUDED.schema_digest_signature, public.tenant_binding.schema_digest_signature),
-                signing_kid = COALESCE(EXCLUDED.signing_kid, public.tenant_binding.signing_kid),
+                schema_digest_signature = EXCLUDED.schema_digest_signature,
+                signing_kid = EXCLUDED.signing_kid,
                 updated_at = pg_catalog.clock_timestamp()
             SQL);
         $stmt->execute([$accountId, $resourceRef, $templateVersion, $actualDigest, $signature, $signingKid]);
@@ -166,7 +185,17 @@ final readonly class SchemaDigestCalculator
                              nspname, relname, relkind, pg_catalog.pg_get_userbyid(relowner),
                              relrowsecurity, relforcerowsecurity, reloptions,
                              pg_catalog.pg_get_expr(relpartbound, oid),
-                             CASE WHEN relkind = 'v' THEN pg_catalog.pg_get_viewdef(oid) END
+                             CASE WHEN relkind = 'v' THEN pg_catalog.pg_get_viewdef(oid) END,
+                             CASE
+                                 WHEN relacl IS NULL THEN NULL
+                                 ELSE (
+                                     SELECT pg_catalog.coalesce(
+                                         pg_catalog.array_agg(a::text ORDER BY a::text COLLATE "C"),
+                                         ARRAY[]::text[]
+                                     )
+                                     FROM pg_catalog.unnest(relacl) AS a
+                                 )
+                             END
                          )::text AS entry
                     FROM rel
                   UNION ALL
@@ -204,7 +233,18 @@ final readonly class SchemaDigestCalculator
                   UNION ALL
                   SELECT 'function',
                          pg_catalog.jsonb_build_array(
-                             nspname, p.proname, pg_catalog.pg_get_functiondef(p.oid), p.proconfig, p.prosecdef
+                             nspname, p.proname, pg_catalog.pg_get_functiondef(p.oid), p.proconfig, p.prosecdef,
+                             pg_catalog.pg_get_userbyid(p.proowner),
+                             CASE
+                                 WHEN p.proacl IS NULL THEN NULL
+                                 ELSE (
+                                     SELECT pg_catalog.coalesce(
+                                         pg_catalog.array_agg(a::text ORDER BY a::text COLLATE "C"),
+                                         ARRAY[]::text[]
+                                     )
+                                     FROM pg_catalog.unnest(p.proacl) AS a
+                                 )
+                             END
                          )::text
                     FROM ns
                     JOIN pg_catalog.pg_proc p ON p.pronamespace = ns.oid
@@ -221,7 +261,13 @@ final readonly class SchemaDigestCalculator
              ORDER BY surface COLLATE "C", entry COLLATE "C"
             SQL;
 
-        $rows = $pdo->query($sql)->fetchAll(PDO::FETCH_ASSOC);
+        $savedSettings = $this->readSessionDeparsingSettings($pdo);
+        $this->pinSessionDeparsingSettings($pdo);
+        try {
+            $rows = $pdo->query($sql)->fetchAll(PDO::FETCH_ASSOC);
+        } finally {
+            $this->restoreSessionDeparsingSettings($pdo, $savedSettings);
+        }
         $grouped = [
             'attribute' => [],
             'constraint' => [],
@@ -242,6 +288,54 @@ final readonly class SchemaDigestCalculator
             'pg_major' => 19,
             'surfaces' => $grouped,
         ];
+    }
+
+    /**
+     * @return array{search_path: string, timezone: string}|null
+     */
+    private function readSessionDeparsingSettings(PDO $pdo): ?array
+    {
+        $stmt = $pdo->query(
+            "SELECT pg_catalog.current_setting('search_path', true) AS search_path, pg_catalog.current_setting('TimeZone', true) AS timezone",
+        );
+        $rows = $stmt !== false ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [];
+        $first = $rows[0] ?? null;
+        if (!is_array($first) || !array_key_exists('search_path', $first) || !array_key_exists('timezone', $first)) {
+            return null;
+        }
+
+        return [
+            'search_path' => (string) $first['search_path'],
+            'timezone' => (string) $first['timezone'],
+        ];
+    }
+
+    private function pinSessionDeparsingSettings(PDO $pdo): void
+    {
+        $stmt = $pdo->query(
+            "SELECT pg_catalog.set_config('search_path', 'pg_catalog', false), pg_catalog.set_config('TimeZone', 'UTC', false)",
+        );
+        if ($stmt !== false) {
+            $stmt->fetchAll(PDO::FETCH_ASSOC);
+        }
+    }
+
+    /**
+     * @param  array{search_path: string, timezone: string}|null  $saved
+     */
+    private function restoreSessionDeparsingSettings(PDO $pdo, ?array $saved): void
+    {
+        if ($saved === null) {
+            return;
+        }
+
+        $stmt = $pdo->prepare(
+            "SELECT pg_catalog.set_config('search_path', ?, false), pg_catalog.set_config('TimeZone', ?, false)",
+        );
+        if ($stmt !== false) {
+            $stmt->execute([$saved['search_path'], $saved['timezone']]);
+            $stmt->fetchAll(PDO::FETCH_ASSOC);
+        }
     }
 
     private function signDigest(string $schemaDigest, #[\SensitiveParameter] string $secretKeyBase64Url): string

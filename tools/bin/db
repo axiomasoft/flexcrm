@@ -63,14 +63,30 @@ function dbConnect(string $target, ?string $login = null): PDO
             ? (preg_match('/\Atemplate:template_flexcrm_v[0-9]+\z/', $resource) === 1 || ($legacyTemplateRef !== null && $resource === $legacyTemplateRef))
             : preg_match('/\Aaccount:[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\z/', $resource) === 1),
             'Explicit trusted tenant binding reference required');
-        $rows = dbRows($pdo, 'SELECT singleton, protocol, owner_id, resource_ref, incarnation, recovery_generation FROM public.tenant_binding');
+        $rows = dbRows($pdo, 'SELECT binding_id, plane_kind, account_id, resource_ref, incarnation, recovery_generation, template_version, schema_digest FROM public.tenant_binding');
         $row = $rows[0] ?? [];
-        requireThat(count($rows) === 1 && ($row['singleton'] ?? null) === true && $row['protocol'] === ($target === 'template' ? 'tenant-postgres/v1' : 'tenant.binding/1')
-            && $row['owner_id'] === 'tenant-postgres' && $row['resource_ref'] === $resource && is_string($row['incarnation']) && $row['incarnation'] !== ''
-            && preg_match('/\A[a-f0-9]{32}\z/', $row['recovery_generation'] ?? '') === 1, 'Tenant binding does not match target');
+        $expectedPlane = $target === 'template' ? 'tenant_template' : 'tenant_data';
+        $validAccountId = $target === 'template'
+            ? ($row['account_id'] ?? null) === null
+            : (is_string($row['account_id'] ?? null) && $resource === 'account:'.$row['account_id']);
+        $incarnation = $row['incarnation'] ?? null;
+        $recoveryGen = $row['recovery_generation'] ?? null;
+        $validIncarnation = (is_int($incarnation) || (is_string($incarnation) && ctype_digit($incarnation))) && (int) $incarnation >= 1;
+        $validRecoveryGen = (is_int($recoveryGen) || (is_string($recoveryGen) && ctype_digit($recoveryGen))) && (int) $recoveryGen >= 0;
+        requireThat(count($rows) === 1
+            && (int) ($row['binding_id'] ?? 0) === 1
+            && ($row['plane_kind'] ?? null) === $expectedPlane
+            && $validAccountId
+            && ($row['resource_ref'] ?? null) === $resource
+            && $validIncarnation
+            && $validRecoveryGen
+            && (int) ($row['template_version'] ?? 0) >= 1
+            && is_string($row['schema_digest'] ?? null)
+            && preg_match('/\A[a-f0-9]{64}\z/', $row['schema_digest']) === 1,
+            'Tenant binding does not match target');
         foreach (['incarnation', 'recovery_generation'] as $key) {
             $expected = dbEnv($target, strtoupper($key), false);
-            requireThat(($target !== 'account' && $expected === '') || ($expected !== '' && $row[$key] === $expected), 'Tenant binding generation mismatch');
+            requireThat(($target !== 'account' && $expected === '') || ($expected !== '' && (string) $row[$key] === $expected), 'Tenant binding generation mismatch');
         }
     }
     $scope = $pdo->query("SELECT set_config('statement_timeout', '15000', false), set_config('lock_timeout', '1000', false), set_config('idle_in_transaction_session_timeout', '15000', false)");

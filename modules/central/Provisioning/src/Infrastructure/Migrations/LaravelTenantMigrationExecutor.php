@@ -214,6 +214,15 @@ final readonly class LaravelTenantMigrationExecutor
         $pdo = $roleConnector($database, 'crm_core_migrator');
         $this->assertSessionIdentity($pdo, $database, 'crm_core_migrator');
 
+        $legacyPublicMigrations = $pdo->query("SELECT pg_catalog.to_regclass('public.migrations') IS NOT NULL")
+            ->fetchColumn();
+        if (in_array($legacyPublicMigrations, [true, 't', 1, '1'], true)) {
+            throw new RuntimeException(sprintf(
+                'Legacy public.migrations table detected on "%s"; reconcile legacy migrations into meta.schema_migrations and drop public.migrations before executing tenant migrations (V3).',
+                $database,
+            ));
+        }
+
         $exists = $pdo->query("SELECT pg_catalog.to_regprocedure('meta.list_applied_migrations_v1()') IS NOT NULL")
             ->fetchColumn();
         if (!in_array($exists, [true, 't', 1, '1'], true)) {
@@ -271,6 +280,7 @@ final readonly class LaravelTenantMigrationExecutor
             }
 
             self::assertMigrationInstanceMatchesManifest($loaded, $entry);
+            $loaded->withTimeouts($lockMs, $stmtMs);
 
             if ($transactional) {
                 $stepStarted = hrtime(true);

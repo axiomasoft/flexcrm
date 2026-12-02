@@ -67,20 +67,47 @@ final readonly class GrantsApplier
             }
             $dbaPdo->exec("GRANT USAGE ON SCHEMA ext TO {$allTenantRoles}, org_tree_reader, flexcrm_archiver, flexcrm_replicator");
 
-            // Pre-create owned schemas with strict 1-schema = 1-owner mapping
+            // Pre-create owned schemas (including `meta`) with strict 1-schema = 1-owner mapping
             foreach (self::CONTOUR_OWNED_SCHEMAS as $contour => $schemas) {
                 $qOwner = ClusterRoleCatalog::quoteIdent($contour.'_owner');
                 $qMigrator = ClusterRoleCatalog::quoteIdent($contour.'_migrator');
                 foreach ($schemas as $schema) {
-                    if ($schema === 'meta') {
-                        continue;
-                    }
                     $qSchema = ClusterRoleCatalog::quoteIdent($schema);
                     $dbaPdo->exec("CREATE SCHEMA IF NOT EXISTS {$qSchema} AUTHORIZATION {$qOwner}");
                     $dbaPdo->exec("REVOKE ALL ON SCHEMA {$qSchema} FROM PUBLIC");
                     $dbaPdo->exec("GRANT USAGE, CREATE ON SCHEMA {$qSchema} TO {$qOwner}, {$qMigrator}");
+                    if ($schema === 'meta') {
+                        $dbaPdo->exec("GRANT USAGE ON SCHEMA meta TO {$migrators}, crm_core_maintenance");
+                    }
                 }
             }
+
+            // Provision singleton `public.tenant_binding` under DBA bootstrap (owned by crm_core_owner)
+            // before `REVOKE CREATE ON SCHEMA public FROM PUBLIC` blocks unprivileged DDL in `public`.
+            $dbaPdo->exec(<<<'SQL'
+                CREATE TABLE IF NOT EXISTS public.tenant_binding (
+                    binding_id              smallint    PRIMARY KEY DEFAULT 1 CHECK (binding_id = 1),
+                    plane_kind              text        NOT NULL CHECK (plane_kind IN ('tenant_template', 'tenant_data')),
+                    account_id              uuid        NULL,
+                    incarnation             bigint      NOT NULL DEFAULT 1 CHECK (incarnation >= 1),
+                    recovery_generation     bigint      NOT NULL DEFAULT 0 CHECK (recovery_generation >= 0),
+                    resource_ref            text        NOT NULL CHECK (
+                        (plane_kind = 'tenant_template' AND account_id IS NULL AND resource_ref ~ '^template:template_flexcrm_v[0-9]+$') OR
+                        (plane_kind = 'tenant_data'     AND account_id IS NOT NULL AND resource_ref = 'account:' || account_id::text)
+                    ),
+                    template_version        integer     NOT NULL CHECK (template_version >= 1),
+                    schema_digest           char(64)    NOT NULL CHECK (schema_digest ~ '^[0-9a-f]{64}$'),
+                    schema_digest_signature text        NULL,
+                    signing_kid             text        NULL,
+                    legal_hold_active       boolean     NOT NULL DEFAULT false,
+                    bound_at                timestamptz NOT NULL DEFAULT pg_catalog.clock_timestamp(),
+                    updated_at              timestamptz NOT NULL DEFAULT pg_catalog.clock_timestamp()
+                );
+                ALTER TABLE public.tenant_binding OWNER TO crm_core_owner;
+                REVOKE ALL ON TABLE public.tenant_binding FROM PUBLIC;
+                SQL);
+            $bindingReaders = $this->quotedAllTenantRuntimeWorkerMaintenance().', org_tree_reader, flexcrm_archiver, flexcrm_replicator, cp_maintenance';
+            $dbaPdo->exec("GRANT SELECT ON TABLE public.tenant_binding TO {$bindingReaders}");
 
             $dbaPdo->commit();
         } catch (Throwable $e) {

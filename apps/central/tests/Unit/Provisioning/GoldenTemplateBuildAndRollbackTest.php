@@ -77,6 +77,156 @@ final class GoldenTemplateBuildAndRollbackTest extends TestCase
         self::assertFalse($calc->verifySignature(str_repeat('a', 64), $signed['signature'], $pubB64));
     }
 
+    public function test_verify_and_bind_account_clone_requires_trusted_key_and_valid_signature(): void
+    {
+        $kp = sodium_crypto_sign_keypair();
+        $pubB64 = rtrim(strtr(base64_encode(sodium_crypto_sign_publickey($kp)), '+/', '-_'), '=');
+        $secB64 = rtrim(strtr(base64_encode(sodium_crypto_sign_secretkey($kp)), '+/', '-_'), '=');
+
+        $rows = [
+            ['surface' => 'relation', 'entry' => '["meta","schema_migrations","r","crm_core_owner",true,true,null,null,null,["crm_core_maintenance=arwdm/crm_core_owner"]]'],
+            ['surface' => 'function', 'entry' => '["meta","record_migration_applied_v1","CREATE FUNCTION ...",["search_path=pg_catalog, meta, pg_temp"],true,"crm_core_owner",null]'],
+        ];
+        $queries = [];
+        $executedParams = [];
+        $pdo = new class($rows, $queries, $executedParams) extends PDO {
+            /**
+             * @param  list<array<string, string>>  $rows
+             * @param  list<string>  $queries
+             * @param  list<array<int, mixed>>  $executedParams
+             */
+            public function __construct(
+                private readonly array $rows,
+                private array &$queries,
+                private array &$executedParams,
+            ) {}
+
+            public function query(string $query, ?int $fetchMode = null, mixed ...$fetchModeArgs): PDOStatement|false
+            {
+                $this->queries[] = $query;
+                if (str_contains($query, 'current_setting')) {
+                    return new class extends PDOStatement {
+                        public function __construct() {}
+
+                        public function fetchAll(int $mode = PDO::FETCH_DEFAULT, mixed ...$args): array
+                        {
+                            return [['search_path' => '"$user", public', 'timezone' => 'Europe/Moscow']];
+                        }
+                    };
+                }
+                if (str_contains($query, 'set_config')) {
+                    return new class extends PDOStatement {
+                        public function __construct() {}
+
+                        public function fetchAll(int $mode = PDO::FETCH_DEFAULT, mixed ...$args): array
+                        {
+                            return [];
+                        }
+                    };
+                }
+
+                return new class($this->rows) extends PDOStatement {
+                    /** @param list<array<string, string>> $rows */
+                    public function __construct(private readonly array $rows) {}
+
+                    public function fetchAll(int $mode = PDO::FETCH_DEFAULT, mixed ...$args): array
+                    {
+                        return $this->rows;
+                    }
+                };
+            }
+
+            public function prepare(string $query, array $options = []): PDOStatement|false
+            {
+                $this->queries[] = $query;
+
+                return new class($this->executedParams) extends PDOStatement {
+                    /** @param list<array<int, mixed>> $executedParams */
+                    public function __construct(private array &$executedParams) {}
+
+                    public function execute(?array $params = null): bool
+                    {
+                        $this->executedParams[] = $params ?? [];
+
+                        return true;
+                    }
+
+                    public function fetchAll(int $mode = PDO::FETCH_DEFAULT, mixed ...$args): array
+                    {
+                        return [];
+                    }
+                };
+            }
+        };
+
+        $calc = new SchemaDigestCalculator();
+        $signed = $calc->computeAndSign(
+            pdo: $pdo,
+            signingKey: ['key_id' => 'template-k1', 'secret_key_base64url' => $secB64],
+            writeToBinding: false,
+        );
+
+        // Verify deparsing settings were pinned and restored, and SQL captures relacl + proowner.
+        $joinedQueries = implode("\n", $queries);
+        self::assertStringContainsString("set_config('search_path', 'pg_catalog', false)", $joinedQueries);
+        self::assertStringContainsString("set_config('TimeZone', 'UTC', false)", $joinedQueries);
+        self::assertStringContainsString('relacl', $joinedQueries);
+        self::assertStringContainsString('pg_catalog.pg_get_userbyid(p.proowner)', $joinedQueries);
+
+        $accountId = '0195a1b2-c3d4-7e8f-9012-3456789abcde';
+
+        // Unknown signing_kid must fail closed before updating tenant_binding.
+        try {
+            $calc->verifyAndBindAccountClone(
+                accountPdo: $pdo,
+                accountId: $accountId,
+                expectedSchemaDigest: $signed['schema_digest'],
+                templateVersion: 1,
+                signature: $signed['signature'],
+                signingKid: 'unknown-kid',
+                trustedPublicKeys: ['template-k1' => $pubB64],
+            );
+            self::fail('Expected unknown signing_kid rejection.');
+        } catch (RuntimeException $e) {
+            self::assertStringContainsString('No trusted Ed25519 public key', $e->getMessage());
+        }
+
+        // Invalid signature must fail closed before updating tenant_binding.
+        try {
+            $calc->verifyAndBindAccountClone(
+                accountPdo: $pdo,
+                accountId: $accountId,
+                expectedSchemaDigest: $signed['schema_digest'],
+                templateVersion: 1,
+                signature: str_repeat('A', 86),
+                signingKid: 'template-k1',
+                trustedPublicKeys: ['template-k1' => $pubB64],
+            );
+            self::fail('Expected invalid Ed25519 signature rejection.');
+        } catch (RuntimeException $e) {
+            self::assertStringContainsString('Invalid Ed25519 schema_digest signature', $e->getMessage());
+        }
+
+        // Valid trusted public key + signature + digest binds public.tenant_binding.
+        $beforeCount = count($executedParams);
+        $calc->verifyAndBindAccountClone(
+            accountPdo: $pdo,
+            accountId: $accountId,
+            expectedSchemaDigest: $signed['schema_digest'],
+            templateVersion: 1,
+            signature: $signed['signature'],
+            signingKid: 'template-k1',
+            trustedPublicKeys: ['template-k1' => $pubB64],
+        );
+        self::assertGreaterThan($beforeCount, count($executedParams));
+        $lastInsert = $executedParams[count($executedParams) - 1];
+        self::assertSame($accountId, $lastInsert[0]);
+        self::assertSame('account:'.$accountId, $lastInsert[1]);
+        self::assertSame($signed['schema_digest'], $lastInsert[3]);
+        self::assertSame($signed['signature'], $lastInsert[4]);
+        self::assertSame('template-k1', $lastInsert[5]);
+    }
+
     public function test_template_build_drops_unfinished_database_on_failure(): void
     {
         $executedSql = [];

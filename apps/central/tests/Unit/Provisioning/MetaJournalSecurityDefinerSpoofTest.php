@@ -22,6 +22,9 @@ final class MetaJournalSecurityDefinerSpoofTest extends TestCase
         self::assertStringContainsString('SECURITY DEFINER', $sql);
         self::assertStringContainsString('SET search_path = pg_catalog, meta, pg_temp', $sql);
         self::assertStringContainsString("IF session_user !~ '_migrator\$'", $sql);
+        self::assertStringContainsString("WHEN 'crm_core_migrator'     THEN ARRAY['meta', 'crm', 'vertical']", $sql);
+        self::assertStringContainsString("WHEN 'ai_gateway_migrator'   THEN ARRAY['ai']", $sql);
+        self::assertStringContainsString("pg_catalog.split_part(p_migration_id, ':', 1) <> p_cell_id", $sql);
         self::assertStringContainsString("USING ERRCODE = '42501'", $sql);
         self::assertStringContainsString("USING ERRCODE = 'P0002'", $sql);
         self::assertStringContainsString('ALTER TABLE meta.schema_migrations ENABLE ROW LEVEL SECURITY;', $sql);
@@ -68,5 +71,50 @@ final class MetaJournalSecurityDefinerSpoofTest extends TestCase
         $this->expectException(LogicException::class);
         $this->expectExceptionMessage('$connection === null');
         LaravelTenantMigrationExecutor::assertMigrationInstanceMatchesManifest($badConn, $entry);
+    }
+
+    public function test_executor_fails_closed_when_legacy_public_migrations_exists(): void
+    {
+        $root = dirname(__DIR__, 5);
+        $manifest = json_decode((string) file_get_contents($root.'/architecture/manifests/tenant-migrations.json'), true, 512, JSON_THROW_ON_ERROR);
+
+        $pdo = new class extends \PDO {
+            public function __construct() {}
+
+            public function query(string $query, ?int $fetchMode = null, mixed ...$fetchModeArgs): \PDOStatement|false
+            {
+                return new class($query) extends \PDOStatement {
+                    public function __construct(private readonly string $query) {}
+
+                    public function fetch(int $mode = \PDO::FETCH_DEFAULT, int $cursorOrientation = \PDO::FETCH_ORI_NEXT, int $cursorOffset = 0): mixed
+                    {
+                        if (str_contains($this->query, 'current_database()')) {
+                            return [
+                                'db' => 'acc_0123456789abcdef',
+                                'login_role' => 'crm_core_migrator',
+                                'pg_major' => 19,
+                            ];
+                        }
+
+                        return false;
+                    }
+
+                    public function fetchColumn(int $column = 0): mixed
+                    {
+                        return str_contains($this->query, "to_regclass('public.migrations')") ? true : false;
+                    }
+                };
+            }
+        };
+
+        $executor = new LaravelTenantMigrationExecutor();
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('Legacy public.migrations table detected');
+        $executor->executePending(
+            roleConnector: static fn (string $db, string $role): \PDO => $pdo,
+            database: 'acc_0123456789abcdef',
+            manifest: $manifest,
+            workspaceRoot: $root,
+        );
     }
 }

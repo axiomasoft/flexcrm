@@ -251,6 +251,7 @@ return new class extends FlexTenantMigration
         }
         $db->unprepared(<<<'SQL'
             CREATE POLICY p_acc_roles_system_insert ON access.acc_roles AS RESTRICTIVE FOR INSERT
+                TO crm_core_runtime, crm_core_worker, crm_core_maintenance, crm_core_migrator
                 WITH CHECK (NOT is_system OR (
                     (SELECT current_user) IN ('crm_core_maintenance', 'crm_core_migrator')
                     AND (SELECT pg_catalog.current_setting('flexcrm.company_mode', true)) = 'system'

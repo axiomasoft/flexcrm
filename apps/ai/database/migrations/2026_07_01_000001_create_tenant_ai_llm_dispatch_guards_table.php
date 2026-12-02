@@ -68,10 +68,10 @@ return new class extends FlexTenantMigration
             AND company_id = (SELECT NULLIF(pg_catalog.current_setting('flexcrm.company_id', true), '')::uuid)
             SQL;
         $db->unprepared(<<<SQL
-            CREATE POLICY dispatch_select ON ai.ai_llm_dispatch_guards FOR SELECT USING ({$scope});
-            CREATE POLICY dispatch_insert ON ai.ai_llm_dispatch_guards FOR INSERT WITH CHECK ({$scope});
-            CREATE POLICY dispatch_update ON ai.ai_llm_dispatch_guards FOR UPDATE USING ({$scope}) WITH CHECK ({$scope});
-            CREATE POLICY dispatch_delete ON ai.ai_llm_dispatch_guards FOR DELETE USING ({$scope});
+            CREATE POLICY dispatch_select ON ai.ai_llm_dispatch_guards FOR SELECT TO ai_gateway_runtime, ai_gateway_worker USING ({$scope});
+            CREATE POLICY dispatch_insert ON ai.ai_llm_dispatch_guards FOR INSERT TO ai_gateway_runtime, ai_gateway_worker WITH CHECK ({$scope});
+            CREATE POLICY dispatch_update ON ai.ai_llm_dispatch_guards FOR UPDATE TO ai_gateway_runtime, ai_gateway_worker USING ({$scope}) WITH CHECK ({$scope});
+            CREATE POLICY dispatch_delete ON ai.ai_llm_dispatch_guards FOR DELETE TO ai_gateway_runtime, ai_gateway_worker USING ({$scope});
             GRANT SELECT, INSERT, UPDATE ON ai.ai_llm_dispatch_guards TO ai_gateway_runtime, ai_gateway_worker;
             GRANT SELECT ON ai.ai_llm_dispatch_guards TO flexcrm_archiver, flexcrm_replicator;
             RESET ROLE;
