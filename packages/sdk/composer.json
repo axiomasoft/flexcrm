@@ -1,0 +1,25 @@
+{
+    "name": "axiomasoft/flex-sdk",
+    "description": "FlexCRM Ring 1 zero-I/O product SDK: module manifests, PHP 8.6 operation attributes, operation and event contracts, pure value objects.",
+    "type": "library",
+    "license": "proprietary",
+    "require": {
+        "php": "^8.6",
+        "ext-json": "*"
+    },
+    "autoload": {
+        "psr-4": {
+            "FlexCrm\\Sdk\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "FlexCrm\\Sdk\\Tests\\": "tests/"
+        }
+    },
+    "config": {
+        "sort-packages": true
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
+}
