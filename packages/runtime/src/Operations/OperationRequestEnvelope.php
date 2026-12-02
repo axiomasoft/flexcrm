@@ -12,7 +12,7 @@ use InvalidArgumentException;
  * Boundary identity (tenant, scope, actor, role) is NEVER read from `$rawJsonBody`;
  * the scope resolver derives it from verified transport credentials only (S11).
  *
- * `$monotonicDeadlineNs` is an absolute `hrtime(true)` deadline (never wall-clock time, S03).
+ * `$deadlineMonotonicNs` is an absolute `hrtime(true)` deadline (never wall-clock time, S03).
  */
 final readonly class OperationRequestEnvelope
 {
@@ -28,7 +28,7 @@ final readonly class OperationRequestEnvelope
         public array $queryParams,
         public array $headers,
         public string $traceId,
-        public int $monotonicDeadlineNs,
+        public int $deadlineMonotonicNs,
         public ?string $idempotencyKey = null,
         public ?string $callerCell = null,
         public ?string $approvalTicket = null,

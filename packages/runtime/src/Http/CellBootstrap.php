@@ -133,9 +133,12 @@ final readonly class CellBootstrap
             if (! $kernel instanceof HttpKernel) {
                 return;
             }
-            if ($app->bound(ContextRequestBoundary::class)) {
-                $kernel->prependMiddleware(ContextRequestBoundaryMiddleware::class);
+            if (! $app->bound(ContextRequestBoundary::class)) {
+                throw new RuntimeException(
+                    'ContextRequestBoundary must be bound before booting the HTTP kernel.',
+                );
             }
+            $kernel->prependMiddleware(ContextRequestBoundaryMiddleware::class);
             // Prepended last => outermost: hygiene runs after the tenant frame has been released.
             $kernel->prependMiddleware(self::class);
         };

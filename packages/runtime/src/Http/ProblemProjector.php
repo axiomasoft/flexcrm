@@ -11,6 +11,7 @@ use FlexChassis\Wire\WireOutcome;
 use FlexChassis\Wire\WireProtocol;
 use FlexChassis\Wire\WireRequest;
 use Illuminate\Http\JsonResponse;
+use InvalidArgumentException;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -109,21 +110,21 @@ final readonly class ProblemProjector
     /**
      * Signs a pre-handler `not_applied` rejection through WireProtocol::rejectRequest(): the caller can
      * authenticate the answer and never has to treat a 4xx/5xx as `WireOutcome::Unknown` (Bug #1).
-     * `$requestCorrelationHeaders` are the exact received headers; the request hash binds them verbatim.
+     * `$request` must be the exact received WireRequest so `request_hash` binds method, path, headers, and raw body verbatim.
      *
-     * @param array<string, string|list<string>> $requestCorrelationHeaders
      * @return array{status: int, headers: array<string, string|list<string>>, body: string, outcome: string, trace_id: string}
      */
     #[\NoDiscard]
     public function toSignedWireRejection(
         DomainProblem $problem,
         WireProtocol $wire,
-        array $requestCorrelationHeaders,
+        WireRequest $request,
         string $traceId,
-        string $method = 'POST',
-        string $path = '/',
-        string $rawBody = '',
     ): array {
+        if (trim($request->method) === '' || trim($request->path) === '') {
+            throw new InvalidArgumentException('WireRequest method and path must not be empty.');
+        }
+
         $status = $problem->httpStatus();
         if ($status < 400 || $status > 599) {
             $status = 500;
@@ -137,7 +138,7 @@ final readonly class ProblemProjector
         $retryAfter = $problem->retryAfterSeconds === null ? null : min(86_400, max(0, $problem->retryAfterSeconds));
 
         $response = $wire->rejectRequest(
-            new WireRequest($method, $path, $requestCorrelationHeaders, $rawBody),
+            $request,
             new WireError($problem->errorCode, $status, $detail, $problem->isRetryable(), $retryAfter),
         );
 

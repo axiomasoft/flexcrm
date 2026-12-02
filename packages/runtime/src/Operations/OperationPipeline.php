@@ -72,7 +72,9 @@ final readonly class OperationPipeline
         ExternalIoGuard::assertOutsideTransaction($db, 'operation_pipeline.tx0');
         $remainingMs = $this->admitDeadline($envelope);
 
-        $decoded = $this->jsonGuard->decodeStrict($envelope->rawJsonBody === '' ? '{}' : $envelope->rawJsonBody);
+        $decoded = self::isBodylessRequest($spec, $envelope) && $envelope->rawJsonBody === ''
+            ? []
+            : $this->jsonGuard->decodeStrict($envelope->rawJsonBody);
         $input = $this->bindTransportParameters($spec, $envelope, $decoded);
         $this->hooks->schemaValidator($input, $spec->inputSchema);
 
@@ -129,7 +131,7 @@ final readonly class OperationPipeline
         // ---------------------------------------------------------------- Tx0-post
         ExternalIoGuard::assertOutsideTransaction($db, 'operation_pipeline.tx0_post');
         $projected = $this->hooks->flsReadProjector($scope, $spec, $result->payload);
-        $final = $this->projectChannel($envelope->channel, $result, $projected, $replayed);
+        $final = $this->projectChannel($spec, $envelope->channel, $result, $projected, $replayed);
 
         if ($spec->mutation && ! $replayed) {
             $this->signalDirtySet($scope, $spec);
@@ -228,7 +230,7 @@ final readonly class OperationPipeline
     private function admitDeadline(OperationRequestEnvelope $envelope): int
     {
         $nowNs = $this->hooks->monotonicClockNs();
-        $remainingMs = intdiv($envelope->monotonicDeadlineNs - $nowNs, 1_000_000);
+        $remainingMs = intdiv($envelope->deadlineMonotonicNs - $nowNs, 1_000_000);
 
         if ($remainingMs <= 0
             || ($envelope->channel === OperationChannel::WIRE && $remainingMs < $this->minReceiverBudgetMs)) {
@@ -342,6 +344,21 @@ final readonly class OperationPipeline
         );
     }
 
+    private static function isBodylessRequest(CompiledOperationSpec $spec, OperationRequestEnvelope $envelope): bool
+    {
+        if ($spec->mutation) {
+            return false;
+        }
+
+        $method = match ($envelope->channel) {
+            OperationChannel::REST => $spec->rest['method'] ?? null,
+            OperationChannel::WIRE => $spec->wire['method'] ?? null,
+            default => null,
+        };
+
+        return is_string($method) && in_array(strtoupper($method), ['GET', 'HEAD'], true);
+    }
+
     private static function successStatus(CompiledOperationSpec $spec, OperationChannel $channel): int
     {
         if ($channel !== OperationChannel::REST) {
@@ -357,14 +374,17 @@ final readonly class OperationPipeline
      * @param array<array-key, mixed> $projected
      */
     private function projectChannel(
+        CompiledOperationSpec $spec,
         OperationChannel $channel,
         OperationResultEnvelope $result,
         array $projected,
         bool $replayed,
     ): OperationResultEnvelope {
+        $httpStatus = self::successStatus($spec, $channel);
+
         return match ($channel) {
             OperationChannel::MCP => new OperationResultEnvelope(
-                httpStatus: $result->httpStatus,
+                httpStatus: $httpStatus,
                 payload: $projected,
                 headers: $result->headers,
                 replayed: $replayed,
@@ -379,7 +399,7 @@ final readonly class OperationPipeline
             ),
             // WIRE: the envelope signature (incl. the replayed flag) is applied at the WireProtocol boundary.
             OperationChannel::REST, OperationChannel::WIRE, OperationChannel::IN_PROCESS => new OperationResultEnvelope(
-                httpStatus: $result->httpStatus,
+                httpStatus: $httpStatus,
                 payload: $projected,
                 headers: $result->headers,
                 replayed: $replayed,

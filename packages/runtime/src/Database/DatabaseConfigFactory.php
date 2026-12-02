@@ -88,7 +88,7 @@ final readonly class DatabaseConfigFactory
                 self::port($env, 'DB_CONTROL_PORT', $poolerPort),
                 self::string($env, 'DB_CONTROL_DATABASE') ?? 'control',
                 self::string($env, 'DB_CONTROL_USERNAME') ?? $cellId.'_runtime',
-                self::string($env, 'DB_CONTROL_PASSWORD'),
+                self::password($env, 'DB_CONTROL_PASSWORD'),
             ),
             'tenant' => $base(
                 'tenant',
@@ -96,7 +96,7 @@ final readonly class DatabaseConfigFactory
                 $poolerPort,
                 $database,
                 self::string($env, 'DB_USERNAME') ?? $cellId.'_runtime',
-                self::string($env, 'DB_PASSWORD'),
+                self::password($env, 'DB_PASSWORD'),
             ),
             'pgsql_direct' => $base(
                 'direct',
@@ -104,7 +104,7 @@ final readonly class DatabaseConfigFactory
                 self::port($env, 'DB_DIRECT_PORT', self::POSTGRES_PORT),
                 $database,
                 self::string($env, 'DB_MIGRATOR_USERNAME') ?? $cellId.'_migrator',
-                self::string($env, 'DB_MIGRATOR_PASSWORD'),
+                self::password($env, 'DB_MIGRATOR_PASSWORD'),
             ),
         ];
     }
@@ -131,6 +131,17 @@ final readonly class DatabaseConfigFactory
         }
 
         return is_string($value) && trim($value) !== '' ? trim($value) : null;
+    }
+
+    /** @param array<string, mixed> $env */
+    private static function password(array $env, string $key): string
+    {
+        $value = $env[$key] ?? null;
+        if (is_int($value)) {
+            return (string) $value;
+        }
+
+        return is_string($value) ? $value : '';
     }
 
     /** @param array<string, mixed> $env */

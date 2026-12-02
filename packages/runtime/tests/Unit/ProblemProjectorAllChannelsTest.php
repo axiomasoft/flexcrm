@@ -17,10 +17,15 @@ use FlexChassis\Wire\WireOutcome;
 use FlexChassis\Wire\WireProtocol;
 use FlexChassis\Wire\WireRequest;
 use FlexChassis\Wire\WireResponse;
+use Illuminate\Foundation\Application;
+use Illuminate\Foundation\Exceptions\Handler;
 use Illuminate\Http\Request;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
+use Symfony\Component\HttpKernel\Exception\HttpException;
+use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
 
 final class ProblemProjectorAllChannelsTest extends TestCase
 {
@@ -91,9 +96,8 @@ final class ProblemProjectorAllChannelsTest extends TestCase
             new DomainProblem(ProblemCategory::Authorization, 'access.permission_denied', 'Permission denied.'),
             new DomainProblem(ProblemCategory::Unavailable, 'tenancy.binding_unavailable', 'Binding unavailable.', retryAfterSeconds: 3),
         ] as $problem) {
-            $signed = $projector->toSignedWireRejection(
-                $problem, $receiver, $headers, self::TRACE_ID, 'POST', '/internal/v1/sales/deals/resolve', $body,
-            );
+            $wireRequest = new WireRequest('POST', '/internal/v1/sales/deals/resolve', $headers, $body);
+            $signed = $projector->toSignedWireRejection($problem, $receiver, $wireRequest, self::TRACE_ID);
 
             self::assertSame($problem->httpStatus(), $signed['status']);
             self::assertSame(WireOutcome::NotApplied->value, $signed['outcome']);
@@ -105,14 +109,21 @@ final class ProblemProjectorAllChannelsTest extends TestCase
             self::assertSame($signed['headers']['FlexCrm-Signature'], $envelope['signature_hmac_sha256']);
 
             $receipt = $caller->verifyResponse(
-                new WireRequest('POST', '/internal/v1/sales/deals/resolve', $headers, $body),
+                $wireRequest,
                 'crm',
                 new WireResponse($signed['status'], $signed['headers'], $signed['body']),
             );
             self::assertSame(WireOutcome::NotApplied, $receipt->result->outcome, 'Caller must authenticate the HMAC rejection.');
 
+            $wrongPath = $caller->verifyResponse(
+                new WireRequest('POST', '/internal/v1/other', $headers, $body),
+                'crm',
+                new WireResponse($signed['status'], $signed['headers'], $signed['body']),
+            );
+            self::assertSame(WireOutcome::Unknown, $wrongPath->result->outcome, 'Signature must bind exact path.');
+
             $tampered = $caller->verifyResponse(
-                new WireRequest('POST', '/internal/v1/sales/deals/resolve', $headers, $body),
+                $wireRequest,
                 'crm',
                 new WireResponse($signed['status'], $signed['headers'], str_replace('not_applied', 'applied', $signed['body'])),
             );
@@ -158,6 +169,94 @@ final class ProblemProjectorAllChannelsTest extends TestCase
         $notFound = $handler->render(new NotFoundHttpException('No query results for model [Secret\\Model] 42'));
         self::assertSame(404, $notFound->getStatusCode());
         self::assertStringNotContainsString('Secret', (string) $notFound->getContent());
+    }
+
+    public function testPositiveRegisteredHandlerRoutesWireAndMcpAndPreservesHttpStatusesAndHeaders(): void
+    {
+        $keys = new class implements KeyRingInterface {
+            public function signingKey(string $issuerCell): WireKey
+            {
+                return new WireKey('k-'.$issuerCell, str_repeat('s', 40).$issuerCell);
+            }
+
+            public function verificationKey(string $issuerCell, string $kid): ?WireKey
+            {
+                return $kid === 'k-'.$issuerCell ? $this->signingKey($issuerCell) : null;
+            }
+        };
+        $receiver = new WireProtocol(new WireHeaderConfig('FlexCrm', 'crm', ['central', 'crm'], 'central'), $keys);
+        $caller = new WireProtocol(new WireHeaderConfig('FlexCrm', 'central', ['central', 'crm'], 'central'), $keys);
+        $projector = new ProblemProjector(new ProblemProjectorConfig('urn:flexcrm:error:'));
+        $problemHandler = new ProblemExceptionHandler($projector, 'urn:flexcrm:error:', wire: $receiver);
+
+        $app = new Application();
+        $laravelHandler = new Handler($app);
+        $exceptions = new \Illuminate\Foundation\Configuration\Exceptions($laravelHandler);
+        ProblemExceptionHandler::register($exceptions, static fn (): ProblemExceptionHandler => $problemHandler);
+
+        // Wire exception -> signed Wire rejection bound to exact method, path, headers, body.
+        $wireHeaders = [
+            'FlexCrm-Signature' => 'caller-sig',
+            'FlexCrm-Operation-Id' => '0195f0a4-7b1c-7cc2-9d55-0a1b2c3d4e5f',
+            'Traceparent' => '00-'.self::TRACE_ID.'-00f067aa0ba902b7-01',
+        ];
+        $wireBody = '{"deal_id":"d-1"}';
+        $wireHttpRequest = Request::create('/internal/v1/sales/deals/get', 'POST', server: [
+            'HTTP_FLEXCRM_SIGNATURE' => $wireHeaders['FlexCrm-Signature'],
+            'HTTP_FLEXCRM_OPERATION_ID' => $wireHeaders['FlexCrm-Operation-Id'],
+            'HTTP_TRACEPARENT' => $wireHeaders['Traceparent'],
+        ], content: $wireBody);
+        $wireResponse = $laravelHandler->render($wireHttpRequest, new RuntimeException('SQLSTATE[42501]: leak'));
+        self::assertSame(500, $wireResponse->getStatusCode());
+        $wireReceipt = $caller->verifyResponse(
+            new WireRequest('POST', '/internal/v1/sales/deals/get', $wireHeaders, $wireBody),
+            'crm',
+            new WireResponse($wireResponse->getStatusCode(), $wireResponse->headers->all(), (string) $wireResponse->getContent()),
+        );
+        self::assertSame(WireOutcome::NotApplied, $wireReceipt->result->outcome);
+
+        // MCP exception -> CallToolResult { isError: true } with structuredContent.
+        $mcpHttpRequest = Request::create('/mcp/v1', 'POST', server: [
+            'HTTP_TRACEPARENT' => $wireHeaders['Traceparent'],
+        ], content: '{}');
+        $mcpResponse = $laravelHandler->render($mcpHttpRequest, new RuntimeException('secret_token=xyz'));
+        self::assertSame(500, $mcpResponse->getStatusCode());
+        self::assertSame('application/json', $mcpResponse->headers->get('Content-Type'));
+        $mcpPayload = json_decode((string) $mcpResponse->getContent(), true, flags: JSON_THROW_ON_ERROR);
+        self::assertTrue($mcpPayload['isError']);
+        self::assertSame('urn:flexcrm:error:internal:unexpected_error', $mcpPayload['structuredContent']['type']);
+        self::assertStringNotContainsString('secret_token', (string) $mcpResponse->getContent());
+
+        // HttpExceptionInterface: preserve 405 + Allow, 429 + Retry-After, 502, 504.
+        $methodNotAllowed = $laravelHandler->render(
+            Request::create('/api/v1/sales/deals', 'DELETE'),
+            new MethodNotAllowedHttpException(['GET', 'POST'], 'Method DELETE not allowed'),
+        );
+        self::assertSame(405, $methodNotAllowed->getStatusCode());
+        self::assertSame('GET, POST', $methodNotAllowed->headers->get('Allow'));
+
+        $rateLimited = $laravelHandler->render(
+            Request::create('/api/v1/sales/deals', 'POST'),
+            new TooManyRequestsHttpException(42, 'Slow down'),
+        );
+        self::assertSame(429, $rateLimited->getStatusCode());
+        self::assertSame('42', $rateLimited->headers->get('Retry-After'));
+        $rateLimitedBody = json_decode((string) $rateLimited->getContent(), true, flags: JSON_THROW_ON_ERROR);
+        self::assertSame(42, $rateLimitedBody['retry_after_seconds']);
+
+        $badGateway = $laravelHandler->render(
+            Request::create('/api/v1/sales/deals', 'GET'),
+            new HttpException(502, 'upstream broke'),
+        );
+        self::assertSame(502, $badGateway->getStatusCode());
+        self::assertSame(502, json_decode((string) $badGateway->getContent(), true, flags: JSON_THROW_ON_ERROR)['status']);
+
+        $gatewayTimeout = $laravelHandler->render(
+            Request::create('/api/v1/sales/deals', 'GET'),
+            new HttpException(504, 'upstream timed out'),
+        );
+        self::assertSame(504, $gatewayTimeout->getStatusCode());
+        self::assertSame(504, json_decode((string) $gatewayTimeout->getContent(), true, flags: JSON_THROW_ON_ERROR)['status']);
     }
 
     public function testNegativeProductionNeverExposesDebugAndPrefixIsValidated(): void

@@ -81,6 +81,67 @@ final class OperationPipelineThreePhaseTest extends TestCase
         self::assertSame(1, array_count_values($this->trace)['DirtySet@0'] ?? 0, 'Replays do not re-signal the dirty set.');
     }
 
+    public function testPositiveIdempotentReplayAppliesCurrentChannelSuccessStatus(): void
+    {
+        $pipeline = $this->pipeline();
+        $spec = $this->spec(mutation: true);
+
+        $firstMcp = $pipeline->execute(
+            $spec,
+            $this->envelope('{"title":"Deal","amount":100}', channel: OperationChannel::MCP, idempotencyKey: 'key-cross-1'),
+        );
+        self::assertSame(200, $firstMcp->httpStatus);
+        self::assertFalse($firstMcp->replayed);
+
+        $replayedRest = $pipeline->execute(
+            $spec,
+            $this->envelope('{"amount":100,"title":"Deal"}', channel: OperationChannel::REST, idempotencyKey: 'key-cross-1'),
+        );
+        self::assertSame(201, $replayedRest->httpStatus, 'REST replay must use REST successStatus 201 even after MCP 200.');
+        self::assertTrue($replayedRest->replayed);
+        self::assertNull($replayedRest->mcpResult);
+
+        $firstRest = $pipeline->execute(
+            $spec,
+            $this->envelope('{"title":"Deal","amount":100}', channel: OperationChannel::REST, idempotencyKey: 'key-cross-2'),
+        );
+        self::assertSame(201, $firstRest->httpStatus);
+
+        $replayedMcp = $pipeline->execute(
+            $spec,
+            $this->envelope('{"title":"Deal","amount":100}', channel: OperationChannel::MCP, idempotencyKey: 'key-cross-2'),
+        );
+        self::assertSame(200, $replayedMcp->httpStatus, 'MCP replay must use MCP status 200 even after REST 201.');
+        self::assertTrue($replayedMcp->replayed);
+        self::assertNotNull($replayedMcp->mcpResult);
+        self::assertFalse($replayedMcp->mcpResult['isError']);
+        self::assertSame(2, $this->handlerCalls);
+    }
+
+    public function testPositiveGetReadAllowsEmptyBodyWithRouteParameters(): void
+    {
+        $spec = new CompiledOperationSpec(
+            operationId: 'sales.deals.get',
+            handlerClass: 'Sales\\GetDealAction',
+            inputClass: 'Sales\\GetDealInput',
+            outputClass: 'Sales\\DealOutput',
+            mutation: false,
+            idempotencyPolicy: 'read_only',
+            hitlPolicy: 'none',
+            transactional: true,
+            defaultTimeoutMs: 5_000,
+            rest: ['method' => 'GET', 'path' => '/api/v1/sales/deals/{dealId}', 'successStatus' => 200],
+            inputSchema: ['type' => 'object', 'properties' => ['dealId' => ['type' => 'string']]],
+        );
+
+        $result = $this->pipeline()->execute(
+            $spec,
+            $this->envelope('', routeParams: ['dealId' => 'deal-42']),
+        );
+
+        self::assertSame(200, $result->httpStatus);
+    }
+
     public function testPositiveMcpChannelProjectsStructuredAndTextContentAfterFls(): void
     {
         $result = $this->pipeline()->execute(
@@ -115,6 +176,35 @@ final class OperationPipelineThreePhaseTest extends TestCase
 
         self::assertSame(['title' => 'Deal', 'dealId' => 'deal-9'], $captured);
         self::assertSame(200, $result->httpStatus);
+    }
+
+    public function testNegativeEmptyBodyRejectedOnMutationInTx0WithoutTransaction(): void
+    {
+        $spec = new CompiledOperationSpec(
+            operationId: 'sales.deals.touch',
+            handlerClass: 'Sales\\TouchDealAction',
+            inputClass: 'Sales\\TouchDealInput',
+            outputClass: 'Sales\\DealOutput',
+            mutation: true,
+            idempotencyPolicy: 'required_24h',
+            hitlPolicy: 'none',
+            transactional: true,
+            defaultTimeoutMs: 5_000,
+            rest: ['method' => 'POST', 'path' => '/api/v1/sales/deals/touch', 'successStatus' => 200],
+            inputSchema: ['type' => 'object', 'properties' => []],
+        );
+
+        try {
+            $result = $this->pipeline()->execute($spec, $this->envelope('', idempotencyKey: 'key-empty'));
+            self::fail('Empty body on mutation must be rejected, got status '.$result->httpStatus);
+        } catch (DomainProblem $problem) {
+            self::assertSame(400, $problem->httpStatus());
+            self::assertSame('protocol.invalid_json_syntax', $problem->errorCode);
+        }
+
+        self::assertSame(0, $this->db->begins);
+        self::assertSame(0, $this->handlerCalls);
+        self::assertSame([], $this->trace);
     }
 
     public function testNegativeDuplicateJsonKeyRejectedInTx0WithoutTransaction(): void
@@ -273,7 +363,7 @@ final class OperationPipelineThreePhaseTest extends TestCase
             queryParams: [],
             headers: [],
             traceId: '0af7651916cd43dd8448eb211c80319c',
-            monotonicDeadlineNs: self::NOW_NS + $remainingMs * 1_000_000,
+            deadlineMonotonicNs: self::NOW_NS + $remainingMs * 1_000_000,
             idempotencyKey: $idempotencyKey,
         );
     }

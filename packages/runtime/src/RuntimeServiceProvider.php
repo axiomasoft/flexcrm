@@ -13,6 +13,7 @@ use FlexChassis\Runtime\Http\ProblemProjectorConfig;
 use FlexChassis\Runtime\Json\StrictJsonLexicalGuard;
 use FlexChassis\Runtime\Operations\OperationPipeline;
 use FlexChassis\Runtime\Operations\PipelineHooks;
+use FlexChassis\Wire\WireProtocol;
 use Illuminate\Console\Events\CommandStarting;
 use Illuminate\Console\Events\ScheduledTaskFinished;
 use Illuminate\Contracts\Config\Repository as ConfigRepository;
@@ -91,6 +92,7 @@ final class RuntimeServiceProvider extends ServiceProvider
                 $app->make(ProblemProjector::class),
                 $app->make(ProblemProjectorConfig::class)->errorUrnPrefix,
                 self::logger($app),
+                static fn (): ?WireProtocol => $app->bound(WireProtocol::class) ? $app->make(WireProtocol::class) : null,
             ));
         // PipelineHooks are supplied by the host cell bridge; resolution fails closed until bound.
         $this->app->scoped(OperationPipeline::class, static fn (Application $app): OperationPipeline => new OperationPipeline(

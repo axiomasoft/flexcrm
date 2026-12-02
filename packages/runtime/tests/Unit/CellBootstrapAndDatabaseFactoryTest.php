@@ -8,19 +8,33 @@ use FlexChassis\Runtime\ConnectionHygiene;
 use FlexChassis\Runtime\Database\DatabaseConfigFactory;
 use FlexChassis\Runtime\Http\CellBootstrap;
 use FlexChassis\Runtime\Http\CellBootstrapConfig;
+use FlexChassis\Runtime\Http\ContextRequestBoundaryMiddleware;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Container\Container;
+use Illuminate\Contracts\Http\Kernel as HttpKernelContract;
 use Illuminate\Database\Connectors\ConnectionFactory;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Foundation\Application;
+use Illuminate\Foundation\Bootstrap\BootProviders;
 use Illuminate\Foundation\Bootstrap\LoadConfiguration;
+use Illuminate\Foundation\Bootstrap\RegisterFacades;
+use Illuminate\Foundation\Bootstrap\RegisterProviders;
+use Illuminate\Foundation\Http\Kernel as HttpKernel;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Router;
 use InvalidArgumentException;
 use PDO;
 use Pdo\Pgsql;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
+use Tenant\Contracts\Runtime\TenantRuntime;
+use Tenant\Data\Context\ContextState;
+use Tenant\Data\Context\Purpose;
+use Tenant\Data\Context\Selection;
+use Tenant\Data\Runtime\FrameToken;
+use Tenant\Laravel\Http\ContextRequestBoundary;
 
 final class CellBootstrapAndDatabaseFactoryTest extends TestCase
 {
@@ -48,6 +62,19 @@ final class CellBootstrapAndDatabaseFactoryTest extends TestCase
         $overridden = DatabaseConfigFactory::make('crm', 'sales,ext', ['DB_SSLMODE' => 'require', 'DB_PGBOUNCER_HOST' => 'pgbouncer']);
         self::assertSame('require', $overridden['tenant']['sslmode']);
         self::assertSame('pgbouncer', $overridden['tenant']['host']);
+    }
+
+    public function testPositiveDatabaseFactoryPreservesPasswordWhitespaceVerbatim(): void
+    {
+        $connections = DatabaseConfigFactory::make('crm', 'sales,ext', [
+            'DB_CONTROL_PASSWORD' => '  ctrl-secret ',
+            'DB_PASSWORD' => "\ttenant secret\n",
+            'DB_MIGRATOR_PASSWORD' => '   ',
+        ]);
+
+        self::assertSame('  ctrl-secret ', $connections['control']['password']);
+        self::assertSame("\ttenant secret\n", $connections['tenant']['password']);
+        self::assertSame('   ', $connections['pgsql_direct']['password']);
     }
 
     /** @return iterable<string, array{string, string}> */
@@ -181,5 +208,115 @@ final class CellBootstrapAndDatabaseFactoryTest extends TestCase
 
         $config = new CellBootstrapConfig(basePath: '/tmp', cellId: 'Bad Cell');
         self::fail('Accepted invalid cell id '.$config->cellId);
+    }
+
+    public function testNegativeCellBootstrapFailsClosedAtHttpStartupWhenContextBoundaryUnbound(): void
+    {
+        [$scratch, $app] = $this->createProbeCellApp();
+        try {
+            $app->singleton(HttpKernelContract::class, static fn (Application $c): HttpKernel => new HttpKernel($c, $c->make(Router::class)));
+
+            $this->expectException(RuntimeException::class);
+            $this->expectExceptionMessage('ContextRequestBoundary');
+            $app->make(HttpKernelContract::class);
+        } finally {
+            $this->cleanupProbeCellApp($scratch);
+        }
+    }
+
+    public function testPositiveCellBootstrapInstallsContextRequestBoundaryMiddlewareWhenBound(): void
+    {
+        [$scratch, $app] = $this->createProbeCellApp(bindBoundary: true);
+        try {
+            $app->singleton(HttpKernelContract::class, static fn (Application $c): HttpKernel => new HttpKernel($c, $c->make(Router::class)));
+
+            $kernel = $app->make(HttpKernelContract::class);
+            self::assertInstanceOf(HttpKernel::class, $kernel);
+            self::assertTrue($kernel->hasMiddleware(CellBootstrap::class));
+            self::assertTrue($kernel->hasMiddleware(ContextRequestBoundaryMiddleware::class));
+        } finally {
+            $this->cleanupProbeCellApp($scratch);
+        }
+    }
+
+    /** @return array{string, Application} */
+    private function createProbeCellApp(bool $bindBoundary = false): array
+    {
+        $scratch = sys_get_temp_dir().'/cell-boundary-'.bin2hex(random_bytes(8));
+        mkdir($scratch.'/config', 0700, true);
+        mkdir($scratch.'/routes', 0700, true);
+        file_put_contents($scratch.'/service.json', json_encode([
+            'id' => 'probe-cell',
+            'db' => ['plane' => 'tenant', 'schemas' => ['probe'], 'roles' => ['runtime' => 'probe_runtime']],
+            'processes' => ['worker' => ['queues' => ['probe-q']]],
+        ], JSON_THROW_ON_ERROR));
+        file_put_contents($scratch.'/config/app.php', "<?php return ['env' => 'testing', 'timezone' => 'UTC', 'providers' => [\\Illuminate\\Filesystem\\FilesystemServiceProvider::class, \\Illuminate\\Database\\DatabaseServiceProvider::class, \\Illuminate\\Cache\\CacheServiceProvider::class, \\Illuminate\\Queue\\QueueServiceProvider::class]];\n");
+        file_put_contents($scratch.'/config/database.php', "<?php return ['default' => 'pgsql', 'connections' => ['pgsql' => ['driver' => 'pgsql', 'host' => '127.0.0.1', 'port' => '1', 'database' => 'db', 'username' => 'probe_runtime']]];\n");
+        file_put_contents($scratch.'/config/queue.php', "<?php return ['default' => 'database', 'connections' => ['database' => ['driver' => 'database', 'after_commit' => false], 'sync' => ['driver' => 'sync', 'after_commit' => false]], 'failed' => ['database' => 'central']];\n");
+        foreach (['web.php', 'api.php', 'console.php'] as $route) {
+            file_put_contents($scratch.'/routes/'.$route, "<?php\n");
+        }
+
+        foreach (['APP_PACKAGES_CACHE' => $scratch.'/packages.php', 'APP_SERVICES_CACHE' => $scratch.'/services.php'] as $k => $v) {
+            putenv($k.'='.$v);
+            $_ENV[$k] = $_SERVER[$k] = $v;
+        }
+
+        $configurators = [];
+        if ($bindBoundary) {
+            $configurators[] = static function (Application $c): void {
+                $runtime = new class implements TenantRuntime {
+                    public function current(): ContextState
+                    {
+                        return ContextState::central();
+                    }
+
+                    public function enter(Selection $selection, Purpose $purpose): FrameToken
+                    {
+                        throw new RuntimeException('Unused.');
+                    }
+
+                    public function run(Selection $selection, Purpose $purpose, \Closure $callback): mixed
+                    {
+                        return $callback();
+                    }
+
+                    public function restore(FrameToken $token): void {}
+                };
+                $c->singleton(ContextRequestBoundary::class, static fn (Application $app): ContextRequestBoundary => new ContextRequestBoundary(
+                    $runtime,
+                    $app,
+                    static fn (): Selection => Selection::central(),
+                ));
+            };
+        }
+
+        $app = CellBootstrap::create(new CellBootstrapConfig(
+            basePath: $scratch,
+            cellId: 'probe-cell',
+            errorUrnPrefix: 'urn:probe:error:',
+            configurators: $configurators,
+        ));
+        $app->bootstrapWith([LoadConfiguration::class, RegisterFacades::class, RegisterProviders::class, BootProviders::class]);
+
+        return [$scratch, $app];
+    }
+
+    private function cleanupProbeCellApp(string $scratch): void
+    {
+        foreach (['APP_PACKAGES_CACHE', 'APP_SERVICES_CACHE'] as $k) {
+            putenv($k);
+            unset($_ENV[$k], $_SERVER[$k]);
+        }
+        foreach (['service.json', 'packages.php', 'services.php', 'config/app.php', 'config/database.php', 'config/queue.php', 'routes/web.php', 'routes/api.php', 'routes/console.php'] as $rel) {
+            if (is_file($scratch.'/'.$rel)) {
+                unlink($scratch.'/'.$rel);
+            }
+        }
+        foreach (['config', 'routes', ''] as $dir) {
+            if (is_dir($scratch.'/'.$dir)) {
+                rmdir($scratch.'/'.$dir);
+            }
+        }
     }
 }
