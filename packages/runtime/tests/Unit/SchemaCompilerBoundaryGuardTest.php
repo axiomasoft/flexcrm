@@ -1,0 +1,317 @@
+<?php
+
+declare(strict_types=1);
+
+namespace FlexChassis\Runtime\Tests;
+
+use FlexChassis\Runtime\Operations\BoundarySchemaPolicy;
+use FlexChassis\Runtime\Operations\RecursiveBoundarySchemaValidator;
+use FlexChassis\Runtime\Operations\SchemaCompiler;
+use FlexCrm\Sdk\ValueObjects\MoneyString;
+use FlexCrm\Sdk\ValueObjects\UuidV7;
+use InvalidArgumentException;
+use PHPUnit\Framework\TestCase;
+
+if (is_file(dirname(__DIR__, 4).'/vendor/autoload.php')) {
+    require_once dirname(__DIR__, 4).'/vendor/autoload.php';
+}
+
+enum SamplePriorityEnum: string
+{
+    case LOW = 'low';
+    case HIGH = 'high';
+}
+
+final readonly class SampleAddressDto
+{
+    public function __construct(
+        public string $city,
+        public string $postalCode,
+    ) {}
+}
+
+final readonly class SampleMoneyCodeVo
+{
+    public function __construct(
+        public string $value,
+    ) {}
+}
+
+final readonly class ValidCreateSiteInputDto
+{
+    /**
+     * @param list<string> $tags
+     * @param float $latitude x-non-monetary: true
+     */
+    public function __construct(
+        public UuidV7 $siteId,
+        public SamplePriorityEnum $priority,
+        public MoneyString $budget,
+        public SampleMoneyCodeVo $tariffCode,
+        public SampleAddressDto $address,
+        public array $tags,
+        public float $latitude,
+        public ?string $notes = null,
+    ) {}
+}
+
+final readonly class RootForbiddenCompanyInputDto
+{
+    public function __construct(
+        public string $title,
+        public string $company_id,
+    ) {}
+}
+
+final readonly class CleanVariantADto
+{
+    public function __construct(
+        public string $kind,
+    ) {}
+}
+
+final readonly class LeakyVariantBDto
+{
+    public function __construct(
+        public string $actor_user_id,
+    ) {}
+}
+
+final readonly class NestedLineWithUnionDto
+{
+    public function __construct(
+        public CleanVariantADto|LeakyVariantBDto $variant,
+    ) {}
+}
+
+final readonly class OuterBatchWithLeakyUnionInputDto
+{
+    /**
+     * @param list<NestedLineWithUnionDto> $items
+     */
+    public function __construct(
+        public array $items,
+    ) {}
+}
+
+final readonly class UnmarkedFloatAmountInputDto
+{
+    public function __construct(
+        public float $amount,
+    ) {}
+}
+
+final class MutableInvalidDto
+{
+    public function __construct(
+        public string $name,
+    ) {}
+}
+
+final class SchemaCompilerBoundaryGuardTest extends TestCase
+{
+    private BoundarySchemaPolicy $productPolicy;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        if (! class_exists(MoneyString::class)) {
+            require_once dirname(__DIR__, 3).'/sdk/src/ValueObjects/MoneyString.php';
+            require_once dirname(__DIR__, 3).'/sdk/src/ValueObjects/UuidV7.php';
+        }
+
+        $this->productPolicy = new BoundarySchemaPolicy(
+            forbiddenFieldNames: [
+                'tenant_id',
+                'account_id',
+                'company_id',
+                'active_company_id',
+                'actor_id',
+                'actor_user_id',
+                'active_role_id',
+                'scope',
+                'grants',
+                'policy_epoch',
+                'incarnation',
+            ],
+        );
+    }
+
+    public function testCompilesCleanReadonlyDtoWithNestedDtoBackedEnumMoneyStringListAndMarkedFloat(): void
+    {
+        $compiler = new SchemaCompiler();
+        $schema = $compiler->compileDtoClass(ValidCreateSiteInputDto::class, $this->productPolicy, true);
+
+        self::assertSame('https://json-schema.org/draft/2020-12/schema', $schema['$schema']);
+        self::assertSame('object', $schema['type']);
+        self::assertFalse($schema['additionalProperties']);
+        self::assertSame(
+            ['siteId', 'priority', 'budget', 'tariffCode', 'address', 'tags', 'latitude'],
+            $schema['required'],
+        );
+
+        /** @var array<string, array<string, mixed>> $props */
+        $props = $schema['properties'];
+        self::assertSame(['type' => 'string'], $props['siteId']);
+        self::assertSame(['type' => 'string', 'enum' => ['low', 'high']], $props['priority']);
+        self::assertSame(['$ref' => '#/$defs/MoneyString'], $props['budget']);
+        self::assertSame(['type' => 'string'], $props['tariffCode']);
+        self::assertSame(['$ref' => '#/$defs/SampleAddressDto'], $props['address']);
+        self::assertSame(['type' => 'array', 'items' => ['type' => 'string']], $props['tags']);
+        self::assertSame(['type' => 'number', 'x-non-monetary' => true], $props['latitude']);
+        self::assertSame(['type' => ['string', 'null']], $props['notes']);
+
+        /** @var array<string, array<string, mixed>> $defs */
+        $defs = $schema['$defs'];
+        self::assertArrayHasKey('SampleAddressDto', $defs);
+        self::assertArrayHasKey('MoneyString', $defs);
+        self::assertFalse($defs['SampleAddressDto']['additionalProperties']);
+        self::assertFalse($defs['MoneyString']['additionalProperties']);
+    }
+
+    public function testRejectsDtoWithForbiddenCompanyIdAtRootWithExactJsonPointer(): void
+    {
+        $compiler = new SchemaCompiler();
+
+        try {
+            $_ = $compiler->compileDtoClass(RootForbiddenCompanyInputDto::class, $this->productPolicy, true);
+            self::fail('Expected InvalidArgumentException for forbidden company_id in root DTO.');
+        } catch (InvalidArgumentException $exception) {
+            self::assertStringContainsString('#/properties/company_id', $exception->getMessage());
+        }
+    }
+
+    public function testRejectsForbiddenFieldsDeepInsideItemsPropertiesOneOfAndDefs(): void
+    {
+        $validator = new RecursiveBoundarySchemaValidator();
+
+        $inlineSchemaWithActor = [
+            '$schema' => 'https://json-schema.org/draft/2020-12/schema',
+            'type' => 'object',
+            'additionalProperties' => false,
+            'properties' => [
+                'lines' => [
+                    'type' => 'array',
+                    'items' => [
+                        'type' => 'object',
+                        'additionalProperties' => false,
+                        'properties' => [
+                            'payload' => [
+                                'oneOf' => [
+                                    [
+                                        'type' => 'object',
+                                        'additionalProperties' => false,
+                                        'properties' => [
+                                            'kind' => ['type' => 'string'],
+                                        ],
+                                    ],
+                                    [
+                                        'type' => 'object',
+                                        'additionalProperties' => false,
+                                        'properties' => [
+                                            'actor_user_id' => ['type' => 'string'],
+                                        ],
+                                    ],
+                                ],
+                            ],
+                        ],
+                    ],
+                ],
+            ],
+        ];
+
+        try {
+            $validator->validate($inlineSchemaWithActor, $this->productPolicy, true);
+            self::fail('Expected InvalidArgumentException for nested actor_user_id inside items->properties->oneOf.');
+        } catch (InvalidArgumentException $exception) {
+            self::assertStringContainsString(
+                '#/properties/lines/items/properties/payload/oneOf/1/properties/actor_user_id',
+                $exception->getMessage(),
+            );
+        }
+
+        $inlineSchemaWithEpoch = [
+            'type' => 'object',
+            'additionalProperties' => false,
+            'properties' => [
+                'entries' => [
+                    'type' => 'array',
+                    'items' => [
+                        'type' => 'object',
+                        'additionalProperties' => false,
+                        'properties' => [
+                            'branch' => [
+                                'oneOf' => [
+                                    [
+                                        'type' => 'object',
+                                        'additionalProperties' => false,
+                                        'properties' => [
+                                            'policy_epoch' => ['type' => 'integer'],
+                                        ],
+                                    ],
+                                ],
+                            ],
+                        ],
+                    ],
+                ],
+            ],
+        ];
+
+        try {
+            $validator->validate($inlineSchemaWithEpoch, $this->productPolicy, true);
+            self::fail('Expected InvalidArgumentException for nested policy_epoch inside items->properties->oneOf.');
+        } catch (InvalidArgumentException $exception) {
+            self::assertStringContainsString(
+                '#/properties/entries/items/properties/branch/oneOf/0/properties/policy_epoch',
+                $exception->getMessage(),
+            );
+        }
+
+        // Also verify DTO union compilation resolves into $defs and trips on LeakyVariantBDto::$actor_user_id
+        $compiler = new SchemaCompiler();
+        try {
+            $_ = $compiler->compileDtoClass(OuterBatchWithLeakyUnionInputDto::class, $this->productPolicy, true);
+            self::fail('Expected InvalidArgumentException when compiling DTO with forbidden field in union branch.');
+        } catch (InvalidArgumentException $exception) {
+            self::assertStringContainsString(
+                '#/$defs/LeakyVariantBDto/properties/actor_user_id',
+                $exception->getMessage(),
+            );
+        }
+    }
+
+    public function testRejectsFloatPropertyWithoutNonMonetaryMarker(): void
+    {
+        $compiler = new SchemaCompiler();
+
+        try {
+            $_ = $compiler->compileDtoClass(UnmarkedFloatAmountInputDto::class, $this->productPolicy, true);
+            self::fail('Expected InvalidArgumentException for unmarked float $amount.');
+        } catch (InvalidArgumentException $exception) {
+            self::assertStringContainsString('#/properties/amount', $exception->getMessage());
+        }
+    }
+
+    public function testRejectsInputObjectMissingAdditionalPropertiesFalseAndMutableDto(): void
+    {
+        $validator = new RecursiveBoundarySchemaValidator();
+
+        try {
+            $validator->validate([
+                'type' => 'object',
+                'properties' => [
+                    'title' => ['type' => 'string'],
+                ],
+            ], $this->productPolicy, true);
+            self::fail('Expected InvalidArgumentException when additionalProperties: false is omitted on input.');
+        } catch (InvalidArgumentException $exception) {
+            self::assertStringContainsString('additionalProperties: false', $exception->getMessage());
+            self::assertStringContainsString('#', $exception->getMessage());
+        }
+
+        $compiler = new SchemaCompiler();
+        $this->expectException(InvalidArgumentException::class);
+        $_ = $compiler->compileDtoClass(MutableInvalidDto::class, $this->productPolicy, true);
+    }
+}

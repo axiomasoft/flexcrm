@@ -1,0 +1,1092 @@
+<?php
+
+declare(strict_types=1);
+
+namespace FlexChassis\Runtime\Operations;
+
+use FlexChassis\Kernel\Json\JcsCanonicalizer;
+use FlexChassis\Kernel\Json\JcsDigest;
+use InvalidArgumentException;
+use RuntimeException;
+use stdClass;
+
+/**
+ * Deterministic AOT compiler producing OPcache static PHP arrays and OpenAPI/Wire/AsyncAPI/MCP
+ * contract artifacts signed with RFC 8785 JCS SHA-256 digests (ADR-N02, ADR-N17, S02, S11, S17).
+ *
+ * Strictly zero wall-clock timestamps, zero random values, and zero product literals.
+ */
+final readonly class ManifestCompiler
+{
+    private const int JSON_PRETTY_FLAGS = JSON_PRETTY_PRINT
+        | JSON_UNESCAPED_SLASHES
+        | JSON_UNESCAPED_UNICODE
+        | JSON_THROW_ON_ERROR;
+
+    private const string MCP_NAME_PATTERN = '/^(?!mcp__)[a-z][a-z0-9_]{2,63}$/D';
+
+    private const array SCHEMA_MAP_KEYS = [
+        'properties',
+        'patternProperties',
+        '$defs',
+        'definitions',
+        'dependentSchemas',
+    ];
+
+    public function __construct(
+        private JcsCanonicalizer $canonicalizer = new JcsCanonicalizer(),
+        private RecursiveBoundarySchemaValidator $boundaryValidator = new RecursiveBoundarySchemaValidator(),
+    ) {}
+
+    /**
+     * @param list<CompiledModuleSpec> $modules
+     */
+    #[\NoDiscard]
+    public function compile(array $modules, ManifestCompilerConfig $config): ManifestCompilationResult
+    {
+        foreach ($modules as $module) {
+            if (! $module instanceof CompiledModuleSpec) {
+                throw new InvalidArgumentException('ManifestCompiler::compile() expects a list of CompiledModuleSpec instances.');
+            }
+
+            if ($module->cellId !== $config->cellId) {
+                throw new InvalidArgumentException(sprintf(
+                    'Module "%s" belongs to cell "%s", cannot compile into cell "%s".',
+                    $module->moduleSlug,
+                    $module->cellId,
+                    $config->cellId,
+                ));
+            }
+        }
+
+        $sortedModules = $modules;
+        usort(
+            $sortedModules,
+            static fn (CompiledModuleSpec $a, CompiledModuleSpec $b): int => strcmp($a->moduleSlug, $b->moduleSlug),
+        );
+
+        /** @var array<string, string> $seenModules */
+        $seenModules = [];
+        /** @var array<string, string> $seenSchemas */
+        $seenSchemas = [];
+        /** @var array<string, string> $seenPermissions */
+        $seenPermissions = [];
+        /** @var array<string, string> $seenOperations */
+        $seenOperations = [];
+        /** @var array<string, string> $seenRestRoutes */
+        $seenRestRoutes = [];
+        /** @var array<string, string> $seenWireRoutes */
+        $seenWireRoutes = [];
+        /** @var array<string, string> $seenMcpTools */
+        $seenMcpTools = [];
+        /** @var array<string, string> $seenConsumers */
+        $seenConsumers = [];
+        /** @var array<string, string> $seenPlacements */
+        $seenPlacements = [];
+
+        /** @var array<string, array<string, mixed>> $normalizedModules */
+        $normalizedModules = [];
+        /** @var array<string, array<string, mixed>> $operationsById */
+        $operationsById = [];
+        /** @var array<string, array<string, mixed>> $restRoutes */
+        $restRoutes = [];
+        /** @var array<string, array<string, mixed>> $wireRoutes */
+        $wireRoutes = [];
+        /** @var array<string, array<string, mixed>> $mcpRoutes */
+        $mcpRoutes = [];
+        /** @var list<array<string, mixed>> $allConsumers */
+        $allConsumers = [];
+
+        foreach ($sortedModules as $module) {
+            if (isset($seenModules[$module->moduleSlug])) {
+                throw new InvalidArgumentException(sprintf(
+                    'Duplicate moduleSlug "%s" in cell "%s".',
+                    $module->moduleSlug,
+                    $config->cellId,
+                ));
+            }
+            $seenModules[$module->moduleSlug] = $module->composerPackage;
+
+            $ownedSchemas = $module->ownedSchemas;
+            sort($ownedSchemas, SORT_STRING);
+            foreach ($ownedSchemas as $schemaName) {
+                if (isset($seenSchemas[$schemaName])) {
+                    throw new InvalidArgumentException(sprintf(
+                        'Schema ownership collision on "%s" between modules "%s" and "%s".',
+                        $schemaName,
+                        $seenSchemas[$schemaName],
+                        $module->moduleSlug,
+                    ));
+                }
+                $seenSchemas[$schemaName] = $module->moduleSlug;
+            }
+
+            $modulePermKeys = $module->permissionKeys;
+            sort($modulePermKeys, SORT_STRING);
+            foreach ($modulePermKeys as $permKey) {
+                if (isset($seenPermissions[$permKey])) {
+                    throw new InvalidArgumentException(sprintf(
+                        'Permission key collision on "%s" between modules "%s" and "%s" (ADR-N17).',
+                        $permKey,
+                        $seenPermissions[$permKey],
+                        $module->moduleSlug,
+                    ));
+                }
+                $seenPermissions[$permKey] = $module->moduleSlug;
+            }
+
+            $sortedOps = $module->operations;
+            usort(
+                $sortedOps,
+                static fn (CompiledOperationSpec $a, CompiledOperationSpec $b): int => strcmp($a->operationId, $b->operationId),
+            );
+
+            $moduleOperationIds = [];
+            foreach ($sortedOps as $op) {
+                if (isset($seenOperations[$op->operationId])) {
+                    throw new InvalidArgumentException(sprintf(
+                        'Operation ID collision on "%s" between modules "%s" and "%s".',
+                        $op->operationId,
+                        $seenOperations[$op->operationId],
+                        $module->moduleSlug,
+                    ));
+                }
+                $seenOperations[$op->operationId] = $module->moduleSlug;
+                $moduleOperationIds[] = $op->operationId;
+
+                if ($op->inputSchema !== []) {
+                    $this->boundaryValidator->validate($op->inputSchema, $config->boundaryPolicy, true, '#');
+                }
+                if ($op->outputSchema !== []) {
+                    $this->boundaryValidator->validate($op->outputSchema, $config->boundaryPolicy, false, '#');
+                }
+
+                $normalizedOp = $this->normalizeOperation($op, $module->moduleSlug);
+
+                if ($op->rest !== null) {
+                    $restMethod = strtoupper(self::stringField($op->rest, 'method'));
+                    $restPath = self::stringField($op->rest, 'path');
+                    $restKey = $restMethod.' '.$restPath;
+                    if (isset($seenRestRoutes[$restKey])) {
+                        throw new InvalidArgumentException(sprintf(
+                            'REST route collision on "%s" between operations "%s" and "%s".',
+                            $restKey,
+                            $seenRestRoutes[$restKey],
+                            $op->operationId,
+                        ));
+                    }
+                    $seenRestRoutes[$restKey] = $op->operationId;
+                    $restRoutes[$restKey] = [
+                        'operation_id' => $op->operationId,
+                        'method' => $restMethod,
+                        'path' => $restPath,
+                    ];
+                }
+
+                if ($op->wire !== null) {
+                    $wireMethod = strtoupper(self::stringField($op->wire, 'method', 'POST'));
+                    $wirePath = self::stringField($op->wire, 'path');
+                    $wireKey = $wireMethod.' '.$wirePath;
+                    if (isset($seenWireRoutes[$wireKey])) {
+                        throw new InvalidArgumentException(sprintf(
+                            'Wire route collision on "%s" between operations "%s" and "%s".',
+                            $wireKey,
+                            $seenWireRoutes[$wireKey],
+                            $op->operationId,
+                        ));
+                    }
+                    $seenWireRoutes[$wireKey] = $op->operationId;
+                    $wireRoutes[$wireKey] = [
+                        'operation_id' => $op->operationId,
+                        'method' => $wireMethod,
+                        'path' => $wirePath,
+                    ];
+                }
+
+                if ($op->mcp !== null) {
+                    $mcpName = self::stringField($op->mcp, 'name');
+                    if (preg_match(self::MCP_NAME_PATTERN, $mcpName) !== 1) {
+                        throw new InvalidArgumentException(sprintf(
+                            'MCP tool name "%s" on operation "%s" must match ^(?!mcp__)[a-z][a-z0-9_]{2,63}$ without dots.',
+                            $mcpName,
+                            $op->operationId,
+                        ));
+                    }
+                    if (isset($seenMcpTools[$mcpName])) {
+                        throw new InvalidArgumentException(sprintf(
+                            'MCP tool name collision on "%s" between operations "%s" and "%s".',
+                            $mcpName,
+                            $seenMcpTools[$mcpName],
+                            $op->operationId,
+                        ));
+                    }
+                    $seenMcpTools[$mcpName] = $op->operationId;
+                    $mcpRoutes[$mcpName] = [
+                        'operation_id' => $op->operationId,
+                        'name' => $mcpName,
+                    ];
+                }
+
+                $operationsById[$op->operationId] = $normalizedOp;
+            }
+
+            $normalizedConsumers = $this->normalizeMapList($module->eventConsumers);
+            foreach ($normalizedConsumers as $consumer) {
+                $consumerName = self::stringField($consumer, 'consumerName', self::stringField($consumer, 'consumer_name'));
+                if ($consumerName !== '') {
+                    if (isset($seenConsumers[$consumerName])) {
+                        throw new InvalidArgumentException(sprintf(
+                            'Event consumer collision on "%s" between modules "%s" and "%s".',
+                            $consumerName,
+                            $seenConsumers[$consumerName],
+                            $module->moduleSlug,
+                        ));
+                    }
+                    $seenConsumers[$consumerName] = $module->moduleSlug;
+                }
+                $allConsumers[] = [
+                    'module_slug' => $module->moduleSlug,
+                    ...$consumer,
+                ];
+            }
+
+            $normalizedPlacements = $this->normalizeMapList($module->placements);
+            foreach ($normalizedPlacements as $placement) {
+                $placementId = self::stringField($placement, 'placementId', self::stringField($placement, 'placement_id'));
+                if ($placementId !== '') {
+                    if (isset($seenPlacements[$placementId])) {
+                        throw new InvalidArgumentException(sprintf(
+                            'Placement ID collision on "%s" between modules "%s" and "%s".',
+                            $placementId,
+                            $seenPlacements[$placementId],
+                            $module->moduleSlug,
+                        ));
+                    }
+                    $seenPlacements[$placementId] = $module->moduleSlug;
+                }
+            }
+
+            $normalizedModules[$module->moduleSlug] = [
+                'module_slug' => $module->moduleSlug,
+                'cell_id' => $module->cellId,
+                'composer_package' => $module->composerPackage,
+                'owned_schemas' => $ownedSchemas,
+                'operation_ids' => $moduleOperationIds,
+                'permission_keys' => $modulePermKeys,
+                'event_consumers' => $normalizedConsumers,
+                'placements' => $normalizedPlacements,
+            ];
+        }
+
+        ksort($normalizedModules, SORT_STRING);
+        ksort($operationsById, SORT_STRING);
+        ksort($restRoutes, SORT_STRING);
+        ksort($wireRoutes, SORT_STRING);
+        ksort($mcpRoutes, SORT_STRING);
+
+        $allPermissionKeys = array_keys($seenPermissions);
+        sort($allPermissionKeys, SORT_STRING);
+
+        $manifestCore = [
+            'schema_version' => 1,
+            'cell' => $config->cellId,
+            'header_prefix' => $config->headerPrefix,
+            'mcp_protocol_version' => $config->mcpProtocolVersion,
+            'modules' => $normalizedModules,
+            'operations' => $operationsById,
+            'routes' => [
+                'rest' => $restRoutes,
+                'wire' => $wireRoutes,
+                'mcp' => $mcpRoutes,
+            ],
+            'permissions' => $allPermissionKeys,
+        ];
+
+        $canonicalManifest = $this->canonicalizer->canonicalizeValue(
+            $this->prepareForJsonEncoding($manifestCore),
+        );
+        $manifestJcsHash = JcsDigest::ofCanonical($canonicalManifest)->value;
+
+        $phpManifestArray = [
+            'schema_version' => 1,
+            'cell' => $config->cellId,
+            'manifest_hash' => $manifestJcsHash,
+            'header_prefix' => $config->headerPrefix,
+            'mcp_protocol_version' => $config->mcpProtocolVersion,
+            'modules' => $normalizedModules,
+            'operations' => $operationsById,
+            'routes' => [
+                'rest' => $restRoutes,
+                'wire' => $wireRoutes,
+                'mcp' => $mcpRoutes,
+            ],
+            'permissions' => $allPermissionKeys,
+        ];
+
+        $phpCacheContent = "<?php\n\ndeclare(strict_types=1);\n\nreturn ".$this->exportPhpValue($phpManifestArray, 0).";\n";
+        $openApiYaml = $this->buildOpenApiYaml($operationsById, $config, $manifestJcsHash);
+        $wireJson = $this->buildWireJson($operationsById, $config, $manifestJcsHash);
+        $asyncApiYaml = $this->buildAsyncApiYaml($allConsumers, $config, $manifestJcsHash);
+        $mcpToolsJson = $this->buildMcpToolsJson($operationsById, $config, $manifestJcsHash);
+
+        return new ManifestCompilationResult(
+            cellId: $config->cellId,
+            manifestJcsHash: $manifestJcsHash,
+            phpCacheContent: $phpCacheContent,
+            openApiYaml: $openApiYaml,
+            wireJson: $wireJson,
+            asyncApiYaml: $asyncApiYaml,
+            mcpToolsJson: $mcpToolsJson,
+            operationsCount: count($operationsById),
+            mcpToolsCount: count($mcpRoutes),
+        );
+    }
+
+    #[\NoDiscard]
+    public function writeArtifacts(
+        ManifestCompilationResult $result,
+        ManifestCompilerConfig $config,
+        bool $checkOnly = false,
+    ): bool {
+        $contractsDir = rtrim($config->contractsOutputDir, '/');
+        $targets = [
+            $config->phpCachePath => $result->phpCacheContent,
+            $contractsDir.'/openapi.yaml' => $result->openApiYaml,
+            $contractsDir.'/wire.json' => $result->wireJson,
+            $contractsDir.'/asyncapi.yaml' => $result->asyncApiYaml,
+            $contractsDir.'/mcp-tools.json' => $result->mcpToolsJson,
+        ];
+
+        if ($checkOnly) {
+            foreach ($targets as $filePath => $expectedBytes) {
+                if (! is_file($filePath)) {
+                    return false;
+                }
+
+                $actualBytes = file_get_contents($filePath);
+                if (! is_string($actualBytes) || ! hash_equals($expectedBytes, $actualBytes)) {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        foreach ($targets as $filePath => $expectedBytes) {
+            $dir = dirname($filePath);
+            if (! is_dir($dir) && ! mkdir($dir, 0755, true) && ! is_dir($dir)) {
+                throw new RuntimeException(sprintf('Unable to create directory "%s".', $dir));
+            }
+
+            if (file_put_contents($filePath, $expectedBytes) === false) {
+                throw new RuntimeException(sprintf('Unable to write compiled manifest artifact "%s".', $filePath));
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function normalizeOperation(CompiledOperationSpec $op, string $moduleSlug): array
+    {
+        $rest = null;
+        if ($op->rest !== null) {
+            $middleware = self::stringListField($op->rest, 'middleware');
+            $rest = [
+                'method' => strtoupper(self::stringField($op->rest, 'method')),
+                'path' => self::stringField($op->rest, 'path'),
+                'version' => self::stringField($op->rest, 'version', 'v1'),
+                'successStatus' => self::intField($op->rest, 'successStatus', 200),
+                'middleware' => $middleware,
+            ];
+        }
+
+        $wire = null;
+        if ($op->wire !== null) {
+            $callers = self::stringListField($op->wire, 'allowedCallers');
+            sort($callers, SORT_STRING);
+            $wire = [
+                'method' => strtoupper(self::stringField($op->wire, 'method', 'POST')),
+                'path' => self::stringField($op->wire, 'path'),
+                'allowedCallers' => $callers,
+                'mutation' => self::boolField($op->wire, 'mutation', $op->mutation),
+                'minCallerBudgetMs' => self::intField($op->wire, 'minCallerBudgetMs', 201),
+                'minReceiverBudgetMs' => self::intField($op->wire, 'minReceiverBudgetMs', 151),
+            ];
+        }
+
+        $mcp = null;
+        if ($op->mcp !== null) {
+            $mcp = [
+                'name' => self::stringField($op->mcp, 'name'),
+                'description' => self::stringField($op->mcp, 'description', $op->summary),
+                'readOnlyHint' => self::boolField($op->mcp, 'readOnlyHint', ! $op->mutation),
+                'destructiveHint' => self::boolField($op->mcp, 'destructiveHint', false),
+                'idempotentHint' => self::boolField($op->mcp, 'idempotentHint', false),
+                'openWorldHint' => self::boolField($op->mcp, 'openWorldHint', false),
+                'pinnedDiscovery' => self::boolField($op->mcp, 'pinnedDiscovery', false),
+            ];
+        }
+
+        $entitlements = $this->normalizeMapList($op->entitlements);
+        $permissions = $this->normalizeMapList($op->permissions);
+
+        $inputSchema = $this->sortSchemaKeysRecursively($op->inputSchema);
+        $outputSchema = $this->sortSchemaKeysRecursively($op->outputSchema);
+
+        $hashSubject = [
+            'operation_id' => $op->operationId,
+            'mutation' => $op->mutation,
+            'idempotency_policy' => $op->idempotencyPolicy,
+            'hitl_policy' => $op->hitlPolicy,
+            'transactional' => $op->transactional,
+            'default_timeout_ms' => $op->defaultTimeoutMs,
+            'rest' => $rest,
+            'wire' => $wire,
+            'mcp' => $mcp,
+            'entitlements' => $entitlements,
+            'permissions' => $permissions,
+            'input_schema' => $this->prepareSchemaForJson($inputSchema),
+            'output_schema' => $this->prepareSchemaForJson($outputSchema),
+        ];
+
+        $computedHash = JcsDigest::ofCanonical(
+            $this->canonicalizer->canonicalizeValue($hashSubject),
+        )->value;
+
+        $contractHash = $op->contractHash !== ''
+            ? (new JcsDigest($op->contractHash))->value
+            : $computedHash;
+
+        return [
+            'operation_id' => $op->operationId,
+            'module_slug' => $moduleSlug,
+            'handler_class' => $op->handlerClass,
+            'input_class' => $op->inputClass,
+            'output_class' => $op->outputClass,
+            'mutation' => $op->mutation,
+            'idempotency_policy' => $op->idempotencyPolicy,
+            'hitl_policy' => $op->hitlPolicy,
+            'transactional' => $op->transactional,
+            'default_timeout_ms' => $op->defaultTimeoutMs,
+            'summary' => $op->summary,
+            'rest' => $rest,
+            'wire' => $wire,
+            'mcp' => $mcp,
+            'entitlements' => $entitlements,
+            'permissions' => $permissions,
+            'input_schema' => $inputSchema,
+            'output_schema' => $outputSchema,
+            'contract_hash' => $contractHash,
+        ];
+    }
+
+    /**
+     * @param array<string, array<string, mixed>> $operationsById
+     */
+    private function buildOpenApiYaml(
+        array $operationsById,
+        ManifestCompilerConfig $config,
+        string $manifestJcsHash,
+    ): string {
+        /** @var array<string, array<string, array<string, mixed>>> $paths */
+        $paths = [];
+
+        foreach ($operationsById as $opId => $op) {
+            $rest = $op['rest'] ?? null;
+            if (! is_array($rest)) {
+                continue;
+            }
+
+            $path = self::stringField($rest, 'path');
+            $methodLower = strtolower(self::stringField($rest, 'method', 'POST'));
+            $statusKey = (string) self::intField($rest, 'successStatus', 200);
+
+            /** @var array<string, mixed> $inputSchema */
+            $inputSchema = is_array($op['input_schema'] ?? null) ? $op['input_schema'] : [];
+            /** @var array<string, mixed> $outputSchema */
+            $outputSchema = is_array($op['output_schema'] ?? null) ? $op['output_schema'] : [];
+
+            $operationItem = [
+                'operationId' => $opId,
+                'summary' => self::stringField($op, 'summary'),
+                'x-idempotency-policy' => self::stringField($op, 'idempotency_policy'),
+                'x-hitl-policy' => self::stringField($op, 'hitl_policy'),
+                'x-contract-hash' => self::stringField($op, 'contract_hash'),
+            ];
+
+            if (! in_array($methodLower, ['get', 'head'], true) && $inputSchema !== []) {
+                $operationItem['requestBody'] = [
+                    'required' => true,
+                    'content' => [
+                        'application/json' => [
+                            'schema' => $this->prepareSchemaForJson($inputSchema),
+                        ],
+                    ],
+                ];
+            }
+
+            $operationItem['responses'] = [
+                $statusKey => [
+                    'description' => 'Operation response',
+                    'content' => [
+                        'application/json' => [
+                            'schema' => $outputSchema !== []
+                                ? $this->prepareSchemaForJson($outputSchema)
+                                : ['type' => 'object'],
+                        ],
+                    ],
+                ],
+            ];
+
+            $paths[$path][$methodLower] = $operationItem;
+        }
+
+        ksort($paths, SORT_STRING);
+        foreach ($paths as $p => $methods) {
+            ksort($methods, SORT_STRING);
+            $paths[$p] = $methods;
+        }
+
+        $doc = [
+            'openapi' => '3.1.0',
+            'info' => [
+                'title' => sprintf('Cell %s HTTP API', $config->cellId),
+                'version' => '1.0.0',
+                'x-cell' => $config->cellId,
+                'x-header-prefix' => $config->headerPrefix,
+                'x-manifest-hash' => $manifestJcsHash,
+            ],
+            'paths' => $paths === [] ? new stdClass() : $paths,
+        ];
+
+        return $this->emitYaml($doc, 0)."\n";
+    }
+
+    /**
+     * @param array<string, array<string, mixed>> $operationsById
+     */
+    private function buildWireJson(
+        array $operationsById,
+        ManifestCompilerConfig $config,
+        string $manifestJcsHash,
+    ): string {
+        $wireOperations = [];
+
+        foreach ($operationsById as $opId => $op) {
+            $wire = $op['wire'] ?? null;
+            if (! is_array($wire)) {
+                continue;
+            }
+
+            /** @var array<string, mixed> $inputSchema */
+            $inputSchema = is_array($op['input_schema'] ?? null) ? $op['input_schema'] : [];
+            /** @var array<string, mixed> $outputSchema */
+            $outputSchema = is_array($op['output_schema'] ?? null) ? $op['output_schema'] : [];
+
+            $wireOperations[$opId] = [
+                'method' => self::stringField($wire, 'method', 'POST'),
+                'path' => self::stringField($wire, 'path'),
+                'callers' => self::stringListField($wire, 'allowedCallers'),
+                'mutation' => self::boolField($wire, 'mutation'),
+                'idempotency_policy' => self::stringField($op, 'idempotency_policy'),
+                'min_caller_budget_ms' => self::intField($wire, 'minCallerBudgetMs', 201),
+                'min_receiver_budget_ms' => self::intField($wire, 'minReceiverBudgetMs', 151),
+                'request' => $inputSchema !== [] ? $this->prepareSchemaForJson($inputSchema) : new stdClass(),
+                'response' => $outputSchema !== [] ? $this->prepareSchemaForJson($outputSchema) : new stdClass(),
+                'contract_hash' => self::stringField($op, 'contract_hash'),
+            ];
+        }
+
+        ksort($wireOperations, SORT_STRING);
+
+        $payload = [
+            'cell' => $config->cellId,
+            'version' => 1,
+            'header_prefix' => $config->headerPrefix,
+            'manifest_hash' => $manifestJcsHash,
+            'operations' => $wireOperations === [] ? new stdClass() : $wireOperations,
+        ];
+
+        return json_encode($payload, self::JSON_PRETTY_FLAGS)."\n";
+    }
+
+    /**
+     * @param list<array<string, mixed>> $allConsumers
+     */
+    private function buildAsyncApiYaml(
+        array $allConsumers,
+        ManifestCompilerConfig $config,
+        string $manifestJcsHash,
+    ): string {
+        /** @var array<string, list<array<string, mixed>>> $byEvent */
+        $byEvent = [];
+
+        foreach ($allConsumers as $consumer) {
+            $eventType = self::stringField($consumer, 'eventType', self::stringField($consumer, 'event_type'));
+            if ($eventType === '') {
+                continue;
+            }
+            $byEvent[$eventType][] = [
+                'consumer_name' => self::stringField($consumer, 'consumerName', self::stringField($consumer, 'consumer_name')),
+                'module_slug' => self::stringField($consumer, 'module_slug'),
+                'handler_class' => self::stringField($consumer, 'handlerClass', self::stringField($consumer, 'handler_class')),
+                'max_batch_size' => self::intField($consumer, 'maxBatchSize', self::intField($consumer, 'max_batch_size', 50)),
+                'ordered_by_aggregate' => self::boolField($consumer, 'orderedByAggregate', self::boolField($consumer, 'ordered_by_aggregate', true)),
+            ];
+        }
+
+        ksort($byEvent, SORT_STRING);
+        $channels = [];
+        foreach ($byEvent as $eventType => $subscribers) {
+            usort(
+                $subscribers,
+                static fn (array $a, array $b): int => strcmp(
+                    self::stringField($a, 'consumer_name'),
+                    self::stringField($b, 'consumer_name'),
+                ),
+            );
+            $channels[$eventType] = [
+                'subscribe' => [
+                    'operationId' => 'consume_'.str_replace('.', '_', $eventType),
+                    'x-consumers' => $subscribers,
+                ],
+            ];
+        }
+
+        $doc = [
+            'asyncapi' => '2.6.0',
+            'info' => [
+                'title' => sprintf('Cell %s Event Contracts', $config->cellId),
+                'version' => '1.0.0',
+                'x-cell' => $config->cellId,
+                'x-manifest-hash' => $manifestJcsHash,
+            ],
+            'channels' => $channels === [] ? new stdClass() : $channels,
+        ];
+
+        return $this->emitYaml($doc, 0)."\n";
+    }
+
+    /**
+     * @param array<string, array<string, mixed>> $operationsById
+     */
+    private function buildMcpToolsJson(
+        array $operationsById,
+        ManifestCompilerConfig $config,
+        string $manifestJcsHash,
+    ): string {
+        /** @var array<string, array<string, mixed>> $toolsByName */
+        $toolsByName = [];
+
+        foreach ($operationsById as $opId => $op) {
+            $mcp = $op['mcp'] ?? null;
+            if (! is_array($mcp)) {
+                continue;
+            }
+
+            $toolName = self::stringField($mcp, 'name');
+            /** @var array<string, mixed> $inputSchema */
+            $inputSchema = is_array($op['input_schema'] ?? null) ? $op['input_schema'] : [];
+            /** @var array<string, mixed> $outputSchema */
+            $outputSchema = is_array($op['output_schema'] ?? null) ? $op['output_schema'] : [];
+
+            $permissionKeys = [];
+            if (is_array($op['permissions'] ?? null)) {
+                foreach ($op['permissions'] as $permEntry) {
+                    if (is_array($permEntry)) {
+                        $permKey = self::stringField($permEntry, 'permissionKey', self::stringField($permEntry, 'permission_key'));
+                        if ($permKey !== '') {
+                            $permissionKeys[] = $permKey;
+                        }
+                    }
+                }
+            }
+            sort($permissionKeys, SORT_STRING);
+
+            $toolsByName[$toolName] = [
+                'name' => $toolName,
+                'operation_id' => $opId,
+                'description' => self::stringField($mcp, 'description'),
+                'inputSchema' => $inputSchema !== []
+                    ? $this->prepareSchemaForJson($inputSchema)
+                    : ['type' => 'object', 'additionalProperties' => false, 'properties' => new stdClass()],
+                'outputSchema' => $outputSchema !== []
+                    ? $this->prepareSchemaForJson($outputSchema)
+                    : ['type' => 'object', 'properties' => new stdClass()],
+                'annotations' => [
+                    'readOnlyHint' => self::boolField($mcp, 'readOnlyHint'),
+                    'destructiveHint' => self::boolField($mcp, 'destructiveHint'),
+                    'idempotentHint' => self::boolField($mcp, 'idempotentHint'),
+                    'openWorldHint' => self::boolField($mcp, 'openWorldHint'),
+                ],
+                'pinned_discovery' => self::boolField($mcp, 'pinnedDiscovery'),
+                'hitl_policy' => self::stringField($op, 'hitl_policy'),
+                'idempotency_policy' => self::stringField($op, 'idempotency_policy'),
+                'permissions' => $permissionKeys,
+                'entitlements' => is_array($op['entitlements'] ?? null) ? array_values($op['entitlements']) : [],
+                'contract_hash' => self::stringField($op, 'contract_hash'),
+            ];
+        }
+
+        ksort($toolsByName, SORT_STRING);
+
+        $payload = [
+            'cell' => $config->cellId,
+            'protocol_version' => $config->mcpProtocolVersion,
+            'manifest_hash' => $manifestJcsHash,
+            'tools' => array_values($toolsByName),
+        ];
+
+        return json_encode($payload, self::JSON_PRETTY_FLAGS)."\n";
+    }
+
+    /**
+     * @param list<array<string, mixed>> $items
+     * @return list<array<string, mixed>>
+     */
+    private function normalizeMapList(array $items): array
+    {
+        $normalized = [];
+        foreach ($items as $item) {
+            if (! is_array($item)) {
+                throw new InvalidArgumentException('Expected list of associative arrays in manifest spec.');
+            }
+            /** @var array<string, mixed> $sorted */
+            $sorted = $this->sortKeysRecursively($item);
+            $normalized[] = $sorted;
+        }
+
+        usort(
+            $normalized,
+            fn (array $a, array $b): int => strcmp(
+                $this->canonicalizer->canonicalizeValue($a),
+                $this->canonicalizer->canonicalizeValue($b),
+            ),
+        );
+
+        return $normalized;
+    }
+
+    /**
+     * @param array<string, mixed> $schema
+     * @return array<string, mixed>
+     */
+    private function sortSchemaKeysRecursively(array $schema): array
+    {
+        /** @var array<string, mixed> $sorted */
+        $sorted = $this->sortKeysRecursively($schema);
+
+        return $sorted;
+    }
+
+    private function sortKeysRecursively(mixed $value): mixed
+    {
+        if (! is_array($value) || $value === []) {
+            return $value;
+        }
+
+        if (array_is_list($value)) {
+            return array_map($this->sortKeysRecursively(...), $value);
+        }
+
+        $copy = [];
+        foreach ($value as $k => $v) {
+            $copy[(string) $k] = $this->sortKeysRecursively($v);
+        }
+        ksort($copy, SORT_STRING);
+
+        return $copy;
+    }
+
+    /**
+     * Preserves empty map containers (`modules`, `operations`, `rest`, `wire`, `mcp`, `properties`)
+     * as `stdClass` so JSON / JCS encodes `{}` rather than `[]`.
+     *
+     * @param array<string, mixed> $manifest
+     * @return array<string, mixed>
+     */
+    private function prepareForJsonEncoding(array $manifest): array
+    {
+        $out = $manifest;
+        foreach (['modules', 'operations'] as $topMapKey) {
+            if (isset($out[$topMapKey]) && is_array($out[$topMapKey])) {
+                if ($out[$topMapKey] === []) {
+                    $out[$topMapKey] = new stdClass();
+                } elseif ($topMapKey === 'operations') {
+                    $preparedOps = [];
+                    foreach ($out['operations'] as $opId => $opVal) {
+                        if (is_array($opVal)) {
+                            if (isset($opVal['input_schema']) && is_array($opVal['input_schema']) && $opVal['input_schema'] !== []) {
+                                /** @var array<string, mixed> $inS */
+                                $inS = $opVal['input_schema'];
+                                $opVal['input_schema'] = $this->prepareSchemaForJson($inS);
+                            }
+                            if (isset($opVal['output_schema']) && is_array($opVal['output_schema']) && $opVal['output_schema'] !== []) {
+                                /** @var array<string, mixed> $outS */
+                                $outS = $opVal['output_schema'];
+                                $opVal['output_schema'] = $this->prepareSchemaForJson($outS);
+                            }
+                        }
+                        $preparedOps[(string) $opId] = $opVal;
+                    }
+                    $out['operations'] = $preparedOps;
+                }
+            }
+        }
+
+        if (isset($out['routes']) && is_array($out['routes'])) {
+            $routes = $out['routes'];
+            foreach (['rest', 'wire', 'mcp'] as $surface) {
+                if (array_key_exists($surface, $routes) && $routes[$surface] === []) {
+                    $routes[$surface] = new stdClass();
+                }
+            }
+            $out['routes'] = $routes;
+        }
+
+        return $out;
+    }
+
+    /**
+     * @param array<string, mixed> $schema
+     * @return array<string, mixed>
+     */
+    private function prepareSchemaForJson(array $schema): array
+    {
+        $result = [];
+        foreach ($schema as $key => $value) {
+            $strKey = (string) $key;
+            if (in_array($strKey, self::SCHEMA_MAP_KEYS, true) && is_array($value)) {
+                if ($value === []) {
+                    $result[$strKey] = new stdClass();
+                } else {
+                    $mapped = [];
+                    foreach ($value as $subKey => $subVal) {
+                        $mapped[(string) $subKey] = is_array($subVal)
+                            ? $this->prepareSchemaNodeMixed($subVal)
+                            : $subVal;
+                    }
+                    $result[$strKey] = $mapped;
+                }
+
+                continue;
+            }
+
+            $result[$strKey] = is_array($value)
+                ? $this->prepareSchemaNodeMixed($value)
+                : $value;
+        }
+
+        return $result;
+    }
+
+    /**
+     * @param array<array-key, mixed> $node
+     * @return array<array-key, mixed>
+     */
+    private function prepareSchemaNodeMixed(array $node): array
+    {
+        if (array_is_list($node)) {
+            $out = [];
+            foreach ($node as $item) {
+                $out[] = is_array($item) ? $this->prepareSchemaNodeMixed($item) : $item;
+            }
+
+            return $out;
+        }
+
+        /** @var array<string, mixed> $assoc */
+        $assoc = $node;
+
+        return $this->prepareSchemaForJson($assoc);
+    }
+
+    private function exportPhpValue(mixed $value, int $indent): string
+    {
+        if ($value === null) {
+            return 'null';
+        }
+
+        if (is_bool($value)) {
+            return $value ? 'true' : 'false';
+        }
+
+        if (is_int($value)) {
+            return (string) $value;
+        }
+
+        if (is_float($value)) {
+            return var_export($value, true);
+        }
+
+        if (is_string($value)) {
+            return var_export($value, true);
+        }
+
+        if ($value instanceof stdClass) {
+            return '[]';
+        }
+
+        if (! is_array($value)) {
+            throw new InvalidArgumentException('Unsupported value type in PHP manifest export.');
+        }
+
+        if ($value === []) {
+            return '[]';
+        }
+
+        $pad = str_repeat('    ', $indent);
+        $childPad = str_repeat('    ', $indent + 1);
+        $isList = array_is_list($value);
+        $lines = [];
+
+        foreach ($value as $k => $v) {
+            $exportedVal = $this->exportPhpValue($v, $indent + 1);
+            if ($isList) {
+                $lines[] = $childPad.$exportedVal.',';
+            } else {
+                $exportedKey = is_int($k) ? (string) $k : var_export((string) $k, true);
+                $lines[] = $childPad.$exportedKey.' => '.$exportedVal.',';
+            }
+        }
+
+        return "[\n".implode("\n", $lines)."\n".$pad.']';
+    }
+
+    private function emitYaml(mixed $value, int $indent): string
+    {
+        if ($value instanceof stdClass) {
+            return '{}';
+        }
+
+        if ($value === null) {
+            return 'null';
+        }
+
+        if (is_bool($value)) {
+            return $value ? 'true' : 'false';
+        }
+
+        if (is_int($value) || is_float($value)) {
+            return (string) $value;
+        }
+
+        if (is_string($value)) {
+            return json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+        }
+
+        if (! is_array($value)) {
+            throw new InvalidArgumentException('Unsupported value type in YAML serializer.');
+        }
+
+        if ($value === []) {
+            return '[]';
+        }
+
+        $pad = str_repeat('  ', $indent);
+
+        if (array_is_list($value)) {
+            $lines = [];
+            foreach ($value as $item) {
+                if ($this->isYamlScalarOrEmpty($item)) {
+                    $lines[] = $pad.'- '.$this->emitYaml($item, $indent + 1);
+                } else {
+                    $nested = $this->emitYaml($item, $indent + 1);
+                    $trimmedNested = ltrim($nested, ' ');
+                    $lines[] = $pad.'- '.$trimmedNested;
+                }
+            }
+
+            return implode("\n", $lines);
+        }
+
+        $lines = [];
+        foreach ($value as $k => $v) {
+            $keyStr = $this->emitYamlKey((string) $k);
+            if ($this->isYamlScalarOrEmpty($v)) {
+                $lines[] = $pad.$keyStr.': '.$this->emitYaml($v, $indent + 1);
+            } else {
+                $lines[] = $pad.$keyStr.":\n".$this->emitYaml($v, $indent + 1);
+            }
+        }
+
+        return implode("\n", $lines);
+    }
+
+    private function emitYamlKey(string $key): string
+    {
+        if (preg_match('/^[A-Za-z][A-Za-z0-9_-]*$/D', $key) === 1
+            && ! in_array(strtolower($key), ['true', 'false', 'null', 'yes', 'no', 'on', 'off'], true)) {
+            return $key;
+        }
+
+        return json_encode($key, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+    }
+
+    private function isYamlScalarOrEmpty(mixed $val): bool
+    {
+        if ($val instanceof stdClass) {
+            return true;
+        }
+
+        if (is_array($val)) {
+            return $val === [];
+        }
+
+        return true;
+    }
+
+    /**
+     * @param array<array-key, mixed> $map
+     */
+    private static function stringField(array $map, string $key, string $default = ''): string
+    {
+        $val = $map[$key] ?? null;
+
+        return is_string($val) ? $val : $default;
+    }
+
+    /**
+     * @param array<array-key, mixed> $map
+     */
+    private static function intField(array $map, string $key, int $default = 0): int
+    {
+        $val = $map[$key] ?? null;
+
+        return is_int($val) ? $val : $default;
+    }
+
+    /**
+     * @param array<array-key, mixed> $map
+     */
+    private static function boolField(array $map, string $key, bool $default = false): bool
+    {
+        $val = $map[$key] ?? null;
+
+        return is_bool($val) ? $val : $default;
+    }
+
+    /**
+     * @param array<array-key, mixed> $map
+     * @return list<string>
+     */
+    private static function stringListField(array $map, string $key): array
+    {
+        $raw = $map[$key] ?? null;
+        if (! is_array($raw)) {
+            return [];
+        }
+
+        $out = [];
+        foreach ($raw as $entry) {
+            if (is_string($entry)) {
+                $out[] = $entry;
+            }
+        }
+
+        return $out;
+    }
+}

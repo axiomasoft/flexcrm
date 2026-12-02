@@ -1,0 +1,485 @@
+<?php
+
+declare(strict_types=1);
+
+namespace FlexChassis\Runtime\Tests;
+
+use FlexChassis\Runtime\Operations\BoundarySchemaPolicy;
+use FlexChassis\Runtime\Operations\CompiledModuleSpec;
+use FlexChassis\Runtime\Operations\CompiledOperationSpec;
+use FlexChassis\Runtime\Operations\ManifestCompiler;
+use FlexChassis\Runtime\Operations\ManifestCompilerConfig;
+use FlexCrm\Sdk\Access\PermissionCatalogContributor;
+use FlexCrm\Sdk\Access\PermissionDefinition;
+use FlexCrm\Sdk\Attributes\ExposeMcp;
+use FlexCrm\Sdk\Attributes\ExposeRest;
+use FlexCrm\Sdk\Attributes\ExposeWire;
+use FlexCrm\Sdk\Attributes\HttpMethod;
+use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
+use FlexCrm\Sdk\Attributes\Operation;
+use FlexCrm\Sdk\Attributes\RequiresEntitlement;
+use FlexCrm\Sdk\Attributes\RequiresPermission;
+use FlexCrm\Sdk\ModuleManifest;
+use FlexCrm\Tools\Manifest\SdkManifestBridge;
+use InvalidArgumentException;
+use PHPUnit\Framework\TestCase;
+
+if (is_file(dirname(__DIR__, 4).'/vendor/autoload.php')) {
+    require_once dirname(__DIR__, 4).'/vendor/autoload.php';
+}
+if (! class_exists(SdkManifestBridge::class)) {
+    require_once dirname(__DIR__, 4).'/tools/src/Manifest/SdkManifestBridge.php';
+}
+
+final readonly class BridgeMoveDealInput
+{
+    public function __construct(
+        public string $dealId,
+        public string $stageCode,
+    ) {}
+}
+
+final readonly class BridgeMoveDealOutput
+{
+    public function __construct(
+        public string $dealId,
+        public bool $moved,
+    ) {}
+}
+
+#[Operation(
+    id: 'sales.deals.move_stage',
+    mutation: true,
+    idempotency: IdempotencyPolicy::REQUIRED_JCS_24H,
+    summary: 'Move a deal to a target pipeline stage.',
+)]
+#[ExposeRest(method: HttpMethod::POST, path: '/api/v1/sales/deals/move-stage')]
+#[ExposeWire(path: '/internal/v1/sales/deals/move-stage', allowedCallers: ['ai', 'central'], mutation: true)]
+#[ExposeMcp(name: 'sales_move_deal_stage', description: 'Move deal stage safely.', idempotentHint: true)]
+#[RequiresEntitlement(appSlot: 'plan:base', requiresUserSeat: true)]
+#[RequiresPermission(permissionKey: 'sales.deals.update', resourceParam: 'dealId', entityType: 'sales.deal')]
+final readonly class BridgeMoveDealAction
+{
+    #[\NoDiscard]
+    public function execute(BridgeMoveDealInput $input): BridgeMoveDealOutput
+    {
+        return new BridgeMoveDealOutput($input->dealId, $input->stageCode !== '');
+    }
+}
+
+final readonly class BridgeSalesPermissions implements PermissionCatalogContributor
+{
+    public function permissions(): array
+    {
+        return [
+            new PermissionDefinition(
+                key: 'sales.deals.update',
+                domain: 'sales',
+                title: 'Update Deals',
+                description: 'Allows updating deal stages and attributes.',
+            ),
+        ];
+    }
+
+    public function rolePresetGrants(): array
+    {
+        return [];
+    }
+}
+
+final readonly class BridgeSalesManifest implements ModuleManifest
+{
+    public function moduleSlug(): string
+    {
+        return 'sales';
+    }
+
+    public function cellId(): string
+    {
+        return 'crm';
+    }
+
+    public function composerPackage(): string
+    {
+        return 'flexcrm/mod-sales';
+    }
+
+    public function ownedSchemas(): array
+    {
+        return ['sales'];
+    }
+
+    public function operationClasses(): array
+    {
+        return [BridgeMoveDealAction::class];
+    }
+
+    public function eventConsumers(): array
+    {
+        return [];
+    }
+
+    public function serviceProviderClass(): ?string
+    {
+        return null;
+    }
+
+    public function entityTypeContributors(): array
+    {
+        return [];
+    }
+
+    public function permissionCatalogContributors(): array
+    {
+        return [BridgeSalesPermissions::class];
+    }
+
+    public function settingsContributors(): array
+    {
+        return [];
+    }
+
+    public function placements(): array
+    {
+        return [];
+    }
+}
+
+final class ManifestCompilerDeterminismTest extends TestCase
+{
+    private string $tempDir = '';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->tempDir = sys_get_temp_dir().'/manifest-compiler-test-'.bin2hex(random_bytes(6));
+        mkdir($this->tempDir, 0700, true);
+
+        if (! class_exists(SdkManifestBridge::class)) {
+            require_once dirname(__DIR__, 4).'/tools/src/Manifest/SdkManifestBridge.php';
+        }
+    }
+
+    protected function tearDown(): void
+    {
+        $this->removeDirectory($this->tempDir);
+        parent::tearDown();
+    }
+
+    public function testShuffledModulesAndOperationsProduceByteIdenticalArtifactsAndLoadablePhpArray(): void
+    {
+        $compiler = new ManifestCompiler();
+
+        $opCreateOrder = $this->makeOperation(
+            id: 'orders.items.create',
+            restMethod: 'POST',
+            restPath: '/api/v1/orders/create',
+            wirePath: '/internal/v1/orders/items/create',
+            mcpName: 'orders_create_item',
+            wireCallers: ['ai', 'central'],
+        );
+        $opArchiveOrder = $this->makeOperation(
+            id: 'orders.items.archive',
+            restMethod: 'POST',
+            restPath: '/api/v1/orders/archive',
+            wirePath: '/internal/v1/orders/items/archive',
+            mcpName: 'orders_archive_item',
+            wireCallers: ['central', 'ai'],
+        );
+
+        $opListTasks = $this->makeOperation(
+            id: 'tasks.items.list',
+            restMethod: 'GET',
+            restPath: '/api/v1/tasks/list',
+            wirePath: '/internal/v1/tasks/items/list',
+            mcpName: 'tasks_list_items',
+            mutation: false,
+            wireCallers: ['ai'],
+        );
+
+        $modOrdersRun1 = new CompiledModuleSpec(
+            moduleSlug: 'orders',
+            cellId: 'alpha',
+            composerPackage: 'vendor/mod-orders',
+            ownedSchemas: ['orders_ext', 'orders'],
+            operations: [$opCreateOrder, $opArchiveOrder],
+            permissionKeys: ['orders.items.write', 'orders.items.read'],
+            eventConsumers: [
+                ['consumerName' => 'orders.on_archived', 'eventType' => 'core.entity.archived.v1', 'handlerClass' => 'App\\Orders\\OnArchived'],
+                ['consumerName' => 'orders.on_created', 'eventType' => 'core.entity.created.v1', 'handlerClass' => 'App\\Orders\\OnCreated'],
+            ],
+        );
+
+        $modTasksRun1 = new CompiledModuleSpec(
+            moduleSlug: 'tasks',
+            cellId: 'alpha',
+            composerPackage: 'vendor/mod-tasks',
+            ownedSchemas: ['tasks'],
+            operations: [$opListTasks],
+            permissionKeys: ['tasks.items.read'],
+        );
+
+        // Run 2 reverses module order, operation order, schema order, permission order, and consumer order
+        $modOrdersRun2 = new CompiledModuleSpec(
+            moduleSlug: 'orders',
+            cellId: 'alpha',
+            composerPackage: 'vendor/mod-orders',
+            ownedSchemas: ['orders', 'orders_ext'],
+            operations: [$opArchiveOrder, $opCreateOrder],
+            permissionKeys: ['orders.items.read', 'orders.items.write'],
+            eventConsumers: [
+                ['consumerName' => 'orders.on_created', 'eventType' => 'core.entity.created.v1', 'handlerClass' => 'App\\Orders\\OnCreated'],
+                ['consumerName' => 'orders.on_archived', 'eventType' => 'core.entity.archived.v1', 'handlerClass' => 'App\\Orders\\OnArchived'],
+            ],
+        );
+
+        $cfg1 = new ManifestCompilerConfig(
+            cellId: 'alpha',
+            contractsOutputDir: $this->tempDir.'/run1/contracts/alpha',
+            phpCachePath: $this->tempDir.'/run1/cache/flex_manifest.php',
+        );
+        $cfg2 = new ManifestCompilerConfig(
+            cellId: 'alpha',
+            contractsOutputDir: $this->tempDir.'/run2/contracts/alpha',
+            phpCachePath: $this->tempDir.'/run2/cache/flex_manifest.php',
+        );
+
+        $res1 = $compiler->compile([$modTasksRun1, $modOrdersRun1], $cfg1);
+        $res2 = $compiler->compile([$modOrdersRun2, $modTasksRun1], $cfg2);
+
+        self::assertMatchesRegularExpression('/^jcs-sha256-v1:[0-9a-f]{64}$/', $res1->manifestJcsHash);
+        self::assertSame($res1->manifestJcsHash, $res2->manifestJcsHash);
+        self::assertSame($res1->phpCacheContent, $res2->phpCacheContent);
+        self::assertSame($res1->openApiYaml, $res2->openApiYaml);
+        self::assertSame($res1->wireJson, $res2->wireJson);
+        self::assertSame($res1->asyncApiYaml, $res2->asyncApiYaml);
+        self::assertSame($res1->mcpToolsJson, $res2->mcpToolsJson);
+        self::assertSame(3, $res1->operationsCount);
+        self::assertSame(3, $res1->mcpToolsCount);
+
+        self::assertTrue($compiler->writeArtifacts($res1, $cfg1, false));
+        self::assertTrue($compiler->writeArtifacts($res1, $cfg1, true));
+
+        /** @var array<string, mixed> $loaded */
+        $loaded = require $cfg1->phpCachePath;
+        self::assertIsArray($loaded);
+        self::assertSame('alpha', $loaded['cell']);
+        self::assertSame($res1->manifestJcsHash, $loaded['manifest_hash']);
+        self::assertSame(['orders', 'tasks'], array_keys($loaded['modules']));
+        self::assertSame(
+            ['orders.items.archive', 'orders.items.create', 'tasks.items.list'],
+            array_keys($loaded['operations']),
+        );
+        self::assertSame(
+            ['orders.items.read', 'orders.items.write', 'tasks.items.read'],
+            $loaded['permissions'],
+        );
+
+        // Drift check fails closed when any contract byte is modified
+        file_put_contents($cfg1->contractsOutputDir.'/mcp-tools.json', $res1->mcpToolsJson."\n");
+        self::assertFalse($compiler->writeArtifacts($res1, $cfg1, true));
+    }
+
+    public function testSdkManifestBridgeCompilesDeclarativeModuleManifestEndToEnd(): void
+    {
+        $bridge = new SdkManifestBridge();
+        $compiler = new ManifestCompiler();
+
+        $config = $bridge->makeCompilerConfig(
+            cellId: 'crm',
+            contractsOutputDir: $this->tempDir.'/bridge/contracts/crm',
+            phpCachePath: $this->tempDir.'/bridge/cache/flex_manifest.php',
+        );
+
+        $specs = $bridge->bridgeManifests([new BridgeSalesManifest()], 'crm');
+        $result = $compiler->compile($specs, $config);
+
+        self::assertSame(1, $result->operationsCount);
+        self::assertSame(1, $result->mcpToolsCount);
+        self::assertStringContainsString('sales_move_deal_stage', $result->mcpToolsJson);
+        self::assertStringContainsString('/internal/v1/sales/deals/move-stage', $result->wireJson);
+        self::assertStringContainsString('/api/v1/sales/deals/move-stage', $result->openApiYaml);
+    }
+
+    public function testRejectsOperationIdCollisionAcrossModules(): void
+    {
+        $compiler = new ManifestCompiler();
+        $cfg = $this->makeConfig();
+
+        $modA = new CompiledModuleSpec(
+            moduleSlug: 'mod-a',
+            cellId: 'alpha',
+            composerPackage: 'vendor/mod-a',
+            operations: [$this->makeOperation('shared.items.mutate', 'POST', '/api/v1/a', '/internal/v1/shared/items/a', 'shared_mutate_a')],
+        );
+        $modB = new CompiledModuleSpec(
+            moduleSlug: 'mod-b',
+            cellId: 'alpha',
+            composerPackage: 'vendor/mod-b',
+            operations: [$this->makeOperation('shared.items.mutate', 'POST', '/api/v1/b', '/internal/v1/shared/items/b', 'shared_mutate_b')],
+        );
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('shared.items.mutate');
+        $_ = $compiler->compile([$modA, $modB], $cfg);
+    }
+
+    public function testRejectsPermissionKeyCollisionAcrossModules(): void
+    {
+        $compiler = new ManifestCompiler();
+        $cfg = $this->makeConfig();
+
+        $modA = new CompiledModuleSpec(
+            moduleSlug: 'mod-a',
+            cellId: 'alpha',
+            composerPackage: 'vendor/mod-a',
+            permissionKeys: ['shared.resource.manage'],
+        );
+        $modB = new CompiledModuleSpec(
+            moduleSlug: 'mod-b',
+            cellId: 'alpha',
+            composerPackage: 'vendor/mod-b',
+            permissionKeys: ['shared.resource.manage'],
+        );
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('shared.resource.manage');
+        $_ = $compiler->compile([$modA, $modB], $cfg);
+    }
+
+    public function testRejectsMcpToolNameAndWireRouteCollisions(): void
+    {
+        $compiler = new ManifestCompiler();
+        $cfg = $this->makeConfig();
+
+        $modMcpCollision = new CompiledModuleSpec(
+            moduleSlug: 'mod-mcp',
+            cellId: 'alpha',
+            composerPackage: 'vendor/mod-mcp',
+            operations: [
+                $this->makeOperation('alpha.one.run', 'POST', '/api/v1/one', '/internal/v1/alpha/one/run', 'alpha_duplicate_tool'),
+                $this->makeOperation('alpha.two.run', 'POST', '/api/v1/two', '/internal/v1/alpha/two/run', 'alpha_duplicate_tool'),
+            ],
+        );
+
+        try {
+            $_ = $compiler->compile([$modMcpCollision], $cfg);
+            self::fail('Expected InvalidArgumentException on duplicate MCP tool name.');
+        } catch (InvalidArgumentException $exception) {
+            self::assertStringContainsString('alpha_duplicate_tool', $exception->getMessage());
+        }
+
+        $modWireCollision = new CompiledModuleSpec(
+            moduleSlug: 'mod-wire',
+            cellId: 'alpha',
+            composerPackage: 'vendor/mod-wire',
+            operations: [
+                $this->makeOperation('alpha.one.exec', 'POST', '/api/v1/one', '/internal/v1/alpha/shared/exec', 'alpha_one_exec'),
+                $this->makeOperation('alpha.two.exec', 'POST', '/api/v1/two', '/internal/v1/alpha/shared/exec', 'alpha_two_exec'),
+            ],
+        );
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('/internal/v1/alpha/shared/exec');
+        $_ = $compiler->compile([$modWireCollision], $cfg);
+    }
+
+    private function makeConfig(): ManifestCompilerConfig
+    {
+        return new ManifestCompilerConfig(
+            cellId: 'alpha',
+            contractsOutputDir: $this->tempDir.'/contracts',
+            phpCachePath: $this->tempDir.'/cache/flex_manifest.php',
+            boundaryPolicy: new BoundarySchemaPolicy(),
+        );
+    }
+
+    /**
+     * @param list<string> $wireCallers
+     */
+    private function makeOperation(
+        string $id,
+        string $restMethod,
+        string $restPath,
+        string $wirePath,
+        string $mcpName,
+        bool $mutation = true,
+        array $wireCallers = ['ai'],
+    ): CompiledOperationSpec {
+        return new CompiledOperationSpec(
+            operationId: $id,
+            handlerClass: 'Vendor\\Module\\Handler',
+            inputClass: 'Vendor\\Module\\Input',
+            outputClass: 'Vendor\\Module\\Output',
+            mutation: $mutation,
+            idempotencyPolicy: $mutation ? 'required_jcs_24h' : 'none',
+            hitlPolicy: 'none',
+            transactional: true,
+            defaultTimeoutMs: 5000,
+            summary: 'Summary for '.$id,
+            rest: [
+                'method' => $restMethod,
+                'path' => $restPath,
+                'version' => 'v1',
+                'successStatus' => 200,
+                'middleware' => [],
+            ],
+            wire: [
+                'method' => 'POST',
+                'path' => $wirePath,
+                'allowedCallers' => $wireCallers,
+                'mutation' => $mutation,
+                'minCallerBudgetMs' => 201,
+                'minReceiverBudgetMs' => 151,
+            ],
+            mcp: [
+                'name' => $mcpName,
+                'description' => 'MCP tool for '.$id,
+                'readOnlyHint' => ! $mutation,
+                'destructiveHint' => false,
+                'idempotentHint' => $mutation,
+                'openWorldHint' => false,
+                'pinnedDiscovery' => false,
+            ],
+            inputSchema: [
+                '$schema' => 'https://json-schema.org/draft/2020-12/schema',
+                'type' => 'object',
+                'additionalProperties' => false,
+                'properties' => [
+                    'recordId' => ['type' => 'string'],
+                ],
+                'required' => ['recordId'],
+            ],
+            outputSchema: [
+                '$schema' => 'https://json-schema.org/draft/2020-12/schema',
+                'type' => 'object',
+                'additionalProperties' => false,
+                'properties' => [
+                    'ok' => ['type' => 'boolean'],
+                ],
+                'required' => ['ok'],
+            ],
+        );
+    }
+
+    private function removeDirectory(string $dir): void
+    {
+        if (! is_dir($dir)) {
+            return;
+        }
+
+        foreach (scandir($dir) ?: [] as $entry) {
+            if ($entry === '.' || $entry === '..') {
+                continue;
+            }
+            $full = $dir.'/'.$entry;
+            if (is_dir($full) && ! is_link($full)) {
+                $this->removeDirectory($full);
+            } else {
+                @unlink($full);
+            }
+        }
+
+        @rmdir($dir);
+    }
+}

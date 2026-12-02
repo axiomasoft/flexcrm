@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:noNamespaceSchemaLocation="vendor/phpunit/phpunit/phpunit.xsd"
-         bootstrap="vendor/autoload.php"
+         bootstrap="packages/testing/tests/unit-bootstrap.php"
          colors="true"
          cacheResult="false"
          failOnWarning="true"
@@ -12,7 +12,12 @@
          displayDetailsOnTestsThatTriggerErrors="true">
     <testsuites>
         <testsuite name="unit-packages">
+            <directory>packages/runtime/tests/Unit</directory>
             <directory>packages/sdk/tests/Unit</directory>
         </testsuite>
     </testsuites>
+    <php>
+        <env name="APP_ENV" value="testing" force="true"/>
+        <env name="TEST_SERVICE_PATH" value="apps/crm" force="true"/>
+    </php>
 </phpunit>

@@ -1,0 +1,221 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+namespace FlexCrm\Tools\Bin;
+
+use Composer\Autoload\ClassLoader;
+use FlexChassis\Runtime\Operations\ManifestCompiler;
+use FlexCrm\Tools\Manifest\SdkManifestBridge;
+use RecursiveDirectoryIterator;
+use RecursiveIteratorIterator;
+use RuntimeException;
+use SplFileInfo;
+use Throwable;
+
+$repoRoot = dirname(__DIR__, 2);
+
+/**
+ * Bootstrap autoloading via Composer ClassLoader when installed, with deterministic
+ * file-level fallback (strictly zero spl_autoload_register calls).
+ */
+(static function (string $root): void {
+    $loadedComposer = false;
+    foreach ([
+        $root.'/apps/crm/vendor/autoload.php',
+        $root.'/vendor/autoload.php',
+        $root.'/tools/vendor/autoload.php',
+    ] as $autoloadFile) {
+        if (! is_file($autoloadFile)) {
+            continue;
+        }
+        $loader = require $autoloadFile;
+        if ($loader instanceof ClassLoader) {
+            $loader->addPsr4('FlexChassis\\Kernel\\', [$root.'/packages/kernel/src/']);
+            $loader->addPsr4('FlexChassis\\Runtime\\', [$root.'/packages/runtime/src/']);
+            $loader->addPsr4('FlexCrm\\Sdk\\', [$root.'/packages/sdk/src/']);
+            $loader->addPsr4('FlexCrm\\Tools\\Manifest\\', [$root.'/tools/src/Manifest/']);
+            $loadedComposer = true;
+            break;
+        }
+    }
+
+    if ($loadedComposer) {
+        return;
+    }
+
+    $requireDir = static function (string $dir): void {
+        if (! is_dir($dir)) {
+            return;
+        }
+        $files = [];
+        $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($dir));
+        /** @var SplFileInfo $item */
+        foreach ($iterator as $item) {
+            if ($item->isFile() && $item->getExtension() === 'php') {
+                $files[] = $item->getPathname();
+            }
+        }
+        sort($files, SORT_STRING);
+        foreach ($files as $phpFile) {
+            require_once $phpFile;
+        }
+    };
+
+    foreach ([
+        $root.'/packages/kernel/src/Json/JsonObject.php',
+        $root.'/packages/kernel/src/Json/DuplicateJsonKeyException.php',
+        $root.'/packages/kernel/src/Json/StreamingJsonLexer.php',
+        $root.'/packages/kernel/src/Json/JcsCanonicalizer.php',
+        $root.'/packages/kernel/src/Json/JcsDigest.php',
+        $root.'/packages/kernel/src/Problem/ProblemCategory.php',
+        $root.'/packages/kernel/src/Problem/FieldViolation.php',
+        $root.'/packages/kernel/src/Problem/DomainProblem.php',
+    ] as $kernelFile) {
+        require_once $kernelFile;
+    }
+
+    // Load SDK interfaces first so concrete/extended contracts resolve cleanly
+    foreach ([
+        $root.'/packages/sdk/src/ModuleManifest.php',
+        $root.'/packages/sdk/src/VerticalModuleContract.php',
+        $root.'/packages/sdk/src/FederatedModuleContract.php',
+    ] as $sdkInterfaceFile) {
+        require_once $sdkInterfaceFile;
+    }
+
+    $requireDir($root.'/packages/sdk/src');
+    $requireDir($root.'/packages/runtime/src/Json');
+    $requireDir($root.'/packages/runtime/src/Operations');
+    require_once $root.'/tools/src/Manifest/SdkManifestBridge.php';
+})($repoRoot);
+
+/**
+ * @param list<string> $argv
+ */
+$main = static function (array $argv, string $root): int {
+    $cellArg = 'all';
+    $checkOnly = false;
+    $outDir = null;
+
+    foreach (array_slice($argv, 1) as $arg) {
+        if ($arg === '--check') {
+            $checkOnly = true;
+
+            continue;
+        }
+
+        if (str_starts_with($arg, '--cell=')) {
+            $cellArg = substr($arg, strlen('--cell='));
+
+            continue;
+        }
+
+        if (str_starts_with($arg, '--out-dir=')) {
+            $outDir = substr($arg, strlen('--out-dir='));
+            if (trim($outDir) === '') {
+                throw new RuntimeException('Option --out-dir requires a non-empty directory path.');
+            }
+
+            continue;
+        }
+
+        throw new RuntimeException(sprintf(
+            'Unsupported argument "%s". Usage: manifest-compile [--cell=<id|all>] [--check] [--out-dir=<path>]',
+            $arg,
+        ));
+    }
+
+    $cells = $cellArg === 'all'
+        ? SdkManifestBridge::CANONICAL_CELLS
+        : [$cellArg];
+
+    foreach ($cells as $cell) {
+        if (! in_array($cell, SdkManifestBridge::CANONICAL_CELLS, true)) {
+            throw new RuntimeException(sprintf(
+                'Unknown cell "%s". Allowed values: all, %s.',
+                $cell,
+                implode(', ', SdkManifestBridge::CANONICAL_CELLS),
+            ));
+        }
+    }
+
+    $bridge = new SdkManifestBridge();
+    $compiler = new ManifestCompiler();
+    $diffs = [];
+
+    foreach ($cells as $cellId) {
+        $baseDir = $outDir !== null ? rtrim($outDir, '/') : $root;
+        $contractsDir = $baseDir.'/contracts/'.$cellId;
+        $phpCachePath = $baseDir.'/apps/'.$cellId.'/bootstrap/cache/flex_manifest.php';
+
+        $config = $bridge->makeCompilerConfig($cellId, $contractsDir, $phpCachePath);
+        $modules = $bridge->discoverCellManifests($root, $cellId);
+        $result = $compiler->compile($modules, $config);
+
+        if ($checkOnly) {
+            if (! $compiler->writeArtifacts($result, $config, true)) {
+                $expectedFiles = [
+                    $phpCachePath => $result->phpCacheContent,
+                    $contractsDir.'/openapi.yaml' => $result->openApiYaml,
+                    $contractsDir.'/wire.json' => $result->wireJson,
+                    $contractsDir.'/asyncapi.yaml' => $result->asyncApiYaml,
+                    $contractsDir.'/mcp-tools.json' => $result->mcpToolsJson,
+                ];
+
+                foreach ($expectedFiles as $targetPath => $expectedBytes) {
+                    if (! is_file($targetPath)) {
+                        $diffs[] = sprintf('[MISSING] %s (expected sha256=%s)', $targetPath, hash('sha256', $expectedBytes));
+
+                        continue;
+                    }
+                    $actualBytes = (string) file_get_contents($targetPath);
+                    if (! hash_equals($expectedBytes, $actualBytes)) {
+                        $diffs[] = sprintf(
+                            '[MISMATCH] %s (expected sha256=%s, actual sha256=%s)',
+                            $targetPath,
+                            hash('sha256', $expectedBytes),
+                            hash('sha256', $actualBytes),
+                        );
+                    }
+                }
+            }
+
+            continue;
+        }
+
+        if (! $compiler->writeArtifacts($result, $config, false)) {
+            throw new RuntimeException(sprintf('Failed to write manifest artifacts for cell "%s".', $cellId));
+        }
+
+        fwrite(STDOUT, sprintf(
+            "[manifest-compile] cell=%s operations=%d mcp_tools=%d hash=%s\n",
+            $cellId,
+            $result->operationsCount,
+            $result->mcpToolsCount,
+            $result->manifestJcsHash,
+        ));
+    }
+
+    if ($checkOnly) {
+        if ($diffs !== []) {
+            fwrite(STDERR, "Manifest artifact drift detected:\n".implode("\n", $diffs)."\n");
+
+            return 1;
+        }
+
+        fwrite(STDOUT, sprintf("[manifest-compile] OK (%d cell(s) verified, 0 drift)\n", count($cells)));
+    }
+
+    return 0;
+};
+
+try {
+    /** @var list<string> $cliArgs */
+    $cliArgs = array_values(array_map(strval(...), $_SERVER['argv'] ?? []));
+    exit($main($cliArgs, $repoRoot));
+} catch (Throwable $exception) {
+    fwrite(STDERR, '[manifest-compile] ERROR: '.$exception->getMessage()."\n");
+    exit(1);
+}
