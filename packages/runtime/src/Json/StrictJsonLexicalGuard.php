@@ -466,11 +466,7 @@ final readonly class StrictJsonLexicalGuard
                 continue;
             }
 
-            if ($lower === $normalizedPattern
-                || str_ends_with($lower, '_'.$normalizedPattern)
-                || str_ends_with($lower, '-'.$normalizedPattern)
-                || (str_starts_with($normalizedPattern, '_') && str_ends_with($lower, $normalizedPattern))
-                || str_ends_with($fieldName, ucfirst($normalizedPattern))) {
+            if (str_ends_with($lower, $normalizedPattern)) {
                 return true;
             }
         }
@@ -480,8 +476,13 @@ final readonly class StrictJsonLexicalGuard
 
     private function runJsonDecode(string $rawJson): mixed
     {
+        // json_decode() counts depth starting from 1 for root scalars and requires
+        // containerDepth + 1 for nested objects/arrays, whereas lexRawJson() counts
+        // container nesting depth inclusively up to $this->maxDepth.
+        $decodeDepth = $this->maxDepth < 2_147_483_647 ? $this->maxDepth + 1 : 2_147_483_647;
+
         try {
-            return json_decode($rawJson, true, $this->maxDepth, JSON_THROW_ON_ERROR);
+            return json_decode($rawJson, true, $decodeDepth, JSON_THROW_ON_ERROR);
         } catch (JsonException $exception) {
             if ($exception->getCode() === JSON_ERROR_DEPTH) {
                 throw $this->maxDepthProblem($exception);

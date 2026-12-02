@@ -243,7 +243,7 @@ final readonly class SchemaCompiler
                 $nonNullMembers[] = ['type' => 'null'];
             }
 
-            return ['oneOf' => $nonNullMembers];
+            return ['anyOf' => $nonNullMembers];
         }
 
         throw new InvalidArgumentException(sprintf(
@@ -367,21 +367,41 @@ final readonly class SchemaCompiler
 
         $this->assertValidDtoReflection($targetRef);
 
-        if (isset($classToDefKey[$className])) {
-            return ['$ref' => '#/$defs/'.$classToDefKey[$className]];
+        $fqcn = $targetRef->getName();
+        if (isset($classToDefKey[$fqcn])) {
+            return ['$ref' => '#/$defs/'.$classToDefKey[$fqcn]];
         }
 
-        $shortName = $targetRef->getShortName();
-        $defKey = ! isset($defs[$shortName])
-            ? $shortName
-            : str_replace('\\', '_', $className);
+        $defKey = $this->allocateDefKey($fqcn, $targetRef->getShortName(), $defs);
 
-        $classToDefKey[$className] = $defKey;
+        $classToDefKey[$fqcn] = $defKey;
         // Reserve slot before recursion to prevent infinite loops on self-referencing DTOs
         $defs[$defKey] = ['type' => 'object', 'additionalProperties' => false, 'properties' => []];
         $defs[$defKey] = $this->buildObjectSchema($targetRef, $policy, $isInput, $defs, $classToDefKey);
 
         return ['$ref' => '#/$defs/'.$defKey];
+    }
+
+    /**
+     * @param array<string, array<string, mixed>> $defs
+     */
+    private function allocateDefKey(string $fqcn, string $shortName, array $defs): string
+    {
+        if (! isset($defs[$shortName])) {
+            return $shortName;
+        }
+
+        $candidateBase = str_replace('\\', '_', $fqcn);
+        if (! isset($defs[$candidateBase])) {
+            return $candidateBase;
+        }
+
+        $suffix = 2;
+        while (isset($defs[$candidateBase.'_'.$suffix])) {
+            ++$suffix;
+        }
+
+        return $candidateBase.'_'.$suffix;
     }
 
     /**
@@ -538,7 +558,7 @@ final readonly class SchemaCompiler
                 $compiledMembers[] = ['type' => 'null'];
             }
 
-            return ['oneOf' => $compiledMembers];
+            return ['anyOf' => $compiledMembers];
         }
 
         if (preg_match('/^(list|non-empty-list)\s*<\s*(.+)\s*>$/s', $trimmed, $m) === 1) {
@@ -645,7 +665,7 @@ final readonly class SchemaCompiler
         }
 
         return [
-            'oneOf' => [
+            'anyOf' => [
                 $schema,
                 ['type' => 'null'],
             ],
@@ -756,7 +776,7 @@ final readonly class SchemaCompiler
         string $propDoc,
         string $markerName,
     ): bool {
-        if ($propDoc !== '' && stripos($propDoc, $markerName) !== false) {
+        if ($propDoc !== '' && $this->docTextIndicatesNonMonetary($propDoc, $markerName)) {
             return true;
         }
 
@@ -764,7 +784,7 @@ final readonly class SchemaCompiler
             $paramName = $param->getName();
             foreach (preg_split('/\R/', $ctorDoc) ?: [] as $line) {
                 if (preg_match('/\$'.preg_quote($paramName, '/').'\b/', $line) === 1
-                    && stripos($line, $markerName) !== false) {
+                    && $this->docTextIndicatesNonMonetary($line, $markerName)) {
                     return true;
                 }
             }
@@ -784,6 +804,20 @@ final readonly class SchemaCompiler
         return false;
     }
 
+    private function docTextIndicatesNonMonetary(string $docText, string $markerName): bool
+    {
+        $quotedMarker = preg_quote($markerName, '/');
+
+        if (preg_match('/(?<![A-Za-z0-9_-])'.$quotedMarker.'\s*(?::|=)\s*(?:"true"|\'true\'|true)\b/i', $docText) === 1) {
+            return true;
+        }
+
+        return preg_match(
+            '/(?:^|\s)@'.$quotedMarker.'(?![A-Za-z0-9_-])(?!\s*(?::|=)?\s*(?:false|0|no)\b)/im',
+            $docText,
+        ) === 1;
+    }
+
     /**
      * @param ReflectionAttribute<object> $attr
      */
@@ -792,12 +826,14 @@ final readonly class SchemaCompiler
         $attrName = $attr->getName();
         $shortPos = strrpos($attrName, '\\');
         $shortName = $shortPos === false ? $attrName : substr($attrName, $shortPos + 1);
+        $args = $attr->getArguments();
 
         if (in_array(strtolower($shortName), ['nonmonetary', 'nonmonetarynumber'], true)) {
-            return true;
+            $explicitVal = $args[$markerName] ?? $args['nonMonetary'] ?? $args['enabled'] ?? $args['value'] ?? $args[0] ?? true;
+
+            return $explicitVal === true;
         }
 
-        $args = $attr->getArguments();
         if (($args[$markerName] ?? null) === true || ($args['nonMonetary'] ?? null) === true) {
             return true;
         }

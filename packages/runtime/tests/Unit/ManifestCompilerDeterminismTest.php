@@ -9,6 +9,7 @@ use FlexChassis\Runtime\Operations\CompiledModuleSpec;
 use FlexChassis\Runtime\Operations\CompiledOperationSpec;
 use FlexChassis\Runtime\Operations\ManifestCompiler;
 use FlexChassis\Runtime\Operations\ManifestCompilerConfig;
+use FlexChassis\Runtime\Operations\SchemaCompiler;
 use FlexCrm\Sdk\Access\PermissionCatalogContributor;
 use FlexCrm\Sdk\Access\PermissionDefinition;
 use FlexCrm\Sdk\Attributes\ExposeMcp;
@@ -382,6 +383,394 @@ final class ManifestCompilerDeterminismTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('/internal/v1/alpha/shared/exec');
         $_ = $compiler->compile([$modWireCollision], $cfg);
+    }
+
+    public function testOpenApiHoistsDefsToComponentsSchemasAndEmitsGetHeadParameters(): void
+    {
+        $schemaCompiler = new SchemaCompiler();
+        $policy = new BoundarySchemaPolicy();
+
+        $nestedInputA = [
+            '$schema' => SchemaCompiler::DRAFT_2020_12_URI,
+            'type' => 'object',
+            'additionalProperties' => false,
+            'properties' => [
+                'payload' => ['$ref' => '#/$defs/Detail'],
+            ],
+            'required' => ['payload'],
+            '$defs' => [
+                'Detail' => [
+                    'type' => 'object',
+                    'additionalProperties' => false,
+                    'properties' => [
+                        'alpha' => ['type' => 'string'],
+                    ],
+                    'required' => ['alpha'],
+                ],
+            ],
+        ];
+        $nestedOutputA = [
+            '$schema' => SchemaCompiler::DRAFT_2020_12_URI,
+            'type' => 'object',
+            'additionalProperties' => false,
+            'properties' => [
+                'receipt' => ['$ref' => '#/$defs/Receipt'],
+            ],
+            'required' => ['receipt'],
+            '$defs' => [
+                'Receipt' => [
+                    'type' => 'object',
+                    'additionalProperties' => false,
+                    'properties' => [
+                        'id' => ['type' => 'string'],
+                    ],
+                ],
+            ],
+        ];
+
+        $nestedInputB = [
+            '$schema' => SchemaCompiler::DRAFT_2020_12_URI,
+            'type' => 'object',
+            'additionalProperties' => false,
+            'properties' => [
+                'detail' => ['$ref' => '#/$defs/Detail'],
+            ],
+            'required' => ['detail'],
+            '$defs' => [
+                'Detail' => [
+                    'type' => 'object',
+                    'additionalProperties' => false,
+                    'properties' => [
+                        'betaCount' => ['type' => 'integer'],
+                    ],
+                    'required' => ['betaCount'],
+                ],
+            ],
+        ];
+
+        $getInput = [
+            '$schema' => SchemaCompiler::DRAFT_2020_12_URI,
+            'type' => 'object',
+            'additionalProperties' => false,
+            'properties' => [
+                'dealId' => ['type' => 'string'],
+                'includeNotes' => ['type' => 'boolean'],
+                'cursor' => ['type' => 'string'],
+            ],
+            'required' => ['dealId', 'cursor'],
+        ];
+
+        $opPostA = new CompiledOperationSpec(
+            operationId: 'alpha.one.post',
+            handlerClass: 'Vendor\\Module\\PostA',
+            inputClass: 'Vendor\\Module\\PostAIn',
+            outputClass: 'Vendor\\Module\\PostAOut',
+            mutation: true,
+            idempotencyPolicy: 'required_jcs_24h',
+            hitlPolicy: 'none',
+            transactional: true,
+            defaultTimeoutMs: 5000,
+            rest: ['method' => 'POST', 'path' => '/api/v1/alpha/one', 'version' => 'v1', 'successStatus' => 200, 'middleware' => []],
+            inputSchema: $nestedInputA,
+            outputSchema: $nestedOutputA,
+        );
+
+        $opPostB = new CompiledOperationSpec(
+            operationId: 'alpha.two.post',
+            handlerClass: 'Vendor\\Module\\PostB',
+            inputClass: 'Vendor\\Module\\PostBIn',
+            outputClass: 'Vendor\\Module\\PostBOut',
+            mutation: true,
+            idempotencyPolicy: 'required_jcs_24h',
+            hitlPolicy: 'none',
+            transactional: true,
+            defaultTimeoutMs: 5000,
+            rest: ['method' => 'POST', 'path' => '/api/v1/alpha/two', 'version' => 'v1', 'successStatus' => 200, 'middleware' => []],
+            inputSchema: $nestedInputB,
+            outputSchema: $nestedOutputA,
+        );
+
+        $opGet = new CompiledOperationSpec(
+            operationId: 'alpha.deals.get',
+            handlerClass: 'Vendor\\Module\\GetDeal',
+            inputClass: 'Vendor\\Module\\GetDealIn',
+            outputClass: 'Vendor\\Module\\GetDealOut',
+            mutation: false,
+            idempotencyPolicy: 'none',
+            hitlPolicy: 'none',
+            transactional: false,
+            defaultTimeoutMs: 5000,
+            rest: ['method' => 'GET', 'path' => '/api/v1/alpha/deals/{dealId}', 'version' => 'v1', 'successStatus' => 200, 'middleware' => []],
+            inputSchema: $getInput,
+            outputSchema: $nestedOutputA,
+        );
+
+        $opHead = new CompiledOperationSpec(
+            operationId: 'alpha.deals.head',
+            handlerClass: 'Vendor\\Module\\HeadDeal',
+            inputClass: 'Vendor\\Module\\HeadDealIn',
+            outputClass: 'Vendor\\Module\\HeadDealOut',
+            mutation: false,
+            idempotencyPolicy: 'none',
+            hitlPolicy: 'none',
+            transactional: false,
+            defaultTimeoutMs: 5000,
+            rest: ['method' => 'HEAD', 'path' => '/api/v1/alpha/deals/{dealId}', 'version' => 'v1', 'successStatus' => 200, 'middleware' => []],
+            inputSchema: $getInput,
+            outputSchema: [],
+        );
+
+        $compiler = new ManifestCompiler();
+        $result = $compiler->compile([
+            new CompiledModuleSpec(
+                moduleSlug: 'alpha-mod',
+                cellId: 'alpha',
+                composerPackage: 'vendor/alpha-mod',
+                operations: [$opPostA, $opPostB, $opGet, $opHead],
+            ),
+        ], $this->makeConfig());
+
+        // Finding 5: Zero dangling #/$defs/ in OpenAPI, hoisted to components/schemas without overwriting Detail
+        self::assertStringNotContainsString('#/$defs/', $result->openApiYaml);
+        self::assertStringContainsString('components:', $result->openApiYaml);
+        self::assertStringContainsString('#/components/schemas/Detail', $result->openApiYaml);
+        self::assertStringContainsString('#/components/schemas/Detail_2', $result->openApiYaml);
+        self::assertStringContainsString('#/components/schemas/Receipt', $result->openApiYaml);
+        self::assertStringContainsString('alpha:', $result->openApiYaml);
+        self::assertStringContainsString('betaCount:', $result->openApiYaml);
+
+        // Finding 6: GET and HEAD emit path and query parameters instead of discarding inputSchema
+        self::assertStringContainsString('parameters:', $result->openApiYaml);
+        self::assertStringContainsString('name: "dealId"', $result->openApiYaml);
+        self::assertStringContainsString('in: "path"', $result->openApiYaml);
+        self::assertStringContainsString('name: "cursor"', $result->openApiYaml);
+        self::assertStringContainsString('in: "query"', $result->openApiYaml);
+        self::assertStringContainsString('name: "includeNotes"', $result->openApiYaml);
+        self::assertStringContainsString('required: false', $result->openApiYaml);
+        unset($schemaCompiler, $policy);
+    }
+
+    public function testRejectsStaleOrMismatchedCallerSuppliedContractHash(): void
+    {
+        $compiler = new ManifestCompiler();
+        $cfg = $this->makeConfig();
+
+        $baseline = $this->makeOperation('alpha.hash.check', 'POST', '/api/v1/hash', '/internal/v1/alpha/hash', 'alpha_hash_check');
+        $compiled = $compiler->compile([
+            new CompiledModuleSpec(
+                moduleSlug: 'alpha-hash',
+                cellId: 'alpha',
+                composerPackage: 'vendor/alpha-hash',
+                operations: [$baseline],
+            ),
+        ], $cfg);
+
+        /** @var array<string, mixed> $wirePayload */
+        $wirePayload = json_decode($compiled->wireJson, true, 512, JSON_THROW_ON_ERROR);
+        $validHash = (string) $wirePayload['operations']['alpha.hash.check']['contract_hash'];
+
+        // Matching caller-supplied contractHash succeeds
+        $matchingOp = new CompiledOperationSpec(
+            operationId: $baseline->operationId,
+            handlerClass: $baseline->handlerClass,
+            inputClass: $baseline->inputClass,
+            outputClass: $baseline->outputClass,
+            mutation: $baseline->mutation,
+            idempotencyPolicy: $baseline->idempotencyPolicy,
+            hitlPolicy: $baseline->hitlPolicy,
+            transactional: $baseline->transactional,
+            defaultTimeoutMs: $baseline->defaultTimeoutMs,
+            summary: $baseline->summary,
+            rest: $baseline->rest,
+            wire: $baseline->wire,
+            mcp: $baseline->mcp,
+            inputSchema: $baseline->inputSchema,
+            outputSchema: $baseline->outputSchema,
+            contractHash: $validHash,
+        );
+        $matchingResult = $compiler->compile([
+            new CompiledModuleSpec(
+                moduleSlug: 'alpha-hash',
+                cellId: 'alpha',
+                composerPackage: 'vendor/alpha-hash',
+                operations: [$matchingOp],
+            ),
+        ], $cfg);
+        self::assertSame($compiled->manifestJcsHash, $matchingResult->manifestJcsHash);
+
+        // Stale/mismatched contractHash is rejected
+        $staleOp = new CompiledOperationSpec(
+            operationId: $baseline->operationId,
+            handlerClass: $baseline->handlerClass,
+            inputClass: $baseline->inputClass,
+            outputClass: $baseline->outputClass,
+            mutation: $baseline->mutation,
+            idempotencyPolicy: $baseline->idempotencyPolicy,
+            hitlPolicy: $baseline->hitlPolicy,
+            transactional: $baseline->transactional,
+            defaultTimeoutMs: $baseline->defaultTimeoutMs,
+            summary: $baseline->summary,
+            rest: $baseline->rest,
+            wire: $baseline->wire,
+            mcp: $baseline->mcp,
+            inputSchema: $baseline->inputSchema,
+            outputSchema: $baseline->outputSchema,
+            contractHash: 'jcs-sha256-v1:'.str_repeat('0', 64),
+        );
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('does not match computed contract hash');
+        $_ = $compiler->compile([
+            new CompiledModuleSpec(
+                moduleSlug: 'alpha-hash',
+                cellId: 'alpha',
+                composerPackage: 'vendor/alpha-hash',
+                operations: [$staleOp],
+            ),
+        ], $cfg);
+    }
+
+    public function testDiscoverCellManifestsAdmitsStandaloneFederatedModuleContract(): void
+    {
+        $fakeRepo = $this->tempDir.'/fake-repo';
+        $fedSrcDir = $fakeRepo.'/modules/crm/ifina/src';
+        mkdir($fedSrcDir, 0700, true);
+
+        $permFile = $fedSrcDir.'/IfinaTestPermissions.php';
+        file_put_contents($permFile, <<<'PHP'
+<?php
+
+declare(strict_types=1);
+
+namespace FlexCrm\Tests\Fixtures\FederatedDiscovery;
+
+use FlexCrm\Sdk\Access\PermissionCatalogContributor;
+use FlexCrm\Sdk\Access\PermissionDefinition;
+
+final readonly class IfinaTestPermissions implements PermissionCatalogContributor
+{
+    public function permissions(): array
+    {
+        return [
+            new PermissionDefinition(
+                key: 'ifina.ledger.read',
+                domain: 'ifina',
+                title: 'Read iFina Ledger',
+                description: 'Read federated accounting ledger.',
+            ),
+        ];
+    }
+
+    public function rolePresetGrants(): array
+    {
+        return [];
+    }
+}
+PHP);
+
+        $contractFile = $fedSrcDir.'/IfinaFederatedContract.php';
+        file_put_contents($contractFile, <<<'PHP'
+<?php
+
+declare(strict_types=1);
+
+namespace FlexCrm\Tests\Fixtures\FederatedDiscovery;
+
+use FlexCrm\Sdk\FederatedModuleContract;
+use FlexCrm\Sdk\Placements\AppPlacementDescriptor;
+use FlexCrm\Sdk\Placements\PlacementSlot;
+use FlexCrm\Sdk\Placements\PlacementSurfaceMode;
+
+require_once __DIR__.'/IfinaTestPermissions.php';
+
+final readonly class IfinaFederatedContract implements FederatedModuleContract
+{
+    public function appSlug(): string
+    {
+        return 'ifina_app';
+    }
+
+    public function displayName(): string
+    {
+        return 'iFina';
+    }
+
+    public function trustTier(): string
+    {
+        return 'first_party_sibling';
+    }
+
+    public function tariffSlot(): string
+    {
+        return 'app:accounting';
+    }
+
+    public function requiresPersonalAppSeat(): bool
+    {
+        return true;
+    }
+
+    public function permissions(): ?object
+    {
+        return new IfinaTestPermissions();
+    }
+
+    public function settings(): ?object
+    {
+        return null;
+    }
+
+    public function federatedEntities(): array
+    {
+        return [];
+    }
+
+    public function placements(): array
+    {
+        return [
+            new AppPlacementDescriptor(
+                placementId: 'ifina.sidebar.accounting',
+                appSlug: 'ifina_app',
+                slot: PlacementSlot::LEFT_NAV_APPS,
+                surfaceMode: PlacementSurfaceMode::SANDBOXED_IFRAME,
+                title: 'Accounting',
+                entrypoint: 'https://ifina.example.test/embed',
+                requiredAppSlot: 'app:accounting',
+                requiredPermission: 'ifina.ledger.read',
+            ),
+        ];
+    }
+
+    public function pinnedMcpTools(): array
+    {
+        return [];
+    }
+}
+PHP);
+
+        $bridge = new SdkManifestBridge();
+        $discovered = $bridge->discoverCellManifests($fakeRepo, 'crm');
+
+        self::assertCount(1, $discovered);
+        self::assertSame('ifina-app', $discovered[0]->moduleSlug);
+        self::assertSame(['ifina.ledger.read'], $discovered[0]->permissionKeys);
+        self::assertCount(1, $discovered[0]->placements);
+        self::assertSame('ifina.sidebar.accounting', $discovered[0]->placements[0]['placementId']);
+
+        // Colliding permission key with another module must be caught by ManifestCompiler
+        $compiler = new ManifestCompiler();
+        $cfg = $bridge->makeCompilerConfig('crm', $this->tempDir.'/fed-contracts', $this->tempDir.'/fed-cache/manifest.php');
+
+        $collidingModule = new CompiledModuleSpec(
+            moduleSlug: 'other-crm-mod',
+            cellId: 'crm',
+            composerPackage: 'flexcrm/other',
+            permissionKeys: ['ifina.ledger.read'],
+        );
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('ifina.ledger.read');
+        $_ = $compiler->compile([$discovered[0], $collidingModule], $cfg);
     }
 
     private function makeConfig(): ManifestCompilerConfig

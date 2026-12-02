@@ -101,6 +101,48 @@ final readonly class UnmarkedFloatAmountInputDto
     ) {}
 }
 
+final readonly class ExplicitlyFalseNonMonetaryFloatInputDto
+{
+    /**
+     * @param float $amount x-non-monetary: false
+     */
+    public function __construct(
+        public float $amount,
+    ) {}
+}
+
+final readonly class ExplicitlyFalsePropertyDocFloatInputDto
+{
+    /** @var float x-non-monetary: false */
+    public float $ratio;
+
+    public function __construct(float $ratio)
+    {
+        $this->ratio = $ratio;
+    }
+}
+
+final readonly class OverlappingUnionDto
+{
+    /**
+     * @param int|float $metric x-non-monetary: true
+     * @param list<int|float> $series x-non-monetary: true
+     */
+    public function __construct(
+        public int|float $metric,
+        public array $series,
+    ) {}
+}
+
+final readonly class CollidingDetailNamesDto
+{
+    public function __construct(
+        public \One\Detail $one,
+        public \Two_Detail $flat,
+        public \Two\Detail $two,
+    ) {}
+}
+
 final class MutableInvalidDto
 {
     public function __construct(
@@ -313,5 +355,73 @@ final class SchemaCompilerBoundaryGuardTest extends TestCase
         $compiler = new SchemaCompiler();
         $this->expectException(InvalidArgumentException::class);
         $_ = $compiler->compileDtoClass(MutableInvalidDto::class, $this->productPolicy, true);
+    }
+
+    public function testRejectsExplicitlyFalseNonMonetaryAnnotation(): void
+    {
+        $compiler = new SchemaCompiler();
+
+        foreach ([
+            ExplicitlyFalseNonMonetaryFloatInputDto::class => '#/properties/amount',
+            ExplicitlyFalsePropertyDocFloatInputDto::class => '#/properties/ratio',
+        ] as $dtoClass => $expectedPointer) {
+            try {
+                $_ = $compiler->compileDtoClass($dtoClass, $this->productPolicy, true);
+                self::fail('Expected InvalidArgumentException when x-non-monetary: false is specified on '.$dtoClass);
+            } catch (InvalidArgumentException $exception) {
+                self::assertStringContainsString($expectedPointer, $exception->getMessage());
+            }
+        }
+    }
+
+    public function testAllocatesDistinctDefKeysForCollidingFlatAndNamespacedClasses(): void
+    {
+        require_once __DIR__.'/Fixtures/NamespacedDetailFixtures.php';
+
+        $compiler = new SchemaCompiler();
+        $schema = $compiler->compileDtoClass(CollidingDetailNamesDto::class, $this->productPolicy, true);
+
+        /** @var array<string, array<string, mixed>> $props */
+        $props = $schema['properties'];
+        /** @var array<string, array<string, mixed>> $defs */
+        $defs = $schema['$defs'];
+
+        $oneRef = $props['one']['$ref'] ?? '';
+        $flatRef = $props['flat']['$ref'] ?? '';
+        $twoRef = $props['two']['$ref'] ?? '';
+
+        self::assertCount(3, array_unique([$oneRef, $flatRef, $twoRef]));
+        self::assertCount(3, $defs);
+
+        $oneKey = substr($oneRef, strlen('#/$defs/'));
+        $flatKey = substr($flatRef, strlen('#/$defs/'));
+        $twoKey = substr($twoRef, strlen('#/$defs/'));
+
+        self::assertArrayHasKey('oneField', $defs[$oneKey]['properties']);
+        self::assertArrayHasKey('flatField', $defs[$flatKey]['properties']);
+        self::assertArrayHasKey('twoField', $defs[$twoKey]['properties']);
+    }
+
+    public function testCompilesOverlappingIntFloatUnionsWithAnyOf(): void
+    {
+        $compiler = new SchemaCompiler();
+        $schema = $compiler->compileDtoClass(OverlappingUnionDto::class, $this->productPolicy, true);
+
+        /** @var array<string, array<string, mixed>> $props */
+        $props = $schema['properties'];
+
+        self::assertArrayHasKey('anyOf', $props['metric']);
+        self::assertArrayNotHasKey('oneOf', $props['metric']);
+        self::assertSame(
+            [
+                ['type' => 'integer'],
+                ['type' => 'number', 'x-non-monetary' => true],
+            ],
+            $props['metric']['anyOf'],
+        );
+
+        self::assertSame('array', $props['series']['type']);
+        self::assertArrayHasKey('anyOf', $props['series']['items']);
+        self::assertArrayNotHasKey('oneOf', $props['series']['items']);
     }
 }

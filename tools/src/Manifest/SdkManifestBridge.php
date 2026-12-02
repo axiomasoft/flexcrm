@@ -247,8 +247,9 @@ final readonly class SdkManifestBridge
     }
 
     /**
-     * Discovers concrete first-party `ModuleManifest` implementations for `$cellId` under `$repoRoot/modules`.
-     * Returns an empty list if legacy modules in the cell have not yet been migrated to `ModuleManifest`.
+     * Discovers concrete first-party `ModuleManifest` and `FederatedModuleContract`
+     * implementations for `$cellId` under `$repoRoot/modules`.
+     * Returns an empty list if legacy modules in the cell have not yet been migrated.
      *
      * @return list<CompiledModuleSpec>
      */
@@ -286,7 +287,14 @@ final readonly class SdkManifestBridge
 
         $manifests = [];
         foreach ($searchDirs as $srcDir) {
-            foreach (glob($srcDir.'/*Manifest.php') ?: [] as $manifestFile) {
+            $candidateFiles = array_values(array_unique([
+                ...(glob($srcDir.'/*Manifest.php') ?: []),
+                ...(glob($srcDir.'/*Contract.php') ?: []),
+                ...(glob($srcDir.'/*Federated*.php') ?: []),
+            ]));
+            sort($candidateFiles, SORT_STRING);
+
+            foreach ($candidateFiles as $manifestFile) {
                 $fqcn = $this->extractDeclaredClass($manifestFile);
                 if ($fqcn === null) {
                     continue;
@@ -301,7 +309,9 @@ final readonly class SdkManifestBridge
                 }
 
                 $ref = new ReflectionClass($fqcn);
-                if ($ref->isAbstract() || $ref->isInterface() || ! $ref->implementsInterface(ModuleManifest::class)) {
+                $isModuleManifest = $ref->implementsInterface(ModuleManifest::class);
+                $isFederated = $ref->implementsInterface(FederatedModuleContract::class);
+                if ($ref->isAbstract() || $ref->isInterface() || (! $isModuleManifest && ! $isFederated)) {
                     continue;
                 }
 
@@ -310,9 +320,16 @@ final readonly class SdkManifestBridge
                     continue;
                 }
 
-                /** @var ModuleManifest $instance */
                 $instance = $ref->newInstance();
-                if ($instance->cellId() === $cellId) {
+                if ($instance instanceof ModuleManifest) {
+                    if ($instance->cellId() === $cellId) {
+                        $manifests[] = $instance;
+                    }
+
+                    continue;
+                }
+
+                if ($instance instanceof FederatedModuleContract) {
                     $manifests[] = $instance;
                 }
             }

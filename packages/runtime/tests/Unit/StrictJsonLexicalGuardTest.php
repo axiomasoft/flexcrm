@@ -89,6 +89,8 @@ final class StrictJsonLexicalGuardTest extends TestCase
         foreach ([
             ['{"amount":10.50}', []],
             ['{"total_price":1e4}', []],
+            ['{"subtotal":12.34}', []],
+            ['{"unitprice":99.95}', []],
             ['{"nested":{"unitCost":99.01}}', []],
             ['{"amount":[100,25.5]}', []],
             ['{"custom_payout":1E-2}', ['custom_payout']],
@@ -120,6 +122,12 @@ final class StrictJsonLexicalGuardTest extends TestCase
 
         $shallowGuard = new StrictJsonLexicalGuard(maxBytes: 4096, maxDepth: 3);
 
+        // Inclusive maxDepth = 3 must pass both the lexer and json_decode()
+        $atLimit = '{"a":{"b":{"c":1}}}';
+        $shallowGuard->assertValidRawJson($atLimit);
+        $decodedAtLimit = $shallowGuard->decodeStrict($atLimit);
+        self::assertSame(1, $decodedAtLimit['a']['b']['c']);
+
         try {
             $shallowGuard->assertValidRawJson('{"a":{"b":{"c":{"d":1}}}}');
             self::fail('Expected 400 DomainProblem when maxDepth is exceeded.');
@@ -128,5 +136,9 @@ final class StrictJsonLexicalGuardTest extends TestCase
             self::assertSame('protocol.invalid_json_max_depth', $problem->errorCode);
             self::assertFalse($problem->isRetryable());
         }
+
+        $depthOneGuard = new StrictJsonLexicalGuard(maxBytes: 4096, maxDepth: 1);
+        $depthOneGuard->assertValidRawJson('{"ok":1}');
+        self::assertSame(['ok' => 1], $depthOneGuard->decodeStrict('{"ok":1}'));
     }
 }

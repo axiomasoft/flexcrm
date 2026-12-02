@@ -456,9 +456,19 @@ final readonly class ManifestCompiler
             $this->canonicalizer->canonicalizeValue($hashSubject),
         )->value;
 
-        $contractHash = $op->contractHash !== ''
-            ? (new JcsDigest($op->contractHash))->value
-            : $computedHash;
+        if ($op->contractHash !== '') {
+            $suppliedDigest = new JcsDigest($op->contractHash);
+            if (! $suppliedDigest->equals(new JcsDigest($computedHash))) {
+                throw new InvalidArgumentException(sprintf(
+                    'Operation "%s" supplied contractHash "%s" does not match computed contract hash "%s".',
+                    $op->operationId,
+                    $suppliedDigest->value,
+                    $computedHash,
+                ));
+            }
+        }
+
+        $contractHash = $computedHash;
 
         return [
             'operation_id' => $op->operationId,
@@ -493,6 +503,8 @@ final readonly class ManifestCompiler
     ): string {
         /** @var array<string, array<string, array<string, mixed>>> $paths */
         $paths = [];
+        /** @var array<string, array<string, mixed>> $componentSchemas */
+        $componentSchemas = [];
 
         foreach ($operationsById as $opId => $op) {
             $rest = $op['rest'] ?? null;
@@ -509,6 +521,13 @@ final readonly class ManifestCompiler
             /** @var array<string, mixed> $outputSchema */
             $outputSchema = is_array($op['output_schema'] ?? null) ? $op['output_schema'] : [];
 
+            $preparedInput = $inputSchema !== []
+                ? $this->hoistSchemaDefsForOpenApi($inputSchema, $componentSchemas)
+                : [];
+            $preparedOutput = $outputSchema !== []
+                ? $this->hoistSchemaDefsForOpenApi($outputSchema, $componentSchemas)
+                : [];
+
             $operationItem = [
                 'operationId' => $opId,
                 'summary' => self::stringField($op, 'summary'),
@@ -517,12 +536,17 @@ final readonly class ManifestCompiler
                 'x-contract-hash' => self::stringField($op, 'contract_hash'),
             ];
 
-            if (! in_array($methodLower, ['get', 'head'], true) && $inputSchema !== []) {
+            if (in_array($methodLower, ['get', 'head'], true)) {
+                $parameters = $this->buildOpenApiParameters($path, $preparedInput);
+                if ($parameters !== []) {
+                    $operationItem['parameters'] = $parameters;
+                }
+            } elseif ($preparedInput !== []) {
                 $operationItem['requestBody'] = [
                     'required' => true,
                     'content' => [
                         'application/json' => [
-                            'schema' => $this->prepareSchemaForJson($inputSchema),
+                            'schema' => $preparedInput,
                         ],
                     ],
                 ];
@@ -533,8 +557,8 @@ final readonly class ManifestCompiler
                     'description' => 'Operation response',
                     'content' => [
                         'application/json' => [
-                            'schema' => $outputSchema !== []
-                                ? $this->prepareSchemaForJson($outputSchema)
+                            'schema' => $preparedOutput !== []
+                                ? $preparedOutput
                                 : ['type' => 'object'],
                         ],
                     ],
@@ -562,7 +586,226 @@ final readonly class ManifestCompiler
             'paths' => $paths === [] ? new stdClass() : $paths,
         ];
 
+        if ($componentSchemas !== []) {
+            ksort($componentSchemas, SORT_STRING);
+            $doc['components'] = [
+                'schemas' => $componentSchemas,
+            ];
+        }
+
         return $this->emitYaml($doc, 0)."\n";
+    }
+
+    /**
+     * @param array<string, mixed> $inputSchema
+     * @return list<array<string, mixed>>
+     */
+    private function buildOpenApiParameters(string $path, array $inputSchema): array
+    {
+        $pathParams = [];
+        if (preg_match_all('/\{([A-Za-z0-9_.-]+)\}/', $path, $matches) > 0) {
+            foreach ($matches[1] as $paramName) {
+                $pathParams[$paramName] = true;
+            }
+        }
+
+        $requiredSet = [];
+        if (isset($inputSchema['required']) && is_array($inputSchema['required'])) {
+            foreach ($inputSchema['required'] as $reqField) {
+                if (is_string($reqField) && $reqField !== '') {
+                    $requiredSet[$reqField] = true;
+                }
+            }
+        }
+
+        $parameters = [];
+        $emittedNames = [];
+
+        $properties = $inputSchema['properties'] ?? null;
+        if (is_array($properties)) {
+            $propNames = array_map(strval(...), array_keys($properties));
+            sort($propNames, SORT_STRING);
+
+            foreach ($propNames as $propName) {
+                $propSchema = $properties[$propName];
+                $isPathParam = isset($pathParams[$propName]);
+                $emittedNames[$propName] = true;
+
+                $parameters[] = [
+                    'name' => $propName,
+                    'in' => $isPathParam ? 'path' : 'query',
+                    'required' => $isPathParam ? true : isset($requiredSet[$propName]),
+                    'schema' => is_array($propSchema) ? $propSchema : ['type' => 'string'],
+                ];
+            }
+        }
+
+        foreach (array_keys($pathParams) as $pathParam) {
+            if (! isset($emittedNames[$pathParam])) {
+                $parameters[] = [
+                    'name' => $pathParam,
+                    'in' => 'path',
+                    'required' => true,
+                    'schema' => ['type' => 'string'],
+                ];
+            }
+        }
+
+        return $parameters;
+    }
+
+    /**
+     * Hoists local `$defs` from an operation schema into OpenAPI `#/components/schemas/*`
+     * and rewrites `#/$defs/*` references so every OpenAPI `$ref` resolves cleanly.
+     *
+     * @param array<string, mixed> $schema
+     * @param array<string, array<string, mixed>> $componentSchemas
+     * @return array<string, mixed>
+     */
+    private function hoistSchemaDefsForOpenApi(array $schema, array &$componentSchemas): array
+    {
+        $defs = $schema['$defs'] ?? null;
+        unset($schema['$defs']);
+
+        if (! is_array($defs) || $defs === []) {
+            return $this->prepareSchemaForJson($schema);
+        }
+
+        $defKeys = array_map(strval(...), array_keys($defs));
+        sort($defKeys, SORT_STRING);
+
+        /** @var array<string, string> $mapping */
+        $mapping = [];
+        foreach ($defKeys as $localKey) {
+            $mapping[$localKey] = $localKey;
+        }
+
+        do {
+            $changed = false;
+            foreach ($defKeys as $localKey) {
+                $candidateKey = $mapping[$localKey];
+                if (! isset($componentSchemas[$candidateKey])) {
+                    continue;
+                }
+
+                $rawDef = $defs[$localKey] ?? null;
+                if (! is_array($rawDef)) {
+                    continue;
+                }
+
+                /** @var array<string, mixed> $typedDef */
+                $typedDef = $rawDef;
+                unset($typedDef['$defs']);
+                /** @var array<string, mixed> $rewrittenNode */
+                $rewrittenNode = $this->rewriteOpenApiRefs($typedDef, $mapping);
+                $rewrittenDef = $this->prepareSchemaForJson($rewrittenNode);
+
+                $existingCanonical = $this->canonicalizer->canonicalizeValue($componentSchemas[$candidateKey]);
+                $newCanonical = $this->canonicalizer->canonicalizeValue($rewrittenDef);
+
+                if ($existingCanonical !== $newCanonical) {
+                    $mapping[$localKey] = $this->allocateComponentSchemaKey(
+                        $localKey,
+                        $componentSchemas,
+                        $mapping,
+                        $localKey,
+                    );
+                    $changed = true;
+                }
+            }
+        } while ($changed);
+
+        foreach ($defKeys as $localKey) {
+            $rawDef = $defs[$localKey] ?? null;
+            if (! is_array($rawDef)) {
+                continue;
+            }
+
+            /** @var array<string, mixed> $typedDef */
+            $typedDef = $rawDef;
+            unset($typedDef['$defs']);
+            /** @var array<string, mixed> $rewrittenNode */
+            $rewrittenNode = $this->rewriteOpenApiRefs($typedDef, $mapping);
+            $componentSchemas[$mapping[$localKey]] = $this->prepareSchemaForJson($rewrittenNode);
+        }
+
+        /** @var array<string, mixed> $rewrittenRoot */
+        $rewrittenRoot = $this->rewriteOpenApiRefs($schema, $mapping);
+
+        return $this->prepareSchemaForJson($rewrittenRoot);
+    }
+
+    /**
+     * @param array<string, array<string, mixed>> $componentSchemas
+     * @param array<string, string> $mapping
+     */
+    private function allocateComponentSchemaKey(
+        string $baseKey,
+        array $componentSchemas,
+        array $mapping,
+        string $currentLocalKey,
+    ): string {
+        $otherMapped = [];
+        foreach ($mapping as $k => $v) {
+            if ($k !== $currentLocalKey) {
+                $otherMapped[$v] = true;
+            }
+        }
+
+        $suffix = 2;
+        while (isset($componentSchemas[$baseKey.'_'.$suffix]) || isset($otherMapped[$baseKey.'_'.$suffix])) {
+            ++$suffix;
+        }
+
+        return $baseKey.'_'.$suffix;
+    }
+
+    /**
+     * @param array<string, string> $mapping
+     */
+    private function rewriteOpenApiRefs(mixed $node, array $mapping): mixed
+    {
+        if (! is_array($node)) {
+            return $node;
+        }
+
+        if (array_is_list($node)) {
+            return array_map(
+                fn (mixed $item): mixed => $this->rewriteOpenApiRefs($item, $mapping),
+                $node,
+            );
+        }
+
+        $out = [];
+        foreach ($node as $key => $value) {
+            $strKey = (string) $key;
+            if ($strKey === '$ref' && is_string($value) && str_starts_with($value, '#/$defs/')) {
+                $localDefKey = substr($value, strlen('#/$defs/'));
+                $out[$strKey] = isset($mapping[$localDefKey])
+                    ? '#/components/schemas/'.$mapping[$localDefKey]
+                    : $value;
+
+                continue;
+            }
+
+            if (in_array($strKey, self::SCHEMA_MAP_KEYS, true) && is_array($value)) {
+                $mapped = [];
+                foreach ($value as $subKey => $subVal) {
+                    $mapped[(string) $subKey] = is_array($subVal)
+                        ? $this->rewriteOpenApiRefs($subVal, $mapping)
+                        : $subVal;
+                }
+                $out[$strKey] = $mapped;
+
+                continue;
+            }
+
+            $out[$strKey] = is_array($value)
+                ? $this->rewriteOpenApiRefs($value, $mapping)
+                : $value;
+        }
+
+        return $out;
     }
 
     /**
