@@ -25,5 +25,6 @@ final readonly class IntentRecord
         public ?string $leaseExpiresAtRaw,
         public ?string $expiresAtRaw,
         public ?bool $remoteReplayed,
+        public bool $expiredAtClaim = false,
     ) {}
 }

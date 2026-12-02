@@ -48,7 +48,7 @@ final class OutboxWriterAndAfterCommitTest extends TestCase
             routingScope: 'intra_account',
             accountId: OutboxFixture::ACCOUNT_A,
             scopeId: OutboxFixture::COMPANY_A,
-            originScopeType: 'company',
+            originScopeType: 'scope',
             originScopeId: OutboxFixture::COMPANY_A,
             actorType: 'human',
             actorId: OutboxFixture::ACTOR_A,

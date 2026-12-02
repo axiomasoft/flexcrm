@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexChassis\Outbox\Tests\Integration;
 
+use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Outbox\Consumer\FencedConsumer;
 use FlexChassis\Outbox\Consumer\WorkerLeaseManager;
 use FlexChassis\Outbox\Contracts\ConsumedDelivery;
@@ -14,7 +15,6 @@ use FlexChassis\Outbox\DirtySet\ReconciliationSweeper;
 use FlexChassis\Outbox\DirtySet\RedisDirtySetCoordinator;
 use FlexChassis\Outbox\DirtySet\TenantQuarantinePolicy;
 use FlexChassis\Outbox\DirtySet\TenantSliceResult;
-use FlexChassis\Outbox\Intent\UuidV7;
 use FlexChassis\Outbox\Tests\Support\OutboxFixture;
 use FlexChassis\Outbox\Writer\AfterCommitDirtySetPublisher;
 use FlexChassis\Outbox\Writer\OutboxWriter;

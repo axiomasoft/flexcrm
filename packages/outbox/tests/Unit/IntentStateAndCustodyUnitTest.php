@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace FlexChassis\Outbox\Tests\Unit;
 
+use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Kernel\Tests\Support\FakePgConnection;
 use FlexChassis\Outbox\Contracts\RemoteCustodyRequest;
 use FlexChassis\Outbox\Intent\IntentState;
 use FlexChassis\Outbox\Intent\InvalidIntentTransitionException;
 use FlexChassis\Outbox\Intent\RemoteCustodyEffectStore;
-use FlexChassis\Outbox\Intent\UuidV7;
 use FlexChassis\Outbox\Intent\WireRemoteCustodyTransport;
 use FlexChassis\Outbox\Tests\Support\OutboxFixture;
 use FlexChassis\Outbox\Writer\OutboxIoInTransactionException;
@@ -67,8 +67,9 @@ final class IntentStateAndCustodyUnitTest extends TestCase
         };
 
         $nowMs = 1_795_975_200_000;
-        $callerProto = new WireProtocol(new WireHeaderConfig('FlexCrm', 'crm'), $keys, static fn (): int => $nowMs, static fn (): int => 0);
-        $serverProto = new WireProtocol(new WireHeaderConfig('FlexCrm', 'central'), $keys, static fn (): int => $nowMs, static fn (): int => 0);
+        $cells = ['central', 'crm'];
+        $callerProto = new WireProtocol(new WireHeaderConfig('FlexTest', 'crm', $cells, 'central'), $keys, static fn (): int => $nowMs, static fn (): int => 0);
+        $serverProto = new WireProtocol(new WireHeaderConfig('FlexTest', 'central', $cells, 'central'), $keys, static fn (): int => $nowMs, static fn (): int => 0);
         $op = new WireOperation('cp.quotas.acquire_seat', 'POST', '/internal/v1/entitlements/acquire-seat', true, true);
         $double = new ContractDouble(new DoubleServer($serverProto, $op), FaultMode::Replay);
 
@@ -80,8 +81,8 @@ final class IntentStateAndCustodyUnitTest extends TestCase
             resolveContext: static fn (RemoteCustodyRequest $req): WireContext => WireContext::fromClaims([
                 'account_id' => $req->accountId,
                 'incarnation' => '0194f3a0-0003-7000-8000-000000000004',
-                'company_id' => null,
-                'company_mode' => 'system',
+                'scope_id' => null,
+                'scope_mode' => 'system',
                 'actor_id' => OutboxFixture::ACTOR_A,
                 'active_role_id' => null,
                 'active_role_slug' => null,

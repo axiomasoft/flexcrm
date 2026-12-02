@@ -6,8 +6,10 @@ namespace FlexChassis\Outbox\Tests\Integration;
 
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Outbox\Database\Migrations\IntegrationSchemaInstaller;
 use FlexChassis\Outbox\DirtySet\PhpRedisDirtySetClient;
+use FlexChassis\Outbox\Schema\OutboxRoleMap;
+use FlexChassis\Outbox\Schema\OutboxSchemaConfig;
+use FlexChassis\Outbox\Schema\SchemaDdlBuilder;
 use Illuminate\Database\DatabaseTransactionsManager;
 use Illuminate\Database\PostgresConnection;
 use PDO;
@@ -111,17 +113,18 @@ final class OutboxPgAndRedisTestSupport
         int $daysAhead = 7,
         array $workerRoles = [],
         array $operatorRoles = [],
+        array $readinessRoles = [],
+        ?OutboxSchemaConfig $config = null,
     ): void {
         if ($roleToCellMap === null) {
             $sessionUserRow = $db->selectOne('SELECT session_user AS u');
             $sessionUser = is_object($sessionUserRow) && is_string($sessionUserRow->u ?? null)
                 ? $sessionUserRow->u
-                : 'skm';
+                : 'postgres';
 
-            $roleToCellMap = IntegrationSchemaInstaller::DEFAULT_ROLE_TO_CELL_MAP;
-            if (! array_key_exists($sessionUser, $roleToCellMap)) {
-                $roleToCellMap[$sessionUser] = 'crm';
-            }
+            $roleToCellMap = [
+                $sessionUser => 'crm',
+            ];
             if ($executeRoles === []) {
                 $executeRoles = [$sessionUser];
             }
@@ -133,22 +136,30 @@ final class OutboxPgAndRedisTestSupport
             }
         }
 
-        $installer = new IntegrationSchemaInstaller();
-        $installer->install(
-            db: $db,
-            schema: 'integration',
-            ownerRole: $ownerRole,
+        $resolvedConfig = $config ?? new OutboxSchemaConfig();
+        $roleMap = new OutboxRoleMap(
             roleToCellMap: $roleToCellMap,
-            executeRoles: $executeRoles,
+            publisherRoles: $executeRoles,
             workerRoles: $workerRoles,
             operatorRoles: $operatorRoles,
+            readinessRoles: $readinessRoles,
             utilityReadRoles: $utilityReadRoles,
+            ownerRole: $ownerRole,
             migratorRole: $migratorRole,
             maintenanceRole: $maintenanceRole,
+        );
+
+        $sql = (new SchemaDdlBuilder())->buildInstallSql(
+            config: $resolvedConfig,
+            roleMap: $roleMap,
             anchorUtc: $anchorUtc ?? new DateTimeImmutable('now', new DateTimeZone('UTC')),
             daysBefore: $daysBefore,
             daysAhead: $daysAhead,
         );
+
+        $db->transaction(static function () use ($db, $sql): void {
+            $db->unprepared($sql);
+        });
     }
 
     /**
@@ -202,6 +213,7 @@ final class OutboxPgAndRedisTestSupport
                 "{$testPrefix}:inflight:owners:{{$shard}}",
                 "{$testPrefix}:quarantine:{{$shard}}",
                 "{$testPrefix}:quarantine:failures:{{$shard}}",
+                "{$testPrefix}:claim:cursor:{{$shard}}",
             );
         }
     }

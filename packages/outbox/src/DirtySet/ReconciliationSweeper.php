@@ -4,11 +4,12 @@ declare(strict_types=1);
 
 namespace FlexChassis\Outbox\DirtySet;
 
-use FlexChassis\Kernel\Database\TransactionState;
 use Closure;
+use FlexChassis\Kernel\Database\TransactionState;
 use FlexChassis\Outbox\Consumer\WorkerLease;
 use FlexChassis\Outbox\Consumer\WorkerLeaseManager;
 use FlexChassis\Outbox\Contracts\DirtySetSignalInterface;
+use FlexChassis\Outbox\Support\ErrorRedactor;
 use FlexChassis\Outbox\Writer\OutboxIoInTransactionException;
 use Illuminate\Database\ConnectionInterface;
 use InvalidArgumentException;
@@ -70,7 +71,7 @@ final readonly class ReconciliationSweeper
         try {
             return $this->executeSweep($leaseDb, $leaseManager, $lease);
         } finally {
-            if ($lease !== null && $leaseDb !== null && $leaseManager !== null && $leaseDb->transactionLevel() === 0) {
+            if ($lease !== null && $leaseDb !== null && $leaseManager !== null && ! TransactionState::isOpen($leaseDb)) {
                 try {
                     $leaseManager->release($leaseDb, $lease);
                 } catch (Throwable) {
@@ -135,7 +136,7 @@ final readonly class ReconciliationSweeper
             } catch (OutboxIoInTransactionException $e) {
                 throw $e;
             } catch (Throwable $e) {
-                $failedAccounts[$target->accountId] = $e->getMessage();
+                $failedAccounts[$target->accountId] = ErrorRedactor::redact($e);
             }
         }
 

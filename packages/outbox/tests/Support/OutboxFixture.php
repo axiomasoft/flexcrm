@@ -7,7 +7,7 @@ namespace FlexChassis\Outbox\Tests\Support;
 use DateTimeImmutable;
 use DateTimeZone;
 use FlexChassis\Kernel\Events\EventEnvelope;
-use FlexChassis\Outbox\Intent\UuidV7;
+use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Outbox\Writer\OutboxWriter;
 
 final class OutboxFixture
@@ -47,7 +47,7 @@ final class OutboxFixture
             routingScope: $routingScope,
             accountId: $accountId,
             scopeId: $routingScope === 'intra_account' ? self::COMPANY_A : null,
-            originScopeType: $routingScope === 'intra_account' ? 'company' : 'control_plane',
+            originScopeType: $routingScope === 'intra_account' ? 'scope' : 'control_plane',
             originScopeId: $routingScope === 'intra_account' ? self::COMPANY_A : $accountId,
             actorType: 'human',
             actorId: self::ACTOR_A,

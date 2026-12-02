@@ -32,12 +32,15 @@ final readonly class RemoteCustodyEffectStore
 
     private CustodyEffectRepository $repository;
 
+    private CustodyStateMap $states;
+
     public function __construct(
         private string $schema = 'integration',
         private string $table = 'effects',
         private bool $useDefinerRoutines = true,
         private bool $rejectFloats = false,
         ?JcsCanonicalizer $jcs = null,
+        ?CustodyStateMap $states = null,
     ) {
         if (preg_match(self::IDENTIFIER_PATTERN, $this->schema) !== 1
             || preg_match(self::IDENTIFIER_PATTERN, $this->table) !== 1
@@ -46,7 +49,8 @@ final readonly class RemoteCustodyEffectStore
         }
 
         $this->jcs = $jcs ?? new JcsCanonicalizer();
-        $this->repository = new CustodyEffectRepository($schema, $table);
+        $this->states = $states ?? new CustodyStateMap();
+        $this->repository = new CustodyEffectRepository($schema, $table, $this->states);
     }
 
     /**
@@ -62,8 +66,9 @@ final readonly class RemoteCustodyEffectStore
         string $effectKind,
         string $idempotencyKey,
         array $payload,
-        string $initialStatus = 'pending_local',
+        ?string $initialStatus = null,
     ): array {
+        $resolvedInitialStatus = $initialStatus ?? $this->states->initialStatus;
         $raw = json_encode(
             $payload === [] ? (object) [] : $payload,
             JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION,
@@ -77,11 +82,11 @@ final readonly class RemoteCustodyEffectStore
             $effectKind,
             $idempotencyKey,
             $digest,
-            $initialStatus,
+            $resolvedInitialStatus,
         ): CustodyEffectRecord {
             return $this->useDefinerRoutines
-                ? $this->repository->allocateViaDefiner($tx, $accountId, $scopeId, $effectKind, $idempotencyKey, $digest, $initialStatus)
-                : $this->repository->allocateDirect($tx, $accountId, $scopeId, $effectKind, $idempotencyKey, $digest, $initialStatus);
+                ? $this->repository->allocateViaDefiner($tx, $accountId, $scopeId, $effectKind, $idempotencyKey, $digest, $resolvedInitialStatus)
+                : $this->repository->allocateDirect($tx, $accountId, $scopeId, $effectKind, $idempotencyKey, $digest, $resolvedInitialStatus);
         };
 
         $record = $db->transactionLevel() === 0
@@ -185,15 +190,20 @@ final readonly class RemoteCustodyEffectStore
         string $idempotencyKey,
         array $payload,
         ?string $traceparent = null,
-        string $initialStatus = 'pending_local',
-        string $successStatus = 'mark_recorded',
-        string $failureStatus = 'archive_failed',
+        ?string $initialStatus = null,
+        ?string $successStatus = null,
+        ?string $failureStatus = null,
     ): array {
         if (TransactionState::isOpen($db)) {
             throw new OutboxIoInTransactionException(
                 'RemoteCustodyEffectStore::executeThreePhase() requires transactionLevel() === 0.'
             );
         }
+
+        $resolvedInitial = $initialStatus ?? $this->states->initialStatus;
+        $resolvedSuccess = $successStatus ?? $this->states->successStatus;
+        $resolvedFailure = $failureStatus ?? $this->states->failureStatus;
+        $uncertainStatus = $this->states->uncertainStatus;
 
         $prepared = $this->prepareOperation(
             $db,
@@ -202,11 +212,11 @@ final readonly class RemoteCustodyEffectStore
             $effectKind,
             $idempotencyKey,
             $payload,
-            $initialStatus,
+            $resolvedInitial,
         );
         $record = $prepared['record'];
 
-        if ($record->status === $successStatus || $record->status === $failureStatus) {
+        if ($record->status === $resolvedSuccess || $record->status === $resolvedFailure) {
             return [
                 'record' => $record,
                 'receipt' => null,
@@ -226,7 +236,7 @@ final readonly class RemoteCustodyEffectStore
         );
 
         $receipt = null;
-        $targetStatus = 'uncertain';
+        $targetStatus = $uncertainStatus;
         $remoteReplayed = false;
         $remoteStatus = null;
         $resultData = null;
@@ -236,27 +246,30 @@ final readonly class RemoteCustodyEffectStore
             $receipt = $this->dispatchRemote($db, $transport, $request);
             $remoteReplayed = $receipt->replayed;
             $remoteStatus = $receipt->result->status;
+            $problemRetryable = ($receipt->result->problem->retryable ?? null) === true;
 
             if ($receipt->result->outcome === WireOutcome::Applied) {
-                $targetStatus = $successStatus;
+                $targetStatus = $resolvedSuccess;
                 $resultData = $receipt->result->data !== null ? get_object_vars($receipt->result->data) : null;
-            } elseif ($receipt->result->outcome === WireOutcome::Unknown
+            } elseif (
+                $receipt->result->outcome === WireOutcome::Unknown
+                || $problemRetryable
                 || in_array($receipt->result->status, [408, 409, 429], true)
                 || $receipt->result->status >= 500
             ) {
-                // S05: Never clear custody on timeout / unknown / 409 / 5xx.
-                $targetStatus = 'uncertain';
+                // S05: Never clear custody on timeout / unknown / retryable / 409 / 5xx.
+                $targetStatus = $uncertainStatus;
                 $errorCode = is_string($receipt->result->problem->error_code ?? null)
                     ? $receipt->result->problem->error_code
                     : 'remote_outcome_uncertain';
             } else {
-                $targetStatus = $failureStatus;
+                $targetStatus = $resolvedFailure;
                 $errorCode = is_string($receipt->result->problem->error_code ?? null)
                     ? $receipt->result->problem->error_code
                     : 'remote_rejected';
             }
         } catch (Throwable $e) {
-            $targetStatus = 'uncertain';
+            $targetStatus = $uncertainStatus;
             $errorCode = 'transport_exception';
         }
 
@@ -274,14 +287,14 @@ final readonly class RemoteCustodyEffectStore
                 errorCode: $errorCode,
             );
         } catch (CustodyCasConflictException $e) {
-            if ($targetStatus !== $successStatus || $record->status === 'uncertain') {
+            if ($targetStatus !== $resolvedSuccess || $record->status === $uncertainStatus) {
                 throw $e;
             }
             $finalize = $this->finalizeCas(
                 db: $db,
                 id: $record->id,
                 scopeId: $record->scopeId,
-                expectedStatus: 'uncertain',
+                expectedStatus: $uncertainStatus,
                 operationId: $record->operationId,
                 targetStatus: $targetStatus,
                 remoteReplayed: $remoteReplayed,

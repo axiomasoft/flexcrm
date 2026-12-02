@@ -7,19 +7,25 @@ namespace FlexChassis\Outbox\Tests\Support;
 use FlexChassis\Outbox\DirtySet\DirtySetRedisInterface;
 
 /**
- * Deterministic in-memory Redis 7 ZSET + Lua ZMPOP simulator for offline unit tests.
+ * Deterministic in-memory Redis 7 ZSET + Lua simulator (including claim_next_v3 rotating cursor
+ * and lazy quarantine pruning) for offline unit tests.
  */
 final class InMemoryDirtySetRedis implements DirtySetRedisInterface
 {
     /** @var array<string, array<string, int>> */
     public array $zsets = [];
 
-    /** @var array<string, array<string, int>> */
+    /** @var array<string, array<string, int|string>> */
     public array $hashes = [];
+
+    /** @var array<string, string> */
+    public array $strings = [];
 
     public bool $failOnZAddNx = false;
 
     public bool $failOnQuarantine = false;
+
+    public bool $failOnSettle = false;
 
     public int $lastBudgetMs = 0;
 
@@ -105,8 +111,13 @@ final class InMemoryDirtySetRedis implements DirtySetRedisInterface
      */
     public function evalLua(string $script, array $keys, array $args): mixed
     {
-        if (str_contains($script, 'claim_next_v2') || str_contains($script, 'ZMPOP')) {
-            [$dirtyKey, $inflightKey, $quarantineKey, $ownersKey] = $keys;
+        if (str_contains($script, 'claim_next_v3') || str_contains($script, 'claim_next_v2') || str_contains($script, 'ZMPOP')) {
+            $dirtyKey = $keys[0];
+            $inflightKey = $keys[1];
+            $quarantineKey = $keys[2];
+            $ownersKey = $keys[3];
+            $cursorKey = $keys[4] ?? null;
+
             $nowMs = (int) $args[0];
             $inflightTtlMs = (int) $args[1];
             $maxPromote = (int) $args[2];
@@ -123,7 +134,7 @@ final class InMemoryDirtySetRedis implements DirtySetRedisInterface
                 $qScore = $this->zsets[$quarantineKey][$member] ?? null;
                 if ($qScore === null || $qScore <= $nowMs) {
                     unset($this->zsets[$quarantineKey][$member]);
-                    $this->zAddNx($dirtyKey, $nowMs, $member);
+                    $this->zAddNx($dirtyKey, $nowMs, (string) $member);
                 }
                 $promoted++;
             }
@@ -137,27 +148,112 @@ final class InMemoryDirtySetRedis implements DirtySetRedisInterface
                     break;
                 }
                 unset($this->zsets[$quarantineKey][$member]);
-                $this->zAddNx($dirtyKey, $nowMs, $member);
+                $this->zAddNx($dirtyKey, $nowMs, (string) $member);
                 $released++;
             }
 
-            // 3. Paginated scan without popping inflight/quarantined accounts.
-            $claim = false;
-            foreach ($this->zRangeWithScores($dirtyKey, 0, 511) as $member => $dirtyScore) {
-                $member = (string) $member;
-                if ($this->zScore($inflightKey, $member) > $nowMs || $this->zScore($quarantineKey, $member) > $nowMs) {
-                    continue;
+            // 3. Fair rotating-cursor scan + lazy quarantine pruning
+            $total = $this->zCard($dirtyKey);
+            if ($total === 0) {
+                if ($cursorKey !== null) {
+                    unset($this->strings[$cursorKey]);
                 }
-                $this->zRem($dirtyKey, $member);
-                $this->zRem($quarantineKey, $member);
-                $expiresAt = $nowMs + $inflightTtlMs;
-                $this->zAdd($inflightKey, $expiresAt, $member);
-                $this->hashes[$ownersKey][$member] = (string) $args[3];
-                $claim = [$member, (string) $dirtyScore, (string) $expiresAt];
-                break;
+
+                return false;
+            }
+
+            $startOffset = $cursorKey !== null ? (int) ($this->strings[$cursorKey] ?? 0) : 0;
+            if ($startOffset < 0 || $startOffset >= $total) {
+                $startOffset = 0;
+            }
+
+            $claim = false;
+            $pageSize = 64;
+            $maxScan = 512;
+            $scanned = 0;
+            $offset = $startOffset;
+
+            while ($scanned < $maxScan && $claim === false) {
+                $page = $this->zRangeWithScores($dirtyKey, $offset, $offset + $pageSize - 1);
+                if ($page === []) {
+                    if ($offset > 0) {
+                        $offset = 0;
+                    } else {
+                        break;
+                    }
+                } else {
+                    $removedFromDirty = 0;
+                    foreach ($page as $member => $dirtyScore) {
+                        $member = (string) $member;
+                        $scanned++;
+
+                        $qScore = $this->zScore($quarantineKey, $member);
+                        if ($qScore !== null && $qScore > $nowMs) {
+                            $this->zRem($dirtyKey, $member);
+                            $removedFromDirty++;
+                        } else {
+                            $lScore = $this->zScore($inflightKey, $member);
+                            if (! ($lScore !== null && $lScore > $nowMs)) {
+                                $expiresAt = $nowMs + $inflightTtlMs;
+                                $this->zRem($dirtyKey, $member);
+                                $this->zRem($quarantineKey, $member);
+                                $this->zAdd($inflightKey, $expiresAt, $member);
+                                $this->hashes[$ownersKey][$member] = (string) $args[3];
+                                $claim = [$member, (string) $dirtyScore, (string) $expiresAt];
+                                break;
+                            }
+                        }
+                    }
+
+                    $entriesInPage = count($page);
+                    $offset = $offset + $entriesInPage - $removedFromDirty;
+                    if ($entriesInPage < $pageSize) {
+                        if ($startOffset > 0) {
+                            $offset = 0;
+                            $startOffset = 0;
+                        } else {
+                            break;
+                        }
+                    }
+                }
+            }
+
+            if ($cursorKey !== null) {
+                $remaining = $this->zCard($dirtyKey);
+                if ($remaining === 0 || $offset >= $remaining) {
+                    unset($this->strings[$cursorKey]);
+                } else {
+                    $this->strings[$cursorKey] = (string) $offset;
+                }
             }
 
             return $claim;
+        }
+
+        if (str_contains($script, 'HINCRBY')) {
+            if ($this->failOnQuarantine) {
+                throw new \RuntimeException('Simulated Redis outage during quarantine.');
+            }
+            [$dirtyKey, $inflightKey, $ownersKey, $quarantineKey, $failuresKey] = $keys;
+            [$member, $nowMs, $token] = $args;
+            $member = (string) $member;
+            $nowMs = (int) $nowMs;
+            $lease = $this->zScore($inflightKey, $member);
+            if ($lease === null || $lease <= $nowMs || ($this->hashes[$ownersKey][$member] ?? null) !== $token) {
+                return false;
+            }
+            $failures = $this->hIncrBy($failuresKey, $member, 1);
+            $releaseAt = $nowMs + (int) $args[2 + min($failures, count($args) - 3)];
+            $this->zAdd($quarantineKey, $releaseAt, $member);
+            $this->zRem($dirtyKey, $member);
+            $this->zRem($inflightKey, $member);
+            $this->hDel($ownersKey, $member);
+
+            return (string) $releaseAt;
+        }
+
+        if ($this->failOnSettle) {
+            throw new \RuntimeException('Simulated Redis outage during settlement.');
         }
 
         [$dirtyKey, $inflightKey, $ownersKey] = $keys;
@@ -167,21 +263,6 @@ final class InMemoryDirtySetRedis implements DirtySetRedisInterface
         $lease = $this->zScore($inflightKey, $member);
         if ($lease === null || $lease <= $nowMs || ($this->hashes[$ownersKey][$member] ?? null) !== $token) {
             return false;
-        }
-
-        if (str_contains($script, 'HINCRBY')) {
-            if ($this->failOnQuarantine) {
-                throw new \RuntimeException('Simulated Redis outage during quarantine.');
-            }
-            [, , , $quarantineKey, $failuresKey] = $keys;
-            $failures = $this->hIncrBy($failuresKey, $member, 1);
-            $releaseAt = $nowMs + (int) $args[2 + min($failures, count($args) - 3)];
-            $this->zAdd($quarantineKey, $releaseAt, $member);
-            $this->zRem($dirtyKey, $member);
-            $this->zRem($inflightKey, $member);
-            $this->hDel($ownersKey, $member);
-
-            return (string) $releaseAt;
         }
 
         $nextScore = 0;
@@ -201,7 +282,7 @@ final class InMemoryDirtySetRedis implements DirtySetRedisInterface
 
     public function hIncrBy(string $key, string $field, int $increment): int
     {
-        $val = ($this->hashes[$key][$field] ?? 0) + $increment;
+        $val = ((int) ($this->hashes[$key][$field] ?? 0)) + $increment;
         $this->hashes[$key][$field] = $val;
 
         return $val;

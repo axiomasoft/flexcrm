@@ -18,9 +18,9 @@ use SplFileInfo;
  */
 final class ChassisProductLiteralTest extends TestCase
 {
-    private const string FORBIDDEN_SRC_PATTERN = '/\b(?:flexcrm|edufy|school_id|construction|smeta|vaulter|tariffler|billium|commerz|azguard|ks2)\b|402-fz|Illuminate\\\\Database\\\\Eloquent|curl_(?:init|exec)|CURL_LOCK_DATA_COOKIE|pg_(?:try_)?advisory_lock\(|PARTITION\s+OF\s+.*\s+DEFAULT/i';
+    private const string FORBIDDEN_SRC_PATTERN = '/\b(?:flexcrm|edufy|school_id|construction|smeta|vaulter|packman|tariffler|billium|commerz|azguard|ks2|company_id|cp_runtime|crm_core_runtime|office_files_runtime|comms_social_runtime|ai_gateway_runtime|mark_recorded|archive_pending|archive_completed|archive_failed)\b|402-fz|Illuminate\\\\Database\\\\Eloquent|curl_(?:init|exec)|CURL_LOCK_DATA_COOKIE|pg_(?:try_)?advisory_lock\(|PARTITION\s+OF\s+.*\s+DEFAULT/i';
 
-    private const string FORBIDDEN_DB_PATTERN = '/\b(?:flexcrm|edufy|school_id|construction)\b|Illuminate\\\\Database\\\\Eloquent|pg_(?:try_)?advisory_lock\(|PARTITION\s+OF\s+.*\s+DEFAULT/i';
+    private const string FORBIDDEN_DB_PATTERN = '/\b(?:flexcrm|edufy|school_id|construction|vaulter|packman|company_id|cp_runtime|crm_core_runtime|office_files_runtime|comms_social_runtime|ai_gateway_runtime|mark_recorded|archive_pending|archive_completed|archive_failed)\b|Illuminate\\\\Database\\\\Eloquent|pg_(?:try_)?advisory_lock\(|PARTITION\s+OF\s+.*\s+DEFAULT/i';
 
     public function test_outbox_src_and_database_contain_zero_forbidden_terms(): void
     {
@@ -41,6 +41,7 @@ final class ChassisProductLiteralTest extends TestCase
 
     public function test_maintenance_migration_runs_outside_transaction(): void
     {
+        require_once dirname(__DIR__, 2).'/database/migrations/integration_schema_installer.php';
         $installer = new IntegrationSchemaInstaller();
         $migration = $installer->createMaintenanceMigration(new DateTimeImmutable('2026-11-20T00:00:00+00:00'));
 

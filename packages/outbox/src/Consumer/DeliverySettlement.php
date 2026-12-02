@@ -6,6 +6,8 @@ namespace FlexChassis\Outbox\Consumer;
 
 use Closure;
 use FlexChassis\Outbox\Contracts\ConsumedDelivery;
+use FlexChassis\Outbox\Support\ErrorRedactor;
+use FlexChassis\Wire\WireError;
 use Illuminate\Database\ConnectionInterface;
 use stdClass;
 use Throwable;
@@ -31,7 +33,7 @@ final readonly class DeliverySettlement
         /** @var bool $acked */
         $acked = $db->transaction(static function (ConnectionInterface $tx) use ($qSchema, $delivery, $workerLease): bool {
             $row = $tx->selectOne(
-                "SELECT {$qSchema}.ackdelivery(
+                "SELECT {$qSchema}.ack_delivery_v1(
                     CAST(? AS timestamptz(6)),
                     CAST(? AS uuid),
                     CAST(? AS uuid),
@@ -87,7 +89,7 @@ final readonly class DeliverySettlement
         ): array {
             $row = $tx->selectOne(
                 "SELECT released, new_state, out_of_order_deferrals, attempts
-                   FROM {$qSchema}.releasedelivery(
+                   FROM {$qSchema}.release_delivery_v1(
                        CAST(? AS timestamptz(6)),
                        CAST(? AS uuid),
                        CAST(? AS uuid),
@@ -155,12 +157,14 @@ final readonly class DeliverySettlement
             $error,
             $workerLease,
         ): array {
-            $code = (string) $error->getCode();
-            $errorCode = $code !== '' && $code !== '0' ? $code : 'consumer_handler_failed';
+            $rawCode = $error instanceof WireError ? $error->errorCode : (string) $error->getCode();
+            $errorCode = preg_match('/\A[a-z][a-z0-9_.-]{1,62}\z/', $rawCode) === 1
+                ? $rawCode
+                : 'consumer_handler_failed';
 
             $row = $tx->selectOne(
                 "SELECT recorded, new_state, attempts
-                   FROM {$qSchema}.faildelivery(
+                   FROM {$qSchema}.fail_delivery_v1(
                        CAST(? AS timestamptz(6)),
                        CAST(? AS uuid),
                        CAST(? AS uuid),
@@ -176,7 +180,7 @@ final readonly class DeliverySettlement
                     $delivery->leaseToken,
                     $backoffSeconds,
                     $errorCode,
-                    $error->getMessage(),
+                    ErrorRedactor::redact($error),
                     $workerLease?->leaseKey ?? $delivery->workerLeaseKey,
                     $workerLease?->fencingToken ?? $delivery->workerFencingToken,
                 ],

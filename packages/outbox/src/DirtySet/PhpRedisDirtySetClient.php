@@ -16,6 +16,9 @@ final class PhpRedisDirtySetClient implements DirtySetRedisInterface
 {
     private ?Redis $redis;
 
+    /** @var array<string, string> script => sha1 */
+    private array $loadedShas = [];
+
     public function __construct(
         private readonly string $host = '127.0.0.1',
         private readonly int $port = 6379,
@@ -130,14 +133,40 @@ final class PhpRedisDirtySetClient implements DirtySetRedisInterface
     public function evalLua(string $script, array $keys, array $args): mixed
     {
         $allArgs = array_merge($keys, array_map(static fn (string|int $v): string => (string) $v, $args));
+        $numKeys = count($keys);
         $client = $this->connection();
-        $client->clearLastError();
-        $res = $client->eval($script, $allArgs, count($keys));
+        $sha = $this->loadedShas[$script] ??= sha1($script);
 
-        $err = $client->getLastError();
+        $client->clearLastError();
+        $err = null;
+        $res = false;
+        try {
+            $res = $client->evalSha($sha, $allArgs, $numKeys);
+            $err = $client->getLastError();
+        } catch (\Throwable $failure) {
+            if (! str_contains($failure->getMessage(), 'NOSCRIPT')) {
+                throw $failure;
+            }
+            $err = $failure->getMessage();
+        }
+
+        if (is_string($err) && str_contains($err, 'NOSCRIPT')) {
+            $client->clearLastError();
+            $loaded = $client->script('load', $script);
+            if (! is_string($loaded) || $loaded === '') {
+                $loadErr = $client->getLastError() ?: 'unknown SCRIPT LOAD error';
+                $client->clearLastError();
+                throw new RuntimeException('Redis SCRIPT LOAD failed: '.$loadErr);
+            }
+            $this->loadedShas[$script] = $loaded;
+            $client->clearLastError();
+            $res = $client->evalSha($loaded, $allArgs, $numKeys);
+            $err = $client->getLastError();
+        }
+
         if (is_string($err) && $err !== '') {
             $client->clearLastError();
-            throw new RuntimeException(sprintf('Redis Lua eval error: %s', $err));
+            throw new RuntimeException(sprintf('Redis Lua evalSha error: %s', $err));
         }
 
         return $res;

@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace FlexChassis\Outbox\Intent;
 
-use FlexChassis\Kernel\Database\TransactionState;
 use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
+use FlexChassis\Kernel\Database\TransactionState;
+use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Outbox\Contracts\RemoteCustodyRequest;
 use FlexChassis\Outbox\Contracts\RemoteCustodyTransportInterface;
+use FlexChassis\Outbox\Support\ErrorRedactor;
 use FlexChassis\Outbox\Writer\OutboxIoInTransactionException;
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
 use FlexChassis\Wire\Jcs\JcsDigest;
@@ -206,7 +208,7 @@ final readonly class IntentWorker
 
         foreach ($claimed as $intent) {
             if ($claimFromState === IntentState::Pending) {
-                if ($intent->expiresAtRaw !== null && new DateTimeImmutable($intent->expiresAtRaw) <= new DateTimeImmutable('now', new DateTimeZone('UTC'))) {
+                if ($intent->expiredAtClaim) {
                     $this->repository->transition($db, $intent, IntentState::ExpiredStale, null, null, 'intent_expired', 'Intent TTL elapsed before dispatch.');
                     $expiredStale++;
 
@@ -252,9 +254,13 @@ final readonly class IntentWorker
                     'revision' => $receipt->result->revision,
                 ], JSON_THROW_ON_ERROR);
 
+                $problemRetryable = ($receipt->result->problem->retryable ?? null) === true;
+
                 if ($receipt->result->outcome === WireOutcome::Applied) {
                     $targetState = $this->successTerminalState;
-                } elseif ($receipt->result->outcome === WireOutcome::Unknown
+                } elseif (
+                    $receipt->result->outcome === WireOutcome::Unknown
+                    || $problemRetryable
                     || in_array($receipt->result->status, [408, 409, 429], true)
                     || $receipt->result->status >= 500
                 ) {
@@ -271,7 +277,7 @@ final readonly class IntentWorker
             } catch (Throwable $e) {
                 $targetState = IntentState::Uncertain;
                 $errorCode = 'transport_exception';
-                $errorDetail = $e->getMessage();
+                $errorDetail = ErrorRedactor::redact($e);
             }
 
             $this->repository->transition($db, $intent, $targetState, $remoteReplayed, $receiptJson, $errorCode, $errorDetail);

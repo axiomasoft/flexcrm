@@ -48,9 +48,14 @@ final readonly class FencedConsumer
         ?int $deferDelayOverrideSeconds = null,
         ?int $retryDelayOverrideSeconds = null,
         ?Closure $randomInt = null,
+        private string $scopeColumn = 'scope_id',
     ) {
         if (preg_match(self::IDENTIFIER_PATTERN, $this->schema) !== 1) {
             throw new InvalidArgumentException(sprintf('Invalid consumer schema "%s".', $this->schema));
+        }
+
+        if (preg_match(self::IDENTIFIER_PATTERN, $this->scopeColumn) !== 1) {
+            throw new InvalidArgumentException(sprintf('Invalid consumer scopeColumn "%s".', $this->scopeColumn));
         }
 
         if ($this->maxDeferrals < 1) {
@@ -110,7 +115,7 @@ final readonly class FencedConsumer
                     && $minOtherActive < $envelope->orderingSeq;
 
                 if ($this->enforceOrdering && ($hasEarlierPending || $envelope->orderingSeq > $expectedNext)) {
-                    $res = $this->releaseDelivery($db, $delivery, $workerLease);
+                    $res = $this->releaseDelivery($db, $delivery, $lease);
                     $deferred++;
                     if ($res['newState'] === 'dead_letter') {
                         $deadLettered++;
@@ -130,16 +135,15 @@ final readonly class FencedConsumer
                     $error = $e;
                 }
 
-                $transactionLevel = $db->transactionLevel();
                 if ($error instanceof RuntimePoisonedException) {
                     throw $error;
                 }
-                if ($transactionLevel !== 0) {
+                if (TransactionState::isOpen($db)) {
                     throw new RuntimePoisonedException('Consumer handler left an open database transaction.', 0, $error);
                 }
 
                 if ($error instanceof OutOfOrderDeliveryException) {
-                    $res = $this->releaseDelivery($db, $delivery, $workerLease);
+                    $res = $this->releaseDelivery($db, $delivery, $lease);
                     $deferred++;
                     if ($res['newState'] === 'dead_letter') {
                         $deadLettered++;
@@ -148,7 +152,7 @@ final readonly class FencedConsumer
                     continue;
                 }
                 if ($error !== null) {
-                    $res = $this->failDelivery($db, $delivery, $error, $workerLease);
+                    $res = $this->failDelivery($db, $delivery, $error, $lease);
                     $failed++;
                     if ($res['newState'] === 'dead_letter') {
                         $deadLettered++;
@@ -157,7 +161,7 @@ final readonly class FencedConsumer
                     continue;
                 }
 
-                $ackedOk = $this->ackDelivery($db, $delivery, $workerLease);
+                $ackedOk = $this->ackDelivery($db, $delivery, $lease);
                 if (! $ackedOk) {
                     throw new WorkerLeaseLostException(sprintf(
                         'Lost lease fence while acknowledging delivery "%s" for consumer "%s".',
@@ -182,7 +186,7 @@ final readonly class FencedConsumer
             $failedBatch = true;
             throw $e;
         } finally {
-            if ($workerLease === null && $db->transactionLevel() === 0) {
+            if ($workerLease === null && ! TransactionState::isOpen($db)) {
                 try {
                     $leaseManager->release($db, $lease);
                 } catch (Throwable $releaseError) {
@@ -243,17 +247,14 @@ final readonly class FencedConsumer
         ConnectionInterface $db,
         string $consumerName,
         string $workerId,
-        int $limit = 50,
-        ?WorkerLease $workerLease = null,
+        int $limit,
+        WorkerLease $workerLease,
         int $leaseTtlSeconds = self::DEFAULT_LEASE_TTL_SECONDS,
     ): array {
-        $workerLease ??= $this->acquireDeliveryWorkerLease(
-            $db,
-            new WorkerLeaseManager($this->schema),
-            $consumerName,
-            $workerId,
-            $leaseTtlSeconds,
-        );
+        if (TransactionState::isOpen($db)) {
+            throw new OutboxIoInTransactionException('FencedConsumer::claimBatch() must run outside any open transaction.');
+        }
+
         $qSchema = '"'.$this->schema.'"';
 
         /** @var list<mixed> $rows */
@@ -312,7 +313,7 @@ final readonly class FencedConsumer
                 producerCell: (string) $data['producer_cell'],
                 routingScope: (string) $data['routing_scope'],
                 accountId: (string) $data['account_id'],
-                scopeId: isset($data['company_id']) && is_string($data['company_id']) ? $data['company_id'] : null,
+                scopeId: isset($data[$this->scopeColumn]) && is_string($data[$this->scopeColumn]) ? $data[$this->scopeColumn] : null,
                 originScopeType: (string) $data['origin_scope_type'],
                 originScopeId: (string) $data['origin_scope_id'],
                 actorType: (string) $data['actor_type'],

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexChassis\Outbox\Intent;
 
+use FlexChassis\Kernel\Identifiers\UuidV7;
 use Illuminate\Database\ConnectionInterface;
 use LogicException;
 use stdClass;
@@ -12,7 +13,11 @@ use Throwable;
 /** @internal */
 final readonly class CustodyEffectRepository
 {
-    public function __construct(private string $schema, private string $table) {}
+    public function __construct(
+        private string $schema,
+        private string $table,
+        private CustodyStateMap $states = new CustodyStateMap(),
+    ) {}
 
     public function allocateViaDefiner(
         ConnectionInterface $tx,
@@ -191,6 +196,7 @@ final readonly class CustodyEffectRepository
         }
 
         if ($currentStatus === $expectedStatus) {
+            $isTerminalSuccess = $this->states->isTerminalSuccess($targetStatus);
             $affected = $tx->update(
                 "UPDATE {$qTable}
                     SET status = ?,
@@ -200,7 +206,7 @@ final readonly class CustodyEffectRepository
                         error_code = ?,
                         updated_at = pg_catalog.clock_timestamp(),
                         completed_at = CASE
-                            WHEN ? IN ('mark_recorded', 'archive_completed', 'completed')
+                            WHEN CAST(? AS boolean)
                                 THEN COALESCE(completed_at, pg_catalog.clock_timestamp())
                             ELSE completed_at
                         END
@@ -214,7 +220,7 @@ final readonly class CustodyEffectRepository
                     $remoteStatus,
                     $resultJson,
                     $errorCode,
-                    $targetStatus,
+                    $isTerminalSuccess ? 'true' : 'false',
                     $id,
                     $scopeId,
                     $expectedStatus,

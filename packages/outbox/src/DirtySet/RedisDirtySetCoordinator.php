@@ -24,10 +24,12 @@ final readonly class RedisDirtySetCoordinator implements DirtySetSignalInterface
     public const int DEFAULT_TAIL_DELAY_MS = 50;
 
     private const string CLAIM_LUA_SCRIPT = <<<'LUA'
+-- claim_next_v3: fair rotating-cursor scan + lazy quarantine pruning (eliminates >512 starvation)
 local nowMs = tonumber(ARGV[1])
 local inflightTtlMs = tonumber(ARGV[2])
 local maxPromote = tonumber(ARGV[3])
 
+-- 1. Promote expired inflight leases
 local expiredInflight = redis.call('ZRANGEBYSCORE', KEYS[2], '-inf', nowMs, 'LIMIT', 0, maxPromote)
 for _, member in ipairs(expiredInflight) do
     redis.call('ZREM', KEYS[2], member)
@@ -41,42 +43,84 @@ for _, member in ipairs(expiredInflight) do
     end
 end
 
+-- 2. Promote expired quarantines
 local releasedQuarantine = redis.call('ZRANGEBYSCORE', KEYS[3], '-inf', nowMs, 'LIMIT', 0, maxPromote)
 for _, member in ipairs(releasedQuarantine) do
     redis.call('ZREM', KEYS[3], member)
     redis.call('ZADD', KEYS[1], 'NX', nowMs, member)
 end
 
--- claim_next_v2: paginated ZRANGE scan prevents head-of-line starvation beyond 64 inflight/quarantined accounts
+-- 3. Fair rotating-cursor scan + lazy quarantine pruning
+local total = redis.call('ZCARD', KEYS[1])
+if total == 0 then
+    redis.call('DEL', KEYS[5])
+    return false
+end
+
+local startOffset = tonumber(redis.call('GET', KEYS[5]) or '0')
+if not startOffset or startOffset < 0 or startOffset >= total then
+    startOffset = 0
+end
+
 local claim = false
-local offset = 0
 local pageSize = 64
 local maxScan = 512
-while offset < maxScan and not claim do
+local scanned = 0
+local offset = startOffset
+
+while scanned < maxScan and not claim do
     local page = redis.call('ZRANGE', KEYS[1], offset, offset + pageSize - 1, 'WITHSCORES')
     if #page == 0 then
-        break
-    end
-    for i = 1, #page, 2 do
-        local member = page[i]
-        local dirtyScore = page[i + 1]
-        local lease = redis.call('ZSCORE', KEYS[2], member)
-        local quarantine = redis.call('ZSCORE', KEYS[3], member)
-        if not (lease and tonumber(lease) > nowMs) and not (quarantine and tonumber(quarantine) > nowMs) then
-            local expiresAt = nowMs + inflightTtlMs
-            redis.call('ZREM', KEYS[1], member)
-            redis.call('ZREM', KEYS[3], member)
-            redis.call('ZADD', KEYS[2], expiresAt, member)
-            redis.call('HSET', KEYS[4], member, ARGV[4])
-            claim = {member, tostring(dirtyScore), tostring(expiresAt)}
+        if offset > 0 then
+            offset = 0
+        else
             break
         end
+    else
+        local removedFromDirty = 0
+        for i = 1, #page, 2 do
+            local member = page[i]
+            local dirtyScore = page[i + 1]
+            scanned = scanned + 1
+
+            local quarantine = redis.call('ZSCORE', KEYS[3], member)
+            if quarantine and tonumber(quarantine) > nowMs then
+                redis.call('ZREM', KEYS[1], member)
+                removedFromDirty = removedFromDirty + 1
+            else
+                local lease = redis.call('ZSCORE', KEYS[2], member)
+                if not (lease and tonumber(lease) > nowMs) then
+                    local expiresAt = nowMs + inflightTtlMs
+                    redis.call('ZREM', KEYS[1], member)
+                    redis.call('ZREM', KEYS[3], member)
+                    redis.call('ZADD', KEYS[2], expiresAt, member)
+                    redis.call('HSET', KEYS[4], member, ARGV[4])
+                    claim = {member, tostring(dirtyScore), tostring(expiresAt)}
+                    break
+                end
+            end
+        end
+
+        local entriesInPage = math.floor(#page / 2)
+        offset = offset + entriesInPage - removedFromDirty
+        if entriesInPage < pageSize then
+            if startOffset > 0 then
+                offset = 0
+                startOffset = 0
+            else
+                break
+            end
+        end
     end
-    if #page < pageSize * 2 then
-        break
-    end
-    offset = offset + pageSize
 end
+
+local remaining = redis.call('ZCARD', KEYS[1])
+if remaining == 0 or offset >= remaining then
+    redis.call('DEL', KEYS[5])
+else
+    redis.call('SET', KEYS[5], tostring(offset), 'PX', 60000)
+end
+
 return claim
 LUA;
 
@@ -101,6 +145,8 @@ redis.call('HDEL', KEYS[4], member)
 return tostring(nextScore)
 LUA;
 
+    private DirtySetKeySchema $keys;
+
     /**
      * @param  (Closure(): int)|null  $nowMs
      */
@@ -114,38 +160,48 @@ LUA;
         if ($this->shardCount < 1 || $this->keyPrefix === '' || $this->inflightTtlMs < 1) {
             throw new InvalidArgumentException('Invalid RedisDirtySetCoordinator configuration.');
         }
+
+        $this->keys = new DirtySetKeySchema($this->shardCount, $this->keyPrefix);
+    }
+
+    public function keySchema(): DirtySetKeySchema
+    {
+        return $this->keys;
     }
 
     public function shardCount(): int
     {
-        return $this->shardCount;
+        return $this->keys->shardCount;
     }
 
     public function shardFor(string $accountId): int
     {
-        $unsigned = (int) sprintf('%u', crc32($accountId));
-
-        return $unsigned % $this->shardCount;
+        return $this->keys->shardFor($accountId);
     }
 
     public function dirtyKey(int $shard): string
     {
-        return sprintf('%s:dirty:{%d}', $this->keyPrefix, $shard);
+        return $this->keys->dirtyKey($shard);
     }
 
     public function inflightKey(int $shard): string
     {
-        return sprintf('%s:inflight:{%d}', $this->keyPrefix, $shard);
+        return $this->keys->inflightKey($shard);
     }
 
     public function inflightOwnersKey(int $shard): string
     {
-        return sprintf('%s:inflight:owners:{%d}', $this->keyPrefix, $shard);
+        return $this->keys->inflightOwnersKey($shard);
     }
 
     public function quarantineKey(int $shard): string
     {
-        return sprintf('%s:quarantine:{%d}', $this->keyPrefix, $shard);
+        return $this->keys->quarantineKey($shard);
+    }
+
+    public function claimCursorKey(int $shard): string
+    {
+        return $this->keys->claimCursorKey($shard);
     }
 
     public function signal(string $accountId, int $occurredAtMs, int $budgetMs = 50): bool
@@ -154,9 +210,9 @@ LUA;
             throw new InvalidArgumentException('Account identifier cannot be empty.');
         }
 
-        $shard = $this->shardFor($accountId);
+        $shard = $this->keys->shardFor($accountId);
 
-        return $this->redis->zAddNx($this->dirtyKey($shard), $occurredAtMs, $accountId, $budgetMs);
+        return $this->redis->zAddNx($this->keys->dirtyKey($shard), $occurredAtMs, $accountId, $budgetMs);
     }
 
     public function claimNext(int $shard, ?int $nowMs = null, int $maxPromote = 64): ?DirtySetClaim
@@ -169,7 +225,13 @@ LUA;
         $token = bin2hex(random_bytes(16));
         $res = $this->redis->evalLua(
             self::CLAIM_LUA_SCRIPT,
-            [$this->dirtyKey($shard), $this->inflightKey($shard), $this->quarantineKey($shard), $this->inflightOwnersKey($shard)],
+            [
+                $this->keys->dirtyKey($shard),
+                $this->keys->inflightKey($shard),
+                $this->keys->quarantineKey($shard),
+                $this->keys->inflightOwnersKey($shard),
+                $this->keys->claimCursorKey($shard),
+            ],
             [$now, $this->inflightTtlMs, max(1, $maxPromote), $token],
         );
 
@@ -223,10 +285,10 @@ LUA;
         $res = $this->redis->evalLua(
             self::SETTLE_LUA_SCRIPT,
             [
-                $this->dirtyKey($shard),
-                $this->inflightKey($shard),
-                $this->inflightOwnersKey($shard),
-                sprintf('%s:quarantine:failures:{%d}', $this->keyPrefix, $shard),
+                $this->keys->dirtyKey($shard),
+                $this->keys->inflightKey($shard),
+                $this->keys->inflightOwnersKey($shard),
+                $this->keys->quarantineFailuresKey($shard),
             ],
             $args,
         );

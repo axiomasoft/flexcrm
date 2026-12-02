@@ -129,6 +129,9 @@ final readonly class IntentRepository
             throw new CustodyDigestMismatchException(sprintf('Stored payload digest mismatch for intent "%s".', $data['id']));
         }
 
+        $expiredRaw = $data['is_expired'] ?? false;
+        $expiredAtClaim = $expiredRaw === true || $expiredRaw === 1 || $expiredRaw === '1' || $expiredRaw === 't';
+
         return new IntentRecord(
             id: (string) $data['id'],
             accountId: (string) $data['account_id'],
@@ -145,6 +148,7 @@ final readonly class IntentRepository
             leaseExpiresAtRaw: isset($data['lease_expires_at']) && is_string($data['lease_expires_at']) ? $data['lease_expires_at'] : null,
             expiresAtRaw: isset($data['expires_at']) && is_string($data['expires_at']) ? $data['expires_at'] : null,
             remoteReplayed: $replayed,
+            expiredAtClaim: $expiredAtClaim,
         );
     }
 }

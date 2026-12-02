@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexChassis\Outbox\Tests\Integration;
 
+use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Outbox\Contracts\RemoteCustodyRequest;
 use FlexChassis\Outbox\Contracts\RemoteCustodyTransportInterface;
 use FlexChassis\Outbox\Intent\CustodyCasConflictException;
@@ -11,7 +12,6 @@ use FlexChassis\Outbox\Intent\IntentState;
 use FlexChassis\Outbox\Intent\IntentWorker;
 use FlexChassis\Outbox\Intent\InvalidIntentTransitionException;
 use FlexChassis\Outbox\Intent\RemoteCustodyEffectStore;
-use FlexChassis\Outbox\Intent\UuidV7;
 use FlexChassis\Outbox\Tests\Support\OutboxFixture;
 use FlexChassis\Wire\Client\WireReceipt;
 use FlexChassis\Wire\Jcs\JcsDigest;
@@ -233,7 +233,7 @@ final class IntentWorkerUncertainTest extends TestCase
                 ['target' => 'https://example.invalid/hook'],
             );
             $this->assertTrue($finalRes['finalize']->isSucceeded());
-            $this->assertSame('mark_recorded', $finalRes['finalize']->currentStatus);
+            $this->assertSame('completed', $finalRes['finalize']->currentStatus);
             $this->assertTrue($finalRes['finalize']->remoteReplayed);
             $this->assertSame([$effect->operationId], $replayedOps);
 

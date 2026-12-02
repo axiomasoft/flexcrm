@@ -38,6 +38,8 @@ redis.call('HDEL', KEYS[3], member)
 return tostring(releaseAt)
 LUA;
 
+    private DirtySetKeySchema $keys;
+
     /**
      * @param  (Closure(): int)|null  $nowMs
      * @param  (Closure(int, int): int)|null  $randomInt
@@ -54,33 +56,38 @@ LUA;
         if ($this->shardCount < 1 || $this->keyPrefix === '' || $this->baseMs < 1 || $this->capMs < $this->baseMs) {
             throw new InvalidArgumentException('Invalid TenantQuarantinePolicy configuration.');
         }
+
+        $this->keys = new DirtySetKeySchema($this->shardCount, $this->keyPrefix);
+    }
+
+    public function keySchema(): DirtySetKeySchema
+    {
+        return $this->keys;
     }
 
     public function shardFor(string $accountId): int
     {
-        $unsigned = (int) sprintf('%u', crc32($accountId));
-
-        return $unsigned % $this->shardCount;
+        return $this->keys->shardFor($accountId);
     }
 
     public function quarantineKey(int $shard): string
     {
-        return sprintf('%s:quarantine:{%d}', $this->keyPrefix, $shard);
+        return $this->keys->quarantineKey($shard);
     }
 
     public function failureHashKey(int $shard): string
     {
-        return sprintf('%s:quarantine:failures:{%d}', $this->keyPrefix, $shard);
+        return $this->keys->quarantineFailuresKey($shard);
     }
 
     public function dirtyKey(int $shard): string
     {
-        return sprintf('%s:dirty:{%d}', $this->keyPrefix, $shard);
+        return $this->keys->dirtyKey($shard);
     }
 
     public function inflightKey(int $shard): string
     {
-        return sprintf('%s:inflight:{%d}', $this->keyPrefix, $shard);
+        return $this->keys->inflightKey($shard);
     }
 
     public function delayMs(int $failureCount): int
@@ -104,11 +111,11 @@ LUA;
         $res = $this->redis->evalLua(
             self::QUARANTINE_LUA_SCRIPT,
             [
-                $this->dirtyKey($shard),
-                $this->inflightKey($shard),
-                sprintf('%s:inflight:owners:{%d}', $this->keyPrefix, $shard),
-                $this->quarantineKey($shard),
-                $this->failureHashKey($shard),
+                $this->keys->dirtyKey($shard),
+                $this->keys->inflightKey($shard),
+                $this->keys->inflightOwnersKey($shard),
+                $this->keys->quarantineKey($shard),
+                $this->keys->quarantineFailuresKey($shard),
             ],
             $args,
         );

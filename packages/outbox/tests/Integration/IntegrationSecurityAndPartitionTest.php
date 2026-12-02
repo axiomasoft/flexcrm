@@ -174,7 +174,7 @@ final class IntegrationSecurityAndPartitionTest extends TestCase
                    JOIN pg_namespace n ON n.oid = p.pronamespace
                   WHERE n.nspname = 'integration'"
             );
-            $this->assertCount(22, $funcs);
+            $this->assertCount(26, $funcs);
             foreach ($funcs as $fn) {
                 $this->assertTrue((bool) $fn->prosecdef, "{$fn->proname} must be SECURITY DEFINER");
                 $this->assertSame($ownerRole, $fn->owner_name, "{$fn->proname} must be owned by {$ownerRole}");
@@ -229,6 +229,7 @@ final class IntegrationSecurityAndPartitionTest extends TestCase
             $this->assertSame(1, $diag->pendingDeliveriesCount);
 
             // 9. IntegrationPartitionMaintenanceMigration ($withinTransaction = false) runs DETACH PARTITION CONCURRENTLY.
+            require_once dirname(__DIR__, 2).'/database/migrations/integration_schema_installer.php';
             $installer = new IntegrationSchemaInstaller();
             $expiredPartitionDate = $anchor->modify('-2 days');
             $expiredSuffix = $expiredPartitionDate->format('Y_m_d');

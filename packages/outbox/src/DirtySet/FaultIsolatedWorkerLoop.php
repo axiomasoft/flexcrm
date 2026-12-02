@@ -29,6 +29,7 @@ final class FaultIsolatedWorkerLoop
 
     /**
      * @param  (Closure(int): void)|null  $exitHandler
+     * @param  (Closure(DirtySetClaim, Throwable): void)|null  $onSettlementError
      */
     public function __construct(
         private readonly RedisDirtySetCoordinator $coordinator,
@@ -37,6 +38,7 @@ final class FaultIsolatedWorkerLoop
         private readonly int $maxSliceMs = self::MAX_SLICE_MS,
         private readonly int $tailDelayMs = RedisDirtySetCoordinator::DEFAULT_TAIL_DELAY_MS,
         ?Closure $exitHandler = null,
+        private readonly ?Closure $onSettlementError = null,
     ) {
         if ($this->maxBatch < 1 || $this->maxSliceMs < 1 || $this->tailDelayMs < 0) {
             throw new InvalidArgumentException('FaultIsolatedWorkerLoop budgets must be positive.');
@@ -82,19 +84,32 @@ final class FaultIsolatedWorkerLoop
             return WorkerStepResult::quarantined($claim->accountId, self::EX_TEMPFAIL);
         }
 
-        if ($slice->hasMoreWork || $slice->processedCount >= $this->maxBatch || hrtime(true) >= $deadlineNs) {
-            $requeued = $this->coordinator->requeueTail($claim, $this->tailDelayMs, $nowMs) !== null;
+        $needsRequeue = $slice->hasMoreWork || $slice->processedCount >= $this->maxBatch || hrtime(true) >= $deadlineNs;
 
-            return WorkerStepResult::processed($claim->accountId, $slice->processedCount, $requeued);
+        try {
+            if ($needsRequeue) {
+                $requeued = $this->coordinator->requeueTail($claim, $this->tailDelayMs, $nowMs) !== null;
+
+                return WorkerStepResult::processed($claim->accountId, $slice->processedCount, $requeued);
+            }
+
+            $this->coordinator->complete($claim, $nowMs);
+
+            return WorkerStepResult::processed($claim->accountId, $slice->processedCount, false);
+        } catch (Throwable $redisError) {
+            // Tenant DB work succeeded — DO NOT quarantine the healthy tenant!
+            // Inflight lease expires naturally after inflightTtlMs (30s) and sweeper guarantees recovery.
+            if ($this->onSettlementError !== null) {
+                ($this->onSettlementError)($claim, $redisError);
+            }
+            ($this->exitHandler)(self::EX_TEMPFAIL);
+
+            return WorkerStepResult::settlementFailure($claim->accountId, $slice->processedCount, $needsRequeue, self::EX_TEMPFAIL);
         }
-
-        $this->coordinator->complete($claim, $nowMs);
-
-        return WorkerStepResult::processed($claim->accountId, $slice->processedCount, false);
     }
 
     /**
-     * Executes up to $maxSlices slices, stopping on idle or quarantine exit.
+     * Executes up to $maxSlices slices, stopping on idle, quarantine, or settlement failure exit.
      *
      * @param  Closure(string, int, int): TenantSliceResult  $processAccount Receives the account, batch limit, and absolute hrtime() deadline in nanoseconds.
      * @return list<WorkerStepResult>
@@ -105,7 +120,7 @@ final class FaultIsolatedWorkerLoop
         for ($i = 0; $i < $maxSlices; $i++) {
             $step = $this->runOnce($processAccount, $nowMs);
             $results[] = $step;
-            if ($step->idle || $step->quarantined) {
+            if ($step->idle || $step->quarantined || $step->settlementFailed) {
                 break;
             }
         }
