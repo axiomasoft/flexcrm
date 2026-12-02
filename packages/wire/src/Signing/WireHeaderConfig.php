@@ -8,24 +8,50 @@ use InvalidArgumentException;
 
 final readonly class WireHeaderConfig
 {
-    /** @param list<string> $cells */
+    private const array RESERVED_CLAIMS = [
+        'account_id',
+        'incarnation',
+        'actor_id',
+        'active_role_id',
+        'active_role_slug',
+        'role_revision',
+        'policy_epoch',
+        'access_epoch',
+        'org_epoch',
+        'issuer_cell',
+        'audience_cell',
+        'issued_at_unix_ms',
+        'nonce',
+        'hop_count',
+    ];
+
+    /** @param non-empty-list<string> $cells */
     public function __construct(
         public string $prefix,
         public string $localCell,
-        public array $cells = ['central', 'crm', 'files', 'comms', 'ai'],
-        public string $controlPlaneCell = 'central',
+        public array $cells,
+        public string $controlPlaneCell,
         public string $signatureSuffix = 'Signature',
+        public string $scopeIdClaim = 'scope_id',
+        public string $scopeModeClaim = 'scope_mode',
     ) {
-        if (preg_match('/\A[A-Za-z][A-Za-z0-9-]{0,63}\z/', $prefix) !== 1
+        if (
+            $cells === [] || !array_is_list($cells)
+            || preg_match('/\A[A-Za-z][A-Za-z0-9-]{0,63}\z/', $prefix) !== 1
             || !in_array($localCell, $cells, true)
             || !in_array($controlPlaneCell, $cells, true)
             || !in_array($signatureSuffix, ['Signature', 'Context-Sig'], true)
+            || preg_match('/\A[a-z][a-z0-9_]{0,62}\z/', $scopeIdClaim) !== 1
+            || preg_match('/\A[a-z][a-z0-9_]{0,62}\z/', $scopeModeClaim) !== 1
+            || $scopeIdClaim === $scopeModeClaim
+            || in_array($scopeIdClaim, self::RESERVED_CLAIMS, true)
+            || in_array($scopeModeClaim, self::RESERVED_CLAIMS, true)
         ) {
             throw new InvalidArgumentException('Invalid Wire header configuration.');
         }
 
         foreach ($cells as $cell) {
-            if (preg_match('/\A[a-z][a-z0-9-]{0,63}\z/', $cell) !== 1) {
+            if (!is_string($cell) || preg_match('/\A[a-z][a-z0-9-]{0,63}\z/', $cell) !== 1) {
                 throw new InvalidArgumentException('Invalid Wire cell name.');
             }
         }
@@ -41,14 +67,9 @@ final readonly class WireHeaderConfig
         return $this->prefix.'-'.$this->signatureSuffix;
     }
 
-    public function deadline(): string
-    {
-        return $this->prefix.'-Deadline-Remaining-Ms';
-    }
-
     public function digest(): string
     {
-        return 'X-'.$this->prefix.'-Content-Digest';
+        return $this->prefix.'-Content-Digest';
     }
 
     public function operationId(): string
@@ -56,8 +77,23 @@ final readonly class WireHeaderConfig
         return $this->prefix.'-Operation-Id';
     }
 
+    public function idempotencyKey(): string
+    {
+        return $this->prefix.'-Idempotency-Key';
+    }
+
+    public function deadline(): string
+    {
+        return $this->prefix.'-Deadline-Remaining-Ms';
+    }
+
     public function replayed(): string
     {
-        return 'X-'.$this->prefix.'-Idempotency-Replayed';
+        return $this->prefix.'-Replayed';
+    }
+
+    public function contractHash(): string
+    {
+        return $this->prefix.'-Contract-Hash';
     }
 }

@@ -42,15 +42,8 @@ final class ScriptedConnection
         });
         $db->method('statement')->willReturnCallback(function (string $sql): bool {
             Assert::assertSame(1, $this->level);
-            if (str_starts_with($sql, 'SET LOCAL statement_timeout = ')) {
-                $timeout = (int) substr($sql, strlen('SET LOCAL statement_timeout = '));
-                Assert::assertGreaterThanOrEqual(1, $timeout);
-                $this->timeouts[] = $timeout;
-                $this->events[] = 'timeout';
-            } else {
-                Assert::assertStringStartsWith('SET TRANSACTION ISOLATION LEVEL', $sql);
-                $this->events[] = str_contains($sql, 'READ ONLY') ? 'read only' : 'read committed';
-            }
+            Assert::assertStringStartsWith('SET TRANSACTION ISOLATION LEVEL', $sql);
+            $this->events[] = str_contains($sql, 'READ ONLY') ? 'read only' : 'read committed';
 
             return true;
         });
@@ -63,15 +56,17 @@ final class ScriptedConnection
         Assert::assertSame(1, $this->level);
         Assert::assertFalse($useReadPdo);
 
-        if (str_starts_with($sql, 'WITH binding AS')) {
+        if (str_starts_with($sql, 'WITH binding AS') || str_starts_with($sql, 'WITH ctx AS')) {
             $this->events[] = 'scope';
+            if (str_contains($sql, "'statement_timeout'")) {
+                $last = $bindings === [] ? null : $bindings[array_key_last($bindings)];
+                Assert::assertIsString($last);
+                $timeout = (int) $last;
+                Assert::assertGreaterThanOrEqual(1, $timeout);
+                $this->timeouts[] = $timeout;
+            }
 
             return (object) ['binding_ok' => $this->bindingOk, 'backend_pid' => 42];
-        }
-        if (str_contains($sql, 'pg_backend_pid')) {
-            $this->events[] = 'same backend';
-
-            return (object) ['backend_pid' => 42];
         }
         if (str_contains($sql, 'pg_try_advisory_xact_lock')) {
             Assert::assertStringContainsString('6051', $sql);

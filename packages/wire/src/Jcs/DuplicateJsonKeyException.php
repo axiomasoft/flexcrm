@@ -4,12 +4,8 @@ declare(strict_types=1);
 
 namespace FlexChassis\Wire\Jcs;
 
-use JsonException;
+use FlexChassis\Kernel\Json\DuplicateJsonKeyException as KernelDuplicateJsonKeyException;
 
-final class DuplicateJsonKeyException extends JsonException
-{
-    public function __construct()
-    {
-        parent::__construct('JSON object contains a duplicate member name.', 400);
-    }
+if (!class_exists(DuplicateJsonKeyException::class, false)) {
+    class_alias(KernelDuplicateJsonKeyException::class, DuplicateJsonKeyException::class);
 }

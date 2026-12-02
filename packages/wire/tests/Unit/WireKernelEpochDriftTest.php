@@ -92,7 +92,7 @@ final class WireKernelEpochDriftTest extends TestCase
         };
         $request = $f->request(151);
         $response = $kernel->handle($request, F::operation(), $handler);
-        $receipt = $f->protocol('files')->verifyResponse($request, 'crm', $response);
+        $receipt = $f->protocol(F::CALLER_CELL)->verifyResponse($request, F::TARGET_CELL, $response);
 
         self::assertSame($status, $receipt->result->status);
         self::assertFalse($receipt->replayed);
@@ -100,15 +100,15 @@ final class WireKernelEpochDriftTest extends TestCase
         self::assertSame(array_fill(0, $attempts + 1, 1), $script->timeouts);
         self::assertSame($drifts, count(array_keys($script->events, 'rollback', true)));
         self::assertSame(0, $script->level);
-        $expectedEvents = ['begin', 'read only', 'scope', 'timeout', 'observe', 'same backend', 'commit'];
+        $expectedEvents = ['begin', 'read only', 'scope', 'observe', 'commit'];
         for ($i = 0; $i < $attempts; ++$i) {
-            array_push($expectedEvents, 'authorize', 'begin', 'read committed', 'scope', 'timeout', 'lock', 'observe', 'fence');
+            array_push($expectedEvents, 'authorize', 'begin', 'read committed', 'scope', 'lock', 'observe', 'fence');
             if ($i < $drifts) {
                 $expectedEvents[] = 'rollback';
             }
         }
         if ($status === 202) {
-            array_push($expectedEvents, 'handler', 'remember', 'same backend', 'commit', 'after commit');
+            array_push($expectedEvents, 'handler', 'remember', 'commit', 'after commit');
             self::assertSame(1, $hookCalls);
             self::assertSame(17, $receipt->result->revision);
             self::assertNotNull($script->record);
@@ -137,7 +137,7 @@ final class WireKernelEpochDriftTest extends TestCase
             $request, F::operation(),
             static fn (): never => throw new WireError('resource_unavailable', 503, 'Resource temporarily unavailable.', true),
         );
-        $receipt = $f->protocol('files')->verifyResponse($request, 'crm', $response);
+        $receipt = $f->protocol(F::CALLER_CELL)->verifyResponse($request, F::TARGET_CELL, $response);
         self::assertSame(503, $receipt->result->status);
         self::assertSame('resource_unavailable', $receipt->result->problem->error_code ?? null);
         self::assertNull($script->record);

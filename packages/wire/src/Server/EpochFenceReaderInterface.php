@@ -9,11 +9,11 @@ use Illuminate\Database\ConnectionInterface;
 interface EpochFenceReaderInterface
 {
     /**
-     * Use the supplied write connection in Tx1. The tenant implementation calls
-     * access.verify_epoch_fence_v1 (the eight-argument SECURITY DEFINER ABI over
-     * access.acc_epoch_fence) using the authorized principal, session, role and epochs.
-     * The shared Control Plane may bind its local equivalent. No authorization provider calls, Redis,
-     * remote calls or second connection are allowed in this phase.
+     * Invokes the host cell's SECURITY DEFINER epoch fence verification routine
+     * inside an active tenant transaction.
+     *
+     * No authorization provider calls, Redis, remote calls or second SQL connection
+     * are allowed in this phase.
      *
      * @throws PolicyEpochDriftException on drift
      * @throws \PDOException SQL failures, including P0001 stale_authz_fence

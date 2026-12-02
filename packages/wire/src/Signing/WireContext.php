@@ -4,18 +4,17 @@ declare(strict_types=1);
 
 namespace FlexChassis\Wire\Signing;
 
+use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Kernel\Scope\ScopeMode;
 use FlexChassis\Wire\WireError;
 
 final readonly class WireContext
 {
-    public const string UUID_V7 = '/\A[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\z/';
-
     private function __construct(
         public string $accountId,
         public string $incarnation,
-        public ?string $companyId,
-        public ScopeMode $companyMode,
+        public ?string $scopeId,
+        public ScopeMode $scopeMode,
         public string $actorId,
         public ?string $activeRoleId,
         public ?string $activeRoleSlug,
@@ -28,6 +27,8 @@ final readonly class WireContext
         public int $issuedAtUnixMs,
         public string $nonce,
         public int $hopCount,
+        private string $scopeIdClaim = 'scope_id',
+        private string $scopeModeClaim = 'scope_mode',
     ) {}
 
     /** @param array<array-key, mixed> $claims */
@@ -46,11 +47,11 @@ final readonly class WireContext
             throw self::invalid();
         }
 
-        $companyId = self::nullableString($claims, 'company_id', self::UUID_V7);
-        $roleId = self::nullableString($claims, 'active_role_id', self::UUID_V7);
+        $scopeId = self::nullableUuidV7($claims, $config->scopeIdClaim);
+        $roleId = self::nullableUuidV7($claims, 'active_role_id');
         $roleSlug = self::nullableString($claims, 'active_role_slug', '/\A[a-z][a-z0-9_]{1,63}\z/');
         $accountLevelPeer = $isResponse ? $issuer === $config->controlPlaneCell : $audience === $config->controlPlaneCell;
-        if (($companyId === null || $roleId === null || $roleSlug === null)
+        if (($scopeId === null || $roleId === null || $roleSlug === null)
             && (!$accountLevel || !$accountLevelPeer)
         ) {
             throw self::invalid();
@@ -60,11 +61,11 @@ final readonly class WireContext
         }
 
         return new self(
-            self::requiredString($claims, 'account_id', self::UUID_V7),
+            self::requiredUuidV7($claims, 'account_id'),
             self::requiredString($claims, 'incarnation', '/\A[A-Za-z0-9:._-]{1,128}\z/'),
-            $companyId,
-            ScopeMode::tryFrom(self::requiredString($claims, 'company_mode', '/\A[a-z_]+\z/')) ?? throw self::invalid(),
-            self::requiredString($claims, 'actor_id', self::UUID_V7),
+            $scopeId,
+            ScopeMode::tryFrom(self::requiredString($claims, $config->scopeModeClaim, '/\A[a-z_]+\z/')) ?? throw self::invalid(),
+            self::requiredUuidV7($claims, 'actor_id'),
             $roleId,
             $roleSlug,
             self::integer($claims, 'role_revision'),
@@ -76,17 +77,22 @@ final readonly class WireContext
             self::integer($claims, 'issued_at_unix_ms'),
             self::requiredString($claims, 'nonce', '/\A[0-9a-f]{16,32}\z/'),
             self::integer($claims, 'hop_count', 0, 2),
+            $config->scopeIdClaim,
+            $config->scopeModeClaim,
         );
     }
 
     /** @return array<string, int|string|null> */
-    public function claims(): array
+    public function claims(?WireHeaderConfig $config = null): array
     {
+        $scopeIdKey = $config->scopeIdClaim ?? $this->scopeIdClaim;
+        $scopeModeKey = $config->scopeModeClaim ?? $this->scopeModeClaim;
+
         return [
             'account_id' => $this->accountId,
             'incarnation' => $this->incarnation,
-            'company_id' => $this->companyId,
-            'company_mode' => $this->companyMode->value,
+            $scopeIdKey => $this->scopeId,
+            $scopeModeKey => $this->scopeMode->value,
             'actor_id' => $this->actorId,
             'active_role_id' => $this->activeRoleId,
             'active_role_slug' => $this->activeRoleSlug,
@@ -100,6 +106,26 @@ final readonly class WireContext
             'nonce' => $this->nonce,
             'hop_count' => $this->hopCount,
         ];
+    }
+
+    /** @param array<array-key, mixed> $claims */
+    private static function requiredUuidV7(array $claims, string $key): string
+    {
+        return self::nullableUuidV7($claims, $key) ?? throw self::invalid();
+    }
+
+    /** @param array<array-key, mixed> $claims */
+    private static function nullableUuidV7(array $claims, string $key): ?string
+    {
+        if (!array_key_exists($key, $claims)) {
+            throw self::invalid();
+        }
+        $value = $claims[$key];
+        if ($value !== null && (!is_string($value) || !UuidV7::isValid($value))) {
+            throw self::invalid();
+        }
+
+        return $value;
     }
 
     /** @param array<array-key, mixed> $claims */

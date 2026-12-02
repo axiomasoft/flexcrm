@@ -28,7 +28,7 @@ final class WireTxGuardClaimsAndDeadlineBoundaryTest extends TestCase
         $transport = new ContractDouble(new DoubleServer($fixture->protocol(), F::operation()));
         $default = new SQLiteConnection(new PDO('sqlite::memory:'));
         $tenant = new SQLiteConnection(new PDO('sqlite::memory:'));
-        $client = new WireClient($fixture->protocol('files'), $transport, static fn (): array => [$default, $tenant]);
+        $client = new WireClient($fixture->protocol(F::CALLER_CELL), $transport, static fn (): array => [$default, $tenant]);
 
         $tenant->transaction(function () use ($client, $fixture): void {
             try {
@@ -49,7 +49,7 @@ final class WireTxGuardClaimsAndDeadlineBoundaryTest extends TestCase
         $connection = new SQLiteConnection(new PDO('sqlite::memory:'));
         $read = new PDO('sqlite::memory:');
         $connection->setReadPdo($read);
-        $client = new WireClient($fixture->protocol('files'), $transport, static fn (): array => [$connection]);
+        $client = new WireClient($fixture->protocol(F::CALLER_CELL), $transport, static fn (): array => [$connection]);
 
         $read->beginTransaction();
         try {
@@ -80,7 +80,7 @@ final class WireTxGuardClaimsAndDeadlineBoundaryTest extends TestCase
         $f = new F();
         $server = new DoubleServer($f->protocol(), F::operation());
         $transport = new ContractDouble($server);
-        $client = new WireClient($f->protocol('files'), $transport, static fn (): array => []);
+        $client = new WireClient($f->protocol(F::CALLER_CELL), $transport, static fn (): array => []);
         $budget = WireDeadlineBudget::start($remaining, static fn (): int => 0);
 
         try {
@@ -89,7 +89,7 @@ final class WireTxGuardClaimsAndDeadlineBoundaryTest extends TestCase
             self::assertSame(200, $receipt->result->status);
             self::assertCount(1, $transport->calls);
             self::assertSame($forwarded, $transport->calls[0]['timeoutMs']);
-            self::assertSame((string) $forwarded, $transport->calls[0]['request']->header('FlexCrm-Deadline-Remaining-Ms'));
+            self::assertSame((string) $forwarded, $transport->calls[0]['request']->header('AppWire-Deadline-Remaining-Ms'));
         } catch (WireError $error) {
             self::assertNull($forwarded);
             self::assertSame('deadline_exceeded', $error->errorCode);
@@ -147,16 +147,16 @@ final class WireTxGuardClaimsAndDeadlineBoundaryTest extends TestCase
         $f = new F();
         $server = new DoubleServer($f->protocol(), F::operation());
         $valid = $f->request();
-        $forged = F::header($valid, 'FlexCrm-Signature', 'v1;kid=active;sig='.str_repeat('0', 64));
+        $forged = F::header($valid, 'AppWire-Signature', 'v1;kid=active;sig='.str_repeat('0', 64));
         self::assertSame(401, $server->receive($forged)->status);
-        self::assertSame(401, $server->receive(F::header($valid, 'FlexCrm-Signature', null))->status);
-        $knownMac = $valid->header('FlexCrm-Signature');
+        self::assertSame(401, $server->receive(F::header($valid, 'AppWire-Signature', null))->status);
+        $knownMac = $valid->header('AppWire-Signature');
         self::assertIsString($knownMac);
-        self::assertSame(401, $server->receive(F::header($valid, 'FlexCrm-Signature', str_replace('kid=active', 'kid=retired', $knownMac)))->status);
-        self::assertSame(401, $server->receive(F::header($valid, 'Idempotency-Key', 'at1:other'))->status);
-        self::assertSame(401, $server->receive(F::header($valid, 'FlexCrm-Deadline-Remaining-Ms', '501'))->status);
+        self::assertSame(401, $server->receive(F::header($valid, 'AppWire-Signature', str_replace('kid=active', 'kid=retired', $knownMac)))->status);
+        self::assertSame(401, $server->receive(F::header($valid, 'AppWire-Idempotency-Key', 'at1:other'))->status);
+        self::assertSame(401, $server->receive(F::header($valid, 'AppWire-Deadline-Remaining-Ms', '501'))->status);
         self::assertSame(200, $server->receive($f->request(kid: 'retiring'))->status);
-        self::assertSame(403, $server->receive($f->request(context: $f->context(['audience_cell' => 'ai'])))->status);
+        self::assertSame(403, $server->receive($f->request(context: $f->context(['audience_cell' => F::PEER_CELL])))->status);
 
         foreach ([-30_001 => 401, -30_000 => 200, 30_000 => 200, 30_001 => 401] as $offset => $status) {
             self::assertSame($status, $server->receive($f->request(context: $f->context(['issued_at_unix_ms' => F::NOW + $offset])))->status);
@@ -166,11 +166,11 @@ final class WireTxGuardClaimsAndDeadlineBoundaryTest extends TestCase
     public function testAccountLevelControlCallsAndHopCeiling(): void
     {
         $f = new F();
-        $cp = $f->protocol('central');
+        $cp = $f->protocol(F::CONTROL_CELL);
         $accountOp = F::operation(accountLevel: true);
         $claims = array_replace(F::claims(), [
-            'audience_cell' => 'central', 'company_mode' => 'system',
-            'company_id' => null, 'active_role_id' => null, 'active_role_slug' => null, 'hop_count' => 2,
+            'audience_cell' => F::CONTROL_CELL, 'scope_mode' => 'system',
+            'scope_id' => null, 'active_role_id' => null, 'active_role_slug' => null, 'hop_count' => 2,
         ]);
         $request = self::withClaims($f, $claims);
         $call = $cp->verifyRequest($request, $accountOp);
@@ -178,7 +178,7 @@ final class WireTxGuardClaimsAndDeadlineBoundaryTest extends TestCase
         self::assertSame(2, $call->context->hopCount);
         self::assertSame(401, (new DoubleServer($cp, F::operation()))->receive($request)->status);
         self::assertSame(401, (new DoubleServer($f->protocol(), $accountOp))->receive(
-            self::withClaims($f, array_replace($claims, ['audience_cell' => 'crm'])),
+            self::withClaims($f, array_replace($claims, ['audience_cell' => F::TARGET_CELL])),
         )->status);
         self::assertSame(401, (new DoubleServer($cp, $accountOp))->receive(
             self::withClaims($f, array_replace($claims, ['hop_count' => 3])),
@@ -194,9 +194,9 @@ final class WireTxGuardClaimsAndDeadlineBoundaryTest extends TestCase
             $invalid = new WireRequest($valid->method, $valid->path, $valid->headers, $body);
             self::assertSame(400, $server->receive($invalid)->status);
         }
-        $header = $valid->header('FlexCrm-Signature');
+        $header = $valid->header('AppWire-Signature');
         self::assertIsString($header);
-        $repeated = new WireRequest($valid->method, $valid->path, [...$valid->headers, 'flexcrm-signature' => [$header]], $valid->body);
+        $repeated = new WireRequest($valid->method, $valid->path, [...$valid->headers, 'appwire-signature' => [$header]], $valid->body);
         self::assertSame(400, $server->receive($repeated)->status);
     }
 
@@ -206,6 +206,6 @@ final class WireTxGuardClaimsAndDeadlineBoundaryTest extends TestCase
         $canonical = (new JcsCanonicalizer())->canonicalize(json_encode($claims, JSON_THROW_ON_ERROR));
         $encoded = rtrim(strtr(base64_encode($canonical), '+/', '-_'), '=');
 
-        return $f->resign(F::header($f->request(), 'FlexCrm-Context', $encoded), 'active');
+        return $f->resign(F::header($f->request(), 'AppWire-Context', $encoded), 'active');
     }
 }

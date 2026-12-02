@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace FlexChassis\Wire\Server;
 
-use FlexChassis\Kernel\Database\TransactionState;
 use Closure;
 use FlexChassis\Kernel\Database\IsolationLevel;
 use FlexChassis\Kernel\Database\TenantBindingMismatchException;
 use FlexChassis\Kernel\Database\TenantSqlTransaction;
+use FlexChassis\Kernel\Database\TransactionState;
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexChassis\Wire\Client\WireDeadlineBudget;
 use FlexChassis\Wire\Client\WireInTransactionException;
@@ -59,7 +59,7 @@ final readonly class WireKernel
         try {
             $call = $this->protocol->verifyRequest($request, $operation);
         } catch (WireError $error) {
-            return $this->protocol->badRequest($error);
+            return $this->protocol->rejectRequest($request, $error);
         }
 
         try {
@@ -86,13 +86,13 @@ final readonly class WireKernel
             return null;
         }
 
-        $timeoutMs = $call->deadline->statementTimeoutMs();
+        $scoped = $scope->withStatementTimeoutMs($call->deadline->statementTimeoutMs());
 
-        return TenantSqlTransaction::readOnly($this->db, $scope, function (ConnectionInterface $db) use ($call, $timeoutMs): ?WireResult {
-            $this->pinTimeout($db, $timeoutMs);
-
-            return $this->store->observeReplay($db, $call);
-        });
+        return TenantSqlTransaction::readOnly(
+            $this->db,
+            $scoped,
+            fn (ConnectionInterface $db): ?WireResult => $this->store->observeReplay($db, $call),
+        );
     }
 
     /** @param Closure(WireCall, ConnectionInterface, AuthzSnapshot): WireResult $handler */
@@ -138,8 +138,9 @@ final readonly class WireKernel
         int $timeoutMs,
         Closure $handler,
     ): WireResult {
-        return TenantSqlTransaction::run($this->db, $scope, function (ConnectionInterface $db) use ($call, $snapshot, $timeoutMs, $handler): WireResult {
-            $this->pinTimeout($db, $timeoutMs);
+        $scoped = $scope->withStatementTimeoutMs($timeoutMs);
+
+        return TenantSqlTransaction::run($this->db, $scoped, function (ConnectionInterface $db) use ($call, $snapshot, $handler): WireResult {
             if ($call->operation->mutation) {
                 $this->store->tryLock($db, $call);
                 // A previous writer may have committed between the Tx0 read and this lock.
@@ -181,13 +182,6 @@ final readonly class WireKernel
         }
     }
 
-    private function pinTimeout(ConnectionInterface $db, int $milliseconds): void
-    {
-        if (!$db->statement('SET LOCAL statement_timeout = '.$milliseconds)) {
-            throw new LogicException('Unable to set the local Wire SQL timeout.');
-        }
-    }
-
     private function requireTx0(): void
     {
         if (TransactionState::isOpen($this->db)) {
@@ -201,7 +195,7 @@ final readonly class WireKernel
         $this->requireTx0();
         $claim = $call->context;
         if ($scope->accountId !== $claim->accountId || $scope->incarnation !== $claim->incarnation
-            || $scope->scopeId !== $claim->companyId || $scope->scopeMode !== $claim->companyMode
+            || $scope->scopeId !== $claim->scopeId || $scope->scopeMode !== $claim->scopeMode
             || $scope->actorId !== $claim->actorId || $scope->activeRoleId !== $claim->activeRoleId
             || $scope->activeRoleSlug !== $claim->activeRoleSlug
             || (!$this->store->usesSharedControlDatabase() && $scope->binding?->recoveryGeneration === null)

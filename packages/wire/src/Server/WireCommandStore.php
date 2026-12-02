@@ -160,7 +160,7 @@ final readonly class WireCommandStore
 
         return hash('sha256', json_encode([
             $call->operation->method, $call->operation->path, $claims->issuerCell, $claims->audienceCell,
-            $claims->actorId, $claims->companyId, $claims->companyMode->value, $claims->activeRoleId, $claims->activeRoleSlug,
+            $claims->actorId, $claims->scopeId, $claims->scopeMode->value, $claims->activeRoleId, $claims->activeRoleSlug,
         ], JSON_THROW_ON_ERROR));
     }
 

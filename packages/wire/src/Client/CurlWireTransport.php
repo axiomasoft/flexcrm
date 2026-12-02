@@ -38,6 +38,16 @@ final class CurlWireTransport implements WireTransportInterface
             throw new LogicException('Wire request method cannot be empty.');
         }
 
+        $method = strtoupper($request->method);
+        $bodylessMethod = in_array($method, ['GET', 'HEAD'], true);
+        if ($bodylessMethod && $request->body !== '') {
+            throw new LogicException(sprintf('HTTP %s Wire requests cannot carry a request body.', $method));
+        }
+
+        if ($timeoutMs <= 0) {
+            throw WireTransportException::timeout();
+        }
+
         $curl = ($this->openHandle)($origin.$request->path);
         if ($curl === false) {
             throw WireTransportException::unavailable();
@@ -51,9 +61,7 @@ final class CurlWireTransport implements WireTransportInterface
         }
 
         $responseHeaders = [];
-        $configured = curl_setopt_array($curl, [
-            CURLOPT_CUSTOMREQUEST => $request->method,
-            CURLOPT_POSTFIELDS => $request->body,
+        $options = [
             CURLOPT_HTTPHEADER => $requestHeaders,
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_SHARE => $this->share ??= self::initShare(),
@@ -63,8 +71,9 @@ final class CurlWireTransport implements WireTransportInterface
             CURLOPT_SSL_VERIFYHOST => 2,
             CURLOPT_FOLLOWLOCATION => false,
             CURLOPT_PATH_AS_IS => true,
-            CURLOPT_CONNECTTIMEOUT_MS => min(WireDeadlineBudget::CONNECT_TIMEOUT_MS, $timeoutMs),
-            CURLOPT_TIMEOUT_MS => $timeoutMs,
+            CURLOPT_NOSIGNAL => true,
+            CURLOPT_CONNECTTIMEOUT_MS => max(1, min(WireDeadlineBudget::CONNECT_TIMEOUT_MS, $timeoutMs)),
+            CURLOPT_TIMEOUT_MS => max(1, $timeoutMs),
             CURLOPT_HEADERFUNCTION => static function (CurlHandle $handle, string $line) use (&$responseHeaders): int {
                 if (str_starts_with($line, 'HTTP/')) {
                     $responseHeaders = [];
@@ -75,8 +84,20 @@ final class CurlWireTransport implements WireTransportInterface
 
                 return strlen($line);
             },
-        ]);
-        if (!$configured) {
+        ];
+
+        if ($method === 'GET') {
+            $options[CURLOPT_HTTPGET] = true;
+        } elseif ($method === 'HEAD') {
+            $options[CURLOPT_NOBODY] = true;
+        } else {
+            $options[CURLOPT_CUSTOMREQUEST] = $method;
+            if ($request->body !== '' || in_array($method, ['POST', 'PUT', 'PATCH'], true)) {
+                $options[CURLOPT_POSTFIELDS] = $request->body;
+            }
+        }
+
+        if (!curl_setopt_array($curl, $options)) {
             throw WireTransportException::unavailable();
         }
 
@@ -96,7 +117,6 @@ final class CurlWireTransport implements WireTransportInterface
             return curl_share_init_persistent($types);
         }
 
-        // PHP 8.4 development runtime. Each transport still shares DNS and connections across calls.
         $share = curl_share_init();
         foreach ($types as $type) {
             if (!curl_share_setopt($share, CURLSHOPT_SHARE, $type)) {

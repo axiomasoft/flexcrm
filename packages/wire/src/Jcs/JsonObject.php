@@ -4,9 +4,8 @@ declare(strict_types=1);
 
 namespace FlexChassis\Wire\Jcs;
 
-/** @internal Preserves empty objects and member names PHP's stdClass cannot represent. */
-final readonly class JsonObject
-{
-    /** @param array<array-key, mixed> $members */
-    public function __construct(public array $members) {}
+use FlexChassis\Kernel\Json\JsonObject as KernelJsonObject;
+
+if (!class_exists(JsonObject::class, false)) {
+    class_alias(KernelJsonObject::class, JsonObject::class);
 }

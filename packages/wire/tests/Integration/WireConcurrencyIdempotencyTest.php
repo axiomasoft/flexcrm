@@ -65,14 +65,14 @@ final class WireConcurrencyIdempotencyTest extends TestCase
             self::assertLessThan(500_000_000, (int) hrtime(true) - $started);
             self::assertSame(409, $busy->status);
             self::assertSame('1', $busy->headers['Retry-After'] ?? null);
-            $sender = $fixture->protocol('files');
-            self::assertSame('command_in_progress', $sender->verifyResponse($reqA, 'crm', $busy)->result->problem->error_code ?? null);
+            $sender = $fixture->protocol(F::CALLER_CELL);
+            self::assertSame('command_in_progress', $sender->verifyResponse($reqA, F::TARGET_CELL, $busy)->result->problem->error_code ?? null);
             self::assertSame(0, self::countRows($first, 'integration.test_wire_commands'));
             self::assertSame(0, self::countRows($first, 'public.wire_effects'));
 
             $isolated = $kernelB->handle($reqB, $operation, $handler);
             self::assertSame(202, $isolated->status);
-            self::assertFalse($sender->verifyResponse($reqB, 'crm', $isolated)->replayed);
+            self::assertFalse($sender->verifyResponse($reqB, F::TARGET_CELL, $isolated)->replayed);
             self::assertSame(1, $lockHolder->transactionLevel());
             self::assertSame(1, self::countRows($second, 'integration.test_wire_commands'));
 
@@ -80,7 +80,7 @@ final class WireConcurrencyIdempotencyTest extends TestCase
             $applied = $kernelA->handle($reqA, $operation, $handler);
             self::assertSame(202, $applied->status);
             $replay = $kernelA->handle($reqA, $operation, $handler);
-            self::assertTrue($sender->verifyResponse($reqA, 'crm', $replay)->replayed);
+            self::assertTrue($sender->verifyResponse($reqA, F::TARGET_CELL, $replay)->replayed);
             self::assertSame(1, self::countRows($first, 'integration.test_wire_commands'));
             self::assertSame(1, self::countRows($first, 'public.wire_effects'));
         } finally {
@@ -182,14 +182,14 @@ final class WireConcurrencyIdempotencyTest extends TestCase
                 $fixture = new F();
                 $authz = $this->createStub(AuthorizerInterface::class);
                 $authz->method('authorize')->willReturn(new AuthzSnapshot(42, 0, 0, 0));
-                $protocol = $fixture->protocol('central');
+                $protocol = $fixture->protocol(F::CONTROL_CELL);
                 $kernel = new WireKernel(
                     $protocol, $db, $store, $authz, $this->createStub(EpochFenceReaderInterface::class), F::scope(...),
                 );
                 $operation = F::operation(accountLevel: true);
                 $context = $fixture->context([
-                    'audience_cell' => 'central', 'company_mode' => 'system',
-                    'company_id' => null, 'active_role_id' => null, 'active_role_slug' => null,
+                    'audience_cell' => F::CONTROL_CELL, 'scope_mode' => 'system',
+                    'scope_id' => null, 'active_role_id' => null, 'active_role_slug' => null,
                 ], true);
                 $request = $fixture->request(context: $context, operation: $operation);
                 $handler = static fn (): WireResult => WireResult::applied();

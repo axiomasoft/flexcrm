@@ -6,10 +6,11 @@ namespace FlexChassis\Wire\Tests\Unit;
 
 use FlexChassis\Wire\Client\WireClient;
 use FlexChassis\Wire\Client\WireDeadlineBudget;
+use FlexChassis\Wire\Signing\InMemoryRingNonceStore;
+use FlexChassis\Wire\Signing\WireHeaderConfig;
 use FlexChassis\Wire\Testing\ContractDouble;
 use FlexChassis\Wire\Testing\DoubleServer;
 use FlexChassis\Wire\Testing\FaultMode;
-use FlexChassis\Wire\Signing\WireHeaderConfig;
 use FlexChassis\Wire\Tests\Support\WireFixture as F;
 use FlexChassis\Wire\WireError;
 use FlexChassis\Wire\WireOutcome;
@@ -26,7 +27,7 @@ final class WireContractDoubleTest extends TestCase
         yield 'timeout' => [FaultMode::Timeout, 504, WireOutcome::Unknown, false, 'deadline_exceeded'];
         yield 'in progress' => [FaultMode::CommandInProgress, 409, WireOutcome::NotApplied, false, 'command_in_progress'];
         yield 'unavailable' => [FaultMode::Unavailable, 503, WireOutcome::NotApplied, false, 'wire_unavailable'];
-        yield 'signature' => [FaultMode::InvalidSignature, 502, WireOutcome::Unknown, false, 'invalid_signature'];
+        yield 'signature' => [FaultMode::InvalidSignature, 502, WireOutcome::Unknown, false, 'response_signature_invalid'];
         yield 'replay' => [FaultMode::Replay, 200, WireOutcome::Applied, true, null];
         yield 'epoch drift' => [FaultMode::EpochDrift, 409, WireOutcome::NotApplied, false, 'wire_policy_epoch_changed'];
     }
@@ -36,7 +37,7 @@ final class WireContractDoubleTest extends TestCase
     {
         $f = new F();
         $transport = new ContractDouble(new DoubleServer($f->protocol(), F::operation()), $mode);
-        $client = new WireClient($f->protocol('files'), $transport, static fn (): array => []);
+        $client = new WireClient($f->protocol(F::CALLER_CELL), $transport, static fn (): array => []);
         $receipt = $client->call(
             F::operation(), $f->context(), F::OPERATION_ID, F::IDEMPOTENCY_KEY, '{"order":1}', F::TRACE,
             budget: WireDeadlineBudget::start(400, static fn (): int => 0),
@@ -57,24 +58,34 @@ final class WireContractDoubleTest extends TestCase
     {
         $f = new F();
         $clock = static fn (): int => F::NOW;
-        $sender = new WireProtocol(new WireHeaderConfig('FlexCrm', 'files', signatureSuffix: 'Context-Sig'), $f, $clock);
-        $receiver = new WireProtocol(new WireHeaderConfig('FlexCrm', 'crm', signatureSuffix: 'Context-Sig'), $f, $clock);
+        $sender = new WireProtocol(
+            new WireHeaderConfig(F::PREFIX, F::CALLER_CELL, F::CELLS, F::CONTROL_CELL, signatureSuffix: 'Context-Sig'),
+            $f,
+            $clock,
+            nonceStore: new InMemoryRingNonceStore(),
+        );
+        $receiver = new WireProtocol(
+            new WireHeaderConfig(F::PREFIX, F::TARGET_CELL, F::CELLS, F::CONTROL_CELL, signatureSuffix: 'Context-Sig'),
+            $f,
+            $clock,
+            nonceStore: new InMemoryRingNonceStore(),
+        );
         $operation = F::operation(mutation: false);
         $request = $sender->request($operation, $f->context(), F::OPERATION_ID, null, '{}', 500, F::TRACE);
-        self::assertNull($request->header('Idempotency-Key'));
-        self::assertNull($request->header('FlexCrm-Signature'));
+        self::assertNull($request->header('AppWire-Idempotency-Key'));
+        self::assertNull($request->header('AppWire-Signature'));
         $call = $receiver->verifyRequest($request, $operation);
-        self::assertSame($request->header('FlexCrm-Context-Sig'), $call->envelope()['signature_hmac_sha256']);
+        self::assertSame($request->header('AppWire-Context-Sig'), $call->envelope()['signature_hmac_sha256']);
         self::assertSame($operation->name, $call->envelope()['operation_name']);
     }
 
     public function testChainedCallCarriesTraceAndDeadlineAndIncrementsHopCount(): void
     {
         $f = new F();
-        $target = $f->protocol('ai');
-        $from = $f->protocol('crm');
+        $target = $f->protocol(F::PEER_CELL);
+        $from = $f->protocol(F::TARGET_CELL);
         $operation = F::operation();
-        $context = $f->context(['issuer_cell' => 'crm', 'audience_cell' => 'ai']);
+        $context = $f->context(['issuer_cell' => F::TARGET_CELL, 'audience_cell' => F::PEER_CELL]);
         $transport = new ContractDouble(new DoubleServer($target, $operation));
         $client = new WireClient($from, $transport, static fn (): array => []);
 
@@ -99,16 +110,16 @@ final class WireContractDoubleTest extends TestCase
     public function testSignedResponseBindsStatusBodyAndRequest(): void
     {
         $f = new F();
-        $sender = $f->protocol('files');
+        $sender = $f->protocol(F::CALLER_CELL);
         $server = new DoubleServer($f->protocol(), F::operation());
         $request = $f->request();
         $response = $server->receive($request);
-        self::assertSame('Sample', $sender->verifyResponse($request, 'crm', $response)->result->data->name ?? null);
+        self::assertSame('Sample', $sender->verifyResponse($request, F::TARGET_CELL, $response)->result->data->name ?? null);
 
         $tampered = new WireResponse($response->status, $response->headers, str_replace('Sample', 'Changed', $response->body));
-        self::assertSame(WireOutcome::Unknown, $sender->verifyResponse($request, 'crm', $tampered)->result->outcome);
-        self::assertSame(WireOutcome::Unknown, $sender->verifyResponse($request, 'crm', new WireResponse(202, $response->headers, $response->body))->result->outcome);
-        self::assertSame(WireOutcome::Unknown, $sender->verifyResponse($f->request(), 'crm', $response)->result->outcome);
-        self::assertSame(WireOutcome::Unknown, $sender->verifyResponse($request, 'ai', $response)->result->outcome);
+        self::assertSame(WireOutcome::Unknown, $sender->verifyResponse($request, F::TARGET_CELL, $tampered)->result->outcome);
+        self::assertSame(WireOutcome::Unknown, $sender->verifyResponse($request, F::TARGET_CELL, new WireResponse(202, $response->headers, $response->body))->result->outcome);
+        self::assertSame(WireOutcome::Unknown, $sender->verifyResponse($f->request(), F::TARGET_CELL, $response)->result->outcome);
+        self::assertSame(WireOutcome::Unknown, $sender->verifyResponse($request, F::PEER_CELL, $response)->result->outcome);
     }
 }
