@@ -33,7 +33,7 @@ final readonly class PgAuditWireAdmission implements AuditWireAdmission
         } catch (InvalidArgumentException) {
             throw new WireError('invalid_audit_record', 422, 'Invalid audit action or entity type.');
         }
-        WireActiveSession::from($input->session_key ?? null, $input->channel ?? null);
+        WireActiveSession::from($input->session_key ?? null, $input->channel ?? null, deniedErrorCode: 'audit_session_denied');
 
         return $this->scopes->forIdentity($call->context, [$call->context->scopeId],
             min(50, $call->deadline->statementTimeoutMs()));
@@ -55,7 +55,7 @@ final readonly class PgAuditWireAdmission implements AuditWireAdmission
     public function assertCurrent(ConnectionInterface $transaction, WireCall $call, AuthzSnapshot $snapshot): void
     {
         $input = $call->payload();
-        $session = WireActiveSession::from($input->session_key ?? null, $input->channel ?? null);
+        $session = WireActiveSession::from($input->session_key ?? null, $input->channel ?? null, deniedErrorCode: 'audit_session_denied');
         $this->fence->assertCurrent($transaction, $call->context, $session, $snapshot);
     }
 }

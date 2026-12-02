@@ -41,7 +41,7 @@ final readonly class PgAuditRoleProofResolver
             if ($identity->audienceCell !== 'comms' || $identity->activeRoleId === null) {
                 throw new InvalidArgumentException('Invalid audit proof audience or role.');
             }
-            $session = WireActiveSession::from($grant['session_key'] ?? null, $grant['channel'] ?? null);
+            $session = WireActiveSession::from($grant['session_key'] ?? null, $grant['channel'] ?? null, deniedErrorCode: 'audit_session_denied');
             $scope = $this->scopes->forIdentity($identity, $grant['visible_company_ids'], 150);
             $snapshot = new AuthzSnapshot($identity->policyEpoch, $identity->roleRevision, $identity->accessEpoch, $identity->orgEpoch);
             TenantSqlTransaction::run($this->db, $scope,

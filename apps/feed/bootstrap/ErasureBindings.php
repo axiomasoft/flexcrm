@@ -45,7 +45,7 @@ final class ErasureBindings
                 static fn (WireCall $call): ScopeContext => $app->make(CellProcessScope::class)
                     ->forIdentity($call->context, [$call->context->scopeId], $call->deadline->statementTimeoutMs()),
                 static function (ConnectionInterface $tx, WireCall $call, AuthzSnapshot $snapshot, array $grant) use ($app): void {
-                    $session = WireActiveSession::from($grant['session_key'] ?? null, $grant['channel'] ?? null);
+                    $session = WireActiveSession::from($grant['session_key'] ?? null, $grant['channel'] ?? null, deniedErrorCode: 'audit_session_denied');
                     $app->make(PgAccessEpochFence::class)->assertCurrent($tx, $call->context, $session, $snapshot);
                 },
                 static fn (): array => $app->make(AuditSignedGrant::class)

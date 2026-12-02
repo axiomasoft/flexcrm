@@ -74,7 +74,7 @@ app()->bindIf(NotificationWireAdmission::class, static fn (Application $app) => 
     public function assertCurrent(ConnectionInterface $transaction, WireCall $call, AuthzSnapshot $snapshot): void
     {
         $input = $call->payload();
-        $session = WireActiveSession::from($input->session_key ?? null, $input->channel ?? null);
+        $session = WireActiveSession::from($input->session_key ?? null, $input->channel ?? null, deniedErrorCode: 'audit_session_denied');
         $this->fence->assertCurrent($transaction, $call->context, $session, $snapshot);
     }
 });

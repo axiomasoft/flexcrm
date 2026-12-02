@@ -124,6 +124,17 @@ final class EventsAuditRoutesTest extends ModuleTestCase
             return $router->dispatch($request)->getStatusCode();
         };
         self::assertSame(422, $send(array_replace($input, ['entity_type' => 'alice'])));
+        $missingSession = $input;
+        unset($missingSession['session_key']);
+        $wire = $protocol->request($operation, $identity, Fixture::ENTITY, Fixture::ENTITY,
+            json_encode($missingSession, JSON_THROW_ON_ERROR), 300, self::TRACE);
+        $missingSessionRequest = Request::create($operation->path, 'POST', content: $wire->body);
+        $missingSessionRequest->headers->add($wire->headers);
+        $app->instance('request', $missingSessionRequest);
+        $missingSessionResponse = $router->dispatch($missingSessionRequest);
+        self::assertSame(403, $missingSessionResponse->getStatusCode());
+        $decodedError = json_decode((string) $missingSessionResponse->getContent(), true, flags: JSON_THROW_ON_ERROR);
+        self::assertSame('audit_session_denied', $decodedError['error_code'] ?? null);
         self::assertSame(200, $send($input));
         self::assertCount(1, $this->inserted);
         self::assertSame('messenger.message.updated', $this->inserted[0][6]);

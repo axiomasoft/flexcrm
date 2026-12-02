@@ -89,6 +89,13 @@ final class CellProcessScope
         );
         if ($this->assertBound !== null) {
             ($this->assertBound)($scope);
+        } else {
+            ScopeBindingValidator::requireBound(
+                $scope,
+                $this->gucPrefix,
+                $this->scopeGucNoun,
+                $this->searchPath->schemas,
+            );
         }
 
         return $scope;

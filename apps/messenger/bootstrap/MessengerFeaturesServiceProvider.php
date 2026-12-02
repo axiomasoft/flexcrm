@@ -6,6 +6,7 @@ namespace FlexCrm\Messenger;
 
 use FlexChassis\Runtime\Bootstrap\CellRuntimeBindings;
 use FlexChassis\Runtime\QueueRegistry;
+use FlexChassis\Runtime\Tenancy\ScopeBindingValidator;
 use FlexCrm\Modules\Messenger\Infrastructure\OutboundWebhookBindings;
 use Illuminate\Support\ServiceProvider;
 
@@ -30,6 +31,11 @@ final class MessengerFeaturesServiceProvider extends ServiceProvider
             searchPath: ['comms', 'social', 'audit', 'integration', 'ext', 'pg_temp'],
             envPrefix: 'AUDIT_',
             scopeDeniedErrorCode: 'audit_scope_denied',
+            assertScopeBound: ScopeBindingValidator::forCell(
+                'flexcrm',
+                'company',
+                ['comms', 'social', 'audit', 'integration', 'ext', 'pg_temp'],
+            ),
             entitlementSignaturePrefix: 'flexcrm:entitlement_snapshot:v1:',
             allowedEntitlementKeys: [
                 'comms.messenger.enabled', 'comms.voice_messages.enabled', 'comms.webhooks.enabled',

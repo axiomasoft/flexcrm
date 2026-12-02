@@ -6,7 +6,9 @@ namespace FlexCrm\Tests\Messenger;
 
 use FlexChassis\Kernel\Ports\TariffGatePort;
 use FlexChassis\Kernel\Scope\{SchemaSearchPath, ScopeContext, ScopeMode, TenantBindingExpectation};
+use FlexChassis\Runtime\Tenancy\CellProcessScope;
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
+use FlexCrm\Messenger\MessengerFeaturesServiceProvider;
 use FlexCrm\Modules\Messenger\Application\Pipeline\ValidateTariffEntitlementStage;
 use FlexCrm\Modules\Messenger\Domain\{MessengerAccess, MessengerProblem};
 use FlexCrm\Modules\Messenger\Infrastructure\Mcp\MessengerMcpToolContributor;
@@ -98,6 +100,33 @@ final class MessengerContractQualificationTest extends TestCase
                 self::assertStringEndsWith($action, $route->getActionName());
             }
         } finally {
+            Application::setInstance($previous);
+        }
+    }
+
+    public function testMessengerProviderPreservesProcessScopeBindingValidation(): void
+    {
+        $previous = Application::getInstance();
+        $envNames = ['AUDIT_ACCOUNT_ID', 'AUDIT_TENANT_INCARNATION', 'AUDIT_TENANT_RESOURCE_REF', 'AUDIT_TENANT_RECOVERY_GENERATION'];
+        $savedEnv = [];
+        foreach ($envNames as $name) {
+            $savedEnv[$name] = getenv($name);
+        }
+
+        $app = new Application(dirname(__DIR__, 2));
+        try {
+            (new MessengerFeaturesServiceProvider($app))->register();
+            putenv('AUDIT_ACCOUNT_ID=not-a-valid-uuid');
+            putenv('AUDIT_TENANT_INCARNATION=inc-1');
+            putenv('AUDIT_TENANT_RESOURCE_REF=res-1');
+            putenv('AUDIT_TENANT_RECOVERY_GENERATION=gen-1');
+
+            $this->expectException(\InvalidArgumentException::class);
+            $app->make(CellProcessScope::class)->resolve();
+        } finally {
+            foreach ($savedEnv as $name => $value) {
+                putenv($value === false ? $name : $name.'='.$value);
+            }
             Application::setInstance($previous);
         }
     }

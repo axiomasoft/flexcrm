@@ -69,15 +69,7 @@ final class RedisSignedEntitlementGateTest extends TestCase
             $signed = $unsigned + ['signature_ed25519' => base64_encode($signature)];
             $snapshotJson = $jcs->canonicalize(json_encode($signed, JSON_THROW_ON_ERROR), zeroFloat: true);
 
-            $capturedKeys = [];
-            $conn = $this->createMock(Connection::class);
-            $conn->expects(self::once())->method('mget')->willReturnCallback(
-                static function (array $keys) use (&$capturedKeys, $snapshotJson): array {
-                    $capturedKeys = $keys;
-
-                    return [$snapshotJson, '7', null, '1', null, null, null, null];
-                },
-            );
+            $conn = $this->redisConnectionDouble([$snapshotJson, '7', null, '1', null, null, null, null]);
 
             $redis = $this->createMock(RedisFactory::class);
             $redis->expects(self::once())->method('connection')->with('central_pool')->willReturn($conn);
@@ -101,6 +93,7 @@ final class RedisSignedEntitlementGateTest extends TestCase
             self::assertSame('0', $gate->limitFor(self::ACCOUNT_ID, 'beta.enabled'));
             self::assertNull($gate->limitFor(self::ACCOUNT_ID, 'unlimited.quota'));
 
+            self::assertSame(1, $conn->mgetCalls);
             self::assertSame([
                 'ent:snap:v1:'.self::ACCOUNT_ID,
                 'ent:epoch:v1:'.self::ACCOUNT_ID,
@@ -110,7 +103,7 @@ final class RedisSignedEntitlementGateTest extends TestCase
                 'ent:kill:v1:'.self::ACCOUNT_ID.':alpha.quota',
                 'ent:kill:v1:'.self::ACCOUNT_ID.':beta.quota',
                 'ent:kill:v1:'.self::ACCOUNT_ID.':unlimited.quota',
-            ], $capturedKeys);
+            ], $conn->capturedKeys);
         } finally {
             $this->removeDir($secretDir);
         }
@@ -134,8 +127,7 @@ final class RedisSignedEntitlementGateTest extends TestCase
             'signature_ed25519' => base64_encode(str_repeat('a', SODIUM_CRYPTO_SIGN_BYTES)),
         ], JSON_THROW_ON_ERROR), zeroFloat: true);
 
-        $conn = $this->createStub(Connection::class);
-        $conn->method('mget')->willReturn([$snapshot, '1', null]);
+        $conn = $this->redisConnectionDouble([$snapshot, '1', null]);
         $redis = $this->createStub(RedisFactory::class);
         $redis->method('connection')->willReturn($conn);
 
@@ -186,8 +178,7 @@ final class RedisSignedEntitlementGateTest extends TestCase
             $sig = sodium_crypto_sign_detached('entitlement_snapshot:v1:'.$canonical, $secretKey);
             $snapshot = $jcs->canonicalize(json_encode($unsigned + ['signature_ed25519' => base64_encode($sig)], JSON_THROW_ON_ERROR), zeroFloat: true);
 
-            $conn = $this->createStub(Connection::class);
-            $conn->method('mget')->willReturn([$snapshot, '3', null]);
+            $conn = $this->redisConnectionDouble([$snapshot, '3', null]);
             $redis = $this->createStub(RedisFactory::class);
             $redis->method('connection')->willReturn($conn);
 
@@ -250,5 +241,49 @@ final class RedisSignedEntitlementGateTest extends TestCase
             is_dir($path) ? $this->removeDir($path) : unlink($path);
         }
         rmdir($dir);
+    }
+
+    /**
+     * Explicit Connection test double declaring mget() (Illuminate\Contracts\Redis\Connection omits it).
+     *
+     * @param list<?string> $values
+     */
+    private function redisConnectionDouble(array $values): Connection
+    {
+        return new class ($values) implements Connection {
+            /** @var list<string> */
+            public array $capturedKeys = [];
+            public int $mgetCalls = 0;
+
+            /** @param list<?string> $values */
+            public function __construct(private readonly array $values) {}
+
+            /**
+             * @param list<string> $keys
+             * @return list<?string>
+             */
+            public function mget(array $keys): array
+            {
+                $this->capturedKeys = $keys;
+                ++$this->mgetCalls;
+
+                return $this->values;
+            }
+
+            public function subscribe($channels, \Closure $callback): void
+            {
+                throw new \LogicException('Unexpected Redis subscribe.');
+            }
+
+            public function psubscribe($channels, \Closure $callback): void
+            {
+                throw new \LogicException('Unexpected Redis psubscribe.');
+            }
+
+            public function command($method, array $parameters = []): mixed
+            {
+                throw new \LogicException('Unexpected Redis command.');
+            }
+        };
     }
 }
