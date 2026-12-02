@@ -12,7 +12,7 @@ parameters:
         # [E3.1] Flat modules & legacy ServiceProvider spl_autoload_register calls pending Composer path-repo cutover
         -
             identifier: flexcrm.bootstrap.directSplAutoload
-            path: ../../modules/audit/src/autoload.php
+            path: ../../modules/feed/Audit/src/autoload.php
             count: 1
         -
             identifier: flexcrm.bootstrap.directSplAutoload

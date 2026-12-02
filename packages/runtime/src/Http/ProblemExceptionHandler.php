@@ -39,6 +39,31 @@ final readonly class ProblemExceptionHandler
 {
     private const string TRACEPARENT_PATTERN = '/\A00-(?!0{32}-)([0-9a-f]{32})-(?!0{16}-)[0-9a-f]{16}-[0-9a-f]{2}\z/';
 
+    public const string WIRE_EXECUTION_PHASE_ATTRIBUTE = 'flex_chassis.wire_execution_phase';
+
+    public const string WIRE_PHASE_PRE_DISPATCH = 'pre_dispatch';
+
+    public const string WIRE_PHASE_TX0 = 'tx0';
+
+    public const string WIRE_PHASE_PRE_COMMIT = 'pre_commit';
+
+    public const string WIRE_PHASE_TX1_ROLLED_BACK = 'tx1_rolled_back';
+
+    public const string WIRE_PHASE_READ_ONLY = 'read_only';
+
+    public const string WIRE_PHASE_TX0_POST = 'tx0_post';
+
+    public const string WIRE_PHASE_POST_COMMIT = 'post_commit';
+
+    /** @var array<string, true> */
+    private const array UNCOMMITTED_WIRE_PHASES = [
+        self::WIRE_PHASE_PRE_DISPATCH => true,
+        self::WIRE_PHASE_TX0 => true,
+        self::WIRE_PHASE_PRE_COMMIT => true,
+        self::WIRE_PHASE_TX1_ROLLED_BACK => true,
+        self::WIRE_PHASE_READ_ONLY => true,
+    ];
+
     /**
      * @param null|WireProtocol|(Closure(): ?WireProtocol) $wire
      */
@@ -139,6 +164,15 @@ final readonly class ProblemExceptionHandler
         );
     }
 
+    /**
+     * Records the current Wire execution phase on the HTTP request so exception rendering
+     * only signs `not_applied` when no mutation could have committed.
+     */
+    public static function setWireExecutionPhase(Request $request, string $phase): void
+    {
+        $request->attributes->set(self::WIRE_EXECUTION_PHASE_ATTRIBUTE, $phase);
+    }
+
     #[\NoDiscard]
     public function render(Throwable $failure, ?Request $request = null): Response
     {
@@ -165,7 +199,7 @@ final readonly class ProblemExceptionHandler
         }
 
         $traceId = self::traceId($request);
-        if ($isWire && $request !== null) {
+        if ($isWire && $request !== null && self::isUncommittedWirePhase($request)) {
             $wire = $this->resolveWireProtocol();
             if ($wire === null) {
                 throw new RuntimeException('WireProtocol is required to project Wire error responses.');
@@ -234,6 +268,16 @@ final readonly class ProblemExceptionHandler
     private function resolveWireProtocol(): ?WireProtocol
     {
         return $this->wire instanceof Closure ? ($this->wire)() : $this->wire;
+    }
+
+    private static function isUncommittedWirePhase(Request $request): bool
+    {
+        $phase = $request->attributes->get(self::WIRE_EXECUTION_PHASE_ATTRIBUTE);
+        if (! is_string($phase)) {
+            return false;
+        }
+
+        return isset(self::UNCOMMITTED_WIRE_PHASES[strtolower(trim($phase))]);
     }
 
     private static function isWireRequest(?Request $request): bool

@@ -206,6 +206,7 @@ final class ProblemProjectorAllChannelsTest extends TestCase
             'HTTP_FLEXCRM_OPERATION_ID' => $wireHeaders['FlexCrm-Operation-Id'],
             'HTTP_TRACEPARENT' => $wireHeaders['Traceparent'],
         ], content: $wireBody);
+        ProblemExceptionHandler::setWireExecutionPhase($wireHttpRequest, ProblemExceptionHandler::WIRE_PHASE_TX0);
         $wireResponse = $laravelHandler->render($wireHttpRequest, new RuntimeException('SQLSTATE[42501]: leak'));
         self::assertSame(500, $wireResponse->getStatusCode());
         $wireReceipt = $caller->verifyResponse(
@@ -257,6 +258,92 @@ final class ProblemProjectorAllChannelsTest extends TestCase
         );
         self::assertSame(504, $gatewayTimeout->getStatusCode());
         self::assertSame(504, json_decode((string) $gatewayTimeout->getContent(), true, flags: JSON_THROW_ON_ERROR)['status']);
+    }
+
+    public function testNegativeWirePostCommitOrUnknownPhaseDoesNotSignNotApplied(): void
+    {
+        $keys = new class implements KeyRingInterface {
+            public function signingKey(string $issuerCell): WireKey
+            {
+                return new WireKey('k-'.$issuerCell, str_repeat('s', 40).$issuerCell);
+            }
+
+            public function verificationKey(string $issuerCell, string $kid): ?WireKey
+            {
+                return $kid === 'k-'.$issuerCell ? $this->signingKey($issuerCell) : null;
+            }
+        };
+        $receiver = new WireProtocol(new WireHeaderConfig('FlexCrm', 'crm', ['central', 'crm'], 'central'), $keys);
+        $caller = new WireProtocol(new WireHeaderConfig('FlexCrm', 'central', ['central', 'crm'], 'central'), $keys);
+        $projector = new ProblemProjector(new ProblemProjectorConfig('urn:flexcrm:error:'));
+        $handler = new ProblemExceptionHandler($projector, 'urn:flexcrm:error:', wire: $receiver);
+
+        $wireHeaders = [
+            'FlexCrm-Signature' => 'caller-sig',
+            'FlexCrm-Operation-Id' => '0195f0a4-7b1c-7cc2-9d55-0a1b2c3d4e5f',
+            'Traceparent' => '00-'.self::TRACE_ID.'-00f067aa0ba902b7-01',
+        ];
+        $wireBody = '{"deal_id":"d-1"}';
+        $makeRequest = static fn (): Request => Request::create('/internal/v1/sales/deals/create', 'POST', server: [
+            'HTTP_FLEXCRM_SIGNATURE' => $wireHeaders['FlexCrm-Signature'],
+            'HTTP_FLEXCRM_OPERATION_ID' => $wireHeaders['FlexCrm-Operation-Id'],
+            'HTTP_TRACEPARENT' => $wireHeaders['Traceparent'],
+        ], content: $wireBody);
+
+        // 1. Unknown/unset phase & post-commit phases MUST NOT sign `not_applied`
+        foreach ([null, ProblemExceptionHandler::WIRE_PHASE_POST_COMMIT, ProblemExceptionHandler::WIRE_PHASE_TX0_POST, 'committed'] as $phase) {
+            $request = $makeRequest();
+            if ($phase !== null) {
+                ProblemExceptionHandler::setWireExecutionPhase($request, $phase);
+            }
+            $response = $handler->render($request, new RuntimeException('Post-commit projection failed'));
+            self::assertSame(500, $response->getStatusCode());
+            self::assertNull($response->headers->get('FlexCrm-Signature'));
+            self::assertStringNotContainsString('not_applied', (string) $response->getContent());
+
+            $receipt = $caller->verifyResponse(
+                new WireRequest('POST', '/internal/v1/sales/deals/create', $wireHeaders, $wireBody),
+                'crm',
+                new WireResponse($response->getStatusCode(), $response->headers->all(), (string) $response->getContent()),
+            );
+            self::assertSame(WireOutcome::Unknown, $receipt->result->outcome);
+        }
+
+        // 2. Post-commit DomainProblem also MUST NOT sign `not_applied`
+        $postCommitProblemReq = $makeRequest();
+        ProblemExceptionHandler::setWireExecutionPhase($postCommitProblemReq, ProblemExceptionHandler::WIRE_PHASE_POST_COMMIT);
+        $postCommitProblemResp = $handler->render(
+            $postCommitProblemReq,
+            new DomainProblem(ProblemCategory::Internal, 'projection.failed', 'Projection failed.'),
+        );
+        self::assertNull($postCommitProblemResp->headers->get('FlexCrm-Signature'));
+        self::assertSame(
+            WireOutcome::Unknown,
+            $caller->verifyResponse(
+                new WireRequest('POST', '/internal/v1/sales/deals/create', $wireHeaders, $wireBody),
+                'crm',
+                new WireResponse($postCommitProblemResp->getStatusCode(), $postCommitProblemResp->headers->all(), (string) $postCommitProblemResp->getContent()),
+            )->result->outcome,
+        );
+
+        // 3. Explicit uncommitted phases sign `not_applied`
+        foreach ([
+            ProblemExceptionHandler::WIRE_PHASE_PRE_DISPATCH,
+            ProblemExceptionHandler::WIRE_PHASE_TX0,
+            ProblemExceptionHandler::WIRE_PHASE_PRE_COMMIT,
+            ProblemExceptionHandler::WIRE_PHASE_TX1_ROLLED_BACK,
+            ProblemExceptionHandler::WIRE_PHASE_READ_ONLY,
+        ] as $uncommittedPhase) {
+            $request = $makeRequest();
+            ProblemExceptionHandler::setWireExecutionPhase($request, $uncommittedPhase);
+            $response = $handler->render($request, new RuntimeException('Pre-commit failure'));
+            $receipt = $caller->verifyResponse(
+                new WireRequest('POST', '/internal/v1/sales/deals/create', $wireHeaders, $wireBody),
+                'crm',
+                new WireResponse($response->getStatusCode(), $response->headers->all(), (string) $response->getContent()),
+            );
+            self::assertSame(WireOutcome::NotApplied, $receipt->result->outcome);
+        }
     }
 
     public function testNegativeProductionNeverExposesDebugAndPrefixIsValidated(): void
