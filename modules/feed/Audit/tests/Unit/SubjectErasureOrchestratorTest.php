@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Audit\Tests\Unit;
 
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Scope\{SchemaSearchPath, ScopeContext, ScopeMode};
 use FlexChassis\Wire\Client\WireClient;
 use FlexChassis\Wire\Server\WireCall;
@@ -14,7 +15,6 @@ use FlexChassis\Wire\{WireOperation, WireProtocol, WireResult};
 use FlexCrm\Modules\Audit\Application\Erasure\ErasureCellReceipt;
 use FlexCrm\Modules\Audit\Application\Erasure\Ports\{ErasureJobs, ErasureParticipants, FinalizeErasure};
 use FlexCrm\Modules\Audit\Application\Erasure\Services\SubjectErasureOrchestrator;
-use FlexCrm\Modules\Audit\Domain\AuditProblem;
 use FlexCrm\Modules\Audit\Infrastructure\Erasure\WireKnowKitSubjectPurge;
 use Opis\JsonSchema\Validator;
 use PHPUnit\Framework\TestCase;
@@ -39,9 +39,9 @@ final class SubjectErasureOrchestratorTest extends TestCase
         try {
             $worker->advance($this->scope(), self::JOB);
             self::fail('An incomplete local inventory passed preflight.');
-        } catch (AuditProblem $e) {
-            self::assertSame(503, $e->status);
-            self::assertSame('preflight_failed', $e->problemCode);
+        } catch (DomainProblem $e) {
+            self::assertSame(503, $e->httpStatus());
+            self::assertSame('audit.preflight_failed', $e->errorCode);
         }
         self::assertSame(['id' => self::JOB, 'phase' => 1, 'status' => 'preflight_failed', 'retry_seconds' => 60], $state);
     }
@@ -49,9 +49,9 @@ final class SubjectErasureOrchestratorTest extends TestCase
     public function testKnowKitOutageResumesAndAcceptedFileWithholdsTerminalReceipt(): void
     {
         $fixture = new F();
-        $feedHeaders = new WireHeaderConfig('FlexCrm', 'feed', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central', signatureSuffix: 'Context-Sig');
+        $feedHeaders = new WireHeaderConfig('FlexCrm', 'feed', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central');
         $aiProtocol = new WireProtocol(
-            new WireHeaderConfig('FlexCrm', 'ai', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central', signatureSuffix: 'Context-Sig'),
+            new WireHeaderConfig('FlexCrm', 'ai', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central'),
             $fixture,
             static fn (): int => F::NOW,
         );
@@ -111,8 +111,8 @@ final class SubjectErasureOrchestratorTest extends TestCase
         try {
             $orchestrator->advance($scope, self::JOB);
             self::fail('Unavailable KnowKit passed Phase 5.');
-        } catch (AuditProblem $e) {
-            self::assertSame(503, $e->status);
+        } catch (DomainProblem $e) {
+            self::assertSame(503, $e->httpStatus());
         }
         self::assertSame(5, $state['phase']);
         $transport->fault = null;

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Messenger\Application\Actions\EntityDiscussions;
 
+use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexChassis\Runtime\ConnectionHygiene;
 use FlexCrm\Modules\Messenger\Application\Ports\EntityDiscussions\EntityAclCache;
 use FlexCrm\Modules\Messenger\Application\Ports\EntityDiscussions\EntityChannelRepository;
@@ -12,7 +13,6 @@ use FlexCrm\Modules\Messenger\Application\Ports\EntityDiscussions\EntitySubscrip
 use FlexCrm\Modules\Messenger\Application\Ports\MessengerTransaction;
 use FlexCrm\Modules\Messenger\Domain\EntityDiscussions\EntityReference;
 use FlexCrm\Modules\Messenger\Domain\MessengerAccess;
-use FlexCrm\Modules\Messenger\Domain\MessengerProblem;
 
 final readonly class RevokeEntityChannelAccessAction
 {
@@ -32,14 +32,14 @@ final readonly class RevokeEntityChannelAccessAction
             $this->channels->lockProvisioning($access->companyId, $entity);
             $current = $this->channels->find($access->companyId, $entity);
             if ($current === null) {
-                throw new MessengerProblem(409, 'entity_channel_missing');
+                throw new DomainProblem(ProblemCategory::Conflict, 'messenger.entity_channel_missing', 'Entity discussion channel is missing.');
             }
             if ($current->aclVersion > $expectedVersion && $this->subscriptions->revoked($access->companyId, $current, $user)) {
                 return $current->aclVersion;
             }
             $version = $this->channels->rotate($access->companyId, $entity, $user, $expectedVersion);
             if ($version === null) {
-                throw new MessengerProblem(409, 'acl_version_conflict');
+                throw new DomainProblem(ProblemCategory::Conflict, 'messenger.acl_version_conflict', 'Entity channel ACL version conflict.');
             }
             $this->events->enqueue($access, 'comms.channel.rotated', 'entity:'.$current->channelId, $version, [
                 'channel_id' => $current->channelId, 'acl_version' => $version,

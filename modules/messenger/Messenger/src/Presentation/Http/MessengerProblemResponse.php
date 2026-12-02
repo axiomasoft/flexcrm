@@ -4,25 +4,25 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Messenger\Presentation\Http;
 
-use FlexCrm\Modules\Messenger\Domain\MessengerProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexChassis\Runtime\Http\{ProblemProjector, ProblemProjectorConfig};
 use Illuminate\Foundation\Exceptions\Handler;
-use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Ramsey\Uuid\Uuid;
 use Symfony\Component\HttpFoundation\Response;
 
 final class MessengerProblemResponse
 {
     public static function register(Handler $handler): void
     {
-        $handler->renderable(self::render(...));
+        $handler->renderable(static fn (DomainProblem $problem, Request $request): Response => self::render($problem, $request));
     }
 
-    public static function render(MessengerProblem $problem): JsonResponse
+    public static function render(DomainProblem $problem, ?Request $request = null): Response
     {
-        return new JsonResponse([
-            'type' => '/problems/'.$problem->problemCode,
-            'title' => Response::$statusTexts[$problem->status],
-            'status' => $problem->status,
-            'code' => $problem->problemCode,
-        ], $problem->status, ['Content-Type' => 'application/problem+json']);
+        $projector = new ProblemProjector(new ProblemProjectorConfig(errorUrnPrefix: 'urn:flexcrm:error:'));
+        $traceId = (string) ($request?->headers->get('traceparent') ?: Uuid::uuid7()->toString());
+
+        return $projector->toRestResponse($problem, $traceId, $request?->getPathInfo());
     }
 }

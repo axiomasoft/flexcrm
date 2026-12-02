@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Messenger\Infrastructure\Media;
 
+use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexChassis\Runtime\ConnectionHygiene;
 use FlexCrm\Modules\Messenger\Application\Ports\MalwareScanner;
-use FlexCrm\Modules\Messenger\Domain\MessengerProblem;
 
 final readonly class ClamAvScanner implements MalwareScanner
 {
@@ -63,7 +63,7 @@ final readonly class ClamAvScanner implements MalwareScanner
         return match (true) {
             $response === 'stream: OK' => true,
             preg_match('/\Astream: [^\x00\r\n]+ FOUND\z/', $response) === 1 => false,
-            default => throw new MessengerProblem(503, 'malware_scan_unavailable'),
+            default => throw new DomainProblem(ProblemCategory::Unavailable, 'messenger.malware_scan_unavailable', 'Malware scanner returned an unexpected response.', legacyCode: 'malware_scan_unavailable'),
         };
     }
 
@@ -126,8 +126,8 @@ final readonly class ClamAvScanner implements MalwareScanner
         }
     }
 
-    private function unavailable(): MessengerProblem
+    private function unavailable(): DomainProblem
     {
-        return new MessengerProblem(503, 'malware_scan_unavailable');
+        return new DomainProblem(ProblemCategory::Unavailable, 'messenger.malware_scan_unavailable', 'Malware scanner is unavailable.', legacyCode: 'malware_scan_unavailable');
     }
 }

@@ -15,8 +15,22 @@ use RuntimeException;
 final readonly class RedisRealtimeSessions implements RealtimeSessions
 {
     public const int LIFETIME_SECONDS = 3600;
+    public const string SCOPED_KEY_GUARD_LUA = <<<'LUA'
+        local prefix = 'msg:' .. ARGV[1] .. ':'
+        if string.sub(KEYS[1], 1, string.len(prefix)) ~= prefix then
+            return redis.error_reply('ERR CROSS_ACCOUNT_KEY_VIOLATION')
+        end
+        return 1
+        LUA;
 
     public function __construct(private Factory $redis, private ConnectionHygiene $hygiene) {}
+
+    public function assertAccountPrefix(string $accountId, string $redisKey): void
+    {
+        if ($this->connection('reverb_state')->eval(self::SCOPED_KEY_GUARD_LUA, 1, $redisKey, $accountId) !== 1) {
+            throw new RuntimeException('ERR CROSS_ACCOUNT_KEY_VIOLATION');
+        }
+    }
 
     public function epoch(string $userKey): int
     {
@@ -80,7 +94,7 @@ final readonly class RedisRealtimeSessions implements RealtimeSessions
                 redis.call('INCR', KEYS[1])
             end
             return 1
-            LUA, 2, 'acl:u_ep:'.$actor, "comms:revoked:{$account}:{$event}:{$actor}");
+            LUA, 2, 'acl:u_ep:'.$actor, "msg:{$account}:revoked:{$event}:{$actor}");
         if ($applied !== 1) {
             throw new RuntimeException('Unable to advance the Messenger epoch.');
         }

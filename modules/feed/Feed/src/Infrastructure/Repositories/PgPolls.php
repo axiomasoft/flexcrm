@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Feed\Infrastructure\Repositories;
 
+use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Feed\Application\Ports\Polls;
-use FlexCrm\Modules\Feed\Contracts\FeedProblem;
 use FlexCrm\Modules\Feed\Contracts\PollDefinition;
 
 final readonly class PgPolls implements Polls
@@ -38,7 +38,7 @@ final readonly class PgPolls implements Polls
             closed_at IS NULL AND closes_at > clock_timestamp() AS open, total_voters, k_anonymity_min, company_id
             FROM social.feed_polls WHERE poll_id = ? {$locking}", [$pollId], false);
         if ($row === null) {
-            throw new FeedProblem(404, 'poll-not-found');
+            throw new DomainProblem(ProblemCategory::NotFound, 'feed.poll_not_found', 'Poll not found.');
         }
 
         return [
@@ -53,7 +53,7 @@ final readonly class PgPolls implements Polls
     {
         if ($this->database->connection()->table('social.feed_poll_options')
             ->where('poll_id', $pollId)->whereIn('option_id', $options)->count() !== count($options)) {
-            throw new FeedProblem(422, 'invalid-poll-option');
+            throw new DomainProblem(ProblemCategory::Validation, 'feed.invalid_poll_option', 'Invalid poll option.');
         }
     }
 
@@ -76,7 +76,7 @@ final readonly class PgPolls implements Polls
         $key = $this->database->connection()->scalar("SELECT encode(ciphertext, 'hex')
             FROM social.feed_poll_ephemeral_keys WHERE poll_id = ? AND destroyed_at IS NULL", [$pollId], false);
         if (!is_string($key) || ($decoded = hex2bin($key)) === false) {
-            throw new FeedProblem(409, 'poll-key-unavailable');
+            throw new DomainProblem(ProblemCategory::Conflict, 'feed.poll_key_unavailable', 'Poll ephemeral key is unavailable.');
         }
 
         return $decoded;

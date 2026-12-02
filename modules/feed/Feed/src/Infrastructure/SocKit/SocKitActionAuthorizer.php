@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Feed\Infrastructure\SocKit;
 
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Feed\Application\Ports\FeedEntitlements;
-use FlexCrm\Modules\Feed\Contracts\FeedProblem;
 use SocKit\Actors\Enums\ContextProvenance;
 use SocKit\Actors\Exceptions\UnresolvedActorException;
 use SocKit\Audience\Contracts\ActionAuthorizer;
@@ -50,7 +50,7 @@ final readonly class SocKitActionAuthorizer implements ActionAuthorizer
             }
 
             return AuthorizationDecision::allow('admitted feed publisher');
-        } catch (FeedProblem | UnresolvedActorException) {
+        } catch (DomainProblem | UnresolvedActorException) {
             return $denied;
         }
     }

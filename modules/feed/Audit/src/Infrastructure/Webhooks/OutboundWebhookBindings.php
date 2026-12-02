@@ -6,6 +6,7 @@ namespace FlexCrm\Modules\Audit\Infrastructure\Webhooks;
 
 use FlexChassis\Kernel\Events\EventEnvelope;
 use FlexChassis\Kernel\Ports\TariffGatePort;
+use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexChassis\Outbox\Writer\OutboxWriter;
 use FlexChassis\Runtime\Bootstrap\CellRuntimeBindings;
@@ -15,8 +16,7 @@ use FlexChassis\Wire\Client\WireClient;
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
 use FlexCrm\Modules\Audit\Application\Webhooks\Actions\DeliverOutboundWebhookJob;
 use FlexCrm\Modules\Audit\Application\Webhooks\Services\WebhookControl;
-use FlexCrm\Modules\Audit\Application\Webhooks\WebhookProblem;
-use FlexCrm\Modules\Audit\Domain\{AuditAccess, AuditProblem};
+use FlexCrm\Modules\Audit\Domain\AuditAccess;
 use FlexCrm\Modules\Audit\Infrastructure\Security\PgAuditRoleProofResolver;
 use FlexCrm\Modules\Audit\Infrastructure\Webhooks\Repositories\{PgWebhookControlStore, PgWebhookDeliveryStore, PgWebhookFanoutStore};
 use FlexCrm\Modules\Audit\Presentation\Http\AuditPrincipal;
@@ -58,19 +58,19 @@ final class OutboundWebhookBindings
             $admit = static function (Request $request) use ($app): ScopeContext {
                 try {
                     $access = $app->make(AuditPrincipal::class)->resolve($request);
-                } catch (AuditProblem) {
-                    throw new WebhookProblem(403, 'webhook_management_denied');
+                } catch (DomainProblem) {
+                    throw new DomainProblem(ProblemCategory::Authorization, 'audit.webhook_management_denied', 'Webhook management denied.');
                 }
                 if (!in_array('integrations.webhook.manage', $access->capabilities, true)) {
-                    throw new WebhookProblem(403, 'webhook_management_denied');
+                    throw new DomainProblem(ProblemCategory::Authorization, 'audit.webhook_management_denied', 'Webhook management denied.');
                 }
                 try {
                     $enabled = $app->make(TariffGatePort::class)->hasFeature($access->scope->accountId, self::WEBHOOK_ENTITLEMENT);
                 } catch (Throwable) {
-                    throw new WebhookProblem(503, 'tariff_entitlements_unavailable');
+                    throw new DomainProblem(ProblemCategory::Unavailable, 'audit.tariff_entitlements_unavailable', 'Tariff entitlements unavailable.');
                 }
                 if (!$enabled) {
-                    throw new WebhookProblem(403, 'tariff_feature_disabled');
+                    throw new DomainProblem(ProblemCategory::Authorization, 'audit.tariff_feature_disabled', 'Webhook feature is disabled.');
                 }
 
                 return $access->scope;

@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Messenger\Application\Actions;
 
+use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Messenger\Application\Ports\ChannelRepository;
 use FlexCrm\Modules\Messenger\Application\Ports\ChatGateway;
 use FlexCrm\Modules\Messenger\Application\Ports\MessengerTransaction;
 use FlexCrm\Modules\Messenger\Domain\MessengerAccess;
 use FlexCrm\Modules\Messenger\Application\Ports\RecipientDirectory;
 use FlexCrm\Modules\Messenger\Domain\CompanyDirectId;
-use FlexCrm\Modules\Messenger\Domain\MessengerProblem;
 
 final readonly class OpenDirectChannelHandler
 {
@@ -27,16 +27,16 @@ final readonly class OpenDirectChannelHandler
         $access->require('comms.messenger.enabled');
         $scope = $access->scope;
         if ($recipientId === $access->actorId) {
-            throw new MessengerProblem(422, 'direct_recipient_invalid');
+            throw new DomainProblem(ProblemCategory::Validation, 'messenger.direct_recipient_invalid', 'Cannot open a direct channel with self.');
         }
 
         $companies = $this->directory->companies($access, $recipientId);
         if ($companies === []) {
-            throw new MessengerProblem(403, 'direct_recipient_denied');
+            throw new DomainProblem(ProblemCategory::Authorization, 'messenger.direct_recipient_denied', 'Direct recipient denied.');
         }
 
         if (!$access->crossCompanyDirectEnabled && !in_array($access->companyId, $companies, true)) {
-            throw new MessengerProblem(403, 'cross_company_dm_disabled');
+            throw new DomainProblem(ProblemCategory::Authorization, 'messenger.cross_company_dm_disabled', 'Cross-company direct messaging is disabled.');
         }
 
         return $this->transactions->run($scope, function () use ($access, $recipientId): array {
@@ -49,7 +49,7 @@ final readonly class OpenDirectChannelHandler
             }
 
             return $this->channels->forMember($id, $access->actorId)
-                ?? throw new MessengerProblem(403, 'channel_access_denied');
+                ?? throw new DomainProblem(ProblemCategory::Authorization, 'messenger.channel_access_denied', 'Channel access denied.');
         });
     }
 }

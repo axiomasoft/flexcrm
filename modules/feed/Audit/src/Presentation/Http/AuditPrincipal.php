@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Audit\Presentation\Http;
 
 use Closure;
-use FlexCrm\Modules\Audit\Domain\{ActiveAuditRole, AuditAccess, AuditProblem};
+use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
+use FlexCrm\Modules\Audit\Domain\{ActiveAuditRole, AuditAccess};
 use Illuminate\Http\Request;
 
 final readonly class AuditPrincipal
@@ -25,7 +26,7 @@ final readonly class AuditPrincipal
             }
         }
         if (!$access instanceof AuditAccess) {
-            throw new AuditProblem(403, 'audit_access_denied');
+            throw new DomainProblem(ProblemCategory::Authorization, 'audit.access_denied', 'Audit access denied.');
         }
 
         $request->attributes->set(AuditAccess::class, $access);

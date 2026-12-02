@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Audit\Application\Webhooks\Services;
 
+use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexChassis\Kernel\Scope\ScopeContext;
 use Closure;
 use FlexCrm\Modules\Audit\Application\Webhooks\Ports\{WebhookControlStore, WebhookSecretCipher};
-use FlexCrm\Modules\Audit\Application\Webhooks\WebhookProblem;
 use Ramsey\Uuid\Uuid;
 
 final readonly class WebhookControl
@@ -30,20 +30,20 @@ final readonly class WebhookControl
         string $json): array
     {
         if ($key === null || preg_match('/\A[A-Za-z0-9_.:-]{1,96}\z/', $key) !== 1) {
-            throw new WebhookProblem(400, 'idempotency_key_required');
+            throw new DomainProblem(ProblemCategory::Validation, 'audit.webhook_idempotency_key_required', 'Idempotency-Key header is required.', httpStatusOverride: 400);
         }
         if ($command !== 'create' && ($etag === null || preg_match('/\A"([1-9][0-9]{0,17})"\z/', $etag, $match) !== 1)) {
-            throw new WebhookProblem(428, 'if_match_required');
+            throw new DomainProblem(ProblemCategory::PreconditionFailed, 'audit.webhook_if_match_required', 'If-Match header is required.', httpStatusOverride: 428);
         }
 
         try {
             $canonical = ($this->canonicalize)($json === '' ? '{}' : $json);
             $data = json_decode($canonical, false, 16, JSON_THROW_ON_ERROR);
         } catch (\InvalidArgumentException | \JsonException) {
-            throw new WebhookProblem(422, 'webhook_invalid_payload');
+            throw new DomainProblem(ProblemCategory::Validation, 'audit.webhook_invalid_payload', 'Invalid webhook payload.');
         }
         if (!$data instanceof \stdClass) {
-            throw new WebhookProblem(422, 'webhook_invalid_payload');
+            throw new DomainProblem(ProblemCategory::Validation, 'audit.webhook_invalid_payload', 'Invalid webhook payload.');
         }
 
         $digest = hash('sha256', $command."\0".$etag."\0".$canonical);
@@ -68,7 +68,7 @@ final readonly class WebhookControl
             || ($command === 'create' && array_diff(['target_url', 'event_types', 'signing_secret'], array_keys($input)) !== [])
             || ($command === 'rotate' && !isset($input['signing_secret']))
             || ($command === 'update' && $input === [])) {
-            throw new WebhookProblem(422, 'webhook_invalid_payload');
+            throw new DomainProblem(ProblemCategory::Validation, 'audit.webhook_invalid_payload', 'Invalid webhook command payload.');
         }
         if (array_key_exists('target_url', $input)) {
             $input['target_url'] = WebhookDestination::requirePublicHttps($input['target_url']);
@@ -79,20 +79,20 @@ final readonly class WebhookControl
                 || array_filter($events, static fn (mixed $event): bool => is_string($event)
                     && in_array($event, self::EVENT_TYPES, true)) !== $events
                 || array_values(array_unique($events)) !== $events) {
-                throw new WebhookProblem(422, 'webhook_invalid_event_types');
+                throw new DomainProblem(ProblemCategory::Validation, 'audit.webhook_invalid_event_types', 'Invalid webhook event types.');
             }
         }
         if (array_key_exists('is_active', $input) && !is_bool($input['is_active'])) {
-            throw new WebhookProblem(422, 'webhook_invalid_payload');
+            throw new DomainProblem(ProblemCategory::Validation, 'audit.webhook_invalid_payload', 'Invalid webhook active flag.');
         }
         if (array_key_exists('active_role_id', $input) && $input['active_role_id'] !== null
             && $input['active_role_id'] !== $scope->activeRoleId) {
-            throw new WebhookProblem(403, 'webhook_projection_role_denied');
+            throw new DomainProblem(ProblemCategory::Authorization, 'audit.webhook_projection_role_denied', 'Webhook projection role denied.');
         }
         if (array_key_exists('signing_secret', $input)) {
             $secret = is_string($input['signing_secret']) ? base64_decode($input['signing_secret'], true) : false;
             if ($secret === false || strlen($secret) !== 32) {
-                throw new WebhookProblem(422, 'webhook_invalid_secret');
+                throw new DomainProblem(ProblemCategory::Validation, 'audit.webhook_invalid_secret', 'Webhook signing secret must be 32 raw bytes.');
             }
             $input['signing_secret_encrypted'] = bin2hex($this->cipher->encrypt($secret, $scope->accountId,
                 (string) $scope->scopeId, $id));

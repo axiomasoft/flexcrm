@@ -10,6 +10,8 @@ final class AuditRoutes
 {
     public static function register(Router $router): void
     {
+        $router->post('/internal/v1/audit/events/record', AppendAuditWireController::class)
+            ->name('audit.events.record');
         $router->post('/internal/v1/comms/append-audit-record', AppendAuditWireController::class)
             ->name('comms.append_audit_record');
 

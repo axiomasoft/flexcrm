@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Audit\Presentation\Http;
 
 use Closure;
-use FlexCrm\Modules\Audit\Domain\{AuditAccess, AuditProblem};
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Audit\Domain\AuditAccess;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -19,7 +20,7 @@ final readonly class RequireAuditAccess
         if (!$request->attributes->get(AuditAccess::class) instanceof AuditAccess) {
             try {
                 $this->principal->resolve($request);
-            } catch (AuditProblem) {
+            } catch (DomainProblem) {
                 $token = $request->bearerToken();
                 if (is_string($token) && $token !== '') {
                     abort(403);

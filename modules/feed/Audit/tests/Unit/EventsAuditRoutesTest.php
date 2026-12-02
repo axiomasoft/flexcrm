@@ -58,7 +58,7 @@ final class EventsAuditRoutesTest extends ModuleTestCase
         $this->directory = sys_get_temp_dir().'/audit-routes-'.bin2hex(random_bytes(8));
         self::assertTrue(mkdir($this->directory, 0700));
         foreach ([
-            'AUDIT_SECRET_DIR' => $this->directory, 'COMMS_WIRE_KEY_DIR' => $this->directory,
+            'AUDIT_SECRET_DIR' => $this->directory, 'FEED_WIRE_KEY_DIR' => $this->directory, 'COMMS_WIRE_KEY_DIR' => $this->directory,
             'AUDIT_ACCOUNT_ID' => Fixture::ACCOUNT, 'AUDIT_TENANT_INCARNATION' => self::INCARNATION,
             'AUDIT_TENANT_RESOURCE_REF' => 'audit-test-resource', 'AUDIT_TENANT_RECOVERY_GENERATION' => '1',
             'AUDIT_PII_ENTITLEMENT_FILE' => 'entitlement',
@@ -103,12 +103,13 @@ final class EventsAuditRoutesTest extends ModuleTestCase
             'account_id' => Fixture::ACCOUNT, 'incarnation' => self::INCARNATION, 'policy_epoch' => 1,
             'base_plan' => 'holding_enterprise', 'subject_encryption_opt_in' => true,
         ]));
-        file_put_contents($this->directory.'/comms.json', json_encode([
+        file_put_contents($this->directory.'/feed.json', json_encode([
             'active' => 'test', 'keys' => ['test' => base64_encode(random_bytes(32))],
         ], JSON_THROW_ON_ERROR));
-        $headers = new WireHeaderConfig('FlexCrm', 'comms', signatureSuffix: 'Context-Sig');
+        $cells = ['central', 'crm', 'files', 'messenger', 'feed', 'ai'];
+        $headers = new WireHeaderConfig('FlexCrm', 'feed', $cells, 'central');
         $protocol = new WireProtocol($headers, new MountedWireKeys(new FileSecrets($this->directory)));
-        $operation = new WireOperation('comms.comms.append_audit_record', 'POST', AppendAuditWireEndpoint::PATH);
+        $operation = new WireOperation('feed.audit.events.record', 'POST', AppendAuditWireEndpoint::PATH);
         $identity = WireContext::fromClaims($this->claims(), $headers);
         $input = Fixture::input();
         unset($input['ip'], $input['user_agent']);
@@ -311,8 +312,8 @@ final class EventsAuditRoutesTest extends ModuleTestCase
         return [
             'account_id' => Fixture::ACCOUNT, 'incarnation' => self::INCARNATION, 'company_id' => Fixture::COMPANY,
             'company_mode' => 'scoped', 'actor_id' => Fixture::ACTOR, 'active_role_id' => Fixture::ROLE, 'active_role_slug' => 'admin',
-            'role_revision' => 1, 'policy_epoch' => 1, 'access_epoch' => 1, 'org_epoch' => 1, 'issuer_cell' => 'comms',
-            'audience_cell' => 'comms', 'issued_at_unix_ms' => 0, 'nonce' => str_repeat('0', 16), 'hop_count' => 0,
+            'role_revision' => 1, 'policy_epoch' => 1, 'access_epoch' => 1, 'org_epoch' => 1, 'issuer_cell' => 'feed',
+            'audience_cell' => 'feed', 'issued_at_unix_ms' => 0, 'nonce' => str_repeat('0', 16), 'hop_count' => 0,
         ];
     }
 

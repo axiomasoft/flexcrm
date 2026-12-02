@@ -9,7 +9,8 @@ use FlexCrm\Modules\Notifications\Contracts\RealtimePublisherPort;
 use FlexCrm\Modules\Notifications\Infrastructure\Realtime\{ReverbRealtimePublisher, SignedInConnections, TenantPusherEvents};
 use FlexCrm\Modules\Notifications\Infrastructure\Repositories\{PgChannelVersions, PgNotificationEvents, PgNotifications, PgRealtimeChannelResources, PgRealtimeIntents, RedisRealtimeSessions};
 use FlexCrm\Modules\Notifications\Presentation\Console\NotificationWorkerCommands;
-use FlexCrm\Modules\Notifications\Presentation\Http\{DispatchNotificationBatchController, NotificationController};
+use FlexCrm\Modules\Notifications\Presentation\Http\NotificationController;
+use FlexCrm\Modules\Notifications\Presentation\Wire\NotificationDispatchWireController;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Routing\Router;
 use Illuminate\Support\ServiceProvider;
@@ -44,7 +45,7 @@ final class NotificationsServiceProvider extends ServiceProvider
             NotificationWorkerCommands::register();
         }
         if (!$this->app->routesAreCached()) {
-            $router->post(DispatchNotificationBatchController::PATH, DispatchNotificationBatchController::class)->middleware('api');
+            $router->post(NotificationDispatchWireController::PATH, NotificationDispatchWireController::class);
             $router->prefix('api/v1/notifications')->middleware('api')->group(static function (Router $router): void {
                 $router->get('/', [NotificationController::class, 'index']);
                 $router->post('/{id}/read', [NotificationController::class, 'read'])->whereUuid('id');

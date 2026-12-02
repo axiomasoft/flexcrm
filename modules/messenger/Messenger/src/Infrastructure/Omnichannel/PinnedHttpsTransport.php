@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Messenger\Infrastructure\Omnichannel;
 
+use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexChassis\Runtime\ConnectionHygiene;
-use FlexCrm\Modules\Messenger\Domain\MessengerProblem;
 
 final readonly class PinnedHttpsTransport
 {
@@ -30,7 +30,7 @@ final readonly class PinnedHttpsTransport
             CURLOPT_CONNECTTIMEOUT_MS => 1000,
             CURLOPT_TIMEOUT_MS => 5000,
         ]) || curl_exec($curl) === false) {
-            throw new MessengerProblem(503, 'omnichannel_delivery_uncertain');
+            throw new DomainProblem(ProblemCategory::Unavailable, 'messenger.omnichannel_delivery_uncertain', 'Omnichannel delivery outcome is uncertain.', legacyCode: 'omnichannel_delivery_uncertain');
         }
 
         return (int) curl_getinfo($curl, CURLINFO_RESPONSE_CODE);

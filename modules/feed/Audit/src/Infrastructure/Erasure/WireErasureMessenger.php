@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Audit\Infrastructure\Erasure;
 
-use FlexChassis\Wire\Client\WireClient;
+use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
+use FlexChassis\Wire\Client\{WireClient, WireDeadlineBudget};
 use FlexChassis\Wire\Signing\WireContext;
 use FlexChassis\Wire\{WireOperation, WireOutcome};
 use FlexCrm\Modules\Audit\Application\Erasure\ErasureCellReceipt;
-use FlexCrm\Modules\Audit\Domain\AuditProblem;
 use Ramsey\Uuid\Uuid;
 
 final readonly class WireErasureMessenger
@@ -29,7 +29,7 @@ final readonly class WireErasureMessenger
 
         if ($previous === null || ($prevStatus === 'accepted' && $filesTerminal)) {
             if ($previous !== null && !Uuid::isValid($previous)) {
-                throw new AuditProblem(503, 'messenger_erasure_invalid_receipt');
+                throw new DomainProblem(ProblemCategory::Unavailable, 'audit.messenger_erasure_invalid_receipt', 'Messenger erasure receipt is invalid.');
             }
             $operation = new WireOperation(self::PURGE_OPERATION, 'POST', self::PURGE_PATH);
             $idempotencyKey = $previous === null ? $job['id'] : $job['id'].':attachments';
@@ -43,7 +43,7 @@ final readonly class WireErasureMessenger
             ];
         } else {
             if (!Uuid::isValid($previous)) {
-                throw new AuditProblem(503, 'messenger_erasure_invalid_receipt');
+                throw new DomainProblem(ProblemCategory::Unavailable, 'audit.messenger_erasure_invalid_receipt', 'Messenger erasure receipt is invalid.');
             }
             $operation = new WireOperation(
                 self::STATUS_OPERATION,
@@ -61,10 +61,11 @@ final readonly class WireErasureMessenger
             $job['id'],
             $idempotencyKey,
             json_encode($payload, JSON_THROW_ON_ERROR),
+            budget: WireDeadlineBudget::start(WireDeadlineBudget::CALLER_MIN_MS + 100),
         )->result;
 
         if ($result->outcome !== WireOutcome::Applied || !in_array($result->status, [200, 202], true)) {
-            throw new AuditProblem(503, 'messenger_erasure_unavailable');
+            throw new DomainProblem(ProblemCategory::Unavailable, 'audit.messenger_erasure_unavailable', 'Messenger erasure service is unavailable.');
         }
 
         $data = $result->data;
@@ -76,7 +77,7 @@ final readonly class WireErasureMessenger
         if (!is_string($id) || !Uuid::isValid($id)
             || ($previous !== null && $id !== $previous)
             || ($data->status ?? $status) !== $status) {
-            throw new AuditProblem(503, 'messenger_erasure_invalid_receipt');
+            throw new DomainProblem(ProblemCategory::Unavailable, 'audit.messenger_erasure_invalid_receipt', 'Messenger erasure receipt is invalid.');
         }
 
         return new ErasureCellReceipt($id, $status);

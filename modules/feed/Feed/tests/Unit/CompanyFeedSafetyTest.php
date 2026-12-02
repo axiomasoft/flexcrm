@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Feed\Tests\Unit;
 
 use DateTimeImmutable;
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Scope\SchemaSearchPath;
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexChassis\Kernel\Scope\ScopeMode;
@@ -21,7 +22,6 @@ use FlexCrm\Modules\Feed\Application\Services\AnnouncementReminders;
 use FlexCrm\Modules\Feed\Application\Services\PollService;
 use FlexCrm\Modules\Feed\Contracts\CompanyFeedStorePort;
 use FlexCrm\Modules\Feed\Contracts\FeedPost;
-use FlexCrm\Modules\Feed\Contracts\FeedProblem;
 use FlexCrm\Modules\Feed\Contracts\PollDefinition;
 use FlexCrm\Modules\Feed\Domain\AckReminder;
 use FlexCrm\Modules\Feed\Domain\FeedAccess;
@@ -42,10 +42,12 @@ final class CompanyFeedSafetyTest extends TestCase
     #[DataProvider('invalidAnonymityFloors')]
     public function testAnonymousPollRejectsLowerFloor(int $floor): void
     {
-        $this->expectException(FeedProblem::class);
-        $this->expectExceptionMessage('invalid-poll-anonymity-minimum');
-
-        $this->poll($floor, 2);
+        try {
+            $this->poll($floor, 2);
+            $this->fail('Expected DomainProblem for anonymity floor below 5.');
+        } catch (DomainProblem $problem) {
+            $this->assertSame('feed.invalid_poll_anonymity_minimum', $problem->errorCode);
+        }
     }
 
     public function testPollPlanCapsAndEnterpriseCeiling(): void
@@ -54,16 +56,22 @@ final class CompanyFeedSafetyTest extends TestCase
         $enterprise->enforceLimit('50');
         $this->assertCount(50, $enterprise->options);
 
-        $this->expectExceptionMessage('poll-options-quota-exceeded');
-        $this->poll(5, 21)->enforceLimit('20');
+        try {
+            $this->poll(5, 21)->enforceLimit('20');
+            $this->fail('Expected DomainProblem for poll options quota.');
+        } catch (DomainProblem $problem) {
+            $this->assertSame('feed.poll_options_quota_exceeded', $problem->errorCode);
+        }
     }
 
     public function testOnlyAnnouncementsCanRequireAcknowledgement(): void
     {
-        $this->expectException(FeedProblem::class);
-        $this->expectExceptionMessage('requires-ack-invalid-kind');
-
-        new FeedPost(Uuid::uuid7()->toString(), 'post', 'Notice', null, 'company.feed', Uuid::uuid7()->toString(), null, true);
+        try {
+            new FeedPost(Uuid::uuid7()->toString(), 'post', 'Notice', null, 'company.feed', Uuid::uuid7()->toString(), null, true);
+            $this->fail('Expected DomainProblem for non-announcement requiresAck.');
+        } catch (DomainProblem $problem) {
+            $this->assertSame('feed.requires_ack_invalid_kind', $problem->errorCode);
+        }
     }
 
     public function testPollSuppressesResultsForOwnerBelowThreshold(): void
@@ -89,10 +97,12 @@ final class CompanyFeedSafetyTest extends TestCase
         $service = new PollService($transaction, $this->createStub(CompanyFeedStorePort::class), $this->createStub(Polls::class),
             $this->createStub(FeedEvents::class), $this->createStub(FeedEntitlements::class), $this->createStub(PollKeyCipher::class));
         $author = new FeedAccess($this->access()->scope, ['soc.post.create']);
-        $this->expectException(FeedProblem::class);
-        $this->expectExceptionMessage('feed-access-denied');
-
-        $service->vote($author, Uuid::uuid7()->toString(), [Uuid::uuid7()->toString()]);
+        try {
+            $service->vote($author, Uuid::uuid7()->toString(), [Uuid::uuid7()->toString()]);
+            $this->fail('Expected DomainProblem for missing vote capability.');
+        } catch (DomainProblem $problem) {
+            $this->assertSame('feed.access_denied', $problem->errorCode);
+        }
     }
 
     public function testAcknowledgementEmitsOnlyForNewRow(): void

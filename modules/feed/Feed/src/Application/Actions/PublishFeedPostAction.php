@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Feed\Application\Actions;
 
 use Brick\Math\BigInteger;
+use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Feed\Application\Ports\FeedEntitlements;
 use FlexCrm\Modules\Feed\Application\Ports\FeedEvents;
 use FlexCrm\Modules\Feed\Application\Ports\FeedPublication;
@@ -12,7 +13,6 @@ use FlexCrm\Modules\Feed\Application\Ports\FeedTransaction;
 use FlexCrm\Modules\Feed\Application\Services\AnnouncementReminders;
 use FlexCrm\Modules\Feed\Contracts\CompanyFeedStorePort;
 use FlexCrm\Modules\Feed\Contracts\FeedPost;
-use FlexCrm\Modules\Feed\Contracts\FeedProblem;
 use FlexCrm\Modules\Feed\Domain\FeedAccess;
 use FlexCrm\Modules\Feed\Domain\ValueObjects\FeedRichDocument;
 use Illuminate\Database\ConnectionResolverInterface;
@@ -39,17 +39,17 @@ final readonly class PublishFeedPostAction
             $count = count($attachments);
             $limit = $this->entitlements->limit($access, 'soc.post_attachments_max');
             if ($count > 10 || ($limit !== null && BigInteger::of($limit)->isLessThan($count))) {
-                throw new FeedProblem(402, 'quota_exceeded');
+                throw new DomainProblem(ProblemCategory::EntitlementRequired, 'feed.quota_exceeded', 'Post attachment quota exceeded.');
             }
-            throw new FeedProblem(422, 'feed-media-association-unavailable');
+            throw new DomainProblem(ProblemCategory::Validation, 'feed.media_association_unavailable', 'Feed media association unavailable.');
         }
         if ($post->surface === 'company.feed' && $post->target !== $access->scope->scopeId) {
-            throw new FeedProblem(403, 'feed-access-denied');
+            throw new DomainProblem(ProblemCategory::Authorization, 'feed.access_denied', 'Feed access denied.');
         }
         if ($post->surface === 'holding.feed') {
             $access->require('soc.post.publish_holding');
             if ($post->target !== $access->scope->accountId || $access->scope->scopeMode !== \FlexChassis\Kernel\Scope\ScopeMode::HoldingAll) {
-                throw new FeedProblem(403, 'feed-access-denied');
+                throw new DomainProblem(ProblemCategory::Authorization, 'feed.access_denied', 'Holding feed access denied.');
             }
         }
         if ($post->requiresAck) {

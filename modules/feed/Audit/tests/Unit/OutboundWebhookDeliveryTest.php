@@ -7,6 +7,7 @@ namespace FlexCrm\Modules\Audit\Tests\Unit;
 use DateTimeImmutable;
 use FlexChassis\Kernel\Events\EventEnvelope;
 use FlexChassis\Kernel\Ports\TariffGatePort;
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Scope\{SchemaSearchPath, ScopeContext, ScopeMode};
 use FlexChassis\Outbox\Contracts\ConsumedDelivery;
 use FlexChassis\Runtime\{ConnectionHygiene, FileSecrets, QueueRegistry};
@@ -19,7 +20,6 @@ use FlexChassis\Wire\{WireOperation, WireProtocol, WireResult};
 use FlexCrm\Modules\Audit\Application\Webhooks\Actions\DeliverOutboundWebhookJob;
 use FlexCrm\Modules\Audit\Application\Webhooks\Ports\{WebhookDeliveryStore, WebhookFanoutStore, WebhookSecretCipher};
 use FlexCrm\Modules\Audit\Application\Webhooks\Services\{WebhookDestination, WebhookSignature};
-use FlexCrm\Modules\Audit\Application\Webhooks\WebhookProblem;
 use FlexCrm\Modules\Audit\Infrastructure\Webhooks\{OutboundWebhookOutboxConsumer, WireProxymaWebhookDelivery};
 use Illuminate\Database\DatabaseManager;
 use Opis\JsonSchema\Validator;
@@ -51,7 +51,7 @@ final class OutboundWebhookDeliveryTest extends TestCase
     #[DataProvider('blockedDestinations')]
     public function testRejectsUnsafeDestinations(string $url): void
     {
-        $this->expectException(WebhookProblem::class);
+        $this->expectException(DomainProblem::class);
         WebhookDestination::requirePublicHttps($url);
     }
 
@@ -111,9 +111,9 @@ final class OutboundWebhookDeliveryTest extends TestCase
     public function testSignedWireDoubleAndTenAttemptRetryBudget(): void
     {
         $fixture = new F();
-        $feedHeaders = new WireHeaderConfig('FlexCrm', 'feed', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central', signatureSuffix: 'Context-Sig');
+        $feedHeaders = new WireHeaderConfig('FlexCrm', 'feed', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central');
         $aiProtocol = new WireProtocol(
-            new WireHeaderConfig('FlexCrm', 'ai', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central', signatureSuffix: 'Context-Sig'),
+            new WireHeaderConfig('FlexCrm', 'ai', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central'),
             $fixture,
             static fn (): int => F::NOW,
         );

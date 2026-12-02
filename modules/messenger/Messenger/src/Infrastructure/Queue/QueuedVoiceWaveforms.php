@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Messenger\Infrastructure\Queue;
 
+use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexChassis\Runtime\QueueRegistry;
 use FlexCrm\Modules\Messenger\Application\Ports\VoiceWaveforms;
-use FlexCrm\Modules\Messenger\Domain\MessengerProblem;
 
 final readonly class QueuedVoiceWaveforms implements VoiceWaveforms
 {
@@ -17,7 +17,7 @@ final readonly class QueuedVoiceWaveforms implements VoiceWaveforms
     {
         $binding = $scope->binding;
         if (config('queue.default') === 'sync' || $binding === null || $binding->recoveryGeneration === null) {
-            throw new MessengerProblem(503, 'voice_worker_unavailable');
+            throw new DomainProblem(ProblemCategory::Unavailable, 'messenger.voice_worker_unavailable', 'Voice waveform worker is unavailable.', legacyCode: 'voice_worker_unavailable');
         }
 
         $result = $this->queue->dispatch(VoiceWaveformJob::TYPE, [
@@ -28,7 +28,7 @@ final readonly class QueuedVoiceWaveforms implements VoiceWaveforms
             'recovery_generation' => $binding->recoveryGeneration,
         ], 'comms:comms-messages');
         if ($result === null || $result === false) {
-            throw new MessengerProblem(503, 'voice_worker_unavailable');
+            throw new DomainProblem(ProblemCategory::Unavailable, 'messenger.voice_worker_unavailable', 'Voice waveform worker is unavailable.', legacyCode: 'voice_worker_unavailable');
         }
     }
 }

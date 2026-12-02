@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Feed\Application\Services;
 
 use DateTimeImmutable;
+use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Feed\Application\Ports\FeedEntitlements;
 use FlexCrm\Modules\Feed\Application\Ports\FeedEvents;
 use FlexCrm\Modules\Feed\Application\Ports\FeedTransaction;
@@ -12,7 +13,6 @@ use FlexCrm\Modules\Feed\Application\Ports\PollKeyCipher;
 use FlexCrm\Modules\Feed\Application\Ports\Polls;
 use FlexCrm\Modules\Feed\Contracts\CompanyFeedStorePort;
 use FlexCrm\Modules\Feed\Contracts\FeedPost;
-use FlexCrm\Modules\Feed\Contracts\FeedProblem;
 use FlexCrm\Modules\Feed\Contracts\FeedUuid;
 use FlexCrm\Modules\Feed\Contracts\PollDefinition;
 use FlexCrm\Modules\Feed\Domain\FeedAccess;
@@ -34,7 +34,7 @@ final readonly class PollService
         $this->entitlements->requireFeature($access, 'soc.feed.enabled');
         $limit = $this->entitlements->limit($access, 'soc.poll_options_max');
         if ($post->kind !== 'poll' || $post->surface !== 'company.feed' || $post->target !== $access->scope->scopeId) {
-            throw new FeedProblem(422, 'invalid-poll-post');
+            throw new DomainProblem(ProblemCategory::Validation, 'feed.invalid_poll_post', 'Invalid poll post target or kind.');
         }
         $key = $poll->anonymous && $poll->changeable ? $this->encryption->encrypt(random_bytes(32)) : null;
         return $this->transaction->run($access->scope, function () use ($access, $post, $poll, $key, $limit): string {
@@ -57,26 +57,26 @@ final readonly class PollService
         if ($options === [] || !array_is_list($options) || count($options) > 50
             || !array_all($options, static fn (mixed $id): bool => is_string($id) && FeedUuid::isCanonicalLower($id))
             || count($options) !== count(array_unique($options))) {
-            throw new FeedProblem(422, 'invalid-poll-options');
+            throw new DomainProblem(ProblemCategory::Validation, 'feed.invalid_poll_options', 'Invalid poll options.');
         }
 
         $this->transaction->run($access->scope, function () use ($access, $pollId, $options): void {
             $poll = $this->polls->find($pollId, forVote: true);
             if (!$poll['open']) {
-                throw new FeedProblem(409, 'poll-closed');
+                throw new DomainProblem(ProblemCategory::Conflict, 'feed.poll_closed', 'Poll is already closed.');
             }
             if ($poll['company_id'] !== $access->scope->scopeId) {
-                throw new FeedProblem(403, 'feed-access-denied');
+                throw new DomainProblem(ProblemCategory::Authorization, 'feed.access_denied', 'Poll belongs to another company.');
             }
             if (!$poll['multiple'] && count($options) !== 1) {
-                throw new FeedProblem(422, 'single-poll-option-required');
+                throw new DomainProblem(ProblemCategory::Validation, 'feed.single_poll_option_required', 'Single poll option required.');
             }
 
             $this->polls->requireOptions($pollId, $options);
             $actor = $access->scope->actorId;
             $inserted = $this->polls->participate($pollId, $actor, $poll['company_id']);
             if (!$inserted && !$poll['changeable']) {
-                throw new FeedProblem(409, 'poll-already-voted');
+                throw new DomainProblem(ProblemCategory::Conflict, 'feed.poll_already_voted', 'Actor has already voted in this poll.');
             }
             if ($poll['anonymous']) {
                 $token = $poll['changeable']

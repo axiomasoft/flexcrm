@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Audit\Domain;
 
+use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexChassis\Kernel\Scope\ScopeContext;
 
 /** Request attribute produced by the Audit cell's verified identity and org admission boundary. */
@@ -29,7 +30,7 @@ final readonly class AuditAccess
             || !AuditRedactor::uuid($scope->activeRoleId)
             || !in_array('audit', $scope->searchPath->schemas, true)
             || !in_array($scope->scopeId, $scope->visibleScopeIds, true)) {
-            throw new AuditProblem(403, 'audit_access_denied');
+            throw new DomainProblem(ProblemCategory::Authorization, 'audit.access_denied', 'Audit access denied.');
         }
         $this->actorId = $scope->actorId;
         $this->companyId = $scope->scopeId;
@@ -38,7 +39,7 @@ final readonly class AuditAccess
     public function require(string $capability): void
     {
         if (!in_array($capability, $this->capabilities, true)) {
-            throw new AuditProblem(403, 'audit_access_denied');
+            throw new DomainProblem(ProblemCategory::Authorization, 'audit.access_denied', 'Audit capability denied.');
         }
     }
 }

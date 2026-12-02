@@ -43,9 +43,35 @@ final readonly class PgFinalizeErasure implements FinalizeErasure
         ['key' => $salt] = $this->secrets->key('erasure-subject-salt.json', 32);
         ['kid' => $kid, 'key' => $key] = $this->secrets->key('erasure-signing.json', 64, maximumBytes: 64);
         $hash = hash('sha256', $salt.$job['subject_id']);
+        $erasedAt = gmdate(DATE_ATOM);
+        $retainUntil = gmdate(DATE_ATOM, strtotime('+3 years'));
         $payload = (new JcsCanonicalizer())->canonicalize(json_encode([
-            'erasure_job_id' => $job['id'], 'subject_hash' => $hash, 'outcome' => $outcome, 'signing_key_id' => $kid,
-            'spaces_checked' => $job['spaces_checked'], 'cell_receipts' => $receipts, 'held_artifacts' => $holds,
+            'erasure_job_id' => $job['id'],
+            'subject_hash' => $hash,
+            'outcome' => $outcome,
+            'signing_key_id' => $kid,
+            'spaces_checked' => $job['spaces_checked'],
+            'cell_receipts' => $receipts,
+            'held_artifacts' => $holds,
+            'rkn179_act' => [
+                'operator_identity_id' => $scope->actorId,
+                'account_id' => $scope->accountId,
+                'company_id' => $scope->scopeId,
+                'subject_hash_sha256' => $hash,
+                'legal_basis' => '152-ФЗ Art. 21 / RKN #179',
+                'erasure_method' => $job['erasure_mode'],
+                'affected_categories' => ['messages', 'feed', 'attachments', 'derived'],
+                'spaces_checked' => $job['spaces_checked'],
+                'erased_at' => $erasedAt,
+                'retain_until' => $retainUntil,
+            ],
+            'rkn179_log_extract' => [
+                'erasure_job_id' => $job['id'],
+                'subject_hash_sha256' => $hash,
+                'action' => 'audit.erasure.completed',
+                'outcome' => $outcome,
+                'recorded_at' => $erasedAt,
+            ],
         ], JSON_THROW_ON_ERROR), zeroFloat: true);
         $signature = sodium_crypto_sign_detached($payload, $key);
         $auditId = $this->audit->appendRecord($scope, $job['id']);

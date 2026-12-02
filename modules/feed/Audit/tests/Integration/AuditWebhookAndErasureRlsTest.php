@@ -127,9 +127,9 @@ final class AuditWebhookAndErasureRlsTest extends ServiceComponentTestCase
         });
 
         $fixture = new WireFixture();
-        $feedHeaders = new WireHeaderConfig('FlexCrm', 'feed', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central', signatureSuffix: 'Context-Sig');
+        $feedHeaders = new WireHeaderConfig('FlexCrm', 'feed', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central');
         $aiProtocol = new WireProtocol(
-            new WireHeaderConfig('FlexCrm', 'ai', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central', signatureSuffix: 'Context-Sig'),
+            new WireHeaderConfig('FlexCrm', 'ai', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central'),
             $fixture,
             static fn (): int => WireFixture::NOW,
         );

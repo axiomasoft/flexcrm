@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Messenger\Tests\Unit;
 
 use Closure;
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexChassis\Runtime\ConnectionHygiene;
 use FlexCrm\Modules\Messenger\Application\Actions\EntityDiscussions\MentionFanOutJob;
@@ -22,7 +23,6 @@ use FlexCrm\Modules\Messenger\Application\Services\EntityDiscussions\CrmEntityCh
 use FlexCrm\Modules\Messenger\Domain\EntityDiscussions\EntityAccessDecision;
 use FlexCrm\Modules\Messenger\Domain\EntityDiscussions\EntityChannel;
 use FlexCrm\Modules\Messenger\Domain\EntityDiscussions\EntityReference;
-use FlexCrm\Modules\Messenger\Domain\MessengerProblem;
 use FlexCrm\Modules\Messenger\Domain\MessengerAccess;
 use FlexCrm\Modules\Messenger\Tests\Support\AccessFixture as Fixture;
 use Illuminate\Database\DatabaseManager;
@@ -83,8 +83,8 @@ final class EntityDiscussionsTest extends TestCase
         try {
             $policy->authorize($switched, self::entity(), $channel, null);
             self::fail('The switched role could read the channel.');
-        } catch (MessengerProblem $problem) {
-            self::assertSame(403, $problem->status);
+        } catch (DomainProblem $problem) {
+            self::assertSame(403, $problem->httpStatus());
         }
     }
 
@@ -100,9 +100,9 @@ final class EntityDiscussionsTest extends TestCase
         try {
             $policy->authorize(Fixture::access(), self::entity(), new EntityChannel(Fixture::CHANNEL, 1, 'active'), null);
             self::fail('The archived entity was accessible.');
-        } catch (MessengerProblem $problem) {
-            self::assertSame(409, $problem->status);
-            self::assertSame('entity_archived', $problem->problemCode);
+        } catch (DomainProblem $problem) {
+            self::assertSame(409, $problem->httpStatus());
+            self::assertSame('messenger.entity_archived', $problem->errorCode);
         }
     }
 
@@ -119,9 +119,9 @@ final class EntityDiscussionsTest extends TestCase
         try {
             $policy->authorize(Fixture::access(), self::entity(), null, null);
             self::fail('A late ALLOW was accepted.');
-        } catch (MessengerProblem $problem) {
-            self::assertSame(503, $problem->status);
-            self::assertSame('acl_authority_unavailable', $problem->problemCode);
+        } catch (DomainProblem $problem) {
+            self::assertSame(503, $problem->httpStatus());
+            self::assertSame('messenger.acl_authority_unavailable', $problem->errorCode);
         }
     }
 

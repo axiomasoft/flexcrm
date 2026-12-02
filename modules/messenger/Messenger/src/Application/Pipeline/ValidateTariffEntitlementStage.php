@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\Messenger\Application\Pipeline;
 
 use Brick\Math\BigInteger;
 use FlexChassis\Kernel\Ports\TariffGatePort;
-use FlexCrm\Modules\Messenger\Domain\MessengerProblem;
+use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
 use Throwable;
 
 final readonly class ValidateTariffEntitlementStage
@@ -27,11 +27,11 @@ final readonly class ValidateTariffEntitlementStage
         try {
             $enabled = $this->gate?->hasFeature($accountId, $feature) === true;
         } catch (Throwable) {
-            throw new MessengerProblem(503, 'tariff_entitlements_unavailable');
+            throw new DomainProblem(ProblemCategory::Unavailable, 'messenger.tariff_entitlements_unavailable', 'Tariff entitlements are unavailable.');
         }
 
         if (!$enabled) {
-            throw new MessengerProblem(403, 'tariff_feature_disabled');
+            throw new DomainProblem(ProblemCategory::Authorization, 'messenger.tariff_feature_disabled', 'Messenger tariff feature is disabled.');
         }
     }
 
@@ -44,10 +44,10 @@ final readonly class ValidateTariffEntitlementStage
             $limit = $this->gate->limitFor($accountId, $metric);
             $planAllows = $limit === null || BigInteger::of($limit)->isGreaterThanOrEqualTo($requested);
         } catch (Throwable) {
-            throw new MessengerProblem(503, 'tariff_entitlements_unavailable');
+            throw new DomainProblem(ProblemCategory::Unavailable, 'messenger.tariff_entitlements_unavailable', 'Tariff entitlements are unavailable.');
         }
         if (!$planAllows || $requested > $ceiling) {
-            throw new MessengerProblem(402, 'quota_exceeded');
+            throw new DomainProblem(ProblemCategory::EntitlementRequired, 'messenger.quota_exceeded', 'Messenger quota exceeded.');
         }
     }
 }

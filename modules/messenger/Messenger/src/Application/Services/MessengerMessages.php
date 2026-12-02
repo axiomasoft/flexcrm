@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Messenger\Application\Services;
 
+use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Messenger\Application\Ports\AttachmentRepository;
 use FlexCrm\Modules\Messenger\Application\Ports\ChatGateway;
 use FlexCrm\Modules\Messenger\Application\Ports\MessageIndex;
 use FlexCrm\Modules\Messenger\Application\Ports\MessengerTransaction;
 use FlexCrm\Modules\Messenger\Domain\MessengerAccess;
-use FlexCrm\Modules\Messenger\Domain\MessengerProblem;
 
 final readonly class MessengerMessages
 {
@@ -66,7 +66,7 @@ final readonly class MessengerMessages
         $this->transactions->run($access->scope, function () use ($access, $message, $emoji): void {
             $channel = $this->index->findChannel($message);
             if ($channel === null) {
-                throw new MessengerProblem(403, 'channel_access_denied');
+                throw new DomainProblem(ProblemCategory::Authorization, 'messenger.channel_access_denied', 'Message channel access denied.');
             }
 
             $this->policy->authorize($access, $channel, write: true);

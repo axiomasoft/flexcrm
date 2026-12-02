@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Feed\Infrastructure;
 
 use FlexChassis\Kernel\Ports\TariffGatePort;
+use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Feed\Application\Ports\FeedEntitlements;
-use FlexCrm\Modules\Feed\Contracts\FeedProblem;
 use FlexCrm\Modules\Feed\Domain\FeedAccess;
 use Illuminate\Contracts\Container\Container;
 
@@ -17,7 +17,7 @@ final readonly class FeedTariffs implements FeedEntitlements
     public function requireFeature(FeedAccess $access, string $feature): void
     {
         if (!$this->gate()->hasFeature($access->scope->accountId, $feature)) {
-            throw new FeedProblem(403, 'feed-feature-disabled');
+            throw new DomainProblem(ProblemCategory::Authorization, 'feed.feature_disabled', 'Feed feature is disabled for this account.');
         }
     }
 
@@ -29,7 +29,7 @@ final readonly class FeedTariffs implements FeedEntitlements
     private function gate(): TariffGatePort
     {
         if (!$this->container->bound(TariffGatePort::class)) {
-            throw new FeedProblem(503, 'feed-entitlements-unavailable');
+            throw new DomainProblem(ProblemCategory::Unavailable, 'feed.entitlements_unavailable', 'Feed entitlements gate is unavailable.');
         }
 
         return $this->container->make(TariffGatePort::class);

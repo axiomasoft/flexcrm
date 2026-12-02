@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Messenger\Application\Services;
 
+use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Messenger\Application\Ports\ChannelRepository;
 use FlexCrm\Modules\Messenger\Domain\MessengerAccess;
-use FlexCrm\Modules\Messenger\Domain\MessengerProblem;
 
 final readonly class ChannelPolicy
 {
@@ -18,25 +18,25 @@ final readonly class ChannelPolicy
         $access->require('comms.messenger.enabled');
         $channel = $this->channels->forMember($channelId, $access->actorId);
         if ($channel === null) {
-            throw new MessengerProblem(403, 'channel_access_denied');
+            throw new DomainProblem(ProblemCategory::Authorization, 'messenger.channel_access_denied', 'Channel access denied.');
         }
 
         if ($write) {
             if ($channel['company_id'] !== null && $channel['company_id'] !== $access->companyId) {
-                throw new MessengerProblem(403, 'channel_access_denied');
+                throw new DomainProblem(ProblemCategory::Authorization, 'messenger.channel_access_denied', 'Channel access denied.');
             }
 
             $this->channels->lock($channelId);
             $channel = $this->channels->forMember($channelId, $access->actorId)
-                ?? throw new MessengerProblem(403, 'channel_access_denied');
+                ?? throw new DomainProblem(ProblemCategory::Authorization, 'messenger.channel_access_denied', 'Channel access denied.');
         }
 
         if ($write && $channel['visibility_scope'] === 'holding_dm' && !$access->crossCompanyDirectEnabled) {
-            throw new MessengerProblem(403, 'cross_company_dm_disabled');
+            throw new DomainProblem(ProblemCategory::Authorization, 'messenger.cross_company_dm_disabled', 'Cross-company direct messaging is disabled.');
         }
 
         if ($write && ($channel['is_frozen'] || ($channel['archived_at'] ?? null) !== null || ($channel['locked_at'] ?? null) !== null)) {
-            throw new MessengerProblem(403, 'channel_frozen');
+            throw new DomainProblem(ProblemCategory::Authorization, 'messenger.channel_frozen', 'Channel is frozen or archived.');
         }
 
         return $channel;

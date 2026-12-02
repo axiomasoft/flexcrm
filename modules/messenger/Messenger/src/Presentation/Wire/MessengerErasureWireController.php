@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Messenger\Presentation\Wire;
 
 use Closure;
+use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexChassis\Runtime\FileSecrets;
+use FlexChassis\Runtime\Http\{ProblemProjector, ProblemProjectorConfig};
 use FlexChassis\Runtime\Tenancy\CellProcessScope;
 use FlexChassis\Runtime\Wire\MountedWireKeys;
 use FlexChassis\Wire\Server\{AuthorizerInterface, AuthzSnapshot, EpochFenceReaderInterface, PgAccessEpochFence, WireActiveSession, WireCall, WireCommandStore, WireKernel};
@@ -43,7 +45,17 @@ final readonly class MessengerErasureWireController
     public function purgeSubject(Request $request): Response
     {
         if (strlen($request->getContent()) > 16384) {
-            throw new WireError('erasure_request_too_large', 413, 'Erasure payload is too large.');
+            $wireRequest = new WireRequest($request->method(), self::PURGE_PATH, $request->headers->all(), $request->getContent());
+            $projector = new ProblemProjector(new ProblemProjectorConfig(errorUrnPrefix: 'urn:flexcrm:error:'));
+            $traceId = (string) ($request->headers->get('traceparent') ?: Uuid::uuid7()->toString());
+            $signed = $projector->toSignedWireRejection(
+                new DomainProblem(ProblemCategory::Validation, 'messenger.erasure_request_too_large', 'Erasure payload is too large.', httpStatusOverride: 413),
+                $this->wireProtocol(),
+                $wireRequest,
+                $traceId,
+            );
+
+            return new Response($signed['body'], $signed['status'], $signed['headers']);
         }
 
         $db = $this->database->connection('pgsql');
@@ -99,7 +111,17 @@ final readonly class MessengerErasureWireController
     public function getStatus(Request $request, string $erasureJobId): Response
     {
         if (!Uuid::isValid($erasureJobId)) {
-            throw new WireError('invalid_erasure_job', 422, 'Malformed erasure_job_id.');
+            $wireRequest = new WireRequest($request->method(), '/internal/v1/messenger/erasure/'.$erasureJobId, $request->headers->all(), $request->getContent());
+            $projector = new ProblemProjector(new ProblemProjectorConfig(errorUrnPrefix: 'urn:flexcrm:error:'));
+            $traceId = (string) ($request->headers->get('traceparent') ?: Uuid::uuid7()->toString());
+            $signed = $projector->toSignedWireRejection(
+                new DomainProblem(ProblemCategory::Validation, 'messenger.invalid_erasure_job', 'Malformed erasure_job_id.'),
+                $this->wireProtocol(),
+                $wireRequest,
+                $traceId,
+            );
+
+            return new Response($signed['body'], $signed['status'], $signed['headers']);
         }
 
         $db = $this->database->connection('pgsql');
@@ -143,9 +165,8 @@ final readonly class MessengerErasureWireController
             new WireHeaderConfig(
                 'FlexCrm',
                 'messenger',
-                ['central', 'crm', 'files', 'messenger', 'feed', 'ai', 'comms'],
+                ['central', 'crm', 'files', 'messenger', 'feed', 'ai'],
                 'central',
-                signatureSuffix: 'Context-Sig',
                 scopeIdClaim: 'company_id',
                 scopeModeClaim: 'company_mode',
             ),

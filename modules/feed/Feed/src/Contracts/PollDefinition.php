@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Feed\Contracts;
 
 use DateTimeImmutable;
+use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
 
 final readonly class PollDefinition
 {
@@ -20,22 +21,22 @@ final readonly class PollDefinition
         public DateTimeImmutable $closesAt,
     ) {
         if ($minimum < 5 || $minimum > 32767) {
-            throw new FeedProblem(422, 'invalid-poll-anonymity-minimum');
+            throw new DomainProblem(ProblemCategory::Validation, 'feed.invalid_poll_anonymity_minimum', 'Poll anonymity minimum must be between 5 and 32767.');
         }
         if (!FeedUuid::isValid($id) || trim($question) === '' || strlen($question) > 1024
             || !array_is_list($options) || count($options) < 2 || count($options) > 50
             || $closesAt <= new DateTimeImmutable()) {
-            throw new FeedProblem(422, 'invalid-poll');
+            throw new DomainProblem(ProblemCategory::Validation, 'feed.invalid_poll', 'Invalid poll definition.');
         }
         $labels = [];
         foreach ($options as $option) {
             if (!is_string($option) || trim($option) === '' || strlen($option) > 512) {
-                throw new FeedProblem(422, 'invalid-poll-option');
+                throw new DomainProblem(ProblemCategory::Validation, 'feed.invalid_poll_option', 'Invalid poll option.');
             }
             $labels[] = trim($option);
         }
         if (count($labels) !== count(array_unique($labels))) {
-            throw new FeedProblem(422, 'duplicate-poll-option');
+            throw new DomainProblem(ProblemCategory::Validation, 'feed.duplicate_poll_option', 'Duplicate poll option.');
         }
     }
 
@@ -45,12 +46,12 @@ final readonly class PollDefinition
             return;
         }
         if (!preg_match('/\A[0-9]+\z/', $limit)) {
-            throw new FeedProblem(422, 'invalid-poll-quota-limit');
+            throw new DomainProblem(ProblemCategory::Validation, 'feed.invalid_poll_quota_limit', 'Invalid poll quota limit.');
         }
         $normalized = ltrim($limit, '0');
         $normalized = $normalized === '' ? '0' : $normalized;
         if (strlen($normalized) <= 2 && (int) $normalized < count($this->options)) {
-            throw new FeedProblem(402, 'poll-options-quota-exceeded');
+            throw new DomainProblem(ProblemCategory::EntitlementRequired, 'feed.poll_options_quota_exceeded', 'Poll options exceed tariff quota.');
         }
     }
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Messenger\Application\Actions\EntityDiscussions;
 
+use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexChassis\Runtime\ConnectionHygiene;
 use FlexCrm\Modules\Messenger\Application\Ports\EntityDiscussions\EntityAclCache;
 use FlexCrm\Modules\Messenger\Application\Ports\EntityDiscussions\EntityChannelRepository;
@@ -15,7 +16,6 @@ use FlexCrm\Modules\Messenger\Application\Services\EntityDiscussions\CrmEntityCh
 use FlexCrm\Modules\Messenger\Domain\EntityDiscussions\EntityChannel;
 use FlexCrm\Modules\Messenger\Domain\EntityDiscussions\EntityReference;
 use FlexCrm\Modules\Messenger\Domain\MessengerAccess;
-use FlexCrm\Modules\Messenger\Domain\MessengerProblem;
 
 final readonly class EnsureEntityChannelHandler
 {
@@ -70,7 +70,7 @@ final readonly class EnsureEntityChannelHandler
     {
         $current = $this->channels->find($access->companyId, $entity, lockForShare: true);
         if ($current === null || $this->subscriptions->revoked($access->companyId, $current, $access->actorId)) {
-            throw new MessengerProblem(403, 'entity_access_denied');
+            throw new DomainProblem(ProblemCategory::Authorization, 'messenger.entity_access_denied', 'Entity discussion access denied.');
         }
         $current->requireVersion($aclVersion);
 

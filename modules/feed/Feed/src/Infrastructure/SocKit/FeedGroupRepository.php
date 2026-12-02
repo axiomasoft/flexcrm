@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Feed\Infrastructure\SocKit;
 
+use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Feed\Contracts\FeedContext;
 use FlexCrm\Modules\Feed\Contracts\FeedGroupStoragePort;
-use FlexCrm\Modules\Feed\Contracts\FeedProblem;
 use FlexCrm\Modules\Feed\Infrastructure\Repositories\FeedDatabase;
 use Illuminate\Database\QueryException;
 use Ramsey\Uuid\Uuid;
@@ -28,7 +28,7 @@ final readonly class FeedGroupRepository implements FeedGroupStoragePort
     {
         $companyId = $access->companyId();
         if ($companyId === null || $access->isHoldingAll()) {
-            throw new FeedProblem(422, 'invalid-group-scope');
+            throw new DomainProblem(ProblemCategory::Validation, 'feed.invalid_group_scope', 'Feed group requires a single company scope.');
         }
         $db = $this->database->connection();
         try {
@@ -37,10 +37,10 @@ final readonly class FeedGroupRepository implements FeedGroupStoragePort
         } catch (QueryException $e) {
             $state = (string) ($e->errorInfo[0] ?? $e->getCode());
             if ($state === 'P0001' && str_contains($e->getMessage(), 'quota_exceeded')) {
-                throw new FeedProblem(402, 'feed-groups-quota-exceeded');
+                throw new DomainProblem(ProblemCategory::EntitlementRequired, 'feed.groups_quota_exceeded', 'Feed groups quota exceeded.');
             }
             if ($state === '55P03') {
-                throw new FeedProblem(409, 'feed-group-quota-contention');
+                throw new DomainProblem(ProblemCategory::Conflict, 'feed.group_quota_contention', 'Feed group quota contention.');
             }
             throw $e;
         }

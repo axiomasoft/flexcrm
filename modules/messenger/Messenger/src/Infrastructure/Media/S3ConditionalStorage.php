@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Messenger\Infrastructure\Media;
 
+use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexChassis\Runtime\ConnectionHygiene;
 use FlexCrm\Modules\Messenger\Application\Ports\ContentAddressedStorage;
-use FlexCrm\Modules\Messenger\Domain\MessengerProblem;
 use FlexCrm\Modules\Messenger\Domain\VaulterUploadSession;
 
 final readonly class S3ConditionalStorage implements ContentAddressedStorage
@@ -23,17 +23,17 @@ final readonly class S3ConditionalStorage implements ContentAddressedStorage
             || strcasecmp($url['host'], $origin['host']) !== 0 || ($url['port'] ?? 443) !== ($origin['port'] ?? 443)
             || isset($url['user']) || isset($url['pass']) || isset($url['fragment']) || !isset($url['query'])
             || ($url['path'] ?? '') !== rtrim($origin['path'] ?? '', '/').'/'.$objectKey) {
-            throw new MessengerProblem(503, 'cas_unavailable');
+            throw new DomainProblem(ProblemCategory::Unavailable, 'messenger.cas_unavailable', 'Object storage upload URL is invalid.', legacyCode: 'cas_unavailable');
         }
 
         $stream = fopen($path, 'rb');
         if ($stream === false) {
-            throw new MessengerProblem(422, 'unreadable_upload');
+            throw new DomainProblem(ProblemCategory::Validation, 'messenger.unreadable_upload', 'Upload file could not be opened.', legacyCode: 'unreadable_upload');
         }
         try {
             $handle = curl_init($session->uploadUrl);
             if ($handle === false) {
-                throw new MessengerProblem(503, 'cas_unavailable');
+                throw new DomainProblem(ProblemCategory::Unavailable, 'messenger.cas_unavailable', 'Object storage client initialization failed.', legacyCode: 'cas_unavailable');
             }
             curl_setopt_array($handle, [
                 CURLOPT_UPLOAD => true,
@@ -56,7 +56,7 @@ final readonly class S3ConditionalStorage implements ContentAddressedStorage
         }
 
         if ($success === false || !in_array($status, [200, 201, 204, 412], true)) {
-            throw new MessengerProblem(503, 'cas_unavailable');
+            throw new DomainProblem(ProblemCategory::Unavailable, 'messenger.cas_unavailable', 'Object storage upload failed.', legacyCode: 'cas_unavailable');
         }
 
         return $status !== 412;

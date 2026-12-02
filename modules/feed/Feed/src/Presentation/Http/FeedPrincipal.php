@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Feed\Presentation\Http;
 
-use FlexCrm\Modules\Feed\Contracts\FeedProblem;
+use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Feed\Domain\FeedAccess;
 use Illuminate\Http\Request;
 
@@ -17,7 +17,7 @@ final readonly class FeedPrincipal
     {
         $access = $request->attributes->get(FeedAccess::class) ?? ($this->host)?->__invoke($request);
         if (!$access instanceof FeedAccess) {
-            throw new FeedProblem(403, 'feed-access-denied');
+            throw new DomainProblem(ProblemCategory::Authorization, 'feed.access_denied', 'Feed access denied.');
         }
 
         $request->attributes->set(FeedAccess::class, $access);

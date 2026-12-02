@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Audit\Infrastructure\Transport;
 
 use Closure;
+use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexChassis\Runtime\FileSecrets;
+use FlexChassis\Runtime\Http\{ProblemProjector, ProblemProjectorConfig};
 use FlexChassis\Runtime\Wire\MountedWireKeys;
 use FlexChassis\Wire\Server\AuthorizerInterface;
 use FlexChassis\Wire\Server\AuthzSnapshot;
@@ -28,12 +30,14 @@ use FlexCrm\Modules\Audit\Infrastructure\Security\AuditWireAdmission;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Http\Request;
 use InvalidArgumentException;
+use Ramsey\Uuid\Uuid;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
 final readonly class AppendAuditWireEndpoint
 {
-    public const string PATH = '/internal/v1/comms/append-audit-record';
+    public const string PATH = '/internal/v1/audit/events/record';
+    public const string LEGACY_PATH = '/internal/v1/comms/append-audit-record';
 
     public function __construct(
         private AuditWireAdmission $admission,
@@ -46,12 +50,26 @@ final readonly class AppendAuditWireEndpoint
 
     public function __invoke(Request $request): Response
     {
-        $deadline = hrtime(true) + 50_000_000;
+        $headerMs = (int) ($request->headers->get('FlexCrm-Deadline-Remaining-Ms') ?: 300);
+        $deadline = hrtime(true) + max(200, min(5000, $headerMs)) * 1_000_000;
+        $path = $request->getPathInfo() === self::LEGACY_PATH ? self::LEGACY_PATH : self::PATH;
+        $protocol = new WireProtocol(
+            new WireHeaderConfig('FlexCrm', 'feed', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central'),
+            new MountedWireKeys(new FileSecrets((string) (getenv('FEED_WIRE_KEY_DIR') ?: getenv('COMMS_WIRE_KEY_DIR') ?: '/run/secrets/feed/wire'))),
+        );
+        $wireRequest = new WireRequest($request->method(), $path, $request->headers->all(), $request->getContent());
+        $projector = new ProblemProjector(new ProblemProjectorConfig(errorUrnPrefix: 'urn:flexcrm:error:'));
+        $traceId = (string) ($request->headers->get('traceparent') ?: Uuid::uuid7()->toString());
         if (strlen($request->getContent()) > 65536) {
-            return response()->json(['code' => 'audit_request_too_large'], 413);
+            $signed = $projector->toSignedWireRejection(
+                new DomainProblem(ProblemCategory::Validation, 'audit.request_too_large', 'Audit request payload is too large.', httpStatusOverride: 413),
+                $protocol,
+                $wireRequest,
+                $traceId,
+            );
+
+            return new Response($signed['body'], $signed['status'], $signed['headers']);
         }
-        $protocol = new WireProtocol(new WireHeaderConfig('FlexCrm', 'comms', signatureSuffix: 'Context-Sig'),
-            new MountedWireKeys(new FileSecrets((string) (getenv('COMMS_WIRE_KEY_DIR') ?: '/run/secrets/comms/wire'))));
         $prepared = null;
         $authorizer = new class($this->admission, function (WireCall $call, ScopeContext $scope, AuthzSnapshot $snapshot)
             use ($deadline, &$prepared): void {
@@ -80,8 +98,8 @@ final readonly class AppendAuditWireEndpoint
                 return $scope;
             });
         try {
-            $result = $kernel->handle(new WireRequest($request->method(), self::PATH, $request->headers->all(), $request->getContent()),
-                new WireOperation('comms.comms.append_audit_record', 'POST', self::PATH),
+            $result = $kernel->handle($wireRequest,
+                new WireOperation('feed.audit.events.record', 'POST', $path),
                 function (WireCall $call, ConnectionInterface $db) use ($deadline, &$prepared): WireResult {
                     if ($prepared === null) {
                         throw new WireError('audit_scope_denied', 403, 'The audit record is unavailable.');
@@ -95,7 +113,14 @@ final readonly class AppendAuditWireEndpoint
 
             return new Response($result->body, $result->status, $result->headers);
         } catch (Throwable) {
-            return response()->json(['code' => 'audit_wire_unavailable'], 503);
+            $signed = $projector->toSignedWireRejection(
+                new DomainProblem(ProblemCategory::Unavailable, 'audit.wire_unavailable', 'Audit wire endpoint is unavailable.'),
+                $protocol,
+                $wireRequest,
+                $traceId,
+            );
+
+            return new Response($signed['body'], $signed['status'], $signed['headers']);
         }
     }
 

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Feed\Domain;
 
 use DateTimeImmutable;
-use FlexCrm\Modules\Feed\Contracts\FeedProblem;
+use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Feed\Contracts\FeedUuid;
 
 final readonly class FeedCursor
@@ -15,7 +15,7 @@ final readonly class FeedCursor
         if (!FeedUuid::isValid($id) || !preg_match('/\A\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}[+-]\d{2}:\d{2}\z/', $timestamp)
             || DateTimeImmutable::createFromFormat('!Y-m-d\TH:i:s.uP', $timestamp) === false
             || DateTimeImmutable::getLastErrors() !== false) {
-            throw new FeedProblem(422, 'invalid-feed-cursor');
+            throw new DomainProblem(ProblemCategory::Validation, 'feed.invalid_cursor', 'Invalid feed cursor.');
         }
     }
 
@@ -24,7 +24,7 @@ final readonly class FeedCursor
         $contents = base64_decode(strtr($cursor, '-_', '+/'), true);
         $parts = $contents === false ? [] : explode('|', $contents);
         if (count($parts) !== 2) {
-            throw new FeedProblem(422, 'invalid-feed-cursor');
+            throw new DomainProblem(ProblemCategory::Validation, 'feed.invalid_cursor', 'Invalid feed cursor.');
         }
 
         return new self($parts[0], $parts[1]);

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Messenger\Infrastructure\Media;
 
-use FlexCrm\Modules\Messenger\Domain\MessengerProblem;
+use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
 use Symfony\Component\Process\Process;
 
 final class VoiceWaveformExtractor
@@ -23,7 +23,7 @@ final class VoiceWaveformExtractor
         $duration = $meta['format']['duration'] ?? null;
         if (count($streams) !== 1 || ($streams[0]['codec_type'] ?? null) !== 'audio'
             || !is_numeric($duration) || (float) $duration < 0.2 || (float) $duration > 300.0) {
-            throw new MessengerProblem(422, 'invalid_voice_recording');
+            throw new DomainProblem(ProblemCategory::Validation, 'messenger.invalid_voice_recording', 'Voice recording duration or stream layout is invalid.', legacyCode: 'invalid_voice_recording');
         }
 
         $decode = new Process([
@@ -35,7 +35,7 @@ final class VoiceWaveformExtractor
         $pcm = $decode->getOutput();
         $sampleCount = intdiv(strlen($pcm), 2);
         if ($sampleCount < 1600 || $sampleCount > 2_400_000 || strlen($pcm) % 2 !== 0) {
-            throw new MessengerProblem(422, 'invalid_voice_recording');
+            throw new DomainProblem(ProblemCategory::Validation, 'messenger.invalid_voice_recording', 'Voice recording duration or stream layout is invalid.', legacyCode: 'invalid_voice_recording');
         }
 
         $peaks = array_fill(0, 64, 0);

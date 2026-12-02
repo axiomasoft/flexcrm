@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Messenger\Domain\EntityDiscussions;
 
-use FlexCrm\Modules\Messenger\Domain\MessengerProblem;
+use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
 
 final readonly class EntityChannel
 {
@@ -17,15 +17,18 @@ final readonly class EntityChannel
 
     public function requireActive(): void
     {
+        if ($this->status === 'read_only_merged') {
+            throw new DomainProblem(ProblemCategory::Conflict, 'messenger.channel_read_only_merged', 'Entity discussion channel is read-only merged.');
+        }
         if ($this->status !== 'active') {
-            throw new MessengerProblem(409, 'entity_archived');
+            throw new DomainProblem(ProblemCategory::Conflict, 'messenger.entity_archived', 'Entity discussion channel is archived.');
         }
     }
 
     public function requireVersion(int $expected): void
     {
         if ($this->aclVersion !== $expected) {
-            throw new MessengerProblem(403, 'entity_access_denied');
+            throw new DomainProblem(ProblemCategory::Authorization, 'messenger.entity_access_denied', 'Entity channel ACL version mismatch.');
         }
         $this->requireActive();
     }

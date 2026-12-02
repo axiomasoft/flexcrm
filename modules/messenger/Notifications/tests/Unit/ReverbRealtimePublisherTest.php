@@ -9,6 +9,7 @@ use Chatom\Spaces\Data\TenantKey;
 use FlexChassis\Outbox\DirtySet\RuntimePoisonedException;
 use FlexChassis\Runtime\ConnectionHygiene;
 use FlexCrm\Modules\Messenger\Infrastructure\Realtime\FlexCrmChannelNamer;
+use FlexCrm\Modules\Messenger\Infrastructure\Realtime\ResilientReverbRealtimePublisher;
 use FlexCrm\Modules\Notifications\Domain\RealtimeRejected;
 use FlexCrm\Modules\Notifications\Infrastructure\Realtime\ReverbCredentials;
 use FlexCrm\Modules\Notifications\Infrastructure\Realtime\ReverbRealtimePublisher;
@@ -17,6 +18,7 @@ use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Http\Client\Request as HttpRequest;
+use Illuminate\Redis\Connections\Connection as RedisConnection;
 use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
@@ -127,12 +129,81 @@ final class ReverbRealtimePublisherTest extends TestCase
             'key' => 'reverb-key', 'secret' => 'reverb-secret', 'app_id' => 'comms',
             'options' => ['host' => 'reverb', 'port' => 8081, 'scheme' => 'http'],
         ]]]]));
+        $redisState = new \ArrayObject();
+        $redis = new class($redisState) extends RedisConnection {
+            public function __construct(private \ArrayObject $hashes) {}
+
+            public function eval($script, $numberOfKeys = 0, ...$arguments)
+            {
+                $key = (string) ($arguments[0] ?? '');
+                $args = array_slice($arguments, (int) $numberOfKeys);
+                if ($script === ResilientReverbRealtimePublisher::CHECK_LUA) {
+                    $row = $this->hashes[$key] ?? [];
+                    $nowMs = (int) ($args[0] ?? 0);
+                    $probeLeaseMs = (int) ($args[1] ?? 3000);
+                    $token = (string) ($args[2] ?? '');
+                    $state = $row['state'] ?? 'closed';
+                    if ($state === 'open') {
+                        if ((int) ($row['open_until_ms'] ?? 0) > $nowMs) {
+                            return ['reject', (string) ($row['open_until_ms'] ?? '0')];
+                        }
+                        $row['state'] = 'half_open';
+                        $row['probe_token'] = $token;
+                        $row['probe_until_ms'] = (string) ($nowMs + $probeLeaseMs);
+                        $this->hashes[$key] = $row;
+
+                        return ['allow_probe', $token];
+                    }
+                    if ($state === 'half_open') {
+                        if (($row['probe_token'] ?? '') !== '' && (int) ($row['probe_until_ms'] ?? 0) > $nowMs) {
+                            return ['reject', (string) ($row['probe_until_ms'] ?? '0')];
+                        }
+                        $row['probe_token'] = $token;
+                        $row['probe_until_ms'] = (string) ($nowMs + $probeLeaseMs);
+                        $this->hashes[$key] = $row;
+
+                        return ['allow_probe', $token];
+                    }
+
+                    return ['allow', ''];
+                }
+                if ($script === ResilientReverbRealtimePublisher::FAILURE_LUA) {
+                    $row = $this->hashes[$key] ?? [];
+                    $nowMs = (int) ($args[0] ?? 0);
+                    $threshold = (int) ($args[1] ?? 5);
+                    $openWindowMs = (int) ($args[2] ?? 15000);
+                    $failures = (int) ($row['failures'] ?? 0) + 1;
+                    $row['failures'] = $failures;
+                    if ($failures >= $threshold || ($row['state'] ?? '') === 'half_open') {
+                        $row['state'] = 'open';
+                        $row['open_until_ms'] = (string) ($nowMs + $openWindowMs);
+                        unset($row['probe_token'], $row['probe_until_ms']);
+                        $this->hashes[$key] = $row;
+
+                        return 'open';
+                    }
+                    $row['state'] = 'closed';
+                    $this->hashes[$key] = $row;
+
+                    return 'closed';
+                }
+                if ($script === ResilientReverbRealtimePublisher::SUCCESS_LUA) {
+                    unset($this->hashes[$key]);
+
+                    return 'closed';
+                }
+
+                return 1;
+            }
+        };
 
         return new ReverbRealtimePublisher(
             $http,
             $credentials,
             new FlexCrmChannelNamer($tenant, static fn (): int => 1),
             new ConnectionHygiene($db),
+            $redis,
+            static fn (): int => 1_000_000,
         );
     }
 }

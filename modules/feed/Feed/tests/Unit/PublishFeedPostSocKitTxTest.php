@@ -411,9 +411,9 @@ final class PublishFeedPostSocKitTxTest extends TestCase
         $tariffs->method('limitFor')->willReturn('50');
 
         $fixture = new F();
-        $feedHeaders = new WireHeaderConfig('FlexCrm', 'feed', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central', signatureSuffix: 'Context-Sig');
+        $feedHeaders = new WireHeaderConfig('FlexCrm', 'feed', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central');
         $msgProtocol = new WireProtocol(
-            new WireHeaderConfig('FlexCrm', 'messenger', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central', signatureSuffix: 'Context-Sig'),
+            new WireHeaderConfig('FlexCrm', 'messenger', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central'),
             $fixture,
             static fn (): int => F::NOW,
         );

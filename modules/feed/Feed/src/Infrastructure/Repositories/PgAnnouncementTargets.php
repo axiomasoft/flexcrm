@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Feed\Infrastructure\Repositories;
 
+use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Feed\Application\Ports\AnnouncementTargets;
-use FlexCrm\Modules\Feed\Contracts\FeedProblem;
 use FlexCrm\Modules\Feed\Domain\AckReminder;
 
 final readonly class PgAnnouncementTargets implements AnnouncementTargets
@@ -47,7 +47,7 @@ final readonly class PgAnnouncementTargets implements AnnouncementTargets
         $row ??= $db->selectOne('SELECT acknowledged_at, false AS newly_acknowledged
             FROM social.feed_announcements_ack WHERE post_id = ? AND user_id = ?', [$postId, $actorId], false);
         if ($row === null) {
-            throw new FeedProblem(404, 'announcement-target-not-found');
+            throw new DomainProblem(ProblemCategory::NotFound, 'feed.announcement_target_not_found', 'Announcement target not found.');
         }
 
         return ['acknowledged_at' => $row->acknowledged_at, 'newly_acknowledged' => $row->newly_acknowledged === true];
@@ -59,7 +59,7 @@ final readonly class PgAnnouncementTargets implements AnnouncementTargets
             FROM social.feed_post_meta WHERE post_id = ? AND author_id = ? AND requires_ack
             AND company_id = (SELECT nullif(current_setting(\'flexcrm.company_id\', true), \'\'))::uuid', [$postId, $authorId], false);
         if ($row === null) {
-            throw new FeedProblem(404, 'announcement-not-found');
+            throw new DomainProblem(ProblemCategory::NotFound, 'feed.announcement_not_found', 'Announcement not found.');
         }
 
         return ['published_at' => $row->published_at, 'scheduled_mask' => (int) $row->scheduled_mask,
@@ -127,10 +127,10 @@ final readonly class PgAnnouncementTargets implements AnnouncementTargets
             false,
         );
         if ($meta === null || $meta->requires_ack !== true) {
-            throw new FeedProblem(404, 'announcement-not-found');
+            throw new DomainProblem(ProblemCategory::NotFound, 'feed.announcement_not_found', 'Announcement not found.');
         }
         if (!$canPublishCompany && $meta->author_id !== $actorId) {
-            throw new FeedProblem(403, 'feed-access-denied');
+            throw new DomainProblem(ProblemCategory::Authorization, 'feed.access_denied', 'Announcement ack report access denied.');
         }
         $counts = $db->selectOne(<<<'SQL'
             SELECT count(*)::int AS total_targets,

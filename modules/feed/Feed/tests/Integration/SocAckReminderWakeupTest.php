@@ -147,7 +147,7 @@ final class SocAckReminderWakeupTest extends ServiceComponentTestCase
     {
         $keys = new WireFixture();
         $sender = $keys->protocol('comms');
-        $receiver = new WireProtocol(new WireHeaderConfig('FlexCrm', 'crm', signatureSuffix: 'Context-Sig'),
+        $receiver = new WireProtocol(new WireHeaderConfig('FlexCrm', 'crm', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central'),
             $keys, static fn (): int => WireFixture::NOW, static fn (): int => 0);
         $cache = $this->createStub(Factory::class);
         $projection = $this->createStub(Repository::class);

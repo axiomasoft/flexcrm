@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Messenger\Tests\Unit;
 
 use Closure;
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Scope\ScopeMode;
 use FlexChassis\Wire\Server\WireCall;
 use FlexChassis\Wire\Signing\KeyRingInterface;
@@ -17,7 +18,6 @@ use FlexChassis\Wire\WireProtocol;
 use FlexChassis\Wire\WireResult;
 use FlexCrm\Modules\Messenger\Domain\EntityDiscussions\EntityReference;
 use FlexCrm\Modules\Messenger\Domain\MessengerAccess;
-use FlexCrm\Modules\Messenger\Domain\MessengerProblem;
 use FlexCrm\Modules\Messenger\Infrastructure\Access\WireEntityAclAuthority;
 use FlexCrm\Modules\Messenger\Tests\Support\AccessFixture as Fixture;
 use Illuminate\Database\DatabaseManager;
@@ -62,8 +62,8 @@ final class WireEntityAclAuthorityTest extends TestCase
 
         self::assertTrue($authority->evaluate(self::holdingAccess(), $entity, provisioning: false)->allowed);
 
-        $this->expectException(MessengerProblem::class);
-        $this->expectExceptionMessage('acl_authority_unavailable');
+        $this->expectException(DomainProblem::class);
+        $this->expectExceptionMessage('Entity ACL authority is unavailable.');
         $authority->evaluate(self::holdingAccess(), $entity, provisioning: true);
     }
 
@@ -110,8 +110,9 @@ final class WireEntityAclAuthorityTest extends TestCase
         $keys = $this->createStub(KeyRingInterface::class);
         $keys->method('signingKey')->willReturn(new WireKey('active', str_repeat('k', 32)));
         $keys->method('verificationKey')->willReturn(new WireKey('active', str_repeat('k', 32)));
-        $comms = new WireProtocol(new WireHeaderConfig('FlexCrm', 'comms', signatureSuffix: 'Context-Sig'), $keys);
-        $crm = new WireProtocol(new WireHeaderConfig('FlexCrm', 'crm', signatureSuffix: 'Context-Sig'), $keys);
+        $cells = ['central', 'crm', 'files', 'messenger', 'feed', 'ai'];
+        $comms = new WireProtocol(new WireHeaderConfig('FlexCrm', 'messenger', $cells, 'central'), $keys);
+        $crm = new WireProtocol(new WireHeaderConfig('FlexCrm', 'crm', $cells, 'central'), $keys);
         $rpc = new WireOperation('crm.access.'.$operation, 'POST', '/internal/v1/access/'.$operation, mutation: false);
         $database = $this->createStub(DatabaseManager::class);
         $database->method('getConnections')->willReturn([]);
@@ -127,7 +128,7 @@ final class WireEntityAclAuthorityTest extends TestCase
             'account_id' => Fixture::ACCOUNT, 'incarnation' => $access->scope->incarnation,
             'actor_id' => Fixture::ACTOR, 'company_id' => Fixture::COMPANY_A, 'company_mode' => $access->scope->scopeMode->value,
             'active_role_id' => Fixture::ROLE, 'active_role_slug' => 'sales_manager', 'role_revision' => 1,
-            'policy_epoch' => 1, 'access_epoch' => 1, 'org_epoch' => 1, 'issuer_cell' => 'comms', 'audience_cell' => 'crm',
+            'policy_epoch' => 1, 'access_epoch' => 1, 'org_epoch' => 1, 'issuer_cell' => 'messenger', 'audience_cell' => 'crm',
             'issued_at_unix_ms' => 0, 'nonce' => '0000000000000000', 'hop_count' => 0,
         ]);
     }

@@ -105,19 +105,19 @@ final readonly class PgAuditArchiveCopy implements AuditArchiveCopy
         foreach ($fields as $key => $value) {
             array_push($args, '-v', "{$key}={$value}");
         }
-        if (($config['username'] ?? null) !== 'comms_social_maintenance'
+        if (!in_array($config['username'] ?? null, ['feed_maintenance', 'comms_social_maintenance'], true)
             || !is_string($config['host'] ?? null) || !is_string($config['database'] ?? null)
             || str_contains($config['database'], '=') || str_starts_with($config['database'], 'postgres')) {
             throw new RuntimeException('Invalid audit COPY maintenance connection.');
         }
         $sql = <<<SQL
             BEGIN READ ONLY ISOLATION LEVEL REPEATABLE READ;
-            SELECT current_user = 'comms_social_maintenance' AND current_setting('server_version_num')::int >= 190000
+            SELECT current_user IN ('feed_maintenance', 'comms_social_maintenance') AND current_setting('server_version_num')::int >= 190000
                 AND EXISTS (SELECT 1 FROM public.tenant_binding WHERE singleton AND protocol = :'protocol'
                     AND owner_id = :'owner' AND resource_ref = :'ref' AND incarnation = :'incarnation'
                     AND recovery_generation = :'recovery') AS admitted \\gset
             \\if :admitted
-            SET LOCAL search_path TO pg_catalog, audit, pg_temp;
+            SET LOCAL search_path TO pg_catalog, audit, ext, pg_temp;
             SET LOCAL flexcrm.account_id TO :'account';
             SET LOCAL flexcrm.company_mode TO 'system';
             SET LOCAL TIME ZONE 'UTC';

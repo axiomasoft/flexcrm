@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Messenger\Domain;
 
+use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexChassis\Kernel\Scope\ScopeContext;
 use Ramsey\Uuid\Uuid;
 
@@ -28,31 +29,34 @@ final readonly class MessengerAccess
         if (!$scope->verifyBinding || $scope->binding === null || $scope->gucPrefix !== 'flexcrm'
             || $scope->scopeGucNoun !== 'company' || $scope->scopeMode->isSystem()
             || $scope->actorId === null || $scope->scopeId === null
-            || $scope->searchPath->schemas[0] !== 'comms'
-            || array_diff($scope->searchPath->schemas, ['comms', 'social', 'audit', 'integration', 'ext', 'pg_temp']) !== []
+            || !in_array($scope->searchPath->schemas[0] ?? '', ['messenger', 'comms'], true)
+            || array_diff($scope->searchPath->schemas, ['messenger', 'notifications', 'comms', 'social', 'audit', 'integration', 'ext', 'pg_temp']) !== []
             || !self::validUuid($scope->accountId) || !self::validUuid($scope->scopeId)
             || !self::validUuid($scope->actorId) || !self::validUuid($scope->activeRoleId)
             || !in_array($scope->scopeId, $scope->visibleScopeIds, true)) {
-            throw new MessengerProblem(403, 'messenger_access_denied');
+            throw new DomainProblem(ProblemCategory::Authorization, 'messenger.access_denied', 'Messenger access denied.');
         }
         $this->actorId = $scope->actorId;
         $this->companyId = $scope->scopeId;
 
         foreach (array_merge($scope->visibleScopeIds, ...array_values($recipientCompanies)) as $companyId) {
             if (!self::validUuid($companyId)) {
-                throw new MessengerProblem(403, 'messenger_access_denied');
+                throw new DomainProblem(ProblemCategory::Authorization, 'messenger.access_denied', 'Invalid company scope in Messenger access.');
             }
         }
         if ($wireClaims !== null) {
             $expected = [
                 'account_id' => $scope->accountId, 'actor_id' => $scope->actorId, 'company_id' => $scope->scopeId,
                 'active_role_id' => $scope->activeRoleId, 'incarnation' => $scope->incarnation,
-                'company_mode' => $scope->scopeMode->value, 'issuer_cell' => 'comms',
+                'company_mode' => $scope->scopeMode->value,
             ];
             foreach ($expected as $claim => $value) {
                 if (($wireClaims[$claim] ?? null) !== $value) {
-                    throw new MessengerProblem(403, 'messenger_access_denied');
+                    throw new DomainProblem(ProblemCategory::Authorization, 'messenger.access_denied', 'Messenger wire claims mismatch.');
                 }
+            }
+            if (!in_array($wireClaims['issuer_cell'] ?? null, ['messenger', 'comms'], true)) {
+                throw new DomainProblem(ProblemCategory::Authorization, 'messenger.access_denied', 'Messenger wire issuer cell mismatch.');
             }
         }
     }
@@ -60,7 +64,7 @@ final readonly class MessengerAccess
     public function require(string $capability): void
     {
         if (!in_array($capability, $this->capabilities, true)) {
-            throw new MessengerProblem(403, 'messenger_access_denied');
+            throw new DomainProblem(ProblemCategory::Authorization, 'messenger.access_denied', 'Missing required Messenger capability.');
         }
     }
 

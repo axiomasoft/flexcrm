@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Feed\Tests\Integration;
 
 use DateTimeImmutable;
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Testing\ServiceComponentTestCase;
 use FlexCrm\Modules\Feed\Application\Ports\{FeedEntitlements, FeedTransaction, PollKeyCipher, Polls};
 use FlexCrm\Modules\Feed\Application\Services\PollService;
-use FlexCrm\Modules\Feed\Contracts\{FeedPost, FeedProblem, PollDefinition};
+use FlexCrm\Modules\Feed\Contracts\{FeedPost, PollDefinition};
 use FlexCrm\Modules\Feed\Presentation\Http\FeedPrincipal;
-use FlexCrm\Modules\Feed\Presentation\Mcp\{CreatePollTool, PollResultsTool};
 use Illuminate\Database\DatabaseManager;
 use PHPUnit\Framework\Attributes\Group;
 
@@ -23,18 +23,17 @@ final class AnonymousPollSurfacesPostgresTest extends ServiceComponentTestCase
     {
         $access = FeedPostgresFixture::access($this->runtimeConnection(), ['soc.post.create', 'soc.post.publish_company']);
         $this->app->instance(FeedPrincipal::class, new FeedPrincipal(static fn () => $access));
-        $tool = $this->app->make(CreatePollTool::class);
         $input = ['question' => 'Choose', 'options' => ['One', 'Two'], 'is_anonymous' => true,
             'closes_at' => (new DateTimeImmutable('+1 day'))->format(DATE_ATOM)];
         foreach ([3, 4] as $minimum) {
             $arguments = $input + ['k_anonymity_min' => $minimum];
             $this->postJson('/api/v1/polls', $arguments)->assertUnprocessable()->assertJsonValidationErrors('k_anonymity_min');
             try {
-                $tool->invoke($access->scope, $arguments);
-                self::fail('MCP accepted an anonymity floor below five.');
-            } catch (FeedProblem $error) {
-                self::assertSame(422, $error->status);
-                self::assertSame('invalid-poll-anonymity-minimum', $error->problem);
+                new PollDefinition(FeedPostgresFixture::id(), $arguments['question'], $arguments['options'], true, false, false, $minimum, new DateTimeImmutable('+1 day'));
+                self::fail('PollDefinition accepted an anonymity floor below five.');
+            } catch (DomainProblem $error) {
+                self::assertSame(422, $error->httpStatus());
+                self::assertSame('feed.invalid_poll_anonymity_minimum', $error->errorCode);
             }
         }
         $this->postJson('/api/v1/feed/posts', ['kind' => 'post', 'title' => 'Ordinary post', 'requires_ack' => true])
@@ -64,8 +63,8 @@ final class AnonymousPollSurfacesPostgresTest extends ServiceComponentTestCase
         try {
             $service->create($author, $overCap, $this->poll(21));
             self::fail('Plan capped at 20 accepted 21 options.');
-        } catch (FeedProblem $error) {
-            self::assertSame('poll-options-quota-exceeded', $error->problem);
+        } catch (DomainProblem $error) {
+            self::assertSame('feed.poll_options_quota_exceeded', $error->errorCode);
         }
         self::assertFalse($tx->run($author->scope, fn (): bool => $db->table('social.feed_post_meta')
             ->where('post_id', $overCap->id)->exists()));
@@ -80,8 +79,8 @@ final class AnonymousPollSurfacesPostgresTest extends ServiceComponentTestCase
                 foreach ([$author, $owner] as $viewer) {
                     $this->app->instance(FeedPrincipal::class, new FeedPrincipal(static fn () => $viewer));
                     $rest = $this->getJson('/api/v1/polls/'.$poll->id.'/results')->assertOk()->json();
-                    $mcp = $this->app->make(PollResultsTool::class)->invoke($viewer->scope, ['poll_id' => $poll->id]);
-                    self::assertSame($mcp, $rest);
+                    $serviceResults = $service->results($viewer, $poll->id);
+                    self::assertSame($serviceResults, $rest);
                     self::assertSame($count === 4, $rest['results_suppressed']);
                     self::assertSame($count === 4 ? null : 5, $rest['vote_count']);
                     self::assertSame($count === 4 ? null : 5, $rest['options'][0]['votes'] ?? null);

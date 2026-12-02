@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Messenger\Infrastructure\Repositories\EntityDiscussions;
 
+use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Messenger\Application\Ports\EntityDiscussions\EntityChannelRepository;
 use FlexCrm\Modules\Messenger\Domain\EntityDiscussions\EntityChannel;
 use FlexCrm\Modules\Messenger\Domain\EntityDiscussions\EntityReference;
-use FlexCrm\Modules\Messenger\Domain\MessengerProblem;
 use Illuminate\Database\DatabaseManager;
 
 final readonly class PgEntityChannelRepository implements EntityChannelRepository
@@ -66,7 +66,7 @@ final readonly class PgEntityChannelRepository implements EntityChannelRepositor
 
         if ($row === null || !in_array($row->created, [true, 't', 1, '1'], true)) {
             // A writer outside the lock protocol won. Roll back the vendor channel as well.
-            throw new MessengerProblem(409, 'entity_provisioning_conflict');
+            throw new DomainProblem(ProblemCategory::Conflict, 'messenger.entity_provisioning_conflict', 'Entity channel provisioning conflict.', legacyCode: 'entity_provisioning_conflict');
         }
 
         return new EntityChannel($row->chatom_channel_id, (int) $row->acl_version, 'active');

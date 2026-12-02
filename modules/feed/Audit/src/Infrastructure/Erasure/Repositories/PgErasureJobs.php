@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Audit\Infrastructure\Erasure\Repositories;
 
 use FlexChassis\Kernel\Database\TenantSqlTransaction;
+use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\Audit\Application\Erasure\ErasureRequest;
 use FlexCrm\Modules\Audit\Application\Erasure\Ports\ErasureJobs;
-use FlexCrm\Modules\Audit\Domain\AuditProblem;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\Query\Builder;
 
@@ -35,7 +35,7 @@ final readonly class PgErasureJobs implements ErasureJobs
         );
         $row = $this->table()->where('idempotency_key', $request->key)->sole();
         if ($row->subject_id !== $request->subjectId || $row->subject_type !== $request->subjectType || $row->erasure_mode !== $request->mode) {
-            throw new AuditProblem(409, 'idempotency_key_conflict');
+            throw new DomainProblem(ProblemCategory::Conflict, 'audit.idempotency_key_conflict', 'Idempotency key conflict.');
         }
 
         return $this->read($row->id);
@@ -54,7 +54,7 @@ final readonly class PgErasureJobs implements ErasureJobs
                 ->select('id', 'erasure_job_id', 'subject_hash', 'outcome', 'signature_alg', 'created_at')
                 ->selectRaw("canonical_payload_jcs::text AS payload, encode(signature, 'hex') AS signature")->first();
             if ($row === null) {
-                throw new AuditProblem(404, 'erasure_receipt_not_found');
+                throw new DomainProblem(ProblemCategory::NotFound, 'audit.erasure_receipt_not_found', 'Erasure receipt not found.');
             }
             $row->payload = json_decode($row->payload, flags: JSON_THROW_ON_ERROR);
 
@@ -93,7 +93,7 @@ final readonly class PgErasureJobs implements ErasureJobs
             $updated = $this->table()->where('id', $id)->where('lease_token', $token)
                 ->whereRaw('lease_until > statement_timestamp()')->update($values + ['lease_token' => null, 'lease_until' => null]);
             if ($updated !== 1) {
-                throw new AuditProblem(409, 'erasure_lease_lost');
+                throw new DomainProblem(ProblemCategory::Conflict, 'audit.erasure_lease_lost', 'Erasure lease was lost.');
             }
 
             return $this->read($id);
@@ -143,7 +143,7 @@ final readonly class PgErasureJobs implements ErasureJobs
             ->selectRaw('to_json(spaces_checked)::text AS spaces_checked')
             ->first();
         if ($row === null) {
-            throw new AuditProblem(404, 'erasure_request_not_found');
+            throw new DomainProblem(ProblemCategory::NotFound, 'audit.erasure_request_not_found', 'Erasure request not found.');
         }
         $row->receipt_id = $this->db->table('audit.sys_erasure_receipts')
             ->where('erasure_job_id', $id)

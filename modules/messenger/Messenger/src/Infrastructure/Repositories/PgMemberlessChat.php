@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Messenger\Infrastructure\Repositories;
 
 use Chatom\Documents\Data\MessageDocument;
+use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Messenger\Application\Ports\SpaceChatGateway;
-use FlexCrm\Modules\Messenger\Domain\MessengerProblem;
 use Illuminate\Database\Connection;
 use Illuminate\Database\DatabaseManager;
 use LogicException;
@@ -34,7 +34,7 @@ final readonly class PgMemberlessChat implements SpaceChatGateway
         if ($cursor !== null) {
             $position = filter_var($cursor, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
             if ($position === false) {
-                throw new MessengerProblem(422, 'validation_failed');
+                throw new DomainProblem(ProblemCategory::Validation, 'messenger.validation_failed', 'Cursor validation failed.', legacyCode: 'validation_failed');
             }
             $query->where('position', '<', $position);
         }
@@ -52,7 +52,7 @@ final readonly class PgMemberlessChat implements SpaceChatGateway
             ->whereNull('archived_at')->whereNull('locked_at')->where('frozen', false)->lockForUpdate()
             ->first(['next_message_position']);
         if ($channel === null) {
-            throw new MessengerProblem(409, 'channel_unavailable');
+            throw new DomainProblem(ProblemCategory::Conflict, 'messenger.channel_unavailable', 'Channel is unavailable.', legacyCode: 'channel_unavailable');
         }
 
         $existing = $db->table($messages)->useWritePdo()->where('channel_id', $channelId)->where('sender_type', 'user')
@@ -60,7 +60,7 @@ final readonly class PgMemberlessChat implements SpaceChatGateway
             ->first(['id', 'channel_id', 'sender_id', 'body', 'position', 'extra_data', 'created_at', 'deleted_at', 'status']);
         if ($existing !== null) {
             if ($existing->deleted_at !== null || !in_array($existing->status, ['sent', 'delivered', 'read'], true) || $existing->body !== $body) {
-                throw new MessengerProblem(409, 'message_replay_conflict');
+                throw new DomainProblem(ProblemCategory::Conflict, 'messenger.message_replay_conflict', 'Message client_message_id replay conflict.', legacyCode: 'message_replay_conflict');
             }
 
             return $this->project($existing);

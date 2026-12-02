@@ -42,14 +42,13 @@ final readonly class PgAuditRoleProofResolver
             $headers = $this->headers ?? new WireHeaderConfig(
                 'FlexCrm',
                 'feed',
-                ['central', 'crm', 'files', 'messenger', 'feed', 'ai', 'comms'],
+                ['central', 'crm', 'files', 'messenger', 'feed', 'ai'],
                 'central',
-                signatureSuffix: 'Context-Sig',
                 scopeIdClaim: 'company_id',
                 scopeModeClaim: 'company_mode',
             );
             $identity = WireContext::fromClaims($grant['context'], $headers);
-            if (!in_array($identity->audienceCell, ['comms', 'feed'], true) || $identity->activeRoleId === null) {
+            if ($identity->audienceCell !== 'feed' || $identity->activeRoleId === null) {
                 throw new InvalidArgumentException('Invalid audit proof audience or role.');
             }
             $session = WireActiveSession::from($grant['session_key'] ?? null, $grant['channel'] ?? null, deniedErrorCode: 'audit_session_denied');

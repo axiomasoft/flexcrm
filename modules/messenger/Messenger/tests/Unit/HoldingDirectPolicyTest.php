@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Messenger\Tests\Unit;
 
 use Closure;
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Messenger\Application\Actions\OpenDirectChannelHandler;
 use FlexCrm\Modules\Messenger\Application\Ports\ChannelRepository;
 use FlexCrm\Modules\Messenger\Application\Ports\ChatGateway;
@@ -12,7 +13,6 @@ use FlexCrm\Modules\Messenger\Application\Ports\MessengerTransaction;
 use FlexCrm\Modules\Messenger\Application\Ports\RecipientDirectory;
 use FlexCrm\Modules\Messenger\Application\Services\ChannelPolicy;
 use FlexCrm\Modules\Messenger\Domain\CompanyDirectId;
-use FlexCrm\Modules\Messenger\Domain\MessengerProblem;
 use FlexCrm\Modules\Messenger\Tests\Support\AccessFixture as Fixture;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -43,9 +43,9 @@ final class HoldingDirectPolicyTest extends TestCase
         try {
             $handler->handle(Fixture::access(), Fixture::RECIPIENT);
             self::fail('A disabled cross-company DM was accepted.');
-        } catch (MessengerProblem $problem) {
-            self::assertSame(403, $problem->status);
-            self::assertSame('cross_company_dm_disabled', $problem->problemCode);
+        } catch (DomainProblem $problem) {
+            self::assertSame(403, $problem->httpStatus());
+            self::assertSame('messenger.cross_company_dm_disabled', $problem->errorCode);
         }
     }
 
@@ -93,7 +93,7 @@ final class HoldingDirectPolicyTest extends TestCase
         $channels->method('forMember')->willReturn(['company_id' => null, 'visibility_scope' => 'holding_dm', 'is_frozen' => true]);
         $policy = new ChannelPolicy($channels);
         self::assertTrue($policy->authorize(Fixture::access(holding: true), Fixture::CHANNEL)['is_frozen']);
-        $this->expectExceptionMessage('channel_frozen');
+        $this->expectExceptionMessage('Channel is frozen or archived.');
         $policy->authorize(Fixture::access(holding: true), Fixture::CHANNEL, write: true);
     }
 }

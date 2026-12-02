@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Feed\Infrastructure\Repositories;
 
+use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Feed\Contracts\FeedContext;
-use FlexCrm\Modules\Feed\Contracts\FeedProblem;
 use FlexCrm\Modules\Feed\Contracts\FeedStreamQueryPort;
 use FlexCrm\Modules\Feed\Domain\FeedCursor;
 
@@ -78,7 +78,7 @@ final readonly class PgFeedStream implements FeedStreamQueryPort
     public function search(FeedContext $access, string $query, int $limit): array
     {
         if (trim($query) === '' || strlen($query) > 500) {
-            throw new FeedProblem(422, 'invalid-feed-query');
+            throw new DomainProblem(ProblemCategory::Validation, 'feed.invalid_query', 'Feed search query is invalid.');
         }
         $rows = $this->database->connection()->select(<<<'SQL'
             WITH matches AS MATERIALIZED (

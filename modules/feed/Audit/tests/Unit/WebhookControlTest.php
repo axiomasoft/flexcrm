@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Audit\Tests\Unit;
 
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Scope\{SchemaSearchPath, ScopeContext, ScopeMode};
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
 use FlexCrm\Modules\Audit\Application\Webhooks\Ports\{WebhookControlStore, WebhookSecretCipher};
 use FlexCrm\Modules\Audit\Application\Webhooks\Services\WebhookControl;
-use FlexCrm\Modules\Audit\Application\Webhooks\WebhookProblem;
 use PHPUnit\Framework\TestCase;
 
 final class WebhookControlTest extends TestCase
@@ -49,8 +49,8 @@ final class WebhookControlTest extends TestCase
             try {
                 $control->execute($scope, 'replay', self::ID, $key, $etag, '');
                 self::fail('Replay admission accepted a missing or wildcard concurrency header.');
-            } catch (WebhookProblem $e) {
-                self::assertSame($status, $e->status);
+            } catch (DomainProblem $e) {
+                self::assertSame($status, $e->httpStatus());
             }
         }
         self::assertSame('pending', $control->execute($scope, 'replay', self::ID, 'at1:replay', '"4"', '')['status']);

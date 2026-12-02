@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Feed\Contracts;
 
 use DateTimeImmutable;
+use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
 
 final readonly class FeedPost
 {
@@ -22,7 +23,7 @@ final readonly class FeedPost
         public ?DateTimeImmutable $pinnedUntil = null,
     ) {
         if ($requiresAck && $kind !== 'announcement') {
-            throw new FeedProblem(422, 'requires-ack-invalid-kind');
+            throw new DomainProblem(ProblemCategory::Validation, 'feed.requires_ack_invalid_kind', 'Only announcements can require acknowledgement.');
         }
         if (!FeedUuid::isValid($id) || !FeedUuid::isValid($target)
             || !in_array($kind, ['post', 'announcement', 'poll'], true)
@@ -32,7 +33,7 @@ final readonly class FeedPost
             || trim($title) === '' || strlen($title) > 1024 || strlen($body ?? '') > 65536
             || (!$requiresAck && ($applicableToNewHires || $ackDeadline !== null))
             || ($requiresAck && $surface === 'holding.feed')) {
-            throw new FeedProblem(422, 'invalid-feed-post');
+            throw new DomainProblem(ProblemCategory::Validation, 'feed.invalid_post', 'Invalid feed post definition.');
         }
     }
 

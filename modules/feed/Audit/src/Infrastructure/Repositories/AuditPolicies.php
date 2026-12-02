@@ -8,9 +8,9 @@ use Illuminate\Support\Facades\DB;
 
 final class AuditPolicies
 {
-    private const SERVICE = 'comms_social_runtime, comms_social_worker';
-    private const WORKER = 'comms_social_worker';
-    private const MAINTENANCE = 'comms_social_maintenance';
+    private const SERVICE = 'feed_runtime, feed_worker';
+    private const WORKER = 'feed_worker';
+    private const MAINTENANCE = 'feed_maintenance';
     private const ACCOUNT = "(SELECT NULLIF(current_setting('flexcrm.account_id', true), '')::uuid) IS NOT NULL";
     private const ACTOR = "(SELECT NULLIF(current_setting('flexcrm.actor_id', true), '')::uuid) IS NOT NULL";
     private const ROLE = "(SELECT NULLIF(current_setting('flexcrm.active_role_id', true), '')::uuid) IS NOT NULL";
@@ -112,13 +112,13 @@ final class AuditPolicies
         $this->policy('audit.sys_audit_outbox_pending', 'settle_outbox', 'DELETE', self::WORKER, $system);
         $this->policy('audit.sys_audit_transport_state', 'read_transport', 'SELECT', self::SERVICE, $account);
         $this->policy('audit.sys_audit_transport_state', 'observe_transport', 'INSERT', self::WORKER, $system);
-        DB::unprepared("CREATE POLICY audit_lock_outbox ON audit.sys_audit_outbox_pending FOR UPDATE TO comms_social_worker USING ({$system}) WITH CHECK (false);
-            CREATE POLICY audit_update_transport ON audit.sys_audit_transport_state FOR UPDATE TO comms_social_worker USING ({$system}) WITH CHECK ({$system});");
+        DB::unprepared("CREATE POLICY audit_lock_outbox ON audit.sys_audit_outbox_pending FOR UPDATE TO feed_worker USING ({$system}) WITH CHECK (false);
+            CREATE POLICY audit_update_transport ON audit.sys_audit_transport_state FOR UPDATE TO feed_worker USING ({$system}) WITH CHECK ({$system});");
         $this->denyWrite('audit.sys_audit_transport_state', 'DELETE');
         DB::unprepared('GRANT SELECT, INSERT ON audit.sys_audit_outbox_pending TO '.self::SERVICE.';
-            GRANT DELETE, UPDATE (event_id) ON audit.sys_audit_outbox_pending TO comms_social_worker;
+            GRANT DELETE, UPDATE (event_id) ON audit.sys_audit_outbox_pending TO feed_worker;
             GRANT SELECT ON audit.sys_audit_transport_state TO '.self::SERVICE.';
-            GRANT INSERT, UPDATE ON audit.sys_audit_transport_state TO comms_social_worker;');
+            GRANT INSERT, UPDATE ON audit.sys_audit_transport_state TO feed_worker;');
     }
 
     private function installWirePolicies(): void
@@ -127,12 +127,12 @@ final class AuditPolicies
         $system = $account.' AND '.self::MODE." = 'system'";
         DB::unprepared("DROP POLICY IF EXISTS wire_account_isolation ON audit.sys_audit_wire_commands;
             REVOKE ALL ON audit.sys_audit_wire_commands FROM PUBLIC, ".self::SERVICE.', '.self::MAINTENANCE.';
-            GRANT SELECT, INSERT, UPDATE (idempotency_key) ON audit.sys_audit_wire_commands TO comms_social_runtime;
+            GRANT SELECT, INSERT, UPDATE (idempotency_key) ON audit.sys_audit_wire_commands TO feed_runtime;
             GRANT SELECT ON audit.sys_audit_wire_commands TO '.self::MAINTENANCE.';');
-        $this->policy('audit.sys_audit_wire_commands', 'wire_read', 'SELECT', 'comms_social_runtime', $account);
+        $this->policy('audit.sys_audit_wire_commands', 'wire_read', 'SELECT', 'feed_runtime', $account);
         $this->policy('audit.sys_audit_wire_commands', 'wire_maintenance_read', 'SELECT', self::MAINTENANCE, $system);
-        $this->policy('audit.sys_audit_wire_commands', 'wire_insert', 'INSERT', 'comms_social_runtime', $account);
-        DB::unprepared("CREATE POLICY audit_wire_lock ON audit.sys_audit_wire_commands FOR UPDATE TO comms_social_runtime USING ({$account}) WITH CHECK (false)");
+        $this->policy('audit.sys_audit_wire_commands', 'wire_insert', 'INSERT', 'feed_runtime', $account);
+        DB::unprepared("CREATE POLICY audit_wire_lock ON audit.sys_audit_wire_commands FOR UPDATE TO feed_runtime USING ({$account}) WITH CHECK (false)");
         $this->denyWrite('audit.sys_audit_wire_commands', 'DELETE');
     }
 

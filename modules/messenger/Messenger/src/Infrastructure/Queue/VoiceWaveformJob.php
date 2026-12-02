@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Messenger\Infrastructure\Queue;
 
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Scope\SchemaSearchPath;
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexChassis\Kernel\Scope\ScopeMode;
@@ -12,7 +13,6 @@ use FlexChassis\Runtime\ConnectionHygiene;
 use FlexCrm\Modules\Messenger\Application\Ports\AttachmentRepository;
 use FlexCrm\Modules\Messenger\Application\Ports\MessengerTransaction;
 use FlexCrm\Modules\Messenger\Application\Ports\VaulterMediaAuthority;
-use FlexCrm\Modules\Messenger\Domain\MessengerProblem;
 use FlexCrm\Modules\Messenger\Domain\VaulterPointer;
 use FlexCrm\Modules\Messenger\Infrastructure\Media\VoiceWaveformExtractor;
 use RuntimeException;
@@ -32,7 +32,7 @@ final readonly class VoiceWaveformJob
     /** @param array<string, bool|int|string|null> $payload */
     public function handle(array $payload): void
     {
-        if (PHP_SAPI !== 'cli' || config('database.connections.pgsql.username') !== 'comms_social_worker') {
+        if (PHP_SAPI !== 'cli' || !in_array(config('database.connections.pgsql.username'), ['messenger_worker', 'comms_social_worker'], true)) {
             throw new RuntimeException('Voice waveforms require the Comms worker.');
         }
         $this->hygiene->assertIdle();
@@ -64,8 +64,8 @@ final readonly class VoiceWaveformJob
                 throw new RuntimeException('Vaulter voice stream failed integrity validation.');
             }
             $peaks = $this->extractor->extract($path);
-        } catch (MessengerProblem $problem) {
-            if ($problem->problemCode !== 'invalid_voice_recording') {
+        } catch (DomainProblem $problem) {
+            if ($problem->errorCode !== 'messenger.invalid_voice_recording') {
                 throw $problem;
             }
             $this->transactions->run($scope, fn () => $this->attachments->rejectVoice($id));

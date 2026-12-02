@@ -6,6 +6,7 @@ namespace FlexCrm\Modules\Feed\Presentation\Http;
 
 use DateTimeImmutable;
 use FlexChassis\Kernel\Entitlements\RequiresEntitlement;
+use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Feed\Application\Actions\AcknowledgeAnnouncementAction;
 use FlexCrm\Modules\Feed\Application\Actions\CreateFeedGroupAction;
 use FlexCrm\Modules\Feed\Application\Actions\PublishFeedPostAction;
@@ -14,7 +15,6 @@ use FlexCrm\Modules\Feed\Application\Actions\ReadActivityStreamAction;
 use FlexCrm\Modules\Feed\Application\Actions\ReadFeedAction;
 use FlexCrm\Modules\Feed\Application\Services\AnnouncementReminders;
 use FlexCrm\Modules\Feed\Contracts\FeedPost;
-use FlexCrm\Modules\Feed\Contracts\FeedProblem;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Ramsey\Uuid\Uuid;
@@ -46,7 +46,7 @@ final readonly class FeedController
         ]);
         $surface = $data['surface'] ?? 'company.feed';
         if (in_array($surface, ['dept.feed', 'group.feed'], true) && !isset($data['target_id'])) {
-            throw new FeedProblem(422, 'feed-target-required');
+            throw new DomainProblem(ProblemCategory::Validation, 'feed.target_required', 'Feed target_id is required for department and group surfaces.');
         }
         $target = $data['target_id'] ?? ($surface === 'holding.feed' ? $access->scope->accountId : $access->scope->scopeId);
         $post = new FeedPost(

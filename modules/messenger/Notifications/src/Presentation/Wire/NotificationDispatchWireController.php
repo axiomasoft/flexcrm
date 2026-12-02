@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Notifications\Presentation\Wire;
 
+use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexChassis\Runtime\FileSecrets;
+use FlexChassis\Runtime\Http\{ProblemProjector, ProblemProjectorConfig};
 use FlexChassis\Runtime\Wire\MountedWireKeys;
 use FlexChassis\Wire\Server\{WireCall, WireCommandStore, WireKernel};
 use FlexChassis\Wire\Signing\WireHeaderConfig;
@@ -16,6 +18,7 @@ use FlexCrm\Modules\Notifications\Infrastructure\Realtime\NotificationWireAdmiss
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Http\Request;
 use InvalidArgumentException;
+use Ramsey\Uuid\Uuid;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
@@ -29,7 +32,7 @@ final readonly class NotificationDispatchWireController
     public const string OPERATION = 'messenger.notifications.dispatch_batch';
 
     /** @var list<string> */
-    private const array ALLOWED_CALLERS = ['crm', 'files', 'feed', 'central', 'comms'];
+    private const array ALLOWED_CALLERS = ['crm', 'files', 'feed', 'central'];
 
     public function __construct(
         private DatabaseManager $database,
@@ -42,8 +45,18 @@ final readonly class NotificationDispatchWireController
 
     public function __invoke(Request $request): Response
     {
+        $wireRequest = new WireRequest($request->method(), self::PATH, $request->headers->all(), $request->getContent());
+        $projector = new ProblemProjector(new ProblemProjectorConfig(errorUrnPrefix: 'urn:flexcrm:error:'));
+        $traceId = (string) ($request->headers->get('traceparent') ?: Uuid::uuid7()->toString());
         if (strlen($request->getContent()) > 262144) {
-            return response()->json(['code' => 'notification_batch_too_large'], 413);
+            $signed = $projector->toSignedWireRejection(
+                new DomainProblem(ProblemCategory::Validation, 'messenger.notification_batch_too_large', 'Notification batch payload is too large.', httpStatusOverride: 413),
+                $this->wireProtocol(),
+                $wireRequest,
+                $traceId,
+            );
+
+            return new Response($signed['body'], $signed['status'], $signed['headers']);
         }
 
         try {
@@ -59,8 +72,14 @@ final readonly class NotificationDispatchWireController
             if (function_exists('report')) {
                 report($error);
             }
+            $signed = $projector->toSignedWireRejection(
+                new DomainProblem(ProblemCategory::Unavailable, 'messenger.notification_dispatch_unavailable', 'Notification dispatch is unavailable.'),
+                $this->wireProtocol(),
+                $wireRequest,
+                $traceId,
+            );
 
-            return response()->json(['code' => 'notification_dispatch_unavailable'], 503);
+            return new Response($signed['body'], $signed['status'], $signed['headers']);
         }
     }
 
@@ -70,18 +89,7 @@ final readonly class NotificationDispatchWireController
      */
     public function handle(string $method, string $path, array $headers, string $body): array
     {
-        $protocol = $this->protocol ?? new WireProtocol(
-            new WireHeaderConfig(
-                'FlexCrm',
-                'messenger',
-                ['central', 'crm', 'files', 'messenger', 'feed', 'ai', 'comms'],
-                'central',
-                signatureSuffix: 'Context-Sig',
-                scopeIdClaim: 'company_id',
-                scopeModeClaim: 'company_mode',
-            ),
-            new MountedWireKeys(new FileSecrets((string) (getenv('MESSENGER_WIRE_KEY_DIR') ?: getenv('COMMS_WIRE_KEY_DIR') ?: '/run/secrets/messenger/wire'))),
-        );
+        $protocol = $this->wireProtocol();
 
         $kernel = new WireKernel(
             $protocol,
@@ -122,5 +130,20 @@ final readonly class NotificationDispatchWireController
         );
 
         return ['status' => $response->status, 'body' => $response->body, 'headers' => $response->headers];
+    }
+
+    private function wireProtocol(): WireProtocol
+    {
+        return $this->protocol ?? new WireProtocol(
+            new WireHeaderConfig(
+                'FlexCrm',
+                'messenger',
+                ['central', 'crm', 'files', 'messenger', 'feed', 'ai'],
+                'central',
+                scopeIdClaim: 'company_id',
+                scopeModeClaim: 'company_mode',
+            ),
+            new MountedWireKeys(new FileSecrets((string) (getenv('MESSENGER_WIRE_KEY_DIR') ?: getenv('COMMS_WIRE_KEY_DIR') ?: '/run/secrets/messenger/wire'))),
+        );
     }
 }

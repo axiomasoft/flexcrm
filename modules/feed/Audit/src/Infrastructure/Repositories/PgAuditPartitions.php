@@ -13,6 +13,9 @@ use RuntimeException;
 
 final readonly class PgAuditPartitions implements AuditPartitions
 {
+    /** @var list<string> */
+    private const array ALLOWED_MAINTENANCE_ROLES = ['feed_maintenance', 'feed_migrator', 'feed_owner'];
+
     public function __construct(private ConnectionInterface $db) {}
 
     public function ensure(): void
@@ -47,23 +50,13 @@ final readonly class PgAuditPartitions implements AuditPartitions
                     throw new RuntimeException('Audit partition exists outside the expected hierarchy.');
                 }
 
-                $name = $partition->name;
-                $from = $partition->from->format(DATE_ATOM);
-                $to = $partition->to->format(DATE_ATOM);
-                $this->db->unprepared(<<<SQL
-                    CREATE TABLE audit.{$name} PARTITION OF audit.sys_audit_log FOR VALUES FROM ('{$from}') TO ('{$to}');
-                    ALTER TABLE audit.{$name} ENABLE ROW LEVEL SECURITY;
-                    ALTER TABLE audit.{$name} FORCE ROW LEVEL SECURITY;
-                    REVOKE ALL ON audit.{$name} FROM PUBLIC, comms_social_runtime, comms_social_worker;
-                    GRANT SELECT ON audit.{$name} TO comms_social_maintenance;
-                    CREATE POLICY audit_maintenance_read ON audit.{$name} FOR SELECT TO comms_social_maintenance
-                        USING ((SELECT NULLIF(current_setting('flexcrm.account_id', true), '')::uuid) IS NOT NULL
-                            AND (SELECT current_setting('flexcrm.company_mode', true)) = 'system');
-                    CREATE TRIGGER trg_sys_audit_log_no_ud_statement BEFORE UPDATE OR DELETE ON audit.{$name}
-                        FOR EACH STATEMENT EXECUTE FUNCTION audit.reject_audit_mutation();
-                    CREATE TRIGGER trg_sys_audit_log_no_trunc BEFORE TRUNCATE ON audit.{$name}
-                        FOR EACH STATEMENT EXECUTE FUNCTION audit.reject_audit_mutation();
-                    SQL);
+                $created = (string) $this->db->scalar(
+                    'SELECT audit.ensure_partition_v1(?::date)',
+                    [$partition->from->format('Y-m-d')],
+                );
+                if ($created !== $partition->name) {
+                    throw new RuntimeException('Unexpected audit partition created: '.$created);
+                }
             });
         }
     }
@@ -108,6 +101,7 @@ final readonly class PgAuditPartitions implements AuditPartitions
         if ($command !== null) {
             $this->requireOwnership('sys_audit_log');
             $this->requireOwnership($partition->name);
+            $this->fenceActiveTransactions($partition, requireManifest: false);
             $this->db->statement("ALTER TABLE audit.sys_audit_log DETACH PARTITION audit.{$partition->name} {$command}");
         }
     }
@@ -117,23 +111,58 @@ final readonly class PgAuditPartitions implements AuditPartitions
         $this->requireMaintenance();
         if ($this->state($partition) === 'detached') {
             $this->requireOwnership($partition->name);
+            $this->fenceActiveTransactions($partition, requireManifest: true);
             $this->db->statement("DROP TABLE IF EXISTS audit.{$partition->name} RESTRICT");
         }
     }
 
+    private function fenceActiveTransactions(AuditPartition $partition, bool $requireManifest): void
+    {
+        $this->db->transaction(function () use ($partition, $requireManifest): void {
+            $this->db->statement("SET LOCAL lock_timeout = '250ms'");
+            if (!$this->db->scalar('SELECT pg_try_advisory_xact_lock(hashtextextended(?, 6405))', [$partition->name])) {
+                throw new RuntimeException('Audit partition detach is already fenced by another worker.');
+            }
+            $blockingTx = (int) $this->db->scalar(<<<'SQL'
+                SELECT count(*)
+                FROM pg_catalog.pg_stat_activity
+                WHERE pid <> pg_catalog.pg_backend_pid()
+                  AND datname = pg_catalog.current_database()
+                  AND state <> 'idle'
+                  AND xact_start IS NOT NULL
+                  AND xact_start < pg_catalog.clock_timestamp() - interval '30 seconds'
+                SQL);
+            if ($blockingTx > 0) {
+                throw new RuntimeException('Active long-running transactions fence audit partition detach (S09).');
+            }
+            if (!$this->db->scalar(
+                'SELECT audit.assert_partition_detachable_v1(?, interval \'35 days\', ?)',
+                [$partition->name, $requireManifest],
+            )) {
+                throw new RuntimeException('Audit partition failed S12 detach preflight.');
+            }
+        });
+    }
+
     private function requireOwnership(string $table): void
     {
-        if (!$this->db->scalar(<<<'SQL'
-            SELECT pg_get_userbyid(relowner) = 'comms_social_maintenance' FROM pg_class WHERE oid = to_regclass(?)
-            SQL, ['audit.'.$table])) {
-            throw new RuntimeException('Audit DDL requires the relation to be owned by comms_social_maintenance.');
+        $qualified = 'audit.'.$table;
+        $valid = (bool) $this->db->scalar(<<<'SQL'
+            SELECT pg_catalog.pg_get_userbyid(relowner) = ANY(ARRAY['feed_owner', 'feed_migrator', 'feed_maintenance'])
+               AND pg_catalog.has_table_privilege('feed_maintenance', oid, 'MAINTAIN')
+            FROM pg_catalog.pg_class
+            WHERE oid = pg_catalog.to_regclass(?)
+            SQL, [$qualified]);
+        if (!$valid) {
+            throw new RuntimeException('Audit DDL requires feed_owner/feed_migrator ownership and MAINTAIN privilege for feed_maintenance.');
         }
     }
 
     private function requireMaintenance(): void
     {
-        if (TransactionState::isOpen($this->db) || $this->db->scalar('SELECT current_user') !== 'comms_social_maintenance') {
-            throw new RuntimeException('Audit partition maintenance requires its dedicated role outside a transaction.');
+        $user = $this->db->scalar('SELECT current_user');
+        if (TransactionState::isOpen($this->db) || !in_array($user, self::ALLOWED_MAINTENANCE_ROLES, true)) {
+            throw new RuntimeException('Audit partition maintenance requires a dedicated feed maintenance/owner role outside a transaction.');
         }
     }
 }

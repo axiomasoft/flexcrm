@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Audit\Application\Erasure\Services;
 
+use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\Audit\Application\Erasure\ErasureCellReceipt;
 use FlexCrm\Modules\Audit\Application\Erasure\Ports\{ErasureJobs, ErasureParticipants, FinalizeErasure};
-use FlexCrm\Modules\Audit\Domain\AuditProblem;
 use Ramsey\Uuid\Uuid;
 use Throwable;
 
@@ -41,7 +41,12 @@ final readonly class SubjectErasureOrchestrator
             $failed = $job['phase'] === 1;
             $this->jobs->checkpoint($scope, $id, $lease, $failed ? ['status' => 'preflight_failed', 'retry_seconds' => 60] : ['retry_seconds' => 30]);
 
-            throw new AuditProblem(503, $failed ? 'preflight_failed' : 'erasure_dependency_unavailable');
+            throw new DomainProblem(
+                ProblemCategory::Unavailable,
+                $failed ? 'audit.preflight_failed' : 'audit.erasure_dependency_unavailable',
+                $failed ? 'Erasure preflight failed.' : 'Erasure dependency unavailable.',
+                legacyCode: $failed ? 'preflight_failed' : 'erasure_dependency_unavailable',
+            );
         }
 
         return $this->jobs->checkpoint($scope, $id, $lease, $changes);

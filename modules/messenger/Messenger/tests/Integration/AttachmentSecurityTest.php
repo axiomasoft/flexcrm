@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Messenger\Tests\Integration;
 
 use Closure;
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Messenger\Application\Ports\AttachmentRepository;
 use FlexCrm\Modules\Messenger\Application\Ports\ChannelRepository;
 use FlexCrm\Modules\Messenger\Application\Ports\ContentAddressedStorage;
@@ -16,7 +17,6 @@ use FlexCrm\Modules\Messenger\Application\Ports\VoiceWaveforms;
 use FlexCrm\Modules\Messenger\Application\Services\ChannelPolicy;
 use FlexCrm\Modules\Messenger\Application\Services\MessengerAttachments;
 use FlexCrm\Modules\Messenger\Domain\AttachmentUpload;
-use FlexCrm\Modules\Messenger\Domain\MessengerProblem;
 use FlexCrm\Modules\Messenger\Domain\VaulterPointer;
 use FlexCrm\Modules\Messenger\Domain\VaulterUploadSession;
 use FlexCrm\Modules\Messenger\Infrastructure\Media\ClamAvScanner;
@@ -98,9 +98,9 @@ final class AttachmentSecurityTest extends TestCase
         try {
             self::assertSame(Fixture::ATTACHMENT, $service->upload(Fixture::access(), $upload));
             self::assertSame(201, $status);
-        } catch (MessengerProblem $problem) {
-            self::assertSame($status, $problem->status);
-            self::assertSame($code, $problem->problemCode);
+        } catch (DomainProblem $problem) {
+            self::assertSame($status, $problem->httpStatus());
+            self::assertSame($code === null ? null : 'messenger.'.$code, $problem->errorCode);
         }
     }
 

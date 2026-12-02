@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Feed;
 
-use FlexChassis\Kernel\Ports\McpToolPort;
 use FlexChassis\Outbox\Contracts\ConsumerHandlerInterface;
 use FlexCrm\Modules\Feed\Application\Ports\{
     ActivityStream, AnnouncementTargets, FeedActivityAccess, FeedEntitlements, FeedEvents,
@@ -27,7 +26,6 @@ use FlexCrm\Modules\Feed\Presentation\Console\{
     CloseFeedPollsCommand, ConsumeFeedEventsCommand, FeedWorkerSchedule, SocKitGateCheckCommand,
 };
 use FlexCrm\Modules\Feed\Presentation\Http\{FeedProblemResponse, FeedRoutes};
-use FlexCrm\Modules\Feed\Presentation\Mcp\{CreatePollTool, PollResultsTool};
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Database\DatabaseManager;
@@ -67,7 +65,6 @@ final class CompanyFeedServiceProvider extends ServiceProvider
         ] as $contract => $concrete) {
             $this->app->bindIf($contract, $concrete);
         }
-        $this->app->tag([CreatePollTool::class, PollResultsTool::class], McpToolPort::class);
         $this->callAfterResolving(ExceptionHandler::class, FeedProblemResponse::register(...));
         $this->callAfterResolving(Schedule::class, FeedWorkerSchedule::register(...));
     }

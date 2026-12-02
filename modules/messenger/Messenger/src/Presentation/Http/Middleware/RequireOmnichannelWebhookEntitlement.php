@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Messenger\Presentation\Http\Middleware;
 
 use Closure;
+use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexChassis\Runtime\FileSecrets;
 use FlexCrm\Modules\Messenger\Application\Pipeline\ValidateTariffEntitlementStage;
 use FlexCrm\Modules\Messenger\Application\Services\Omnichannel\OmnichannelWebhookSignature;
-use FlexCrm\Modules\Messenger\Domain\MessengerProblem;
 use Illuminate\Http\Request;
 use Ramsey\Uuid\Uuid;
 use Symfony\Component\HttpFoundation\Response;
@@ -22,16 +22,16 @@ final readonly class RequireOmnichannelWebhookEntitlement
     {
         $body = $request->getContent();
         if (strlen($body) > 8192) {
-            throw new MessengerProblem(413, 'webhook_payload_too_large');
+            throw new DomainProblem(ProblemCategory::Validation, 'messenger.webhook_payload_too_large', 'Webhook payload too large.', httpStatusOverride: 413);
         }
         $provider = $request->route('provider');
         $binding = $request->route('binding_key');
         if (!in_array($provider, ['telegram', 'whatsapp', 'email', 'telephony', 'webchat'], true)
             || !is_string($binding) || preg_match('/\A[A-Za-z0-9_-]{1,64}\z/', $binding) !== 1) {
-            throw new MessengerProblem(404, 'webhook_binding_not_found');
+            throw new DomainProblem(ProblemCategory::NotFound, 'messenger.webhook_binding_not_found', 'Webhook binding not found.');
         }
         try {
-            $secrets = new FileSecrets((string) (getenv('COMMS_OMNICHANNEL_WEBHOOK_KEY_DIR') ?: '/run/secrets/comms/omnichannel'));
+            $secrets = new FileSecrets((string) (getenv('MESSENGER_OMNICHANNEL_WEBHOOK_KEY_DIR') ?: getenv('COMMS_OMNICHANNEL_WEBHOOK_KEY_DIR') ?: '/run/secrets/messenger/omnichannel'));
             $document = json_decode($secrets->read("{$provider}-{$binding}.json"), true, 8, JSON_THROW_ON_ERROR);
             $account = $document['account_id'] ?? null;
             if (($document['enabled'] ?? null) !== true || !is_string($account) || !Uuid::isValid($account)
@@ -48,7 +48,7 @@ final readonly class RequireOmnichannelWebhookEntitlement
                 $keys[] = $key;
             }
         } catch (Throwable) {
-            throw new MessengerProblem(404, 'webhook_binding_not_found');
+            throw new DomainProblem(ProblemCategory::NotFound, 'messenger.webhook_binding_not_found', 'Webhook binding not found.');
         }
         $header = static function (string $name) use ($request): string {
             $values = $request->headers->all($name);
@@ -57,7 +57,7 @@ final readonly class RequireOmnichannelWebhookEntitlement
         };
         if (!OmnichannelWebhookSignature::valid($header('webhook-id'), $header('webhook-timestamp'), $body,
             $header('webhook-signature'), $keys, time())) {
-            throw new MessengerProblem(401, 'webhook_signature_invalid');
+            throw new DomainProblem(ProblemCategory::Authentication, 'messenger.webhook_signature_invalid', 'Invalid webhook signature.');
         }
         $this->tariffs->requireFeature($account, ValidateTariffEntitlementStage::WEBHOOKS);
 

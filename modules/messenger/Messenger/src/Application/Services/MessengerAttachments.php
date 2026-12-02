@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Messenger\Application\Services;
 
+use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Messenger\Application\Ports\AttachmentRepository;
 use FlexCrm\Modules\Messenger\Application\Ports\ContentAddressedStorage;
 use FlexCrm\Modules\Messenger\Application\Ports\MalwareScanner;
@@ -11,7 +12,6 @@ use FlexCrm\Modules\Messenger\Application\Ports\MessengerTransaction;
 use FlexCrm\Modules\Messenger\Application\Ports\UploadSessions;
 use FlexCrm\Modules\Messenger\Application\Ports\VoiceWaveforms;
 use FlexCrm\Modules\Messenger\Domain\MessengerAccess;
-use FlexCrm\Modules\Messenger\Domain\MessengerProblem;
 use FlexCrm\Modules\Messenger\Application\Ports\VaulterMediaAuthority;
 use FlexCrm\Modules\Messenger\Domain\AttachmentUpload;
 use FlexCrm\Modules\Messenger\Domain\VaulterPointer;
@@ -46,7 +46,7 @@ final readonly class MessengerAttachments
 
         if ($claim['state'] === 'quarantined') {
             $this->custody->quarantine($access, $id, $claim['pointer']);
-            throw new MessengerProblem(422, 'attachment_quarantined');
+            throw new DomainProblem(ProblemCategory::Validation, 'messenger.attachment_quarantined', 'Attachment is quarantined.');
         }
 
         $lease = $claim['lease'];
@@ -59,7 +59,7 @@ final readonly class MessengerAttachments
 
                 if ($scan['clean']) {
                     if (!$created && ($session->priorCleanDefinitions === null || $session->priorCleanDefinitions === '')) {
-                        throw new MessengerProblem(503, 'cas_object_scan_unverified');
+                        throw new DomainProblem(ProblemCategory::Unavailable, 'messenger.cas_object_scan_unverified', 'CAS object malware scan unverified.');
                     }
 
                     $this->custody->acceptClean($access, $id, $session->pointer->value(), $scan['definitions']);
@@ -82,7 +82,7 @@ final readonly class MessengerAttachments
 
             if (!$scan['clean']) {
                 $this->custody->quarantine($access, $id, $session->pointer->value());
-                throw new MessengerProblem(422, 'attachment_quarantined');
+                throw new DomainProblem(ProblemCategory::Validation, 'messenger.attachment_quarantined', 'Attachment failed malware scan.');
             }
         }
 
@@ -99,7 +99,7 @@ final readonly class MessengerAttachments
         $attachment = $this->transactions->run($access->scope, function () use ($access, $id): array {
             $attachment = $this->attachments->cleanAttachment($id);
             if ($attachment === null) {
-                throw new MessengerProblem(403, 'attachment_access_denied');
+                throw new DomainProblem(ProblemCategory::Authorization, 'messenger.attachment_access_denied', 'Attachment access denied.');
             }
             $this->policy->authorize($access, $attachment['channel_id']);
 
@@ -110,7 +110,7 @@ final readonly class MessengerAttachments
 
         $this->transactions->run($access->scope, function () use ($access, $attachment, $id): void {
             if ($this->attachments->cleanAttachment($id) !== $attachment) {
-                throw new MessengerProblem(403, 'attachment_access_denied');
+                throw new DomainProblem(ProblemCategory::Authorization, 'messenger.attachment_access_denied', 'Attachment access denied.');
             }
             $this->policy->authorize($access, $attachment['channel_id']);
         });

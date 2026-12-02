@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Messenger\Tests\Unit;
 
 use FlexChassis\Kernel\Ports\TariffGatePort;
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Messenger\Application\Pipeline\ValidateTariffEntitlementStage;
-use FlexCrm\Modules\Messenger\Domain\MessengerProblem;
 use PHPUnit\Framework\TestCase;
 
 final class CommsTariffGateTest extends TestCase
@@ -23,9 +23,9 @@ final class CommsTariffGateTest extends TestCase
             try {
                 $stage->requireFeature('basic-account', $key);
                 self::fail('Basic plan unexpectedly admitted '.$key);
-            } catch (MessengerProblem $e) {
-                self::assertSame(403, $e->status);
-                self::assertSame('tariff_feature_disabled', $e->problemCode);
+            } catch (DomainProblem $e) {
+                self::assertSame(403, $e->httpStatus());
+                self::assertSame('messenger.tariff_feature_disabled', $e->errorCode);
             }
         }
     }
@@ -39,9 +39,9 @@ final class CommsTariffGateTest extends TestCase
         try {
             $stage->requireCapacity('pro-account', 'soc.groups_max', 51, 500);
             self::fail('The plan quota was bypassed.');
-        } catch (MessengerProblem $e) {
-            self::assertSame(402, $e->status);
-            self::assertSame('quota_exceeded', $e->problemCode);
+        } catch (DomainProblem $e) {
+            self::assertSame(402, $e->httpStatus());
+            self::assertSame('messenger.quota_exceeded', $e->errorCode);
         }
     }
 }

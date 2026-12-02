@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Messenger\Infrastructure\Repositories;
 
+use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Messenger\Application\Ports\ChannelRepository;
-use FlexCrm\Modules\Messenger\Domain\MessengerProblem;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Database\Query\Builder;
 
@@ -51,7 +51,7 @@ final readonly class PgChannelRepository implements ChannelRepository
 
         if ($scope === null || $scope->company_id !== $companyId || $scope->visibility_scope !== $visibility
             || $scope->channel_kind !== $kind) {
-            throw new MessengerProblem(403, 'channel_access_denied');
+            throw new DomainProblem(ProblemCategory::Authorization, 'messenger.channel_access_denied', 'Channel access denied.', legacyCode: 'channel_access_denied');
         }
     }
 
@@ -60,7 +60,7 @@ final readonly class PgChannelRepository implements ChannelRepository
         $database = $this->database->connection('pgsql');
         $lock = $database->selectOne('SELECT pg_try_advisory_xact_lock(pg_catalog.hashtextextended(?, 0)) AS acquired', [$channelId]);
         if ($lock->acquired !== true) {
-            throw new MessengerProblem(409, 'direct_channel_busy');
+            throw new DomainProblem(ProblemCategory::Conflict, 'messenger.direct_channel_busy', 'Direct channel provisioning is busy.', legacyCode: 'direct_channel_busy');
         }
 
         $channel = $database->table(self::CHANNELS)->where('id', $channelId);

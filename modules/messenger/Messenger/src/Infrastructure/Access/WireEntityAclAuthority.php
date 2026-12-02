@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Messenger\Infrastructure\Access;
 
+use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexChassis\Kernel\Scope\ScopeMode;
 use FlexChassis\Runtime\FileSecrets;
 use FlexChassis\Runtime\Wire\MountedWireKeys;
@@ -20,7 +21,6 @@ use FlexCrm\Modules\Messenger\Application\Ports\EntityDiscussions\EntityAclAutho
 use FlexCrm\Modules\Messenger\Domain\EntityDiscussions\EntityAccessDecision;
 use FlexCrm\Modules\Messenger\Domain\EntityDiscussions\EntityReference;
 use FlexCrm\Modules\Messenger\Domain\MessengerAccess;
-use FlexCrm\Modules\Messenger\Domain\MessengerProblem;
 use Illuminate\Database\DatabaseManager;
 use Ramsey\Uuid\Uuid;
 use stdClass;
@@ -36,8 +36,8 @@ final readonly class WireEntityAclAuthority implements EntityAclAuthority
 
     public static function fromEnvironment(DatabaseManager $database): self
     {
-        $headers = new WireHeaderConfig('FlexCrm', 'comms', signatureSuffix: 'Context-Sig');
-        $keys = new MountedWireKeys(new FileSecrets((string) (getenv('COMMS_WIRE_KEY_DIR') ?: '/run/secrets/comms/wire')));
+        $headers = new WireHeaderConfig('FlexCrm', 'messenger', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central');
+        $keys = new MountedWireKeys(new FileSecrets((string) (getenv('MESSENGER_WIRE_KEY_DIR') ?: getenv('COMMS_WIRE_KEY_DIR') ?: '/run/secrets/messenger/wire')));
         $transport = new CurlWireTransport([
             'crm' => (string) getenv('FLEXCRM_CRM_WIRE_ORIGIN'),
             'files' => (string) getenv('FLEXCRM_FILES_WIRE_ORIGIN'),
@@ -135,8 +135,8 @@ final readonly class WireEntityAclAuthority implements EntityAclAuthority
         throw $this->unavailable();
     }
 
-    private function unavailable(): MessengerProblem
+    private function unavailable(): DomainProblem
     {
-        return new MessengerProblem(503, 'acl_authority_unavailable');
+        return new DomainProblem(ProblemCategory::Unavailable, 'messenger.acl_authority_unavailable', 'Entity ACL authority is unavailable.', legacyCode: 'acl_authority_unavailable');
     }
 }

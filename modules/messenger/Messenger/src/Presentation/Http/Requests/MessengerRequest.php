@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Messenger\Presentation\Http\Requests;
 
+use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Messenger\Domain\MessengerAccess;
-use FlexCrm\Modules\Messenger\Domain\MessengerProblem;
 use Illuminate\Foundation\Http\FormRequest;
 
 final class MessengerRequest extends FormRequest
@@ -14,7 +14,9 @@ final class MessengerRequest extends FormRequest
     {
         $access = $this->attributes->get(MessengerAccess::class);
 
-        return $access instanceof MessengerAccess ? $access : throw new MessengerProblem(403, 'messenger_access_denied');
+        return $access instanceof MessengerAccess
+            ? $access
+            : throw new DomainProblem(ProblemCategory::Authorization, 'messenger.access_denied', 'Messenger access denied.');
     }
 
     public function authorize(): bool

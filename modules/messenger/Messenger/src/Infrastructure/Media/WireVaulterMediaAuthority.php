@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Messenger\Infrastructure\Media;
 
+use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexChassis\Wire\WireOperation;
 use FlexChassis\Wire\WireOutcome;
 use FlexCrm\Modules\Messenger\Application\Ports\VaulterMediaAuthority;
 use FlexCrm\Modules\Messenger\Domain\MessengerAccess;
-use FlexCrm\Modules\Messenger\Domain\MessengerProblem;
 use FlexCrm\Modules\Messenger\Domain\VaulterPointer;
 use Illuminate\Support\Str;
 
@@ -37,25 +37,25 @@ final readonly class WireVaulterMediaAuthority implements VaulterMediaAuthority
             'pointer' => $pointer,
         ]);
         if ($result->outcome === WireOutcome::NotApplied && in_array($result->status, [403, 404], true)) {
-            throw new MessengerProblem(403, 'attachment_access_denied');
+            throw new DomainProblem(ProblemCategory::Authorization, 'messenger.attachment_access_denied', 'Attachment access denied.', legacyCode: 'attachment_access_denied');
         }
 
         $allowed = $result->data->allowed_ids ?? null;
         if ($result->outcome !== WireOutcome::Applied || $result->status !== 200 || !is_array($allowed)) {
-            throw new MessengerProblem(503, 'vaulter_media_authority_unavailable');
+            throw new DomainProblem(ProblemCategory::Unavailable, 'messenger.media_authority_unavailable', 'Vaulter media authority is unavailable.', legacyCode: 'vaulter_media_authority_unavailable');
         }
         // A node-level ACL decision must also prove the requested immutable revision is clean.
         if (!in_array($media->nodeId, $allowed, true)
             || ($result->data->pointer ?? null) !== $pointer
             || ($result->data->scan_status ?? null) !== 'clean') {
-            throw new MessengerProblem(403, 'attachment_access_denied');
+            throw new DomainProblem(ProblemCategory::Authorization, 'messenger.attachment_access_denied', 'Attachment access denied.', legacyCode: 'attachment_access_denied');
         }
     }
 
     public function openVoice(ScopeContext $workerScope, string $pointer): mixed
     {
         if (!$workerScope->scopeMode->isSystem() || !$workerScope->verifyBinding || $workerScope->binding === null) {
-            throw new MessengerProblem(403, 'attachment_access_denied');
+            throw new DomainProblem(ProblemCategory::Authorization, 'messenger.attachment_access_denied', 'Attachment access denied.', legacyCode: 'attachment_access_denied');
         }
 
         return $this->voice->open(VaulterPointer::parse($pointer)->objectKey($workerScope->accountId));
@@ -76,7 +76,7 @@ final readonly class WireVaulterMediaAuthority implements VaulterMediaAuthority
         ]);
         if ($result->outcome !== WireOutcome::Applied || $result->status !== 200
             || ($result->data->pointer ?? null) !== $pointer || ($result->data->scan_status ?? null) !== $status) {
-            throw new MessengerProblem(503, 'vaulter_media_authority_unavailable');
+            throw new DomainProblem(ProblemCategory::Unavailable, 'messenger.media_authority_unavailable', 'Vaulter media authority is unavailable.', legacyCode: 'vaulter_media_authority_unavailable');
         }
     }
 }

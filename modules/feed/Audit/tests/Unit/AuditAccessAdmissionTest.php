@@ -4,11 +4,12 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Audit\Tests\Unit;
 
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Scope\{SchemaSearchPath, ScopeContext, ScopeMode, TenantBindingExpectation};
 use FlexChassis\Wire\Tests\Support\WireFixture as F;
 use FlexCrm\Modules\Audit\Application\Erasure\Ports\ErasureJobs;
 use FlexCrm\Modules\Audit\Application\Erasure\Services\SubjectErasureOrchestrator;
-use FlexCrm\Modules\Audit\Domain\{ActiveAuditRole, AuditAccess, AuditProblem};
+use FlexCrm\Modules\Audit\Domain\{ActiveAuditRole, AuditAccess};
 use FlexCrm\Modules\Audit\Infrastructure\Webhooks\OutboundWebhookBindings;
 use FlexCrm\Modules\Audit\Presentation\Http\{AuditPrincipal, RequireAuditAccess};
 use FlexCrm\Modules\Audit\Presentation\Http\Erasure\ErasureController;
@@ -80,8 +81,8 @@ final class AuditAccessAdmissionTest extends TestCase
         try {
             $erasureController->job($denied, F::OPERATION_ID);
             self::fail('Erasure controller admitted a principal without compliance.erasure.manage.');
-        } catch (AuditProblem $problem) {
-            self::assertSame(403, $problem->status);
+        } catch (DomainProblem $problem) {
+            self::assertSame(403, $problem->httpStatus());
         }
     }
 }

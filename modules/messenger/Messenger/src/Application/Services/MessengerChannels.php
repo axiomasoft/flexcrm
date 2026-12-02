@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Messenger\Application\Services;
 
+use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Messenger\Application\Ports\ChannelRepository;
 use FlexCrm\Modules\Messenger\Application\Ports\ChatGateway;
 use FlexCrm\Modules\Messenger\Application\Ports\MessengerTransaction;
 use FlexCrm\Modules\Messenger\Domain\MessengerAccess;
-use FlexCrm\Modules\Messenger\Domain\MessengerProblem;
 
 final readonly class MessengerChannels
 {
@@ -38,7 +38,8 @@ final readonly class MessengerChannels
             $visibility = $kind === 'team_public' ? 'company_public' : 'company_private';
             $this->channels->register($channel, $access->companyId, $visibility, $kind, $actor);
 
-            return $this->channels->forMember($channel, $actor) ?? throw new MessengerProblem(403, 'channel_access_denied');
+            return $this->channels->forMember($channel, $actor)
+                ?? throw new DomainProblem(ProblemCategory::Authorization, 'messenger.channel_access_denied', 'Channel access denied.');
         });
     }
 }

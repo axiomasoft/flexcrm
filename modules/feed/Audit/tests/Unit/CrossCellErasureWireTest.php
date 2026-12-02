@@ -31,10 +31,10 @@ final class CrossCellErasureWireTest extends TestCase
         $jobId = Uuid::uuid7()->toString();
         $subjectId = Uuid::uuid7()->toString();
         $fixture = new F();
-        $feedHeaders = new WireHeaderConfig('FlexCrm', 'feed', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central', signatureSuffix: 'Context-Sig');
+        $feedHeaders = new WireHeaderConfig('FlexCrm', 'feed', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central');
         $feedProtocol = new WireProtocol($feedHeaders, $fixture, static fn (): int => F::NOW);
         $msgProtocol = new WireProtocol(
-            new WireHeaderConfig('FlexCrm', 'messenger', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central', signatureSuffix: 'Context-Sig'),
+            new WireHeaderConfig('FlexCrm', 'messenger', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central'),
             $fixture,
             static fn (): int => F::NOW,
         );
@@ -125,10 +125,10 @@ final class CrossCellErasureWireTest extends TestCase
         $jobId = Uuid::uuid7()->toString();
         $subjectId = Uuid::uuid7()->toString();
         $fixture = new F();
-        $feedHeaders = new WireHeaderConfig('FlexCrm', 'feed', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central', signatureSuffix: 'Context-Sig');
+        $feedHeaders = new WireHeaderConfig('FlexCrm', 'feed', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central');
         $feedProtocol = new WireProtocol($feedHeaders, $fixture, static fn (): int => F::NOW);
         $msgProtocol = new WireProtocol(
-            new WireHeaderConfig('FlexCrm', 'messenger', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central', signatureSuffix: 'Context-Sig'),
+            new WireHeaderConfig('FlexCrm', 'messenger', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central'),
             $fixture,
             static fn (): int => F::NOW,
         );
@@ -209,10 +209,10 @@ final class CrossCellErasureWireTest extends TestCase
         $subjectId = Uuid::uuid7()->toString();
         $hold = ['node_id' => F::ACTOR, 'hold_id' => F::ROLE, 'retain_until' => '2030-01-01T00:00:00Z', 'legal_basis' => '402-ФЗ Art. 29'];
         $fixture = new F();
-        $feedHeaders = new WireHeaderConfig('FlexCrm', 'feed', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central', signatureSuffix: 'Context-Sig');
+        $feedHeaders = new WireHeaderConfig('FlexCrm', 'feed', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central');
         $feedProtocol = new WireProtocol($feedHeaders, $fixture, static fn (): int => F::NOW);
         $msgProtocol = new WireProtocol(
-            new WireHeaderConfig('FlexCrm', 'messenger', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central', signatureSuffix: 'Context-Sig'),
+            new WireHeaderConfig('FlexCrm', 'messenger', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central'),
             $fixture,
             static fn (): int => F::NOW,
         );

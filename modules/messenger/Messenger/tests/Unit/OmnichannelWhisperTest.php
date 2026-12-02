@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Messenger\Tests\Unit;
 
 use Closure;
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexChassis\Runtime\ConnectionHygiene;
 use FlexCrm\Modules\Messenger\Application\Actions\Omnichannel\SendOmnichannelReplyAction;
@@ -20,7 +21,6 @@ use FlexCrm\Modules\Messenger\Application\Services\Omnichannel\OmnichannelWebhoo
 use FlexCrm\Modules\Messenger\Application\Services\Omnichannel\WebchatGateway;
 use FlexCrm\Modules\Messenger\Application\Services\Omnichannel\WriteOmnichannelMessage;
 use FlexCrm\Modules\Messenger\Domain\MessengerAccess;
-use FlexCrm\Modules\Messenger\Domain\MessengerProblem;
 use FlexCrm\Modules\Messenger\Domain\Omnichannel\OmnichannelMessageKind;
 use FlexCrm\Modules\Messenger\Infrastructure\Omnichannel\PublicHttpsDestination;
 use FlexCrm\Modules\Messenger\Tests\Support\AccessFixture as Fixture;
@@ -59,7 +59,7 @@ final class OmnichannelWhisperTest extends TestCase
 
         self::assertSame('omni.internal_whisper', (new SendOmnichannelWhisperAction($writer))
             ->handle($access, Fixture::ATTACHMENT, 'team only', Fixture::MESSAGE)['metadata']['content']['kind']);
-        $this->expectExceptionMessage('messenger_access_denied');
+        $this->expectExceptionMessage('Missing required Messenger capability.');
         (new SendOmnichannelReplyAction($writer))->handle($access, Fixture::ATTACHMENT, 'for customer', Fixture::MESSAGE);
     }
 
@@ -88,7 +88,7 @@ final class OmnichannelWhisperTest extends TestCase
         $chat->expects(self::never())->method('sendToSpace');
         $reply = new SendOmnichannelReplyAction(new WriteOmnichannelMessage($this->transactions(), $messages, $chat));
 
-        $this->expectExceptionMessage('whatsapp_window_closed');
+        $this->expectExceptionMessage('WhatsApp customer service window is closed.');
         $reply->handle($access, Fixture::ATTACHMENT, 'customer reply', Fixture::MESSAGE);
     }
 
@@ -115,8 +115,8 @@ final class OmnichannelWhisperTest extends TestCase
             try {
                 $send();
                 self::fail('Whisper escaped the guard.');
-            } catch (MessengerProblem $problem) {
-                self::assertSame('omnichannel_egress_forbidden', $problem->problemCode);
+            } catch (DomainProblem $problem) {
+                self::assertSame('messenger.omnichannel_egress_forbidden', $problem->errorCode);
             }
         }
     }
@@ -124,7 +124,7 @@ final class OmnichannelWhisperTest extends TestCase
     #[DataProvider('blockedDestinations')]
     public function testNonPublicDestinationsAreRejectedBeforeEgress(string $url, array $addresses): void
     {
-        $this->expectExceptionMessage('omnichannel_destination_forbidden');
+        $this->expectExceptionMessage('Omnichannel destination URL is forbidden.');
         PublicHttpsDestination::pin($url, static fn (): array => $addresses);
     }
 

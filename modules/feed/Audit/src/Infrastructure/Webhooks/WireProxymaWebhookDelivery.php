@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Audit\Infrastructure\Webhooks;
 
-use FlexChassis\Wire\Client\WireClient;
+use FlexChassis\Wire\Client\{WireClient, WireDeadlineBudget};
 use FlexChassis\Wire\Signing\WireContext;
 use FlexChassis\Wire\{WireOperation, WireOutcome};
 use FlexCrm\Modules\Audit\Application\Webhooks\DeliveryResult;
@@ -26,7 +26,7 @@ final readonly class WireProxymaWebhookDelivery implements ProxymaWebhookDeliver
                 'target_url' => $destination,
                 'body_base64' => base64_encode($rawBody),
                 'headers' => $headers,
-            ], JSON_THROW_ON_ERROR), $headers['traceparent']);
+            ], JSON_THROW_ON_ERROR), $headers['traceparent'], budget: WireDeadlineBudget::start(5000));
         $result = $receipt->result;
         if ($result->outcome === WireOutcome::Unknown) {
             return new DeliveryResult(null, 'proxyma_delivery_uncertain', uncertain: true);

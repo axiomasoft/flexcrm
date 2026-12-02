@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Audit\Infrastructure\Erasure;
 
 use Closure;
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexChassis\Kernel\Scope\ScopeMode;
 use FlexChassis\Outbox\Consumer\FencedConsumer;
 use FlexCrm\Modules\Audit\Application\Erasure\Services\SubjectErasureOrchestrator;
-use FlexCrm\Modules\Audit\Domain\AuditProblem;
 use FlexCrm\Modules\Audit\Infrastructure\Erasure\Repositories\PgErasureJobs;
 use Illuminate\Database\DatabaseManager;
 use LogicException;
@@ -55,8 +55,8 @@ final readonly class ErasureWorker
                         binding: $worker->binding, statementTimeoutMs: 2000);
                 }
                 $this->orchestrator->advance($scope, $row->id);
-            } catch (AuditProblem $problem) {
-                if (!in_array($problem->status, [409, 503], true)) {
+            } catch (DomainProblem $problem) {
+                if (!in_array($problem->httpStatus(), [409, 503], true)) {
                     throw $problem;
                 }
             }

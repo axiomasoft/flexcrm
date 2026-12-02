@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Feed\Infrastructure\SocKit;
 
+use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Feed\Application\Ports\FeedPublication;
 use FlexCrm\Modules\Feed\Contracts\CompanyFeedStorePort;
 use FlexCrm\Modules\Feed\Contracts\FeedContext;
 use FlexCrm\Modules\Feed\Contracts\FeedPost;
-use FlexCrm\Modules\Feed\Contracts\FeedProblem;
 use FlexCrm\Modules\Feed\Domain\ValueObjects\FeedRichDocument;
 use Illuminate\Database\DatabaseManager;
 use LogicException;
@@ -70,7 +70,7 @@ final readonly class SocKitPostStore implements CompanyFeedStorePort
 
         $result = $this->posts->create($handle, $command, $envelope);
         if (!$result->operation->isSuccess() || $result->resource === null) {
-            throw new FeedProblem(503, 'sockit_publish_failed');
+            throw new DomainProblem(ProblemCategory::Unavailable, 'feed.sockit_publish_failed', 'SocKit publication failed.');
         }
 
         return $result->resource->id;
@@ -108,7 +108,7 @@ final readonly class SocKitPostStore implements CompanyFeedStorePort
                 new HostEntityRef('holding', $post->target),
                 new Incarnation(1),
             ),
-            default => throw new FeedProblem(422, 'invalid-feed-surface'),
+            default => throw new DomainProblem(ProblemCategory::Validation, 'feed.invalid_surface', 'Invalid feed surface.'),
         };
     }
 }

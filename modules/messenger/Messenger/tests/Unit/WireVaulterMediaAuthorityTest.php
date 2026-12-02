@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Messenger\Tests\Unit;
 
 use Closure;
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Runtime\ConnectionHygiene;
 use FlexChassis\Runtime\FileSecrets;
 use FlexChassis\Wire\Client\WireClient;
@@ -18,7 +19,6 @@ use FlexChassis\Wire\WireOperation;
 use FlexChassis\Wire\WireProtocol;
 use FlexChassis\Wire\WireResult;
 use FlexCrm\Modules\Messenger\Domain\MessengerAccess;
-use FlexCrm\Modules\Messenger\Domain\MessengerProblem;
 use FlexCrm\Modules\Messenger\Infrastructure\Media\MessengerWireClient;
 use FlexCrm\Modules\Messenger\Infrastructure\Media\S3VoiceReader;
 use FlexCrm\Modules\Messenger\Infrastructure\Media\WireVaulterMediaAuthority;
@@ -78,8 +78,8 @@ final class WireVaulterMediaAuthorityTest extends TestCase
         });
 
         if (!$grant) {
-            $this->expectException(MessengerProblem::class);
-            $this->expectExceptionMessage('attachment_access_denied');
+            $this->expectException(DomainProblem::class);
+            $this->expectExceptionMessage('Attachment access denied.');
         }
         $authority->authorizeDownload(self::access(), self::POINTER);
     }
@@ -98,8 +98,9 @@ final class WireVaulterMediaAuthorityTest extends TestCase
         $keys = $this->createStub(KeyRingInterface::class);
         $keys->method('signingKey')->willReturn(new WireKey('active', str_repeat('k', 32)));
         $keys->method('verificationKey')->willReturn(new WireKey('active', str_repeat('k', 32)));
-        $comms = new WireHeaderConfig('FlexCrm', 'comms', signatureSuffix: 'Context-Sig');
-        $files = new WireProtocol(new WireHeaderConfig('FlexCrm', 'files', signatureSuffix: 'Context-Sig'), $keys);
+        $cells = ['central', 'crm', 'files', 'messenger', 'feed', 'ai'];
+        $comms = new WireHeaderConfig('FlexCrm', 'messenger', $cells, 'central');
+        $files = new WireProtocol(new WireHeaderConfig('FlexCrm', 'files', $cells, 'central'), $keys);
         $transport = new ContractDouble(new DoubleServer($files, $operation, $handler));
         $client = new WireClient(new WireProtocol($comms, $keys), $transport, static fn (): array => []);
         $voice = new S3VoiceReader('', 'us-east-1', new FileSecrets(''), new ConnectionHygiene($this->createStub(DatabaseManager::class)));
@@ -114,7 +115,7 @@ final class WireVaulterMediaAuthorityTest extends TestCase
             'account_id' => Fixture::ACCOUNT, 'incarnation' => $access->scope->incarnation,
             'company_id' => Fixture::COMPANY_A, 'company_mode' => 'scoped', 'actor_id' => Fixture::ACTOR,
             'active_role_id' => Fixture::ROLE, 'active_role_slug' => 'sales_manager', 'role_revision' => 1,
-            'policy_epoch' => 1, 'access_epoch' => 1, 'org_epoch' => 1, 'issuer_cell' => 'comms',
+            'policy_epoch' => 1, 'access_epoch' => 1, 'org_epoch' => 1, 'issuer_cell' => 'messenger',
             'audience_cell' => 'files', 'issued_at_unix_ms' => 0, 'nonce' => '0000000000000000', 'hop_count' => 0,
         ]);
     }

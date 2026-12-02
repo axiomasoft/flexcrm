@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Feed\Application\Actions;
 
+use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Feed\Application\Ports\AnnouncementTargets;
 use FlexCrm\Modules\Feed\Application\Ports\FeedEntitlements;
 use FlexCrm\Modules\Feed\Application\Ports\FeedTransaction;
-use FlexCrm\Modules\Feed\Contracts\FeedProblem;
 use FlexCrm\Modules\Feed\Contracts\FeedUuid;
 use FlexCrm\Modules\Feed\Domain\FeedAccess;
 
@@ -24,7 +24,7 @@ final readonly class ReadAckReportAction
     {
         $this->entitlements->requireFeature($access, 'soc.feed.enabled');
         if (!FeedUuid::isValid($postId) || ($afterUserId !== null && !FeedUuid::isValid($afterUserId))) {
-            throw new FeedProblem(422, 'invalid-ack-report-cursor');
+            throw new DomainProblem(ProblemCategory::Validation, 'feed.invalid_ack_report_cursor', 'Invalid acknowledgement report cursor.');
         }
         $limit = min(max($limit, 1), 100);
         $canPublishCompany = in_array('soc.post.publish_company', $access->capabilities, true);

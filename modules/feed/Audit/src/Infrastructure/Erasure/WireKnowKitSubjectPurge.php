@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Audit\Infrastructure\Erasure;
 
-use FlexChassis\Wire\Client\WireClient;
+use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
+use FlexChassis\Wire\Client\{WireClient, WireDeadlineBudget};
 use FlexChassis\Wire\Signing\WireContext;
 use FlexChassis\Wire\{WireOperation, WireOutcome};
 use FlexCrm\Modules\Audit\Application\Erasure\ErasureCellReceipt;
-use FlexCrm\Modules\Audit\Domain\AuditProblem;
 use Ramsey\Uuid\Uuid;
 
 final readonly class WireKnowKitSubjectPurge
@@ -35,17 +35,17 @@ final readonly class WireKnowKitSubjectPurge
                 'erasure_job_id' => $jobId,
                 'subject_erasure_hmac' => $subjectHmac,
                 'source_refs' => $sourceRefs,
-            ], JSON_THROW_ON_ERROR));
+            ], JSON_THROW_ON_ERROR), budget: WireDeadlineBudget::start(WireDeadlineBudget::CALLER_MIN_MS + 100));
         $result = $receipt->result;
         if ($result->outcome !== WireOutcome::Applied || !in_array($result->status, [200, 202], true)) {
-            throw new AuditProblem(503, 'knowkit_erasure_unavailable');
+            throw new DomainProblem(ProblemCategory::Unavailable, 'audit.knowkit_erasure_unavailable', 'KnowKit erasure service is unavailable.');
         }
         $data = $result->data;
         if (!is_string($data->erasure_op_id ?? null) || !Uuid::isValid($data->erasure_op_id)
             || ($data->status ?? null) !== ($result->status === 202 ? 'accepted' : 'completed')
             || !is_int($data->purged_chunk_count ?? null) || $data->purged_chunk_count < 0
             || !is_int($data->purged_pii_rows ?? null) || $data->purged_pii_rows < 0) {
-            throw new AuditProblem(503, 'knowkit_erasure_invalid_receipt');
+            throw new DomainProblem(ProblemCategory::Unavailable, 'audit.knowkit_erasure_invalid_receipt', 'KnowKit erasure receipt is invalid.');
         }
 
         return new ErasureCellReceipt($data->erasure_op_id, $data->status);

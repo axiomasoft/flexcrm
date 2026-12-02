@@ -15,12 +15,6 @@ final class AuditSchema
         if ((int) DB::scalar('SHOW server_version_num') < 190000) {
             throw new RuntimeException('EventsAudit requires PostgreSQL 19.');
         }
-        if (!DB::scalar("SELECT pg_has_role(current_user, 'comms_social_maintenance', 'SET')")) {
-            throw new RuntimeException('Grant comms_social_migrator SET on comms_social_maintenance for the audit migration.');
-        }
-        if (!DB::scalar("SELECT has_schema_privilege('comms_social_maintenance', 'audit', 'CREATE')")) {
-            DB::statement('GRANT CREATE ON SCHEMA audit TO comms_social_maintenance');
-        }
 
         DB::unprepared(<<<'SQL'
             CREATE TABLE audit.sys_audit_log (
@@ -185,13 +179,24 @@ final class AuditSchema
             );
             CREATE INDEX ON audit.sys_erasure_certificates (company_id, erased_at DESC);
 
+            CREATE TABLE IF NOT EXISTS audit.legal_holds (
+                id uuid PRIMARY KEY DEFAULT pg_catalog.uuidv7(),
+                account_id uuid NOT NULL,
+                partition_name text,
+                legal_basis_code text NOT NULL,
+                status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'released')),
+                retain_until timestamptz,
+                created_at timestamptz NOT NULL DEFAULT clock_timestamp()
+            );
+
             CREATE FUNCTION audit.reject_audit_mutation() RETURNS trigger
-                LANGUAGE plpgsql SET search_path = pg_catalog, audit, pg_temp AS $$
+                LANGUAGE plpgsql SECURITY DEFINER
+                SET search_path = pg_catalog, audit, ext, pg_temp AS $$
             BEGIN
                 RAISE EXCEPTION 'Audit history is append-only' USING ERRCODE = '42501';
             END $$;
             REVOKE ALL ON FUNCTION audit.reject_audit_mutation() FROM PUBLIC;
-            GRANT EXECUTE ON FUNCTION audit.reject_audit_mutation() TO comms_social_maintenance;
+            GRANT EXECUTE ON FUNCTION audit.reject_audit_mutation() TO feed_owner, feed_migrator, feed_maintenance;
 
             CREATE TRIGGER trg_sys_audit_log_no_ud BEFORE UPDATE OR DELETE ON audit.sys_audit_log
                 FOR EACH ROW EXECUTE FUNCTION audit.reject_audit_mutation();
@@ -201,9 +206,10 @@ final class AuditSchema
                 FOR EACH STATEMENT EXECUTE FUNCTION audit.reject_audit_mutation();
 
             CREATE FUNCTION audit.require_current_audit_month() RETURNS trigger
-                LANGUAGE plpgsql SET search_path = pg_catalog, audit, pg_temp AS $$
+                LANGUAGE plpgsql
+                SET search_path = pg_catalog, audit, ext, pg_temp AS $$
             BEGIN
-                IF (current_user IN ('comms_social_runtime', 'comms_social_worker')) AND
+                IF (current_user IN ('feed_runtime', 'feed_worker')) AND
                     (NEW.created_at IS NULL OR date_trunc('month', NEW.created_at, 'UTC')
                         <> date_trunc('month', clock_timestamp(), 'UTC')
                      OR NEW.tx_id IS DISTINCT FROM pg_current_xact_id()) THEN
@@ -213,19 +219,167 @@ final class AuditSchema
                 RETURN NEW;
             END $$;
             REVOKE ALL ON FUNCTION audit.require_current_audit_month() FROM PUBLIC;
-            GRANT EXECUTE ON FUNCTION audit.require_current_audit_month() TO comms_social_maintenance;
+            GRANT EXECUTE ON FUNCTION audit.require_current_audit_month() TO feed_owner, feed_migrator, feed_maintenance;
             CREATE TRIGGER trg_sys_audit_log_insert BEFORE INSERT ON audit.sys_audit_log
                 FOR EACH ROW EXECUTE FUNCTION audit.require_current_audit_month();
+
+            CREATE OR REPLACE FUNCTION audit.ensure_partition_v1(p_month date) RETURNS text
+                LANGUAGE plpgsql SECURITY DEFINER
+                SET search_path = pg_catalog, audit, ext, pg_temp AS $$
+            DECLARE
+                v_start timestamptz;
+                v_end timestamptz;
+                v_part_name text;
+            BEGIN
+                IF current_user NOT IN ('feed_owner', 'feed_migrator', 'feed_maintenance') THEN
+                    RAISE EXCEPTION 'Unauthorized audit partition caller: %', current_user USING ERRCODE = '42501';
+                END IF;
+                v_start := date_trunc('month', p_month::timestamptz AT TIME ZONE 'UTC') AT TIME ZONE 'UTC';
+                v_end := v_start + interval '1 month';
+                v_part_name := format('sys_audit_log_%s', to_char(v_start AT TIME ZONE 'UTC', 'YYYY_MM'));
+
+                IF to_regclass(format('audit.%I', v_part_name)) IS NOT NULL THEN
+                    RETURN v_part_name;
+                END IF;
+
+                EXECUTE format(
+                    'CREATE TABLE audit.%I PARTITION OF audit.sys_audit_log FOR VALUES FROM (%L) TO (%L)',
+                    v_part_name, v_start, v_end
+                );
+                EXECUTE format('ALTER TABLE audit.%I ENABLE ROW LEVEL SECURITY', v_part_name);
+                EXECUTE format('ALTER TABLE audit.%I FORCE ROW LEVEL SECURITY', v_part_name);
+                EXECUTE format('REVOKE ALL ON audit.%I FROM PUBLIC, feed_runtime, feed_worker', v_part_name);
+                EXECUTE format('GRANT MAINTAIN, SELECT ON audit.%I TO feed_maintenance', v_part_name);
+                IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'flexcrm_archiver') THEN
+                    EXECUTE format('GRANT SELECT ON audit.%I TO flexcrm_archiver', v_part_name);
+                END IF;
+                EXECUTE format(
+                    'CREATE POLICY audit_maintenance_read ON audit.%I FOR SELECT TO feed_maintenance USING ((SELECT NULLIF(current_setting(''flexcrm.account_id'', true), '''')::uuid) IS NOT NULL AND (SELECT current_setting(''flexcrm.company_mode'', true)) = ''system'')',
+                    v_part_name
+                );
+                EXECUTE format(
+                    'CREATE POLICY audit_runtime_deny_select ON audit.%I FOR SELECT TO feed_runtime, feed_worker USING (false)',
+                    v_part_name
+                );
+                EXECUTE format(
+                    'CREATE POLICY audit_runtime_deny_insert ON audit.%I FOR INSERT TO feed_runtime, feed_worker WITH CHECK (false)',
+                    v_part_name
+                );
+                EXECUTE format(
+                    'CREATE POLICY audit_runtime_deny_update ON audit.%I FOR UPDATE TO feed_runtime, feed_worker USING (false) WITH CHECK (false)',
+                    v_part_name
+                );
+                EXECUTE format(
+                    'CREATE POLICY audit_runtime_deny_delete ON audit.%I FOR DELETE TO feed_runtime, feed_worker USING (false)',
+                    v_part_name
+                );
+                EXECUTE format(
+                    'CREATE TRIGGER trg_sys_audit_log_no_ud_statement BEFORE UPDATE OR DELETE ON audit.%I FOR EACH STATEMENT EXECUTE FUNCTION audit.reject_audit_mutation()',
+                    v_part_name
+                );
+                EXECUTE format(
+                    'CREATE TRIGGER trg_sys_audit_log_no_trunc BEFORE TRUNCATE ON audit.%I FOR EACH STATEMENT EXECUTE FUNCTION audit.reject_audit_mutation()',
+                    v_part_name
+                );
+
+                RETURN v_part_name;
+            END $$;
+            REVOKE ALL ON FUNCTION audit.ensure_partition_v1(date) FROM PUBLIC;
+            GRANT EXECUTE ON FUNCTION audit.ensure_partition_v1(date) TO feed_owner, feed_migrator, feed_maintenance;
+
+            CREATE OR REPLACE FUNCTION audit.assert_partition_detachable_v1(
+                p_part_name text,
+                p_pitr_window interval DEFAULT interval '35 days',
+                p_require_manifest boolean DEFAULT false
+            ) RETURNS boolean
+                LANGUAGE plpgsql STABLE SECURITY DEFINER
+                SET search_path = pg_catalog, audit, ext, pg_temp AS $$
+            DECLARE
+                v_upper_bound timestamptz;
+                v_tenant_hold boolean := false;
+                v_audit_holds integer := 0;
+                v_prepared boolean := false;
+            BEGIN
+                IF current_user NOT IN ('feed_owner', 'feed_migrator', 'feed_maintenance') THEN
+                    RAISE EXCEPTION 'Unauthorized audit partition detach check caller: %', current_user USING ERRCODE = '42501';
+                END IF;
+                IF p_part_name !~ '^sys_audit_log_[0-9]{4}_(0[1-9]|1[0-2])$' THEN
+                    RAISE EXCEPTION 'Invalid audit partition name: %', p_part_name USING ERRCODE = '22023';
+                END IF;
+                v_upper_bound := (to_date(substring(p_part_name from 15), 'YYYY_MM') + interval '1 month')::timestamptz;
+
+                IF v_upper_bound >= clock_timestamp() - p_pitr_window THEN
+                    RAISE EXCEPTION 'S12 PITR window not elapsed for partition %', p_part_name USING ERRCODE = '55000';
+                END IF;
+
+                IF to_regclass('public.tenant_binding') IS NOT NULL AND EXISTS (
+                    SELECT 1 FROM pg_catalog.pg_attribute
+                    WHERE attrelid = 'public.tenant_binding'::regclass AND attname = 'legal_hold_active' AND NOT attisdropped
+                ) THEN
+                    EXECUTE 'SELECT COALESCE(bool_or(legal_hold_active), false) FROM public.tenant_binding' INTO v_tenant_hold;
+                    IF v_tenant_hold THEN
+                        RAISE EXCEPTION 'S12 tenant legal_hold_active blocks partition detach' USING ERRCODE = '55000';
+                    END IF;
+                END IF;
+
+                SELECT count(*) INTO v_audit_holds
+                FROM audit.legal_holds
+                WHERE status = 'active' AND (partition_name IS NULL OR partition_name = p_part_name);
+                IF v_audit_holds > 0 THEN
+                    RAISE EXCEPTION 'S12 active audit.legal_holds block detach of %', p_part_name USING ERRCODE = '55000';
+                END IF;
+
+                IF p_require_manifest THEN
+                    SELECT EXISTS (SELECT 1 FROM audit.sys_audit_archive_manifest WHERE partition_name = p_part_name) INTO v_prepared;
+                ELSE
+                    SELECT (
+                        EXISTS (SELECT 1 FROM audit.sys_audit_archive_intents WHERE partition_name = p_part_name)
+                        OR EXISTS (SELECT 1 FROM audit.sys_audit_archive_manifest WHERE partition_name = p_part_name)
+                    ) INTO v_prepared;
+                END IF;
+                IF NOT v_prepared THEN
+                    RAISE EXCEPTION 'S12 archive intent or manifest missing for %', p_part_name USING ERRCODE = '55000';
+                END IF;
+
+                RETURN true;
+            END $$;
+            REVOKE ALL ON FUNCTION audit.assert_partition_detachable_v1(text, interval, boolean) FROM PUBLIC;
+            GRANT EXECUTE ON FUNCTION audit.assert_partition_detachable_v1(text, interval, boolean) TO feed_owner, feed_migrator, feed_maintenance;
+
+            CREATE OR REPLACE FUNCTION audit.verify_worm_v1_posture()
+                RETURNS TABLE(check_name text, passed boolean, detail text)
+                LANGUAGE sql STABLE SECURITY DEFINER
+                SET search_path = pg_catalog, audit, ext, pg_temp AS $$
+                SELECT 'sys_audit_log_maintain_for_feed_maintenance'::text,
+                       pg_catalog.has_table_privilege('feed_maintenance', 'audit.sys_audit_log'::regclass, 'MAINTAIN'),
+                       'feed_maintenance must hold PG 19 MAINTAIN on audit.sys_audit_log'::text
+                UNION ALL
+                SELECT 'sys_audit_log_no_runtime_update_delete'::text,
+                       NOT pg_catalog.has_table_privilege('feed_runtime', 'audit.sys_audit_log'::regclass, 'UPDATE, DELETE, TRUNCATE')
+                           AND NOT pg_catalog.has_table_privilege('feed_worker', 'audit.sys_audit_log'::regclass, 'UPDATE, DELETE, TRUNCATE'),
+                       'feed_runtime and feed_worker must have zero UPDATE/DELETE/TRUNCATE privileges'::text
+                UNION ALL
+                SELECT 'security_definer_search_path_pinned'::text,
+                       (
+                           SELECT count(*) = 3
+                           FROM pg_catalog.pg_proc p
+                           JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
+                           WHERE n.nspname = 'audit'
+                             AND p.proname IN ('reject_audit_mutation', 'ensure_partition_v1', 'assert_partition_detachable_v1')
+                             AND p.prosecdef
+                             AND array_to_string(p.proconfig, ',') LIKE '%search_path=pg_catalog, audit, ext, pg_temp%'
+                       ),
+                       'Audit WORM SECURITY DEFINER functions must pin search_path'::text;
+            $$;
+            REVOKE ALL ON FUNCTION audit.verify_worm_v1_posture() FROM PUBLIC;
+            GRANT EXECUTE ON FUNCTION audit.verify_worm_v1_posture() TO feed_owner, feed_migrator, feed_maintenance, feed_runtime, feed_worker;
             SQL);
 
         $wire = new WireCommandStore('audit', 'sys_audit_wire_commands', false);
         DB::unprepared($wire->schemaSql('flexcrm.account_id'));
         (new AuditPolicies())->install();
+        DB::statement('GRANT MAINTAIN ON TABLE audit.sys_audit_log TO feed_maintenance');
         $partitions = new PgAuditPartitions(DB::connection());
         $partitions->createUpcoming();
-        foreach ($partitions->attached() as $partition) {
-            DB::statement("ALTER TABLE audit.{$partition->name} OWNER TO comms_social_maintenance");
-        }
-        DB::statement('ALTER TABLE audit.sys_audit_log OWNER TO comms_social_maintenance');
     }
 }

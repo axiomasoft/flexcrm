@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Messenger\Infrastructure\Omnichannel;
 
 use Closure;
-use FlexCrm\Modules\Messenger\Domain\MessengerProblem;
+use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
 
 final class PublicHttpsDestination
 {
@@ -55,8 +55,8 @@ final class PublicHttpsDestination
             && !str_starts_with($packed, "\x20\x02") && !str_starts_with($packed, "\x20\x01\x00\x00");
     }
 
-    private static function blocked(): MessengerProblem
+    private static function blocked(): DomainProblem
     {
-        return new MessengerProblem(422, 'omnichannel_destination_forbidden');
+        return new DomainProblem(ProblemCategory::Validation, 'messenger.omnichannel_destination_forbidden', 'Omnichannel destination URL is forbidden.', legacyCode: 'omnichannel_destination_forbidden');
     }
 }

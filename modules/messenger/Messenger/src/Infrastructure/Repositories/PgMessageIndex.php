@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Messenger\Infrastructure\Repositories;
 
+use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Messenger\Application\Ports\MessageIndex;
-use FlexCrm\Modules\Messenger\Domain\MessengerProblem;
 use Illuminate\Database\DatabaseManager;
 
 final readonly class PgMessageIndex implements MessageIndex
@@ -52,7 +52,7 @@ final readonly class PgMessageIndex implements MessageIndex
             ->whereColumn('message.position', '<=', 'scope.last_message_seq')
             ->first(['message.position', 'scope.company_id']);
         if ($row === null) {
-            throw new MessengerProblem(404, 'message_not_found');
+            throw new DomainProblem(ProblemCategory::NotFound, 'messenger.message_not_found', 'Message not found.', legacyCode: 'message_not_found');
         }
 
         $database->statement(<<<'SQL'

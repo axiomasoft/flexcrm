@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Audit\Infrastructure\Webhooks\Repositories;
 
 use FlexChassis\Kernel\Database\TenantSqlTransaction;
+use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexChassis\Outbox\Writer\OutboxWriter;
 use FlexCrm\Modules\Audit\Application\Webhooks\Ports\WebhookControlStore;
-use FlexCrm\Modules\Audit\Application\Webhooks\WebhookProblem;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\Query\Builder;
@@ -67,7 +67,7 @@ final readonly class PgWebhookControlStore implements WebhookControlStore
             $saved = $this->db->table('comms.webhook_subscriptions')->where('create_key', $key)->sole(['id', 'command_receipts']);
             $ledger = json_decode($saved->command_receipts, true, flags: JSON_THROW_ON_ERROR);
             if (($ledger['create']['digest'] ?? $ledger['create'] ?? null) !== $digest) {
-                throw new WebhookProblem(409, 'idempotency_key_conflict');
+                throw new DomainProblem(ProblemCategory::Conflict, 'audit.idempotency_key_conflict', 'Idempotency key conflict.');
             }
 
             if ($inserted === 0) {
@@ -91,29 +91,29 @@ final readonly class PgWebhookControlStore implements WebhookControlStore
             $query = $this->table($delivery)->where('id', $id);
             $row = (clone $query)->lock('FOR UPDATE NOWAIT')->first();
             if ($row === null) {
-                throw new WebhookProblem(404, 'webhook_not_found');
+                throw new DomainProblem(ProblemCategory::NotFound, 'audit.webhook_not_found', 'Webhook subscription not found.');
             }
             $ledger = json_decode($row->command_receipts, true, flags: JSON_THROW_ON_ERROR);
             $keyHash = hash('sha256', $key);
             if (isset($ledger[$keyHash])) {
                 if ($ledger[$keyHash]['digest'] !== $digest) {
-                    throw new WebhookProblem(409, 'idempotency_key_conflict');
+                    throw new DomainProblem(ProblemCategory::Conflict, 'audit.idempotency_key_conflict', 'Idempotency key conflict.');
                 }
 
                 return $ledger[$keyHash]['result'];
             }
             if ((string) $row->revision !== $revision) {
-                throw new WebhookProblem(412, 'webhook_revision_conflict');
+                throw new DomainProblem(ProblemCategory::PreconditionFailed, 'audit.webhook_revision_conflict', 'Webhook revision conflict.');
             }
             if (count($ledger) >= 1024) {
-                throw new WebhookProblem(409, 'webhook_command_limit');
+                throw new DomainProblem(ProblemCategory::Conflict, 'audit.webhook_command_limit', 'Webhook command ledger limit reached.');
             }
             if (!$delivery && $row->deleted_at !== null) {
-                throw new WebhookProblem(404, 'webhook_not_found');
+                throw new DomainProblem(ProblemCategory::NotFound, 'audit.webhook_not_found', 'Webhook subscription not found.');
             }
             if (in_array($command, ['update', 'delete'], true) && $this->table(true)
                 ->where('subscription_id', $id)->where('status', 'delivering')->exists()) {
-                throw new WebhookProblem(409, 'webhook_delivery_in_progress');
+                throw new DomainProblem(ProblemCategory::Conflict, 'audit.webhook_delivery_in_progress', 'Webhook delivery is in progress.');
             }
             $result = $this->apply($scope, $row, $command, $values, $query);
             if ($command !== 'test') {
@@ -136,7 +136,7 @@ final readonly class PgWebhookControlStore implements WebhookControlStore
     {
         if ($command === 'test') {
             if (!$row->is_active) {
-                throw new WebhookProblem(409, 'webhook_subscription_paused');
+                throw new DomainProblem(ProblemCategory::Conflict, 'audit.webhook_subscription_paused', 'Webhook subscription is paused.');
             }
             $id = Uuid::uuid7()->toString();
             $body = '{"test":true}';
@@ -156,7 +156,7 @@ final readonly class PgWebhookControlStore implements WebhookControlStore
         if ($command === 'rotate') {
             if ($row->previous_secret_expires_at !== null
                 && new \DateTimeImmutable($row->previous_secret_expires_at) > new \DateTimeImmutable()) {
-                throw new WebhookProblem(409, 'webhook_rotation_in_progress');
+                throw new DomainProblem(ProblemCategory::Conflict, 'audit.webhook_rotation_in_progress', 'Webhook secret rotation is already in progress.');
             }
             $query->update([
                 'previous_secret_encrypted' => $this->db->raw('signing_secret_encrypted'),
@@ -172,7 +172,7 @@ final readonly class PgWebhookControlStore implements WebhookControlStore
         if ($command === 'replay') {
             if ($row->status !== 'dead_lettered' || $row->last_error_code === 'proxyma_delivery_unresolved'
                 || !$this->table(false)->where('id', $row->subscription_id)->where('is_active', true)->exists()) {
-                throw new WebhookProblem(409, 'webhook_replay_unavailable');
+                throw new DomainProblem(ProblemCategory::Conflict, 'audit.webhook_replay_unavailable', 'Webhook delivery replay is unavailable.');
             }
             $values = ['status' => 'pending', 'attempt_count' => 0, 'next_retry_at' => $now, 'attempt_window_start' => $now,
                 'dead_lettered_at' => null, 'last_http_status' => null, 'last_error_code' => null];
@@ -216,8 +216,8 @@ final readonly class PgWebhookControlStore implements WebhookControlStore
             return TenantSqlTransaction::run($this->db, $scope, $work, readOnly: $readOnly);
         } catch (QueryException $e) {
             throw ($e->errorInfo[0] ?? null) === '55P03'
-                ? new WebhookProblem(409, 'webhook_command_in_progress')
-                : new WebhookProblem(503, 'webhook_storage_unavailable');
+                ? new DomainProblem(ProblemCategory::Conflict, 'audit.webhook_command_in_progress', 'Webhook command is in progress.')
+                : new DomainProblem(ProblemCategory::Unavailable, 'audit.webhook_storage_unavailable', 'Webhook storage is unavailable.');
         }
     }
 
@@ -225,7 +225,7 @@ final readonly class PgWebhookControlStore implements WebhookControlStore
     {
         $row = $this->publicQuery($deliveries)->where('id', $id)->first();
 
-        return $row === null ? throw new WebhookProblem(404, 'webhook_not_found') : $this->project($row);
+        return $row === null ? throw new DomainProblem(ProblemCategory::NotFound, 'audit.webhook_not_found', 'Webhook record not found.') : $this->project($row);
     }
 
     private function publicQuery(bool $deliveries): Builder

@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Messenger\Presentation\Http\EntityDiscussions;
 
+use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexChassis\Runtime\ConnectionHygiene;
 use FlexChassis\Runtime\FileSecrets;
+use FlexChassis\Runtime\Http\{ProblemProjector, ProblemProjectorConfig};
 use FlexChassis\Runtime\Wire\MountedWireKeys;
 use FlexChassis\Wire\Server\WireCall;
 use FlexChassis\Wire\Signing\WireHeaderConfig;
@@ -19,9 +21,9 @@ use FlexCrm\Modules\Messenger\Application\Actions\EntityDiscussions\EnsureEntity
 use FlexCrm\Modules\Messenger\Application\Actions\EntityDiscussions\RevokeEntityChannelAccessAction;
 use FlexCrm\Modules\Messenger\Domain\EntityDiscussions\EntityReference;
 use FlexCrm\Modules\Messenger\Domain\MessengerAccess;
-use FlexCrm\Modules\Messenger\Domain\MessengerProblem;
 use Illuminate\Contracts\Cache\Factory;
 use Illuminate\Http\Request;
+use Ramsey\Uuid\Uuid;
 use stdClass;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
@@ -44,31 +46,50 @@ final readonly class EntityDiscussionWireController
 
     public function __invoke(Request $request): Response
     {
-        $protocol = new WireProtocol(new WireHeaderConfig('FlexCrm', 'comms', signatureSuffix: 'Context-Sig'),
-            new MountedWireKeys(new FileSecrets((string) (getenv('COMMS_WIRE_KEY_DIR') ?: '/run/secrets/comms/wire'))));
+        $protocol = new WireProtocol(
+            new WireHeaderConfig('FlexCrm', 'messenger', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central'),
+            new MountedWireKeys(new FileSecrets((string) (getenv('MESSENGER_WIRE_KEY_DIR') ?: '/run/secrets/messenger/wire'))),
+        );
+        $path = $request->getPathInfo();
+        $wireRequest = new WireRequest($request->method(), $path, $request->headers->all(), $request->getContent());
+        $projector = new ProblemProjector(new ProblemProjectorConfig(errorUrnPrefix: 'urn:flexcrm:error:'));
+        $traceId = (string) ($request->headers->get('traceparent') ?: Uuid::uuid7()->toString());
         $call = null;
+
         try {
             $this->hygiene->assertIdle();
-            $path = $request->getPathInfo();
-            $slug = substr($path, strlen('/internal/v1/comms/'));
+            $slug = match (true) {
+                str_starts_with($path, '/internal/v1/messenger/') => substr($path, strlen('/internal/v1/messenger/')),
+                str_starts_with($path, '/internal/v1/comms/') => substr($path, strlen('/internal/v1/comms/')),
+                default => '',
+            };
             if (strlen($request->getContent()) > 100_000 || !isset(self::OPERATIONS[$slug])) {
-                throw new WireError('validation_failed', 422, 'Invalid discussion operation.');
+                throw new DomainProblem(ProblemCategory::Validation, 'messenger.validation_failed', 'Invalid discussion operation.');
             }
-            $operation = new WireOperation('comms.comms.'.self::OPERATIONS[$slug], 'POST', $path, mutation: $slug !== 'entities/exists-batch');
-            $call = $protocol->verifyRequest(new WireRequest($request->method(), $path, $request->headers->all(), $request->getContent()), $operation);
+            $operation = new WireOperation('messenger.channels.'.self::OPERATIONS[$slug], 'POST', $path, mutation: $slug !== 'entities/exists-batch');
+            $call = $protocol->verifyRequest($wireRequest, $operation);
             $access = $request->attributes->get(MessengerAccess::class);
             $this->assertAdmitted($call, $access, $slug);
-            $nonce = 'comms:entity-wire:'.$call->context->issuerCell.':'.$call->context->nonce;
+            $nonce = 'msg:entity-wire:'.$call->context->issuerCell.':'.$call->context->nonce;
             if (!$this->cache->store('central')->add($nonce, true, 65)) {
                 throw new WireError('wire_replay_detected', 409, 'The signed nonce has already been used.');
             }
             $result = WireResult::applied((object) $this->dispatch($call, $access, $slug));
         } catch (WireError $error) {
             $result = $protocol->failure($error, $call?->traceparent);
-        } catch (MessengerProblem $problem) {
-            $result = $protocol->failure(new WireError($problem->problemCode, $problem->status, $problem->problemCode, $problem->status >= 500), $call?->traceparent);
+        } catch (DomainProblem $problem) {
+            $signed = $projector->toSignedWireRejection($problem, $protocol, $wireRequest, $traceId);
+
+            return new Response($signed['body'], $signed['status'], $signed['headers']);
         } catch (Throwable) {
-            $result = $protocol->failure(new WireError('comms_wire_unavailable', 503, 'Discussion operation unavailable.', true), $call?->traceparent);
+            $signed = $projector->toSignedWireRejection(
+                new DomainProblem(ProblemCategory::Unavailable, 'messenger.wire_unavailable', 'Discussion operation unavailable.'),
+                $protocol,
+                $wireRequest,
+                $traceId,
+            );
+
+            return new Response($signed['body'], $signed['status'], $signed['headers']);
         }
 
         $response = $call === null ? $protocol->badRequest(new WireError(
@@ -95,7 +116,7 @@ final readonly class EntityDiscussionWireController
         $payload = $call->payload();
         if ($slug === 'entities/exists-batch') {
             if (!is_array($payload->entities ?? null) || count($payload->entities) > 500) {
-                throw new MessengerProblem(422, 'validation_failed');
+                throw new DomainProblem(ProblemCategory::Validation, 'messenger.validation_failed', 'Invalid entities batch payload.');
             }
 
             return ['results' => (object) $this->exists->handle($access, array_map($this->reference(...), $payload->entities))];
@@ -105,7 +126,7 @@ final readonly class EntityDiscussionWireController
         if ($slug === 'revoke-entity-channel-access') {
             if (!EntityReference::isUuid($payload->user_id ?? null) || !is_int($payload->expected_acl_version ?? null)
                 || $payload->expected_acl_version < 1) {
-                throw new MessengerProblem(422, 'validation_failed');
+                throw new DomainProblem(ProblemCategory::Validation, 'messenger.validation_failed', 'Invalid revoke entity channel payload.');
             }
 
             return ['acl_version' => $this->revoke->handle($access, $entity, $payload->user_id, $payload->expected_acl_version)];
@@ -119,7 +140,7 @@ final readonly class EntityDiscussionWireController
     private function reference(mixed $payload): EntityReference
     {
         if (!$payload instanceof stdClass || !is_string($payload->entity_type ?? null) || !is_string($payload->entity_id ?? null)) {
-            throw new MessengerProblem(422, 'validation_failed');
+            throw new DomainProblem(ProblemCategory::Validation, 'messenger.validation_failed', 'Invalid entity reference payload.');
         }
 
         return new EntityReference($payload->entity_type, $payload->entity_id);

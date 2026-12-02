@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Messenger\Presentation\Http\Controllers;
 
+use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Messenger\Application\Services\MessengerAttachments;
-use FlexCrm\Modules\Messenger\Domain\MessengerProblem;
 use FlexCrm\Modules\Messenger\Domain\AttachmentUpload;
 use FlexCrm\Modules\Messenger\Presentation\Http\Requests\MessengerRequest;
 use FlexCrm\Modules\Messenger\Presentation\Http\Resources\AttachmentResource;
@@ -21,7 +21,7 @@ final readonly class AttachmentController
         $file = $request->file('file');
         $path = $file instanceof \Illuminate\Http\UploadedFile ? $file->getRealPath() : false;
         if ($path === false) {
-            throw new MessengerProblem(422, 'unreadable_upload');
+            throw new DomainProblem(ProblemCategory::Validation, 'messenger.unreadable_upload', 'Uploaded file is unreadable.');
         }
 
         $voice = $request->boolean('voice');
