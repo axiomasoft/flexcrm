@@ -50,7 +50,18 @@ final class OperationAttributesValidationTest extends TestCase
         self::assertSame(HitlPolicy::NONE, $operation->hitl);
         self::assertTrue($operation->transactional);
         self::assertSame(5000, $operation->defaultTimeoutMs);
+        self::assertSame('v1', $operation->version);
         self::assertSame(86_400, $operation->idempotency->retentionSeconds());
+
+        $v2Operation = new Operation(
+            id: 'sales.deal.list',
+            summary: 'List deals',
+            idempotency: IdempotencyPolicy::NONE,
+            hitl: HitlPolicy::NONE,
+            version: 'v2',
+        );
+        self::assertSame('v2', $v2Operation->version);
+        self::assertFalse($v2Operation->mutation);
 
         $rest = new ExposeRest(HttpMethod::POST, '/api/v1/sales/deals/{id}/stage', successStatus: 200);
         self::assertSame(HttpMethod::POST, $rest->method);
@@ -58,13 +69,22 @@ final class OperationAttributesValidationTest extends TestCase
         self::assertSame([], $rest->middleware);
 
         $wire = new ExposeWire('/internal/v1/sales/deals/move-stage', ['crm', 'ai'], minCallerBudgetMs: 201, minReceiverBudgetMs: 151);
+        self::assertSame(['crm', 'ai'], $wire->allowedCallers);
+        self::assertTrue($wire->mutation);
         self::assertSame(HttpMethod::POST, $wire->method);
         self::assertTrue($wire->allowsCaller('ai'));
         self::assertFalse($wire->allowsCaller('feed'));
 
+        $readWire = new ExposeWire(path: '/internal/v1/sales/deals/get', allowedCallers: ['crm'], mutation: false);
+        self::assertFalse($readWire->mutation);
+
         $mcp = new ExposeMcp('sales_move_deal_stage', 'Move deal stage');
         self::assertSame('sales_move_deal_stage', $mcp->name);
         self::assertFalse($mcp->readOnlyHint);
+        self::assertFalse($mcp->openWorldHint);
+
+        $openWorldMcp = new ExposeMcp('egress_fetch_webhook', 'Fetch external webhook', openWorldHint: true);
+        self::assertTrue($openWorldMcp->openWorldHint);
 
         $entitlement = new RequiresEntitlement(appSlot: 'app:construction', requiresUserSeat: true);
         self::assertSame('app:construction', $entitlement->appSlot);
@@ -229,6 +249,9 @@ final class OperationAttributesValidationTest extends TestCase
         self::assertFalse($range->containsIso('2027-01-01'));
         self::assertSame('2026-01-01', $range->start()->format('Y-m-d'));
 
+        $utcRange = new DateRangeValue('2026-01-01T00:00:00Z', '2026-01-02T00:00:00Z');
+        self::assertTrue($utcRange->containsIso('2026-01-01T12:30:00+00:00'));
+
         $sameDay = new DateRangeValue('2026-03-01', '2026-03-01');
         self::assertSame($sameDay->startIso, $sameDay->endIso);
     }
@@ -238,6 +261,12 @@ final class OperationAttributesValidationTest extends TestCase
         $descriptor = self::descriptor('FlexCrm\\Modules\\Sales\\Application\\Actions\\MoveDealStageAction');
         self::assertSame('sales.deal.move_stage', $descriptor->id());
         self::assertCount(1, $descriptor->permissions);
+
+        $acronymQuery = self::readDescriptor('FlexCrm\\Modules\\Sales\\Application\\Queries\\FetchURLQuery');
+        self::assertSame('sales.deal.get', $acronymQuery->id());
+
+        $acronymAction = self::descriptor('FlexCrm\\Modules\\Sales\\Application\\Actions\\SyncSSOAction');
+        self::assertSame('sales.deal.move_stage', $acronymAction->id());
 
         $consumer = new ConsumerRegistration('sales.entity_merged', 'core.entity.merged.v1', 'FlexCrm\\Modules\\Sales\\Application\\Consumers\\EntityMergedConsumer');
         self::assertSame(50, $consumer->maxBatchSize);
@@ -261,6 +290,7 @@ final class OperationAttributesValidationTest extends TestCase
         yield 'wire blind invoke' => [static fn (): mixed => new ExposeWire('/operations/invoke', ['crm'])];
         yield 'wire blind invoke under internal' => [static fn (): mixed => new ExposeWire('/internal/v1/operations/invoke', ['crm'])];
         yield 'wire comms caller' => [static fn (): mixed => new ExposeWire('/internal/v1/crm/deals/get', ['comms'])];
+        yield 'wire verticals caller' => [static fn (): mixed => new ExposeWire('/internal/v1/crm/deals/get', ['verticals'])];
         yield 'wire unknown caller' => [static fn (): mixed => new ExposeWire('/internal/v1/crm/deals/get', ['billing'])];
         yield 'wire empty callers' => [static fn (): mixed => new ExposeWire('/internal/v1/crm/deals/get', [])];
         yield 'wire duplicate callers' => [static fn (): mixed => new ExposeWire('/internal/v1/crm/deals/get', ['crm', 'crm'])];
@@ -282,6 +312,7 @@ final class OperationAttributesValidationTest extends TestCase
         yield 'permission uppercase' => [static fn (): mixed => new RequiresPermission('Sales.deals.update')];
 
         yield 'operation bad id' => [static fn (): mixed => new Operation('Sales.Deal', mutation: false)];
+        yield 'operation bad version' => [static fn (): mixed => new Operation('sales.deal.get', mutation: false, version: '1.0')];
         yield 'operation timeout too low' => [static fn (): mixed => new Operation('sales.deal.get', mutation: false, defaultTimeoutMs: 200)];
         yield 'operation timeout too high' => [static fn (): mixed => new Operation('sales.deal.get', mutation: false, defaultTimeoutMs: 120_001)];
         yield 'mutation without idempotency' => [static fn (): mixed => new Operation('sales.deal.move_stage', mutation: true)];
@@ -301,10 +332,20 @@ final class OperationAttributesValidationTest extends TestCase
         yield 'date range inverted' => [static fn (): mixed => new DateRangeValue('2026-12-31', '2026-01-01')];
         yield 'date range impossible date' => [static fn (): mixed => new DateRangeValue('2026-02-30', '2026-03-01')];
         yield 'date range free text' => [static fn (): mixed => new DateRangeValue('yesterday', '2026-03-01')];
+        yield 'date range embedded nul date' => [static fn (): mixed => new DateRangeValue("2026-01-01\0", '2026-03-01')];
+        yield 'date range embedded nul atom' => [static fn (): mixed => new DateRangeValue('2026-01-01', "2026-03-01T00:00:00Z\0")];
+        yield 'date range unpadded date' => [static fn (): mixed => new DateRangeValue('2026-1-1', '2026-03-01')];
+        yield 'date range unpadded atom' => [static fn (): mixed => new DateRangeValue('2026-1-1T00:00:00Z', '2026-03-01')];
+        yield 'date range atom named tz' => [static fn (): mixed => new DateRangeValue('2026-01-01T00:00:00UTC', '2026-03-01')];
+        yield 'date range atom offset no colon' => [static fn (): mixed => new DateRangeValue('2026-01-01T00:00:00+0300', '2026-03-01')];
+        yield 'date range atom impossible offset' => [static fn (): mixed => new DateRangeValue('2026-01-01T00:00:00+25:00', '2026-03-01')];
+        yield 'date range trailing newline' => [static fn (): mixed => new DateRangeValue("2026-01-01\n", '2026-03-01')];
 
         yield 'descriptor command handler' => [static fn (): mixed => self::descriptor('Foo\\DealCommandHandler')];
         yield 'descriptor query handler' => [static fn (): mixed => self::descriptor('Foo\\DealQueryHandler')];
         yield 'descriptor operation suffix' => [static fn (): mixed => self::descriptor('Foo\\MoveDealStageOperation')];
+        yield 'descriptor bare action' => [static fn (): mixed => self::descriptor('Foo\\Action')];
+        yield 'descriptor bare query' => [static fn (): mixed => self::readDescriptor('Foo\\Query')];
         yield 'descriptor mutation as query' => [static fn (): mixed => self::descriptor('Foo\\MoveDealStageQuery')];
 
         yield 'consumer bad name' => [static fn (): mixed => new ConsumerRegistration('SalesConsumer', 'core.entity.merged.v1', 'Foo\\Bar')];
@@ -314,6 +355,7 @@ final class OperationAttributesValidationTest extends TestCase
         yield 'context bad channel' => [static fn (): mixed => self::context([], [], channel: 'http')];
         yield 'context wire without caller' => [static fn (): mixed => self::context([], [], channel: 'wire')];
         yield 'context comms caller' => [static fn (): mixed => self::context([], [], channel: 'wire', callerCell: 'comms')];
+        yield 'context verticals caller' => [static fn (): mixed => self::context([], [], channel: 'wire', callerCell: 'verticals')];
         yield 'context bad slot' => [static fn (): mixed => self::context([], ['app:construction:external_seat'])];
         yield 'context bad traceparent' => [static fn (): mixed => self::context([], [], traceparent: '00-00000000000000000000000000000000-00f067aa0ba902b7-01')];
         yield 'context negative clock' => [static fn (): mixed => self::context([], [])->remainingBudgetMs(-1)];
@@ -372,6 +414,24 @@ final class OperationAttributesValidationTest extends TestCase
             mcp: new ExposeMcp('sales_move_deal_stage', 'Move deal stage'),
             entitlements: [new RequiresEntitlement(featureKey: 'sales.deals.enabled')],
             permissions: [new RequiresPermission('sales.deals.update')],
+            inputSchema: ['type' => 'object'],
+            outputSchema: ['type' => 'object'],
+            contractHash: self::CONTRACT_HASH,
+        );
+    }
+
+    private static function readDescriptor(string $handlerClass): OperationDescriptor
+    {
+        return new OperationDescriptor(
+            operation: new Operation('sales.deal.get', mutation: false),
+            handlerClass: $handlerClass,
+            inputClass: 'FlexCrm\\Modules\\Sales\\Application\\Queries\\GetDealInput',
+            outputClass: 'FlexCrm\\Modules\\Sales\\Application\\Queries\\GetDealOutput',
+            rest: new ExposeRest(HttpMethod::GET, '/api/v1/sales/deals/{id}'),
+            wire: new ExposeWire('/internal/v1/sales/deals/get', ['crm', 'ai'], mutation: false),
+            mcp: new ExposeMcp('sales_get_deal', 'Get deal', readOnlyHint: true),
+            entitlements: [],
+            permissions: [new RequiresPermission('sales.deals.read')],
             inputSchema: ['type' => 'object'],
             outputSchema: ['type' => 'object'],
             contractHash: self::CONTRACT_HASH,

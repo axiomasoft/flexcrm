@@ -17,7 +17,9 @@ use InvalidArgumentException;
  */
 final readonly class DateRangeValue
 {
-    private const array ACCEPTED_FORMATS = [DateTimeInterface::ATOM, '!Y-m-d'];
+    private const string DATE_ONLY_PATTERN = '/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/D';
+
+    private const string ATOM_PATTERN = '/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$/D';
 
     /**
      * @throws InvalidArgumentException when a bound is malformed or the range is inverted
@@ -56,20 +58,28 @@ final readonly class DateRangeValue
 
     private static function parse(string $value, string $field): DateTimeImmutable
     {
+        if (str_contains($value, "\0")) {
+            throw new InvalidArgumentException(sprintf(
+                'DateRangeValue %s must not contain NUL bytes.',
+                $field,
+            ));
+        }
+
         $utc = new DateTimeZone('UTC');
 
-        foreach (self::ACCEPTED_FORMATS as $format) {
-            $parsed = DateTimeImmutable::createFromFormat($format, $value, $utc);
-            if ($parsed === false) {
-                continue;
-            }
-
+        if (preg_match(self::DATE_ONLY_PATTERN, $value) === 1) {
+            $parsed = DateTimeImmutable::createFromFormat('!Y-m-d', $value, $utc);
             $errors = DateTimeImmutable::getLastErrors();
-            if ($errors !== false && ($errors['warning_count'] > 0 || $errors['error_count'] > 0)) {
-                continue;
+            if ($parsed !== false && ($errors === false || ($errors['warning_count'] === 0 && $errors['error_count'] === 0)) && $parsed->format('Y-m-d') === $value) {
+                return $parsed;
             }
-
-            return $parsed;
+        } elseif (preg_match(self::ATOM_PATTERN, $value) === 1) {
+            $parsed = DateTimeImmutable::createFromFormat(DateTimeInterface::ATOM, $value, $utc);
+            $errors = DateTimeImmutable::getLastErrors();
+            $expectedAtom = str_ends_with($value, 'Z') ? substr($value, 0, -1).'+00:00' : $value;
+            if ($parsed !== false && ($errors === false || ($errors['warning_count'] === 0 && $errors['error_count'] === 0)) && $parsed->format(DateTimeInterface::ATOM) === $expectedAtom) {
+                return $parsed;
+            }
         }
 
         throw new InvalidArgumentException(sprintf(

@@ -15,6 +15,8 @@ final readonly class Operation
 {
     public const string ID_PATTERN = '/^[a-z][a-z0-9_]{1,31}(\.[a-z][a-z0-9_]{1,47}){1,3}$/D';
 
+    public const string VERSION_PATTERN = '/^v[1-9][0-9]{0,2}$/D';
+
     public const int MIN_TIMEOUT_MS = 201;
 
     public const int MAX_TIMEOUT_MS = 120_000;
@@ -24,17 +26,26 @@ final readonly class Operation
      */
     public function __construct(
         public string $id,
-        public bool $mutation,
+        public bool $mutation = false,
         public IdempotencyPolicy $idempotency = IdempotencyPolicy::NONE,
         public HitlPolicy $hitl = HitlPolicy::NONE,
         public bool $transactional = true,
         public int $defaultTimeoutMs = 5000,
         public string $summary = '',
+        public string $version = 'v1',
     ) {
         if (preg_match(self::ID_PATTERN, $id) !== 1) {
             throw new InvalidArgumentException(sprintf(
                 'Operation id "%s" must match <domain>.<segment>[.<segment>[.<segment>]] in lowercase snake_case.',
                 $id,
+            ));
+        }
+
+        if (preg_match(self::VERSION_PATTERN, $version) !== 1) {
+            throw new InvalidArgumentException(sprintf(
+                'Operation "%s" version "%s" must look like "v1".',
+                $id,
+                $version,
             ));
         }
 

@@ -5,6 +5,7 @@
     "license": "proprietary",
     "require": {
         "php": "^8.6",
+        "axiomasoft/flex-sdk": "1.0.0",
         "laravel/framework": "^13.44",
         "laravel/sanctum": "^4.5",
         "brick/math": "^1.0",
@@ -62,6 +63,7 @@
                     "axiomasoft/flex-kernel": "1.0.0",
                     "axiomasoft/flex-outbox": "1.0.0",
                     "axiomasoft/flex-runtime": "1.0.0",
+                    "axiomasoft/flex-sdk": "1.0.0",
                     "axiomasoft/flex-testing": "1.0.0",
                     "axiomasoft/flex-wire": "1.0.0"
                 }

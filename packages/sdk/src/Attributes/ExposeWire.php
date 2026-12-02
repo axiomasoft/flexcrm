@@ -15,9 +15,9 @@ use InvalidArgumentException;
 final readonly class ExposeWire
 {
     /**
-     * Canonical caller cells. The retired `comms` cell is hard-banned.
+     * Canonical macro-cell issuers. The retired `comms` cell is hard-banned.
      */
-    public const array ALLOWED_CALLER_CELLS = ['central', 'crm', 'files', 'messenger', 'feed', 'ai', 'verticals'];
+    public const array ALLOWED_CALLER_CELLS = ['central', 'crm', 'files', 'messenger', 'feed', 'ai'];
 
     public const int MIN_CALLER_BUDGET_MS = 201;
 
@@ -26,13 +26,14 @@ final readonly class ExposeWire
     private const string PATH_PATTERN = '/^\/internal\/v1\/[a-z0-9-]+\/[a-z0-9-]+\/[a-z0-9{}_-]+$/D';
 
     /**
-     * @param list<string> $allowedCallerCells
+     * @param list<string> $allowedCallers
      *
      * @throws InvalidArgumentException when the exposure violates the Wire contract
      */
     public function __construct(
         public string $path,
-        public array $allowedCallerCells,
+        public array $allowedCallers,
+        public bool $mutation = true,
         public HttpMethod $method = HttpMethod::POST,
         public int $minCallerBudgetMs = self::MIN_CALLER_BUDGET_MS,
         public int $minReceiverBudgetMs = self::MIN_RECEIVER_BUDGET_MS,
@@ -48,7 +49,7 @@ final readonly class ExposeWire
             ));
         }
 
-        self::assertCallerCells($allowedCallerCells);
+        self::assertCallerCells($allowedCallers);
 
         if ($minCallerBudgetMs < self::MIN_CALLER_BUDGET_MS) {
             throw new InvalidArgumentException(sprintf(
@@ -72,7 +73,7 @@ final readonly class ExposeWire
     #[\NoDiscard]
     public function allowsCaller(string $cell): bool
     {
-        return in_array($cell, $this->allowedCallerCells, true);
+        return in_array($cell, $this->allowedCallers, true);
     }
 
     /**
@@ -81,13 +82,13 @@ final readonly class ExposeWire
     private static function assertCallerCells(array $cells): void
     {
         if ($cells === [] || ! array_is_list($cells)) {
-            throw new InvalidArgumentException('ExposeWire allowedCallerCells must be a non-empty list.');
+            throw new InvalidArgumentException('ExposeWire allowedCallers must be a non-empty list.');
         }
 
         $seen = [];
         foreach ($cells as $cell) {
             if (! is_string($cell)) {
-                throw new InvalidArgumentException('ExposeWire allowedCallerCells must contain only strings.');
+                throw new InvalidArgumentException('ExposeWire allowedCallers must contain only strings.');
             }
 
             if ($cell === 'comms') {

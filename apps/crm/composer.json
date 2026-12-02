@@ -5,6 +5,7 @@
     "license": "proprietary",
     "require": {
         "php": "^8.6",
+        "axiomasoft/flex-sdk": "1.0.0",
         "ext-sodium": "*",
         "rlanvin/php-rrule": "^3.0",
         "sabre/dav": "^4.7.1",
@@ -63,6 +64,7 @@
                     "axiomasoft/flex-kernel": "1.0.0",
                     "axiomasoft/flex-outbox": "1.0.0",
                     "axiomasoft/flex-runtime": "1.0.0",
+                    "axiomasoft/flex-sdk": "1.0.0",
                     "axiomasoft/flex-testing": "1.0.0",
                     "axiomasoft/flex-wire": "1.0.0"
                 }

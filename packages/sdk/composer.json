@@ -3,9 +3,11 @@
     "description": "FlexCRM Ring 1 zero-I/O product SDK: module manifests, PHP 8.6 operation attributes, operation and event contracts, pure value objects.",
     "type": "library",
     "license": "proprietary",
+    "version": "1.0.0",
     "require": {
-        "php": "^8.6",
-        "ext-json": "*"
+        "php": "^8.4 || ^8.5 || ^8.6",
+        "ext-json": "*",
+        "axiomasoft/flex-kernel": "@dev"
     },
     "autoload": {
         "psr-4": {
@@ -20,6 +22,6 @@
     "config": {
         "sort-packages": true
     },
-    "minimum-stability": "stable",
+    "minimum-stability": "dev",
     "prefer-stable": true
 }

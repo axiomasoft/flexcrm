@@ -29,6 +29,7 @@ final readonly class ExposeMcp
         public bool $readOnlyHint = false,
         public bool $destructiveHint = false,
         public bool $idempotentHint = false,
+        public bool $openWorldHint = false,
         public bool $pinnedDiscovery = false,
     ) {
         if (preg_match(self::NAME_PATTERN, $name) !== 1) {

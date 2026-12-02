@@ -89,6 +89,24 @@ final class SdkZeroIoPurityTest extends TestCase
     ];
 
     /**
+     * Common English words that are only forbidden in string literals when used as callbacks.
+     */
+    private const array AMBIGUOUS_CALLBACK_ONLY_FUNCTIONS = [
+        'file', 'date', 'time', 'mail', 'copy', 'link', 'header', 'system', 'exec', 'sleep', 'rand',
+    ];
+
+    /**
+     * Higher-order functions/methods whose string arguments may invoke a callback.
+     */
+    private const array CALLBACK_ACCEPTING_FUNCTIONS = [
+        'array_map', 'array_filter', 'array_reduce', 'array_walk', 'array_walk_recursive',
+        'array_udiff', 'array_uintersect', 'usort', 'uasort', 'uksort',
+        'call_user_func', 'call_user_func_array', 'forward_static_call', 'forward_static_call_array',
+        'fromcallable', 'preg_replace_callback', 'register_shutdown_function', 'register_tick_function',
+        'set_error_handler', 'set_exception_handler', 'spl_autoload_register', 'ob_start', 'iterator_apply',
+    ];
+
+    /**
      * Source files that the card mandates (S00: non-empty evidence).
      */
     private const array EXPECTED_SOURCE_FILES = [
@@ -149,7 +167,7 @@ final class SdkZeroIoPurityTest extends TestCase
         }
     }
 
-    public function test_sdk_composer_requires_only_php_and_ext_json(): void
+    public function test_sdk_composer_declares_canonical_zero_io_dependencies(): void
     {
         $path = dirname(__DIR__, 2).'/composer.json';
         $raw = file_get_contents($path);
@@ -159,13 +177,21 @@ final class SdkZeroIoPurityTest extends TestCase
         self::assertIsArray($manifest);
         self::assertSame('axiomasoft/flex-sdk', $manifest['name'] ?? null);
         self::assertSame('library', $manifest['type'] ?? null);
+        self::assertSame('1.0.0', $manifest['version'] ?? null);
+        self::assertArrayNotHasKey('conflict', $manifest, 'packages/sdk must not declare conflict on illuminate/*.');
 
         $require = $manifest['require'] ?? null;
         self::assertIsArray($require);
         $keys = array_keys($require);
         sort($keys);
-        self::assertSame(['ext-json', 'php'], $keys, 'packages/sdk may only require php and ext-json (zero I/O packages).');
-        self::assertSame('^8.6', $require['php']);
+        self::assertSame(
+            ['axiomasoft/flex-kernel', 'ext-json', 'php'],
+            $keys,
+            'packages/sdk require set must match §6 canonical synchronization (php, ext-json, axiomasoft/flex-kernel).',
+        );
+        self::assertSame('^8.4 || ^8.5 || ^8.6', $require['php']);
+        self::assertSame('*', $require['ext-json']);
+        self::assertSame('@dev', $require['axiomasoft/flex-kernel']);
 
         $autoload = $manifest['autoload'] ?? null;
         $autoloadDev = $manifest['autoload-dev'] ?? null;
@@ -185,7 +211,7 @@ final class SdkZeroIoPurityTest extends TestCase
             final readonly class Pure
             {
                 public function __construct(public string $file, public int $time) {}
-                public function exec(string $date): string { return strtoupper($date); }
+                public function exec(string $date): string { $scope = 'system'; return strtoupper($date.$scope); }
                 public static function make(): self { return new self(file: 'a', time: 1); }
             }
             PHP);
@@ -220,6 +246,10 @@ final class SdkZeroIoPurityTest extends TestCase
         yield 'backtick shell' => ["<?php\n\$x = `ls`;\n"];
         yield 'include' => ["<?php\nrequire __DIR__.'/x.php';\n"];
         yield 'dynamic facade string' => ["<?php\n\$c = 'Illuminate\\\\Support\\\\Facades\\\\Cache';\n"];
+        yield 'string callback file_get_contents' => ["<?php\n\$x = array_map('file_get_contents', \$paths);\n"];
+        yield 'string callback fully qualified fopen' => ["<?php\n\$x = array_map('\\\\fopen', \$paths);\n"];
+        yield 'string callback system in usort' => ["<?php\nusort(\$items, 'system');\n"];
+        yield 'string callback curl_init' => ["<?php\n\$fn = 'curl_init';\n\$fn('https://example.test');\n"];
         yield 'echo output' => ["<?php\necho 'x';\n"];
     }
 
@@ -289,10 +319,19 @@ final class SdkZeroIoPurityTest extends TestCase
             }
 
             if ($id === T_CONSTANT_ENCAPSED_STRING || $id === T_ENCAPSED_AND_WHITESPACE) {
-                $literal = strtolower(str_replace('\\\\', '\\', trim($text, '\'"')));
+                $literal = ltrim(strtolower(str_replace('\\\\', '\\', trim($text, '\'"'))), '\\');
                 foreach (self::FORBIDDEN_NAMESPACE_PREFIXES as $prefix) {
-                    if (str_starts_with(ltrim($literal, '\\'), $prefix)) {
+                    if (str_starts_with($literal, $prefix)) {
                         $violations[] = 'string reference to '.$prefix;
+                    }
+                }
+
+                if ($id === T_CONSTANT_ENCAPSED_STRING && self::isForbiddenFunction($literal)) {
+                    if (
+                        ! in_array($literal, self::AMBIGUOUS_CALLBACK_ONLY_FUNCTIONS, true)
+                        || self::isCallbackInvocationContext($tokens, $i)
+                    ) {
+                        $violations[] = 'string callback/reference to '.$literal;
                     }
                 }
 
@@ -373,6 +412,46 @@ final class SdkZeroIoPurityTest extends TestCase
         foreach (self::FORBIDDEN_FUNCTION_PREFIXES as $prefix) {
             if (str_starts_with($name, $prefix)) {
                 return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @param list<array{0: int, 1: string, 2: int}|string> $tokens
+     */
+    private static function isCallbackInvocationContext(array $tokens, int $index): bool
+    {
+        $next = $tokens[$index + 1] ?? null;
+        if ($next === '(') {
+            return true;
+        }
+
+        $depth = 0;
+        for ($j = $index - 1; $j >= 1; $j--) {
+            $token = $tokens[$j];
+            if ($token === ')' || $token === ']') {
+                $depth++;
+                continue;
+            }
+            if ($token === '(' || $token === '[') {
+                if ($depth === 0) {
+                    if ($token !== '(') {
+                        return false;
+                    }
+                    $callee = $tokens[$j - 1];
+                    if (is_array($callee) && in_array($callee[0], [T_STRING, T_NAME_QUALIFIED, T_NAME_FULLY_QUALIFIED], true)) {
+                        $calleeName = strtolower(ltrim($callee[1], '\\'));
+                        $shortPos = strrpos($calleeName, '\\');
+                        $short = $shortPos === false ? $calleeName : substr($calleeName, $shortPos + 1);
+
+                        return in_array($short, self::CALLBACK_ACCEPTING_FUNCTIONS, true);
+                    }
+
+                    return false;
+                }
+                $depth--;
             }
         }
 

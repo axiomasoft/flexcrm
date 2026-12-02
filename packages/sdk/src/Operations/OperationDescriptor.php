@@ -22,7 +22,7 @@ final readonly class OperationDescriptor
 {
     private const string CLASS_NAME_PATTERN = '/^[A-Za-z_][A-Za-z0-9_]*(\\\\[A-Za-z_][A-Za-z0-9_]*)*$/D';
 
-    private const string HANDLER_SHORT_NAME_PATTERN = '/^[A-Z][A-Za-z0-9]*[a-z0-9](Action|Query)$/D';
+    private const string HANDLER_SHORT_NAME_PATTERN = '/^[A-Z][A-Za-z0-9]+(Action|Query)$/D';
 
     private const string CONTRACT_HASH_PATTERN = '/^([a-z0-9-]+:)?[0-9a-f]{64}$/D';
 
