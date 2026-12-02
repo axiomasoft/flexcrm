@@ -1,0 +1,133 @@
+<?php
+
+declare(strict_types=1);
+
+namespace FlexCrm\Sdk\Placements;
+
+use FlexCrm\Sdk\Access\PermissionDefinition;
+use FlexCrm\Sdk\Attributes\RequiresEntitlement;
+use FlexCrm\Sdk\Entity\EntityTypeKey;
+use InvalidArgumentException;
+
+/**
+ * Backend-driven UI slot contribution (`AppPlacements`, `ADR-N24`) letting native modules, industry
+ * verticals and first-party separate-database sibling apps (`iFina` / `aifina`, slot `app:accounting`)
+ * render under one FlexCRM shell.
+ */
+final readonly class AppPlacementDescriptor
+{
+    private const string PLACEMENT_ID_PATTERN = '/^[a-z][a-z0-9_.-]{2,63}$/D';
+
+    private const string APP_SLUG_PATTERN = '/^[a-z][a-z0-9_]{1,31}$/D';
+
+    private const string ENTRYPOINT_PATTERN = '/^[\x21-\x7E]{1,2048}$/D';
+
+    private const string HTTPS_PREFIX = 'https://';
+
+    /**
+     * @param list<string> $targetEntityTypes Unique `<domain>.<entity>` keys; required for entity-scoped slots, empty otherwise
+     *
+     * @throws InvalidArgumentException when an identifier, entrypoint, guard, target or sort order is invalid
+     */
+    public function __construct(
+        public string $placementId,
+        public string $appSlug,
+        public PlacementSlot $slot,
+        public PlacementSurfaceMode $surfaceMode,
+        public string $title,
+        public string $entrypoint,
+        public ?string $requiredAppSlot = null,
+        public ?string $requiredPermission = null,
+        public array $targetEntityTypes = [],
+        public int $sortOrder = 100,
+    ) {
+        if (preg_match(self::PLACEMENT_ID_PATTERN, $placementId) !== 1) {
+            throw new InvalidArgumentException(sprintf(
+                'AppPlacementDescriptor placementId "%s" must match ^[a-z][a-z0-9_.-]{2,63}$.',
+                $placementId,
+            ));
+        }
+
+        if (preg_match(self::APP_SLUG_PATTERN, $appSlug) !== 1) {
+            throw new InvalidArgumentException(sprintf(
+                'AppPlacementDescriptor appSlug "%s" must be lowercase snake_case (2..32 chars).',
+                $appSlug,
+            ));
+        }
+
+        if (trim($title) === '') {
+            throw new InvalidArgumentException('AppPlacementDescriptor title must not be empty.');
+        }
+
+        if (preg_match(self::ENTRYPOINT_PATTERN, $entrypoint) !== 1) {
+            throw new InvalidArgumentException('AppPlacementDescriptor entrypoint must be a non-empty printable string without whitespace.');
+        }
+
+        if ($surfaceMode === PlacementSurfaceMode::SANDBOXED_IFRAME && ! str_starts_with($entrypoint, self::HTTPS_PREFIX)) {
+            throw new InvalidArgumentException('AppPlacementDescriptor sandboxed_iframe entrypoint must be an https:// URL.');
+        }
+
+        if ($requiredAppSlot !== null && preg_match(RequiresEntitlement::APP_SLOT_PATTERN, $requiredAppSlot) !== 1) {
+            throw new InvalidArgumentException(sprintf(
+                'AppPlacementDescriptor requiredAppSlot "%s" must match (plan|app|addon|pack):<slug> (CF-12).',
+                $requiredAppSlot,
+            ));
+        }
+
+        if ($requiredPermission !== null && preg_match(PermissionDefinition::KEY_PATTERN, $requiredPermission) !== 1) {
+            throw new InvalidArgumentException(sprintf(
+                'AppPlacementDescriptor requiredPermission "%s" must match <domain>.<resource>.<action>.',
+                $requiredPermission,
+            ));
+        }
+
+        self::assertTargetEntityTypes($targetEntityTypes, $slot);
+
+        if ($sortOrder < 0) {
+            throw new InvalidArgumentException('AppPlacementDescriptor sortOrder must be >= 0.');
+        }
+    }
+
+    /**
+     * Runtime guard: list shape, key format, uniqueness and slot scoping are re-checked beyond static typing.
+     *
+     * @param array<mixed> $targets
+     */
+    private static function assertTargetEntityTypes(array $targets, PlacementSlot $slot): void
+    {
+        if (! array_is_list($targets)) {
+            throw new InvalidArgumentException('AppPlacementDescriptor targetEntityTypes must be a list.');
+        }
+
+        if ($slot->isEntityScoped() && $targets === []) {
+            throw new InvalidArgumentException(sprintf(
+                'AppPlacementDescriptor entity-scoped slot "%s" requires explicit targetEntityTypes.',
+                $slot->value,
+            ));
+        }
+
+        if (! $slot->isEntityScoped() && $targets !== []) {
+            throw new InvalidArgumentException(sprintf(
+                'AppPlacementDescriptor global slot "%s" must not declare targetEntityTypes.',
+                $slot->value,
+            ));
+        }
+
+        $seen = [];
+        foreach ($targets as $target) {
+            if (! is_string($target)) {
+                throw new InvalidArgumentException('AppPlacementDescriptor targetEntityTypes entries must be strings.');
+            }
+
+            $key = EntityTypeKey::fromString($target);
+            if (isset($seen[$key->value])) {
+                throw new InvalidArgumentException(sprintf(
+                    'AppPlacementDescriptor target entity type "%s" is duplicated.',
+                    $key->value,
+                ));
+            }
+
+            $seen[$key->value] = true;
+        }
+    }
+}
