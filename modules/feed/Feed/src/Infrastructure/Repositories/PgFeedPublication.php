@@ -19,6 +19,7 @@ final readonly class PgFeedPublication implements FeedPublication
             INSERT INTO social.feed_post_meta (post_id, company_id, surface_kind, surface_target_id, group_id,
                 dept_path, kind, requires_ack, applicable_to_new_hires, ack_deadline_at, pinned_until, author_id)
             VALUES (?, ?, ?, ?, ?, ?::ext.ltree, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT (post_id) DO NOTHING
             SQL, [
                 $post->id, $post->company($access), $post->surface, $post->target, $post->group(), $post->departmentPath,
                 $post->kind, $post->requiresAck, $post->applicableToNewHires, $post->ackDeadline?->format(DATE_ATOM),
@@ -30,9 +31,11 @@ final readonly class PgFeedPublication implements FeedPublication
             SELECT post_id, company_id, surface_kind, group_id, dept_path, kind, requires_ack,
                 pinned_until, author_id, ?, ?, ?::jsonb, published_at
             FROM social.feed_post_meta WHERE post_id = ?
+            ON CONFLICT (post_id) DO NOTHING
             SQL, [$post->title, $post->body, $document === null ? null : json_encode($document, JSON_THROW_ON_ERROR), $post->id]);
         $db->insert('INSERT INTO social.feed_backend_bindings (entity_kind, canonical_id, driver, company_id, external_id)
-            VALUES (\'post\', ?, ?, ?, ?)', [$post->id, $driver, $post->company($access), $externalId]);
+            VALUES (\'post\', ?, ?, ?, ?) ON CONFLICT (entity_kind, canonical_id, driver) DO NOTHING',
+            [$post->id, $driver, $post->company($access), $externalId]);
     }
 
     public function enrollTargets(string $postId): void
@@ -44,6 +47,7 @@ final readonly class PgFeedPublication implements FeedPublication
             FROM social.feed_post_meta p
             CROSS JOIN LATERAL social.feed_announcement_audience_v1(p.post_id) a
             WHERE p.post_id = ? AND p.requires_ack
+            ON CONFLICT (post_id, user_id) DO NOTHING
             SQL, [$postId]);
     }
 

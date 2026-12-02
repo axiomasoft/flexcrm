@@ -4,654 +4,24 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "36c68c304fa6ab4d5ca79ae42237235a",
+    "content-hash": "52634e157a8d8eda9455a128d374f2b1",
     "packages": [
-        {
-            "name": "axiomasoft/chatom",
-            "version": "1.0.0",
-            "dist": {
-                "type": "path",
-                "url": "../../.private-vendor/chatom/packages/core",
-                "reference": "b8a9fcac62b4b2b728adc8fd0018c726bf29a660"
-            },
-            "require": {
-                "axiomasoft/packman": "^0.1.2",
-                "axiomasoft/packman-panels": "^0.1.2",
-                "axiomasoft/packman-plugins": "^0.1.2",
-                "axiomasoft/packman-schema": "^0.1.2",
-                "ext-filter": "*",
-                "ext-mbstring": "*",
-                "illuminate/auth": "^13.0",
-                "illuminate/bus": "^13.0",
-                "illuminate/cache": "^13.0",
-                "illuminate/collections": "^13.0",
-                "illuminate/console": "^13.0",
-                "illuminate/container": "^13.0",
-                "illuminate/contracts": "^13.0",
-                "illuminate/database": "^13.0",
-                "illuminate/filesystem": "^13.0",
-                "illuminate/http": "^13.0",
-                "illuminate/pagination": "^13.0",
-                "illuminate/routing": "^13.0",
-                "illuminate/support": "^13.0",
-                "illuminate/validation": "^13.0",
-                "laravel/framework": "^13.0",
-                "nesbot/carbon": "^3.0",
-                "opis/json-schema": "^2.4",
-                "php": ">=8.4 <8.7",
-                "ramsey/uuid": "^4.9",
-                "symfony/console": "^7.0|^8.0",
-                "symfony/http-foundation": "^7.0|^8.1",
-                "symfony/http-kernel": "^7.0|^8.1"
-            },
-            "require-dev": {
-                "axiomasoft/chatom-testkit": "^1.0",
-                "axiomasoft/packman-testkit": "^0.1.2",
-                "mockery/mockery": "^1.6",
-                "orchestra/testbench": "^11.3",
-                "orchestra/testbench-core": "^11.3",
-                "pestphp/pest": "^5.2",
-                "shipmonk/composer-dependency-analyser": "^1.8",
-                "symfony/process": "^7.0|^8.0"
-            },
-            "suggest": {
-                "ext-pcntl": "Required by CLI durable-delivery workers for bounded handler timeouts; ordinary core consumers can run without it.",
-                "ext-zend-opcache": "Caches compiled PHP definitions; supported without this extension.",
-                "illuminate/redis": "presence/broadcasting redis drivers"
-            },
-            "type": "library",
-            "extra": {
-                "packman": {
-                    "schema-version": 1,
-                    "package-type": "kernel",
-                    "stability": "stable",
-                    "owns": [
-                        "Actors",
-                        "Agents",
-                        "Audit",
-                        "Authorization",
-                        "Broadcasting",
-                        "Capabilities",
-                        "Channels",
-                        "Configuration",
-                        "Diagnostics",
-                        "Documents",
-                        "Errors",
-                        "Events",
-                        "Facades",
-                        "Http",
-                        "Internal",
-                        "Laravel",
-                        "Members",
-                        "Mentions",
-                        "Messages",
-                        "Notifications",
-                        "Operations",
-                        "Outbox",
-                        "Panels",
-                        "Pins",
-                        "Plugins",
-                        "Presence",
-                        "Reactions",
-                        "ReadState",
-                        "Realtime",
-                        "Repair",
-                        "Retention",
-                        "Schema",
-                        "Search",
-                        "Spaces",
-                        "Storage",
-                        "Support",
-                        "Telemetry"
-                    ]
-                },
-                "laravel": {
-                    "providers": [
-                        "Chatom\\ChatomServiceProvider"
-                    ]
-                },
-                "chatom": {
-                    "owns": {
-                        "namespaces": [
-                            "Chatom\\"
-                        ],
-                        "paths": [
-                            "packages/core/src",
-                            "packages/core/resources",
-                            "packages/core/config",
-                            "packages/core/database",
-                            "packages/core/routes",
-                            "packages/core/stubs",
-                            "packages/core/docs",
-                            "packages/core/js"
-                        ],
-                        "tables": [
-                            "chatom_audit_records",
-                            "chatom_channels",
-                            "chatom_members",
-                            "chatom_mentions",
-                            "chatom_messages",
-                            "chatom_message_hides",
-                            "chatom_pins",
-                            "chatom_reactions",
-                            "chatom_receipts",
-                            "chatom_schema_registry",
-                            "chatom_space_state",
-                            "chatom_outbox",
-                            "chatom_outbox_deliveries",
-                            "chatom_agent_reply_slots",
-                            "chatom_agent_reply_changes"
-                        ],
-                        "config": [
-                            "chatom"
-                        ],
-                        "publish-tags": [
-                            "chatom-config"
-                        ],
-                        "commands": [
-                            "chatom:install",
-                            "chatom:make-space",
-                            "chatom:nodes:upgrade",
-                            "chatom:schema:sync",
-                            "chatom:schema:status",
-                            "chatom:schema:doctor",
-                            "chatom:schema:repair",
-                            "chatom:schema:uninstall",
-                            "chatom:prune",
-                            "chatom:relay",
-                            "chatom:doctor",
-                            "chatom:about",
-                            "chatom:repair",
-                            "chatom:restore-rehearse",
-                            "chatom:optimize",
-                            "chatom:outbox",
-                            "chatom:pipelines",
-                            "chatom:clear"
-                        ],
-                        "routes": [
-                            "chatom.channels.index",
-                            "chatom.channels.store",
-                            "chatom.channels.show",
-                            "chatom.channels.update",
-                            "chatom.channels.destroy",
-                            "chatom.channels.archive",
-                            "chatom.channels.unarchive",
-                            "chatom.channels.recovery",
-                            "chatom.channels.pins",
-                            "chatom.channels.members.*",
-                            "chatom.messages.*",
-                            "chatom.mentions.*",
-                            "chatom.reactions.*",
-                            "chatom.nodes.*",
-                            "chatom.pins.*",
-                            "chatom.reads.*",
-                            "chatom.presence.*",
-                            "chatom.typing.*",
-                            "chatom.channels.search"
-                        ],
-                        "event-types": [
-                            "message.*",
-                            "channel.*",
-                            "member.*",
-                            "reaction.*",
-                            "extension.*",
-                            "viewer.*",
-                            "presence.*",
-                            "typing.*"
-                        ],
-                        "npm-exports": [
-                            "@axiomasoft/chatom"
-                        ],
-                        "plugin-ids": [
-                            "chatom.broadcasting",
-                            "chatom.presence",
-                            "chatom.search"
-                        ],
-                        "schema-components": [
-                            "core",
-                            "audit",
-                            "registry"
-                        ]
-                    }
-                }
-            },
-            "autoload": {
-                "psr-4": {
-                    "Chatom\\": "src/"
-                }
-            },
-            "autoload-dev": {
-                "psr-4": {
-                    "Chatom\\Core\\Tests\\": "tests/"
-                },
-                "classmap": [
-                    "tests/Fixtures/"
-                ]
-            },
-            "scripts": {
-                "test": [
-                    "@php -d memory_limit=1G vendor/bin/pest"
-                ],
-                "deps": [
-                    "vendor/bin/composer-dependency-analyser --config=composer-dependency-analyser.php"
-                ]
-            },
-            "license": [
-                "MIT"
-            ],
-            "authors": [
-                {
-                    "name": "Dmitry Vostrikov",
-                    "email": "dv.vostrikov@gmail.com"
-                }
-            ],
-            "description": "Embeddable, transport-agnostic Laravel chat domain core — spaces, channels, members, messages, swappable drivers.",
-            "homepage": "https://github.com/axiomasoft/chatom",
-            "keywords": [
-                "channels",
-                "chat",
-                "chatom",
-                "laravel",
-                "messaging",
-                "realtime"
-            ],
-            "support": {
-                "issues": "https://github.com/axiomasoft/chatom/issues",
-                "source": "https://github.com/axiomasoft/chatom"
-            },
-            "transport-options": {
-                "symlink": true,
-                "relative": true
-            }
-        },
-        {
-            "name": "axiomasoft/chatom-attachments",
-            "version": "1.0.0",
-            "dist": {
-                "type": "path",
-                "url": "../../.private-vendor/chatom/packages/attachments",
-                "reference": "890672e9e68887da1cdac98717b17fcb409aa69c"
-            },
-            "require": {
-                "axiomasoft/chatom": "^1.0",
-                "axiomasoft/packman": "^0.1.2",
-                "axiomasoft/packman-panels": "^0.1.2",
-                "axiomasoft/packman-plugins": "^0.1.2",
-                "axiomasoft/packman-schema": "^0.1.2",
-                "ext-fileinfo": "*",
-                "ext-filter": "*",
-                "illuminate/console": "^13.0",
-                "illuminate/contracts": "^13.0",
-                "illuminate/database": "^13.0",
-                "illuminate/filesystem": "^13.0",
-                "illuminate/http": "^13.0",
-                "illuminate/routing": "^13.0",
-                "illuminate/support": "^13.0",
-                "illuminate/validation": "^13.0",
-                "nesbot/carbon": "^3.0",
-                "php": ">=8.4 <8.7",
-                "symfony/http-foundation": "^7.0|^8.1"
-            },
-            "require-dev": {
-                "axiomasoft/chatom-testkit": "^1.0",
-                "orchestra/testbench": "^11.3",
-                "pestphp/pest": "^5.0",
-                "shipmonk/composer-dependency-analyser": "^1.8"
-            },
-            "type": "library",
-            "extra": {
-                "laravel": {
-                    "providers": [
-                        "Chatom\\Attachments\\AttachmentsServiceProvider"
-                    ]
-                },
-                "packman": {
-                    "schema-version": 1,
-                    "package-type": "addon",
-                    "stability": "stable",
-                    "error-prefix": "attachments",
-                    "owns": []
-                },
-                "chatom": {
-                    "owns": {
-                        "namespaces": [
-                            "Chatom\\Attachments\\"
-                        ],
-                        "paths": [
-                            "packages/attachments/src",
-                            "packages/attachments/resources",
-                            "packages/attachments/config",
-                            "packages/attachments/database",
-                            "packages/attachments/routes",
-                            "packages/attachments/docs",
-                            "packages/attachments/js"
-                        ],
-                        "tables": [
-                            "chatom_attachments"
-                        ],
-                        "config": [
-                            "chatom-attachments"
-                        ],
-                        "publish-tags": [
-                            "chatom-attachments-config"
-                        ],
-                        "commands": [
-                            "chatom:attachments:*"
-                        ],
-                        "routes": [
-                            "chatom.channels.attachments"
-                        ],
-                        "event-types": [],
-                        "npm-exports": [
-                            "@axiomasoft/chatom-attachments"
-                        ],
-                        "plugin-ids": [
-                            "chatom.attachments"
-                        ],
-                        "schema-components": [
-                            "attachments"
-                        ]
-                    }
-                }
-            },
-            "autoload": {
-                "psr-4": {
-                    "Chatom\\Attachments\\": "src/"
-                }
-            },
-            "autoload-dev": {
-                "psr-4": {
-                    "Chatom\\Attachments\\Tests\\": "tests/"
-                },
-                "classmap": [
-                    "tests/Fixtures/"
-                ]
-            },
-            "scripts": {
-                "test": [
-                    "@php -d memory_limit=1G vendor/bin/pest"
-                ],
-                "deps": [
-                    "vendor/bin/composer-dependency-analyser --config=composer-dependency-analyser.php"
-                ]
-            },
-            "license": [
-                "MIT"
-            ],
-            "authors": [
-                {
-                    "name": "Dmitry Vostrikov",
-                    "email": "dv.vostrikov@gmail.com"
-                }
-            ],
-            "description": "Attachment upload and storage for Chatom.",
-            "homepage": "https://github.com/axiomasoft/chatom",
-            "keywords": [
-                "attachments",
-                "chat",
-                "chatom",
-                "laravel"
-            ],
-            "support": {
-                "issues": "https://github.com/axiomasoft/chatom/issues",
-                "source": "https://github.com/axiomasoft/chatom"
-            },
-            "transport-options": {
-                "symlink": true,
-                "relative": true
-            }
-        },
-        {
-            "name": "axiomasoft/chatom-poll",
-            "version": "1.0.0",
-            "dist": {
-                "type": "path",
-                "url": "../../.private-vendor/chatom/packages/poll",
-                "reference": "4d6e1c5efbdb63ba33958923c6db47bc7ce8a87b"
-            },
-            "require": {
-                "axiomasoft/chatom": "^1.0",
-                "axiomasoft/packman": "^0.1.2",
-                "axiomasoft/packman-panels": "^0.1.2",
-                "axiomasoft/packman-plugins": "^0.1.2",
-                "axiomasoft/packman-schema": "^0.1.2",
-                "illuminate/contracts": "^13.0",
-                "illuminate/database": "^13.0",
-                "illuminate/support": "^13.0",
-                "illuminate/validation": "^13.0",
-                "php": ">=8.4 <8.7"
-            },
-            "require-dev": {
-                "axiomasoft/chatom-testkit": "^1.0",
-                "orchestra/testbench": "^11.3",
-                "pestphp/pest": "^5.0",
-                "shipmonk/composer-dependency-analyser": "^1.8"
-            },
-            "type": "library",
-            "extra": {
-                "laravel": {
-                    "providers": [
-                        "Chatom\\Poll\\PollServiceProvider"
-                    ]
-                },
-                "packman": {
-                    "schema-version": 1,
-                    "package-type": "addon",
-                    "stability": "stable",
-                    "error-prefix": "poll",
-                    "owns": []
-                },
-                "chatom": {
-                    "owns": {
-                        "namespaces": [
-                            "Chatom\\Poll\\"
-                        ],
-                        "paths": [
-                            "packages/poll/src",
-                            "packages/poll/resources",
-                            "packages/poll/database",
-                            "packages/poll/docs",
-                            "packages/poll/js"
-                        ],
-                        "tables": [
-                            "chatom_polls",
-                            "chatom_poll_*"
-                        ],
-                        "config": [],
-                        "publish-tags": [],
-                        "commands": [],
-                        "routes": [],
-                        "event-types": [],
-                        "npm-exports": [
-                            "@axiomasoft/chatom-poll"
-                        ],
-                        "plugin-ids": [
-                            "chatom.poll"
-                        ],
-                        "schema-components": [
-                            "poll"
-                        ]
-                    }
-                }
-            },
-            "autoload": {
-                "psr-4": {
-                    "Chatom\\Poll\\": "src/"
-                }
-            },
-            "autoload-dev": {
-                "psr-4": {
-                    "Chatom\\Poll\\Tests\\": "tests/"
-                }
-            },
-            "scripts": {
-                "test": [
-                    "@php -d memory_limit=1G vendor/bin/pest"
-                ],
-                "deps": [
-                    "vendor/bin/composer-dependency-analyser --config=composer-dependency-analyser.php"
-                ]
-            },
-            "license": [
-                "MIT"
-            ],
-            "authors": [
-                {
-                    "name": "Dmitry Vostrikov",
-                    "email": "dv.vostrikov@gmail.com"
-                }
-            ],
-            "description": "Poll bounded context for Chatom.",
-            "homepage": "https://github.com/axiomasoft/chatom",
-            "keywords": [
-                "chat",
-                "chatom",
-                "laravel",
-                "poll"
-            ],
-            "support": {
-                "issues": "https://github.com/axiomasoft/chatom/issues",
-                "source": "https://github.com/axiomasoft/chatom"
-            },
-            "transport-options": {
-                "symlink": true,
-                "relative": true
-            }
-        },
-        {
-            "name": "axiomasoft/chatom-voice-message",
-            "version": "1.0.0",
-            "dist": {
-                "type": "path",
-                "url": "../../.private-vendor/chatom/packages/voice-message",
-                "reference": "97257b634ccdfcf80f4c99359cc6ac7647a64abd"
-            },
-            "require": {
-                "axiomasoft/chatom": "^1.0",
-                "axiomasoft/packman": "^0.1.2",
-                "axiomasoft/packman-panels": "^0.1.2",
-                "axiomasoft/packman-plugins": "^0.1.2",
-                "ext-fileinfo": "*",
-                "illuminate/contracts": "^13.0",
-                "illuminate/http": "^13.0",
-                "illuminate/support": "^13.0",
-                "php": ">=8.4 <8.7",
-                "symfony/process": "^7.0|^8.1"
-            },
-            "require-dev": {
-                "axiomasoft/chatom-attachments": "^1.0",
-                "axiomasoft/chatom-testkit": "^1.0",
-                "orchestra/testbench": "^11.3",
-                "pestphp/pest": "^5.0",
-                "shipmonk/composer-dependency-analyser": "^1.8"
-            },
-            "suggest": {
-                "axiomasoft/chatom-attachments": "Provides the upload route and file storage that voice-message uploads ride on; any other message file provider works too."
-            },
-            "type": "library",
-            "extra": {
-                "laravel": {
-                    "providers": [
-                        "Chatom\\VoiceMessage\\VoiceMessageServiceProvider"
-                    ]
-                },
-                "packman": {
-                    "schema-version": 1,
-                    "package-type": "addon",
-                    "stability": "stable",
-                    "error-prefix": "voicemessage",
-                    "owns": []
-                },
-                "chatom": {
-                    "owns": {
-                        "namespaces": [
-                            "Chatom\\VoiceMessage\\"
-                        ],
-                        "paths": [
-                            "packages/voice-message/src",
-                            "packages/voice-message/resources",
-                            "packages/voice-message/config",
-                            "packages/voice-message/docs",
-                            "packages/voice-message/js"
-                        ],
-                        "tables": [],
-                        "config": [
-                            "chatom-voice-message"
-                        ],
-                        "publish-tags": [
-                            "chatom-voice-message-config"
-                        ],
-                        "commands": [],
-                        "routes": [],
-                        "event-types": [],
-                        "npm-exports": [
-                            "@axiomasoft/chatom-voice-message"
-                        ],
-                        "plugin-ids": [
-                            "chatom.voice-message"
-                        ],
-                        "schema-components": []
-                    }
-                }
-            },
-            "autoload": {
-                "psr-4": {
-                    "Chatom\\VoiceMessage\\": "src/"
-                }
-            },
-            "autoload-dev": {
-                "psr-4": {
-                    "Chatom\\VoiceMessage\\Tests\\": "tests/"
-                }
-            },
-            "scripts": {
-                "test": [
-                    "@php -d memory_limit=1G vendor/bin/pest"
-                ],
-                "deps": [
-                    "vendor/bin/composer-dependency-analyser --config=composer-dependency-analyser.php"
-                ]
-            },
-            "license": [
-                "MIT"
-            ],
-            "authors": [
-                {
-                    "name": "Dmitry Vostrikov",
-                    "email": "dv.vostrikov@gmail.com"
-                }
-            ],
-            "description": "Voice messages for Chatom with measured duration and waveform.",
-            "homepage": "https://github.com/axiomasoft/chatom",
-            "keywords": [
-                "audio",
-                "chat",
-                "chatom",
-                "laravel",
-                "voice-message"
-            ],
-            "support": {
-                "issues": "https://github.com/axiomasoft/chatom/issues",
-                "source": "https://github.com/axiomasoft/chatom"
-            },
-            "transport-options": {
-                "symlink": true,
-                "relative": true
-            }
-        },
         {
             "name": "axiomasoft/flex-kernel",
             "version": "1.0.0",
             "dist": {
                 "type": "path",
                 "url": "../../packages/kernel",
-                "reference": "4a535404ef59301ddadddb91062e849d2e04e102"
+                "reference": "2af60dd2e5346e4361c16f6770c04927dac4ab1f"
             },
             "require": {
                 "brick/math": "^1.0",
+                "ext-hash": "*",
+                "ext-json": "*",
+                "ext-mbstring": "*",
                 "ext-pdo": "*",
                 "illuminate/database": "^13.0",
-                "php": ">=8.4 <8.7"
+                "php": "^8.6"
             },
             "require-dev": {
                 "phpunit/phpunit": "^11.5"
@@ -682,7 +52,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../packages/outbox",
-                "reference": "d3ba7e6f79b796ff49cae12cb02b08e8a56f4b2a"
+                "reference": "4b63aa7bddab3c24b01dc925520299fe66d9a86f"
             },
             "require": {
                 "axiomasoft/flex-kernel": "^1.0",
@@ -692,8 +62,7 @@
                 "ext-pdo": "*",
                 "ext-redis": "*",
                 "illuminate/database": "^13.0",
-                "php": "^8.6",
-                "psr/clock": "^1.0"
+                "php": "^8.6"
             },
             "type": "library",
             "autoload": {
@@ -721,22 +90,25 @@
             "dist": {
                 "type": "path",
                 "url": "../../packages/runtime",
-                "reference": "35128e42a974fa8440d5b77013e37d83b781bc18"
+                "reference": "a3b700338491b87c9c1d9f3119542615657aad45"
             },
             "require": {
                 "axiomasoft/flex-kernel": "^1.0",
                 "axiomasoft/flex-outbox": "^1.0",
                 "axiomasoft/flex-wire": "^1.0",
+                "axiomasoft/tenant": "^1.0",
+                "axiomasoft/tenant-laravel": "^1.0",
                 "ext-hash": "*",
                 "ext-json": "*",
+                "ext-mbstring": "*",
                 "ext-pdo": "*",
                 "ext-pdo_pgsql": "*",
                 "ext-sodium": "*",
                 "laravel/framework": "^13.44",
-                "php": ">=8.4 <8.7"
+                "php": "^8.6"
             },
             "require-dev": {
-                "phpunit/phpunit": "^11.5 || ^12.0"
+                "phpunit/phpunit": "^11.5 || ^12.0 || ^13.0"
             },
             "type": "library",
             "autoload": {
@@ -762,24 +134,68 @@
             }
         },
         {
+            "name": "axiomasoft/flex-sdk",
+            "version": "1.0.0",
+            "dist": {
+                "type": "path",
+                "url": "../../packages/sdk",
+                "reference": "aa6704fea8f46aa7a02912ecd50cf54c94da9bf1"
+            },
+            "require": {
+                "axiomasoft/flex-kernel": "@dev",
+                "ext-json": "*",
+                "php": "^8.4 || ^8.5 || ^8.6"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "FlexCrm\\Sdk\\": "src/"
+                }
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "FlexCrm\\Sdk\\Tests\\": "tests/"
+                }
+            },
+            "license": [
+                "proprietary"
+            ],
+            "description": "FlexCRM Ring 1 zero-I/O product SDK: module manifests, PHP 8.6 operation attributes, operation and event contracts, pure value objects.",
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
+        },
+        {
             "name": "axiomasoft/flex-wire",
             "version": "1.0.0",
             "dist": {
                 "type": "path",
                 "url": "../../packages/wire",
-                "reference": "c5f72c5deba9675d82d31d9f21b5c483b087e845"
+                "reference": "fb4e3351970462001ebf04ea43c63ca142b732ea"
             },
             "require": {
                 "axiomasoft/flex-kernel": "^1.0",
                 "ext-curl": "*",
                 "ext-hash": "*",
+                "ext-json": "*",
                 "ext-mbstring": "*",
+                "ext-pdo": "*",
+                "illuminate/database": "^13.0",
                 "php": "^8.6"
+            },
+            "require-dev": {
+                "phpunit/phpunit": "^11.5 || ^12.0 || ^13.0"
             },
             "type": "library",
             "autoload": {
                 "psr-4": {
                     "FlexChassis\\Wire\\": "src/"
+                }
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "FlexChassis\\Wire\\Tests\\": "tests/"
                 }
             },
             "license": [
@@ -869,72 +285,6 @@
                 "packman",
                 "php"
             ],
-            "support": {
-                "issues": "https://github.com/axiomasoft/packman/issues",
-                "source": "https://github.com/axiomasoft/packman",
-                "security": "https://github.com/axiomasoft/packman/blob/main/SECURITY.md"
-            },
-            "transport-options": {
-                "symlink": true,
-                "relative": true
-            }
-        },
-        {
-            "name": "axiomasoft/packman-panels",
-            "version": "0.1.2",
-            "dist": {
-                "type": "path",
-                "url": "../../.private-vendor/packman/packages/panels",
-                "reference": "e0fd59254ab7a56f49b0f42ca149567a62c3f9b7"
-            },
-            "require": {
-                "axiomasoft/packman": "^0.1",
-                "axiomasoft/packman-schema": "^0.1",
-                "illuminate/contracts": "^12.0|^13.0",
-                "illuminate/database": "^12.0|^13.0",
-                "illuminate/support": "^12.0|^13.0",
-                "php": ">=8.4 <8.7",
-                "psr/clock": "^1.0"
-            },
-            "suggest": {
-                "axiomasoft/packman-modules": "Optional module and entity registry integration for ModulePanelCatalogue and EntityViewSchemaProvider.",
-                "axiomasoft/packman-plugins": "Optional extension plugin integration for WithPanels providers."
-            },
-            "type": "library",
-            "extra": {
-                "packman": {
-                    "error-prefix": "panels"
-                },
-                "laravel": {
-                    "providers": [
-                        "Packman\\Panels\\Laravel\\PanelsServiceProvider"
-                    ]
-                },
-                "branch-alias": {
-                    "dev-main": "0.1.x-dev"
-                }
-            },
-            "autoload": {
-                "psr-4": {
-                    "Packman\\Panels\\": "src/"
-                }
-            },
-            "autoload-dev": {
-                "psr-4": {
-                    "Packman\\Panels\\Tests\\": "tests/"
-                }
-            },
-            "license": [
-                "MIT"
-            ],
-            "authors": [
-                {
-                    "name": "Dmitry Vostrikov",
-                    "email": "dv.vostrikov@gmail.com"
-                }
-            ],
-            "description": "Universal Packman headless panel descriptors, two-phase PanelRegistry/PanelRecipe builder, slot/form data projection, admission evaluation, and SQL saved views.",
-            "homepage": "https://github.com/axiomasoft/packman",
             "support": {
                 "issues": "https://github.com/axiomasoft/packman/issues",
                 "source": "https://github.com/axiomasoft/packman",
@@ -1635,136 +985,6 @@
             "time": "2026-09-06T14:11:38+00:00"
         },
         {
-            "name": "clue/redis-protocol",
-            "version": "v0.3.2",
-            "source": {
-                "type": "git",
-                "url": "https://github.com/clue/redis-protocol.git",
-                "reference": "6f565332f5531b7722d1e9c445314b91862f6d6c"
-            },
-            "dist": {
-                "type": "zip",
-                "url": "https://api.github.com/repos/clue/redis-protocol/zipball/6f565332f5531b7722d1e9c445314b91862f6d6c",
-                "reference": "6f565332f5531b7722d1e9c445314b91862f6d6c",
-                "shasum": ""
-            },
-            "require": {
-                "php": ">=5.3"
-            },
-            "require-dev": {
-                "phpunit/phpunit": "^9.6 || ^5.7 || ^4.8.36"
-            },
-            "type": "library",
-            "autoload": {
-                "psr-4": {
-                    "Clue\\Redis\\Protocol\\": "src/"
-                }
-            },
-            "notification-url": "https://packagist.org/downloads/",
-            "license": [
-                "MIT"
-            ],
-            "authors": [
-                {
-                    "name": "Christian Lück",
-                    "email": "christian@lueck.tv"
-                }
-            ],
-            "description": "A streaming Redis protocol (RESP) parser and serializer written in pure PHP.",
-            "homepage": "https://github.com/clue/redis-protocol",
-            "keywords": [
-                "parser",
-                "protocol",
-                "redis",
-                "resp",
-                "serializer",
-                "streaming"
-            ],
-            "support": {
-                "issues": "https://github.com/clue/redis-protocol/issues",
-                "source": "https://github.com/clue/redis-protocol/tree/v0.3.2"
-            },
-            "funding": [
-                {
-                    "url": "https://clue.engineering/support",
-                    "type": "custom"
-                },
-                {
-                    "url": "https://github.com/clue",
-                    "type": "github"
-                }
-            ],
-            "time": "2024-08-07T11:06:28+00:00"
-        },
-        {
-            "name": "clue/redis-react",
-            "version": "v2.8.0",
-            "source": {
-                "type": "git",
-                "url": "https://github.com/clue/reactphp-redis.git",
-                "reference": "84569198dfd5564977d2ae6a32de4beb5a24bdca"
-            },
-            "dist": {
-                "type": "zip",
-                "url": "https://api.github.com/repos/clue/reactphp-redis/zipball/84569198dfd5564977d2ae6a32de4beb5a24bdca",
-                "reference": "84569198dfd5564977d2ae6a32de4beb5a24bdca",
-                "shasum": ""
-            },
-            "require": {
-                "clue/redis-protocol": "^0.3.2",
-                "evenement/evenement": "^3.0 || ^2.0 || ^1.0",
-                "php": ">=5.3",
-                "react/event-loop": "^1.2",
-                "react/promise": "^3.2 || ^2.0 || ^1.1",
-                "react/promise-timer": "^1.11",
-                "react/socket": "^1.16"
-            },
-            "require-dev": {
-                "clue/block-react": "^1.5",
-                "phpunit/phpunit": "^9.6 || ^5.7 || ^4.8.36"
-            },
-            "type": "library",
-            "autoload": {
-                "psr-4": {
-                    "Clue\\React\\Redis\\": "src/"
-                }
-            },
-            "notification-url": "https://packagist.org/downloads/",
-            "license": [
-                "MIT"
-            ],
-            "authors": [
-                {
-                    "name": "Christian Lück",
-                    "email": "christian@clue.engineering"
-                }
-            ],
-            "description": "Async Redis client implementation, built on top of ReactPHP.",
-            "homepage": "https://github.com/clue/reactphp-redis",
-            "keywords": [
-                "async",
-                "client",
-                "database",
-                "reactphp",
-                "redis"
-            ],
-            "support": {
-                "issues": "https://github.com/clue/reactphp-redis/issues",
-                "source": "https://github.com/clue/reactphp-redis/tree/v2.8.0"
-            },
-            "funding": [
-                {
-                    "url": "https://clue.engineering/support",
-                    "type": "custom"
-                },
-                {
-                    "url": "https://github.com/clue",
-                    "type": "github"
-                }
-            ],
-            "time": "2025-01-03T16:18:33+00:00"
-        },
-        {
             "name": "dflydev/dot-access-data",
             "version": "v3.0.3",
             "source": {
@@ -2136,59 +1356,12 @@
             "time": "2026-11-22T16:52:20+00:00"
         },
         {
-            "name": "evenement/evenement",
-            "version": "v3.0.2",
-            "source": {
-                "type": "git",
-                "url": "https://github.com/igorw/evenement.git",
-                "reference": "0a16b0d71ab13284339abb99d9d2bd813640efbc"
-            },
-            "dist": {
-                "type": "zip",
-                "url": "https://api.github.com/repos/igorw/evenement/zipball/0a16b0d71ab13284339abb99d9d2bd813640efbc",
-                "reference": "0a16b0d71ab13284339abb99d9d2bd813640efbc",
-                "shasum": ""
-            },
-            "require": {
-                "php": ">=7.0"
-            },
-            "require-dev": {
-                "phpunit/phpunit": "^9 || ^6"
-            },
-            "type": "library",
-            "autoload": {
-                "psr-4": {
-                    "Evenement\\": "src/"
-                }
-            },
-            "notification-url": "https://packagist.org/downloads/",
-            "license": [
-                "MIT"
-            ],
-            "authors": [
-                {
-                    "name": "Igor Wiedler",
-                    "email": "igor@wiedler.ch"
-                }
-            ],
-            "description": "Événement is a very simple event dispatching library for PHP",
-            "keywords": [
-                "event-dispatcher",
-                "event-emitter"
-            ],
-            "support": {
-                "issues": "https://github.com/igorw/evenement/issues",
-                "source": "https://github.com/igorw/evenement/tree/v3.0.2"
-            },
-            "time": "2023-08-08T05:53:35+00:00"
-        },
-        {
-            "name": "flexcrm/audit",
-            "version": "dev-flexcrm/candidate-E0.3",
+            "name": "flexcrm/mod-audit",
+            "version": "dev-main",
             "dist": {
                 "type": "path",
-                "url": "../../modules/audit",
-                "reference": "a72a9fa1641670a9a4f260568b99f6913e59d95f"
+                "url": "../../modules/feed/Audit",
+                "reference": "094649eeb77195cd23e707b7c005881eec55bd29"
             },
             "require": {
                 "axiomasoft/flex-kernel": "^1.0",
@@ -2217,15 +1390,14 @@
             }
         },
         {
-            "name": "flexcrm/company-feed",
-            "version": "dev-flexcrm/candidate-E0.3",
+            "name": "flexcrm/mod-feed",
+            "version": "dev-main",
             "dist": {
                 "type": "path",
-                "url": "../../modules/feed",
-                "reference": "270ae0726f93ee4f5f1d01a4575b022b3a85319a"
+                "url": "../../modules/feed/Feed",
+                "reference": "7d3f4182570426e4eedf7c22c518442fe830915a"
             },
             "require": {
-                "axiomasoft/chatom": "^1.0",
                 "axiomasoft/sockit": "0.1.0",
                 "axiomasoft/sockit-groups": "0.1.0",
                 "axiomasoft/sockit-posts": "0.1.0",
@@ -2236,77 +1408,13 @@
             "type": "library",
             "autoload": {
                 "psr-4": {
-                    "FlexCrm\\Modules\\Feed\\": "src/",
-                    "FlexCrm\\Modules\\Messenger\\Application\\Erasure\\": "src/Application/Erasure/",
-                    "FlexCrm\\Modules\\Messenger\\Infrastructure\\Erasure\\": "src/Infrastructure/Erasure/",
-                    "FlexCrm\\Modules\\Messenger\\Presentation\\Http\\Erasure\\": "src/Presentation/Http/Erasure/"
+                    "FlexCrm\\Modules\\Feed\\": "src/"
                 }
             },
             "license": [
                 "proprietary"
             ],
-            "description": "FlexCRM Comms company feed",
-            "transport-options": {
-                "symlink": true,
-                "relative": true
-            }
-        },
-        {
-            "name": "flexcrm/messenger",
-            "version": "dev-flexcrm/candidate-E0.3",
-            "dist": {
-                "type": "path",
-                "url": "../../modules/messenger",
-                "reference": "2b99c979a0cc46f58623d06ffab54459c01324e2"
-            },
-            "require": {
-                "axiomasoft/chatom": "^1.0",
-                "axiomasoft/chatom-attachments": "^1.0",
-                "axiomasoft/chatom-poll": "^1.0",
-                "laravel/framework": "^13.44",
-                "php": "^8.6"
-            },
-            "type": "library",
-            "autoload": {
-                "psr-4": {
-                    "FlexCrm\\Modules\\Messenger\\": "src/",
-                    "FlexCrm\\Modules\\Audit\\Application\\Webhooks\\": "src/Application/Webhooks/",
-                    "FlexCrm\\Modules\\Audit\\Infrastructure\\Webhooks\\": "src/Infrastructure/Webhooks/",
-                    "FlexCrm\\Modules\\Audit\\Presentation\\Http\\Webhooks\\": "src/Presentation/Http/Webhooks/"
-                }
-            },
-            "license": [
-                "proprietary"
-            ],
-            "description": "FlexCRM Comms Messenger module",
-            "transport-options": {
-                "symlink": true,
-                "relative": true
-            }
-        },
-        {
-            "name": "flexcrm/notifications",
-            "version": "dev-flexcrm/candidate-E0.3",
-            "dist": {
-                "type": "path",
-                "url": "../../modules/notifications",
-                "reference": "a4a51b8cb2fee5da48862b491b656e13aedc9eb2"
-            },
-            "require": {
-                "laravel/framework": "^13.44",
-                "laravel/reverb": ">=1.14.0 <=1.14.0",
-                "php": "^8.6"
-            },
-            "type": "library",
-            "autoload": {
-                "psr-4": {
-                    "FlexCrm\\Modules\\Notifications\\": "src/"
-                }
-            },
-            "license": [
-                "proprietary"
-            ],
-            "description": "Comms notification inbox and tenant realtime intents",
+            "description": "FlexCRM company feed",
             "transport-options": {
                 "symlink": true,
                 "relative": true
@@ -3153,86 +2261,6 @@
                 "source": "https://github.com/laravel/prompts/tree/v0.3.28"
             },
             "time": "2026-11-23T14:41:10+00:00"
-        },
-        {
-            "name": "laravel/reverb",
-            "version": "v1.14.0",
-            "source": {
-                "type": "git",
-                "url": "https://github.com/laravel/reverb.git",
-                "reference": "0547bcc5f0dcc8331a1be4818bb9a8bbc94ec1d4"
-            },
-            "dist": {
-                "type": "zip",
-                "url": "https://api.github.com/repos/laravel/reverb/zipball/0547bcc5f0dcc8331a1be4818bb9a8bbc94ec1d4",
-                "reference": "0547bcc5f0dcc8331a1be4818bb9a8bbc94ec1d4",
-                "shasum": ""
-            },
-            "require": {
-                "clue/redis-react": "^2.6",
-                "guzzlehttp/psr7": "^2.6|^3.0",
-                "illuminate/console": "^12.0|^13.0",
-                "illuminate/contracts": "^12.0|^13.0",
-                "illuminate/http": "^12.0|^13.0",
-                "illuminate/support": "^12.0|^13.0",
-                "laravel/prompts": "^0.1.15|^0.2.0|^0.3.0",
-                "php": "^8.2",
-                "pusher/pusher-php-server": "^7.2",
-                "ratchet/rfc6455": "^0.4",
-                "react/promise": "^3.2",
-                "react/promise-timer": "^1.10",
-                "react/socket": "^1.14",
-                "symfony/console": "^6.0|^7.0|^8.0",
-                "symfony/http-foundation": "^6.3|^7.0|^8.0"
-            },
-            "require-dev": {
-                "jasonmccreary/double": "^1.0",
-                "orchestra/testbench": "^10.8|^11.0",
-                "pestphp/pest": "^3.0|^4.0",
-                "phpstan/phpstan": "2.2.16",
-                "ratchet/pawl": "^0.4.1",
-                "react/async": "^4.2",
-                "react/http": "^1.9"
-            },
-            "type": "library",
-            "extra": {
-                "laravel": {
-                    "providers": [
-                        "Laravel\\Reverb\\ApplicationManagerServiceProvider",
-                        "Laravel\\Reverb\\ReverbServiceProvider"
-                    ]
-                }
-            },
-            "autoload": {
-                "psr-4": {
-                    "Laravel\\Reverb\\": "src/"
-                }
-            },
-            "notification-url": "https://packagist.org/downloads/",
-            "license": [
-                "MIT"
-            ],
-            "authors": [
-                {
-                    "name": "Taylor Otwell",
-                    "email": "taylor@laravel.com"
-                },
-                {
-                    "name": "Joe Dixon",
-                    "email": "joe@laravel.com"
-                }
-            ],
-            "description": "Laravel Reverb provides a real-time WebSocket communication backend for Laravel applications.",
-            "keywords": [
-                "WebSockets",
-                "laravel",
-                "real-time",
-                "websocket"
-            ],
-            "support": {
-                "source": "https://github.com/laravel/reverb/tree/v1.14.0"
-            },
-            "time": "2026-11-16T17:01:04+00:00"
         },
         {
             "name": "laravel/serializable-closure",
@@ -4312,196 +3340,6 @@
             "time": "2026-11-07T03:57:16+00:00"
         },
         {
-            "name": "opis/json-schema",
-            "version": "2.6.3",
-            "source": {
-                "type": "git",
-                "url": "https://github.com/opis/json-schema.git",
-                "reference": "fa37275e1604aee00d2868a22c432302e4455751"
-            },
-            "dist": {
-                "type": "zip",
-                "url": "https://api.github.com/repos/opis/json-schema/zipball/fa37275e1604aee00d2868a22c432302e4455751",
-                "reference": "fa37275e1604aee00d2868a22c432302e4455751",
-                "shasum": ""
-            },
-            "require": {
-                "ext-json": "*",
-                "opis/string": "^2.1",
-                "opis/uri": "^1.0",
-                "php": "^7.4 || ^8.0"
-            },
-            "require-dev": {
-                "ext-bcmath": "*",
-                "ext-intl": "*",
-                "phpunit/phpunit": "^9.0"
-            },
-            "type": "library",
-            "extra": {
-                "branch-alias": {
-                    "dev-master": "2.x-dev"
-                }
-            },
-            "autoload": {
-                "psr-4": {
-                    "Opis\\JsonSchema\\": "src/"
-                }
-            },
-            "notification-url": "https://packagist.org/downloads/",
-            "license": [
-                "Apache-2.0"
-            ],
-            "authors": [
-                {
-                    "name": "Sorin Sarca",
-                    "email": "sarca_sorin@hotmail.com"
-                },
-                {
-                    "name": "Marius Sarca",
-                    "email": "marius.sarca@gmail.com"
-                }
-            ],
-            "description": "Json Schema Validator for PHP",
-            "homepage": "https://opis.io/json-schema",
-            "keywords": [
-                "json",
-                "json-schema",
-                "schema",
-                "validation",
-                "validator"
-            ],
-            "support": {
-                "issues": "https://github.com/opis/json-schema/issues",
-                "source": "https://github.com/opis/json-schema/tree/2.6.3"
-            },
-            "time": "2026-11-24T20:14:32+00:00"
-        },
-        {
-            "name": "opis/string",
-            "version": "2.2.0",
-            "source": {
-                "type": "git",
-                "url": "https://github.com/opis/string.git",
-                "reference": "56523d2610f4bf77b7400644b4cadf578b157a11"
-            },
-            "dist": {
-                "type": "zip",
-                "url": "https://api.github.com/repos/opis/string/zipball/56523d2610f4bf77b7400644b4cadf578b157a11",
-                "reference": "56523d2610f4bf77b7400644b4cadf578b157a11",
-                "shasum": ""
-            },
-            "require": {
-                "ext-iconv": "*",
-                "ext-json": "*",
-                "php": "^7.4 || ^8.0"
-            },
-            "require-dev": {
-                "phpunit/phpunit": "^9.0"
-            },
-            "type": "library",
-            "extra": {
-                "branch-alias": {
-                    "dev-master": "2.x-dev"
-                }
-            },
-            "autoload": {
-                "psr-4": {
-                    "Opis\\String\\": "src/"
-                }
-            },
-            "notification-url": "https://packagist.org/downloads/",
-            "license": [
-                "Apache-2.0"
-            ],
-            "authors": [
-                {
-                    "name": "Marius Sarca",
-                    "email": "marius.sarca@gmail.com"
-                },
-                {
-                    "name": "Sorin Sarca",
-                    "email": "sarca_sorin@hotmail.com"
-                }
-            ],
-            "description": "Multibyte strings as objects",
-            "homepage": "https://opis.io/string",
-            "keywords": [
-                "multi-byte",
-                "opis",
-                "string",
-                "string manipulation",
-                "utf-8"
-            ],
-            "support": {
-                "issues": "https://github.com/opis/string/issues",
-                "source": "https://github.com/opis/string/tree/2.2.0"
-            },
-            "time": "2026-11-24T21:41:01+00:00"
-        },
-        {
-            "name": "opis/uri",
-            "version": "1.2.0",
-            "source": {
-                "type": "git",
-                "url": "https://github.com/opis/uri.git",
-                "reference": "d3d5d7fd43acb178d5dc16d2e1b18b2ab8235c47"
-            },
-            "dist": {
-                "type": "zip",
-                "url": "https://api.github.com/repos/opis/uri/zipball/d3d5d7fd43acb178d5dc16d2e1b18b2ab8235c47",
-                "reference": "d3d5d7fd43acb178d5dc16d2e1b18b2ab8235c47",
-                "shasum": ""
-            },
-            "require": {
-                "opis/string": "^2.0",
-                "php": "^7.4 || ^8.0"
-            },
-            "require-dev": {
-                "phpunit/phpunit": "^9"
-            },
-            "type": "library",
-            "extra": {
-                "branch-alias": {
-                    "dev-master": "1.x-dev"
-                }
-            },
-            "autoload": {
-                "psr-4": {
-                    "Opis\\Uri\\": "src/"
-                }
-            },
-            "notification-url": "https://packagist.org/downloads/",
-            "license": [
-                "Apache-2.0"
-            ],
-            "authors": [
-                {
-                    "name": "Marius Sarca",
-                    "email": "marius.sarca@gmail.com"
-                },
-                {
-                    "name": "Sorin Sarca",
-                    "email": "sarca_sorin@hotmail.com"
-                }
-            ],
-            "description": "Build, parse and validate URIs and URI-templates",
-            "homepage": "https://opis.io",
-            "keywords": [
-                "URI Template",
-                "parse url",
-                "punycode",
-                "uri",
-                "uri components",
-                "url",
-                "validate uri"
-            ],
-            "support": {
-                "issues": "https://github.com/opis/uri/issues",
-                "source": "https://github.com/opis/uri/tree/1.2.0"
-            },
-            "time": "2026-11-24T20:01:02+00:00"
-        },
-        {
             "name": "phpoption/phpoption",
             "version": "1.10.0",
             "source": {
@@ -4989,69 +3827,6 @@
             "time": "2021-10-29T13:26:27+00:00"
         },
         {
-            "name": "pusher/pusher-php-server",
-            "version": "7.3.0",
-            "source": {
-                "type": "git",
-                "url": "https://github.com/pusher/pusher-http-php.git",
-                "reference": "058d8464246118110a341fc2e6e70c7c8b6a7f2c"
-            },
-            "dist": {
-                "type": "zip",
-                "url": "https://api.github.com/repos/pusher/pusher-http-php/zipball/058d8464246118110a341fc2e6e70c7c8b6a7f2c",
-                "reference": "058d8464246118110a341fc2e6e70c7c8b6a7f2c",
-                "shasum": ""
-            },
-            "require": {
-                "ext-curl": "*",
-                "ext-json": "*",
-                "guzzlehttp/guzzle": "^7.8.2 || ^8.0",
-                "guzzlehttp/promises": "^2.0.3 || ^3.0",
-                "guzzlehttp/psr7": "^2.6.3 || ^3.0",
-                "php": "^7.3|^8.0",
-                "psr/http-client": "^1.0",
-                "psr/log": "^1.0 || ^2.0 || ^3.0"
-            },
-            "require-dev": {
-                "overtrue/phplint": "^2.3",
-                "phpunit/phpunit": "^9.3"
-            },
-            "type": "library",
-            "extra": {
-                "branch-alias": {
-                    "dev-master": "5.0-dev"
-                }
-            },
-            "autoload": {
-                "psr-4": {
-                    "Pusher\\": "src/"
-                }
-            },
-            "notification-url": "https://packagist.org/downloads/",
-            "license": [
-                "MIT"
-            ],
-            "description": "Library for interacting with the Pusher REST API",
-            "keywords": [
-                "events",
-                "messaging",
-                "php-pusher-server",
-                "publish",
-                "push",
-                "pusher",
-                "real time",
-                "real-time",
-                "realtime",
-                "rest",
-                "trigger"
-            ],
-            "support": {
-                "issues": "https://github.com/pusher/pusher-http-php/issues",
-                "source": "https://github.com/pusher/pusher-http-php/tree/7.3.0"
-            },
-            "time": "2026-08-07T12:47:11+00:00"
-        },
-        {
             "name": "ramsey/collection",
             "version": "2.1.1",
             "source": {
@@ -5203,595 +3978,6 @@
                 "source": "https://github.com/ramsey/uuid/tree/4.10.0"
             },
             "time": "2026-11-14T23:23:20+00:00"
-        },
-        {
-            "name": "ratchet/rfc6455",
-            "version": "v0.4.1",
-            "source": {
-                "type": "git",
-                "url": "https://github.com/ratchetphp/RFC6455.git",
-                "reference": "9b05f371219cbaf9748b505f139617dd0715592b"
-            },
-            "dist": {
-                "type": "zip",
-                "url": "https://api.github.com/repos/ratchetphp/RFC6455/zipball/9b05f371219cbaf9748b505f139617dd0715592b",
-                "reference": "9b05f371219cbaf9748b505f139617dd0715592b",
-                "shasum": ""
-            },
-            "require": {
-                "php": ">=7.4",
-                "psr/http-factory-implementation": "^1.0",
-                "symfony/polyfill-php80": "^1.15"
-            },
-            "require-dev": {
-                "guzzlehttp/psr7": "^2.7",
-                "phpunit/phpunit": "^9.5",
-                "react/socket": "^1.3"
-            },
-            "type": "library",
-            "autoload": {
-                "psr-4": {
-                    "Ratchet\\RFC6455\\": "src"
-                }
-            },
-            "notification-url": "https://packagist.org/downloads/",
-            "license": [
-                "MIT"
-            ],
-            "authors": [
-                {
-                    "name": "Chris Boden",
-                    "email": "cboden@gmail.com",
-                    "role": "Developer"
-                },
-                {
-                    "name": "Matt Bonneau",
-                    "role": "Developer"
-                }
-            ],
-            "description": "RFC6455 WebSocket protocol handler",
-            "homepage": "http://socketo.me",
-            "keywords": [
-                "WebSockets",
-                "rfc6455",
-                "websocket"
-            ],
-            "support": {
-                "chat": "https://gitter.im/reactphp/reactphp",
-                "issues": "https://github.com/ratchetphp/RFC6455/issues",
-                "source": "https://github.com/ratchetphp/RFC6455/tree/v0.4.1"
-            },
-            "time": "2026-06-06T14:34:23+00:00"
-        },
-        {
-            "name": "react/cache",
-            "version": "v1.2.0",
-            "source": {
-                "type": "git",
-                "url": "https://github.com/reactphp/cache.git",
-                "reference": "d47c472b64aa5608225f47965a484b75c7817d5b"
-            },
-            "dist": {
-                "type": "zip",
-                "url": "https://api.github.com/repos/reactphp/cache/zipball/d47c472b64aa5608225f47965a484b75c7817d5b",
-                "reference": "d47c472b64aa5608225f47965a484b75c7817d5b",
-                "shasum": ""
-            },
-            "require": {
-                "php": ">=5.3.0",
-                "react/promise": "^3.0 || ^2.0 || ^1.1"
-            },
-            "require-dev": {
-                "phpunit/phpunit": "^9.5 || ^5.7 || ^4.8.35"
-            },
-            "type": "library",
-            "autoload": {
-                "psr-4": {
-                    "React\\Cache\\": "src/"
-                }
-            },
-            "notification-url": "https://packagist.org/downloads/",
-            "license": [
-                "MIT"
-            ],
-            "authors": [
-                {
-                    "name": "Christian Lück",
-                    "email": "christian@clue.engineering",
-                    "homepage": "https://clue.engineering/"
-                },
-                {
-                    "name": "Cees-Jan Kiewiet",
-                    "email": "reactphp@ceesjankiewiet.nl",
-                    "homepage": "https://wyrihaximus.net/"
-                },
-                {
-                    "name": "Jan Sorgalla",
-                    "email": "jsorgalla@gmail.com",
-                    "homepage": "https://sorgalla.com/"
-                },
-                {
-                    "name": "Chris Boden",
-                    "email": "cboden@gmail.com",
-                    "homepage": "https://cboden.dev/"
-                }
-            ],
-            "description": "Async, Promise-based cache interface for ReactPHP",
-            "keywords": [
-                "cache",
-                "caching",
-                "promise",
-                "reactphp"
-            ],
-            "support": {
-                "issues": "https://github.com/reactphp/cache/issues",
-                "source": "https://github.com/reactphp/cache/tree/v1.2.0"
-            },
-            "funding": [
-                {
-                    "url": "https://opencollective.com/reactphp",
-                    "type": "open_collective"
-                }
-            ],
-            "time": "2022-11-30T15:59:55+00:00"
-        },
-        {
-            "name": "react/dns",
-            "version": "v1.14.0",
-            "source": {
-                "type": "git",
-                "url": "https://github.com/reactphp/dns.git",
-                "reference": "7562c05391f42701c1fccf189c8225fece1cd7c3"
-            },
-            "dist": {
-                "type": "zip",
-                "url": "https://api.github.com/repos/reactphp/dns/zipball/7562c05391f42701c1fccf189c8225fece1cd7c3",
-                "reference": "7562c05391f42701c1fccf189c8225fece1cd7c3",
-                "shasum": ""
-            },
-            "require": {
-                "php": ">=5.3.0",
-                "react/cache": "^1.0 || ^0.6 || ^0.5",
-                "react/event-loop": "^1.2",
-                "react/promise": "^3.2 || ^2.7 || ^1.2.1"
-            },
-            "require-dev": {
-                "phpunit/phpunit": "^9.6 || ^5.7 || ^4.8.36",
-                "react/async": "^4.3 || ^3 || ^2",
-                "react/promise-timer": "^1.11"
-            },
-            "type": "library",
-            "autoload": {
-                "psr-4": {
-                    "React\\Dns\\": "src/"
-                }
-            },
-            "notification-url": "https://packagist.org/downloads/",
-            "license": [
-                "MIT"
-            ],
-            "authors": [
-                {
-                    "name": "Christian Lück",
-                    "email": "christian@clue.engineering",
-                    "homepage": "https://clue.engineering/"
-                },
-                {
-                    "name": "Cees-Jan Kiewiet",
-                    "email": "reactphp@ceesjankiewiet.nl",
-                    "homepage": "https://wyrihaximus.net/"
-                },
-                {
-                    "name": "Jan Sorgalla",
-                    "email": "jsorgalla@gmail.com",
-                    "homepage": "https://sorgalla.com/"
-                },
-                {
-                    "name": "Chris Boden",
-                    "email": "cboden@gmail.com",
-                    "homepage": "https://cboden.dev/"
-                }
-            ],
-            "description": "Async DNS resolver for ReactPHP",
-            "keywords": [
-                "async",
-                "dns",
-                "dns-resolver",
-                "reactphp"
-            ],
-            "support": {
-                "issues": "https://github.com/reactphp/dns/issues",
-                "source": "https://github.com/reactphp/dns/tree/v1.14.0"
-            },
-            "funding": [
-                {
-                    "url": "https://opencollective.com/reactphp",
-                    "type": "open_collective"
-                }
-            ],
-            "time": "2025-11-18T19:34:28+00:00"
-        },
-        {
-            "name": "react/event-loop",
-            "version": "v1.6.0",
-            "source": {
-                "type": "git",
-                "url": "https://github.com/reactphp/event-loop.git",
-                "reference": "ba276bda6083df7e0050fd9b33f66ad7a4ac747a"
-            },
-            "dist": {
-                "type": "zip",
-                "url": "https://api.github.com/repos/reactphp/event-loop/zipball/ba276bda6083df7e0050fd9b33f66ad7a4ac747a",
-                "reference": "ba276bda6083df7e0050fd9b33f66ad7a4ac747a",
-                "shasum": ""
-            },
-            "require": {
-                "php": ">=5.3.0"
-            },
-            "require-dev": {
-                "phpunit/phpunit": "^9.6 || ^5.7 || ^4.8.36"
-            },
-            "suggest": {
-                "ext-pcntl": "For signal handling support when using the StreamSelectLoop"
-            },
-            "type": "library",
-            "autoload": {
-                "psr-4": {
-                    "React\\EventLoop\\": "src/"
-                }
-            },
-            "notification-url": "https://packagist.org/downloads/",
-            "license": [
-                "MIT"
-            ],
-            "authors": [
-                {
-                    "name": "Christian Lück",
-                    "email": "christian@clue.engineering",
-                    "homepage": "https://clue.engineering/"
-                },
-                {
-                    "name": "Cees-Jan Kiewiet",
-                    "email": "reactphp@ceesjankiewiet.nl",
-                    "homepage": "https://wyrihaximus.net/"
-                },
-                {
-                    "name": "Jan Sorgalla",
-                    "email": "jsorgalla@gmail.com",
-                    "homepage": "https://sorgalla.com/"
-                },
-                {
-                    "name": "Chris Boden",
-                    "email": "cboden@gmail.com",
-                    "homepage": "https://cboden.dev/"
-                }
-            ],
-            "description": "ReactPHP's core reactor event loop that libraries can use for evented I/O.",
-            "keywords": [
-                "asynchronous",
-                "event-loop"
-            ],
-            "support": {
-                "issues": "https://github.com/reactphp/event-loop/issues",
-                "source": "https://github.com/reactphp/event-loop/tree/v1.6.0"
-            },
-            "funding": [
-                {
-                    "url": "https://opencollective.com/reactphp",
-                    "type": "open_collective"
-                }
-            ],
-            "time": "2025-11-17T20:46:25+00:00"
-        },
-        {
-            "name": "react/promise",
-            "version": "v3.3.0",
-            "source": {
-                "type": "git",
-                "url": "https://github.com/reactphp/promise.git",
-                "reference": "23444f53a813a3296c1368bb104793ce8d88f04a"
-            },
-            "dist": {
-                "type": "zip",
-                "url": "https://api.github.com/repos/reactphp/promise/zipball/23444f53a813a3296c1368bb104793ce8d88f04a",
-                "reference": "23444f53a813a3296c1368bb104793ce8d88f04a",
-                "shasum": ""
-            },
-            "require": {
-                "php": ">=7.1.0"
-            },
-            "require-dev": {
-                "phpstan/phpstan": "1.12.28 || 1.4.10",
-                "phpunit/phpunit": "^9.6 || ^7.5"
-            },
-            "type": "library",
-            "autoload": {
-                "files": [
-                    "src/functions_include.php"
-                ],
-                "psr-4": {
-                    "React\\Promise\\": "src/"
-                }
-            },
-            "notification-url": "https://packagist.org/downloads/",
-            "license": [
-                "MIT"
-            ],
-            "authors": [
-                {
-                    "name": "Jan Sorgalla",
-                    "email": "jsorgalla@gmail.com",
-                    "homepage": "https://sorgalla.com/"
-                },
-                {
-                    "name": "Christian Lück",
-                    "email": "christian@clue.engineering",
-                    "homepage": "https://clue.engineering/"
-                },
-                {
-                    "name": "Cees-Jan Kiewiet",
-                    "email": "reactphp@ceesjankiewiet.nl",
-                    "homepage": "https://wyrihaximus.net/"
-                },
-                {
-                    "name": "Chris Boden",
-                    "email": "cboden@gmail.com",
-                    "homepage": "https://cboden.dev/"
-                }
-            ],
-            "description": "A lightweight implementation of CommonJS Promises/A for PHP",
-            "keywords": [
-                "promise",
-                "promises"
-            ],
-            "support": {
-                "issues": "https://github.com/reactphp/promise/issues",
-                "source": "https://github.com/reactphp/promise/tree/v3.3.0"
-            },
-            "funding": [
-                {
-                    "url": "https://opencollective.com/reactphp",
-                    "type": "open_collective"
-                }
-            ],
-            "time": "2025-08-19T18:57:03+00:00"
-        },
-        {
-            "name": "react/promise-timer",
-            "version": "v1.11.0",
-            "source": {
-                "type": "git",
-                "url": "https://github.com/reactphp/promise-timer.git",
-                "reference": "4f70306ed66b8b44768941ca7f142092600fafc1"
-            },
-            "dist": {
-                "type": "zip",
-                "url": "https://api.github.com/repos/reactphp/promise-timer/zipball/4f70306ed66b8b44768941ca7f142092600fafc1",
-                "reference": "4f70306ed66b8b44768941ca7f142092600fafc1",
-                "shasum": ""
-            },
-            "require": {
-                "php": ">=5.3",
-                "react/event-loop": "^1.2",
-                "react/promise": "^3.2 || ^2.7.0 || ^1.2.1"
-            },
-            "require-dev": {
-                "phpunit/phpunit": "^9.6 || ^5.7 || ^4.8.36"
-            },
-            "type": "library",
-            "autoload": {
-                "files": [
-                    "src/functions_include.php"
-                ],
-                "psr-4": {
-                    "React\\Promise\\Timer\\": "src/"
-                }
-            },
-            "notification-url": "https://packagist.org/downloads/",
-            "license": [
-                "MIT"
-            ],
-            "authors": [
-                {
-                    "name": "Christian Lück",
-                    "email": "christian@clue.engineering",
-                    "homepage": "https://clue.engineering/"
-                },
-                {
-                    "name": "Cees-Jan Kiewiet",
-                    "email": "reactphp@ceesjankiewiet.nl",
-                    "homepage": "https://wyrihaximus.net/"
-                },
-                {
-                    "name": "Jan Sorgalla",
-                    "email": "jsorgalla@gmail.com",
-                    "homepage": "https://sorgalla.com/"
-                },
-                {
-                    "name": "Chris Boden",
-                    "email": "cboden@gmail.com",
-                    "homepage": "https://cboden.dev/"
-                }
-            ],
-            "description": "A trivial implementation of timeouts for Promises, built on top of ReactPHP.",
-            "homepage": "https://github.com/reactphp/promise-timer",
-            "keywords": [
-                "async",
-                "event-loop",
-                "promise",
-                "reactphp",
-                "timeout",
-                "timer"
-            ],
-            "support": {
-                "issues": "https://github.com/reactphp/promise-timer/issues",
-                "source": "https://github.com/reactphp/promise-timer/tree/v1.11.0"
-            },
-            "funding": [
-                {
-                    "url": "https://opencollective.com/reactphp",
-                    "type": "open_collective"
-                }
-            ],
-            "time": "2024-06-04T14:27:45+00:00"
-        },
-        {
-            "name": "react/socket",
-            "version": "v1.17.0",
-            "source": {
-                "type": "git",
-                "url": "https://github.com/reactphp/socket.git",
-                "reference": "ef5b17b81f6f60504c539313f94f2d826c5faa08"
-            },
-            "dist": {
-                "type": "zip",
-                "url": "https://api.github.com/repos/reactphp/socket/zipball/ef5b17b81f6f60504c539313f94f2d826c5faa08",
-                "reference": "ef5b17b81f6f60504c539313f94f2d826c5faa08",
-                "shasum": ""
-            },
-            "require": {
-                "evenement/evenement": "^3.0 || ^2.0 || ^1.0",
-                "php": ">=5.3.0",
-                "react/dns": "^1.13",
-                "react/event-loop": "^1.2",
-                "react/promise": "^3.2 || ^2.6 || ^1.2.1",
-                "react/stream": "^1.4"
-            },
-            "require-dev": {
-                "phpunit/phpunit": "^9.6 || ^5.7 || ^4.8.36",
-                "react/async": "^4.3 || ^3.3 || ^2",
-                "react/promise-stream": "^1.4",
-                "react/promise-timer": "^1.11"
-            },
-            "type": "library",
-            "autoload": {
-                "psr-4": {
-                    "React\\Socket\\": "src/"
-                }
-            },
-            "notification-url": "https://packagist.org/downloads/",
-            "license": [
-                "MIT"
-            ],
-            "authors": [
-                {
-                    "name": "Christian Lück",
-                    "email": "christian@clue.engineering",
-                    "homepage": "https://clue.engineering/"
-                },
-                {
-                    "name": "Cees-Jan Kiewiet",
-                    "email": "reactphp@ceesjankiewiet.nl",
-                    "homepage": "https://wyrihaximus.net/"
-                },
-                {
-                    "name": "Jan Sorgalla",
-                    "email": "jsorgalla@gmail.com",
-                    "homepage": "https://sorgalla.com/"
-                },
-                {
-                    "name": "Chris Boden",
-                    "email": "cboden@gmail.com",
-                    "homepage": "https://cboden.dev/"
-                }
-            ],
-            "description": "Async, streaming plaintext TCP/IP and secure TLS socket server and client connections for ReactPHP",
-            "keywords": [
-                "Connection",
-                "Socket",
-                "async",
-                "reactphp",
-                "stream"
-            ],
-            "support": {
-                "issues": "https://github.com/reactphp/socket/issues",
-                "source": "https://github.com/reactphp/socket/tree/v1.17.0"
-            },
-            "funding": [
-                {
-                    "url": "https://opencollective.com/reactphp",
-                    "type": "open_collective"
-                }
-            ],
-            "time": "2025-11-19T20:47:34+00:00"
-        },
-        {
-            "name": "react/stream",
-            "version": "v1.4.0",
-            "source": {
-                "type": "git",
-                "url": "https://github.com/reactphp/stream.git",
-                "reference": "1e5b0acb8fe55143b5b426817155190eb6f5b18d"
-            },
-            "dist": {
-                "type": "zip",
-                "url": "https://api.github.com/repos/reactphp/stream/zipball/1e5b0acb8fe55143b5b426817155190eb6f5b18d",
-                "reference": "1e5b0acb8fe55143b5b426817155190eb6f5b18d",
-                "shasum": ""
-            },
-            "require": {
-                "evenement/evenement": "^3.0 || ^2.0 || ^1.0",
-                "php": ">=5.3.8",
-                "react/event-loop": "^1.2"
-            },
-            "require-dev": {
-                "clue/stream-filter": "~1.2",
-                "phpunit/phpunit": "^9.6 || ^5.7 || ^4.8.36"
-            },
-            "type": "library",
-            "autoload": {
-                "psr-4": {
-                    "React\\Stream\\": "src/"
-                }
-            },
-            "notification-url": "https://packagist.org/downloads/",
-            "license": [
-                "MIT"
-            ],
-            "authors": [
-                {
-                    "name": "Christian Lück",
-                    "email": "christian@clue.engineering",
-                    "homepage": "https://clue.engineering/"
-                },
-                {
-                    "name": "Cees-Jan Kiewiet",
-                    "email": "reactphp@ceesjankiewiet.nl",
-                    "homepage": "https://wyrihaximus.net/"
-                },
-                {
-                    "name": "Jan Sorgalla",
-                    "email": "jsorgalla@gmail.com",
-                    "homepage": "https://sorgalla.com/"
-                },
-                {
-                    "name": "Chris Boden",
-                    "email": "cboden@gmail.com",
-                    "homepage": "https://cboden.dev/"
-                }
-            ],
-            "description": "Event-driven readable and writable streams for non-blocking I/O in ReactPHP",
-            "keywords": [
-                "event-driven",
-                "io",
-                "non-blocking",
-                "pipe",
-                "reactphp",
-                "readable",
-                "stream",
-                "writable"
-            ],
-            "support": {
-                "issues": "https://github.com/reactphp/stream/issues",
-                "source": "https://github.com/reactphp/stream/tree/v1.4.0"
-            },
-            "funding": [
-                {
-                    "url": "https://opencollective.com/reactphp",
-                    "type": "open_collective"
-                }
-            ],
-            "time": "2024-06-11T12:45:25+00:00"
         },
         {
             "name": "symfony/clock",
@@ -8718,10 +6904,8 @@
     "aliases": [],
     "minimum-stability": "stable",
     "stability-flags": {
-        "flexcrm/audit": 20,
-        "flexcrm/company-feed": 20,
-        "flexcrm/messenger": 20,
-        "flexcrm/notifications": 20
+        "flexcrm/mod-audit": 20,
+        "flexcrm/mod-feed": 20
     },
     "prefer-stable": true,
     "prefer-lowest": false,

@@ -4,13 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Audit\Infrastructure\Transport;
 
-use FlexCrm\Modules\Audit\Application\Webhooks\Services\WebhookControl;
-use FlexCrm\Modules\Audit\Infrastructure\Webhooks\OutboundWebhookOutboxConsumer;
-
 use FlexChassis\Kernel\Database\TenantSqlTransaction;
 use FlexChassis\Kernel\Database\TransactionState;
 use FlexChassis\Kernel\Events\EventEnvelope;
 use FlexChassis\Kernel\Scope\ScopeContext;
+use FlexChassis\Outbox\Routing\OutboxConsumerNames;
 use FlexChassis\Outbox\Transport\Nats64ShardSubjectRouter;
 use FlexChassis\Outbox\Transport\NatsJetStreamTriggerSeam;
 use FlexCrm\Modules\Audit\Application\Ports\AuditTransportState;
@@ -23,12 +21,17 @@ use Throwable;
 
 final readonly class NatsJetStreamEventPublisher implements EventPublisherPort
 {
+    private OutboxConsumerNames $consumerRouting;
+
     public function __construct(
         private ConnectionInterface $db,
         private PostgresOutboxEventPublisher $primary,
         private AuditTransportState $state,
         private NatsJetStreamTriggerSeam $seam,
-    ) {}
+        ?OutboxConsumerNames $consumerRouting = null,
+    ) {
+        $this->consumerRouting = $consumerRouting ?? PostgresOutboxEventPublisher::defaultRouting();
+    }
 
     public function publish(object $scope, object $event, array $consumers = []): PublishedEventReceipt
     {
@@ -36,9 +39,7 @@ final readonly class NatsJetStreamEventPublisher implements EventPublisherPort
             throw new InvalidArgumentException('Audit event publishing requires ScopeContext and EventEnvelope.');
         }
         self::requireScope($scope, $event);
-        if ($event->producerCell === 'comms' && $event->scopeId !== null && in_array($event->eventType, WebhookControl::EVENT_TYPES, true)) {
-            $consumers[] = OutboundWebhookOutboxConsumer::CONSUMER;
-        }
+        $consumers = $this->consumerRouting->consumersFor($event, $consumers);
 
         if (!$this->state->active($scope)) {
             return $this->primary->publish($scope, $event, $consumers);

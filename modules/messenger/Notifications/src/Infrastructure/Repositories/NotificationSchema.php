@@ -11,14 +11,20 @@ final class NotificationSchema
     public function install(): void
     {
         DB::unprepared(<<<'SQL'
-            GRANT SELECT (post_id, company_id, user_id, status) ON social.feed_announcement_targets TO comms_social_worker;
-            GRANT SELECT (post_id, company_id, surface_kind, requires_ack) ON social.feed_post_meta TO comms_social_worker;
-            CREATE POLICY ntf_announcement_meta ON social.feed_post_meta FOR SELECT TO comms_social_worker
-                USING ((SELECT NULLIF(pg_catalog.current_setting('flexcrm.account_id', true), '')::uuid) IS NOT NULL
-                    AND (SELECT pg_catalog.current_setting('flexcrm.company_mode', true)) = 'system');
-            CREATE POLICY ntf_announcement_targets ON social.feed_announcement_targets FOR SELECT TO comms_social_worker
-                USING ((SELECT NULLIF(pg_catalog.current_setting('flexcrm.account_id', true), '')::uuid) IS NOT NULL
-                    AND (SELECT pg_catalog.current_setting('flexcrm.company_mode', true)) = 'system');
+            CREATE SCHEMA IF NOT EXISTS notifications;
+
+            CREATE TABLE notifications.ntf_group_members_ref (
+                account_id uuid NOT NULL,
+                company_id uuid NOT NULL,
+                group_id uuid NOT NULL,
+                user_id uuid NOT NULL,
+                state text NOT NULL CHECK (state IN ('active', 'left')),
+                revision bigint NOT NULL DEFAULT 1 CHECK (revision >= 1),
+                updated_at timestamptz NOT NULL DEFAULT pg_catalog.clock_timestamp(),
+                PRIMARY KEY (company_id, group_id, user_id)
+            );
+            CREATE INDEX ntf_group_members_ref_user ON notifications.ntf_group_members_ref (company_id, user_id, group_id)
+                WHERE state = 'active';
 
             CREATE TABLE audit.ntf_notifications (
                 id uuid PRIMARY KEY DEFAULT pg_catalog.uuidv7(),
@@ -102,13 +108,11 @@ final class NotificationSchema
     public function uninstall(): void
     {
         DB::unprepared(<<<'SQL'
-            REVOKE SELECT (post_id, company_id, surface_kind, requires_ack) ON social.feed_post_meta FROM comms_social_worker;
-            REVOKE SELECT (post_id, company_id, user_id, status) ON social.feed_announcement_targets FROM comms_social_worker;
-            DROP POLICY ntf_announcement_meta ON social.feed_post_meta;
-            DROP POLICY ntf_announcement_targets ON social.feed_announcement_targets;
             DROP FUNCTION audit.can_subscribe_realtime_scope_v1(text, uuid);
             DROP FUNCTION audit.dispatch_notification_v1(uuid, uuid, uuid, text, text, text, jsonb, boolean);
             REVOKE USAGE ON SCHEMA audit FROM org_tree_reader;
+            REVOKE USAGE ON SCHEMA notifications FROM org_tree_reader;
+            DROP TABLE notifications.ntf_group_members_ref;
             DROP TABLE audit.ntf_realtime_delivery_intents, audit.ntf_preferences, audit.ntf_notifications;
             SQL);
     }
@@ -154,6 +158,17 @@ final class NotificationSchema
             CREATE POLICY ntf_preferences_deny_delete ON audit.ntf_preferences FOR DELETE TO comms_social_runtime, comms_social_worker USING ({$account} AND false);
             CREATE POLICY ntf_preferences_system ON audit.ntf_preferences FOR ALL TO comms_social_maintenance, comms_social_migrator USING ({$worker}) WITH CHECK ({$worker});
             GRANT INSERT ON audit.ntf_realtime_delivery_intents TO {$definer};
-            CREATE POLICY ntf_producer_intent ON audit.ntf_realtime_delivery_intents FOR INSERT TO {$definer} WITH CHECK ({$writer});");
+            CREATE POLICY ntf_producer_intent ON audit.ntf_realtime_delivery_intents FOR INSERT TO {$definer} WITH CHECK ({$writer});
+            ALTER TABLE notifications.ntf_group_members_ref ENABLE ROW LEVEL SECURITY;
+            ALTER TABLE notifications.ntf_group_members_ref FORCE ROW LEVEL SECURITY;
+            REVOKE ALL ON notifications.ntf_group_members_ref FROM PUBLIC, comms_social_runtime, comms_social_worker;
+            GRANT USAGE ON SCHEMA notifications TO org_tree_reader, comms_social_runtime, comms_social_worker;
+            GRANT SELECT ON notifications.ntf_group_members_ref TO org_tree_reader;
+            GRANT SELECT, INSERT, UPDATE (state, revision, updated_at) ON notifications.ntf_group_members_ref TO comms_social_worker;
+            CREATE POLICY ntf_group_members_worker_read ON notifications.ntf_group_members_ref FOR SELECT TO comms_social_worker USING ({$worker});
+            CREATE POLICY ntf_group_members_worker_insert ON notifications.ntf_group_members_ref FOR INSERT TO comms_social_worker WITH CHECK ({$worker});
+            CREATE POLICY ntf_group_members_worker_update ON notifications.ntf_group_members_ref FOR UPDATE TO comms_social_worker USING ({$worker}) WITH CHECK ({$worker});
+            CREATE POLICY ntf_group_members_deny_delete ON notifications.ntf_group_members_ref FOR DELETE TO comms_social_runtime, comms_social_worker USING ({$account} AND false);
+            CREATE POLICY ntf_group_members_system ON notifications.ntf_group_members_ref FOR ALL TO comms_social_maintenance, comms_social_migrator USING ({$worker}) WITH CHECK ({$worker});");
     }
 }

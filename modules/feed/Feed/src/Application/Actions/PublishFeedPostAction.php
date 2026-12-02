@@ -14,6 +14,9 @@ use FlexCrm\Modules\Feed\Contracts\CompanyFeedStorePort;
 use FlexCrm\Modules\Feed\Contracts\FeedPost;
 use FlexCrm\Modules\Feed\Contracts\FeedProblem;
 use FlexCrm\Modules\Feed\Domain\FeedAccess;
+use FlexCrm\Modules\Feed\Domain\ValueObjects\FeedRichDocument;
+use Illuminate\Database\ConnectionResolverInterface;
+use LogicException;
 
 final readonly class PublishFeedPostAction
 {
@@ -24,6 +27,7 @@ final readonly class PublishFeedPostAction
         private FeedEntitlements $entitlements,
         private AnnouncementReminders $reminders,
         private FeedEvents $events,
+        private ?ConnectionResolverInterface $connections = null,
     ) {}
 
     /** @return array{post_id:string,reminders_scheduled?:bool} */
@@ -52,10 +56,17 @@ final readonly class PublishFeedPostAction
             $this->entitlements->requireFeature($access, 'soc.announcements.requires_ack');
         }
 
-        $this->transaction->run($access->scope, function () use ($access, $post): void {
-            if ($this->store->publish($access, $post) !== $post->id) {
-                throw new \LogicException('Feed backend returned a different canonical post ID.');
-            }
+        if ($this->connections !== null && $this->connections->connection('pgsql')->transactionLevel() !== 0) {
+            throw new LogicException('PublishFeedPostAction must start outside any open database transaction.');
+        }
+
+        // Tx1: Execute SocKit post publication strictly outside any outer database transaction.
+        $externalId = $this->store->publish($access, $post);
+        $document = $post->body === null ? null : FeedRichDocument::fromPlainText($post->body)->toArray();
+
+        // Tx2: Idempotent host projection + announcement target enrollment + outbox event.
+        $this->transaction->run($access->scope, function () use ($access, $post, $externalId, $document): void {
+            $this->publication->add($access, $post, $this->store->driver(), $externalId, $document);
             if ($post->requiresAck) {
                 $this->publication->enrollTargets($post->id);
             }

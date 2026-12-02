@@ -1,12 +1,11 @@
 {
     "name": "flexcrm/mod-feed",
-    "description": "FlexCRM Comms company feed",
+    "description": "FlexCRM company feed",
     "license": "proprietary",
     "type": "library",
     "require": {
         "php": "^8.6",
         "laravel/framework": "^13.44",
-        "axiomasoft/chatom": "^1.0",
         "axiomasoft/sockit": "0.1.0",
         "axiomasoft/sockit-groups": "0.1.0",
         "axiomasoft/sockit-posts": "0.1.0",
@@ -14,10 +13,7 @@
     },
     "autoload": {
         "psr-4": {
-            "FlexCrm\\Modules\\Feed\\": "src/",
-            "FlexCrm\\Modules\\Messenger\\Application\\Erasure\\": "src/Application/Erasure/",
-            "FlexCrm\\Modules\\Messenger\\Infrastructure\\Erasure\\": "src/Infrastructure/Erasure/",
-            "FlexCrm\\Modules\\Messenger\\Presentation\\Http\\Erasure\\": "src/Presentation/Http/Erasure/"
+            "FlexCrm\\Modules\\Feed\\": "src/"
         }
     }
 }

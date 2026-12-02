@@ -2,20 +2,24 @@
 
 declare(strict_types=1);
 
-use FlexCrm\Modules\Audit\Presentation\Http\Webhooks\WebhookController;
+use FlexCrm\Modules\Messenger\Presentation\Wire\MessengerErasureWireController;
+use FlexCrm\Modules\Notifications\Presentation\Wire\NotificationDispatchWireController;
+use Illuminate\Routing\Route;
 use Illuminate\Routing\Router;
 
 $app = app();
 $router = $app->make(Router::class);
 
-$router->prefix('v1/webhooks')->group(static function (Router $router): void {
-    $router->get('subscriptions', [WebhookController::class, 'subscriptions']);
-    $router->post('subscriptions', [WebhookController::class, 'create']);
-    $router->patch('subscriptions/{id}', [WebhookController::class, 'update'])->whereUuid('id');
-    $router->delete('subscriptions/{id}', [WebhookController::class, 'delete'])->whereUuid('id');
-    $router->post('subscriptions/{id}/rotate-secret', [WebhookController::class, 'rotate'])->whereUuid('id');
-    $router->post('subscriptions/{id}/test', [WebhookController::class, 'test'])->whereUuid('id');
-    $router->get('deliveries', [WebhookController::class, 'deliveries']);
-    $router->get('deliveries/{id}', [WebhookController::class, 'delivery'])->whereUuid('id');
-    $router->post('deliveries/{id}/replay', [WebhookController::class, 'replay'])->whereUuid('id');
-});
+// Wire endpoints stay outside Laravel's automatic /api prefix.
+$purgeAction = MessengerErasureWireController::class.'@purgeSubject';
+$router->getRoutes()->add((new Route(['POST'], ltrim(MessengerErasureWireController::PURGE_PATH, '/'),
+    ['uses' => $purgeAction, 'controller' => $purgeAction, 'middleware' => ['api']]))->setRouter($router)->setContainer($app));
+
+$statusAction = MessengerErasureWireController::class.'@getStatus';
+$router->getRoutes()->add((new Route(['GET'], ltrim(MessengerErasureWireController::STATUS_PATH, '/'),
+    ['uses' => $statusAction, 'controller' => $statusAction, 'middleware' => ['api']]))
+    ->whereUuid('erasure_job_id')->setRouter($router)->setContainer($app));
+
+$dispatchAction = NotificationDispatchWireController::class.'@__invoke';
+$router->getRoutes()->add((new Route(['POST'], ltrim(NotificationDispatchWireController::PATH, '/'),
+    ['uses' => $dispatchAction, 'controller' => $dispatchAction, 'middleware' => ['api']]))->setRouter($router)->setContainer($app));

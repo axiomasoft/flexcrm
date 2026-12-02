@@ -8,9 +8,10 @@ use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexChassis\Outbox\Contracts\ConsumedDelivery;
 use FlexChassis\Outbox\Contracts\ConsumerHandlerInterface;
 use FlexCrm\Modules\Notifications\Application\Actions\DispatchNotificationBatchHandler;
+use FlexCrm\Modules\Notifications\Application\Ports\NotificationEventStore;
 use FlexCrm\Modules\Notifications\Domain\NotificationInput;
 use FlexCrm\Modules\Notifications\Infrastructure\NotificationProcessScope;
-use FlexCrm\Modules\Notifications\Application\Ports\NotificationEventStore;
+use FlexCrm\Modules\Notifications\Infrastructure\Repositories\PgGroupMembersRef;
 use RuntimeException;
 
 final readonly class NotificationEvents implements ConsumerHandlerInterface
@@ -26,6 +27,7 @@ final readonly class NotificationEvents implements ConsumerHandlerInterface
         private NotificationProcessScope $scopes,
         private NotificationEventStore $repository,
         private DispatchNotificationBatchHandler $dispatch,
+        private ?PgGroupMembersRef $groupMembers = null,
     ) {}
 
     public function consumerName(): string
@@ -40,7 +42,7 @@ final readonly class NotificationEvents implements ConsumerHandlerInterface
             return;
         }
         if ($event->eventType === 'webhook.subscription.paused') {
-            $scope = $this->scope($delivery, 'comms', 'intra_account');
+            $scope = $this->scope($delivery, 'feed', 'intra_account');
             if (($event->payload['is_mandatory_immediate'] ?? null) !== true) {
                 throw new RuntimeException('Automatic webhook pause requires mandatory notification.');
             }
@@ -56,10 +58,20 @@ final readonly class NotificationEvents implements ConsumerHandlerInterface
 
             return;
         }
+        if (in_array($event->eventType, ['soc.group.member_joined', 'soc.group.member_left'], true)) {
+            $scope = $this->scope($delivery, 'feed', 'intra_account');
+            $company = NotificationInput::uuid($event->scopeId);
+            $group = NotificationInput::uuid($event->payload['group_id'] ?? null);
+            $user = NotificationInput::uuid($event->payload['user_id'] ?? null);
+            $state = $event->eventType === 'soc.group.member_joined' ? 'active' : 'left';
+            $this->groupMembers?->sync($scope, $company, $group, $user, $state, $event->revision);
+
+            return;
+        }
         if (!in_array($event->eventType, ['soc.post.published', 'soc.post.ack_reminder_due'], true)) {
             return;
         }
-        $scope = $this->scope($delivery, 'comms', 'intra_account');
+        $scope = $this->scope($delivery, 'feed', 'intra_account');
         $company = NotificationInput::uuid($event->scopeId);
         $post = NotificationInput::uuid($event->payload['post_id'] ?? null);
         if (($event->payload['is_mandatory_immediate'] ?? null) !== true) {
@@ -72,14 +84,7 @@ final readonly class NotificationEvents implements ConsumerHandlerInterface
 
             return;
         }
-
-        $cursor = null;
-        do {
-            $cursor = $this->repository->forTargets($scope, $company, $post, $event->eventId, $cursor,
-                fn (array $users, bool $personal) => $this->dispatch->handle($company, array_map(
-                    fn (string $user): object => $this->ackItem($event->eventId, $user, $post), $users,
-                ), $personal));
-        } while ($cursor !== null);
+        // Announcement fanout for soc.post.published runs in FeedAnnouncementFanoutJob over Wire RPC.
     }
 
     public function handleRevocation(ConsumedDelivery $delivery): bool

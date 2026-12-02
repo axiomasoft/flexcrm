@@ -1,7 +1,7 @@
 deptrac:
   paths:
-    - ../../modules/audit
-    - ../../modules/feed
+    - ../../modules/feed/Audit
+    - ../../modules/feed/Feed
   exclude_files:
     - '#/(?:tests|vendor)/#'
   layers:
@@ -10,19 +10,16 @@ deptrac:
         - { type: classLike, value: '^FlexCrm\\Modules\\Audit\\Contracts\\' }
     - name: Audit_Internal
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\Audit\\(?!Contracts\\|Application\\Webhooks(?:\\|$)|Infrastructure\\Webhooks(?:\\|$)|Presentation\\Http\\Webhooks(?:\\|$))' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\Audit\\(?!Contracts\\)' }
     - name: Feed_Contracts
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\Feed\\Contracts\\' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\Feed\\(?:Contracts|Domain\\Contracts)\\' }
     - name: Feed_Internal
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\Feed\\(?!Contracts\\)' }
-        - { type: classLike, value: '^FlexCrm\\Modules\\Messenger\\Application\\Erasure(?:\\|$)' }
-        - { type: classLike, value: '^FlexCrm\\Modules\\Messenger\\Infrastructure\\Erasure(?:\\|$)' }
-        - { type: classLike, value: '^FlexCrm\\Modules\\Messenger\\Presentation\\Http\\Erasure(?:\\|$)' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\Feed\\(?!Contracts\\|Domain\\Contracts\\)' }
   ruleset:
     Audit_Contracts: []
-    Audit_Internal: [Audit_Contracts]
+    Audit_Internal: [Audit_Contracts, Feed_Contracts]
     Feed_Contracts: []
-    Feed_Internal: [Feed_Contracts, Audit_Contracts]
+    Feed_Internal: [Feed_Contracts]
   skip_violations: {}

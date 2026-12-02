@@ -13,17 +13,16 @@ use FlexChassis\Wire\Client\WireClient;
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
 use FlexChassis\Wire\Server\{AuthzSnapshot, PgAccessEpochFence, WireActiveSession, WireCall};
 use FlexCrm\Modules\Audit\Application\Actions\AppendAuditRecordAction;
+use FlexCrm\Modules\Audit\Application\Erasure\Ports\ErasureParticipants;
+use FlexCrm\Modules\Audit\Application\Erasure\Services\SubjectErasureOrchestrator;
+use FlexCrm\Modules\Audit\Infrastructure\Erasure\Repositories\{PgErasureInventory, PgErasureJobs, PgFinalizeErasure};
+use FlexCrm\Modules\Audit\Infrastructure\Erasure\{
+    AuditErasureEvidence, CommsErasureParticipants, EraseSubjectWireEndpoint, ErasureWireAdmission,
+    ErasureWorker, KnowKitErasureReceiptConsumer, WireErasureFiles, WireErasureMessenger, WireKnowKitSubjectPurge,
+};
 use FlexCrm\Modules\Audit\Infrastructure\Security\AuditSignedGrant;
-use FlexCrm\Modules\Messenger\Application\Erasure\Ports\ErasureParticipants;
-use FlexCrm\Modules\Messenger\Application\Erasure\Services\SubjectErasureOrchestrator;
-use FlexCrm\Modules\Messenger\Infrastructure\Erasure\Repositories\{PgErasureContent, PgErasureInventory};
-use FlexCrm\Modules\Messenger\Infrastructure\Erasure\Repositories\{PgErasureJobs, PgFinalizeErasure};
-use FlexCrm\Modules\Messenger\Infrastructure\Erasure\{AuditErasureEvidence, EraseSubjectWireEndpoint, ErasureWireAdmission};
-use FlexCrm\Modules\Messenger\Infrastructure\Erasure\{CommsErasureParticipants, ErasureWorker, KnowKitErasureReceiptConsumer, WireErasureFiles, WireKnowKitSubjectPurge};
-use FlexCrm\Modules\Messenger\Presentation\Http\Erasure\ErasureController;
-use FlexCrm\Modules\Notifications\Application\Ports\RealtimeSessions;
-use FlexCrm\Modules\Notifications\Contracts\RealtimePublisherPort;
-use FlexCrm\Modules\Notifications\Infrastructure\Realtime\ReverbRealtimePublisher;
+use FlexCrm\Modules\Audit\Presentation\Http\Erasure\ErasureController;
+use FlexCrm\Modules\Feed\Domain\Contracts\FeedSubjectErasure;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\{ConnectionInterface, DatabaseManager};
 use Illuminate\Http\Client\Factory;
@@ -57,7 +56,7 @@ final class ErasureBindings
             $app->bind(SubjectErasureOrchestrator::class, static function ($app): SubjectErasureOrchestrator {
                 $db = $app->make(DatabaseManager::class)->connection('pgsql');
                 $audit = new AuditErasureEvidence($app->make(AppendAuditRecordAction::class)->handle(...));
-                $secrets = new FileSecrets((string) (getenv('COMMS_ERASURE_KEY_DIR') ?: '/run/secrets/comms/erasure'));
+                $secrets = new FileSecrets((string) (getenv('FEED_ERASURE_KEY_DIR') ?: getenv('COMMS_ERASURE_KEY_DIR') ?: '/run/secrets/feed/erasure'));
 
                 return new SubjectErasureOrchestrator(new PgErasureJobs($db), $app->make(ErasureParticipants::class),
                     new PgFinalizeErasure($db, $audit, $secrets));
@@ -78,23 +77,22 @@ final class ErasureBindings
     {
         $db = $app->make(DatabaseManager::class)->connection('pgsql');
         $wire = $app->make(WireClient::class);
+        $feedErasure = $app->make(FeedSubjectErasure::class);
 
         return new CommsErasureParticipants(
-            new PgErasureInventory($db),
-            new PgErasureContent($db, $app->make(\Chatom\Messages\Contracts\Messages::class)),
-            $app->make(RealtimeSessions::class),
-            $app->make(RealtimePublisherPort::class),
+            new PgErasureInventory($db, $feedErasure),
+            $feedErasure,
+            new WireErasureMessenger($wire),
             new WireErasureFiles($wire),
             new WireKnowKitSubjectPurge($wire),
-            new FileSecrets((string) (getenv('COMMS_ERASURE_KEY_DIR') ?: '/run/secrets/comms/erasure')),
+            new FileSecrets((string) (getenv('FEED_ERASURE_KEY_DIR') ?: getenv('COMMS_ERASURE_KEY_DIR') ?: '/run/secrets/feed/erasure')),
             static fn (ScopeContext $scope, string $peer) => CellRuntimeBindings::wireIdentity($app, $scope, $peer),
             static function () use ($app): void {
                 $app->make(ConnectionHygiene::class)->assertIdle();
-                $app->make(ReverbRealtimePublisher::class)->probe();
                 $redis = $app->make('redis');
-                $redis->connection('reverb_state')->ping();
                 $redis->connection('cache')->ping();
                 foreach ([
+                    'FLEXCRM_MESSENGER_WIRE_ORIGIN' => WireErasureMessenger::PURGE_PATH,
                     'FLEXCRM_FILES_WIRE_ORIGIN' => '/internal/v1/files/nodes/request-erasure',
                     'FLEXCRM_AI_WIRE_ORIGIN' => WireKnowKitSubjectPurge::PATH,
                 ] as $setting => $path) {

@@ -1,6 +1,6 @@
 {
     "name": "flexcrm/app-messenger",
-    "description": "FlexCRM Messenger, Notifications, Webhooks & Reverb Cell",
+    "description": "FlexCRM Messenger, Notifications & Reverb Cell",
     "type": "project",
     "license": "proprietary",
     "require": {

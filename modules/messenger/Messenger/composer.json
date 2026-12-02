@@ -12,10 +12,7 @@
     },
     "autoload": {
         "psr-4": {
-            "FlexCrm\\Modules\\Messenger\\": "src/",
-            "FlexCrm\\Modules\\Audit\\Application\\Webhooks\\": "src/Application/Webhooks/",
-            "FlexCrm\\Modules\\Audit\\Infrastructure\\Webhooks\\": "src/Infrastructure/Webhooks/",
-            "FlexCrm\\Modules\\Audit\\Presentation\\Http\\Webhooks\\": "src/Presentation/Http/Webhooks/"
+            "FlexCrm\\Modules\\Messenger\\": "src/"
         }
     }
 }

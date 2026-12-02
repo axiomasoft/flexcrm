@@ -35,9 +35,9 @@ final class RealtimeAudienceFunction
                             WHERE m.department_id = p_resource AND m.company_id = cm.company_id AND m.user_id = u.id AND d.deleted_at IS NULL
                         )
                         WHEN 'group' THEN EXISTS (
-                            SELECT 1 FROM social.sck_group_members m JOIN social.sck_groups g ON g.id = m.group_id
-                            WHERE m.group_id = p_resource AND m.actor_ref = 'user:' || u.id::text AND m.state = 'active'
-                                AND g.host_type = 'group' AND split_part(g.host_key, ':', 1) = cm.company_id::text
+                            SELECT 1 FROM notifications.ntf_group_members_ref gm
+                            WHERE gm.company_id = cm.company_id AND gm.group_id = p_resource
+                                AND gm.user_id = u.id AND gm.state = 'active'
                         )
                         ELSE false
                         END

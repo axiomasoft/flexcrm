@@ -2,4 +2,11 @@
 
 declare(strict_types=1);
 
-return require dirname(__DIR__, 3).'/modules/messenger/Notifications/config/broadcasting.php';
+return [
+    'default' => env('BROADCAST_CONNECTION', 'null'),
+    'connections' => [
+        'null' => [
+            'driver' => 'null',
+        ],
+    ],
+];

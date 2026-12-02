@@ -7,8 +7,8 @@ namespace FlexCrm\Modules\Feed\Infrastructure\Repositories;
 use DateTimeImmutable;
 use DateTimeZone;
 use FlexChassis\Kernel\Scope\ScopeContext;
+use FlexChassis\Outbox\Routing\OutboxConsumerNames;
 use FlexChassis\Outbox\Writer\OutboxWriter;
-use FlexCrm\Modules\Audit\Infrastructure\Webhooks\OutboundWebhookOutboxConsumer;
 use FlexCrm\Modules\Feed\Application\Ports\FeedEvents;
 use FlexCrm\Modules\Feed\Contracts\FeedPost;
 use FlexCrm\Modules\Feed\Domain\AckReminder;
@@ -18,7 +18,13 @@ use RuntimeException;
 
 final readonly class PgFeedEvents implements FeedEvents
 {
-    public function __construct(private FeedDatabase $database, private OutboxWriter $outbox = new OutboxWriter(rejectFloats: true)) {}
+    private const string WEBHOOK_OUTBOUND_CONSUMER = 'audit.webhook_outbound';
+
+    public function __construct(
+        private FeedDatabase $database,
+        private OutboxWriter $outbox = new OutboxWriter(rejectFloats: true),
+        private OutboxConsumerNames $consumerRouting = new OutboxConsumerNames(aliases: ['webhook_outbound' => self::WEBHOOK_OUTBOUND_CONSUMER]),
+    ) {}
 
     public function published(FeedAccess $access, FeedPost $post): void
     {
@@ -82,7 +88,7 @@ final readonly class PgFeedEvents implements FeedEvents
         $envelope = $this->outbox->buildEnvelope(
             eventId: $id,
             eventType: $type,
-            producerCell: 'comms',
+            producerCell: 'feed',
             routingScope: 'intra_account',
             accountId: $scope->accountId,
             scopeId: $scope->scopeId,
@@ -105,7 +111,7 @@ final readonly class PgFeedEvents implements FeedEvents
             $envelope,
             [
                 'events_audit',
-                OutboundWebhookOutboxConsumer::CONSUMER,
+                $this->consumerRouting->resolve('webhook_outbound', self::WEBHOOK_OUTBOUND_CONSUMER) ?? self::WEBHOOK_OUTBOUND_CONSUMER,
                 ...(($payload['is_mandatory_immediate'] ?? false) ? ['notifications'] : []),
             ],
         );

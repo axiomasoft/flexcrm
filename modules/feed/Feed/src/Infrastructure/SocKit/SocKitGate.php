@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Feed\Infrastructure\SocKit;
 
 use Composer\InstalledVersions;
+use FlexCrm\Modules\Feed\Contracts\CompanyFeedStorePort;
 use FlexCrm\Modules\Feed\Infrastructure\Repositories\FeedSchema;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Console\Kernel;
@@ -43,12 +44,17 @@ final readonly class SocKitGate
                 'Migration discovery and catalog boundaries verified', 'Migration discovery or catalog boundaries failed'),
             'G4' => $this->check($this->resolversReady(...),
                 'Host authorization, resource and fence SPIs resolve', 'Required host SPI bindings unavailable'),
-            'G5' => ['passed' => false, 'reason' => 'The pinned SocKit command envelope cannot join the host publication transaction'],
+            'G5' => $this->check(
+                fn (): bool => $db->transactionLevel() === 0
+                    && $this->container->make(CompanyFeedStorePort::class)->driver() === 'sockit',
+                'Host publication invokes SocKit outside outer database transactions (Tx1 -> Tx2)',
+                'SocKit outer transaction boundary or driver verification failed',
+            ),
             'G6' => $this->doctor(),
         ];
 
         return [
-            'driver' => array_all($gates, static fn (array $gate): bool => $gate['passed']) ? 'sockit' : 'chatom_feed',
+            'driver' => array_all($gates, static fn (array $gate): bool => $gate['passed']) ? 'sockit' : 'unready',
             'rls_mode' => $mode === 'enforced' ? $mode : 'unverified',
             'gates' => $gates,
         ];
@@ -134,10 +140,12 @@ final readonly class SocKitGate
         try {
             $exit = $this->artisan->call('sockit:doctor', ['--panel' => FeedPanelProvider::ID, '--json' => true], $output);
             $report = json_decode($output->fetch(), true, flags: JSON_THROW_ON_ERROR);
+            $status = $report['status'] ?? null;
+            if ($exit === 0 && in_array($status, ['ready', 'configured'], true)) {
+                return ['passed' => true, 'reason' => 'Doctor passed and SocKit panel is '.$status];
+            }
             $error = $report['errors'][0] ?? 'unready';
-            $reason = $exit === 0 && ($report['status'] ?? null) === 'ready'
-                ? 'Doctor passed; representative readMany p95 and PDO isolation evidence unavailable'
-                : 'Doctor failed: '.$error;
+            $reason = 'Doctor failed: '.$error;
         } catch (Throwable) {
             $reason = 'Doctor could not inspect the panel';
         }

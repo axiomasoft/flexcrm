@@ -13,18 +13,12 @@
         "axiomasoft/packman-schema": "0.1.2",
         "axiomasoft/tenant": "^1.0",
         "axiomasoft/tenant-laravel": "^1.0",
-        "axiomasoft/chatom": "^1.0",
-        "axiomasoft/chatom-attachments": "^1.0",
-        "axiomasoft/chatom-poll": "^1.0",
-        "axiomasoft/chatom-voice-message": "^1.0",
         "axiomasoft/sockit": "0.1.0",
         "axiomasoft/sockit-groups": "0.1.0",
         "axiomasoft/sockit-posts": "0.1.0",
         "axiomasoft/sockit-reactions": "0.1.0",
         "flexcrm/mod-audit": "*@dev",
-        "flexcrm/mod-feed": "*@dev",
-        "flexcrm/mod-messenger": "*@dev",
-        "flexcrm/mod-notifications": "*@dev"
+        "flexcrm/mod-feed": "*@dev"
     },
     "conflict": {
         "axiomasoft/corex": "*"
@@ -65,64 +59,6 @@
             "url": "../../modules/feed/Audit",
             "options": {
                 "symlink": true
-            }
-        },
-        {
-            "type": "path",
-            "url": "../../modules/messenger/Messenger",
-            "options": {
-                "symlink": true
-            }
-        },
-        {
-            "type": "path",
-            "url": "../../modules/messenger/Notifications",
-            "options": {
-                "symlink": true
-            }
-        },
-        {
-            "type": "path",
-            "url": "../../.private-vendor/chatom/packages/core",
-            "options": {
-                "symlink": true,
-                "reference": "config",
-                "versions": {
-                    "axiomasoft/chatom": "1.0.0"
-                }
-            }
-        },
-        {
-            "type": "path",
-            "url": "../../.private-vendor/chatom/packages/attachments",
-            "options": {
-                "symlink": true,
-                "reference": "config",
-                "versions": {
-                    "axiomasoft/chatom-attachments": "1.0.0"
-                }
-            }
-        },
-        {
-            "type": "path",
-            "url": "../../.private-vendor/chatom/packages/poll",
-            "options": {
-                "symlink": true,
-                "reference": "config",
-                "versions": {
-                    "axiomasoft/chatom-poll": "1.0.0"
-                }
-            }
-        },
-        {
-            "type": "path",
-            "url": "../../.private-vendor/chatom/packages/voice-message",
-            "options": {
-                "symlink": true,
-                "reference": "config",
-                "versions": {
-                    "axiomasoft/chatom-voice-message": "1.0.0"
-                }
             }
         },
         {

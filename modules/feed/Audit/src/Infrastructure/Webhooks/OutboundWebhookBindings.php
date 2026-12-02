@@ -1,0 +1,91 @@
+<?php
+
+declare(strict_types=1);
+
+namespace FlexCrm\Modules\Audit\Infrastructure\Webhooks;
+
+use FlexChassis\Kernel\Events\EventEnvelope;
+use FlexChassis\Kernel\Ports\TariffGatePort;
+use FlexChassis\Kernel\Scope\ScopeContext;
+use FlexChassis\Outbox\Writer\OutboxWriter;
+use FlexChassis\Runtime\Bootstrap\CellRuntimeBindings;
+use FlexChassis\Runtime\QueueRegistry;
+use FlexChassis\Runtime\{ConnectionHygiene, FileSecrets};
+use FlexChassis\Wire\Client\WireClient;
+use FlexChassis\Wire\Jcs\JcsCanonicalizer;
+use FlexCrm\Modules\Audit\Application\Webhooks\Actions\DeliverOutboundWebhookJob;
+use FlexCrm\Modules\Audit\Application\Webhooks\Services\WebhookControl;
+use FlexCrm\Modules\Audit\Application\Webhooks\WebhookProblem;
+use FlexCrm\Modules\Audit\Domain\AuditAccess;
+use FlexCrm\Modules\Audit\Infrastructure\Webhooks\Repositories\{PgWebhookControlStore, PgWebhookDeliveryStore, PgWebhookFanoutStore};
+use FlexCrm\Modules\Audit\Presentation\Http\Webhooks\WebhookController;
+use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Database\DatabaseManager;
+use Illuminate\Http\Request;
+use Ramsey\Uuid\Uuid;
+use RuntimeException;
+use Throwable;
+
+final class OutboundWebhookBindings
+{
+    private const string WEBHOOK_ENTITLEMENT = 'comms.webhooks.enabled';
+
+    public static function register(Application $app): void
+    {
+        $canonicalize = static fn (string $json): string => (new JcsCanonicalizer())->canonicalize($json, zeroFloat: true);
+        $app->bind(WebhookController::class, static function ($app) use ($canonicalize): WebhookController {
+            $store = new PgWebhookControlStore($app->make(DatabaseManager::class)->connection('pgsql'), new OutboxWriter(rejectFloats: true));
+            $keys = new FileSecrets((string) (getenv('FEED_WEBHOOK_KEY_DIR') ?: getenv('COMMS_WEBHOOK_KEY_DIR') ?: '/run/secrets/feed/webhooks'));
+
+            $admit = static function (Request $request) use ($app): ScopeContext {
+                $access = $request->attributes->get(AuditAccess::class);
+                if (!$access instanceof AuditAccess || !in_array('integrations.webhook.manage', $access->capabilities, true)) {
+                    throw new WebhookProblem(403, 'webhook_management_denied');
+                }
+                try {
+                    $enabled = $app->make(TariffGatePort::class)->hasFeature($access->scope->accountId, self::WEBHOOK_ENTITLEMENT);
+                } catch (Throwable) {
+                    throw new WebhookProblem(503, 'tariff_entitlements_unavailable');
+                }
+                if (!$enabled) {
+                    throw new WebhookProblem(403, 'tariff_feature_disabled');
+                }
+
+                return $access->scope;
+            };
+
+            return new WebhookController($store, new WebhookControl($store, new AesWebhookSecretCipher($keys), $canonicalize), $admit);
+        });
+        $app->bind(PgWebhookDeliveryStore::class, static fn ($app) => new PgWebhookDeliveryStore(
+            $app->make(DatabaseManager::class)->connection('pgsql'), new OutboxWriter(rejectFloats: true),
+        ));
+        $app->bind(OutboundWebhookOutboxConsumer::class, static fn ($app) => new OutboundWebhookOutboxConsumer(
+            new PgWebhookFanoutStore($app->make(DatabaseManager::class)->connection('pgsql'), new OutboundWebhookProjection(),
+                $app->make(TariffGatePort::class)),
+            $app->make(QueueRegistry::class),
+            $app->make(ConnectionHygiene::class),
+            static fn (EventEnvelope $event): ScopeContext => CellRuntimeBindings::workerScope($app, $event->accountId, $event->scopeId),
+        ));
+    }
+
+    public static function registerQueue(Application $app, QueueRegistry $queue): void
+    {
+        $queue->register(OutboundWebhookOutboxConsumer::JOB, static function (array $input) use ($app): string {
+            $scope = CellRuntimeBindings::workerScope($app, $input['account_id'], $input['company_id']);
+            if (!Uuid::isValid($input['delivery_id'])) {
+                throw new RuntimeException('Invalid queued webhook delivery.');
+            }
+            $db = $app->make(DatabaseManager::class)->connection('pgsql');
+            if (!in_array($db->getConfig('username'), ['feed_worker', 'comms_social_worker'], true)) {
+                throw new RuntimeException('Webhook delivery requires the Feed worker role.');
+            }
+            $keys = new FileSecrets((string) (getenv('FEED_WEBHOOK_KEY_DIR') ?: getenv('COMMS_WEBHOOK_KEY_DIR') ?: '/run/secrets/feed/webhooks'));
+            $job = new DeliverOutboundWebhookJob($app->make(PgWebhookDeliveryStore::class),
+                new WireProxymaWebhookDelivery($app->make(WireClient::class), CellRuntimeBindings::wireIdentity($app, $scope, 'ai')),
+                new AesWebhookSecretCipher($keys), $app->make(TariffGatePort::class));
+            $job->handle($scope, $input['delivery_id']);
+
+            return $input['delivery_id'];
+        });
+    }
+}
