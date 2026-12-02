@@ -19,13 +19,18 @@ use FlexCrm\Modules\Audit\Contracts\EventPublisherPort;
 use FlexCrm\Modules\Audit\Infrastructure\Security\AuditEncryptionPolicy;
 use FlexCrm\Modules\Audit\Infrastructure\Security\AuditSignedGrant;
 use FlexCrm\Modules\Audit\Infrastructure\Security\AuditWireAdmission;
+use FlexCrm\Modules\Audit\Infrastructure\Security\PgAuditRoleProofResolver;
 use FlexCrm\Modules\Audit\Infrastructure\Security\PgAuditWireAdmission;
 use FlexCrm\Modules\Audit\Infrastructure\Transport\AwsAuditArchiveStorage;
 use FlexCrm\Modules\Audit\Infrastructure\Transport\HttpAuditAnchor;
 use FlexCrm\Modules\Audit\Infrastructure\Transport\HttpAuditSubjectEncryption;
 use FlexCrm\Modules\Audit\Infrastructure\Transport\NatsJetStreamEventPublisher;
 use FlexCrm\Modules\Audit\Infrastructure\Transport\PostgresOutboxEventPublisher;
+use FlexChassis\Runtime\Tenancy\CellProcessScope;
+use FlexChassis\Wire\Server\PgAccessEpochFence;
+use FlexChassis\Wire\Signing\WireHeaderConfig;
 use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Database\DatabaseManager;
 
 final class AuditTransportBindings
 {
@@ -37,6 +42,13 @@ final class AuditTransportBindings
             ->needs(FileSecrets::class)
             ->give(static fn () => $app->make(FileSecrets::class.'@audit'));
         $app->bindIf(AuditWireAdmission::class, PgAuditWireAdmission::class);
+        $app->bindIf(PgAuditRoleProofResolver::class, static fn (Application $app): PgAuditRoleProofResolver => new PgAuditRoleProofResolver(
+            $app->make(AuditSignedGrant::class),
+            $app->make(CellProcessScope::class),
+            $app->make(PgAccessEpochFence::class),
+            $app->make(DatabaseManager::class)->connection('pgsql'),
+            $app->bound(WireHeaderConfig::class) ? $app->make(WireHeaderConfig::class) : null,
+        ));
         $app->when(HttpAuditAnchor::class)->needs('$url')->give(static fn () => (string) getenv('AUDIT_ANCHOR_URL'));
         $app->when(HttpAuditSubjectEncryption::class)->needs('$url')->give(static fn () => (string) getenv('AUDIT_SUBJECT_KMS_URL'));
         $app->when(AwsAuditArchiveStorage::class)->needs('$bucket')->give(static fn () => (string) getenv('AUDIT_ARCHIVE_BUCKET'));

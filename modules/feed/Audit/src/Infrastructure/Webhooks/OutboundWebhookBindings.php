@@ -16,12 +16,15 @@ use FlexChassis\Wire\Jcs\JcsCanonicalizer;
 use FlexCrm\Modules\Audit\Application\Webhooks\Actions\DeliverOutboundWebhookJob;
 use FlexCrm\Modules\Audit\Application\Webhooks\Services\WebhookControl;
 use FlexCrm\Modules\Audit\Application\Webhooks\WebhookProblem;
-use FlexCrm\Modules\Audit\Domain\AuditAccess;
+use FlexCrm\Modules\Audit\Domain\{AuditAccess, AuditProblem};
+use FlexCrm\Modules\Audit\Infrastructure\Security\PgAuditRoleProofResolver;
 use FlexCrm\Modules\Audit\Infrastructure\Webhooks\Repositories\{PgWebhookControlStore, PgWebhookDeliveryStore, PgWebhookFanoutStore};
+use FlexCrm\Modules\Audit\Presentation\Http\AuditPrincipal;
 use FlexCrm\Modules\Audit\Presentation\Http\Webhooks\WebhookController;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Http\Request;
+use InvalidArgumentException;
 use Ramsey\Uuid\Uuid;
 use RuntimeException;
 use Throwable;
@@ -32,14 +35,33 @@ final class OutboundWebhookBindings
 
     public static function register(Application $app): void
     {
+        $app->bindIf(AuditPrincipal::class, static fn (Application $app): AuditPrincipal => new AuditPrincipal(
+            static function (Request $request) use ($app): ?AuditAccess {
+                $token = $request->bearerToken();
+                if (!is_string($token) || $token === '' || !$app->bound(PgAuditRoleProofResolver::class)) {
+                    return null;
+                }
+                try {
+                    $role = $app->make(PgAuditRoleProofResolver::class)->resolve($token, requiredPermission: null);
+
+                    return new AuditAccess($role->scope, $role->permissions());
+                } catch (InvalidArgumentException) {
+                    return null;
+                }
+            },
+        ));
         $canonicalize = static fn (string $json): string => (new JcsCanonicalizer())->canonicalize($json, zeroFloat: true);
         $app->bind(WebhookController::class, static function ($app) use ($canonicalize): WebhookController {
             $store = new PgWebhookControlStore($app->make(DatabaseManager::class)->connection('pgsql'), new OutboxWriter(rejectFloats: true));
             $keys = new FileSecrets((string) (getenv('FEED_WEBHOOK_KEY_DIR') ?: getenv('COMMS_WEBHOOK_KEY_DIR') ?: '/run/secrets/feed/webhooks'));
 
             $admit = static function (Request $request) use ($app): ScopeContext {
-                $access = $request->attributes->get(AuditAccess::class);
-                if (!$access instanceof AuditAccess || !in_array('integrations.webhook.manage', $access->capabilities, true)) {
+                try {
+                    $access = $app->make(AuditPrincipal::class)->resolve($request);
+                } catch (AuditProblem) {
+                    throw new WebhookProblem(403, 'webhook_management_denied');
+                }
+                if (!in_array('integrations.webhook.manage', $access->capabilities, true)) {
                     throw new WebhookProblem(403, 'webhook_management_denied');
                 }
                 try {

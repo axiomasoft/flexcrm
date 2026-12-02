@@ -49,7 +49,7 @@ final readonly class PgErasureJobs implements ErasureJobs
     public function receipt(ScopeContext $scope, string $id): array
     {
         return TenantSqlTransaction::readOnly($this->db, $scope, function () use ($id): array {
-            $row = $this->db->table('comms.msg_erasure_receipts')->where('erasure_job_id', $id)
+            $row = $this->db->table('audit.sys_erasure_receipts')->where('erasure_job_id', $id)
                 ->orWhere('id', $id)
                 ->select('id', 'erasure_job_id', 'subject_hash', 'outcome', 'signature_alg', 'created_at')
                 ->selectRaw("canonical_payload_jcs::text AS payload, encode(signature, 'hex') AS signature")->first();
@@ -141,11 +141,13 @@ final readonly class PgErasureJobs implements ErasureJobs
             ->select('id', 'subject_id', 'subject_type', 'erasure_mode', 'status', 'phase',
                 'checkpoint', 'inventory_snapshot', 'held_artifacts', 'cell_receipts_json')
             ->selectRaw('to_json(spaces_checked)::text AS spaces_checked')
-            ->selectSub($this->db->table('comms.msg_erasure_receipts')->select('id')
-                ->whereColumn('erasure_job_id', 'msg_erasure_jobs.id'), 'receipt_id')->first();
+            ->first();
         if ($row === null) {
             throw new AuditProblem(404, 'erasure_request_not_found');
         }
+        $row->receipt_id = $this->db->table('audit.sys_erasure_receipts')
+            ->where('erasure_job_id', $id)
+            ->value('id');
         $row->phase = (int) $row->phase;
         foreach (self::JSON as $name) {
             $row->{$name} = json_decode($row->{$name}, true, flags: JSON_THROW_ON_ERROR);

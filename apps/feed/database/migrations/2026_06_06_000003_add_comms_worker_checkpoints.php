@@ -57,11 +57,11 @@ return new class extends Migration
                 USING (account_id = (SELECT NULLIF(current_setting('flexcrm.account_id', true), '')::uuid)
                     AND (SELECT current_setting('flexcrm.company_mode', true)) = 'system'
                     AND company_id = (SELECT NULLIF(current_setting('flexcrm.company_id', true), '')::uuid));
-            CREATE POLICY erasure_worker_receipt_read ON comms.msg_erasure_receipts FOR SELECT TO comms_social_worker
+            CREATE POLICY erasure_worker_receipt_read ON audit.sys_erasure_receipts FOR SELECT TO comms_social_worker
                 USING (account_id = (SELECT NULLIF(current_setting('flexcrm.account_id', true), '')::uuid)
                     AND (SELECT current_setting('flexcrm.company_mode', true)) = 'system'
                     AND company_id = (SELECT NULLIF(current_setting('flexcrm.company_id', true), '')::uuid));
-            CREATE POLICY erasure_worker_receipt_insert ON comms.msg_erasure_receipts FOR INSERT TO comms_social_worker
+            CREATE POLICY erasure_worker_receipt_insert ON audit.sys_erasure_receipts FOR INSERT TO comms_social_worker
                 WITH CHECK (account_id = (SELECT NULLIF(current_setting('flexcrm.account_id', true), '')::uuid)
                     AND (SELECT current_setting('flexcrm.company_mode', true)) = 'system'
                     AND company_id = (SELECT NULLIF(current_setting('flexcrm.company_id', true), '')::uuid));
@@ -132,8 +132,8 @@ return new class extends Migration
             DROP INDEX comms.webhook_expired;
             ALTER TABLE comms.webhook_deliveries DROP COLUMN operation_id, DROP COLUMN attempt_headers, DROP COLUMN dispatch_after;
             ALTER TABLE comms.webhook_subscriptions DROP COLUMN operator_id;
-            DROP POLICY erasure_worker_receipt_insert ON comms.msg_erasure_receipts;
-            DROP POLICY erasure_worker_receipt_read ON comms.msg_erasure_receipts;
+            DROP POLICY erasure_worker_receipt_insert ON audit.sys_erasure_receipts;
+            DROP POLICY erasure_worker_receipt_read ON audit.sys_erasure_receipts;
             DROP POLICY erasure_worker_update ON comms.msg_erasure_jobs;
             DROP POLICY erasure_worker_scan ON comms.msg_erasure_jobs;
             DROP INDEX comms.msg_erasure_pending;

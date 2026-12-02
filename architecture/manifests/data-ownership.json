@@ -632,7 +632,6 @@
             "msg_omnichannel_delivery_log",
             "msg_search_index",
             "msg_erasure_jobs",
-            "msg_erasure_receipts",
             "msg_retention_policies",
             "webhook_subscriptions",
             "webhook_deliveries",
@@ -693,6 +692,7 @@
             "audit_merkle_roots",
             "sys_audit_archive_manifest",
             "sys_erasure_certificates",
+            "sys_erasure_receipts",
             "ntf_notifications",
             "ntf_preferences",
             "ntf_realtime_delivery_intents"

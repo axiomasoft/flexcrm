@@ -17,6 +17,7 @@ final readonly class PgErasureInventory
     private const array AUDIT_RELATIONS = [
         'audit.sys_audit_log',
         'audit.sys_erasure_certificates',
+        'audit.sys_erasure_receipts',
     ];
 
     public function __construct(

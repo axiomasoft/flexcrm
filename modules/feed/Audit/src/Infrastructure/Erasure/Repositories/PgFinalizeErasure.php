@@ -75,7 +75,7 @@ final readonly class PgFinalizeErasure implements FinalizeErasure
                     ARRAY['messages','feed','attachments','derived'], ?, ?)
                 SQL, [$scope->scopeId, $hash, $job['erasure_mode'], $scope->actorId, $anchor]);
             $receiptId = $this->db->scalar(<<<'SQL'
-                INSERT INTO comms.msg_erasure_receipts
+                INSERT INTO audit.sys_erasure_receipts
                     (account_id, company_id, erasure_job_id, subject_hash, outcome, canonical_payload_jcs, signature)
                 VALUES (?, ?, ?, ?, ?, ?::jsonb, decode(?, 'hex')) RETURNING id
                 SQL, [$scope->accountId, $scope->scopeId, $job['id'], $hash, $outcome, $payload, bin2hex($signature)], false);

@@ -15,6 +15,12 @@ final readonly class ActiveAuditRole
         AuditScope::requireBound($scope);
     }
 
+    /** @return list<string> */
+    public function permissions(): array
+    {
+        return $this->permissions;
+    }
+
     public function mayView(): bool
     {
         return !$this->scope->scopeMode->isSystem()

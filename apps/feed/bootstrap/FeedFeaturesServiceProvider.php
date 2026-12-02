@@ -81,5 +81,14 @@ final class FeedFeaturesServiceProvider extends ServiceProvider
     public function boot(QueueRegistry $queue): void
     {
         OutboundWebhookBindings::registerQueue($this->app, $queue);
+        $queue->register(FeedAnnouncementFanoutJob::OPERATION, function (array $input): int {
+            $scope = CellRuntimeBindings::workerScope($this->app, (string) $input['account_id'], (string) $input['company_id']);
+
+            return $this->app->make(FeedAnnouncementFanoutJob::class)->handle(
+                $scope,
+                (string) $input['post_id'],
+                (string) $input['source_event_id'],
+            );
+        });
     }
 }

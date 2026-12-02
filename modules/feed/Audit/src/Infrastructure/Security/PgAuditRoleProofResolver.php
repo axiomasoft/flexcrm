@@ -27,18 +27,29 @@ final readonly class PgAuditRoleProofResolver
         private CellProcessScope $scopes,
         private PgAccessEpochFence $fence,
         private ConnectionInterface $db,
+        private ?WireHeaderConfig $headers = null,
     ) {}
 
-    public function resolve(string $token): ActiveAuditRole
+    public function resolve(string $token, ?string $requiredPermission = 'audit.log.view'): ActiveAuditRole
     {
         try {
             $grant = $this->proofs->verify($token, 'flexcrm-audit-access+jwt', 'access-verification.json', 60);
             if (!is_array($grant['context'] ?? null) || !is_array($grant['visible_company_ids'] ?? null)
-                || !is_array($grant['permissions'] ?? null) || !in_array('audit.log.view', $grant['permissions'], true)) {
-                throw new InvalidArgumentException('The active role cannot view audit history.');
+                || !is_array($grant['permissions'] ?? null)
+                || ($requiredPermission !== null && !in_array($requiredPermission, $grant['permissions'], true))) {
+                throw new InvalidArgumentException('The active role lacks the required audit permission.');
             }
-            $identity = WireContext::fromClaims($grant['context'], new WireHeaderConfig('FlexCrm', 'comms'));
-            if ($identity->audienceCell !== 'comms' || $identity->activeRoleId === null) {
+            $headers = $this->headers ?? new WireHeaderConfig(
+                'FlexCrm',
+                'feed',
+                ['central', 'crm', 'files', 'messenger', 'feed', 'ai', 'comms'],
+                'central',
+                signatureSuffix: 'Context-Sig',
+                scopeIdClaim: 'company_id',
+                scopeModeClaim: 'company_mode',
+            );
+            $identity = WireContext::fromClaims($grant['context'], $headers);
+            if (!in_array($identity->audienceCell, ['comms', 'feed'], true) || $identity->activeRoleId === null) {
                 throw new InvalidArgumentException('Invalid audit proof audience or role.');
             }
             $session = WireActiveSession::from($grant['session_key'] ?? null, $grant['channel'] ?? null, deniedErrorCode: 'audit_session_denied');

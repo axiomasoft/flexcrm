@@ -173,6 +173,53 @@ final class NotificationDispatchTest extends TestCase
         }
     }
 
+    public function testRequiresAckPublishedAnnouncementInvokesFanoutHandler(): void
+    {
+        $envVars = [
+            'FLEXCRM_NOTIFICATIONS_TENANT_INCARNATION' => 'inc-1',
+            'FLEXCRM_NOTIFICATIONS_TENANT_ACCOUNT_ID' => self::COMPANY,
+            'FLEXCRM_NOTIFICATIONS_TENANT_RESOURCE_REF' => 'pg://tenant',
+            'FLEXCRM_NOTIFICATIONS_TENANT_RECOVERY_GENERATION' => 'gen-1',
+        ];
+        foreach ($envVars as $k => $v) {
+            putenv($k.'='.$v);
+        }
+        try {
+            $postId = '018f1500-1234-7000-8000-000000000099';
+            $dispatched = [];
+            $events = new NotificationEvents(
+                new NotificationProcessScope(),
+                $this->createStub(NotificationEventStore::class),
+                new DispatchNotificationBatchHandler($this->createStub(Notifications::class)),
+                announcementFanout: static function (ScopeContext $scope, string $company, string $post, string $eventId) use (&$dispatched): void {
+                    $dispatched[] = [$company, $post, $eventId];
+                },
+            );
+
+            $delivery = new ConsumedDelivery(
+                self::SOURCE, '2026-12-01T00:00:00Z', self::SOURCE, '2026-12-01T00:00:00Z', 'lease', 1, 1, 0,
+                new EventEnvelope(
+                    self::SOURCE, 'soc.post.published', 1, new DateTimeImmutable('2026-12-01T00:00:00Z'),
+                    'feed', 'intra_account', self::COMPANY, self::COMPANY, 'company', self::COMPANY,
+                    'system', null, null, 'soc:post:'.$postId, 1, 1, 'jcs-sha256-v1:'.str_repeat('0', 64),
+                    null, null, null, [
+                        'post_id' => $postId,
+                        'kind' => 'announcement',
+                        'requires_ack' => true,
+                        'is_mandatory_immediate' => true,
+                    ],
+                ),
+            );
+            $events->handle($delivery);
+
+            self::assertSame([[self::COMPANY, $postId, self::SOURCE]], $dispatched);
+        } finally {
+            foreach (array_keys($envVars) as $k) {
+                putenv($k);
+            }
+        }
+    }
+
     private function scopedContext(): ScopeContext
     {
         return new ScopeContext(

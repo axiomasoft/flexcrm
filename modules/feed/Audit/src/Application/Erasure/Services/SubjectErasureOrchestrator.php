@@ -74,7 +74,8 @@ final readonly class SubjectErasureOrchestrator
     {
         $receipt = $this->participants->messenger($scope, $job);
 
-        return $this->record($job, 'messenger', $receipt) + ($receipt->terminal() ? ['phase' => 3] : ['retry_seconds' => 15]);
+        return $this->record($job, 'messenger', $receipt)
+            + ($receipt->terminal() || $receipt->status === 'accepted' ? ['phase' => 3] : ['retry_seconds' => 15]);
     }
 
     private function files(ScopeContext $scope, array $job): array
@@ -98,11 +99,14 @@ final readonly class SubjectErasureOrchestrator
 
     private function reconcile(ScopeContext $scope, array $job): array
     {
-        if (($job['cell_receipts_json']['messenger']['status'] ?? null) === 'accepted') {
-            return $this->record($job, 'messenger', $this->participants->messenger($scope, $job)) + ['retry_seconds' => 15];
-        }
-        if (($job['cell_receipts_json']['files']['status'] ?? null) === 'accepted') {
+        if (in_array($job['cell_receipts_json']['files']['status'] ?? null, [null, 'accepted'], true)) {
             return $this->record($job, 'files', $this->participants->files($scope, $job));
+        }
+        $messengerStatus = $job['cell_receipts_json']['messenger']['status'] ?? null;
+        if ($messengerStatus === null || $messengerStatus === 'accepted') {
+            $receipt = $this->participants->messenger($scope, $job);
+
+            return $this->record($job, 'messenger', $receipt) + ($receipt->terminal() ? [] : ['retry_seconds' => 15]);
         }
         if (($job['cell_receipts_json']['ai']['status'] ?? null) === 'accepted') {
             return $this->record($job, 'ai', $this->participants->knowKit($scope, $job)) + ['retry_seconds' => 15];

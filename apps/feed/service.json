@@ -49,8 +49,7 @@
       "schema_overrides": {
         "comms": {
           "host_tables": [
-            "msg_erasure_jobs",
-            "msg_erasure_receipts"
+            "msg_erasure_jobs"
           ],
           "host_rls_mode": "enable_and_force",
           "vendor_tables": "chatom_*",

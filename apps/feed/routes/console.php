@@ -18,11 +18,16 @@ app()->afterResolving(Schedule::class, AuditMaintenanceCommands::schedule(...));
 
 app()->afterResolving(Schedule::class, static function (Schedule $schedule): void {
     if (getenv('AUDIT_PROCESS') === 'worker' || getenv('FEED_PROCESS') === 'worker') {
+        $schedule->command('audit:erasure:receipts')->everySecond();
         $schedule->command('audit:erasure:advance')->everySecond();
         $schedule->command('audit:webhooks:consume')->everySecond();
         $schedule->command('audit:webhooks:schedule')->everyTenSeconds();
         $schedule->command('feed:sck-outbox:relay')->everySecond();
     }
+});
+
+Artisan::command('audit:erasure:receipts', function (ErasureWorker $worker): void {
+    $worker->consumeReceipts((string) gethostname());
 });
 
 Artisan::command('audit:erasure:advance', function (

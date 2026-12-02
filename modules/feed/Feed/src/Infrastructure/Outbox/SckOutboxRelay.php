@@ -42,15 +42,21 @@ final readonly class SckOutboxRelay
         return $this->transaction->run($scope, function () use ($scope, $limit): int {
             $db = $this->database->connection();
             $rows = $db->select(<<<'SQL'
-                SELECT o.id AS outbox_id, o.event_id, o.envelope, o.deliveries,
-                       p.id AS sockit_post_id, p.host_type, p.host_key, p.author_ref, p.body, p.published_at
+                SELECT o.id AS outbox_id, o.event_id, o.envelope, o.deliveries, o.kind AS outbox_kind,
+                       p.id AS sockit_post_id, p.host_type, p.host_key, p.surface_kind, p.author_ref, p.body, p.published_at,
+                       r.command_key AS receipt_command_key, b.canonical_id AS bound_post_id
                 FROM social.sck_outbox o
                 JOIN social.sck_posts p ON p.id = (o.envelope->'payload'->'post'->>'id')::uuid
-                WHERE o.host_key = ? OR split_part(o.host_key, ':', 1) = ?
+                LEFT JOIN social.sck_receipts r ON r.digest = o.digest
+                LEFT JOIN social.feed_backend_bindings b
+                       ON b.entity_kind = 'post' AND b.driver = 'sockit' AND b.external_id = p.id::text
+                WHERE (o.host_key = ? OR split_part(o.host_key, ':', 1) = ?)
+                  AND NOT pg_catalog.jsonb_exists(o.deliveries::jsonb, ?)
+                  AND (o.envelope->>'event_type') LIKE 'posts.%'
                 ORDER BY o.id
                 LIMIT ?
                 FOR UPDATE OF o SKIP LOCKED
-                SQL, [$scope->scopeId, $scope->scopeId, $limit], false);
+                SQL, [$scope->scopeId, $scope->scopeId, self::CONSUMER_KEY, $limit], false);
 
             $relayed = 0;
             foreach ($rows as $row) {
@@ -65,7 +71,9 @@ final readonly class SckOutboxRelay
                     continue;
                 }
 
-                $postId = (string) $row->sockit_post_id;
+                $sockitPostId = (string) $row->sockit_post_id;
+                $postId = $this->resolveCanonicalPostId($row, $envelope, $sockitPostId);
+                [$kind, $requiresAck] = $this->resolvePostMetadata($row, $envelope);
                 $authorId = str_starts_with((string) $row->author_ref, 'user:')
                     ? substr((string) $row->author_ref, 5)
                     : (string) $row->author_ref;
@@ -86,13 +94,13 @@ final readonly class SckOutboxRelay
                 $insertedMeta = $db->affectingStatement(<<<'SQL'
                     INSERT INTO social.feed_post_meta
                         (post_id, company_id, surface_kind, surface_target_id, group_id, kind, requires_ack, author_id, published_at)
-                    SELECT ?, ?, ?, ?, ?, 'post', false, ?, COALESCE(?::timestamptz, statement_timestamp())
+                    SELECT ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?::timestamptz, statement_timestamp())
                     WHERE NOT EXISTS (
                         SELECT 1 FROM social.feed_backend_bindings
                         WHERE entity_kind = 'post' AND driver = 'sockit' AND external_id = ?
                     )
                     ON CONFLICT (post_id) DO NOTHING
-                    SQL, [$postId, $company, $surfaceKind, $surfaceTarget, $groupId, $authorId, $row->published_at, $postId]);
+                    SQL, [$postId, $company, $surfaceKind, $surfaceTarget, $groupId, $kind, $requiresAck, $authorId, $row->published_at, $sockitPostId]);
 
                 if ($insertedMeta > 0) {
                     $db->insert(<<<'SQL'
@@ -109,7 +117,19 @@ final readonly class SckOutboxRelay
                         INSERT INTO social.feed_backend_bindings (entity_kind, canonical_id, driver, company_id, external_id)
                         VALUES ('post', ?, 'sockit', ?, ?)
                         ON CONFLICT (entity_kind, canonical_id, driver) DO NOTHING
-                        SQL, [$postId, $company, $postId]);
+                        SQL, [$postId, $company, $sockitPostId]);
+
+                    if ($requiresAck) {
+                        $db->insert(<<<'SQL'
+                            INSERT INTO social.feed_announcement_targets
+                                (post_id, company_id, user_id, applicable_to_new_hires, next_reminder_at)
+                            SELECT p.post_id, p.company_id, a.user_id, p.applicable_to_new_hires, p.published_at + interval '24 hours'
+                            FROM social.feed_post_meta p
+                            CROSS JOIN LATERAL social.feed_announcement_audience_v1(p.post_id) a
+                            WHERE p.post_id = ? AND p.requires_ack
+                            ON CONFLICT (post_id, user_id) DO NOTHING
+                            SQL, [$postId]);
+                    }
 
                     $outboxId = Uuid::uuid5(Uuid::NAMESPACE_URL, 'flexcrm:sck_outbox:tx2:'.$row->event_id)->toString();
                     $outboxEnvelope = $this->outbox->buildEnvelope(
@@ -130,14 +150,15 @@ final readonly class SckOutboxRelay
                         traceparent: null,
                         payload: [
                             'post_id' => $postId,
-                            'kind' => 'post',
-                            'requires_ack' => false,
-                            'is_mandatory_immediate' => false,
+                            'kind' => $kind,
+                            'requires_ack' => $requiresAck,
+                            'is_mandatory_immediate' => $requiresAck,
                         ],
                     );
                     $this->outbox->write($db, $outboxEnvelope, [
                         'events_audit',
                         $this->consumerRouting->resolve('webhook_outbound', 'audit.webhook_outbound') ?? 'audit.webhook_outbound',
+                        ...($requiresAck ? ['notifications', 'comms'] : []),
                     ]);
                 }
 
@@ -150,5 +171,48 @@ final readonly class SckOutboxRelay
 
             return $relayed;
         });
+    }
+
+    /** @param array<string, mixed> $envelope */
+    private function resolveCanonicalPostId(object $row, array $envelope, string $sockitPostId): string
+    {
+        $candidates = [
+            $row->bound_post_id ?? null,
+            $envelope['payload']['canonical_post_id'] ?? null,
+            $envelope['payload']['post_id'] ?? null,
+            $envelope['payload']['post']['canonical_id'] ?? null,
+            $row->receipt_command_key ?? null,
+        ];
+        foreach ($candidates as $candidate) {
+            if (is_string($candidate) && Uuid::isValid($candidate)) {
+                return $candidate;
+            }
+        }
+
+        return $sockitPostId;
+    }
+
+    /**
+     * @param array<string, mixed> $envelope
+     * @return array{0: string, 1: bool}
+     */
+    private function resolvePostMetadata(object $row, array $envelope): array
+    {
+        $surfaceKindAttr = (string) ($row->surface_kind ?? $row->outbox_kind
+            ?? $envelope['payload']['surface_kind']
+            ?? $envelope['payload']['post']['surface_kind']
+            ?? '');
+        $explicitAck = $envelope['payload']['post']['requires_ack'] ?? $envelope['payload']['requires_ack'] ?? null;
+        $requiresAck = is_bool($explicitAck) ? $explicitAck : ($surfaceKindAttr === 'flexcrm.announcements');
+
+        $explicitKind = $envelope['payload']['post']['kind'] ?? $envelope['payload']['kind'] ?? null;
+        $kind = in_array($explicitKind, ['post', 'announcement', 'poll'], true)
+            ? $explicitKind
+            : ($requiresAck || $surfaceKindAttr === 'flexcrm.announcements' ? 'announcement' : 'post');
+        if ($requiresAck && $kind !== 'announcement') {
+            $kind = 'announcement';
+        }
+
+        return [$kind, $requiresAck];
     }
 }

@@ -120,6 +120,34 @@ final class SubjectErasureOrchestratorTest extends TestCase
         self::assertSame('completed_with_legal_holds', $orchestrator->advance($scope, self::JOB)['status']);
     }
 
+    public function testAlreadyPersistedJobPastPhaseTwoRecoversMissingMessengerReceiptBeforeFinalizing(): void
+    {
+        $state = [
+            'id' => self::JOB,
+            'phase' => 6,
+            'status' => 'awaiting_cell_completion',
+            'held_artifacts' => [],
+            'cell_receipts_json' => [
+                'files' => ['operation_id' => F::SCOPE, 'status' => 'completed', 'holds' => []],
+                'ai' => ['operation_id' => F::OPERATION_ID, 'status' => 'completed', 'holds' => []],
+            ],
+            'checkpoint' => [],
+        ];
+        $participants = $this->createMock(ErasureParticipants::class);
+        $participants->expects($this->once())->method('messenger')
+            ->willReturn(new ErasureCellReceipt(self::JOB, 'completed'));
+        $finalize = $this->createMock(FinalizeErasure::class);
+        $finalize->expects($this->once())->method('complete')
+            ->willReturnCallback(static fn ($scope, array $job): array => array_replace($job, ['status' => 'completed']));
+
+        $orchestrator = new SubjectErasureOrchestrator($this->jobs($state), $participants, $finalize);
+        $scope = $this->scope();
+
+        $recovered = $orchestrator->advance($scope, self::JOB);
+        self::assertSame('completed', $recovered['cell_receipts_json']['messenger']['status']);
+        self::assertSame('completed', $orchestrator->advance($scope, self::JOB)['status']);
+    }
+
     private function jobs(array &$state): ErasureJobs
     {
         $store = $this->createStub(ErasureJobs::class);

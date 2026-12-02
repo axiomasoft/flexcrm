@@ -9,12 +9,18 @@ use FlexCrm\Modules\Audit\Application\Erasure\ErasureRequest;
 use FlexCrm\Modules\Audit\Application\Erasure\Ports\ErasureJobs;
 use FlexCrm\Modules\Audit\Application\Erasure\Services\SubjectErasureOrchestrator;
 use FlexCrm\Modules\Audit\Domain\{AuditAccess, AuditProblem};
+use FlexCrm\Modules\Audit\Presentation\Http\AuditPrincipal;
 use Illuminate\Http\{JsonResponse, Request};
 
 final readonly class ErasureController
 {
     /** @param Closure(string): string $canonicalize */
-    public function __construct(private ErasureJobs $jobs, private SubjectErasureOrchestrator $orchestrator, private Closure $canonicalize) {}
+    public function __construct(
+        private ErasureJobs $jobs,
+        private SubjectErasureOrchestrator $orchestrator,
+        private Closure $canonicalize,
+        private ?AuditPrincipal $auditPrincipal = null,
+    ) {}
 
     public function submit(Request $request): JsonResponse
     {
@@ -55,7 +61,13 @@ final readonly class ErasureController
 
     private function principal(Request $request): AuditAccess
     {
-        $access = $request->attributes->get(AuditAccess::class);
+        try {
+            $access = $this->auditPrincipal !== null
+                ? $this->auditPrincipal->resolve($request)
+                : $request->attributes->get(AuditAccess::class);
+        } catch (AuditProblem) {
+            throw new AuditProblem(403, 'erasure_access_denied');
+        }
         if (!$access instanceof AuditAccess || !in_array('compliance.erasure.manage', $access->capabilities, true)) {
             throw new AuditProblem(403, 'erasure_access_denied');
         }

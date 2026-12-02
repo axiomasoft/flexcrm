@@ -124,6 +124,9 @@ final class NotificationSchema
         $producer = RealtimeIntentSchema::PRODUCER;
         $writer = "({$producer}) OR ({$worker})";
         $actor = "(SELECT NULLIF(pg_catalog.current_setting('flexcrm.actor_id', true), '')::uuid)";
+        $company = "(SELECT NULLIF(pg_catalog.current_setting('flexcrm.company_id', true), '')::uuid)";
+        $visible = "(SELECT NULLIF(pg_catalog.current_setting('flexcrm.visible_company_ids', true), ''))::uuid[]";
+        $erasureJob = "(SELECT NULLIF(pg_catalog.current_setting('messenger.erasure_job', true), '')::uuid)";
         $recipient = "{$account} AND recipient_id = {$actor}";
         $preferenceOwner = "{$account} AND user_id = {$actor}";
         $preferences = "{$producer} AND user_id = {$actor}";
@@ -164,11 +167,15 @@ final class NotificationSchema
             REVOKE ALL ON notifications.ntf_group_members_ref FROM PUBLIC, comms_social_runtime, comms_social_worker;
             GRANT USAGE ON SCHEMA notifications TO org_tree_reader, comms_social_runtime, comms_social_worker;
             GRANT SELECT ON notifications.ntf_group_members_ref TO org_tree_reader;
-            GRANT SELECT, INSERT, UPDATE (state, revision, updated_at) ON notifications.ntf_group_members_ref TO comms_social_worker;
+            GRANT SELECT, INSERT, UPDATE (state, revision, updated_at), DELETE ON notifications.ntf_group_members_ref TO comms_social_worker;
+            CREATE POLICY ntf_group_members_org_reader_select ON notifications.ntf_group_members_ref FOR SELECT TO org_tree_reader
+                USING ({$account} AND company_id = ANY ({$visible}));
             CREATE POLICY ntf_group_members_worker_read ON notifications.ntf_group_members_ref FOR SELECT TO comms_social_worker USING ({$worker});
             CREATE POLICY ntf_group_members_worker_insert ON notifications.ntf_group_members_ref FOR INSERT TO comms_social_worker WITH CHECK ({$worker});
             CREATE POLICY ntf_group_members_worker_update ON notifications.ntf_group_members_ref FOR UPDATE TO comms_social_worker USING ({$worker}) WITH CHECK ({$worker});
-            CREATE POLICY ntf_group_members_deny_delete ON notifications.ntf_group_members_ref FOR DELETE TO comms_social_runtime, comms_social_worker USING ({$account} AND false);
+            CREATE POLICY ntf_group_members_erasure_delete ON notifications.ntf_group_members_ref FOR DELETE TO comms_social_worker
+                USING ({$worker} AND company_id = {$company} AND {$erasureJob} IS NOT NULL);
+            CREATE POLICY ntf_group_members_deny_delete ON notifications.ntf_group_members_ref FOR DELETE TO comms_social_runtime USING ({$account} AND false);
             CREATE POLICY ntf_group_members_system ON notifications.ntf_group_members_ref FOR ALL TO comms_social_maintenance, comms_social_migrator USING ({$worker}) WITH CHECK ({$worker});");
     }
 }

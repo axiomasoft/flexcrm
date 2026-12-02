@@ -32,7 +32,7 @@ return new class extends Migration
                 UNIQUE (company_id, id),
                 CHECK ((lease_token IS NULL) = (lease_until IS NULL))
             );
-            CREATE TABLE comms.msg_erasure_receipts (
+            CREATE TABLE audit.sys_erasure_receipts (
                 id uuid PRIMARY KEY DEFAULT uuidv7(),
                 account_id uuid NOT NULL,
                 company_id uuid NOT NULL,
@@ -50,22 +50,22 @@ return new class extends Migration
             AND company_id = (SELECT NULLIF(current_setting('flexcrm.company_id', true), '')::uuid)
             AND company_id = ANY ((SELECT NULLIF(current_setting('flexcrm.visible_company_ids', true), '')::uuid[])::uuid[])";
         $roles = 'comms_social_runtime, comms_social_worker';
-        foreach (['msg_erasure_jobs', 'msg_erasure_receipts'] as $table) {
-            DB::unprepared("ALTER TABLE comms.{$table} ENABLE ROW LEVEL SECURITY;
-                ALTER TABLE comms.{$table} FORCE ROW LEVEL SECURITY;
-                REVOKE ALL ON comms.{$table} FROM PUBLIC, {$roles};
-                GRANT SELECT, INSERT ON comms.{$table} TO {$roles};
-                CREATE POLICY erasure_select ON comms.{$table} FOR SELECT TO {$roles} USING ({$scope});
-                CREATE POLICY erasure_insert ON comms.{$table} FOR INSERT TO {$roles} WITH CHECK ({$scope});");
+        foreach (['comms.msg_erasure_jobs', 'audit.sys_erasure_receipts'] as $table) {
+            DB::unprepared("ALTER TABLE {$table} ENABLE ROW LEVEL SECURITY;
+                ALTER TABLE {$table} FORCE ROW LEVEL SECURITY;
+                REVOKE ALL ON {$table} FROM PUBLIC, {$roles};
+                GRANT SELECT, INSERT ON {$table} TO {$roles};
+                CREATE POLICY erasure_select ON {$table} FOR SELECT TO {$roles} USING ({$scope});
+                CREATE POLICY erasure_insert ON {$table} FOR INSERT TO {$roles} WITH CHECK ({$scope});");
         }
         DB::unprepared("GRANT UPDATE (status, phase, spaces_checked, cell_receipts_json, inventory_snapshot, checkpoint,
                     held_artifacts, lease_token, lease_until) ON comms.msg_erasure_jobs TO {$roles};
             CREATE POLICY erasure_update ON comms.msg_erasure_jobs FOR UPDATE TO {$roles} USING ({$scope}) WITH CHECK ({$scope});
-            REVOKE UPDATE, DELETE, TRUNCATE ON comms.msg_erasure_receipts FROM {$roles};");
+            REVOKE UPDATE, DELETE, TRUNCATE ON audit.sys_erasure_receipts FROM {$roles};");
     }
 
     public function down(): void
     {
-        DB::unprepared('DROP TABLE comms.msg_erasure_receipts, comms.msg_erasure_jobs');
+        DB::unprepared('DROP TABLE audit.sys_erasure_receipts, comms.msg_erasure_jobs');
     }
 };

@@ -6,6 +6,7 @@ namespace FlexCrm\Feed;
 
 use FlexChassis\Kernel\Events\EventEnvelope;
 use FlexChassis\Kernel\Scope\ScopeContext;
+use FlexChassis\Outbox\Consumer\FencedConsumer;
 use FlexChassis\Runtime\Bootstrap\CellRuntimeBindings;
 use FlexChassis\Runtime\Tenancy\CellProcessScope;
 use FlexChassis\Runtime\{ConnectionHygiene, FileSecrets};
@@ -21,6 +22,7 @@ use FlexCrm\Modules\Audit\Infrastructure\Erasure\{
     ErasureWorker, KnowKitErasureReceiptConsumer, WireErasureFiles, WireErasureMessenger, WireKnowKitSubjectPurge,
 };
 use FlexCrm\Modules\Audit\Infrastructure\Security\AuditSignedGrant;
+use FlexCrm\Modules\Audit\Presentation\Http\AuditPrincipal;
 use FlexCrm\Modules\Audit\Presentation\Http\Erasure\ErasureController;
 use FlexCrm\Modules\Feed\Domain\Contracts\FeedSubjectErasure;
 use Illuminate\Contracts\Foundation\Application;
@@ -36,6 +38,7 @@ final class ErasureBindings
         $app->bind(ErasureController::class, static fn ($app): ErasureController => new ErasureController(
             new PgErasureJobs($app->make(DatabaseManager::class)->connection('pgsql')),
             $app->make(SubjectErasureOrchestrator::class), $canonicalize,
+            $app->bound(AuditPrincipal::class) ? $app->make(AuditPrincipal::class) : null,
         ));
         $app->bind(EraseSubjectWireEndpoint::class, static fn ($app): EraseSubjectWireEndpoint => new EraseSubjectWireEndpoint(
             $app->make(DatabaseManager::class),
@@ -70,6 +73,9 @@ final class ErasureBindings
             new PgErasureJobs($app->make(DatabaseManager::class)->connection('pgsql')),
             $app->make(SubjectErasureOrchestrator::class),
             static fn (ScopeContext $scope): string => CellRuntimeBindings::wireIdentity($app, $scope, 'ai')->actorId,
+            $app->make(DatabaseManager::class),
+            $app->make(FencedConsumer::class),
+            $app->make(KnowKitErasureReceiptConsumer::class),
         ));
     }
 

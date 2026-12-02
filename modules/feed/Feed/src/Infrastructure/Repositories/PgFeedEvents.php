@@ -113,6 +113,7 @@ final readonly class PgFeedEvents implements FeedEvents
                 'events_audit',
                 $this->consumerRouting->resolve('webhook_outbound', self::WEBHOOK_OUTBOUND_CONSUMER) ?? self::WEBHOOK_OUTBOUND_CONSUMER,
                 ...(($payload['is_mandatory_immediate'] ?? false) ? ['notifications'] : []),
+                ...($type === 'soc.post.published' && ($payload['is_mandatory_immediate'] ?? false) ? ['comms'] : []),
             ],
         );
         if ($receipt->eventId !== $id) {

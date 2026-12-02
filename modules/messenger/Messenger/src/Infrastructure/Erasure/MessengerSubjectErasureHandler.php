@@ -45,9 +45,9 @@ final readonly class MessengerSubjectErasureHandler
         ['messenger.msg_entity_subscriptions', 'user_id'],
         ['messenger.msg_search_index', 'sender_id'],
         ['messenger.msg_realtime_publish_intents', 'recipient_id'],
-        ['notifications.ntf_notifications', 'recipient_id'],
-        ['notifications.ntf_preferences', 'user_id'],
-        ['notifications.ntf_realtime_delivery_intents', 'recipient_id'],
+        ['audit.ntf_notifications', 'recipient_id'],
+        ['audit.ntf_preferences', 'user_id'],
+        ['audit.ntf_realtime_delivery_intents', 'recipient_id'],
         ['notifications.ntf_group_members_ref', 'user_id'],
     ];
 
@@ -73,6 +73,7 @@ final readonly class MessengerSubjectErasureHandler
         string $subjectType,
         string $erasureMode,
         array $heldArtifacts = [],
+        bool $filesTerminal = false,
     ): array {
         if (!Uuid::isValid($erasureJobId) || !Uuid::isValid($subjectId)
             || !in_array($subjectType, ['user', 'external_contact'], true)
@@ -89,10 +90,15 @@ final readonly class MessengerSubjectErasureHandler
         if ($existing !== null && $existing->status === 'completed') {
             return $this->receipt($erasureJobId, (int) $existing->redacted_count, replayed: true);
         }
+        if ($existing !== null && $existing->status === 'accepted' && ($subjectType !== 'user' || !$filesTerminal)) {
+            return $this->receipt($erasureJobId, (int) $existing->redacted_count, replayed: true, status: 'accepted');
+        }
 
-        // Revoke Redis sessions and close active Reverb WS connections outside DB transactions (S04).
-        foreach (($this->revokeSessions)($scope->accountId, $subjectId, $erasureJobId) as $connectionKey) {
-            $this->realtime->terminate($connectionKey);
+        if ($existing === null) {
+            // Revoke Redis sessions and close active Reverb WS connections outside DB transactions (S04).
+            foreach (($this->revokeSessions)($scope->accountId, $subjectId, $erasureJobId) as $connectionKey) {
+                $this->realtime->terminate($connectionKey);
+            }
         }
 
         return TenantSqlTransaction::run($this->db, $erasureScope, function () use (
@@ -102,6 +108,7 @@ final readonly class MessengerSubjectErasureHandler
             $subjectType,
             $erasureMode,
             $heldArtifacts,
+            $filesTerminal,
         ): array {
             $this->db->affectingStatement(
                 "INSERT INTO messenger.msg_erasure_executions
@@ -120,10 +127,19 @@ final readonly class MessengerSubjectErasureHandler
                 return $this->receipt($erasureJobId, (int) $row->redacted_count, replayed: true);
             }
 
-            $redacted = 0;
-            if ($subjectType === 'user') {
-                $redacted += $this->purgeAttachments($scope, $subjectId, $heldArtifacts);
+            if ($row !== null && $row->status === 'accepted') {
+                $redacted = (int) $row->redacted_count;
+                if ($subjectType === 'user' && !$filesTerminal) {
+                    return $this->receipt($erasureJobId, $redacted, replayed: true, status: 'accepted');
+                }
+                if ($subjectType === 'user') {
+                    $redacted += $this->purgeAttachments($scope, $subjectId, $heldArtifacts);
+                }
+
+                return $this->completeExecution($erasureJobId, $subjectId, $redacted);
             }
+
+            $redacted = 0;
             foreach (self::SPACES as $space) {
                 $redacted += $this->purgeSpaceMessages($scope, $subjectId, $subjectType, $erasureMode, $space);
                 foreach (self::CHATOM_DERIVED as $target) {
@@ -134,19 +150,20 @@ final readonly class MessengerSubjectErasureHandler
                 foreach (self::DERIVED as [$table, $column]) {
                     $redacted += $this->purgeTableRows($table, $column, (string) $scope->scopeId, $subjectId);
                 }
+                if (!$filesTerminal) {
+                    $this->db->table('messenger.msg_erasure_executions')
+                        ->where('erasure_job_id', $erasureJobId)
+                        ->update([
+                            'status' => 'accepted',
+                            'redacted_count' => $redacted,
+                        ]);
+
+                    return $this->receipt($erasureJobId, $redacted, replayed: false, status: 'accepted');
+                }
+                $redacted += $this->purgeAttachments($scope, $subjectId, $heldArtifacts);
             }
 
-            $hash = hash('sha256', $erasureJobId.':'.$subjectId.':'.$redacted);
-            $this->db->table('messenger.msg_erasure_executions')
-                ->where('erasure_job_id', $erasureJobId)
-                ->update([
-                    'status' => 'completed',
-                    'redacted_count' => $redacted,
-                    'receipt_sha256' => $hash,
-                    'completed_at' => $this->db->raw('statement_timestamp()'),
-                ]);
-
-            return $this->receipt($erasureJobId, $redacted, replayed: false);
+            return $this->completeExecution($erasureJobId, $subjectId, $redacted);
         });
     }
 
@@ -316,11 +333,27 @@ final readonly class MessengerSubjectErasureHandler
     }
 
     /** @return array{erasure_job_id: string, status: string, redacted_count: int, spaces_checked: list<string>, replayed: bool} */
-    private function receipt(string $erasureJobId, int $redactedCount, bool $replayed): array
+    private function completeExecution(string $erasureJobId, string $subjectId, int $redacted): array
+    {
+        $hash = hash('sha256', $erasureJobId.':'.$subjectId.':'.$redacted);
+        $this->db->table('messenger.msg_erasure_executions')
+            ->where('erasure_job_id', $erasureJobId)
+            ->update([
+                'status' => 'completed',
+                'redacted_count' => $redacted,
+                'receipt_sha256' => $hash,
+                'completed_at' => $this->db->raw('statement_timestamp()'),
+            ]);
+
+        return $this->receipt($erasureJobId, $redacted, replayed: false);
+    }
+
+    /** @return array{erasure_job_id: string, status: string, redacted_count: int, spaces_checked: list<string>, replayed: bool} */
+    private function receipt(string $erasureJobId, int $redactedCount, bool $replayed, string $status = 'completed'): array
     {
         return [
             'erasure_job_id' => $erasureJobId,
-            'status' => 'completed',
+            'status' => $status,
             'redacted_count' => $redactedCount,
             'spaces_checked' => array_column(self::SPACES, 0),
             'replayed' => $replayed,

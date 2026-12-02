@@ -22,15 +22,24 @@ final readonly class WireErasureMessenger
 
     public function reconcile(WireContext $identity, array $job): ErasureCellReceipt
     {
+        $filesStatus = $job['cell_receipts_json']['files']['status'] ?? null;
+        $filesTerminal = in_array($filesStatus, ['completed', 'legally_held'], true);
         $previous = $job['cell_receipts_json']['messenger']['operation_id'] ?? null;
-        if ($previous === null) {
+        $prevStatus = $job['cell_receipts_json']['messenger']['status'] ?? null;
+
+        if ($previous === null || ($prevStatus === 'accepted' && $filesTerminal)) {
+            if ($previous !== null && !Uuid::isValid($previous)) {
+                throw new AuditProblem(503, 'messenger_erasure_invalid_receipt');
+            }
             $operation = new WireOperation(self::PURGE_OPERATION, 'POST', self::PURGE_PATH);
+            $idempotencyKey = $previous === null ? $job['id'] : $job['id'].':attachments';
             $payload = [
                 'erasure_job_id' => $job['id'],
                 'subject_id' => $job['subject_id'],
                 'subject_type' => $job['subject_type'],
                 'erasure_mode' => $job['erasure_mode'],
-                'held_artifacts' => $job['held_artifacts'] ?? [],
+                'held_artifacts' => $filesTerminal ? ($job['held_artifacts'] ?? []) : [],
+                'files_terminal' => $filesTerminal,
             ];
         } else {
             if (!Uuid::isValid($previous)) {
@@ -42,6 +51,7 @@ final readonly class WireErasureMessenger
                 self::STATUS_PATH_PREFIX.$previous,
                 mutation: false,
             );
+            $idempotencyKey = null;
             $payload = (object) [];
         }
 
@@ -49,7 +59,7 @@ final readonly class WireErasureMessenger
             $operation,
             $identity,
             $job['id'],
-            $previous === null ? $job['id'] : null,
+            $idempotencyKey,
             json_encode($payload, JSON_THROW_ON_ERROR),
         )->result;
 

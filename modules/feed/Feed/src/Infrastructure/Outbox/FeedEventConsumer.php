@@ -15,6 +15,7 @@ use FlexCrm\Modules\Feed\Application\Ports\FeedEvents;
 use FlexCrm\Modules\Feed\Application\Ports\FeedTransaction;
 use FlexCrm\Modules\Feed\Domain\AckReminder;
 use FlexCrm\Modules\Feed\Infrastructure\FeedWorkerScope;
+use FlexCrm\Modules\Feed\Infrastructure\Jobs\FeedAnnouncementFanoutJob;
 use Ramsey\Uuid\Uuid;
 use RuntimeException;
 
@@ -37,6 +38,7 @@ final readonly class FeedEventConsumer implements ConsumerHandlerInterface
         private FeedEvents $events,
         private ActivityStream $activity,
         private TariffGatePort $tariffs,
+        private ?FeedAnnouncementFanoutJob $fanout = null,
     ) {}
 
     public function consumerName(): string
@@ -50,19 +52,24 @@ final readonly class FeedEventConsumer implements ConsumerHandlerInterface
         $activity = self::ACTIVITY[$event->eventType] ?? null;
         $membership = in_array($event->eventType, self::MEMBERSHIP, true);
         $wakeup = $event->eventType === 'tasks.wakeup.due' && ($event->payload['wakeup_type'] ?? null) === AckReminder::TYPE;
-        if ($activity === null && !$membership && !$wakeup) {
+        $announcement = $event->eventType === 'soc.post.published' && ($event->payload['is_mandatory_immediate'] ?? null) === true;
+        if ($activity === null && !$membership && !$wakeup && !$announcement) {
             return;
         }
 
         $company = $event->scopeId;
+        $expectedProducer = $announcement ? 'feed' : ($activity[0] ?? 'crm');
         if ($company === null || $event->routingScope !== 'intra_account' || $event->schemaVersion !== 1
-            || $event->producerCell !== ($activity[0] ?? 'crm') || !$this->validOrigin($event, $company)
+            || $event->producerCell !== $expectedProducer || !$this->validOrigin($event, $company)
             || ($event->payload['company_id'] ?? $company) !== $company
             || $delivery->eventId !== $event->eventId) {
             throw new RuntimeException('Invalid company feed delivery.');
         }
         $scope = $this->scopes->forCompany($company, $event->accountId);
-        if ($wakeup) {
+        if ($announcement) {
+            $post = $this->uuid($event->payload['post_id'] ?? null);
+            $this->fanout?->handle($scope, $post, $event->eventId);
+        } elseif ($wakeup) {
             $this->remind($scope, $event);
         } elseif ($membership) {
             $user = $this->uuid($event->payload['user_id'] ?? null);

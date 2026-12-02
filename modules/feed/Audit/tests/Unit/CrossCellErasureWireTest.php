@@ -202,4 +202,68 @@ final class CrossCellErasureWireTest extends TestCase
         self::assertSame(1, $purgeCalls);
         self::assertSame(1, $statusCalls);
     }
+
+    public function testWireErasureMessengerFinalizesDeferredAttachmentsWithHoldsAfterFilesTerminates(): void
+    {
+        $jobId = Uuid::uuid7()->toString();
+        $subjectId = Uuid::uuid7()->toString();
+        $hold = ['node_id' => F::ACTOR, 'hold_id' => F::ROLE, 'retain_until' => '2030-01-01T00:00:00Z', 'legal_basis' => '402-ФЗ Art. 29'];
+        $fixture = new F();
+        $feedHeaders = new WireHeaderConfig('FlexCrm', 'feed', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central', signatureSuffix: 'Context-Sig');
+        $feedProtocol = new WireProtocol($feedHeaders, $fixture, static fn (): int => F::NOW);
+        $msgProtocol = new WireProtocol(
+            new WireHeaderConfig('FlexCrm', 'messenger', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central', signatureSuffix: 'Context-Sig'),
+            $fixture,
+            static fn (): int => F::NOW,
+        );
+        $identity = WireContext::fromClaims(
+            array_replace(F::claims(), ['issuer_cell' => 'feed', 'audience_cell' => 'messenger']),
+            $feedHeaders,
+        );
+
+        $seenCalls = [];
+        $double = new ContractDouble(new DoubleServer(
+            $msgProtocol,
+            new WireOperation(WireErasureMessenger::PURGE_OPERATION, 'POST', WireErasureMessenger::PURGE_PATH),
+            static function (WireCall $call) use ($jobId, &$seenCalls): WireResult {
+                $payload = $call->payload();
+                $seenCalls[] = [
+                    'idempotency_key' => $call->idempotencyKey,
+                    'files_terminal' => $payload->files_terminal ?? null,
+                    'held_artifacts' => $payload->held_artifacts ?? [],
+                ];
+
+                return ($payload->files_terminal ?? false) === true
+                    ? WireResult::applied((object) ['erasure_job_id' => $jobId, 'status' => 'completed', 'redacted_count' => 7], status: 200)
+                    : WireResult::applied((object) ['erasure_job_id' => $jobId, 'status' => 'accepted', 'redacted_count' => 5], status: 202);
+            },
+        ));
+
+        $messenger = new WireErasureMessenger(new WireClient($feedProtocol, $double, static fn (): array => []));
+        $job = [
+            'id' => $jobId,
+            'subject_id' => $subjectId,
+            'subject_type' => 'user',
+            'erasure_mode' => 'anonymize_business_context',
+            'held_artifacts' => [],
+            'cell_receipts_json' => [],
+        ];
+
+        $deferred = $messenger->reconcile($identity, $job);
+        self::assertSame('accepted', $deferred->status);
+
+        $job['cell_receipts_json']['messenger'] = ['operation_id' => $deferred->operationId, 'status' => 'accepted'];
+        $job['cell_receipts_json']['files'] = ['operation_id' => F::SCOPE, 'status' => 'legally_held', 'holds' => [$hold]];
+        $job['held_artifacts'] = [$hold];
+
+        $finalized = $messenger->reconcile($identity, $job);
+        self::assertSame('completed', $finalized->status);
+        self::assertCount(2, $seenCalls);
+        self::assertSame($jobId, $seenCalls[0]['idempotency_key']);
+        self::assertFalse($seenCalls[0]['files_terminal']);
+        self::assertSame([], $seenCalls[0]['held_artifacts']);
+        self::assertSame($jobId.':attachments', $seenCalls[1]['idempotency_key']);
+        self::assertTrue($seenCalls[1]['files_terminal']);
+        self::assertCount(1, $seenCalls[1]['held_artifacts']);
+    }
 }

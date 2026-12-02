@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Notifications\Infrastructure\Outbox;
 
+use Closure;
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexChassis\Outbox\Contracts\ConsumedDelivery;
 use FlexChassis\Outbox\Contracts\ConsumerHandlerInterface;
@@ -23,11 +24,13 @@ final readonly class NotificationEvents implements ConsumerHandlerInterface
         'org.user.deactivated' => ['crm', 'intra_account', 'user_id'],
     ];
 
+    /** @param (Closure(ScopeContext, string, string, string): void)|null $announcementFanout */
     public function __construct(
         private NotificationProcessScope $scopes,
         private NotificationEventStore $repository,
         private DispatchNotificationBatchHandler $dispatch,
         private ?PgGroupMembersRef $groupMembers = null,
+        private ?Closure $announcementFanout = null,
     ) {}
 
     public function consumerName(): string
@@ -84,7 +87,9 @@ final readonly class NotificationEvents implements ConsumerHandlerInterface
 
             return;
         }
-        // Announcement fanout for soc.post.published runs in FeedAnnouncementFanoutJob over Wire RPC.
+        if ($this->announcementFanout !== null) {
+            ($this->announcementFanout)($scope, $company, $post, $event->eventId);
+        }
     }
 
     public function handleRevocation(ConsumedDelivery $delivery): bool

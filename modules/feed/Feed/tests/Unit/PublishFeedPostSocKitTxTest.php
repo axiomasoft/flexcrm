@@ -238,6 +238,106 @@ final class PublishFeedPostSocKitTxTest extends TestCase
         self::assertCount(1, $metaInserted);
     }
 
+    public function testSckOutboxRelayFiltersDeliveriesInSqlAndPreservesCanonicalAnnouncementMetadata(): void
+    {
+        $access = $this->access();
+        $canonicalPostId = Uuid::uuid7()->toString();
+        $sockitPostId = Uuid::uuid7()->toString();
+        $outboxRowId = Uuid::uuid7()->toString();
+        $eventId = Uuid::uuid7()->toString();
+
+        $outboxRow = (object) [
+            'outbox_id' => $outboxRowId,
+            'event_id' => $eventId,
+            'envelope' => json_encode(['event_type' => 'posts.published'], JSON_THROW_ON_ERROR),
+            'deliveries' => '{}',
+            'outbox_kind' => 'flexcrm.announcements',
+            'sockit_post_id' => $sockitPostId,
+            'host_type' => 'company',
+            'host_key' => $access->companyId(),
+            'surface_kind' => 'flexcrm.announcements',
+            'author_ref' => 'user:'.$access->actorId(),
+            'body' => 'Mandatory announcement',
+            'published_at' => '2026-06-03T12:00:00Z',
+            'receipt_command_key' => $canonicalPostId,
+            'bound_post_id' => null,
+        ];
+
+        $capturedSql = '';
+        $metaBindings = [];
+        $targetsEnrolled = false;
+        $txLevel = 0;
+        $conn = $this->createMock(Connection::class);
+        $conn->method('transactionLevel')->willReturnCallback(static fn (): int => $txLevel);
+        $conn->method('beginTransaction')->willReturnCallback(static function () use (&$txLevel): void {
+            ++$txLevel;
+        });
+        $conn->method('commit')->willReturnCallback(static function () use (&$txLevel): void {
+            --$txLevel;
+        });
+        $conn->method('rollBack')->willReturnCallback(static function () use (&$txLevel): void {
+            if ($txLevel > 0) {
+                --$txLevel;
+            }
+        });
+        $conn->method('statement')->willReturn(true);
+        $conn->method('select')->willReturnCallback(static function (string $sql) use (&$capturedSql, $outboxRow): array {
+            $capturedSql = $sql;
+
+            return [$outboxRow];
+        });
+        $conn->method('affectingStatement')->willReturnCallback(static function (string $sql, array $bindings) use (&$metaBindings): int {
+            if (str_contains($sql, 'INSERT INTO social.feed_post_meta')) {
+                $metaBindings = $bindings;
+            }
+
+            return 1;
+        });
+        $conn->method('insert')->willReturnCallback(static function (string $sql) use (&$targetsEnrolled): bool {
+            if (str_contains($sql, 'INSERT INTO social.feed_announcement_targets')) {
+                $targetsEnrolled = true;
+            }
+
+            return true;
+        });
+        $conn->method('selectOne')->willReturnCallback(static fn (string $sql): object => str_contains($sql, 'binding_ok')
+            ? (object) ['binding_ok' => true, 'backend_pid' => 1]
+            : (object) ['event_id' => $eventId, 'created_at' => '2026-06-03T12:00:00Z']);
+        $builder = $this->createStub(\Illuminate\Database\Query\Builder::class);
+        $builder->method('where')->willReturnSelf();
+        $builder->method('update')->willReturn(1);
+        $conn->method('table')->willReturn($builder);
+
+        $dbManager = $this->createStub(DatabaseManager::class);
+        $dbManager->method('connection')->willReturn($conn);
+        $dbManager->method('getConnections')->willReturn([]);
+        $guard = new TenantSqlGuard();
+        $feedDb = new FeedDatabase($dbManager, new SafeTenantRuntime(new ConnectionHygiene($dbManager), $guard), $guard);
+        $tx = new class($guard, $conn) implements FeedTransaction {
+            public function __construct(private TenantSqlGuard $guard, private Connection $conn) {}
+
+            public function run(ScopeContext $scope, \Closure $work): mixed
+            {
+                $this->conn->beginTransaction();
+                try {
+                    return $this->guard->within($this->conn, $scope, $work);
+                } finally {
+                    $this->conn->commit();
+                }
+            }
+        };
+
+        $relay = new SckOutboxRelay($feedDb, $tx, new FeedWorkerScope());
+        self::assertSame(1, $relay->relayBatch($access->scope));
+        self::assertStringContainsString('jsonb_exists', $capturedSql);
+        self::assertLessThan(strpos($capturedSql, 'ORDER BY'), strpos($capturedSql, 'jsonb_exists'));
+        self::assertSame($canonicalPostId, $metaBindings[0]);
+        self::assertSame('announcement', $metaBindings[5]);
+        self::assertTrue($metaBindings[6]);
+        self::assertSame($sockitPostId, $metaBindings[9]);
+        self::assertTrue($targetsEnrolled);
+    }
+
     public function testSocKitGateReportsDriverSockitAndG5AndG6Ready(): void
     {
         $conn = $this->createStub(Connection::class);
@@ -346,6 +446,60 @@ final class PublishFeedPostSocKitTxTest extends TestCase
         $total = $job->handle($scope, $postId, $sourceEventId);
         self::assertSame(120, $total);
         self::assertSame([50, 50, 20], $chunkSizes);
+
+        $event = (new \FlexChassis\Outbox\Writer\OutboxWriter())->buildEnvelope(
+            eventId: $sourceEventId,
+            eventType: 'soc.post.published',
+            producerCell: 'feed',
+            routingScope: 'intra_account',
+            accountId: $scope->accountId,
+            scopeId: $scope->scopeId,
+            originScopeType: 'company',
+            originScopeId: (string) $scope->scopeId,
+            actorType: 'system',
+            actorId: null,
+            activeRoleId: null,
+            orderingKey: 'soc:post:'.$postId,
+            orderingSeq: 1,
+            revision: 1,
+            traceparent: null,
+            payload: [
+                'post_id' => $postId,
+                'kind' => 'announcement',
+                'requires_ack' => true,
+                'is_mandatory_immediate' => true,
+            ],
+        );
+        $consumer = new \FlexCrm\Modules\Feed\Infrastructure\Outbox\FeedEventConsumer(
+            new FeedWorkerScope(),
+            $this->createStub(FeedTransaction::class),
+            $this->createStub(\FlexCrm\Modules\Feed\Application\Ports\AnnouncementTargets::class),
+            $this->createStub(FeedEvents::class),
+            $this->createStub(\FlexCrm\Modules\Feed\Application\Ports\ActivityStream::class),
+            $tariffs,
+            $job,
+        );
+        $vars = [
+            'FLEXCRM_FEED_ACCOUNT_ID' => $scope->accountId,
+            'FLEXCRM_FEED_TENANT_INCARNATION' => 'v1',
+            'FLEXCRM_FEED_TENANT_RESOURCE_REF' => 'test',
+            'FLEXCRM_FEED_TENANT_RECOVERY_GENERATION' => '1',
+        ];
+        $prev = [];
+        foreach ($vars as $k => $v) {
+            $prev[$k] = getenv($k);
+            putenv($k.'='.$v);
+        }
+        try {
+            $consumer->handle(new \FlexChassis\Outbox\Contracts\ConsumedDelivery(
+                Uuid::uuid7()->toString(), '', $sourceEventId, '', 'test', null, 1, 0, $event,
+            ));
+        } finally {
+            foreach ($prev as $k => $v) {
+                putenv($v === false ? $k : $k.'='.$v);
+            }
+        }
+        self::assertSame([50, 50, 20, 50, 50, 20], $chunkSizes);
     }
 
     private function access(): FeedAccess

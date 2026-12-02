@@ -78,20 +78,20 @@ final class AuditWebhookAndErasureRlsTest extends ServiceComponentTestCase
                 [$id, $foreign->accountId, $foreign->scopeId, $id, AuditFixture::ACTOR],
             );
             $db->insert(
-                "INSERT INTO comms.msg_erasure_receipts (id, account_id, company_id, erasure_job_id, subject_hash,
+                "INSERT INTO audit.sys_erasure_receipts (id, account_id, company_id, erasure_job_id, subject_hash,
                     outcome, canonical_payload_jcs, signature) VALUES (?, ?, ?, ?, ?, 'completed', '{}', decode(repeat('00', 64), 'hex'))",
                 [$id, $foreign->accountId, $foreign->scopeId, $id, $digest],
             );
         });
-        foreach (['webhook_subscriptions', 'webhook_deliveries', 'webhook_dlq', 'msg_erasure_jobs', 'msg_erasure_receipts'] as $table) {
-            $count = fn (): int => $db->table('comms.'.$table)->where('id', $id)->count();
+        foreach (['comms.webhook_subscriptions', 'comms.webhook_deliveries', 'comms.webhook_dlq', 'comms.msg_erasure_jobs', 'audit.sys_erasure_receipts'] as $table) {
+            $count = fn (): int => $db->table($table)->where('id', $id)->count();
             self::assertSame(1, TenantSqlTransaction::readOnly($db, $foreign, $count), $table);
             self::assertSame(0, TenantSqlTransaction::readOnly($db, $original, $count), $table);
             self::assertSame(0, $count(), $table);
         }
         foreach ([
-            "UPDATE comms.msg_erasure_receipts SET outcome = 'completed_with_legal_holds' WHERE id = ?",
-            'DELETE FROM comms.msg_erasure_receipts WHERE id = ?',
+            "UPDATE audit.sys_erasure_receipts SET outcome = 'completed_with_legal_holds' WHERE id = ?",
+            'DELETE FROM audit.sys_erasure_receipts WHERE id = ?',
         ] as $sql) {
             try {
                 TenantSqlTransaction::run($db, $foreign, fn () => $db->affectingStatement($sql, [$id]));
