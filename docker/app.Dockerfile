@@ -77,8 +77,8 @@ RUN case "${CELL}" in \
     && find /opt/flexcrm/apps -mindepth 1 -maxdepth 1 -type d ! -name "${CELL}" -exec rm -rf {} + \
     && case "${CELL}" in \
          crm) find modules -mindepth 1 -maxdepth 1 -type d ! -name crm ! -name verticals -exec rm -rf {} + ;; \
-         messenger) find modules -mindepth 1 -maxdepth 1 -type d ! -name messenger ! -name notifications ! -name audit -exec rm -rf {} + ;; \
-         feed) find modules -mindepth 1 -maxdepth 1 -type d ! -name feed ! -name audit ! -name messenger ! -name notifications -exec rm -rf {} + ;; \
+         messenger) find modules -mindepth 1 -maxdepth 1 -type d ! -name messenger ! -name notifications -exec rm -rf {} + ;; \
+         feed) find modules -mindepth 1 -maxdepth 1 -type d ! -name feed ! -name audit -exec rm -rf {} + ;; \
          *) find modules -mindepth 1 -maxdepth 1 -type d ! -name "${CELL}" -exec rm -rf {} + ;; \
        esac \
     && cd "/opt/flexcrm/apps/${CELL}" \

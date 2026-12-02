@@ -250,9 +250,9 @@ services:
       FLEXCRM_CELL: messenger
       FLEXCRM_FPM_MAX_CHILDREN: "12"
       FLEXCRM_PHP_MEMORY_LIMIT: 128M
-      DB_USERNAME: comms_social_runtime
+      DB_USERNAME: messenger_runtime
       BROADCAST_CONNECTION: "null"
-      FLEXCRM_SECRETS_DIR: /run/secrets/comms
+      FLEXCRM_SECRETS_DIR: /run/secrets/messenger
     volumes:
       - type: volume
         source: messenger-storage
@@ -260,8 +260,8 @@ services:
         volume:
           nocopy: true
       - type: bind
-        source: ${FLEXCRM_SECRETS_DIR:-./secrets}/comms
-        target: /run/secrets/comms
+        source: ${FLEXCRM_SECRETS_DIR:-./secrets}/messenger
+        target: /run/secrets/messenger
         read_only: true
     depends_on:
       postgres:
@@ -274,7 +274,7 @@ services:
     image: ${FLEXCRM_IMAGE_PREFIX:-flexcrm}/messenger-worker:${FLEXCRM_IMAGE_TAG:-latest}
     user: "10001:10001"
     mem_limit: 1024M
-    command: ["queue:work", "--tries=3", "--queue=comms:comms-messages,comms:comms-omnichannel,comms:comms-realtime-intents,comms:webhooks-dispatch,comms:comms-webhooks-outbound,comms:notifications-dispatch"]
+    command: ["queue:work", "--tries=3", "--queue=messenger:messages,messenger:omnichannel,messenger:realtime-intents,messenger:notifications-dispatch,messenger:erasure-purge"]
     stop_signal: SIGTERM
     stop_grace_period: 35s
     tmpfs: *php-worker-tmpfs
@@ -282,10 +282,10 @@ services:
       <<: *php-env-base
       FLEXCRM_CELL: messenger
       FLEXCRM_PHP_MEMORY_LIMIT: 192M
-      DB_USERNAME: comms_social_worker
+      DB_USERNAME: messenger_worker
       FLEXCRM_NOTIFICATIONS_PROCESS: worker
       BROADCAST_CONNECTION: "null"
-      FLEXCRM_SECRETS_DIR: /run/secrets/comms
+      FLEXCRM_SECRETS_DIR: /run/secrets/messenger
     volumes:
       - type: volume
         source: messenger-storage
@@ -293,8 +293,8 @@ services:
         volume:
           nocopy: true
       - type: bind
-        source: ${FLEXCRM_SECRETS_DIR:-./secrets}/comms
-        target: /run/secrets/comms
+        source: ${FLEXCRM_SECRETS_DIR:-./secrets}/messenger
+        target: /run/secrets/messenger
         read_only: true
     depends_on:
       postgres:
@@ -316,9 +316,9 @@ services:
       FLEXCRM_CELL: feed
       FLEXCRM_FPM_MAX_CHILDREN: "12"
       FLEXCRM_PHP_MEMORY_LIMIT: 128M
-      DB_USERNAME: comms_social_runtime
+      DB_USERNAME: feed_runtime
       BROADCAST_CONNECTION: "null"
-      FLEXCRM_SECRETS_DIR: /run/secrets/comms
+      FLEXCRM_SECRETS_DIR: /run/secrets/feed
     volumes:
       - type: volume
         source: feed-storage
@@ -326,8 +326,8 @@ services:
         volume:
           nocopy: true
       - type: bind
-        source: ${FLEXCRM_SECRETS_DIR:-./secrets}/comms
-        target: /run/secrets/comms
+        source: ${FLEXCRM_SECRETS_DIR:-./secrets}/feed
+        target: /run/secrets/feed
         read_only: true
     depends_on:
       postgres:
@@ -340,7 +340,7 @@ services:
     image: ${FLEXCRM_IMAGE_PREFIX:-flexcrm}/feed-worker:${FLEXCRM_IMAGE_TAG:-latest}
     user: "10001:10001"
     mem_limit: 1024M
-    command: ["queue:work", "--tries=3", "--queue=comms:social-feed-fanout,comms:audit-merkle-seal,comms:erasure-152fz,comms:tenant-outbox-relay"]
+    command: ["queue:work", "--tries=3", "--queue=feed:social-fanout,feed:audit-merkle-seal,feed:erasure-152fz,feed:webhooks-outbound,feed:tenant-outbox-relay"]
     stop_signal: SIGTERM
     stop_grace_period: 35s
     tmpfs: *php-worker-tmpfs
@@ -348,11 +348,11 @@ services:
       <<: *php-env-base
       FLEXCRM_CELL: feed
       FLEXCRM_PHP_MEMORY_LIMIT: 192M
-      DB_USERNAME: comms_social_worker
+      DB_USERNAME: feed_worker
       FLEXCRM_FEED_PROCESS: worker
       AUDIT_PROCESS: worker
       BROADCAST_CONNECTION: "null"
-      FLEXCRM_SECRETS_DIR: /run/secrets/comms
+      FLEXCRM_SECRETS_DIR: /run/secrets/feed
     volumes:
       - type: volume
         source: feed-storage
@@ -360,8 +360,8 @@ services:
         volume:
           nocopy: true
       - type: bind
-        source: ${FLEXCRM_SECRETS_DIR:-./secrets}/comms
-        target: /run/secrets/comms
+        source: ${FLEXCRM_SECRETS_DIR:-./secrets}/feed
+        target: /run/secrets/feed
         read_only: true
     depends_on:
       postgres:
@@ -614,7 +614,7 @@ services:
       <<: *php-env-base
       FLEXCRM_CELL: messenger
       FLEXCRM_PHP_MEMORY_LIMIT: 256M
-      DB_USERNAME: comms_social_runtime
+      DB_USERNAME: messenger_runtime
       REVERB_SCALING_ENABLED: "true"
       REVERB_APP_ID: ${REVERB_APP_ID:-flexcrm}
       REVERB_APP_KEY: ${REVERB_APP_KEY:-flexcrm}

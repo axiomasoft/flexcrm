@@ -1,0 +1,524 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+/**
+ * Single Source of Truth validator (`G-CELL-01`, `G-CELL-02`) for `architecture/manifests/cells.json`.
+ *
+ * Usage:
+ *   php tools/bin/sync-cells --check [--root=/path/to/repo] [--require-ast-facts]
+ */
+
+$args = array_slice($argv, 1);
+$checkMode = false;
+$requireAstFacts = false;
+$root = dirname(__DIR__, 2);
+
+foreach ($args as $arg) {
+    if ($arg === '--check') {
+        $checkMode = true;
+    } elseif ($arg === '--require-ast-facts') {
+        $requireAstFacts = true;
+    } elseif (str_starts_with($arg, '--root=')) {
+        $root = substr($arg, strlen('--root='));
+    } elseif ($arg === '--help' || $arg === '-h') {
+        fwrite(STDOUT, "Usage: sync-cells --check [--root=DIR] [--require-ast-facts]\n");
+        exit(0);
+    } else {
+        fwrite(STDERR, "[sync-cells] Unknown argument: {$arg}\n");
+        exit(1);
+    }
+}
+
+if (!$checkMode) {
+    fwrite(STDERR, "[sync-cells] --check is required.\n");
+    exit(1);
+}
+
+$errors = [];
+$readJson = static function (string $path) use (&$errors): ?array {
+    if (!is_file($path) || !is_readable($path)) {
+        $errors[] = "Missing JSON file: {$path}";
+
+        return null;
+    }
+    try {
+        $decoded = json_decode((string) file_get_contents($path), true, 512, JSON_THROW_ON_ERROR);
+    } catch (JsonException $e) {
+        $errors[] = "Invalid JSON in {$path}: {$e->getMessage()}";
+
+        return null;
+    }
+    if (!is_array($decoded)) {
+        $errors[] = "Expected JSON object/array in {$path}";
+
+        return null;
+    }
+
+    return $decoded;
+};
+
+$cellsManifest = $readJson($root.'/architecture/manifests/cells.json');
+$cellsSchema = $readJson($root.'/architecture/schemas/cells.schema.json');
+if ($cellsManifest === null || $cellsSchema === null) {
+    foreach ($errors as $e) {
+        fwrite(STDERR, "[sync-cells] ERROR: {$e}\n");
+    }
+    exit(1);
+}
+
+// 1. Validate cells.json top-level & per-cell invariants against cells.schema.json rules.
+foreach (['schema_version', 'control_plane_cell', 'utility_roles', 'role_suffixes', 'cells'] as $reqKey) {
+    if (!array_key_exists($reqKey, $cellsManifest)) {
+        $errors[] = "cells.json missing required key '{$reqKey}'.";
+    }
+}
+if (($cellsManifest['schema_version'] ?? null) !== 1) {
+    $errors[] = 'cells.json schema_version must be 1.';
+}
+$expectedSuffixes = ['_owner', '_migrator', '_maintenance', '_runtime', '_worker'];
+if (($cellsManifest['role_suffixes'] ?? null) !== $expectedSuffixes) {
+    $errors[] = 'cells.json role_suffixes must equal [_owner, _migrator, _maintenance, _runtime, _worker].';
+}
+$utilityRoles = $cellsManifest['utility_roles'] ?? [];
+if (!is_array($utilityRoles) || $utilityRoles === [] || count($utilityRoles) !== count(array_unique($utilityRoles))) {
+    $errors[] = 'cells.json utility_roles must be a non-empty unique list.';
+}
+
+$cells = $cellsManifest['cells'] ?? [];
+if (!is_array($cells) || $cells === []) {
+    $errors[] = 'cells.json cells must be a non-empty list.';
+    $cells = [];
+}
+
+$requiredCellFields = [
+    'id', 'plane', 'app_path', 'contracts_path', 'ast_facts_path', 'deptrac_config',
+    'module_dirs', 'db_role_prefix', 'owned_schemas', 'cross_cell_schema_usage',
+    'search_path', 'redis_prefix', 'secrets_dir', 'queue_namespace', 'wire_prefixes', 'processes',
+];
+
+$cellIds = [];
+$rolePrefixes = [];
+$byCellId = [];
+$disjointSets = [
+    'db_role_prefix' => [],
+    'redis_prefix' => [],
+    'secrets_dir' => [],
+    'queue_namespace' => [],
+    'wire_prefixes' => [],
+    'module_dirs' => [],
+    'owned_schemas:control' => [],
+    'owned_schemas:tenant' => [],
+];
+
+$trackUnique = static function (string $bucket, string $value, string $cellId) use (&$disjointSets, &$errors): void {
+    if (isset($disjointSets[$bucket][$value])) {
+        $errors[] = "G-CELL-02 disjointness violation in {$bucket}: '{$value}' claimed by both '{$disjointSets[$bucket][$value]}' and '{$cellId}'.";
+    } else {
+        $disjointSets[$bucket][$value] = $cellId;
+    }
+};
+
+foreach ($cells as $cell) {
+    if (!is_array($cell)) {
+        $errors[] = 'Invalid cell entry in cells.json.';
+        continue;
+    }
+    foreach ($requiredCellFields as $field) {
+        if (!array_key_exists($field, $cell)) {
+            $errors[] = 'Cell '.($cell['id'] ?? '?')." missing required field '{$field}'.";
+        }
+    }
+    $id = (string) ($cell['id'] ?? '');
+    if (preg_match('/^[a-z][a-z0-9-]{1,31}$/', $id) !== 1) {
+        $errors[] = "Invalid cell id '{$id}'.";
+        continue;
+    }
+    if (isset($byCellId[$id])) {
+        $errors[] = "Duplicate cell id '{$id}'.";
+        continue;
+    }
+    $byCellId[$id] = $cell;
+    $cellIds[] = $id;
+    $plane = (string) ($cell['plane'] ?? '');
+    if (!in_array($plane, ['control', 'tenant'], true)) {
+        $errors[] = "Cell '{$id}' has invalid plane '{$plane}'.";
+    }
+
+    $prefix = (string) ($cell['db_role_prefix'] ?? '');
+    $rolePrefixes[] = $prefix;
+    $trackUnique('db_role_prefix', $prefix, $id);
+    $trackUnique('redis_prefix', (string) ($cell['redis_prefix'] ?? ''), $id);
+    $trackUnique('secrets_dir', (string) ($cell['secrets_dir'] ?? ''), $id);
+    $trackUnique('queue_namespace', (string) ($cell['queue_namespace'] ?? ''), $id);
+
+    foreach ((array) ($cell['wire_prefixes'] ?? []) as $wp) {
+        $trackUnique('wire_prefixes', (string) $wp, $id);
+    }
+    foreach ((array) ($cell['module_dirs'] ?? []) as $md) {
+        $trackUnique('module_dirs', (string) $md, $id);
+        if (!is_dir($root.'/'.$md)) {
+            $errors[] = "Cell '{$id}' declares missing module_dir '{$md}'.";
+        }
+    }
+    foreach ((array) ($cell['owned_schemas'] ?? []) as $os) {
+        if (in_array($plane, ['control', 'tenant'], true)) {
+            $trackUnique('owned_schemas:'.$plane, (string) $os, $id);
+        }
+    }
+}
+
+$controlCell = (string) ($cellsManifest['control_plane_cell'] ?? '');
+if (!isset($byCellId[$controlCell]) || ($byCellId[$controlCell]['plane'] ?? '') !== 'control') {
+    $errors[] = "control_plane_cell '{$controlCell}' must reference a control-plane cell in cells.json.";
+}
+
+// 2. apps/* on disk === cells[].id (forbid apps/comms).
+if (is_dir($root.'/apps/comms')) {
+    $errors[] = 'Forbidden legacy directory apps/comms exists.';
+}
+$actualAppDirs = [];
+foreach (glob($root.'/apps/*', GLOB_ONLYDIR) ?: [] as $dir) {
+    $actualAppDirs[] = basename($dir);
+}
+sort($actualAppDirs, SORT_STRING);
+$expectedAppDirs = $cellIds;
+sort($expectedAppDirs, SORT_STRING);
+if ($actualAppDirs !== $expectedAppDirs) {
+    $errors[] = sprintf(
+        'apps/* directories mismatch cells.json: disk=[%s], cells=[%s].',
+        implode(',', $actualAppDirs),
+        implode(',', $expectedAppDirs),
+    );
+}
+
+// 3. contracts/comms forbidden and each cell contracts_path must exist.
+if (is_dir($root.'/contracts/comms')) {
+    $errors[] = 'Forbidden legacy directory contracts/comms exists.';
+}
+foreach ($cells as $cell) {
+    $id = (string) ($cell['id'] ?? '');
+    $cPath = (string) ($cell['contracts_path'] ?? '');
+    if ($cPath === '' || !is_dir($root.'/'.$cPath)) {
+        $errors[] = "Cell '{$id}' contracts_path '{$cPath}' does not exist.";
+    }
+    $deptrac = (string) ($cell['deptrac_config'] ?? '');
+    if ($deptrac === '' || !is_file($root.'/'.$deptrac)) {
+        $errors[] = "Cell '{$id}' deptrac_config '{$deptrac}' does not exist.";
+    }
+}
+
+// 4. Shared contract schemas CellName / producer_cell enum sync.
+$wireEnvelopeSchema = $readJson($root.'/contracts/_shared/wire-envelope.schema.json');
+if ($wireEnvelopeSchema !== null) {
+    $enum = $wireEnvelopeSchema['$defs']['CellName']['enum'] ?? null;
+    if ($enum !== $cellIds) {
+        $errors[] = 'contracts/_shared/wire-envelope.schema.json $defs.CellName.enum out of sync with cells.json.';
+    }
+}
+$outboxEventSchema = $readJson($root.'/contracts/_shared/outbox-event.schema.json');
+if ($outboxEventSchema !== null) {
+    $enum = $outboxEventSchema['properties']['producer_cell']['enum'] ?? null;
+    if ($enum !== $cellIds) {
+        $errors[] = 'contracts/_shared/outbox-event.schema.json producer_cell.enum out of sync with cells.json.';
+    }
+}
+$mcpToolSchema = $readJson($root.'/contracts/_shared/mcp-tool-descriptor.schema.json');
+if ($mcpToolSchema !== null) {
+    $enum = $mcpToolSchema['$defs']['CellName']['enum'] ?? null;
+    if ($enum !== $cellIds) {
+        $errors[] = 'contracts/_shared/mcp-tool-descriptor.schema.json $defs.CellName.enum out of sync with cells.json.';
+    }
+}
+
+// 5. architecture/schemas/{service,modules,data-ownership}.schema.json sync.
+$serviceSchema = $readJson($root.'/architecture/schemas/service.schema.json');
+if ($serviceSchema !== null) {
+    if (($serviceSchema['properties']['id']['enum'] ?? null) !== $cellIds) {
+        $errors[] = 'architecture/schemas/service.schema.json id.enum out of sync with cells.json.';
+    }
+    if (($serviceSchema['properties']['db']['properties']['role_prefix']['enum'] ?? null) !== $rolePrefixes) {
+        $errors[] = 'architecture/schemas/service.schema.json db.role_prefix.enum out of sync with cells.json.';
+    }
+}
+$modulesSchema = $readJson($root.'/architecture/schemas/modules.schema.json');
+if ($modulesSchema !== null) {
+    $modProps = $modulesSchema['properties']['modules']['items']['properties'] ?? [];
+    if (($modProps['cell']['enum'] ?? null) !== $cellIds) {
+        $errors[] = 'architecture/schemas/modules.schema.json cell.enum out of sync with cells.json.';
+    }
+    if (array_key_exists('namespace_aliases', $modProps)) {
+        $errors[] = 'architecture/schemas/modules.schema.json must not allow namespace_aliases.';
+    }
+}
+$ownershipSchema = $readJson($root.'/architecture/schemas/data-ownership.schema.json');
+if ($ownershipSchema !== null) {
+    $crProps = $ownershipSchema['properties']['cluster_roles']['properties'] ?? [];
+    if (isset($crProps['total_fixed_roles']['const'])) {
+        $errors[] = 'architecture/schemas/data-ownership.schema.json must not hardcode const on total_fixed_roles.';
+    }
+    if (($crProps['cell_prefixes']['maxItems'] ?? null) !== null) {
+        $errors[] = 'architecture/schemas/data-ownership.schema.json must not hardcode maxItems on cell_prefixes.';
+    }
+}
+
+// 6. architecture/manifests/data-ownership.json sync.
+$ownership = $readJson($root.'/architecture/manifests/data-ownership.json');
+if ($ownership !== null) {
+    $cr = $ownership['cluster_roles'] ?? [];
+    if (($cr['cell_prefixes'] ?? null) !== $rolePrefixes) {
+        $errors[] = 'data-ownership.json cluster_roles.cell_prefixes out of sync with cells.json.';
+    }
+    $actualUtilityNames = array_map(static fn (array $u): string => (string) ($u['name'] ?? ''), $cr['narrow_utility_roles'] ?? []);
+    if ($actualUtilityNames !== $utilityRoles) {
+        $errors[] = 'data-ownership.json narrow_utility_roles out of sync with cells.json.';
+    }
+    $expectedTotalRoles = count($rolePrefixes) * count($expectedSuffixes) + count($utilityRoles);
+    if (($cr['total_fixed_roles'] ?? null) !== $expectedTotalRoles) {
+        $errors[] = "data-ownership.json total_fixed_roles must be {$expectedTotalRoles}.";
+    }
+
+    foreach (['control_plane' => 'control', 'tenant_plane' => 'tenant'] as $planeKey => $planeName) {
+        foreach ($ownership['planes'][$planeKey]['schemas'] ?? [] as $schemaSpec) {
+            $schemaName = (string) ($schemaSpec['schema'] ?? '');
+            $ownerCell = (string) ($schemaSpec['owner_cell'] ?? '');
+            $ownerRole = (string) ($schemaSpec['owner_role'] ?? '');
+            if ($ownerCell === 'platform') {
+                continue;
+            }
+            if (!isset($byCellId[$ownerCell])) {
+                $errors[] = "data-ownership.json schema '{$schemaName}' references unknown owner_cell '{$ownerCell}'.";
+                continue;
+            }
+            $expectedRole = $byCellId[$ownerCell]['db_role_prefix'].'_owner';
+            if ($ownerRole !== $expectedRole) {
+                $errors[] = "data-ownership.json schema '{$schemaName}' has owner_role '{$ownerRole}', expected '{$expectedRole}'.";
+            }
+            if (!in_array($schemaName, $byCellId[$ownerCell]['owned_schemas'], true)) {
+                $errors[] = "data-ownership.json schema '{$schemaName}' is not in {$ownerCell}.owned_schemas.";
+            }
+        }
+    }
+}
+
+// 7. architecture/manifests/modules.json sync + acyclic intra-cell DAG (Kahn topological sort).
+$modulesManifest = $readJson($root.'/architecture/manifests/modules.json');
+if ($modulesManifest !== null) {
+    $modById = [];
+    foreach ($modulesManifest['modules'] ?? [] as $mod) {
+        $mid = (string) ($mod['id'] ?? '');
+        $mcell = (string) ($mod['cell'] ?? '');
+        if (!isset($byCellId[$mcell])) {
+            $errors[] = "modules.json module '{$mid}' references unknown cell '{$mcell}'.";
+            continue;
+        }
+        if (array_key_exists('namespace_aliases', $mod)) {
+            $errors[] = "modules.json module '{$mid}' contains forbidden namespace_aliases.";
+        }
+        foreach ($mod['owns_schemas'] ?? [] as $s) {
+            if (!in_array($s, $byCellId[$mcell]['owned_schemas'], true)) {
+                $errors[] = "modules.json module '{$mid}' owns schema '{$s}' not owned by cell '{$mcell}'.";
+            }
+        }
+        $modById[$mid] = $mod;
+    }
+
+    // Kahn topological sort & zero cross-cell edges.
+    $inDegree = [];
+    $adj = [];
+    foreach ($modById as $mid => $mod) {
+        $inDegree[$mid] = 0;
+        $adj[$mid] = [];
+    }
+    foreach ($modById as $mid => $mod) {
+        foreach ($mod['depends_on'] ?? [] as $dep) {
+            if (!isset($modById[$dep])) {
+                $errors[] = "modules.json module '{$mid}' depends_on unknown module '{$dep}'.";
+                continue;
+            }
+            if ($modById[$dep]['cell'] !== $mod['cell']) {
+                $errors[] = "modules.json cross-cell dependency forbidden: {$mid} ({$mod['cell']}) -> {$dep} ({$modById[$dep]['cell']}).";
+            }
+            $adj[$dep][] = $mid;
+            $inDegree[$mid]++;
+        }
+    }
+    $queue = [];
+    foreach ($inDegree as $mid => $deg) {
+        if ($deg === 0) {
+            $queue[] = $mid;
+        }
+    }
+    $visited = 0;
+    while ($queue !== []) {
+        $curr = array_shift($queue);
+        $visited++;
+        foreach ($adj[$curr] as $next) {
+            $inDegree[$next]--;
+            if ($inDegree[$next] === 0) {
+                $queue[] = $next;
+            }
+        }
+    }
+    if ($visited !== count($modById)) {
+        $errors[] = 'modules.json contains a dependency cycle.';
+    }
+}
+
+// 8. architecture/manifests/capabilities.json sync.
+$capabilities = $readJson($root.'/architecture/manifests/capabilities.json');
+if ($capabilities !== null) {
+    $capJson = (string) file_get_contents($root.'/architecture/manifests/capabilities.json');
+    if (str_contains($capJson, '/internal/v1/comms') || str_contains($capJson, 'comms.comms.') || str_contains($capJson, 'comms_social')) {
+        $errors[] = 'capabilities.json still contains legacy comms Wire/role references.';
+    }
+    foreach ($capabilities['wire_capabilities'] ?? [] as $wc) {
+        $owner = (string) ($wc['owner_cell'] ?? '');
+        if (!isset($byCellId[$owner])) {
+            $errors[] = 'capabilities.json wire_capability '.($wc['id'] ?? '?')." references unknown owner_cell '{$owner}'.";
+            continue;
+        }
+        $prefixes = array_merge([$wc['prefix'] ?? ''], $wc['additional_prefixes'] ?? []);
+        foreach ($prefixes as $p) {
+            $matched = false;
+            foreach ($byCellId[$owner]['wire_prefixes'] as $allowed) {
+                if ($p === $allowed || str_starts_with((string) $p, $allowed.'/')) {
+                    $matched = true;
+                    break;
+                }
+            }
+            if (!$matched) {
+                $errors[] = "capabilities.json prefix '{$p}' is not covered by {$owner}.wire_prefixes.";
+            }
+        }
+    }
+    foreach ($capabilities['webhook_capabilities'] ?? [] as $wh) {
+        $owner = (string) ($wh['owner_cell'] ?? '');
+        if (!isset($byCellId[$owner])) {
+            $errors[] = "capabilities.json webhook_capability has unknown owner_cell '{$owner}'.";
+        }
+    }
+    foreach ($capabilities['event_capabilities'] ?? [] as $ec) {
+        $owner = (string) ($ec['owner_cell'] ?? '');
+        if (!isset($byCellId[$owner])) {
+            $errors[] = "capabilities.json event_capability has unknown owner_cell '{$owner}'.";
+        }
+    }
+}
+
+// 9. apps/<cell>/service.json and cell config consistency.
+foreach ($cells as $cell) {
+    $id = (string) $cell['id'];
+    $svc = $readJson($root."/apps/{$id}/service.json");
+    if ($svc !== null) {
+        if (($svc['id'] ?? null) !== $id) {
+            $errors[] = "apps/{$id}/service.json id mismatch.";
+        }
+        if (($svc['db']['role_prefix'] ?? null) !== $cell['db_role_prefix']) {
+            $errors[] = "apps/{$id}/service.json db.role_prefix mismatch.";
+        }
+        foreach ($expectedSuffixes as $suffix) {
+            $roleKey = ltrim($suffix, '_');
+            $expectedRole = $cell['db_role_prefix'].$suffix;
+            if (($svc['db']['roles'][$roleKey] ?? null) !== $expectedRole) {
+                $errors[] = "apps/{$id}/service.json db.roles.{$roleKey} expected '{$expectedRole}'.";
+            }
+        }
+        if (in_array($id, ['messenger', 'feed'], true)) {
+            if (($svc['db']['schemas'] ?? null) !== $cell['owned_schemas']) {
+                $errors[] = "apps/{$id}/service.json db.schemas out of sync with cells.json.";
+            }
+            if (($svc['db']['search_path'] ?? null) !== implode(',', $cell['search_path'])) {
+                $errors[] = "apps/{$id}/service.json db.search_path out of sync with cells.json.";
+            }
+            if (($svc['processes']['worker']['queue_namespace'] ?? null) !== $cell['queue_namespace']) {
+                $errors[] = "apps/{$id}/service.json queue_namespace out of sync with cells.json.";
+            }
+        }
+    }
+
+    if (in_array($id, ['messenger', 'feed'], true)) {
+        $rtPath = $root."/apps/{$id}/config/runtime.php";
+        if (!is_file($rtPath)) {
+            $errors[] = "Missing {$rtPath}.";
+        } else {
+            $rtRaw = (string) file_get_contents($rtPath);
+            if (!str_contains($rtRaw, $cell['secrets_dir'])) {
+                $errors[] = "apps/{$id}/config/runtime.php must reference secrets_dir '{$cell['secrets_dir']}'.";
+            }
+            if (!str_contains($rtRaw, "'{$cell['redis_prefix']}'")) {
+                $errors[] = "apps/{$id}/config/runtime.php must reference redis_prefix '{$cell['redis_prefix']}'.";
+            }
+        }
+    }
+}
+
+// 10. docker/app.Dockerfile consistency.
+$dockerfilePath = $root.'/docker/app.Dockerfile';
+if (!is_file($dockerfilePath)) {
+    $errors[] = 'Missing docker/app.Dockerfile.';
+} else {
+    $df = (string) file_get_contents($dockerfilePath);
+    $expectedCase = implode('|', $cellIds);
+    if (!str_contains($df, "{$expectedCase}) ;;")) {
+        $errors[] = "docker/app.Dockerfile CELL case must equal '{$expectedCase}) ;;'.";
+    }
+    if (preg_match('/messenger\)\s+find\s+modules\s+([^\n]+)/', $df, $m) !== 1) {
+        $errors[] = 'docker/app.Dockerfile missing messenger modules isolation branch.';
+    } else {
+        $line = $m[1];
+        if (str_contains($line, '! -name audit') || str_contains($line, '! -name feed')) {
+            $errors[] = 'docker/app.Dockerfile messenger branch must not retain audit or feed modules.';
+        }
+    }
+    if (preg_match('/feed\)\s+find\s+modules\s+([^\n]+)/', $df, $m) !== 1) {
+        $errors[] = 'docker/app.Dockerfile missing feed modules isolation branch.';
+    } else {
+        $line = $m[1];
+        if (str_contains($line, '! -name messenger') || str_contains($line, '! -name notifications')) {
+            $errors[] = 'docker/app.Dockerfile feed branch must not retain messenger or notifications modules.';
+        }
+    }
+}
+
+// 11. compose.prod.yaml consistency.
+$composePath = $root.'/compose.prod.yaml';
+if (!is_file($composePath)) {
+    $errors[] = 'Missing compose.prod.yaml.';
+} else {
+    $composeRaw = (string) file_get_contents($composePath);
+    if (str_contains($composeRaw, 'comms_social_') || str_contains($composeRaw, '/run/secrets/comms') || str_contains($composeRaw, '--queue=comms:')) {
+        $errors[] = 'compose.prod.yaml still contains legacy comms_social_* / /run/secrets/comms / comms:* queues.';
+    }
+    foreach (['messenger_runtime', 'messenger_worker', 'feed_runtime', 'feed_worker', '/run/secrets/messenger', '/run/secrets/feed', '--queue=messenger:', '--queue=feed:'] as $needle) {
+        if (!str_contains($composeRaw, $needle)) {
+            $errors[] = "compose.prod.yaml missing expected isolated configuration '{$needle}'.";
+        }
+    }
+}
+
+// 12. architecture/generated/ast-facts/<cell>.json validation.
+foreach ($cells as $cell) {
+    $id = (string) $cell['id'];
+    $astRel = (string) $cell['ast_facts_path'];
+    $astAbs = $root.'/'.$astRel;
+    if (is_file($astAbs)) {
+        $astData = $readJson($astAbs);
+        if ($astData !== null && ($astData['cell'] ?? null) !== $id) {
+            $errors[] = "{$astRel} cell mismatch (expected '{$id}').";
+        }
+    } elseif ($requireAstFacts) {
+        $errors[] = "Missing required AST facts file: {$astRel}.";
+    }
+}
+
+if ($errors !== []) {
+    foreach ($errors as $e) {
+        fwrite(STDERR, "[sync-cells] ERROR: {$e}\n");
+    }
+    exit(1);
+}
+
+fwrite(STDOUT, sprintf("sync-cells --check OK (%d cells verified)\n", count($cells)));
+exit(0);

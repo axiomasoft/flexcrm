@@ -1,0 +1,159 @@
+asyncapi: 3.0.0
+info:
+  title: FlexCRM Messenger & Notifications Events
+  version: 1.0.0
+  x-producer-cell: messenger
+channels:
+  comms.message.posted:
+    address: comms.message.posted
+    messages:
+      comms.message.posted:
+        $ref: '#/components/messages/comms.message.posted'
+    x-producer-cell: messenger
+  comms.message.deleted:
+    address: comms.message.deleted
+    messages:
+      comms.message.deleted:
+        $ref: '#/components/messages/comms.message.deleted'
+    x-producer-cell: messenger
+  comms.entity_discussion.created:
+    address: comms.entity_discussion.created
+    messages:
+      comms.entity_discussion.created:
+        $ref: '#/components/messages/comms.entity_discussion.created'
+    x-producer-cell: messenger
+  comms.entity_discussion.erased:
+    address: comms.entity_discussion.erased
+    messages:
+      comms.entity_discussion.erased:
+        $ref: '#/components/messages/comms.entity_discussion.erased'
+    x-producer-cell: messenger
+  comms.omnichannel.message_received:
+    address: comms.omnichannel.message_received
+    messages:
+      comms.omnichannel.message_received:
+        $ref: '#/components/messages/comms.omnichannel.message_received'
+    x-producer-cell: messenger
+  comms.message.pinned_to_timeline:
+    address: comms.message.pinned_to_timeline
+    messages:
+      comms.message.pinned_to_timeline:
+        $ref: '#/components/messages/comms.message.pinned_to_timeline'
+    x-producer-cell: messenger
+  ntf.notification.created:
+    address: ntf.notification.created
+    messages:
+      ntf.notification.created:
+        $ref: '#/components/messages/ntf.notification.created'
+    x-producer-cell: messenger
+  ntf.notification.read:
+    address: ntf.notification.read
+    messages:
+      ntf.notification.read:
+        $ref: '#/components/messages/ntf.notification.read'
+    x-producer-cell: messenger
+  ntf.notification.cleared:
+    address: ntf.notification.cleared
+    messages:
+      ntf.notification.cleared:
+        $ref: '#/components/messages/ntf.notification.cleared'
+    x-producer-cell: messenger
+  ntf.digest.dispatched:
+    address: ntf.digest.dispatched
+    messages:
+      ntf.digest.dispatched:
+        $ref: '#/components/messages/ntf.digest.dispatched'
+    x-producer-cell: messenger
+operations:
+  comms_message_posted:
+    action: send
+    channel:
+      $ref: '#/channels/comms.message.posted'
+  comms_message_deleted:
+    action: send
+    channel:
+      $ref: '#/channels/comms.message.deleted'
+  comms_entity_discussion_created:
+    action: send
+    channel:
+      $ref: '#/channels/comms.entity_discussion.created'
+  comms_entity_discussion_erased:
+    action: send
+    channel:
+      $ref: '#/channels/comms.entity_discussion.erased'
+  comms_omnichannel_message_received:
+    action: send
+    channel:
+      $ref: '#/channels/comms.omnichannel.message_received'
+  comms_message_pinned_to_timeline:
+    action: send
+    channel:
+      $ref: '#/channels/comms.message.pinned_to_timeline'
+  ntf_notification_created:
+    action: send
+    channel:
+      $ref: '#/channels/ntf.notification.created'
+  ntf_notification_read:
+    action: send
+    channel:
+      $ref: '#/channels/ntf.notification.read'
+  ntf_notification_cleared:
+    action: send
+    channel:
+      $ref: '#/channels/ntf.notification.cleared'
+  ntf_digest_dispatched:
+    action: send
+    channel:
+      $ref: '#/channels/ntf.digest.dispatched'
+components:
+  messages:
+    comms.message.posted:
+      name: comms.message.posted
+      contentType: application/json
+      payload:
+        type: object
+    comms.message.deleted:
+      name: comms.message.deleted
+      contentType: application/json
+      payload:
+        type: object
+    comms.entity_discussion.created:
+      name: comms.entity_discussion.created
+      contentType: application/json
+      payload:
+        type: object
+    comms.entity_discussion.erased:
+      name: comms.entity_discussion.erased
+      contentType: application/json
+      payload:
+        type: object
+    comms.omnichannel.message_received:
+      name: comms.omnichannel.message_received
+      contentType: application/json
+      payload:
+        type: object
+    comms.message.pinned_to_timeline:
+      name: comms.message.pinned_to_timeline
+      contentType: application/json
+      payload:
+        type: object
+    ntf.notification.created:
+      name: ntf.notification.created
+      contentType: application/json
+      payload:
+        type: object
+    ntf.notification.read:
+      name: ntf.notification.read
+      contentType: application/json
+      payload:
+        type: object
+    ntf.notification.cleared:
+      name: ntf.notification.cleared
+      contentType: application/json
+      payload:
+        type: object
+    ntf.digest.dispatched:
+      name: ntf.digest.dispatched
+      contentType: application/json
+      payload:
+        type: object

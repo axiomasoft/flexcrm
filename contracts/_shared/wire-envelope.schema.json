@@ -23,7 +23,8 @@
         "central",
         "crm",
         "files",
-        "comms",
+        "messenger",
+        "feed",
         "ai"
       ]
     },
@@ -65,7 +66,7 @@
         "nonce",
         "hop_count"
       ],
-      "description": "Frozen HMAC-SHA256 authenticated FlexCrm-Context claims carried in base64url RFC 8785 JCS across all 5 macro-cells and verified against public.tenant_binding and access.acc_epoch_fence.",
+      "description": "Frozen HMAC-SHA256 authenticated FlexCrm-Context claims carried in base64url RFC 8785 JCS across all 6 macro-cells and verified against public.tenant_binding and access.acc_epoch_fence.",
       "properties": {
         "account_id": {
           "$ref": "#/$defs/UuidV7"

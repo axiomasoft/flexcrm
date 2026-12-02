@@ -54,7 +54,8 @@
         "central",
         "crm",
         "files",
-        "comms",
+        "messenger",
+        "feed",
         "ai"
       ],
       "description": "Macro-cell that persisted this event into integration.events."
@@ -452,7 +453,7 @@
       "event_type": "soc.poll.voted",
       "schema_version": 1,
       "occurred_at": "2026-11-29T18:05:00.000000Z",
-      "producer_cell": "comms",
+      "producer_cell": "feed",
       "routing_scope": "intra_account",
       "account_id": "0194f3a0-0002-7000-8000-000000000003",
       "company_id": "0194f3a0-0005-7000-8000-000000000006",

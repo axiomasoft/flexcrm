@@ -21,7 +21,7 @@ final class PostgresDefinerBootstrapper
         array $ownerOverrides = [],
         array $executeGrants = [],
         array $preInstallSqlStatements = [],
-        array $definerGrantSchemas = ['org', 'access', 'tasks', 'files', 'social', 'office_ops'],
+        array $definerGrantSchemas = ['org', 'access', 'tasks', 'files', 'messenger', 'notifications', 'feed', 'office_ops'],
     ): void {
         PostgresRoleProvisioner::assertDbaSession($dbaPdo);
 

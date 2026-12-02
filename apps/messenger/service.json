@@ -2,7 +2,7 @@
   "$schema": "../../architecture/schemas/service.schema.json",
   "schema_version": 1,
   "id": "messenger",
-  "name": "FlexCRM Messenger, Notifications, Webhooks & Reverb Cell",
+  "name": "FlexCRM Messenger, Notifications & Reverb Cell",
   "kind": "owner",
   "runtime": {
     "php": "^8.6",
@@ -46,19 +46,17 @@
     "template": "template_flexcrm_vN",
     "postgres_version": 19,
     "schemas": [
-      "comms",
-      "social",
-      "audit",
-      "integration"
+      "messenger",
+      "notifications"
     ],
-    "search_path": "comms,social,audit,integration,ext,pg_temp",
-    "role_prefix": "comms_social",
+    "search_path": "messenger,notifications,integration,ext,pg_temp",
+    "role_prefix": "messenger",
     "roles": {
-      "owner": "comms_social_owner",
-      "migrator": "comms_social_migrator",
-      "maintenance": "comms_social_maintenance",
-      "runtime": "comms_social_runtime",
-      "worker": "comms_social_worker"
+      "owner": "messenger_owner",
+      "migrator": "messenger_migrator",
+      "maintenance": "messenger_maintenance",
+      "runtime": "messenger_runtime",
+      "worker": "messenger_worker"
     },
     "rls_posture": {
       "default": "enable_and_force",
@@ -71,18 +69,15 @@
         "flexcrm.active_role_id"
       ],
       "schema_overrides": {
-        "comms": {
+        "messenger": {
           "host_tables": [
-            "msg_*",
-            "webhook_subscriptions",
-            "webhook_deliveries",
-            "webhook_dlq"
+            "msg_*"
           ],
           "host_rls_mode": "enable_and_force",
           "vendor_tables": "chatom_*",
           "vendor_isolation": "host_join_msg_channel_scopes_and_entity_channels"
         },
-        "audit": {
+        "notifications": {
           "host_tables": [
             "ntf_*"
           ],
@@ -122,18 +117,17 @@
       "stop_signal": "SIGTERM",
       "stop_grace_period": "35s",
       "queues": [
-        "comms-messages",
-        "comms-omnichannel",
-        "comms-realtime-intents",
-        "webhooks-dispatch",
-        "comms-webhooks-outbound",
-        "notifications-dispatch"
+        "messenger-messages",
+        "messenger-omnichannel",
+        "messenger-realtime-intents",
+        "notifications-dispatch",
+        "erasure-purge"
       ],
       "read_only": true,
       "cap_drop": [
         "ALL"
       ],
-      "queue_namespace": "comms"
+      "queue_namespace": "messenger"
     },
     "realtime": {
       "stack": "laravel-reverb-php-8.6-ext-uv",
@@ -153,9 +147,8 @@
       "stop_grace_period": "30s",
       "commands": [
         "notifications:consume",
-        "comms:intents:reconcile",
-        "comms:webhooks:consume",
-        "comms:webhooks:schedule"
+        "messenger:intents:reconcile",
+        "messenger:retention:prune"
       ]
     }
   },
@@ -167,41 +160,36 @@
     "/api/v1/realtime/user-auth",
     "/broadcasting/auth",
     "/broadcasting/user-auth",
-    "/api/v1/webhooks",
     "/webhooks/omni"
   ],
   "wire_prefixes": [
-    "/internal/v1/comms/ensure-entity-channel",
-    "/internal/v1/comms/revoke-entity-channel-access",
-    "/internal/v1/comms/dispatch-notification-batch",
-    "/internal/v1/comms/entities/exists-batch"
+    "/internal/v1/messenger/ensure-entity-channel",
+    "/internal/v1/messenger/revoke-entity-channel-access",
+    "/internal/v1/messenger/entities/exists-batch",
+    "/internal/v1/notifications/dispatch-batch",
+    "/internal/v1/messenger/erasure/purge-subject",
+    "/internal/v1/messenger/erasure"
   ],
   "provides": {
     "http": [
-      "comms.comms.ensure_entity_channel",
-      "comms.comms.revoke_entity_channel_access",
-      "comms.comms.dispatch_notification_batch",
-      "comms.comms.entities_exists_batch"
+      "messenger.channels.ensure_entity",
+      "messenger.channels.revoke_access",
+      "messenger.entities.exists_batch",
+      "messenger.notifications.dispatch_batch",
+      "messenger.erasure.purge_subject",
+      "messenger.erasure.get_status"
     ],
     "events": [
       "comms.message.posted",
       "comms.message.deleted",
       "comms.entity_discussion.created",
+      "comms.entity_discussion.erased",
       "comms.omnichannel.message_received",
       "comms.message.pinned_to_timeline",
       "ntf.notification.created",
       "ntf.notification.read",
       "ntf.notification.cleared",
-      "ntf.digest.dispatched",
-      "webhook.subscription.created",
-      "webhook.subscription.updated",
-      "webhook.subscription.secret_rotated",
-      "webhook.subscription.paused",
-      "webhook.subscription.deleted",
-      "webhook.delivery.succeeded",
-      "webhook.delivery.failed",
-      "webhook.delivery.dead_lettered",
-      "webhook.delivery.replayed"
+      "ntf.digest.dispatched"
     ],
     "mcp_modules": [
       "comms",
@@ -216,8 +204,7 @@
       "crm.crm.resolve_inbound_conversation",
       "files.uploads.create_session",
       "files.blobs.bind_pointer",
-      "files.acl.evaluate_batch",
-      "ai.proxyma.deliver_webhook"
+      "files.acl.evaluate_batch"
     ],
     "events": [
       "tenancy.account.suspended",
@@ -263,8 +250,6 @@
     "intent_expired_submitting_to_uncertain": true,
     "late_intent_fenced_against_live_acl_version": true,
     "omnichannel_reply_whisper_hard_endpoint_split": true,
-    "internal_whisper_canonical_discriminator": "message_kind='internal_whisper'",
-    "outbound_webhook_hmac_signing_input": "{timestamp}.{delivery_id}.{raw_body}",
-    "outbound_webhook_egress_via_proxyma_deliver_webhook": true
+    "internal_whisper_canonical_discriminator": "message_kind='internal_whisper'"
   }
 }

@@ -54,7 +54,7 @@
         "plane": { "type": "string", "enum": ["central", "tenant", "tenant+central-wire"] },
         "postgres_version": { "type": "integer", "const": 19 },
         "schemas": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
-        "role_prefix": { "type": "string", "enum": ["cp", "crm_core", "office_files", "comms_social", "ai_gateway"] },
+        "role_prefix": { "type": "string", "enum": ["cp", "crm_core", "office_files", "messenger", "feed", "ai_gateway"] },
         "roles": {
           "type": "object",
           "required": ["owner", "migrator", "maintenance", "runtime", "worker"],

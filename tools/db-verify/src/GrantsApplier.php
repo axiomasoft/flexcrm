@@ -22,13 +22,14 @@ final class GrantsApplier
     public const array UTILITY_ROLES = ['org_tree_reader', 'flexcrm_archiver', 'flexcrm_replicator'];
 
     /** @var list<string> */
-    public const array PARTITIONED_TENANT_SCHEMAS = ['crm', 'social', 'audit', 'integration'];
+    public const array PARTITIONED_TENANT_SCHEMAS = ['crm', 'feed', 'audit', 'integration'];
 
     /** @var array<string, list<string>> */
     public const array CROSS_CELL_SCHEMA_USAGE = [
         'crm_core' => ['public', 'ext', 'org', 'access', 'integration', 'ai_pxm'],
         'office_files' => ['public', 'ext', 'org', 'access', 'integration'],
-        'comms_social' => ['public', 'ext', 'org', 'access', 'integration'],
+        'messenger' => ['public', 'ext', 'org', 'access', 'integration'],
+        'feed' => ['public', 'ext', 'org', 'access', 'integration'],
         'ai_gateway' => ['public', 'ext', 'org', 'access', 'integration'],
     ];
 
@@ -65,9 +66,9 @@ final class GrantsApplier
         ['role' => 'office_files_runtime', 'table' => 'files.crm_entity_acl_entries', 'forbid_insert' => true, 'allow_select' => true],
         ['role' => 'office_files_runtime', 'table' => 'files.doc_legal_holds', 'forbid_insert' => false, 'allow_select' => true],
         ['role' => 'office_files_worker', 'table' => 'files.doc_legal_holds', 'forbid_insert' => false, 'allow_select' => true],
-        ['role' => 'comms_social_runtime', 'table' => 'comms.msg_realtime_publish_intents', 'forbid_insert' => false, 'allow_select' => true],
-        ['role' => 'comms_social_runtime', 'table' => 'comms.msg_omnichannel_delivery_log', 'forbid_insert' => false, 'allow_select' => true],
-        ['role' => 'comms_social_runtime', 'table' => 'audit.ntf_realtime_delivery_intents', 'forbid_insert' => false, 'allow_select' => true],
+        ['role' => 'messenger_runtime', 'table' => 'messenger.msg_realtime_publish_intents', 'forbid_insert' => false, 'allow_select' => true],
+        ['role' => 'messenger_runtime', 'table' => 'messenger.msg_omnichannel_delivery_log', 'forbid_insert' => false, 'allow_select' => true],
+        ['role' => 'messenger_runtime', 'table' => 'notifications.ntf_realtime_delivery_intents', 'forbid_insert' => false, 'allow_select' => true],
     ];
 
     /** Explicit identity table grants from the central migrations. */
@@ -82,12 +83,13 @@ final class GrantsApplier
         'cp_identities_wire_commands' => ['cp_runtime' => ['SELECT', 'INSERT', 'UPDATE']],
     ];
 
-    /** @var array<string, string> */
-    public const array MATRIX_CELL_SCHEMAS = [
-        'crm_core' => 'crm',
-        'office_files' => 'files',
-        'comms_social' => 'comms',
-        'ai_gateway' => 'ai',
+    /** @var array<string, list<string>> */
+    public const array MATRIX_CELL_OWNED_SCHEMAS = [
+        'crm_core' => ['org', 'access', 'crm', 'tasks', 'office_ops', 'commerce', 'vert_construction'],
+        'office_files' => ['files'],
+        'messenger' => ['messenger', 'notifications'],
+        'feed' => ['feed', 'audit'],
+        'ai_gateway' => ['ai', 'ai_agt', 'ai_knk', 'ai_pxm'],
     ];
 
     private readonly string $rootDir;
@@ -239,8 +241,8 @@ final class GrantsApplier
             if ($target !== 'control') {
                 if (isset($existingSchemaSet['ext'])) {
                     $pdo->exec('REVOKE ALL ON SCHEMA ext FROM PUBLIC');
-                    $all28 = array_merge($decl['trusted_cell_roles'], $decl['utility_roles']);
-                    $pdo->exec('GRANT USAGE ON SCHEMA ext TO '.implode(', ', array_map(self::quoteIdent(...), $all28)));
+                    $allRoles = array_merge($decl['trusted_cell_roles'], $decl['utility_roles']);
+                    $pdo->exec('GRANT USAGE ON SCHEMA ext TO '.implode(', ', array_map(self::quoteIdent(...), $allRoles)));
                 }
                 if ($this->relationExists($pdo, 'public', 'tenant_binding')) {
                     $readers = implode(', ', array_map(self::quoteIdent(...), array_values(array_unique([

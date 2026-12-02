@@ -14,7 +14,7 @@ return CellBootstrap::create(new CellBootstrapConfig(
     basePath: dirname(__DIR__),
     cellId: 'messenger',
     errorUrnPrefix: 'urn:flexcrm:error:',
-    // Keep existing Chatom and Messenger Redis state across the process split.
-    configOverrides: ['database.redis.options.prefix' => 'comms_'],
+    // Redis prefix isolated to the messenger cell.
+    configOverrides: ['database.redis.options.prefix' => 'messenger_'],
     testGuardPrefix: 'flexcrm',
 ));

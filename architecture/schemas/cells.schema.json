@@ -1,0 +1,95 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://architecture.flexcrm.internal/schemas/cells.schema.json",
+  "title": "FlexCrmCellsManifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "control_plane_cell", "utility_roles", "role_suffixes", "cells"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "schema_version": { "type": "integer", "const": 1 },
+    "control_plane_cell": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$" },
+    "utility_roles": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^[a-z_][a-z0-9_]{1,62}$" }
+    },
+    "role_suffixes": {
+      "type": "array",
+      "const": ["_owner", "_migrator", "_maintenance", "_runtime", "_worker"]
+    },
+    "cells": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "plane",
+          "app_path",
+          "contracts_path",
+          "ast_facts_path",
+          "deptrac_config",
+          "module_dirs",
+          "db_role_prefix",
+          "owned_schemas",
+          "cross_cell_schema_usage",
+          "search_path",
+          "redis_prefix",
+          "secrets_dir",
+          "queue_namespace",
+          "wire_prefixes",
+          "processes"
+        ],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$" },
+          "plane": { "type": "string", "enum": ["control", "tenant"] },
+          "app_path": { "type": "string", "pattern": "^apps/[a-z][a-z0-9-]{1,31}$" },
+          "contracts_path": { "type": "string", "pattern": "^contracts/[a-z][a-z0-9-]{1,31}$" },
+          "ast_facts_path": { "type": "string", "pattern": "^architecture/generated/ast-facts/[a-z][a-z0-9-]{1,31}\\.json$" },
+          "deptrac_config": { "type": "string", "pattern": "^tools/deptrac/modules-[a-z][a-z0-9-]{1,31}\\.yaml$" },
+          "module_dirs": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": { "type": "string", "pattern": "^modules/[a-z][a-z0-9_/-]{1,63}$" }
+          },
+          "db_role_prefix": { "type": "string", "pattern": "^[a-z][a-z0-9_]{1,40}$" },
+          "owned_schemas": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": { "type": "string", "pattern": "^[a-z][a-z0-9_]{1,62}$" }
+          },
+          "cross_cell_schema_usage": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": { "type": "string", "pattern": "^[a-z][a-z0-9_]{1,62}$" }
+          },
+          "search_path": {
+            "type": "array",
+            "minItems": 2,
+            "items": { "type": "string", "pattern": "^[a-z][a-z0-9_]{1,62}$" }
+          },
+          "redis_prefix": { "type": "string", "pattern": "^[a-z][a-z0-9_]{1,31}_$" },
+          "secrets_dir": { "type": "string", "pattern": "^/run/secrets/[a-z][a-z0-9-]{1,31}$" },
+          "queue_namespace": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$" },
+          "wire_prefixes": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": { "type": "string", "pattern": "^/internal/v1/[a-z0-9-]+$" }
+          },
+          "processes": {
+            "type": "array",
+            "minItems": 2,
+            "uniqueItems": true,
+            "items": { "type": "string", "enum": ["http", "worker", "scheduler", "realtime", "console", "sidecar"] }
+          }
+        }
+      }
+    }
+  }
+}

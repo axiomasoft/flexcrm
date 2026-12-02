@@ -1,7 +1,7 @@
 {
   "$schema": "../schemas/modules.schema.json",
   "schema_version": 1,
-  "description": "Canonical module topology across all 5 FlexCRM macro-cells plus vertical modules (modules/verticals/*). Verified acyclic per cell via Kahn topological sort; Deptrac 3.0 enforces 0-baseline Clean Architecture (Contracts -> [], Domain -> [Contracts], Application -> [Domain, Contracts], Infrastructure -> [Application, Domain, Contracts], Presentation -> [Application, Domain, Contracts, Infrastructure]) and strictly forbids cross-cell imports and vertical-to-vertical dependencies.",
+  "description": "Canonical module topology across all 6 FlexCRM macro-cells plus vertical modules (modules/verticals/*). Verified acyclic per cell via Kahn topological sort; Deptrac 3.0 enforces 0-baseline Clean Architecture (Contracts -> [], Domain -> [Contracts], Application -> [Domain, Contracts], Infrastructure -> [Application, Domain, Contracts], Presentation -> [Application, Domain, Contracts, Infrastructure]) and strictly forbids cross-cell imports and vertical-to-vertical dependencies.",
   "governance": {
     "service_provider_max_loc": 80,
     "deptrac_baseline_violations_allowed": 0,
@@ -233,9 +233,9 @@
       "path": "modules/feed/Audit",
       "composer_package": "flexcrm/mod-audit",
       "namespace": "FlexCrm\\Modules\\Audit",
-      "depends_on": [],
+      "depends_on": ["Feed"],
       "owns_schemas": ["audit"],
-      "owns_prefixes": ["sys_audit_", "audit_merkle_", "sys_erasure_"]
+      "owns_prefixes": ["sys_audit_", "audit_merkle_", "sys_erasure_", "webhook_"]
     },
     {
       "id": "Notifications",
@@ -244,8 +244,8 @@
       "path": "modules/messenger/Notifications",
       "composer_package": "flexcrm/mod-notifications",
       "namespace": "FlexCrm\\Modules\\Notifications",
-      "depends_on": ["Audit"],
-      "owns_schemas": ["audit"],
+      "depends_on": [],
+      "owns_schemas": ["notifications"],
       "owns_prefixes": ["ntf_"]
     },
     {
@@ -255,9 +255,8 @@
       "path": "modules/messenger/Messenger",
       "composer_package": "flexcrm/mod-messenger",
       "namespace": "FlexCrm\\Modules\\Messenger",
-      "namespace_aliases": ["FlexCrm\\Modules\\Audit\\Application\\Webhooks", "FlexCrm\\Modules\\Audit\\Infrastructure\\Webhooks", "FlexCrm\\Modules\\Audit\\Presentation\\Http\\Webhooks"],
-      "depends_on": ["Audit", "Notifications"],
-      "owns_schemas": ["comms"],
+      "depends_on": ["Notifications"],
+      "owns_schemas": ["messenger"],
       "owns_prefixes": [
         "chatom_msg_",
         "chatom_ent_",
@@ -270,7 +269,9 @@
         "msg_omnichannel_",
         "msg_search_",
         "msg_retention_",
-        "webhook_"
+        "msg_attachment_",
+        "msg_wire_",
+        "msg_erasure_executions"
       ]
     },
     {
@@ -280,10 +281,9 @@
       "path": "modules/feed/Feed",
       "composer_package": "flexcrm/mod-feed",
       "namespace": "FlexCrm\\Modules\\Feed",
-      "namespace_aliases": ["FlexCrm\\Modules\\Messenger\\Application\\Erasure", "FlexCrm\\Modules\\Messenger\\Infrastructure\\Erasure", "FlexCrm\\Modules\\Messenger\\Presentation\\Http\\Erasure"],
-      "depends_on": ["Messenger", "Audit", "Notifications"],
-      "owns_schemas": ["social", "comms"],
-      "owns_prefixes": ["sck_", "feed_", "activity_stream_", "msg_erasure_"]
+      "depends_on": [],
+      "owns_schemas": ["feed"],
+      "owns_prefixes": ["sck_", "feed_", "activity_stream_"]
     },
     {
       "id": "ExternalEgress",

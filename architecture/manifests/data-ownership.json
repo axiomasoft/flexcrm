@@ -12,9 +12,9 @@
   "banned_types": ["float4", "float8", "real", "double precision", "citext"],
   "banned_constraints": ["cross_schema_foreign_key", "btree_gist_on_inet_or_cidr", "default_range_partition"],
   "cluster_roles": {
-    "total_fixed_roles": 28,
+    "total_fixed_roles": 33,
     "per_db_roles_forbidden": true,
-    "cell_prefixes": ["cp", "crm_core", "office_files", "comms_social", "ai_gateway"],
+    "cell_prefixes": ["cp", "crm_core", "office_files", "messenger", "feed", "ai_gateway"],
     "cell_role_templates": [
       {
         "suffix": "_owner",
@@ -78,7 +78,7 @@
         "name": "org_tree_reader",
         "login": false,
         "bypassrls": true,
-        "purpose": "Owns SECURITY DEFINER org.resolve_visible_companies(p_actor_id uuid, p_root_company_id uuid, p_mode text), social.search_feed_ids_v1(), office_ops.resolve_public_booking_token(), and narrow authz/hierarchy maintenance helpers",
+        "purpose": "Owns SECURITY DEFINER org.resolve_visible_companies(p_actor_id uuid, p_root_company_id uuid, p_mode text), feed.search_feed_ids_v1(), notifications.can_subscribe_realtime_scope_v1(), office_ops.resolve_public_booking_token(), and narrow authz/hierarchy maintenance helpers",
         "schema_usage_granted_to_callers": ["org"],
         "documented_definer_write_exceptions": [
           "org.org_dept_closure (closure maintenance trigger)",
@@ -294,7 +294,7 @@
       "database_pattern": "acc_<32hex>",
       "golden_template": "template_flexcrm_vN",
       "template_protection": "REVOKE CONNECT FROM PUBLIC (NEVER ALLOW_CONNECTIONS=false)",
-      "dedicated_schema_count": 17,
+      "dedicated_schema_count": 18,
       "tenant_binding_public_schema": {
         "schema": "public",
         "owner_cell": "central",
@@ -587,10 +587,10 @@
           ]
         },
         {
-          "schema": "comms",
+          "schema": "messenger",
           "owner_cell": "messenger",
-          "owner_modules": ["Messenger", "Feed"],
-          "owner_role": "comms_social_owner",
+          "owner_modules": ["Messenger"],
+          "owner_role": "messenger_owner",
           "migration_order": 80,
           "rls_mode": "enable_and_force",
           "package_table_counts": {
@@ -600,16 +600,6 @@
             {
               "table_pattern": "msg_*",
               "rls_mode": "enable_and_force"
-            },
-            {
-              "table_pattern": "msg_erasure_*",
-              "owner_cell": "feed",
-              "rls_mode": "enable_and_force"
-            },
-            {
-              "table_pattern": "webhook_*",
-              "rls_mode": "enable_and_force",
-              "note": "Governed customer outbound webhook tables (P6.6), physically distinct from vendor chatom_msg_webhook_* tables."
             },
             {
               "table_pattern": "chatom_*",
@@ -631,18 +621,31 @@
             "msg_omnichannel_bindings",
             "msg_omnichannel_delivery_log",
             "msg_search_index",
-            "msg_erasure_jobs",
-            "msg_retention_policies",
-            "webhook_subscriptions",
-            "webhook_deliveries",
-            "webhook_dlq"
+            "msg_erasure_executions",
+            "msg_retention_policies"
           ]
         },
         {
-          "schema": "social",
+          "schema": "notifications",
+          "owner_cell": "messenger",
+          "owner_modules": ["Notifications"],
+          "owner_role": "messenger_owner",
+          "migration_order": 82,
+          "rls_mode": "enable_and_force",
+          "key_tables": [
+            "ntf_notifications",
+            "ntf_preferences",
+            "ntf_realtime_delivery_intents",
+            "ntf_group_members_ref",
+            "ntf_digest_buckets",
+            "ntf_email_intents"
+          ]
+        },
+        {
+          "schema": "feed",
           "owner_cell": "feed",
           "owner_modules": ["Feed"],
-          "owner_role": "comms_social_owner",
+          "owner_role": "feed_owner",
           "migration_order": 85,
           "rls_mode": "enable_and_force",
           "table_group_rls": [
@@ -653,7 +656,7 @@
               "capability_versioned": true,
               "enable_rls": true,
               "force_rls": true,
-              "rationale": "Post-P0.6 SocKit opt-in rls_mode='enforced' installs ENABLE+FORCE RLS tenant policies on social.sck_* verified by sockit:doctor --schema=social and V4/V5 (upstream default remains 'disabled' for BC)."
+              "rationale": "Post-P0.6 SocKit opt-in rls_mode='enforced' installs ENABLE+FORCE RLS tenant policies on feed.sck_* verified by sockit:doctor --schema=feed and V4/V5 (upstream default remains 'disabled' for BC)."
             },
             {
               "table_pattern": "feed_*",
@@ -680,9 +683,8 @@
         {
           "schema": "audit",
           "owner_cell": "feed",
-          "owner_modules": ["Audit", "Notifications"],
-          "table_group_owners": {"ntf_*": "messenger"},
-          "owner_role": "comms_social_owner",
+          "owner_modules": ["Audit"],
+          "owner_role": "feed_owner",
           "migration_order": 90,
           "rls_mode": "enable_and_force",
           "monthly_partitioned_no_default": ["sys_audit_log"],
@@ -692,10 +694,11 @@
             "audit_merkle_roots",
             "sys_audit_archive_manifest",
             "sys_erasure_certificates",
+            "sys_erasure_jobs",
             "sys_erasure_receipts",
-            "ntf_notifications",
-            "ntf_preferences",
-            "ntf_realtime_delivery_intents"
+            "webhook_subscriptions",
+            "webhook_deliveries",
+            "webhook_dlq"
           ]
         },
         {
@@ -767,7 +770,7 @@
           "schema": "integration",
           "owner_cell": "feed",
           "owner_modules": ["packages/outbox"],
-          "owner_role": "comms_social_owner",
+          "owner_role": "feed_owner",
           "migration_order": 92,
           "rls_mode": "security_definer_api",
           "daily_partitioned_no_default": ["events", "deliveries"],

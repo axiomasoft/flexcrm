@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://contracts.flexcrm.internal/ai/v1/mcp-tool-descriptor.schema.json",
   "title": "McpToolDescriptor",
-  "description": "Canonical MCP tool descriptor registered by all 5 macro-cells (20 modules, 150 tools) into ai CanonicalToolRegistry and served by knowkit/mcp-bridge StatelessMcpServer (2026-07-28 primary + 2025-11-25 shim). Enforces W9 boundary-free input schemas (forbidding tenant/account/company/actor/active_role IDs, scope, grants, hostScopeHash, and float numbers), Dual-Narrowing metadata, HITL confirmation gate flags, and RFC 8785 JCS contract_hash.",
+  "description": "Canonical MCP tool descriptor registered by all 6 macro-cells (20 modules, 150 tools) into ai CanonicalToolRegistry and served by knowkit/mcp-bridge StatelessMcpServer (2026-07-28 primary + 2025-11-25 shim). Enforces W9 boundary-free input schemas (forbidding tenant/account/company/actor/active_role IDs, scope, grants, hostScopeHash, and float numbers), Dual-Narrowing metadata, HITL confirmation gate flags, and RFC 8785 JCS contract_hash.",
   "type": "object",
   "additionalProperties": false,
   "required": [

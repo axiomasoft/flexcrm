@@ -1,0 +1,251 @@
+{
+  "schema_version": 1,
+  "wire_identity": "messenger",
+  "operations": [
+    {
+      "name": "messenger.channels.ensure_entity",
+      "method": "POST",
+      "path": "/internal/v1/messenger/ensure-entity-channel",
+      "direction": "inbound",
+      "owner_cell": "messenger"
+    },
+    {
+      "name": "messenger.channels.revoke_access",
+      "method": "POST",
+      "path": "/internal/v1/messenger/revoke-entity-channel-access",
+      "direction": "inbound",
+      "owner_cell": "messenger"
+    },
+    {
+      "name": "messenger.entities.exists_batch",
+      "method": "POST",
+      "path": "/internal/v1/messenger/entities/exists-batch",
+      "direction": "inbound",
+      "owner_cell": "messenger"
+    },
+    {
+      "name": "messenger.notifications.dispatch_batch",
+      "method": "POST",
+      "path": "/internal/v1/notifications/dispatch-batch",
+      "direction": "inbound",
+      "owner_cell": "messenger"
+    },
+    {
+      "name": "messenger.erasure.purge_subject",
+      "method": "POST",
+      "path": "/internal/v1/messenger/erasure/purge-subject",
+      "direction": "inbound",
+      "owner_cell": "messenger",
+      "request": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "erasure_job_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "subject_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "subject_type": {
+            "type": "string",
+            "enum": [
+              "user",
+              "external_contact"
+            ]
+          },
+          "erasure_mode": {
+            "type": "string",
+            "enum": [
+              "anonymize_business_context",
+              "full_purge"
+            ]
+          }
+        },
+        "required": [
+          "erasure_job_id",
+          "subject_id",
+          "subject_type",
+          "erasure_mode"
+        ]
+      },
+      "responses": {
+        "200": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "cell": {
+              "const": "messenger"
+            },
+            "operation_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "accepted",
+                "running",
+                "completed",
+                "failed"
+              ]
+            },
+            "spaces_checked": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "cell",
+            "operation_id",
+            "status",
+            "spaces_checked"
+          ]
+        },
+        "202": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "cell": {
+              "const": "messenger"
+            },
+            "operation_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "accepted",
+                "running",
+                "completed",
+                "failed"
+              ]
+            },
+            "spaces_checked": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "cell",
+            "operation_id",
+            "status",
+            "spaces_checked"
+          ]
+        }
+      }
+    },
+    {
+      "name": "messenger.erasure.get_status",
+      "method": "GET",
+      "path": "/internal/v1/messenger/erasure/{erasure_job_id}",
+      "direction": "inbound",
+      "owner_cell": "messenger",
+      "responses": {
+        "200": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "cell": {
+              "const": "messenger"
+            },
+            "operation_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "accepted",
+                "running",
+                "completed",
+                "failed"
+              ]
+            },
+            "spaces_checked": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "cell",
+            "operation_id",
+            "status",
+            "spaces_checked"
+          ]
+        }
+      }
+    },
+    {
+      "name": "cp.entitlements.get_signed_snapshot",
+      "method": "GET",
+      "path": "/internal/v1/entitlements/{accountId}/snapshot",
+      "direction": "outbound",
+      "consumer_cells": [
+        "messenger"
+      ]
+    },
+    {
+      "name": "crm.access.evaluate",
+      "method": "POST",
+      "path": "/internal/v1/access/evaluate",
+      "direction": "outbound",
+      "consumer_cells": [
+        "messenger"
+      ]
+    },
+    {
+      "name": "crm.access.check_batch",
+      "method": "POST",
+      "path": "/internal/v1/access/check_batch",
+      "direction": "outbound",
+      "consumer_cells": [
+        "messenger"
+      ]
+    },
+    {
+      "name": "crm.crm.resolve_inbound_conversation",
+      "method": "POST",
+      "path": "/internal/v1/crm/resolve-inbound-conversation",
+      "direction": "outbound",
+      "consumer_cells": [
+        "messenger"
+      ]
+    },
+    {
+      "name": "files.uploads.create_session",
+      "method": "POST",
+      "path": "/internal/v1/files/uploads/create-session",
+      "direction": "outbound",
+      "consumer_cells": [
+        "messenger"
+      ]
+    },
+    {
+      "name": "files.blobs.bind_pointer",
+      "method": "POST",
+      "path": "/internal/v1/files/blobs/bind-pointer",
+      "direction": "outbound",
+      "consumer_cells": [
+        "messenger"
+      ]
+    },
+    {
+      "name": "files.acl.evaluate_batch",
+      "method": "POST",
+      "path": "/internal/v1/files/acl/evaluate-batch",
+      "direction": "outbound",
+      "consumer_cells": [
+        "messenger"
+      ]
+    }
+  ]
+}

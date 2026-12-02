@@ -81,7 +81,8 @@ final class PostgresSchemaPrivilegeBootstrapper
             // Bounded cross-cell schema USAGE strictly for narrow SECURITY DEFINER RPC invocation (0 raw table grants).
             $plane2Callers = 'crm_core_runtime, crm_core_worker, crm_core_maintenance, '
                 .'office_files_runtime, office_files_worker, office_files_maintenance, '
-                .'comms_social_runtime, comms_social_worker, comms_social_maintenance, '
+                .'messenger_runtime, messenger_worker, messenger_maintenance, '
+                .'feed_runtime, feed_worker, feed_maintenance, '
                 .'ai_gateway_runtime, ai_gateway_worker, ai_gateway_maintenance';
             foreach (['org', 'access', 'integration'] as $sharedSchema) {
                 if (isset($schemasByOwnerPrefix[$sharedSchema])) {

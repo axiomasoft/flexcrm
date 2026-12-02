@@ -7,18 +7,19 @@ namespace FlexCrm\Modules\Provisioning\Domain;
 use InvalidArgumentException;
 
 /**
- * Canonical specification for the 28 fixed PostgreSQL 19 cluster roles,
+ * Canonical specification for the 33 fixed PostgreSQL 19 cluster roles,
  * schema ownership maps, SECURITY DEFINER policies, and identifier quoting.
  */
 final class ClusterRoleCatalog
 {
     /** @var list<string> */
-    public const array CELL_PREFIXES = ['cp', 'crm_core', 'office_files', 'comms_social', 'ai_gateway'];
+    public const array CELL_PREFIXES = ['cp', 'crm_core', 'office_files', 'messenger', 'feed', 'ai_gateway'];
 
     public const array TENANT_ROLE_PREFIXES = [
         'crm' => 'crm_core',
         'files' => 'office_files',
-        'comms' => 'comms_social',
+        'messenger' => 'messenger',
+        'feed' => 'feed',
         'ai' => 'ai_gateway',
     ];
 
@@ -26,14 +27,14 @@ final class ClusterRoleCatalog
     public const array UTILITY_ROLES = ['org_tree_reader', 'flexcrm_archiver', 'flexcrm_replicator'];
 
     /** @var list<string> */
-    public const array PARTITIONED_TENANT_SCHEMAS = ['crm', 'social', 'audit', 'integration'];
+    public const array PARTITIONED_TENANT_SCHEMAS = ['crm', 'feed', 'audit', 'integration'];
 
     /** @var array<string, string> */
     public const array TENANT_SCHEMA_OWNERS = [
         'org' => 'crm_core', 'access' => 'crm_core', 'crm' => 'crm_core', 'tasks' => 'crm_core',
         'office_ops' => 'crm_core', 'commerce' => 'crm_core', 'vert_construction' => 'crm_core',
-        'files' => 'office_files', 'comms' => 'comms_social', 'social' => 'comms_social',
-        'audit' => 'comms_social', 'integration' => 'comms_social',
+        'files' => 'office_files', 'messenger' => 'messenger', 'notifications' => 'messenger',
+        'feed' => 'feed', 'audit' => 'feed', 'integration' => 'feed',
         'ai' => 'ai_gateway', 'ai_agt' => 'ai_gateway', 'ai_knk' => 'ai_gateway', 'ai_pxm' => 'ai_gateway',
     ];
 
@@ -45,13 +46,14 @@ final class ClusterRoleCatalog
 
     /** @var list<string> */
     public const array TENANT_MIGRATOR_ROLES = [
-        'crm_core_migrator', 'office_files_migrator', 'comms_social_migrator', 'ai_gateway_migrator',
+        'crm_core_migrator', 'office_files_migrator', 'messenger_migrator', 'feed_migrator', 'ai_gateway_migrator',
     ];
 
     /** @var list<string> */
     public const array TENANT_RUNTIME_CALLERS = [
         'crm_core_runtime', 'crm_core_worker', 'office_files_runtime', 'office_files_worker',
-        'comms_social_runtime', 'comms_social_worker', 'ai_gateway_runtime', 'ai_gateway_worker',
+        'messenger_runtime', 'messenger_worker', 'feed_runtime', 'feed_worker',
+        'ai_gateway_runtime', 'ai_gateway_worker',
     ];
 
     /** @var array<string, array{string, list<string>}> */
@@ -76,8 +78,9 @@ final class ClusterRoleCatalog
         'files.extend_legal_hold_v1(uuid,timestamp with time zone,smallint,text)' => ['org_tree_reader', ['office_files_runtime', 'office_files_worker']],
         'files.release_expired_legal_hold_v1(uuid,text)' => ['org_tree_reader', ['office_files_runtime', 'office_files_worker']],
         'files.break_glass_release_legal_hold_v1(uuid,uuid,uuid,text,text)' => ['org_tree_reader', ['office_files_maintenance']],
-        'social.can_read_feed_audience_v1(uuid,text,ext.ltree,uuid)' => ['org_tree_reader', ['comms_social_runtime', 'comms_social_worker']],
-        'social.search_feed_ids_v1(text,ext.ltree[],uuid[],integer)' => ['org_tree_reader', ['comms_social_runtime', 'comms_social_worker']],
+        'feed.can_read_feed_audience_v1(uuid,text,ext.ltree,uuid)' => ['org_tree_reader', ['feed_runtime', 'feed_worker']],
+        'feed.search_feed_ids_v1(text,ext.ltree[],uuid[],integer)' => ['org_tree_reader', ['feed_runtime', 'feed_worker']],
+        'notifications.can_subscribe_realtime_scope_v1(text,uuid)' => ['org_tree_reader', ['messenger_runtime']],
     ];
 
     /** @var array<string, array<string, string>> */
@@ -124,6 +127,12 @@ final class ClusterRoleCatalog
         ];
 
         return $roles;
+    }
+
+    /** @return list<string> */
+    public static function allRoles(): array
+    {
+        return array_keys(self::roleDefinitions());
     }
 
     /** @return list<string> */

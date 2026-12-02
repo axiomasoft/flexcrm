@@ -22,19 +22,18 @@
     "template": "template_flexcrm_vN",
     "postgres_version": 19,
     "schemas": [
-      "comms",
-      "social",
+      "feed",
       "audit",
       "integration"
     ],
-    "search_path": "comms,social,audit,integration,ext,pg_temp",
-    "role_prefix": "comms_social",
+    "search_path": "feed,audit,integration,ext,pg_temp",
+    "role_prefix": "feed",
     "roles": {
-      "owner": "comms_social_owner",
-      "migrator": "comms_social_migrator",
-      "maintenance": "comms_social_maintenance",
-      "runtime": "comms_social_runtime",
-      "worker": "comms_social_worker"
+      "owner": "feed_owner",
+      "migrator": "feed_migrator",
+      "maintenance": "feed_maintenance",
+      "runtime": "feed_runtime",
+      "worker": "feed_worker"
     },
     "rls_posture": {
       "default": "enable_and_force",
@@ -47,23 +46,22 @@
         "flexcrm.active_role_id"
       ],
       "schema_overrides": {
-        "comms": {
-          "host_tables": [
-            "msg_erasure_jobs"
-          ],
-          "host_rls_mode": "enable_and_force",
-          "vendor_tables": "chatom_*",
-          "vendor_isolation": "host_join_msg_channel_scopes_and_entity_channels"
-        },
-        "social": {
+        "feed": {
           "host_tables": "feed_*",
           "host_rls_mode": "enable_and_force",
           "vendor_tables": "sck_*",
           "vendor_rls_mode": "enforced",
           "upstream_bc_default": "disabled",
-          "rationale": "Post-P0.6 SocKit opt-in rls_mode='enforced' installs ENABLE+FORCE RLS tenant policies on social.sck_* validated by sockit:doctor --schema=social (keeping 'disabled' strictly as upstream BC default)."
+          "rationale": "Post-P0.6 SocKit opt-in rls_mode='enforced' installs ENABLE+FORCE RLS tenant policies on feed.sck_* validated by sockit:doctor --schema=feed (keeping 'disabled' strictly as upstream BC default)."
         },
         "audit": {
+          "host_tables": [
+            "sys_*",
+            "audit_merkle_*",
+            "webhook_subscriptions",
+            "webhook_deliveries",
+            "webhook_dlq"
+          ],
           "rls_mode": "enable_and_force",
           "worm_append_only_tables": [
             "audit.sys_audit_log"
@@ -106,16 +104,17 @@
       "stop_signal": "SIGTERM",
       "stop_grace_period": "35s",
       "queues": [
-        "social-feed-fanout",
+        "social-fanout",
         "audit-merkle-seal",
         "erasure-152fz",
+        "webhooks-outbound",
         "tenant-outbox-relay"
       ],
       "read_only": true,
       "cap_drop": [
         "ALL"
       ],
-      "queue_namespace": "comms"
+      "queue_namespace": "feed"
     },
     "scheduler": {
       "stack": "php-8.6-cli",
@@ -124,10 +123,13 @@
       "commands": [
         "audit:partitions:ensure",
         "audit:merkle:seal",
+        "audit:webhooks:consume",
+        "audit:webhooks:schedule",
+        "audit:erasure:advance",
         "integration:partitions:ensure",
         "integration:partitions:detach-expired",
-        "comms:erasure:advance",
-        "social:events:consume",
+        "feed:events:consume",
+        "feed:polls:close",
         "outbox:reconcile"
       ]
     },
@@ -146,19 +148,19 @@
     "/api/v1/groups",
     "/api/v1/polls",
     "/api/v1/audit",
-    "/api/v1/erasure"
+    "/api/v1/erasure",
+    "/api/v1/webhooks"
   ],
   "wire_prefixes": [
-    "/internal/v1/comms/append-audit-record",
-    "/internal/v1/comms/erase-subject-data"
+    "/internal/v1/audit/append-record",
+    "/internal/v1/erasure/erase-subject-data"
   ],
   "provides": {
     "http": [
-      "comms.comms.append_audit_record",
-      "comms.comms.erase_subject_data"
+      "feed.audit.append_record",
+      "feed.erasure.erase_subject_data"
     ],
     "events": [
-      "comms.entity_discussion.erased",
       "soc.post.published",
       "soc.post.acknowledged",
       "soc.post.mentioned",
@@ -173,7 +175,16 @@
       "audit.event.recorded",
       "audit.merkle_root.sealed",
       "audit.export.completed",
-      "audit.erasure.completed"
+      "audit.erasure.completed",
+      "webhook.subscription.created",
+      "webhook.subscription.updated",
+      "webhook.subscription.secret_rotated",
+      "webhook.subscription.paused",
+      "webhook.subscription.deleted",
+      "webhook.delivery.succeeded",
+      "webhook.delivery.failed",
+      "webhook.delivery.dead_lettered",
+      "webhook.delivery.replayed"
     ],
     "mcp_modules": [
       "soc",
@@ -188,7 +199,11 @@
       "files.acl.evaluate_batch",
       "files.nodes.request_erasure",
       "files.nodes.get_erasure_status",
-      "ai.knowkit.purge_subject"
+      "ai.knowkit.purge_subject",
+      "ai.proxyma.deliver_webhook",
+      "messenger.erasure.purge_subject",
+      "messenger.erasure.get_status",
+      "messenger.notifications.dispatch_batch"
     ],
     "events": [
       "org.user.deactivated",
@@ -211,10 +226,6 @@
     "axiomasoft/packman-schema",
     "axiomasoft/tenant",
     "axiomasoft/tenant-laravel",
-    "axiomasoft/chatom",
-    "axiomasoft/chatom-attachments",
-    "axiomasoft/chatom-poll",
-    "axiomasoft/chatom-voice-message",
     "axiomasoft/sockit",
     "axiomasoft/sockit-groups",
     "axiomasoft/sockit-posts",
@@ -231,6 +242,8 @@
     "anonymous_poll_options_max_ceiling": 50,
     "anonymous_poll_unattributable_envelope": true,
     "activity_stream_read_only": true,
-    "worm_audit_merkle_ed25519": true
+    "worm_audit_merkle_ed25519": true,
+    "outbound_webhook_hmac_signing_input": "{timestamp}.{delivery_id}.{raw_body}",
+    "outbound_webhook_egress_via_proxyma_deliver_webhook": true
   }
 }

@@ -11,7 +11,7 @@ use PDO;
 use RuntimeException;
 
 /**
- * Artisan command for idempotently provisioning the 28 PG 19 cluster roles and
+ * Artisan command for idempotently provisioning the 33 PG 19 cluster roles and
  * executing the privileged DBA schema-default/definer-ownership bootstrap pass.
  */
 final class BootstrapRolesCommand extends Command
@@ -19,10 +19,10 @@ final class BootstrapRolesCommand extends Command
     protected $signature = 'cp:roles:bootstrap
         {--database= : Optional target database to install DBA schema default privileges and definer ownership}
         {--plane=tenant : Database plane when --database is set (tenant|control)}
-        {--passwords-json= : Path to JSON file mapping the 22 LOGIN role names to SCRAM passwords}
+        {--passwords-json= : Path to JSON file mapping the 26 LOGIN role names to SCRAM passwords}
         {--json : Emit JSON result}';
 
-    protected $description = 'Provision the 28 fixed PostgreSQL 19 cluster roles and privileged DBA grants';
+    protected $description = 'Provision the 33 fixed PostgreSQL 19 cluster roles and privileged DBA grants';
 
     public function handle(ClusterRoleBootstrapper $bootstrapper = new ClusterRoleBootstrapper()): int
     {

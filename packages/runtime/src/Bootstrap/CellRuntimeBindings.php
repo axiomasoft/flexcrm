@@ -37,6 +37,7 @@ final class CellRuntimeBindings
      * @param list<string> $allowedEntitlementKeys
      * @param list<string> $uncachedEntitlementKeys
      * @param list<string>|null $allowedKeyIds
+     * @param array<string, string>|null $roleToCellMap
      */
     public static function register(
         Application $app,
@@ -62,12 +63,20 @@ final class CellRuntimeBindings
         string $entitlementRedisConnection = 'central',
         ?string $entitlementSecretsDir = null,
         ?string $wireSecretsDir = null,
+        ?array $roleToCellMap = null,
     ): void {
         $baseDir = rtrim($secretsDir, '/');
         $resolvedEntitlementDir = $entitlementSecretsDir ?? ($baseDir !== '' ? $baseDir.'/entitlements' : '');
         $resolvedWireDir = $wireSecretsDir ?? ($baseDir !== '' ? $baseDir.'/wire' : '');
-        $resolvedCells = $cells ?? array_values(array_unique([$cell, ...array_keys($peers)]));
-        $resolvedControlPlane = $controlPlaneCell ?? $resolvedCells[0];
+        $configRepo = $app->bound('config') ? $app->make('config') : null;
+        $configuredCells = ($configRepo !== null && is_array($configRepo->get('runtime.cells'))) ? $configRepo->get('runtime.cells') : null;
+        $configuredControlPlane = ($configRepo !== null && is_string($configRepo->get('runtime.control_plane_cell')) && $configRepo->get('runtime.control_plane_cell') !== '')
+            ? $configRepo->get('runtime.control_plane_cell')
+            : null;
+        $configuredRoleMap = ($configRepo !== null && is_array($configRepo->get('runtime.role_to_cell_map'))) ? $configRepo->get('runtime.role_to_cell_map') : null;
+        $resolvedCells = $cells ?? ($configuredCells !== null && $configuredCells !== [] ? array_values($configuredCells) : array_values(array_unique([$cell, ...array_keys($peers)])));
+        $resolvedControlPlane = $controlPlaneCell ?? $configuredControlPlane ?? $resolvedCells[0];
+        $resolvedRoleMap = $roleToCellMap ?? $configuredRoleMap;
         $headers = new WireHeaderConfig(
             $wirePrefix ?? 'Chassis',
             $cell,
@@ -82,7 +91,15 @@ final class CellRuntimeBindings
         $app->instance(self::CONFIG_BINDING, [
             'headers' => $headers,
             'wireSecrets' => $wireSecrets,
+            'roleToCellMap' => $resolvedRoleMap,
         ]);
+
+        if (is_array($resolvedRoleMap) && $resolvedRoleMap !== [] && class_exists(\FlexChassis\Outbox\Schema\OutboxRoleMap::class)) {
+            $app->singletonIf(
+                \FlexChassis\Outbox\Schema\OutboxRoleMap::class,
+                static fn (): \FlexChassis\Outbox\Schema\OutboxRoleMap => new \FlexChassis\Outbox\Schema\OutboxRoleMap($resolvedRoleMap),
+            );
+        }
 
         if (!$app->bound(TariffGatePort::class)) {
             $app->scoped(

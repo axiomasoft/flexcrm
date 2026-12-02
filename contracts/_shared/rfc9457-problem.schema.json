@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://contracts.flexcrm.internal/platform/v1/rfc9457-problem.schema.json",
   "title": "FlexCrmProblemDetails",
-  "description": "RFC 9457 Problem Details (Content-Type: application/problem+json) canonical error payload returned by all 5 FlexCRM macro-cells across REST v1 and Internal Wire endpoints. Enforces strictly urn:flexcrm:error:<snake_case> type URNs, snake_case error_code (zero dots), boolean retryable, optional instance, and typed extension fields (retry_after, upgrade_slot, feature_key, quota_key, quota_class, limit_minor [string|null], current_minor, used_minor, upgrade_hint, policy_epoch, switchable_roles, hold_until, basis_code, legal_hold_id, violations). Raw SQL/PostgreSQL diagnostics, SQLSTATE strings, and stack traces MUST NEVER be emitted.",
+  "description": "RFC 9457 Problem Details (Content-Type: application/problem+json) canonical error payload returned by all 6 FlexCRM macro-cells across REST v1 and Internal Wire endpoints. Enforces strictly urn:flexcrm:error:<snake_case> type URNs, snake_case error_code (zero dots), boolean retryable, optional instance, and typed extension fields (retry_after, upgrade_slot, feature_key, quota_key, quota_class, limit_minor [string|null], current_minor, used_minor, upgrade_hint, policy_epoch, switchable_roles, hold_until, basis_code, legal_hold_id, violations). Raw SQL/PostgreSQL diagnostics, SQLSTATE strings, and stack traces MUST NEVER be emitted.",
   "type": "object",
   "additionalProperties": false,
   "required": [

@@ -18,7 +18,8 @@ final readonly class TenantDatabaseCloner
 {
     private const string CONNECT_ROLES = 'crm_core_runtime, crm_core_worker, crm_core_maintenance, crm_core_migrator, '
         .'office_files_runtime, office_files_worker, office_files_maintenance, office_files_migrator, '
-        .'comms_social_runtime, comms_social_worker, comms_social_maintenance, comms_social_migrator, '
+        .'messenger_runtime, messenger_worker, messenger_maintenance, messenger_migrator, '
+        .'feed_runtime, feed_worker, feed_maintenance, feed_migrator, '
         .'ai_gateway_runtime, ai_gateway_worker, ai_gateway_maintenance, ai_gateway_migrator, flexcrm_archiver, flexcrm_replicator';
 
     private DirectClusterConnectionFactory $connections;

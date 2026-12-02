@@ -27,7 +27,7 @@ final readonly class StagingTenantCatalogInitializer
     public function initialize(PDO $stagingPdo, string $stagingDb, array $extensions, array $marker): void
     {
         $qStaging = ClusterRoleCatalog::quoteIdent($stagingDb);
-        $stagingPdo->exec("GRANT CONNECT ON DATABASE {$qStaging} TO crm_core_migrator, office_files_migrator, comms_social_migrator, ai_gateway_migrator");
+        $stagingPdo->exec("GRANT CONNECT ON DATABASE {$qStaging} TO crm_core_migrator, office_files_migrator, messenger_migrator, feed_migrator, ai_gateway_migrator");
         $stagingPdo->exec('REVOKE CREATE ON SCHEMA public FROM PUBLIC');
         $stagingPdo->exec('CREATE SCHEMA IF NOT EXISTS ext');
         foreach ($extensions as $ext) {
@@ -35,11 +35,12 @@ final readonly class StagingTenantCatalogInitializer
             $stagingPdo->exec('CREATE EXTENSION IF NOT EXISTS '.ClusterRoleCatalog::quoteIdent($ext).' SCHEMA ext');
         }
         $stagingPdo->exec('REVOKE ALL ON SCHEMA ext FROM PUBLIC');
-        $all28Roles = implode(', ', array_map(ClusterRoleCatalog::quoteIdent(...), array_keys(ClusterRoleCatalog::roleDefinitions())));
-        $stagingPdo->exec("GRANT USAGE ON SCHEMA ext TO {$all28Roles}");
+        $allRoles = implode(', ', array_map(ClusterRoleCatalog::quoteIdent(...), array_keys(ClusterRoleCatalog::roleDefinitions())));
+        $stagingPdo->exec("GRANT USAGE ON SCHEMA ext TO {$allRoles}");
         $publicReaders = 'crm_core_runtime, crm_core_worker, crm_core_maintenance, crm_core_migrator, '
             .'office_files_runtime, office_files_worker, office_files_maintenance, office_files_migrator, '
-            .'comms_social_runtime, comms_social_worker, comms_social_maintenance, comms_social_migrator, '
+            .'messenger_runtime, messenger_worker, messenger_maintenance, messenger_migrator, '
+            .'feed_runtime, feed_worker, feed_maintenance, feed_migrator, '
             .'ai_gateway_runtime, ai_gateway_worker, ai_gateway_maintenance, ai_gateway_migrator, '
             .'cp_owner, cp_migrator, cp_maintenance, org_tree_reader, flexcrm_archiver, flexcrm_replicator';
         $stagingPdo->exec("GRANT USAGE ON SCHEMA public TO {$publicReaders}");
@@ -64,7 +65,8 @@ final readonly class StagingTenantCatalogInitializer
                     AS PERMISSIVE FOR SELECT
                     TO crm_core_runtime, crm_core_worker, crm_core_maintenance,
                        office_files_runtime, office_files_worker, office_files_maintenance,
-                       comms_social_runtime, comms_social_worker, comms_social_maintenance,
+                       messenger_runtime, messenger_worker, messenger_maintenance,
+                       feed_runtime, feed_worker, feed_maintenance,
                        ai_gateway_runtime, ai_gateway_worker, ai_gateway_maintenance,
                        cp_migrator, cp_maintenance, org_tree_reader, flexcrm_archiver, flexcrm_replicator
                     USING (true);
@@ -78,7 +80,8 @@ final readonly class StagingTenantCatalogInitializer
                 GRANT SELECT ON TABLE public.tenant_binding
                     TO crm_core_runtime, crm_core_worker, crm_core_maintenance,
                        office_files_runtime, office_files_worker, office_files_maintenance,
-                       comms_social_runtime, comms_social_worker, comms_social_maintenance,
+                       messenger_runtime, messenger_worker, messenger_maintenance,
+                       feed_runtime, feed_worker, feed_maintenance,
                        ai_gateway_runtime, ai_gateway_worker, ai_gateway_maintenance,
                        org_tree_reader, flexcrm_archiver, flexcrm_replicator;
                 GRANT SELECT, UPDATE ON TABLE public.tenant_binding TO cp_migrator, cp_owner;

@@ -1,203 +1,154 @@
 asyncapi: 3.0.0
 info:
-  title: FlexCRM Comms Events
+  title: FlexCRM Feed, Audit & Webhooks Events
   version: 1.0.0
+  x-producer-cell: feed
 channels:
-  comms.message.posted:
-    address: comms.message.posted
-    messages:
-      comms.message.posted:
-        $ref: '#/components/messages/comms.message.posted'
-  comms.message.deleted:
-    address: comms.message.deleted
-    messages:
-      comms.message.deleted:
-        $ref: '#/components/messages/comms.message.deleted'
-  comms.entity_discussion.created:
-    address: comms.entity_discussion.created
-    messages:
-      comms.entity_discussion.created:
-        $ref: '#/components/messages/comms.entity_discussion.created'
-  comms.entity_discussion.erased:
-    address: comms.entity_discussion.erased
-    messages:
-      comms.entity_discussion.erased:
-        $ref: '#/components/messages/comms.entity_discussion.erased'
-  comms.omnichannel.message_received:
-    address: comms.omnichannel.message_received
-    messages:
-      comms.omnichannel.message_received:
-        $ref: '#/components/messages/comms.omnichannel.message_received'
-  comms.message.pinned_to_timeline:
-    address: comms.message.pinned_to_timeline
-    messages:
-      comms.message.pinned_to_timeline:
-        $ref: '#/components/messages/comms.message.pinned_to_timeline'
   soc.post.published:
     address: soc.post.published
     messages:
       soc.post.published:
         $ref: '#/components/messages/soc.post.published'
+    x-producer-cell: feed
   soc.post.acknowledged:
     address: soc.post.acknowledged
     messages:
       soc.post.acknowledged:
         $ref: '#/components/messages/soc.post.acknowledged'
+    x-producer-cell: feed
   soc.post.mentioned:
     address: soc.post.mentioned
     messages:
       soc.post.mentioned:
         $ref: '#/components/messages/soc.post.mentioned'
+    x-producer-cell: feed
   soc.post.ack_reminder_due:
     address: soc.post.ack_reminder_due
     messages:
       soc.post.ack_reminder_due:
         $ref: '#/components/messages/soc.post.ack_reminder_due'
+    x-producer-cell: feed
   soc.post.archived:
     address: soc.post.archived
     messages:
       soc.post.archived:
         $ref: '#/components/messages/soc.post.archived'
+    x-producer-cell: feed
   soc.post.erased:
     address: soc.post.erased
     messages:
       soc.post.erased:
         $ref: '#/components/messages/soc.post.erased'
+    x-producer-cell: feed
   soc.poll.voted:
     address: soc.poll.voted
     messages:
       soc.poll.voted:
         $ref: '#/components/messages/soc.poll.voted'
+    x-producer-cell: feed
   soc.group.created:
     address: soc.group.created
     messages:
       soc.group.created:
         $ref: '#/components/messages/soc.group.created'
+    x-producer-cell: feed
   soc.group.join_requested:
     address: soc.group.join_requested
     messages:
       soc.group.join_requested:
         $ref: '#/components/messages/soc.group.join_requested'
+    x-producer-cell: feed
   soc.group.member_joined:
     address: soc.group.member_joined
     messages:
       soc.group.member_joined:
         $ref: '#/components/messages/soc.group.member_joined'
+    x-producer-cell: feed
   soc.group.member_left:
     address: soc.group.member_left
     messages:
       soc.group.member_left:
         $ref: '#/components/messages/soc.group.member_left'
-  ntf.notification.created:
-    address: ntf.notification.created
-    messages:
-      ntf.notification.created:
-        $ref: '#/components/messages/ntf.notification.created'
-  ntf.notification.read:
-    address: ntf.notification.read
-    messages:
-      ntf.notification.read:
-        $ref: '#/components/messages/ntf.notification.read'
-  ntf.notification.cleared:
-    address: ntf.notification.cleared
-    messages:
-      ntf.notification.cleared:
-        $ref: '#/components/messages/ntf.notification.cleared'
-  ntf.digest.dispatched:
-    address: ntf.digest.dispatched
-    messages:
-      ntf.digest.dispatched:
-        $ref: '#/components/messages/ntf.digest.dispatched'
+    x-producer-cell: feed
   audit.event.recorded:
     address: audit.event.recorded
     messages:
       audit.event.recorded:
         $ref: '#/components/messages/audit.event.recorded'
+    x-producer-cell: feed
   audit.merkle_root.sealed:
     address: audit.merkle_root.sealed
     messages:
       audit.merkle_root.sealed:
         $ref: '#/components/messages/audit.merkle_root.sealed'
+    x-producer-cell: feed
   audit.export.completed:
     address: audit.export.completed
     messages:
       audit.export.completed:
         $ref: '#/components/messages/audit.export.completed'
+    x-producer-cell: feed
   audit.erasure.completed:
     address: audit.erasure.completed
     messages:
       audit.erasure.completed:
         $ref: '#/components/messages/audit.erasure.completed'
+    x-producer-cell: feed
   webhook.subscription.created:
     address: webhook.subscription.created
     messages:
       webhook.subscription.created:
         $ref: '#/components/messages/webhook.subscription.created'
+    x-producer-cell: feed
   webhook.subscription.updated:
     address: webhook.subscription.updated
     messages:
       webhook.subscription.updated:
         $ref: '#/components/messages/webhook.subscription.updated'
+    x-producer-cell: feed
   webhook.subscription.secret_rotated:
     address: webhook.subscription.secret_rotated
     messages:
       webhook.subscription.secret_rotated:
         $ref: '#/components/messages/webhook.subscription.secret_rotated'
+    x-producer-cell: feed
   webhook.subscription.paused:
     address: webhook.subscription.paused
     messages:
       webhook.subscription.paused:
         $ref: '#/components/messages/webhook.subscription.paused'
+    x-producer-cell: feed
   webhook.subscription.deleted:
     address: webhook.subscription.deleted
     messages:
       webhook.subscription.deleted:
         $ref: '#/components/messages/webhook.subscription.deleted'
+    x-producer-cell: feed
   webhook.delivery.succeeded:
     address: webhook.delivery.succeeded
     messages:
       webhook.delivery.succeeded:
         $ref: '#/components/messages/webhook.delivery.succeeded'
+    x-producer-cell: feed
   webhook.delivery.failed:
     address: webhook.delivery.failed
     messages:
       webhook.delivery.failed:
         $ref: '#/components/messages/webhook.delivery.failed'
+    x-producer-cell: feed
   webhook.delivery.dead_lettered:
     address: webhook.delivery.dead_lettered
     messages:
       webhook.delivery.dead_lettered:
         $ref: '#/components/messages/webhook.delivery.dead_lettered'
+    x-producer-cell: feed
   webhook.delivery.replayed:
     address: webhook.delivery.replayed
     messages:
       webhook.delivery.replayed:
         $ref: '#/components/messages/webhook.delivery.replayed'
+    x-producer-cell: feed
 operations:
-  comms_message_posted:
-    action: send
-    channel:
-      $ref: '#/channels/comms.message.posted'
-  comms_message_deleted:
-    action: send
-    channel:
-      $ref: '#/channels/comms.message.deleted'
-  comms_entity_discussion_created:
-    action: send
-    channel:
-      $ref: '#/channels/comms.entity_discussion.created'
-  comms_entity_discussion_erased:
-    action: send
-    channel:
-      $ref: '#/channels/comms.entity_discussion.erased'
-  comms_omnichannel_message_received:
-    action: send
-    channel:
-      $ref: '#/channels/comms.omnichannel.message_received'
-  comms_message_pinned_to_timeline:
-    action: send
-    channel:
-      $ref: '#/channels/comms.message.pinned_to_timeline'
   soc_post_published:
     action: send
     channel:
@@ -242,22 +193,6 @@ operations:
     action: send
     channel:
       $ref: '#/channels/soc.group.member_left'
-  ntf_notification_created:
-    action: send
-    channel:
-      $ref: '#/channels/ntf.notification.created'
-  ntf_notification_read:
-    action: send
-    channel:
-      $ref: '#/channels/ntf.notification.read'
-  ntf_notification_cleared:
-    action: send
-    channel:
-      $ref: '#/channels/ntf.notification.cleared'
-  ntf_digest_dispatched:
-    action: send
-    channel:
-      $ref: '#/channels/ntf.digest.dispatched'
   audit_event_recorded:
     action: send
     channel:
@@ -312,36 +247,6 @@ operations:
       $ref: '#/channels/webhook.delivery.replayed'
 components:
   messages:
-    comms.message.posted:
-      name: comms.message.posted
-      contentType: application/json
-      payload:
-        type: object
-    comms.message.deleted:
-      name: comms.message.deleted
-      contentType: application/json
-      payload:
-        type: object
-    comms.entity_discussion.created:
-      name: comms.entity_discussion.created
-      contentType: application/json
-      payload:
-        type: object
-    comms.entity_discussion.erased:
-      name: comms.entity_discussion.erased
-      contentType: application/json
-      payload:
-        type: object
-    comms.omnichannel.message_received:
-      name: comms.omnichannel.message_received
-      contentType: application/json
-      payload:
-        type: object
-    comms.message.pinned_to_timeline:
-      name: comms.message.pinned_to_timeline
-      contentType: application/json
-      payload:
-        type: object
     soc.post.published:
       name: soc.post.published
       contentType: application/json
@@ -418,26 +323,6 @@ components:
         type: object
     soc.group.member_left:
       name: soc.group.member_left
-      contentType: application/json
-      payload:
-        type: object
-    ntf.notification.created:
-      name: ntf.notification.created
-      contentType: application/json
-      payload:
-        type: object
-    ntf.notification.read:
-      name: ntf.notification.read
-      contentType: application/json
-      payload:
-        type: object
-    ntf.notification.cleared:
-      name: ntf.notification.cleared
-      contentType: application/json
-      payload:
-        type: object
-    ntf.digest.dispatched:
-      name: ntf.digest.dispatched
       contentType: application/json
       payload:
         type: object

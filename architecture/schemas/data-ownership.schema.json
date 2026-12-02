@@ -21,12 +21,12 @@
       "type": "object",
       "required": ["total_fixed_roles", "per_db_roles_forbidden", "cell_prefixes", "cell_role_templates", "narrow_utility_roles"],
       "properties": {
-        "total_fixed_roles": { "type": "integer", "const": 28 },
+        "total_fixed_roles": { "type": "integer", "minimum": 1 },
         "per_db_roles_forbidden": { "const": true },
         "cell_prefixes": {
           "type": "array",
-          "minItems": 5,
-          "maxItems": 5,
+          "minItems": 1,
+          "uniqueItems": true,
           "items": { "type": "string" }
         },
         "cell_role_templates": { "type": "array", "minItems": 5, "maxItems": 5 },

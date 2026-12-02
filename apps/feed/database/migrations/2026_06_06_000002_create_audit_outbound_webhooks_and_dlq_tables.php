@@ -10,13 +10,14 @@ return new class extends Migration
     public function up(): void
     {
         DB::unprepared(<<<'SQL'
-            CREATE TABLE comms.webhook_subscriptions (
+            CREATE TABLE audit.webhook_subscriptions (
                 id uuid PRIMARY KEY DEFAULT uuidv7(),
                 account_id uuid NOT NULL,
                 company_id uuid NOT NULL,
                 target_url text NOT NULL CHECK (target_url ~ '^https://' AND length(target_url) <= 2048),
                 event_types text[] NOT NULL CHECK (cardinality(event_types) BETWEEN 1 AND 30),
                 active_role_id uuid,
+                operator_id uuid,
                 signing_secret_encrypted bytea NOT NULL,
                 previous_secret_encrypted bytea,
                 previous_secret_expires_at timestamptz,
@@ -31,7 +32,7 @@ return new class extends Migration
                 UNIQUE (company_id, create_key),
                 CHECK ((previous_secret_encrypted IS NULL) = (previous_secret_expires_at IS NULL))
             );
-            CREATE TABLE comms.webhook_deliveries (
+            CREATE TABLE audit.webhook_deliveries (
                 id uuid PRIMARY KEY DEFAULT uuidv7(),
                 account_id uuid NOT NULL,
                 company_id uuid NOT NULL,
@@ -40,6 +41,9 @@ return new class extends Migration
                 event_type text NOT NULL,
                 destination_url text NOT NULL,
                 projection_role_id uuid,
+                operation_id uuid,
+                attempt_headers jsonb,
+                dispatch_after timestamptz NOT NULL DEFAULT '-infinity',
                 traceparent text NOT NULL,
                 raw_body text NOT NULL,
                 payload_jcs_sha256 varchar(96) NOT NULL CHECK (payload_jcs_sha256 ~ '^[0-9a-f]{64}$'),
@@ -57,11 +61,12 @@ return new class extends Migration
                 command_receipts jsonb NOT NULL DEFAULT '{}',
                 UNIQUE (company_id, id),
                 UNIQUE (subscription_id, outbox_event_id),
-                FOREIGN KEY (company_id, subscription_id) REFERENCES comms.webhook_subscriptions (company_id, id),
+                FOREIGN KEY (company_id, subscription_id) REFERENCES audit.webhook_subscriptions (company_id, id),
                 CHECK ((attempt_token IS NULL) = (lease_until IS NULL))
             );
-            CREATE INDEX ON comms.webhook_deliveries (company_id, next_retry_at, id) WHERE status IN ('pending', 'retrying');
-            CREATE TABLE comms.webhook_dlq (
+            CREATE INDEX ON audit.webhook_deliveries (company_id, next_retry_at, id) WHERE status IN ('pending', 'retrying');
+            CREATE INDEX webhook_expired ON audit.webhook_deliveries (account_id, lease_until, id) WHERE status = 'delivering';
+            CREATE TABLE audit.webhook_dlq (
                 id uuid PRIMARY KEY DEFAULT uuidv7(),
                 account_id uuid NOT NULL,
                 company_id uuid NOT NULL,
@@ -77,34 +82,53 @@ return new class extends Migration
                 last_error_code text,
                 dead_lettered_at timestamptz NOT NULL,
                 UNIQUE (delivery_id, delivery_revision),
-                FOREIGN KEY (company_id, delivery_id) REFERENCES comms.webhook_deliveries (company_id, id),
-                FOREIGN KEY (company_id, subscription_id) REFERENCES comms.webhook_subscriptions (company_id, id)
+                FOREIGN KEY (company_id, delivery_id) REFERENCES audit.webhook_deliveries (company_id, id),
+                FOREIGN KEY (company_id, subscription_id) REFERENCES audit.webhook_subscriptions (company_id, id)
             );
             SQL);
-        $scope = "account_id = (SELECT NULLIF(current_setting('flexcrm.account_id', true), '')::uuid)
-            AND company_id = (SELECT NULLIF(current_setting('flexcrm.company_id', true), '')::uuid)
-            AND (company_id = ANY ((SELECT NULLIF(current_setting('flexcrm.visible_company_ids', true), '')::uuid[])::uuid[])
-                OR ((SELECT current_setting('flexcrm.company_mode', true)) = 'system' AND current_user = 'comms_social_worker'))";
-        $roles = 'comms_social_runtime, comms_social_worker';
+
+        $scope = "account_id = (SELECT NULLIF(pg_catalog.current_setting('flexcrm.account_id', true), '')::uuid)
+            AND company_id = (SELECT NULLIF(pg_catalog.current_setting('flexcrm.company_id', true), '')::uuid)
+            AND (company_id = ANY ((SELECT NULLIF(pg_catalog.current_setting('flexcrm.visible_company_ids', true), '')::uuid[])::uuid[])
+                OR ((SELECT pg_catalog.current_setting('flexcrm.company_mode', true)) = 'system' AND current_user = 'feed_worker'))";
+        $roles = 'feed_runtime, feed_worker';
+
         foreach (['webhook_subscriptions', 'webhook_deliveries', 'webhook_dlq'] as $table) {
-            DB::unprepared("ALTER TABLE comms.{$table} ENABLE ROW LEVEL SECURITY;
-                ALTER TABLE comms.{$table} FORCE ROW LEVEL SECURITY;
-                REVOKE ALL ON comms.{$table} FROM PUBLIC, {$roles};
-                GRANT SELECT, INSERT ON comms.{$table} TO {$roles};
-                CREATE POLICY webhook_select ON comms.{$table} FOR SELECT TO {$roles} USING ({$scope});
-                CREATE POLICY webhook_insert ON comms.{$table} FOR INSERT TO {$roles} WITH CHECK ({$scope});");
+            DB::unprepared("ALTER TABLE audit.{$table} ENABLE ROW LEVEL SECURITY;
+                ALTER TABLE audit.{$table} FORCE ROW LEVEL SECURITY;
+                REVOKE ALL ON audit.{$table} FROM PUBLIC, {$roles};
+                GRANT SELECT, INSERT ON audit.{$table} TO {$roles};
+                CREATE POLICY webhook_select ON audit.{$table} FOR SELECT TO {$roles} USING ({$scope});
+                CREATE POLICY webhook_insert ON audit.{$table} FOR INSERT TO {$roles} WITH CHECK ({$scope});
+                CREATE POLICY webhook_maintenance ON audit.{$table} FOR ALL TO feed_maintenance USING (true) WITH CHECK (true);");
         }
-        DB::unprepared("GRANT UPDATE (target_url, event_types, active_role_id, signing_secret_encrypted,
+
+        DB::unprepared(<<<SQL
+            GRANT UPDATE (target_url, event_types, active_role_id, operator_id, signing_secret_encrypted,
                 previous_secret_encrypted, previous_secret_expires_at, is_active, consecutive_failures,
-                circuit_open_until, revision, deleted_at, command_receipts) ON comms.webhook_subscriptions TO {$roles};
+                circuit_open_until, revision, deleted_at, command_receipts) ON audit.webhook_subscriptions TO {$roles};
             GRANT UPDATE (attempt_count, status, next_retry_at, last_http_status, last_error_code, dead_lettered_at,
-                attempt_token, lease_until, revision, attempt_window_start, command_receipts) ON comms.webhook_deliveries TO {$roles};
-            CREATE POLICY webhook_update ON comms.webhook_subscriptions FOR UPDATE TO {$roles} USING ({$scope}) WITH CHECK ({$scope});
-            CREATE POLICY webhook_update ON comms.webhook_deliveries FOR UPDATE TO {$roles} USING ({$scope}) WITH CHECK ({$scope});");
+                attempt_token, lease_until, revision, attempt_window_start, operation_id, attempt_headers,
+                dispatch_after, command_receipts) ON audit.webhook_deliveries TO {$roles};
+            CREATE POLICY webhook_update ON audit.webhook_subscriptions FOR UPDATE TO {$roles} USING ({$scope}) WITH CHECK ({$scope});
+            CREATE POLICY webhook_delete ON audit.webhook_subscriptions FOR DELETE TO {$roles} USING ({$scope});
+            CREATE POLICY webhook_update ON audit.webhook_deliveries FOR UPDATE TO {$roles} USING ({$scope}) WITH CHECK ({$scope});
+            CREATE POLICY webhook_delete ON audit.webhook_deliveries FOR DELETE TO {$roles} USING ({$scope});
+            CREATE POLICY webhook_dlq_update ON audit.webhook_dlq FOR UPDATE TO {$roles} USING ({$scope}) WITH CHECK ({$scope});
+            CREATE POLICY webhook_dlq_delete ON audit.webhook_dlq FOR DELETE TO {$roles} USING ({$scope});
+            CREATE POLICY webhook_worker_scan ON audit.webhook_deliveries FOR SELECT TO feed_worker
+                USING (account_id = (SELECT NULLIF(pg_catalog.current_setting('flexcrm.account_id', true), '')::uuid)
+                    AND (SELECT pg_catalog.current_setting('flexcrm.company_mode', true)) = 'system'
+                    AND (SELECT NULLIF(pg_catalog.current_setting('flexcrm.company_id', true), '')::uuid) IS NULL);
+            CREATE POLICY webhook_worker_scan ON audit.webhook_subscriptions FOR SELECT TO feed_worker
+                USING (account_id = (SELECT NULLIF(pg_catalog.current_setting('flexcrm.account_id', true), '')::uuid)
+                    AND (SELECT pg_catalog.current_setting('flexcrm.company_mode', true)) = 'system'
+                    AND (SELECT NULLIF(pg_catalog.current_setting('flexcrm.company_id', true), '')::uuid) IS NULL);
+            SQL);
     }
 
     public function down(): void
     {
-        DB::unprepared('DROP TABLE comms.webhook_dlq, comms.webhook_deliveries, comms.webhook_subscriptions');
+        DB::unprepared('DROP TABLE IF EXISTS audit.webhook_dlq, audit.webhook_deliveries, audit.webhook_subscriptions');
     }
 };

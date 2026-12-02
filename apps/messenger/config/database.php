@@ -15,13 +15,13 @@ return [
             'url' => env('DB_URL'),
             'host' => env('DB_HOST', '127.0.0.1'),
             'port' => env('DB_PORT', '5432'),
-            'database' => env('DB_DATABASE', 'comms'),
+            'database' => env('DB_DATABASE', 'messenger'),
             'username' => $username,
             'password' => env('DB_PASSWORD', ''),
             'charset' => 'utf8',
             'prefix' => '',
             'prefix_indexes' => true,
-            'search_path' => 'comms,social,audit,integration,ext,pg_temp',
+            'search_path' => 'messenger,notifications,integration,ext,pg_temp',
             'sslmode' => env('DB_SSLMODE', 'prefer'),
             'options' => [
                 \Pdo\Pgsql::ATTR_DISABLE_PREPARES => true,
@@ -36,8 +36,7 @@ return [
         'client' => env('REDIS_CLIENT', 'phpredis'),
         'reverb_state' => (require dirname(__DIR__, 3).'/modules/messenger/Notifications/config/reverb-state.php') + [
             'read_timeout' => 1,
-            // Shared with the broker and jobs issued before the cell split.
-            'prefix' => 'comms_',
+            'prefix' => 'messenger_reverb_',
         ],
         'default' => [
             'host' => env('REDIS_HOST', '127.0.0.1'),

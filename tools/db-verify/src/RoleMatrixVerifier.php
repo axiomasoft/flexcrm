@@ -10,7 +10,7 @@ use PDOException;
 use RuntimeException;
 
 /**
- * Verifies the 4x4 cross-schema isolation matrix and database-level privilege denials
+ * Verifies the 5x16 cross-schema isolation matrix and database-level privilege denials
  * against the exact same ACL declaration used by `GrantsApplier`.
  */
 final readonly class RoleMatrixVerifier
@@ -112,6 +112,17 @@ final readonly class RoleMatrixVerifier
                 }
             }
         } else {
+            $legacyRoles = $adminPdo->query("SELECT rolname FROM pg_catalog.pg_roles WHERE rolname LIKE 'comms\\_social\\_%' ORDER BY rolname COLLATE \"C\"")
+                ->fetchAll(PDO::FETCH_COLUMN);
+            foreach ($legacyRoles as $legacyRole) {
+                $rows[] = [
+                    'role' => (string) $legacyRole,
+                    'schema' => '*',
+                    'operation' => 'legacy_role_forbidden',
+                    'state' => '00000',
+                ];
+            }
+
             foreach (['cp_runtime', 'cp_worker'] as $cpRole) {
                 $rows[] = [
                     'role' => $cpRole,
@@ -120,7 +131,9 @@ final readonly class RoleMatrixVerifier
                     'state' => $this->hasDbConnect($adminPdo, $cpRole) ? '00000' : '42501',
                 ];
             }
-            foreach (GrantsApplier::MATRIX_CELL_SCHEMAS as $cellPrefix => $ownedSchema) {
+
+            $allMatrixSchemas = array_merge(...array_values(GrantsApplier::MATRIX_CELL_OWNED_SCHEMAS));
+            foreach (GrantsApplier::MATRIX_CELL_OWNED_SCHEMAS as $cellPrefix => $ownedSchemas) {
                 foreach (['_runtime', '_worker'] as $suffix) {
                     $role = $cellPrefix.$suffix;
                     $rolePdo = $roleConnector !== null ? $roleConnector($role) : null;
@@ -128,11 +141,12 @@ final readonly class RoleMatrixVerifier
                         $this->assertTransactionAdvisoryLocksClean($rolePdo, $role);
                     }
 
-                    foreach (GrantsApplier::MATRIX_CELL_SCHEMAS as $schema) {
+                    foreach ($allMatrixSchemas as $schema) {
+                        $isOwned = in_array($schema, $ownedSchemas, true);
                         if ($rolePdo !== null) {
-                            array_push($rows, ...$this->probeAccountSchemaWithPdo($adminPdo, $rolePdo, $role, $ownedSchema, $schema));
+                            array_push($rows, ...$this->probeAccountSchemaWithPdo($adminPdo, $rolePdo, $role, $isOwned, $schema));
                         } else {
-                            array_push($rows, ...$this->probeAccountSchemaFromCatalog($adminPdo, $role, $ownedSchema, $schema));
+                            array_push($rows, ...$this->probeAccountSchemaFromCatalog($adminPdo, $role, $isOwned, $schema));
                         }
                     }
 
@@ -249,7 +263,7 @@ final readonly class RoleMatrixVerifier
     /**
      * @return list<array{role: string, schema: string, operation: string, state: string}>
      */
-    private function probeAccountSchemaWithPdo(PDO $adminPdo, PDO $rolePdo, string $role, string $ownedSchema, string $schema): array
+    private function probeAccountSchemaWithPdo(PDO $adminPdo, PDO $rolePdo, string $role, bool $isOwned, string $schema): array
     {
         $rows = [];
         $probe = GrantsApplier::quoteIdent($schema).'.'.GrantsApplier::quoteIdent('gate_probe_'.bin2hex(random_bytes(8)));
@@ -259,30 +273,39 @@ final readonly class RoleMatrixVerifier
             SELECT c.relname FROM pg_catalog.pg_class c
               JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
              WHERE n.nspname = ? AND c.relkind IN ('r', 'p')
-             ORDER BY c.relname COLLATE "C" LIMIT 1
+             ORDER BY c.relname COLLATE "C"
             SQL);
         $relStmt->execute([$schema]);
-        $relName = $relStmt->fetchColumn();
-        if (is_string($relName) && $relName !== '') {
-            $table = GrantsApplier::quoteIdent($schema).'.'.GrantsApplier::quoteIdent($relName);
-            $statements['ddl_drop'] = "DROP TABLE {$table}";
-            if ($schema !== $ownedSchema) {
+        $relNames = $relStmt->fetchAll(PDO::FETCH_COLUMN);
+        if (is_array($relNames) && $relNames !== []) {
+            $firstRel = (string) $relNames[0];
+            $firstTable = GrantsApplier::quoteIdent($schema).'.'.GrantsApplier::quoteIdent($firstRel);
+            $statements['ddl_drop'] = "DROP TABLE {$firstTable}";
+            if (!$isOwned) {
+                $privStmt = $adminPdo->prepare("SELECT pg_catalog.has_table_privilege(?, ?, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE')");
+                foreach ($relNames as $relName) {
+                    $qualified = $schema.'.'.(string) $relName;
+                    $privStmt->execute([$role, $qualified]);
+                    $hasPriv = self::asBool($privStmt->fetchColumn());
+                    $rows[] = ['role' => $role, 'schema' => $schema, 'operation' => 'cross_cell_dml:'.$relName, 'state' => $hasPriv ? '00000' : '42501'];
+                }
+
                 $colStmt = $adminPdo->prepare(<<<'SQL'
                     SELECT attname FROM pg_catalog.pg_attribute
                      WHERE attrelid = pg_catalog.to_regclass(?) AND attnum > 0 AND NOT attisdropped AND attgenerated = ''
                      ORDER BY attnum LIMIT 1
                     SQL);
-                $colStmt->execute([$table]);
+                $colStmt->execute([$firstTable]);
                 $col = $colStmt->fetchColumn();
                 $statements += [
-                    'select' => "SELECT * FROM {$table} LIMIT 0",
-                    'insert' => "INSERT INTO {$table} DEFAULT VALUES",
-                    'delete' => "DELETE FROM {$table} WHERE false",
-                    'truncate' => "TRUNCATE {$table}",
+                    'select' => "SELECT * FROM {$firstTable} LIMIT 0",
+                    'insert' => "INSERT INTO {$firstTable} DEFAULT VALUES",
+                    'delete' => "DELETE FROM {$firstTable} WHERE false",
+                    'truncate' => "TRUNCATE {$firstTable}",
                 ];
                 if (is_string($col) && $col !== '') {
                     $qCol = GrantsApplier::quoteIdent($col);
-                    $statements['update'] = "UPDATE {$table} SET {$qCol} = DEFAULT WHERE false";
+                    $statements['update'] = "UPDATE {$firstTable} SET {$qCol} = DEFAULT WHERE false";
                 }
             }
         }
@@ -297,29 +320,29 @@ final readonly class RoleMatrixVerifier
     /**
      * @return list<array{role: string, schema: string, operation: string, state: string}>
      */
-    private function probeAccountSchemaFromCatalog(PDO $adminPdo, string $role, string $ownedSchema, string $schema): array
+    private function probeAccountSchemaFromCatalog(PDO $adminPdo, string $role, bool $isOwned, string $schema): array
     {
         $rows = [];
         $stmt = $adminPdo->prepare("SELECT pg_catalog.has_schema_privilege(?, ?, 'CREATE')");
         $stmt->execute([$role, $schema]);
-        $canCreate = in_array($stmt->fetchColumn(), [true, 't', 1, '1'], true);
+        $canCreate = self::asBool($stmt->fetchColumn());
         $rows[] = ['role' => $role, 'schema' => $schema, 'operation' => 'ddl_create', 'state' => $canCreate ? '00000' : '42501'];
 
-        if ($schema !== $ownedSchema) {
+        if (!$isOwned) {
             $relStmt = $adminPdo->prepare(<<<'SQL'
                 SELECT n.nspname || '.' || c.relname
                   FROM pg_catalog.pg_class c
                   JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
                  WHERE n.nspname = ? AND c.relkind IN ('r', 'p')
-                 ORDER BY c.relname COLLATE "C" LIMIT 1
+                 ORDER BY c.relname COLLATE "C"
                 SQL);
             $relStmt->execute([$schema]);
-            $rel = $relStmt->fetchColumn();
-            if (is_string($rel) && $rel !== '') {
-                $privStmt = $adminPdo->prepare("SELECT pg_catalog.has_table_privilege(?, ?, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE')");
-                $privStmt->execute([$role, $rel]);
-                $hasPriv = in_array($privStmt->fetchColumn(), [true, 't', 1, '1'], true);
-                $rows[] = ['role' => $role, 'schema' => $schema, 'operation' => 'cross_cell_dml', 'state' => $hasPriv ? '00000' : '42501'];
+            $rels = $relStmt->fetchAll(PDO::FETCH_COLUMN);
+            $privStmt = $adminPdo->prepare("SELECT pg_catalog.has_table_privilege(?, ?, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE')");
+            foreach ($rels as $rel) {
+                $privStmt->execute([$role, (string) $rel]);
+                $hasPriv = self::asBool($privStmt->fetchColumn());
+                $rows[] = ['role' => $role, 'schema' => $schema, 'operation' => 'cross_cell_dml:'.$rel, 'state' => $hasPriv ? '00000' : '42501'];
             }
         }
 

@@ -215,6 +215,9 @@ final readonly class CatalogVerifier
             }
         }
         foreach ($actual as $role => $row) {
+            if (str_starts_with((string) $role, 'comms_social_')) {
+                $v1[] = "forbidden_legacy_role:{$role}";
+            }
             if (self::asBool($row['rolbypassrls'] ?? false)
                 && !self::asBool($row['rolsuper'] ?? false)
                 && !in_array($role, $decl['utility_roles'], true)) {
@@ -289,9 +292,9 @@ final readonly class CatalogVerifier
                   ('office_files_runtime', 'files.crm_entity_acl_entries',        true),
                   ('office_files_runtime', 'files.doc_legal_holds',               false),
                   ('office_files_worker',  'files.doc_legal_holds',               false),
-                  ('comms_social_runtime', 'comms.msg_realtime_publish_intents',  false),
-                  ('comms_social_runtime', 'comms.msg_omnichannel_delivery_log',  false),
-                  ('comms_social_runtime', 'audit.ntf_realtime_delivery_intents', false)
+                  ('messenger_runtime',    'messenger.msg_realtime_publish_intents',      false),
+                  ('messenger_runtime',    'messenger.msg_omnichannel_delivery_log',      false),
+                  ('messenger_runtime',    'notifications.ntf_realtime_delivery_intents', false)
               ) AS req(role_name, tbl, forbid_insert)
              WHERE pg_catalog.to_regclass(req.tbl) IS NOT NULL
                AND (

@@ -48,17 +48,15 @@ trait BootAssertions
                 continue;
             }
             $class = $module['namespace'].'\\'.$module['id'].'ServiceProvider';
-            if ($service['id'] === 'feed' && $module['id'] === 'Messenger') {
-                self::assertFalse($app->providerIsLoaded($class), "Sibling module provider was registered: $class");
-            } else {
-                self::assertFalse(class_exists($class), "Sibling module provider was autoloaded: $class");
-            }
+            self::assertFalse(class_exists($class), "Sibling module provider was autoloaded: $class");
         }
-        if ($service['id'] === 'messenger') {
+        if (!in_array('Audit', $service['modules'] ?? [], true)) {
             self::assertFalse($app->providerIsLoaded(\FlexCrm\Modules\Audit\Infrastructure\EventsAuditServiceProvider::class));
         }
-        if ($service['id'] === 'feed') {
+        if (!in_array('Notifications', $service['modules'] ?? [], true)) {
             self::assertFalse($app->providerIsLoaded(\FlexCrm\Modules\Notifications\Infrastructure\NotificationsServiceProvider::class));
+        }
+        if (!isset($service['processes']['realtime'])) {
             self::assertFalse($app->providerIsLoaded(\Laravel\Reverb\ReverbServiceProvider::class));
         }
         foreach (\Composer\Autoload\ClassLoader::getRegisteredLoaders() as $loader) {
@@ -71,10 +69,7 @@ trait BootAssertions
                     foreach (['central', 'crm', 'files', 'messenger', 'feed', 'ai'] as $other) {
                         if ($other !== $service['id'] && $resolved !== false) {
                             self::assertStringNotContainsString('/apps/'.$other.'/', $resolved.'/');
-                            // Feed borrows the Chatom and realtime client adapters for erasure.
-                            if ($service['id'] !== 'feed' || $other !== 'messenger') {
-                                self::assertStringNotContainsString('/modules/'.$other.'/', $resolved.'/');
-                            }
+                            self::assertStringNotContainsString('/modules/'.$other.'/', $resolved.'/');
                         }
                     }
                 }

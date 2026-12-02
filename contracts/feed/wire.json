@@ -1,39 +1,18 @@
 {
   "schema_version": 1,
-  "wire_identity": "comms",
+  "wire_identity": "feed",
   "operations": [
     {
-      "name": "comms.comms.ensure_entity_channel",
+      "name": "feed.audit.append_record",
       "method": "POST",
-      "path": "/internal/v1/comms/ensure-entity-channel",
-      "direction": "inbound",
-      "owner_cell": "messenger"
-    },
-    {
-      "name": "comms.comms.revoke_entity_channel_access",
-      "method": "POST",
-      "path": "/internal/v1/comms/revoke-entity-channel-access",
-      "direction": "inbound",
-      "owner_cell": "messenger"
-    },
-    {
-      "name": "comms.comms.append_audit_record",
-      "method": "POST",
-      "path": "/internal/v1/comms/append-audit-record",
+      "path": "/internal/v1/audit/append-record",
       "direction": "inbound",
       "owner_cell": "feed"
     },
     {
-      "name": "comms.comms.dispatch_notification_batch",
+      "name": "feed.erasure.erase_subject_data",
       "method": "POST",
-      "path": "/internal/v1/comms/dispatch-notification-batch",
-      "direction": "inbound",
-      "owner_cell": "messenger"
-    },
-    {
-      "name": "comms.comms.erase_subject_data",
-      "method": "POST",
-      "path": "/internal/v1/comms/erase-subject-data",
+      "path": "/internal/v1/erasure/erase-subject-data",
       "direction": "inbound",
       "request": {
         "type": "object",
@@ -88,47 +67,11 @@
       "owner_cell": "feed"
     },
     {
-      "name": "comms.comms.entities_exists_batch",
-      "method": "POST",
-      "path": "/internal/v1/comms/entities/exists-batch",
-      "direction": "inbound",
-      "owner_cell": "messenger"
-    },
-    {
       "name": "cp.entitlements.get_signed_snapshot",
       "method": "GET",
       "path": "/internal/v1/entitlements/{accountId}/snapshot",
       "direction": "outbound",
       "consumer_cells": [
-        "messenger",
-        "feed"
-      ]
-    },
-    {
-      "name": "files.uploads.create_session",
-      "method": "POST",
-      "path": "/internal/v1/files/uploads/create-session",
-      "direction": "outbound",
-      "consumer_cells": [
-        "messenger"
-      ]
-    },
-    {
-      "name": "files.blobs.bind_pointer",
-      "method": "POST",
-      "path": "/internal/v1/files/blobs/bind-pointer",
-      "direction": "outbound",
-      "consumer_cells": [
-        "messenger"
-      ]
-    },
-    {
-      "name": "files.acl.evaluate_batch",
-      "method": "POST",
-      "path": "/internal/v1/files/acl/evaluate-batch",
-      "direction": "outbound",
-      "consumer_cells": [
-        "messenger",
         "feed"
       ]
     },
@@ -138,7 +81,6 @@
       "path": "/internal/v1/access/evaluate",
       "direction": "outbound",
       "consumer_cells": [
-        "messenger",
         "feed"
       ]
     },
@@ -148,17 +90,16 @@
       "path": "/internal/v1/access/check_batch",
       "direction": "outbound",
       "consumer_cells": [
-        "messenger",
         "feed"
       ]
     },
     {
-      "name": "crm.crm.resolve_inbound_conversation",
+      "name": "files.acl.evaluate_batch",
       "method": "POST",
-      "path": "/internal/v1/crm/resolve-inbound-conversation",
+      "path": "/internal/v1/files/acl/evaluate-batch",
       "direction": "outbound",
       "consumer_cells": [
-        "messenger"
+        "feed"
       ]
     },
     {
@@ -359,7 +300,174 @@
       "upstream_contract": "contracts/ai/wire-proxyma-webhook.json",
       "qualification": "consumer contract",
       "consumer_cells": [
-        "messenger"
+        "feed"
+      ]
+    },
+    {
+      "name": "messenger.erasure.purge_subject",
+      "method": "POST",
+      "path": "/internal/v1/messenger/erasure/purge-subject",
+      "direction": "outbound",
+      "consumer_cells": [
+        "feed"
+      ],
+      "request": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "erasure_job_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "subject_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "subject_type": {
+            "type": "string",
+            "enum": [
+              "user",
+              "external_contact"
+            ]
+          },
+          "erasure_mode": {
+            "type": "string",
+            "enum": [
+              "anonymize_business_context",
+              "full_purge"
+            ]
+          }
+        },
+        "required": [
+          "erasure_job_id",
+          "subject_id",
+          "subject_type",
+          "erasure_mode"
+        ]
+      },
+      "responses": {
+        "200": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "cell": {
+              "const": "messenger"
+            },
+            "operation_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "accepted",
+                "running",
+                "completed",
+                "failed"
+              ]
+            },
+            "spaces_checked": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "cell",
+            "operation_id",
+            "status",
+            "spaces_checked"
+          ]
+        },
+        "202": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "cell": {
+              "const": "messenger"
+            },
+            "operation_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "accepted",
+                "running",
+                "completed",
+                "failed"
+              ]
+            },
+            "spaces_checked": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "cell",
+            "operation_id",
+            "status",
+            "spaces_checked"
+          ]
+        }
+      }
+    },
+    {
+      "name": "messenger.erasure.get_status",
+      "method": "GET",
+      "path": "/internal/v1/messenger/erasure/{erasure_job_id}",
+      "direction": "outbound",
+      "consumer_cells": [
+        "feed"
+      ],
+      "responses": {
+        "200": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "cell": {
+              "const": "messenger"
+            },
+            "operation_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "accepted",
+                "running",
+                "completed",
+                "failed"
+              ]
+            },
+            "spaces_checked": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "cell",
+            "operation_id",
+            "status",
+            "spaces_checked"
+          ]
+        }
+      }
+    },
+    {
+      "name": "messenger.notifications.dispatch_batch",
+      "method": "POST",
+      "path": "/internal/v1/notifications/dispatch-batch",
+      "direction": "outbound",
+      "consumer_cells": [
+        "feed"
       ]
     }
   ]

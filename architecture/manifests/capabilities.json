@@ -177,12 +177,17 @@
     {
       "id": "wire.messenger.discussions_and_notifications",
       "owner_cell": "messenger",
-      "prefix": "/internal/v1/comms",
+      "prefix": "/internal/v1/messenger",
+      "additional_prefixes": [
+        "/internal/v1/notifications"
+      ],
       "operations": [
-        "comms.comms.ensure_entity_channel",
-        "comms.comms.revoke_entity_channel_access",
-        "comms.comms.dispatch_notification_batch",
-        "comms.comms.entities_exists_batch"
+        "messenger.channels.ensure_entity",
+        "messenger.channels.revoke_access",
+        "messenger.entities.exists_batch",
+        "messenger.notifications.dispatch_batch",
+        "messenger.erasure.purge_subject",
+        "messenger.erasure.get_status"
       ],
       "sla_p99_ms": 100,
       "idempotency": "jcs-sha256-v1",
@@ -192,10 +197,13 @@
     {
       "id": "wire.feed.audit_and_erasure",
       "owner_cell": "feed",
-      "prefix": "/internal/v1/comms",
+      "prefix": "/internal/v1/audit",
+      "additional_prefixes": [
+        "/internal/v1/erasure"
+      ],
       "operations": [
-        "comms.comms.append_audit_record",
-        "comms.comms.erase_subject_data"
+        "feed.audit.append_record",
+        "feed.erasure.erase_subject_data"
       ],
       "sla_p99_ms": 100,
       "idempotency": "jcs-sha256-v1",
@@ -229,16 +237,16 @@
   ],
   "webhook_capabilities": [
     {
-      "id": "webhooks.comms_social.outbound",
-      "owner_cell": "messenger",
+      "id": "webhooks.feed.outbound",
+      "owner_cell": "feed",
       "egress_provider_cell": "ai",
       "rest_prefix": "/api/v1/webhooks",
       "tariff_feature": "comms.webhooks.enabled",
       "required_capability": "integrations.webhook.manage",
       "tables": [
-        "comms.webhook_subscriptions",
-        "comms.webhook_deliveries",
-        "comms.webhook_dlq"
+        "audit.webhook_subscriptions",
+        "audit.webhook_deliveries",
+        "audit.webhook_dlq"
       ],
       "wire_egress_operation": "ai.proxyma.deliver_webhook",
       "wire_egress_route": "POST /internal/v1/proxyma/deliver-webhook",
@@ -290,8 +298,8 @@
       "id": "events.messenger",
       "owner_cell": "messenger",
       "routing_scope": "intra_account",
-      "prefixes": ["comms.*", "ntf.*", "webhook.*"],
-      "transport": "packages/outbox + Laravel Reverb (:8081) pre-ACK intents + Proxyma deliver-webhook",
+      "prefixes": ["comms.*", "ntf.*"],
+      "transport": "packages/outbox + Laravel Reverb (:8081) pre-ACK intents",
       "evidence_tier": "declared_in_catalog",
       "target_phase": "P6.6"
     },
@@ -299,8 +307,8 @@
       "id": "events.feed",
       "owner_cell": "feed",
       "routing_scope": "intra_account",
-      "prefixes": ["soc.*", "audit.*"],
-      "transport": "packages/outbox (Contour A integration.publish_event_v1)",
+      "prefixes": ["soc.*", "audit.*", "webhook.*"],
+      "transport": "packages/outbox (Contour A integration.publish_event_v1) + Proxyma deliver-webhook",
       "evidence_tier": "declared_in_catalog",
       "target_phase": "P6.6"
     },

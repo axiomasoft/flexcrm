@@ -1,0 +1,299 @@
+{
+  "$schema": "../schemas/cells.schema.json",
+  "schema_version": 1,
+  "control_plane_cell": "central",
+  "utility_roles": [
+    "org_tree_reader",
+    "flexcrm_archiver",
+    "flexcrm_replicator"
+  ],
+  "role_suffixes": [
+    "_owner",
+    "_migrator",
+    "_maintenance",
+    "_runtime",
+    "_worker"
+  ],
+  "cells": [
+    {
+      "id": "central",
+      "plane": "control",
+      "app_path": "apps/central",
+      "contracts_path": "contracts/central",
+      "ast_facts_path": "architecture/generated/ast-facts/central.json",
+      "deptrac_config": "tools/deptrac/modules-central.yaml",
+      "module_dirs": [
+        "modules/central"
+      ],
+      "db_role_prefix": "cp",
+      "owned_schemas": [
+        "provisioning",
+        "identity",
+        "entitlements",
+        "billing",
+        "ai_metering",
+        "integration"
+      ],
+      "cross_cell_schema_usage": [],
+      "search_path": [
+        "provisioning",
+        "identity",
+        "entitlements",
+        "billing",
+        "ai_metering",
+        "integration",
+        "ext",
+        "pg_temp"
+      ],
+      "redis_prefix": "central_",
+      "secrets_dir": "/run/secrets/central",
+      "queue_namespace": "central",
+      "wire_prefixes": [
+        "/internal/v1/provisioning",
+        "/internal/v1/identity",
+        "/internal/v1/entitlements",
+        "/internal/v1/quotas",
+        "/internal/v1/billing",
+        "/internal/v1/ai-metering"
+      ],
+      "processes": [
+        "http",
+        "worker",
+        "scheduler",
+        "console"
+      ]
+    },
+    {
+      "id": "crm",
+      "plane": "tenant",
+      "app_path": "apps/crm",
+      "contracts_path": "contracts/crm",
+      "ast_facts_path": "architecture/generated/ast-facts/crm.json",
+      "deptrac_config": "tools/deptrac/modules-crm.yaml",
+      "module_dirs": [
+        "modules/crm",
+        "modules/verticals"
+      ],
+      "db_role_prefix": "crm_core",
+      "owned_schemas": [
+        "org",
+        "access",
+        "crm",
+        "tasks",
+        "office_ops",
+        "commerce",
+        "vert_construction"
+      ],
+      "cross_cell_schema_usage": [
+        "public",
+        "ext",
+        "org",
+        "access",
+        "integration",
+        "ai_pxm"
+      ],
+      "search_path": [
+        "org",
+        "access",
+        "crm",
+        "tasks",
+        "office_ops",
+        "commerce",
+        "vert_construction",
+        "integration",
+        "ext",
+        "pg_temp"
+      ],
+      "redis_prefix": "crm_",
+      "secrets_dir": "/run/secrets/crm",
+      "queue_namespace": "crm",
+      "wire_prefixes": [
+        "/internal/v1/org",
+        "/internal/v1/access",
+        "/internal/v1/crm",
+        "/internal/v1/tasks",
+        "/internal/v1/processes",
+        "/internal/v1/entities"
+      ],
+      "processes": [
+        "http",
+        "worker",
+        "scheduler",
+        "console"
+      ]
+    },
+    {
+      "id": "files",
+      "plane": "tenant",
+      "app_path": "apps/files",
+      "contracts_path": "contracts/files",
+      "ast_facts_path": "architecture/generated/ast-facts/files.json",
+      "deptrac_config": "tools/deptrac/modules-files.yaml",
+      "module_dirs": [
+        "modules/files"
+      ],
+      "db_role_prefix": "office_files",
+      "owned_schemas": [
+        "files"
+      ],
+      "cross_cell_schema_usage": [
+        "public",
+        "ext",
+        "org",
+        "access",
+        "integration"
+      ],
+      "search_path": [
+        "files",
+        "ext",
+        "pg_temp"
+      ],
+      "redis_prefix": "files_",
+      "secrets_dir": "/run/secrets/files",
+      "queue_namespace": "files",
+      "wire_prefixes": [
+        "/internal/v1/files"
+      ],
+      "processes": [
+        "http",
+        "worker",
+        "scheduler",
+        "console"
+      ]
+    },
+    {
+      "id": "messenger",
+      "plane": "tenant",
+      "app_path": "apps/messenger",
+      "contracts_path": "contracts/messenger",
+      "ast_facts_path": "architecture/generated/ast-facts/messenger.json",
+      "deptrac_config": "tools/deptrac/modules-messenger.yaml",
+      "module_dirs": [
+        "modules/messenger"
+      ],
+      "db_role_prefix": "messenger",
+      "owned_schemas": [
+        "messenger",
+        "notifications"
+      ],
+      "cross_cell_schema_usage": [
+        "public",
+        "ext",
+        "org",
+        "access",
+        "integration"
+      ],
+      "search_path": [
+        "messenger",
+        "notifications",
+        "integration",
+        "ext",
+        "pg_temp"
+      ],
+      "redis_prefix": "messenger_",
+      "secrets_dir": "/run/secrets/messenger",
+      "queue_namespace": "messenger",
+      "wire_prefixes": [
+        "/internal/v1/messenger",
+        "/internal/v1/notifications"
+      ],
+      "processes": [
+        "http",
+        "worker",
+        "realtime",
+        "scheduler"
+      ]
+    },
+    {
+      "id": "feed",
+      "plane": "tenant",
+      "app_path": "apps/feed",
+      "contracts_path": "contracts/feed",
+      "ast_facts_path": "architecture/generated/ast-facts/feed.json",
+      "deptrac_config": "tools/deptrac/modules-feed.yaml",
+      "module_dirs": [
+        "modules/feed"
+      ],
+      "db_role_prefix": "feed",
+      "owned_schemas": [
+        "feed",
+        "audit",
+        "integration"
+      ],
+      "cross_cell_schema_usage": [
+        "public",
+        "ext",
+        "org",
+        "access",
+        "integration"
+      ],
+      "search_path": [
+        "feed",
+        "audit",
+        "integration",
+        "ext",
+        "pg_temp"
+      ],
+      "redis_prefix": "feed_",
+      "secrets_dir": "/run/secrets/feed",
+      "queue_namespace": "feed",
+      "wire_prefixes": [
+        "/internal/v1/audit",
+        "/internal/v1/erasure"
+      ],
+      "processes": [
+        "http",
+        "worker",
+        "scheduler",
+        "console"
+      ]
+    },
+    {
+      "id": "ai",
+      "plane": "tenant",
+      "app_path": "apps/ai",
+      "contracts_path": "contracts/ai",
+      "ast_facts_path": "architecture/generated/ast-facts/ai.json",
+      "deptrac_config": "tools/deptrac/modules-ai.yaml",
+      "module_dirs": [
+        "modules/ai"
+      ],
+      "db_role_prefix": "ai_gateway",
+      "owned_schemas": [
+        "ai",
+        "ai_agt",
+        "ai_knk",
+        "ai_pxm"
+      ],
+      "cross_cell_schema_usage": [
+        "public",
+        "ext",
+        "org",
+        "access",
+        "integration"
+      ],
+      "search_path": [
+        "ai",
+        "ai_agt",
+        "ai_knk",
+        "ai_pxm",
+        "ext",
+        "pg_temp"
+      ],
+      "redis_prefix": "ai_",
+      "secrets_dir": "/run/secrets/ai",
+      "queue_namespace": "ai",
+      "wire_prefixes": [
+        "/internal/v1/knowkit",
+        "/internal/v1/construction-ai",
+        "/internal/v1/proxyma"
+      ],
+      "processes": [
+        "http",
+        "worker",
+        "scheduler",
+        "console"
+      ]
+    }
+  ]
+}

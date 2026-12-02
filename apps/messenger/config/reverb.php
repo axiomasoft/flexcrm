@@ -28,7 +28,7 @@ return [
             'max_request_size' => 10000,
             'scaling' => [
                 'enabled' => filter_var(env('REVERB_SCALING_ENABLED', true), FILTER_VALIDATE_BOOL),
-                'channel' => 'flexcrm:comms:reverb',
+                'channel' => 'flexcrm:messenger:reverb',
                 'server' => require dirname(__DIR__, 3).'/modules/messenger/Notifications/config/reverb-state.php',
             ],
             'pulse_ingest_interval' => 15,

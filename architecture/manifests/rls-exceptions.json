@@ -54,9 +54,9 @@
       "rationale": "Account-level Ed25519-signed Tariffler EntitlementSnapshot cache synced per account."
     },
     {
-      "target": "social.sck_*",
+      "target": "feed.sck_*",
       "database": "acc_<32hex>",
-      "schema": "social",
+      "schema": "feed",
       "table_pattern": "sck_*",
       "enable_rls": true,
       "force_rls": true,
@@ -78,9 +78,9 @@
       "rationale": "Commerz tables carry zero tenant_id columns (schema_scope=tenant); company isolation is enforced via INNER JOIN against ENABLE+FORCE tcom_company_stores."
     },
     {
-      "target": "comms.chatom_*",
+      "target": "messenger.chatom_*",
       "database": "acc_<32hex>",
-      "schema": "comms",
+      "schema": "messenger",
       "table_pattern": "chatom_*",
       "enable_rls": false,
       "force_rls": false,

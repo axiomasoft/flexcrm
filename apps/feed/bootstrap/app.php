@@ -14,5 +14,6 @@ return CellBootstrap::create(new CellBootstrapConfig(
     basePath: dirname(__DIR__),
     cellId: 'feed',
     errorUrnPrefix: 'urn:flexcrm:error:',
+    configOverrides: ['database.redis.options.prefix' => 'feed_'],
     testGuardPrefix: 'flexcrm',
 ));
