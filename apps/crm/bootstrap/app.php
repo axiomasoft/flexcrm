@@ -2,21 +2,17 @@
 
 declare(strict_types=1);
 
-use FlexChassis\Runtime\Service;
-use FlexChassis\Testing\LaravelDestructiveGuard;
-use FlexChassis\Testing\TestEnvironment;
+use FlexChassis\Runtime\Http\CellBootstrap;
+use FlexChassis\Runtime\Http\CellBootstrapConfig;
 use FlexChassis\Testing\TestGuardConfig;
 
-if (!class_exists(Service::class) || !class_exists(TestGuardConfig::class)) {
+if (!class_exists(CellBootstrap::class) || !class_exists(TestGuardConfig::class)) {
     require_once dirname(__DIR__, 3).'/packages/runtime/src/bootstrap.php';
 }
 
-$app = Service::configure(dirname(__DIR__), 'crm')->create();
-$config = TestGuardConfig::forPrefix('flexcrm');
-$guard = new LaravelDestructiveGuard($config);
-$app->instance(TestGuardConfig::class, $config);
-$app->instance(LaravelDestructiveGuard::class, $guard);
-TestEnvironment::configure($app, $config);
-$guard->register($app);
-
-return $app;
+return CellBootstrap::create(new CellBootstrapConfig(
+    basePath: dirname(__DIR__),
+    cellId: 'crm',
+    errorUrnPrefix: 'urn:flexcrm:error:',
+    testGuardPrefix: 'flexcrm',
+));

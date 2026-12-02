@@ -7,14 +7,23 @@ namespace FlexChassis\Runtime;
 use FlexChassis\Kernel\Database\StateMachineSqlGuard;
 use FlexChassis\Outbox\DirtySet\RuntimePoisonedException;
 use FlexChassis\Runtime\Http\ContextRequestBoundaryMiddleware;
+use FlexChassis\Runtime\Http\ProblemExceptionHandler;
+use FlexChassis\Runtime\Http\ProblemProjector;
+use FlexChassis\Runtime\Http\ProblemProjectorConfig;
+use FlexChassis\Runtime\Json\StrictJsonLexicalGuard;
+use FlexChassis\Runtime\Operations\OperationPipeline;
+use FlexChassis\Runtime\Operations\PipelineHooks;
 use Illuminate\Console\Events\CommandStarting;
 use Illuminate\Console\Events\ScheduledTaskFinished;
+use Illuminate\Contracts\Config\Repository as ConfigRepository;
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Contracts\Events\Dispatcher;
+use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Database\Events\ConnectionEstablished;
 use Illuminate\Foundation\Application;
 use Illuminate\Support\ServiceProvider;
+use Psr\Log\LoggerInterface;
 use RuntimeException;
 
 final class RuntimeServiceProvider extends ServiceProvider
@@ -54,6 +63,54 @@ final class RuntimeServiceProvider extends ServiceProvider
         });
         $this->app->singleton(QueueRegistry::class, static fn (Application $app) =>
             new QueueRegistry($app->make(FileSecrets::class), $app->make(ConnectionHygiene::class)));
+        $this->registerOperationRuntime();
+    }
+
+    /**
+     * Stateless operation runtime services: every instance is immutable, so singletons/scoped
+     * bindings never carry request state between requests of a long-lived worker.
+     */
+    private function registerOperationRuntime(): void
+    {
+        $this->app->singleton(StrictJsonLexicalGuard::class, static fn (): StrictJsonLexicalGuard => new StrictJsonLexicalGuard());
+        $this->app->singleton(ProblemProjectorConfig::class, static function (Application $app): ProblemProjectorConfig {
+            $config = $app->make(ConfigRepository::class);
+            $prefix = $config->get('runtime.problem_type_prefix');
+
+            return ProblemProjectorConfig::forEnvironment(
+                (string) $app->environment(),
+                is_string($prefix) && $prefix !== '' ? $prefix : 'urn:chassis:error:',
+                (bool) $config->get('runtime.problem_emit_legacy_v1', true),
+                (bool) $config->get('app.debug', false),
+            );
+        });
+        $this->app->singleton(ProblemProjector::class, static fn (Application $app): ProblemProjector =>
+            new ProblemProjector($app->make(ProblemProjectorConfig::class)));
+        $this->app->singleton(ProblemExceptionHandler::class, static fn (Application $app): ProblemExceptionHandler =>
+            new ProblemExceptionHandler(
+                $app->make(ProblemProjector::class),
+                $app->make(ProblemProjectorConfig::class)->errorUrnPrefix,
+                self::logger($app),
+            ));
+        // PipelineHooks are supplied by the host cell bridge; resolution fails closed until bound.
+        $this->app->scoped(OperationPipeline::class, static fn (Application $app): OperationPipeline => new OperationPipeline(
+            $app->make(PipelineHooks::class),
+            static function () use ($app): ConnectionInterface {
+                $name = $app->make(ConfigRepository::class)->get('runtime.operation_connection');
+
+                return $app->make(DatabaseManager::class)->connection(is_string($name) && $name !== '' ? $name : null);
+            },
+            $app->make(StrictJsonLexicalGuard::class),
+            logger: self::logger($app),
+        ));
+    }
+
+    private static function logger(Application $app): ?LoggerInterface
+    {
+        if (! $app->bound(LoggerInterface::class) && ! $app->bound('log')) {
+            return null;
+        }
+        return $app->make(LoggerInterface::class);
     }
 
     public function boot(TenantQueueRegistrar $queues, SqlGuardChain $sql, Dispatcher $events, DatabaseManager $db): void
@@ -61,7 +118,7 @@ final class RuntimeServiceProvider extends ServiceProvider
         $queues->register();
         $this->callAfterResolving(ExceptionHandler::class, function (ExceptionHandler $handler): void {
             $prefix = $this->app->bound('config')
-                ? $this->app->make('config')->get('runtime.problem_type_prefix', 'urn:app:error:')
+                ? $this->app->make(ConfigRepository::class)->get('runtime.problem_type_prefix', 'urn:app:error:')
                 : 'urn:app:error:';
             ContextRequestBoundaryMiddleware::registerExceptionRenderer(
                 $handler,
