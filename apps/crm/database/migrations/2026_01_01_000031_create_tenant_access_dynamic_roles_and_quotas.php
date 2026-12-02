@@ -240,18 +240,19 @@ return new class extends FlexTenantMigration
                 ALTER TABLE access.{$table} FORCE ROW LEVEL SECURITY;
                 REVOKE ALL ON access.{$table} FROM PUBLIC;
                 GRANT SELECT, INSERT, UPDATE, DELETE ON access.{$table} TO crm_core_runtime, crm_core_worker, {$system};
+                GRANT MAINTAIN ON TABLE access.{$table} TO crm_core_maintenance;
                 GRANT SELECT ON access.{$table} TO flexcrm_archiver, flexcrm_replicator;
                 CREATE POLICY p_{$table}_select ON access.{$table} FOR SELECT TO {$regular} USING ({$account} AND {$read}{$fence});
                 CREATE POLICY p_{$table}_insert ON access.{$table} FOR INSERT TO {$regular} WITH CHECK ({$account} AND {$write}{$fence});
                 CREATE POLICY p_{$table}_update ON access.{$table} FOR UPDATE TO {$regular}
                     USING ({$account} AND {$write}{$fence}) WITH CHECK ({$account} AND {$write}{$fence});
                 CREATE POLICY p_{$table}_delete ON access.{$table} FOR DELETE TO {$regular} USING ({$account} AND {$write}{$fence});
-                CREATE POLICY p_{$table}_system ON access.{$table} FOR ALL TO {$system} USING ({$systemWrite}) WITH CHECK ({$systemWrite});
+                CREATE POLICY p_{$table}_system ON access.{$table} AS PERMISSIVE FOR ALL TO crm_core_maintenance USING ({$systemWrite}) WITH CHECK ({$systemWrite});
                 SQL);
         }
         $db->unprepared(<<<'SQL'
             CREATE POLICY p_acc_roles_system_insert ON access.acc_roles AS RESTRICTIVE FOR INSERT
-                TO crm_core_runtime, crm_core_worker, crm_core_maintenance, crm_core_migrator
+                TO crm_core_runtime, crm_core_worker, crm_core_owner, crm_core_maintenance, crm_core_migrator
                 WITH CHECK (NOT is_system OR (
                     (SELECT current_user) IN ('crm_core_maintenance', 'crm_core_migrator')
                     AND (SELECT pg_catalog.current_setting('flexcrm.company_mode', true)) = 'system'
@@ -350,7 +351,7 @@ return new class extends FlexTenantMigration
             BEGIN
                 SELECT id INTO owner_role FROM access.acc_roles WHERE is_system AND code = 'company_owner';
                 IF owner_role IS DISTINCT FROM (CASE WHEN TG_OP = 'INSERT' THEN NEW.role_id ELSE OLD.role_id END) THEN RETURN NULL; END IF;
-                PERFORM pg_advisory_xact_lock(hashtextextended('acc:owner_lockout:' || company::text, 0));
+                PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('acc:owner_lockout:' || company::text, 6201));
                 IF NOT EXISTS (SELECT FROM org.org_companies WHERE id = company AND deleted_at IS NULL) THEN RETURN NULL; END IF;
                 -- The shared row also forces a serialization failure for a stale repeatable-read snapshot.
                 INSERT INTO access.acc_epoch_fence AS f (principal_type, principal_id, company_id)

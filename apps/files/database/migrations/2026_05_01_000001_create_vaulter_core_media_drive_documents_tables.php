@@ -121,10 +121,14 @@ return new class extends FlexTenantMigration
         }
         $db->statement("REVOKE ALL ON {$qualified} FROM PUBLIC");
         $db->statement("GRANT SELECT ON {$qualified} TO flexcrm_archiver, flexcrm_replicator");
-        $db->statement("GRANT SELECT, INSERT, UPDATE, DELETE ON {$qualified} TO office_files_maintenance, office_files_migrator");
+        $db->statement("GRANT SELECT, INSERT, UPDATE, DELETE ON {$qualified} TO office_files_migrator");
+        $db->statement("GRANT SELECT, INSERT, UPDATE, DELETE, MAINTAIN ON TABLE {$qualified} TO office_files_maintenance");
         $db->statement("ALTER TABLE {$qualified} ENABLE ROW LEVEL SECURITY");
         $db->statement("ALTER TABLE {$qualified} FORCE ROW LEVEL SECURITY");
-        $db->statement("CREATE POLICY p_{$table}_system ON {$qualified} FOR ALL TO office_files_maintenance, office_files_migrator USING (".self::SYSTEM_MODE.') WITH CHECK ('.self::SYSTEM_MODE.')');
+        $db->statement("CREATE POLICY p_{$table}_system ON {$qualified} AS PERMISSIVE FOR ALL TO office_files_maintenance USING (".self::SYSTEM_MODE.') WITH CHECK ('.self::SYSTEM_MODE.')');
+        if ($table === 'v_nodes') {
+            $db->statement("CREATE POLICY p_v_nodes_owner_select ON {$qualified} AS PERMISSIVE FOR SELECT TO office_files_owner USING (".self::SYSTEM_MODE.')');
+        }
         $roles = 'office_files_runtime, office_files_worker';
         if ($maintenanceOnly) {
             $db->statement("REVOKE ALL ON {$qualified} FROM {$roles}");

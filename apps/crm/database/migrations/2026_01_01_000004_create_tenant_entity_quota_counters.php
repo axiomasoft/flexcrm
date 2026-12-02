@@ -57,9 +57,9 @@ return new class extends FlexTenantMigration
             $$;
             SET LOCAL ROLE crm_core_owner;
             REVOKE ALL ON SCHEMA access FROM PUBLIC;
-            GRANT USAGE ON SCHEMA access TO org_tree_reader, crm_core_runtime, crm_core_worker,
-                office_files_runtime, office_files_worker, comms_social_runtime, comms_social_worker,
-                ai_gateway_runtime, ai_gateway_worker;
+            GRANT USAGE ON SCHEMA access TO org_tree_reader, crm_core_runtime, crm_core_worker, crm_core_maintenance,
+                office_files_runtime, office_files_worker, messenger_runtime, messenger_worker,
+                feed_runtime, feed_worker, ai_gateway_runtime, ai_gateway_worker;
 
             CREATE TABLE access.acc_quota_counters (
                 company_id uuid NOT NULL CHECK (company_id <> '00000000-0000-0000-0000-000000000000'::uuid),
@@ -73,6 +73,7 @@ return new class extends FlexTenantMigration
             ALTER TABLE access.acc_quota_counters ENABLE ROW LEVEL SECURITY;
             ALTER TABLE access.acc_quota_counters FORCE ROW LEVEL SECURITY;
             REVOKE ALL ON access.acc_quota_counters FROM PUBLIC, crm_core_runtime, crm_core_worker, crm_core_maintenance;
+            GRANT SELECT, INSERT, UPDATE, DELETE, MAINTAIN ON access.acc_quota_counters TO crm_core_maintenance;
             GRANT SELECT, INSERT, UPDATE ON access.acc_quota_counters TO org_tree_reader;
             GRANT SELECT (company_id, deleted_at) ON org.org_departments TO org_tree_reader;
             GRANT SELECT (id, account_id, payload_json) ON org.org_entitlement_cache TO org_tree_reader;
@@ -173,7 +174,7 @@ return new class extends FlexTenantMigration
             REVOKE ALL ON FUNCTION access.consume_entity_quota_v1(text, text, numeric, numeric) FROM PUBLIC;
             GRANT EXECUTE ON FUNCTION access.consume_entity_quota_v1(text, text, numeric, numeric) TO
                 crm_core_runtime, crm_core_worker, office_files_runtime, office_files_worker,
-                comms_social_runtime, comms_social_worker, ai_gateway_runtime, ai_gateway_worker;
+                messenger_runtime, messenger_worker, feed_runtime, feed_worker, ai_gateway_runtime, ai_gateway_worker;
 
             CREATE FUNCTION access.reconcile_department_quota_v1() RETURNS numeric
             LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, access, pg_temp

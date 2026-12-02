@@ -2,11 +2,9 @@
 
 declare(strict_types=1);
 
-
 use FlexChassis\Kernel\Database\FlexTenantMigration;
 use FlexChassis\Kernel\Database\RlsPolicyBuilder;
 use Illuminate\Database\ConnectionInterface;
-use Illuminate\Support\Facades\DB;
 
 return new class extends FlexTenantMigration
 {
@@ -35,18 +33,10 @@ return new class extends FlexTenantMigration
         return '/\A(?:acc_[0-9a-f]+|template_flexcrm_v[0-9]+|flexcrm_test_[a-z0-9_]+)\z/';
     }
 
-
     protected function upTenant(ConnectionInterface $db, RlsPolicyBuilder $rls): void
     {
-        $db = DB::connection($this->getConnection());
-        if ($db->transactionLevel() !== 1 || !$db->scalar(
-            "SELECT pg_catalog.current_setting('server_version_num')::integer / 10000 = 19", [], false,
-        )) {
-            throw new RuntimeException('Construction migration requires a PostgreSQL 19 transaction.');
-        }
         $db->unprepared(<<<'SQL'
             SET LOCAL lock_timeout = '2s';
-            SET LOCAL ROLE crm_core_migrator;
             ALTER TABLE vert_construction.cns_estimates
                 ADD COLUMN validation_operation_id uuid,
                 ADD COLUMN validation_actor_id uuid,
@@ -62,24 +52,21 @@ return new class extends FlexTenantMigration
                         AND validation_source_ref IS NOT NULL
                         AND validation_source_sha256 IS NOT NULL
                         AND validation_source_sha256 ~ '^[0-9a-f]{64}$'));
-            RESET ROLE;
             SQL);
     }
 
     protected function downTenant(ConnectionInterface $db): void
     {
-        $db = DB::connection($this->getConnection());
         $db->unprepared(<<<'SQL'
-            SET LOCAL ROLE crm_core_migrator;
+            SET LOCAL lock_timeout = '2s';
             ALTER TABLE vert_construction.cns_estimates
-                DROP CONSTRAINT cns_validation_intent_complete,
-                DROP COLUMN validation_agenthub_job_id,
-                DROP COLUMN validation_source_sha256,
-                DROP COLUMN validation_source_ref,
-                DROP COLUMN validation_actor_id,
-                DROP COLUMN validation_dispatch_after,
-                DROP COLUMN validation_operation_id;
-            RESET ROLE;
+                DROP CONSTRAINT IF EXISTS cns_validation_intent_complete,
+                DROP COLUMN IF EXISTS validation_agenthub_job_id,
+                DROP COLUMN IF EXISTS validation_source_sha256,
+                DROP COLUMN IF EXISTS validation_source_ref,
+                DROP COLUMN IF EXISTS validation_actor_id,
+                DROP COLUMN IF EXISTS validation_dispatch_after,
+                DROP COLUMN IF EXISTS validation_operation_id;
             SQL);
     }
 };

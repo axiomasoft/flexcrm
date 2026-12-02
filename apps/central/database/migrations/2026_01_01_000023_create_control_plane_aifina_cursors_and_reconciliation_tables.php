@@ -79,11 +79,17 @@ return new class extends Migration
             AND environment = (SELECT NULLIF(pg_catalog.current_setting('billium.environment', true), ''))
             SQL;
         foreach (['cp_aifina_export_cursors', 'cp_aifina_reconciliation_runs', 'cp_aifina_facts'] as $table) {
+            $allowUpdate = $table === 'cp_aifina_export_cursors';
+            $updExpr = $allowUpdate ? $scope : 'false';
             $db->unprepared(<<<SQL
                 REVOKE ALL ON billing.{$table} FROM PUBLIC;
+                GRANT SELECT, INSERT, UPDATE, DELETE, MAINTAIN ON TABLE billing.{$table} TO cp_maintenance;
                 ALTER TABLE billing.{$table} ENABLE ROW LEVEL SECURITY;
-                CREATE POLICY aifina_scope ON billing.{$table} TO cp_runtime, cp_worker
-                    USING ({$scope}) WITH CHECK ({$scope});
+                CREATE POLICY {$table}_select ON billing.{$table} AS PERMISSIVE FOR SELECT TO cp_runtime, cp_worker USING ({$scope});
+                CREATE POLICY {$table}_insert ON billing.{$table} AS PERMISSIVE FOR INSERT TO cp_runtime, cp_worker WITH CHECK ({$scope});
+                CREATE POLICY {$table}_update ON billing.{$table} AS PERMISSIVE FOR UPDATE TO cp_runtime, cp_worker USING ({$updExpr}) WITH CHECK ({$updExpr});
+                CREATE POLICY {$table}_delete ON billing.{$table} AS PERMISSIVE FOR DELETE TO cp_runtime, cp_worker USING (false);
+                CREATE POLICY {$table}_maint ON billing.{$table} AS PERMISSIVE FOR ALL TO cp_maintenance USING (true) WITH CHECK (true);
                 SQL);
         }
     }

@@ -167,20 +167,33 @@ return new class extends FlexTenantMigration
         $relation = 'files.'.$table;
         $online = 'office_files_runtime, office_files_worker';
         $system = 'office_files_maintenance, office_files_migrator';
-        $company = "company_id = (SELECT NULLIF(pg_catalog.current_setting('flexcrm.company_id', true), '')::uuid)";
+        $company = "company_id = (SELECT COALESCE(NULLIF(pg_catalog.current_setting('flexcrm.active_company_id', true), ''), NULLIF(pg_catalog.current_setting('flexcrm.company_id', true), ''))::uuid)";
+        $deny = "false AND (SELECT NULLIF(pg_catalog.current_setting('flexcrm.account_id', true), '')::uuid) IS NOT NULL";
         $systemMode = "(SELECT pg_catalog.current_setting('flexcrm.company_mode', true)) = 'system'";
         $db->statement("REVOKE ALL ON {$relation} FROM PUBLIC, {$online}, {$system}");
         $db->statement("GRANT SELECT ON {$relation} TO {$online}, flexcrm_archiver, flexcrm_replicator");
-        $db->statement("GRANT SELECT, INSERT, UPDATE, DELETE ON {$relation} TO {$system}");
+        $db->statement("GRANT SELECT, INSERT, UPDATE, DELETE ON {$relation} TO office_files_migrator");
+        $db->statement("GRANT SELECT, INSERT, UPDATE, DELETE, MAINTAIN ON TABLE {$relation} TO office_files_maintenance");
         $db->statement("ALTER TABLE {$relation} ENABLE ROW LEVEL SECURITY");
         $db->statement("ALTER TABLE {$relation} FORCE ROW LEVEL SECURITY");
-        $db->statement("CREATE POLICY p_{$table}_select ON {$relation} FOR SELECT TO {$online} USING ({$company})");
+        $db->statement("CREATE POLICY p_{$table}_select ON {$relation} AS PERMISSIVE FOR SELECT TO {$online} USING ({$company})");
+        $seen = ['SELECT' => true];
         foreach ($grants as $grant => $role) {
             $db->statement("GRANT {$grant} ON {$relation} TO {$role}");
-            $command = strtok($grant, ' ');
+            $command = (string) strtok($grant, ' ');
+            $seen[$command] = true;
             $using = $command === 'UPDATE' ? "USING ({$company})" : '';
-            $db->statement("CREATE POLICY p_{$table}_{$command} ON {$relation} FOR {$command} TO {$role} {$using} WITH CHECK ({$company})");
+            $db->statement("CREATE POLICY p_{$table}_{$command} ON {$relation} AS PERMISSIVE FOR {$command} TO {$role} {$using} WITH CHECK ({$company})");
         }
-        $db->statement("CREATE POLICY p_{$table}_system ON {$relation} FOR ALL TO {$system} USING ({$systemMode}) WITH CHECK ({$systemMode})");
+        if (!isset($seen['INSERT'])) {
+            $db->statement("CREATE POLICY p_{$table}_insert ON {$relation} AS PERMISSIVE FOR INSERT TO {$online} WITH CHECK ({$deny})");
+        }
+        if (!isset($seen['UPDATE'])) {
+            $db->statement("CREATE POLICY p_{$table}_update ON {$relation} AS PERMISSIVE FOR UPDATE TO {$online} USING ({$deny}) WITH CHECK ({$deny})");
+        }
+        if (!isset($seen['DELETE'])) {
+            $db->statement("CREATE POLICY p_{$table}_delete ON {$relation} AS PERMISSIVE FOR DELETE TO {$online} USING ({$deny})");
+        }
+        $db->statement("CREATE POLICY p_{$table}_system ON {$relation} AS PERMISSIVE FOR ALL TO office_files_maintenance USING ({$systemMode}) WITH CHECK ({$systemMode})");
     }
 };

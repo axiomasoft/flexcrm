@@ -75,12 +75,13 @@ return new class($statements) extends FlexTenantMigration
                 ALTER TABLE tasks.{$table} FORCE ROW LEVEL SECURITY;
                 REVOKE ALL ON tasks.{$table} FROM PUBLIC, crm_core_runtime, crm_core_worker, crm_core_maintenance, crm_core_migrator;
                 GRANT SELECT, INSERT, UPDATE, DELETE ON tasks.{$table} TO crm_core_runtime, crm_core_maintenance, crm_core_migrator;
+                GRANT MAINTAIN ON TABLE tasks.{$table} TO crm_core_maintenance;
                 GRANT SELECT ON tasks.{$table} TO crm_core_worker, flexcrm_archiver, flexcrm_replicator;
                 CREATE POLICY p_{$table}_select ON tasks.{$table} FOR SELECT TO crm_core_runtime, crm_core_worker USING ({$visible});
                 CREATE POLICY p_{$table}_insert ON tasks.{$table} FOR INSERT TO crm_core_runtime, crm_core_worker WITH CHECK ({$active});
                 CREATE POLICY p_{$table}_update ON tasks.{$table} FOR UPDATE TO crm_core_runtime, crm_core_worker USING ({$active}) WITH CHECK ({$active});
                 CREATE POLICY p_{$table}_delete ON tasks.{$table} FOR DELETE TO crm_core_runtime, crm_core_worker USING ({$active});
-                CREATE POLICY p_{$table}_system ON tasks.{$table} FOR ALL TO crm_core_maintenance, crm_core_migrator
+                CREATE POLICY p_{$table}_system ON tasks.{$table} AS PERMISSIVE FOR ALL TO crm_core_maintenance
                     USING ((SELECT pg_catalog.current_setting('flexcrm.company_mode', true)) = 'system')
                     WITH CHECK ((SELECT pg_catalog.current_setting('flexcrm.company_mode', true)) = 'system');
                 SQL);
@@ -100,6 +101,7 @@ return new class($statements) extends FlexTenantMigration
             GRANT INSERT, UPDATE, DELETE ON tasks.proc_idx_text, tasks.proc_idx_num, tasks.proc_idx_ts, tasks.proc_idx_uuid TO crm_core_worker;
             CREATE POLICY p_sys_wakeups_projection_insert ON tasks.sys_wakeups FOR INSERT TO crm_core_worker
               WITH CHECK ({$active} AND wakeup_type = 'proc.idx_backfill' AND entity_type = 'proc.field');
+            ALTER VIEW tasks.proc_entity_records SET (security_invoker = true);
             RESET ROLE;
             SQL);
     }

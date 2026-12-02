@@ -67,10 +67,29 @@ return new class extends FlexTenantMigration
         $types = "'".implode("', '", WakeupTypeRegistry::values())."'";
         $this->createWakeups($db, $types);
         $this->createViews($db);
-        $db->unprepared((new WireCommandStore('tasks', 'tasks_wire_commands', false))->schemaSql('flexcrm.account_id'));
+        $wireSql = (string) preg_replace(
+            '/\bCREATE\s+POLICY\s+wire_account_isolation\b.*?;/is',
+            '',
+            (new WireCommandStore('tasks', 'tasks_wire_commands', false))->schemaSql('flexcrm.account_id'),
+        );
+        $db->unprepared($wireSql);
+        $wireScope = "account_id = (SELECT NULLIF(pg_catalog.current_setting('flexcrm.account_id', true), '')::uuid)";
+        $rls->forTable('tasks_wire_commands', 'tasks_wire')
+            ->forRuntimeRoles(['crm_core_runtime'])
+            ->withMaintenanceRole('crm_core_maintenance')
+            ->withDenyGuardGuc('flexcrm.account_id')
+            ->allowDelete(false)
+            ->withCustomPredicates(
+                select: $wireScope,
+                insert: $wireScope,
+                updateUsing: $wireScope,
+                updateCheck: $wireScope,
+                delete: $wireScope,
+            )
+            ->applyToTable();
         $db->unprepared(<<<'SQL'
-            REVOKE ALL ON tasks.tasks_wire_commands FROM PUBLIC, crm_core_worker;
-            GRANT SELECT, INSERT, UPDATE ON tasks.tasks_wire_commands TO crm_core_runtime;
+            REVOKE ALL ON tasks.tasks_wire_commands FROM crm_core_worker;
+            GRANT SELECT ON tasks.tasks_wire_commands TO flexcrm_archiver, flexcrm_replicator;
             SQL);
         // Ordinary provisioning seals these functions until the existing DBA definer bootstrap transfers ownership.
         $privileged = $db->scalar("SELECT pg_catalog.pg_has_role(session_user, 'org_tree_reader', 'SET')", [], false) === true;
@@ -226,11 +245,12 @@ return new class extends FlexTenantMigration
         $db->unprepared(<<<SQL
             ALTER TABLE tasks.{$table} ENABLE ROW LEVEL SECURITY;
             ALTER TABLE tasks.{$table} FORCE ROW LEVEL SECURITY;
+            GRANT MAINTAIN ON TABLE tasks.{$table} TO crm_core_maintenance;
             CREATE POLICY {$table}_select ON tasks.{$table} FOR SELECT TO crm_core_runtime{$readers} USING ({$read});
             CREATE POLICY {$table}_insert ON tasks.{$table} FOR INSERT TO crm_core_runtime WITH CHECK ({$write});
             CREATE POLICY {$table}_update ON tasks.{$table} FOR UPDATE TO crm_core_runtime USING ({$write}) WITH CHECK ({$write});
             CREATE POLICY {$table}_delete ON tasks.{$table} FOR DELETE TO crm_core_runtime USING ({$write});
-            CREATE POLICY {$table}_system ON tasks.{$table} FOR ALL TO crm_core_maintenance, crm_core_migrator
+            CREATE POLICY {$table}_system ON tasks.{$table} AS PERMISSIVE FOR ALL TO crm_core_maintenance
                 USING ((SELECT pg_catalog.current_setting('flexcrm.company_mode', true)) = 'system')
                 WITH CHECK ((SELECT pg_catalog.current_setting('flexcrm.company_mode', true)) = 'system');
             SQL);

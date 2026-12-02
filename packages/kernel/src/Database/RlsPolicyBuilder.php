@@ -6,6 +6,7 @@ namespace FlexChassis\Kernel\Database;
 
 use Illuminate\Database\ConnectionInterface;
 use InvalidArgumentException;
+use LogicException;
 
 /**
  * Deterministic PostgreSQL 19 4-command InitPlan RLS policy builder.
@@ -16,6 +17,7 @@ final readonly class RlsPolicyBuilder
 {
     private const string IDENT_PATTERN = '/\A[a-z_][a-z0-9_]{0,62}\z/';
 
+    /** C12: literal dot separator strictly escaped (`\.`) between GUC namespace and key. */
     private const string GUC_PATTERN = '/\A[a-z][a-z0-9_]{0,31}\.[a-z][a-z0-9_]{0,62}\z/';
 
     private const string FN_CALL_PATTERN = '/\A[a-z_][a-z0-9_]{0,62}\.[a-z_][a-z0-9_]{0,62}\(\)\z/';
@@ -24,9 +26,29 @@ final readonly class RlsPolicyBuilder
 
     private string $schema;
 
+    /**
+     * @param  list<string>  $runtimeRoles
+     * @param  list<string>  $writerRoles
+     */
     public function __construct(
         private ConnectionInterface $db,
         string $schema,
+        private ?string $table = null,
+        private ?string $policyPrefix = null,
+        private array $runtimeRoles = [],
+        private array $writerRoles = [],
+        private ?string $maintenanceRole = null,
+        private ?string $selectPredicate = null,
+        private ?string $insertPredicate = null,
+        private ?string $updateUsingPredicate = null,
+        private ?string $updateCheckPredicate = null,
+        private ?string $deletePredicate = null,
+        private bool $isWormOrRo = false,
+        private bool $isAppendOnlyWorm = false,
+        private bool $isReadOnlyForRuntime = false,
+        private bool $allowDelete = true,
+        private bool $isLeafPartition = false,
+        private ?string $denyGuardGuc = null,
     ) {
         $this->schema = self::assertIdentifier($schema, 'schema');
     }
@@ -36,11 +58,24 @@ final readonly class RlsPolicyBuilder
         return $this->schema;
     }
 
+    public static function assertValidGucName(string $gucName): string
+    {
+        return self::assertGucName($gucName);
+    }
+
     public static function gucUuidExpr(string $gucName): string
     {
         $guc = self::assertGucName($gucName);
 
         return "(SELECT NULLIF(pg_catalog.current_setting('{$guc}', true), '')::uuid)";
+    }
+
+    public static function gucUuidFallbackExpr(string $primaryGuc, string $fallbackGuc): string
+    {
+        $primary = self::assertGucName($primaryGuc);
+        $fallback = self::assertGucName($fallbackGuc);
+
+        return "(SELECT COALESCE(NULLIF(pg_catalog.current_setting('{$primary}', true), ''), NULLIF(pg_catalog.current_setting('{$fallback}', true), ''))::uuid)";
     }
 
     public static function gucTextExpr(string $gucName): string
@@ -57,10 +92,433 @@ final readonly class RlsPolicyBuilder
         return "(SELECT COALESCE(NULLIF(pg_catalog.current_setting('{$guc}', true), '')::uuid[], ARRAY[]::uuid[]))";
     }
 
+    public function forTable(string $table, ?string $policyPrefix = null): self
+    {
+        $validTable = self::assertIdentifier($table, 'table');
+        $validPrefix = $policyPrefix !== null ? self::assertIdentifier($policyPrefix, 'policyPrefix') : $validTable;
+        self::assertPolicyPrefixLength($validPrefix);
+
+        return new self(
+            db: $this->db,
+            schema: $this->schema,
+            table: $validTable,
+            policyPrefix: $validPrefix,
+            runtimeRoles: $this->runtimeRoles,
+            writerRoles: $this->writerRoles,
+            maintenanceRole: $this->maintenanceRole,
+            denyGuardGuc: $this->denyGuardGuc,
+        );
+    }
+
+    /**
+     * Binds explicit non-privileged runtime/worker roles for all 4 command-specific policies.
+     * Rejects PUBLIC and administrative roles (`*_owner`, `*_migrator`, `*_maintenance`).
+     *
+     * @param  list<string>  $roles
+     */
+    public function forRuntimeRoles(array $roles): self
+    {
+        if ($roles === []) {
+            throw new InvalidArgumentException('Runtime role list must not be empty; TO PUBLIC policies are forbidden.');
+        }
+
+        $validated = [];
+        foreach ($roles as $role) {
+            $valid = self::assertNonPrivilegedRole($role, 'runtimeRole');
+            $validated[] = $valid;
+        }
+        $validated = array_values(array_unique($validated));
+
+        return $this->withState(runtimeRoles: $validated);
+    }
+
+    /**
+     * Binds explicit maintenance role receiving GRANT MAINTAIN and strictly one `FOR ALL` policy.
+     */
+    public function withMaintenanceRole(string $role): self
+    {
+        $valid = self::assertIdentifier($role, 'maintenanceRole');
+        if (!str_ends_with($valid, '_maintenance')) {
+            throw new InvalidArgumentException(sprintf(
+                'Maintenance role "%s" must end with "_maintenance".',
+                $valid,
+            ));
+        }
+
+        return $this->withState(maintenanceRole: $valid);
+    }
+
+    /**
+     * Optionally binds a GUC name used to wrap fail-closed `false` predicates in an InitPlan check.
+     */
+    public function withDenyGuardGuc(?string $gucName): self
+    {
+        $valid = $gucName !== null ? self::assertGucName($gucName) : null;
+
+        return $this->withState(denyGuardGuc: $valid);
+    }
+
+    /**
+     * Configures account/tenant-root scoped InitPlan predicates (`"col" = (SELECT ...)`).
+     */
+    public function accountScoped(string $accountColumn, string $accountGuc): self
+    {
+        $col = sprintf('"%s"', self::assertIdentifier($accountColumn, 'accountColumn'));
+        $expr = self::gucUuidExpr($accountGuc);
+        $predicate = sprintf('(%s = %s)', $col, $expr);
+
+        return $this->withCombinedPredicates($predicate, $predicate, $predicate, $predicate, $predicate);
+    }
+
+    /**
+     * Configures hierarchical scope InitPlan predicates (read = active or visible set; write = active scope).
+     */
+    public function scoped(
+        string $scopeColumn,
+        string $activeScopeGuc,
+        string $visibleScopesGuc,
+        string $modeGuc,
+        bool $nullableScope = false,
+        ?string $visibleScopesFunctionCall = null,
+        ?string $activeScopeFallbackGuc = null,
+    ): self {
+        $validColumn = self::assertIdentifier($scopeColumn, 'scopeColumn');
+        $activeExpr = $activeScopeFallbackGuc !== null
+            ? self::gucUuidFallbackExpr($activeScopeGuc, $activeScopeFallbackGuc)
+            : self::gucUuidExpr($activeScopeGuc);
+        $modeExpr = self::gucTextExpr($modeGuc);
+        $visibleExpr = self::gucUuidArrayExpr($visibleScopesGuc);
+        if ($visibleScopesFunctionCall !== null) {
+            $validFn = self::assertFunctionCall($visibleScopesFunctionCall);
+            $visibleExpr = sprintf('(SELECT %s)', $validFn);
+        }
+
+        $quotedColumn = sprintf('"%s"', $validColumn);
+        $multiScopeExpr = sprintf(
+            "(%s IN ('holding', 'holding_all', 'holding_subtree', 'subtree') AND %s = ANY(%s::uuid[]))",
+            $modeExpr,
+            $quotedColumn,
+            $visibleExpr,
+        );
+
+        $readPredicate = $nullableScope
+            ? sprintf('(%s IS NULL OR %s = %s OR %s)', $quotedColumn, $quotedColumn, $activeExpr, $multiScopeExpr)
+            : sprintf('(%s = %s OR %s)', $quotedColumn, $activeExpr, $multiScopeExpr);
+
+        $writePredicate = $nullableScope
+            ? sprintf(
+                '((%s IS NOT NULL OR %s IS NOT NULL) AND %s IS NOT DISTINCT FROM %s)',
+                $activeExpr,
+                $modeExpr,
+                $quotedColumn,
+                $activeExpr,
+            )
+            : sprintf('(%s = %s)', $quotedColumn, $activeExpr);
+
+        return $this->withCombinedPredicates($readPredicate, $writePredicate, $writePredicate, $writePredicate, $writePredicate);
+    }
+
+    /**
+     * Product-neutral alias for `scoped()`.
+     */
+    public function companyScoped(
+        string $scopeColumn,
+        string $activeScopeGuc,
+        string $visibleScopesGuc,
+        string $modeGuc,
+        bool $nullableScope = false,
+        ?string $visibleScopesFunctionCall = null,
+        ?string $activeScopeFallbackGuc = null,
+    ): self {
+        return $this->scoped(
+            scopeColumn: $scopeColumn,
+            activeScopeGuc: $activeScopeGuc,
+            visibleScopesGuc: $visibleScopesGuc,
+            modeGuc: $modeGuc,
+            nullableScope: $nullableScope,
+            visibleScopesFunctionCall: $visibleScopesFunctionCall,
+            activeScopeFallbackGuc: $activeScopeFallbackGuc,
+        );
+    }
+
+    /**
+     * Restricts UPDATE/DELETE mutations to a worker holding a matching lease token GUC.
+     */
+    public function workerLeaseScoped(
+        string $leaseColumn,
+        string $leaseGuc,
+        string $workerRole,
+        bool $uuidLease = false,
+    ): self {
+        $col = sprintf('"%s"', self::assertIdentifier($leaseColumn, 'leaseColumn'));
+        $validWorker = self::assertNonPrivilegedRole($workerRole, 'workerRole');
+        $gucExpr = $uuidLease ? self::gucUuidExpr($leaseGuc) : self::gucTextExpr($leaseGuc);
+        $leasePredicate = sprintf("(current_user = '%s' AND %s = %s)", $validWorker, $col, $gucExpr);
+
+        return $this->withCombinedPredicates(
+            select: null,
+            insert: null,
+            updateUsing: $leasePredicate,
+            updateCheck: $leasePredicate,
+            delete: $leasePredicate,
+        );
+    }
+
+    /**
+     * Enforces WORM append-only posture (`SELECT` + `INSERT` only; `UPDATE` and `DELETE` fail closed).
+     */
+    public function appendOnlyWorm(): self
+    {
+        return $this->withState(
+            isWormOrRo: true,
+            isAppendOnlyWorm: true,
+            allowDelete: false,
+        );
+    }
+
+    /**
+     * Enforces read-only posture for runtime roles; optional `$writerRoles` (e.g. worker) may `INSERT`/`UPDATE`.
+     *
+     * @param  list<string>  $writerRoles
+     */
+    public function readOnlyForRuntime(array $writerRoles = [], bool $allowDelete = false): self
+    {
+        $validatedWriters = [];
+        foreach ($writerRoles as $role) {
+            $validatedWriters[] = self::assertNonPrivilegedRole($role, 'writerRole');
+        }
+        $validatedWriters = array_values(array_unique($validatedWriters));
+
+        return $this->withState(
+            writerRoles: $validatedWriters,
+            isWormOrRo: true,
+            isReadOnlyForRuntime: true,
+            allowDelete: $allowDelete,
+        );
+    }
+
+    /**
+     * Controls whether the `FOR DELETE` policy permits deletion (when false, emits fail-closed deny).
+     */
+    public function allowDelete(bool $allow = true): self
+    {
+        return $this->withState(allowDelete: $allow);
+    }
+
+    /**
+     * Configures a leaf range partition: revokes all privileges from runtime/worker roles,
+     * installs 4 fail-closed policies (`SELECT`/`INSERT`/`UPDATE`/`DELETE`), and grants `MAINTAIN` to maintenance.
+     */
+    public function asLeafPartition(): self
+    {
+        return $this->withState(
+            isWormOrRo: true,
+            isLeafPartition: true,
+            allowDelete: false,
+        );
+    }
+
+    /**
+     * Overrides specific command predicates (for advanced tables with custom InitPlan predicates).
+     */
+    public function withCustomPredicates(
+        ?string $select = null,
+        ?string $insert = null,
+        ?string $updateUsing = null,
+        ?string $updateCheck = null,
+        ?string $delete = null,
+    ): self {
+        return $this->withState(
+            selectPredicate: $select ?? $this->selectPredicate,
+            insertPredicate: $insert ?? $this->insertPredicate,
+            updateUsingPredicate: $updateUsing ?? $this->updateUsingPredicate,
+            updateCheckPredicate: $updateCheck ?? $this->updateCheckPredicate,
+            deletePredicate: $delete ?? $this->deletePredicate,
+        );
+    }
+
+    /**
+     * Builds deterministic DDL statements for the fluent table configuration:
+     * ENABLE/FORCE RLS, REVOKE PUBLIC/TRUNCATE, least-privilege DML + MAINTAIN grants,
+     * strictly 4 command-specific InitPlan policies (`TO <explicit roles>`), and 1 `FOR ALL TO <maintenance>` policy.
+     *
+     * @return list<string>
+     */
+    public function buildTableStatements(): array
+    {
+        if ($this->table === null || $this->policyPrefix === null) {
+            throw new LogicException('Call forTable() before buildTableStatements().');
+        }
+        if ($this->runtimeRoles === []) {
+            throw new LogicException('Call forRuntimeRoles() before buildTableStatements(); TO PUBLIC is forbidden.');
+        }
+
+        $qualifiedTable = sprintf('"%s"."%s"', $this->schema, $this->table);
+        $runtimeRoleSql = self::formatRoleList($this->runtimeRoles);
+        $writerRoles = $this->writerRoles !== [] ? $this->writerRoles : $this->runtimeRoles;
+        $writerRoleSql = self::formatRoleList($writerRoles);
+        $denyExpr = $this->denyPredicate();
+
+        $statements = [
+            sprintf('ALTER TABLE %s ENABLE ROW LEVEL SECURITY;', $qualifiedTable),
+            sprintf('ALTER TABLE %s FORCE ROW LEVEL SECURITY;', $qualifiedTable),
+            sprintf('REVOKE ALL ON TABLE %s FROM PUBLIC;', $qualifiedTable),
+            sprintf('REVOKE ALL ON TABLE %s FROM %s;', $qualifiedTable, $runtimeRoleSql),
+        ];
+
+        if ($this->writerRoles !== []) {
+            $extraWriters = array_values(array_diff($this->writerRoles, $this->runtimeRoles));
+            if ($extraWriters !== []) {
+                $statements[] = sprintf('REVOKE ALL ON TABLE %s FROM %s;', $qualifiedTable, self::formatRoleList($extraWriters));
+            }
+        }
+
+        if (!$this->isLeafPartition) {
+            if ($this->isAppendOnlyWorm) {
+                $statements[] = sprintf('GRANT SELECT, INSERT ON TABLE %s TO %s;', $qualifiedTable, $runtimeRoleSql);
+            } elseif ($this->isReadOnlyForRuntime) {
+                $readOnlyRoles = array_values(array_diff($this->runtimeRoles, $this->writerRoles));
+                if ($readOnlyRoles !== []) {
+                    $statements[] = sprintf('GRANT SELECT ON TABLE %s TO %s;', $qualifiedTable, self::formatRoleList($readOnlyRoles));
+                }
+                if ($this->writerRoles !== []) {
+                    $writerPrivs = $this->allowDelete ? 'SELECT, INSERT, UPDATE, DELETE' : 'SELECT, INSERT, UPDATE';
+                    $statements[] = sprintf('GRANT %s ON TABLE %s TO %s;', $writerPrivs, $qualifiedTable, $writerRoleSql);
+                }
+            } else {
+                $privs = $this->allowDelete ? 'SELECT, INSERT, UPDATE, DELETE' : 'SELECT, INSERT, UPDATE';
+                $statements[] = sprintf('GRANT %s ON TABLE %s TO %s;', $privs, $qualifiedTable, $runtimeRoleSql);
+            }
+        }
+
+        if ($this->maintenanceRole !== null) {
+            $maintPrivs = ($this->isLeafPartition || $this->isAppendOnlyWorm)
+                ? 'SELECT, MAINTAIN'
+                : 'SELECT, INSERT, UPDATE, DELETE, MAINTAIN';
+            $statements[] = sprintf(
+                'GRANT %s ON TABLE %s TO "%s";',
+                $maintPrivs,
+                $qualifiedTable,
+                $this->maintenanceRole,
+            );
+        }
+
+        $selectPolicy = self::assertIdentifier($this->policyPrefix.'_select', 'selectPolicy');
+        $insertPolicy = self::assertIdentifier($this->policyPrefix.'_insert', 'insertPolicy');
+        $updatePolicy = self::assertIdentifier($this->policyPrefix.'_update', 'updatePolicy');
+        $deletePolicy = self::assertIdentifier($this->policyPrefix.'_delete', 'deletePolicy');
+
+        if ($this->isLeafPartition) {
+            $statements[] = sprintf(
+                'CREATE POLICY "%s" ON %s AS PERMISSIVE FOR SELECT TO %s USING (%s);',
+                $selectPolicy,
+                $qualifiedTable,
+                $runtimeRoleSql,
+                $denyExpr,
+            );
+            $statements[] = sprintf(
+                'CREATE POLICY "%s" ON %s AS PERMISSIVE FOR INSERT TO %s WITH CHECK (%s);',
+                $insertPolicy,
+                $qualifiedTable,
+                $runtimeRoleSql,
+                $denyExpr,
+            );
+            $statements[] = sprintf(
+                'CREATE POLICY "%s" ON %s AS PERMISSIVE FOR UPDATE TO %s USING (%s) WITH CHECK (%s);',
+                $updatePolicy,
+                $qualifiedTable,
+                $runtimeRoleSql,
+                $denyExpr,
+                $denyExpr,
+            );
+            $statements[] = sprintf(
+                'CREATE POLICY "%s" ON %s AS PERMISSIVE FOR DELETE TO %s USING (%s);',
+                $deletePolicy,
+                $qualifiedTable,
+                $runtimeRoleSql,
+                $denyExpr,
+            );
+        } else {
+            if ($this->selectPredicate === null || $this->insertPredicate === null
+                || $this->updateUsingPredicate === null || $this->updateCheckPredicate === null
+                || $this->deletePredicate === null) {
+                throw new LogicException('Configure scope predicates via scoped()/accountScoped()/withCustomPredicates() before buildTableStatements().');
+            }
+
+            $allSelectRoles = self::formatRoleList(array_values(array_unique([...$this->runtimeRoles, ...$this->writerRoles])));
+            $writeTargetRoles = $this->isReadOnlyForRuntime && $this->writerRoles !== []
+                ? $writerRoleSql
+                : $runtimeRoleSql;
+
+            $insertExpr = ($this->isReadOnlyForRuntime && $this->writerRoles === []) ? $denyExpr : $this->insertPredicate;
+            $updateUsingExpr = ($this->isAppendOnlyWorm || ($this->isReadOnlyForRuntime && $this->writerRoles === []))
+                ? $denyExpr
+                : $this->updateUsingPredicate;
+            $updateCheckExpr = ($this->isAppendOnlyWorm || ($this->isReadOnlyForRuntime && $this->writerRoles === []))
+                ? $denyExpr
+                : $this->updateCheckPredicate;
+            $deleteExpr = (!$this->allowDelete || $this->isAppendOnlyWorm || ($this->isReadOnlyForRuntime && $this->writerRoles === []))
+                ? $denyExpr
+                : $this->deletePredicate;
+            $deleteTargetRoles = ($deleteExpr === $denyExpr) ? $allSelectRoles : $writeTargetRoles;
+
+            $statements[] = sprintf(
+                'CREATE POLICY "%s" ON %s AS PERMISSIVE FOR SELECT TO %s USING (%s);',
+                $selectPolicy,
+                $qualifiedTable,
+                $allSelectRoles,
+                $this->selectPredicate,
+            );
+            $statements[] = sprintf(
+                'CREATE POLICY "%s" ON %s AS PERMISSIVE FOR INSERT TO %s WITH CHECK (%s);',
+                $insertPolicy,
+                $qualifiedTable,
+                $writeTargetRoles,
+                $insertExpr,
+            );
+            $statements[] = sprintf(
+                'CREATE POLICY "%s" ON %s AS PERMISSIVE FOR UPDATE TO %s USING (%s) WITH CHECK (%s);',
+                $updatePolicy,
+                $qualifiedTable,
+                $this->isWormOrRo && $updateUsingExpr === $denyExpr ? $allSelectRoles : $writeTargetRoles,
+                $updateUsingExpr,
+                $updateCheckExpr,
+            );
+            $statements[] = sprintf(
+                'CREATE POLICY "%s" ON %s AS PERMISSIVE FOR DELETE TO %s USING (%s);',
+                $deletePolicy,
+                $qualifiedTable,
+                $deleteTargetRoles,
+                $deleteExpr,
+            );
+        }
+
+        if ($this->maintenanceRole !== null) {
+            $maintPolicy = self::assertIdentifier($this->policyPrefix.'_maint', 'maintPolicy');
+            $statements[] = sprintf(
+                'CREATE POLICY "%s" ON %s AS PERMISSIVE FOR ALL TO "%s" USING (true) WITH CHECK (true);',
+                $maintPolicy,
+                $qualifiedTable,
+                $this->maintenanceRole,
+            );
+        }
+
+        return $statements;
+    }
+
+    /**
+     * Applies the fluent table RLS specification directly to the bound connection.
+     */
+    public function applyToTable(): void
+    {
+        $this->apply($this->buildTableStatements());
+    }
+
     /**
      * Generates ENABLE + FORCE RLS and strictly 4 per-command InitPlan policies
      * (SELECT, INSERT, UPDATE, DELETE) with validated identifiers and GUC expressions.
      *
+     * @param  list<string>  $runtimeRoles
      * @return list<string>
      */
     public static function enforceScopedRls(
@@ -73,6 +531,8 @@ final readonly class RlsPolicyBuilder
         bool $nullableScope = false,
         ?string $policyPrefix = null,
         ?string $visibleScopesFunctionCall = null,
+        array $runtimeRoles = [],
+        ?string $maintenanceRole = null,
     ): array {
         $validSchema = self::assertIdentifier($schema, 'schema');
         $validTable = self::assertIdentifier($table, 'table');
@@ -81,13 +541,7 @@ final readonly class RlsPolicyBuilder
             ? self::assertIdentifier($policyPrefix, 'policyPrefix')
             : $validTable;
 
-        if (strlen($prefix) > self::MAX_POLICY_PREFIX_LENGTH) {
-            throw new InvalidArgumentException(sprintf(
-                'Policy prefix "%s" exceeds maximum length of %d bytes.',
-                $prefix,
-                self::MAX_POLICY_PREFIX_LENGTH,
-            ));
-        }
+        self::assertPolicyPrefixLength($prefix);
 
         $activeExpr = self::gucUuidExpr($activeScopeGuc);
         $modeExpr = self::gucTextExpr($modeGuc);
@@ -126,19 +580,41 @@ final readonly class RlsPolicyBuilder
         $updatePolicy = self::assertIdentifier($prefix.'_update', 'updatePolicy');
         $deletePolicy = self::assertIdentifier($prefix.'_delete', 'deletePolicy');
 
-        return [
+        $toClause = '';
+        if ($runtimeRoles !== []) {
+            $validRoles = [];
+            foreach ($runtimeRoles as $role) {
+                $validRoles[] = self::assertNonPrivilegedRole($role, 'runtimeRole');
+            }
+            $toClause = ' TO '.self::formatRoleList(array_values(array_unique($validRoles)));
+        }
+
+        $statements = [
             sprintf('ALTER TABLE %s ENABLE ROW LEVEL SECURITY;', $qualifiedTable),
             sprintf('ALTER TABLE %s FORCE ROW LEVEL SECURITY;', $qualifiedTable),
-            sprintf('CREATE POLICY "%s" ON %s FOR SELECT USING (%s);', $selectPolicy, $qualifiedTable, $readPredicate),
-            sprintf('CREATE POLICY "%s" ON %s FOR INSERT WITH CHECK (%s);', $insertPolicy, $qualifiedTable, $writePredicate),
-            sprintf('CREATE POLICY "%s" ON %s FOR UPDATE USING (%s) WITH CHECK (%s);', $updatePolicy, $qualifiedTable, $writePredicate, $writePredicate),
-            sprintf('CREATE POLICY "%s" ON %s FOR DELETE USING (%s);', $deletePolicy, $qualifiedTable, $writePredicate),
+            sprintf('CREATE POLICY "%s" ON %s FOR SELECT%s USING (%s);', $selectPolicy, $qualifiedTable, $toClause, $readPredicate),
+            sprintf('CREATE POLICY "%s" ON %s FOR INSERT%s WITH CHECK (%s);', $insertPolicy, $qualifiedTable, $toClause, $writePredicate),
+            sprintf('CREATE POLICY "%s" ON %s FOR UPDATE%s USING (%s) WITH CHECK (%s);', $updatePolicy, $qualifiedTable, $toClause, $writePredicate, $writePredicate),
+            sprintf('CREATE POLICY "%s" ON %s FOR DELETE%s USING (%s);', $deletePolicy, $qualifiedTable, $toClause, $writePredicate),
         ];
+
+        if ($maintenanceRole !== null) {
+            $validMaint = self::assertIdentifier($maintenanceRole, 'maintenanceRole');
+            if (!str_ends_with($validMaint, '_maintenance')) {
+                throw new InvalidArgumentException(sprintf('Maintenance role "%s" must end with "_maintenance".', $validMaint));
+            }
+            $maintPolicy = self::assertIdentifier($prefix.'_maint', 'maintPolicy');
+            $statements[] = sprintf('GRANT SELECT, INSERT, UPDATE, DELETE, MAINTAIN ON TABLE %s TO "%s";', $qualifiedTable, $validMaint);
+            $statements[] = sprintf('CREATE POLICY "%s" ON %s AS PERMISSIVE FOR ALL TO "%s" USING (true) WITH CHECK (true);', $maintPolicy, $qualifiedTable, $validMaint);
+        }
+
+        return $statements;
     }
 
     /**
      * Alias for enforceScopedRls() preserving parameterized, product-neutral scope bindings.
      *
+     * @param  list<string>  $runtimeRoles
      * @return list<string>
      */
     public static function enforceCompanyScopedRls(
@@ -151,6 +627,8 @@ final readonly class RlsPolicyBuilder
         bool $nullableScope = false,
         ?string $policyPrefix = null,
         ?string $visibleScopesFunctionCall = null,
+        array $runtimeRoles = [],
+        ?string $maintenanceRole = null,
     ): array {
         return self::enforceScopedRls(
             $schema,
@@ -162,6 +640,8 @@ final readonly class RlsPolicyBuilder
             $nullableScope,
             $policyPrefix,
             $visibleScopesFunctionCall,
+            $runtimeRoles,
+            $maintenanceRole,
         );
     }
 
@@ -178,7 +658,7 @@ final readonly class RlsPolicyBuilder
     }
 
     /**
-     * Applies 4-command InitPlan RLS policies (and optional table grants) directly on the bound connection.
+     * Applies 4-command InitPlan RLS policies (and optional table + maintenance grants) directly on the bound connection.
      *
      * @param  list<string>  $runtimeRoles
      */
@@ -192,6 +672,7 @@ final readonly class RlsPolicyBuilder
         ?string $policyPrefix = null,
         ?string $visibleScopesFunctionCall = null,
         array $runtimeRoles = [],
+        ?string $maintenanceRole = null,
     ): void {
         $statements = self::enforceScopedRls(
             $this->schema,
@@ -203,6 +684,8 @@ final readonly class RlsPolicyBuilder
             $nullableScope,
             $policyPrefix,
             $visibleScopesFunctionCall,
+            $runtimeRoles,
+            $maintenanceRole,
         );
 
         $this->apply($statements);
@@ -211,7 +694,7 @@ final readonly class RlsPolicyBuilder
             $qualifiedTable = sprintf('"%s"."%s"', $this->schema, self::assertIdentifier($table, 'table'));
             $this->db->statement(sprintf('REVOKE ALL ON TABLE %s FROM PUBLIC;', $qualifiedTable));
             foreach ($runtimeRoles as $role) {
-                $validRole = self::assertIdentifier($role, 'runtimeRole');
+                $validRole = self::assertNonPrivilegedRole($role, 'runtimeRole');
                 $this->db->statement(sprintf(
                     'GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE %s TO "%s";',
                     $qualifiedTable,
@@ -219,6 +702,124 @@ final readonly class RlsPolicyBuilder
                 ));
             }
         }
+    }
+
+    private function denyPredicate(): string
+    {
+        if ($this->denyGuardGuc !== null) {
+            return sprintf('false AND %s IS NOT NULL', self::gucUuidExpr($this->denyGuardGuc));
+        }
+
+        return 'false';
+    }
+
+    private function withCombinedPredicates(
+        ?string $select,
+        ?string $insert,
+        ?string $updateUsing,
+        ?string $updateCheck,
+        ?string $delete,
+    ): self {
+        return $this->withState(
+            selectPredicate: self::andExpr($this->selectPredicate, $select),
+            insertPredicate: self::andExpr($this->insertPredicate, $insert),
+            updateUsingPredicate: self::andExpr($this->updateUsingPredicate, $updateUsing),
+            updateCheckPredicate: self::andExpr($this->updateCheckPredicate, $updateCheck),
+            deletePredicate: self::andExpr($this->deletePredicate, $delete),
+        );
+    }
+
+    /**
+     * @param  list<string>|null  $runtimeRoles
+     * @param  list<string>|null  $writerRoles
+     */
+    private function withState(
+        ?array $runtimeRoles = null,
+        ?array $writerRoles = null,
+        ?string $maintenanceRole = null,
+        ?string $selectPredicate = null,
+        ?string $insertPredicate = null,
+        ?string $updateUsingPredicate = null,
+        ?string $updateCheckPredicate = null,
+        ?string $deletePredicate = null,
+        ?bool $isWormOrRo = null,
+        ?bool $isAppendOnlyWorm = null,
+        ?bool $isReadOnlyForRuntime = null,
+        ?bool $allowDelete = null,
+        ?bool $isLeafPartition = null,
+        ?string $denyGuardGuc = null,
+    ): self {
+        return new self(
+            db: $this->db,
+            schema: $this->schema,
+            table: $this->table,
+            policyPrefix: $this->policyPrefix,
+            runtimeRoles: $runtimeRoles ?? $this->runtimeRoles,
+            writerRoles: $writerRoles ?? $this->writerRoles,
+            maintenanceRole: $maintenanceRole ?? $this->maintenanceRole,
+            selectPredicate: $selectPredicate ?? $this->selectPredicate,
+            insertPredicate: $insertPredicate ?? $this->insertPredicate,
+            updateUsingPredicate: $updateUsingPredicate ?? $this->updateUsingPredicate,
+            updateCheckPredicate: $updateCheckPredicate ?? $this->updateCheckPredicate,
+            deletePredicate: $deletePredicate ?? $this->deletePredicate,
+            isWormOrRo: $isWormOrRo ?? $this->isWormOrRo,
+            isAppendOnlyWorm: $isAppendOnlyWorm ?? $this->isAppendOnlyWorm,
+            isReadOnlyForRuntime: $isReadOnlyForRuntime ?? $this->isReadOnlyForRuntime,
+            allowDelete: $allowDelete ?? $this->allowDelete,
+            isLeafPartition: $isLeafPartition ?? $this->isLeafPartition,
+            denyGuardGuc: $denyGuardGuc ?? $this->denyGuardGuc,
+        );
+    }
+
+    private static function andExpr(?string $existing, ?string $added): ?string
+    {
+        if ($added === null) {
+            return $existing;
+        }
+        if ($existing === null) {
+            return $added;
+        }
+
+        return sprintf('(%s AND %s)', $existing, $added);
+    }
+
+    /**
+     * @param  list<string>  $roles
+     */
+    private static function formatRoleList(array $roles): string
+    {
+        return implode(', ', array_map(
+            static fn (string $role): string => sprintf('"%s"', $role),
+            $roles,
+        ));
+    }
+
+    private static function assertPolicyPrefixLength(string $prefix): void
+    {
+        if (strlen($prefix) > self::MAX_POLICY_PREFIX_LENGTH) {
+            throw new InvalidArgumentException(sprintf(
+                'Policy prefix "%s" exceeds maximum length of %d bytes.',
+                $prefix,
+                self::MAX_POLICY_PREFIX_LENGTH,
+            ));
+        }
+    }
+
+    private static function assertNonPrivilegedRole(string $role, string $label): string
+    {
+        $valid = self::assertIdentifier($role, $label);
+        if ($valid === 'public'
+            || str_ends_with($valid, '_owner')
+            || str_ends_with($valid, '_migrator')
+            || str_ends_with($valid, '_maintenance')) {
+            throw new InvalidArgumentException(sprintf(
+                'Role "%s" is not permitted as a non-privileged %s.',
+                $valid,
+                $label,
+            ));
+        }
+
+        return $valid;
     }
 
     private static function assertIdentifier(string $identifier, string $label): string

@@ -758,6 +758,7 @@ return new class extends FlexTenantMigration
             CREATE POLICY p_crm_merge_audit_system_insert ON crm.crm_merge_audit FOR INSERT TO crm_core_maintenance, crm_core_migrator WITH CHECK ((SELECT pg_catalog.current_setting('flexcrm.company_mode', true)) = 'system');
             CREATE POLICY p_crm_merge_audit_system_update ON crm.crm_merge_audit FOR UPDATE TO crm_core_maintenance, crm_core_migrator USING ((SELECT pg_catalog.current_setting('flexcrm.company_mode', true)) = 'system') WITH CHECK ((SELECT pg_catalog.current_setting('flexcrm.company_mode', true)) = 'system');
             CREATE POLICY p_crm_merge_audit_system_delete ON crm.crm_merge_audit FOR DELETE TO crm_core_maintenance, crm_core_migrator USING ((SELECT pg_catalog.current_setting('flexcrm.company_mode', true)) = 'system');
+            GRANT MAINTAIN ON ALL TABLES IN SCHEMA crm TO crm_core_maintenance;
             SQL);
     }
 

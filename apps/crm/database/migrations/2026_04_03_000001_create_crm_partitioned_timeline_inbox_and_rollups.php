@@ -72,8 +72,27 @@ return new class extends FlexTenantMigration
             $db->unprepared($sql);
         }
 
-        $db->unprepared((new WireCommandStore('crm', 'crm_inbox_wire_commands', false))->schemaSql('flexcrm.account_id'));
-        $db->unprepared('REVOKE ALL ON crm.crm_inbox_wire_commands FROM PUBLIC, crm_core_worker; GRANT SELECT, INSERT, UPDATE ON crm.crm_inbox_wire_commands TO crm_core_runtime; GRANT SELECT ON crm.crm_inbox_wire_commands TO flexcrm_archiver, flexcrm_replicator');
+        $wireSql = (string) preg_replace(
+            '/\bCREATE\s+POLICY\s+wire_account_isolation\b.*?;/is',
+            '',
+            (new WireCommandStore('crm', 'crm_inbox_wire_commands', false))->schemaSql('flexcrm.account_id'),
+        );
+        $db->unprepared($wireSql);
+        $wireScope = "account_id = (SELECT NULLIF(pg_catalog.current_setting('flexcrm.account_id', true), '')::uuid)";
+        $rls->forTable('crm_inbox_wire_commands', 'crm_inbox_wire')
+            ->forRuntimeRoles(['crm_core_runtime'])
+            ->withMaintenanceRole('crm_core_maintenance')
+            ->withDenyGuardGuc('flexcrm.account_id')
+            ->allowDelete(false)
+            ->withCustomPredicates(
+                select: $wireScope,
+                insert: $wireScope,
+                updateUsing: $wireScope,
+                updateCheck: $wireScope,
+                delete: $wireScope,
+            )
+            ->applyToTable();
+        $db->unprepared('REVOKE ALL ON crm.crm_inbox_wire_commands FROM crm_core_worker; GRANT SELECT ON crm.crm_inbox_wire_commands TO flexcrm_archiver, flexcrm_replicator;');
         foreach (self::TABLES as $table) {
             $db->statement('SELECT crm.apply_timeline_table_policies(CAST(? AS name))', [$table]);
         }
@@ -82,6 +101,7 @@ return new class extends FlexTenantMigration
                 FOREIGN KEY (company_id, conversation_id) REFERENCES crm.crm_conversations (company_id, id) NOT VALID;
             CREATE INDEX crm_relations_sweep_idx ON crm.crm_relations (company_id, id) WHERE archived_at IS NULL;
             SELECT crm.ensure_timeline_horizon();
+            GRANT MAINTAIN ON ALL TABLES IN SCHEMA crm TO crm_core_maintenance;
             RESET ROLE;
             SQL);
     }

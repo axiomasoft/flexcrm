@@ -47,7 +47,6 @@ return new class extends FlexTenantMigration
 
     protected function upTenant(ConnectionInterface $db, RlsPolicyBuilder $rls): void
     {
-        $db = DB::connection($this->getConnection());
         $db->statement("SET lock_timeout = '2s'");
         $db->statement("SET statement_timeout = '60s'");
         foreach (self::INDEXES as $index => $definition) {
@@ -66,7 +65,6 @@ return new class extends FlexTenantMigration
 
     protected function downTenant(ConnectionInterface $db): void
     {
-        $db = DB::connection($this->getConnection());
         $db->statement("SET lock_timeout = '2s'");
         $db->statement("SET statement_timeout = '60s'");
         foreach (array_keys(self::INDEXES) as $index) {

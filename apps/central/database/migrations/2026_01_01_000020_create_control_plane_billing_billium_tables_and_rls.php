@@ -456,7 +456,39 @@ final class BilliumRlsPolicies
         foreach ($groups as $group => $tables) {
             foreach ($tables as $table) {
                 $policy = 'rls_'.$table.($group === 'D4' ? '_select' : '');
-                $db->statement("ALTER POLICY {$policy} ON billing.{$table} TO cp_runtime, cp_worker");
+                $row = $db->selectOne(<<<'SQL'
+                    SELECT pg_catalog.pg_get_expr(p.polqual, p.polrelid) AS qual,
+                           pg_catalog.pg_get_expr(p.polwithcheck, p.polrelid) AS with_check
+                      FROM pg_catalog.pg_policy p
+                      JOIN pg_catalog.pg_class c ON c.oid = p.polrelid
+                      JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+                     WHERE n.nspname = 'billing' AND c.relname = ? AND p.polname = ?
+                    SQL, [$table, $policy]);
+                if (!is_object($row) || !is_string($row->qual) || $row->qual === '') {
+                    throw new RuntimeException("Missing vendor Billium policy {$policy} on billing.{$table}.");
+                }
+                $qual = $row->qual;
+                $check = is_string($row->with_check) && $row->with_check !== '' ? $row->with_check : $qual;
+                $db->statement("DROP POLICY {$policy} ON billing.{$table}");
+                if ($group === 'D4') {
+                    $db->unprepared(<<<SQL
+                        CREATE POLICY rls_{$table}_select ON billing.{$table} AS PERMISSIVE FOR SELECT TO cp_runtime, cp_worker USING ({$qual});
+                        CREATE POLICY rls_{$table}_insert ON billing.{$table} AS PERMISSIVE FOR INSERT TO cp_runtime, cp_worker WITH CHECK (false);
+                        CREATE POLICY rls_{$table}_update ON billing.{$table} AS PERMISSIVE FOR UPDATE TO cp_runtime, cp_worker USING (false) WITH CHECK (false);
+                        CREATE POLICY rls_{$table}_delete ON billing.{$table} AS PERMISSIVE FOR DELETE TO cp_runtime, cp_worker USING (false);
+                        SQL);
+                } else {
+                    $db->unprepared(<<<SQL
+                        CREATE POLICY rls_{$table}_select ON billing.{$table} AS PERMISSIVE FOR SELECT TO cp_runtime, cp_worker USING ({$qual});
+                        CREATE POLICY rls_{$table}_insert ON billing.{$table} AS PERMISSIVE FOR INSERT TO cp_runtime, cp_worker WITH CHECK ({$check});
+                        CREATE POLICY rls_{$table}_update ON billing.{$table} AS PERMISSIVE FOR UPDATE TO cp_runtime, cp_worker USING ({$qual}) WITH CHECK ({$check});
+                        CREATE POLICY rls_{$table}_delete ON billing.{$table} AS PERMISSIVE FOR DELETE TO cp_runtime, cp_worker USING ({$qual});
+                        SQL);
+                }
+                $db->unprepared(<<<SQL
+                    GRANT SELECT, INSERT, UPDATE, DELETE, MAINTAIN ON TABLE billing.{$table} TO cp_maintenance;
+                    CREATE POLICY rls_{$table}_maint ON billing.{$table} AS PERMISSIVE FOR ALL TO cp_maintenance USING (true) WITH CHECK (true);
+                    SQL);
             }
         }
     }

@@ -45,6 +45,10 @@ return new class extends FlexTenantMigration
     {
         $db = $this->connection();
         SheetTables::create($db, app(SheetsSchema::class));
+        foreach (SheetTables::TABLES as $table) {
+            $db->statement("GRANT MAINTAIN ON TABLE files.{$table} TO office_files_maintenance");
+            $db->statement("ALTER POLICY p_{$table}_system ON files.{$table} TO office_files_maintenance");
+        }
         SheetProjectionReadyTrigger::create($db);
     }
 

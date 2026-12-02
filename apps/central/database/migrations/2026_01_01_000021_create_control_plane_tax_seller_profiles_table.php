@@ -35,17 +35,27 @@ return new class extends Migration
                 CHECK (tax_system <> 'osno' OR vat_regime = 'standard_22')
             );
             ALTER TABLE billing.cp_tax_seller_profiles ENABLE ROW LEVEL SECURITY;
-            CREATE POLICY seller_tax_scope ON billing.cp_tax_seller_profiles TO cp_runtime, cp_worker
+            CREATE POLICY seller_tax_select ON billing.cp_tax_seller_profiles
+                AS PERMISSIVE FOR SELECT TO cp_runtime, cp_worker
                 USING (
                     seller_ref = (SELECT NULLIF(pg_catalog.current_setting('billium.seller_ref', true), ''))
                     AND environment = (SELECT NULLIF(pg_catalog.current_setting('billium.environment', true), ''))
-                )
-                WITH CHECK (
-                    seller_ref = (SELECT NULLIF(pg_catalog.current_setting('billium.seller_ref', true), ''))
-                    AND environment = (SELECT NULLIF(pg_catalog.current_setting('billium.environment', true), ''))
                 );
+            CREATE POLICY seller_tax_insert ON billing.cp_tax_seller_profiles
+                AS PERMISSIVE FOR INSERT TO cp_runtime, cp_worker
+                WITH CHECK (false);
+            CREATE POLICY seller_tax_update ON billing.cp_tax_seller_profiles
+                AS PERMISSIVE FOR UPDATE TO cp_runtime, cp_worker
+                USING (false) WITH CHECK (false);
+            CREATE POLICY seller_tax_delete ON billing.cp_tax_seller_profiles
+                AS PERMISSIVE FOR DELETE TO cp_runtime, cp_worker
+                USING (false);
+            CREATE POLICY seller_tax_maint ON billing.cp_tax_seller_profiles
+                AS PERMISSIVE FOR ALL TO cp_maintenance
+                USING (true) WITH CHECK (true);
             REVOKE ALL ON billing.cp_tax_seller_profiles FROM PUBLIC;
             GRANT SELECT ON billing.cp_tax_seller_profiles TO cp_runtime, cp_worker;
+            GRANT SELECT, INSERT, UPDATE, DELETE, MAINTAIN ON TABLE billing.cp_tax_seller_profiles TO cp_maintenance;
             SQL);
     }
 

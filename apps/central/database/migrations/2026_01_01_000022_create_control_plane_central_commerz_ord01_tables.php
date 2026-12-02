@@ -98,21 +98,61 @@ return new class extends Migration
             ALTER TABLE billing.cmz_cart_placements ENABLE ROW LEVEL SECURITY;
             ALTER TABLE billing.cmz_order_groups ENABLE ROW LEVEL SECURITY;
             ALTER TABLE billing.cmz_orders ENABLE ROW LEVEL SECURITY;
-            CREATE POLICY cmz_buyer_cart ON billing.cmz_cart_placements TO cp_runtime
-                USING (buyer_id::text = (SELECT NULLIF(pg_catalog.current_setting('commerz.buyer_id', true), '')));
-            CREATE POLICY cmz_buyer_group ON billing.cmz_order_groups TO cp_runtime
-                USING (buyer_id::text = (SELECT NULLIF(pg_catalog.current_setting('commerz.buyer_id', true), '')));
-            CREATE POLICY cmz_buyer_order ON billing.cmz_orders TO cp_runtime
-                USING (buyer_id::text = (SELECT NULLIF(pg_catalog.current_setting('commerz.buyer_id', true), '')));
-            CREATE POLICY cmz_worker_order ON billing.cmz_orders TO cp_worker
-                USING (seller_ref = (SELECT NULLIF(pg_catalog.current_setting('billium.seller_ref', true), '')));
             ALTER TABLE billing.cmz_billing_intents ENABLE ROW LEVEL SECURITY;
-            CREATE POLICY cmz_intent_order ON billing.cmz_billing_intents TO cp_runtime, cp_worker
+
+            CREATE POLICY cmz_cart_placements_select ON billing.cmz_cart_placements AS PERMISSIVE FOR SELECT TO cp_runtime
+                USING (buyer_id::text = (SELECT NULLIF(pg_catalog.current_setting('commerz.buyer_id', true), '')));
+            CREATE POLICY cmz_cart_placements_insert ON billing.cmz_cart_placements AS PERMISSIVE FOR INSERT TO cp_runtime
+                WITH CHECK (buyer_id::text = (SELECT NULLIF(pg_catalog.current_setting('commerz.buyer_id', true), '')));
+            CREATE POLICY cmz_cart_placements_update ON billing.cmz_cart_placements AS PERMISSIVE FOR UPDATE TO cp_runtime
+                USING (false) WITH CHECK (false);
+            CREATE POLICY cmz_cart_placements_delete ON billing.cmz_cart_placements AS PERMISSIVE FOR DELETE TO cp_runtime
+                USING (false);
+            CREATE POLICY cmz_cart_placements_maint ON billing.cmz_cart_placements AS PERMISSIVE FOR ALL TO cp_maintenance
+                USING (true) WITH CHECK (true);
+
+            CREATE POLICY cmz_order_groups_select ON billing.cmz_order_groups AS PERMISSIVE FOR SELECT TO cp_runtime
+                USING (buyer_id::text = (SELECT NULLIF(pg_catalog.current_setting('commerz.buyer_id', true), '')));
+            CREATE POLICY cmz_order_groups_insert ON billing.cmz_order_groups AS PERMISSIVE FOR INSERT TO cp_runtime
+                WITH CHECK (buyer_id::text = (SELECT NULLIF(pg_catalog.current_setting('commerz.buyer_id', true), '')));
+            CREATE POLICY cmz_order_groups_update ON billing.cmz_order_groups AS PERMISSIVE FOR UPDATE TO cp_runtime
+                USING (false) WITH CHECK (false);
+            CREATE POLICY cmz_order_groups_delete ON billing.cmz_order_groups AS PERMISSIVE FOR DELETE TO cp_runtime
+                USING (false);
+            CREATE POLICY cmz_order_groups_maint ON billing.cmz_order_groups AS PERMISSIVE FOR ALL TO cp_maintenance
+                USING (true) WITH CHECK (true);
+
+            CREATE POLICY cmz_orders_buyer_select ON billing.cmz_orders AS PERMISSIVE FOR SELECT TO cp_runtime
+                USING (buyer_id::text = (SELECT NULLIF(pg_catalog.current_setting('commerz.buyer_id', true), '')));
+            CREATE POLICY cmz_orders_buyer_insert ON billing.cmz_orders AS PERMISSIVE FOR INSERT TO cp_runtime
+                WITH CHECK (buyer_id::text = (SELECT NULLIF(pg_catalog.current_setting('commerz.buyer_id', true), '')));
+            CREATE POLICY cmz_orders_worker_select ON billing.cmz_orders AS PERMISSIVE FOR SELECT TO cp_worker
+                USING (seller_ref = (SELECT NULLIF(pg_catalog.current_setting('billium.seller_ref', true), '')));
+            CREATE POLICY cmz_orders_worker_update ON billing.cmz_orders AS PERMISSIVE FOR UPDATE TO cp_worker
+                USING (seller_ref = (SELECT NULLIF(pg_catalog.current_setting('billium.seller_ref', true), '')))
+                WITH CHECK (seller_ref = (SELECT NULLIF(pg_catalog.current_setting('billium.seller_ref', true), '')));
+            CREATE POLICY cmz_orders_delete ON billing.cmz_orders AS PERMISSIVE FOR DELETE TO cp_runtime, cp_worker
+                USING (false);
+            CREATE POLICY cmz_orders_maint ON billing.cmz_orders AS PERMISSIVE FOR ALL TO cp_maintenance
+                USING (true) WITH CHECK (true);
+
+            CREATE POLICY cmz_billing_intents_select ON billing.cmz_billing_intents AS PERMISSIVE FOR SELECT TO cp_runtime, cp_worker
                 USING (order_id IN (SELECT id FROM billing.cmz_orders));
+            CREATE POLICY cmz_billing_intents_insert ON billing.cmz_billing_intents AS PERMISSIVE FOR INSERT TO cp_runtime, cp_worker
+                WITH CHECK (order_id IN (SELECT id FROM billing.cmz_orders));
+            CREATE POLICY cmz_billing_intents_update ON billing.cmz_billing_intents AS PERMISSIVE FOR UPDATE TO cp_runtime, cp_worker
+                USING (false) WITH CHECK (false);
+            CREATE POLICY cmz_billing_intents_delete ON billing.cmz_billing_intents AS PERMISSIVE FOR DELETE TO cp_runtime, cp_worker
+                USING (false);
+            CREATE POLICY cmz_billing_intents_maint ON billing.cmz_billing_intents AS PERMISSIVE FOR ALL TO cp_maintenance
+                USING (true) WITH CHECK (true);
 
             REVOKE ALL ON billing.cmz_cart_placements, billing.cmz_order_groups, billing.cmz_orders,
                 billing.cmz_order_events, billing.cmz_fiscal_lines, billing.cmz_refunds,
                 billing.cmz_billing_intents FROM PUBLIC;
+            GRANT SELECT, INSERT, UPDATE, DELETE, MAINTAIN ON billing.cmz_cart_placements, billing.cmz_order_groups,
+                billing.cmz_orders, billing.cmz_order_events, billing.cmz_fiscal_lines, billing.cmz_refunds,
+                billing.cmz_billing_intents TO cp_maintenance;
             GRANT SELECT, INSERT ON billing.cmz_cart_placements, billing.cmz_order_groups,
                 billing.cmz_orders, billing.cmz_billing_intents TO cp_runtime;
             GRANT SELECT ON billing.cmz_orders, billing.cmz_order_events, billing.cmz_fiscal_lines,

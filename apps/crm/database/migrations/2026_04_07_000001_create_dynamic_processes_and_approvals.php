@@ -243,7 +243,7 @@ return new class extends FlexTenantMigration
             SET search_path = pg_catalog, tasks, pg_temp AS $$
             BEGIN
                 IF NEW.status IS DISTINCT FROM OLD.status
-                    AND NULLIF(pg_catalog.current_setting('app.fsm_guard_token', true), '') IS NULL THEN
+                    AND NULLIF(pg_catalog.current_setting('flexcrm.fsm_guard_token', true), '') IS NULL THEN
                     RAISE EXCEPTION 'Workflow transition requires StateMachine::fire' USING ERRCODE = '23514';
                 END IF;
                 RETURN NEW;
@@ -268,12 +268,13 @@ return new class extends FlexTenantMigration
             ALTER TABLE tasks.{$table} FORCE ROW LEVEL SECURITY;
             REVOKE ALL ON tasks.{$table} FROM PUBLIC, crm_core_runtime, crm_core_worker, crm_core_maintenance, crm_core_migrator;
             GRANT SELECT, INSERT, UPDATE, DELETE ON tasks.{$table} TO crm_core_runtime, crm_core_maintenance, crm_core_migrator;
+            GRANT MAINTAIN ON TABLE tasks.{$table} TO crm_core_maintenance;
             GRANT SELECT ON tasks.{$table} TO flexcrm_archiver, flexcrm_replicator;
             CREATE POLICY p_{$table}_select ON tasks.{$table} FOR SELECT TO crm_core_runtime, crm_core_worker USING ({$visible});
             CREATE POLICY p_{$table}_insert ON tasks.{$table} FOR INSERT TO crm_core_runtime, crm_core_worker WITH CHECK ({$active});
             CREATE POLICY p_{$table}_update ON tasks.{$table} FOR UPDATE TO crm_core_runtime, crm_core_worker USING ({$active}) WITH CHECK ({$active});
             CREATE POLICY p_{$table}_delete ON tasks.{$table} FOR DELETE TO crm_core_runtime USING ({$active});
-            CREATE POLICY p_{$table}_system ON tasks.{$table} FOR ALL TO crm_core_maintenance, crm_core_migrator
+            CREATE POLICY p_{$table}_system ON tasks.{$table} AS PERMISSIVE FOR ALL TO crm_core_maintenance
               USING ((SELECT pg_catalog.current_setting('flexcrm.company_mode', true)) = 'system')
               WITH CHECK ((SELECT pg_catalog.current_setting('flexcrm.company_mode', true)) = 'system');
             SQL);

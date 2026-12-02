@@ -76,6 +76,7 @@
       ],
       "db_role_prefix": "crm_core",
       "owned_schemas": [
+        "meta",
         "org",
         "access",
         "crm",

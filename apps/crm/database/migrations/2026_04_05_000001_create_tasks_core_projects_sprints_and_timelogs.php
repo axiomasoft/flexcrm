@@ -421,7 +421,7 @@ return new class extends FlexTenantMigration
                         RAISE EXCEPTION 'tsk_projection_requires_read_committed' USING ERRCODE = '25001';
                     END IF;
                     day_utc := (transition_at AT TIME ZONE 'UTC')::date;
-                    PERFORM pg_advisory_xact_lock(hashtextextended('tasks.kpi:' || p_company::text || ':' || to_char(day_utc, 'YYYY-MM-DD'), 0));
+                    PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('tasks.kpi:' || p_company::text || ':' || to_char(day_utc, 'YYYY-MM-DD'), 6301));
                     INSERT INTO tasks.tsk_user_performance_daily AS kpi
                         (company_id, user_id, stat_date, submitted, completed, on_time, overdue, rework_reject)
                     VALUES (p_company, task.assignee_id, day_utc, (p_action = 'submit')::int, completing::int,
@@ -678,6 +678,7 @@ return new class extends FlexTenantMigration
             CREATE POLICY p_tsk_user_performance_daily_system_insert ON tasks.tsk_user_performance_daily FOR INSERT TO crm_core_maintenance, crm_core_migrator WITH CHECK ((SELECT pg_catalog.current_setting('flexcrm.company_mode', true)) = 'system');
             CREATE POLICY p_tsk_user_performance_daily_system_update ON tasks.tsk_user_performance_daily FOR UPDATE TO crm_core_maintenance, crm_core_migrator USING ((SELECT pg_catalog.current_setting('flexcrm.company_mode', true)) = 'system') WITH CHECK ((SELECT pg_catalog.current_setting('flexcrm.company_mode', true)) = 'system');
             CREATE POLICY p_tsk_user_performance_daily_system_delete ON tasks.tsk_user_performance_daily FOR DELETE TO crm_core_maintenance, crm_core_migrator USING ((SELECT pg_catalog.current_setting('flexcrm.company_mode', true)) = 'system');
+            GRANT MAINTAIN ON ALL TABLES IN SCHEMA tasks TO crm_core_maintenance;
             SQL);
     }
 };

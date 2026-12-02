@@ -41,7 +41,12 @@ return new class extends FlexTenantMigration
 
     protected function upTenant(ConnectionInterface $db, RlsPolicyBuilder $rls): void
     {
-        EditorProTables::create($this->connection());
+        $conn = $this->connection();
+        EditorProTables::create($conn);
+        foreach (array_keys(EditorProTables::PARENTS) as $table) {
+            $conn->statement("GRANT MAINTAIN ON TABLE files.{$table} TO office_files_maintenance");
+            $conn->statement("ALTER POLICY p_editor_system ON files.{$table} TO office_files_maintenance");
+        }
     }
 
     protected function downTenant(ConnectionInterface $db): void

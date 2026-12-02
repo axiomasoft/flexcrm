@@ -47,16 +47,29 @@ return new class extends FlexTenantMigration
         AclProjectionSchema::create($db);
         LegalHoldSchema::create($db);
 
+        $db->statement("SET LOCAL flexcrm.company_mode = 'system'");
+        NodeClosureSchema::backfill($db);
+
         $this->protect($db, 'v_node_ancestors', 'tenant_id', 'office_files_runtime, office_files_worker');
         foreach (AclProjectionSchema::TABLES as $table) {
             $this->protect($db, $table, 'company_id', 'office_files_worker');
         }
         $this->protect($db, 'doc_legal_holds', 'company_id', 'office_files_runtime, office_files_worker', insertOnly: true);
+        $db->statement('ALTER TABLE files.doc_legal_holds ADD CONSTRAINT chk_legal_hold_sod CHECK (released_by_user_id <> placed_by_user_id)');
         LegalHoldSchema::createLifecycle($db);
-
-        $db->statement('SET LOCAL ROLE office_files_migrator');
-        $db->statement("SET LOCAL flexcrm.company_mode = 'system'");
-        NodeClosureSchema::backfill($db);
+        $db->unprepared(<<<'SQL'
+            GRANT SELECT, MAINTAIN ON TABLE files.doc_legal_holds_events TO office_files_maintenance;
+            GRANT SELECT ON TABLE files.doc_legal_holds_events TO flexcrm_archiver, flexcrm_replicator;
+            CREATE POLICY p_doc_legal_hold_events_update ON files.doc_legal_holds_events
+                AS PERMISSIVE FOR UPDATE TO office_files_runtime, office_files_worker
+                USING (false) WITH CHECK (false);
+            CREATE POLICY p_doc_legal_hold_events_delete ON files.doc_legal_holds_events
+                AS PERMISSIVE FOR DELETE TO office_files_runtime, office_files_worker
+                USING (false);
+            CREATE POLICY p_doc_legal_hold_events_maint ON files.doc_legal_holds_events
+                AS PERMISSIVE FOR ALL TO office_files_maintenance
+                USING (true) WITH CHECK (true);
+            SQL);
     }
 
     protected function downTenant(ConnectionInterface $db): void
@@ -101,16 +114,20 @@ return new class extends FlexTenantMigration
         $db->statement("REVOKE ALL ON {$relation} FROM PUBLIC, {$readers}, {$systemRoles}");
         $db->statement("GRANT SELECT ON {$relation} TO {$readers}, {$systemRoles}, flexcrm_archiver, flexcrm_replicator");
         $db->statement("GRANT INSERT ON {$relation} TO {$writers}, {$systemRoles}");
+        $db->statement("GRANT SELECT, INSERT, UPDATE, DELETE, MAINTAIN ON TABLE {$relation} TO office_files_maintenance");
         $db->statement("ALTER TABLE {$relation} ENABLE ROW LEVEL SECURITY");
         $db->statement("ALTER TABLE {$relation} FORCE ROW LEVEL SECURITY");
-        $db->statement("CREATE POLICY p_{$table}_select ON {$relation} FOR SELECT TO {$readers} USING ({$read})");
-        $db->statement("CREATE POLICY p_{$table}_insert ON {$relation} FOR INSERT TO {$writers} WITH CHECK ({$write})");
+        $db->statement("CREATE POLICY p_{$table}_select ON {$relation} AS PERMISSIVE FOR SELECT TO {$readers} USING ({$read})");
+        $db->statement("CREATE POLICY p_{$table}_insert ON {$relation} AS PERMISSIVE FOR INSERT TO {$writers} WITH CHECK ({$write})");
         if (!$insertOnly) {
-            $db->statement("GRANT UPDATE, DELETE ON {$relation} TO {$writers}, {$systemRoles}");
-            $db->statement("CREATE POLICY p_{$table}_update ON {$relation} FOR UPDATE TO {$writers} USING ({$write}) WITH CHECK ({$write})");
-            $db->statement("CREATE POLICY p_{$table}_delete ON {$relation} FOR DELETE TO {$writers} USING ({$write})");
+            $db->statement("GRANT UPDATE, DELETE ON {$relation} TO {$writers}, office_files_migrator");
+            $db->statement("CREATE POLICY p_{$table}_update ON {$relation} AS PERMISSIVE FOR UPDATE TO {$writers} USING ({$write}) WITH CHECK ({$write})");
+            $db->statement("CREATE POLICY p_{$table}_delete ON {$relation} AS PERMISSIVE FOR DELETE TO {$writers} USING ({$write})");
+        } else {
+            $db->statement("CREATE POLICY p_{$table}_update ON {$relation} AS PERMISSIVE FOR UPDATE TO {$readers} USING (false) WITH CHECK (false)");
+            $db->statement("CREATE POLICY p_{$table}_delete ON {$relation} AS PERMISSIVE FOR DELETE TO {$readers} USING (false)");
         }
         $condition = "(SELECT pg_catalog.current_setting('flexcrm.company_mode', true)) = 'system'";
-        $db->statement("CREATE POLICY p_{$table}_system ON {$relation} FOR ALL TO {$systemRoles} USING ({$condition}) WITH CHECK ({$condition})");
+        $db->statement("CREATE POLICY p_{$table}_system ON {$relation} AS PERMISSIVE FOR ALL TO office_files_maintenance USING ({$condition}) WITH CHECK ({$condition})");
     }
 };

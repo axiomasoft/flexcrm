@@ -2,11 +2,16 @@
 
 declare(strict_types=1);
 
-
 use FlexChassis\Kernel\Database\FlexTenantMigration;
 use FlexChassis\Kernel\Database\RlsPolicyBuilder;
 use Illuminate\Database\ConnectionInterface;
 
+/**
+ * Canonical single DDL source for tenant AI RAG bindings and federated catalog mounts (`CF-21`, `S08`, `S09`).
+ * Consolidates `ai.ai_catalog_mounts` (superseding the duplicate `2026_12_01_000001_create_ai_catalog_mounts.php`)
+ * with `max_disclosure_mode IN ('citation', 'snippet', 'reference_only')`, `readOnlyForRuntime()`,
+ * 4-command InitPlan RLS + `ai_gateway_maintenance`, and non-zero advisory lock seed `7102`.
+ */
 return new class extends FlexTenantMigration
 {
     public function cell(): string
@@ -36,10 +41,10 @@ return new class extends FlexTenantMigration
 
     protected function upTenant(ConnectionInterface $db, RlsPolicyBuilder $rls): void
     {
-        $db = $this->enter('ai');
+        $db->unprepared("SET LOCAL search_path = pg_catalog, ai, ext, pg_temp; SET LOCAL lock_timeout = '2s'");
         $db->unprepared(<<<'SQL'
             CREATE TABLE ai.ai_rag_source_bindings (
-                id uuid PRIMARY KEY DEFAULT uuidv7(),
+                id uuid PRIMARY KEY DEFAULT pg_catalog.uuidv7(),
                 company_id uuid NOT NULL,
                 knowkit_source_id char(26) COLLATE "C" NOT NULL,
                 knowkit_revision_id char(26) COLLATE "C" NOT NULL,
@@ -69,7 +74,7 @@ return new class extends FlexTenantMigration
             CREATE INDEX ai_rag_source ON ai.ai_rag_source_bindings (company_id, source_system, source_entity_id);
 
             CREATE TABLE ai.ai_catalog_mounts (
-                id uuid PRIMARY KEY DEFAULT uuidv7(),
+                id uuid PRIMARY KEY DEFAULT pg_catalog.uuidv7(),
                 company_id uuid NOT NULL,
                 catalog_code varchar(64) NOT NULL,
                 remote_catalog_tenant_ulid char(26) COLLATE "C" NOT NULL,
@@ -77,13 +82,15 @@ return new class extends FlexTenantMigration
                 pinned_snapshot_ulid char(26) COLLATE "C" NOT NULL,
                 manifest_digest char(64) COLLATE "C" NOT NULL CHECK (manifest_digest ~ '^[0-9a-f]{64}$'),
                 tariff_feature_key varchar(64) NOT NULL CHECK (tariff_feature_key <> ''),
-                max_disclosure_mode text NOT NULL CHECK (max_disclosure_mode IN ('snippet', 'reference_only')),
+                max_disclosure_mode text NOT NULL CHECK (max_disclosure_mode IN ('citation', 'snippet', 'reference_only')),
                 state text NOT NULL DEFAULT 'active' CHECK (state IN ('active', 'revoked')),
-                mounted_at timestamptz NOT NULL DEFAULT now(),
+                mounted_at timestamptz NOT NULL DEFAULT pg_catalog.now(),
                 revoked_at timestamptz,
                 CHECK ((state = 'revoked') = (revoked_at IS NOT NULL)),
                 UNIQUE (company_id, catalog_code)
             );
+            CREATE INDEX idx_ai_catalog_mounts_company ON ai.ai_catalog_mounts (company_id, state, catalog_code);
+
             CREATE TABLE ai.ai_rag_erasure_requests (
                 company_id uuid NOT NULL,
                 id uuid NOT NULL,
@@ -91,17 +98,18 @@ return new class extends FlexTenantMigration
                 replay_key varchar(128) COLLATE "C" NOT NULL,
                 subject_erasure_hmac bytea NOT NULL CHECK (octet_length(subject_erasure_hmac) = 32),
                 source_refs jsonb NOT NULL CHECK (jsonb_typeof(source_refs) = 'array'),
-                accepted_at timestamptz NOT NULL DEFAULT now(),
+                accepted_at timestamptz NOT NULL DEFAULT pg_catalog.now(),
                 PRIMARY KEY (company_id, id),
                 UNIQUE (company_id, replay_key)
             );
+
             CREATE TABLE ai.ai_rag_ingest_intents (
                 company_id uuid NOT NULL,
                 event_id uuid NOT NULL,
                 event_type text NOT NULL,
                 source_entity_id uuid NOT NULL,
                 event_payload jsonb NOT NULL CHECK (jsonb_typeof(event_payload) = 'object'),
-                accepted_at timestamptz NOT NULL DEFAULT now(),
+                accepted_at timestamptz NOT NULL DEFAULT pg_catalog.now(),
                 PRIMARY KEY (company_id, event_id)
             );
             CREATE INDEX ai_rag_ingest_source_events ON ai.ai_rag_ingest_intents (company_id, source_entity_id, event_type);
@@ -118,8 +126,8 @@ return new class extends FlexTenantMigration
                     END IF;
                 END IF;
                 IF TG_OP = 'INSERT' AND NEW.source_system = 'vaulter' THEN
-                    IF NOT pg_try_advisory_xact_lock(hashtextextended(
-                        'ai.rag.source:' || NEW.company_id::text || ':' || NEW.source_entity_id::text, 0)) THEN
+                    IF NOT pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended(
+                        'ai.rag.source:' || NEW.company_id::text || ':' || NEW.source_entity_id::text, 7102)) THEN
                         RAISE EXCEPTION 'RAG source is busy' USING ERRCODE = '55P03';
                     END IF;
                     IF EXISTS (
@@ -137,57 +145,93 @@ return new class extends FlexTenantMigration
                 FOR EACH ROW EXECUTE FUNCTION ai.rag_fence_source_binding();
             REVOKE ALL ON FUNCTION ai.rag_fence_source_binding() FROM PUBLIC;
             SQL);
+
         $predicate = <<<'SQL'
             (SELECT NULLIF(pg_catalog.current_setting('flexcrm.account_id', true), '')::uuid) IS NOT NULL
-            AND company_id = (SELECT NULLIF(pg_catalog.current_setting('flexcrm.company_id', true), '')::uuid)
+            AND company_id = (SELECT COALESCE(
+                NULLIF(pg_catalog.current_setting('flexcrm.active_company_id', true), ''),
+                NULLIF(pg_catalog.current_setting('flexcrm.company_id', true), '')
+            )::uuid)
             SQL;
-        foreach (['ai_rag_source_bindings', 'ai_catalog_mounts', 'ai_rag_erasure_requests', 'ai_rag_ingest_intents'] as $table) {
-            $this->protect($db, 'ai.'.$table, $predicate, 'SELECT, INSERT, UPDATE');
-        }
-        $db->unprepared('REVOKE INSERT, UPDATE ON ai.ai_catalog_mounts FROM ai_gateway_runtime;
-            REVOKE INSERT, UPDATE ON ai.ai_rag_ingest_intents FROM ai_gateway_runtime; RESET ROLE');
+
+        $rls->forTable('ai_rag_source_bindings')
+            ->forRuntimeRoles(['ai_gateway_runtime', 'ai_gateway_worker'])
+            ->withMaintenanceRole('ai_gateway_maintenance')
+            ->withDenyGuardGuc('flexcrm.account_id')
+            ->allowDelete(false)
+            ->withCustomPredicates(
+                select: $predicate,
+                insert: $predicate,
+                updateUsing: $predicate,
+                updateCheck: $predicate,
+                delete: $predicate,
+            )
+            ->applyToTable();
+
+        $rls->forTable('ai_catalog_mounts')
+            ->forRuntimeRoles(['ai_gateway_runtime', 'ai_gateway_worker'])
+            ->withMaintenanceRole('ai_gateway_maintenance')
+            ->withDenyGuardGuc('flexcrm.account_id')
+            ->readOnlyForRuntime(['ai_gateway_worker'], allowDelete: false)
+            ->withCustomPredicates(
+                select: $predicate,
+                insert: $predicate,
+                updateUsing: $predicate,
+                updateCheck: $predicate,
+                delete: $predicate,
+            )
+            ->applyToTable();
+
+        $rls->forTable('ai_rag_erasure_requests')
+            ->forRuntimeRoles(['ai_gateway_runtime', 'ai_gateway_worker'])
+            ->withMaintenanceRole('ai_gateway_maintenance')
+            ->withDenyGuardGuc('flexcrm.account_id')
+            ->allowDelete(false)
+            ->withCustomPredicates(
+                select: $predicate,
+                insert: $predicate,
+                updateUsing: $predicate,
+                updateCheck: $predicate,
+                delete: $predicate,
+            )
+            ->applyToTable();
+
+        $rls->forTable('ai_rag_ingest_intents')
+            ->forRuntimeRoles(['ai_gateway_runtime', 'ai_gateway_worker'])
+            ->withMaintenanceRole('ai_gateway_maintenance')
+            ->withDenyGuardGuc('flexcrm.account_id')
+            ->readOnlyForRuntime(['ai_gateway_worker'], allowDelete: false)
+            ->withCustomPredicates(
+                select: $predicate,
+                insert: $predicate,
+                updateUsing: $predicate,
+                updateCheck: $predicate,
+                delete: $predicate,
+            )
+            ->applyToTable();
+
+        $db->unprepared(<<<'SQL'
+            REVOKE INSERT, UPDATE, DELETE ON TABLE ai.ai_catalog_mounts FROM ai_gateway_runtime;
+            REVOKE INSERT, UPDATE, DELETE ON TABLE ai.ai_rag_ingest_intents FROM ai_gateway_runtime;
+            GRANT SELECT ON TABLE
+                ai.ai_rag_source_bindings,
+                ai.ai_catalog_mounts,
+                ai.ai_rag_erasure_requests,
+                ai.ai_rag_ingest_intents
+                TO flexcrm_archiver, flexcrm_replicator;
+            SQL);
     }
 
     protected function downTenant(ConnectionInterface $db): void
     {
-        $db = $this->enter('ai', rollback: true);
-        $db->unprepared('DROP TABLE ai.ai_rag_ingest_intents, ai.ai_rag_erasure_requests,
-            ai.ai_catalog_mounts, ai.ai_rag_source_bindings; DROP FUNCTION ai.rag_fence_source_binding(); RESET ROLE');
-    }
-
-    private function enter(string $schema, bool $rollback = false): \Illuminate\Database\Connection
-    {
-        $db = \Illuminate\Support\Facades\DB::connection($this->getConnection());
-        if ($this->withinTransaction === false) {
-            $db->unprepared("SET search_path = pg_catalog, {$schema}, ext, pg_temp; SET lock_timeout = '2s'");
-        } else {
-            $db->unprepared("SET LOCAL search_path = pg_catalog, {$schema}, ext, pg_temp; SET LOCAL lock_timeout = '2s'");
-        }
-
-        return $db;
-    }
-
-    private function createSchema(\Illuminate\Database\Connection $db, string $schema): void
-    {
-        $db->unprepared(<<<SQL
-            CREATE SCHEMA IF NOT EXISTS {$schema} AUTHORIZATION ai_gateway_owner;
-            REVOKE ALL ON SCHEMA {$schema} FROM PUBLIC;
-            GRANT USAGE ON SCHEMA {$schema} TO ai_gateway_runtime, ai_gateway_worker, flexcrm_archiver, flexcrm_replicator;
-            SQL);
-    }
-
-    private function protect(\Illuminate\Database\Connection $db, string $table, string $predicate, string $grants): void
-    {
-        $db->unprepared(<<<SQL
-            ALTER TABLE {$table} ENABLE ROW LEVEL SECURITY;
-            ALTER TABLE {$table} FORCE ROW LEVEL SECURITY;
-            CREATE POLICY tenant_select ON {$table} FOR SELECT TO ai_gateway_runtime, ai_gateway_worker USING ({$predicate});
-            CREATE POLICY tenant_insert ON {$table} FOR INSERT TO ai_gateway_runtime, ai_gateway_worker WITH CHECK ({$predicate});
-            CREATE POLICY tenant_update ON {$table} FOR UPDATE TO ai_gateway_runtime, ai_gateway_worker USING ({$predicate}) WITH CHECK ({$predicate});
-            CREATE POLICY tenant_delete ON {$table} FOR DELETE TO ai_gateway_runtime, ai_gateway_worker USING ({$predicate});
-            REVOKE ALL ON {$table} FROM PUBLIC, ai_gateway_runtime, ai_gateway_worker;
-            GRANT {$grants} ON {$table} TO ai_gateway_runtime, ai_gateway_worker;
-            GRANT SELECT ON {$table} TO flexcrm_archiver, flexcrm_replicator;
+        $db->unprepared("SET LOCAL search_path = pg_catalog, ai, ext, pg_temp; SET LOCAL lock_timeout = '2s'");
+        $db->unprepared(<<<'SQL'
+            DROP TABLE IF EXISTS
+                ai.ai_rag_ingest_intents,
+                ai.ai_rag_erasure_requests,
+                ai.ai_catalog_mounts,
+                ai.ai_rag_source_bindings;
+            DROP FUNCTION IF EXISTS ai.rag_fence_source_binding();
             SQL);
     }
 };

@@ -251,6 +251,7 @@
             "cmz_* (central storefront without subscriptions)",
             "cp_tax_seller_profiles",
             "cp_aifina_export_cursors",
+            "cp_aifina_facts",
             "cp_aifina_reconciliation_runs"
           ]
         },
@@ -294,7 +295,7 @@
       "database_pattern": "acc_<32hex>",
       "golden_template": "template_flexcrm_vN",
       "template_protection": "REVOKE CONNECT FROM PUBLIC (NEVER ALLOW_CONNECTIONS=false)",
-      "dedicated_schema_count": 18,
+      "dedicated_schema_count": 19,
       "tenant_binding_public_schema": {
         "schema": "public",
         "owner_cell": "central",
@@ -309,11 +310,14 @@
       },
       "unified_session_gucs": [
         "flexcrm.account_id",
+        "flexcrm.active_company_id",
         "flexcrm.company_id",
         "flexcrm.company_mode",
         "flexcrm.visible_company_ids",
+        "flexcrm.actor_user_id",
         "flexcrm.actor_id",
-        "flexcrm.active_role_id"
+        "flexcrm.active_role_id",
+        "flexcrm.org_scope_ltree"
       ],
       "schemas": [
         {
@@ -327,13 +331,23 @@
           "extensions": ["ltree", "btree_gist", "pg_trgm", "vector"]
         },
         {
+          "schema": "meta",
+          "owner_cell": "crm",
+          "owner_modules": ["OrgStructure"],
+          "owner_role": "crm_core_owner",
+          "migration_order": 5,
+          "rls_mode": "enable_and_force",
+          "key_tables": [
+            "schema_migrations"
+          ]
+        },
+        {
           "schema": "org",
           "owner_cell": "crm",
           "owner_modules": ["OrgStructure", "VerticalHost"],
           "owner_role": "crm_core_owner",
           "migration_order": 10,
           "rls_mode": "enable_and_force",
-          "singleton_non_rls_allowlist": ["org_tree_meta", "org_entitlement_cache"],
           "key_tables": [
             "org_tree_meta",
             "org_users",
@@ -414,7 +428,12 @@
             "crm_conversion_funnel_daily",
             "crm_rotten_queue",
             "crm_account_health",
-            "crm_health_overrides"
+            "crm_health_overrides",
+            "crm_inbox_wire_commands",
+            "crm_quote_snapshots",
+            "marketing_consents",
+            "marketing_suppressions",
+            "marketing_delivery_intents"
           ]
         },
         {
@@ -454,7 +473,9 @@
             "proc_idx_uuid",
             "sys_saved_view_scopes",
             "sys_saved_views",
-            "sys_wakeups"
+            "sys_saved_view_commands",
+            "sys_wakeups",
+            "tasks_wire_commands"
           ]
         },
         {
@@ -583,7 +604,9 @@
             "doc_templates",
             "doc_template_versions",
             "doc_render_jobs",
-            "doc_legal_holds"
+            "doc_legal_holds",
+            "doc_legal_holds_events",
+            "files_wire_commands"
           ]
         },
         {
@@ -691,9 +714,18 @@
           "worm_tables": ["sys_audit_log"],
           "key_tables": [
             "sys_audit_log",
+            "sys_audit_append_receipts",
+            "sys_audit_encryption_intents",
+            "sys_audit_outbox_pending",
+            "sys_audit_transport_state",
             "audit_merkle_roots",
+            "sys_audit_seal_intent",
+            "audit_merkle_members",
+            "sys_audit_archive_intents",
             "sys_audit_archive_manifest",
             "sys_erasure_certificates",
+            "legal_holds",
+            "sys_audit_wire_commands",
             "sys_erasure_jobs",
             "sys_erasure_receipts",
             "webhook_subscriptions",
@@ -712,6 +744,8 @@
             "ai_pii_map",
             "ai_rag_source_bindings",
             "ai_catalog_mounts",
+            "ai_rag_erasure_requests",
+            "ai_rag_ingest_intents",
             "ai_agent_definitions_overlay",
             "ai_agent_runs_overlay",
             "ai_llm_dispatch_guards",
@@ -719,7 +753,8 @@
             "ai_tool_policies",
             "ai_taint_sessions",
             "ai_tool_dedupe",
-            "ai_stream_events"
+            "ai_stream_events",
+            "v_ai_run_delegations"
           ]
         },
         {

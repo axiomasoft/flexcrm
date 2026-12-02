@@ -2,12 +2,9 @@
 
 declare(strict_types=1);
 
-
 use FlexChassis\Kernel\Database\FlexTenantMigration;
 use FlexChassis\Kernel\Database\RlsPolicyBuilder;
 use Illuminate\Database\ConnectionInterface;
-use Illuminate\Database\Connection;
-use Illuminate\Support\Facades\DB;
 
 return new class extends FlexTenantMigration
 {
@@ -36,10 +33,13 @@ return new class extends FlexTenantMigration
         return '/\A(?:acc_[0-9a-f]+|template_flexcrm_v[0-9]+|flexcrm_test_[a-z0-9_]+)\z/';
     }
 
-
     protected function upTenant(ConnectionInterface $db, RlsPolicyBuilder $rls): void
     {
-        $db = $this->enter();
+        if (config('packman.schema.auto_load_migrations') !== false) {
+            throw new RuntimeException('Construction claims require host-managed schema (packman.schema.auto_load_migrations=false).');
+        }
+
+        $db->unprepared("SET LOCAL search_path = ai_pxm, ext, pg_temp; SET LOCAL lock_timeout = '2s'");
         $db->unprepared(<<<'SQL'
             CREATE FUNCTION ai_pxm.claim_send_locked_v1(
                 p_route_key text, p_target_key text, p_operation_key text, p_idempotency_key varchar(96),
@@ -49,10 +49,13 @@ return new class extends FlexTenantMigration
             SET lock_timeout = '1ms'
             AS $claim$
             DECLARE
-                account_id uuid := NULLIF(current_setting('flexcrm.account_id', true), '')::uuid;
-                active_company uuid := NULLIF(current_setting('flexcrm.company_id', true), '')::uuid;
+                account_id uuid := NULLIF(pg_catalog.current_setting('flexcrm.account_id', true), '')::uuid;
+                active_company uuid := COALESCE(
+                    NULLIF(pg_catalog.current_setting('flexcrm.active_company_id', true), ''),
+                    NULLIF(pg_catalog.current_setting('flexcrm.company_id', true), '')
+                )::uuid;
                 tenant text := account_id::text || ':' || active_company::text;
-                signature_digest text := NULLIF(current_setting('flexcrm.construction_signature_sha256', true), '');
+                signature_digest text := NULLIF(pg_catalog.current_setting('flexcrm.construction_signature_sha256', true), '');
                 operation uuid := p_operation_key::uuid;
                 provider_host text;
                 endpoint uuid;
@@ -61,8 +64,8 @@ return new class extends FlexTenantMigration
                 profile uuid;
                 demand uuid;
                 permit uuid;
-                attempt uuid := gen_random_uuid();
-                now_at timestamptz := clock_timestamp();
+                attempt uuid := pg_catalog.gen_random_uuid();
+                now_at timestamptz := pg_catalog.clock_timestamp();
                 expires timestamptz;
                 rate_interval bigint;
                 budget pxm_budgets%ROWTYPE;
@@ -90,8 +93,11 @@ return new class extends FlexTenantMigration
                         AND a.tool_canonical_name = 'construction.submit_external_package'
                         AND a.required_domain_capability = 'cns.external.submit' AND a.preview_protocol = 'agentools'
                         AND a.status = 'dispatching' AND a.proof_digest IS NOT NULL
-                        AND a.approver_actor_id::text = NULLIF(current_setting('flexcrm.actor_id', true), '')
-                        AND a.approver_active_role_id::text = NULLIF(current_setting('flexcrm.active_role_id', true), '')
+                        AND a.approver_actor_id::text = COALESCE(
+                            NULLIF(pg_catalog.current_setting('flexcrm.actor_user_id', true), ''),
+                            NULLIF(pg_catalog.current_setting('flexcrm.actor_id', true), '')
+                        )
+                        AND a.approver_active_role_id::text = NULLIF(pg_catalog.current_setting('flexcrm.active_role_id', true), '')
                         AND a.expires_at > now_at AND cp.expires_at > now_at
                         AND a.args_fingerprint = 'sha-256:' || encode(sha256(convert_to(
                             format('[%s,%s,%s,%s,%s,{"payload_sha256":"%s","signature_sha256":"%s","submission_id":"%s"}]',
@@ -104,7 +110,7 @@ return new class extends FlexTenantMigration
                 END IF;
                 -- Seed per company because the P7.1 catalog is protected by forced tenant RLS.
                 -- Transaction-scoped nonblocking fencing also serializes catalog bootstrap and budget charging.
-                IF NOT pg_try_advisory_xact_lock(hashtextextended('flexcrm:construction:' || tenant || ':' || p_route_key, 0)) THEN
+                IF NOT pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended('flexcrm:construction:' || tenant || ':' || p_route_key, 7103)) THEN
                     RAISE EXCEPTION 'Construction claim busy' USING ERRCODE = '55P03';
                 END IF;
                 SELECT id, endpoint_id INTO route, endpoint
@@ -157,7 +163,7 @@ return new class extends FlexTenantMigration
                 INSERT INTO pxm_budgets (tenant_key, scope_key, emission_interval_us, burst, max_inflight, mandatory)
                     VALUES (tenant, budget_key, rate_interval, 3, 3, true) ON CONFLICT (tenant_key, scope_key) DO NOTHING;
                 SELECT * INTO STRICT budget FROM pxm_budgets WHERE tenant_key = tenant AND scope_key = budget_key FOR UPDATE NOWAIT;
-                now_at := clock_timestamp();
+                now_at := pg_catalog.clock_timestamp();
                 IF NOT budget.mandatory OR budget.cooldown_until > now_at OR greatest(budget.tat, budget.send_tat) >
                     now_at + budget.emission_interval_us * (budget.burst - 1) * interval '1 microsecond'
                     OR (SELECT count(*) FROM pxm_permits
@@ -179,7 +185,7 @@ return new class extends FlexTenantMigration
                 INSERT INTO pxm_permits (tenant_key, operation_id, demand_id, route_id, target_id, physical_attempt_id,
                     wire_fingerprint, state, cost, not_before, expires_at, authorized_at, claim_id)
                     VALUES (tenant, operation, demand, route, target, attempt, p_payload_sha256, 'authorized', 1,
-                        now_at, expires, now_at, gen_random_uuid()) RETURNING id INTO permit;
+                        now_at, expires, now_at, pg_catalog.gen_random_uuid()) RETURNING id INTO permit;
                 RETURN permit;
             END
             $claim$;
@@ -189,33 +195,16 @@ return new class extends FlexTenantMigration
             GRANT EXECUTE ON FUNCTION ai_pxm.claim_send_locked_v1(text,text,text,varchar,char,int)
                 TO crm_core_runtime, crm_core_worker, ai_gateway_runtime, ai_gateway_worker;
             GRANT USAGE ON SCHEMA ai_pxm TO crm_core_runtime, crm_core_worker;
-            RESET ROLE;
             SQL);
     }
 
     protected function downTenant(ConnectionInterface $db): void
     {
-        $this->enter()->unprepared(<<<'SQL'
-            DROP FUNCTION ai_pxm.claim_send_locked_v1(text,text,text,varchar,char,int);
-            DROP INDEX ai_pxm.pxm_construction_owner_replay;
+        $db->unprepared("SET LOCAL search_path = ai_pxm, ext, pg_temp; SET LOCAL lock_timeout = '2s'");
+        $db->unprepared(<<<'SQL'
+            DROP FUNCTION IF EXISTS ai_pxm.claim_send_locked_v1(text,text,text,varchar,char,int);
+            DROP INDEX IF EXISTS ai_pxm.pxm_construction_owner_replay;
             REVOKE USAGE ON SCHEMA ai_pxm FROM crm_core_runtime, crm_core_worker;
-            RESET ROLE;
             SQL);
-    }
-
-    private function enter(): Connection
-    {
-        $db = DB::connection($this->getConnection());
-        $databasePattern = '^(?:acc_[0-9a-f]+|template_flexcrm_v[0-9]+|flexcrm_test_[a-z0-9_]+)$';
-        if (config('packman.schema.auto_load_migrations') !== false
-            || (!$db->pretending() && ($db->transactionLevel() !== 1 || $db->scalar(<<<'SQL'
-                SELECT current_database() ~ ? AND current_database() = ? AND session_user = 'ai_gateway_migrator'
-                    AND current_setting('server_version_num')::int / 10000 = 19
-                    AND to_regclass('public.tenant_binding') IS NOT NULL
-                SQL, [$databasePattern, $db->getDatabaseName()], false) !== true))) {
-            throw new RuntimeException('Construction claims require a PG 19 AI tenant migration transaction.');
-        }
-        $db->unprepared("SET LOCAL ROLE ai_gateway_owner; SET LOCAL search_path = ai_pxm, ext, pg_temp; SET LOCAL lock_timeout = '2s'");
-        return $db;
     }
 };

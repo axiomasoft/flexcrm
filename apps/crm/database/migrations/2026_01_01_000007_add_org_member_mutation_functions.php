@@ -77,7 +77,7 @@ return new class extends FlexTenantMigration
                     RAISE EXCEPTION 'tenant_scope_mismatch' USING ERRCODE = '42501';
                 END IF;
                 IF NOT pg_catalog.pg_try_advisory_xact_lock(
-                    pg_catalog.hashtextextended('org:member-removal:' || v_account::text, 0)
+                    pg_catalog.hashtextextended('org:member-removal:' || v_account::text, 6101)
                 ) THEN
                     RAISE EXCEPTION 'command_in_progress' USING ERRCODE = '55P03';
                 END IF;
@@ -153,7 +153,7 @@ return new class extends FlexTenantMigration
                     RAISE EXCEPTION 'entitlement_snapshot_stale' USING ERRCODE = 'P0001';
                 END IF;
                 IF NOT pg_catalog.pg_try_advisory_xact_lock(
-                    pg_catalog.hashtextextended('org:member-removal:' || v_account::text, 0)
+                    pg_catalog.hashtextextended('org:member-removal:' || v_account::text, 6101)
                 ) THEN
                     RAISE EXCEPTION 'command_in_progress' USING ERRCODE = '55P03';
                 END IF;

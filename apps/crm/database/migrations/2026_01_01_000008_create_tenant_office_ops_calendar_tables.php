@@ -65,7 +65,7 @@ return new class extends FlexTenantMigration
                 END IF;
             END;
             $$;
-            SET LOCAL ROLE crm_core_migrator;
+            SET LOCAL ROLE crm_core_owner;
             SET LOCAL search_path = office_ops, ext, pg_temp;
             REVOKE ALL ON SCHEMA office_ops FROM PUBLIC;
             GRANT USAGE ON SCHEMA office_ops TO crm_core_runtime, crm_core_worker,
@@ -111,7 +111,7 @@ return new class extends FlexTenantMigration
             GRANT EXECUTE ON FUNCTION office_ops.resolve_public_booking_token(text) TO crm_core_runtime;
             SQL);
         if ($privileged) {
-            $db->unprepared('SET LOCAL ROLE crm_core_migrator; REVOKE CREATE ON SCHEMA office_ops FROM org_tree_reader');
+            $db->unprepared('SET LOCAL ROLE crm_core_owner; REVOKE CREATE ON SCHEMA office_ops FROM org_tree_reader');
         }
         $db->unprepared('RESET ROLE');
     }
@@ -129,13 +129,14 @@ return new class extends FlexTenantMigration
             ALTER TABLE {$name} ENABLE ROW LEVEL SECURITY;
             ALTER TABLE {$name} FORCE ROW LEVEL SECURITY;
             REVOKE ALL ON {$name} FROM PUBLIC;
-            GRANT SELECT, INSERT, UPDATE, DELETE ON {$name} TO {$roles}, crm_core_migrator, crm_core_maintenance;
+            GRANT SELECT, INSERT, UPDATE, DELETE ON {$name} TO {$roles}, crm_core_migrator;
+            GRANT SELECT, INSERT, UPDATE, DELETE, MAINTAIN ON {$name} TO crm_core_maintenance;
             CREATE POLICY p_{$table}_select ON {$name} FOR SELECT TO {$roles} USING ({$bound} AND {$visible});
             CREATE POLICY p_{$table}_insert ON {$name} FOR INSERT TO {$roles} WITH CHECK ({$bound} AND {$active} AND {$visible});
             CREATE POLICY p_{$table}_update ON {$name} FOR UPDATE TO {$roles}
                 USING ({$bound} AND {$active} AND {$visible}) WITH CHECK ({$bound} AND {$active} AND {$visible});
             CREATE POLICY p_{$table}_delete ON {$name} FOR DELETE TO {$roles} USING ({$bound} AND {$active} AND {$visible});
-            CREATE POLICY p_{$table}_system ON {$name} FOR ALL TO crm_core_migrator, crm_core_maintenance
+            CREATE POLICY p_{$table}_system ON {$name} AS PERMISSIVE FOR ALL TO crm_core_maintenance
                 USING ({$system}) WITH CHECK ({$system});
             SQL;
     }
@@ -144,7 +145,7 @@ return new class extends FlexTenantMigration
     {
         $connection = $this->getConnection();
         $db = DB::connection($connection);
-        $db->unprepared('SET LOCAL ROLE crm_core_migrator');
+        $db->unprepared('SET LOCAL ROLE crm_core_owner');
         $definer = $db->scalar(
             "SELECT prosecdef FROM pg_catalog.pg_proc WHERE oid = 'office_ops.resolve_public_booking_token(text)'::regprocedure",
             [], false,
@@ -152,7 +153,7 @@ return new class extends FlexTenantMigration
         if ($definer === true) {
             $db->unprepared('SET LOCAL ROLE org_tree_reader');
         }
-        $db->unprepared('DROP FUNCTION office_ops.resolve_public_booking_token(text); SET LOCAL ROLE crm_core_migrator');
+        $db->unprepared('DROP FUNCTION office_ops.resolve_public_booking_token(text); SET LOCAL ROLE crm_core_owner');
         $tables = implode(', office_ops.', self::TABLES);
         $db->unprepared("DROP TABLE office_ops.{$tables}; RESET ROLE");
     }

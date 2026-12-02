@@ -353,6 +353,7 @@ return new class extends FlexTenantMigration
             ALTER TABLE crm.$table FORCE ROW LEVEL SECURITY;
             REVOKE ALL ON crm.$table FROM PUBLIC, $runtime, $maintenance;
             GRANT SELECT, INSERT, UPDATE, DELETE ON crm.$table TO $runtime, $maintenance;
+            GRANT MAINTAIN ON TABLE crm.$table TO crm_core_maintenance;
             CREATE POLICY p_{$table}_select ON crm.$table FOR SELECT TO $runtime USING ($account AND $read);
             CREATE POLICY p_{$table}_insert ON crm.$table FOR INSERT TO $runtime WITH CHECK ($write);
             CREATE POLICY p_{$table}_update ON crm.$table FOR UPDATE TO $runtime USING ($write) WITH CHECK ($write);
@@ -374,7 +375,7 @@ return new class extends FlexTenantMigration
                     (OLD.status, OLD.stage_id, OLD.pipeline_id) THEN
                     RETURN NEW;
                 END IF;
-                IF COALESCE(current_setting('app.fsm_guard_token', true), '') = '' AND
+                IF COALESCE(pg_catalog.current_setting('flexcrm.fsm_guard_token', true), '') = '' AND
                     (TG_OP = 'UPDATE' OR NEW.status <> TG_ARGV[0]) THEN
                     RAISE EXCEPTION 'crm_state_machine_required' USING ERRCODE = '42501';
                 END IF;

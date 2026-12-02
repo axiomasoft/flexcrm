@@ -38,7 +38,7 @@ return new class extends FlexTenantMigration
 
     protected function upTenant(ConnectionInterface $db, RlsPolicyBuilder $rls): void
     {
-        (new AuditSchema())->install();
+        (new AuditSchema())->install($db);
     }
 
     protected function downTenant(ConnectionInterface $db): void

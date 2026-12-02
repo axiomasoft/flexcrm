@@ -7,7 +7,7 @@ use FlexChassis\Kernel\Database\FlexTenantMigration;
 use FlexChassis\Kernel\Database\RlsPolicyBuilder;
 use Illuminate\Database\ConnectionInterface;
 use FlexCrm\Modules\Feed\Infrastructure\SocKit\SocKitPanelMigration;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Database\Connection;
 
 return new class extends FlexTenantMigration
 {
@@ -39,11 +39,13 @@ return new class extends FlexTenantMigration
 
     protected function upTenant(ConnectionInterface $db, RlsPolicyBuilder $rls): void
     {
-        (new SocKitPanelMigration())->apply(DB::connection($this->connection), true);
+        assert($db instanceof Connection);
+        (new SocKitPanelMigration())->apply($db, true);
     }
 
     protected function downTenant(ConnectionInterface $db): void
     {
-        (new SocKitPanelMigration())->apply(DB::connection($this->connection), false);
+        assert($db instanceof Connection);
+        (new SocKitPanelMigration())->apply($db, false);
     }
 };

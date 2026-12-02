@@ -135,7 +135,7 @@ return new class extends FlexTenantMigration
                     RAISE EXCEPTION 'invalid_seat_exchange' USING ERRCODE = '22023';
                 END IF;
                 IF NOT pg_catalog.pg_try_advisory_xact_lock(
-                    pg_catalog.hashtextextended('org:member-removal:' || v_account::text, 0)
+                    pg_catalog.hashtextextended('org:member-removal:' || v_account::text, 6101)
                 ) THEN
                     RAISE EXCEPTION 'command_in_progress' USING ERRCODE = '55P03';
                 END IF;

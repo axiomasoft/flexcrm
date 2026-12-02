@@ -110,7 +110,8 @@ return new class extends FlexTenantMigration
                 GRANT USAGE ON SCHEMA ext
                     TO crm_core_owner, crm_core_migrator, crm_core_maintenance, crm_core_runtime, crm_core_worker,
                        office_files_owner, office_files_migrator, office_files_maintenance, office_files_runtime, office_files_worker,
-                       comms_social_owner, comms_social_migrator, comms_social_maintenance, comms_social_runtime, comms_social_worker,
+                       messenger_owner, messenger_migrator, messenger_maintenance, messenger_runtime, messenger_worker,
+                       feed_owner, feed_migrator, feed_maintenance, feed_runtime, feed_worker,
                        ai_gateway_owner, ai_gateway_migrator, ai_gateway_maintenance, ai_gateway_runtime, ai_gateway_worker,
                        org_tree_reader, flexcrm_archiver, flexcrm_replicator;
 
@@ -120,13 +121,15 @@ return new class extends FlexTenantMigration
                 GRANT USAGE ON SCHEMA org
                     TO crm_core_runtime, crm_core_worker, crm_core_maintenance,
                        office_files_runtime, office_files_worker, office_files_maintenance,
-                       comms_social_runtime, comms_social_worker, comms_social_maintenance,
+                       messenger_runtime, messenger_worker, messenger_maintenance,
+                       feed_runtime, feed_worker, feed_maintenance,
                        ai_gateway_runtime, ai_gateway_worker, ai_gateway_maintenance,
                        org_tree_reader, flexcrm_archiver, flexcrm_replicator;
                 GRANT USAGE ON SCHEMA public
                     TO crm_core_runtime, crm_core_worker, crm_core_maintenance, crm_core_migrator,
                        office_files_runtime, office_files_worker, office_files_maintenance,
-                       comms_social_runtime, comms_social_worker, comms_social_maintenance,
+                       messenger_runtime, messenger_worker, messenger_maintenance,
+                       feed_runtime, feed_worker, feed_maintenance,
                        ai_gateway_runtime, ai_gateway_worker, ai_gateway_maintenance,
                        cp_owner, cp_migrator, cp_maintenance,
                        org_tree_reader, flexcrm_archiver, flexcrm_replicator;
@@ -193,7 +196,8 @@ return new class extends FlexTenantMigration
                             AS PERMISSIVE FOR SELECT
                             TO crm_core_runtime, crm_core_worker, crm_core_maintenance,
                                office_files_runtime, office_files_worker, office_files_maintenance,
-                               comms_social_runtime, comms_social_worker, comms_social_maintenance,
+                               messenger_runtime, messenger_worker, messenger_maintenance,
+                               feed_runtime, feed_worker, feed_maintenance,
                                ai_gateway_runtime, ai_gateway_worker, ai_gateway_maintenance,
                                cp_migrator, cp_maintenance, org_tree_reader, flexcrm_archiver, flexcrm_replicator
                             USING (true);
@@ -216,7 +220,8 @@ return new class extends FlexTenantMigration
                 GRANT SELECT ON TABLE public.tenant_binding
                     TO crm_core_runtime, crm_core_worker, crm_core_maintenance,
                        office_files_runtime, office_files_worker, office_files_maintenance,
-                       comms_social_runtime, comms_social_worker, comms_social_maintenance,
+                       messenger_runtime, messenger_worker, messenger_maintenance,
+                       feed_runtime, feed_worker, feed_maintenance,
                        ai_gateway_runtime, ai_gateway_worker, ai_gateway_maintenance,
                        cp_maintenance, org_tree_reader, flexcrm_archiver, flexcrm_replicator;
                 GRANT SELECT, UPDATE ON TABLE public.tenant_binding TO cp_migrator, cp_owner;
@@ -923,7 +928,8 @@ return new class extends FlexTenantMigration
             GRANT EXECUTE ON FUNCTION org.resolve_visible_companies(uuid, uuid, text)
                 TO crm_core_runtime, crm_core_worker, crm_core_maintenance,
                    office_files_runtime, office_files_worker, office_files_maintenance,
-                   comms_social_runtime, comms_social_worker, comms_social_maintenance,
+                   messenger_runtime, messenger_worker, messenger_maintenance,
+                   feed_runtime, feed_worker, feed_maintenance,
                    ai_gateway_runtime, ai_gateway_worker, ai_gateway_maintenance;
 
             GRANT EXECUTE ON FUNCTION org.trg_org_tree_bump_epoch()
@@ -1023,7 +1029,7 @@ return new class extends FlexTenantMigration
                 );
 
             CREATE POLICY p_org_users_system ON org.org_users
-                AS PERMISSIVE FOR ALL TO crm_core_maintenance, crm_core_migrator
+                AS PERMISSIVE FOR ALL TO crm_core_maintenance
                 USING      ((SELECT pg_catalog.current_setting('flexcrm.company_mode', true)) = 'system')
                 WITH CHECK ((SELECT pg_catalog.current_setting('flexcrm.company_mode', true)) = 'system');
 
@@ -1079,7 +1085,7 @@ return new class extends FlexTenantMigration
                 );
 
             CREATE POLICY p_org_companies_system ON org.org_companies
-                AS PERMISSIVE FOR ALL TO crm_core_maintenance, crm_core_migrator
+                AS PERMISSIVE FOR ALL TO crm_core_maintenance
                 USING      ((SELECT pg_catalog.current_setting('flexcrm.company_mode', true)) = 'system')
                 WITH CHECK ((SELECT pg_catalog.current_setting('flexcrm.company_mode', true)) = 'system');
 
@@ -1123,7 +1129,7 @@ return new class extends FlexTenantMigration
                 );
 
             CREATE POLICY p_org_company_members_system ON org.org_company_members
-                AS PERMISSIVE FOR ALL TO crm_core_maintenance, crm_core_migrator
+                AS PERMISSIVE FOR ALL TO crm_core_maintenance
                 USING      ((SELECT pg_catalog.current_setting('flexcrm.company_mode', true)) = 'system')
                 WITH CHECK ((SELECT pg_catalog.current_setting('flexcrm.company_mode', true)) = 'system');
 
@@ -1183,7 +1189,7 @@ return new class extends FlexTenantMigration
 
                     EXECUTE format($p$
                         CREATE POLICY %I ON org.%I
-                            AS PERMISSIVE FOR ALL TO crm_core_maintenance, crm_core_migrator
+                            AS PERMISSIVE FOR ALL TO crm_core_maintenance
                             USING      ((SELECT pg_catalog.current_setting('flexcrm.company_mode', true)) = 'system')
                             WITH CHECK ((SELECT pg_catalog.current_setting('flexcrm.company_mode', true)) = 'system')
                     $p$, 'p_' || v_tbl || '_system', v_tbl);
@@ -1312,7 +1318,7 @@ return new class extends FlexTenantMigration
                 );
 
             CREATE POLICY p_org_settings_system ON org.org_settings
-                AS PERMISSIVE FOR ALL TO crm_core_maintenance, crm_core_migrator
+                AS PERMISSIVE FOR ALL TO crm_core_maintenance
                 USING      ((SELECT pg_catalog.current_setting('flexcrm.company_mode', true)) = 'system')
                 WITH CHECK ((SELECT pg_catalog.current_setting('flexcrm.company_mode', true)) = 'system');
 
@@ -1364,7 +1370,7 @@ return new class extends FlexTenantMigration
 
                     EXECUTE format($p$
                         CREATE POLICY %I ON org.%I
-                            AS PERMISSIVE FOR ALL TO crm_core_maintenance, crm_core_migrator
+                            AS PERMISSIVE FOR ALL TO crm_core_maintenance
                             USING      ((SELECT pg_catalog.current_setting('flexcrm.company_mode', true)) = 'system')
                             WITH CHECK ((SELECT pg_catalog.current_setting('flexcrm.company_mode', true)) = 'system')
                     $p$, 'p_' || v_tbl || '_system', v_tbl);
@@ -1372,9 +1378,53 @@ return new class extends FlexTenantMigration
             END;
             $$;
 
+            -- 4.6b Singleton tables ENABLE+FORCE RLS (4 command-specific InitPlan policies + maintenance)
+            ALTER TABLE org.org_tree_meta ENABLE ROW LEVEL SECURITY;
+            ALTER TABLE org.org_tree_meta FORCE  ROW LEVEL SECURITY;
+
+            CREATE POLICY p_org_tree_meta_select ON org.org_tree_meta
+                AS PERMISSIVE FOR SELECT TO crm_core_runtime, crm_core_worker
+                USING ((SELECT NULLIF(pg_catalog.current_setting('flexcrm.account_id', true), '')::uuid) IS NOT NULL);
+            CREATE POLICY p_org_tree_meta_insert ON org.org_tree_meta
+                AS PERMISSIVE FOR INSERT TO crm_core_runtime, crm_core_worker
+                WITH CHECK (false AND (SELECT NULLIF(pg_catalog.current_setting('flexcrm.account_id', true), '')::uuid) IS NOT NULL);
+            CREATE POLICY p_org_tree_meta_update ON org.org_tree_meta
+                AS PERMISSIVE FOR UPDATE TO crm_core_runtime, crm_core_worker
+                USING (false AND (SELECT NULLIF(pg_catalog.current_setting('flexcrm.account_id', true), '')::uuid) IS NOT NULL)
+                WITH CHECK (false AND (SELECT NULLIF(pg_catalog.current_setting('flexcrm.account_id', true), '')::uuid) IS NOT NULL);
+            CREATE POLICY p_org_tree_meta_delete ON org.org_tree_meta
+                AS PERMISSIVE FOR DELETE TO crm_core_runtime, crm_core_worker
+                USING (false AND (SELECT NULLIF(pg_catalog.current_setting('flexcrm.account_id', true), '')::uuid) IS NOT NULL);
+            CREATE POLICY p_org_tree_meta_system ON org.org_tree_meta
+                AS PERMISSIVE FOR ALL TO crm_core_maintenance
+                USING      ((SELECT pg_catalog.current_setting('flexcrm.company_mode', true)) = 'system')
+                WITH CHECK ((SELECT pg_catalog.current_setting('flexcrm.company_mode', true)) = 'system');
+
+            ALTER TABLE org.org_entitlement_cache ENABLE ROW LEVEL SECURITY;
+            ALTER TABLE org.org_entitlement_cache FORCE  ROW LEVEL SECURITY;
+
+            CREATE POLICY p_org_entitlement_cache_select ON org.org_entitlement_cache
+                AS PERMISSIVE FOR SELECT TO crm_core_runtime, crm_core_worker
+                USING (account_id = (SELECT NULLIF(pg_catalog.current_setting('flexcrm.account_id', true), '')::uuid));
+            CREATE POLICY p_org_entitlement_cache_insert ON org.org_entitlement_cache
+                AS PERMISSIVE FOR INSERT TO crm_core_runtime, crm_core_worker
+                WITH CHECK (account_id = (SELECT NULLIF(pg_catalog.current_setting('flexcrm.account_id', true), '')::uuid));
+            CREATE POLICY p_org_entitlement_cache_update ON org.org_entitlement_cache
+                AS PERMISSIVE FOR UPDATE TO crm_core_runtime, crm_core_worker
+                USING (account_id = (SELECT NULLIF(pg_catalog.current_setting('flexcrm.account_id', true), '')::uuid))
+                WITH CHECK (account_id = (SELECT NULLIF(pg_catalog.current_setting('flexcrm.account_id', true), '')::uuid));
+            CREATE POLICY p_org_entitlement_cache_delete ON org.org_entitlement_cache
+                AS PERMISSIVE FOR DELETE TO crm_core_runtime, crm_core_worker
+                USING (false AND (SELECT NULLIF(pg_catalog.current_setting('flexcrm.account_id', true), '')::uuid) IS NOT NULL);
+            CREATE POLICY p_org_entitlement_cache_system ON org.org_entitlement_cache
+                AS PERMISSIVE FOR ALL TO crm_core_maintenance
+                USING      ((SELECT pg_catalog.current_setting('flexcrm.company_mode', true)) = 'system')
+                WITH CHECK ((SELECT pg_catalog.current_setting('flexcrm.company_mode', true)) = 'system');
+
             -- 4.7 Least-privilege grants
             REVOKE ALL ON ALL TABLES IN SCHEMA org FROM PUBLIC;
             GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA org TO crm_core_runtime, crm_core_worker, crm_core_maintenance;
+            GRANT MAINTAIN ON ALL TABLES IN SCHEMA org TO crm_core_maintenance;
 
             REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON org.org_users FROM crm_core_runtime;
             GRANT SELECT ON org.org_users TO crm_core_runtime;

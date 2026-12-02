@@ -48,11 +48,43 @@ return new class extends FlexTenantMigration
     {
         $db = $this->connection();
         CollaborationTables::create($db, app(CollaborationSchema::class), app(StrictRoomSchema::class));
+        foreach (CollaborationTables::TABLES as $table) {
+            $relation = 'files.'.$table;
+            $db->statement("GRANT SELECT, INSERT, UPDATE, DELETE, MAINTAIN ON TABLE {$relation} TO office_files_maintenance");
+            if ($table === 'v_collaboration_permission_versions') {
+                $db->statement("ALTER POLICY p_{$table}_owner ON {$relation} TO office_files_maintenance");
+                $ownerScope = "(SELECT NULLIF(pg_catalog.current_setting('flexcrm.company_id', true), '')::uuid) IS NOT NULL OR (SELECT pg_catalog.current_setting('flexcrm.company_mode', true)) = 'system'";
+                $db->statement("CREATE POLICY p_{$table}_owner_select ON {$relation} AS PERMISSIVE FOR SELECT TO office_files_owner USING ({$ownerScope})");
+                $db->statement("CREATE POLICY p_{$table}_owner_insert ON {$relation} AS PERMISSIVE FOR INSERT TO office_files_owner WITH CHECK ({$ownerScope})");
+                $db->statement("CREATE POLICY p_{$table}_owner_update ON {$relation} AS PERMISSIVE FOR UPDATE TO office_files_owner USING ({$ownerScope}) WITH CHECK ({$ownerScope})");
+                $db->statement("CREATE POLICY p_{$table}_owner_delete ON {$relation} AS PERMISSIVE FOR DELETE TO office_files_owner USING ({$ownerScope})");
+            } else {
+                $db->statement("ALTER POLICY p_{$table}_system ON {$relation} TO office_files_maintenance");
+            }
+        }
         CollaborationRevocationFunctions::create($db);
         CollaborationMutationTriggers::create($db);
-        $db->unprepared(new WireCommandStore('files', 'files_wire_commands', false)->schemaSql('flexcrm.account_id'));
-        $db->statement('REVOKE ALL ON files.files_wire_commands FROM PUBLIC');
-        $db->statement('GRANT SELECT, INSERT, UPDATE ON files.files_wire_commands TO office_files_runtime, office_files_worker');
+        $wireSql = (string) preg_replace(
+            '/\bCREATE\s+POLICY\s+wire_account_isolation\b.*?;/is',
+            '',
+            (new WireCommandStore('files', 'files_wire_commands', false))->schemaSql('flexcrm.account_id'),
+        );
+        $db->unprepared($wireSql);
+        $wireScope = "account_id = (SELECT NULLIF(pg_catalog.current_setting('flexcrm.account_id', true), '')::uuid)";
+        $rls->forTable('files_wire_commands', 'files_wire')
+            ->forRuntimeRoles(['office_files_runtime', 'office_files_worker'])
+            ->withMaintenanceRole('office_files_maintenance')
+            ->withDenyGuardGuc('flexcrm.account_id')
+            ->allowDelete(false)
+            ->withCustomPredicates(
+                select: $wireScope,
+                insert: $wireScope,
+                updateUsing: $wireScope,
+                updateCheck: $wireScope,
+                delete: $wireScope,
+            )
+            ->applyToTable();
+        $db->statement('GRANT SELECT ON TABLE files.files_wire_commands TO flexcrm_archiver, flexcrm_replicator');
     }
 
     protected function downTenant(ConnectionInterface $db): void

@@ -57,7 +57,7 @@ return new class extends FlexTenantMigration
         $db->unprepared(<<<'SQL'
             SET LOCAL lock_timeout = '2s';
             SET LOCAL statement_timeout = '60s';
-            SET LOCAL ROLE crm_core_migrator;
+            SET LOCAL ROLE crm_core_owner;
             SET LOCAL search_path = pg_catalog, office_ops, ext, pg_temp;
             SQL);
         $ddl = file_get_contents(dirname(__DIR__, 4).'/modules/crm/Attendance/src/Infrastructure/Eloquent/attendance-tables.sql');
@@ -91,14 +91,15 @@ return new class extends FlexTenantMigration
             ALTER TABLE {$name} ENABLE ROW LEVEL SECURITY;
             ALTER TABLE {$name} FORCE ROW LEVEL SECURITY;
             REVOKE ALL ON {$name} FROM PUBLIC;
-            GRANT SELECT, INSERT, UPDATE, DELETE ON {$name} TO {$roles}, crm_core_migrator, crm_core_maintenance;
+            GRANT SELECT, INSERT, UPDATE, DELETE ON {$name} TO {$roles}, crm_core_migrator;
+            GRANT SELECT, INSERT, UPDATE, DELETE, MAINTAIN ON {$name} TO crm_core_maintenance;
             REVOKE TRUNCATE ON {$name} FROM {$roles}, crm_core_migrator, crm_core_maintenance;
             CREATE INDEX idx_{$table}_company ON {$name} (company_id);
             CREATE POLICY p_{$table}_select ON {$name} FOR SELECT TO {$roles} USING ({$read});
             CREATE POLICY p_{$table}_insert ON {$name} FOR INSERT TO {$roles} WITH CHECK ({$write});
             CREATE POLICY p_{$table}_update ON {$name} FOR UPDATE TO {$roles} USING ({$write}) WITH CHECK ({$write});
             CREATE POLICY p_{$table}_delete ON {$name} FOR DELETE TO {$roles} USING ({$write});
-            CREATE POLICY p_{$table}_system ON {$name} FOR ALL TO crm_core_migrator, crm_core_maintenance
+            CREATE POLICY p_{$table}_system ON {$name} AS PERMISSIVE FOR ALL TO crm_core_maintenance
                 USING ({$mode} = 'system') WITH CHECK ({$mode} = 'system');
             SQL;
     }
@@ -107,7 +108,7 @@ return new class extends FlexTenantMigration
     {
         $connection = $this->getConnection();
         $db = DB::connection($connection);
-        $db->unprepared('SET LOCAL ROLE crm_core_migrator');
+        $db->unprepared('SET LOCAL ROLE crm_core_owner');
         $tables = implode(', office_ops.', self::TABLES);
         $db->unprepared("DROP TABLE office_ops.{$tables}; DROP FUNCTION office_ops.att_require_session_transition(); RESET ROLE");
     }

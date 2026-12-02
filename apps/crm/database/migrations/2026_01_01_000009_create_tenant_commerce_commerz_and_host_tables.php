@@ -51,7 +51,7 @@ return new class extends FlexTenantMigration
         $db = DB::connection($this->getConnection());
         $previousRole = $this->enter($db);
         if ($db->scalar("SELECT pg_catalog.to_regnamespace('commerce') IS NULL", [], false) === true) {
-            $db->unprepared('CREATE SCHEMA commerce AUTHORIZATION crm_core_migrator');
+            $db->unprepared('CREATE SCHEMA commerce AUTHORIZATION crm_core_owner');
         }
         $this->runCommerzMigrations($db, 'up');
         $this->installPlacementKey($db);
@@ -95,7 +95,7 @@ return new class extends FlexTenantMigration
         }
         $role = $db->scalar("SELECT current_setting('role')", [], false);
         $db->unprepared(<<<'SQL'
-            SET LOCAL ROLE crm_core_migrator;
+            SET LOCAL ROLE crm_core_owner;
             SET LOCAL search_path = commerce, ext, pg_temp;
             SET LOCAL lock_timeout = '2s';
             SET LOCAL statement_timeout = '60s';
@@ -217,6 +217,7 @@ return new class extends FlexTenantMigration
         $db->unprepared(<<<SQL
             GRANT USAGE ON SCHEMA commerce TO {$roles}, {$systemRoles}, flexcrm_archiver, flexcrm_replicator;
             GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA commerce TO {$roles}, {$systemRoles};
+            GRANT MAINTAIN ON ALL TABLES IN SCHEMA commerce TO crm_core_maintenance;
             GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA commerce TO {$roles}, {$systemRoles};
             REVOKE INSERT, UPDATE, DELETE ON commerce.tcom_company_stores FROM {$roles};
             SQL);
@@ -228,7 +229,7 @@ return new class extends FlexTenantMigration
                 CREATE POLICY p_{$table}_insert ON commerce.{$table} FOR INSERT TO {$roles} WITH CHECK ({$write});
                 CREATE POLICY p_{$table}_update ON commerce.{$table} FOR UPDATE TO {$roles} USING ({$write}) WITH CHECK ({$write});
                 CREATE POLICY p_{$table}_delete ON commerce.{$table} FOR DELETE TO {$roles} USING ({$write});
-                CREATE POLICY p_{$table}_system ON commerce.{$table} FOR ALL TO {$systemRoles} USING ({$system}) WITH CHECK ({$system});
+                CREATE POLICY p_{$table}_system ON commerce.{$table} AS PERMISSIVE FOR ALL TO crm_core_maintenance USING ({$system}) WITH CHECK ({$system});
                 SQL);
         }
     }

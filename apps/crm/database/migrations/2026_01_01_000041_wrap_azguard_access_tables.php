@@ -173,12 +173,13 @@ return new class extends FlexTenantMigration
                 REVOKE ALL ON access.{$table} FROM PUBLIC;
                 GRANT SELECT, INSERT, UPDATE, DELETE ON access.{$table}
                     TO crm_core_runtime, crm_core_worker, crm_core_maintenance, crm_core_migrator;
+                GRANT MAINTAIN ON TABLE access.{$table} TO crm_core_maintenance;
                 GRANT SELECT ON access.{$table} TO flexcrm_archiver, flexcrm_replicator;
                 CREATE POLICY p_{$table}_select ON access.{$table} FOR SELECT TO {$roles} USING ({$account});
                 CREATE POLICY p_{$table}_insert ON access.{$table} FOR INSERT TO {$roles} WITH CHECK ({$account});
                 CREATE POLICY p_{$table}_update ON access.{$table} FOR UPDATE TO {$roles} USING ({$account}) WITH CHECK ({$account});
                 CREATE POLICY p_{$table}_delete ON access.{$table} FOR DELETE TO {$roles} USING ({$account});
-                CREATE POLICY p_{$table}_system ON access.{$table} FOR ALL TO crm_core_maintenance, crm_core_migrator
+                CREATE POLICY p_{$table}_system ON access.{$table} AS PERMISSIVE FOR ALL TO crm_core_maintenance
                     USING ({$system}) WITH CHECK ({$system});
                 SQL);
         }
@@ -200,12 +201,13 @@ return new class extends FlexTenantMigration
         $db->unprepared(<<<SQL
             GRANT SELECT ON access.acc_quota_counters TO crm_core_runtime, crm_core_worker, flexcrm_archiver, flexcrm_replicator;
             GRANT SELECT, INSERT, UPDATE, DELETE ON access.acc_quota_counters TO crm_core_maintenance, crm_core_migrator;
+            GRANT MAINTAIN ON TABLE access.acc_quota_counters TO crm_core_maintenance;
             ALTER POLICY quota_counter_select ON access.acc_quota_counters
                 TO crm_core_runtime, crm_core_worker, crm_core_owner, org_tree_reader USING ({$account} AND {$visible});
             ALTER POLICY quota_counter_insert ON access.acc_quota_counters WITH CHECK ({$active});
             ALTER POLICY quota_counter_update ON access.acc_quota_counters USING ({$active}) WITH CHECK ({$active});
             ALTER POLICY quota_counter_delete ON access.acc_quota_counters USING ({$active});
-            CREATE POLICY p_acc_quota_counters_system ON access.acc_quota_counters FOR ALL TO crm_core_maintenance, crm_core_migrator
+            CREATE POLICY p_acc_quota_counters_system ON access.acc_quota_counters AS PERMISSIVE FOR ALL TO crm_core_maintenance
                 USING ((SELECT pg_catalog.current_setting('flexcrm.company_mode', true)) = 'system')
                 WITH CHECK ((SELECT pg_catalog.current_setting('flexcrm.company_mode', true)) = 'system');
             SQL);
