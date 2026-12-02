@@ -41,7 +41,7 @@ final readonly class WireSignatureVerifier
             throw new WireError('invalid_audience', 403, 'Wire context is addressed to another cell.');
         }
         if (abs($unixMs - $context->issuedAtUnixMs) > self::MAX_SKEW_MS) {
-            throw new WireError('stale_context', 401, 'Wire context timestamp is outside the allowed clock skew.', retryable: true);
+            throw new WireError('stale_context', 401, 'Wire context timestamp is outside the allowed clock skew.', retryable: false);
         }
         if ($enforceNonceReplay) {
             if ($nonceStore === null) {

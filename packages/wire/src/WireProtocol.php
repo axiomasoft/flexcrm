@@ -19,6 +19,7 @@ use FlexChassis\Wire\Signing\WireContextHeader;
 use FlexChassis\Wire\Signing\WireHeaderConfig;
 use FlexChassis\Wire\Signing\WireSignatureVerifier;
 use FlexChassis\Wire\Signing\WireSigner;
+use HashContext;
 use InvalidArgumentException;
 use JsonException;
 use stdClass;
@@ -26,7 +27,6 @@ use stdClass;
 final readonly class WireProtocol
 {
     private const int MAX_REJECTION_BODY_BYTES = 4_194_304;
-    private const int MAX_REJECTION_HEADER_BYTES = 16_384;
 
     private JcsCanonicalizer $jcs;
     private WireContextHeader $contextHeader;
@@ -183,7 +183,7 @@ final readonly class WireProtocol
 
     /**
      * Signs a deterministic pre-handler WireOutcome::NotApplied rejection bound to the exact
-     * raw received headers and body bytes via `request_hash` (`wire-rejection/v1`).
+     * raw received headers and body bytes via `request_hash` (`v1-response`).
      */
     public function rejectRequest(WireRequest $request, WireError $error, ?int $remainingMs = null): WireResponse
     {
@@ -194,36 +194,76 @@ final readonly class WireProtocol
         }
 
         $result = $this->failure($error, $traceparent, WireOutcome::NotApplied);
+        $retryAfter = $result->problem->retry_after ?? null;
+        $requestHash = $this->rejectionRequestHash($request);
+        $requestSignature = $this->safeRequestSignature($request);
+
+        if (strtoupper($request->method) === 'HEAD') {
+            $fields = [
+                'envelope_kind' => 'head_request_rejection',
+                'request_hash' => $requestHash,
+                'outcome' => WireOutcome::NotApplied->value,
+                'retry_after' => $retryAfter,
+            ];
+            $signature = $this->signer->sign(
+                $this->headers->localCell,
+                $this->responseSigningString($requestSignature, $result->status, $fields),
+            );
+
+            return new WireResponse(
+                $result->status,
+                $this->responseHeaders($signature, false, is_int($retryAfter) ? $retryAfter : null),
+                '',
+            );
+        }
+
         $fields = [
             'envelope_kind' => 'request_rejection',
-            'request_hash' => $this->rejectionRequestHash($request, false),
+            'request_hash' => $requestHash,
             'outcome' => WireOutcome::NotApplied->value,
             'problem' => $result->problem,
         ];
 
-        $canonicalUnsigned = $this->jcs->canonicalize(json_encode($fields, JSON_THROW_ON_ERROR), true);
         $signature = $this->signer->sign(
             $this->headers->localCell,
-            self::rejectionSigningString($result->status, $canonicalUnsigned),
+            $this->responseSigningString($requestSignature, $result->status, $fields),
         );
         $envelope = $fields + ['signature_hmac_sha256' => $signature];
 
-        $headers = [
-            'Content-Type' => 'application/json',
-            'Cache-Control' => 'no-store',
-            $this->headers->signature() => $signature,
-            $this->headers->replayed() => 'false',
-        ];
-        $retryAfter = $result->problem->retry_after ?? null;
-        if (is_int($retryAfter)) {
-            $headers['Retry-After'] = (string) $retryAfter;
-        }
-
-        return new WireResponse($result->status, $headers, json_encode($envelope, JSON_THROW_ON_ERROR));
+        return new WireResponse(
+            $result->status,
+            $this->responseHeaders($signature, false, is_int($retryAfter) ? $retryAfter : null),
+            json_encode($envelope, JSON_THROW_ON_ERROR),
+        );
     }
 
     public function response(WireCall $call, WireResult $result): WireResponse
     {
+        $retryAfter = $result->problem->retry_after ?? null;
+        $retryAfterInt = is_int($retryAfter) ? $retryAfter : null;
+
+        if (strtoupper($call->operation->method) === 'HEAD') {
+            $headEnvelope = [
+                'envelope_kind' => 'head_response',
+                'operation_id' => $call->operationId,
+                'input_hash' => $call->inputHash->value,
+                'traceparent' => $call->traceparent,
+                'outcome' => $result->outcome->value,
+                'replayed' => $result->replayed,
+                'retry_after' => $retryAfterInt,
+            ];
+            $signature = $this->signer->sign(
+                $this->headers->localCell,
+                $this->responseSigningString($call->signatureHmacSha256, $result->status, $headEnvelope),
+            );
+
+            return new WireResponse(
+                $result->status,
+                $this->responseHeaders($signature, $result->replayed, $retryAfterInt),
+                '',
+            );
+        }
+
         $envelope = [
             'envelope_kind' => 'response',
             'operation_id' => $call->operationId,
@@ -240,23 +280,21 @@ final readonly class WireProtocol
             $call->signatureHmacSha256, $result->status, $envelope,
         ));
         $envelope['signature_hmac_sha256'] = $signature;
-        $headers = [
-            'Content-Type' => 'application/json',
-            'Cache-Control' => 'no-store',
-            $this->headers->signature() => $signature,
-            $this->headers->replayed() => $result->replayed ? 'true' : 'false',
-        ];
-        $retryAfter = $result->problem->retry_after ?? null;
-        if (is_int($retryAfter)) {
-            $headers['Retry-After'] = (string) $retryAfter;
-        }
 
-        return new WireResponse($result->status, $headers, json_encode($envelope, JSON_THROW_ON_ERROR));
+        return new WireResponse(
+            $result->status,
+            $this->responseHeaders($signature, $result->replayed, $retryAfterInt),
+            json_encode($envelope, JSON_THROW_ON_ERROR),
+        );
     }
 
     public function verifyResponse(WireRequest $request, string $remoteCell, WireResponse $response): WireReceipt
     {
         try {
+            if (strtoupper($request->method) === 'HEAD' && $response->body === '') {
+                return $this->verifyHeadResponse($request, $remoteCell, $response);
+            }
+
             $canonical = $this->jcs->canonicalize($response->body, true);
             $envelope = json_decode($canonical, flags: JSON_THROW_ON_ERROR);
             if (!$envelope instanceof stdClass || !is_string($envelope->signature_hmac_sha256 ?? null)) {
@@ -364,6 +402,114 @@ final readonly class WireProtocol
         ], json_encode($this->failure($error, null)->problem, JSON_THROW_ON_ERROR));
     }
 
+    private function verifyHeadResponse(WireRequest $request, string $remoteCell, WireResponse $response): WireReceipt
+    {
+        $headerSignature = self::extractResponseHeader($response, $this->headers->signature());
+        if ($headerSignature === null || $headerSignature === '') {
+            throw new InvalidArgumentException('Missing signed HEAD response signature.');
+        }
+
+        $replayedHeader = self::extractResponseHeader($response, $this->headers->replayed());
+        $replayed = match ($replayedHeader) {
+            null, 'false' => false,
+            'true' => true,
+            default => throw new InvalidArgumentException('Invalid Wire replayed header.'),
+        };
+
+        $retryAfterHeader = self::extractResponseHeader($response, 'Retry-After');
+        if ($retryAfterHeader === null) {
+            $retryAfter = null;
+        } elseif (preg_match('/\A(?:0|[1-9][0-9]*)\z/', $retryAfterHeader) === 1 && (int) $retryAfterHeader <= 86_400) {
+            $retryAfter = (int) $retryAfterHeader;
+        } else {
+            throw new InvalidArgumentException('Invalid Retry-After header.');
+        }
+
+        if (in_array($response->status, [200, 202], true)) {
+            if ($retryAfter !== null) {
+                throw new InvalidArgumentException('Unexpected Retry-After header on applied HEAD response.');
+            }
+            $signature = $request->header($this->headers->signature()) ?? '';
+            $operationId = $request->header($this->headers->operationId()) ?? '';
+            $trace = $request->header('Traceparent');
+            $hash = new JcsDigest($request->header($this->headers->digest()) ?? '');
+
+            $headEnvelope = [
+                'envelope_kind' => 'head_response',
+                'operation_id' => $operationId,
+                'input_hash' => $hash->value,
+                'traceparent' => $trace,
+                'outcome' => WireOutcome::Applied->value,
+                'replayed' => $replayed,
+                'retry_after' => null,
+            ];
+            $this->verifier->verify(
+                $remoteCell,
+                $headerSignature,
+                $this->responseSigningString($signature, $response->status, $headEnvelope),
+            );
+
+            return new WireReceipt($operationId, $hash, new WireResult($response->status, WireOutcome::Applied, $replayed));
+        }
+
+        if ($response->status < 400 || $response->status > 599 || $replayed) {
+            throw new InvalidArgumentException('Invalid HEAD Wire error response.');
+        }
+
+        $verified = false;
+        try {
+            $signature = $request->header($this->headers->signature()) ?? '';
+            $operationId = $request->header($this->headers->operationId()) ?? '';
+            $trace = $request->header('Traceparent');
+            $hash = new JcsDigest($request->header($this->headers->digest()) ?? '');
+            $headEnvelope = [
+                'envelope_kind' => 'head_response',
+                'operation_id' => $operationId,
+                'input_hash' => $hash->value,
+                'traceparent' => $trace,
+                'outcome' => WireOutcome::NotApplied->value,
+                'replayed' => false,
+                'retry_after' => $retryAfter,
+            ];
+            $this->verifier->verify(
+                $remoteCell,
+                $headerSignature,
+                $this->responseSigningString($signature, $response->status, $headEnvelope),
+            );
+            $verified = true;
+        } catch (InvalidArgumentException|WireError) {
+            $verified = false;
+        }
+
+        if (!$verified) {
+            $headRejection = [
+                'envelope_kind' => 'head_request_rejection',
+                'request_hash' => $this->rejectionRequestHash($request),
+                'outcome' => WireOutcome::NotApplied->value,
+                'retry_after' => $retryAfter,
+            ];
+            $this->verifier->verify(
+                $remoteCell,
+                $headerSignature,
+                $this->responseSigningString($this->safeRequestSignature($request), $response->status, $headRejection),
+            );
+        }
+
+        [$operationId, $digest, $traceparent] = $this->safeReceiptCorrelation($request);
+        $retryable = $retryAfter !== null || $response->status === 429 || $response->status >= 500;
+        $problem = $this->failure(
+            new WireError('http_'.$response->status, $response->status, 'Signed HEAD Wire error response.', $retryable, $retryAfter),
+            $traceparent,
+            WireOutcome::NotApplied,
+        )->problem;
+
+        return new WireReceipt($operationId, $digest, new WireResult(
+            $response->status,
+            WireOutcome::NotApplied,
+            problem: $problem,
+        ));
+    }
+
     /**
      * @param array<string, mixed> $signedFields
      */
@@ -380,18 +526,17 @@ final readonly class WireProtocol
             throw new InvalidArgumentException('Unexpected Wire request_rejection field.');
         }
 
-        $canonicalUnsigned = $this->jcs->canonicalize(json_encode($signedFields, JSON_THROW_ON_ERROR), true);
         $this->verifier->verify(
             $remoteCell,
             $responseSignature,
-            self::rejectionSigningString($response->status, $canonicalUnsigned),
+            $this->responseSigningString($this->safeRequestSignature($request), $response->status, $signedFields),
         );
 
         $requestHash = $envelope->request_hash ?? null;
         if (!is_string($requestHash) || preg_match('/\A[0-9a-f]{64}\z/', $requestHash) !== 1) {
             throw new InvalidArgumentException('Invalid Wire request_rejection hash.');
         }
-        if (!hash_equals($this->rejectionRequestHash($request, true), $requestHash)) {
+        if (!hash_equals($this->rejectionRequestHash($request), $requestHash)) {
             throw new InvalidArgumentException('Wire request_rejection hash does not match the sent request.');
         }
 
@@ -415,17 +560,8 @@ final readonly class WireProtocol
         ));
     }
 
-    private function rejectionRequestHash(WireRequest $r, bool $strictClient): string
+    private function rejectionRequestHash(WireRequest $r): string
     {
-        if ($strictClient && strlen($r->body) > self::MAX_REJECTION_BODY_BYTES) {
-            throw new InvalidArgumentException('Wire request body exceeds rejection hash limit.');
-        }
-
-        $bodyPart = strlen($r->body) <= self::MAX_REJECTION_BODY_BYTES
-            ? "\x01".$r->body
-            : "\x02".pack('J', strlen($r->body)).substr($r->body, 0, 4096);
-
-        $parts = [$r->method, $r->path, $bodyPart];
         $headerNames = [
             $this->headers->context(),
             $this->headers->signature(),
@@ -440,54 +576,60 @@ final readonly class WireProtocol
             $headerNames[] = 'Idempotency-Key';
         }
 
-        foreach ($headerNames as $name) {
-            if ($strictClient) {
-                $value = $r->header($name);
-                if ($value !== null && strlen($value) > self::MAX_REJECTION_HEADER_BYTES) {
-                    throw new InvalidArgumentException('Wire request header exceeds rejection hash limit.');
-                }
-                $parts[] = $value === null ? "\x00" : "\x01".$value;
-                continue;
-            }
-
-            try {
-                $value = $r->header($name);
-                if ($value === null) {
-                    $parts[] = "\x00";
-                } elseif (strlen($value) <= self::MAX_REJECTION_HEADER_BYTES) {
-                    $parts[] = "\x01".$value;
-                } else {
-                    $parts[] = "\x02oversize:".pack('N', strlen($value)).hash('sha256', substr($value, 0, 4096), true);
-                }
-            } catch (WireError) {
-                $parts[] = "\x02repeated:".$this->rawHeaderValuesFingerprint($r, $name);
-            }
-        }
-
         $hash = hash_init('sha256');
         hash_update($hash, "wire-rejection-request/v1\0");
-        foreach ($parts as $part) {
-            hash_update($hash, pack('N', strlen($part)));
-            hash_update($hash, $part);
+        self::hashPart($hash, $r->method);
+        self::hashPart($hash, $r->path);
+        self::hashPart($hash, $r->body);
+
+        foreach ($headerNames as $name) {
+            $values = [];
+            foreach ($r->headers as $key => $value) {
+                if (strcasecmp($key, $name) !== 0) {
+                    continue;
+                }
+                foreach ((array) $value as $item) {
+                    $values[] = $item;
+                }
+            }
+            hash_update($hash, pack('N', count($values)));
+            foreach ($values as $item) {
+                self::hashPart($hash, $item);
+            }
         }
 
         return hash_final($hash);
     }
 
-    private function rawHeaderValuesFingerprint(WireRequest $r, string $name): string
+    private static function hashPart(HashContext $hash, string $part): void
     {
-        $ctx = hash_init('sha256');
-        foreach ($r->headers as $key => $value) {
-            if (strcasecmp($key, $name) !== 0) {
-                continue;
-            }
-            foreach ((array) $value as $item) {
-                $slice = substr($item, 0, self::MAX_REJECTION_HEADER_BYTES);
-                hash_update($ctx, pack('N', strlen($item)).$slice);
-            }
+        hash_update($hash, pack('J', strlen($part)));
+        hash_update($hash, $part);
+    }
+
+    /** @return array<string, string> */
+    private function responseHeaders(string $signature, bool $replayed, ?int $retryAfter): array
+    {
+        $headers = [
+            'Content-Type' => 'application/json',
+            'Cache-Control' => 'no-store',
+            $this->headers->signature() => $signature,
+            $this->headers->replayed() => $replayed ? 'true' : 'false',
+        ];
+        if ($retryAfter !== null) {
+            $headers['Retry-After'] = (string) $retryAfter;
         }
 
-        return hash_final($ctx, true);
+        return $headers;
+    }
+
+    private function safeRequestSignature(WireRequest $request): string
+    {
+        try {
+            return $request->header($this->headers->signature()) ?? '';
+        } catch (WireError) {
+            return '';
+        }
     }
 
     /** @return array{string, JcsDigest, ?string} */
@@ -603,11 +745,6 @@ final readonly class WireProtocol
         return implode("\n", [
             'v1', $operation->method, $operation->path, $context, $idempotencyKey ?? '', $digest->value, (string) $deadlineMs,
         ]);
-    }
-
-    private static function rejectionSigningString(int $status, string $canonicalUnsignedJson): string
-    {
-        return "wire-rejection/v1\n".$status."\n".hash('sha256', $canonicalUnsignedJson);
     }
 
     private function verifyResponseContext(mixed $claims, string $remoteCell): void

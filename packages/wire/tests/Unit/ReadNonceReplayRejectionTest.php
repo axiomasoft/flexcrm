@@ -80,9 +80,70 @@ final class ReadNonceReplayRejectionTest extends TestCase
         self::assertFalse($replayReceipt->result->problem->retryable ?? true);
         self::assertSame(1, $handled);
 
-        // After 65s TTL expires, ring allows the key again.
+        // After 65s TTL expires, ring allows the original nonce to be reclaimed.
+        $rawContext = $readReq->header('AppWire-Context');
+        self::assertIsString($rawContext);
+        $decodedContext = json_decode(base64_decode(strtr($rawContext, '-_', '+/'), true) ?: '', true, flags: JSON_THROW_ON_ERROR);
+        self::assertIsArray($decodedContext);
+        $originalNonce = $decodedContext['nonce'] ?? null;
+        self::assertIsString($originalNonce);
+        $namespace = F::TARGET_CELL.':'.F::CALLER_CELL;
+
+        $ns += (WireSignatureVerifier::NONCE_TTL_MS - 15_000) * 1_000_000 - 1;
+        self::assertFalse($ring->claimOnce($namespace, $originalNonce, WireSignatureVerifier::NONCE_TTL_MS));
+
+        $ns += 1;
+        self::assertTrue($ring->claimOnce($namespace, $originalNonce, WireSignatureVerifier::NONCE_TTL_MS));
+    }
+
+    public function testFullInMemoryNonceRingFailsClosedWithoutEvictingLiveNonces(): void
+    {
+        $ns = 1_000_000_000;
+        $ring = new InMemoryRingNonceStore(maxEntries: 2, nowNs: static function () use (&$ns): int {
+            return $ns;
+        });
+
+        self::assertTrue($ring->claimOnce('app-b:app-a', 'nonce-1', WireSignatureVerifier::NONCE_TTL_MS));
+        self::assertTrue($ring->claimOnce('app-b:app-a', 'nonce-2', WireSignatureVerifier::NONCE_TTL_MS));
+
+        // Ring is full of unexpired entries: must throw instead of evicting nonce-1.
+        try {
+            $ring->claimOnce('app-b:app-a', 'nonce-3', WireSignatureVerifier::NONCE_TTL_MS);
+            self::fail('Expected RuntimeException when in-memory nonce ring is full.');
+        } catch (RuntimeException $e) {
+            self::assertStringContainsString('capacity', strtolower($e->getMessage()));
+        }
+
+        // Live nonces remain protected against replay within the 65s window.
+        self::assertFalse($ring->claimOnce('app-b:app-a', 'nonce-1', WireSignatureVerifier::NONCE_TTL_MS));
+        self::assertFalse($ring->claimOnce('app-b:app-a', 'nonce-2', WireSignatureVerifier::NONCE_TTL_MS));
+
+        // Caller via WireKernel receives signed retryable 503 replay_guard_unavailable.
+        $f = new F();
+        $sender = $f->protocol(F::CALLER_CELL);
+        $receiver = $f->protocol(F::TARGET_CELL, F::NOW, $ring);
+        $readOp = F::operation(mutation: false);
+        $readReq = $sender->request($readOp, $f->context(), F::OPERATION_ID, null, '{}', 500, F::TRACE);
+        $kernel = new WireKernel(
+            $receiver,
+            new SQLiteConnection(new PDO('sqlite::memory:')),
+            new WireCommandStore('integration', 'test_wire_commands', false),
+            $this->createStub(AuthorizerInterface::class),
+            $this->createStub(EpochFenceReaderInterface::class),
+            F::scope(...),
+        );
+
+        $res = $kernel->handle($readReq, $readOp, static fn (): WireResult => self::fail('Handler must not run when ring is full.'));
+        $receipt = $sender->verifyResponse($readReq, F::TARGET_CELL, $res);
+        self::assertSame(503, $receipt->result->status);
+        self::assertSame(WireOutcome::NotApplied, $receipt->result->outcome);
+        self::assertSame('replay_guard_unavailable', $receipt->result->problem->error_code ?? null);
+        self::assertTrue($receipt->result->problem->retryable ?? false);
+
+        // Once expired, slots are freed and both new and original nonces can be claimed again.
         $ns += WireSignatureVerifier::NONCE_TTL_MS * 1_000_000;
-        self::assertTrue($ring->claimOnce('ns', 'fresh-after-expiry', 1000));
+        self::assertTrue($ring->claimOnce('app-b:app-a', 'nonce-3', WireSignatureVerifier::NONCE_TTL_MS));
+        self::assertTrue($ring->claimOnce('app-b:app-a', 'nonce-1', WireSignatureVerifier::NONCE_TTL_MS));
     }
 
     public function testMissingOrFailingNonceStoreFailsClosedWithRetryable503(): void

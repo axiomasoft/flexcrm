@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace FlexChassis\Wire\Tests\Unit;
 
+use FlexChassis\Wire\Jcs\JcsCanonicalizer;
 use FlexChassis\Wire\Jcs\JcsDigest;
 use FlexChassis\Wire\Server\AuthorizerInterface;
 use FlexChassis\Wire\Server\EpochFenceReaderInterface;
 use FlexChassis\Wire\Server\WireCommandStore;
 use FlexChassis\Wire\Server\WireKernel;
+use FlexChassis\Wire\Signing\WireSignatureVerifier;
 use FlexChassis\Wire\Tests\Support\WireFixture as F;
 use FlexChassis\Wire\WireError;
 use FlexChassis\Wire\WireOperation;
@@ -79,6 +81,18 @@ final class SignedFourXxAndMitmRejectionTest extends TestCase
             },
             401,
             'invalid_signature',
+        ];
+
+        yield 'stale_context' => [
+            static function (F $f): array {
+                $op = F::operation();
+                $staleContext = $f->context(['issued_at_unix_ms' => F::NOW - WireSignatureVerifier::MAX_SKEW_MS - 1]);
+                $req = $f->request(context: $staleContext, operation: $op);
+
+                return [$req, $op];
+            },
+            401,
+            'stale_context',
         ];
     }
 
@@ -214,6 +228,127 @@ final class SignedFourXxAndMitmRejectionTest extends TestCase
         self::assertSame(502, $receipt->result->status);
         self::assertSame('response_signature_invalid', $receipt->result->problem->error_code ?? null);
         self::assertTrue($receipt->result->problem->retryable ?? false);
+    }
+
+    public function testPreHandlerFourXxRejectionUsesV1ResponseDomainSeparatorAndRejectsLegacyDomain(): void
+    {
+        $f = new F();
+        $kernel = $this->kernel($f);
+        $sender = $f->protocol(F::CALLER_CELL);
+        $verifier = new WireSignatureVerifier($f);
+        $jcs = new JcsCanonicalizer();
+
+        $badDeadlineReq = F::header($f->request(), 'AppWire-Deadline-Remaining-Ms', 'invalid');
+        $response = $kernel->handle(
+            $badDeadlineReq,
+            F::operation(),
+            static fn (): WireResult => self::fail('Handler must not run.'),
+        );
+        self::assertSame(400, $response->status);
+
+        $decoded = json_decode($response->body, true, flags: JSON_THROW_ON_ERROR);
+        self::assertIsArray($decoded);
+        $signature = $decoded['signature_hmac_sha256'] ?? null;
+        self::assertIsString($signature);
+        unset($decoded['signature_hmac_sha256']);
+
+        $canonicalUnsigned = $jcs->canonicalize(json_encode($decoded, JSON_THROW_ON_ERROR), true);
+        $expectedV1ResponseSigningString = "v1-response\n"
+            .($badDeadlineReq->header('AppWire-Signature') ?? '')
+            ."\n".$response->status
+            ."\n".JcsDigest::ofCanonical($canonicalUnsigned)->value;
+
+        $verifier->verify(F::TARGET_CELL, $signature, $expectedV1ResponseSigningString);
+
+        $receipt = $sender->verifyResponse($badDeadlineReq, F::TARGET_CELL, $response);
+        self::assertSame(WireOutcome::NotApplied, $receipt->result->outcome);
+        self::assertSame(400, $receipt->result->status);
+        self::assertFalse($receipt->result->problem->retryable ?? true);
+
+        // Legacy 'wire-rejection/v1' domain separator must NOT authenticate.
+        $legacySig = 'v1;kid=active;sig='.$f->signingKey(F::TARGET_CELL)->mac(
+            "wire-rejection/v1\n".$response->status."\n".hash('sha256', $canonicalUnsigned),
+        );
+        $legacyPayload = $decoded + ['signature_hmac_sha256' => $legacySig];
+        $legacyResponse = new WireResponse(
+            $response->status,
+            ['AppWire-Signature' => $legacySig, 'Content-Type' => 'application/json'],
+            json_encode($legacyPayload, JSON_THROW_ON_ERROR),
+        );
+        $legacyReceipt = $sender->verifyResponse($badDeadlineReq, F::TARGET_CELL, $legacyResponse);
+        self::assertSame(WireOutcome::Unknown, $legacyReceipt->result->outcome);
+        self::assertSame(502, $legacyReceipt->result->status);
+    }
+
+    public function testOversizedBodyOversizedHeaderAndRepeatedHeaderRejectionsAuthenticateCleanly(): void
+    {
+        $f = new F();
+        $kernel = $this->kernel($f);
+        $sender = $f->protocol(F::CALLER_CELL);
+        $op = F::operation();
+
+        // 1. Oversized body (> 4 MiB): authenticates cleanly on matching client request, detects tampering past 4 KiB.
+        $oversizedBody = '{"blob":"'.str_repeat('x', 4_300_000).'"}';
+        $base = $f->request();
+        $oversizedBodyReq = new WireRequest($base->method, $base->path, $base->headers, $oversizedBody);
+        $oversizedBodyResp = $kernel->handle($oversizedBodyReq, $op, static fn (): WireResult => self::fail('No handler'));
+        self::assertSame(400, $oversizedBodyResp->status);
+
+        $oversizedBodyReceipt = $sender->verifyResponse($oversizedBodyReq, F::TARGET_CELL, $oversizedBodyResp);
+        self::assertSame(WireOutcome::NotApplied, $oversizedBodyReceipt->result->outcome);
+        self::assertSame(400, $oversizedBodyReceipt->result->status);
+        self::assertFalse($oversizedBodyReceipt->result->problem->retryable ?? true);
+
+        $tamperedLateByte = substr_replace($oversizedBody, 'Y', 4_250_000, 1);
+        $tamperedBodyReq = new WireRequest($base->method, $base->path, $base->headers, $tamperedLateByte);
+        self::assertSame(
+            WireOutcome::Unknown,
+            $sender->verifyResponse($tamperedBodyReq, F::TARGET_CELL, $oversizedBodyResp)->result->outcome,
+        );
+
+        // 2. Oversized header (> 16 KiB): authenticates cleanly on matching client request, detects tampering past 16 KiB.
+        $oversizedHeaderVal = str_repeat('h', 20_000);
+        $oversizedHeaderReq = F::header($base, 'AppWire-Idempotency-Key', $oversizedHeaderVal);
+        $oversizedHeaderResp = $kernel->handle($oversizedHeaderReq, $op, static fn (): WireResult => self::fail('No handler'));
+        self::assertSame(400, $oversizedHeaderResp->status);
+
+        $oversizedHeaderReceipt = $sender->verifyResponse($oversizedHeaderReq, F::TARGET_CELL, $oversizedHeaderResp);
+        self::assertSame(WireOutcome::NotApplied, $oversizedHeaderReceipt->result->outcome);
+        self::assertFalse($oversizedHeaderReceipt->result->problem->retryable ?? true);
+
+        $tamperedHeaderReq = F::header($base, 'AppWire-Idempotency-Key', substr_replace($oversizedHeaderVal, 'Z', 19_000, 1));
+        self::assertSame(
+            WireOutcome::Unknown,
+            $sender->verifyResponse($tamperedHeaderReq, F::TARGET_CELL, $oversizedHeaderResp)->result->outcome,
+        );
+
+        // 3. Repeated header: authenticates cleanly on matching client request, detects tampering on second value.
+        $sig = $base->header('AppWire-Signature');
+        self::assertIsString($sig);
+        $repeatedReq = new WireRequest(
+            $base->method,
+            $base->path,
+            [...$base->headers, 'appwire-signature' => [$sig.'_second']],
+            $base->body,
+        );
+        $repeatedResp = $kernel->handle($repeatedReq, $op, static fn (): WireResult => self::fail('No handler'));
+        self::assertSame(400, $repeatedResp->status);
+
+        $repeatedReceipt = $sender->verifyResponse($repeatedReq, F::TARGET_CELL, $repeatedResp);
+        self::assertSame(WireOutcome::NotApplied, $repeatedReceipt->result->outcome);
+        self::assertSame('invalid_header', $repeatedReceipt->result->problem->error_code ?? null);
+        self::assertFalse($repeatedReceipt->result->problem->retryable ?? true);
+
+        $tamperedRepeatedReq = new WireRequest(
+            $base->method,
+            $base->path,
+            [...$base->headers, 'appwire-signature' => [$sig.'_tampered']],
+            $base->body,
+        );
+        self::assertSame(
+            WireOutcome::Unknown,
+            $sender->verifyResponse($tamperedRepeatedReq, F::TARGET_CELL, $repeatedResp)->result->outcome,
+        );
     }
 
     private function kernel(F $f): WireKernel

@@ -35,8 +35,11 @@ final class InMemoryRingNonceStore implements NonceReplayStoreInterface
         $now = ($this->nowNs)();
         $key = $namespace.':'.$nonce;
 
-        if (isset($this->seen[$key]) && $this->seen[$key] > $now) {
-            return false;
+        if (isset($this->seen[$key])) {
+            if ($this->seen[$key] > $now) {
+                return false;
+            }
+            unset($this->seen[$key]);
         }
 
         foreach ($this->seen as $k => $exp) {
@@ -55,8 +58,8 @@ final class InMemoryRingNonceStore implements NonceReplayStoreInterface
             }
         }
 
-        while (count($this->seen) >= $this->maxEntries) {
-            array_shift($this->seen);
+        if (count($this->seen) >= $this->maxEntries) {
+            throw new RuntimeException('In-memory nonce replay ring capacity exhausted.');
         }
 
         $this->seen[$key] = $now + $ttlMs * 1_000_000;
