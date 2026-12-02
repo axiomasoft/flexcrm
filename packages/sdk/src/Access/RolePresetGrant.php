@@ -52,8 +52,8 @@ final readonly class RolePresetGrant
      */
     private static function assertPermissionKeys(array $permissionKeys): void
     {
-        if ($permissionKeys === [] || ! array_is_list($permissionKeys)) {
-            throw new InvalidArgumentException('RolePresetGrant permissionKeys must be a non-empty list.');
+        if (! array_is_list($permissionKeys)) {
+            throw new InvalidArgumentException('RolePresetGrant permissionKeys must be a list.');
         }
 
         $seen = [];

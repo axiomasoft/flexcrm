@@ -112,10 +112,14 @@ final class PermissionKeyValidationTest extends TestCase
         self::assertSame(['sales.deals.read', 'sales.deal.move_stage'], $grant->permissionKeys);
         self::assertTrue($grant->assignByDefault);
 
+        $emptyGrant = new RolePresetGrant('guest_viewer', []);
+        self::assertSame([], $emptyGrant->permissionKeys);
+        self::assertFalse($emptyGrant->assignByDefault);
+
         $this->assertThrows(static fn (): RolePresetGrant => new RolePresetGrant('super_admin', ['sales.deals.read']));
         $this->assertThrows(static fn (): RolePresetGrant => new RolePresetGrant('account_owner', ['sales.deals.read']));
         $this->assertThrows(static fn (): RolePresetGrant => new RolePresetGrant('Sales Manager', ['sales.deals.read']));
-        $this->assertThrows(static fn (): RolePresetGrant => new RolePresetGrant('sales_manager', []));
+        $this->assertThrows(static fn (): RolePresetGrant => new RolePresetGrant('sales_manager', [1 => 'sales.deals.read'])); // @phpstan-ignore argument.type
         $this->assertThrows(static fn (): RolePresetGrant => new RolePresetGrant('sales_manager', ['sales.read']));
         $this->assertThrows(static fn (): RolePresetGrant => new RolePresetGrant('sales_manager', ['sales.deals.read', 'sales.deals.read']));
     }
@@ -152,6 +156,17 @@ final class PermissionKeyValidationTest extends TestCase
         );
         self::assertTrue($tab->slot->isEntityScoped());
         self::assertSame(['sales.deal', 'sp.equipment_rental'], $tab->targetEntityTypes);
+
+        $defaultTab = new AppPlacementDescriptor(
+            placementId: 'aifina.entity.summary_tab',
+            appSlug: 'aifina',
+            slot: PlacementSlot::ENTITY_CARD_TAB,
+            surfaceMode: PlacementSurfaceMode::SANDBOXED_IFRAME,
+            title: 'Summary',
+            entrypoint: 'https://aifina.example.test/embed/tab',
+        );
+        self::assertSame([], $defaultTab->targetEntityTypes);
+        self::assertSame(PlacementSlot::ENTITY_CARD_TAB, $defaultTab->slot);
     }
 
     public function test_all_placement_slots_and_surface_modes(): void
@@ -174,9 +189,11 @@ final class PermissionKeyValidationTest extends TestCase
         yield 'empty title' => [static fn (): AppPlacementDescriptor => self::placement(title: '')];
         yield 'entrypoint with space' => [static fn (): AppPlacementDescriptor => self::placement(entrypoint: 'sales/Deals Page')];
         yield 'iframe without https' => [static fn (): AppPlacementDescriptor => self::placement(mode: PlacementSurfaceMode::SANDBOXED_IFRAME, entrypoint: 'http://partner.test/app')];
+        yield 'iframe bare https scheme' => [static fn (): AppPlacementDescriptor => self::placement(mode: PlacementSurfaceMode::SANDBOXED_IFRAME, entrypoint: 'https://')];
+        yield 'iframe empty host with path' => [static fn (): AppPlacementDescriptor => self::placement(mode: PlacementSurfaceMode::SANDBOXED_IFRAME, entrypoint: 'https:///embed')];
+        yield 'iframe invalid host' => [static fn (): AppPlacementDescriptor => self::placement(mode: PlacementSurfaceMode::SANDBOXED_IFRAME, entrypoint: 'https://bad_host/embed')];
         yield 'malformed app slot' => [static fn (): AppPlacementDescriptor => self::placement(appSlot: 'accounting')];
         yield 'two segment permission' => [static fn (): AppPlacementDescriptor => self::placement(permission: 'sales.read')];
-        yield 'entity slot without targets' => [static fn (): AppPlacementDescriptor => self::placement(slot: PlacementSlot::ENTITY_CARD_TAB)];
         yield 'global slot with targets' => [static fn (): AppPlacementDescriptor => self::placement(targets: ['sales.deal'])];
         yield 'malformed target' => [static fn (): AppPlacementDescriptor => self::placement(slot: PlacementSlot::ENTITY_CARD_ACTION, targets: ['deal'])];
         yield 'duplicate target' => [static fn (): AppPlacementDescriptor => self::placement(slot: PlacementSlot::ENTITY_CARD_ACTION, targets: ['sales.deal', 'sales.deal'])];

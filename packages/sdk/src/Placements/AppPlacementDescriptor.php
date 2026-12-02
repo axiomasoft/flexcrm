@@ -25,7 +25,7 @@ final readonly class AppPlacementDescriptor
     private const string HTTPS_PREFIX = 'https://';
 
     /**
-     * @param list<string> $targetEntityTypes Unique `<domain>.<entity>` keys; required for entity-scoped slots, empty otherwise
+     * @param list<string> $targetEntityTypes Unique `<domain>.<entity>` keys; optional for entity-scoped slots (empty targets all), empty for global slots
      *
      * @throws InvalidArgumentException when an identifier, entrypoint, guard, target or sort order is invalid
      */
@@ -63,8 +63,8 @@ final readonly class AppPlacementDescriptor
             throw new InvalidArgumentException('AppPlacementDescriptor entrypoint must be a non-empty printable string without whitespace.');
         }
 
-        if ($surfaceMode === PlacementSurfaceMode::SANDBOXED_IFRAME && ! str_starts_with($entrypoint, self::HTTPS_PREFIX)) {
-            throw new InvalidArgumentException('AppPlacementDescriptor sandboxed_iframe entrypoint must be an https:// URL.');
+        if ($surfaceMode === PlacementSurfaceMode::SANDBOXED_IFRAME) {
+            self::assertSandboxedIframeEntrypoint($entrypoint);
         }
 
         if ($requiredAppSlot !== null && preg_match(RequiresEntitlement::APP_SLOT_PATTERN, $requiredAppSlot) !== 1) {
@@ -88,6 +88,32 @@ final readonly class AppPlacementDescriptor
         }
     }
 
+    private static function assertSandboxedIframeEntrypoint(string $entrypoint): void
+    {
+        if (! str_starts_with($entrypoint, self::HTTPS_PREFIX)
+            || filter_var($entrypoint, FILTER_VALIDATE_URL) === false) {
+            throw new InvalidArgumentException('AppPlacementDescriptor sandboxed_iframe entrypoint must be an https:// URL with a valid host.');
+        }
+
+        $parts = parse_url($entrypoint);
+        $host = is_array($parts) ? ($parts['host'] ?? null) : null;
+        if (! is_array($parts)
+            || ($parts['scheme'] ?? null) !== 'https'
+            || ! is_string($host)
+            || $host === '') {
+            throw new InvalidArgumentException('AppPlacementDescriptor sandboxed_iframe entrypoint must be an https:// URL with a valid host.');
+        }
+
+        $bareHost = str_starts_with($host, '[') && str_ends_with($host, ']')
+            ? substr($host, 1, -1)
+            : $host;
+
+        if (filter_var($bareHost, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME) === false
+            && filter_var($bareHost, FILTER_VALIDATE_IP) === false) {
+            throw new InvalidArgumentException('AppPlacementDescriptor sandboxed_iframe entrypoint must be an https:// URL with a valid host.');
+        }
+    }
+
     /**
      * Runtime guard: list shape, key format, uniqueness and slot scoping are re-checked beyond static typing.
      *
@@ -97,13 +123,6 @@ final readonly class AppPlacementDescriptor
     {
         if (! array_is_list($targets)) {
             throw new InvalidArgumentException('AppPlacementDescriptor targetEntityTypes must be a list.');
-        }
-
-        if ($slot->isEntityScoped() && $targets === []) {
-            throw new InvalidArgumentException(sprintf(
-                'AppPlacementDescriptor entity-scoped slot "%s" requires explicit targetEntityTypes.',
-                $slot->value,
-            ));
         }
 
         if (! $slot->isEntityScoped() && $targets !== []) {

@@ -211,6 +211,9 @@ final class EntityRefValidationTest extends TestCase
         $full = new EntitySummaryItem($ref, 'KS-2 #42', 'Object Alpha', 'signed', '2026-12-02T13:17:18.123456+04:00', 3);
         self::assertFalse($full->redactedBadge);
         self::assertSame('signed', $full->statusBadge);
+
+        $nanos = new EntitySummaryItem($ref, 'KS-2 #43', null, null, '2026-12-02T13:17:18.123456789+04:00', 4);
+        self::assertSame('2026-12-02T13:17:18.123456789+04:00', $nanos->updatedAtIso);
     }
 
     public function test_summary_item_rejects_malformed_or_leaking_values(): void
@@ -219,6 +222,7 @@ final class EntityRefValidationTest extends TestCase
 
         $this->assertThrows(static fn (): EntitySummaryItem => new EntitySummaryItem($ref, ' ', null, null, '2026-12-02T09:17:18Z', 1));
         $this->assertThrows(static fn (): EntitySummaryItem => new EntitySummaryItem($ref, 'Deal', null, null, '2026-12-02 09:17:18', 1));
+        $this->assertThrows(static fn (): EntitySummaryItem => new EntitySummaryItem($ref, 'Deal', null, null, '2026-12-02T09:17:18.Z', 1));
         $this->assertThrows(static fn (): EntitySummaryItem => new EntitySummaryItem($ref, 'Deal', null, null, '2026-02-30T09:17:18Z', 1));
         $this->assertThrows(static fn (): EntitySummaryItem => new EntitySummaryItem($ref, 'Deal', null, null, '2026-12-02T09:17:18Z', -1));
         $this->assertThrows(static fn (): EntitySummaryItem => new EntitySummaryItem($ref, 'Deal', 'Secret margin', null, '2026-12-02T09:17:18Z', 1, true));

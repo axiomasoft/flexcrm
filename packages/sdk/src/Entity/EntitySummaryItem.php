@@ -14,7 +14,7 @@ use InvalidArgumentException;
  */
 final readonly class EntitySummaryItem
 {
-    private const string RFC3339_PATTERN = '/^(\d{4})-(\d{2})-(\d{2})T([01]\d|2[0-3]):[0-5]\d:[0-5]\d(\.\d{1,6})?(Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/D';
+    private const string RFC3339_PATTERN = '/^(\d{4})-(\d{2})-(\d{2})T([01]\d|2[0-3]):[0-5]\d:[0-5]\d(\.\d+)?(Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/D';
 
     /**
      * @throws InvalidArgumentException when the summary is malformed or a redacted badge leaks protected fields
