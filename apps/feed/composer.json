@@ -21,10 +21,10 @@
         "axiomasoft/sockit-groups": "0.1.0",
         "axiomasoft/sockit-posts": "0.1.0",
         "axiomasoft/sockit-reactions": "0.1.0",
-        "flexcrm/audit": "*@dev",
-        "flexcrm/company-feed": "*@dev",
-        "flexcrm/messenger": "*@dev",
-        "flexcrm/notifications": "*@dev"
+        "flexcrm/mod-audit": "*@dev",
+        "flexcrm/mod-feed": "*@dev",
+        "flexcrm/mod-messenger": "*@dev",
+        "flexcrm/mod-notifications": "*@dev"
     },
     "conflict": {
         "axiomasoft/corex": "*"
@@ -55,28 +55,28 @@
         },
         {
             "type": "path",
-            "url": "../../modules/feed",
+            "url": "../../modules/feed/Feed",
             "options": {
                 "symlink": true
             }
         },
         {
             "type": "path",
-            "url": "../../modules/audit",
+            "url": "../../modules/feed/Audit",
             "options": {
                 "symlink": true
             }
         },
         {
             "type": "path",
-            "url": "../../modules/messenger",
+            "url": "../../modules/messenger/Messenger",
             "options": {
                 "symlink": true
             }
         },
         {
             "type": "path",
-            "url": "../../modules/notifications",
+            "url": "../../modules/messenger/Notifications",
             "options": {
                 "symlink": true
             }

@@ -34,7 +34,7 @@ return [
     ],
     'redis' => [
         'client' => env('REDIS_CLIENT', 'phpredis'),
-        'reverb_state' => (require dirname(__DIR__, 3).'/modules/notifications/config/reverb-state.php') + [
+        'reverb_state' => (require dirname(__DIR__, 3).'/modules/messenger/Notifications/config/reverb-state.php') + [
             'read_timeout' => 1,
             // Shared with the broker and jobs issued before the cell split.
             'prefix' => 'comms_',

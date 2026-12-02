@@ -10,7 +10,7 @@ use FlexChassis\Wire\Jcs\JcsCanonicalizer;
 use FlexCrm\Modules\Messenger\Application\Pipeline\ValidateTariffEntitlementStage;
 use FlexCrm\Modules\Messenger\Domain\{MessengerAccess, MessengerProblem};
 use FlexCrm\Modules\Messenger\Infrastructure\Mcp\MessengerMcpToolContributor;
-use FlexCrm\Modules\Messenger\Presentation\Http\Erasure\{RequireMessengerTariff, RequireOmnichannelWebhookEntitlement};
+use FlexCrm\Modules\Messenger\Presentation\Http\Middleware\{RequireMessengerTariff, RequireOmnichannelWebhookEntitlement};
 use FlexCrm\Modules\Messenger\Presentation\Http\EntityDiscussions\EntityDiscussionRoutes;
 use FlexCrm\Modules\Notifications\Infrastructure\Mcp\NotificationsMcpToolContributor;
 use Illuminate\Config\Repository;

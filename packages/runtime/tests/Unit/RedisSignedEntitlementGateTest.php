@@ -1,0 +1,254 @@
+<?php
+
+declare(strict_types=1);
+
+namespace FlexChassis\Runtime\Tests;
+
+use FlexChassis\Kernel\Ports\TariffGatePort;
+use FlexChassis\Runtime\Bootstrap\CellRuntimeBindings;
+use FlexChassis\Runtime\ConnectionHygiene;
+use FlexChassis\Runtime\Entitlements\RedisSignedEntitlementGate;
+use FlexChassis\Runtime\Tenancy\CellProcessScope;
+use FlexChassis\Wire\Client\WireClient;
+use FlexChassis\Wire\Jcs\JcsCanonicalizer;
+use FlexChassis\Wire\Server\PgAccessEpochFence;
+use FlexChassis\Wire\Signing\WireHeaderConfig;
+use Illuminate\Contracts\Redis\Connection;
+use Illuminate\Contracts\Redis\Factory as RedisFactory;
+use Illuminate\Database\DatabaseManager;
+use Illuminate\Foundation\Application;
+use PHPUnit\Framework\TestCase;
+use RuntimeException;
+
+final class RedisSignedEntitlementGateTest extends TestCase
+{
+    private const string ACCOUNT_ID = '0194f3a0-0002-7000-8000-000000000003';
+    private const string KEY_ID = 'ent-key-1';
+
+    public function testPositiveVerifiesSignedSnapshotReadsNeutralRedisKeysAndEnforcesKillSwitches(): void
+    {
+        $secretDir = $this->tempDir();
+        $pair = sodium_crypto_sign_keypair();
+        $publicKey = sodium_crypto_sign_publickey($pair);
+        $secretKey = sodium_crypto_sign_secretkey($pair);
+
+        try {
+            file_put_contents($secretDir.'/keys.json', json_encode([
+                'active' => self::KEY_ID,
+                'keys' => [
+                    self::KEY_ID => [
+                        'status' => 'active',
+                        'public_key' => base64_encode($publicKey),
+                    ],
+                ],
+            ], JSON_THROW_ON_ERROR));
+
+            $jcs = new JcsCanonicalizer();
+            $issuedAt = time() - 10;
+            $unsigned = [
+                'schema_version' => 1,
+                'signing_alg' => 'Ed25519',
+                'key_id' => self::KEY_ID,
+                'account_id' => self::ACCOUNT_ID,
+                'policy_epoch' => 7,
+                'issued_at' => gmdate(DATE_ATOM, $issuedAt),
+                'expires_at' => gmdate(DATE_ATOM, $issuedAt + 300),
+                'features' => [
+                    'alpha.enabled' => true,
+                    'beta.enabled' => true,
+                    'gamma.enabled' => false,
+                ],
+                'limits' => [
+                    'alpha.quota' => '42',
+                    'beta.quota' => '100',
+                    'unlimited.quota' => null,
+                ],
+            ];
+            $canonicalUnsigned = $jcs->canonicalize(json_encode($unsigned, JSON_THROW_ON_ERROR), zeroFloat: true);
+            $signature = sodium_crypto_sign_detached('custom-prefix:entitlement_snapshot:v1:'.$canonicalUnsigned, $secretKey);
+            $signed = $unsigned + ['signature_ed25519' => base64_encode($signature)];
+            $snapshotJson = $jcs->canonicalize(json_encode($signed, JSON_THROW_ON_ERROR), zeroFloat: true);
+
+            $capturedKeys = [];
+            $conn = $this->createMock(Connection::class);
+            $conn->expects(self::once())->method('mget')->willReturnCallback(
+                static function (array $keys) use (&$capturedKeys, $snapshotJson): array {
+                    $capturedKeys = $keys;
+
+                    return [$snapshotJson, '7', null, '1', null, null, null, null];
+                },
+            );
+
+            $redis = $this->createMock(RedisFactory::class);
+            $redis->expects(self::once())->method('connection')->with('central_pool')->willReturn($conn);
+
+            $gate = new RedisSignedEntitlementGate(
+                redis: $redis,
+                hygiene: new ConnectionHygiene(),
+                secretDir: $secretDir,
+                allowedKeyIds: [self::KEY_ID],
+                redisConnection: 'central_pool',
+                jcs: $jcs,
+                signaturePrefix: 'custom-prefix:entitlement_snapshot:v1:',
+                allowedFeatures: ['alpha.enabled', 'beta.enabled', 'gamma.enabled', 'alpha.quota', 'beta.quota', 'unlimited.quota'],
+            );
+
+            self::assertTrue($gate->hasFeature(self::ACCOUNT_ID, 'alpha.enabled'));
+            $gate->requireFeature(self::ACCOUNT_ID, 'alpha.enabled');
+            self::assertFalse($gate->hasFeature(self::ACCOUNT_ID, 'beta.enabled'));
+            self::assertFalse($gate->hasFeature(self::ACCOUNT_ID, 'gamma.enabled'));
+            self::assertSame('42', $gate->limitFor(self::ACCOUNT_ID, 'alpha.quota'));
+            self::assertSame('0', $gate->limitFor(self::ACCOUNT_ID, 'beta.enabled'));
+            self::assertNull($gate->limitFor(self::ACCOUNT_ID, 'unlimited.quota'));
+
+            self::assertSame([
+                'ent:snap:v1:'.self::ACCOUNT_ID,
+                'ent:epoch:v1:'.self::ACCOUNT_ID,
+                'ent:kill:v1:'.self::ACCOUNT_ID.':alpha.enabled',
+                'ent:kill:v1:'.self::ACCOUNT_ID.':beta.enabled',
+                'ent:kill:v1:'.self::ACCOUNT_ID.':gamma.enabled',
+                'ent:kill:v1:'.self::ACCOUNT_ID.':alpha.quota',
+                'ent:kill:v1:'.self::ACCOUNT_ID.':beta.quota',
+                'ent:kill:v1:'.self::ACCOUNT_ID.':unlimited.quota',
+            ], $capturedKeys);
+        } finally {
+            $this->removeDir($secretDir);
+        }
+    }
+
+    public function testFailsClosedWhenKeysFileIsMissing(): void
+    {
+        $missingDir = $this->tempDir().'/missing';
+        $jcs = new JcsCanonicalizer();
+        $issuedAt = time() - 10;
+        $snapshot = $jcs->canonicalize(json_encode([
+            'schema_version' => 1,
+            'signing_alg' => 'Ed25519',
+            'key_id' => self::KEY_ID,
+            'account_id' => self::ACCOUNT_ID,
+            'policy_epoch' => 1,
+            'issued_at' => gmdate(DATE_ATOM, $issuedAt),
+            'expires_at' => gmdate(DATE_ATOM, $issuedAt + 300),
+            'features' => ['alpha.enabled' => true],
+            'limits' => new \stdClass(),
+            'signature_ed25519' => base64_encode(str_repeat('a', SODIUM_CRYPTO_SIGN_BYTES)),
+        ], JSON_THROW_ON_ERROR), zeroFloat: true);
+
+        $conn = $this->createStub(Connection::class);
+        $conn->method('mget')->willReturn([$snapshot, '1', null]);
+        $redis = $this->createStub(RedisFactory::class);
+        $redis->method('connection')->willReturn($conn);
+
+        $gate = new RedisSignedEntitlementGate(
+            redis: $redis,
+            hygiene: new ConnectionHygiene(),
+            secretDir: $missingDir,
+            allowedKeyIds: [self::KEY_ID],
+            jcs: $jcs,
+        );
+
+        $this->expectException(RuntimeException::class);
+        $gate->hasFeature(self::ACCOUNT_ID, 'alpha.enabled');
+    }
+
+    public function testFailsClosedOnUnknownOrDisallowedKeyId(): void
+    {
+        $secretDir = $this->tempDir();
+        $pair = sodium_crypto_sign_keypair();
+        $publicKey = sodium_crypto_sign_publickey($pair);
+        $secretKey = sodium_crypto_sign_secretkey($pair);
+
+        try {
+            file_put_contents($secretDir.'/keys.json', json_encode([
+                'active' => 'unknown-kid',
+                'keys' => [
+                    'unknown-kid' => [
+                        'status' => 'active',
+                        'public_key' => base64_encode($publicKey),
+                    ],
+                ],
+            ], JSON_THROW_ON_ERROR));
+
+            $jcs = new JcsCanonicalizer();
+            $issuedAt = time() - 10;
+            $unsigned = [
+                'schema_version' => 1,
+                'signing_alg' => 'Ed25519',
+                'key_id' => 'unknown-kid',
+                'account_id' => self::ACCOUNT_ID,
+                'policy_epoch' => 3,
+                'issued_at' => gmdate(DATE_ATOM, $issuedAt),
+                'expires_at' => gmdate(DATE_ATOM, $issuedAt + 300),
+                'features' => ['alpha.enabled' => true],
+                'limits' => new \stdClass(),
+            ];
+            $canonical = $jcs->canonicalize(json_encode($unsigned, JSON_THROW_ON_ERROR), zeroFloat: true);
+            $sig = sodium_crypto_sign_detached('entitlement_snapshot:v1:'.$canonical, $secretKey);
+            $snapshot = $jcs->canonicalize(json_encode($unsigned + ['signature_ed25519' => base64_encode($sig)], JSON_THROW_ON_ERROR), zeroFloat: true);
+
+            $conn = $this->createStub(Connection::class);
+            $conn->method('mget')->willReturn([$snapshot, '3', null]);
+            $redis = $this->createStub(RedisFactory::class);
+            $redis->method('connection')->willReturn($conn);
+
+            $gate = new RedisSignedEntitlementGate(
+                redis: $redis,
+                hygiene: new ConnectionHygiene(),
+                secretDir: $secretDir,
+                allowedKeyIds: [self::KEY_ID],
+                jcs: $jcs,
+            );
+
+            $this->expectException(RuntimeException::class);
+            $this->expectExceptionMessage('Entitlement key ID is not allowed.');
+            $gate->hasFeature(self::ACCOUNT_ID, 'alpha.enabled');
+        } finally {
+            $this->removeDir($secretDir);
+        }
+    }
+
+    public function testCellRuntimeBindingsRegistersNeutralChassisServices(): void
+    {
+        $app = new Application(sys_get_temp_dir());
+        $app->instance('redis', $this->createStub(RedisFactory::class));
+        $app->instance(ConnectionHygiene::class, new ConnectionHygiene());
+        $app->instance(DatabaseManager::class, $this->createStub(DatabaseManager::class));
+
+        CellRuntimeBindings::register(
+            $app,
+            cell: 'alpha',
+            peers: ['beta' => 'https://beta.internal'],
+            secretsDir: '/run/secrets/alpha',
+        );
+
+        self::assertTrue($app->bound(TariffGatePort::class));
+        self::assertInstanceOf(RedisSignedEntitlementGate::class, $app->make(TariffGatePort::class));
+        self::assertInstanceOf(CellProcessScope::class, $app->make(CellProcessScope::class));
+        self::assertInstanceOf(PgAccessEpochFence::class, $app->make(PgAccessEpochFence::class));
+        self::assertInstanceOf(WireHeaderConfig::class, $app->make(WireHeaderConfig::class));
+        self::assertInstanceOf(WireClient::class, $app->make(WireClient::class));
+    }
+
+    private function tempDir(): string
+    {
+        $dir = sys_get_temp_dir().'/entitlement-gate-'.bin2hex(random_bytes(8));
+        mkdir($dir, 0700, true);
+
+        return $dir;
+    }
+
+    private function removeDir(string $dir): void
+    {
+        if (!is_dir($dir)) {
+            return;
+        }
+        foreach (scandir($dir) ?: [] as $entry) {
+            if ($entry === '.' || $entry === '..') {
+                continue;
+            }
+            $path = $dir.'/'.$entry;
+            is_dir($path) ? $this->removeDir($path) : unlink($path);
+        }
+        rmdir($dir);
+    }
+}

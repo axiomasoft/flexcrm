@@ -6,15 +6,16 @@ namespace FlexCrm\Feed;
 
 use FlexChassis\Kernel\Events\EventEnvelope;
 use FlexChassis\Kernel\Scope\ScopeContext;
+use FlexChassis\Runtime\Bootstrap\CellRuntimeBindings;
+use FlexChassis\Runtime\Tenancy\CellProcessScope;
 use FlexChassis\Runtime\{ConnectionHygiene, FileSecrets};
 use FlexChassis\Wire\Client\WireClient;
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
-use FlexChassis\Wire\Server\{AuthzSnapshot, WireCall};
+use FlexChassis\Wire\Server\{AuthzSnapshot, PgAccessEpochFence, WireActiveSession, WireCall};
 use FlexCrm\Modules\Audit\Application\Actions\AppendAuditRecordAction;
-use FlexCrm\Modules\Audit\Infrastructure\Security\{AuditActiveSession, AuditProcessScope, AuditSignedGrant, PgAuditEpochFence};
+use FlexCrm\Modules\Audit\Infrastructure\Security\AuditSignedGrant;
 use FlexCrm\Modules\Messenger\Application\Erasure\Ports\ErasureParticipants;
 use FlexCrm\Modules\Messenger\Application\Erasure\Services\SubjectErasureOrchestrator;
-use FlexCrm\Modules\Messenger\Infrastructure\CommsRuntimeBindings;
 use FlexCrm\Modules\Messenger\Infrastructure\Erasure\Repositories\{PgErasureContent, PgErasureInventory};
 use FlexCrm\Modules\Messenger\Infrastructure\Erasure\Repositories\{PgErasureJobs, PgFinalizeErasure};
 use FlexCrm\Modules\Messenger\Infrastructure\Erasure\{AuditErasureEvidence, EraseSubjectWireEndpoint, ErasureWireAdmission};
@@ -41,11 +42,11 @@ final class ErasureBindings
             $app->make(DatabaseManager::class),
             static fn (ConnectionInterface $db, string $token): ErasureWireAdmission => new ErasureWireAdmission(
                 $db,
-                static fn (WireCall $call): ScopeContext => $app->make(AuditProcessScope::class)
-                    ->forIdentity($call->context, [$call->context->companyId], $call->deadline->statementTimeoutMs()),
+                static fn (WireCall $call): ScopeContext => $app->make(CellProcessScope::class)
+                    ->forIdentity($call->context, [$call->context->scopeId], $call->deadline->statementTimeoutMs()),
                 static function (ConnectionInterface $tx, WireCall $call, AuthzSnapshot $snapshot, array $grant) use ($app): void {
-                    $session = AuditActiveSession::from($grant['session_key'] ?? null, $grant['channel'] ?? null);
-                    $app->make(PgAuditEpochFence::class)->assertCurrent($tx, $call->context, $session, $snapshot);
+                    $session = WireActiveSession::from($grant['session_key'] ?? null, $grant['channel'] ?? null);
+                    $app->make(PgAccessEpochFence::class)->assertCurrent($tx, $call->context, $session, $snapshot);
                 },
                 static fn (): array => $app->make(AuditSignedGrant::class)
                     ->verify($token, 'flexcrm-comms-erasure+jwt', 'access-verification.json', 60),
@@ -64,12 +65,12 @@ final class ErasureBindings
         }
         $app->bind(KnowKitErasureReceiptConsumer::class, static fn ($app) => new KnowKitErasureReceiptConsumer(
             new PgErasureJobs($app->make(DatabaseManager::class)->connection('pgsql')),
-            static fn (EventEnvelope $event): ScopeContext => CommsRuntimeBindings::workerScope($app, $event->accountId, $event->scopeId),
+            static fn (EventEnvelope $event): ScopeContext => CellRuntimeBindings::workerScope($app, $event->accountId, $event->scopeId),
         ));
         $app->bind(ErasureWorker::class, static fn ($app) => new ErasureWorker(
             new PgErasureJobs($app->make(DatabaseManager::class)->connection('pgsql')),
             $app->make(SubjectErasureOrchestrator::class),
-            static fn (ScopeContext $scope): string => CommsRuntimeBindings::wireIdentity($scope, 'ai')->actorId,
+            static fn (ScopeContext $scope): string => CellRuntimeBindings::wireIdentity($app, $scope, 'ai')->actorId,
         ));
     }
 
@@ -86,7 +87,7 @@ final class ErasureBindings
             new WireErasureFiles($wire),
             new WireKnowKitSubjectPurge($wire),
             new FileSecrets((string) (getenv('COMMS_ERASURE_KEY_DIR') ?: '/run/secrets/comms/erasure')),
-            CommsRuntimeBindings::wireIdentity(...),
+            static fn (ScopeContext $scope, string $peer) => CellRuntimeBindings::wireIdentity($app, $scope, $peer),
             static function () use ($app): void {
                 $app->make(ConnectionHygiene::class)->assertIdle();
                 $app->make(ReverbRealtimePublisher::class)->probe();

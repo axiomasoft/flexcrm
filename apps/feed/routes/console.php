@@ -16,7 +16,7 @@ app()->afterResolving(Schedule::class, static function (Schedule $schedule): voi
 });
 
 Artisan::command('comms:erasure:advance', function (
-    \FlexCrm\Modules\Audit\Infrastructure\Security\AuditProcessScope $scopes,
+    \FlexChassis\Runtime\Tenancy\CellProcessScope $scopes,
     \FlexCrm\Modules\Messenger\Infrastructure\Erasure\ErasureWorker $worker,
 ): void {
     $worker->handle($scopes->resolve());

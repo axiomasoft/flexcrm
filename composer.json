@@ -69,28 +69,14 @@
     },
     {
       "type": "path",
-      "url": "modules/feed",
+      "url": "modules/messenger/*",
       "options": {
         "symlink": true
       }
     },
     {
       "type": "path",
-      "url": "modules/audit",
-      "options": {
-        "symlink": true
-      }
-    },
-    {
-      "type": "path",
-      "url": "modules/messenger",
-      "options": {
-        "symlink": true
-      }
-    },
-    {
-      "type": "path",
-      "url": "modules/notifications",
+      "url": "modules/feed/*",
       "options": {
         "symlink": true
       }

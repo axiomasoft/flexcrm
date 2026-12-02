@@ -6,10 +6,11 @@ namespace FlexCrm\Feed;
 
 use Chatom\Spaces\Contracts\TenantContext;
 use FlexChassis\Outbox\Contracts\ConsumerHandlerInterface;
+use FlexChassis\Runtime\Bootstrap\CellRuntimeBindings;
+use FlexCrm\Modules\Audit\Domain\AuditScope;
 use FlexCrm\Modules\Feed\Infrastructure\Outbox\{FeedEventConsumer, FeedWorker};
 use FlexCrm\Modules\Messenger\Application\Ports\SpaceChatGateway;
 use FlexCrm\Modules\Messenger\Infrastructure\Chatom\ChatomBindings;
-use FlexCrm\Modules\Messenger\Infrastructure\CommsRuntimeBindings;
 use FlexCrm\Modules\Messenger\Infrastructure\Erasure\KnowKitErasureReceiptConsumer;
 use FlexCrm\Modules\Messenger\Infrastructure\Realtime\FlexCrmChannelNamer;
 use FlexCrm\Modules\Messenger\Infrastructure\Repositories\PgMemberlessChat;
@@ -30,10 +31,36 @@ final class FeedFeaturesServiceProvider extends ServiceProvider
     public function register(): void
     {
         $app = $this->app;
-        CommsRuntimeBindings::register($app, [
-            'ai' => (string) getenv('FLEXCRM_AI_WIRE_ORIGIN'),
-            'files' => (string) getenv('FLEXCRM_FILES_WIRE_ORIGIN'),
-        ]);
+        CellRuntimeBindings::register(
+            $app,
+            cell: 'comms',
+            peers: [
+                'ai' => (string) getenv('FLEXCRM_AI_WIRE_ORIGIN'),
+                'files' => (string) getenv('FLEXCRM_FILES_WIRE_ORIGIN'),
+            ],
+            secretsDir: '/run/secrets/comms',
+            wirePrefix: 'FlexCrm',
+            cells: ['central', 'crm', 'files', 'comms', 'messenger', 'feed', 'ai'],
+            controlPlaneCell: 'central',
+            wireSignatureSuffix: 'Context-Sig',
+            scopeIdClaim: 'company_id',
+            scopeModeClaim: 'company_mode',
+            gucPrefix: 'flexcrm',
+            scopeGucNoun: 'company',
+            searchPath: ['comms', 'social', 'audit', 'integration', 'ext', 'pg_temp'],
+            envPrefix: 'AUDIT_',
+            scopeDeniedErrorCode: 'audit_scope_denied',
+            assertScopeBound: AuditScope::requireBound(...),
+            entitlementSignaturePrefix: 'flexcrm:entitlement_snapshot:v1:',
+            allowedEntitlementKeys: [
+                'comms.messenger.enabled', 'comms.voice_messages.enabled', 'comms.webhooks.enabled',
+                'soc.feed.enabled', 'soc.announcements.requires_ack', 'soc.groups_max', 'soc.post_attachments_max',
+                'soc.poll_options_max', 'soc.fanout_batch_size', 'audit.retention_days',
+            ],
+            uncachedEntitlementKeys: ['comms.webhooks.enabled'],
+            entitlementSecretsDir: (string) (getenv('COMMS_ENTITLEMENT_KEY_DIR') ?: '/run/secrets/comms/entitlements'),
+            wireSecretsDir: (string) (getenv('COMMS_WIRE_KEY_DIR') ?: '/run/secrets/comms/wire'),
+        );
         $app->make('config')->set('packman.schema.auto_load_migrations', false);
         $app->booting(static fn () => config()->set('packman.schema.auto_load_migrations', false));
         ChatomBindings::register($app);

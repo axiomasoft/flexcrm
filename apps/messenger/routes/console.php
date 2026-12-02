@@ -18,7 +18,7 @@ app()->afterResolving(Schedule::class, static function (Schedule $schedule): voi
 });
 
 Artisan::command('comms:webhooks:schedule', function (
-    \FlexCrm\Modules\Audit\Infrastructure\Security\AuditProcessScope $scopes,
+    \FlexChassis\Runtime\Tenancy\CellProcessScope $scopes,
     \FlexCrm\Modules\Audit\Infrastructure\Webhooks\Repositories\PgWebhookDeliveryStore $store,
     \FlexChassis\Runtime\QueueRegistry $queue,
 ): void {

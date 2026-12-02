@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit bootstrap="../../../../packages/testing/tests/unit-bootstrap.php" cacheResult="false" failOnWarning="true" failOnRisky="true">
+    <testsuites>
+        <testsuite name="Messenger">
+            <directory>Unit</directory>
+            <file>Integration/AttachmentSecurityTest.php</file>
+        </testsuite>
+    </testsuites>
+    <php>
+        <env name="TEST_SERVICE_PATH" value="apps/messenger" force="true"/>
+        <env name="APP_CONFIG_CACHE" value="bootstrap/cache/messenger-unit-config.php" force="true"/>
+    </php>
+</phpunit>

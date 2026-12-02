@@ -9,7 +9,7 @@
         "laravel/framework": "^13.44",
         "brick/math": "^1.0",
         "laravel/reverb": ">=1.14.0 <=1.14.0",
-        "flexcrm/notifications": "*@dev",
+        "flexcrm/mod-notifications": "*@dev",
         "axiomasoft/packman": "0.1.2",
         "axiomasoft/packman-plugins": "0.1.2",
         "axiomasoft/packman-schema": "0.1.2",
@@ -21,8 +21,7 @@
         "axiomasoft/chatom-poll": "^1.0",
         "axiomasoft/chatom-voice-message": "^1.0",
         "axiomasoft/chatom-webhooks": "^1.0",
-        "flexcrm/audit": "*@dev",
-        "flexcrm/messenger": "*@dev"
+        "flexcrm/mod-messenger": "*@dev"
     },
     "conflict": {
         "axiomasoft/corex": "*"
@@ -53,27 +52,20 @@
         },
         {
             "type": "path",
-            "url": "../../modules/messenger",
+            "url": "../../modules/messenger/Messenger",
             "options": {
                 "symlink": true
             }
         },
         {
             "type": "path",
-            "url": "../../modules/notifications",
+            "url": "../../modules/messenger/Notifications",
             "options": {
                 "symlink": true,
                 "reference": "config",
                 "versions": {
-                    "flexcrm/notifications": "0.1.0"
+                    "flexcrm/mod-notifications": "0.1.0"
                 }
-            }
-        },
-        {
-            "type": "path",
-            "url": "../../modules/audit",
-            "options": {
-                "symlink": true
             }
         },
         {

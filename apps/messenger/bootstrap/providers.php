@@ -16,8 +16,7 @@ use FlexChassis\Wire\Server\PolicyEpochDriftException;
 use FlexChassis\Wire\Server\WireCall;
 use FlexChassis\Wire\WireError;
 use FlexCrm\Messenger\MessengerFeaturesServiceProvider;
-use FlexCrm\Modules\Audit\Infrastructure\Security\AuditActiveSession;
-use FlexCrm\Modules\Audit\Infrastructure\Security\PgAuditEpochFence;
+use FlexChassis\Wire\Server\{PgAccessEpochFence, WireActiveSession};
 use FlexCrm\Modules\Messenger\Application\Ports\MessengerTransaction;
 use FlexCrm\Modules\Messenger\Domain\MessengerAccess;
 use FlexCrm\Modules\Messenger\EntityDiscussionsServiceProvider;
@@ -55,9 +54,9 @@ app()->booted(static function (Application $app): void {
 });
 
 app()->bindIf(NotificationWireAdmission::class, static fn (Application $app) => new class(
-    $app->make('db')->connection('pgsql'), $app->make(PgAuditEpochFence::class),
+    $app->make('db')->connection('pgsql'), $app->make(PgAccessEpochFence::class),
 ) implements NotificationWireAdmission {
-    public function __construct(private readonly ConnectionInterface $db, private readonly PgAuditEpochFence $fence) {}
+    public function __construct(private readonly ConnectionInterface $db, private readonly PgAccessEpochFence $fence) {}
 
     public function authorize(WireCall $call, ScopeContext $scope): AuthzSnapshot
     {
@@ -75,7 +74,7 @@ app()->bindIf(NotificationWireAdmission::class, static fn (Application $app) => 
     public function assertCurrent(ConnectionInterface $transaction, WireCall $call, AuthzSnapshot $snapshot): void
     {
         $input = $call->payload();
-        $session = AuditActiveSession::from($input->session_key ?? null, $input->channel ?? null);
+        $session = WireActiveSession::from($input->session_key ?? null, $input->channel ?? null);
         $this->fence->assertCurrent($transaction, $call->context, $session, $snapshot);
     }
 });

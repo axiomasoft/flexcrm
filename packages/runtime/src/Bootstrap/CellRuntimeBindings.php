@@ -1,0 +1,192 @@
+<?php
+
+declare(strict_types=1);
+
+namespace FlexChassis\Runtime\Bootstrap;
+
+use Closure;
+use FlexChassis\Kernel\Ports\TariffGatePort;
+use FlexChassis\Kernel\Scope\ScopeContext;
+use FlexChassis\Runtime\ConnectionHygiene;
+use FlexChassis\Runtime\Entitlements\RedisSignedEntitlementGate;
+use FlexChassis\Runtime\FileSecrets;
+use FlexChassis\Runtime\Tenancy\CellProcessScope;
+use FlexChassis\Runtime\Wire\MountedWireKeys;
+use FlexChassis\Wire\Client\CurlWireTransport;
+use FlexChassis\Wire\Client\WireClient;
+use FlexChassis\Wire\Jcs\JcsCanonicalizer;
+use FlexChassis\Wire\Server\PgAccessEpochFence;
+use FlexChassis\Wire\Signing\WireContext;
+use FlexChassis\Wire\Signing\WireHeaderConfig;
+use FlexChassis\Wire\WireProtocol;
+use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Database\DatabaseManager;
+use RuntimeException;
+
+final class CellRuntimeBindings
+{
+    private const string CONFIG_BINDING = self::class.'@config';
+
+    /**
+     * Registers product-neutral runtime bindings (entitlements, Wire client, process scope, epoch fence) for a cell.
+     *
+     * @param array<string, string> $peers
+     * @param list<string>|null $cells
+     * @param list<string> $searchPath
+     * @param (Closure(ScopeContext): void)|null $assertScopeBound
+     * @param list<string> $allowedEntitlementKeys
+     * @param list<string> $uncachedEntitlementKeys
+     * @param list<string>|null $allowedKeyIds
+     */
+    public static function register(
+        Application $app,
+        string $cell,
+        array $peers,
+        string $secretsDir,
+        ?string $wirePrefix = null,
+        ?array $cells = null,
+        ?string $controlPlaneCell = null,
+        string $wireSignatureSuffix = 'Context-Sig',
+        string $scopeIdClaim = 'scope_id',
+        string $scopeModeClaim = 'scope_mode',
+        string $gucPrefix = 'cell',
+        string $scopeGucNoun = 'scope',
+        array $searchPath = ['public'],
+        string $envPrefix = 'CELL_',
+        string $scopeDeniedErrorCode = 'cell_scope_denied',
+        ?Closure $assertScopeBound = null,
+        string $entitlementSignaturePrefix = 'entitlement_snapshot:v1:',
+        array $allowedEntitlementKeys = [],
+        array $uncachedEntitlementKeys = [],
+        ?array $allowedKeyIds = null,
+        string $entitlementRedisConnection = 'central',
+        ?string $entitlementSecretsDir = null,
+        ?string $wireSecretsDir = null,
+    ): void {
+        $baseDir = rtrim($secretsDir, '/');
+        $resolvedEntitlementDir = $entitlementSecretsDir ?? ($baseDir !== '' ? $baseDir.'/entitlements' : '');
+        $resolvedWireDir = $wireSecretsDir ?? ($baseDir !== '' ? $baseDir.'/wire' : '');
+        $resolvedCells = $cells ?? array_values(array_unique([$cell, ...array_keys($peers)]));
+        $resolvedControlPlane = $controlPlaneCell ?? $resolvedCells[0];
+        $headers = new WireHeaderConfig(
+            $wirePrefix ?? 'Chassis',
+            $cell,
+            $resolvedCells,
+            $resolvedControlPlane,
+            signatureSuffix: $wireSignatureSuffix,
+            scopeIdClaim: $scopeIdClaim,
+            scopeModeClaim: $scopeModeClaim,
+        );
+        $wireSecrets = new FileSecrets($resolvedWireDir);
+
+        $app->instance(self::CONFIG_BINDING, [
+            'headers' => $headers,
+            'wireSecrets' => $wireSecrets,
+        ]);
+
+        if (!$app->bound(TariffGatePort::class)) {
+            $app->scoped(
+                TariffGatePort::class,
+                static fn (Application $container): RedisSignedEntitlementGate => new RedisSignedEntitlementGate(
+                    $container->make('redis'),
+                    $container->make(ConnectionHygiene::class),
+                    $resolvedEntitlementDir,
+                    $allowedKeyIds,
+                    $entitlementRedisConnection,
+                    new JcsCanonicalizer(),
+                    $entitlementSignaturePrefix,
+                    $allowedEntitlementKeys,
+                    $uncachedEntitlementKeys,
+                ),
+            );
+        }
+
+        $app->singletonIf(
+            CellProcessScope::class,
+            static fn (): CellProcessScope => new CellProcessScope(
+                $gucPrefix,
+                $searchPath,
+                $scopeGucNoun,
+                $envPrefix,
+                $scopeDeniedErrorCode,
+                $assertScopeBound,
+            ),
+        );
+
+        $app->singletonIf(PgAccessEpochFence::class, static fn (): PgAccessEpochFence => new PgAccessEpochFence());
+        $app->singletonIf(WireHeaderConfig::class, static fn (): WireHeaderConfig => $headers);
+
+        $app->bindIf(
+            WireClient::class,
+            static fn (Application $container): WireClient => new WireClient(
+                new WireProtocol($headers, new MountedWireKeys($wireSecrets)),
+                new CurlWireTransport($peers, curl_init(...), curl_exec(...)),
+                $container->make(DatabaseManager::class)->getConnections(...),
+            ),
+        );
+    }
+
+    public static function workerScope(Application $app, string $account, ?string $scopeId): ScopeContext
+    {
+        if (!self::isUuid($scopeId)) {
+            throw new RuntimeException('A cell worker job requires an explicit verified scope.');
+        }
+
+        $scope = $app->make(CellProcessScope::class)->resolve($scopeId);
+        if ($scope->accountId !== $account) {
+            throw new RuntimeException('A cell worker job is outside the worker account.');
+        }
+
+        return $scope;
+    }
+
+    public static function wireIdentity(Application $app, ScopeContext $scope, string $peer): WireContext
+    {
+        if (!self::isUuid($scope->scopeId)) {
+            throw new RuntimeException('A scoped cell identity is required to call Wire.');
+        }
+
+        $config = self::runtimeConfig($app);
+        /** @var WireHeaderConfig $headers */
+        $headers = $config['headers'];
+        /** @var FileSecrets $wireSecrets */
+        $wireSecrets = $config['wireSecrets'];
+
+        $claims = json_decode($wireSecrets->read('worker-'.$scope->scopeId.'.json'), true, flags: JSON_THROW_ON_ERROR);
+        if (!is_array($claims)) {
+            throw new RuntimeException('Invalid mounted Wire identity payload.');
+        }
+
+        $claims['audience_cell'] = $peer;
+        $context = WireContext::fromClaims($claims, $headers);
+        if (
+            $context->accountId !== $scope->accountId
+            || $context->incarnation !== $scope->incarnation
+            || $context->scopeId !== $scope->scopeId
+            || $context->issuerCell !== $headers->localCell
+            || $context->scopeMode->isSystem()
+        ) {
+            throw new RuntimeException('Mounted Wire identity is outside the job scope.');
+        }
+
+        return $context;
+    }
+
+    /** @return array{headers: WireHeaderConfig, wireSecrets: FileSecrets} */
+    private static function runtimeConfig(Application $app): array
+    {
+        if (!$app->bound(self::CONFIG_BINDING)) {
+            throw new RuntimeException('CellRuntimeBindings must be registered before resolving Wire identity.');
+        }
+
+        /** @var array{headers: WireHeaderConfig, wireSecrets: FileSecrets} $config */
+        $config = $app->make(self::CONFIG_BINDING);
+
+        return $config;
+    }
+
+    private static function isUuid(mixed $value): bool
+    {
+        return is_string($value) && preg_match('/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/i', $value) === 1;
+    }
+}
