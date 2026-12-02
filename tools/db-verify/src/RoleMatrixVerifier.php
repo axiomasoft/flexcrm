@@ -23,6 +23,7 @@ final readonly class RoleMatrixVerifier
      * Verifies role isolation matrix across `control`, `template`, or `account`.
      *
      * @param  (callable(string): ?PDO)|null  $roleConnector  Connects as the requested restricted role over direct :5432
+     * @param  bool  $allowLegacyRoles  Permits remaining `comms_social_*` roles during Phase 2 cutover before Phase 4 retirement
      * @return array{
      *     target: string,
      *     database: string,
@@ -31,7 +32,7 @@ final readonly class RoleMatrixVerifier
      *     passed: bool
      * }
      */
-    public function verify(PDO $adminPdo, string $target, ?callable $roleConnector = null): array
+    public function verify(PDO $adminPdo, string $target, ?callable $roleConnector = null, bool $allowLegacyRoles = false): array
     {
         if (!in_array($target, ['control', 'template', 'account'], true)) {
             throw new InvalidArgumentException("Invalid matrix target: {$target}");
@@ -112,15 +113,17 @@ final readonly class RoleMatrixVerifier
                 }
             }
         } else {
-            $legacyRoles = $adminPdo->query("SELECT rolname FROM pg_catalog.pg_roles WHERE rolname LIKE 'comms\\_social\\_%' ORDER BY rolname COLLATE \"C\"")
-                ->fetchAll(PDO::FETCH_COLUMN);
-            foreach ($legacyRoles as $legacyRole) {
-                $rows[] = [
-                    'role' => (string) $legacyRole,
-                    'schema' => '*',
-                    'operation' => 'legacy_role_forbidden',
-                    'state' => '00000',
-                ];
+            if (!$allowLegacyRoles) {
+                $legacyRoles = $adminPdo->query("SELECT rolname FROM pg_catalog.pg_roles WHERE rolname LIKE 'comms\\_social\\_%' ORDER BY rolname COLLATE \"C\"")
+                    ->fetchAll(PDO::FETCH_COLUMN);
+                foreach ($legacyRoles as $legacyRole) {
+                    $rows[] = [
+                        'role' => (string) $legacyRole,
+                        'schema' => '*',
+                        'operation' => 'legacy_role_forbidden',
+                        'state' => '00000',
+                    ];
+                }
             }
 
             foreach (['cp_runtime', 'cp_worker'] as $cpRole) {

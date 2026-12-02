@@ -117,9 +117,9 @@
       "stop_signal": "SIGTERM",
       "stop_grace_period": "35s",
       "queues": [
-        "messenger-messages",
-        "messenger-omnichannel",
-        "messenger-realtime-intents",
+        "messages",
+        "omnichannel",
+        "realtime-intents",
         "notifications-dispatch",
         "erasure-purge"
       ],

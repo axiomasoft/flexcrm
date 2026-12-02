@@ -496,6 +496,20 @@ if (!is_file($composePath)) {
             $errors[] = "compose.prod.yaml missing expected isolated configuration '{$needle}'.";
         }
     }
+    foreach (['messenger', 'feed'] as $workerCell) {
+        $svc = $readJson($root."/apps/{$workerCell}/service.json");
+        if ($svc !== null) {
+            $ns = (string) ($svc['processes']['worker']['queue_namespace'] ?? '');
+            $expectedQueues = array_map(
+                static fn (string $q): string => $ns !== '' ? "{$ns}:{$q}" : $q,
+                array_map('strval', (array) ($svc['processes']['worker']['queues'] ?? [])),
+            );
+            $expectedFlag = '--queue='.implode(',', $expectedQueues);
+            if (!str_contains($composeRaw, $expectedFlag)) {
+                $errors[] = "compose.prod.yaml {$workerCell}-worker must subscribe to '{$expectedFlag}'.";
+            }
+        }
+    }
 }
 
 // 12. architecture/generated/ast-facts/<cell>.json validation.

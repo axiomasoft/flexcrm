@@ -108,8 +108,8 @@ return new class extends Migration
                 previous_secret_encrypted, previous_secret_expires_at, is_active, consecutive_failures,
                 circuit_open_until, revision, deleted_at, command_receipts) ON audit.webhook_subscriptions TO {$roles};
             GRANT UPDATE (attempt_count, status, next_retry_at, last_http_status, last_error_code, dead_lettered_at,
-                attempt_token, lease_until, revision, attempt_window_start, operation_id, attempt_headers,
-                dispatch_after, command_receipts) ON audit.webhook_deliveries TO {$roles};
+                attempt_token, lease_until, revision, attempt_window_start, command_receipts) ON audit.webhook_deliveries TO {$roles};
+            GRANT UPDATE (operation_id, attempt_headers, dispatch_after) ON audit.webhook_deliveries TO feed_worker;
             CREATE POLICY webhook_update ON audit.webhook_subscriptions FOR UPDATE TO {$roles} USING ({$scope}) WITH CHECK ({$scope});
             CREATE POLICY webhook_delete ON audit.webhook_subscriptions FOR DELETE TO {$roles} USING ({$scope});
             CREATE POLICY webhook_update ON audit.webhook_deliveries FOR UPDATE TO {$roles} USING ({$scope}) WITH CHECK ({$scope});
