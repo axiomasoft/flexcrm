@@ -6,6 +6,7 @@ namespace FlexCrm\Modules\Feed\Application\Queries;
 
 use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Feed\Application\Dto\{CheckFeedExistBatchInput, CheckFeedExistBatchOutput, FeedEntityExistenceDto};
+use FlexCrm\Modules\Feed\Application\Support\FeedOperationScope;
 use FlexCrm\Modules\Feed\Contracts\FeedStreamQueryPort;
 use FlexCrm\Sdk\Attributes\{ExposeWire, HitlPolicy, IdempotencyPolicy, Operation, RequiresEntitlement, RequiresPermission};
 use FlexCrm\Sdk\Operations\OperationContext;
@@ -35,8 +36,10 @@ final readonly class CheckFeedExistBatchQuery
             throw new DomainProblem(ProblemCategory::Unavailable, 'feed.entity_authority_unavailable', 'Feed EntityAuthority is unavailable.');
         }
 
+        $ids = array_values(array_map(static fn ($ref): string => $ref->entityId, $input->items));
+        $meta = $this->stream->batchMeta(FeedOperationScope::access($ctx), $ids);
         $results = array_map(
-            static fn ($ref): FeedEntityExistenceDto => new FeedEntityExistenceDto($ref->entityType, $ref->entityId, false),
+            static fn ($ref): FeedEntityExistenceDto => new FeedEntityExistenceDto($ref->entityType, $ref->entityId, isset($meta[$ref->entityId])),
             $input->items,
         );
 

@@ -20,7 +20,7 @@ use Ramsey\Uuid\Uuid;
 )]
 #[ExposeRest(method: HttpMethod::POST, path: '/api/v1/messenger/messages/{messageId}/reactions/toggle')]
 #[ExposeWire(path: '/internal/v1/messenger/messages/toggle-reaction', allowedCallers: ['messenger', 'ai'])]
-#[ExposeMcp(name: 'messenger_toggle_reaction', description: 'Toggle an emoji reaction on a messenger message.', idempotentHint: true)]
+#[ExposeMcp(name: 'messenger_discussion_toggle_reaction', description: 'Toggle an emoji reaction on a messenger message.', idempotentHint: true)]
 #[RequiresPermission('messenger.message.react')]
 #[RequiresEntitlement(featureKey: 'messenger.core.enabled', appSlot: 'plan:base')]
 final readonly class ToggleMessageReactionAction
@@ -37,6 +37,9 @@ final readonly class ToggleMessageReactionAction
             throw new DomainProblem(ProblemCategory::Unavailable, 'messenger.chat_unavailable', 'Chat gateway is unavailable.');
         }
 
-        return new ToggleMessageReactionOutput($input->messageId, $input->emoji, true);
+        $emoji = trim($input->emoji);
+        $this->chat->react($ctx->actorUserId->value, $input->messageId, $emoji);
+
+        return new ToggleMessageReactionOutput($input->messageId, $emoji, true);
     }
 }

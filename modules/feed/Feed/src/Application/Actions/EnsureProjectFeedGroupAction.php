@@ -6,6 +6,7 @@ namespace FlexCrm\Modules\Feed\Application\Actions;
 
 use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Feed\Application\Dto\{EnsureProjectFeedGroupInput, EnsureProjectFeedGroupOutput};
+use FlexCrm\Modules\Feed\Application\Support\FeedOperationScope;
 use FlexCrm\Modules\Feed\Contracts\FeedGroupStoragePort;
 use FlexCrm\Sdk\Attributes\{ExposeWire, HitlPolicy, IdempotencyPolicy, Operation, RequiresEntitlement, RequiresPermission};
 use FlexCrm\Sdk\Operations\OperationContext;
@@ -37,8 +38,22 @@ final readonly class EnsureProjectFeedGroupAction
             throw new DomainProblem(ProblemCategory::Unavailable, 'feed.groups_unavailable', 'Feed group storage port is unavailable.');
         }
 
+        $access = FeedOperationScope::access($ctx, ['soc.group.create']);
         $groupId = Uuid::uuid5(self::NAMESPACE_UUID, $ctx->accountId->value.':'.$input->projectId)->toString();
+        $existing = array_filter(
+            $this->groups->list($access, null, 100),
+            static fn (array $row): bool => $row['group_id'] === $groupId,
+        );
+        $created = $existing === [];
+        if ($created) {
+            $this->groups->create($access, $groupId, trim($input->name), null);
+            foreach ($input->initialMemberIds as $memberId) {
+                if (Uuid::isValid($memberId)) {
+                    $this->groups->manageMember($access, $groupId, $memberId, 'add');
+                }
+            }
+        }
 
-        return new EnsureProjectFeedGroupOutput($groupId, $input->projectId, true);
+        return new EnsureProjectFeedGroupOutput($groupId, $input->projectId, $created);
     }
 }

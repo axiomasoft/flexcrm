@@ -20,7 +20,7 @@ use Ramsey\Uuid\Uuid;
 )]
 #[ExposeRest(method: HttpMethod::POST, path: '/api/v1/messenger/channels/{channelId}/polls', successStatus: 201)]
 #[ExposeWire(path: '/internal/v1/messenger/polls/create', allowedCallers: ['messenger', 'ai'])]
-#[ExposeMcp(name: 'messenger_create_poll', description: 'Create a poll with multiple options inside a channel.')]
+#[ExposeMcp(name: 'messenger_poll_create', description: 'Create a poll with multiple options inside a channel.')]
 #[RequiresPermission('messenger.message.post_internal')]
 #[RequiresEntitlement(featureKey: 'messenger.core.enabled', appSlot: 'plan:base')]
 final readonly class CreateChatPollAction
@@ -38,6 +38,17 @@ final readonly class CreateChatPollAction
             throw new DomainProblem(ProblemCategory::Unavailable, 'messenger.chat_unavailable', 'Chat gateway is unavailable.');
         }
 
-        return new CreateChatPollOutput(Uuid::uuid7()->toString(), $input->channelId);
+        $message = $this->chat->createPoll(
+            $ctx->actorUserId->value,
+            $input->channelId,
+            trim($input->question),
+            array_values($input->options),
+            $input->clientMessageId,
+        );
+
+        return new CreateChatPollOutput(
+            (string) ($message['id'] ?? ''),
+            (string) ($message['channel_id'] ?? $input->channelId),
+        );
     }
 }

@@ -6,6 +6,7 @@ namespace FlexCrm\Modules\Feed\Application\Actions;
 
 use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Feed\Application\Dto\{ManageFeedGroupMemberInput, ManageFeedGroupMemberOutput};
+use FlexCrm\Modules\Feed\Application\Support\FeedOperationScope;
 use FlexCrm\Modules\Feed\Contracts\FeedGroupStoragePort;
 use FlexCrm\Sdk\Attributes\{ExposeMcp, ExposeRest, ExposeWire, HitlPolicy, HttpMethod, IdempotencyPolicy, Operation, RequiresEntitlement, RequiresPermission};
 use FlexCrm\Sdk\Operations\OperationContext;
@@ -20,7 +21,7 @@ use Ramsey\Uuid\Uuid;
 )]
 #[ExposeRest(method: HttpMethod::POST, path: '/api/v1/feed/groups/{groupId}/members')]
 #[ExposeWire(path: '/internal/v1/feed/groups/manage-member', allowedCallers: ['feed', 'ai'])]
-#[ExposeMcp(name: 'feed_manage_group_member', description: 'Add or remove a user membership in a feed group.')]
+#[ExposeMcp(name: 'feed_group_manage_member', description: 'Add or remove a user membership in a feed group.')]
 #[RequiresPermission('feed.group.manage')]
 #[RequiresEntitlement(featureKey: 'feed.core.enabled', appSlot: 'plan:base')]
 final readonly class ManageFeedGroupMemberAction
@@ -38,10 +39,13 @@ final readonly class ManageFeedGroupMemberAction
             throw new DomainProblem(ProblemCategory::Unavailable, 'feed.groups_unavailable', 'Feed group storage port is unavailable.');
         }
 
+        $access = FeedOperationScope::access($ctx, ['soc.group.manage']);
+        $state = $this->groups->manageMember($access, $input->groupId, $input->memberUserId, $input->action);
+
         return new ManageFeedGroupMemberOutput(
             $input->groupId,
             $input->memberUserId,
-            $input->action === 'add' ? 'active' : 'removed',
+            $state,
         );
     }
 }

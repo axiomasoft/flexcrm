@@ -35,6 +35,19 @@ final readonly class AppendStructuredBlocksAction
             throw new DomainProblem(ProblemCategory::Unavailable, 'messenger.chat_unavailable', 'Chat gateway is unavailable.');
         }
 
-        return new AppendStructuredBlocksOutput(Uuid::uuid7()->toString(), $input->channelId, 1);
+        $message = $this->chat->sendToSpace(
+            'default',
+            $ctx->actorUserId->value,
+            $input->channelId,
+            json_encode($input->blocksJson, JSON_THROW_ON_ERROR),
+            $input->clientMessageId,
+            ['blocks' => $input->blocksJson],
+        );
+
+        return new AppendStructuredBlocksOutput(
+            (string) ($message['id'] ?? ''),
+            (string) ($message['channel_id'] ?? $input->channelId),
+            (int) ($message['position'] ?? 1),
+        );
     }
 }

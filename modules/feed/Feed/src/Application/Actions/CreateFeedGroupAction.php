@@ -9,6 +9,7 @@ use FlexCrm\Modules\Feed\Application\Dto\{CreateFeedGroupInput, CreateFeedGroupO
 use FlexCrm\Modules\Feed\Application\Ports\FeedEntitlements;
 use FlexCrm\Modules\Feed\Application\Ports\FeedIdGenerator;
 use FlexCrm\Modules\Feed\Application\Ports\FeedTransaction;
+use FlexCrm\Modules\Feed\Application\Support\FeedOperationScope;
 use FlexCrm\Modules\Feed\Contracts\FeedGroupStoragePort;
 use FlexCrm\Modules\Feed\Domain\FeedAccess;
 use FlexCrm\Sdk\Attributes\{ExposeMcp, ExposeRest, ExposeWire, HitlPolicy, HttpMethod, IdempotencyPolicy, Operation, RequiresEntitlement, RequiresPermission};
@@ -23,7 +24,7 @@ use FlexCrm\Sdk\Operations\OperationContext;
 )]
 #[ExposeRest(method: HttpMethod::POST, path: '/api/v1/feed/groups', successStatus: 201)]
 #[ExposeWire(path: '/internal/v1/feed/groups/create', allowedCallers: ['feed', 'ai'])]
-#[ExposeMcp(name: 'feed_create_group', description: 'Create a feed group in the active company scope.')]
+#[ExposeMcp(name: 'feed_group_create', description: 'Create a feed group in the active company scope.')]
 #[RequiresPermission('feed.group.create')]
 #[RequiresEntitlement(featureKey: 'feed.core.enabled', appSlot: 'plan:base')]
 final readonly class CreateFeedGroupAction
@@ -43,11 +44,10 @@ final readonly class CreateFeedGroupAction
             throw new DomainProblem(ProblemCategory::Validation, 'feed.invalid_group_name', 'Feed group name is invalid.');
         }
 
-        if ($ctx->activeCompanyId === null) {
-            throw new DomainProblem(ProblemCategory::Authorization, 'feed.company_scope_required', 'Active company scope is required.');
-        }
+        $access = FeedOperationScope::access($ctx, ['soc.group.create']);
+        $id = $this->handle($access, $name);
 
-        return new CreateFeedGroupOutput($this->ids?->nextId() ?? self::fallbackUuidV7(), $name);
+        return new CreateFeedGroupOutput($id, $name);
     }
 
     public function handle(FeedAccess $access, string $name): string

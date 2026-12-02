@@ -38,7 +38,17 @@ final readonly class EnsureProjectSpaceAction
         }
 
         $channelId = Uuid::uuid5(self::NAMESPACE_UUID, $ctx->accountId->value.':'.$input->projectId)->toString();
+        $existing = $this->channels->forMember($channelId, $ctx->actorUserId->value);
+        if ($existing === null) {
+            $this->channels->register(
+                $channelId,
+                $ctx->activeCompanyId?->value,
+                'company_private',
+                'project',
+                $ctx->actorUserId->value,
+            );
+        }
 
-        return new EnsureProjectSpaceOutput($channelId, $input->projectId, true);
+        return new EnsureProjectSpaceOutput($channelId, $input->projectId, $existing === null);
     }
 }

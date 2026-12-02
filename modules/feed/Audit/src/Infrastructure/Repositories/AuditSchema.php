@@ -179,6 +179,16 @@ final class AuditSchema
             );
             CREATE INDEX ON audit.sys_erasure_certificates (company_id, erased_at DESC);
 
+            CREATE TABLE IF NOT EXISTS audit.sys_audit_partition_claims (
+                partition_name text PRIMARY KEY,
+                operation text NOT NULL CHECK (operation IN ('detach', 'drop')),
+                claim_token uuid NOT NULL,
+                claimed_by text NOT NULL,
+                claimed_at timestamptz(6) NOT NULL DEFAULT clock_timestamp(),
+                lease_until timestamptz(6) NOT NULL
+            );
+            REVOKE ALL ON audit.sys_audit_partition_claims FROM PUBLIC, feed_runtime, feed_worker;
+
             CREATE TABLE IF NOT EXISTS audit.legal_holds (
                 id uuid PRIMARY KEY DEFAULT pg_catalog.uuidv7(),
                 account_id uuid NOT NULL,
@@ -231,7 +241,7 @@ final class AuditSchema
                 v_end timestamptz;
                 v_part_name text;
             BEGIN
-                IF current_user NOT IN ('feed_owner', 'feed_migrator', 'feed_maintenance') THEN
+                IF current_user NOT IN ('feed_owner', 'feed_migrator') THEN
                     RAISE EXCEPTION 'Unauthorized audit partition caller: %', current_user USING ERRCODE = '42501';
                 END IF;
                 v_start := date_trunc('month', p_month::timestamptz AT TIME ZONE 'UTC') AT TIME ZONE 'UTC';
@@ -285,7 +295,7 @@ final class AuditSchema
                 RETURN v_part_name;
             END $$;
             REVOKE ALL ON FUNCTION audit.ensure_partition_v1(date) FROM PUBLIC;
-            GRANT EXECUTE ON FUNCTION audit.ensure_partition_v1(date) TO feed_owner, feed_migrator, feed_maintenance;
+            GRANT EXECUTE ON FUNCTION audit.ensure_partition_v1(date) TO feed_owner, feed_migrator;
 
             CREATE OR REPLACE FUNCTION audit.assert_partition_detachable_v1(
                 p_part_name text,

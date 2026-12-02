@@ -6,9 +6,11 @@ namespace FlexCrm\Modules\Messenger\Application\Actions;
 
 use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Messenger\Application\Dto\{PurgeMessengerSubjectInput, PurgeMessengerSubjectOutput};
+use FlexCrm\Modules\Messenger\Application\Support\MessengerOperationScope;
 use FlexCrm\Modules\Messenger\Infrastructure\Erasure\MessengerSubjectErasureHandler;
 use FlexCrm\Sdk\Attributes\{ExposeWire, HitlPolicy, IdempotencyPolicy, Operation, RequiresEntitlement, RequiresPermission};
 use FlexCrm\Sdk\Operations\OperationContext;
+use InvalidArgumentException;
 use Ramsey\Uuid\Uuid;
 
 #[Operation(
@@ -28,13 +30,36 @@ final readonly class PurgeMessengerSubjectAction
     #[\NoDiscard]
     public function execute(PurgeMessengerSubjectInput $input, OperationContext $ctx): PurgeMessengerSubjectOutput
     {
-        if (!Uuid::isValid($input->erasureJobId) || !Uuid::isValid($input->subjectId)) {
-            throw new DomainProblem(ProblemCategory::Validation, 'messenger.invalid_erasure_payload', 'Erasure job and subject IDs must be valid UUIDs.');
+        if (!Uuid::isValid($input->erasureJobId)
+            || !Uuid::isValid($input->subjectId)
+            || !in_array($input->subjectType, ['user', 'external_contact'], true)
+            || !in_array($input->erasureMode, ['anonymize_business_context', 'full_purge'], true)) {
+            throw new DomainProblem(ProblemCategory::Validation, 'messenger.invalid_erasure_payload', 'Erasure job, subject ID, subject type, or erasure mode is invalid.');
         }
         if ($this->handler === null) {
             throw new DomainProblem(ProblemCategory::Unavailable, 'messenger.erasure_unavailable', 'Erasure handler is unavailable.');
         }
 
-        return new PurgeMessengerSubjectOutput($input->erasureJobId, 'completed', 0, 0);
+        $scope = MessengerOperationScope::system($ctx);
+        try {
+            $receipt = $this->handler->purgeSubject(
+                $scope,
+                $input->erasureJobId,
+                $input->subjectId,
+                $input->subjectType,
+                $input->erasureMode,
+                [],
+                $input->filesTerminal,
+            );
+        } catch (InvalidArgumentException $e) {
+            throw new DomainProblem(ProblemCategory::Validation, 'messenger.invalid_erasure_payload', $e->getMessage());
+        }
+
+        return new PurgeMessengerSubjectOutput(
+            (string) $receipt['erasure_job_id'],
+            (string) $receipt['status'],
+            (int) $receipt['redacted_count'],
+            0,
+        );
     }
 }

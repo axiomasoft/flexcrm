@@ -66,4 +66,63 @@ final readonly class FeedGroupRepository implements FeedGroupStoragePort
             'role' => 'owner', 'revision' => 1, 'created_at' => $now, 'updated_at' => $now,
         ]);
     }
+
+    public function list(FeedContext $access, ?string $cursor, int $limit): array
+    {
+        $db = $this->database->connection();
+        $bindings = [$access->accountId()];
+        $cursorSql = '';
+        if ($cursor !== null) {
+            $cursorSql = 'AND g.id > ?::uuid';
+            $bindings[] = $cursor;
+        }
+        $bindings[] = $limit;
+
+        $rows = $db->select(<<<SQL
+            SELECT g.id::text AS group_id, g.name, count(m.id)::int AS member_count
+            FROM social.sck_groups g
+            LEFT JOIN social.sck_group_members m ON m.group_id = g.id AND m.state = 'active'
+            WHERE g.installation = ?::uuid {$cursorSql}
+            GROUP BY g.id, g.name
+            ORDER BY g.id ASC
+            LIMIT ?
+            SQL, $bindings, false);
+
+        return array_map(static fn (object $row): array => [
+            'group_id' => (string) $row->group_id,
+            'name' => (string) $row->name,
+            'member_count' => (int) $row->member_count,
+        ], $rows);
+    }
+
+    public function manageMember(FeedContext $access, string $groupId, string $memberUserId, string $action): string
+    {
+        $db = $this->database->connection();
+        $now = $db->raw('statement_timestamp()');
+        if ($action === 'remove') {
+            $db->table('social.sck_group_members')
+                ->where('group_id', $groupId)
+                ->where('actor_id', $memberUserId)
+                ->update(['state' => 'removed', 'updated_at' => $now]);
+
+            return 'removed';
+        }
+
+        $member = new MemberIdentity($groupId, new ActorRef('user', $memberUserId));
+        $db->table('social.sck_group_members')->upsert(
+            $member->columns() + [
+                'id' => Uuid::uuid7()->toString(),
+                'actor_digest' => $member->digest(),
+                'state' => 'active',
+                'role' => 'member',
+                'revision' => 1,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ],
+            ['actor_digest'],
+            ['state', 'updated_at'],
+        );
+
+        return 'active';
+    }
 }

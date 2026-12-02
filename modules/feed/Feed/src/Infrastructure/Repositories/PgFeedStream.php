@@ -93,4 +93,34 @@ final readonly class PgFeedStream implements FeedStreamQueryPort
 
         return array_map(static fn (object $row): array => (array) $row, $rows);
     }
+
+    public function find(FeedContext $access, string $postId): ?array
+    {
+        $row = $this->database->connection()->selectOne(<<<'SQL'
+            SELECT post_id, company_id, group_id, kind, title, body_plain, author_id, published_at, requires_ack
+            FROM social.feed_stream_entries
+            WHERE post_id = ? AND NOT is_erased
+            LIMIT 1
+            SQL, [$postId], false);
+
+        return $row === null ? null : (array) $row;
+    }
+
+    public function batchMeta(FeedContext $access, array $postIds): array
+    {
+        if ($postIds === []) {
+            return [];
+        }
+        $rows = $this->database->connection()->table('social.feed_stream_entries')
+            ->select(['post_id', 'kind', 'title', 'body_plain', 'published_at'])
+            ->where('is_erased', false)
+            ->whereIn('post_id', $postIds)
+            ->get();
+        $result = [];
+        foreach ($rows as $row) {
+            $result[(string) $row->post_id] = (array) $row;
+        }
+
+        return $result;
+    }
 }

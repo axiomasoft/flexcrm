@@ -20,7 +20,7 @@ use Ramsey\Uuid\Uuid;
 )]
 #[ExposeRest(method: HttpMethod::POST, path: '/api/v1/messenger/channels/{channelId}/mark-read')]
 #[ExposeWire(path: '/internal/v1/messenger/channels/mark-read', allowedCallers: ['messenger', 'ai'])]
-#[ExposeMcp(name: 'messenger_mark_read', description: 'Mark messages as read up to the given message ID.', idempotentHint: true)]
+#[ExposeMcp(name: 'messenger_discussion_mark_read', description: 'Mark messages as read up to the given message ID.', idempotentHint: true)]
 #[RequiresPermission('messenger.channel.read')]
 #[RequiresEntitlement(featureKey: 'messenger.core.enabled', appSlot: 'plan:base')]
 final readonly class MarkChannelReadAction
@@ -36,6 +36,8 @@ final readonly class MarkChannelReadAction
         if ($this->index === null) {
             throw new DomainProblem(ProblemCategory::Unavailable, 'messenger.index_unavailable', 'Message index is unavailable.');
         }
+
+        $this->index->markRead($input->channelId, $ctx->actorUserId->value, $input->messageId);
 
         return new MarkChannelReadOutput($input->channelId, $input->messageId);
     }

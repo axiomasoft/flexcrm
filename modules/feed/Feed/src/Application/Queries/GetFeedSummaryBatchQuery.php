@@ -6,6 +6,7 @@ namespace FlexCrm\Modules\Feed\Application\Queries;
 
 use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Feed\Application\Dto\{FeedEntitySummaryDto, GetFeedSummaryBatchInput, GetFeedSummaryBatchOutput};
+use FlexCrm\Modules\Feed\Application\Support\FeedOperationScope;
 use FlexCrm\Modules\Feed\Contracts\FeedStreamQueryPort;
 use FlexCrm\Sdk\Attributes\{ExposeWire, HitlPolicy, IdempotencyPolicy, Operation, RequiresEntitlement, RequiresPermission};
 use FlexCrm\Sdk\Operations\OperationContext;
@@ -35,8 +36,22 @@ final readonly class GetFeedSummaryBatchQuery
             throw new DomainProblem(ProblemCategory::Unavailable, 'feed.entity_authority_unavailable', 'Feed EntityAuthority is unavailable.');
         }
 
+        $ids = array_values(array_map(static fn ($ref): string => $ref->entityId, $input->items));
+        $meta = $this->stream->batchMeta(FeedOperationScope::access($ctx), $ids);
         $summaries = array_map(
-            static fn ($ref): FeedEntitySummaryDto => new FeedEntitySummaryDto($ref->entityType, $ref->entityId, '', '', false),
+            static function ($ref) use ($meta): FeedEntitySummaryDto {
+                $row = $meta[$ref->entityId] ?? null;
+
+                return $row === null
+                    ? new FeedEntitySummaryDto($ref->entityType, $ref->entityId, '', '', false)
+                    : new FeedEntitySummaryDto(
+                        $ref->entityType,
+                        $ref->entityId,
+                        (string) ($row['title'] ?? ''),
+                        mb_substr((string) ($row['body_plain'] ?? ''), 0, 140),
+                        true,
+                    );
+            },
             $input->items,
         );
 

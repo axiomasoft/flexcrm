@@ -11,4 +11,13 @@ interface FeedStreamQueryPort
 
     /** @return list<array<string, mixed>> */
     public function search(FeedContext $access, string $query, int $limit): array;
+
+    /** @return array<string, mixed>|null */
+    public function find(FeedContext $access, string $postId): ?array;
+
+    /**
+     * @param list<string> $postIds
+     * @return array<string, array<string, mixed>>
+     */
+    public function batchMeta(FeedContext $access, array $postIds): array;
 }

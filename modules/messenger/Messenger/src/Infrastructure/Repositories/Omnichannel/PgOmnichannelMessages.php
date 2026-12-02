@@ -20,6 +20,19 @@ final readonly class PgOmnichannelMessages implements OmnichannelMessages
             ]);
     }
 
+    public function listBindings(string $company, ?string $cursor, int $limit): array
+    {
+        $query = $this->database->connection('pgsql')->table('comms.msg_omnichannel_bindings')->useWritePdo()
+            ->where('company_id', $company);
+        if ($cursor !== null) {
+            $query->where('id', '>', $cursor);
+        }
+
+        return $query->orderBy('id')->limit($limit)->get([
+            'id', 'chatom_channel_id', 'provider', 'external_thread_id', 'status', 'customer_service_window_expires_at',
+        ])->all();
+    }
+
     public function project(string $company, array $message, OmnichannelMessageKind $kind): void
     {
         $this->database->connection('pgsql')->statement(<<<'SQL'

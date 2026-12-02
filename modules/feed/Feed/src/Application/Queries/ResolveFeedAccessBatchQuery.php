@@ -7,6 +7,7 @@ namespace FlexCrm\Modules\Feed\Application\Queries;
 use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Feed\Application\Dto\{FeedEntityAccessDecisionDto, ResolveFeedAccessBatchInput, ResolveFeedAccessBatchOutput};
 use FlexCrm\Modules\Feed\Application\Ports\FeedActivityAccess;
+use FlexCrm\Modules\Feed\Application\Support\FeedOperationScope;
 use FlexCrm\Sdk\Attributes\{ExposeWire, HitlPolicy, IdempotencyPolicy, Operation, RequiresEntitlement, RequiresPermission};
 use FlexCrm\Sdk\Operations\OperationContext;
 
@@ -35,8 +36,22 @@ final readonly class ResolveFeedAccessBatchQuery
             throw new DomainProblem(ProblemCategory::Unavailable, 'feed.entity_authority_unavailable', 'Feed EntityAuthority is unavailable.');
         }
 
+        $entries = array_map(
+            static fn ($ref): array => ['entity_type' => $ref->entityType, 'entity_id' => $ref->entityId],
+            $input->items,
+        );
+        $allowed = $this->access->filter(FeedOperationScope::access($ctx), $entries);
+        $allowedSet = [];
+        foreach ($allowed as $entry) {
+            $allowedSet[($entry['entity_type'] ?? '').':'.($entry['entity_id'] ?? '')] = true;
+        }
+
         $decisions = array_map(
-            static fn ($ref): FeedEntityAccessDecisionDto => new FeedEntityAccessDecisionDto($ref->entityType, $ref->entityId, false, 'unverified'),
+            static function ($ref) use ($allowedSet): FeedEntityAccessDecisionDto {
+                $ok = $allowedSet[$ref->entityType.':'.$ref->entityId] ?? false;
+
+                return new FeedEntityAccessDecisionDto($ref->entityType, $ref->entityId, $ok, $ok ? null : 'access_denied');
+            },
             $input->items,
         );
 

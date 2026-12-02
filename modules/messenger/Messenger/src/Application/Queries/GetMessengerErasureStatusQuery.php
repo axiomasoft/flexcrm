@@ -6,6 +6,7 @@ namespace FlexCrm\Modules\Messenger\Application\Queries;
 
 use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Messenger\Application\Dto\{GetMessengerErasureStatusInput, GetMessengerErasureStatusOutput};
+use FlexCrm\Modules\Messenger\Application\Support\MessengerOperationScope;
 use FlexCrm\Modules\Messenger\Infrastructure\Erasure\MessengerSubjectErasureHandler;
 use FlexCrm\Sdk\Attributes\{ExposeWire, HitlPolicy, IdempotencyPolicy, Operation, RequiresEntitlement, RequiresPermission};
 use FlexCrm\Sdk\Operations\OperationContext;
@@ -36,6 +37,16 @@ final readonly class GetMessengerErasureStatusQuery
             throw new DomainProblem(ProblemCategory::Unavailable, 'messenger.erasure_unavailable', 'Erasure handler is unavailable.');
         }
 
-        return new GetMessengerErasureStatusOutput($input->erasureJobId, 'completed', 0, 0);
+        $status = $this->handler->getStatus(MessengerOperationScope::system($ctx), $input->erasureJobId);
+        if ($status === null) {
+            throw new DomainProblem(ProblemCategory::NotFound, 'messenger.erasure_job_not_found', 'Messenger erasure job was not found.');
+        }
+
+        return new GetMessengerErasureStatusOutput(
+            (string) $status['erasure_job_id'],
+            (string) $status['status'],
+            (int) $status['redacted_count'],
+            0,
+        );
     }
 }

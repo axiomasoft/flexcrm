@@ -7,6 +7,8 @@ namespace FlexCrm\Modules\Messenger\Application\Actions;
 use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Messenger\Application\Dto\{SendExternalOmnichannelReplyInput, SendExternalOmnichannelReplyOutput};
 use FlexCrm\Modules\Messenger\Application\Services\Omnichannel\WriteOmnichannelMessage;
+use FlexCrm\Modules\Messenger\Application\Support\MessengerOperationScope;
+use FlexCrm\Modules\Messenger\Domain\Omnichannel\OmnichannelMessageKind;
 use FlexCrm\Sdk\Attributes\{ExposeMcp, ExposeRest, ExposeWire, HitlPolicy, HttpMethod, IdempotencyPolicy, Operation, RequiresEntitlement, RequiresPermission};
 use FlexCrm\Sdk\Operations\OperationContext;
 use Ramsey\Uuid\Uuid;
@@ -20,7 +22,7 @@ use Ramsey\Uuid\Uuid;
 )]
 #[ExposeRest(method: HttpMethod::POST, path: '/api/v1/messenger/omnichannel/channels/{channelId}/reply', successStatus: 202)]
 #[ExposeWire(path: '/internal/v1/messenger/omnichannel/send-external-reply', allowedCallers: ['messenger', 'crm', 'ai'])]
-#[ExposeMcp(name: 'messenger_send_external_reply', description: 'Queue an external reply to a customer on an omnichannel binding.')]
+#[ExposeMcp(name: 'messenger_omnichannel_send_external_reply', description: 'Queue an external reply to a customer on an omnichannel binding.', destructiveHint: true)]
 #[RequiresPermission('messenger.omnichannel.reply_external')]
 #[RequiresEntitlement(featureKey: 'messenger.omnichannel.enabled', appSlot: 'plan:base')]
 final readonly class SendExternalOmnichannelReplyAction
@@ -37,6 +39,19 @@ final readonly class SendExternalOmnichannelReplyAction
             throw new DomainProblem(ProblemCategory::Unavailable, 'messenger.omnichannel_unavailable', 'Omnichannel writer is unavailable.');
         }
 
-        return new SendExternalOmnichannelReplyOutput(Uuid::uuid7()->toString(), 'external_client', true);
+        $access = MessengerOperationScope::access($ctx, ['comms.omnichannel.reply']);
+        $message = $this->messages->handle(
+            $access,
+            $input->bindingId,
+            trim($input->body),
+            $input->clientMessageId,
+            OmnichannelMessageKind::ExternalReply,
+        );
+
+        return new SendExternalOmnichannelReplyOutput(
+            (string) ($message['id'] ?? ''),
+            (string) ($message['metadata']['visibility'] ?? 'external_client'),
+            (bool) ($message['metadata']['egress_eligible'] ?? true),
+        );
     }
 }

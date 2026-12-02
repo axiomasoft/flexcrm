@@ -20,7 +20,7 @@ use Ramsey\Uuid\Uuid;
 )]
 #[ExposeRest(method: HttpMethod::POST, path: '/api/v1/messenger/messages/{messageId}/attachments', successStatus: 201)]
 #[ExposeWire(path: '/internal/v1/messenger/messages/bind-attachment', allowedCallers: ['messenger', 'ai'])]
-#[ExposeMcp(name: 'messenger_bind_attachment', description: 'Bind a scanned Vaulter file or voice pointer to a message.')]
+#[ExposeMcp(name: 'messenger_discussion_bind_attachment', description: 'Bind a scanned Vaulter file or voice pointer to a message.')]
 #[RequiresPermission('messenger.message.attach')]
 #[RequiresEntitlement(featureKey: 'messenger.core.enabled', appSlot: 'plan:base')]
 final readonly class BindChatAttachmentAction
@@ -35,6 +35,11 @@ final readonly class BindChatAttachmentAction
         }
         if ($this->attachments === null) {
             throw new DomainProblem(ProblemCategory::Unavailable, 'messenger.attachments_unavailable', 'Attachment repository is unavailable.');
+        }
+
+        $clean = $this->attachments->cleanAttachment($input->uploadId);
+        if ($clean === null || ($clean['pointer'] ?? '') !== $input->pointer) {
+            throw new DomainProblem(ProblemCategory::Validation, 'messenger.attachment_not_clean', 'Attachment must be scanned clean and match the Vaulter pointer.');
         }
 
         return new BindChatAttachmentOutput($input->uploadId, $input->messageId, 'clean');

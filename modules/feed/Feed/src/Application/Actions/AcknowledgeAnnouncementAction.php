@@ -24,7 +24,7 @@ use FlexCrm\Sdk\Operations\OperationContext;
 )]
 #[ExposeRest(method: HttpMethod::POST, path: '/api/v1/feed/posts/{postId}/acknowledge')]
 #[ExposeWire(path: '/internal/v1/feed/announcements/acknowledge', allowedCallers: ['feed', 'ai'])]
-#[ExposeMcp(name: 'feed_acknowledge_announcement', description: 'Acknowledge reading a mandatory company announcement.', idempotentHint: true)]
+#[ExposeMcp(name: 'feed_announcement_acknowledge', description: 'Acknowledge reading a mandatory company announcement.', idempotentHint: true)]
 #[RequiresPermission('feed.post.acknowledge')]
 #[RequiresEntitlement(featureKey: 'feed.core.enabled', appSlot: 'plan:base')]
 final readonly class AcknowledgeAnnouncementAction

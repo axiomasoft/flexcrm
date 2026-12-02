@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Messenger\Application\Queries;
 
 use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
-use FlexCrm\Modules\Messenger\Application\Dto\{ListChannelsInput, ListChannelsOutput};
+use FlexCrm\Modules\Messenger\Application\Dto\{ListChannelsInput, ListChannelsOutput, MessengerChannelItemDto};
 use FlexCrm\Modules\Messenger\Application\Ports\ChannelRepository;
 use FlexCrm\Sdk\Attributes\{ExposeMcp, ExposeRest, ExposeWire, HitlPolicy, HttpMethod, IdempotencyPolicy, Operation, RequiresEntitlement, RequiresPermission};
 use FlexCrm\Sdk\Operations\OperationContext;
@@ -20,7 +20,7 @@ use FlexCrm\Sdk\Operations\OperationContext;
 )]
 #[ExposeRest(method: HttpMethod::GET, path: '/api/v1/messenger/channels')]
 #[ExposeWire(path: '/internal/v1/messenger/channels/list', allowedCallers: ['messenger', 'crm', 'ai'], mutation: false)]
-#[ExposeMcp(name: 'messenger_list_channels', description: 'List messenger channels accessible to the current actor.', readOnlyHint: true)]
+#[ExposeMcp(name: 'messenger_channel_list', description: 'List messenger channels accessible to the current actor.', readOnlyHint: true)]
 #[RequiresPermission('messenger.channel.read')]
 #[RequiresEntitlement(featureKey: 'messenger.core.enabled', appSlot: 'plan:base')]
 final readonly class ListChannelsQuery
@@ -37,6 +37,21 @@ final readonly class ListChannelsQuery
             throw new DomainProblem(ProblemCategory::Unavailable, 'messenger.channels_unavailable', 'Channel repository is unavailable.');
         }
 
-        return new ListChannelsOutput([], null);
+        $rows = $this->channels->listForMember($ctx->actorUserId->value, $input->cursor);
+        $hasNext = count($rows) > $input->limit;
+        $rows = array_slice($rows, 0, $input->limit);
+        $items = array_map(
+            static fn (array $row): MessengerChannelItemDto => new MessengerChannelItemDto(
+                (string) ($row['chatom_channel_id'] ?? $row['id'] ?? ''),
+                (string) ($row['channel_kind'] ?? $row['type'] ?? 'team'),
+                (string) ($row['visibility_scope'] ?? 'company_private'),
+                (bool) ($row['frozen'] ?? false),
+                (int) ($row['last_message_seq'] ?? 0),
+            ),
+            $rows,
+        );
+        $last = $hasNext && $items !== [] ? $items[count($items) - 1]->channelId : null;
+
+        return new ListChannelsOutput($items, $last);
     }
 }

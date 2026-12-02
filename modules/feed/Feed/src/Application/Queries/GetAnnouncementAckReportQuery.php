@@ -21,7 +21,7 @@ use Ramsey\Uuid\Uuid;
 )]
 #[ExposeRest(method: HttpMethod::GET, path: '/api/v1/feed/posts/{postId}/ack-report')]
 #[ExposeWire(path: '/internal/v1/feed/announcements/get-ack-report', allowedCallers: ['feed', 'ai'], mutation: false)]
-#[ExposeMcp(name: 'feed_get_ack_report', description: 'Get acknowledgement status report for a company announcement.', readOnlyHint: true)]
+#[ExposeMcp(name: 'feed_ack_report_get', description: 'Get acknowledgement status report for a company announcement.', readOnlyHint: true)]
 #[RequiresPermission('feed.post.publish_company')]
 #[RequiresEntitlement(featureKey: 'feed.core.enabled', appSlot: 'plan:base')]
 final readonly class GetAnnouncementAckReportQuery
