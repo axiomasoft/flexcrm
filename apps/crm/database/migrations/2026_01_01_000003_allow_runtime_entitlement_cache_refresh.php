@@ -2,22 +2,47 @@
 
 declare(strict_types=1);
 
-use FlexChassis\Kernel\Database\MigrationDownGuard;
-use Illuminate\Database\Migrations\Migration;
+
+use FlexChassis\Kernel\Database\FlexTenantMigration;
+use FlexChassis\Kernel\Database\RlsPolicyBuilder;
+use Illuminate\Database\ConnectionInterface;
 use Illuminate\Support\Facades\DB;
 
-return new class extends Migration
+return new class extends FlexTenantMigration
 {
-    protected $connection = 'tenant_direct';
+    public function cell(): string
+    {
+        return 'crm';
+    }
 
-    public function up(): void
+    public function ddlPhase(): string
+    {
+        return 'expand';
+    }
+
+    protected function ownerRole(): string
+    {
+        return 'crm_core_owner';
+    }
+
+    protected function targetSchema(): string
+    {
+        return 'org';
+    }
+
+    protected function allowedDatabasePattern(): string
+    {
+        return '/\A(?:acc_[0-9a-f]+|template_flexcrm_v[0-9]+|flexcrm_test_[a-z0-9_]+)\z/';
+    }
+
+
+    protected function upTenant(ConnectionInterface $db, RlsPolicyBuilder $rls): void
     {
         $this->change('GRANT INSERT, UPDATE ON org.org_entitlement_cache TO crm_core_runtime');
     }
 
-    public function down(): void
+    protected function downTenant(ConnectionInterface $db): void
     {
-        MigrationDownGuard::assertAllowed($this->getConnection());
         $this->change('REVOKE INSERT, UPDATE ON org.org_entitlement_cache FROM crm_core_runtime');
     }
 

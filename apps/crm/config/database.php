@@ -62,10 +62,7 @@ return [
             'search_path' => 'integration,ext,pg_temp',
         ],
     ],
-    'migrations' => [
-        'table' => 'migrations',
-        'update_date_on_publish' => true,
-    ],
+    'migrations' => 'meta.schema_migrations',
     'redis' => [
         'client' => env('REDIS_CLIENT', 'phpredis'),
         'default' => [

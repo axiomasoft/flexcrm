@@ -89,10 +89,7 @@ return [
             'migration_down_guard' => $guard,
         ]),
     ],
-    'migrations' => [
-        'table' => 'integration.migrations',
-        'update_date_on_publish' => true,
-    ],
+    'migrations' => 'provisioning.schema_migrations',
     'redis' => [
         'client' => env('REDIS_CLIENT', 'phpredis'),
         'default' => [

@@ -2,19 +2,45 @@
 
 declare(strict_types=1);
 
-use FlexChassis\Kernel\Database\MigrationDownGuard;
+
+use FlexChassis\Kernel\Database\FlexTenantMigration;
+use FlexChassis\Kernel\Database\RlsPolicyBuilder;
+use Illuminate\Database\ConnectionInterface;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Persistence\Schema\AclProjectionSchema;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Persistence\Schema\LegalHoldSchema;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Persistence\Schema\NodeClosureSchema;
 use Illuminate\Database\Connection;
-use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
 
-return new class extends Migration
+return new class extends FlexTenantMigration
 {
-    protected $connection = 'pgsql';
+    public function cell(): string
+    {
+        return 'files';
+    }
 
-    public function up(): void
+    public function ddlPhase(): string
+    {
+        return 'expand';
+    }
+
+    protected function ownerRole(): string
+    {
+        return 'office_files_owner';
+    }
+
+    protected function targetSchema(): string
+    {
+        return 'files';
+    }
+
+    protected function allowedDatabasePattern(): string
+    {
+        return '/\A(?:acc_[0-9a-f]+|template_flexcrm_v[0-9]+|flexcrm_test_[a-z0-9_]+)\z/';
+    }
+
+
+    protected function upTenant(ConnectionInterface $db, RlsPolicyBuilder $rls): void
     {
         $db = $this->connection();
         NodeClosureSchema::create($db);
@@ -33,9 +59,8 @@ return new class extends Migration
         NodeClosureSchema::backfill($db);
     }
 
-    public function down(): void
+    protected function downTenant(ConnectionInterface $db): void
     {
-        MigrationDownGuard::assertAllowed($this->getConnection());
         $db = $this->connection();
         LegalHoldSchema::drop($db);
         $db->statement('DROP TRIGGER trg_guard_entity_acl_epoch ON files.v_drives');

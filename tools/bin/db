@@ -56,10 +56,12 @@ function dbConnect(string $target, ?string $login = null): PDO
     $pdo->exec('SET search_path = pg_catalog');
     $resource = dbEnv($target, 'BINDING_REF', false);
     if ($target !== 'control' || $resource !== '') {
-        $templateRef = $target === 'template' ? CatalogVerifier::templateBindingReference($database) : null;
+        $templateRef = $target === 'template' ? 'template:'.$database : null;
+        $legacyTemplateRef = $target === 'template' ? CatalogVerifier::templateBindingReference($database) : null;
         $resource = $resource === '' ? $templateRef : $resource;
-        requireThat(is_string($resource) && ($target === 'template' ? $resource === $templateRef :
-            preg_match('/\Apg:[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\z/', $resource) === 1),
+        requireThat(is_string($resource) && ($target === 'template'
+            ? (preg_match('/\Atemplate:template_flexcrm_v[0-9]+\z/', $resource) === 1 || ($legacyTemplateRef !== null && $resource === $legacyTemplateRef))
+            : preg_match('/\Aaccount:[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\z/', $resource) === 1),
             'Explicit trusted tenant binding reference required');
         $rows = dbRows($pdo, 'SELECT singleton, protocol, owner_id, resource_ref, incarnation, recovery_generation FROM public.tenant_binding');
         $row = $rows[0] ?? [];

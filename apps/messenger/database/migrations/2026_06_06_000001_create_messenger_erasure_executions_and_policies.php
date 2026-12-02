@@ -2,11 +2,39 @@
 
 declare(strict_types=1);
 
-use Illuminate\Database\Migrations\Migration;
+
+use FlexChassis\Kernel\Database\FlexTenantMigration;
+use FlexChassis\Kernel\Database\RlsPolicyBuilder;
+use Illuminate\Database\ConnectionInterface;
 use Illuminate\Support\Facades\DB;
 
-return new class extends Migration
+return new class extends FlexTenantMigration
 {
+    public function cell(): string
+    {
+        return 'messenger';
+    }
+
+    public function ddlPhase(): string
+    {
+        return 'expand';
+    }
+
+    protected function ownerRole(): string
+    {
+        return 'messenger_owner';
+    }
+
+    protected function targetSchema(): string
+    {
+        return 'messenger';
+    }
+
+    protected function allowedDatabasePattern(): string
+    {
+        return '/\A(?:acc_[0-9a-f]+|template_flexcrm_v[0-9]+|flexcrm_test_[a-z0-9_]+)\z/';
+    }
+
     private const array ERASURE_TABLES = [
         'messenger.msg_entity_channels' => ['SELECT'],
         'messenger.msg_entity_subscriptions' => ['SELECT', 'DELETE'],
@@ -16,7 +44,7 @@ return new class extends Migration
         'notifications.ntf_realtime_delivery_intents' => ['SELECT', 'DELETE'],
     ];
 
-    public function up(): void
+    protected function upTenant(ConnectionInterface $db, RlsPolicyBuilder $rls): void
     {
         DB::unprepared(<<<'SQL'
             CREATE TABLE messenger.msg_erasure_executions (
@@ -89,7 +117,7 @@ return new class extends Migration
             GRANT DELETE ON messenger.msg_attachment_intents TO messenger_worker;");
     }
 
-    public function down(): void
+    protected function downTenant(ConnectionInterface $db): void
     {
         foreach (self::ERASURE_TABLES as $table => $commands) {
             foreach ($commands as $command) {

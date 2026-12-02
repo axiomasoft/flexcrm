@@ -2,16 +2,42 @@
 
 declare(strict_types=1);
 
-use FlexChassis\Kernel\Database\MigrationDownGuard;
+
+use FlexChassis\Kernel\Database\FlexTenantMigration;
+use FlexChassis\Kernel\Database\RlsPolicyBuilder;
+use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\Connection;
-use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
 
-return new class extends Migration
+return new class extends FlexTenantMigration
 {
-    protected $connection = 'tenant_ai_pxm';
+    public function cell(): string
+    {
+        return 'ai';
+    }
 
-    public function up(): void
+    public function ddlPhase(): string
+    {
+        return 'expand';
+    }
+
+    protected function ownerRole(): string
+    {
+        return 'ai_gateway_owner';
+    }
+
+    protected function targetSchema(): string
+    {
+        return 'ai_pxm';
+    }
+
+    protected function allowedDatabasePattern(): string
+    {
+        return '/\A(?:acc_[0-9a-f]+|template_flexcrm_v[0-9]+|flexcrm_test_[a-z0-9_]+)\z/';
+    }
+
+
+    protected function upTenant(ConnectionInterface $db, RlsPolicyBuilder $rls): void
     {
         $db = $this->enter();
         $db->unprepared(<<<'SQL'
@@ -167,9 +193,8 @@ return new class extends Migration
             SQL);
     }
 
-    public function down(): void
+    protected function downTenant(ConnectionInterface $db): void
     {
-        MigrationDownGuard::assertAllowed($this->getConnection());
         $this->enter()->unprepared(<<<'SQL'
             DROP FUNCTION ai_pxm.claim_send_locked_v1(text,text,text,varchar,char,int);
             DROP INDEX ai_pxm.pxm_construction_owner_replay;
@@ -181,11 +206,7 @@ return new class extends Migration
     private function enter(): Connection
     {
         $db = DB::connection($this->getConnection());
-        $databasePattern = '^acc_[0-9a-f]+$';
-        $run = getenv('FLEXCRM_TEST_RUN_ID');
-        if (is_string($run) && preg_match('/\A[0-9a-f]{8}\z/', $run) === 1 && app()->environment('testing')) {
-            $databasePattern = '^acc_([0-9a-f]+|[0-9a-f]{16}_sim_'.$run.')$';
-        }
+        $databasePattern = '^(?:acc_[0-9a-f]+|template_flexcrm_v[0-9]+|flexcrm_test_[a-z0-9_]+)$';
         if (config('packman.schema.auto_load_migrations') !== false
             || (!$db->pretending() && ($db->transactionLevel() !== 1 || $db->scalar(<<<'SQL'
                 SELECT current_database() ~ ? AND current_database() = ? AND session_user = 'ai_gateway_migrator'

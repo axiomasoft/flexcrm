@@ -1,0 +1,309 @@
+<?php
+
+declare(strict_types=1);
+
+namespace FlexCrm\Modules\Provisioning\Infrastructure\Provisioning;
+
+use FlexCrm\Modules\Provisioning\Domain\ClusterRoleCatalog;
+use InvalidArgumentException;
+use PDO;
+use RuntimeException;
+use Throwable;
+
+/**
+ * Canonical PG 19 database hygiene, extension bootstrap, default-privilege wiring,
+ * and post-clone account ACL hardening (`ADR-N34`, `S07`, `V1`, `V3`, `V8`).
+ */
+final readonly class GrantsApplier
+{
+    /** @var list<string> */
+    public const array TENANT_EXTENSIONS = ['pgcrypto', 'btree_gist', 'ltree', 'pg_trgm', 'vector'];
+
+    /** @var array<string, list<string>> */
+    public const array CONTOUR_OWNED_SCHEMAS = [
+        'crm_core' => [
+            'meta', 'org', 'access', 'settings', 'entities', 'views',
+            'projects', 'boards', 'smart_process', 'workflows', 'sales', 'crm',
+            'tasks', 'calendar', 'attendance', 'office_ops', 'commerce', 'mod',
+            'vert_construction', 'vert_hospitality',
+        ],
+        'office_files' => ['files'],
+        'messenger' => ['messenger', 'notifications'],
+        'feed' => ['feed', 'audit', 'integration'],
+        'ai_gateway' => ['ai', 'ai_agt', 'ai_knk', 'ai_pxm'],
+    ];
+
+    /**
+     * Step 2 of `flexcrm:template:build`: locks down `public` (V3 Level-3 guard),
+     * installs required extensions into `ext`, and grants migrator CONNECT + schema bootstrap rights.
+     */
+    public function bootstrapDatabaseHygieneAndExtensions(PDO $dbaPdo, string $database): void
+    {
+        if ($dbaPdo->inTransaction()) {
+            throw new RuntimeException('bootstrapDatabaseHygieneAndExtensions() must run outside an active transaction.');
+        }
+
+        $qDb = ClusterRoleCatalog::quoteIdent($database);
+        $migrators = implode(', ', array_map(ClusterRoleCatalog::quoteIdent(...), ClusterRoleCatalog::TENANT_MIGRATOR_ROLES));
+        $allTenantRoles = $this->quotedAllTenantRoles();
+
+        $dbaPdo->beginTransaction();
+        try {
+            $dbaPdo->exec("SET LOCAL lock_timeout = '5s'; SET LOCAL statement_timeout = '60s'");
+            $dbaPdo->exec("REVOKE ALL ON DATABASE {$qDb} FROM PUBLIC");
+            $dbaPdo->exec("GRANT CONNECT ON DATABASE {$qDb} TO {$migrators}, cp_migrator, cp_maintenance");
+
+            // Level-3 ban on public.migrations (V3)
+            $dbaPdo->exec('REVOKE CREATE ON SCHEMA public FROM PUBLIC');
+            $dbaPdo->exec('REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA public FROM PUBLIC');
+            $dbaPdo->exec("GRANT USAGE ON SCHEMA public TO {$allTenantRoles}, cp_owner, cp_migrator, cp_maintenance, org_tree_reader, flexcrm_archiver, flexcrm_replicator");
+
+            // Dedicated `ext` schema for all extensions (0 extensions in `public`)
+            $dbaPdo->exec('CREATE SCHEMA IF NOT EXISTS ext AUTHORIZATION crm_core_owner');
+            $dbaPdo->exec('REVOKE ALL ON SCHEMA ext FROM PUBLIC');
+            foreach (self::TENANT_EXTENSIONS as $ext) {
+                $qExt = ClusterRoleCatalog::quoteIdent($ext);
+                $dbaPdo->exec("CREATE EXTENSION IF NOT EXISTS {$qExt} WITH SCHEMA ext");
+            }
+            $dbaPdo->exec("GRANT USAGE ON SCHEMA ext TO {$allTenantRoles}, org_tree_reader, flexcrm_archiver, flexcrm_replicator");
+
+            // Pre-create owned schemas with strict 1-schema = 1-owner mapping
+            foreach (self::CONTOUR_OWNED_SCHEMAS as $contour => $schemas) {
+                $qOwner = ClusterRoleCatalog::quoteIdent($contour.'_owner');
+                $qMigrator = ClusterRoleCatalog::quoteIdent($contour.'_migrator');
+                foreach ($schemas as $schema) {
+                    if ($schema === 'meta') {
+                        continue;
+                    }
+                    $qSchema = ClusterRoleCatalog::quoteIdent($schema);
+                    $dbaPdo->exec("CREATE SCHEMA IF NOT EXISTS {$qSchema} AUTHORIZATION {$qOwner}");
+                    $dbaPdo->exec("REVOKE ALL ON SCHEMA {$qSchema} FROM PUBLIC");
+                    $dbaPdo->exec("GRANT USAGE, CREATE ON SCHEMA {$qSchema} TO {$qOwner}, {$qMigrator}");
+                }
+            }
+
+            $dbaPdo->commit();
+        } catch (Throwable $e) {
+            if ($dbaPdo->inTransaction()) {
+                $dbaPdo->rollBack();
+            }
+            throw $e;
+        }
+    }
+
+    /**
+     * Step 5 of `flexcrm:template:build`: applies canonical schema/table/sequence grants
+     * and `ALTER DEFAULT PRIVILEGES FOR ROLE <cell>_owner` idempotently.
+     *
+     * @return array{target: string, database: string, schemas_hardened: list<string>}
+     */
+    public function applyCanonicalGrants(PDO $dbaPdo, string $target = 'template'): array
+    {
+        if (!in_array($target, ['template', 'account'], true)) {
+            throw new InvalidArgumentException("Invalid tenant grants target: {$target}");
+        }
+        if ($dbaPdo->inTransaction()) {
+            throw new RuntimeException('applyCanonicalGrants() must run outside an active transaction.');
+        }
+
+        $database = (string) $dbaPdo->query('SELECT pg_catalog.current_database()')->fetchColumn();
+        $qDb = ClusterRoleCatalog::quoteIdent($database);
+        $existingSchemas = array_flip(array_map(
+            'strval',
+            $dbaPdo->query("SELECT nspname FROM pg_catalog.pg_namespace WHERE nspname !~ '^pg_' AND nspname <> 'information_schema'")
+                ->fetchAll(PDO::FETCH_COLUMN),
+        ));
+
+        $hardened = [];
+        $dbaPdo->beginTransaction();
+        try {
+            $dbaPdo->exec("SET LOCAL lock_timeout = '5s'; SET LOCAL statement_timeout = '60s'");
+            $dbaPdo->exec('REVOKE CREATE ON SCHEMA public FROM PUBLIC');
+
+            if ($target === 'account') {
+                $dbaPdo->exec("REVOKE ALL ON DATABASE {$qDb} FROM PUBLIC");
+                $dbaPdo->exec("REVOKE CONNECT ON DATABASE {$qDb} FROM cp_runtime, cp_worker");
+                $dbaPdo->exec("GRANT CONNECT ON DATABASE {$qDb} TO ".$this->quotedAllTenantRoles().', flexcrm_archiver, flexcrm_replicator');
+            }
+
+            if ($this->relationExists($dbaPdo, 'public', 'tenant_binding')) {
+                $readers = $this->quotedAllTenantRuntimeWorkerMaintenance().', org_tree_reader, flexcrm_archiver, flexcrm_replicator, cp_maintenance';
+                $dbaPdo->exec('REVOKE ALL ON TABLE public.tenant_binding FROM PUBLIC');
+                $dbaPdo->exec("REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE public.tenant_binding FROM {$readers}");
+                $dbaPdo->exec("GRANT SELECT ON TABLE public.tenant_binding TO {$readers}");
+            }
+
+            foreach (self::CONTOUR_OWNED_SCHEMAS as $contour => $schemas) {
+                $qOwner = ClusterRoleCatalog::quoteIdent($contour.'_owner');
+                $qMigrator = ClusterRoleCatalog::quoteIdent($contour.'_migrator');
+                $qMaint = ClusterRoleCatalog::quoteIdent($contour.'_maintenance');
+                $qRuntime = ClusterRoleCatalog::quoteIdent($contour.'_runtime');
+                $qWorker = ClusterRoleCatalog::quoteIdent($contour.'_worker');
+
+                foreach ($schemas as $schema) {
+                    if (!isset($existingSchemas[$schema])) {
+                        continue;
+                    }
+                    $qSchema = ClusterRoleCatalog::quoteIdent($schema);
+                    $dbaPdo->exec("REVOKE ALL ON SCHEMA {$qSchema} FROM PUBLIC");
+                    $dbaPdo->exec("GRANT USAGE, CREATE ON SCHEMA {$qSchema} TO {$qOwner}, {$qMigrator}");
+                    $dbaPdo->exec("REVOKE ALL ON ALL TABLES IN SCHEMA {$qSchema} FROM PUBLIC");
+
+                    if ($schema === 'meta') {
+                        // Zero privileges on `meta` for any runtime/worker role (`ADR-N34`, V8)
+                        $migrators = implode(', ', array_map(ClusterRoleCatalog::quoteIdent(...), ClusterRoleCatalog::TENANT_MIGRATOR_ROLES));
+                        $dbaPdo->exec("GRANT USAGE ON SCHEMA meta TO {$migrators}, crm_core_maintenance");
+                        $dbaPdo->exec("REVOKE ALL ON ALL TABLES IN SCHEMA meta FROM ".$this->quotedAllTenantRuntimeWorker());
+                        $dbaPdo->exec('GRANT SELECT, INSERT, UPDATE, DELETE, MAINTAIN ON ALL TABLES IN SCHEMA meta TO crm_core_maintenance');
+                        $dbaPdo->exec("ALTER DEFAULT PRIVILEGES FOR ROLE {$qOwner} IN SCHEMA meta REVOKE ALL ON TABLES FROM PUBLIC");
+                        $dbaPdo->exec("ALTER DEFAULT PRIVILEGES FOR ROLE {$qOwner} IN SCHEMA meta GRANT SELECT, INSERT, UPDATE, DELETE, MAINTAIN ON TABLES TO crm_core_maintenance");
+                        $hardened[] = $schema;
+                        continue;
+                    }
+
+                    $dbaPdo->exec("GRANT USAGE ON SCHEMA {$qSchema} TO {$qMaint}, {$qRuntime}, {$qWorker}, flexcrm_archiver, flexcrm_replicator");
+                    $dbaPdo->exec("GRANT SELECT ON ALL TABLES IN SCHEMA {$qSchema} TO flexcrm_archiver, flexcrm_replicator");
+                    $dbaPdo->exec("GRANT SELECT ON ALL SEQUENCES IN SCHEMA {$qSchema} TO flexcrm_archiver, flexcrm_replicator");
+                    $dbaPdo->exec("REVOKE USAGE, UPDATE ON ALL SEQUENCES IN SCHEMA {$qSchema} FROM flexcrm_archiver");
+
+                    if ($schema === 'audit') {
+                        // WORM posture: SELECT + INSERT only for runtime/worker; MAINTAIN for maintenance
+                        $dbaPdo->exec("REVOKE UPDATE, DELETE, TRUNCATE ON ALL TABLES IN SCHEMA audit FROM {$qRuntime}, {$qWorker}");
+                        $dbaPdo->exec("GRANT SELECT, INSERT ON ALL TABLES IN SCHEMA audit TO {$qRuntime}, {$qWorker}");
+                        $dbaPdo->exec("GRANT SELECT, INSERT, MAINTAIN ON ALL TABLES IN SCHEMA audit TO {$qMaint}");
+                        $dbaPdo->exec("ALTER DEFAULT PRIVILEGES FOR ROLE {$qOwner} IN SCHEMA audit REVOKE ALL ON TABLES FROM PUBLIC");
+                        $dbaPdo->exec("ALTER DEFAULT PRIVILEGES FOR ROLE {$qOwner} IN SCHEMA audit GRANT SELECT, INSERT ON TABLES TO {$qRuntime}, {$qWorker}");
+                        $dbaPdo->exec("ALTER DEFAULT PRIVILEGES FOR ROLE {$qOwner} IN SCHEMA audit GRANT SELECT, INSERT, MAINTAIN ON TABLES TO {$qMaint}");
+                    } elseif ($schema === 'integration') {
+                        $dbaPdo->exec("REVOKE ALL ON ALL TABLES IN SCHEMA integration FROM {$qRuntime}, {$qWorker}");
+                        $dbaPdo->exec("GRANT SELECT, INSERT, UPDATE, DELETE, MAINTAIN ON ALL TABLES IN SCHEMA integration TO {$qMaint}");
+                        $dbaPdo->exec("ALTER DEFAULT PRIVILEGES FOR ROLE {$qOwner} IN SCHEMA integration REVOKE ALL ON TABLES FROM PUBLIC, {$qRuntime}, {$qWorker}");
+                        $dbaPdo->exec("ALTER DEFAULT PRIVILEGES FOR ROLE {$qOwner} IN SCHEMA integration GRANT SELECT, INSERT, UPDATE, DELETE, MAINTAIN ON TABLES TO {$qMaint}");
+                    } else {
+                        $dbaPdo->exec("GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA {$qSchema} TO {$qRuntime}, {$qWorker}");
+                        $dbaPdo->exec("REVOKE TRUNCATE, TRIGGER, MAINTAIN ON ALL TABLES IN SCHEMA {$qSchema} FROM {$qRuntime}, {$qWorker}");
+                        $dbaPdo->exec("GRANT SELECT, INSERT, UPDATE, DELETE, MAINTAIN ON ALL TABLES IN SCHEMA {$qSchema} TO {$qMaint}");
+                        $dbaPdo->exec("GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA {$qSchema} TO {$qRuntime}, {$qWorker}, {$qMaint}");
+
+                        $dbaPdo->exec("ALTER DEFAULT PRIVILEGES FOR ROLE {$qOwner} IN SCHEMA {$qSchema} REVOKE ALL ON TABLES FROM PUBLIC");
+                        $dbaPdo->exec("ALTER DEFAULT PRIVILEGES FOR ROLE {$qOwner} IN SCHEMA {$qSchema} GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO {$qRuntime}, {$qWorker}");
+                        $dbaPdo->exec("ALTER DEFAULT PRIVILEGES FOR ROLE {$qOwner} IN SCHEMA {$qSchema} GRANT SELECT, INSERT, UPDATE, DELETE, MAINTAIN ON TABLES TO {$qMaint}");
+                        $dbaPdo->exec("ALTER DEFAULT PRIVILEGES FOR ROLE {$qOwner} IN SCHEMA {$qSchema} GRANT USAGE, SELECT ON SEQUENCES TO {$qRuntime}, {$qWorker}, {$qMaint}");
+                    }
+
+                    $dbaPdo->exec("ALTER DEFAULT PRIVILEGES FOR ROLE {$qOwner} IN SCHEMA {$qSchema} GRANT SELECT ON TABLES TO flexcrm_archiver, flexcrm_replicator");
+                    $dbaPdo->exec("ALTER DEFAULT PRIVILEGES FOR ROLE {$qOwner} IN SCHEMA {$qSchema} GRANT SELECT ON SEQUENCES TO flexcrm_archiver, flexcrm_replicator");
+                    $dbaPdo->exec("ALTER DEFAULT PRIVILEGES FOR ROLE {$qOwner} IN SCHEMA {$qSchema} REVOKE USAGE, UPDATE ON SEQUENCES FROM flexcrm_archiver");
+
+                    $hardened[] = $schema;
+                }
+            }
+
+            // Revoke direct DML on leaf partitions from runtime/worker (V8)
+            $leafPartitions = $dbaPdo->query(<<<'SQL'
+                SELECT n.nspname, c.relname
+                  FROM pg_catalog.pg_class c
+                  JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+                 WHERE c.relispartition = true
+                   AND n.nspname !~ '^pg_'
+                   AND n.nspname NOT IN ('information_schema', 'ext', 'public')
+                SQL)->fetchAll(PDO::FETCH_ASSOC);
+            $allRw = $this->quotedAllTenantRuntimeWorker();
+            foreach ($leafPartitions as $leaf) {
+                $qRel = ClusterRoleCatalog::quoteIdent((string) $leaf['nspname']).'.'.ClusterRoleCatalog::quoteIdent((string) $leaf['relname']);
+                $dbaPdo->exec("REVOKE ALL ON TABLE {$qRel} FROM PUBLIC, {$allRw}");
+            }
+
+            // Revoke PUBLIC EXECUTE on all SECURITY DEFINER routines (V6)
+            $secDefRoutines = $dbaPdo->query(<<<'SQL'
+                SELECT p.oid::regprocedure::text
+                  FROM pg_catalog.pg_proc p
+                  JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
+                 WHERE p.prosecdef
+                   AND p.prokind IN ('f', 'p')
+                   AND n.nspname !~ '^pg_'
+                   AND n.nspname NOT IN ('information_schema', 'ext')
+                SQL)->fetchAll(PDO::FETCH_COLUMN);
+            foreach ($secDefRoutines as $sig) {
+                $dbaPdo->exec('REVOKE ALL ON ROUTINE '.(string) $sig.' FROM PUBLIC');
+            }
+
+            $dbaPdo->commit();
+        } catch (Throwable $e) {
+            if ($dbaPdo->inTransaction()) {
+                $dbaPdo->rollBack();
+            }
+            throw $e;
+        }
+
+        sort($hardened, SORT_STRING);
+
+        return [
+            'target' => $target,
+            'database' => $database,
+            'schemas_hardened' => $hardened,
+        ];
+    }
+
+    /**
+     * Post-clone hardening for a freshly cloned `acc_<hex>` tenant database.
+     */
+    public function applyPostCloneAccountGrants(PDO $dbaPdo, string $database): void
+    {
+        if (preg_match('/\Aacc_[0-9a-f]+\z/', $database) !== 1 && preg_match('/\Aflexcrm_test_[a-z0-9_]+\z/', $database) !== 1) {
+            throw new InvalidArgumentException("Invalid account clone database name: {$database}");
+        }
+
+        $qDb = ClusterRoleCatalog::quoteIdent($database);
+        $dbaPdo->exec("REVOKE ALL ON DATABASE {$qDb} FROM PUBLIC");
+        $dbaPdo->exec("GRANT CONNECT ON DATABASE {$qDb} TO ".$this->quotedAllTenantRoles().', flexcrm_archiver, flexcrm_replicator');
+        $this->applyCanonicalGrants($dbaPdo, 'account');
+    }
+
+    private function relationExists(PDO $pdo, string $schema, string $table): bool
+    {
+        $stmt = $pdo->prepare(<<<'SQL'
+            SELECT 1 FROM pg_catalog.pg_class c
+              JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+             WHERE n.nspname = ? AND c.relname = ? AND c.relkind IN ('r', 'p')
+            SQL);
+        $stmt->execute([$schema, $table]);
+
+        return $stmt->fetchColumn() !== false;
+    }
+
+    private function quotedAllTenantRoles(): string
+    {
+        $roles = [];
+        foreach (array_keys(self::CONTOUR_OWNED_SCHEMAS) as $contour) {
+            foreach (['_owner', '_migrator', '_maintenance', '_runtime', '_worker'] as $suffix) {
+                $roles[] = ClusterRoleCatalog::quoteIdent($contour.$suffix);
+            }
+        }
+
+        return implode(', ', $roles);
+    }
+
+    private function quotedAllTenantRuntimeWorker(): string
+    {
+        $roles = [];
+        foreach (array_keys(self::CONTOUR_OWNED_SCHEMAS) as $contour) {
+            $roles[] = ClusterRoleCatalog::quoteIdent($contour.'_runtime');
+            $roles[] = ClusterRoleCatalog::quoteIdent($contour.'_worker');
+        }
+
+        return implode(', ', $roles);
+    }
+
+    private function quotedAllTenantRuntimeWorkerMaintenance(): string
+    {
+        $roles = [];
+        foreach (array_keys(self::CONTOUR_OWNED_SCHEMAS) as $contour) {
+            $roles[] = ClusterRoleCatalog::quoteIdent($contour.'_runtime');
+            $roles[] = ClusterRoleCatalog::quoteIdent($contour.'_worker');
+            $roles[] = ClusterRoleCatalog::quoteIdent($contour.'_maintenance');
+        }
+
+        return implode(', ', $roles);
+    }
+}

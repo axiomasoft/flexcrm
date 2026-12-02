@@ -2,14 +2,41 @@
 
 declare(strict_types=1);
 
-use FlexChassis\Kernel\Database\MigrationDownGuard;
-use Illuminate\Database\Migrations\Migration;
+
+use FlexChassis\Kernel\Database\FlexTenantMigration;
+use FlexChassis\Kernel\Database\RlsPolicyBuilder;
+use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
-return new class extends Migration
+return new class extends FlexTenantMigration
 {
+    public function cell(): string
+    {
+        return 'crm';
+    }
+
+    public function ddlPhase(): string
+    {
+        return 'expand';
+    }
+
+    protected function ownerRole(): string
+    {
+        return 'crm_core_owner';
+    }
+
+    protected function targetSchema(): string
+    {
+        return 'office_ops';
+    }
+
+    protected function allowedDatabasePattern(): string
+    {
+        return '/\A(?:acc_[0-9a-f]+|template_flexcrm_v[0-9]+|flexcrm_test_[a-z0-9_]+)\z/';
+    }
+
     private const array TABLES = [
         'cal_calendars', 'cal_calendar_shares', 'cal_booking_types', 'cal_events',
         'cal_event_overrides', 'cal_event_instances', 'cal_attendees', 'cal_reminders',
@@ -17,14 +44,8 @@ return new class extends Migration
         'cal_calendar_changes', 'cal_sync_outbound_intents', 'cal_booking_consents', 'cal_booking_holds',
     ];
 
-    public function getConnection(): string
-    {
-        return config()->has('database.connections.tenant_bootstrap_admin')
-            ? 'tenant_bootstrap_admin'
-            : 'tenant_direct';
-    }
 
-    public function up(): void
+    protected function upTenant(ConnectionInterface $db, RlsPolicyBuilder $rls): void
     {
         $connection = $this->getConnection();
         $db = DB::connection($connection);
@@ -119,11 +140,10 @@ return new class extends Migration
             SQL;
     }
 
-    public function down(): void
+    protected function downTenant(ConnectionInterface $db): void
     {
         $connection = $this->getConnection();
         $db = DB::connection($connection);
-        MigrationDownGuard::assertAllowed($connection, dbConnection: $db);
         $db->unprepared('SET LOCAL ROLE crm_core_migrator');
         $definer = $db->scalar(
             "SELECT prosecdef FROM pg_catalog.pg_proc WHERE oid = 'office_ops.resolve_public_booking_token(text)'::regprocedure",

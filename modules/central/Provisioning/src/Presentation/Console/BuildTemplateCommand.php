@@ -5,41 +5,53 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Provisioning\Presentation\Console;
 
 use FlexCrm\Modules\Provisioning\Domain\ClusterRoleCatalog;
-use FlexCrm\DbVerify\CatalogVerifier;
+use FlexCrm\Modules\Provisioning\Domain\Migrations\ManifestValidator;
+use FlexCrm\Modules\Provisioning\Infrastructure\Migrations\LaravelTenantMigrationExecutor;
 use FlexCrm\Modules\Provisioning\Infrastructure\Postgres\ConsoleDirectPdoHelper;
-use FlexCrm\Modules\Provisioning\Infrastructure\Postgres\GoldenTemplateBuilder;
-use FlexCrm\Modules\Provisioning\Infrastructure\Postgres\LaravelTenantMigrationExecutor;
+use FlexCrm\Modules\Provisioning\Infrastructure\Provisioning\GrantsApplier;
+use FlexCrm\Modules\Provisioning\Infrastructure\Provisioning\PartitionLifecycleManager;
+use FlexCrm\Modules\Provisioning\Infrastructure\Templates\SchemaDigestCalculator;
+use FlexCrm\Modules\Provisioning\Infrastructure\Verification\CatalogVerifier;
+use FlexCrm\Modules\Provisioning\Infrastructure\Verification\RoleMatrixVerifier;
 use Illuminate\Console\Command;
+use InvalidArgumentException;
 use PDO;
 use RuntimeException;
+use Throwable;
 
 /**
- * Artisan command building a fresh immutable Golden Template database (`template_flexcrm_vN`).
+ * 9-step Artisan command building, verifying, signing, sealing, and registering an
+ * immutable PostgreSQL 19 Golden Template database (`template_flexcrm_vN`, `ADR-N34`).
  */
 final class BuildTemplateCommand extends Command
 {
-    protected $signature = 'cp:template:build
-        {--template-version=1 : Target integer template version}
+    protected $signature = 'flexcrm:template:build
+        {version? : Target integer template version}
+        {--template-version= : Target integer template version (legacy alias)}
         {--template-db= : Explicit target template database name}
-        {--recovery-generation= : Optional 32-hex template recovery generation}
-        {--migrations= : JSON manifest of ordered cell Laravel migration paths}
+        {--manifest=architecture/manifests/tenant-migrations.json : Path to tenant-migrations.json}
+        {--signing-kid=template-k1 : Ed25519 signing key identifier}
         {--json : Emit JSON result}';
 
-    protected $description = 'Build, verify, lock, and register a new immutable PG 19 Golden Template database';
+    /** @var list<string> */
+    protected $aliases = ['cp:template:build'];
 
-    public function handle(GoldenTemplateBuilder $builder = new GoldenTemplateBuilder()): int
+    protected $description = 'Build, verify (V1-V8 + RoleMatrix), sign (Ed25519), seal, and register a PG 19 Golden Template';
+
+    public function handle(): int
     {
-        $version = (int) $this->option('template-version');
+        $rawVersion = $this->argument('version') ?? $this->option('template-version') ?? '1';
+        $version = (int) $rawVersion;
+        if ($version < 1) {
+            throw new InvalidArgumentException("Template version must be >= 1; got {$version}.");
+        }
+
         $host = ConsoleDirectPdoHelper::requireEnv('DB_HOST');
         $port = ConsoleDirectPdoHelper::requireEnv('DB_PORT');
         $controlDb = ConsoleDirectPdoHelper::requireEnv('DB_DATABASE');
         $dbaUser = ConsoleDirectPdoHelper::requireEnv('DB_USERNAME');
         $dbaPassword = getenv('DB_PASSWORD');
         $sslmode = ConsoleDirectPdoHelper::resolveSslMode();
-
-        if ($port !== '5432') {
-            throw new RuntimeException('Golden template build requires direct PostgreSQL port 5432.');
-        }
 
         $connect = static function (string $database, ?string $role = null) use ($host, $port, $dbaUser, $dbaPassword, $sslmode): PDO {
             $user = $role ?? $dbaUser;
@@ -53,97 +65,228 @@ final class BuildTemplateCommand extends Command
             return ConsoleDirectPdoHelper::connect($host, $port, $database, $user, $pass, $sslmode);
         };
 
-        [$migrations, $expectedTables] = $this->orderedMigrations();
-        $verifier = new CatalogVerifier();
-        $dbaPdo = $connect($controlDb, null);
-        $options = [
-            'template_db_name' => $this->option('template-db') ?: null,
-            'recovery_generation' => $this->option('recovery-generation') ?: null,
-            'catalog_verifier' => static fn (PDO $pdo, string $target, bool $staging): array =>
-                $verifier->verify($pdo, $target, $staging, expectedTables: $expectedTables),
-            'auto_load_migrations' => (bool) config('packman.schema.auto_load_migrations', false),
-        ];
+        $workspace = dirname(__DIR__, 6);
+        $manifestPath = (string) ($this->option('manifest') ?: 'architecture/manifests/tenant-migrations.json');
+        $validator = new ManifestValidator();
+        $manifest = $validator->validateFromWorkspace($workspace, $manifestPath);
 
-        $result = $builder->build($dbaPdo, $dbaPdo, $connect, $version, $migrations, $options);
+        $signingSecret = getenv('FLEXCRM_TEMPLATE_SIGNING_SECRET_KEY') ?: '';
+        if (!is_string($signingSecret) || $signingSecret === '') {
+            throw new RuntimeException('FLEXCRM_TEMPLATE_SIGNING_SECRET_KEY is required to sign the Golden Template digest.');
+        }
+
+        $dbaPdo = $connect($controlDb, null);
+        $result = self::executeBuildPipeline(
+            dbaPdo: $dbaPdo,
+            controlPdo: $dbaPdo,
+            roleConnector: $connect,
+            version: $version,
+            manifest: $manifest,
+            workspaceRoot: $workspace,
+            signingKey: [
+                'key_id' => (string) ($this->option('signing-kid') ?: 'template-k1'),
+                'secret_key_base64url' => $signingSecret,
+            ],
+            templateDbOverride: $this->option('template-db') ?: null,
+        );
 
         if ($this->option('json')) {
-            $output = [
-                'template_id' => $result['template_id'],
-                'version' => $result['version'],
-                'db_name' => $result['db_name'],
-                'schema_hash' => $result['schema_hash'],
-                'schema_digest' => $result['schema_digest'],
-                'verification' => $result['verification'],
-            ];
-            $this->line(json_encode($output, JSON_THROW_ON_ERROR));
+            $this->line(json_encode($result, JSON_THROW_ON_ERROR));
         } else {
-            $this->info(sprintf('Built template %s (digest %s).', $result['db_name'], $result['schema_digest']));
+            $this->info(sprintf(
+                'Built and sealed Golden Template %s (schema_digest=%s, migrations=%d).',
+                $result['db_name'],
+                $result['schema_digest'],
+                $result['applied_migrations'],
+            ));
         }
 
         return self::SUCCESS;
     }
 
-    /** @return array{list<array<string, mixed>>, list<array<string, string>>} */
-    private function orderedMigrations(): array
+    /**
+     * Asserts the session is directly connected to PostgreSQL 19 (not PgBouncer)
+     * without hardcoding port 5432 (`ADR-N34`).
+     */
+    public static function assertDirectPg19Session(PDO $dbaPdo): void
     {
-        $workspace = dirname(__DIR__, 6);
-        $path = $this->option('migrations');
-        $manifest = config('provisioning.template');
-        if (is_string($path) && $path !== '') {
-            $contents = file_get_contents($path);
-            if ($contents === false) {
-                throw new RuntimeException('Cannot read the template migration manifest.');
-            }
-            $manifest = json_decode($contents, true, flags: JSON_THROW_ON_ERROR);
+        $row = $dbaPdo->query(<<<'SQL'
+            SELECT pg_catalog.current_setting('pgbouncer.pool_mode', true) IS NULL AS is_direct,
+                   pg_catalog.current_setting('server_version_num')::integer / 10000 AS pg_major
+            SQL)->fetch(PDO::FETCH_ASSOC);
+
+        $isDirect = is_array($row) && ClusterRoleCatalog::asBool($row['is_direct'] ?? false);
+        $pgMajor = is_array($row) ? (int) ($row['pg_major'] ?? 0) : 0;
+
+        if (!$isDirect) {
+            throw new RuntimeException('flexcrm:template:build requires a direct PostgreSQL connection (pgbouncer.pool_mode must be NULL).');
         }
-        $groups = $manifest['migrations'] ?? null;
-        $tables = $manifest['expected_tables'] ?? null;
-        if (!is_array($groups) || !array_is_list($groups) || $groups === []
-            || !is_array($tables) || !array_is_list($tables) || $tables === []) {
-            throw new RuntimeException('Template build requires ordered migrations and expected_tables in the deployment manifest.');
+        if ($pgMajor !== 19) {
+            throw new RuntimeException("flexcrm:template:build requires PostgreSQL 19; connected to major version {$pgMajor}.");
+        }
+    }
+
+    /**
+     * Executes the exact 9-step Golden Template build pipeline with automatic `DROP DATABASE`
+     * rollback on any step failure before final registration.
+     *
+     * @param  callable(string, ?string): PDO  $roleConnector
+     * @param  array<string, mixed>  $manifest
+     * @param  array{key_id: string, secret_key_base64url: string}  $signingKey
+     * @return array{
+     *     version: int,
+     *     db_name: string,
+     *     resource_ref: string,
+     *     applied_migrations: int,
+     *     partitions_ensured: array<string, list<string>>,
+     *     schema_digest: string,
+     *     signature: string,
+     *     signing_kid: string,
+     *     status: string
+     * }
+     */
+    public static function executeBuildPipeline(
+        PDO $dbaPdo,
+        PDO $controlPdo,
+        callable $roleConnector,
+        int $version,
+        array $manifest,
+        string $workspaceRoot,
+        #[\SensitiveParameter] array $signingKey,
+        ?string $templateDbOverride = null,
+        GrantsApplier $grantsApplier = new GrantsApplier(),
+        LaravelTenantMigrationExecutor $migrationExecutor = new LaravelTenantMigrationExecutor(),
+        PartitionLifecycleManager $partitionManager = new PartitionLifecycleManager(),
+        CatalogVerifier $catalogVerifier = new CatalogVerifier(),
+        RoleMatrixVerifier $roleMatrixVerifier = new RoleMatrixVerifier(),
+        SchemaDigestCalculator $digestCalculator = new SchemaDigestCalculator(),
+    ): array {
+        if ($version < 1) {
+            throw new InvalidArgumentException("Template version must be >= 1; got {$version}.");
+        }
+        if ($dbaPdo->inTransaction()) {
+            throw new RuntimeException('CREATE DATABASE requires autocommit outside any active transaction.');
         }
 
-        $steps = [];
-        $seenPaths = [];
-        foreach ($groups as $group) {
-            $cell = $group['cell'] ?? null;
-            $paths = $group['paths'] ?? null;
-            if (!is_string($cell) || !isset(ClusterRoleCatalog::TENANT_ROLE_PREFIXES[$cell])
-                || !is_array($paths) || !array_is_list($paths) || $paths === []) {
-                throw new RuntimeException('Each migration group requires a tenant cell and ordered Laravel migration paths.');
-            }
+        self::assertDirectPg19Session($dbaPdo);
 
-            $files = [];
-            foreach ($paths as $entry) {
-                $candidate = is_string($entry)
-                    ? (str_starts_with($entry, '/') ? $entry : $workspace.'/'.$entry)
-                    : null;
-                $file = $candidate !== null ? realpath($candidate) : false;
-                if ($file === false || !str_starts_with($file, $workspace.'/') || !is_file($file)
-                    || !str_ends_with($file, '.php') || preg_match('~/(?:vendor|\.private-vendor|\.private)/~', $file) === 1
-                    || isset($seenPaths[$file])) {
-                    throw new RuntimeException('Migration paths must identify distinct first-party PHP files under the workspace.');
-                }
-                $seenPaths[$file] = true;
-                $files[] = $file;
-            }
-            $steps[] = [
-                'cell' => $cell,
-                'paths' => $files,
-                'runner' => static fn (PDO $pdo, string $database) => LaravelTenantMigrationExecutor::run($pdo, $database, $cell, $files),
+        $dbName = $templateDbOverride ?? "template_flexcrm_v{$version}";
+        if (preg_match('/\Atemplate_flexcrm_v[0-9]+\z/', $dbName) !== 1
+            && preg_match('/\Aflexcrm_test_[a-z0-9_]+\z/', $dbName) !== 1) {
+            throw new InvalidArgumentException("Invalid template database name: {$dbName}");
+        }
+        $resourceRef = 'template:'.$dbName;
+        $qDb = ClusterRoleCatalog::quoteIdent($dbName);
+        $databaseCreated = false;
+        $templatePdo = null;
+
+        try {
+            // Step 1: CREATE DATABASE template_flexcrm_vN TEMPLATE template0 ENCODING 'UTF8' STRATEGY WAL_LOG (autocommit)
+            $dbaPdo->exec("CREATE DATABASE {$qDb} TEMPLATE template0 ENCODING 'UTF8' STRATEGY WAL_LOG");
+            $databaseCreated = true;
+
+            $templatePdo = $roleConnector($dbName, null);
+
+            // Step 2: Bootstrap DB hygiene (REVOKE CREATE ON SCHEMA public FROM PUBLIC) and extensions in `ext`
+            $grantsApplier->bootstrapDatabaseHygieneAndExtensions($templatePdo, $dbName);
+
+            // Step 3: Execute all 4 topological phases of `tenant-migrations.json` (incl. empty `vert_*`)
+            $migrationReport = $migrationExecutor->executePending(
+                roleConnector: static fn (string $db, string $role): PDO => $roleConnector($db, $role),
+                database: $dbName,
+                manifest: $manifest,
+                workspaceRoot: $workspaceRoot,
+            );
+
+            // Step 4: Pre-create +3 months of range partitions for the 5 canonical partitioned tables
+            $partitions = $partitionManager->ensureFuturePartitions($templatePdo, 3);
+
+            // Step 5: Apply canonical grants + ALTER DEFAULT PRIVILEGES FOR ROLE <cell>_owner
+            $grantsApplier->applyCanonicalGrants($templatePdo, 'template');
+
+            // Step 6: Verify CatalogVerifier V1-V8 and exhaustive RoleMatrixVerifier (0 LIMIT 1)
+            $catalogVerifier->verifyAllOrFail($templatePdo, 'template', true);
+            $roleMatrixVerifier->verifyFullCatalogOrFail($templatePdo, 'template');
+
+            // Step 7: Compute RFC 8785 JCS SHA-256 schema_digest + Ed25519 signature -> public.tenant_binding
+            $signed = $digestCalculator->computeAndSign(
+                pdo: $templatePdo,
+                signingKey: $signingKey,
+                resourceRef: $resourceRef,
+                templateVersion: $version,
+                writeToBinding: true,
+            );
+
+            // Close template connection before terminating backends & sealing
+            $templatePdo = null;
+
+            // Step 8: Terminate active sessions and seal as immutable template
+            $termStmt = $dbaPdo->prepare(
+                'SELECT pg_catalog.pg_terminate_backend(pid) FROM pg_catalog.pg_stat_activity WHERE datname = ? AND pid <> pg_catalog.pg_backend_pid()',
+            );
+            $termStmt->execute([$dbName]);
+            $dbaPdo->exec("ALTER DATABASE {$qDb} WITH IS_TEMPLATE = true ALLOW_CONNECTIONS = false");
+
+            // Step 9: Register READY template in flexcrm_control.provisioning.golden_templates
+            self::registerReadyGoldenTemplate(
+                controlPdo: $controlPdo,
+                version: $version,
+                dbName: $dbName,
+                schemaDigest: $signed['schema_digest'],
+                signature: $signed['signature'],
+                signingKid: $signed['signing_kid'],
+            );
+
+            return [
+                'version' => $version,
+                'db_name' => $dbName,
+                'resource_ref' => $resourceRef,
+                'applied_migrations' => $migrationReport['applied_count'],
+                'partitions_ensured' => $partitions,
+                'schema_digest' => $signed['schema_digest'],
+                'signature' => $signed['signature'],
+                'signing_kid' => $signed['signing_kid'],
+                'status' => 'READY',
             ];
-        }
-
-        foreach ($tables as $table) {
-            if (!is_array($table)
-                || preg_match('/\A[a-z_][a-z0-9_]*\z/', $table['schema_name'] ?? '') !== 1
-                || preg_match('/\A[a-z_][a-z0-9_]*\z/', $table['table_name'] ?? '') !== 1
-                || in_array($table['schema_name'], ['public', 'ext', 'information_schema'], true)
-                || str_starts_with($table['schema_name'], 'pg_')) {
-                throw new RuntimeException('Invalid expected tenant table in the template migration manifest.');
+        } catch (Throwable $failure) {
+            $templatePdo = null;
+            if ($databaseCreated) {
+                try {
+                    $termStmt = $dbaPdo->prepare(
+                        'SELECT pg_catalog.pg_terminate_backend(pid) FROM pg_catalog.pg_stat_activity WHERE datname = ? AND pid <> pg_catalog.pg_backend_pid()',
+                    );
+                    $termStmt->execute([$dbName]);
+                    $dbaPdo->exec("ALTER DATABASE {$qDb} WITH IS_TEMPLATE = false ALLOW_CONNECTIONS = false");
+                    $dbaPdo->exec("DROP DATABASE IF EXISTS {$qDb}");
+                } catch (Throwable) {
+                    // Preserve original build failure after best-effort cleanup.
+                }
             }
+            throw $failure;
         }
+    }
 
-        return [$steps, $tables];
+    private static function registerReadyGoldenTemplate(
+        PDO $controlPdo,
+        int $version,
+        string $dbName,
+        string $schemaDigest,
+        string $signature,
+        string $signingKid,
+    ): void {
+        $stmt = $controlPdo->prepare(<<<'SQL'
+            INSERT INTO provisioning.golden_templates (
+                template_version, db_name, schema_digest, schema_digest_signature, signing_kid, status, sealed_at
+            )
+            VALUES (?, ?, ?, ?, ?, 'READY', pg_catalog.clock_timestamp())
+            ON CONFLICT (template_version) DO UPDATE SET
+                db_name = EXCLUDED.db_name,
+                schema_digest = EXCLUDED.schema_digest,
+                schema_digest_signature = EXCLUDED.schema_digest_signature,
+                signing_kid = EXCLUDED.signing_kid,
+                status = 'READY',
+                sealed_at = pg_catalog.clock_timestamp()
+            SQL);
+        $stmt->execute([$version, $dbName, $schemaDigest, $signature, $signingKid]);
     }
 }

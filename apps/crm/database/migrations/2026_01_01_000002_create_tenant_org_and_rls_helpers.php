@@ -2,9 +2,11 @@
 
 declare(strict_types=1);
 
-use FlexChassis\Kernel\Database\MigrationDownGuard;
+
+use FlexChassis\Kernel\Database\FlexTenantMigration;
+use FlexChassis\Kernel\Database\RlsPolicyBuilder;
+use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\Connection;
-use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 
@@ -16,19 +18,36 @@ use Illuminate\Support\Facades\DB;
  * @see plan/specs/ddl/02-org-and-access.md
  * @see plan/decisions/02-tenancy-provisioning-org.md (ADR-014, ADR-016)
  */
-return new class extends Migration
+return new class extends FlexTenantMigration
 {
-    /** @var string|null */
-    protected $connection = 'tenant_direct';
-
-    public function getConnection(): string
+    public function cell(): string
     {
-        return config()->has('database.connections.tenant_bootstrap_admin')
-            ? 'tenant_bootstrap_admin'
-            : 'tenant_direct';
+        return 'crm';
     }
 
-    public function up(): void
+    public function ddlPhase(): string
+    {
+        return 'expand';
+    }
+
+    protected function ownerRole(): string
+    {
+        return 'crm_core_owner';
+    }
+
+    protected function targetSchema(): string
+    {
+        return 'org';
+    }
+
+    protected function allowedDatabasePattern(): string
+    {
+        return '/\A(?:acc_[0-9a-f]+|template_flexcrm_v[0-9]+|flexcrm_test_[a-z0-9_]+)\z/';
+    }
+
+
+
+    protected function upTenant(ConnectionInterface $db, RlsPolicyBuilder $rls): void
     {
         $db = $this->targetConnection();
         if ($db->transactionLevel() === 0) {
@@ -1399,10 +1418,9 @@ return new class extends Migration
         SQL);
     }
 
-    public function down(): void
+    protected function downTenant(ConnectionInterface $db): void
     {
         $db = $this->targetConnection();
-        MigrationDownGuard::assertAllowed('tenant_direct', dbConnection: $db);
 
         $db->unprepared(<<<'SQL'
             SET LOCAL lock_timeout = '2s';

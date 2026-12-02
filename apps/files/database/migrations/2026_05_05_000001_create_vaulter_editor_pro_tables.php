@@ -2,25 +2,50 @@
 
 declare(strict_types=1);
 
-use FlexChassis\Kernel\Database\MigrationDownGuard;
+
+use FlexChassis\Kernel\Database\FlexTenantMigration;
+use FlexChassis\Kernel\Database\RlsPolicyBuilder;
+use Illuminate\Database\ConnectionInterface;
 use FlexCrm\Modules\OfficeCollab\Infrastructure\EditorPro\EditorProTables;
 use Illuminate\Database\Connection;
-use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
 use Vaulter\Schema\SchemaHelpers;
 
-return new class extends Migration
+return new class extends FlexTenantMigration
 {
-    protected $connection = 'pgsql';
+    public function cell(): string
+    {
+        return 'files';
+    }
 
-    public function up(): void
+    public function ddlPhase(): string
+    {
+        return 'expand';
+    }
+
+    protected function ownerRole(): string
+    {
+        return 'office_files_owner';
+    }
+
+    protected function targetSchema(): string
+    {
+        return 'files';
+    }
+
+    protected function allowedDatabasePattern(): string
+    {
+        return '/\A(?:acc_[0-9a-f]+|template_flexcrm_v[0-9]+|flexcrm_test_[a-z0-9_]+)\z/';
+    }
+
+
+    protected function upTenant(ConnectionInterface $db, RlsPolicyBuilder $rls): void
     {
         EditorProTables::create($this->connection());
     }
 
-    public function down(): void
+    protected function downTenant(ConnectionInterface $db): void
     {
-        MigrationDownGuard::assertAllowed($this->getConnection());
         EditorProTables::drop($this->connection());
     }
 

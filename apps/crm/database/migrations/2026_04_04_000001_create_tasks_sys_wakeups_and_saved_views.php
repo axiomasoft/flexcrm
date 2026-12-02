@@ -2,31 +2,51 @@
 
 declare(strict_types=1);
 
-use FlexChassis\Kernel\Database\MigrationDownGuard;
+
+use FlexChassis\Kernel\Database\FlexTenantMigration;
+use FlexChassis\Kernel\Database\RlsPolicyBuilder;
+use Illuminate\Database\ConnectionInterface;
 use FlexChassis\Wire\Server\WireCommandStore;
 use FlexCrm\Modules\Tasks\Domain\Wakeup\WakeupTypeRegistry;
 use Illuminate\Database\Connection;
-use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
 
-return new class extends Migration
+return new class extends FlexTenantMigration
 {
+    public function cell(): string
+    {
+        return 'crm';
+    }
+
+    public function ddlPhase(): string
+    {
+        return 'expand';
+    }
+
+    protected function ownerRole(): string
+    {
+        return 'crm_core_owner';
+    }
+
+    protected function targetSchema(): string
+    {
+        return 'tasks';
+    }
+
+    protected function allowedDatabasePattern(): string
+    {
+        return '/\A(?:acc_[0-9a-f]+|template_flexcrm_v[0-9]+|flexcrm_test_[a-z0-9_]+)\z/';
+    }
+
     private const array HELPERS = [
         'claim_wakeup_batch_v1(text, text[], integer, integer)',
         'renew_wakeup_lease_v1(uuid, text, bigint, integer)',
         'complete_wakeup_v1(uuid, text, bigint, text, timestamptz, text)',
     ];
 
-    protected $connection = 'tenant_direct';
 
-    public function getConnection(): string
-    {
-        return config()->has('database.connections.tenant_bootstrap_admin')
-            ? 'tenant_bootstrap_admin'
-            : 'tenant_direct';
-    }
 
-    public function up(): void
+    protected function upTenant(ConnectionInterface $db, RlsPolicyBuilder $rls): void
     {
         $db = $this->connection();
         $db->unprepared(<<<'SQL'
@@ -82,9 +102,8 @@ return new class extends Migration
         return $db;
     }
 
-    public function down(): void
+    protected function downTenant(ConnectionInterface $db): void
     {
-        MigrationDownGuard::assertAllowed($this->getConnection());
         $db = $this->connection();
         $db->unprepared('SET LOCAL ROLE crm_core_owner');
         foreach (self::HELPERS as $helper) {

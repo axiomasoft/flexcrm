@@ -2,15 +2,41 @@
 
 declare(strict_types=1);
 
-use FlexChassis\Kernel\Database\MigrationDownGuard;
-use Illuminate\Database\Migrations\Migration;
+
+use FlexChassis\Kernel\Database\FlexTenantMigration;
+use FlexChassis\Kernel\Database\RlsPolicyBuilder;
+use Illuminate\Database\ConnectionInterface;
 use Illuminate\Support\Facades\DB;
 
-return new class extends Migration
+return new class extends FlexTenantMigration
 {
+    public function cell(): string
+    {
+        return 'files';
+    }
+
+    public function ddlPhase(): string
+    {
+        return 'expand';
+    }
+
+    protected function ownerRole(): string
+    {
+        return 'office_files_owner';
+    }
+
+    protected function targetSchema(): string
+    {
+        return 'files';
+    }
+
+    protected function allowedDatabasePattern(): string
+    {
+        return '/\A(?:acc_[0-9a-f]+|template_flexcrm_v[0-9]+|flexcrm_test_[a-z0-9_]+)\z/';
+    }
+
     public $withinTransaction = false;
 
-    protected $connection = 'pgsql';
 
     private const INDEXES = [
         'idx_v_nodes_tenant_drive_parent_active' => 'ON files.v_nodes (tenant_id, drive_id, parent_id, kind, name, id) WHERE trashed_at IS NULL',
@@ -19,7 +45,7 @@ return new class extends Migration
         'idx_v_node_grants_tenant_subject_node' => 'ON files.v_node_grants (tenant_id, subject_type, subject_id, node_id) INCLUDE (scope, role_key, expires_at)',
     ];
 
-    public function up(): void
+    protected function upTenant(ConnectionInterface $db, RlsPolicyBuilder $rls): void
     {
         $db = DB::connection($this->getConnection());
         $db->statement("SET lock_timeout = '2s'");
@@ -38,9 +64,8 @@ return new class extends Migration
         }
     }
 
-    public function down(): void
+    protected function downTenant(ConnectionInterface $db): void
     {
-        MigrationDownGuard::assertAllowed($this->getConnection());
         $db = DB::connection($this->getConnection());
         $db->statement("SET lock_timeout = '2s'");
         $db->statement("SET statement_timeout = '60s'");

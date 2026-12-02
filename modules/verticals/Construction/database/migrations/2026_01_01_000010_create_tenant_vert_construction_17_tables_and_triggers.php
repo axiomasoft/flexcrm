@@ -2,21 +2,42 @@
 
 declare(strict_types=1);
 
-use FlexChassis\Kernel\Database\MigrationDownGuard;
+
+use FlexChassis\Kernel\Database\FlexTenantMigration;
+use FlexChassis\Kernel\Database\RlsPolicyBuilder;
+use Illuminate\Database\ConnectionInterface;
 use FlexCrm\Verticals\Construction\Infrastructure\Eloquent\ConstructionPolicies;
-use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
 
-return new class extends Migration
+return new class extends FlexTenantMigration
 {
-    public function getConnection(): string
+    public function cell(): string
     {
-        return config()->has('database.connections.tenant_bootstrap_admin')
-            ? 'tenant_bootstrap_admin'
-            : 'tenant_direct';
+        return 'vertical';
     }
 
-    public function up(): void
+    public function ddlPhase(): string
+    {
+        return 'expand';
+    }
+
+    protected function ownerRole(): string
+    {
+        return 'crm_core_owner';
+    }
+
+    protected function targetSchema(): string
+    {
+        return 'vert_construction';
+    }
+
+    protected function allowedDatabasePattern(): string
+    {
+        return '/\A(?:acc_[0-9a-f]+|template_flexcrm_v[0-9]+|flexcrm_test_[a-z0-9_]+)\z/';
+    }
+
+
+    protected function upTenant(ConnectionInterface $db, RlsPolicyBuilder $rls): void
     {
         $db = DB::connection($this->getConnection());
         if ($db->transactionLevel() !== 1 || !$db->scalar(
@@ -49,11 +70,10 @@ return new class extends Migration
         $db->unprepared('RESET ROLE');
     }
 
-    public function down(): void
+    protected function downTenant(ConnectionInterface $db): void
     {
         $connection = $this->getConnection();
         $db = DB::connection($connection);
-        MigrationDownGuard::assertAllowed($connection, dbConnection: $db);
         $db->unprepared('SET LOCAL ROLE crm_core_migrator');
         $tables = implode(', vert_construction.', ConstructionPolicies::TABLES);
         $db->unprepared('DROP TABLE vert_construction.'.$tables);

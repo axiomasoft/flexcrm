@@ -1,0 +1,198 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://flexcrm.local/architecture/schemas/tenant-migrations.schema.json",
+  "title": "FlexCRM Tenant Migrations Topological DAG Manifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "$schema",
+    "schema_version",
+    "target_pg_major",
+    "tracking_table",
+    "role_contours",
+    "phases",
+    "migrations"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "const": "../schemas/tenant-migrations.schema.json"
+    },
+    "schema_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "target_pg_major": {
+      "type": "integer",
+      "const": 19
+    },
+    "tracking_table": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema", "table"],
+      "properties": {
+        "schema": {
+          "type": "string",
+          "const": "meta"
+        },
+        "table": {
+          "type": "string",
+          "const": "schema_migrations"
+        }
+      }
+    },
+    "role_contours": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["crm_core", "office_files", "messenger", "feed", "ai_gateway"],
+      "properties": {
+        "crm_core": { "$ref": "#/$defs/roleContour" },
+        "office_files": { "$ref": "#/$defs/roleContour" },
+        "messenger": { "$ref": "#/$defs/roleContour" },
+        "feed": { "$ref": "#/$defs/roleContour" },
+        "ai_gateway": { "$ref": "#/$defs/roleContour" }
+      }
+    },
+    "phases": {
+      "type": "array",
+      "minItems": 4,
+      "maxItems": 4,
+      "uniqueItems": true,
+      "prefixItems": [
+        { "const": "bootstrap_meta" },
+        { "const": "kernel_infra" },
+        { "const": "core_cells" },
+        { "const": "vertical_packs" }
+      ]
+    },
+    "migrations": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/migrationEntry" }
+    }
+  },
+  "$defs": {
+    "roleContour": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["cells", "owner", "migrator", "maintenance", "runtime", "worker", "owned_schemas"],
+      "properties": {
+        "cells": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": ["meta", "crm", "files", "messenger", "feed", "ai", "vertical"]
+          }
+        },
+        "owner": { "type": "string", "pattern": "^[a-z][a-z0-9_]*_owner$" },
+        "migrator": { "type": "string", "pattern": "^[a-z][a-z0-9_]*_migrator$" },
+        "maintenance": { "type": "string", "pattern": "^[a-z][a-z0-9_]*_maintenance$" },
+        "runtime": { "type": "string", "pattern": "^[a-z][a-z0-9_]*_runtime$" },
+        "worker": { "type": "string", "pattern": "^[a-z][a-z0-9_]*_worker$" },
+        "owned_schemas": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,62}$"
+          }
+        }
+      }
+    },
+    "migrationEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "seq",
+        "migration_id",
+        "cell",
+        "phase",
+        "path",
+        "checksum_sha256",
+        "target_schemas",
+        "ddl_phase",
+        "transactional",
+        "max_lock_timeout_ms",
+        "max_statement_timeout_ms",
+        "depends_on"
+      ],
+      "properties": {
+        "seq": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "migration_id": {
+          "type": "string",
+          "pattern": "^(meta|crm|files|messenger|feed|ai|vertical):[0-9]{4}_[0-9]{2}_[0-9]{2}_[0-9]{6}_[a-z0-9_]+$"
+        },
+        "cell": {
+          "type": "string",
+          "enum": ["meta", "crm", "files", "messenger", "feed", "ai", "vertical"]
+        },
+        "vertical_slug": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{1,47}$"
+        },
+        "phase": {
+          "type": "string",
+          "enum": ["bootstrap_meta", "kernel_infra", "core_cells", "vertical_packs"]
+        },
+        "path": {
+          "type": "string",
+          "pattern": "^(?:apps/(?:crm|files|messenger|feed|ai)|modules/verticals/[A-Za-z0-9_]+|packages/outbox)/database/migrations/[A-Za-z0-9_]+\\.php$"
+        },
+        "checksum_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "target_schemas": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,62}$"
+          }
+        },
+        "ddl_phase": {
+          "type": "string",
+          "enum": ["expand", "validate", "contract"]
+        },
+        "transactional": {
+          "type": "boolean"
+        },
+        "max_lock_timeout_ms": {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 5000
+        },
+        "max_statement_timeout_ms": {
+          "type": "integer",
+          "minimum": 1000,
+          "maximum": 300000
+        },
+        "depends_on": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^(meta|crm|files|messenger|feed|ai|vertical):[0-9]{4}_[0-9]{2}_[0-9]{2}_[0-9]{6}_[a-z0-9_]+$"
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": { "phase": { "const": "vertical_packs" } }
+          },
+          "then": {
+            "required": ["vertical_slug"]
+          }
+        }
+      ]
+    }
+  }
+}

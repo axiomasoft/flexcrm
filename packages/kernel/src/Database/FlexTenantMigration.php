@@ -33,6 +33,21 @@ abstract class FlexTenantMigration extends Migration
         $owner = self::assertSafeIdentifier($this->ownerRole(), 'ownerRole');
         $schema = self::assertSafeIdentifier($this->targetSchema(), 'targetSchema');
 
+        if ($this->withinTransaction === false) {
+            $db->statement(sprintf('SET ROLE "%s"', $owner));
+            $db->statement("SET lock_timeout = '5s'");
+            $db->statement("SET statement_timeout = '60s'");
+            try {
+                $this->upTenant($db, new RlsPolicyBuilder($db, $schema));
+            } finally {
+                $db->statement('RESET statement_timeout');
+                $db->statement('RESET lock_timeout');
+                $db->statement('RESET ROLE');
+            }
+
+            return;
+        }
+
         $db->statement(sprintf('SET LOCAL ROLE "%s"', $owner));
         $db->statement("SET LOCAL lock_timeout = '5s'");
         $db->statement("SET LOCAL statement_timeout = '60s'");
@@ -51,8 +66,45 @@ abstract class FlexTenantMigration extends Migration
         );
         $owner = self::assertSafeIdentifier($this->ownerRole(), 'ownerRole');
 
+        if ($this->withinTransaction === false) {
+            $db->statement(sprintf('SET ROLE "%s"', $owner));
+            try {
+                $this->downTenant($db);
+            } finally {
+                $db->statement('RESET ROLE');
+            }
+
+            return;
+        }
+
         $db->statement(sprintf('SET LOCAL ROLE "%s"', $owner));
         $this->downTenant($db);
+    }
+
+    /**
+     * Optional tenant cell identifier declared by concrete migrations (e.g. crm, files, ai).
+     */
+    public function cell(): ?string
+    {
+        return null;
+    }
+
+    /**
+     * DDL rollout phase: expand, validate, or contract.
+     */
+    public function ddlPhase(): string
+    {
+        return 'expand';
+    }
+
+    public function ownerRoleName(): string
+    {
+        return $this->ownerRole();
+    }
+
+    public function targetSchemaName(): string
+    {
+        return $this->targetSchema();
     }
 
     /**

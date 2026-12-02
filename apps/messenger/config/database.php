@@ -28,10 +28,7 @@ return [
             ],
         ],
     ],
-    'migrations' => [
-        'table' => 'migrations',
-        'update_date_on_publish' => true,
-    ],
+    'migrations' => 'meta.schema_migrations',
     'redis' => [
         'client' => env('REDIS_CLIENT', 'phpredis'),
         'reverb_state' => (require dirname(__DIR__, 3).'/modules/messenger/Notifications/config/reverb-state.php') + [

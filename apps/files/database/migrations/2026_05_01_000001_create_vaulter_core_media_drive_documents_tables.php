@@ -2,23 +2,49 @@
 
 declare(strict_types=1);
 
-use FlexChassis\Kernel\Database\MigrationDownGuard;
+
+use FlexChassis\Kernel\Database\FlexTenantMigration;
+use FlexChassis\Kernel\Database\RlsPolicyBuilder;
+use Illuminate\Database\ConnectionInterface;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\VaulterCoreTables;
 use Illuminate\Database\Connection;
-use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
 use Vaulter\Schema\SchemaHelpers;
 
-return new class extends Migration
+return new class extends FlexTenantMigration
 {
+    public function cell(): string
+    {
+        return 'files';
+    }
+
+    public function ddlPhase(): string
+    {
+        return 'expand';
+    }
+
+    protected function ownerRole(): string
+    {
+        return 'office_files_owner';
+    }
+
+    protected function targetSchema(): string
+    {
+        return 'files';
+    }
+
+    protected function allowedDatabasePattern(): string
+    {
+        return '/\A(?:acc_[0-9a-f]+|template_flexcrm_v[0-9]+|flexcrm_test_[a-z0-9_]+)\z/';
+    }
+
     private const COMPANY = "(SELECT NULLIF(pg_catalog.current_setting('flexcrm.company_id', true), '')::uuid)";
     private const TENANT = "(SELECT NULLIF(pg_catalog.current_setting('vaulter.tenant_id', true), '')::uuid)";
     private const SYSTEM_MODE = "(SELECT pg_catalog.current_setting('flexcrm.company_mode', true)) = 'system'";
     private const DENY_RUNTIME = "false AND (SELECT NULLIF(pg_catalog.current_setting('vaulter.tenant_id', true), '')) IS NOT NULL";
 
-    protected $connection = 'pgsql';
 
-    public function up(): void
+    protected function upTenant(ConnectionInterface $db, RlsPolicyBuilder $rls): void
     {
         $db = $this->connection();
         $db->statement('DO $$ BEGIN IF pg_catalog.to_regnamespace(\'files\') IS NULL THEN CREATE SCHEMA files AUTHORIZATION office_files_owner; END IF; END $$');
@@ -50,9 +76,8 @@ return new class extends Migration
         $db->statement('GRANT SELECT ON SEQUENCE files.v_outbox_outbox_seq_seq TO flexcrm_archiver, flexcrm_replicator');
     }
 
-    public function down(): void
+    protected function downTenant(ConnectionInterface $db): void
     {
-        MigrationDownGuard::assertAllowed($this->getConnection());
         $db = $this->connection();
         $db->statement('ALTER TABLE files.v_documents DROP CONSTRAINT IF EXISTS v_documents_head_fk');
         $db->statement('ALTER TABLE files.v_files DROP CONSTRAINT IF EXISTS v_files_head_fk');

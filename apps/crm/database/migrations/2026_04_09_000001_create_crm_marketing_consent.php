@@ -2,14 +2,41 @@
 
 declare(strict_types=1);
 
-use Illuminate\Database\Migrations\Migration;
+
+use FlexChassis\Kernel\Database\FlexTenantMigration;
+use FlexChassis\Kernel\Database\RlsPolicyBuilder;
+use Illuminate\Database\ConnectionInterface;
 use Illuminate\Support\Facades\DB;
 
-return new class extends Migration
+return new class extends FlexTenantMigration
 {
-    protected $connection = 'pgsql';
+    public function cell(): string
+    {
+        return 'crm';
+    }
 
-    public function up(): void
+    public function ddlPhase(): string
+    {
+        return 'expand';
+    }
+
+    protected function ownerRole(): string
+    {
+        return 'crm_core_owner';
+    }
+
+    protected function targetSchema(): string
+    {
+        return 'crm';
+    }
+
+    protected function allowedDatabasePattern(): string
+    {
+        return '/\A(?:acc_[0-9a-f]+|template_flexcrm_v[0-9]+|flexcrm_test_[a-z0-9_]+)\z/';
+    }
+
+
+    protected function upTenant(ConnectionInterface $db, RlsPolicyBuilder $rls): void
     {
         $db = DB::connection($this->connection);
         $db->unprepared(<<<'SQL'
@@ -60,7 +87,7 @@ return new class extends Migration
         $db->unprepared('GRANT DELETE ON crm.marketing_suppressions TO crm_core_runtime, crm_core_worker');
     }
 
-    public function down(): void
+    protected function downTenant(ConnectionInterface $db): void
     {
         DB::connection($this->connection)->unprepared(
             'DROP TABLE crm.marketing_delivery_intents, crm.marketing_suppressions, crm.marketing_consents',

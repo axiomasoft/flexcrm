@@ -1,0 +1,393 @@
+<?php
+
+declare(strict_types=1);
+
+namespace FlexCrm\Modules\Provisioning\Domain\Migrations;
+
+use InvalidArgumentException;
+use RuntimeException;
+
+/**
+ * Fail-closed validator for `architecture/manifests/tenant-migrations.json` (`ADR-N34`, `S00`).
+ *
+ * Verifies:
+ * 1. Schema contract (`schema_version = 1`, `target_pg_major = 19`, `tracking_table = meta.schema_migrations`).
+ * 2. Topological DAG ordering: unique strictly-increasing `seq`, acyclic `depends_on` (`seq(dep) < seq(curr)`).
+ * 3. Schema ownership invariant: `target_schemas ⊆ owned_schemas(cell)` and disjoint contour ownership.
+ * 4. Control-plane exclusion: zero `apps/central/` migrations permitted in the tenant DAG.
+ * 5. Exact SHA-256 checksum parity and 100% disk bijection across all tenant migration files.
+ */
+final readonly class ManifestValidator
+{
+    /** @var list<string> */
+    public const array CANONICAL_PHASES = [
+        'bootstrap_meta',
+        'kernel_infra',
+        'core_cells',
+        'vertical_packs',
+    ];
+
+    /** @var list<string> */
+    public const array CANONICAL_CONTOURS = [
+        'crm_core',
+        'office_files',
+        'messenger',
+        'feed',
+        'ai_gateway',
+    ];
+
+    /** @var list<string> */
+    public const array VALID_DDL_PHASES = ['expand', 'validate', 'contract'];
+
+    private const string MIGRATION_ID_PATTERN = '/\A(meta|crm|files|messenger|feed|ai|vertical):[0-9]{4}_[0-9]{2}_[0-9]{2}_[0-9]{6}_[a-z0-9_]+\z/';
+
+    private const string SHA256_PATTERN = '/\A[0-9a-f]{64}\z/';
+
+    private const string SCHEMA_IDENT_PATTERN = '/\A[a-z][a-z0-9_]{0,62}\z/';
+
+    private const string VERTICAL_SLUG_PATTERN = '/\A[a-z][a-z0-9_]{1,47}\z/';
+
+    /**
+     * Loads and validates `tenant-migrations.json` from disk against the workspace.
+     *
+     * @return array<string, mixed>
+     */
+    public function validateFromWorkspace(
+        string $workspaceRoot,
+        string $manifestRelativePath = 'architecture/manifests/tenant-migrations.json',
+    ): array {
+        $manifestPath = rtrim($workspaceRoot, '/').'/'.ltrim($manifestRelativePath, '/');
+        if (!is_file($manifestPath) || !is_readable($manifestPath)) {
+            throw new RuntimeException("Tenant migrations manifest not found: {$manifestPath}");
+        }
+
+        $decoded = json_decode((string) file_get_contents($manifestPath), true, 512, JSON_THROW_ON_ERROR);
+        if (!is_array($decoded)) {
+            throw new InvalidArgumentException('Tenant migrations manifest must decode to a JSON object.');
+        }
+
+        return $this->validate($decoded, $workspaceRoot);
+    }
+
+    /**
+     * Validates a decoded manifest array against DAG invariants, ownership, checksums, and disk bijection.
+     *
+     * @param  array<string, mixed>  $manifest
+     * @return array<string, mixed>
+     */
+    public function validate(array $manifest, string $workspaceRoot, bool $checkDiskBijection = true): array
+    {
+        $violations = [];
+
+        if (($manifest['schema_version'] ?? null) !== 1) {
+            $violations[] = 'schema_version must equal 1.';
+        }
+        if (($manifest['target_pg_major'] ?? null) !== 19) {
+            $violations[] = 'target_pg_major must equal 19.';
+        }
+        if (($manifest['tracking_table'] ?? null) !== ['schema' => 'meta', 'table' => 'schema_migrations']) {
+            $violations[] = 'tracking_table must be {"schema":"meta","table":"schema_migrations"}.';
+        }
+        if (($manifest['phases'] ?? null) !== self::CANONICAL_PHASES) {
+            $violations[] = 'phases must strictly equal [bootstrap_meta, kernel_infra, core_cells, vertical_packs].';
+        }
+
+        $contours = $manifest['role_contours'] ?? null;
+        [$cellToContour, $cellOwnedSchemas] = $this->validateRoleContours($contours, $violations);
+
+        $migrations = $manifest['migrations'] ?? null;
+        if (!is_array($migrations) || !array_is_list($migrations) || $migrations === []) {
+            $violations[] = 'migrations must be a non-empty list.';
+            $migrations = [];
+        }
+
+        $phaseOrder = array_flip(self::CANONICAL_PHASES);
+        $seqById = [];
+        $seenSeqs = [];
+        $seenPaths = [];
+        $prevSeq = 0;
+        $maxPhaseIdx = 0;
+
+        foreach ($migrations as $index => $entry) {
+            if (!is_array($entry)) {
+                $violations[] = "migrations[{$index}] must be an object.";
+                continue;
+            }
+
+            $seq = $entry['seq'] ?? null;
+            $id = $entry['migration_id'] ?? null;
+            $cell = $entry['cell'] ?? null;
+            $phase = $entry['phase'] ?? null;
+            $path = $entry['path'] ?? null;
+            $checksum = $entry['checksum_sha256'] ?? null;
+            $targetSchemas = $entry['target_schemas'] ?? null;
+            $ddlPhase = $entry['ddl_phase'] ?? null;
+            $transactional = $entry['transactional'] ?? null;
+            $lockMs = $entry['max_lock_timeout_ms'] ?? null;
+            $stmtMs = $entry['max_statement_timeout_ms'] ?? null;
+            $dependsOn = $entry['depends_on'] ?? null;
+
+            if (!is_int($seq) || $seq < 1) {
+                $violations[] = "migrations[{$index}].seq must be an integer >= 1.";
+            } elseif (isset($seenSeqs[$seq])) {
+                $violations[] = "Duplicate seq {$seq}.";
+            } elseif ($seq <= $prevSeq) {
+                $violations[] = "migrations[{$index}].seq ({$seq}) must be strictly increasing (> {$prevSeq}).";
+            } else {
+                $seenSeqs[$seq] = true;
+                $prevSeq = $seq;
+            }
+
+            if (!is_string($id) || preg_match(self::MIGRATION_ID_PATTERN, $id) !== 1) {
+                $violations[] = "Invalid migration_id at index {$index}.";
+            } elseif (isset($seqById[$id])) {
+                $violations[] = "Duplicate migration_id '{$id}'.";
+            } elseif (is_int($seq)) {
+                $seqById[$id] = $seq;
+            }
+
+            if (!is_string($cell) || !isset($cellToContour[$cell])) {
+                $violations[] = "Unknown cell at migration '{$id}'.";
+            }
+
+            if (!is_string($phase) || !isset($phaseOrder[$phase])) {
+                $violations[] = "Invalid phase at migration '{$id}'.";
+            } else {
+                $phaseIdx = $phaseOrder[$phase];
+                if ($phaseIdx < $maxPhaseIdx) {
+                    $violations[] = "Phase regression at '{$id}': '{$phase}' cannot appear after a later phase.";
+                }
+                $maxPhaseIdx = max($maxPhaseIdx, $phaseIdx);
+            }
+
+            if ($phase === 'vertical_packs') {
+                $verticalSlug = $entry['vertical_slug'] ?? null;
+                if (!is_string($verticalSlug) || preg_match(self::VERTICAL_SLUG_PATTERN, $verticalSlug) !== 1) {
+                    $violations[] = "vertical_packs migration '{$id}' requires a valid vertical_slug.";
+                } elseif (is_array($targetSchemas)) {
+                    $expectedSchema = 'vert_'.$verticalSlug;
+                    foreach ($targetSchemas as $schemaName) {
+                        if ($schemaName !== $expectedSchema) {
+                            $violations[] = "Vertical migration '{$id}' may only target '{$expectedSchema}', got '{$schemaName}'.";
+                        }
+                    }
+                }
+            }
+
+            if (!is_string($path) || $path === '') {
+                $violations[] = "Missing path at migration '{$id}'.";
+            } else {
+                if (str_starts_with($path, 'apps/central/')) {
+                    $violations[] = "Control-plane migration '{$path}' is forbidden in tenant-migrations.json.";
+                }
+                if (preg_match('~(?:^|/)(?:vendor|\.private-vendor|\.private)(?:/|$)~', $path) === 1) {
+                    $violations[] = "Vendor migration '{$path}' violates S21.";
+                }
+                if (isset($seenPaths[$path])) {
+                    $violations[] = "Duplicate migration path '{$path}'.";
+                }
+                $seenPaths[$path] = true;
+
+                $fullPath = rtrim($workspaceRoot, '/').'/'.$path;
+                if (!is_file($fullPath)) {
+                    $violations[] = "Missing migration file on disk: '{$path}'.";
+                } elseif (is_string($checksum) && preg_match(self::SHA256_PATTERN, $checksum) === 1) {
+                    $actualHash = hash_file('sha256', $fullPath);
+                    if (!is_string($actualHash) || !hash_equals($checksum, $actualHash)) {
+                        $violations[] = "Checksum drift for '{$id}' ({$path}): manifest={$checksum}, disk={$actualHash}.";
+                    }
+                }
+            }
+
+            if (!is_string($checksum) || preg_match(self::SHA256_PATTERN, $checksum) !== 1) {
+                $violations[] = "Invalid checksum_sha256 at migration '{$id}'.";
+            }
+
+            if (!is_array($targetSchemas) || $targetSchemas === []) {
+                $violations[] = "target_schemas must be a non-empty list at '{$id}'.";
+            } else {
+                $allowed = is_string($cell) ? ($cellOwnedSchemas[$cell] ?? []) : [];
+                foreach ($targetSchemas as $schemaName) {
+                    if (!is_string($schemaName) || preg_match(self::SCHEMA_IDENT_PATTERN, $schemaName) !== 1) {
+                        $violations[] = "Invalid target schema identifier at '{$id}'.";
+                    } elseif ($allowed !== [] && !in_array($schemaName, $allowed, true)) {
+                        $violations[] = "Schema ownership violation at '{$id}': '{$schemaName}' is not owned by cell '{$cell}'.";
+                    }
+                }
+            }
+
+            if (!is_string($ddlPhase) || !in_array($ddlPhase, self::VALID_DDL_PHASES, true)) {
+                $violations[] = "Invalid ddl_phase at '{$id}'.";
+            }
+            if (!is_bool($transactional)) {
+                $violations[] = "transactional must be boolean at '{$id}'.";
+            }
+            if (!is_int($lockMs) || $lockMs < 100 || $lockMs > 5000) {
+                $violations[] = "max_lock_timeout_ms out of [100..5000] at '{$id}'.";
+            }
+            if (!is_int($stmtMs) || $stmtMs < 1000 || $stmtMs > 300000) {
+                $violations[] = "max_statement_timeout_ms out of [1000..300000] at '{$id}'.";
+            }
+            if (!is_array($dependsOn) || !array_is_list($dependsOn)) {
+                $violations[] = "depends_on must be a list at '{$id}'.";
+            }
+        }
+
+        // Validate DAG dependency edges: every dep must exist and satisfy seq(dep) < seq(curr).
+        foreach ($migrations as $entry) {
+            if (!is_array($entry) || !is_string($entry['migration_id'] ?? null) || !is_int($entry['seq'] ?? null)) {
+                continue;
+            }
+            $currId = $entry['migration_id'];
+            $currSeq = $entry['seq'];
+            foreach ($entry['depends_on'] ?? [] as $depId) {
+                if (!is_string($depId) || !isset($seqById[$depId])) {
+                    $violations[] = "Unknown dependency '{$depId}' referenced by '{$currId}'.";
+                    continue;
+                }
+                if ($seqById[$depId] >= $currSeq) {
+                    $violations[] = "DAG ordering violation: '{$currId}' (seq {$currSeq}) depends on '{$depId}' (seq {$seqById[$depId]}).";
+                }
+            }
+        }
+
+        if ($checkDiskBijection) {
+            $diskFiles = $this->discoverTenantMigrationFiles($workspaceRoot);
+            $manifestPaths = array_keys($seenPaths);
+            sort($manifestPaths, SORT_STRING);
+
+            foreach (array_diff($diskFiles, $manifestPaths) as $unregistered) {
+                $violations[] = "Unregistered tenant migration file on disk: '{$unregistered}'.";
+            }
+            foreach (array_diff($manifestPaths, $diskFiles) as $missing) {
+                $violations[] = "Manifest migration missing from disk: '{$missing}'.";
+            }
+        }
+
+        if ($violations !== []) {
+            throw new InvalidArgumentException(
+                "Tenant migrations manifest validation failed:\n- ".implode("\n- ", $violations),
+            );
+        }
+
+        return $manifest;
+    }
+
+    /**
+     * Discovers all tenant migration files on disk across tenant apps, verticals, and chassis outbox.
+     * Strictly excludes `apps/central/database/migrations/*` (Control Plane).
+     *
+     * @return list<string>
+     */
+    public function discoverTenantMigrationFiles(string $workspaceRoot): array
+    {
+        $root = rtrim($workspaceRoot, '/');
+        $patterns = [
+            $root.'/apps/crm/database/migrations/*.php',
+            $root.'/apps/files/database/migrations/*.php',
+            $root.'/apps/messenger/database/migrations/*.php',
+            $root.'/apps/feed/database/migrations/*.php',
+            $root.'/apps/ai/database/migrations/*.php',
+            $root.'/modules/verticals/*/database/migrations/*.php',
+            $root.'/packages/outbox/database/migrations/*.php',
+        ];
+
+        $found = [];
+        foreach ($patterns as $pattern) {
+            $matches = glob($pattern);
+            if (!is_array($matches)) {
+                continue;
+            }
+            foreach ($matches as $absolute) {
+                $relative = ltrim(substr($absolute, strlen($root)), '/');
+                $found[] = $relative;
+            }
+        }
+
+        $found = array_values(array_unique($found));
+        sort($found, SORT_STRING);
+
+        return $found;
+    }
+
+    /**
+     * Resolves the PG 19 contour prefix (`crm_core`, `office_files`, `messenger`, `feed`, `ai_gateway`) for a manifest cell.
+     *
+     * @param  array<string, mixed>  $manifest
+     */
+    public function contourForCell(array $manifest, string $cell): string
+    {
+        $contours = $manifest['role_contours'] ?? [];
+        if (is_array($contours)) {
+            foreach ($contours as $contourName => $spec) {
+                if (is_array($spec) && in_array($cell, $spec['cells'] ?? [], true)) {
+                    return (string) $contourName;
+                }
+            }
+        }
+
+        throw new InvalidArgumentException("No role contour registered for tenant cell '{$cell}'.");
+    }
+
+    /**
+     * @param  list<string>  $violations
+     * @return array{0: array<string, string>, 1: array<string, list<string>>}
+     */
+    private function validateRoleContours(mixed $contours, array &$violations): array
+    {
+        $cellToContour = [];
+        $cellOwnedSchemas = [];
+        $schemaOwnerContour = [];
+
+        if (!is_array($contours)) {
+            $violations[] = 'role_contours must be an object.';
+
+            return [$cellToContour, $cellOwnedSchemas];
+        }
+
+        foreach (self::CANONICAL_CONTOURS as $contour) {
+            $spec = $contours[$contour] ?? null;
+            if (!is_array($spec)) {
+                $violations[] = "Missing role contour '{$contour}'.";
+                continue;
+            }
+            $expectedRoles = [
+                'owner' => $contour.'_owner',
+                'migrator' => $contour.'_migrator',
+                'maintenance' => $contour.'_maintenance',
+                'runtime' => $contour.'_runtime',
+                'worker' => $contour.'_worker',
+            ];
+            foreach ($expectedRoles as $key => $expectedRole) {
+                if (($spec[$key] ?? null) !== $expectedRole) {
+                    $violations[] = "Contour '{$contour}.{$key}' must equal '{$expectedRole}'.";
+                }
+            }
+
+            $ownedSchemas = $spec['owned_schemas'] ?? [];
+            if (!is_array($ownedSchemas) || $ownedSchemas === []) {
+                $violations[] = "Contour '{$contour}' must declare non-empty owned_schemas.";
+                continue;
+            }
+            foreach ($ownedSchemas as $schemaName) {
+                if (!is_string($schemaName)) {
+                    continue;
+                }
+                if (isset($schemaOwnerContour[$schemaName]) && $schemaOwnerContour[$schemaName] !== $contour) {
+                    $violations[] = "Schema '{$schemaName}' cannot be owned by both '{$schemaOwnerContour[$schemaName]}' and '{$contour}'.";
+                }
+                $schemaOwnerContour[$schemaName] = $contour;
+            }
+
+            foreach ($spec['cells'] ?? [] as $cell) {
+                if (!is_string($cell)) {
+                    continue;
+                }
+                $cellToContour[$cell] = $contour;
+                $cellOwnedSchemas[$cell] = array_values(array_map('strval', $ownedSchemas));
+            }
+        }
+
+        return [$cellToContour, $cellOwnedSchemas];
+    }
+}

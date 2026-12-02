@@ -2,8 +2,10 @@
 
 declare(strict_types=1);
 
-use FlexChassis\Kernel\Database\MigrationDownGuard;
-use Illuminate\Database\Migrations\Migration;
+
+use FlexChassis\Kernel\Database\FlexTenantMigration;
+use FlexChassis\Kernel\Database\RlsPolicyBuilder;
+use Illuminate\Database\ConnectionInterface;
 use Illuminate\Support\Facades\DB;
 
 $directory = dirname(__DIR__, 4).'/modules/crm/DynamicProcesses/src/Infrastructure/Persistence/Migrations/';
@@ -12,8 +14,32 @@ $statements = array_map(static fn (string $file): string =>
     ['smart-process-tables.sql', 'projection-tables.sql', 'projection-triggers.sql', 'smart-process-quota.sql'],
 );
 
-return new class($statements) extends Migration
+return new class($statements) extends FlexTenantMigration
 {
+    public function cell(): string
+    {
+        return 'crm';
+    }
+
+    public function ddlPhase(): string
+    {
+        return 'expand';
+    }
+
+    protected function ownerRole(): string
+    {
+        return 'crm_core_owner';
+    }
+
+    protected function targetSchema(): string
+    {
+        return 'tasks';
+    }
+
+    protected function allowedDatabasePattern(): string
+    {
+        return '/\A(?:acc_[0-9a-f]+|template_flexcrm_v[0-9]+|flexcrm_test_[a-z0-9_]+)\z/';
+    }
     private const array TABLES = [
         'proc_field_schemas', 'proc_field_defs', 'proc_custom_entities', 'proc_entity_stages', 'proc_records',
         'proc_idx_text', 'proc_idx_num', 'proc_idx_ts', 'proc_idx_uuid',
@@ -21,14 +47,8 @@ return new class($statements) extends Migration
 
     public function __construct(private readonly array $statements) {}
 
-    public function getConnection(): string
-    {
-        return config()->has('database.connections.tenant_bootstrap_admin')
-            ? 'tenant_bootstrap_admin'
-            : 'tenant_direct';
-    }
 
-    public function up(): void
+    protected function upTenant(ConnectionInterface $db, RlsPolicyBuilder $rls): void
     {
         $db = DB::connection($this->getConnection());
         if (!$db->pretending() && ($db->transactionLevel() === 0 || $db->scalar(<<<'SQL'
@@ -84,9 +104,8 @@ return new class($statements) extends Migration
             SQL);
     }
 
-    public function down(): void
+    protected function downTenant(ConnectionInterface $db): void
     {
-        MigrationDownGuard::assertAllowed($this->getConnection());
         $db = DB::connection($this->getConnection());
         $db->unprepared(<<<'SQL'
             SET LOCAL ROLE crm_core_owner;

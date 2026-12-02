@@ -2,11 +2,13 @@
 
 declare(strict_types=1);
 
+
+use FlexChassis\Kernel\Database\FlexTenantMigration;
+use FlexChassis\Kernel\Database\RlsPolicyBuilder;
+use Illuminate\Database\ConnectionInterface;
 use Commerz\Schema\CommerzSchemaSets;
 use Commerz\Schema\TableNames;
-use FlexChassis\Kernel\Database\MigrationDownGuard;
 use Illuminate\Database\Connection;
-use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Packman\Schema\Data\Compiler\ConstraintNames;
@@ -14,13 +16,37 @@ use Packman\Schema\Data\Compiler\TableNames as PackmanTables;
 use Packman\Schema\Contracts\Compiler\SchemaOwnership;
 use Packman\Schema\Laravel\SchemaExtensions;
 
-return new class extends Migration
+return new class extends FlexTenantMigration
 {
-    protected $connection = 'tenant_direct';
+    public function cell(): string
+    {
+        return 'crm';
+    }
+
+    public function ddlPhase(): string
+    {
+        return 'expand';
+    }
+
+    protected function ownerRole(): string
+    {
+        return 'crm_core_owner';
+    }
+
+    protected function targetSchema(): string
+    {
+        return 'commerce';
+    }
+
+    protected function allowedDatabasePattern(): string
+    {
+        return '/\A(?:acc_[0-9a-f]+|template_flexcrm_v[0-9]+|flexcrm_test_[a-z0-9_]+)\z/';
+    }
+
 
     private const array HOST_TABLES = ['tcom_company_stores', 'tcom_deal_quote_links', 'tcom_order_fx_snapshots'];
 
-    public function up(): void
+    protected function upTenant(ConnectionInterface $db, RlsPolicyBuilder $rls): void
     {
         $db = DB::connection($this->getConnection());
         $previousRole = $this->enter($db);
@@ -36,9 +62,8 @@ return new class extends Migration
         $db->scalar("SELECT pg_catalog.set_config('role', ?, true)", [$previousRole], false);
     }
 
-    public function down(): void
+    protected function downTenant(ConnectionInterface $db): void
     {
-        MigrationDownGuard::assertAllowed($this->getConnection());
         $db = DB::connection($this->getConnection());
         $previousRole = $this->enter($db);
         $db->unprepared(<<<'SQL'

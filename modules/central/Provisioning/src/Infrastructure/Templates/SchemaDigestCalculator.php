@@ -1,0 +1,311 @@
+<?php
+
+declare(strict_types=1);
+
+namespace FlexCrm\Modules\Provisioning\Infrastructure\Templates;
+
+use FlexChassis\Kernel\Json\JcsCanonicalizer;
+use InvalidArgumentException;
+use PDO;
+use RuntimeException;
+
+/**
+ * Computes deterministic PostgreSQL 19 `pg_catalog` schema digests canonicalized via
+ * RFC 8785 JCS (`S02`), signs them with Ed25519 (`S16`), and persists/verifies
+ * `public.tenant_binding` (`ADR-N34`, `S08`).
+ */
+final readonly class SchemaDigestCalculator
+{
+    public const string SIGNATURE_DOMAIN = "flexcrm-schema-digest/v1\0";
+
+    /**
+     * Introspects `pg_catalog`, canonicalizes via RFC 8785 JCS, computes SHA-256 + Ed25519 signature,
+     * and optionally writes the signed digest into `public.tenant_binding`.
+     *
+     * @param  array{key_id: string, secret_key_base64url: string}  $signingKey
+     * @return array{
+     *     schema_digest: string,
+     *     signature: string,
+     *     signing_kid: string,
+     *     canonical_jcs: string
+     * }
+     */
+    public function computeAndSign(
+        PDO $pdo,
+        #[\SensitiveParameter] array $signingKey,
+        ?string $resourceRef = null,
+        ?int $templateVersion = null,
+        bool $writeToBinding = true,
+    ): array {
+        $snapshot = $this->introspectCatalog($pdo);
+        $canonicalJcs = (new JcsCanonicalizer())->canonicalizeValue($snapshot);
+        $schemaDigest = hash('sha256', $canonicalJcs);
+
+        $signature = $this->signDigest($schemaDigest, $signingKey['secret_key_base64url']);
+        $signingKid = $signingKey['key_id'];
+        if (trim($signingKid) === '') {
+            throw new InvalidArgumentException('Signing key_id must not be empty.');
+        }
+
+        if ($writeToBinding) {
+            $this->upsertTemplateBinding($pdo, $schemaDigest, $signature, $signingKid, $resourceRef, $templateVersion);
+        }
+
+        return [
+            'schema_digest' => $schemaDigest,
+            'signature' => $signature,
+            'signing_kid' => $signingKid,
+            'canonical_jcs' => $canonicalJcs,
+        ];
+    }
+
+    /**
+     * Computes only the deterministic JCS-canonicalized SHA-256 `schema_digest` without signing.
+     */
+    public function computeDigestHex(PDO $pdo): string
+    {
+        $snapshot = $this->introspectCatalog($pdo);
+
+        return hash('sha256', (new JcsCanonicalizer())->canonicalizeValue($snapshot));
+    }
+
+    /**
+     * Verifies an Ed25519 signature over `schema_digest`.
+     */
+    public function verifySignature(string $schemaDigest, string $signatureBase64Url, string $publicKeyBase64Url): bool
+    {
+        if (preg_match('/\A[0-9a-f]{64}\z/', $schemaDigest) !== 1) {
+            return false;
+        }
+        $sig = self::base64UrlDecode($signatureBase64Url);
+        $pub = self::base64UrlDecode($publicKeyBase64Url);
+        if ($sig === null || $pub === null
+            || strlen($sig) !== SODIUM_CRYPTO_SIGN_BYTES
+            || strlen($pub) !== SODIUM_CRYPTO_SIGN_PUBLICKEYBYTES) {
+            return false;
+        }
+
+        return sodium_crypto_sign_verify_detached(
+            $sig,
+            self::SIGNATURE_DOMAIN.$schemaDigest,
+            $pub,
+        );
+    }
+
+    /**
+     * Post-clone verification on a tenant database `acc_<hex>`: stamps `account:<uuid>`
+     * into `public.tenant_binding` and verifies the live `pg_catalog` digest matches the signed template digest.
+     */
+    public function verifyAndBindAccountClone(
+        PDO $accountPdo,
+        string $accountId,
+        string $expectedSchemaDigest,
+        int $templateVersion,
+        ?string $signature = null,
+        ?string $signingKid = null,
+    ): void {
+        if (preg_match('/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/', $accountId) !== 1) {
+            throw new InvalidArgumentException("Invalid account UUID: {$accountId}");
+        }
+        if (preg_match('/\A[0-9a-f]{64}\z/', $expectedSchemaDigest) !== 1) {
+            throw new InvalidArgumentException("Invalid expected schema_digest: {$expectedSchemaDigest}");
+        }
+
+        $actualDigest = $this->computeDigestHex($accountPdo);
+        if (!hash_equals($expectedSchemaDigest, $actualDigest)) {
+            throw new RuntimeException(sprintf(
+                'Post-clone schema_digest mismatch for account:%s (expected=%s, actual=%s).',
+                $accountId,
+                $expectedSchemaDigest,
+                $actualDigest,
+            ));
+        }
+
+        $resourceRef = 'account:'.$accountId;
+        $stmt = $accountPdo->prepare(<<<'SQL'
+            INSERT INTO public.tenant_binding (
+                binding_id, plane_kind, account_id, incarnation, recovery_generation,
+                resource_ref, template_version, schema_digest, schema_digest_signature, signing_kid, updated_at
+            )
+            VALUES (1, 'tenant_data', ?::uuid, 1, 0, ?, ?, ?, ?, ?, pg_catalog.clock_timestamp())
+            ON CONFLICT (binding_id) DO UPDATE SET
+                plane_kind = EXCLUDED.plane_kind,
+                account_id = EXCLUDED.account_id,
+                resource_ref = EXCLUDED.resource_ref,
+                template_version = EXCLUDED.template_version,
+                schema_digest = EXCLUDED.schema_digest,
+                schema_digest_signature = COALESCE(EXCLUDED.schema_digest_signature, public.tenant_binding.schema_digest_signature),
+                signing_kid = COALESCE(EXCLUDED.signing_kid, public.tenant_binding.signing_kid),
+                updated_at = pg_catalog.clock_timestamp()
+            SQL);
+        $stmt->execute([$accountId, $resourceRef, $templateVersion, $actualDigest, $signature, $signingKid]);
+    }
+
+    /**
+     * Introspects 7 deterministic `pg_catalog` surfaces into a canonical associative structure.
+     *
+     * @return array<string, mixed>
+     */
+    public function introspectCatalog(PDO $pdo): array
+    {
+        $sql = <<<'SQL'
+            WITH ns AS (
+                SELECT oid, nspname
+                  FROM pg_catalog.pg_namespace
+                 WHERE nspname !~ '^pg_' AND nspname NOT IN ('information_schema', 'ext')
+            ), rel AS (
+                SELECT c.*, nspname
+                  FROM pg_catalog.pg_class c
+                  JOIN ns ON ns.oid = c.relnamespace
+                 WHERE c.relkind IN ('r', 'p', 'v', 'm', 'S', 'f')
+            )
+            SELECT surface, entry
+              FROM (
+                  SELECT 'relation' AS surface,
+                         pg_catalog.jsonb_build_array(
+                             nspname, relname, relkind, pg_catalog.pg_get_userbyid(relowner),
+                             relrowsecurity, relforcerowsecurity, reloptions,
+                             pg_catalog.pg_get_expr(relpartbound, oid),
+                             CASE WHEN relkind = 'v' THEN pg_catalog.pg_get_viewdef(oid) END
+                         )::text AS entry
+                    FROM rel
+                  UNION ALL
+                  SELECT 'attribute',
+                         pg_catalog.jsonb_build_array(
+                             nspname, relname, a.attnum, a.attname,
+                             pg_catalog.format_type(a.atttypid, a.atttypmod),
+                             a.attnotnull, a.attgenerated, pg_catalog.pg_get_expr(d.adbin, d.adrelid)
+                         )::text
+                    FROM rel
+                    JOIN pg_catalog.pg_attribute a ON a.attrelid = rel.oid
+                    LEFT JOIN pg_catalog.pg_attrdef d ON d.adrelid = rel.oid AND d.adnum = a.attnum
+                   WHERE a.attnum > 0 AND NOT a.attisdropped
+                  UNION ALL
+                  SELECT 'constraint',
+                         pg_catalog.jsonb_build_array(
+                             nspname, relname, c.conname, c.contype, pg_catalog.pg_get_constraintdef(c.oid)
+                         )::text
+                    FROM rel
+                    JOIN pg_catalog.pg_constraint c ON c.conrelid = rel.oid
+                  UNION ALL
+                  SELECT 'policy',
+                         pg_catalog.jsonb_build_array(
+                             schemaname, tablename, policyname, permissive, cmd, roles, qual, with_check
+                         )::text
+                    FROM pg_catalog.pg_policies
+                    JOIN ns ON nspname = schemaname
+                  UNION ALL
+                  SELECT 'index',
+                         pg_catalog.jsonb_build_array(
+                             nspname, relname, pg_catalog.pg_get_indexdef(i.indexrelid)
+                         )::text
+                    FROM rel
+                    JOIN pg_catalog.pg_index i ON i.indrelid = rel.oid
+                  UNION ALL
+                  SELECT 'function',
+                         pg_catalog.jsonb_build_array(
+                             nspname, p.proname, pg_catalog.pg_get_functiondef(p.oid), p.proconfig, p.prosecdef
+                         )::text
+                    FROM ns
+                    JOIN pg_catalog.pg_proc p ON p.pronamespace = ns.oid
+                   WHERE p.prokind IN ('f', 'p', 'w')
+                  UNION ALL
+                  SELECT 'trigger',
+                         pg_catalog.jsonb_build_array(
+                             nspname, relname, pg_catalog.pg_get_triggerdef(t.oid)
+                         )::text
+                    FROM rel
+                    JOIN pg_catalog.pg_trigger t ON t.tgrelid = rel.oid
+                   WHERE NOT t.tgisinternal
+              ) s
+             ORDER BY surface COLLATE "C", entry COLLATE "C"
+            SQL;
+
+        $rows = $pdo->query($sql)->fetchAll(PDO::FETCH_ASSOC);
+        $grouped = [
+            'attribute' => [],
+            'constraint' => [],
+            'function' => [],
+            'index' => [],
+            'policy' => [],
+            'relation' => [],
+            'trigger' => [],
+        ];
+
+        foreach ($rows as $row) {
+            $surface = (string) $row['surface'];
+            $grouped[$surface][] = json_decode((string) $row['entry'], true, 512, JSON_THROW_ON_ERROR);
+        }
+
+        return [
+            'digest_version' => 1,
+            'pg_major' => 19,
+            'surfaces' => $grouped,
+        ];
+    }
+
+    private function signDigest(string $schemaDigest, #[\SensitiveParameter] string $secretKeyBase64Url): string
+    {
+        $secret = self::base64UrlDecode($secretKeyBase64Url);
+        if ($secret === null || strlen($secret) !== SODIUM_CRYPTO_SIGN_SECRETKEYBYTES) {
+            if (is_string($secret)) {
+                sodium_memzero($secret);
+            }
+            throw new InvalidArgumentException('Invalid Ed25519 secret key for schema digest signing.');
+        }
+
+        try {
+            $rawSig = sodium_crypto_sign_detached(self::SIGNATURE_DOMAIN.$schemaDigest, $secret);
+        } finally {
+            sodium_memzero($secret);
+        }
+
+        return rtrim(strtr(base64_encode($rawSig), '+/', '-_'), '=');
+    }
+
+    private function upsertTemplateBinding(
+        PDO $pdo,
+        string $schemaDigest,
+        string $signature,
+        string $signingKid,
+        ?string $resourceRef,
+        ?int $templateVersion,
+    ): void {
+        if ($resourceRef === null || $templateVersion === null) {
+            return;
+        }
+        if (preg_match('/\Atemplate:template_flexcrm_v[0-9]+\z/', $resourceRef) !== 1) {
+            throw new InvalidArgumentException("Invalid template resource_ref: {$resourceRef}");
+        }
+
+        $stmt = $pdo->prepare(<<<'SQL'
+            INSERT INTO public.tenant_binding (
+                binding_id, plane_kind, account_id, incarnation, recovery_generation,
+                resource_ref, template_version, schema_digest, schema_digest_signature, signing_kid, updated_at
+            )
+            VALUES (1, 'tenant_template', NULL, 1, 0, ?, ?, ?, ?, ?, pg_catalog.clock_timestamp())
+            ON CONFLICT (binding_id) DO UPDATE SET
+                plane_kind = 'tenant_template',
+                account_id = NULL,
+                resource_ref = EXCLUDED.resource_ref,
+                template_version = EXCLUDED.template_version,
+                schema_digest = EXCLUDED.schema_digest,
+                schema_digest_signature = EXCLUDED.schema_digest_signature,
+                signing_kid = EXCLUDED.signing_kid,
+                updated_at = pg_catalog.clock_timestamp()
+            SQL);
+        $stmt->execute([$resourceRef, $templateVersion, $schemaDigest, $signature, $signingKid]);
+    }
+
+    private static function base64UrlDecode(string $encoded): ?string
+    {
+        $padded = strtr($encoded, '-_', '+/');
+        $rem = strlen($padded) % 4;
+        if ($rem > 0) {
+            $padded .= str_repeat('=', 4 - $rem);
+        }
+        $decoded = base64_decode($padded, strict: true);
+
+        return is_string($decoded) ? $decoded : null;
+    }
+}

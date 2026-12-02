@@ -2,11 +2,41 @@
 
 declare(strict_types=1);
 
-use FlexCrm\Modules\AgentRuntime\Infrastructure\Database\TenantAiSchemaMigration;
 
-return new class extends TenantAiSchemaMigration
+use FlexChassis\Kernel\Database\FlexTenantMigration;
+use FlexChassis\Kernel\Database\RlsPolicyBuilder;
+use Illuminate\Database\ConnectionInterface;
+
+return new class extends FlexTenantMigration
 {
-    public function up(): void
+    public $withinTransaction = false;
+
+    public function cell(): string
+    {
+        return 'ai';
+    }
+
+    public function ddlPhase(): string
+    {
+        return 'expand';
+    }
+
+    protected function ownerRole(): string
+    {
+        return 'ai_gateway_owner';
+    }
+
+    protected function targetSchema(): string
+    {
+        return 'ai_knk';
+    }
+
+    protected function allowedDatabasePattern(): string
+    {
+        return '/\A(?:acc_[0-9a-f]+|template_flexcrm_v[0-9]+|flexcrm_test_[a-z0-9_]+)\z/';
+    }
+
+    protected function upTenant(ConnectionInterface $db, RlsPolicyBuilder $rls): void
     {
         $db = $this->enter('ai_knk');
         $this->createSchema($db, 'ai_knk');
@@ -15,7 +45,7 @@ return new class extends TenantAiSchemaMigration
             throw new RuntimeException('The host KnowKit schema must define 64 tables.');
         }
 
-        $db->unprepared('SET LOCAL search_path = ai_knk, pg_temp');
+        $db->unprepared('SET search_path = ai_knk, pg_temp');
         $db->unprepared($schema);
         foreach ($matches[1] as $table) {
             $column = $table === 'tenants' ? 'id' : 'tenant_id';
@@ -23,10 +53,10 @@ return new class extends TenantAiSchemaMigration
             $this->protect($db, 'ai_knk.'.$table, $predicate, 'SELECT, INSERT, UPDATE, DELETE');
             $db->unprepared("REVOKE INSERT, UPDATE, DELETE ON ai_knk.{$table} FROM ai_gateway_runtime");
         }
-        $db->unprepared('RESET ROLE');
+        $db->unprepared('RESET search_path');
     }
 
-    public function down(): void
+    protected function downTenant(ConnectionInterface $db): void
     {
         $db = $this->enter('ai_knk', rollback: true);
         $foreign = $db->scalar(<<<'SQL'
@@ -40,6 +70,42 @@ return new class extends TenantAiSchemaMigration
         if ($foreign === true) {
             throw new RuntimeException('Another schema still references ai_knk.');
         }
-        $db->unprepared('DROP SCHEMA ai_knk CASCADE; RESET ROLE');
+        $db->unprepared('DROP SCHEMA ai_knk CASCADE; RESET search_path');
+    }
+
+    private function enter(string $schema, bool $rollback = false): \Illuminate\Database\Connection
+    {
+        $db = \Illuminate\Support\Facades\DB::connection($this->getConnection());
+        if ($this->withinTransaction === false) {
+            $db->unprepared("SET search_path = pg_catalog, {$schema}, ext, pg_temp; SET lock_timeout = '2s'");
+        } else {
+            $db->unprepared("SET LOCAL search_path = pg_catalog, {$schema}, ext, pg_temp; SET LOCAL lock_timeout = '2s'");
+        }
+
+        return $db;
+    }
+
+    private function createSchema(\Illuminate\Database\Connection $db, string $schema): void
+    {
+        $db->unprepared(<<<SQL
+            CREATE SCHEMA IF NOT EXISTS {$schema} AUTHORIZATION ai_gateway_owner;
+            REVOKE ALL ON SCHEMA {$schema} FROM PUBLIC;
+            GRANT USAGE ON SCHEMA {$schema} TO ai_gateway_runtime, ai_gateway_worker, flexcrm_archiver, flexcrm_replicator;
+            SQL);
+    }
+
+    private function protect(\Illuminate\Database\Connection $db, string $table, string $predicate, string $grants): void
+    {
+        $db->unprepared(<<<SQL
+            ALTER TABLE {$table} ENABLE ROW LEVEL SECURITY;
+            ALTER TABLE {$table} FORCE ROW LEVEL SECURITY;
+            CREATE POLICY tenant_select ON {$table} FOR SELECT USING ({$predicate});
+            CREATE POLICY tenant_insert ON {$table} FOR INSERT WITH CHECK ({$predicate});
+            CREATE POLICY tenant_update ON {$table} FOR UPDATE USING ({$predicate}) WITH CHECK ({$predicate});
+            CREATE POLICY tenant_delete ON {$table} FOR DELETE USING ({$predicate});
+            REVOKE ALL ON {$table} FROM PUBLIC, ai_gateway_runtime, ai_gateway_worker;
+            GRANT {$grants} ON {$table} TO ai_gateway_runtime, ai_gateway_worker;
+            GRANT SELECT ON {$table} TO flexcrm_archiver, flexcrm_replicator;
+            SQL);
     }
 };
