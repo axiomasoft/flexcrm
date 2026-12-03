@@ -7,8 +7,8 @@ namespace FlexCrm\Modules\DocumentVault\Application\Actions;
 use FlexCrm\Modules\DocumentVault\Application\Dtos\CreateTusUploadInput;
 use FlexCrm\Modules\DocumentVault\Application\Dtos\DocumentVaultPayloadOutput;
 use FlexCrm\Modules\DocumentVault\Application\Dtos\FilesExecutionScope;
+use FlexCrm\Modules\DocumentVault\Contracts\TusPartRepository;
 use FlexCrm\Modules\DocumentVault\Contracts\TusUploadOptions;
-use FlexCrm\Modules\DocumentVault\Contracts\TusUploadRepository;
 use FlexCrm\Modules\DocumentVault\Contracts\VaultScopeFactory;
 use FlexCrm\Modules\DocumentVault\Domain\Problems\DocumentVaultProblems;
 use FlexCrm\Modules\DocumentVault\Domain\Upload\UploadRefusal;
@@ -29,7 +29,7 @@ final readonly class CreateTusUploadAction
     private const string UUID_PATTERN = '/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/i';
 
     public function __construct(
-        private TusUploadRepository $sessions,
+        private TusPartRepository $sessions,
         private ?FilesExecutionScope $executionScope = null,
         private ?VaultScopeFactory $scopes = null,
     ) {}
