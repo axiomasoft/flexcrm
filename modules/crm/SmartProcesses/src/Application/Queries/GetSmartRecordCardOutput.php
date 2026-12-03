@@ -10,7 +10,7 @@ final readonly class GetSmartRecordCardOutput
      * @param list<string> $kanbanPreviewFields
      * @param list<string> $quickCreateFields
      * @param list<string> $guestSafeFields
-     * @param list<string> $flsMaskedFields
+     * @param list<string> $_fls_masked_fields
      */
     public function __construct(
         public string $recordId,
@@ -26,7 +26,7 @@ final readonly class GetSmartRecordCardOutput
         public array $kanbanPreviewFields,
         public array $quickCreateFields,
         public array $guestSafeFields,
-        public array $flsMaskedFields,
+        public array $_fls_masked_fields,
     ) {}
 
     /**
@@ -71,7 +71,7 @@ final readonly class GetSmartRecordCardOutput
             'kanban_preview_fields' => $this->kanbanPreviewFields,
             'quick_create_fields' => $this->quickCreateFields,
             'guest_safe_fields' => $this->guestSafeFields,
-            '_fls_masked_fields' => $this->flsMaskedFields,
+            '_fls_masked_fields' => $this->_fls_masked_fields,
         ];
     }
 }

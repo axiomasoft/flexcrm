@@ -8,7 +8,7 @@ final readonly class SearchSmartRecordsOutput
 {
     /**
      * @param list<array<string, string|int|bool|null>> $items
-     * @param list<string> $flsMaskedFields
+     * @param list<string> $_fls_masked_fields
      */
     public function __construct(
         public string $entityTypeKey,
@@ -16,7 +16,7 @@ final readonly class SearchSmartRecordsOutput
         public int $total,
         public int $limit,
         public int $offset,
-        public array $flsMaskedFields = [],
+        public array $_fls_masked_fields = [],
     ) {}
 
     /**
@@ -31,7 +31,7 @@ final readonly class SearchSmartRecordsOutput
             'total' => $this->total,
             'limit' => $this->limit,
             'offset' => $this->offset,
-            '_fls_masked_fields' => $this->flsMaskedFields,
+            '_fls_masked_fields' => $this->_fls_masked_fields,
         ];
     }
 }

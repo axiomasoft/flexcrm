@@ -11,6 +11,7 @@ use FlexCrm\Modules\SmartProcesses\Application\Services\CustomFieldIndexSynchron
 use FlexCrm\Modules\SmartProcesses\Domain\Contracts\CustomFieldFlsPolicyRepository;
 use FlexCrm\Modules\SmartProcesses\Domain\Contracts\SmartProcessRecordRepository;
 use FlexCrm\Modules\SmartProcesses\Domain\Contracts\SmartProcessTypeRepository;
+use FlexCrm\Modules\SmartProcesses\Domain\Entities\CardLayout;
 use FlexCrm\Modules\SmartProcesses\Domain\Entities\SmartProcessRecord;
 use FlexCrm\Modules\SmartProcesses\Domain\Entities\SmartProcessType;
 use FlexCrm\Sdk\Attributes\ExposeMcp;
@@ -76,11 +77,25 @@ final readonly class CreateSmartRecordAction
 
         $incomingFields = self::decodeJsonObject($input->customFieldsJson, 'customFieldsJson');
 
-        if ($ctx->activeRoleId !== null && $incomingFields !== []) {
-            $this->assertWriteFls($companyId, $type->entityTypeKey, $ctx->activeRoleId->value, array_keys($incomingFields));
+        /** @var array<string, array{read_access: string, write_access: string, query_access: string, export_mcp_rag_access: string, mask_strategy: ?string}> $flsByUid */
+        $flsByUid = [];
+        if ($ctx->activeRoleId !== null) {
+            foreach ($this->flsPolicies->listForEntityAndRole($companyId, $type->entityTypeKey, $ctx->activeRoleId->value) as $p) {
+                $flsByUid[$p['field_uid']] = [
+                    'read_access' => $p['read_access'],
+                    'write_access' => $p['write_access'],
+                    'query_access' => $p['query_access'],
+                    'export_mcp_rag_access' => $p['export_mcp_rag_access'],
+                    'mask_strategy' => $p['mask_strategy'],
+                ];
+            }
         }
 
-        $recordId = UuidV7::generate()->toString();
+        if ($ctx->activeRoleId !== null && $incomingFields !== []) {
+            self::assertWriteFls($flsByUid, array_keys($incomingFields));
+        }
+
+        $recordId = UuidV7::generate();
         $canonicalFields = $this->synchronizer->syncForRecord(
             companyId: $companyId,
             entityTypeKey: $type->entityTypeKey,
@@ -103,6 +118,19 @@ final readonly class CreateSmartRecordAction
 
         $stored = SmartProcessRecord::fromRow($this->records->insert($record->toRow()));
 
+        $projected = (new CardLayout(
+            id: '',
+            companyId: $companyId,
+            entityType: $type->entityTypeKey,
+            pipelineId: $stored->pipelineId,
+            activeRoleId: $ctx->activeRoleId?->value,
+        ))->projectFieldsWithFls(
+            customFields: $stored->customFields,
+            flsByFieldUid: $flsByUid,
+            isGuest: false,
+            isExportOrMcp: $ctx->channel === 'mcp',
+        );
+
         return new CreateSmartRecordOutput(
             recordId: $stored->id,
             entityTypeKey: $type->entityTypeKey,
@@ -111,28 +139,24 @@ final readonly class CreateSmartRecordAction
             stageId: $stored->stageId,
             ownerUserId: $stored->ownerUserId,
             customFieldsJson: json_encode(
-                $stored->customFields === [] ? (object) [] : $stored->customFields,
+                $projected['fields'] === [] ? (object) [] : $projected['fields'],
                 JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE,
             ),
             version: $stored->version,
             ddlStatementsExecuted: 0,
+            _fls_masked_fields: $projected['_fls_masked_fields'],
         );
     }
 
     /**
+     * @param array<string, array{read_access: string, write_access: string, query_access: string, export_mcp_rag_access: string, mask_strategy: ?string}> $flsByUid
      * @param list<int|string> $fieldUids
      */
-    private function assertWriteFls(string $companyId, string $entityTypeKey, string $roleId, array $fieldUids): void
+    private static function assertWriteFls(array $flsByUid, array $fieldUids): void
     {
-        $policies = $this->flsPolicies->listForEntityAndRole($companyId, $entityTypeKey, $roleId);
-        $byField = [];
-        foreach ($policies as $policy) {
-            $byField[$policy['field_uid']] = $policy;
-        }
-
         foreach ($fieldUids as $uid) {
             $key = (string) $uid;
-            $policy = $byField[$key] ?? null;
+            $policy = $flsByUid[$key] ?? null;
             if ($policy !== null && $policy['write_access'] !== 'editable') {
                 throw new DomainProblem(
                     category: ProblemCategory::Authorization,

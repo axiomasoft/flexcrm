@@ -6,7 +6,6 @@ namespace FlexCrm\Modules\SmartProcesses\Infrastructure;
 
 use Closure;
 use DateTimeImmutable;
-use FlexCrm\Modules\EntityDirectory\Application\Actions\RegisterRuntimeEntityTypeAction;
 use FlexCrm\Modules\SmartProcesses\Application\Actions\CreateBlueprintAction;
 use FlexCrm\Modules\SmartProcesses\Application\Actions\CreateSmartRecordAction;
 use FlexCrm\Modules\SmartProcesses\Application\Actions\DefineCustomFieldAction;
@@ -43,6 +42,7 @@ use FlexCrm\Modules\SmartProcesses\Infrastructure\Persistence\PgSmartProcessType
 use FlexCrm\Sdk\Access\PermissionCatalogContributor;
 use FlexCrm\Sdk\Access\PermissionDefinition;
 use FlexCrm\Sdk\ModuleManifest;
+use FlexCrm\Sdk\Operations\OperationContext;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\DatabaseManager;
@@ -92,14 +92,32 @@ final class SmartProcessesModuleManifest extends ServiceProvider implements Modu
             return new BlueprintInstantiationService(is_object($reader) ? $reader : null);
         });
 
-        $this->app->singleton(EvolveSmartProcessSchemaAction::class, static fn (Application $c): EvolveSmartProcessSchemaAction => new EvolveSmartProcessSchemaAction(
-            types: $c->make(SmartProcessTypeRepository::class),
-            flsPolicies: $c->make(CustomFieldFlsPolicyRepository::class),
-            registerEntityType: $c->bound(RegisterRuntimeEntityTypeAction::class)
-                ? $c->make(RegisterRuntimeEntityTypeAction::class)
-                : null,
-            conflictValidator: $c->make(StageGateFlsConflictValidator::class),
-        ));
+        $this->app->singleton(EvolveSmartProcessSchemaAction::class, static function (Application $c): EvolveSmartProcessSchemaAction {
+            $actionClass = 'FlexCrm\\Modules\\EntityDirectory\\Application\\Actions\\RegisterRuntimeEntityTypeAction';
+            $inputClass = 'FlexCrm\\Modules\\EntityDirectory\\Application\\Actions\\RegisterRuntimeEntityTypeInput';
+
+            /** @var (Closure(string, string, string, OperationContext): bool)|null $registerRuntimeEntityType */
+            $registerRuntimeEntityType = ($c->bound($actionClass) && class_exists($inputClass))
+                ? static function (string $slug, string $titleSingular, string $titlePlural, OperationContext $ctx) use ($c, $actionClass, $inputClass): bool {
+                    $action = $c->make($actionClass);
+                    $input = new $inputClass(
+                        slug: $slug,
+                        titleSingular: $titleSingular,
+                        titlePlural: $titlePlural,
+                    );
+                    $result = $action->execute($input, $ctx);
+
+                    return $result->typeKey === 'sp.'.$slug;
+                }
+                : null;
+
+            return new EvolveSmartProcessSchemaAction(
+                types: $c->make(SmartProcessTypeRepository::class),
+                flsPolicies: $c->make(CustomFieldFlsPolicyRepository::class),
+                registerRuntimeEntityType: $registerRuntimeEntityType,
+                conflictValidator: $c->make(StageGateFlsConflictValidator::class),
+            );
+        });
 
         foreach ($this->operationClasses() as $operation) {
             if ($operation === EvolveSmartProcessSchemaAction::class) {

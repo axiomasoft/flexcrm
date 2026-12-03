@@ -79,7 +79,7 @@ final readonly class CreateBlueprintAction
         /** @var array<string, mixed> $specMap */
         $specMap = $spec;
         $blueprint = new Blueprint(
-            id: UuidV7::generate()->toString(),
+            id: UuidV7::generate(),
             companyId: $companyId,
             blueprintKind: $input->blueprintKind,
             title: trim($input->title),

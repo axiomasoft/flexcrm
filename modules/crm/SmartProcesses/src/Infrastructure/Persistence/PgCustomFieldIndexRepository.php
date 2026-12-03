@@ -83,7 +83,7 @@ final readonly class PgCustomFieldIndexRepository implements CustomFieldIndexRep
                      val_text, val_num, val_decimal, currency_code, val_ts, val_range, val_uuid, val_bool)
                  VALUES (?::uuid, ?::uuid, ?, ?::uuid, ?, ?, ?, ?, ?::numeric(24,6), ?, ?::timestamptz, ?::tstzrange, ?::uuid, ?)',
                 [
-                    UuidV7::generate()->toString(),
+                    UuidV7::generate(),
                     $companyId,
                     $entityTypeKey,
                     $entityId,
@@ -163,7 +163,7 @@ final readonly class PgCustomFieldIndexRepository implements CustomFieldIndexRep
                  VALUES (?::uuid, ?::uuid, ?, ?::uuid, ?, ?, ?::uuid)
                  ON CONFLICT (company_id, source_entity_type, source_entity_id, field_uid, target_entity_type, target_entity_id) DO NOTHING',
                 [
-                    UuidV7::generate()->toString(),
+                    UuidV7::generate(),
                     $companyId,
                     $sourceEntityType,
                     $sourceEntityId,
@@ -224,7 +224,18 @@ final readonly class PgCustomFieldIndexRepository implements CustomFieldIndexRep
                 }
             }
 
-            return ['ids' => $ids, 'total' => count($ids)];
+            $countRow = $conn->selectOne(
+                'SELECT COUNT(DISTINCT entity_id)::bigint AS total
+                 FROM smart_process.custom_field_index_entries
+                 WHERE company_id = ?::uuid AND entity_type_key = ?',
+                [$companyId, $entityTypeKey],
+                false,
+            );
+            $total = (is_object($countRow) && property_exists($countRow, 'total'))
+                ? (int) $countRow->total
+                : count($ids);
+
+            return ['ids' => $ids, 'total' => $total];
         }
 
         // Build leakproof EXISTS predicates strictly over typed columns of custom_field_index_entries
@@ -284,11 +295,15 @@ final readonly class PgCustomFieldIndexRepository implements CustomFieldIndexRep
             }
         }
 
+        $whereSql = implode(' AND ', $whereParts);
+        $countBindings = $bindings;
+
         $joinSql = '';
         $orderBySql = "ORDER BY {$baseAlias}.entity_id ASC";
         if ($sort !== null) {
             $sortCol = self::resolveTypedColumn($sort['column']);
             $dir = strtolower($sort['direction']) === 'desc' ? 'DESC' : 'ASC';
+            $agg = $dir === 'DESC' ? 'MAX' : 'MIN';
             if ($firstFilter !== null) {
                 $joinSql = "LEFT JOIN smart_process.custom_field_index_entries AS es
                     ON es.company_id = ?::uuid
@@ -297,16 +312,17 @@ final readonly class PgCustomFieldIndexRepository implements CustomFieldIndexRep
                    AND es.entity_id = {$baseAlias}.entity_id
                    AND es.array_ord = 0";
                 array_unshift($bindings, $companyId, $entityTypeKey, $sort['field_uid']);
-                $orderBySql = "ORDER BY es.{$sortCol} {$dir} NULLS LAST, {$baseAlias}.entity_id ASC";
+                $orderBySql = "ORDER BY {$agg}(es.{$sortCol}) {$dir} NULLS LAST, {$baseAlias}.entity_id ASC";
             } else {
-                $orderBySql = "ORDER BY {$baseAlias}.{$sortCol} {$dir}, {$baseAlias}.entity_id ASC";
+                $orderBySql = "ORDER BY {$agg}({$baseAlias}.{$sortCol}) {$dir}, {$baseAlias}.entity_id ASC";
             }
         }
 
         $sql = "SELECT {$baseAlias}.entity_id::text AS entity_id
                 FROM smart_process.custom_field_index_entries AS {$baseAlias}
                 {$joinSql}
-                WHERE ".implode(' AND ', $whereParts)."
+                WHERE {$whereSql}
+                GROUP BY {$baseAlias}.entity_id
                 {$orderBySql}
                 LIMIT ? OFFSET ?";
         $bindings[] = $limit;
@@ -325,7 +341,15 @@ final readonly class PgCustomFieldIndexRepository implements CustomFieldIndexRep
             }
         }
 
-        return ['ids' => $ids, 'total' => count($ids)];
+        $countSql = "SELECT COUNT(DISTINCT {$baseAlias}.entity_id)::bigint AS total
+                     FROM smart_process.custom_field_index_entries AS {$baseAlias}
+                     WHERE {$whereSql}";
+        $countRow = $conn->selectOne($countSql, $countBindings, false);
+        $total = (is_object($countRow) && property_exists($countRow, 'total'))
+            ? (int) $countRow->total
+            : count($ids);
+
+        return ['ids' => $ids, 'total' => $total];
     }
 
     public function findSourceEntityRefsByTarget(

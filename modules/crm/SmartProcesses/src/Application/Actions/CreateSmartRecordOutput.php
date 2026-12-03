@@ -6,6 +6,9 @@ namespace FlexCrm\Modules\SmartProcesses\Application\Actions;
 
 final readonly class CreateSmartRecordOutput
 {
+    /**
+     * @param list<string> $_fls_masked_fields
+     */
     public function __construct(
         public string $recordId,
         public string $entityTypeKey,
@@ -16,6 +19,7 @@ final readonly class CreateSmartRecordOutput
         public string $customFieldsJson,
         public int $version,
         public int $ddlStatementsExecuted = 0,
+        public array $_fls_masked_fields = [],
     ) {}
 
     /**

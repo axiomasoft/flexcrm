@@ -169,7 +169,7 @@ final readonly class PgCustomFieldDefinitionRepository implements CustomFieldDef
 
         $storedOptions = [];
         foreach ($options as $idx => $opt) {
-            $optId = UuidV7::generate()->toString();
+            $optId = UuidV7::generate();
             $this->connection()->insert(
                 'INSERT INTO smart_process.custom_field_options
                     (id, company_id, field_definition_id, option_key, label, sort_order)

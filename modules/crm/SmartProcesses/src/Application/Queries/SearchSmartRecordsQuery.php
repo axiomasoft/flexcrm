@@ -177,19 +177,38 @@ final readonly class SearchSmartRecordsQuery
             ];
         }
 
-        $searchResult = $this->index->searchEntityIds(
-            companyId: $companyId,
-            entityTypeKey: $type->entityTypeKey,
-            filters: $sidecarFilters,
-            sort: $sidecarSort,
-            limit: $limit,
-            offset: $offset,
-        );
+        if ($sidecarFilters === [] && $sidecarSort === null) {
+            $listResult = $this->records->listByProcessType(
+                companyId: $companyId,
+                processTypeId: $type->id,
+                limit: $limit,
+                offset: $offset,
+            );
+            $orderedRows = $listResult['rows'];
+            $total = $listResult['total'];
+        } else {
+            $searchResult = $this->index->searchEntityIds(
+                companyId: $companyId,
+                entityTypeKey: $type->entityTypeKey,
+                filters: $sidecarFilters,
+                sort: $sidecarSort,
+                limit: $limit,
+                offset: $offset,
+            );
+            $total = $searchResult['total'];
 
-        $recordsById = [];
-        if ($searchResult['ids'] !== []) {
-            foreach ($this->records->findByIds($companyId, $type->id, $searchResult['ids']) as $row) {
-                $recordsById[$row['id']] = $row;
+            $recordsById = [];
+            if ($searchResult['ids'] !== []) {
+                foreach ($this->records->findByIds($companyId, $type->id, $searchResult['ids']) as $row) {
+                    $recordsById[$row['id']] = $row;
+                }
+            }
+
+            $orderedRows = [];
+            foreach ($searchResult['ids'] as $id) {
+                if (isset($recordsById[$id])) {
+                    $orderedRows[] = $recordsById[$id];
+                }
             }
         }
 
@@ -204,11 +223,7 @@ final readonly class SearchSmartRecordsQuery
         $items = [];
         /** @var array<string, true> $allMasked */
         $allMasked = [];
-        foreach ($searchResult['ids'] as $id) {
-            $row = $recordsById[$id] ?? null;
-            if ($row === null) {
-                continue;
-            }
+        foreach ($orderedRows as $row) {
             $projected = $defaultLayout->projectFieldsWithFls(
                 customFields: $row['custom_fields'],
                 flsByFieldUid: $flsByUid,
@@ -238,10 +253,10 @@ final readonly class SearchSmartRecordsQuery
         return new SearchSmartRecordsOutput(
             entityTypeKey: $type->entityTypeKey,
             items: $items,
-            total: $searchResult['total'],
+            total: $total,
             limit: $limit,
             offset: $offset,
-            flsMaskedFields: $maskedList,
+            _fls_masked_fields: $maskedList,
         );
     }
 

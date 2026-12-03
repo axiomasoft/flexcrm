@@ -29,7 +29,7 @@ use FlexCrm\Sdk\Operations\OperationContext;
     defaultTimeoutMs: 5000,
     summary: 'Inspect custom field definitions, index/unique quota consumption, and CardLayouts for an entity type.',
 )]
-#[ExposeRest(method: HttpMethod::GET, path: '/api/v1/constructors/entities/{entityType}/schema')]
+#[ExposeRest(method: HttpMethod::GET, path: '/api/v1/constructors/entities/{entityTypeKey}/schema')]
 #[ExposeWire(path: '/internal/v1/constructors/schemas/list', allowedCallers: ['crm', 'ai'], mutation: false)]
 #[ExposeMcp(
     name: 'constructors_list_entity_schema',

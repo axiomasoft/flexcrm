@@ -995,7 +995,19 @@
                         "custom_field_unique_values",
                         "custom_field_entity_refs",
                         "card_layouts",
-                        "blueprints"
+                        "blueprints",
+                        "legacy_proc_records",
+                        "custom_entities",
+                        "field_schemas",
+                        "field_defs",
+                        "entity_stages",
+                        "entity_relations",
+                        "record_links",
+                        "entity_links",
+                        "entity_acls",
+                        "idx_*",
+                        "projections",
+                        "quota_counters"
                     ]
                 },
                 {

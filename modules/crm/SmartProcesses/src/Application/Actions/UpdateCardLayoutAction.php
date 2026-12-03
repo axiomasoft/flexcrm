@@ -60,7 +60,7 @@ final readonly class UpdateCardLayoutAction
         $tabsSchema = self::decodeTabs($input->tabsSchemaJson);
 
         $layout = new CardLayout(
-            id: UuidV7::generate()->toString(),
+            id: UuidV7::generate(),
             companyId: $companyId,
             entityType: $input->entityType,
             pipelineId: $input->pipelineId,

@@ -129,4 +129,90 @@ final class SmartRecordCardProjectorTest extends TestCase
         );
         self::assertSame(['f_01jpublic0001' => 'DOG-001'], $guestCard['fields']);
     }
+
+    public function test_strips_hidden_fields_recursively_across_nested_sections_and_emits_fls_masked_fields(): void
+    {
+        $projector = new SmartRecordCardProjector();
+
+        $layout = new CardLayout(
+            id: '0194f3a0-0400-7000-8000-000000000009',
+            companyId: self::COMPANY,
+            entityType: 'sp.contracts',
+            pipelineId: null,
+            activeRoleId: self::ROLE_SALES,
+            tabsSchema: [
+                [
+                    'key' => 'deep',
+                    'title' => 'Deep Tab',
+                    'sections' => [
+                        [
+                            'key' => 'level_1',
+                            'fields' => ['f_01jpublic0001', 'f_01jsecret0003'],
+                            'sections' => [
+                                [
+                                    'key' => 'level_2',
+                                    'fields' => ['f_01jphone00002', 'f_01jsecret0003'],
+                                ],
+                            ],
+                        ],
+                    ],
+                ],
+            ],
+        );
+
+        $record = new SmartProcessRecord(
+            id: self::RECORD_ID,
+            companyId: self::COMPANY,
+            processTypeId: self::TYPE_ID,
+            pipelineId: self::PIPELINE_ID,
+            stageId: self::STAGE_ID,
+            ownerUserId: self::OWNER_ID,
+            title: 'Nested Section Contract',
+            customFields: [
+                'f_01jpublic0001' => 'DOG-002',
+                'f_01jphone00002' => '+7 (999) 123-45-67',
+                'f_01jsecret0003' => 'TOP-SECRET',
+            ],
+            version: 1,
+        );
+
+        $flsPolicies = [
+            [
+                'field_uid' => 'f_01jphone00002',
+                'role_id' => self::ROLE_SALES,
+                'read_access' => 'masked',
+                'write_access' => 'read_only',
+                'query_access' => 'allowed',
+                'export_mcp_rag_access' => 'masked',
+                'mask_strategy' => 'phone_last4',
+            ],
+            [
+                'field_uid' => 'f_01jsecret0003',
+                'role_id' => self::ROLE_SALES,
+                'read_access' => 'hidden',
+                'write_access' => 'hidden',
+                'query_access' => 'denied',
+                'export_mcp_rag_access' => 'hidden',
+                'mask_strategy' => null,
+            ],
+        ];
+
+        $output = $projector->projectToOutput(
+            record: $record,
+            entityTypeKey: 'sp.contracts',
+            candidateLayouts: [$layout],
+            flsPolicies: $flsPolicies,
+            activeRoleId: self::ROLE_SALES,
+        );
+
+        $tabs = $output->tabs();
+        self::assertSame(['f_01jpublic0001'], $tabs[0]['sections'][0]['fields']);
+        self::assertSame(['f_01jphone00002'], $tabs[0]['sections'][0]['sections'][0]['fields']);
+        self::assertSame(['f_01jphone00002'], $output->_fls_masked_fields);
+
+        $encoded = json_decode(json_encode($output, JSON_THROW_ON_ERROR), true, 64, JSON_THROW_ON_ERROR);
+        self::assertIsArray($encoded);
+        self::assertArrayHasKey('_fls_masked_fields', $encoded);
+        self::assertSame(['f_01jphone00002'], $encoded['_fls_masked_fields']);
+    }
 }

@@ -62,6 +62,41 @@ final readonly class PgSmartProcessRecordRepository implements SmartProcessRecor
         return $result;
     }
 
+    public function listByProcessType(string $companyId, string $processTypeId, int $limit, int $offset = 0): array
+    {
+        $countRow = $this->connection()->selectOne(
+            'SELECT COUNT(*)::bigint AS total
+             FROM smart_process.records
+             WHERE company_id = ?::uuid AND process_type_id = ?::uuid',
+            [$companyId, $processTypeId],
+            false,
+        );
+        $total = (is_object($countRow) && property_exists($countRow, 'total')) ? (int) $countRow->total : 0;
+
+        if ($total === 0) {
+            return ['rows' => [], 'total' => 0];
+        }
+
+        $rows = $this->connection()->select(
+            'SELECT '.self::COLUMNS.'
+             FROM smart_process.records
+             WHERE company_id = ?::uuid AND process_type_id = ?::uuid
+             ORDER BY id ASC
+             LIMIT ? OFFSET ?',
+            [$companyId, $processTypeId, $limit, $offset],
+            false,
+        );
+
+        $result = [];
+        foreach ($rows as $row) {
+            if (is_object($row)) {
+                $result[] = self::hydrate($row);
+            }
+        }
+
+        return ['rows' => $result, 'total' => $total];
+    }
+
     public function insert(array $record): array
     {
         $cfJson = json_encode(

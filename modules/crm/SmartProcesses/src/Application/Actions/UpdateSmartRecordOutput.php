@@ -6,6 +6,9 @@ namespace FlexCrm\Modules\SmartProcesses\Application\Actions;
 
 final readonly class UpdateSmartRecordOutput
 {
+    /**
+     * @param list<string> $_fls_masked_fields
+     */
     public function __construct(
         public string $recordId,
         public string $entityTypeKey,
@@ -13,6 +16,7 @@ final readonly class UpdateSmartRecordOutput
         public string $ownerUserId,
         public string $customFieldsJson,
         public int $version,
+        public array $_fls_masked_fields = [],
     ) {}
 
     /**

@@ -137,7 +137,7 @@ final readonly class GetSmartRecordCardQuery
             kanbanPreviewFields: $projected['kanban_preview_fields'],
             quickCreateFields: $projected['quick_create_fields'],
             guestSafeFields: $projected['guest_safe_fields'],
-            flsMaskedFields: $projected['_fls_masked_fields'],
+            _fls_masked_fields: $projected['_fls_masked_fields'],
         );
     }
 }

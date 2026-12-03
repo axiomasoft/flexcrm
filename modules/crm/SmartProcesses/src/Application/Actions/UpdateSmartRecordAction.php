@@ -10,6 +10,7 @@ use FlexCrm\Modules\SmartProcesses\Application\Services\CustomFieldIndexSynchron
 use FlexCrm\Modules\SmartProcesses\Domain\Contracts\CustomFieldFlsPolicyRepository;
 use FlexCrm\Modules\SmartProcesses\Domain\Contracts\SmartProcessRecordRepository;
 use FlexCrm\Modules\SmartProcesses\Domain\Contracts\SmartProcessTypeRepository;
+use FlexCrm\Modules\SmartProcesses\Domain\Entities\CardLayout;
 use FlexCrm\Modules\SmartProcesses\Domain\Entities\SmartProcessRecord;
 use FlexCrm\Modules\SmartProcesses\Domain\Entities\SmartProcessType;
 use FlexCrm\Sdk\Attributes\ExposeMcp;
@@ -98,8 +99,23 @@ final readonly class UpdateSmartRecordAction
         }
 
         $patchFields = self::decodeJsonObject($input->customFieldsPatchJson);
+
+        /** @var array<string, array{read_access: string, write_access: string, query_access: string, export_mcp_rag_access: string, mask_strategy: ?string}> $flsByUid */
+        $flsByUid = [];
+        if ($ctx->activeRoleId !== null) {
+            foreach ($this->flsPolicies->listForEntityAndRole($companyId, $type->entityTypeKey, $ctx->activeRoleId->value) as $p) {
+                $flsByUid[$p['field_uid']] = [
+                    'read_access' => $p['read_access'],
+                    'write_access' => $p['write_access'],
+                    'query_access' => $p['query_access'],
+                    'export_mcp_rag_access' => $p['export_mcp_rag_access'],
+                    'mask_strategy' => $p['mask_strategy'],
+                ];
+            }
+        }
+
         if ($ctx->activeRoleId !== null && $patchFields !== []) {
-            $this->assertWriteFls($companyId, $type->entityTypeKey, $ctx->activeRoleId->value, array_keys($patchFields));
+            self::assertWriteFls($flsByUid, array_keys($patchFields));
         }
 
         $canonicalFields = $this->synchronizer->syncForRecord(
@@ -137,33 +153,42 @@ final readonly class UpdateSmartRecordAction
         }
         $updated = SmartProcessRecord::fromRow($updatedRow);
 
+        $projected = (new CardLayout(
+            id: '',
+            companyId: $companyId,
+            entityType: $type->entityTypeKey,
+            pipelineId: $updated->pipelineId,
+            activeRoleId: $ctx->activeRoleId?->value,
+        ))->projectFieldsWithFls(
+            customFields: $updated->customFields,
+            flsByFieldUid: $flsByUid,
+            isGuest: false,
+            isExportOrMcp: $ctx->channel === 'mcp',
+        );
+
         return new UpdateSmartRecordOutput(
             recordId: $updated->id,
             entityTypeKey: $type->entityTypeKey,
             title: $updated->title,
             ownerUserId: $updated->ownerUserId,
             customFieldsJson: json_encode(
-                $updated->customFields === [] ? (object) [] : $updated->customFields,
+                $projected['fields'] === [] ? (object) [] : $projected['fields'],
                 JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE,
             ),
             version: $updated->version,
+            _fls_masked_fields: $projected['_fls_masked_fields'],
         );
     }
 
     /**
+     * @param array<string, array{read_access: string, write_access: string, query_access: string, export_mcp_rag_access: string, mask_strategy: ?string}> $flsByUid
      * @param list<int|string> $fieldUids
      */
-    private function assertWriteFls(string $companyId, string $entityTypeKey, string $roleId, array $fieldUids): void
+    private static function assertWriteFls(array $flsByUid, array $fieldUids): void
     {
-        $policies = $this->flsPolicies->listForEntityAndRole($companyId, $entityTypeKey, $roleId);
-        $byField = [];
-        foreach ($policies as $policy) {
-            $byField[$policy['field_uid']] = $policy;
-        }
-
         foreach ($fieldUids as $uid) {
             $key = (string) $uid;
-            $policy = $byField[$key] ?? null;
+            $policy = $flsByUid[$key] ?? null;
             if ($policy !== null && $policy['write_access'] !== 'editable') {
                 throw new DomainProblem(
                     category: ProblemCategory::Authorization,

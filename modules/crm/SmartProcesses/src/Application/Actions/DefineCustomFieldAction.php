@@ -37,7 +37,7 @@ use JsonException;
     defaultTimeoutMs: 5000,
     summary: 'Define a custom field across 17 canonical types with sidecar index/unique quotas and 0 DDL.',
 )]
-#[ExposeRest(method: HttpMethod::POST, path: '/api/v1/constructors/entities/{entityType}/fields', successStatus: 201)]
+#[ExposeRest(method: HttpMethod::POST, path: '/api/v1/constructors/entities/{entityTypeKey}/fields', successStatus: 201)]
 #[ExposeWire(path: '/internal/v1/constructors/fields/define', allowedCallers: ['crm', 'ai'], mutation: true)]
 #[ExposeMcp(
     name: 'constructors_define_custom_field',
@@ -119,7 +119,7 @@ final readonly class DefineCustomFieldAction
             );
         }
 
-        $fieldId = $existingByUid !== null ? $existingByUid['id'] : UuidV7::generate()->toString();
+        $fieldId = $existingByUid !== null ? $existingByUid['id'] : UuidV7::generate();
         $definition = new CustomFieldDefinition(
             id: $fieldId,
             companyId: $companyId,

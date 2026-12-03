@@ -4,11 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\SmartProcesses\Application\Actions;
 
+use Closure;
 use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\ProblemCategory;
-use FlexCrm\Modules\EntityDirectory\Application\Actions\RegisterRuntimeEntityTypeAction;
-use FlexCrm\Modules\EntityDirectory\Application\Actions\RegisterRuntimeEntityTypeInput;
 use FlexCrm\Modules\SmartProcesses\Domain\Contracts\CustomFieldFlsPolicyRepository;
 use FlexCrm\Modules\SmartProcesses\Domain\Contracts\SmartProcessTypeRepository;
 use FlexCrm\Modules\SmartProcesses\Domain\Entities\SmartProcessType;
@@ -51,10 +50,13 @@ use JsonException;
 #[RequiresEntitlement(featureKey: 'smart_process.custom_create.enabled', appSlot: 'plan:base')]
 final readonly class EvolveSmartProcessSchemaAction
 {
+    /**
+     * @param (Closure(string, string, string, OperationContext): bool)|null $registerRuntimeEntityType
+     */
     public function __construct(
         private SmartProcessTypeRepository $types,
         private CustomFieldFlsPolicyRepository $flsPolicies,
-        private ?RegisterRuntimeEntityTypeAction $registerEntityType = null,
+        private ?Closure $registerRuntimeEntityType = null,
         private StageGateFlsConflictValidator $conflictValidator = new StageGateFlsConflictValidator(),
     ) {}
 
@@ -69,7 +71,7 @@ final readonly class EvolveSmartProcessSchemaAction
 
         $existingRow = $this->types->findBySlug($companyId, $input->typeSlug);
         $isNewType = $existingRow === null;
-        $typeId = $existingRow !== null ? $existingRow['id'] : UuidV7::generate()->toString();
+        $typeId = $existingRow !== null ? $existingRow['id'] : UuidV7::generate();
         $nextVersion = $existingRow !== null ? $existingRow['schema_version'] + 1 : 1;
 
         $entityTypeKey = 'sp.'.$input->typeSlug;
@@ -110,17 +112,14 @@ final readonly class EvolveSmartProcessSchemaAction
         }
 
         $registeredInDirectory = false;
-        if ($isNewType && $this->registerEntityType !== null) {
+        if ($isNewType && $this->registerRuntimeEntityType !== null) {
             $plural = trim($input->titlePlural) !== '' ? trim($input->titlePlural) : $candidateType->title;
-            $regResult = $this->registerEntityType->execute(
-                new RegisterRuntimeEntityTypeInput(
-                    slug: $candidateType->slug,
-                    titleSingular: $candidateType->title,
-                    titlePlural: $plural,
-                ),
+            $registeredInDirectory = ($this->registerRuntimeEntityType)(
+                $candidateType->slug,
+                $candidateType->title,
+                $plural,
                 $ctx,
             );
-            $registeredInDirectory = $regResult->typeKey === $candidateType->entityTypeKey;
         }
 
         $storedType = SmartProcessType::fromRow($this->types->upsertType($candidateType->toRow()));
@@ -131,7 +130,7 @@ final readonly class EvolveSmartProcessSchemaAction
             $defaultPipelineId = $pipelines[0]['id'];
         } elseif ($input->defaultPipelineTitle !== null || $incomingStages !== []) {
             $pipelineRow = $this->types->upsertPipeline([
-                'id' => UuidV7::generate()->toString(),
+                'id' => UuidV7::generate(),
                 'company_id' => $companyId,
                 'process_type_id' => $storedType->id,
                 'title' => trim((string) ($input->defaultPipelineTitle ?? 'Default')),
@@ -155,7 +154,7 @@ final readonly class EvolveSmartProcessSchemaAction
             /** @var array<string, mixed> $gateRules */
             $gateRules = is_array($stageSpec['stage_gate_rules'] ?? null) ? $stageSpec['stage_gate_rules'] : [];
             $this->types->upsertStage([
-                'id' => is_string($stageSpec['id'] ?? null) && $stageSpec['id'] !== '' ? $stageSpec['id'] : UuidV7::generate()->toString(),
+                'id' => is_string($stageSpec['id'] ?? null) && $stageSpec['id'] !== '' ? $stageSpec['id'] : UuidV7::generate(),
                 'company_id' => $companyId,
                 'process_type_id' => $storedType->id,
                 'pipeline_id' => is_string($stageSpec['pipeline_id'] ?? null) ? $stageSpec['pipeline_id'] : $defaultPipelineId,
@@ -171,7 +170,7 @@ final readonly class EvolveSmartProcessSchemaAction
         $flsUpserted = 0;
         foreach ($incomingFls as $flsSpec) {
             $this->flsPolicies->upsertPolicy([
-                'id' => is_string($flsSpec['id'] ?? null) && $flsSpec['id'] !== '' ? $flsSpec['id'] : UuidV7::generate()->toString(),
+                'id' => is_string($flsSpec['id'] ?? null) && $flsSpec['id'] !== '' ? $flsSpec['id'] : UuidV7::generate(),
                 'company_id' => $companyId,
                 'entity_type_key' => $storedType->entityTypeKey,
                 'field_uid' => (string) ($flsSpec['field_uid'] ?? ''),

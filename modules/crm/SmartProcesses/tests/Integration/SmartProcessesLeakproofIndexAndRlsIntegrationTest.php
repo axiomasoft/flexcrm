@@ -63,6 +63,9 @@ final class SmartProcessesLeakproofIndexAndRlsIntegrationTest extends TestCase
         $this->assertSmartProcessMigrationDdl();
 
         // 2. Verify ManifestCompiler compiles all 14 MCP tools (9 sp_* + 5 constructors_*) cleanly
+        if (! class_exists(SdkManifestBridge::class)) {
+            require_once dirname(__DIR__, 5).'/tools/src/Manifest/SdkManifestBridge.php';
+        }
         $bridge = new SdkManifestBridge();
         $compiler = new ManifestCompiler();
         $config = $bridge->makeCompilerConfig('crm', '/tmp/sp-contracts', '/tmp/sp-manifest.php');
@@ -691,6 +694,20 @@ final class SmartProcessesLeakproofIndexAndRlsIntegrationTest extends TestCase
                 }
 
                 return $out;
+            }
+
+            public function listByProcessType(string $companyId, string $processTypeId, int $limit, int $offset = 0): array
+            {
+                $matching = array_values(array_filter(
+                    $this->store,
+                    static fn (array $row): bool => $row['company_id'] === $companyId && $row['process_type_id'] === $processTypeId,
+                ));
+                usort($matching, static fn (array $a, array $b): int => strcmp($a['id'], $b['id']));
+
+                return [
+                    'rows' => array_slice($matching, $offset, $limit),
+                    'total' => count($matching),
+                ];
             }
 
             public function insert(array $record): array

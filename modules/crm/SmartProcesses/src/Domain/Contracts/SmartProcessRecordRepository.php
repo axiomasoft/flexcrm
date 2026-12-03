@@ -35,6 +35,14 @@ interface SmartProcessRecordRepository
     public function findByIds(string $companyId, string $processTypeId, array $recordIds): array;
 
     /**
+     * Lists records for a process type via the leakproof `idx_sp_records_company_type_stage`
+     * B-tree index (zero JSONB casts), returning paginated rows and total count.
+     *
+     * @return array{rows: list<SmartProcessRecordRow>, total: int}
+     */
+    public function listByProcessType(string $companyId, string $processTypeId, int $limit, int $offset = 0): array;
+
+    /**
      * @param SmartProcessRecordRow $record
      * @return SmartProcessRecordRow
      */

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\SmartProcesses\Domain\Entities;
 
+use Closure;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\ProblemCategory;
 
@@ -196,25 +197,7 @@ final readonly class CardLayout
 
         $projectedTabs = [];
         foreach ($this->tabsSchema as $tab) {
-            $projectedTab = $tab;
-            if (isset($tab['fields']) && is_array($tab['fields'])) {
-                $projectedTab['fields'] = $filterFieldList($tab['fields']);
-            }
-            if (isset($tab['sections']) && is_array($tab['sections'])) {
-                $projectedSections = [];
-                foreach ($tab['sections'] as $section) {
-                    if (! is_array($section)) {
-                        continue;
-                    }
-                    $projectedSection = $section;
-                    if (isset($section['fields']) && is_array($section['fields'])) {
-                        $projectedSection['fields'] = $filterFieldList($section['fields']);
-                    }
-                    $projectedSections[] = $projectedSection;
-                }
-                $projectedTab['sections'] = $projectedSections;
-            }
-            $projectedTabs[] = $projectedTab;
+            $projectedTabs[] = self::filterLayoutNode($tab, $filterFieldList);
         }
 
         return [
@@ -291,5 +274,31 @@ final readonly class CardLayout
         }
 
         return '***';
+    }
+
+    /**
+     * @param array<string, mixed> $node
+     * @param Closure(array<array-key, mixed>): list<string> $filterFieldList
+     * @return array<string, mixed>
+     */
+    private static function filterLayoutNode(array $node, Closure $filterFieldList): array
+    {
+        $projectedNode = $node;
+        if (isset($node['fields']) && is_array($node['fields'])) {
+            $projectedNode['fields'] = $filterFieldList($node['fields']);
+        }
+        if (isset($node['sections']) && is_array($node['sections'])) {
+            $projectedSections = [];
+            foreach ($node['sections'] as $section) {
+                if (! is_array($section)) {
+                    continue;
+                }
+                /** @var array<string, mixed> $section */
+                $projectedSections[] = self::filterLayoutNode($section, $filterFieldList);
+            }
+            $projectedNode['sections'] = $projectedSections;
+        }
+
+        return $projectedNode;
     }
 }
