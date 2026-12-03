@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Infrastructure\Repositories;
 
-use FlexCrm\Modules\Organization\Application\Ports\OrgDirectoryRepositoryPort;
+use FlexCrm\Modules\Organization\Application\Ports\OrgDirectoryRepository;
 use FlexCrm\Modules\Organization\Infrastructure\Persistence\PgConnectionResolver;
 use Illuminate\Database\Query\Builder;
 
-final readonly class PgOrgDirectoryRepository implements OrgDirectoryRepositoryPort
+final readonly class PgOrgDirectoryRepository implements OrgDirectoryRepository
 {
     private const array COLLECTIONS = [
         'companies' => ['org.org_companies', ['entry.id', 'entry.created_at', 'entry.updated_at', 'parent_company_id as parent_id', 'path as path_ltree',

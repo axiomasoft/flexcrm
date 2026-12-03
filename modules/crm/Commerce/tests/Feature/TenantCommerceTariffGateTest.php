@@ -9,7 +9,7 @@ use Closure;
 use FlexChassis\Kernel\Entitlements\EntitlementDecision;
 use FlexChassis\Kernel\Entitlements\TariffGatePort;
 use FlexChassis\Wire\WireError;
-use FlexCrm\Modules\Organization\Contracts\AccessProofContract;
+use FlexCrm\Modules\Organization\Contracts\AccessProof;
 use FlexCrm\Modules\Organization\Presentation\Http\Requests\OrgAccessProof;
 use FlexCrm\Modules\Commerce\Presentation\Http\Controllers\CommerceController;
 use Illuminate\Http\Request;
@@ -55,7 +55,7 @@ final class TenantCommerceTariffGateTest extends TestCase
         $request = Request::create('/api/v1/commerce/'.$method);
         $request->setRouteResolver(static fn () => new Route(['GET'], $request->getPathInfo(), ['uses' => $action, 'controller' => $action]));
         $id = '019a0000-0000-7000-8000-000000000001';
-        $request->attributes->set(AccessProofContract::REQUEST_ATTRIBUTE,
+        $request->attributes->set(AccessProof::REQUEST_ATTRIBUTE,
             new OrgAccessProof($id, $id, $id, 'super_admin', 'spa', $id, 1, 2, 1, ['*']));
 
         return $request;

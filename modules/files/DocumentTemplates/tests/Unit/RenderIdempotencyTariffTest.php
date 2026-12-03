@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\DocumentTemplates\Tests;
 
 use DateTimeImmutable;
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Runtime\ConnectionHygiene;
 use FlexChassis\Runtime\FileSecrets;
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
 use FlexCrm\Modules\DocumentTemplates\Contracts\LegalHoldPolicyDto;
 use FlexCrm\Modules\DocumentTemplates\Domain\Render\RenderClaim;
-use FlexCrm\Modules\DocumentTemplates\Domain\Render\RenderProblem;
 use FlexCrm\Modules\DocumentTemplates\Domain\Template\TemplateEngine;
 use FlexCrm\Modules\DocumentTemplates\Domain\Template\TemplateVersion;
 use FlexCrm\Modules\DocumentTemplates\Infrastructure\Persistence\Repositories\PgRenderLegalHoldRecorder;
@@ -138,9 +138,9 @@ final class RenderIdempotencyTariffTest extends TestCase
                 try {
                     $policy->storageLimit($account);
                     self::fail('The denied tariff was admitted.');
-                } catch (RenderProblem $refusal) {
-                    self::assertSame($problem, $refusal->problem);
-                    self::assertSame($status, $refusal->status);
+                } catch (DomainProblem $refusal) {
+                    self::assertSame($problem, $refusal->legacyV1Code());
+                    self::assertSame($status, $refusal->httpStatus());
                 }
             }
         } finally {

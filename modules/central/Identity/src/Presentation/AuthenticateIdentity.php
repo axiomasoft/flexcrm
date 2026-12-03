@@ -6,10 +6,10 @@ namespace FlexCrm\Modules\Identity\Presentation;
 
 use Closure;
 use FlexCrm\Modules\Identity\Application\Actions\ProveSessionAction;
-use FlexCrm\Modules\Identity\Application\Ports\TransactionManagerPort;
+use FlexCrm\Modules\Identity\Application\Ports\TransactionManager;
 use FlexCrm\Modules\Identity\Application\Services\AssertionAdmissionService;
 use FlexCrm\Modules\Identity\Domain\Identifier;
-use FlexCrm\Modules\Identity\Domain\IdentityProblem;
+use FlexCrm\Modules\Identity\Domain\Problems\IdentityProblems;
 use FlexCrm\Modules\Identity\Infrastructure\FlexCrmPersonalAccessToken;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -18,7 +18,7 @@ use Symfony\Component\HttpFoundation\Response;
 final readonly class AuthenticateIdentity
 {
     public function __construct(
-        private TransactionManagerPort $transactions,
+        private TransactionManager $transactions,
         private ProveSessionAction $proveSession,
         private AssertionAdmissionService $assertions,
     ) {}
@@ -30,10 +30,10 @@ final readonly class AuthenticateIdentity
         $token = $user?->currentAccessToken();
         if ($token instanceof FlexCrmPersonalAccessToken) {
             if ($mode === 'role-switch') {
-                throw new IdentityProblem('role_switch_forbidden_for_api_key', 403);
+                throw IdentityProblems::forCode('role_switch_forbidden_for_api_key', 403);
             }
             if ($mode !== 'any') {
-                throw new IdentityProblem('session_required', 403);
+                throw IdentityProblems::forCode('session_required', 403);
             }
             $request->attributes->set('idp.actor', (string) $user->getAuthIdentifier());
             $request->attributes->set('idp.pat', $token);
@@ -45,7 +45,7 @@ final readonly class AuthenticateIdentity
         if ($user !== null && $request->hasSession()) {
             $session = $request->session()->get('idp.device');
             if (!is_array($session) || !Identifier::valid($session['id'] ?? null) || !is_string($session['secret'] ?? null)) {
-                throw new IdentityProblem('unauthenticated', 401);
+                throw IdentityProblems::forCode('unauthenticated', 401);
             }
             $actor = (string) $user->getAuthIdentifier();
             $row = $this->proveSession->execute($actor, $session['id'], $session['secret']);
@@ -67,6 +67,6 @@ final readonly class AuthenticateIdentity
             return $next($request);
         }
 
-        throw new IdentityProblem('unauthenticated', 401);
+        throw IdentityProblems::forCode('unauthenticated', 401);
     }
 }

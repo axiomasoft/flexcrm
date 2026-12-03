@@ -11,10 +11,10 @@ use FlexChassis\Kernel\Scope\ScopeMode;
 use FlexChassis\Wire\WireError;
 use FlexCrm\Modules\Tasks\Application\Wakeup\Actions\ExecuteWakeupAction;
 use FlexCrm\Modules\Tasks\Application\Wakeup\Actions\ScheduleWakeupAction;
-use FlexCrm\Modules\Tasks\Application\Wakeup\WakeupLeasePort;
+use FlexCrm\Modules\Tasks\Application\Wakeup\WakeupLease;
 use FlexCrm\Modules\Tasks\Contracts\WakeupContext;
-use FlexCrm\Modules\Tasks\Contracts\WakeupHandlerInterface;
-use FlexCrm\Modules\Tasks\Contracts\WakeupPort;
+use FlexCrm\Modules\Tasks\Contracts\WakeupHandler;
+use FlexCrm\Modules\Tasks\Contracts\WakeupScheduler;
 use FlexCrm\Modules\Tasks\Domain\Wakeup\StaleWakeupLease;
 use FlexCrm\Modules\Tasks\Domain\Wakeup\WakeupOutcome;
 use FlexCrm\Modules\Tasks\Domain\Wakeup\WakeupSchedule;
@@ -34,7 +34,7 @@ final class WakeupActionsTest extends TestCase
     #[DataProvider('invalidBodies')]
     public function testMalformedOrUnapprovedSchedulesNeverReachTheRepository(array $change): void
     {
-        $port = $this->createMock(WakeupPort::class);
+        $port = $this->createMock(WakeupScheduler::class);
         $port->expects(self::never())->method('schedule');
         $port->expects(self::never())->method('cancel');
         $this->expectException(WireError::class);
@@ -56,7 +56,7 @@ final class WakeupActionsTest extends TestCase
 
     public function testSchedulesAckReminderAndPreservesPayloadObject(): void
     {
-        $port = $this->createMock(WakeupPort::class);
+        $port = $this->createMock(WakeupScheduler::class);
         $port->expects(self::once())->method('schedule')->willReturnCallback(
             static function (ConnectionInterface $db, string $company, WakeupSchedule $wakeup): string {
                 self::assertSame(self::ID, $company);
@@ -78,10 +78,10 @@ final class WakeupActionsTest extends TestCase
             'soc.post', self::ID, new DateTimeImmutable(), (object) []), 'worker', '1', new DateTimeImmutable(), 1, 0.0);
         $scope = new ScopeContext('flexcrm', self::ID, 'test', self::ID, ScopeMode::Scoped, [self::ID],
             null, null, SchemaSearchPath::from(['tasks']));
-        $repo = $this->createMock(WakeupLeasePort::class);
+        $repo = $this->createMock(WakeupLease::class);
         $repo->expects(self::once())->method('active')->with($db, $lease)->willReturn(true);
         $repo->expects(self::once())->method('complete')->with($db, $lease, WakeupOutcome::Done)->willReturn(false);
-        $handler = $this->createMock(WakeupHandlerInterface::class);
+        $handler = $this->createMock(WakeupHandler::class);
         $handler->method('type')->willReturn(WakeupTypeRegistry::AckReminder);
         $handler->expects(self::once())->method('handle')->with($db, $scope, $lease)->willReturn(WakeupOutcome::Done);
 

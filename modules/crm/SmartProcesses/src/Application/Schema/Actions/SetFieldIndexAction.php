@@ -7,7 +7,8 @@ namespace FlexCrm\Modules\SmartProcesses\Application\Schema\Actions;
 use FlexCrm\Modules\SmartProcesses\Application\Projection\Ports\ProjectionRepository;
 use FlexCrm\Modules\SmartProcesses\Application\Schema\Services\FieldSchema;
 use FlexCrm\Modules\SmartProcesses\Application\Wakeups\Services\IndexBackfillSchedule;
-use FlexCrm\Modules\SmartProcesses\Domain\SmartProcess\SmartProcessProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\SmartProcesses\Domain\Problems\SmartProcessesProblems;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Support\Str;
 
@@ -23,13 +24,13 @@ final readonly class SetFieldIndexAction
     public function execute(ConnectionInterface $db, string $company, string $schema, string $key, bool $enabled, bool $unique, bool $trigram): string
     {
         $this->repository->lockSchema($db, $schema, true);
-        $field = $this->repository->fields($db, $company, $schema)[$key] ?? throw new SmartProcessProblem('sp_field_not_found', 404);
+        $field = $this->repository->fields($db, $company, $schema)[$key] ?? throw SmartProcessesProblems::fromCode('sp_field_not_found', 404);
         $this->schema->definition($field)->withIndex($enabled, $unique, $trigram);
         if ($field->is_indexed === $enabled && $field->is_unique === $unique && $field->is_trgm_indexed === $trigram) {
             return $field->index_state;
         }
         if ($enabled && $field->index_state !== 'none') {
-            throw new SmartProcessProblem('sp_index_already_exists', 409);
+            throw SmartProcessesProblems::fromCode('sp_index_already_exists', 409);
         }
         $generation = (string) Str::uuid7();
         $state = $enabled ? 'backfilling' : 'dropping';

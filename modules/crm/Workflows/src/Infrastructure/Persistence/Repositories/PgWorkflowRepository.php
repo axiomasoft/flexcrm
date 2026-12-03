@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Workflows\Infrastructure\Persistence\Repositories;
 
 use FlexCrm\Modules\Workflows\Application\Runtime\WorkflowRepository;
-use FlexCrm\Modules\Workflows\Domain\Runtime\WorkflowProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Workflows\Domain\Problems\WorkflowsProblems;
 use FlexCrm\Modules\Workflows\Domain\Runtime\WorkflowRecord;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\Query\Builder;
@@ -61,18 +62,18 @@ final class PgWorkflowRepository implements WorkflowRepository
     public function delete(ConnectionInterface $db, WorkflowRecord $record, string $company, string $id): void
     {
         if ($this->query($db, $record, $company)->where('id', $id)->delete() !== 1) {
-            throw new WorkflowProblem('WFL_NOT_FOUND', 404);
+            throw WorkflowsProblems::fromCode('WFL_NOT_FOUND', 404);
         }
     }
 
     public function subjectFieldTypes(ConnectionInterface $db, string $company, string $schemaId): array
     {
         if ($db->selectOne("SELECT pg_catalog.to_regclass('tasks.proc_field_defs') IS NOT NULL AND pg_catalog.to_regclass('tasks.proc_field_schemas') IS NOT NULL AS ready", [], false)?->ready !== true) {
-            throw new WorkflowProblem('WFL_GRAPH_INVALID_FIELD_SCHEMA');
+            throw WorkflowsProblems::fromCode('WFL_GRAPH_INVALID_FIELD_SCHEMA');
         }
         $schema = $db->table('tasks.proc_field_schemas')->useWritePdo()->where('company_id', $company)->where('id', $schemaId);
         if (!$schema->exists()) {
-            throw new WorkflowProblem('WFL_GRAPH_INVALID_FIELD_SCHEMA');
+            throw WorkflowsProblems::fromCode('WFL_GRAPH_INVALID_FIELD_SCHEMA');
         }
         $fields = $db->table('tasks.proc_field_defs')->useWritePdo()->where('company_id', $company)
             ->where('schema_id', $schemaId)->pluck('field_type', 'field_key');
@@ -103,7 +104,7 @@ final class PgWorkflowRepository implements WorkflowRepository
     {
         if ($db->selectOne('SELECT pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended(?, 4701)) AS acquired',
             [$company.':'.$key], false)?->acquired !== true) {
-            throw new WorkflowProblem('command_in_progress', 409);
+            throw WorkflowsProblems::fromCode('command_in_progress', 409);
         }
     }
 

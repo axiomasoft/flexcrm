@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\DocumentTemplates\Contracts;
 
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
-use FlexCrm\Modules\DocumentTemplates\Domain\Render\RenderProblem;
+use FlexCrm\Modules\DocumentTemplates\Domain\Problems\DocumentTemplatesProblems;
 use stdClass;
 
 final readonly class RenderRequestDto
@@ -32,7 +32,7 @@ final readonly class RenderRequestDto
         $formats = $input->output_formats ?? null;
         if ($formats !== null) {
             if ($format !== null || !is_array($formats) || count($formats) !== 1) {
-                throw new RenderProblem('invalid_render_request');
+                throw DocumentTemplatesProblems::fromCode('invalid_render_request');
             }
             $format = $formats[0] ?? null;
         }
@@ -47,7 +47,7 @@ final readonly class RenderRequestDto
             || ($policy !== null && !$policy instanceof stdClass)
             || (($sourceId === null) !== ($sourceType === null))
             || ($sourceType !== null && (!is_string($sourceType) || preg_match('/\A[a-z][a-z0-9_.-]{0,95}\z/', $sourceType) !== 1))) {
-            throw new RenderProblem('invalid_render_request');
+            throw DocumentTemplatesProblems::fromCode('invalid_render_request');
         }
         $drive = self::uuid($input->target_drive_id ?? null);
         $folder = self::uuid($input->target_folder_node_id ?? null);
@@ -55,7 +55,7 @@ final readonly class RenderRequestDto
         $snapshot = $jcs->canonicalize(json_encode($input->snapshot, JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION), zeroFloat: true);
         $digest = hash('sha256', $snapshot);
         if (strlen($snapshot) > 1_048_576 || (isset($input->data_snapshot_sha256) && $input->data_snapshot_sha256 !== $digest)) {
-            throw new RenderProblem('invalid_render_snapshot');
+            throw DocumentTemplatesProblems::fromCode('invalid_render_snapshot');
         }
         $hold = $policy === null ? null : LegalHoldPolicyDto::fromObject($policy);
         $fingerprint = hash('sha256', $jcs->canonicalize(json_encode([
@@ -68,7 +68,7 @@ final readonly class RenderRequestDto
     public static function uuid(mixed $value): string
     {
         if (!is_string($value) || preg_match('/\A[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\z/', $value) !== 1) {
-            throw new RenderProblem('invalid_render_request');
+            throw DocumentTemplatesProblems::fromCode('invalid_render_request');
         }
 
         return $value;

@@ -8,7 +8,8 @@ use FlexCrm\Modules\SmartProcesses\Application\Projection\Services\ListSmartProc
 use FlexCrm\Modules\SmartProcesses\Application\SmartProcess\Services\SmartProcessRecords;
 use FlexCrm\Modules\SmartProcesses\Application\SmartProcess\Services\StageTransitioner;
 use FlexCrm\Modules\SmartProcesses\Domain\Schema\CustomFieldValidator;
-use FlexCrm\Modules\SmartProcesses\Domain\SmartProcess\SmartProcessProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\SmartProcesses\Domain\Problems\SmartProcessesProblems;
 use FlexCrm\Modules\SmartProcesses\Presentation\Api\Requests\SmartProcessRequest;
 use FlexCrm\Modules\SmartProcesses\Presentation\Api\Resources\SmartProcessResource;
 use Illuminate\Http\JsonResponse;
@@ -49,7 +50,7 @@ final readonly class SmartProcessRecordController
     {
         $input = SmartProcessRequest::body($request);
         if (array_keys($input) !== ['version']) {
-            throw new SmartProcessProblem('validation_failed');
+            throw SmartProcessesProblems::fromCode('validation_failed');
         }
         $this->records->delete($slug, strtolower($id), SmartProcessRequest::version($input));
 
@@ -60,7 +61,7 @@ final readonly class SmartProcessRecordController
     {
         $input = SmartProcessRequest::body($request);
         if (array_diff(array_keys($input), ['stage_id', 'version']) !== [] || !CustomFieldValidator::uuid($input['stage_id'] ?? null)) {
-            throw new SmartProcessProblem('validation_failed');
+            throw SmartProcessesProblems::fromCode('validation_failed');
         }
 
         return SmartProcessResource::respond($transition->move($slug, strtolower($id), $input['stage_id'], SmartProcessRequest::version($input)));

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\AgentRuntime\Infrastructure\ModelTransports;
 
-use FlexCrm\Modules\AgentRuntime\Contracts\{AiMeteringPort, ModelBackend, RunContext, RuntimeFailure};
+use FlexCrm\Modules\AgentRuntime\Contracts\{AiMeteringGateway, ModelBackend, RunContext, RuntimeFailure};
 use FlexCrm\Modules\AgentRuntime\Infrastructure\ModelTransports\Anthropic\Transport;
 use Illuminate\Contracts\Foundation\Application;
 
@@ -12,7 +12,7 @@ final readonly class ModelTransportRouter implements ModelBackend
 {
     public function __construct(
         private Application $app,
-        private AiMeteringPort $metering,
+        private AiMeteringGateway $metering,
         private CurlModelHttp $http,
         private ModelPayload $payloads,
         private ProviderReceipt $receipts,

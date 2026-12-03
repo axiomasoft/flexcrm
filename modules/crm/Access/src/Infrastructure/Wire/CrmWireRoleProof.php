@@ -8,10 +8,10 @@ use FlexChassis\Wire\Server\WireCall;
 use FlexChassis\Wire\WireError;
 use FlexCrm\Modules\Access\Application\Data\AccessEvaluationContext;
 use FlexCrm\Modules\Access\Infrastructure\Repositories\PgAccessAuthorityRepository;
-use FlexCrm\Modules\Organization\Contracts\AccessProofContract;
+use FlexCrm\Modules\Organization\Contracts\AccessProof;
 use Illuminate\Database\Connection;
 
-final readonly class CrmWireRoleProof implements AccessProofContract
+final readonly class CrmWireRoleProof implements AccessProof
 {
     private function __construct(private WireCall $call, private object $session, private array $permissions) {}
 

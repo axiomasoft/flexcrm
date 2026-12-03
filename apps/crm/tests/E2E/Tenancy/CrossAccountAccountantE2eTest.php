@@ -32,7 +32,6 @@ spl_autoload_register(static function (string $class): void {
     $root = dirname(__DIR__, 5);
     $map = [
         'FlexCrm\\Modules\\Provisioning\\Infrastructure\\ProvisioningWireCodec' => '/modules/central/Provisioning/src/Presentation/Http/ProvisionAccountRequest.php',
-        'FlexCrm\\Modules\\Provisioning\\Contracts\\ProvisioningProblem' => '/modules/central/Provisioning/src/Contracts/ProvisionAccountCommand.php',
     ];
     if (isset($map[$class])) {
         require_once $root.$map[$class];

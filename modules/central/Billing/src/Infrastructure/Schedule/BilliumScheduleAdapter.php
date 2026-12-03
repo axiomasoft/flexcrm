@@ -17,22 +17,22 @@ use Billium\Schedule\Data\Commands\MaterializeNext;
 use Billium\Schedule\Enums\OccurrenceState;
 use Brick\Math\BigInteger;
 use DateTimeImmutable;
-use FlexCrm\Modules\Billing\Contracts\RlsContextScopePort;
-use FlexCrm\Modules\Billing\Contracts\SubscriptionSchedulePort;
+use FlexCrm\Modules\Billing\Contracts\RlsContextScope;
+use FlexCrm\Modules\Billing\Contracts\SubscriptionSchedule;
 use FlexCrm\Modules\Billing\Infrastructure\BilliumOperationRunnerAdapter;
 use Illuminate\Database\Connection;
 use Illuminate\Database\DatabaseManager;
 use InvalidArgumentException;
 use LogicException;
 
-final readonly class BilliumScheduleAdapter implements SubscriptionSchedulePort
+final readonly class BilliumScheduleAdapter implements SubscriptionSchedule
 {
     public function __construct(
         private DatabaseManager $databases,
         private CallerContext $callers,
         private ScheduleQueries $queries,
         private OccurrenceService $occurrences,
-        private RlsContextScopePort $rls,
+        private RlsContextScope $rls,
         private Ledger $ledger,
         private DocumentCorrectionService $documents,
     ) {}

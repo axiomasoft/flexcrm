@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Infrastructure;
 
-use FlexCrm\Modules\Organization\Contracts\AccessProofContract;
+use FlexCrm\Modules\Organization\Contracts\AccessProof;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -31,8 +31,8 @@ final class OrgStructureServiceProvider extends ServiceProvider
         foreach (['api-read' => 120, 'api-write' => 60] as $name => $limit) {
             if (RateLimiter::limiter($name) === null) {
                 RateLimiter::for($name, static function (Request $request) use ($limit): Limit {
-                    $proof = $request->attributes->get(AccessProofContract::REQUEST_ATTRIBUTE);
-                    $key = $proof instanceof AccessProofContract ? $proof->accountId().':'.$proof->principalId() : $request->ip();
+                    $proof = $request->attributes->get(AccessProof::REQUEST_ATTRIBUTE);
+                    $key = $proof instanceof AccessProof ? $proof->accountId().':'.$proof->principalId() : $request->ip();
 
                     return Limit::perMinute($limit)->by((string) $key);
                 });

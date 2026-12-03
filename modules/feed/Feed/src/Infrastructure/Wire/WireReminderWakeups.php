@@ -8,12 +8,12 @@ use DateTimeImmutable;
 use DateTimeZone;
 use FlexChassis\Wire\WireOperation;
 use FlexChassis\Wire\WireOutcome;
-use FlexCrm\Modules\Feed\Application\Ports\ReminderWakeupPort;
+use FlexCrm\Modules\Feed\Application\Ports\ReminderWakeup;
 use FlexCrm\Modules\Feed\Domain\AckReminder;
 use FlexCrm\Modules\Feed\Domain\FeedAccess;
 use Ramsey\Uuid\Uuid;
 
-final readonly class WireReminderWakeups implements ReminderWakeupPort
+final readonly class WireReminderWakeups implements ReminderWakeup
 {
     public function __construct(private FeedWireClient $wire) {}
 

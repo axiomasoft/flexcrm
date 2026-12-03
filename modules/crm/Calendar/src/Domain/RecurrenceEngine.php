@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Calendar\Domain;
 
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Calendar\Domain\Problems\CalendarProblems;
 use DateTimeImmutable;
 use DateTimeZone;
 use InvalidArgumentException;
@@ -76,7 +78,7 @@ final readonly class RecurrenceEngine
         $history = $this->expand($local, $timezone, $rule, $origin, $at->modify('+1 second'));
         $current = array_pop($history);
         if ($history === [] || $current === null || $current['utc'] != $at) {
-            throw CalendarProblem::invalid('The split must select an occurrence after the first occurrence.');
+            throw CalendarProblems::invalid('The split must select an occurrence after the first occurrence.');
         }
         $parts = $this->firewall->parse($rule);
         $following = $parts;
@@ -113,7 +115,7 @@ final readonly class RecurrenceEngine
         $local = str_replace('T', ' ', $local);
         $date = DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', $local, new DateTimeZone('UTC'));
         if (!$date || $date->format('Y-m-d H:i:s') !== $local) {
-            throw CalendarProblem::invalid('Invalid local event start.');
+            throw CalendarProblems::invalid('Invalid local event start.');
         }
 
         return $date;
@@ -124,7 +126,7 @@ final readonly class RecurrenceEngine
         static $zones;
         $zones ??= array_fill_keys(DateTimeZone::listIdentifiers(DateTimeZone::ALL_WITH_BC), true);
         if (!isset($zones[$name])) {
-            throw CalendarProblem::invalid('Invalid IANA timezone.');
+            throw CalendarProblems::invalid('Invalid IANA timezone.');
         }
 
         return new DateTimeZone($name);

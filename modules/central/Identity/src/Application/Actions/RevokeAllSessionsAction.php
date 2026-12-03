@@ -4,20 +4,20 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Identity\Application\Actions;
 
-use FlexCrm\Modules\Identity\Application\Ports\ClockPort;
-use FlexCrm\Modules\Identity\Application\Ports\IdentityRepositoryPort;
-use FlexCrm\Modules\Identity\Application\Ports\RevocationRepositoryPort;
-use FlexCrm\Modules\Identity\Application\Ports\TransactionManagerPort;
+use FlexCrm\Modules\Identity\Application\Ports\Clock;
+use FlexCrm\Modules\Identity\Application\Ports\IdentityRepository;
+use FlexCrm\Modules\Identity\Application\Ports\RevocationRepository;
+use FlexCrm\Modules\Identity\Application\Ports\TransactionManager;
 use FlexCrm\Modules\Identity\Application\Services\RevocationCoordinator;
 
 final readonly class RevokeAllSessionsAction
 {
     public function __construct(
-        private TransactionManagerPort $transactions,
-        private IdentityRepositoryPort $identities,
-        private RevocationRepositoryPort $revocationRepo,
+        private TransactionManager $transactions,
+        private IdentityRepository $identities,
+        private RevocationRepository $revocationRepo,
         private RevocationCoordinator $revocations,
-        private ClockPort $clock,
+        private Clock $clock,
     ) {}
 
     public function execute(string $identity, bool $includeTokens, string $reason = 'logout_all'): void

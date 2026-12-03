@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Collab\Tests;
 
-use FlexChassis\Kernel\Ports\TariffGatePort;
+use FlexChassis\Kernel\Entitlements\TariffGatePort;
 use FlexCrm\Modules\DocumentVault\Tests\FilesTestScope;
 use FlexCrm\Modules\Collab\Domain\Revocation\PermissionChanged;
 use FlexCrm\Modules\Collab\Domain\Revocation\PermissionScope;

@@ -6,7 +6,7 @@ namespace FlexCrm\Tests\CrmCore\Feature\AccessControl;
 
 use FlexChassis\Wire\WireError;
 use FlexCrm\Modules\Access\Application\DualNarrowingPolicyCombiner;
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Access\Contracts\FieldPolicyMode;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
 use FlexCrm\Modules\Access\Contracts\ResolvedFieldPolicy;
@@ -15,7 +15,7 @@ use FlexCrm\Modules\Access\Infrastructure\Fls\FieldPolicyEnforcer;
 use FlexCrm\Modules\Access\Infrastructure\Fls\FieldPolicySearchReadProjector;
 use FlexCrm\Modules\Access\Infrastructure\Fls\LeakproofSearchColumnRouter;
 use FlexCrm\Modules\Access\Infrastructure\Seeders\SystemRoleCatalogSeeder;
-use FlexCrm\Modules\Organization\Contracts\Search\SearchReadProjectorPort;
+use FlexCrm\Modules\Organization\Contracts\Search\SearchReadProjector;
 use FlexCrm\Modules\Organization\Presentation\Http\Requests\OrgAccessProof;
 use FlexCrm\Modules\Organization\Presentation\Http\Requests\OrgHttpBoundary;
 use Illuminate\Http\JsonResponse;
@@ -117,7 +117,7 @@ final class FourContourFlsAntiOracleTest extends AccessPipelinePostgresCase
         $admin = $this->seedRole('company_admin', ['org.member.view' => []]);
         $accountant = $this->seedRole('accountant', ['org.member.view' => ['fields' => ['default_mode' => 'read_only',
             'explicit_deny' => ['full_name']]]]);
-        self::assertInstanceOf(FieldPolicySearchReadProjector::class, $this->app->make(SearchReadProjectorPort::class));
+        self::assertInstanceOf(FieldPolicySearchReadProjector::class, $this->app->make(SearchReadProjector::class));
         $success = $this->search($admin, 'Mercury');
         self::assertSame(200, $success->getStatusCode());
         self::assertStringContainsString('Mercury Member', $success->getContent());
@@ -154,7 +154,7 @@ final class FourContourFlsAntiOracleTest extends AccessPipelinePostgresCase
         $this->startPostgres();
         $role = $this->seedRole('company_admin', ['org.member.view' => []]);
         $real = $this->pipeline();
-        $pipeline = $this->createMock(AccessPipelinePort::class);
+        $pipeline = $this->createMock(AccessPipeline::class);
         $pipeline->expects(self::exactly(2))->method('prepare')->willReturnCallback(function (...$args) use ($real): PreparedAuthorization {
             $auth = $real->prepare(...$args);
             $this->admin->table('access.acc_epoch_fence')->where('principal_id', self::ACTOR)
@@ -162,7 +162,7 @@ final class FourContourFlsAntiOracleTest extends AccessPipelinePostgresCase
 
             return $auth;
         });
-        $this->app->instance(AccessPipelinePort::class, $pipeline);
+        $this->app->instance(AccessPipeline::class, $pipeline);
         foreach (['Mercury', 'Unmatched'] as $query) {
             self::assertSame('authorization_stale_revoked', self::json($this->search($role, $query), 403)['error_code']);
         }

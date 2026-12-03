@@ -8,7 +8,7 @@ use DateTimeImmutable;
 use DateTimeZone;
 use FlexCrm\Modules\Billing\Application\ManageBilliumScheduleHandler;
 use FlexCrm\Modules\Billing\Application\ReconcileDunningStateHandler;
-use FlexCrm\Modules\Billing\Contracts\SubscriptionSchedulePort;
+use FlexCrm\Modules\Billing\Contracts\SubscriptionSchedule;
 use FlexCrm\Modules\Billing\Domain\DunningStatePolicy;
 use FlexCrm\Modules\Billing\Domain\LateOverdraftPolicy;
 use PHPUnit\Framework\TestCase;
@@ -18,7 +18,7 @@ final class BilliumScheduleDowngradeAndDunningTest extends TestCase
 {
     public function test_mid_cycle_upgrade_uses_half_up_calendar_day_kopeks(): void
     {
-        $handler = $this->handler($this->createStub(SubscriptionSchedulePort::class));
+        $handler = $this->handler($this->createStub(SubscriptionSchedule::class));
         self::assertSame(51, $handler->prorateUpgrade(
             1000, 1101, new DateTimeImmutable('2026-10-01T00:00:00+03:00'), new DateTimeImmutable('2026-10-31T00:00:00+03:00'),
             new DateTimeImmutable('2026-10-16T23:59:59+03:00'), new DateTimeZone('Europe/Moscow'),
@@ -29,7 +29,7 @@ final class BilliumScheduleDowngradeAndDunningTest extends TestCase
     {
         $boundary = new DateTimeImmutable('2026-11-01T00:00:00Z');
         $approved = new \stdClass();
-        $schedule = $this->createMock(SubscriptionSchedulePort::class);
+        $schedule = $this->createMock(SubscriptionSchedule::class);
         $schedule->expects($this->once())->method('currentPeriodEnd')->with('base', 'october')->willReturn($boundary);
         $schedule->expects($this->once())->method('applyRevision')->with('base', $approved, 'base_plan', $boundary)->willReturn(['revision' => 2]);
         $schedule->expects($this->never())->method('applyOverdraftAdjustment');
@@ -75,7 +75,7 @@ final class BilliumScheduleDowngradeAndDunningTest extends TestCase
         self::assertFalse($policy->allowsRestrictedRoute('unknown', 'POST', '/api/v1/billing/pay'));
     }
 
-    private function handler(SubscriptionSchedulePort $schedule): ManageBilliumScheduleHandler
+    private function handler(SubscriptionSchedule $schedule): ManageBilliumScheduleHandler
     {
         return new ManageBilliumScheduleHandler($schedule, new LateOverdraftPolicy(), new MockClock('2026-10-16T10:00:00Z'));
     }

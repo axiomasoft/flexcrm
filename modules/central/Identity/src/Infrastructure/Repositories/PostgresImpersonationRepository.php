@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Identity\Infrastructure\Repositories;
 
 use DateTimeImmutable;
-use FlexCrm\Modules\Identity\Application\Ports\ImpersonationRepositoryPort;
+use FlexCrm\Modules\Identity\Application\Ports\ImpersonationRepository;
 use FlexCrm\Modules\Identity\Infrastructure\IdentityDatabase;
 
-final readonly class PostgresImpersonationRepository implements ImpersonationRepositoryPort
+final readonly class PostgresImpersonationRepository implements ImpersonationRepository
 {
     public function __construct(private IdentityDatabase $database) {}
 

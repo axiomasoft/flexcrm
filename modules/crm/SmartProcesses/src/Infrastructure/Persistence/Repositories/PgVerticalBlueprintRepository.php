@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\SmartProcesses\Infrastructure\Persistence\Repositories;
 
 use FlexCrm\Modules\SmartProcesses\Application\SmartProcess\Ports\VerticalBlueprintRepository;
-use FlexCrm\Modules\SmartProcesses\Domain\SmartProcess\SmartProcessProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\SmartProcesses\Domain\Problems\SmartProcessesProblems;
 use Illuminate\Database\ConnectionInterface;
 
 final class PgVerticalBlueprintRepository implements VerticalBlueprintRepository
@@ -22,7 +23,7 @@ final class PgVerticalBlueprintRepository implements VerticalBlueprintRepository
     {
         $meta = $db->table('org.mod_records')->where([
             'module_name' => $module, 'record_type' => 'blueprint', 'reference' => $key,
-        ])->value('meta') ?? throw new SmartProcessProblem('sp_blueprint_not_found', 404);
+        ])->value('meta') ?? throw SmartProcessesProblems::fromCode('sp_blueprint_not_found', 404);
 
         return json_decode($meta, true, flags: JSON_THROW_ON_ERROR);
     }

@@ -6,14 +6,14 @@ namespace FlexCrm\Modules\Feed\Application\Actions;
 
 use FlexCrm\Modules\Feed\Application\Ports\FeedEntitlements;
 use FlexCrm\Modules\Feed\Application\Ports\FeedTransaction;
-use FlexCrm\Modules\Feed\Contracts\FeedStreamQueryPort;
+use FlexCrm\Modules\Feed\Contracts\FeedStreamQuery;
 use FlexCrm\Modules\Feed\Domain\FeedAccess;
 
 final readonly class ReadFeedAction
 {
     public function __construct(
         private FeedTransaction $transaction,
-        private FeedStreamQueryPort $stream,
+        private FeedStreamQuery $stream,
         private FeedEntitlements $entitlements,
     ) {}
 

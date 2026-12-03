@@ -10,20 +10,20 @@ use Closure;
 use FlexChassis\Kernel\Events\EventEnvelope;
 use FlexChassis\Outbox\Writer\OutboxWriter;
 use FlexChassis\Runtime\Tenancy\TenantRefBridge;
-use FlexCrm\Modules\Access\Application\Ports\EpochFenceRevalidatorPort;
+use FlexCrm\Modules\Access\Application\Ports\EpochFenceRevalidator;
 use FlexCrm\Modules\Access\Application\SixStageAccessPipeline;
-use FlexCrm\Modules\Access\Contracts\AuthorityWriteRootPort;
+use FlexCrm\Modules\Access\Contracts\AuthorityWriteRoot;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
 use InvalidArgumentException;
 
-final readonly class AzGuardJointAuthorityWriteRoot implements AuthorityWriteRootPort
+final readonly class AzGuardJointAuthorityWriteRoot implements AuthorityWriteRoot
 {
     public function __construct(
         private TenantDynamicConnectionResolver $connections,
         private FlexCrmAccessContext $context,
         private AzGuard $azguard,
         private Authorizer $authorizer,
-        private EpochFenceRevalidatorPort $fence,
+        private EpochFenceRevalidator $fence,
         private OutboxWriter $outbox = new OutboxWriter(rejectFloats: true),
     ) {}
 

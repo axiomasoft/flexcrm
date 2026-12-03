@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Presentation\Http\Requests;
 
-use FlexCrm\Modules\Organization\Contracts\AccessProofContract;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Organization\Domain\Problems\OrganizationProblems;
+use FlexCrm\Modules\Organization\Contracts\AccessProof;
 use FlexChassis\Outbox\Intent\CustodyCasConflictException;
 use FlexChassis\Outbox\Intent\CustodyDigestMismatchException;
 use FlexChassis\Outbox\Intent\CustodyEffectRecord;
@@ -16,11 +18,10 @@ use FlexChassis\Wire\Server\WireCommandStore;
 use FlexChassis\Wire\Signing\WireContext;
 use FlexChassis\Wire\Signing\WireHeaderConfig;
 use FlexChassis\Wire\WireError;
-use FlexCrm\Modules\Organization\Contracts\HttpProblemException;
 use FlexChassis\Wire\WireOperation;
 use FlexChassis\Wire\WireResult;
-use FlexCrm\Modules\Organization\Application\Ports\OrgTransactionPort;
-use FlexCrm\Modules\Organization\Application\Ports\UuidGeneratorPort;
+use FlexCrm\Modules\Organization\Application\Ports\OrgTransaction;
+use FlexCrm\Modules\Organization\Contracts\UuidGenerator;
 use FlexCrm\Modules\Organization\Application\Quotas\ThreePhaseSeatCustodyService;
 use FlexCrm\Modules\Organization\Contracts\Data\OrgActorContext;
 use FlexCrm\Modules\Organization\Infrastructure\Persistence\PgConnectionResolver;
@@ -38,11 +39,11 @@ final readonly class OrgCommand
     private WireCommandStore $commands;
 
     public function __construct(
-        private OrgTransactionPort $transactions,
+        private OrgTransaction $transactions,
         private PgConnectionResolver $connections,
         private OrgHttpContext $context,
         private OrgMutationPolicy $policy,
-        private UuidGeneratorPort $uuids,
+        private UuidGenerator $uuids,
         private CacheFactory $caches,
         private ControlPlaneIdentityWireClient $wire,
         private RemoteCustodyEffectStore $effects = new RemoteCustodyEffectStore(rejectFloats: true),
@@ -90,16 +91,17 @@ final readonly class OrgCommand
                     $receipt = $this->remember($call, $finalize($company, $allocation));
                 },
             );
-        } catch (WireError|HttpProblemException $error) {
-            $code = $error->errorCode === 'idempotency_payload_mismatch' ? 'idempotency_key_conflict' : $error->errorCode;
-            throw new OrgProblem($code, $error->status, $error->retryable);
+        } catch (WireError|DomainProblem $error) {
+            $rawCode = $error instanceof DomainProblem ? ($error->legacyV1Code() ?? $error->errorCode) : $error->errorCode;
+            $code = $rawCode === 'idempotency_payload_mismatch' ? 'idempotency_key_conflict' : $rawCode;
+            throw OrganizationProblems::fromCode($code, ($error instanceof DomainProblem ? $error->httpStatus() : $error->status), ($error instanceof DomainProblem ? $error->isRetryable() : $error->retryable));
         }
         if ($applied && $receipt !== null) {
             return $this->response($receipt, false);
         }
         $receipt = $this->transactions->run(fn (): ?array => $this->replay($this->lock($request, $actor)));
 
-        return $this->response($receipt ?? throw new OrgProblem('tenant_authority_unavailable', 503, true), true);
+        return $this->response($receipt ?? throw OrganizationProblems::fromCode('tenant_authority_unavailable', 503, true), true);
     }
 
     /**
@@ -114,21 +116,21 @@ final readonly class OrgCommand
         ?callable $prepare = null,
     ): Response {
         $this->wire->refuseInsideTransaction();
-        $proof = $request->attributes->get(AccessProofContract::REQUEST_ATTRIBUTE);
+        $proof = $request->attributes->get(AccessProof::REQUEST_ATTRIBUTE);
         $operation = $request->route()->getName();
         $key = $this->commandKey($actor, $proof, OrgRequest::key($request));
         try {
             $store = $this->caches->store('tenant')->getStore();
             if (!$store instanceof LockProvider) {
-                throw new OrgProblem('tenant_authority_unavailable', 503, true);
+                throw OrganizationProblems::fromCode('tenant_authority_unavailable', 503, true);
             }
             $lock = $store->lock('org:remote:'.$actor->accountId.':'.$operation.':'.$key, 10);
             $acquired = $lock->get();
         } catch (\Exception) {
-            throw new OrgProblem('tenant_authority_unavailable', 503, true);
+            throw OrganizationProblems::fromCode('tenant_authority_unavailable', 503, true);
         }
         if (!$acquired) {
-            throw new OrgProblem('command_in_progress', 409, true);
+            throw OrganizationProblems::fromCode('command_in_progress', 409, true);
         }
 
         try {
@@ -166,7 +168,7 @@ final readonly class OrgCommand
                     ],
                 )['record'];
             } catch (CustodyDigestMismatchException|CustodyCasConflictException) {
-                throw new OrgProblem('idempotency_key_conflict', 409);
+                throw OrganizationProblems::fromCode('idempotency_key_conflict', 409);
             }
 
             return [null, $effect];
@@ -184,7 +186,7 @@ final readonly class OrgCommand
             $completion = $this->effects->finalizeCas($this->connections->connection(), $effect->id, $effect->scopeId,
                 $effect->status, $effect->operationId, 'completed', remoteStatus: $receipt['status']);
             if (!$completion->isSucceeded()) {
-                throw new OrgProblem('command_in_progress', 409, true);
+                throw OrganizationProblems::fromCode('command_in_progress', 409, true);
             }
 
             return [$receipt, false];
@@ -198,7 +200,7 @@ final readonly class OrgCommand
         $key = OrgRequest::key($request);
         $payload = OrgRequest::body($request);
         $scope = $this->transactions->scope();
-        $proof = $request->attributes->get(AccessProofContract::REQUEST_ATTRIBUTE);
+        $proof = $request->attributes->get(AccessProof::REQUEST_ATTRIBUTE);
         $operation = new WireOperation($request->route()->getName(), $request->method(), '/internal/v1/org/rest-command');
         $context = WireContext::fromClaims([
             'account_id' => $scope->accountId, 'incarnation' => $scope->incarnation,
@@ -228,7 +230,7 @@ final readonly class OrgCommand
         return $call;
     }
 
-    private function commandKey(OrgActorContext $actor, AccessProofContract $proof, string $key): string
+    private function commandKey(OrgActorContext $actor, AccessProof $proof, string $key): string
     {
         return hash('sha256', implode(':', [$proof->principalType(), $proof->principalId(), $actor->actorId, $key]));
     }
@@ -239,7 +241,7 @@ final readonly class OrgCommand
             $result = $this->commands->observeReplay($this->connections->connection(), $call);
         } catch (WireError $error) {
             if (in_array($error->errorCode, ['idempotency_payload_mismatch', 'idempotency_scope_mismatch'], true)) {
-                throw new OrgProblem('idempotency_key_conflict', 409);
+                throw OrganizationProblems::fromCode('idempotency_key_conflict', 409);
             }
             throw $error;
         }

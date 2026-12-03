@@ -12,6 +12,7 @@ use FlexCrm\Modules\DocumentVault\Presentation\Http\Controllers\FilesNodeIndexCo
 use FlexCrm\Modules\DocumentVault\Presentation\Http\Controllers\LegalHoldController;
 use FlexCrm\Modules\DocumentVault\Presentation\Http\Controllers\NodeCapabilitiesController;
 use FlexCrm\Modules\DocumentVault\Presentation\Http\Controllers\RevokeNodeGrantController;
+use FlexCrm\Modules\DocumentVault\Presentation\Http\Middleware\FilesHttpBoundary;
 use Illuminate\Routing\Router;
 use Vaulter\Drive\Http\Controllers\Access\CreateGrantController;
 use Vaulter\Drive\Http\Controllers\Access\RestrictInheritanceController;
@@ -29,7 +30,7 @@ final class FilesApiRoutes
     public static function register(Router $router): void
     {
         $router->prefix('api/v1')->name('files.v1.')
-            ->middleware(['api', RenderFilesProblem::class, 'auth', RequireIdleFilesRequest::class])
+            ->middleware(['api', FilesHttpBoundary::class, 'auth', RequireIdleFilesRequest::class])
             ->group(static function (Router $router): void {
                 $router->post('files/uploads/stage', [VaultTusController::class, 'start'])
                     ->middleware('throttle:vaulter-uploads')->name('uploads.stage');

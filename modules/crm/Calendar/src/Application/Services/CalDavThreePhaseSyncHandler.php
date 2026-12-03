@@ -9,7 +9,8 @@ use FlexCrm\Modules\Calendar\Application\Actions\ReconcileCalDavPullAction;
 use FlexCrm\Modules\Calendar\Contracts\CalDavTransport;
 use FlexCrm\Modules\Calendar\Contracts\CalendarSyncStore;
 use FlexCrm\Modules\Calendar\Domain\CalSyncJcsHasher;
-use FlexCrm\Modules\Calendar\Domain\CalendarProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Calendar\Domain\Problems\CalendarProblems;
 use FlexCrm\Modules\Calendar\Contracts\CaldavCodec;
 use FlexCrm\Modules\Calendar\Contracts\SyncKeyRing;
 use FlexCrm\Modules\Calendar\Contracts\SyncSecretCipher;
@@ -30,7 +31,7 @@ final readonly class CalDavThreePhaseSyncHandler
             $scope = $this->database->scope();
             $connection = $this->store->connection($this->database->connection(), $id);
             if ($connection->company_id !== $scope->scopeId || $connection->provider !== 'caldav') {
-                throw CalendarProblem::missing();
+                throw CalendarProblems::missing();
             }
 
             return [$connection, $scope->accountId, $this->store->fenceExpiredClaims($this->database->connection(), $id)];
@@ -54,7 +55,7 @@ final readonly class CalDavThreePhaseSyncHandler
                     $response = $this->transport->put($connection->endpoint, $credentials, $claim->href, $claim->ical_data, $claim->etag);
                 } catch (Throwable) {
                     $this->finish($claim, 'reconcile', null, null);
-                    throw new CalendarProblem('cal.sync.remote_unavailable', 503, 'The remote write requires reconciliation.');
+                    throw CalendarProblems::fromCode('cal.sync.remote_unavailable', 503, 'The remote write requires reconciliation.');
                 }
                 $status = $response['status'];
                 $success = $status >= 200 && $status < 300;
@@ -89,7 +90,7 @@ final readonly class CalDavThreePhaseSyncHandler
             $this->store->lockSync($db, $connection->id);
             $current = $this->store->connection($db, $connection->id, true);
             if ($current->sync_revision !== $connection->sync_revision) {
-                throw CalendarProblem::contention();
+                throw CalendarProblems::contention();
             }
             $this->reconcile->execute($db, $current, $pull, $decoded);
         });
@@ -104,7 +105,7 @@ final readonly class CalDavThreePhaseSyncHandler
             $current = $this->store->connection($db, $connection->id, true);
             if ($current->secret_key_version !== $connection->secret_key_version || $current->endpoint !== $connection->endpoint
                 || $current->nonce_hex !== $connection->nonce_hex) {
-                throw CalendarProblem::contention();
+                throw CalendarProblems::contention();
             }
             $claim = $this->store->claim($db, $connection->id);
             if ($claim === null) {
@@ -128,7 +129,7 @@ final readonly class CalDavThreePhaseSyncHandler
     {
         $fresh = $this->database->run(fn (): object => $this->store->connection($this->database->connection(), $connection->id));
         if ($fresh->endpoint !== $connection->endpoint || $fresh->nonce_hex !== $connection->nonce_hex) {
-            throw CalendarProblem::contention();
+            throw CalendarProblems::contention();
         }
 
         return $fresh;

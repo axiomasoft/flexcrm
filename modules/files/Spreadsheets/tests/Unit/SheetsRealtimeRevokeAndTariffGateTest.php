@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Spreadsheets\Tests;
 
-use FlexChassis\Kernel\Ports\TariffGatePort;
+use FlexChassis\Kernel\Entitlements\TariffGatePort;
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Scope\SchemaSearchPath;
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexChassis\Kernel\Scope\ScopeMode;
@@ -13,8 +14,8 @@ use FlexChassis\Runtime\TenantSqlGuard;
 use FlexCrm\Modules\Spreadsheets\Application\Token\SheetEntitlementReader;
 use FlexCrm\Modules\Spreadsheets\Application\Token\TariffEntitlementRestriction;
 use FlexCrm\Modules\Spreadsheets\Domain\Command\SheetPermissionFence;
-use FlexCrm\Modules\Spreadsheets\Domain\Shared\IdleTransactionPort;
-use FlexCrm\Modules\Spreadsheets\Domain\Shared\SpreadsheetProblem;
+use FlexCrm\Modules\Spreadsheets\Domain\Problems\SpreadsheetsProblems;
+use FlexCrm\Modules\Spreadsheets\Domain\Shared\IdleTransaction;
 use FlexCrm\Modules\Spreadsheets\Infrastructure\Persistence\Repositories\SheetTenantTransactions;
 use FlexCrm\Modules\Spreadsheets\Infrastructure\Runtime\OutsideDatabaseTransaction;
 use FlexCrm\Modules\Spreadsheets\Infrastructure\Runtime\RequireSheetsEntitlement;
@@ -55,9 +56,9 @@ final class SheetsRealtimeRevokeAndTariffGateTest extends TestCase
         try {
             (new TariffEntitlementRestriction($signed, $gate))->requireFeature($actorAccount);
             self::fail('The account has no Sheets entitlement.');
-        } catch (SpreadsheetProblem $problem) {
-            self::assertSame(403, $problem->status);
-            self::assertSame('tariff_feature_disabled', $problem->problem);
+        } catch (DomainProblem $problem) {
+            self::assertSame(403, $problem->httpStatus());
+            self::assertSame('tariff_feature_disabled', $problem->legacyV1Code());
         }
     }
 
@@ -76,7 +77,7 @@ final class SheetsRealtimeRevokeAndTariffGateTest extends TestCase
         self::assertSame('resource-ref', $verified->scope->binding?->resourceRef);
         self::assertSame(['global' => 0, 'drive' => 0, 'node' => 0, 'subject' => 0], $verified->permissions);
 
-        $this->expectException(SpreadsheetProblem::class);
+        $this->expectException(DomainProblem::class);
         $this->expectExceptionMessage('room_credential_invalid');
         $credentials->verify($token.'tampered');
     }
@@ -103,7 +104,7 @@ final class SheetsRealtimeRevokeAndTariffGateTest extends TestCase
             $gate = $this->createStub(TariffGatePort::class);
             $gate->method('hasFeature')->willReturn(true);
             $fence = $this->createStub(SheetPermissionFence::class);
-            $fence->method('assertCurrent')->willThrowException(new SpreadsheetProblem('STALE_PERMISSION_VERSION', 409));
+            $fence->method('assertCurrent')->willThrowException(SpreadsheetsProblems::fromCode('STALE_PERMISSION_VERSION', 409));
             $tx = new SheetTenantTransactions($manager, static fn (Connection $c, ScopeContext $s, \Closure $w) => $c->transaction(fn () => $w($c)), new TenantSqlGuard());
 
             $admission = new SheetsRealtimeAdmission(
@@ -184,7 +185,7 @@ final class SheetsRealtimeRevokeAndTariffGateTest extends TestCase
                     public function __construct(
                         private VaulterDatabase $database,
                         private Connection $primary,
-                        private IdleTransactionPort $idle,
+                        private IdleTransaction $idle,
                     ) {}
 
                     /** @return array{ok: true} */
@@ -289,7 +290,7 @@ final class SheetsRealtimeRevokeAndTariffGateTest extends TestCase
 
         $gate = $this->createStub(TariffGatePort::class);
         $gate->method('hasFeature')->willReturn(true);
-        $idle = new class implements IdleTransactionPort {
+        $idle = new class implements IdleTransaction {
             public function assertIdle(): void {}
         };
         $middleware = new RequireSheetsEntitlement(

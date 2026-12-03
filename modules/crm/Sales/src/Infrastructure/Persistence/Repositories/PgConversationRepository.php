@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Sales\Infrastructure\Persistence\Repositories;
 
 use FlexCrm\Modules\Sales\Application\Conversation\Ports\ConversationRepository;
-use FlexCrm\Modules\Sales\Contracts\CrmProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
 use FlexCrm\Modules\Sales\Domain\Conversation\InboundConversation;
 use Illuminate\Database\ConnectionInterface;
 
@@ -71,7 +72,7 @@ final class PgConversationRepository implements ConversationRepository
             return null;
         }
 
-        throw new CrmProblem('occ_version_drift', 409, 'The conversation changed. Refresh and retry.');
+        throw SalesProblems::fromCode('occ_version_drift', 409, 'The conversation changed. Refresh and retry.');
     }
 
     public function latestForUpdate(ConnectionInterface $db, string $company, InboundConversation $input): ?array
@@ -82,7 +83,7 @@ final class PgConversationRepository implements ConversationRepository
             )) AS acquired
             SQL, [$company, $input->channel->value, $input->threadKey], false);
         if ($lock?->acquired !== true) {
-            throw new CrmProblem('command_in_progress', 409, 'The inbound thread is being resolved.', true);
+            throw SalesProblems::fromCode('command_in_progress', 409, 'The inbound thread is being resolved.', true);
         }
         $row = $db->selectOne(<<<'SQL'
             SELECT c.id, c.thread_epoch, c.closed_at, c.status, c.last_inbound_at, EXISTS (

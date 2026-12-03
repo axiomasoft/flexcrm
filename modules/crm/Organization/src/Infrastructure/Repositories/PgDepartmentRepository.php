@@ -4,14 +4,15 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Infrastructure\Repositories;
 
-use FlexCrm\Modules\Organization\Application\Ports\DepartmentRepositoryPort;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Organization\Domain\Problems\OrganizationProblems;
+use FlexCrm\Modules\Organization\Application\Ports\DepartmentRepository;
 use FlexCrm\Modules\Organization\Contracts\Data\DepartmentNode;
-use FlexCrm\Modules\Organization\Contracts\Exceptions\OrgHierarchyCycleException;
 use FlexCrm\Modules\Organization\Infrastructure\Persistence\PgConnectionResolver;
 use FlexCrm\Modules\Organization\Infrastructure\Persistence\PgHierarchySupport;
 use Illuminate\Database\QueryException;
 
-readonly class PgDepartmentRepository implements DepartmentRepositoryPort
+readonly class PgDepartmentRepository implements DepartmentRepository
 {
     public function __construct(
         private PgConnectionResolver $connections,
@@ -76,7 +77,7 @@ readonly class PgDepartmentRepository implements DepartmentRepositoryPort
             );
         } catch (QueryException $e) {
             if ((string) $e->getCode() === '23514' && str_contains($e->getMessage(), 'org_dept_cycle_detected')) {
-                throw new OrgHierarchyCycleException($e->getMessage(), $e);
+                throw OrganizationProblems::hierarchyCycle($e->getMessage(), $e);
             }
             throw $e;
         }
@@ -112,7 +113,7 @@ readonly class PgDepartmentRepository implements DepartmentRepositoryPort
             );
         } catch (QueryException $e) {
             if ((string) $e->getCode() === '23514' && str_contains($e->getMessage(), 'org_dept_cycle_detected')) {
-                throw new OrgHierarchyCycleException($e->getMessage(), $e);
+                throw OrganizationProblems::hierarchyCycle($e->getMessage(), $e);
             }
             throw $e;
         }

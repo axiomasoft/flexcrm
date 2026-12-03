@@ -6,12 +6,13 @@ namespace FlexCrm\Modules\SmartProcesses\Tests\Unit;
 
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
 use FlexChassis\Kernel\Entitlements\TariffGatePort;
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
-use FlexCrm\Modules\Access\Contracts\DynamicPermissionRegistrarPort;
-use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcerPort;
-use FlexCrm\Modules\SmartProcesses\Contracts\SmartProcessRegistryPort;
-use FlexCrm\Modules\SmartProcesses\Contracts\VerticalSmartProcessRegistryPort;
-use FlexCrm\Modules\SmartProcesses\Domain\SmartProcess\SmartProcessProblem;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
+use FlexCrm\Modules\Access\Contracts\DynamicPermissionRegistrar;
+use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer;
+use FlexCrm\Modules\SmartProcesses\Contracts\SmartProcessRegistry;
+use FlexCrm\Modules\SmartProcesses\Contracts\VerticalSmartProcessRegistry;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\SmartProcesses\Domain\Problems\SmartProcessesProblems;
 use FlexCrm\Modules\SmartProcesses\Infrastructure\Providers\SmartProcessesServiceProvider;
 use FlexCrm\Modules\SmartProcesses\Presentation\Api\SmartProcessRecordController;
 use Illuminate\Foundation\Application;
@@ -46,10 +47,10 @@ final class SmartProcessRouterTest extends TestCase
 
     public function testEntityControllerResolvesItsRegistryAndPreservesQuotaError(): void
     {
-        $port = $this->createMock(SmartProcessRegistryPort::class);
+        $port = $this->createMock(SmartProcessRegistry::class);
         $port->expects(self::once())->method('create')->with(['slug' => 'test', 'name' => 'Test'])
-            ->willThrowException(new SmartProcessProblem('quota_exceeded', 402));
-        $this->app->instance(SmartProcessRegistryPort::class, $port);
+            ->willThrowException(SmartProcessesProblems::fromCode('quota_exceeded', 402));
+        $this->app->instance(SmartProcessRegistry::class, $port);
         $request = Request::create(self::BASE.'/entities', 'POST', content: '{"slug":"test","name":"Test"}');
         $this->app->instance('request', $request);
         $response = $this->app->make(Router::class)->dispatch($request);
@@ -68,10 +69,10 @@ final class SmartProcessRouterTest extends TestCase
 
     public function testProviderResolvesVerticalBlueprintRegistry(): void
     {
-        foreach ([ScopedDatabasePort::class, AccessPipelinePort::class, FieldPolicyEnforcerPort::class,
-            DynamicPermissionRegistrarPort::class, TariffGatePort::class] as $port) {
+        foreach ([ScopedDatabasePort::class, AccessPipeline::class, FieldPolicyEnforcer::class,
+            DynamicPermissionRegistrar::class, TariffGatePort::class] as $port) {
             $this->app->instance($port, $this->createStub($port));
         }
-        self::assertInstanceOf(VerticalSmartProcessRegistryPort::class, $this->app->make(VerticalSmartProcessRegistryPort::class));
+        self::assertInstanceOf(VerticalSmartProcessRegistry::class, $this->app->make(VerticalSmartProcessRegistry::class));
     }
 }

@@ -10,7 +10,7 @@ use FlexCrm\Modules\Feed\Application\Ports\FeedEntitlements;
 use FlexCrm\Modules\Feed\Application\Ports\FeedIdGenerator;
 use FlexCrm\Modules\Feed\Application\Ports\FeedTransaction;
 use FlexCrm\Modules\Feed\Application\Support\FeedOperationScope;
-use FlexCrm\Modules\Feed\Contracts\FeedGroupStoragePort;
+use FlexCrm\Modules\Feed\Contracts\FeedGroupStorage;
 use FlexCrm\Modules\Feed\Domain\FeedAccess;
 use FlexCrm\Sdk\Attributes\{ExposeMcp, ExposeRest, ExposeWire, HitlPolicy, HttpMethod, IdempotencyPolicy, Operation, RequiresEntitlement, RequiresPermission};
 use FlexCrm\Sdk\Operations\OperationContext;
@@ -31,7 +31,7 @@ final readonly class CreateFeedGroupAction
 {
     public function __construct(
         private FeedTransaction $transaction,
-        private FeedGroupStoragePort $groups,
+        private FeedGroupStorage $groups,
         private FeedEntitlements $entitlements,
         private ?FeedIdGenerator $ids = null,
     ) {}

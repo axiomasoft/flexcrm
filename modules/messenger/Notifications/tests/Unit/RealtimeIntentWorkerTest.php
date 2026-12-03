@@ -11,7 +11,7 @@ use FlexCrm\Modules\Notifications\Application\Ports\RealtimeIntents;
 use FlexCrm\Modules\Notifications\Application\Ports\RealtimeSessions;
 use FlexCrm\Modules\Notifications\Application\Services\RealtimeIntentWorker;
 use FlexCrm\Modules\Notifications\Contracts\RealtimeChannelNames;
-use FlexCrm\Modules\Notifications\Contracts\RealtimePublisherPort;
+use FlexCrm\Modules\Notifications\Contracts\RealtimeBroker;
 use FlexCrm\Modules\Notifications\Domain\RealtimeIntent;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -37,7 +37,7 @@ final class RealtimeIntentWorkerTest extends TestCase
         $repo->expects(self::once())->method('claim')->with($scope, false, $reconcile)->willReturn($intent);
         $repo->expects(self::once())->method('canPublish')->with($scope, $intent)->willReturn(false);
         $repo->expects(self::once())->method('finish')->with($scope, $intent, 'expired_stale')->willReturn(true);
-        $publisher = $this->createMock(RealtimePublisherPort::class);
+        $publisher = $this->createMock(RealtimeBroker::class);
         $publisher->expects(self::never())->method('publish');
         $publisher->expects(self::never())->method('terminate');
 
@@ -57,7 +57,7 @@ final class RealtimeIntentWorkerTest extends TestCase
         $names = $this->createMock(RealtimeChannelNames::class);
         $names->expects(self::once())->method('versioned')->with(self::ACCOUNT, 'ent', self::CHANNEL, 1)
             ->willReturn('chatom.tenant.018f1500123470008000000000000001.ent.'.self::CHANNEL.'.v1');
-        $publisher = $this->createMock(RealtimePublisherPort::class);
+        $publisher = $this->createMock(RealtimeBroker::class);
         $publisher->expects(self::once())->method('publish')->with(
             ['private-chatom.tenant.018f1500123470008000000000000001.ent.'.self::CHANNEL.'.v1'],
             'comms.channel.rotated', [],
@@ -82,7 +82,7 @@ final class RealtimeIntentWorkerTest extends TestCase
         $names = $this->createStub(RealtimeChannelNames::class);
         $names->method('accountChannel')->willReturn('acc.018f1500123470008000000000000001.user.'.self::ACTOR);
         $calls = [];
-        $publisher = $this->createMock(RealtimePublisherPort::class);
+        $publisher = $this->createMock(RealtimeBroker::class);
         $publisher->expects(self::exactly(2))->method('terminate')->willReturnCallback(static function (string $key) use (&$calls): void {
             $calls[] = $key;
         });
@@ -117,7 +117,7 @@ final class RealtimeIntentWorkerTest extends TestCase
         $names = $this->createStub(RealtimeChannelNames::class);
         $names->method('versioned')->willReturn('chatom.tenant.018f1500123470008000000000000001.ent.'.self::CHANNEL.'.v1');
         $names->method('accountChannel')->willReturn('acc.018f1500123470008000000000000001.user.'.self::ACTOR);
-        $publisher = $this->createStub(RealtimePublisherPort::class);
+        $publisher = $this->createStub(RealtimeBroker::class);
         $publisher->method('publish')->willThrowException(new \FlexCrm\Modules\Notifications\Domain\RealtimeRejected('Bad frame'));
 
         $worker = new RealtimeIntentWorker($repo, $this->createStub(RealtimeSessions::class), $names, $publisher);
@@ -139,7 +139,7 @@ final class RealtimeIntentWorkerTest extends TestCase
         $names = $this->createMock(RealtimeChannelNames::class);
         $names->expects(self::once())->method('accountChannel')->with(self::ACCOUNT, 'company', $company)
             ->willReturn('acc.018f1500123470008000000000000001.company.'.$company);
-        $publisher = $this->createMock(RealtimePublisherPort::class);
+        $publisher = $this->createMock(RealtimeBroker::class);
         $publisher->expects(self::once())->method('publish')->with(
             ['private-acc.018f1500123470008000000000000001.company.'.$company],
             'ntf.created',

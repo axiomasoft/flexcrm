@@ -4,9 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Commerce\Tests\Unit;
 
+use FlexCrm\Modules\Commerce\Infrastructure\CommercePersistenceErrorMapper;
 use FlexCrm\Modules\Commerce\Domain\FxSnapshotPolicy;
 use FlexCrm\Modules\Commerce\Domain\StockModePolicy;
-use FlexCrm\Modules\Commerce\Domain\TenantCommerceException;
+use FlexChassis\Kernel\Problem\DomainProblem;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -34,7 +35,7 @@ final class TenantCommercePolicyTest extends TestCase
     #[DataProvider('invalidTerms')]
     public function test_rejects_imprecise_or_invalid_fx(array $overrides): void
     {
-        $this->expectException(TenantCommerceException::class);
+        $this->expectException(DomainProblem::class);
         (new FxSnapshotPolicy())->capture($overrides + $this->identity(), 'RUB', 100);
     }
 
@@ -51,7 +52,7 @@ final class TenantCommercePolicyTest extends TestCase
     {
         self::assertSame(StockModePolicy::Inventory, StockModePolicy::validate('inventory'));
         self::assertSame(StockModePolicy::Unlimited, StockModePolicy::validate('unlimited'));
-        $this->expectException(TenantCommerceException::class);
+        $this->expectException(DomainProblem::class);
         StockModePolicy::validate('Inventory');
     }
 

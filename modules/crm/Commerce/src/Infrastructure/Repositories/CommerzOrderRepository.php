@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Commerce\Infrastructure\Repositories;
 
+use FlexCrm\Modules\Commerce\Infrastructure\CommercePersistenceErrorMapper;
 use Commerz\B2b\Quotes\Contracts\OrderPlacementPort;
 use Commerz\B2b\Quotes\Data\PlacedB2bOrder;
 use Commerz\B2b\Quotes\Data\PlaceLockedQuoteOrder;
@@ -25,7 +26,8 @@ use Commerz\Sales\Orders\Data\OrderId;
 use Commerz\Sales\Orders\Data\OrderLineId;
 use Commerz\Sales\Orders\Enums\CancelReason;
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexCrm\Modules\Commerce\Domain\TenantCommerceException;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Commerce\Domain\Problems\CommerceProblems;
 
 final readonly class CommerzOrderRepository implements OrderPlacementPort
 {
@@ -42,7 +44,7 @@ final readonly class CommerzOrderRepository implements OrderPlacementPort
         if ($company === null || !$this->database->connection()->table('commerce.tcom_company_stores')->useWritePdo()->where([
             'company_id' => $company, 'channel_id' => $request->context->channel->value, 'is_active' => true,
         ])->exists()) {
-            throw TenantCommerceException::denied();
+            throw CommerceProblems::denied();
         }
         $cart = $this->orders->draft(new DraftOrder(
             $request->context,
@@ -66,7 +68,7 @@ final readonly class CommerzOrderRepository implements OrderPlacementPort
 
     public function change(array $store, string $operation, array $order, array $input): void
     {
-        $actor = ActorRef::of('user', $store['actor_id'] ?? throw TenantCommerceException::denied());
+        $actor = ActorRef::of('user', $store['actor_id'] ?? throw CommerceProblems::denied());
         $id = new OrderId($order['id']);
         if ($operation === 'cancel') {
             if ($order['state'] !== 'cancelled') {
@@ -81,7 +83,7 @@ final readonly class CommerzOrderRepository implements OrderPlacementPort
             'order_id' => $order['id'], 'id' => $input['line_id'],
         ])->first(['id']);
         if ($line === null) {
-            throw TenantCommerceException::missing();
+            throw CommerceProblems::missing();
         }
         $draft = $this->changes->create(new CreateOrderChange($id, $input['note'] ?? null, $actor));
         $this->changes->addAction(new AddOrderChangeAction(

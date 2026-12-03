@@ -7,7 +7,7 @@ namespace FlexCrm\Modules\SmartProcesses\Tests\Integration;
 use FlexChassis\Kernel\Database\DirectStateMutationException;
 use FlexChassis\Outbox\Intent\UuidV7;
 use FlexCrm\Modules\SmartProcesses\Application\SmartProcess\Services\VerticalSmartProcessRegistry;
-use FlexCrm\Modules\SmartProcesses\Contracts\VerticalSmartProcessRegistryPort;
+use FlexCrm\Modules\SmartProcesses\Contracts\VerticalSmartProcessRegistry as VerticalSmartProcessRegistryApi;
 use Illuminate\Database\PostgresConnection;
 
 require_once __DIR__.'/SmartProcessPostgresTestCase.php';
@@ -23,7 +23,7 @@ final class Safety21StageTransitionAndDynamicAclTest extends SmartProcessPostgre
             ],
         ]);
         self::assertContains('sp.tickets.move_stage', $entity['permission_keys']);
-        self::assertInstanceOf(VerticalSmartProcessRegistry::class, $this->app->make(VerticalSmartProcessRegistryPort::class));
+        self::assertInstanceOf(VerticalSmartProcessRegistry::class, $this->app->make(VerticalSmartProcessRegistryApi::class));
         $target = $entity['stages'][1]['id'];
         $record = $this->data($this->dispatch('POST', '/tickets/records', ['title' => 'Mine']), 201);
 

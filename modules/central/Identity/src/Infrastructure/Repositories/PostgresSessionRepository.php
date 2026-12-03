@@ -5,13 +5,13 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Identity\Infrastructure\Repositories;
 
 use DateTimeImmutable;
-use FlexCrm\Modules\Identity\Application\Ports\SessionRepositoryPort;
-use FlexCrm\Modules\Identity\Domain\IdentityProblem;
+use FlexCrm\Modules\Identity\Application\Ports\SessionRepository;
+use FlexCrm\Modules\Identity\Domain\Problems\IdentityProblems;
 use FlexCrm\Modules\Identity\Infrastructure\IdentityDatabase;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Query\Builder;
 
-final readonly class PostgresSessionRepository implements SessionRepositoryPort
+final readonly class PostgresSessionRepository implements SessionRepository
 {
     public function __construct(private IdentityDatabase $database) {}
 
@@ -27,7 +27,7 @@ final readonly class PostgresSessionRepository implements SessionRepositoryPort
             ->where('is_active', true)
             ->value('id');
 
-        return is_string($id) ? $id : throw new IdentityProblem('identity_proof_unavailable', 503);
+        return is_string($id) ? $id : throw IdentityProblems::forCode('identity_proof_unavailable', 503);
     }
 
     public function createSession(array $attributes): void

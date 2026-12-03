@@ -4,12 +4,33 @@ declare(strict_types=1);
 
 namespace FlexChassis\Runtime\Tests;
 
+use FlexChassis\Kernel\Database\CrossModuleTransactionException;
+use FlexChassis\Kernel\Database\DirectStateMutationException;
+use FlexChassis\Kernel\Database\TenantBindingMismatchException;
+use FlexChassis\Kernel\Database\TenantConnectionLostException;
+use FlexChassis\Kernel\Database\TenantContextSwitchException;
+use FlexChassis\Kernel\Database\UnsafeMigrationDownException;
+use FlexChassis\Kernel\Json\DuplicateJsonKeyException;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\FieldViolation;
 use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexChassis\Kernel\StateMachine\InvalidTransitionException;
+use FlexChassis\Outbox\Consumer\OutOfOrderDeliveryException;
+use FlexChassis\Outbox\Consumer\WorkerLeaseLostException;
+use FlexChassis\Outbox\DirtySet\RuntimePoisonedException;
+use FlexChassis\Outbox\Intent\CustodyCasConflictException;
+use FlexChassis\Outbox\Intent\CustodyDigestMismatchException;
+use FlexChassis\Outbox\Intent\InvalidIntentTransitionException;
+use FlexChassis\Outbox\Writer\OutboxEnvelopeMismatchException;
+use FlexChassis\Outbox\Writer\OutboxIoInTransactionException;
+use FlexChassis\Outbox\Writer\OutboxTransactionRequiredException;
 use FlexChassis\Runtime\Http\ProblemExceptionHandler;
 use FlexChassis\Runtime\Http\ProblemProjector;
 use FlexChassis\Runtime\Http\ProblemProjectorConfig;
+use FlexChassis\Wire\Client\WireInTransactionException;
+use FlexChassis\Wire\Client\WireTransportException;
+use FlexChassis\Wire\Server\CommandInProgressException;
+use FlexChassis\Wire\Server\PolicyEpochDriftException;
 use FlexChassis\Wire\Signing\KeyRingInterface;
 use FlexChassis\Wire\Signing\WireHeaderConfig;
 use FlexChassis\Wire\Signing\WireKey;
@@ -355,5 +376,49 @@ final class ProblemProjectorAllChannelsTest extends TestCase
         $this->expectException(\InvalidArgumentException::class);
         $config = new ProblemProjectorConfig('https://example.test/errors/');
         self::fail('Invalid prefix accepted: '.$config->errorUrnPrefix);
+    }
+
+    public function testPositiveRing0ExceptionsProjectAcrossAllChannels(): void
+    {
+        $projector = new ProblemProjector(new ProblemProjectorConfig('urn:chassis:error:'));
+        $handler = new ProblemExceptionHandler($projector, 'urn:chassis:error:');
+
+        $cases = [
+            [new CrossModuleTransactionException('tx'), 'chassis.cross_module_transaction', 500],
+            [new DirectStateMutationException('mut'), 'chassis.direct_state_mutation', 500],
+            [new TenantBindingMismatchException('bind'), 'chassis.tenant_binding_mismatch', 403],
+            [new TenantConnectionLostException('lost'), 'chassis.tenant_connection_lost', 503],
+            [new TenantContextSwitchException('switch'), 'chassis.tenant_context_switch', 500],
+            [new UnsafeMigrationDownException('down'), 'chassis.unsafe_migration_down', 500],
+            [new InvalidTransitionException('order', 'draft', 'closed', ['open']), 'chassis.invalid_state_transition', 409],
+            [new OutOfOrderDeliveryException('ooo'), 'outbox.out_of_order_delivery', 409],
+            [new WorkerLeaseLostException('lease'), 'outbox.worker_lease_lost', 409],
+            [new RuntimePoisonedException('poison'), 'outbox.runtime_poisoned', 503],
+            [new CustodyCasConflictException('cas'), 'outbox.custody_cas_conflict', 409],
+            [new CustodyDigestMismatchException('digest'), 'outbox.custody_digest_mismatch', 409],
+            [new InvalidIntentTransitionException('intent'), 'outbox.invalid_intent_transition', 409],
+            [new OutboxEnvelopeMismatchException('env'), 'outbox.envelope_mismatch', 500],
+            [new OutboxIoInTransactionException('io'), 'outbox.io_in_transaction', 500],
+            [new OutboxTransactionRequiredException('req'), 'outbox.transaction_required', 500],
+            [new WireInTransactionException(), 'wire.call_in_transaction', 500],
+            [WireTransportException::unavailable(), 'wire.transport_failure', 503],
+            [new DuplicateJsonKeyException(), 'wire.duplicate_json_key', 400],
+            [new CommandInProgressException(), 'wire.command_in_progress', 409],
+            [new PolicyEpochDriftException(), 'wire.policy_epoch_drift', 412],
+        ];
+
+        foreach ($cases as [$exception, $expectedCode, $expectedStatus]) {
+            $problem = $handler->toProblem($exception);
+            self::assertSame($expectedCode, $problem->errorCode);
+            self::assertSame($expectedStatus, $problem->httpStatus());
+
+            $rest = $projector->toRestPayload($problem, self::TRACE_ID);
+            self::assertSame($expectedCode, $rest['error_code']);
+            self::assertSame($expectedStatus, $rest['status']);
+
+            $mcp = $projector->toMcpError($problem, self::TRACE_ID);
+            self::assertTrue($mcp['isError']);
+            self::assertSame($expectedCode, $mcp['structuredContent']['error_code']);
+        }
     }
 }

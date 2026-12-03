@@ -4,17 +4,15 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Application\Actions;
 
+use FlexCrm\Modules\Organization\Domain\Problems\OrganizationProblems;
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexCrm\Modules\Organization\Application\Ports\DepartmentRepositoryPort;
-use FlexCrm\Modules\Organization\Application\Ports\OrgOutboxPort;
-use FlexCrm\Modules\Organization\Application\Ports\OrgTransactionPort;
-use FlexCrm\Modules\Organization\Application\Ports\UuidGeneratorPort;
+use FlexCrm\Modules\Organization\Application\Ports\DepartmentRepository;
+use FlexCrm\Modules\Organization\Application\Ports\OrgOutbox;
+use FlexCrm\Modules\Organization\Application\Ports\OrgTransaction;
+use FlexCrm\Modules\Organization\Contracts\UuidGenerator;
 use FlexCrm\Modules\Organization\Contracts\Data\DepartmentNode;
 use FlexCrm\Modules\Organization\Contracts\Data\OrgActorContext;
-use FlexCrm\Modules\Organization\Contracts\Exceptions\OrgConcurrencyException;
-use FlexCrm\Modules\Organization\Contracts\Exceptions\OrgNotFoundException;
-use FlexCrm\Modules\Organization\Contracts\Exceptions\OrgValidationException;
 use FlexCrm\Modules\Organization\Domain\OrgDomainEvent;
 use FlexCrm\Modules\Organization\Domain\OrgIdentifier;
 use FlexCrm\Modules\Organization\Domain\TreeMovePlanner;
@@ -22,10 +20,10 @@ use FlexCrm\Modules\Organization\Domain\TreeMovePlanner;
 final readonly class CreateDepartmentAction
 {
     public function __construct(
-        private OrgTransactionPort $tx,
-        private DepartmentRepositoryPort $departments,
-        private OrgOutboxPort $outbox,
-        private UuidGeneratorPort $uuids,
+        private OrgTransaction $tx,
+        private DepartmentRepository $departments,
+        private OrgOutbox $outbox,
+        private UuidGenerator $uuids,
         private TreeMovePlanner $planner = new TreeMovePlanner(),
     ) {}
 
@@ -47,7 +45,7 @@ final readonly class CreateDepartmentAction
         $cid = OrgIdentifier::assertUuid($companyId, 'company_id');
         $trimmedName = trim($name);
         if ($trimmedName === '') {
-            throw new OrgValidationException('Department name must be non-empty.');
+            throw OrganizationProblems::validationFailed('Department name must be non-empty.');
         }
 
         $id = $departmentId !== null ? OrgIdentifier::assertUuid($departmentId, 'department_id') : $this->uuids->nextUuidV7();
@@ -59,14 +57,14 @@ final readonly class CreateDepartmentAction
             $context, $cid, $id, $parent, $label, $trimmedName, $code, $head, $sortOrder,
         ): DepartmentNode {
             if (!$this->tx->acquireAdvisoryXactLock(self::lockKey($cid))) {
-                throw new OrgConcurrencyException('Concurrent department hierarchy mutation in progress.');
+                throw OrganizationProblems::concurrencyConflict('Concurrent department hierarchy mutation in progress.');
             }
 
             $parentPath = null;
             if ($parent !== null) {
                 $parentNode = $this->departments->findById($cid, $parent);
                 if ($parentNode === null) {
-                    throw new OrgNotFoundException(sprintf('Parent department "%s" not found.', $parent));
+                    throw OrganizationProblems::nodeNotFound(sprintf('Parent department "%s" not found.', $parent));
                 }
                 $parentPath = $parentNode->path;
             }

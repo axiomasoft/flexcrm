@@ -15,7 +15,7 @@ use FlexCrm\Modules\Calendar\Contracts\PublicBookingStore;
 use FlexCrm\Modules\Calendar\Domain\FreeBusySweepLine;
 use FlexCrm\Modules\Calendar\Presentation\Http\Controllers\PublicBookingController;
 use FlexCrm\Modules\Calendar\Presentation\Http\Routes\CalendarHttpBoundary;
-use FlexCrm\Modules\Tasks\Contracts\WakeupPort;
+use FlexCrm\Modules\Tasks\Contracts\WakeupScheduler;
 use Illuminate\Container\Container;
 use Illuminate\Database\Connection;
 use Illuminate\Http\Request;
@@ -45,7 +45,7 @@ final class PublicBookingConsentTest extends TestCase
             ->willReturn((object) ['pdn_consent_version' => 'v1']);
         $store->expects(self::never())->method('confirm');
         $service = new PublicBookingHandler($database, $this->createStub(PublicBookingRateLimiter::class), $store,
-            new FreeBusySweepLine(), new CalendarWakeupScheduler($this->createStub(WakeupPort::class)));
+            new FreeBusySweepLine(), new CalendarWakeupScheduler($this->createStub(WakeupScheduler::class)));
         $container = new Container();
         $container->instance('validator', new Factory(new Translator(new ArrayLoader(), 'en')));
         Validator::setFacadeApplication($container);

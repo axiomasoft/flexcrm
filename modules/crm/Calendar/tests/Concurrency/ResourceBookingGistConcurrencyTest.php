@@ -5,17 +5,17 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Calendar\Tests\Concurrency;
 
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Calendar\Application\Services\BookResourceHandler;
 use FlexCrm\Modules\Calendar\Application\Services\CalendarWakeupScheduler;
 use FlexCrm\Modules\Calendar\Contracts\CalendarDirectoryStore;
 use FlexCrm\Modules\Calendar\Contracts\CalendarEventStore;
-use FlexCrm\Modules\Calendar\Contracts\CalendarQueryPort;
-use FlexCrm\Modules\Calendar\Contracts\ResourceBookingPort;
-use FlexCrm\Modules\Calendar\Domain\CalendarProblem;
+use FlexCrm\Modules\Calendar\Contracts\CalendarQuery;
+use FlexCrm\Modules\Calendar\Contracts\ResourceBooking;
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Calendar\Domain\ResourceBookingConflictMapper;
 use FlexCrm\Modules\Calendar\Tests\Feature\CalendarPostgresTestCase;
-use FlexCrm\Modules\Tasks\Contracts\WakeupPort;
+use FlexCrm\Modules\Tasks\Contracts\WakeupScheduler;
 use PDO;
 use PDOException;
 
@@ -62,16 +62,16 @@ final class ResourceBookingGistConcurrencyTest extends CalendarPostgresTestCase
     public function testRecurringBookingIsRejectedBeforeAuthorizationOrStorage(): void
     {
         $handler = new BookResourceHandler(
-            $this->createStub(ScopedDatabasePort::class), $this->createStub(AccessPipelinePort::class),
-            $this->createStub(CalendarQueryPort::class), $this->createStub(CalendarDirectoryStore::class),
-            $this->createStub(CalendarEventStore::class), $this->createStub(ResourceBookingPort::class),
-            new CalendarWakeupScheduler($this->createStub(WakeupPort::class)), new ResourceBookingConflictMapper(),
+            $this->createStub(ScopedDatabasePort::class), $this->createStub(AccessPipeline::class),
+            $this->createStub(CalendarQuery::class), $this->createStub(CalendarDirectoryStore::class),
+            $this->createStub(CalendarEventStore::class), $this->createStub(ResourceBooking::class),
+            new CalendarWakeupScheduler($this->createStub(WakeupScheduler::class)), new ResourceBookingConflictMapper(),
         );
         try {
             $handler->book(['rrule' => 'FREQ=WEEKLY'], 'repeat');
             self::fail('Expected recurring booking rejection.');
-        } catch (CalendarProblem $error) {
-            self::assertSame([422, 'cal.resource.recurring_not_supported_v1'], [$error->status, $error->errorCode]);
+        } catch (DomainProblem $error) {
+            self::assertSame([422, 'cal.resource.recurring_not_supported_v1'], [$error->httpStatus(), $error->errorCode]);
         }
     }
 
@@ -137,10 +137,10 @@ final class ResourceBookingGistConcurrencyTest extends CalendarPostgresTestCase
         } catch (PDOException $error) {
             try {
                 (new ResourceBookingConflictMapper())->map($error);
-            } catch (CalendarProblem $problem) {
+            } catch (DomainProblem $problem) {
                 self::assertSame('The resource is unavailable for this slot.', $problem->getMessage());
 
-                return $problem->status.' '.$problem->errorCode;
+                return $problem->httpStatus().' '.$problem->errorCode;
             }
         }
     }

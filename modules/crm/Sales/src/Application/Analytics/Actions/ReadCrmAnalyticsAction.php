@@ -4,17 +4,18 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Sales\Application\Analytics\Actions;
 
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
-use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcerPort;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
+use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer;
 use FlexCrm\Modules\Sales\Application\Analytics\Ports\AnalyticsRepository;
-use FlexCrm\Modules\Sales\Contracts\CrmProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
 use FlexCrm\Modules\Sales\Domain\Analytics\AnalyticsReport;
 
 final readonly class ReadCrmAnalyticsAction
 {
     public function __construct(
-        private AccessPipelinePort $access,
-        private FieldPolicyEnforcerPort $fields,
+        private AccessPipeline $access,
+        private FieldPolicyEnforcer $fields,
         private AnalyticsRepository $analytics,
     ) {}
 
@@ -25,7 +26,7 @@ final readonly class ReadCrmAnalyticsAction
         $unrestrictedCompany = in_array($auth->dataScope, ['company', 'holding_subtree', 'holding_all'], true)
             && $auth->stageScope === [] && $auth->condition === [];
         if (!$unrestrictedCompany) {
-            throw new CrmProblem('authorization_denied', 403, 'Company-wide CRM analytics are unavailable in this role.');
+            throw SalesProblems::fromCode('authorization_denied', 403, 'Company-wide CRM analytics are unavailable in this role.');
         }
         $rows = $this->access->execute($auth, fn ($db): array => $this->analytics->read($db, $auth->companyId, $report, $date));
 

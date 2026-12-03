@@ -6,14 +6,14 @@ namespace FlexCrm\Modules\Sales\Infrastructure\Providers;
 
 use FlexChassis\Runtime\TenantSqlGuard;
 use FlexCrm\Modules\Sales\Application\Activity\Ports\ActivityRepository;
-use FlexCrm\Modules\Sales\Application\Analytics\Ports\{ActivityRollupPort, AnalyticsRepository};
+use FlexCrm\Modules\Sales\Application\Analytics\Ports\{ActivityRollup, AnalyticsRepository};
 use FlexCrm\Modules\Sales\Application\Conversation\Ports\ConversationRepository;
 use FlexCrm\Modules\Sales\Application\Health\Ports\AccountHealthRepository;
-use FlexCrm\Modules\Sales\Application\Timeline\Ports\{TimelineReaderPort, TimelineRelatedRecordsPort};
-use FlexCrm\Modules\Sales\Application\Wakeups\Ports\{CrmWakeupRepository, RelationsSweepPort};
+use FlexCrm\Modules\Sales\Application\Timeline\Ports\{TimelineReader, TimelineRelatedRecords};
+use FlexCrm\Modules\Sales\Application\Wakeups\Ports\{CrmWakeupRepository, RelationsSweep};
 use FlexCrm\Modules\Sales\Application\Wakeups\Services\CrmWakeupHandlerFactory;
-use FlexCrm\Modules\Sales\Contracts\MeetingActivitySyncPort;
-use FlexCrm\Modules\Sales\Contracts\TimelineWriterPort;
+use FlexCrm\Modules\Sales\Contracts\MeetingActivitySync;
+use FlexCrm\Modules\Sales\Contracts\TimelineWriter;
 use FlexCrm\Modules\Sales\Infrastructure\Consumers\{ConsumeTimelineEventsCommand, CrmConversationWireController};
 use FlexCrm\Modules\Sales\Infrastructure\Partitions\DetachTimelinePartitionsCommand;
 use FlexCrm\Modules\Sales\Infrastructure\Persistence\Repositories as Pg;
@@ -29,17 +29,17 @@ final class CrmTimelineServiceProvider extends ServiceProvider
     public function register(): void
     {
         foreach ([
-            TimelineWriterPort::class => Pg\TimelineWriter::class,
-            MeetingActivitySyncPort::class => Pg\PgMeetingActivityRepository::class,
-            TimelineReaderPort::class => Pg\PgTimelineReader::class,
-            TimelineRelatedRecordsPort::class => Pg\PgTimelineRelatedRecords::class,
+            TimelineWriter::class => Pg\TimelineWriter::class,
+            MeetingActivitySync::class => Pg\PgMeetingActivityRepository::class,
+            TimelineReader::class => Pg\PgTimelineReader::class,
+            TimelineRelatedRecords::class => Pg\PgTimelineRelatedRecords::class,
             ActivityRepository::class => Pg\PgActivityRepository::class,
-            ActivityRollupPort::class => Pg\PgActivityRollups::class,
+            ActivityRollup::class => Pg\PgActivityRollups::class,
             ConversationRepository::class => Pg\PgConversationRepository::class,
             AnalyticsRepository::class => Pg\PgCrmAnalyticsRepository::class,
             AccountHealthRepository::class => Pg\PgAccountHealthRepository::class,
             CrmWakeupRepository::class => Pg\PgCrmWakeupRepository::class,
-            RelationsSweepPort::class => Pg\PgRelationsSweepRepository::class,
+            RelationsSweep::class => Pg\PgRelationsSweepRepository::class,
         ] as $port => $repository) {
             $this->app->bind($port, $repository);
         }

@@ -7,8 +7,8 @@ namespace FlexCrm\Modules\Provisioning\Infrastructure\Postgres;
 use DateTimeImmutable;
 use FlexCrm\Modules\Provisioning\Application\Actions\BuildGoldenTemplateAction;
 use FlexCrm\Modules\Provisioning\Application\Actions\RetireGoldenTemplateAction;
-use FlexCrm\Modules\Provisioning\Application\Ports\TemplateCatalogRepositoryPort;
-use FlexCrm\Modules\Provisioning\Application\Ports\TemplateDbaPort;
+use FlexCrm\Modules\Provisioning\Application\Ports\TemplateCatalogRepository;
+use FlexCrm\Modules\Provisioning\Application\Ports\TemplateDba;
 use FlexCrm\Modules\Provisioning\Application\Services\TemplateHygienePolicy;
 use FlexCrm\Modules\Provisioning\Infrastructure\Repositories\PostgresTemplateCatalogRepository;
 use PDO;
@@ -24,8 +24,8 @@ final readonly class GoldenTemplateBuilder
     public function __construct(
         ClusterRoleBootstrapper $roles = new ClusterRoleBootstrapper(),
         SchemaDigestCalculator $digest = new SchemaDigestCalculator(),
-        ?TemplateCatalogRepositoryPort $catalog = null,
-        ?TemplateDbaPort $dba = null,
+        ?TemplateCatalogRepository $catalog = null,
+        ?TemplateDba $dba = null,
     ) {
         $policy = new TemplateHygienePolicy();
         $resolvedDba = $dba ?? new StagingTemplateProvisioner($roles, $digest, $policy, new TemplateManifestSigner($digest));

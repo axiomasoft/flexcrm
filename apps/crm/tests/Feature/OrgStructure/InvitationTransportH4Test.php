@@ -15,13 +15,13 @@ use FlexChassis\Wire\WireProtocol;
 use FlexCrm\Modules\Identity\Contracts\SignedIdentityTokens;
 use FlexCrm\Modules\Identity\Contracts\SigningKeys;
 use FlexCrm\Modules\Identity\Contracts\TenantInvitationAcceptor;
-use FlexCrm\Modules\Identity\Domain\IdentityProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Identity\Infrastructure\Ed25519TokenCodec;
 use FlexCrm\Modules\Identity\Infrastructure\IdentityDatabase;
 use FlexCrm\Modules\Identity\Infrastructure\IdentityEvents;
 use FlexCrm\Modules\Identity\Infrastructure\IdentityService;
 use FlexCrm\Modules\Identity\Infrastructure\InvitationService;
-use FlexCrm\Modules\Organization\Application\Ports\OrgTransactionPort;
+use FlexCrm\Modules\Organization\Application\Ports\OrgTransaction;
 use FlexCrm\Modules\Organization\Infrastructure\Persistence\PgConnectionResolver;
 use Illuminate\Http\Request;
 use PHPUnit\Framework\Attributes\Group;
@@ -132,7 +132,7 @@ final class InvitationTransportH4Test extends OrgHttpPostgresTestCase
         $foreign = $this->seedInvitation($this->foreignCompany, '2099-01-01');
         self::assertSame(404, $accept($foreign, 'foreign')->getStatusCode());
         $this->tenant(function () use ($foreign): void {
-            $tx = $this->app->make(OrgTransactionPort::class);
+            $tx = $this->app->make(OrgTransaction::class);
             $tx->run(function () use ($foreign): void {
                 $db = $this->app->make(PgConnectionResolver::class)->connection();
                 self::assertSame('crm_core_runtime', $db->scalar('SELECT current_user'));
@@ -140,8 +140,8 @@ final class InvitationTransportH4Test extends OrgHttpPostgresTestCase
             });
         });
         self::assertSame(1, $seatCalls);
-        $this->expectException(IdentityProblem::class);
-        $this->expectExceptionMessage('invitation_already_accepted');
+        $this->expectException(DomainProblem::class);
+        $this->expectExceptionMessage('Invitation already accepted');
         $invitations->accept($identity, $token, $tenant, 'another-accept');
     }
 

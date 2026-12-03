@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\DocumentTemplates\Domain\Template;
 
 use FlexCrm\Modules\DocumentTemplates\Contracts\RenderRequestDto;
-use FlexCrm\Modules\DocumentTemplates\Domain\Render\RenderProblem;
+use FlexCrm\Modules\DocumentTemplates\Domain\Problems\DocumentTemplatesProblems;
 use stdClass;
 
 final readonly class TemplateDefinition
@@ -32,11 +32,11 @@ final readonly class TemplateDefinition
             || !is_string($title) || trim($title) === '' || strlen($title) > 400
             || $engine === null || !is_string($entity) || preg_match('/\A[a-z][a-z0-9_.-]{0,95}\z/', $entity) !== 1
             || !is_array($variables) || count($variables) > 200) {
-            throw new RenderProblem('invalid_template');
+            throw DocumentTemplatesProblems::fromCode('invalid_template');
         }
         foreach ($variables as $variable) {
             if (!is_string($variable) || preg_match('/\A[a-zA-Z0-9_]+(?:\.[a-zA-Z0-9_]+)*\z/', $variable) !== 1) {
-                throw new RenderProblem('invalid_template');
+                throw DocumentTemplatesProblems::fromCode('invalid_template');
             }
         }
 

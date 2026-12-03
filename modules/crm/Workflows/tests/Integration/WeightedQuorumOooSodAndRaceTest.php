@@ -12,9 +12,9 @@ use FlexCrm\Modules\Workflows\Application\Draft\Actions\SaveWorkflowDraftAction;
 use FlexCrm\Modules\Workflows\Application\Publish\Actions\PublishWorkflowAction;
 use FlexCrm\Modules\Workflows\Application\Wakeups\Services\WorkflowWakeupHandler;
 use FlexCrm\Modules\Workflows\Application\Wakeups\WorkflowWakeups;
-use FlexCrm\Modules\Workflows\Contracts\WorkflowRuntimePort;
-use FlexCrm\Modules\Workflows\Contracts\WorkflowSignalPort;
-use FlexCrm\Modules\Workflows\Domain\Runtime\WorkflowProblem;
+use FlexCrm\Modules\Workflows\Contracts\WorkflowRuntime;
+use FlexCrm\Modules\Workflows\Contracts\WorkflowSignal;
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Tasks\Application\Wakeup\Actions\ExecuteWakeupAction;
 use FlexCrm\Modules\Tasks\Contracts\WakeupContext;
 use FlexCrm\Modules\Tasks\Domain\Wakeup\WakeupTypeRegistry;
@@ -36,7 +36,7 @@ final class WeightedQuorumOooSodAndRaceTest extends WorkflowPostgresTestCase
         $users = [UuidV7::generate(), UuidV7::generate(), UuidV7::generate()];
         [$instance, $step, $slots] = $this->approval($topology, $users);
         for ($i = 0; $i < $votes; $i++) {
-            $service = $this->withDirectory($this->container($users[$i]))->make(WorkflowSignalPort::class);
+            $service = $this->withDirectory($this->container($users[$i]))->make(WorkflowSignal::class);
             $decision = $service->signalApprovalDecision($step, $slots[$i]->id, true, 'vote-'.$i);
             self::assertSame($i === $votes - 1 ? 'approved' : 'pending', $decision['status']);
         }
@@ -66,7 +66,7 @@ final class WeightedQuorumOooSodAndRaceTest extends WorkflowPostgresTestCase
         $directory->method('candidates')->willReturn([$this->actor]);
         $directory->method('isActive')->willReturn(true);
         $app->instance(ApproverDirectory::class, $directory);
-        $first = $app->make(WorkflowRuntimePort::class)->startInstance($definition, 'task', UuidV7::generate(), 'sod');
+        $first = $app->make(WorkflowRuntime::class)->startInstance($definition, 'task', UuidV7::generate(), 'sod');
         self::assertSame('failed', $first['status']);
 
         $a = UuidV7::generate();
@@ -80,7 +80,7 @@ final class WeightedQuorumOooSodAndRaceTest extends WorkflowPostgresTestCase
             ['id' => $user, 'deputy_id' => $user === $a ? $b : $a]);
         $app->instance(ApproverDirectory::class, $directory);
         $app->instance(AbsenceLookup::class, $absence);
-        $second = $app->make(WorkflowRuntimePort::class)->startInstance($definition, 'task', UuidV7::generate(), 'ooo');
+        $second = $app->make(WorkflowRuntime::class)->startInstance($definition, 'task', UuidV7::generate(), 'ooo');
         self::assertSame('failed', $second['status']);
         $this->tenantTx($this->runtime, function (PostgresConnection $db): void {
             self::assertSame(['NO_ELIGIBLE_APPROVER', 'OOO_CHAIN_CYCLE'], $db->table('tasks.proc_incidents')
@@ -123,7 +123,7 @@ final class WeightedQuorumOooSodAndRaceTest extends WorkflowPostgresTestCase
             $editor->make(SaveWorkflowDraftAction::class)->studio($definition, 0,
                 $this->graph(['type' => 'approval', 'approvers' => [['type' => 'department_head']]]));
             $this->container(UuidV7::generate())->make(PublishWorkflowAction::class)->execute($definition, 1);
-            $instance = $editor->make(WorkflowRuntimePort::class)->startInstance($definition, 'task', UuidV7::generate(), 'ltree');
+            $instance = $editor->make(WorkflowRuntime::class)->startInstance($definition, 'task', UuidV7::generate(), 'ltree');
             self::assertSame('waiting_approval', $instance['status']);
             self::assertSame($ancestor, $this->tenantTx($this->runtime, fn (PostgresConnection $db): string =>
                 $db->table('tasks.proc_approval_assignments')->where('company_id', $this->company)->value('effective_user_id')));
@@ -166,10 +166,10 @@ final class WeightedQuorumOooSodAndRaceTest extends WorkflowPostgresTestCase
                     exit(14);
                 }
                 $app = $this->withDirectory($this->container($voter, $this->freshRuntime()));
-                $app->make(WorkflowSignalPort::class)->signalApprovalDecision($step, $slot->id, true, 'race-vote');
+                $app->make(WorkflowSignal::class)->signalApprovalDecision($step, $slot->id, true, 'race-vote');
                 exit(10);
-            } catch (WorkflowProblem $error) {
-                exit($error->status === 409 && $error->errorCode === 'approval_slot_escalated' ? 11 : 12);
+            } catch (DomainProblem $error) {
+                exit($error->httpStatus() === 409 && $error->errorCode === 'approval_slot_escalated' ? 11 : 12);
             } catch (Throwable) {
                 exit(13);
             }
@@ -252,7 +252,7 @@ final class WeightedQuorumOooSodAndRaceTest extends WorkflowPostgresTestCase
         $edges[] = ['from' => 'approval', 'to' => 'end'];
         $app->make(SaveWorkflowDraftAction::class)->studio($definition, 0, ['nodes' => $nodes, 'edges' => $edges]);
         $this->container(UuidV7::generate())->make(PublishWorkflowAction::class)->execute($definition, 1);
-        $instance = $app->make(WorkflowRuntimePort::class)->startInstance($definition, 'task', UuidV7::generate(), 'resume-approval');
+        $instance = $app->make(WorkflowRuntime::class)->startInstance($definition, 'task', UuidV7::generate(), 'resume-approval');
         self::assertSame('running', $instance['status']);
 
         $worker = $this->withDirectory($this->container($this->actor, $this->worker));
@@ -296,7 +296,7 @@ final class WeightedQuorumOooSodAndRaceTest extends WorkflowPostgresTestCase
             'approvers' => array_map(static fn (string $user): array => ['type' => 'user', 'user_id' => $user], $users),
         ]));
         $this->container(UuidV7::generate())->make(PublishWorkflowAction::class)->execute($definition, 1);
-        $instance = $app->make(WorkflowRuntimePort::class)->startInstance($definition, 'task', UuidV7::generate(), 'start');
+        $instance = $app->make(WorkflowRuntime::class)->startInstance($definition, 'task', UuidV7::generate(), 'start');
         self::assertSame('waiting_approval', $instance['status']);
 
         return $this->tenantTx($this->runtime, function (PostgresConnection $db) use ($instance): array {

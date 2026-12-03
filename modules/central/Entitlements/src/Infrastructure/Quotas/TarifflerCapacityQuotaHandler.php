@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\Entitlements\Infrastructure\Quotas;
 
 use Brick\Math\BigInteger;
 use FlexChassis\Wire\WireError;
-use FlexCrm\Modules\Entitlements\Application\Ports\DeadlinePort;
+use FlexCrm\Modules\Entitlements\Application\Ports\DeadlineClock;
 use FlexCrm\Modules\Entitlements\Domain\QuotaMetrics;
 use Illuminate\Database\PostgresConnection;
 use InvalidArgumentException;
@@ -65,7 +65,7 @@ final readonly class TarifflerCapacityQuotaHandler
         string $resource,
         ?string $allocation,
         mixed $amount,
-        DeadlinePort $deadline,
+        DeadlineClock $deadline,
     ): CommandReceipt {
         if (CentralConnection::database() !== $db || $db->transactionLevel() !== 0 || !in_array($query->featureKey, self::METRICS, true)) {
             throw new WireError('control_plane_unavailable', 503, 'Capacity changes require the verified control connection in Tx0.', true);

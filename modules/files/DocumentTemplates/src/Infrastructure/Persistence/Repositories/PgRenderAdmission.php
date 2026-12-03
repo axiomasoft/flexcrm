@@ -7,7 +7,7 @@ namespace FlexCrm\Modules\DocumentTemplates\Infrastructure\Persistence\Repositor
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\DocumentTemplates\Contracts\RenderReceiptDto;
 use FlexCrm\Modules\DocumentTemplates\Contracts\RenderRequestDto;
-use FlexCrm\Modules\DocumentTemplates\Domain\Render\RenderProblem;
+use FlexCrm\Modules\DocumentTemplates\Domain\Problems\DocumentTemplatesProblems;
 use FlexCrm\Modules\DocumentTemplates\Infrastructure\Persistence\RenderQueue;
 use Illuminate\Database\Connection;
 
@@ -27,14 +27,14 @@ final readonly class PgRenderAdmission
         $this->destination->authorize($scope, $request->drive, $request->folder, $job);
         if ($db->scalar('SELECT pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended(?, 0))',
             ['files:render:'.$scope->scopeId.':'.$request->idempotencyKey], false) !== true) {
-            throw new RenderProblem('render_admission_busy', 409);
+            throw DocumentTemplatesProblems::fromCode('render_admission_busy', 409);
         }
         $existing = $db->table(PgRenderJobs::TABLE)->where('company_id', $scope->scopeId)
             ->where('idempotency_key', $request->idempotencyKey)->first();
         if ($existing !== null) {
             if ($existing->requested_by_user_id !== $scope->actorId || $existing->requested_active_role !== $scope->activeRoleId
                 || !hash_equals($existing->request_fingerprint, $request->fingerprint)) {
-                throw new RenderProblem('render_idempotency_conflict', 409);
+                throw DocumentTemplatesProblems::fromCode('render_idempotency_conflict', 409);
             }
 
             return PgRenderJobs::receipt($existing);
@@ -46,10 +46,10 @@ final readonly class PgRenderAdmission
             ->where($request->templateIsId ? 't.id' : 't.code', $request->template)
             ->first(['t.id', 't.engine', 'v.id as version', 'v.source_node_id']);
         if ($template === null) {
-            throw new RenderProblem('template_not_found', 404);
+            throw DocumentTemplatesProblems::fromCode('template_not_found', 404);
         }
         if ($request->format === 'docx' && $template->engine !== 'ooxml_declarative') {
-            throw new RenderProblem('unsupported_render_format');
+            throw DocumentTemplatesProblems::fromCode('unsupported_render_format');
         }
         $this->destination->authorizeSource($scope, $template->source_node_id, $job);
         $this->destination->assertFits($db, $scope->scopeId, $limit);

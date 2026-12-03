@@ -13,7 +13,7 @@ use FlexCrm\Modules\Notifications\Application\Ports\ChannelVersions;
 use FlexCrm\Modules\Notifications\Application\Ports\RealtimeSessions;
 use FlexCrm\Modules\Notifications\Application\Services\RealtimeIntentWorker;
 use FlexCrm\Modules\Notifications\Contracts\RealtimeChannelNames;
-use FlexCrm\Modules\Notifications\Contracts\RealtimePublisherPort;
+use FlexCrm\Modules\Notifications\Contracts\RealtimeBroker;
 use FlexCrm\Modules\Notifications\Infrastructure\Repositories\PgChannelVersions;
 use FlexCrm\Modules\Notifications\Infrastructure\Repositories\PgRealtimeIntents;
 use Illuminate\Database\DatabaseManager;
@@ -99,7 +99,7 @@ final class RealtimeIntentPostgresTest extends NotificationDatabaseTestCase
         $rotate();
 
         $names = $this->app->make(RealtimeChannelNames::class);
-        $publisher = $this->createMock(RealtimePublisherPort::class);
+        $publisher = $this->createMock(RealtimeBroker::class);
         $publisher->expects(self::once())->method('publish')
             ->with(['private-'.$names->versioned(str_replace('-', '', $account), 'ent', $channel, 1)], 'comms.channel.rotated', []);
         $worker = new RealtimeIntentWorker($intents, $this->createStub(RealtimeSessions::class), $names, $publisher);

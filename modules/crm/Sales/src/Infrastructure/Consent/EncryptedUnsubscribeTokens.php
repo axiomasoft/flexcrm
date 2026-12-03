@@ -6,7 +6,8 @@ namespace FlexCrm\Modules\Sales\Infrastructure\Consent;
 
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
 use FlexCrm\Modules\Sales\Application\Consent\Ports\UnsubscribeTokenResolver;
-use FlexCrm\Modules\Sales\Contracts\CrmProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
 use FlexCrm\Modules\Sales\Infrastructure\Consumers\CrmTenantSelection;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Contracts\Encryption\Encrypter;
@@ -28,13 +29,13 @@ final readonly class EncryptedUnsubscribeTokens implements UnsubscribeTokenResol
     public function issue(string $recipientId, string $listId): string
     {
         if (!Str::isUuid($recipientId) || !Str::isUuid($listId)) {
-            throw CrmProblem::invalidInput();
+            throw SalesProblems::invalidInput();
         }
         // Read only the trusted scope established for the caller. Encryption is after commit.
         $scope = $this->database->run($this->database->scope(...));
         if ($scope->scopeId === null || $scope->scopeMode->isSystem()
             || $scope->actorId === null || $scope->activeRoleId === null || $scope->activeRoleSlug === null) {
-            throw new CrmProblem('authorization_denied', 403, 'Unsubscribe tokens require a company and actor.');
+            throw SalesProblems::fromCode('authorization_denied', 403, 'Unsubscribe tokens require a company and actor.');
         }
         $encrypted = $this->encryption->encryptString(json_encode([
             'crm.unsubscribe.v1', $scope->accountId, $scope->incarnation, $scope->scopeId,

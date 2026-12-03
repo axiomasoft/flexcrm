@@ -4,15 +4,14 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Application\Actions;
 
+use FlexCrm\Modules\Organization\Domain\Problems\OrganizationProblems;
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexCrm\Modules\Organization\Application\Ports\CompanyRepositoryPort;
-use FlexCrm\Modules\Organization\Application\Ports\OrgOutboxPort;
-use FlexCrm\Modules\Organization\Application\Ports\OrgTransactionPort;
-use FlexCrm\Modules\Organization\Application\Ports\UuidGeneratorPort;
+use FlexCrm\Modules\Organization\Application\Ports\CompanyRepository;
+use FlexCrm\Modules\Organization\Application\Ports\OrgOutbox;
+use FlexCrm\Modules\Organization\Application\Ports\OrgTransaction;
+use FlexCrm\Modules\Organization\Contracts\UuidGenerator;
 use FlexCrm\Modules\Organization\Contracts\Data\OrgActorContext;
-use FlexCrm\Modules\Organization\Contracts\Exceptions\OrgNotFoundException;
-use FlexCrm\Modules\Organization\Contracts\Exceptions\OrgValidationException;
 use FlexCrm\Modules\Organization\Domain\OrgDomainEvent;
 use FlexCrm\Modules\Organization\Domain\OrgIdentifier;
 use FlexCrm\Modules\Organization\Domain\RussianCompanyRequisites;
@@ -20,11 +19,11 @@ use FlexCrm\Modules\Organization\Domain\RussianCompanyRequisites;
 final readonly class UpdateCompanyAction
 {
     public function __construct(
-        private OrgTransactionPort $tx,
-        private CompanyRepositoryPort $companies,
+        private OrgTransaction $tx,
+        private CompanyRepository $companies,
         private MoveCompanySubtreeAction $moveAction,
-        private OrgOutboxPort $outbox,
-        private UuidGeneratorPort $uuids,
+        private OrgOutbox $outbox,
+        private UuidGenerator $uuids,
     ) {}
 
     /**
@@ -37,7 +36,7 @@ final readonly class UpdateCompanyAction
     {
         $id = OrgIdentifier::assertUuid($companyId, 'company_id');
         if ($data === []) {
-            throw new OrgValidationException('No company fields provided for update.');
+            throw OrganizationProblems::validationFailed('No company fields provided for update.');
         }
 
         $requisites = new RussianCompanyRequisites(
@@ -49,7 +48,7 @@ final readonly class UpdateCompanyAction
         if (array_key_exists('name', $changes)) {
             $trimmed = is_string($changes['name']) ? trim($changes['name']) : '';
             if ($trimmed === '') {
-                throw new OrgValidationException('Company name must be non-empty.');
+                throw OrganizationProblems::validationFailed('Company name must be non-empty.');
             }
             $changes['name'] = $trimmed;
         }
@@ -62,7 +61,7 @@ final readonly class UpdateCompanyAction
         $this->tx->run(function () use ($context, $id, $data, $changes): void {
             $current = $this->companies->findById($id);
             if ($current === null) {
-                throw new OrgNotFoundException(sprintf('Company "%s" not found.', $id));
+                throw OrganizationProblems::nodeNotFound(sprintf('Company "%s" not found.', $id));
             }
 
             $hasParent = array_key_exists('parent_id', $data);

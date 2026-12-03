@@ -53,7 +53,7 @@ use Tariffler\Quotas\Usage\ReserveUsage;
 use Tariffler\Quotas\Usage\SettleUsage;
 
 require_once dirname(__DIR__, 5).'/modules/central/Entitlements/src/Domain/QuotaMetrics.php';
-require_once dirname(__DIR__, 5).'/modules/central/Entitlements/src/Application/Ports/DeadlinePort.php';
+require_once dirname(__DIR__, 5).'/modules/central/Entitlements/src/Application/Ports/DeadlineClock.php';
 require_once dirname(__DIR__, 5).'/modules/central/Entitlements/src/Infrastructure/Wire/WireDeadlineAdapter.php';
 require_once dirname(__DIR__, 5).'/modules/central/Entitlements/src/Infrastructure/Quotas/TarifflerStorageGaugeRecorder.php';
 
@@ -121,7 +121,7 @@ final class ClassDStorageGaugeLegalHoldSplitTest extends TestCase
 
     public function test_dispatch_requires_a_fresh_tariffler_receipt_and_local_cas(): void
     {
-        require_once dirname(__DIR__, 5).'/modules/central/Entitlements/src/Application/Ports/FiniteGrantPort.php';
+        require_once dirname(__DIR__, 5).'/modules/central/Entitlements/src/Application/Ports/FiniteGrantStore.php';
         require_once dirname(__DIR__, 5).'/modules/central/Entitlements/src/Infrastructure/Quotas/TarifflerFiniteGrantCoordinator.php';
         $receipt = static fn (bool $replayed): ReservationReceipt => new ReservationReceipt(new CommandReceipt(
             self::ACCOUNT, new Ref('flexcrm', 'service', 'ai'), 'authorize_dispatch', 'dispatch-key',

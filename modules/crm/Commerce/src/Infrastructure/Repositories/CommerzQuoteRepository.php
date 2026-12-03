@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Commerce\Infrastructure\Repositories;
 
+use FlexCrm\Modules\Commerce\Infrastructure\CommercePersistenceErrorMapper;
 use Commerz\B2b\BusinessUnits\Data\BusinessUnitId;
 use Commerz\B2b\Quotes\Contracts\B2bQuotes;
 use Commerz\B2b\Quotes\Data\ConvertQuoteToOrder;
@@ -29,7 +30,8 @@ use Commerz\Stores\Data\ChannelId;
 use DateTimeImmutable;
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
 use FlexChassis\Kernel\Money\ZeroFloatAssertion;
-use FlexCrm\Modules\Commerce\Domain\TenantCommerceException;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Commerce\Domain\Problems\CommerceProblems;
 use FlexCrm\Modules\Commerce\Infrastructure\CrmCustomerDirectoryAdapter;
 
 final readonly class CommerzQuoteRepository
@@ -43,7 +45,7 @@ final readonly class CommerzQuoteRepository
 
     public function change(array $store, string $operation, ?array $quote, array $input): array
     {
-        $actor = ActorRef::of('user', $store['actor_id'] ?? throw TenantCommerceException::denied());
+        $actor = ActorRef::of('user', $store['actor_id'] ?? throw CommerceProblems::denied());
         if ($operation === 'request') {
             return ['quote_request', $this->submit($store, $input)];
         }
@@ -71,7 +73,7 @@ final readonly class CommerzQuoteRepository
             ))->stagedQuote->id->value],
             'convert' => ['orders', $this->convert($quote, $actor)],
             'cancel' => ['quote_request', $this->cancel($quote)],
-            default => throw TenantCommerceException::invalid(),
+            default => throw CommerceProblems::invalid(),
         };
     }
 
@@ -80,7 +82,7 @@ final readonly class CommerzQuoteRepository
         $this->assertBusinessUnit($store, $input['business_unit_id']);
         $buyer = CustomerRef::of('crm_contact', $input['buyer_id']);
         if ($this->customers->find($buyer) === null) {
-            throw TenantCommerceException::missing();
+            throw CommerceProblems::missing();
         }
         $currency = $input['currency'] ?? $store['default_currency'];
         $context = CommerceContext::for(new ChannelId($store['channel_id']), Currency::of($currency), $store['default_locale'])
@@ -119,7 +121,7 @@ final readonly class CommerzQuoteRepository
         ]);
         if (!(clone $links)->where('left_id', $store['channel_id'])->exists()
             || $links->where('left_id', '<>', $store['channel_id'])->exists()) {
-            throw TenantCommerceException::missing();
+            throw CommerceProblems::missing();
         }
     }
 
@@ -130,7 +132,7 @@ final readonly class CommerzQuoteRepository
             $ref = $line['sellable']['ref'] ?? $line['sellable_ref'] ?? $line['sellable'];
             $sellable = SellableRef::fromString($ref);
             if ($sellable->type !== 'variant') {
-                throw TenantCommerceException::missing();
+                throw CommerceProblems::missing();
             }
             $this->catalog->assertSellable($store, $sellable->id);
         }
@@ -150,7 +152,7 @@ final readonly class CommerzQuoteRepository
     private function cancel(array $quote): string
     {
         if ($quote['status'] !== 'submitted') {
-            throw TenantCommerceException::conflict();
+            throw CommerceProblems::conflict();
         }
         $db = $this->database->connection();
         $db->table('commerce.cmz_b2b_quote_requests')->where('id', $quote['id'])->update([

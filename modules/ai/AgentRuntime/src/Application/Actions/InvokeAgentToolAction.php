@@ -4,9 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\AgentRuntime\Application\Actions;
 
-use FlexCrm\Modules\AgentRuntime\Application\Ports\{RunStateStore, ToolPort};
-use FlexCrm\Modules\AgentRuntime\Application\Services\{ArgumentsFingerprint, BoundaryGuard, CanonicalToolRegistry, ConfirmationGate,
-    DualNarrowingAuthorizer, PiiMaskingGateway, PiiToolArgumentDemasker};
+use FlexCrm\Modules\AgentRuntime\Application\Ports\{RunStateStore, ToolExecutor};
+use FlexCrm\Modules\AgentRuntime\Application\Services\{ArgumentsFingerprint, BoundaryGuard, CanonicalToolRegistry, ConfirmationGate, DualNarrowingAuthorizer, PiiMaskingGateway, PiiToolArgumentDemasker};
 use FlexCrm\Modules\AgentRuntime\Contracts\{RunContext, RuntimeFailure, ToolCommand};
 use FlexCrm\Modules\AgentRuntime\Application\Ports\DisclosureSanitizer;
 
@@ -20,7 +19,7 @@ final readonly class InvokeAgentToolAction
         private ArgumentsFingerprint $fingerprints,
         private PiiToolArgumentDemasker $demasker,
         private ConfirmationGate $confirmations,
-        private ToolPort $tools,
+        private ToolExecutor $tools,
         private PiiMaskingGateway $pii,
         private DisclosureSanitizer $sanitizer,
     ) {}

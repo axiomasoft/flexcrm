@@ -7,7 +7,7 @@ namespace FlexCrm\Modules\DocumentTemplates\Tests;
 use FlexChassis\Runtime\ConnectionHygiene;
 use FlexChassis\Runtime\FileSecrets;
 use FlexChassis\Runtime\QueueRegistry;
-use FlexCrm\Modules\DocumentTemplates\Contracts\DocumentTemplatePort;
+use FlexCrm\Modules\DocumentTemplates\Contracts\DocumentTemplateCatalog;
 use FlexCrm\Modules\DocumentTemplates\Domain\Render\DocumentRenderer;
 use FlexCrm\Modules\DocumentTemplates\Infrastructure\LibreOffice\DualTrackDocumentRenderer;
 use FlexCrm\Modules\DocumentTemplates\Infrastructure\Persistence\RenderQueue;
@@ -34,7 +34,7 @@ final class DocumentTemplatesBootTest extends TestCase
         $app->instance('config', $config);
         $provider = new DocumentTemplatesServiceProvider($app);
         $provider->register();
-        self::assertTrue($app->bound(DocumentTemplatePort::class));
+        self::assertTrue($app->bound(DocumentTemplateCatalog::class));
         self::assertGreaterThan(RenderQueue::LEASE, $config->get('queue.connections.database.retry_after'));
     }
 

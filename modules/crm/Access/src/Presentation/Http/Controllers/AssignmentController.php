@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Access\Presentation\Http\Controllers;
 
 use FlexCrm\Modules\Access\Application\RoleAdministrationService;
-use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcerPort;
+use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer;
 use FlexCrm\Modules\Access\Presentation\Http\Requests\AccessHttp;
 use FlexCrm\Modules\Access\Presentation\Http\Requests\AccessInput;
 use FlexCrm\Modules\Access\Presentation\Http\Requests\AccessRequestReader;
@@ -18,7 +18,7 @@ final readonly class AssignmentController
     public function __construct(
         private RoleAdministrationService $roles,
         private AccessHttp $http,
-        private FieldPolicyEnforcerPort $fields,
+        private FieldPolicyEnforcer $fields,
     ) {}
 
     public function index(Request $request): Response

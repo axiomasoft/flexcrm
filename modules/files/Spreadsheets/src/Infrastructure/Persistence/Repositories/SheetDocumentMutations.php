@@ -7,9 +7,9 @@ namespace FlexCrm\Modules\Spreadsheets\Infrastructure\Persistence\Repositories;
 use Closure;
 use FlexCrm\Modules\Spreadsheets\Contracts\SheetScope;
 use FlexCrm\Modules\Spreadsheets\Contracts\SheetTarget;
-use FlexCrm\Modules\Spreadsheets\Domain\Command\SheetDocumentMutationPort;
-use FlexCrm\Modules\Spreadsheets\Domain\Command\SheetLockedMutationPort;
-use FlexCrm\Modules\Spreadsheets\Domain\Shared\SpreadsheetProblem;
+use FlexCrm\Modules\Spreadsheets\Domain\Command\SheetDocumentMutation;
+use FlexCrm\Modules\Spreadsheets\Domain\Command\SheetLockedMutation;
+use FlexCrm\Modules\Spreadsheets\Domain\Problems\SpreadsheetsProblems;
 use FlexCrm\Modules\Spreadsheets\Infrastructure\Vaulter\FilesSheetScope;
 use FlexCrm\Modules\Spreadsheets\Infrastructure\Vaulter\FilesSheetTarget;
 use Vaulter\Documents\Contracts\LockedDocumentMutation;
@@ -20,7 +20,7 @@ use Vaulter\Operations\OperationRunner;
 use Vaulter\Operations\OperationSpec;
 use Vaulter\Sheets\Data\WorkbookProblem;
 
-final readonly class SheetDocumentMutations implements SheetDocumentMutationPort
+final readonly class SheetDocumentMutations implements SheetDocumentMutation
 {
     public function __construct(
         private SheetTenantTransactions $transactions,
@@ -29,7 +29,7 @@ final readonly class SheetDocumentMutations implements SheetDocumentMutationPort
     ) {}
 
     /** @template T
-     * @param Closure(SheetLockedMutationPort): T $work
+     * @param Closure(SheetLockedMutation): T $work
      * @return T
      */
     public function run(SheetScope $scope, SheetTarget $target, Closure $work): mixed
@@ -48,9 +48,9 @@ final readonly class SheetDocumentMutations implements SheetDocumentMutationPort
                 ),
             ));
         } catch (NodeNotFoundException) {
-            throw new SpreadsheetProblem('forbidden', 403);
+            throw SpreadsheetsProblems::fromCode('forbidden', 403);
         } catch (WorkbookProblem $problem) {
-            throw new SpreadsheetProblem($problem->problem, $problem->status, $problem->detail);
+            throw SpreadsheetsProblems::fromCode($problem->problem, $problem->status, $problem->detail);
         }
     }
 }

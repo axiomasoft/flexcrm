@@ -13,9 +13,9 @@ use FlexChassis\Testing\ServiceComponentTestCase;
 use FlexCrm\Modules\Feed\Application\Services\PollService;
 use FlexCrm\Modules\Feed\Application\Ports\FeedEntitlements;
 use FlexCrm\Modules\Feed\Application\Ports\FeedTransaction;
-use FlexCrm\Modules\Feed\Contracts\CompanyFeedStorePort;
+use FlexCrm\Modules\Feed\Contracts\CompanyFeedStore;
 use FlexCrm\Modules\Feed\Contracts\FeedPost;
-use FlexCrm\Modules\Feed\Contracts\FeedStreamQueryPort;
+use FlexCrm\Modules\Feed\Contracts\FeedStreamQuery;
 use FlexCrm\Modules\Feed\Contracts\PollDefinition;
 use FlexCrm\Modules\Feed\Domain\FeedAccess;
 use Illuminate\Database\QueryException;
@@ -34,8 +34,8 @@ final class CompanyFeedPostgresTest extends ServiceComponentTestCase
         $post = new FeedPost($this->id(), 'post', 'Company confidential', 'migrationfeedkeyword', 'company.feed',
             $access->scope->scopeId, null, false);
         $tx = $this->app->make(FeedTransaction::class);
-        $store = $this->app->make(CompanyFeedStorePort::class);
-        $stream = $this->app->make(FeedStreamQueryPort::class);
+        $store = $this->app->make(CompanyFeedStore::class);
+        $stream = $this->app->make(FeedStreamQuery::class);
         self::assertSame($post->id, $tx->run($access->scope, fn () => $store->publish($access, $post)));
         self::assertSame([$post->id], array_keys($tx->run($access->scope, fn () => $store->readMany($access, [$post->id]))));
         self::assertSame([], $tx->run($other->scope, fn () => $store->readMany($other, [$post->id])));
@@ -166,7 +166,7 @@ final class CompanyFeedPostgresTest extends ServiceComponentTestCase
         foreach ([3, 4] as $minimum) {
             $freshPost = new FeedPost($this->id(), 'poll', 'Poll constraint probe', null, 'company.feed', $company, null, false);
             self::assertSame('23514', $this->sqlState(fn () => $tx->run($access->scope, function () use ($access, $db, $freshPost, $minimum, $company): void {
-                $this->app->make(CompanyFeedStorePort::class)->publish($access, $freshPost);
+                $this->app->make(CompanyFeedStore::class)->publish($access, $freshPost);
                 $db->insert("INSERT INTO feed.feed_polls (post_id, company_id, question, is_anonymous, k_anonymity_min, closes_at)
                     VALUES (?, ?, 'Question', true, ?, statement_timestamp() + interval '1 day')", [$freshPost->id, $company, $minimum]);
             })));

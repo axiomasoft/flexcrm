@@ -4,15 +4,16 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Access\Application\Services;
 
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Access\Domain\Problems\AccessControlProblems;
 use FlexCrm\Modules\Access\Application\Data\AccessEvaluationContext;
-use FlexCrm\Modules\Organization\Contracts\HttpProblemException;
-use FlexCrm\Modules\Organization\Contracts\SignedSnapshotVerifierInterface;
+use FlexCrm\Modules\Organization\Contracts\SignedSnapshotVerifier;
 use RuntimeException;
 use stdClass;
 
 final readonly class PolicySnapshotVerifier
 {
-    public function __construct(private SignedSnapshotVerifierInterface $verifier) {}
+    public function __construct(private SignedSnapshotVerifier $verifier) {}
 
     public function verifyForRead(AccessEvaluationContext $context, object $snapshot): stdClass
     {
@@ -29,8 +30,8 @@ final readonly class PolicySnapshotVerifier
         return $policy;
     }
 
-    public static function unavailable(): HttpProblemException
+    public static function unavailable(): DomainProblem
     {
-        return new HttpProblemException('acl_authority_unavailable', 503, true);
+        return AccessControlProblems::fromCode('acl_authority_unavailable', 503, true);
     }
 }

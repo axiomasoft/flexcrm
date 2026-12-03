@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\DocumentTemplates\Infrastructure\LibreOffice;
 
 use FlexChassis\Runtime\ConnectionHygiene;
-use FlexCrm\Modules\DocumentTemplates\Domain\Render\RenderProblem;
+use FlexCrm\Modules\DocumentTemplates\Domain\Problems\DocumentTemplatesProblems;
 use Symfony\Component\Process\Exception\ProcessTimedOutException;
 use Symfony\Component\Process\Process;
 
@@ -37,7 +37,7 @@ final readonly class RendererSandbox
                 fclose($lock);
             }
         }
-        throw new RenderProblem('renderer_unavailable', 503);
+        throw DocumentTemplatesProblems::fromCode('renderer_unavailable', 503);
     }
 
     /** @param list<string> $command @param array<string,string> $files */
@@ -45,20 +45,20 @@ final readonly class RendererSandbox
     {
         $cgroup = $this->cgroup($slot);
         if (!$this->noExecTmpfs($root)) {
-            throw new RenderProblem('renderer_unavailable', 503);
+            throw DocumentTemplatesProblems::fromCode('renderer_unavailable', 503);
         }
         $work = $root.'/job-'.bin2hex(random_bytes(16));
         if (!mkdir($work, 0700)) {
-            throw new RenderProblem('renderer_unavailable', 503);
+            throw DocumentTemplatesProblems::fromCode('renderer_unavailable', 503);
         }
         try {
             if (!mkdir($work.'/input', 0700) || !mkdir($work.'/tmp', 0700)) {
-                throw new RenderProblem('renderer_unavailable', 503);
+                throw DocumentTemplatesProblems::fromCode('renderer_unavailable', 503);
             }
             foreach ($files as $name => $contents) {
                 if (preg_match('/\A[a-z0-9._-]+\z/', $name) !== 1 || $name === '.' || $name === '..'
                     || file_put_contents($work.'/input/'.$name, $contents) !== strlen($contents)) {
-                    throw new RenderProblem('renderer_unavailable', 503);
+                    throw DocumentTemplatesProblems::fromCode('renderer_unavailable', 503);
                 }
             }
             $officePath = realpath('/usr/local/libexec/libreoffice');
@@ -88,22 +88,22 @@ final readonly class RendererSandbox
                     $process->clearErrorOutput();
                     if ($type === Process::OUT) {
                         if (strlen($output) + strlen($chunk) > $limit) {
-                            throw new RenderProblem('render_output_size_exceeded');
+                            throw DocumentTemplatesProblems::fromCode('render_output_size_exceeded');
                         }
                         $output .= $chunk;
                     }
                 });
             } catch (ProcessTimedOutException) {
-                throw new RenderProblem('render_timeout', 503);
+                throw DocumentTemplatesProblems::fromCode('render_timeout', 503);
             } finally {
                 $process->stop(0, 9);
                 $this->terminate($cgroup);
             }
             if ($process->getExitCode() === 42) {
-                throw new RenderProblem('template_security_violation');
+                throw DocumentTemplatesProblems::fromCode('template_security_violation');
             }
             if (!$process->isSuccessful() || $output === '') {
-                throw new RenderProblem('renderer_unavailable', 503);
+                throw DocumentTemplatesProblems::fromCode('renderer_unavailable', 503);
             }
 
             return $output;
@@ -120,11 +120,11 @@ final readonly class RendererSandbox
             $leaf.'/memory.swap.max' => 0, $leaf.'/pids.max' => 64] as $path => $limit) {
             $value = @file_get_contents($path);
             if ($value === false || !ctype_digit($value = trim($value)) || (int) $value > $limit) {
-                throw new RenderProblem('renderer_unavailable', 503);
+                throw DocumentTemplatesProblems::fromCode('renderer_unavailable', 503);
             }
         }
         if (@file_get_contents($leaf.'/cgroup.procs') !== '') {
-            throw new RenderProblem('renderer_unavailable', 503);
+            throw DocumentTemplatesProblems::fromCode('renderer_unavailable', 503);
         }
 
         return $leaf;
@@ -136,7 +136,7 @@ final readonly class RendererSandbox
             return;
         }
         if (@file_put_contents($cgroup.'/cgroup.kill', '1') !== 1) {
-            throw new RenderProblem('renderer_unavailable', 503);
+            throw DocumentTemplatesProblems::fromCode('renderer_unavailable', 503);
         }
         $deadline = hrtime(true) + 1_000_000_000;
         do {
@@ -146,7 +146,7 @@ final readonly class RendererSandbox
             usleep(10_000);
         } while (hrtime(true) < $deadline);
 
-        throw new RenderProblem('renderer_unavailable', 503);
+        throw DocumentTemplatesProblems::fromCode('renderer_unavailable', 503);
     }
 
     private function noExecTmpfs(string $root): bool

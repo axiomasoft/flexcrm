@@ -4,28 +4,28 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Application\Actions;
 
+use FlexCrm\Modules\Organization\Domain\Problems\OrganizationProblems;
 use DateTimeImmutable;
-use FlexCrm\Modules\Organization\Application\Ports\CustodyIntentPort;
-use FlexCrm\Modules\Organization\Application\Ports\IdentityWireGatewayPort;
-use FlexCrm\Modules\Organization\Application\Ports\OrgCachePort;
-use FlexCrm\Modules\Organization\Application\Ports\OrgMemberRepositoryPort;
-use FlexCrm\Modules\Organization\Application\Ports\OrgOutboxPort;
-use FlexCrm\Modules\Organization\Application\Ports\OrgTransactionPort;
-use FlexCrm\Modules\Organization\Application\Ports\UuidGeneratorPort;
+use FlexCrm\Modules\Organization\Application\Ports\CustodyIntentStore;
+use FlexCrm\Modules\Organization\Application\Ports\IdentityWireGateway;
+use FlexCrm\Modules\Organization\Application\Ports\OrgCache;
+use FlexCrm\Modules\Organization\Application\Ports\OrgMemberRepository;
+use FlexCrm\Modules\Organization\Application\Ports\OrgOutbox;
+use FlexCrm\Modules\Organization\Application\Ports\OrgTransaction;
+use FlexCrm\Modules\Organization\Contracts\UuidGenerator;
 use FlexCrm\Modules\Organization\Contracts\Data\OrgActorContext;
-use FlexCrm\Modules\Organization\Contracts\HttpProblemException;
 use FlexCrm\Modules\Organization\Domain\OrgDomainEvent;
 
 final readonly class RemoveMemberAction
 {
     public function __construct(
-        private OrgTransactionPort $transactions,
-        private OrgMemberRepositoryPort $members,
-        private OrgOutboxPort $outbox,
-        private UuidGeneratorPort $uuids,
-        private IdentityWireGatewayPort $gateway,
-        private CustodyIntentPort $intents,
-        private OrgCachePort $cache,
+        private OrgTransaction $transactions,
+        private OrgMemberRepository $members,
+        private OrgOutbox $outbox,
+        private UuidGenerator $uuids,
+        private IdentityWireGateway $gateway,
+        private CustodyIntentStore $intents,
+        private OrgCache $cache,
     ) {}
 
     public static function userStateCacheKey(string $account, string $user): string
@@ -37,7 +37,7 @@ final readonly class RemoveMemberAction
     public function execute(OrgActorContext $actor, string $identity, array $claims, string $operation): void
     {
         if (!$this->transactions->acquireAdvisoryXactLock('org:member-removal:'.$actor->accountId)) {
-            throw new HttpProblemException('command_in_progress', 409, true);
+            throw OrganizationProblems::fromCode('command_in_progress', 409, true);
         }
 
         $outcome = $this->members->removeMember($actor->companyId, $identity);

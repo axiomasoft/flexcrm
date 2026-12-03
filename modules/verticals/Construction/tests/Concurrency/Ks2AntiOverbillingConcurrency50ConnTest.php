@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Verticals\Construction\Tests\Concurrency;
 
-use FlexCrm\Verticals\Construction\Presentation\Http\Resources\ConstructionProblem;
+use FlexCrm\Verticals\Construction\Domain\Problems\ConstructionProblems;
 use FlexCrm\Verticals\Construction\Tests\Security\ConstructionDatabaseTest;
 use PDOException;
 use PHPUnit\Framework\Attributes\Group;
@@ -51,7 +51,7 @@ final class Ks2AntiOverbillingConcurrency50ConnTest extends ConstructionDatabase
                         exit(0);
                     } catch (PDOException $error) {
                         $connection->rollBack();
-                        exit(ConstructionProblem::databaseProblem($error->errorInfo[0], $error->errorInfo[2])[0] === 409 ? 1 : 2);
+                        exit(ConstructionProblems::databaseProblem((string) $error->errorInfo[0], (string) $error->errorInfo[2])->httpStatus() === 409 ? 1 : 2);
                     }
                 }
                 $workers[] = $pid;

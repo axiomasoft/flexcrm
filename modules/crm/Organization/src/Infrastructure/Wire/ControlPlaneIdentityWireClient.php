@@ -15,11 +15,11 @@ use FlexChassis\Wire\Signing\WireHeaderConfig;
 use FlexChassis\Wire\WireError;
 use FlexChassis\Wire\WireOperation;
 use FlexChassis\Wire\WireOutcome;
-use FlexCrm\Modules\Organization\Application\Ports\IdentityWireGatewayPort;
+use FlexCrm\Modules\Organization\Application\Ports\IdentityWireGateway;
 use stdClass;
 use Throwable;
 
-final readonly class ControlPlaneIdentityWireClient implements IdentityWireGatewayPort, RemoteCustodyTransportInterface
+final readonly class ControlPlaneIdentityWireClient implements IdentityWireGateway, RemoteCustodyTransportInterface
 {
     private const array DESTINATIONS = [
         'cp.identity.issue_invitation' => ['identity/issue-invitation', true],

@@ -7,7 +7,7 @@ namespace FlexCrm\Modules\Identity\Infrastructure;
 use FlexCrm\Modules\Identity\Application\Actions\CreateIdentityAction;
 use FlexCrm\Modules\Identity\Application\Actions\GetIdentityProfileAction;
 use FlexCrm\Modules\Identity\Application\Actions\UpdateProfileAction;
-use FlexCrm\Modules\Identity\Domain\IdentityProblem;
+use FlexCrm\Modules\Identity\Domain\Problems\IdentityProblems;
 use FlexCrm\Modules\Identity\Infrastructure\Adapters\Argon2PasswordHasher;
 use FlexCrm\Modules\Identity\Infrastructure\Adapters\OutboxIdentityEventPublisher;
 use FlexCrm\Modules\Identity\Infrastructure\Adapters\PostgresTransactionManager;
@@ -56,7 +56,7 @@ final readonly class IdentityService
     public function lock(Connection $db, string $identity): object
     {
         return $this->repository->active($db)->where('id', $identity)->lockForUpdate()->first()
-            ?? throw new IdentityProblem('unauthenticated', 401);
+            ?? throw IdentityProblems::forCode('unauthenticated', 401);
     }
 
     /** @return array<string, mixed> */

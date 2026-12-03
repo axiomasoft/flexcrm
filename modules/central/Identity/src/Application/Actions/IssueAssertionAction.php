@@ -5,25 +5,25 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Identity\Application\Actions;
 
 use FlexCrm\Modules\Identity\Application\Ed25519AssertionIssuer;
-use FlexCrm\Modules\Identity\Application\Ports\ClockPort;
-use FlexCrm\Modules\Identity\Application\Ports\IdentityRepositoryPort;
-use FlexCrm\Modules\Identity\Application\Ports\MembershipRepositoryPort;
-use FlexCrm\Modules\Identity\Application\Ports\PersonalAccessTokenRepositoryPort;
-use FlexCrm\Modules\Identity\Application\Ports\SessionRepositoryPort;
-use FlexCrm\Modules\Identity\Application\Ports\TransactionManagerPort;
-use FlexCrm\Modules\Identity\Domain\IdentityProblem;
+use FlexCrm\Modules\Identity\Application\Ports\Clock;
+use FlexCrm\Modules\Identity\Application\Ports\IdentityRepository;
+use FlexCrm\Modules\Identity\Application\Ports\MembershipRepository;
+use FlexCrm\Modules\Identity\Application\Ports\PersonalAccessTokenRepository;
+use FlexCrm\Modules\Identity\Application\Ports\SessionRepository;
+use FlexCrm\Modules\Identity\Application\Ports\TransactionManager;
+use FlexCrm\Modules\Identity\Domain\Problems\IdentityProblems;
 use FlexCrm\Modules\Identity\Domain\PatPolicy;
 
 final readonly class IssueAssertionAction
 {
     public function __construct(
-        private TransactionManagerPort $transactions,
-        private IdentityRepositoryPort $identities,
-        private MembershipRepositoryPort $memberships,
-        private SessionRepositoryPort $sessions,
-        private PersonalAccessTokenRepositoryPort $tokens,
+        private TransactionManager $transactions,
+        private IdentityRepository $identities,
+        private MembershipRepository $memberships,
+        private SessionRepository $sessions,
+        private PersonalAccessTokenRepository $tokens,
         private Ed25519AssertionIssuer $assertions,
-        private ClockPort $clock,
+        private Clock $clock,
     ) {}
 
     /**
@@ -36,7 +36,7 @@ final readonly class IssueAssertionAction
             $principal = $this->identities->lockActiveById($identity);
             $now = $this->clock->now();
             if ($this->sessions->findLiveSession($identity, $sessionId, $now) === null) {
-                throw new IdentityProblem('unauthenticated', 401);
+                throw IdentityProblems::forCode('unauthenticated', 401);
             }
             $membership = $this->memberships->requireActiveAccount($identity, $account);
 
@@ -66,10 +66,10 @@ final readonly class IssueAssertionAction
             $principal = $this->identities->lockActiveById($identity);
             $now = $this->clock->now();
             $token = $this->tokens->findActiveToken($tokenId, $identity, $account, $now)
-                ?? throw new IdentityProblem('unauthenticated', 401);
+                ?? throw IdentityProblems::forCode('unauthenticated', 401);
             $membership = $this->memberships->requireActiveAccount($identity, $account);
             if ((int) $token->issued_account_epoch !== (int) $membership->account_revocation_epoch) {
-                throw new IdentityProblem('identity_revoked', 401);
+                throw IdentityProblems::forCode('identity_revoked', 401);
             }
             $abilities = PatPolicy::abilities(json_decode((string) $token->abilities, true, flags: JSON_THROW_ON_ERROR));
             $assertion = $this->assertions->issue(

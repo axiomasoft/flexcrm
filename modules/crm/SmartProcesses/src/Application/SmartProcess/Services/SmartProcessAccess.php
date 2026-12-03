@@ -6,18 +6,19 @@ namespace FlexCrm\Modules\SmartProcesses\Application\SmartProcess\Services;
 
 use Closure;
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
-use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcerPort;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
+use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
-use FlexCrm\Modules\SmartProcesses\Domain\SmartProcess\SmartProcessProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\SmartProcesses\Domain\Problems\SmartProcessesProblems;
 use FlexCrm\Modules\Workflows\Contracts\FieldPathReader;
 use LogicException;
 
 final readonly class SmartProcessAccess
 {
     public function __construct(
-        private AccessPipelinePort $access,
-        private FieldPolicyEnforcerPort $fields,
+        private AccessPipeline $access,
+        private FieldPolicyEnforcer $fields,
         private ScopedDatabasePort $database,
         private FieldPathReader $fieldPaths,
     ) {}
@@ -37,7 +38,7 @@ final readonly class SmartProcessAccess
         return $this->database->run(function () use ($work): mixed {
             $scope = $this->database->scope();
             if ($scope->scopeId === null || $scope->actorId === null || !in_array($scope->scopeId, $scope->visibleScopeIds, true)) {
-                throw new SmartProcessProblem('authorization_denied', 403);
+                throw SmartProcessesProblems::fromCode('authorization_denied', 403);
             }
 
             return $work($this->database->connection(), $scope->scopeId, $scope->actorId);
@@ -53,7 +54,7 @@ final readonly class SmartProcessAccess
     {
         if (!in_array($auth->dataScope, ['company', 'holding_all', 'holding_subtree'], true) || $auth->stageScope !== []
             || $auth->condition !== [] || !in_array($auth->companyId, $auth->companyScopeIds, true)) {
-            throw new SmartProcessProblem('authorization_denied', 403);
+            throw SmartProcessesProblems::fromCode('authorization_denied', 403);
         }
     }
 

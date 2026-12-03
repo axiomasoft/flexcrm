@@ -7,8 +7,9 @@ namespace App\Tenancy;
 use Closure;
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\Calendar\Contracts\CalendarCredentialRouting;
-use FlexCrm\Modules\Calendar\Domain\CalendarProblem;
-use FlexCrm\Modules\Organization\Contracts\AccessProofContract;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Calendar\Domain\Problems\CalendarProblems;
+use FlexCrm\Modules\Organization\Contracts\AccessProof;
 use FlexCrm\Modules\Organization\Presentation\Http\Requests\OrgAccessProof;
 use Illuminate\Contracts\Cache\Factory;
 use Illuminate\Contracts\Container\Container;
@@ -34,12 +35,12 @@ final readonly class CalendarCredentialAdmission implements CalendarCredentialRo
 
     public function dav(string $password, ScopeContext $scope): void
     {
-        $proof = $this->app->make('request')->attributes->get(AccessProofContract::REQUEST_ATTRIBUTE);
-        if (!$proof instanceof AccessProofContract || $proof->sessionKey() === null
+        $proof = $this->app->make('request')->attributes->get(AccessProof::REQUEST_ATTRIBUTE);
+        if (!$proof instanceof AccessProof || $proof->sessionKey() === null
             || $proof->accountId() !== $scope->accountId || $proof->companyId() !== $scope->scopeId
             || $proof->roleId() !== $scope->activeRoleId || $proof->actorId() !== $scope->actorId
             || !$proof->allows('cal.dav.use')) {
-            throw CalendarProblem::denied();
+            throw CalendarProblems::denied();
         }
         $this->remember('dav', $password, $scope, (string) $proof->orgEpoch(), [
             'principalType' => $proof->principalType(), 'principalId' => $proof->principalId(),
@@ -76,7 +77,7 @@ final readonly class CalendarCredentialAdmission implements CalendarCredentialRo
             }
             $selection = $this->selection($hint);
             if ($dav) {
-                $request->attributes->set(AccessProofContract::REQUEST_ATTRIBUTE, self::davProof($hint));
+                $request->attributes->set(AccessProof::REQUEST_ATTRIBUTE, self::davProof($hint));
             }
         } catch (ContextDenied) {
             return $dav ? new Response(status: 401, headers: $headers + ['WWW-Authenticate' => 'Basic realm="FlexCRM CalDAV"'])
@@ -98,7 +99,7 @@ final readonly class CalendarCredentialAdmission implements CalendarCredentialRo
                 'scope' => ['companyId' => $scope->scopeId, 'companyMode' => 'scoped', 'actorId' => $scope->actorId,
                     'activeRoleId' => $scope->activeRoleId, 'activeRoleSlug' => $scope->activeRoleSlug, 'orgEpoch' => $orgEpoch],
             ])) {
-            throw new CalendarProblem('cal.unavailable', 503, 'Calendar credential routing is unavailable.');
+            throw CalendarProblems::fromCode('cal.unavailable', 503, 'Calendar credential routing is unavailable.');
         }
     }
 
@@ -122,7 +123,7 @@ final readonly class CalendarCredentialAdmission implements CalendarCredentialRo
         );
     }
 
-    private static function davProof(array $hint): AccessProofContract
+    private static function davProof(array $hint): AccessProof
     {
         $scope = $hint['scope'];
         $proof = $hint['proof'];

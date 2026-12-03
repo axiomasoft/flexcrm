@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\Workflows\Infrastructure\Persistence\Http;
 
 use Closure;
 use FlexChassis\Wire\WireError;
-use FlexCrm\Modules\Workflows\Domain\Runtime\WorkflowProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -18,8 +18,8 @@ final class WorkflowHttpBoundary
     {
         try {
             return $next($request);
-        } catch (WorkflowProblem|WireError $error) {
-            $status = $error->status;
+        } catch (DomainProblem|WireError $error) {
+            $status = ($error instanceof DomainProblem ? $error->httpStatus() : $error->status);
             $code = $error->errorCode;
         } catch (QueryException $query) {
             [$status, $code] = match ($query->errorInfo[0] ?? null) {

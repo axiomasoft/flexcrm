@@ -7,12 +7,12 @@ namespace FlexCrm\Modules\Entitlements\Application\Actions;
 use Closure;
 use DateTimeImmutable;
 use FlexCrm\Modules\Entitlements\Application\AuthorityGrant;
-use FlexCrm\Modules\Entitlements\Application\Ports\CanonicalizerPort;
-use FlexCrm\Modules\Entitlements\Application\Ports\DeadlinePort;
-use FlexCrm\Modules\Entitlements\Application\Ports\SnapshotFailurePort;
-use FlexCrm\Modules\Entitlements\Application\Ports\SnapshotRepositoryPort;
-use FlexCrm\Modules\Entitlements\Application\Ports\SnapshotWireAuthorityPort;
-use FlexCrm\Modules\Entitlements\Application\Ports\VerticalSlotRepositoryPort;
+use FlexCrm\Modules\Entitlements\Application\Ports\JsonCanonicalizer;
+use FlexCrm\Modules\Entitlements\Application\Ports\DeadlineClock;
+use FlexCrm\Modules\Entitlements\Application\Ports\SnapshotFailureRecorder;
+use FlexCrm\Modules\Entitlements\Application\Ports\SnapshotRepository;
+use FlexCrm\Modules\Entitlements\Application\Ports\SnapshotWireAuthority;
+use FlexCrm\Modules\Entitlements\Application\Ports\VerticalSlotRepository;
 use FlexCrm\Modules\Entitlements\Application\Services\SnapshotLifecycleService;
 use FlexCrm\Modules\Entitlements\Application\Snapshot\SnapshotActionResult;
 use FlexCrm\Modules\Entitlements\Application\Snapshot\SnapshotWireIdentity;
@@ -24,12 +24,12 @@ final readonly class AssignVerticalSlotAction
 {
     public function __construct(
         private TariffCatalog $catalog,
-        private SnapshotWireAuthorityPort $authority,
-        private SnapshotRepositoryPort $store,
+        private SnapshotWireAuthority $authority,
+        private SnapshotRepository $store,
         private SnapshotLifecycleService $snapshots,
-        private VerticalSlotRepositoryPort $slots,
-        private CanonicalizerPort $jcs,
-        private SnapshotFailurePort $errors,
+        private VerticalSlotRepository $slots,
+        private JsonCanonicalizer $jcs,
+        private SnapshotFailureRecorder $errors,
         private string $spaceId,
     ) {}
 
@@ -37,7 +37,7 @@ final readonly class AssignVerticalSlotAction
         SnapshotWireRequestContext $request,
         stdClass $body,
         SnapshotWireIdentity $command,
-        DeadlinePort $deadline,
+        DeadlineClock $deadline,
     ): SnapshotActionResult {
         $effective = $this->validatePayload($body);
         $grant = $this->authorize($request);

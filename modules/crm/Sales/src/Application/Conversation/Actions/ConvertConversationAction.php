@@ -5,9 +5,10 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Sales\Application\Conversation\Actions;
 
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Sales\Application\Stage\Actions\CreateSalesRecordAction;
-use FlexCrm\Modules\Sales\Contracts\CrmProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
 use FlexCrm\Modules\Sales\Domain\Stage\SalesEntity;
 use Illuminate\Database\Query\Builder;
 
@@ -15,7 +16,7 @@ final readonly class ConvertConversationAction
 {
     public function __construct(
         private ScopedDatabasePort $database,
-        private AccessPipelinePort $access,
+        private AccessPipeline $access,
         private CreateSalesRecordAction $requests,
     ) {}
 
@@ -33,7 +34,7 @@ final readonly class ConvertConversationAction
                 if ($current->version !== $version || $current->status !== 'assigned'
                     || $current->assigned_user_id !== $facts['owner_id'] || $current->queue_department_id !== $facts['department_id']
                     || $current->channel_type !== $row->channel_type) {
-                    throw new CrmProblem('occ_version_drift', 409, 'The conversation changed. Refresh and retry.');
+                    throw SalesProblems::fromCode('occ_version_drift', 409, 'The conversation changed. Refresh and retry.');
                 }
                 $db = $this->database->connection();
                 $conversation->update(['status' => 'linked', 'version' => $db->raw('version + 1'),
@@ -49,8 +50,8 @@ final readonly class ConvertConversationAction
             ->where(['company_id' => $this->database->scope()->scopeId, 'id' => $id]);
     }
 
-    private static function missing(): CrmProblem
+    private static function missing(): DomainProblem
     {
-        return new CrmProblem('resource_not_found', 404, 'The conversation is unavailable.');
+        return SalesProblems::fromCode('resource_not_found', 404, 'The conversation is unavailable.');
     }
 }

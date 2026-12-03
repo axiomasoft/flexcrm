@@ -4,15 +4,16 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Presentation\Http\Controllers;
 
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Organization\Domain\Problems\OrganizationProblems;
 use FlexChassis\Kernel\Entitlements\LocalEntityCapPort;
 use FlexChassis\Wire\WireError;
-use FlexCrm\Modules\Organization\Application\Ports\OrgTransactionPort;
-use FlexCrm\Modules\Organization\Contracts\DepartmentTreeServiceInterface;
-use FlexCrm\Modules\Organization\Application\Ports\OrgDirectoryWriterPort;
-use FlexCrm\Modules\Organization\Contracts\AccessProofContract;
+use FlexCrm\Modules\Organization\Application\Ports\OrgTransaction;
+use FlexCrm\Modules\Organization\Contracts\DepartmentTreeService;
+use FlexCrm\Modules\Organization\Application\Ports\OrgDirectoryWriter;
+use FlexCrm\Modules\Organization\Contracts\AccessProof;
 use FlexCrm\Modules\Organization\Presentation\Http\Requests\OrgCommand;
 use FlexCrm\Modules\Organization\Presentation\Http\Requests\OrgHttpContext;
-use FlexCrm\Modules\Organization\Presentation\Http\Requests\OrgProblem;
 use FlexCrm\Modules\Organization\Presentation\Http\Requests\OrgRead;
 use FlexCrm\Modules\Organization\Presentation\Http\Requests\OrgRequest;
 use FlexCrm\Modules\Organization\Presentation\Http\Support\EtagPreconditionGuard;
@@ -25,9 +26,9 @@ final readonly class DepartmentController
     public function __construct(
         private OrgHttpContext $context,
         private OrgRead $read,
-        private OrgTransactionPort $transactions,
-        private OrgDirectoryWriterPort $writer,
-        private DepartmentTreeServiceInterface $departments,
+        private OrgTransaction $transactions,
+        private OrgDirectoryWriter $writer,
+        private DepartmentTreeService $departments,
         private OrgCommand $commands,
         private EtagPreconditionGuard $etags,
         private LocalEntityCapPort $quotas,
@@ -59,8 +60,8 @@ final readonly class DepartmentController
         $input = OrgRequest::input($request, ['name' => 'required|string|max:200', ...self::fields()]);
 
         try {
-            $proof = $request->attributes->get(AccessProofContract::REQUEST_ATTRIBUTE);
-            $minimumEpoch = $proof instanceof AccessProofContract ? $proof->policyEpoch() : 1;
+            $proof = $request->attributes->get(AccessProof::REQUEST_ATTRIBUTE);
+            $minimumEpoch = $proof instanceof AccessProof ? $proof->policyEpoch() : 1;
             $quota = $this->quotas->prepare($actor->accountId, 'org.department.create', 'org.departments.max', $minimumEpoch);
 
             return $this->commands->local($request, $actor, function () use ($request, $actor, $input, $quota): array {
@@ -72,7 +73,7 @@ final readonly class DepartmentController
                 return $this->receipt($request, $node->id, status: 201);
             });
         } catch (WireError $error) {
-            throw new OrgProblem($error->errorCode, $error->status, $error->retryable);
+            throw OrganizationProblems::fromCode($error->errorCode, $error->httpStatus(), $error->isRetryable());
         }
     }
 
@@ -82,7 +83,7 @@ final readonly class DepartmentController
         $id = OrgRequest::id($id);
         $input = OrgRequest::input($request, ['name' => 'sometimes|required|string|max:200', ...self::fields()]);
         if ($input === []) {
-            throw new OrgProblem('validation_failed', 422);
+            throw OrganizationProblems::fromCode('validation_failed', 422);
         }
 
         return $this->commands->local($request, $actor, function () use ($request, $actor, $id, $input): array {
@@ -126,7 +127,7 @@ final readonly class DepartmentController
             }
             $current = $this->writer->lockDepartmentMember($actor->companyId, $id, $data['user_id']);
             if ($request->isMethod('PATCH') && $current === null) {
-                throw new OrgProblem('resource_not_found', 404);
+                throw OrganizationProblems::fromCode('resource_not_found', 404);
             }
             $this->assertHead($actor->companyId, $data['user_id']);
             $member = $this->departments->assignMember($actor, $actor->companyId, $id, $data['user_id'],
@@ -148,14 +149,14 @@ final readonly class DepartmentController
     private function assertHead(string $company, ?string $id): void
     {
         if ($id !== null && !$this->writer->hasCompanyMember($company, $id)) {
-            throw new OrgProblem('resource_not_found', 404);
+            throw OrganizationProblems::fromCode('resource_not_found', 404);
         }
     }
 
     private function assertCompany(string $scope, string $company): void
     {
         if ($scope !== $company) {
-            throw new OrgProblem('tenant_scope_mismatch', 403);
+            throw OrganizationProblems::fromCode('tenant_scope_mismatch', 403);
         }
     }
 

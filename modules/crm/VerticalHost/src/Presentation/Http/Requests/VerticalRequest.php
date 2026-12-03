@@ -8,24 +8,24 @@ use FlexChassis\Kernel\Database\ScopedDatabasePort;
 use FlexChassis\Wire\Signing\WireContext;
 use FlexChassis\Wire\WireError;
 use FlexChassis\Wire\WireProtocol;
-use FlexCrm\Modules\Organization\Contracts\AccessProofContract;
+use FlexCrm\Modules\Organization\Contracts\AccessProof;
 use Illuminate\Http\Request;
 
 final readonly class VerticalRequest
 {
     public function __construct(private ScopedDatabasePort $database, private WireProtocol $wire) {}
 
-    public function proof(Request $request): AccessProofContract
+    public function proof(Request $request): AccessProof
     {
-        $proof = $request->attributes->get(AccessProofContract::REQUEST_ATTRIBUTE);
-        if (!$proof instanceof AccessProofContract) {
+        $proof = $request->attributes->get(AccessProof::REQUEST_ATTRIBUTE);
+        if (!$proof instanceof AccessProof) {
             throw new WireError('unauthenticated', 401, 'An authenticated tenant principal is required.');
         }
 
         return $proof;
     }
 
-    public function owner(Request $request): AccessProofContract
+    public function owner(Request $request): AccessProof
     {
         $proof = $this->proof($request);
         $this->database->run(function () use ($proof): void {
@@ -40,7 +40,7 @@ final readonly class VerticalRequest
         return $proof;
     }
 
-    public function filesContext(AccessProofContract $proof): WireContext
+    public function filesContext(AccessProof $proof): WireContext
     {
         $scope = $this->database->run(fn () => $this->database->scope());
 

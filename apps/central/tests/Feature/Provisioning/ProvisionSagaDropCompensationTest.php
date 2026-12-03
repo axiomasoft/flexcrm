@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\ControlPlane\Tests\Feature\Provisioning;
 
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Outbox\Intent\UuidV7;
 use FlexCrm\Modules\Provisioning\Infrastructure\PostgresProvisioningCatalog;
 use FlexCrm\Modules\Provisioning\Contracts\ProvisionAccountCommand;
-use FlexCrm\Modules\Provisioning\Domain\ActivatedDatabaseDropForbiddenException;
 use FlexCrm\Modules\Provisioning\Domain\ProvisioningSaga;
 use FlexCrm\Modules\Provisioning\Domain\SagaState;
 use FlexCrm\Modules\Provisioning\Infrastructure\TenantDatabaseCloner;
@@ -33,7 +33,7 @@ final class ProvisionSagaDropCompensationTest extends TestCase
         self::assertSame(12, count(SagaState::cases()));
         self::assertFalse(SagaState::Compensating->allows(SagaState::Activated));
         self::assertTrue(SagaState::FailedCompensated->terminal());
-        $this->expectException(ActivatedDatabaseDropForbiddenException::class);
+        $this->expectException(DomainProblem::class);
         ProvisioningSaga::assertUnactivated((object) ['activated_at' => '2026-11-29T18:00:00Z', 'status' => 'provisioning']);
     }
 
@@ -101,7 +101,8 @@ final class ProvisionSagaDropCompensationTest extends TestCase
                     static fn () => self::fail('The activated guard must run before the drop callback.'),
                 );
                 self::fail('An activated account was accepted for compensation.');
-            } catch (ActivatedDatabaseDropForbiddenException) {
+            } catch (DomainProblem $problem) {
+                self::assertSame('provisioning.activated_database_drop_forbidden', $problem->errorCode);
                 self::assertSame(1, $fixture->physicalCount($receipt['db_name']));
             }
         } finally {

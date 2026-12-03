@@ -7,7 +7,8 @@ namespace FlexCrm\Modules\Sales\Presentation\Http\Controllers;
 use FlexCrm\Modules\Sales\Application\Consent\Services\MarketingConsentService;
 use FlexCrm\Modules\Sales\Application\Consent\SuppressionReason;
 use FlexCrm\Modules\Sales\Application\Consent\Ports\UnsubscribeTokenResolver;
-use FlexCrm\Modules\Sales\Contracts\CrmProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
 use Symfony\Component\HttpFoundation\Response;
 
 final readonly class UnsubscribeController
@@ -18,7 +19,7 @@ final readonly class UnsubscribeController
     {
         $recipient = $this->tokens->resolve($token);
         if ($recipient === null) {
-            throw new CrmProblem('authorization_denied', 403, 'The unsubscribe token is unavailable.');
+            throw SalesProblems::fromCode('authorization_denied', 403, 'The unsubscribe token is unavailable.');
         }
 
         $this->consent->suppressAndRevoke($recipient['recipient_id'], $recipient['list_id'], SuppressionReason::Unsubscribe);

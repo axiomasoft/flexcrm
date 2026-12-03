@@ -15,7 +15,7 @@ use FlexChassis\Runtime\FileSecrets;
 use FlexCrm\Modules\Audit\Contracts\AuditAnchor;
 use FlexCrm\Modules\Audit\Contracts\AuditArchiveStorage;
 use FlexCrm\Modules\Audit\Contracts\AuditSubjectEncryption;
-use FlexCrm\Modules\Audit\Contracts\EventPublisherPort;
+use FlexCrm\Modules\Audit\Contracts\EventPublisher;
 use FlexCrm\Modules\Audit\Infrastructure\Security\AuditEncryptionPolicy;
 use FlexCrm\Modules\Audit\Infrastructure\Security\AuditSignedGrant;
 use FlexCrm\Modules\Audit\Infrastructure\Security\AuditWireAdmission;
@@ -72,7 +72,7 @@ final class AuditTransportBindings
             return new NatsJetStreamTriggerSeam(new AfterCommitDirtySetPublisher($writer, $signal), $signal,
                 $writer, NatsJetStreamEventPublisher::router(), $app->make(NatsPublishBridgeInterface::class));
         });
-        $app->bindIf(EventPublisherPort::class, static fn (Application $app): EventPublisherPort =>
+        $app->bindIf(EventPublisher::class, static fn (Application $app): EventPublisher =>
             $app->make($app->bound(NatsPublishBridgeInterface::class) ? NatsJetStreamEventPublisher::class : PostgresOutboxEventPublisher::class));
     }
 }

@@ -14,9 +14,9 @@ use Billium\Core\Enums\Modules\ModuleOperationClass;
 use Billium\Core\Enums\Runtime\FinancialMode;
 use FlexCrm\Modules\Billing\Application\ExecuteBillingOperationHandler;
 use FlexCrm\Modules\Billing\Application\VerifyAdmissionTokenHandler;
-use FlexCrm\Modules\Billing\Contracts\FinancialAdmissionPort;
-use FlexCrm\Modules\Billing\Contracts\RlsContextScopePort;
-use FlexCrm\Modules\Billing\Domain\BillingAdmissionDeniedException;
+use FlexCrm\Modules\Billing\Contracts\FinancialAdmission;
+use FlexCrm\Modules\Billing\Contracts\RlsContextScope;
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Billing\Domain\FinancialAdmissionGuard;
 use FlexCrm\Modules\Billing\Infrastructure\BilliumOperationRunnerAdapter;
 use FlexCrm\Modules\Billing\Infrastructure\FileSecretsAdmissionTokenProvider;
@@ -86,7 +86,7 @@ final class BilliumOperationRunnerTest extends TestCase
     {
         $runner = $this->createMock(OperationRunner::class);
         $runner->expects($this->never())->method('run');
-        $this->expectException(BillingAdmissionDeniedException::class);
+        $this->expectException(DomainProblem::class);
 
         $this->handler($runner, $this->session(), stale: true)
             ->handle($this->operation(), static fn () => null);
@@ -101,7 +101,7 @@ final class BilliumOperationRunnerTest extends TestCase
     {
         return new FileSecretsAdmissionTokenProvider(
             $this->createStub(DatabaseManager::class),
-            $this->createStub(RlsContextScopePort::class),
+            $this->createStub(RlsContextScope::class),
         );
     }
 
@@ -116,7 +116,7 @@ final class BilliumOperationRunnerTest extends TestCase
         $databases = $this->createStub(DatabaseManager::class);
         $databases->method('connection')->willReturn($db);
         $databases->method('getConnections')->willReturn(['billing' => $db]);
-        $token = $this->createStub(FinancialAdmissionPort::class);
+        $token = $this->createStub(FinancialAdmission::class);
         $token->method('readClaims')->willReturn(self::CURRENT + [
             'processRef' => 'process-a',
             'nonce' => 'nonce-a',

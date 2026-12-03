@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Entitlements\Infrastructure\Tariffler;
 
 use DateInterval;
-use FlexCrm\Modules\Entitlements\Application\Ports\CatalogRepositoryPort;
+use FlexCrm\Modules\Entitlements\Application\Ports\CatalogRepository;
 use FlexCrm\Modules\Entitlements\Domain\CatalogVersion;
 use FlexCrm\Modules\Entitlements\Domain\TariffCatalog;
 use FlexCrm\Modules\Entitlements\Infrastructure\Database\CentralDatabase;
@@ -22,7 +22,7 @@ use Tariffler\Core\Enums\RuleState;
 use Tariffler\Core\Storage\CatalogStore;
 use Tariffler\Core\Storage\CommandJournal;
 
-final readonly class TarifflerCatalogRepository implements CatalogRepositoryPort
+final readonly class TarifflerCatalogRepository implements CatalogRepository
 {
     public function __construct(
         private CentralDatabase $database,

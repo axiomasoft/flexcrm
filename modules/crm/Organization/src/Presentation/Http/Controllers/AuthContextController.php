@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Presentation\Http\Controllers;
 
+use FlexCrm\Modules\Organization\Domain\Problems\OrganizationProblems;
 use FlexCrm\Modules\Organization\Application\AccountSwitcherFacade;
 use FlexCrm\Modules\Organization\Application\LocaleResolver;
-use FlexCrm\Modules\Organization\Application\Ports\OrgTransactionPort;
-use FlexCrm\Modules\Organization\Application\Ports\OrgDirectoryRepositoryPort;
-use FlexCrm\Modules\Organization\Contracts\AccessProofContract;
+use FlexCrm\Modules\Organization\Application\Ports\OrgTransaction;
+use FlexCrm\Modules\Organization\Application\Ports\OrgDirectoryRepository;
+use FlexCrm\Modules\Organization\Contracts\AccessProof;
 use FlexCrm\Modules\Organization\Presentation\Http\Requests\OrgHttpContext;
-use FlexCrm\Modules\Organization\Presentation\Http\Requests\OrgProblem;
 use FlexCrm\Modules\Organization\Presentation\Http\Requests\OrgRequest;
 use FlexCrm\Modules\Organization\Presentation\Http\Resources\OrgResource;
 use Illuminate\Http\JsonResponse;
@@ -20,8 +20,8 @@ final readonly class AuthContextController
 {
     public function __construct(
         private OrgHttpContext $context,
-        private OrgTransactionPort $transactions,
-        private OrgDirectoryRepositoryPort $directory,
+        private OrgTransaction $transactions,
+        private OrgDirectoryRepository $directory,
         private LocaleResolver $locale,
         private AccountSwitcherFacade $switcher,
     ) {}
@@ -30,11 +30,11 @@ final readonly class AuthContextController
     {
         $actor = $this->context->actor($request, 'identity.me');
         $locale = $this->locale->resolve($actor);
-        $proof = $request->attributes->get(AccessProofContract::REQUEST_ATTRIBUTE);
+        $proof = $request->attributes->get(AccessProof::REQUEST_ATTRIBUTE);
         $result = $this->transactions->run(function () use ($actor, $locale, $request, $proof): array {
             $row = $this->directory->profile($actor->actorId, OrgResource::PROFILE);
             if ($row === null) {
-                throw new OrgProblem('membership_revoked', 403);
+                throw OrganizationProblems::fromCode('membership_revoked', 403);
             }
             $row->locale = $locale;
             $row->profile_version = (int) $row->profile_version;
@@ -82,7 +82,7 @@ final readonly class AuthContextController
             }
         }
         if (!isset($headers['Cookie'])) {
-            throw new OrgProblem('interactive_session_required', 403);
+            throw OrganizationProblems::fromCode('interactive_session_required', 403);
         }
         $headers['Cookie'] = implode('; ', $headers['Cookie']);
 

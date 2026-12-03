@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Spreadsheets\Tests;
 
-use FlexChassis\Kernel\Ports\TariffGatePort;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexChassis\Kernel\Entitlements\TariffGatePort;
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
 use FlexCrm\Modules\Spreadsheets\Application\Command\Actions\CommitSheetCommandAction;
 use FlexCrm\Modules\Spreadsheets\Application\Command\Services\CalculateSheetCommandService;
@@ -13,17 +14,16 @@ use FlexCrm\Modules\Spreadsheets\Application\Token\TariffEntitlementRestriction;
 use FlexCrm\Modules\Spreadsheets\Contracts\SheetScope;
 use FlexCrm\Modules\Spreadsheets\Contracts\SheetTarget;
 use FlexCrm\Modules\Spreadsheets\Domain\Command\ConditionalFormattingShift;
-use FlexCrm\Modules\Spreadsheets\Domain\Command\SheetCommandCalculatorPort;
+use FlexCrm\Modules\Spreadsheets\Domain\Command\SheetCommandCalculator;
 use FlexCrm\Modules\Spreadsheets\Domain\Command\SheetCommandInput;
 use FlexCrm\Modules\Spreadsheets\Domain\Command\SheetCommandJournal;
 use FlexCrm\Modules\Spreadsheets\Domain\Command\SheetCommandState;
-use FlexCrm\Modules\Spreadsheets\Domain\Command\SheetDocumentMutationPort;
-use FlexCrm\Modules\Spreadsheets\Domain\Command\SheetLockedMutationPort;
+use FlexCrm\Modules\Spreadsheets\Domain\Command\SheetDocumentMutation;
+use FlexCrm\Modules\Spreadsheets\Domain\Command\SheetLockedMutation;
 use FlexCrm\Modules\Spreadsheets\Domain\Command\SheetMarker;
 use FlexCrm\Modules\Spreadsheets\Domain\Command\SheetPermissionFence;
-use FlexCrm\Modules\Spreadsheets\Domain\Shared\IdleTransactionPort;
-use FlexCrm\Modules\Spreadsheets\Domain\Shared\SpreadsheetProblem;
-use FlexCrm\Modules\Spreadsheets\Domain\Shared\UniqueIdGeneratorPort;
+use FlexCrm\Modules\Spreadsheets\Domain\Shared\IdleTransaction;
+use FlexCrm\Modules\Spreadsheets\Domain\Shared\UniqueIdGenerator;
 use FlexCrm\Modules\Spreadsheets\Infrastructure\Runtime\GuardedWorkbookRuntime;
 use FlexCrm\Modules\Spreadsheets\Infrastructure\Runtime\OutsideDatabaseTransaction;
 use FlexCrm\Modules\Spreadsheets\Infrastructure\Vaulter\JcsCanonicalJsonAdapter;
@@ -64,9 +64,9 @@ final class WorkbookCommandZeroIoInTxAndCfShiftGateTest extends TestCase
 
         $gate = $this->createMock(TariffGatePort::class);
         $gate->expects(self::never())->method('hasFeature');
-        $docs = $this->createMock(SheetDocumentMutationPort::class);
+        $docs = $this->createMock(SheetDocumentMutation::class);
         $docs->expects(self::never())->method('run');
-        $calc = $this->createMock(SheetCommandCalculatorPort::class);
+        $calc = $this->createMock(SheetCommandCalculator::class);
         $calc->expects(self::never())->method('apply');
 
         $action = $this->buildCommitAction(new OutsideDatabaseTransaction($database), $gate, $this->createStub(SheetPermissionFence::class), $docs, $this->createStub(SheetCommandJournal::class), $calc);
@@ -104,10 +104,14 @@ final class WorkbookCommandZeroIoInTxAndCfShiftGateTest extends TestCase
         try {
             $gate->prepare($workbook, [$command], false);
             self::fail('A shift must prompt for confirmation.');
-        } catch (SpreadsheetProblem $problem) {
-            self::assertSame(409, $problem->status);
-            self::assertSame('CF_SHIFT_GATE_CUSTOM_FORMULA', $problem->problem);
-            self::assertEquals([['cfId' => 'deadline', 'ranges' => $rule->ranges, 'formula' => '=A1>5']], $problem->detail['conflicts']);
+        } catch (DomainProblem $problem) {
+            self::assertSame(409, $problem->httpStatus());
+            self::assertSame('CF_SHIFT_GATE_CUSTOM_FORMULA', $problem->legacyV1Code());
+            self::assertSame('sheets.cf_shift_gate_custom_formula', $problem->errorCode);
+            self::assertSame(
+                json_encode([['cfId' => 'deadline', 'ranges' => $rule->ranges, 'formula' => '=A1>5']], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
+                $problem->context['conflicts_json'],
+            );
         }
         $retry = $gate->prepare($workbook, [$command], true);
         self::assertEquals([$retained], json_decode($retry->native->resources[0]->data)->main);
@@ -129,11 +133,11 @@ final class WorkbookCommandZeroIoInTxAndCfShiftGateTest extends TestCase
         $state = new SheetCommandState('doc-1', 'n1', SheetCommandState::DOCUMENT_TYPE, 'snapshot', null, false, $marker, true, new stdClass());
         $nextMarker = new SheetMarker(1, 1, str_repeat('b', 64));
 
-        $locked = $this->createMock(SheetLockedMutationPort::class);
+        $locked = $this->createMock(SheetLockedMutation::class);
         $locked->method('snapshot')->willReturn($state);
         $locked->expects(self::once())->method('replace')->willReturn($nextMarker);
 
-        $docs = $this->createStub(SheetDocumentMutationPort::class);
+        $docs = $this->createStub(SheetDocumentMutation::class);
         $docs->method('run')->willReturnCallback(static fn (SheetScope $s, SheetTarget $t, \Closure $work) => $work($locked));
 
         $storedRow = null;
@@ -160,7 +164,7 @@ final class WorkbookCommandZeroIoInTxAndCfShiftGateTest extends TestCase
             }
         });
 
-        $calc = $this->createMock(SheetCommandCalculatorPort::class);
+        $calc = $this->createMock(SheetCommandCalculator::class);
         $calc->method('snapshot')->willReturn($workbook);
         $calc->expects(self::once())->method('apply')->willReturnCallback(static function ($t, $b, stdClass $prepared) {
             self::assertSame([], json_decode($prepared->native->resources[0]->data)->main);
@@ -172,7 +176,7 @@ final class WorkbookCommandZeroIoInTxAndCfShiftGateTest extends TestCase
         $gate->method('hasFeature')->willReturn(true);
 
         $action = $this->buildCommitAction(
-            new class implements IdleTransactionPort {
+            new class implements IdleTransaction {
                 public function assertIdle(): void {}
             },
             $gate,
@@ -214,7 +218,7 @@ final class WorkbookCommandZeroIoInTxAndCfShiftGateTest extends TestCase
 
     public function testDuplicatePermissionCoordinatesAreRejected(): void
     {
-        $this->expectException(SpreadsheetProblem::class);
+        $this->expectException(DomainProblem::class);
         $this->expectExceptionMessage('invalid_command');
         SheetCommandInput::parse(
             '{"pv":{"subject":1,"subject":2}}',
@@ -225,12 +229,12 @@ final class WorkbookCommandZeroIoInTxAndCfShiftGateTest extends TestCase
     }
 
     private function buildCommitAction(
-        IdleTransactionPort $idle,
+        IdleTransaction $idle,
         TariffGatePort $gate,
         SheetPermissionFence $fence,
-        SheetDocumentMutationPort $docs,
+        SheetDocumentMutation $docs,
         SheetCommandJournal $journal,
-        SheetCommandCalculatorPort $calc,
+        SheetCommandCalculator $calc,
     ): CommitSheetCommandAction {
         return new CommitSheetCommandAction(
             $idle,
@@ -239,7 +243,7 @@ final class WorkbookCommandZeroIoInTxAndCfShiftGateTest extends TestCase
             $docs,
             $journal,
             new CalculateSheetCommandService($idle, $calc, new ConditionalFormattingShift(), new JcsCanonicalJsonAdapter(new JcsCanonicalizer())),
-            new class implements UniqueIdGeneratorPort {
+            new class implements UniqueIdGenerator {
                 public function uuid7(): string
                 {
                     return '018f6543-7b11-7b58-a32e-45c5e1b4f51d';

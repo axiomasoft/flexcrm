@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Sales\Tests\Unit;
 
 use FlexCrm\Modules\Sales\Application\Wakeups\Actions\SweepRelationsAction;
-use FlexCrm\Modules\Sales\Application\Wakeups\Ports\RelationsSweepPort;
+use FlexCrm\Modules\Sales\Application\Wakeups\Ports\RelationsSweep;
 use Illuminate\Database\ConnectionInterface;
 use PHPUnit\Framework\TestCase;
 
@@ -14,7 +14,7 @@ final class SweepRelationsActionTest extends TestCase
     public function testPagesOneThousandEdgesAndVerifiesReferencesInChunksOfFiveHundred(): void
     {
         $db = $this->createStub(ConnectionInterface::class);
-        $repo = $this->createMock(RelationsSweepPort::class);
+        $repo = $this->createMock(RelationsSweep::class);
         $rows = [];
         for ($i = 1; $i <= 1000; $i++) {
             $rows[] = ['id' => (string) $i, 'source_type' => 'deal', 'source_id' => 's'.$i, 'target_type' => 'contact', 'target_id' => 't'.$i];
@@ -33,7 +33,7 @@ final class SweepRelationsActionTest extends TestCase
     public function testMissingLookupResultDoesNotArchiveAnEdge(): void
     {
         $db = $this->createStub(ConnectionInterface::class);
-        $repo = $this->createMock(RelationsSweepPort::class);
+        $repo = $this->createMock(RelationsSweep::class);
         $repo->method('batch')->willReturn([
             ['id' => 'edge', 'source_type' => 'deal', 'source_id' => 'existing', 'target_type' => 'remote', 'target_id' => 'unknown'],
         ]);

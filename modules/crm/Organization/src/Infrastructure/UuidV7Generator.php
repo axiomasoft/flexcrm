@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Organization\Infrastructure;
 
 use FlexChassis\Outbox\Intent\UuidV7;
-use FlexCrm\Modules\Organization\Application\Ports\UuidGeneratorPort;
+use FlexCrm\Modules\Organization\Contracts\UuidGenerator;
 
-final class UuidV7Generator implements UuidGeneratorPort
+final class UuidV7Generator implements UuidGenerator
 {
     public function nextUuidV7(): string
     {

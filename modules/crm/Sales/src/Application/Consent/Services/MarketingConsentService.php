@@ -8,7 +8,8 @@ use Closure;
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
 use FlexCrm\Modules\Sales\Application\Consent\Ports\MarketingConsentStore;
 use FlexCrm\Modules\Sales\Application\Consent\SuppressionReason;
-use FlexCrm\Modules\Sales\Contracts\CrmProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
 use Illuminate\Database\Connection;
 
 final readonly class MarketingConsentService
@@ -20,7 +21,7 @@ final readonly class MarketingConsentService
         $this->forRecipient($recipientId, $listId, function (Connection $db) use ($recipientId, $listId, $deliveryId): void {
             if ($this->store->suppressionLiftMode($db, $recipientId, $listId) !== null
                 || !$this->store->hasActiveConsent($db, $recipientId, $listId)) {
-                throw new CrmProblem('marketing_consent_required', 403, 'An active marketing consent is required.');
+                throw SalesProblems::fromCode('marketing_consent_required', 403, 'An active marketing consent is required.');
             }
 
             $this->store->stageDelivery($db, $recipientId, $listId, $deliveryId);
@@ -41,7 +42,7 @@ final readonly class MarketingConsentService
         $this->forRecipient($recipientId, $listId, function (Connection $db) use ($recipientId, $listId): void {
             $liftMode = $this->store->suppressionLiftMode($db, $recipientId, $listId);
             if ($liftMode !== null && $liftMode !== SuppressionReason::Unsubscribe->liftMode()) {
-                throw new CrmProblem('suppression_manual_lift_required', 409, 'Manual review is required to lift this suppression.');
+                throw SalesProblems::fromCode('suppression_manual_lift_required', 409, 'Manual review is required to lift this suppression.');
             }
 
             $this->store->restoreConsent($db, $recipientId, $listId);
@@ -54,7 +55,7 @@ final readonly class MarketingConsentService
         $this->database->run(function () use ($recipientId, $listId, $work): void {
             $scope = $this->database->scope();
             if ($scope->scopeId === null || $scope->scopeMode->isSystem()) {
-                throw new CrmProblem('authorization_denied', 403, 'Marketing consent requires a verified company scope.');
+                throw SalesProblems::fromCode('authorization_denied', 403, 'Marketing consent requires a verified company scope.');
             }
             $db = $this->database->connection();
             $this->store->lockRecipient($db, $recipientId, $listId);

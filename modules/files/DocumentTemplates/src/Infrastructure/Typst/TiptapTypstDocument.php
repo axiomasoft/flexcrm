@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentTemplates\Infrastructure\Typst;
 
-use FlexCrm\Modules\DocumentTemplates\Domain\Render\RenderProblem;
+use FlexCrm\Modules\DocumentTemplates\Domain\Problems\DocumentTemplatesProblems;
 use JsonException;
 use stdClass;
 
@@ -14,15 +14,15 @@ final class TiptapTypstDocument
     public function compile(string $source): array
     {
         if (strlen($source) > 1_048_576) {
-            throw new RenderProblem('template_security_violation');
+            throw DocumentTemplatesProblems::fromCode('template_security_violation');
         }
         try {
             $root = json_decode($source, depth: 40, flags: JSON_THROW_ON_ERROR);
         } catch (JsonException) {
-            throw new RenderProblem('template_security_violation');
+            throw DocumentTemplatesProblems::fromCode('template_security_violation');
         }
         if (!$root instanceof stdClass || ($root->type ?? null) !== 'doc') {
-            throw new RenderProblem('template_security_violation');
+            throw DocumentTemplatesProblems::fromCode('template_security_violation');
         }
         $strings = [];
         $remaining = 10_000;
@@ -41,11 +41,11 @@ final class TiptapTypstDocument
     private function node(mixed $node, array &$strings, int &$remaining, int $depth): string
     {
         if (!$node instanceof stdClass || !is_string($node->type ?? null) || --$remaining < 0 || $depth > 24) {
-            throw new RenderProblem('template_security_violation');
+            throw DocumentTemplatesProblems::fromCode('template_security_violation');
         }
         if ($node->type === 'text') {
             if (!is_string($node->text ?? null)) {
-                throw new RenderProblem('template_security_violation');
+                throw DocumentTemplatesProblems::fromCode('template_security_violation');
             }
             $text = '#text(data.at('.count($strings).'))';
             $strings[] = $node->text;
@@ -55,7 +55,7 @@ final class TiptapTypstDocument
                     'italic' => '#emph['.$text.']',
                     'strike' => '#strike['.$text.']',
                     'underline' => '#underline['.$text.']',
-                    default => throw new RenderProblem('template_security_violation'),
+                    default => throw DocumentTemplatesProblems::fromCode('template_security_violation'),
                 };
             }
 
@@ -63,7 +63,7 @@ final class TiptapTypstDocument
         }
         $children = $node->content ?? [];
         if (!is_array($children)) {
-            throw new RenderProblem('template_security_violation');
+            throw DocumentTemplatesProblems::fromCode('template_security_violation');
         }
         if ($node->type === 'table') {
             return $this->table($children, $strings, $remaining, $depth);
@@ -83,7 +83,7 @@ final class TiptapTypstDocument
             'bulletList' => $this->collection('list', $rendered),
             'orderedList' => $this->collection('enum', $rendered),
             'horizontalRule' => "#line(length: 100%)\n",
-            default => throw new RenderProblem('template_security_violation'),
+            default => throw DocumentTemplatesProblems::fromCode('template_security_violation'),
         };
     }
 
@@ -99,23 +99,23 @@ final class TiptapTypstDocument
         foreach ($rows as $row) {
             if (!$row instanceof stdClass || ($row->type ?? null) !== 'tableRow' || !is_array($row->content ?? null)
                 || --$remaining < 0 || count($row->content) < 1 || count($row->content) > 16) {
-                throw new RenderProblem('template_security_violation');
+                throw DocumentTemplatesProblems::fromCode('template_security_violation');
             }
             $columns ??= count($row->content);
             if ($columns !== count($row->content)) {
-                throw new RenderProblem('template_security_violation');
+                throw DocumentTemplatesProblems::fromCode('template_security_violation');
             }
             foreach ($row->content as $cell) {
                 if (!$cell instanceof stdClass || !in_array($cell->type ?? null, ['tableCell', 'tableHeader'], true)
                     || ($cell->attrs->colspan ?? 1) !== 1 || ($cell->attrs->rowspan ?? 1) !== 1) {
-                    throw new RenderProblem('template_security_violation');
+                    throw DocumentTemplatesProblems::fromCode('template_security_violation');
                 }
                 $contents = $this->node($cell, $strings, $remaining, $depth + 2);
                 $output[] = $cell->type === 'tableHeader' ? '[#strong['.$contents.']]' : '['.$contents.']';
             }
         }
         if ($columns === null) {
-            throw new RenderProblem('template_security_violation');
+            throw DocumentTemplatesProblems::fromCode('template_security_violation');
         }
 
         return '#table(columns: '.$columns.', '.implode(', ', $output).")\n";
@@ -125,12 +125,12 @@ final class TiptapTypstDocument
     private function markNames(mixed $marks): array
     {
         if (!is_array($marks) || count($marks) > 4) {
-            throw new RenderProblem('template_security_violation');
+            throw DocumentTemplatesProblems::fromCode('template_security_violation');
         }
 
         return array_map(static function (mixed $mark): string {
             if (!$mark instanceof stdClass || !is_string($mark->type ?? null)) {
-                throw new RenderProblem('template_security_violation');
+                throw DocumentTemplatesProblems::fromCode('template_security_violation');
             }
 
             return $mark->type;
@@ -141,7 +141,7 @@ final class TiptapTypstDocument
     {
         $level = $node->attrs->level ?? 1;
 
-        return is_int($level) && $level >= 1 && $level <= 6 ? $level : throw new RenderProblem('template_security_violation');
+        return is_int($level) && $level >= 1 && $level <= 6 ? $level : throw DocumentTemplatesProblems::fromCode('template_security_violation');
     }
 
     /** @param list<string> $items */

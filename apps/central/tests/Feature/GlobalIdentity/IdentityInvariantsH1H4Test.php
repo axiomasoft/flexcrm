@@ -18,7 +18,7 @@ use FlexChassis\Testing\TestRunJournal;
 use FlexCrm\Modules\Identity\Application\Ed25519AssertionIssuer;
 use FlexCrm\Modules\Identity\Contracts\TenantInvitationAcceptor;
 use FlexCrm\Modules\Identity\Domain\Identifier;
-use FlexCrm\Modules\Identity\Domain\IdentityProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Identity\Infrastructure\GlobalIdentityServiceProvider;
 use FlexCrm\Modules\Identity\Infrastructure\IdentityService;
 use FlexCrm\Modules\Identity\Infrastructure\InvitationService;
@@ -62,9 +62,9 @@ final class IdentityInvariantsH1H4Test extends TestCase
             try {
                 $fixture->identity('email@acme.ru', '+79999999999');
                 self::fail('The active normalized email must be unique.');
-            } catch (IdentityProblem $error) {
-                self::assertSame(409, $error->status);
-                self::assertSame('identity_email_exists', $error->errorCode);
+            } catch (DomainProblem $error) {
+                self::assertSame(409, $error->httpStatus());
+                self::assertSame('identity.email_exists', $error->errorCode);
             }
             $fixture->db->table('identity.cp_identities')->where('id', $first)->update(['deleted_at' => now()]);
             self::assertNotSame($first, $fixture->identity('email@acme.ru'));

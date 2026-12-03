@@ -16,12 +16,12 @@ use FlexChassis\Runtime\ScopeAncestrySqlGuard;
 use FlexChassis\Runtime\SqlGuardChain;
 use FlexChassis\Runtime\TenantSqlGuard;
 use FlexChassis\Wire\WireError;
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Tasks\Application\Kpi\Ports\PerformanceRepository;
 use FlexCrm\Modules\Tasks\Application\Task\Ports\TaskDeadlineRepository;
 use FlexCrm\Modules\Tasks\Application\Task\Ports\TaskRepository;
 use FlexCrm\Modules\Tasks\Contracts\WakeupContext;
-use FlexCrm\Modules\Tasks\Contracts\WakeupHandlerInterface;
+use FlexCrm\Modules\Tasks\Contracts\WakeupHandler;
 use FlexCrm\Modules\Tasks\Domain\Task\TaskSnapshot;
 use FlexCrm\Modules\Tasks\Domain\Wakeup\WakeupOutcome;
 use FlexCrm\Modules\Tasks\Domain\Wakeup\WakeupSchedule;
@@ -112,9 +112,9 @@ final class TasksCoreProviderTest extends TestCase
             SchemaSearchPath::from(['tasks']), activeRoleSlug: 'super_admin', scopeGucNoun: 'company',
         ));
         $app->instance(ScopedDatabasePort::class, $database);
-        $access = $this->createMock(AccessPipelinePort::class);
+        $access = $this->createMock(AccessPipeline::class);
         $access->expects(self::never())->method('prepare');
-        $app->instance(AccessPipelinePort::class, $access);
+        $app->instance(AccessPipeline::class, $access);
         $tariff = $this->createMock(TariffGatePort::class);
         $tariff->expects(self::once())->method('requireFeature')->with('account', 'tasks.recurrence_dependencies_kpi')
             ->willThrowException(new WireError('tariff_feature_disabled', 403, 'The feature is disabled.'));
@@ -138,7 +138,7 @@ final class TasksCoreProviderTest extends TestCase
 
             $types = [];
             foreach ($app->tagged(WakeupAndViewsServiceProvider::HANDLERS) as $handler) {
-                self::assertInstanceOf(WakeupHandlerInterface::class, $handler);
+                self::assertInstanceOf(WakeupHandler::class, $handler);
                 $types[] = $handler->type()->value;
             }
             self::assertSame(['tsk.due_reminder', 'tsk.overdue_escalation', 'tsk.kpi_reconcile'], $types);

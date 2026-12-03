@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Presentation\Http\Requests;
 
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Organization\Domain\Problems\OrganizationProblems;
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
 use FlexChassis\Wire\Signing\WireContext;
 use Illuminate\Http\Request;
@@ -17,7 +19,7 @@ final class OrgRequest
     public static function id(mixed $id): string
     {
         if (!is_string($id) || preg_match(WireContext::UUID_V7, $id) !== 1) {
-            throw new OrgProblem('validation_failed', 422);
+            throw OrganizationProblems::fromCode('validation_failed', 422);
         }
 
         return $id;
@@ -30,16 +32,16 @@ final class OrgRequest
             return '{}';
         }
         if (strlen($body) > 32768) {
-            throw new OrgProblem('payload_too_large', 413);
+            throw OrganizationProblems::fromCode('payload_too_large', 413);
         }
 
         try {
             $json = (new JcsCanonicalizer())->canonicalize($body, zeroFloat: true);
         } catch (JsonException) {
-            throw new OrgProblem('invalid_json', 400);
+            throw OrganizationProblems::fromCode('invalid_json', 400);
         }
         if (!str_starts_with($json, '{') || str_contains($json, '\\u0000')) {
-            throw new OrgProblem('invalid_json', 400);
+            throw OrganizationProblems::fromCode('invalid_json', 400);
         }
 
         return $json;
@@ -51,7 +53,7 @@ final class OrgRequest
         $validator = Validator::make($input, $rules);
         $fields = array_filter(array_keys($rules), static fn (string $key): bool => !str_contains($key, '.'));
         if (array_diff(array_keys($input), $fields) !== [] || $validator->fails()) {
-            throw new OrgProblem('validation_failed', 422);
+            throw OrganizationProblems::fromCode('validation_failed', 422);
         }
 
         return $validator->validated();
@@ -61,7 +63,7 @@ final class OrgRequest
     {
         $headers = $request->headers->all('Idempotency-Key');
         if (count($headers) !== 1 || preg_match('/\A[!-~]{1,96}\z/', $headers[0]) !== 1 || str_contains($headers[0], ',')) {
-            throw new OrgProblem('invalid_idempotency_key', 400);
+            throw OrganizationProblems::fromCode('invalid_idempotency_key', 400);
         }
 
         return $headers[0];
@@ -71,7 +73,7 @@ final class OrgRequest
     {
         $input = $request->query->all()['limit'] ?? (string) $default;
         if ((!is_string($input) && !is_int($input)) || preg_match('/\A[1-9][0-9]{0,2}\z/', (string) $input) !== 1 || (int) $input > $max) {
-            throw new OrgProblem('validation_failed', 422);
+            throw OrganizationProblems::fromCode('validation_failed', 422);
         }
 
         return (int) $input;

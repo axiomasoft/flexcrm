@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Sales\Infrastructure\Access;
 
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
-use FlexCrm\Modules\Sales\Contracts\CrmProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
 use JsonException;
 
 final class CrmJsonDecoder
@@ -14,7 +15,7 @@ final class CrmJsonDecoder
     public static function decode(string $raw): array
     {
         if (strlen($raw) > 32768 || !str_starts_with(ltrim($raw), '{')) {
-            throw CrmProblem::invalidInput();
+            throw SalesProblems::invalidInput();
         }
         try {
             // Validate raw bytes before decoding so duplicate keys cannot override authorized fields.
@@ -22,7 +23,7 @@ final class CrmJsonDecoder
 
             return json_decode($canonical, true, 32, JSON_THROW_ON_ERROR);
         } catch (JsonException) {
-            throw CrmProblem::invalidInput();
+            throw SalesProblems::invalidInput();
         }
     }
 
@@ -35,7 +36,7 @@ final class CrmJsonDecoder
                 zeroFloat: true,
             );
         } catch (JsonException) {
-            throw CrmProblem::invalidInput();
+            throw SalesProblems::invalidInput();
         }
 
         return 'jcs-sha256-v1:'.hash('sha256', $canonical);

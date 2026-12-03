@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\Tasks\Application\Task\Actions;
 
 use DateTimeImmutable;
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Tasks\Application\Kpi\Services\TaskPerformanceProjector;
 use FlexCrm\Modules\Tasks\Application\Task\Ports\TaskEventPublisher;
 use FlexCrm\Modules\Tasks\Application\Task\Ports\TaskRepository;
@@ -19,7 +19,7 @@ final readonly class CreateTaskAction
 {
     public function __construct(
         private ScopedDatabasePort $db,
-        private AccessPipelinePort $access,
+        private AccessPipeline $access,
         private TaskRepository $tasks,
         private TaskPerformanceProjector $performance,
         private TaskEventPublisher $events,

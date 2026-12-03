@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Feed\Tests\Unit;
 
-use FlexChassis\Kernel\Ports\TariffGatePort;
+use FlexChassis\Kernel\Entitlements\TariffGatePort;
 use FlexChassis\Outbox\Contracts\ConsumedDelivery;
 use FlexChassis\Outbox\Writer\OutboxWriter;
 use FlexCrm\Modules\Feed\Application\Ports\{ActivityStream, AnnouncementTargets, FeedEvents, FeedTransaction};

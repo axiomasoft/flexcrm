@@ -9,7 +9,7 @@ use FlexCrm\Modules\Provisioning\Application\Actions\CompensateProvisioningSagaA
 use FlexCrm\Modules\Provisioning\Application\Actions\ExecuteTenantBuildStepAction;
 use FlexCrm\Modules\Provisioning\Application\Actions\ReserveAccountQuotaAction;
 use FlexCrm\Modules\Provisioning\Application\Actions\SelectClusterPlacementAction;
-use FlexCrm\Modules\Provisioning\Application\Ports\ClusterPlacementRepositoryPort;
+use FlexCrm\Modules\Provisioning\Application\Ports\ClusterPlacementRepository;
 use FlexCrm\Modules\Provisioning\Application\Ports\ProvisioningSteps;
 use FlexCrm\Modules\Provisioning\Contracts\ProvisionAccountCommand;
 use FlexCrm\Modules\Provisioning\Domain\ProvisioningSaga;
@@ -18,7 +18,7 @@ use FlexCrm\Modules\Provisioning\Domain\SagaState;
 final readonly class PostgresProvisioningSteps implements ProvisioningSteps
 {
     public function __construct(
-        private ClusterPlacementRepositoryPort $placements,
+        private ClusterPlacementRepository $placements,
         private ReserveAccountQuotaAction $reserveAction,
         private SelectClusterPlacementAction $selectClusterAction,
         private ExecuteTenantBuildStepAction $buildStepAction,

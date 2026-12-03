@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Access\Infrastructure\Repositories;
 
-use FlexCrm\Modules\Access\Application\Ports\ResourceAclRepositoryPort;
+use FlexCrm\Modules\Access\Application\Ports\ResourceAclRepository;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Query\Builder;
 
-final readonly class PgResourceAclRepository implements ResourceAclRepositoryPort
+final readonly class PgResourceAclRepository implements ResourceAclRepository
 {
     public function fetchResources(object $db, string $type, array $ids, string $actorId): ?array
     {

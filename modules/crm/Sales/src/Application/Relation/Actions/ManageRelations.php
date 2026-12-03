@@ -6,12 +6,13 @@ namespace FlexCrm\Modules\Sales\Application\Relation\Actions;
 
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
 use FlexChassis\Wire\WireError;
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
-use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcerPort;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
+use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer;
 use FlexCrm\Modules\Sales\Application\Relation\Ports\RelationRepository;
 use FlexCrm\Modules\Sales\Application\Request\Ports\ConversionRepository;
 use FlexCrm\Modules\Sales\Application\Stage\Services\SalesCommandReplay;
-use FlexCrm\Modules\Sales\Contracts\CrmProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
 use FlexCrm\Modules\Sales\Domain\Relation\RelationEndpoint;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Query\Builder;
@@ -22,8 +23,8 @@ final readonly class ManageRelations
 
     public function __construct(
         private ScopedDatabasePort $database,
-        private AccessPipelinePort $access,
-        private FieldPolicyEnforcerPort $fields,
+        private AccessPipeline $access,
+        private FieldPolicyEnforcer $fields,
         private RelationRepository $relations,
         private ConversionRepository $locks,
         private SalesCommandReplay $replay,
@@ -38,8 +39,8 @@ final readonly class ManageRelations
         foreach ($ids as $id) {
             try {
                 $items[] = $this->read($id);
-            } catch (CrmProblem|WireError $error) {
-                if (!in_array($error->status, [403, 404], true)) {
+            } catch (DomainProblem|WireError $error) {
+                if (!in_array(($error instanceof DomainProblem ? $error->httpStatus() : $error->status), [403, 404], true)) {
                     throw $error;
                 }
             }
@@ -94,7 +95,7 @@ final readonly class ManageRelations
                     }
                     [$source, $target] = self::endpoints($updated);
                     if ($source == $target) {
-                        throw CrmProblem::invalidInput();
+                        throw SalesProblems::invalidInput();
                     }
                     $written = $this->relations->attach($updated['relation_type'], $source, $target, $updated['metadata'], $id);
 
@@ -177,13 +178,13 @@ final readonly class ManageRelations
         return $db->table('crm.crm_relations')->useWritePdo()->where('company_id', $this->database->scope()->scopeId);
     }
 
-    private static function missing(): CrmProblem
+    private static function missing(): DomainProblem
     {
-        return new CrmProblem('resource_not_found', 404, 'The relation is unavailable.');
+        return SalesProblems::fromCode('resource_not_found', 404, 'The relation is unavailable.');
     }
 
-    private static function changed(): CrmProblem
+    private static function changed(): DomainProblem
     {
-        return new CrmProblem('authorization_changed', 409, 'The relation changed during authorization.', true);
+        return SalesProblems::fromCode('authorization_changed', 409, 'The relation changed during authorization.', true);
     }
 }

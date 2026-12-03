@@ -4,14 +4,15 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Presentation\Http\Controllers;
 
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Organization\Domain\Problems\OrganizationProblems;
 use FlexCrm\Modules\Organization\Application\LocaleResolver;
-use FlexCrm\Modules\Organization\Application\Ports\OrgTransactionPort;
+use FlexCrm\Modules\Organization\Application\Ports\OrgTransaction;
 use FlexCrm\Modules\Organization\Contracts\Data\OrgActorContext;
-use FlexCrm\Modules\Organization\Contracts\OrgSettingsCascadeInterface;
-use FlexCrm\Modules\Organization\Application\Ports\OrgDirectoryRepositoryPort;
+use FlexCrm\Modules\Organization\Contracts\SettingsCascade;
+use FlexCrm\Modules\Organization\Application\Ports\OrgDirectoryRepository;
 use FlexCrm\Modules\Organization\Presentation\Http\Requests\OrgCommand;
 use FlexCrm\Modules\Organization\Presentation\Http\Requests\OrgHttpContext;
-use FlexCrm\Modules\Organization\Presentation\Http\Requests\OrgProblem;
 use FlexCrm\Modules\Organization\Presentation\Http\Requests\OrgRequest;
 use FlexCrm\Modules\Organization\Presentation\Http\Support\EtagPreconditionGuard;
 use Illuminate\Contracts\Cache\Factory as CacheFactory;
@@ -23,9 +24,9 @@ final readonly class OrgSettingsController
 {
     public function __construct(
         private OrgHttpContext $context,
-        private OrgTransactionPort $transactions,
-        private OrgDirectoryRepositoryPort $directory,
-        private OrgSettingsCascadeInterface $settings,
+        private OrgTransaction $transactions,
+        private OrgDirectoryRepository $directory,
+        private SettingsCascade $settings,
         private EtagPreconditionGuard $etags,
         private OrgCommand $commands,
         private CacheFactory $caches,
@@ -48,20 +49,20 @@ final readonly class OrgSettingsController
             'scope_level' => 'sometimes|required|in:user,company,account',
         ]);
         if (array_key_exists('cross_company_dm_enabled', $data) && !is_bool($data['cross_company_dm_enabled'])) {
-            throw new OrgProblem('validation_failed', 422);
+            throw OrganizationProblems::fromCode('validation_failed', 422);
         }
         $scope = $data['scope_level'] ?? 'company';
         unset($data['scope_level']);
         if ($data === [] || ($scope === 'user' && isset($data['cross_company_dm_enabled']))) {
-            throw new OrgProblem('validation_failed', 422);
+            throw OrganizationProblems::fromCode('validation_failed', 422);
         }
         if ($scope === 'account' && $actor->companyMode !== 'holding_all') {
-            throw new OrgProblem('tenant_scope_mismatch', 403);
+            throw OrganizationProblems::fromCode('tenant_scope_mismatch', 403);
         }
 
         return $this->commands->local($request, $actor, function () use ($actor, $request, $data, $scope): array {
             if (!$this->transactions->acquireAdvisoryXactLock('org:settings:'.$actor->accountId)) {
-                throw new OrgProblem('command_in_progress', 409, true);
+                throw OrganizationProblems::fromCode('command_in_progress', 409, true);
             }
             $this->etags->assertMatch($request->header('If-Match'), $this->receipt($actor)['etag']);
             foreach ($data as $field => $value) {

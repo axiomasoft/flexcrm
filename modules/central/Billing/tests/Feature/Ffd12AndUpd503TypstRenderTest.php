@@ -17,7 +17,7 @@ use FlexChassis\Wire\Server\WireCall;
 use FlexChassis\Wire\Signing\{KeyRingInterface, WireContext, WireHeaderConfig, WireKey};
 use FlexChassis\Wire\Testing\{ContractDouble, DoubleServer};
 use FlexChassis\Wire\{WireOperation, WireProtocol, WireResult};
-use FlexCrm\Modules\Billing\Domain\BillingAdmissionDeniedException;
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Billing\Domain\Tax\{Ffd12VatTagMapper, RuVatCalculator};
 use FlexCrm\Modules\Billing\Infrastructure\Documents\TypstClosingDocumentRenderer;
 use FlexCrm\Modules\Billing\Infrastructure\Documents\VaulterBillingDocumentStoreAdapter;
@@ -116,7 +116,7 @@ final class Ffd12AndUpd503TypstRenderTest extends TestCase
             try {
                 $archive->issueReadGrant(new ReadBlobGrantRequest($seller, $environment, $blob->blobRef, 'actor', 30));
                 self::fail('Cross-scope blob reference reached Vaulter.');
-            } catch (BillingAdmissionDeniedException) {
+            } catch (DomainProblem) {
                 self::assertCount(1, $transport->calls);
             }
         }

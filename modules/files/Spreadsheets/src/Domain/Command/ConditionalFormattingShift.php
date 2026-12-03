@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Spreadsheets\Domain\Command;
 
-use FlexCrm\Modules\Spreadsheets\Domain\Shared\SpreadsheetProblem;
+use FlexCrm\Modules\Spreadsheets\Domain\Problems\SpreadsheetsProblems;
 use JsonException;
 use stdClass;
 
@@ -34,12 +34,12 @@ final class ConditionalFormattingShift
     private static function range(mixed $value): stdClass
     {
         if (!$value instanceof stdClass) {
-            throw new SpreadsheetProblem('unsupported_content', 422, ['reason' => 'invalid_conditional_formatting']);
+            throw SpreadsheetsProblems::fromCode('unsupported_content', 422, ['reason' => 'invalid_conditional_formatting']);
         }
         $rectangle = new stdClass();
         foreach (['startRow', 'endRow', 'startColumn', 'endColumn'] as $coordinate) {
             if (!is_int($value->{$coordinate} ?? null)) {
-                throw new SpreadsheetProblem('unsupported_content', 422, ['reason' => 'invalid_conditional_formatting']);
+                throw SpreadsheetsProblems::fromCode('unsupported_content', 422, ['reason' => 'invalid_conditional_formatting']);
             }
             $rectangle->{$coordinate} = $value->{$coordinate};
         }
@@ -58,15 +58,15 @@ final class ConditionalFormattingShift
         try {
             $map = is_string($resource->data ?? null) ? json_decode($resource->data, flags: JSON_THROW_ON_ERROR) : null;
         } catch (JsonException) {
-            throw new SpreadsheetProblem('unsupported_content', 422, ['reason' => 'invalid_conditional_formatting']);
+            throw SpreadsheetsProblems::fromCode('unsupported_content', 422, ['reason' => 'invalid_conditional_formatting']);
         }
         if (!$map instanceof stdClass) {
-            throw new SpreadsheetProblem('unsupported_content', 422, ['reason' => 'invalid_conditional_formatting']);
+            throw SpreadsheetsProblems::fromCode('unsupported_content', 422, ['reason' => 'invalid_conditional_formatting']);
         }
         $conflicts = [];
         foreach (get_object_vars($map) as $sheet => $rules) {
             if (!is_array($rules)) {
-                throw new SpreadsheetProblem('unsupported_content', 422, ['reason' => 'invalid_conditional_formatting']);
+                throw SpreadsheetsProblems::fromCode('unsupported_content', 422, ['reason' => 'invalid_conditional_formatting']);
             }
             $retained = [];
             foreach ($rules as $rule) {
@@ -78,7 +78,7 @@ final class ConditionalFormattingShift
                 }
                 // Upstream refuses custom formulas across the workbook because a formula can refer to another sheet.
                 if (!is_string($rule->cfId ?? null) || !is_array($rule->ranges ?? null) || !is_string($formula)) {
-                    throw new SpreadsheetProblem('unsupported_content', 422, ['reason' => 'invalid_conditional_formatting']);
+                    throw SpreadsheetsProblems::fromCode('unsupported_content', 422, ['reason' => 'invalid_conditional_formatting']);
                 }
                 $ranges = array_map(self::range(...), $rule->ranges);
                 $conflicts[] = ['cfId' => $rule->cfId, 'ranges' => $ranges, 'formula' => $formula];
@@ -89,7 +89,7 @@ final class ConditionalFormattingShift
             return $workbook;
         }
         if (!$detach) {
-            throw new SpreadsheetProblem('CF_SHIFT_GATE_CUSTOM_FORMULA', 409, ['conflicts' => $conflicts]);
+            throw SpreadsheetsProblems::fromCode('CF_SHIFT_GATE_CUSTOM_FORMULA', 409, ['conflicts' => $conflicts]);
         }
 
         $copy = clone $workbook;

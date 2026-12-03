@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Spreadsheets\Infrastructure\Exchange;
 
-use FlexCrm\Modules\Spreadsheets\Domain\Shared\IdleTransactionPort;
+use FlexCrm\Modules\Spreadsheets\Domain\Shared\IdleTransaction;
 use stdClass;
 use Vaulter\Sheets\Configuration\WorkbookLimits;
 use Vaulter\Sheets\Contracts\WorkbookExchangeRuntime;
@@ -15,7 +15,7 @@ final readonly class GuardedWorkbookExchangeRuntime implements WorkbookExchangeR
 {
     public function __construct(
         private WorkbookExchangeRuntime $upstream,
-        private IdleTransactionPort $transactions,
+        private IdleTransaction $transactions,
         private GuardCsvExport $csv,
     ) {}
 

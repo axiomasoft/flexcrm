@@ -20,12 +20,17 @@ use FlexCrm\Modules\DocumentVault\Infrastructure\Persistence\Repositories\PgOrgP
 use FlexCrm\Modules\DocumentVault\Infrastructure\Persistence\Repositories\PgStorageGaugeRepository;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Persistence\Repositories\PgSubjectDirectory;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Persistence\Repositories\RedisAclCommitFence;
+use FlexCrm\Modules\DocumentVault\Domain\Problems\DocumentVaultProblems;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\FilesAclBindings;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\PublishVaulterAclFence;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\PurgeDriveQueue;
-use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\RenderLegalHoldMoveProblem;
+use FlexCrm\Modules\DocumentVault\Presentation\Http\Middleware\FilesHttpBoundary;
 use Illuminate\Contracts\Debug\ExceptionHandler;
+use Illuminate\Database\QueryException;
+use Illuminate\Foundation\Exceptions\Handler;
+use Illuminate\Http\Request;
 use Illuminate\Support\ServiceProvider;
+use Symfony\Component\HttpFoundation\Response;
 use Vaulter\Drive\Events\Access\EffectivePermissionsChanged;
 
 final class DocumentAclAndHoldServiceProvider extends ServiceProvider
@@ -46,7 +51,17 @@ final class DocumentAclAndHoldServiceProvider extends ServiceProvider
     {
         FilesAclBindings::morphs();
         PurgeDriveQueue::register($this->app);
-        $this->callAfterResolving(ExceptionHandler::class, RenderLegalHoldMoveProblem::register(...));
+        $this->callAfterResolving(ExceptionHandler::class, static function (ExceptionHandler $handler): void {
+            if ($handler instanceof Handler) {
+                $handler->renderable(static function (QueryException $error, Request $request): ?Response {
+                    if (($error->errorInfo[0] ?? null) !== 'P0423') {
+                        return null;
+                    }
+
+                    return FilesHttpBoundary::project($request, DocumentVaultProblems::legalHoldLocked());
+                });
+            }
+        });
         $this->app->make('events')->listen(EffectivePermissionsChanged::class, PublishVaulterAclFence::class);
         if (in_array(config('database.connections.pgsql.username'), ['office_files_migrator', 'office_files_maintenance'], true)) {
             return;

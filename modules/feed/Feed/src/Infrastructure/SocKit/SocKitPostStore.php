@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\Feed\Infrastructure\SocKit;
 
 use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Feed\Application\Ports\FeedPublication;
-use FlexCrm\Modules\Feed\Contracts\CompanyFeedStorePort;
+use FlexCrm\Modules\Feed\Contracts\CompanyFeedStore;
 use FlexCrm\Modules\Feed\Contracts\FeedContext;
 use FlexCrm\Modules\Feed\Contracts\FeedPost;
 use FlexCrm\Modules\Feed\Domain\ValueObjects\FeedRichDocument;
@@ -29,7 +29,7 @@ use SocKit\Surfaces\Data\SurfaceRef;
 /**
  * Native SocKit post store executing Tx1 outside any outer database transaction.
  */
-final readonly class SocKitPostStore implements CompanyFeedStorePort
+final readonly class SocKitPostStore implements CompanyFeedStore
 {
     public function __construct(
         private Posts $posts,

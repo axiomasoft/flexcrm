@@ -17,10 +17,10 @@ use FlexCrm\Modules\Feed\Application\Ports\FeedEvents;
 use FlexCrm\Modules\Feed\Application\Ports\FeedTransaction;
 use FlexCrm\Modules\Feed\Application\Ports\PollKeyCipher;
 use FlexCrm\Modules\Feed\Application\Ports\Polls;
-use FlexCrm\Modules\Feed\Application\Ports\ReminderWakeupPort;
+use FlexCrm\Modules\Feed\Application\Ports\ReminderWakeup;
 use FlexCrm\Modules\Feed\Application\Services\AnnouncementReminders;
 use FlexCrm\Modules\Feed\Application\Services\PollService;
-use FlexCrm\Modules\Feed\Contracts\CompanyFeedStorePort;
+use FlexCrm\Modules\Feed\Contracts\CompanyFeedStore;
 use FlexCrm\Modules\Feed\Contracts\FeedPost;
 use FlexCrm\Modules\Feed\Contracts\PollDefinition;
 use FlexCrm\Modules\Feed\Domain\AckReminder;
@@ -83,7 +83,7 @@ final class CompanyFeedSafetyTest extends TestCase
             'open' => true, 'total' => 4, 'minimum' => 5, 'company_id' => $access->scope->scopeId,
         ]);
         $polls->expects($this->never())->method('tally');
-        $service = new PollService($this->transaction(), $this->createStub(CompanyFeedStorePort::class), $polls,
+        $service = new PollService($this->transaction(), $this->createStub(CompanyFeedStore::class), $polls,
             $this->createStub(FeedEvents::class), $this->createStub(FeedEntitlements::class), $this->createStub(PollKeyCipher::class));
 
         $this->assertSame(['results_suppressed' => true, 'vote_count' => null, 'options' => null],
@@ -94,7 +94,7 @@ final class CompanyFeedSafetyTest extends TestCase
     {
         $transaction = $this->createMock(FeedTransaction::class);
         $transaction->expects($this->never())->method('run');
-        $service = new PollService($transaction, $this->createStub(CompanyFeedStorePort::class), $this->createStub(Polls::class),
+        $service = new PollService($transaction, $this->createStub(CompanyFeedStore::class), $this->createStub(Polls::class),
             $this->createStub(FeedEvents::class), $this->createStub(FeedEntitlements::class), $this->createStub(PollKeyCipher::class));
         $author = new FeedAccess($this->access()->scope, ['soc.post.create']);
         try {
@@ -127,7 +127,7 @@ final class CompanyFeedSafetyTest extends TestCase
     {
         $transaction = $this->transaction();
         $targets = $this->createMock(AnnouncementTargets::class);
-        $wire = $this->createMock(ReminderWakeupPort::class);
+        $wire = $this->createMock(ReminderWakeup::class);
         $access = $this->access();
         $post = Uuid::uuid7()->toString();
         $operationIds = [Uuid::uuid7()->toString(), Uuid::uuid7()->toString(), Uuid::uuid7()->toString()];

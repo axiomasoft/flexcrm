@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace FlexCrm\Verticals\Construction\Domain;
 
-use FlexCrm\Modules\VerticalHost\Contracts\VerticalModuleContract;
-use FlexCrm\Modules\VerticalHost\Contracts\VerticalTombstoneResolverPort;
+use FlexCrm\Modules\VerticalHost\Contracts\VerticalModule;
+use FlexCrm\Modules\VerticalHost\Contracts\VerticalTombstoneResolver;
 use FlexCrm\Verticals\Construction\Infrastructure\DynamicProcessApprovalAdapter;
 use FlexCrm\Verticals\Construction\Infrastructure\Eloquent\ConstructionRepository;
 use Packman\Modules\Contracts\Definition\ModuleDefinition;
 use Packman\Modules\Data\Lifecycle\ModuleManifest;
 
-final class ConstructionVerticalModule extends ModuleDefinition implements VerticalModuleContract
+final class ConstructionVerticalModule extends ModuleDefinition implements VerticalModule
 {
     public function manifest(): ModuleManifest
     {
@@ -92,7 +92,7 @@ final class ConstructionVerticalModule extends ModuleDefinition implements Verti
         return array_map(static fn (string $name): array => ['name' => $name], self::metadata()['mcp_tools']);
     }
 
-    public function tombstoneResolver(): VerticalTombstoneResolverPort
+    public function tombstoneResolver(): VerticalTombstoneResolver
     {
         return app(ConstructionRepository::class);
     }

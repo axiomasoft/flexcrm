@@ -7,15 +7,16 @@ namespace FlexCrm\Modules\Sales\Infrastructure\Persistence\Repositories;
 use DateTimeImmutable;
 use FlexChassis\Wire\WireError;
 use FlexCrm\Modules\Sales\Application\Health\Ports\AccountHealthRepository;
-use FlexCrm\Modules\Sales\Contracts\CrmProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
 use FlexCrm\Modules\Sales\Domain\Health\HealthScores;
-use FlexCrm\Modules\Organization\Contracts\SignedSnapshotVerifierInterface;
+use FlexCrm\Modules\Organization\Contracts\SignedSnapshotVerifier;
 use Illuminate\Database\ConnectionInterface;
 use Throwable;
 
 final readonly class PgAccountHealthRepository implements AccountHealthRepository
 {
-    public function __construct(private SignedSnapshotVerifierInterface $verifier) {}
+    public function __construct(private SignedSnapshotVerifier $verifier) {}
 
     public function isFeatureEnabled(ConnectionInterface $db, string $accountId, string $featureKey): bool
     {
@@ -82,7 +83,7 @@ final readonly class PgAccountHealthRepository implements AccountHealthRepositor
     public function createOverride(ConnectionInterface $db, string $company, string $record, string $actor, ?int $score, ?string $band, string $reason, DateTimeImmutable $expiresAt): string
     {
         if (!$this->lockCompany($db, $company, $record)) {
-            throw new CrmProblem('resource_not_found', 404, 'The CRM company was not found.');
+            throw SalesProblems::fromCode('resource_not_found', 404, 'The CRM company was not found.');
         }
         $row = $db->selectOne(<<<'SQL'
             INSERT INTO crm.crm_health_overrides (

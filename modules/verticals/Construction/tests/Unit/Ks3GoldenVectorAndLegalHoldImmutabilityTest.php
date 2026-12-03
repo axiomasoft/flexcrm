@@ -6,7 +6,7 @@ namespace FlexCrm\Verticals\Construction\Tests\Unit;
 
 use FlexCrm\Verticals\Construction\Domain\ConstructionStateMachine;
 use FlexCrm\Verticals\Construction\Domain\Ks3CumulativeCalculator;
-use FlexCrm\Verticals\Construction\Presentation\Http\Resources\ConstructionProblem;
+use FlexCrm\Verticals\Construction\Domain\Problems\ConstructionProblems;
 use PHPUnit\Framework\TestCase;
 
 final class Ks3GoldenVectorAndLegalHoldImmutabilityTest extends TestCase
@@ -33,9 +33,13 @@ final class Ks3GoldenVectorAndLegalHoldImmutabilityTest extends TestCase
         self::assertTrue(ConstructionStateMachine::allows('signed_locked', 'sent_edo'));
         self::assertFalse(ConstructionStateMachine::allows('signed_locked', 'pending_sign'));
         self::assertFalse(ConstructionStateMachine::allows('rejected', 'draft'));
-        self::assertSame([409, 'cns_overbilling_limit_exceeded'],
-            ConstructionProblem::databaseProblem('23514', 'ERROR: CNS_OVERBILLING_LIMIT_EXCEEDED'));
-        self::assertSame([423, 'cns_legal_hold_402fz'],
-            ConstructionProblem::databaseProblem('55000', 'ERROR: CNS_LEGAL_HOLD_402FZ'));
+        $overbilling = ConstructionProblems::databaseProblem('23514', 'ERROR: CNS_OVERBILLING_LIMIT_EXCEEDED');
+        self::assertSame(409, $overbilling->httpStatus());
+        self::assertSame('construction.overbilling_limit_exceeded', $overbilling->errorCode);
+        self::assertSame('cns_overbilling_limit_exceeded', $overbilling->legacyV1Code());
+        $legalHold = ConstructionProblems::databaseProblem('55000', 'ERROR: CNS_LEGAL_HOLD_402FZ');
+        self::assertSame(423, $legalHold->httpStatus());
+        self::assertSame('construction.legal_hold_402fz', $legalHold->errorCode);
+        self::assertSame('cns_legal_hold_402fz', $legalHold->legacyV1Code());
     }
 }

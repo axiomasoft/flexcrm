@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Identity\Presentation;
 
 use Closure;
-use FlexCrm\Modules\Identity\Application\Ports\TransactionManagerPort;
+use FlexCrm\Modules\Identity\Application\Ports\TransactionManager;
 use FlexCrm\Modules\Identity\Contracts\RevocationProof;
 use FlexCrm\Modules\Identity\Presentation\Http\IdentityHttpErrors;
 use Illuminate\Http\Request;
@@ -17,7 +17,7 @@ final readonly class IdentityHttpBoundary
     public function __construct(
         private EnsureFrontendRequestsAreStateful $stateful,
         private RevocationProof $online,
-        private TransactionManagerPort $transactions,
+        private TransactionManager $transactions,
     ) {}
 
     public function handle(Request $request, Closure $next, string $mode = 'spa'): Response

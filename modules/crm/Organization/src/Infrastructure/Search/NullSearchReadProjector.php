@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Organization\Infrastructure\Search;
 
 use FlexCrm\Modules\Organization\Contracts\Data\OrgActorContext;
-use FlexCrm\Modules\Organization\Contracts\Search\SearchReadProjectorPort;
+use FlexCrm\Modules\Organization\Contracts\Search\SearchReadProjector;
 
-final class NullSearchReadProjector implements SearchReadProjectorPort
+final class NullSearchReadProjector implements SearchReadProjector
 {
     private const array DISPLAY_FIELDS = ['id', 'type', 'display_name', 'company_name', 'department_name'];
 

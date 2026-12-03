@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Presentation\Http\Support;
 
-use FlexCrm\Modules\Organization\Presentation\Http\Requests\OrgProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Organization\Domain\Problems\OrganizationProblems;
 use JsonException;
 use SodiumException;
 
@@ -31,13 +32,13 @@ final readonly class OpaqueCursorCodec
             return null;
         }
         if (!is_string($cursor) || strlen($cursor) > 4096 || preg_match('/\A[A-Za-z0-9_-]+\z/', $cursor) !== 1) {
-            throw new OrgProblem('invalid_cursor', 400);
+            throw OrganizationProblems::fromCode('invalid_cursor', 400);
         }
         try {
             $raw = sodium_base642bin($cursor, SODIUM_BASE64_VARIANT_URLSAFE_NO_PADDING);
             $body = substr($raw, 32);
             if (self::base64($raw) !== $cursor || !hash_equals(hash_hmac('sha256', $body, $this->secret, true), substr($raw, 0, 32))) {
-                throw new OrgProblem('invalid_cursor', 400);
+                throw OrganizationProblems::fromCode('invalid_cursor', 400);
             }
             $values = json_decode($body, true, 4, JSON_THROW_ON_ERROR);
             if (is_array($values) && array_is_list($values)
@@ -46,10 +47,10 @@ final readonly class OpaqueCursorCodec
                 return [$values[1], $values[2], $values[3]];
             }
         } catch (JsonException|SodiumException) {
-            throw new OrgProblem('invalid_cursor', 400);
+            throw OrganizationProblems::fromCode('invalid_cursor', 400);
         }
 
-        throw new OrgProblem('invalid_cursor', 400);
+        throw OrganizationProblems::fromCode('invalid_cursor', 400);
     }
 
     /**

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentTemplates\Infrastructure\Persistence\Http;
 
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexChassis\Runtime\TenantSqlGuard;
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
@@ -13,8 +14,8 @@ use FlexChassis\Wire\Server\WireCall;
 use FlexChassis\Wire\WireError;
 use FlexChassis\Wire\WireResult;
 use FlexCrm\Modules\DocumentTemplates\Contracts\RenderRequestDto;
+use FlexCrm\Modules\DocumentTemplates\Domain\Problems\DocumentTemplatesProblems;
 use FlexCrm\Modules\DocumentTemplates\Domain\Render\RenderEntitlements;
-use FlexCrm\Modules\DocumentTemplates\Domain\Render\RenderProblem;
 use FlexCrm\Modules\DocumentTemplates\Infrastructure\Persistence\RenderQueue;
 use FlexCrm\Modules\DocumentTemplates\Infrastructure\Persistence\Repositories\PgRenderAdmission;
 use FlexCrm\Modules\DocumentTemplates\Infrastructure\Vaulter\RenderActor;
@@ -51,13 +52,13 @@ final class PrepareRenderWireCommand implements AuthorizerInterface
             $limit = $this->entitlements->storageLimit($scope->accountId, $proof->policyEpoch);
             $payload = $call->payload();
             if (isset($payload->idempotency_key) && $payload->idempotency_key !== $call->idempotencyKey) {
-                throw new RenderProblem('invalid_render_request');
+                throw DocumentTemplatesProblems::fromCode('invalid_render_request');
             }
             $payload->idempotency_key = $call->idempotencyKey;
             $request = RenderRequestDto::fromObject($payload, $this->jcs);
             $job = (string) Str::uuid7();
             $this->prepared = [$scope, $request, $job, $this->queue->seal($scope, $job), $limit];
-        } catch (RenderProblem $failure) {
+        } catch (DomainProblem $failure) {
             throw self::problem($failure);
         } catch (InvalidArgumentException|JsonException) {
             throw new WireError('invalid_render_request', 422, 'Invalid document render request.');
@@ -75,16 +76,17 @@ final class PrepareRenderWireCommand implements AuthorizerInterface
         try {
             $receipt = $this->guard->within($db, $scope, fn () =>
                 $this->admission->append($db, $scope, $request, $job, $envelope, $limit, trace: $call->traceparent));
-        } catch (RenderProblem $failure) {
+        } catch (DomainProblem $failure) {
             throw self::problem($failure);
         }
 
         return WireResult::applied((object) $receipt->fields(), 202);
     }
 
-    private static function problem(RenderProblem $failure): WireError
+    private static function problem(DomainProblem $failure): WireError
     {
-        return new WireError($failure->problem, $failure->status, 'Document render admission was refused.',
-            $failure->status >= 500 || in_array($failure->problem, ['render_admission_busy', 'render_storage_busy'], true));
+        $code = $failure->legacyV1Code() ?? $failure->errorCode;
+
+        return new WireError($code, $failure->httpStatus(), 'Document render admission was refused.', $failure->isRetryable());
     }
 }

@@ -6,7 +6,8 @@ namespace FlexCrm\Modules\Calendar\Application\Actions;
 
 use DateTimeImmutable;
 use FlexCrm\Modules\Calendar\Contracts\CalendarEventStore;
-use FlexCrm\Modules\Calendar\Domain\CalendarProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Calendar\Domain\Problems\CalendarProblems;
 use FlexCrm\Modules\Calendar\Domain\RecurrenceEngine;
 use Illuminate\Database\Connection;
 
@@ -70,7 +71,7 @@ final readonly class MaterializeOccurrencesAction
             ? $this->recurrence->start($changes['dtstart_local'], $changes['timezone'] ?? $event->timezone)['utc'] : $recurrence;
         $duration = (int) ($changes['duration_seconds'] ?? $event->duration_seconds);
         if ($duration < 1 || $duration > 31622400) {
-            throw CalendarProblem::invalid();
+            throw CalendarProblems::invalid();
         }
         $end = $start->modify('+'.$duration.' seconds');
 

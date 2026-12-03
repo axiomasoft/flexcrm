@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Presentation\Http\Controllers;
 
+use FlexCrm\Modules\Organization\Domain\Problems\OrganizationProblems;
 use FlexCrm\Modules\Organization\Application\GlobalSearchScaffoldService;
-use FlexCrm\Modules\Organization\Contracts\AccessProofContract;
+use FlexCrm\Modules\Organization\Contracts\AccessProof;
 use FlexCrm\Modules\Organization\Presentation\Http\Requests\OrgHttpContext;
-use FlexCrm\Modules\Organization\Presentation\Http\Requests\OrgProblem;
 use FlexCrm\Modules\Organization\Presentation\Http\Requests\OrgRead;
 use FlexCrm\Modules\Organization\Presentation\Http\Requests\OrgRequest;
 use FlexCrm\Modules\Organization\Presentation\Http\Resources\OrgResource;
@@ -34,19 +34,19 @@ final readonly class GlobalSearchController
         $limit = OrgRequest::limit($request, 20, 50);
         $query = is_string($input['q'] ?? null) ? trim($input['q']) : '';
         if (!mb_check_encoding($query, 'UTF-8') || mb_strlen($query) < 2 || mb_strlen($query) > 128 || str_contains($query, "\0")) {
-            throw new OrgProblem('validation_failed', 422);
+            throw OrganizationProblems::fromCode('validation_failed', 422);
         }
         $field = $input['field'] ?? 'display_name';
         if (!is_string($field) || isset($input['fields']) || array_diff(array_keys($input), ['q', 'field', 'types', 'cursor', 'limit']) !== []) {
-            throw new OrgProblem('invalid_query_field', 400);
+            throw OrganizationProblems::fromCode('invalid_query_field', 400);
         }
         $providers = $this->search->providers();
         $rawTypes = $input['types'] ?? implode(',', array_keys($providers));
         $types = is_string($rawTypes) ? array_unique(explode(',', $rawTypes)) : [''];
         if (array_diff($types, array_keys($providers)) !== []) {
-            throw new OrgProblem('validation_failed', 422);
+            throw OrganizationProblems::fromCode('validation_failed', 422);
         }
-        $proof = $request->attributes->get(AccessProofContract::REQUEST_ATTRIBUTE);
+        $proof = $request->attributes->get(AccessProof::REQUEST_ATTRIBUTE);
         $selected = array_filter($providers, static fn (string $type): bool => in_array($type, $types, true)
             && $proof->allows(self::CAPABILITIES[$type] ?? 'search.'.$type.'.view'), ARRAY_FILTER_USE_KEY);
         sort($types, SORT_STRING);

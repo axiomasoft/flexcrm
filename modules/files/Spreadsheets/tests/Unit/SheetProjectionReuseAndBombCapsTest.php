@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Spreadsheets\Tests;
 
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Spreadsheets\Domain\Projection\SparseWorkbookLimits;
-use FlexCrm\Modules\Spreadsheets\Domain\Shared\SpreadsheetProblem;
 use FlexCrm\Modules\Spreadsheets\Infrastructure\Runtime\GuardedWorkbookRuntime;
 use FlexCrm\Modules\Spreadsheets\Infrastructure\Runtime\OutsideDatabaseTransaction;
 use Illuminate\Database\DatabaseManager;
@@ -27,7 +27,7 @@ final class SheetProjectionReuseAndBombCapsTest extends TestCase
     {
         $row = (object) array_fill(0, 1_000, (object) ['v' => 'value']);
         SparseWorkbookLimits::check(self::workbook(array_fill(0, 250, $row)));
-        $this->expectException(SpreadsheetProblem::class);
+        $this->expectException(DomainProblem::class);
         $this->expectExceptionMessage('limit_exceeded');
         SparseWorkbookLimits::check(self::workbook(array_fill(0, 251, $row)));
     }
@@ -38,9 +38,9 @@ final class SheetProjectionReuseAndBombCapsTest extends TestCase
         try {
             SparseWorkbookLimits::check(self::workbook([$row => (object) [$column => $cell]]));
             self::fail('Exceeded a workbook limit.');
-        } catch (SpreadsheetProblem $error) {
-            self::assertSame(413, $error->status);
-            self::assertSame($reason, $error->detail['reason']);
+        } catch (DomainProblem $error) {
+            self::assertSame(413, $error->httpStatus());
+            self::assertSame($reason, $error->context['reason']);
         }
     }
 

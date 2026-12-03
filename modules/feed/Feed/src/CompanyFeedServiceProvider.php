@@ -5,26 +5,16 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Feed;
 
 use FlexChassis\Outbox\Contracts\ConsumerHandlerInterface;
-use FlexCrm\Modules\Feed\Application\Ports\{
-    ActivityStream, AnnouncementTargets, FeedActivityAccess, FeedEntitlements, FeedEvents,
-    FeedIdGenerator, FeedPublication, FeedTransaction, PollKeyCipher, Polls, ReminderWakeupPort,
-};
-use FlexCrm\Modules\Feed\Contracts\{CompanyFeedStorePort, FeedGroupStoragePort, FeedStreamQueryPort};
+use FlexCrm\Modules\Feed\Application\Ports\{ActivityStream, AnnouncementTargets, FeedActivityAccess, FeedEntitlements, FeedEvents, FeedIdGenerator, FeedPublication, FeedTransaction, PollKeyCipher, Polls, ReminderWakeup};
+use FlexCrm\Modules\Feed\Contracts\{CompanyFeedStore, FeedGroupStorage, FeedStreamQuery};
 use FlexCrm\Modules\Feed\Domain\Contracts\FeedSubjectErasure;
 use FlexCrm\Modules\Feed\Infrastructure\{FeedTariffs, LaravelPollKeyCipher, UuidV7Generator};
 use FlexCrm\Modules\Feed\Infrastructure\Erasure\LocalFeedSubjectErasure;
 use FlexCrm\Modules\Feed\Infrastructure\Outbox\{FeedEventConsumer, FeedWorker};
-use FlexCrm\Modules\Feed\Infrastructure\Repositories\{
-    FeedDatabase, PgActivityStream, PgAnnouncementTargets, PgFeedEvents,
-    PgFeedPublication, PgFeedStream, PgPolls,
-};
-use FlexCrm\Modules\Feed\Infrastructure\SocKit\{
-    FeedGroupRepository, SocKitActionAuthorizer, SocKitPostStore, TariffGatedActionAuthorizer,
-};
+use FlexCrm\Modules\Feed\Infrastructure\Repositories\{FeedDatabase, PgActivityStream, PgAnnouncementTargets, PgFeedEvents, PgFeedPublication, PgFeedStream, PgPolls};
+use FlexCrm\Modules\Feed\Infrastructure\SocKit\{FeedGroupRepository, SocKitActionAuthorizer, SocKitPostStore, TariffGatedActionAuthorizer};
 use FlexCrm\Modules\Feed\Infrastructure\Wire\{FeedWireClient, WireActivityAccess, WireReminderWakeups};
-use FlexCrm\Modules\Feed\Presentation\Console\{
-    CloseFeedPollsCommand, ConsumeFeedEventsCommand, FeedWorkerSchedule, SocKitGateCheckCommand,
-};
+use FlexCrm\Modules\Feed\Presentation\Console\{CloseFeedPollsCommand, ConsumeFeedEventsCommand, FeedWorkerSchedule, SocKitGateCheckCommand};
 use FlexCrm\Modules\Feed\Presentation\Http\{FeedProblemResponse, FeedRoutes};
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Debug\ExceptionHandler;
@@ -49,17 +39,17 @@ final class CompanyFeedServiceProvider extends ServiceProvider
         $this->app->bindIf(FeedSubjectErasure::class, static fn ($app): FeedSubjectErasure =>
             new LocalFeedSubjectErasure($app->make(DatabaseManager::class)->connection('pgsql')));
         foreach ([
-            CompanyFeedStorePort::class => SocKitPostStore::class,
+            CompanyFeedStore::class => SocKitPostStore::class,
             FeedPublication::class => PgFeedPublication::class,
-            FeedStreamQueryPort::class => PgFeedStream::class,
+            FeedStreamQuery::class => PgFeedStream::class,
             AnnouncementTargets::class => PgAnnouncementTargets::class,
-            FeedGroupStoragePort::class => FeedGroupRepository::class,
+            FeedGroupStorage::class => FeedGroupRepository::class,
             FeedEvents::class => PgFeedEvents::class,
             Polls::class => PgPolls::class,
             PollKeyCipher::class => LaravelPollKeyCipher::class,
             ActivityStream::class => PgActivityStream::class,
             FeedActivityAccess::class => WireActivityAccess::class,
-            ReminderWakeupPort::class => WireReminderWakeups::class,
+            ReminderWakeup::class => WireReminderWakeups::class,
             FeedEntitlements::class => FeedTariffs::class,
             FeedIdGenerator::class => UuidV7Generator::class,
         ] as $contract => $concrete) {

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Identity\Infrastructure\Adapters;
 
-use FlexCrm\Modules\Identity\Application\Ports\PasswordResetDeliveryPort;
+use FlexCrm\Modules\Identity\Application\Ports\PasswordResetDelivery;
 use FlexCrm\Modules\Identity\Infrastructure\Identity;
 use FlexCrm\Modules\Identity\Infrastructure\PasswordResetMail;
 use Illuminate\Auth\Notifications\ResetPassword;
@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\Notification;
 use RuntimeException;
 use SensitiveParameter;
 
-final readonly class LaravelPasswordResetDelivery implements PasswordResetDeliveryPort
+final readonly class LaravelPasswordResetDelivery implements PasswordResetDelivery
 {
     public function __construct(private Encrypter $cipher) {}
 

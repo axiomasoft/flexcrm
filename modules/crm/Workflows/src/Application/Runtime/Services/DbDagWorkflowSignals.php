@@ -6,9 +6,9 @@ namespace FlexCrm\Modules\Workflows\Application\Runtime\Services;
 
 use FlexCrm\Modules\Workflows\Application\Approval\Actions\DecideApprovalAction;
 use FlexCrm\Modules\Workflows\Application\Runtime\Actions\SignalWorkflowAction;
-use FlexCrm\Modules\Workflows\Contracts\WorkflowSignalPort;
+use FlexCrm\Modules\Workflows\Contracts\WorkflowSignal;
 
-final readonly class DbDagWorkflowSignals implements WorkflowSignalPort
+final readonly class DbDagWorkflowSignals implements WorkflowSignal
 {
     public function __construct(private DecideApprovalAction $decide, private SignalWorkflowAction $signal) {}
 

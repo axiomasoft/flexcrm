@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Audit\Infrastructure\Webhooks;
 
 use FlexChassis\Kernel\Events\EventEnvelope;
-use FlexChassis\Kernel\Ports\TariffGatePort;
+use FlexChassis\Kernel\Entitlements\TariffGatePort;
 use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexChassis\Outbox\Writer\OutboxWriter;

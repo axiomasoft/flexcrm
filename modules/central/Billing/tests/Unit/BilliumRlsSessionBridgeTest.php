@@ -7,7 +7,7 @@ namespace FlexCrm\Modules\Billing\Tests\Unit;
 use Billium\Core\Contracts\Runtime\CallerContext;
 use Billium\Core\Data\Runtime\Caller;
 use Closure;
-use FlexCrm\Modules\Billing\Domain\BillingAdmissionDeniedException;
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Billing\Domain\BillingScope;
 use FlexCrm\Modules\Billing\Infrastructure\BilliumRlsSessionBridge;
 use Illuminate\Database\Connection;
@@ -44,7 +44,7 @@ final class BilliumRlsSessionBridgeTest extends TestCase
     {
         $db = $this->createMock(Connection::class);
         $db->expects($this->never())->method('transaction');
-        $this->expectException(BillingAdmissionDeniedException::class);
+        $this->expectException(DomainProblem::class);
         $this->bridge($db)->read($scope->installationRef, $scope->sellerRef, $scope->environment, $scope->intentOwnerNamespace, static fn () => null);
     }
 

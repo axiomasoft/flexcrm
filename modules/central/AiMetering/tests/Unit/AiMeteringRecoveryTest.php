@@ -21,7 +21,8 @@ use FlexCrm\Modules\AiMetering\Application\Ports\RateCards;
 use FlexCrm\Modules\AiMetering\Application\Services\MeteringReservation;
 use FlexCrm\Modules\AiMetering\Application\Services\QuoteCredits;
 use FlexCrm\Modules\AiMetering\Application\Services\SynchronizeReservation;
-use FlexCrm\Modules\AiMetering\Domain\MeteringProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\AiMetering\Domain\Problems\AiMeteringProblems;
 use FlexCrm\Modules\AiMetering\Domain\MeteringRequest;
 use FlexCrm\Modules\AiMetering\Domain\MeteringScope;
 use FlexCrm\Modules\AiMetering\Domain\OutputClampingCalculator;
@@ -94,7 +95,7 @@ final class AiMeteringRecoveryTest extends TestCase
         $credits->method('current')->willReturn($hold);
         $settlement = $this->createMock(CreditSettlement::class);
         $settlement->expects($this->exactly((int) $tryOverdraftFirst))->method('assertOverdraftEligible')
-            ->willThrowException(MeteringProblem::exhausted());
+            ->willThrowException(AiMeteringProblems::exhausted());
         $settlement->expects($this->once())->method('prepareCapture')->willReturnCallback(static function ($scope, $hold, $intent) use (
             $row, $digest, &$inTransaction,
         ): Closure {
@@ -121,8 +122,8 @@ final class AiMeteringRecoveryTest extends TestCase
             try {
                 $capture->execute($overdraft, overdraft: true);
                 self::fail('The grant-funded hold accepted overdraft.');
-            } catch (MeteringProblem $problem) {
-                self::assertSame(402, $problem->status);
+            } catch (DomainProblem $problem) {
+                self::assertSame(402, $problem->httpStatus());
             }
             self::assertNull($intent);
             self::assertSame('unknown', $row->state);

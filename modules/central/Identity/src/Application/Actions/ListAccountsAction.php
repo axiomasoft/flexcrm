@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Identity\Application\Actions;
 
-use FlexCrm\Modules\Identity\Application\Ports\MembershipRepositoryPort;
+use FlexCrm\Modules\Identity\Application\Ports\MembershipRepository;
 
 final readonly class ListAccountsAction
 {
-    public function __construct(private MembershipRepositoryPort $memberships) {}
+    public function __construct(private MembershipRepository $memberships) {}
 
     /** @return list<object> */
     public function execute(string $identity): array

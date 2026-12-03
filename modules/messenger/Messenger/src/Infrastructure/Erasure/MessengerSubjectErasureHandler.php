@@ -10,7 +10,7 @@ use Chatom\Spaces\Data\SpaceId;
 use Closure;
 use FlexChassis\Kernel\Database\TenantSqlTransaction;
 use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexCrm\Modules\Notifications\Contracts\RealtimePublisherPort;
+use FlexCrm\Modules\Notifications\Contracts\RealtimeBroker;
 use Illuminate\Database\ConnectionInterface;
 use LogicException;
 use Ramsey\Uuid\Uuid;
@@ -57,7 +57,7 @@ final readonly class MessengerSubjectErasureHandler
     public function __construct(
         private ConnectionInterface $db,
         private Messages $messages,
-        private RealtimePublisherPort $realtime,
+        private RealtimeBroker $realtime,
         private Closure $revokeSessions,
         private int $batchSize = 500,
     ) {}

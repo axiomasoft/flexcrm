@@ -6,10 +6,10 @@ namespace FlexCrm\Modules\Feed\Infrastructure\Repositories;
 
 use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Feed\Contracts\FeedContext;
-use FlexCrm\Modules\Feed\Contracts\FeedStreamQueryPort;
+use FlexCrm\Modules\Feed\Contracts\FeedStreamQuery;
 use FlexCrm\Modules\Feed\Domain\FeedCursor;
 
-final readonly class PgFeedStream implements FeedStreamQueryPort
+final readonly class PgFeedStream implements FeedStreamQuery
 {
     private const string COLUMNS = 'e.post_id, e.company_id, e.kind, e.title, e.body_plain, e.published_at, e.requires_ack, e.pinned_until';
     private const string STICKIES = <<<'SQL'

@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\ExternalEgress\Application;
 
 use FlexChassis\Wire\Server\WireCall;
-use FlexCrm\Modules\ExternalEgress\Contracts\SubmissionReconcilePort;
+use FlexCrm\Modules\ExternalEgress\Contracts\SubmissionReconciler;
 use InvalidArgumentException;
 
 final readonly class ReconcileSubmissionHandler
 {
-    public function __construct(private SubmissionReconcilePort $reconciler) {}
+    public function __construct(private SubmissionReconciler $reconciler) {}
 
     public function execute(WireCall $call, array $input): array
     {

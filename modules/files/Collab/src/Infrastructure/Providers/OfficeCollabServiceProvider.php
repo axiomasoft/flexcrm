@@ -10,7 +10,7 @@ use FlexChassis\Wire\Server\EpochFenceReaderInterface;
 use FlexChassis\Wire\Server\WireKernel;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Http\RequireFilesScope;
 use FlexCrm\Modules\Collab\Application\Revocation\Services\FourVectorPermissionVersionService;
-use FlexCrm\Modules\Collab\Contracts\PermissionVersionBumpPort;
+use FlexCrm\Modules\Collab\Contracts\PermissionVersionBumper;
 use FlexCrm\Modules\Collab\Domain\Collaboration\DocumentDriveRepository;
 use FlexCrm\Modules\Collab\Domain\Revocation\ControlPublisher;
 use FlexCrm\Modules\Collab\Domain\Revocation\PermissionVersionsRepository;
@@ -34,7 +34,7 @@ final class OfficeCollabServiceProvider extends ServiceProvider
     public function register(): void
     {
         OfficeCollabBindings::configure($this->app);
-        $this->app->bind(PermissionVersionBumpPort::class, FourVectorPermissionVersionService::class);
+        $this->app->bind(PermissionVersionBumper::class, FourVectorPermissionVersionService::class);
         $this->app->bind(PermissionVersionsRepository::class, PgPermissionVersionsRepository::class);
         $this->app->bind(DocumentDriveRepository::class, PgCollaborationDocumentRepository::class);
         $this->app->bind(ControlPublisher::class, RedisCollaborationControl::class);

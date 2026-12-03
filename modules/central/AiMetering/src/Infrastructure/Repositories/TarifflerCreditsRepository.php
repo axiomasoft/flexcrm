@@ -9,7 +9,7 @@ use Closure;
 use DateTimeImmutable;
 use FlexCrm\Modules\AiMetering\Application\Ports\CreditReservations;
 use FlexCrm\Modules\AiMetering\Application\Ports\TarifflerAuthority;
-use FlexCrm\Modules\AiMetering\Domain\MeteringProblem;
+use FlexCrm\Modules\AiMetering\Domain\Problems\AiMeteringProblems;
 use FlexCrm\Modules\AiMetering\Domain\MeteringScope;
 use stdClass;
 use Tariffler\Core\Access\DecideAccess;
@@ -55,11 +55,11 @@ final readonly class TarifflerCreditsRepository implements CreditReservations
         $binding = $this->funding->bindingAt($db, $this->scopes->space(), $decision, $meter, $now)['binding'];
         if ($decision->outcome !== DecisionOutcome::Allow || ($binding->pool_id ?? null) !== $route->tariffler_pool_id
             || $this->quotas->balance($db, $this->scopes->space(), $route->tariffler_pool_id)?->mode !== PoolMode::FiniteGrants->value) {
-            throw MeteringProblem::exhausted();
+            throw AiMeteringProblems::exhausted();
         }
         $available = $this->authority->run($scope->account, ReadUsage::REMAINING, null, fn () => $this->read->remaining($query, $meter));
         if (($available['outcome'] ?? null) !== DecisionOutcome::Allow || !is_string($available['available'] ?? null)) {
-            throw MeteringProblem::exhausted();
+            throw AiMeteringProblems::exhausted();
         }
         $included = BigInteger::of($available['available']);
         if (!$this->allows($scope, 'topup_feature')) {
@@ -67,7 +67,7 @@ final readonly class TarifflerCreditsRepository implements CreditReservations
         }
         $shortage = BigInteger::of($credits)->minus($included);
         if ($shortage->isPositive() && (!$overdraft || !$this->hasConsent($scope, $meter, $shortage))) {
-            throw MeteringProblem::exhausted();
+            throw AiMeteringProblems::exhausted();
         }
     }
 
@@ -92,19 +92,19 @@ final readonly class TarifflerCreditsRepository implements CreditReservations
                 }
                 $row = $this->current($receipt->reservationId);
                 if ($row->state !== ReservationState::Held->value) {
-                    throw MeteringProblem::conflict();
+                    throw AiMeteringProblems::conflict();
                 }
                 $snapshot = $this->usage->snapshot($db, $row);
                 if ($snapshot->pool_id !== $route->tariffler_pool_id
                     || $this->quotas->balance($db, $this->scopes->space(), $snapshot->pool_id)?->mode !== PoolMode::FiniteGrants->value
                     || ($snapshot->billable_max !== '0' && (!$overdraft || $policy->overdraft_enabled !== true
                         || !$this->scopes->allowsConsent($scope, $snapshot->consent->id ?? null)))) {
-                    throw MeteringProblem::exhausted();
+                    throw AiMeteringProblems::exhausted();
                 }
                 foreach ($snapshot->parts as $part) {
                     if ($part->pool_id !== null && $part->pool_id !== $snapshot->pool_id
                         && (!$topup || $this->quotas->balance($db, $this->scopes->space(), $part->pool_id)?->mode !== PoolMode::FiniteGrants->value)) {
-                        throw MeteringProblem::exhausted();
+                        throw AiMeteringProblems::exhausted();
                     }
                 }
 
@@ -116,7 +116,7 @@ final readonly class TarifflerCreditsRepository implements CreditReservations
     public function current(string $id): stdClass
     {
         return $this->usage->reservation($this->database->connection(), $this->scopes->space(), $id)
-            ?? throw MeteringProblem::unavailable();
+            ?? throw AiMeteringProblems::unavailable();
     }
 
     public function dispatchPermitted(MeteringScope $scope, stdClass $hold, stdClass $policy): bool
@@ -153,9 +153,9 @@ final readonly class TarifflerCreditsRepository implements CreditReservations
         }
 
         return [
-            'dispatch_fence' => $receipt->fence ?? throw MeteringProblem::unavailable(),
-            'state_version' => $receipt->stateVersion ?? throw MeteringProblem::unavailable(),
-            'lease_until' => ($receipt->leaseUntil ?? throw MeteringProblem::unavailable())->format(DATE_RFC3339_EXTENDED),
+            'dispatch_fence' => $receipt->fence ?? throw AiMeteringProblems::unavailable(),
+            'state_version' => $receipt->stateVersion ?? throw AiMeteringProblems::unavailable(),
+            'lease_until' => ($receipt->leaseUntil ?? throw AiMeteringProblems::unavailable())->format(DATE_RFC3339_EXTENDED),
         ];
     }
 
@@ -212,8 +212,8 @@ final readonly class TarifflerCreditsRepository implements CreditReservations
     {
         return match ($receipt->command->resultCode) {
             CommandResultCode::Succeeded => true,
-            CommandResultCode::Busy => throw new MeteringProblem('command_in_progress', 409, 'The AI credit command is in progress.'),
-            CommandResultCode::IdempotencyConflict => throw MeteringProblem::conflict(),
+            CommandResultCode::Busy => throw AiMeteringProblems::commandInProgress('The AI credit command is in progress.'),
+            CommandResultCode::IdempotencyConflict => throw AiMeteringProblems::conflict(),
             default => false,
         };
     }

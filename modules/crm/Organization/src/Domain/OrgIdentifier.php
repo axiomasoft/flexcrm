@@ -4,8 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Domain;
 
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Organization\Domain\Problems\OrganizationProblems;
 use FlexChassis\Kernel\Hierarchy\LtreePathCodec;
-use FlexCrm\Modules\Organization\Contracts\Exceptions\OrgValidationException;
 use InvalidArgumentException;
 
 final class OrgIdentifier
@@ -23,7 +24,7 @@ final class OrgIdentifier
     {
         $normalized = strtolower($value);
         if (preg_match(self::UUID_PATTERN, $normalized) !== 1) {
-            throw new OrgValidationException(sprintf('Field "%s" must be a lowercase canonical UUID.', $field));
+            throw OrganizationProblems::validationFailed(sprintf('Field "%s" must be a lowercase canonical UUID.', $field));
         }
 
         return $normalized;
@@ -36,7 +37,7 @@ final class OrgIdentifier
         try {
             return LtreePathCodec::uuidToLabel($normalized, 'c_');
         } catch (InvalidArgumentException $e) {
-            throw new OrgValidationException($e->getMessage(), previous: $e);
+            throw OrganizationProblems::validationFailed($e->getMessage(), previous: $e);
         }
     }
 
@@ -47,7 +48,7 @@ final class OrgIdentifier
         try {
             return LtreePathCodec::uuidToLabel($normalized, 'd_');
         } catch (InvalidArgumentException $e) {
-            throw new OrgValidationException($e->getMessage(), previous: $e);
+            throw OrganizationProblems::validationFailed($e->getMessage(), previous: $e);
         }
     }
 }

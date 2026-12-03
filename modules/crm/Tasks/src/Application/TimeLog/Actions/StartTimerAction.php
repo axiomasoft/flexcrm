@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Tasks\Application\TimeLog\Actions;
 
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Tasks\Application\Task\Services\TaskAccess;
 use FlexCrm\Modules\Tasks\Application\TimeLog\Services\TimerService;
 use FlexCrm\Modules\Tasks\Domain\TimeLog\ActiveTimer;
 
 final readonly class StartTimerAction
 {
-    public function __construct(private TaskAccess $tasks, private AccessPipelinePort $access, private TimerService $timers) {}
+    public function __construct(private TaskAccess $tasks, private AccessPipeline $access, private TimerService $timers) {}
 
     public function execute(string $taskId, bool $autoStopPrevious = false): ActiveTimer
     {

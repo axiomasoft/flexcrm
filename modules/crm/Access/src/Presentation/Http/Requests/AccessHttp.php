@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Access\Presentation\Http\Requests;
 
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Access\Domain\Problems\AccessControlProblems;
 use Closure;
 use FlexCrm\Modules\Access\Application\Data\AccessEvaluationContext;
 use FlexCrm\Modules\Access\Application\Data\RoleMutationCommand;
@@ -11,8 +13,7 @@ use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
 use FlexCrm\Modules\Access\Infrastructure\AzGuard\FlexCrmAccessContext;
 use FlexCrm\Modules\Access\Infrastructure\Http\AccessCommandFactory;
 use FlexCrm\Modules\Access\Presentation\Http\AccessProblemRenderer;
-use FlexCrm\Modules\Organization\Contracts\AccessProofContract;
-use FlexCrm\Modules\Organization\Contracts\HttpProblemException;
+use FlexCrm\Modules\Organization\Contracts\AccessProof;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
@@ -35,22 +36,22 @@ final readonly class AccessHttp
         }
     }
 
-    public static function proof(Request $request): AccessProofContract
+    public static function proof(Request $request): AccessProof
     {
-        $proof = $request->attributes->get(AccessProofContract::REQUEST_ATTRIBUTE);
-        if (!$proof instanceof AccessProofContract) {
-            throw new HttpProblemException('unauthenticated', 401);
+        $proof = $request->attributes->get(AccessProof::REQUEST_ATTRIBUTE);
+        if (!$proof instanceof AccessProof) {
+            throw AccessControlProblems::fromCode('unauthenticated', 401);
         }
 
         return $proof;
     }
 
-    public static function sessionKey(AccessProofContract $proof): string
+    public static function sessionKey(AccessProof $proof): string
     {
         $key = $proof->sessionKey();
         if ($proof->principalType() !== 'spa' || $proof->actorId() !== $proof->principalId()
             || !is_string($key) || preg_match('/\A[a-f0-9]{64}\z/', $key) !== 1) {
-            throw new HttpProblemException('interactive_session_required', 403);
+            throw AccessControlProblems::fromCode('interactive_session_required', 403);
         }
 
         return $key;
@@ -73,25 +74,25 @@ final readonly class AccessHttp
         }
         if (count($request->headers->all($name)) > 1 || count($request->headers->all($alias)) > 1
             || count(array_unique($values)) > 1 || preg_match(AccessRequestReader::UUID_V7, $values[0]) !== 1) {
-            throw new HttpProblemException('active_role_mismatch', 409);
+            throw AccessControlProblems::fromCode('active_role_mismatch', 409);
         }
 
         return $values[0];
     }
 
-    public function decisionContext(AccessProofContract $proof): AccessEvaluationContext
+    public function decisionContext(AccessProof $proof): AccessEvaluationContext
     {
         return $this->factory->buildDecisionContext($proof);
     }
 
     /** @return array{string, string, string, int, string, list<string>} */
-    public static function principal(Request $request, AccessProofContract $proof): array
+    public static function principal(Request $request, AccessProof $proof): array
     {
         $sessionKey = $proof->sessionKey();
         if ($proof->sessionEpoch() < 1 || !is_string($sessionKey) || preg_match('/\A[a-f0-9]{64}\z/', $sessionKey) !== 1
             || ($proof->principalType() !== 'api_key' && $proof->principalId() !== $proof->actorId())
             || $request->attributes->has(FlexCrmAccessContext::class.'.delegation')) {
-            throw new HttpProblemException('role_inactive', 403);
+            throw AccessControlProblems::fromCode('role_inactive', 403);
         }
         $channel = match ($proof->principalType()) {
             'spa' => 'web_session',

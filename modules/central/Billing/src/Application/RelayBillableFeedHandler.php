@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Billing\Application;
 
 use Brick\Math\BigInteger;
-use FlexCrm\Modules\Billing\Contracts\UsageRelayPort;
+use FlexCrm\Modules\Billing\Contracts\UsageRelay;
 use LogicException;
 
 final readonly class RelayBillableFeedHandler
 {
-    public function __construct(private UsageRelayPort $relay) {}
+    public function __construct(private UsageRelay $relay) {}
 
     public function handle(string $spaceId, string $windowId): bool
     {

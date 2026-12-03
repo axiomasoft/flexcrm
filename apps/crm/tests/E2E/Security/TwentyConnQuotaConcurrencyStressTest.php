@@ -17,7 +17,7 @@ use FlexChassis\Wire\WireResponse;
 use FlexCrm\ControlPlane\Tests\Feature\Entitlements\EntitlementsDatabaseFixture;
 use FlexCrm\Modules\Entitlements\Application\Quotas\SeatOccupancyHandler;
 use FlexCrm\Modules\Entitlements\Application\TariffCatalogSeeder;
-use FlexCrm\Modules\Organization\Application\Ports\OrgTransactionPort;
+use FlexCrm\Modules\Organization\Application\Ports\OrgTransaction;
 use FlexCrm\Modules\Organization\Domain\OrgIdentifier;
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Database\Connection;
@@ -175,7 +175,7 @@ final class TwentyConnQuotaConcurrencyStressTest extends SecurityHttpTestCase
         $results = Concurrency::run(2, function (int $index, Closure $ready) use ($proof, $assignments): array {
             return $this->inRole($proof, function () use ($assignments, $index, $ready): array {
                 $ready($this->app['db']->connection('tenant')->getPdo());
-                $tx = $this->app->make(OrgTransactionPort::class);
+                $tx = $this->app->make(OrgTransaction::class);
                 try {
                     $tx->run(function () use ($tx, $assignments, $index): void {
                         $affected = $tx->connection()->table('access.acc_user_role_assignments')->where('id', $assignments[$index])
@@ -200,7 +200,7 @@ final class TwentyConnQuotaConcurrencyStressTest extends SecurityHttpTestCase
 
     private function createDepartment(bool $rollback = false): void
     {
-        $tx = $this->app->make(OrgTransactionPort::class);
+        $tx = $this->app->make(OrgTransaction::class);
         $quota = $this->app->make(LocalEntityCapPort::class)->prepare(self::ACCOUNT, 'org.department.create', 'org.departments.max');
         $id = UuidV7::generate();
         $label = OrgIdentifier::departmentLabel($id);

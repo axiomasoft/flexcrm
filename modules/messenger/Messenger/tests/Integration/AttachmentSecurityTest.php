@@ -133,9 +133,9 @@ final class AttachmentSecurityTest extends TestCase
     public function testAnAdmittedNonMemberCannotObtainAnAccelerationHeader(): void
     {
         $app = MessengerApplication::boot();
-        $tariffs = $this->createStub(\FlexChassis\Kernel\Ports\TariffGatePort::class);
+        $tariffs = $this->createStub(\FlexChassis\Kernel\Entitlements\TariffGatePort::class);
         $tariffs->method('hasFeature')->willReturn(true);
-        $app->instance(\FlexChassis\Kernel\Ports\TariffGatePort::class, $tariffs);
+        $app->instance(\FlexChassis\Kernel\Entitlements\TariffGatePort::class, $tariffs);
         $transactions = $this->createStub(MessengerTransaction::class);
         $transactions->method('run')->willReturnCallback(static fn ($scope, Closure $work) => $work());
         $app->instance(MessengerTransaction::class, $transactions);

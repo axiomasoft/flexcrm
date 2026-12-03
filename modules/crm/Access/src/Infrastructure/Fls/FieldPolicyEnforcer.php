@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Access\Infrastructure\Fls;
 
 use FlexChassis\Wire\WireError;
-use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcerPort;
+use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer as FieldPolicyEnforcerApi;
 use FlexCrm\Modules\Access\Contracts\FieldPolicyMode;
 use FlexCrm\Modules\Access\Contracts\ResolvedFieldPolicy;
 use InvalidArgumentException;
 
-final readonly class FieldPolicyEnforcer implements FieldPolicyEnforcerPort
+final readonly class FieldPolicyEnforcer implements FieldPolicyEnforcerApi
 {
     private const array AI_RESTRICTED = ['salary', 'cost_price', 'margin', 'margin_pct', 'passport', 'bank_account'];
 

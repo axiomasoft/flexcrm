@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Workflows\Tests\Unit;
 
 use FlexCrm\Modules\Workflows\Domain\Graph\GraphValidator;
-use FlexCrm\Modules\Workflows\Domain\Runtime\WorkflowProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -14,12 +14,12 @@ final class Safety20GraphValidatorTenVectorsTest extends TestCase
     #[DataProvider('invalidGraphs')]
     public function testRejectsInvalidGraph(array $graph, string $code): void
     {
-        $this->expectException(WorkflowProblem::class);
+        $this->expectException(DomainProblem::class);
         $this->expectExceptionMessage($code);
         try {
             self::validate($graph);
-        } catch (WorkflowProblem $problem) {
-            self::assertSame(422, $problem->status);
+        } catch (DomainProblem $problem) {
+            self::assertSame(422, $problem->httpStatus());
             throw $problem;
         }
     }

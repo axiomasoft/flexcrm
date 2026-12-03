@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Collab\Tests;
 
 use Firebase\JWT\JWT;
-use FlexChassis\Kernel\Ports\TariffGatePort;
+use FlexChassis\Kernel\Entitlements\TariffGatePort;
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexChassis\Testing\ServiceComponentTestCase;
 use FlexChassis\Wire\Server\AuthorizerInterface;

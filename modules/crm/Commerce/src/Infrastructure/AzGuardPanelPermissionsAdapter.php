@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Commerce\Infrastructure;
 
 use Commerz\Panels\Contracts\PanelPermissions;
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
-use FlexCrm\Modules\Organization\Contracts\AccessProofContract;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
+use FlexCrm\Modules\Organization\Contracts\AccessProof;
 use FlexCrm\Modules\Commerce\Domain\StoreScopeGuard;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Http\Request;
@@ -19,15 +19,15 @@ final readonly class AzGuardPanelPermissionsAdapter implements PanelPermissions
 {
     public function __construct(
         private Container $container,
-        private AccessPipelinePort $access,
+        private AccessPipeline $access,
         private StoreScopeGuard $scope,
     ) {}
 
     public function allows(PanelContext $context, PanelReference $panel, string $action): bool
     {
         $request = $this->container->bound('request') ? $this->container->make('request') : null;
-        $proof = $request instanceof Request ? $request->attributes->get(AccessProofContract::REQUEST_ATTRIBUTE) : null;
-        if (!$proof instanceof AccessProofContract || $context->actorKind !== 'user'
+        $proof = $request instanceof Request ? $request->attributes->get(AccessProof::REQUEST_ATTRIBUTE) : null;
+        if (!$proof instanceof AccessProof || $context->actorKind !== 'user'
             || $context->actorId !== $proof->actorId() || $context->tenant->id() !== $proof->accountId()
             || $panel->parent?->handle !== 'channel' || !Str::isUuid($panel->panelId) || !Str::isUuid($panel->parent->id)) {
             return false;

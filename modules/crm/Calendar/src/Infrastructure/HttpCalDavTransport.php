@@ -8,7 +8,8 @@ use DOMDocument;
 use DOMXPath;
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
 use FlexCrm\Modules\Calendar\Contracts\CalDavTransport;
-use FlexCrm\Modules\Calendar\Domain\CalendarProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Calendar\Domain\Problems\CalendarProblems;
 use GuzzleHttp\Client;
 use GuzzleHttp\Handler\CurlHandler;
 use GuzzleHttp\HandlerStack;
@@ -68,7 +69,7 @@ final readonly class HttpCalDavTransport implements CalDavTransport
         $this->destination($endpoint);
         $parts = parse_url($endpoint);
         if (!str_ends_with($parts['path'] ?? '', '/')) {
-            throw CalendarProblem::invalid('A CalDAV collection URL must end with a slash.');
+            throw CalendarProblems::invalid('A CalDAV collection URL must end with a slash.');
         }
     }
 
@@ -105,7 +106,7 @@ final readonly class HttpCalDavTransport implements CalDavTransport
             || isset($parts['query']) || isset($parts['fragment']) || str_contains($uri, '\\')
             || !preg_match('/\A[a-z0-9][a-z0-9.-]*\z/', $host) || !is_string($ip)
             || !filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4 | FILTER_FLAG_GLOBAL_RANGE)) {
-            throw CalendarProblem::invalid('The CalDAV destination is unavailable.');
+            throw CalendarProblems::invalid('The CalDAV destination is unavailable.');
         }
 
         return [$host, $port, $ip];
@@ -163,9 +164,9 @@ final readonly class HttpCalDavTransport implements CalDavTransport
         return $endpoint.$name;
     }
 
-    private function unavailable(): CalendarProblem
+    private function unavailable(): DomainProblem
     {
-        return new CalendarProblem('cal.sync.remote_unavailable', 503, 'The remote calendar could not be synchronized.');
+        return CalendarProblems::fromCode('cal.sync.remote_unavailable', 503, 'The remote calendar could not be synchronized.');
     }
 
     private function xml(string $text): string

@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Access\Application;
 
+use FlexCrm\Modules\Access\Domain\Problems\AccessControlProblems;
 use FlexCrm\Modules\Access\Application\Actions\EvaluateAccessBatchAction;
 use FlexCrm\Modules\Access\Application\Actions\FetchEntityAclSnapshotAction;
 use FlexCrm\Modules\Access\Application\Data\AccessEvaluationContext;
 use FlexCrm\Modules\Access\Application\Services\ResourceGrantMatcher;
-use FlexCrm\Modules\Organization\Contracts\HttpProblemException;
 use stdClass;
 
 final readonly class AccessBatchEvaluator
@@ -53,8 +53,8 @@ final readonly class AccessBatchEvaluator
         return ResourceGrantMatcher::denyReason($features, $active, $check, $grant);
     }
 
-    public static function unavailable(): HttpProblemException
+    public static function unavailable(): DomainProblem
     {
-        return new HttpProblemException('acl_authority_unavailable', 503, true);
+        return AccessControlProblems::fromCode('acl_authority_unavailable', 503, true);
     }
 }

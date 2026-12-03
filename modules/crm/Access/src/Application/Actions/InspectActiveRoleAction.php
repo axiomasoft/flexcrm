@@ -4,22 +4,22 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Access\Application\Actions;
 
+use FlexCrm\Modules\Access\Domain\Problems\AccessControlProblems;
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexCrm\Modules\Access\Application\Ports\ActiveRoleSessionRepositoryPort;
+use FlexCrm\Modules\Access\Application\Ports\ActiveRoleSessionRepository;
 use FlexCrm\Modules\Access\Application\Services\ActiveRoleSelectionPolicy;
-use FlexCrm\Modules\Organization\Contracts\HttpProblemException;
 
 final readonly class InspectActiveRoleAction
 {
     public function __construct(
         private ScopedDatabasePort $database,
-        private ActiveRoleSessionRepositoryPort $sessions,
+        private ActiveRoleSessionRepository $sessions,
     ) {}
 
     public function execute(string $accountId, string $companyId, string $actorId, string $sessionKey): array
     {
         if ($this->database->isActive()) {
-            throw new HttpProblemException('transaction_scope_violation', 503);
+            throw AccessControlProblems::fromCode('transaction_scope_violation', 503);
         }
 
         return $this->database->run(function () use ($accountId, $companyId, $actorId, $sessionKey): array {

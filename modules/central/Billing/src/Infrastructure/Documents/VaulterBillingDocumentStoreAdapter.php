@@ -23,7 +23,7 @@ use FlexChassis\Wire\Signing\WireHeaderConfig;
 use FlexChassis\Wire\WireOperation;
 use FlexChassis\Wire\WireOutcome;
 use FlexChassis\Wire\WireProtocol;
-use FlexCrm\Modules\Billing\Domain\BillingAdmissionDeniedException;
+use FlexCrm\Modules\Billing\Domain\Problems\BillingProblems;
 use FlexCrm\Modules\Billing\Infrastructure\BilliumOperationRunnerAdapter;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\DatabaseManager;
@@ -87,7 +87,7 @@ final readonly class VaulterBillingDocumentStoreAdapter implements DocumentStora
         BilliumOperationRunnerAdapter::assertRoot($this->databases);
         $uploadKey = self::uploadKey($request->sellerRef, $request->environment, $request->blobRef);
         if ($request->ttlSeconds < 1 || $request->ttlSeconds > 300 || $request->actorRef !== $this->callers->current()->actorRef) {
-            throw new BillingAdmissionDeniedException('Billing blob grant requires the authenticated actor and a bounded TTL.');
+            throw BillingProblems::admissionDenied('Billing blob grant requires the authenticated actor and a bounded TTL.');
         }
         $data = $this->call('read-grant', $request->sellerRef, $request->environment, $uploadKey,
             ['actor_ref' => $request->actorRef, 'ttl_seconds' => $request->ttlSeconds], mutation: false);
@@ -119,7 +119,7 @@ final readonly class VaulterBillingDocumentStoreAdapter implements DocumentStora
         BilliumOperationRunnerAdapter::assertRoot($this->databases);
         $caller = $this->callers->current();
         if ($caller->sellerRef !== $seller || $caller->environment !== $environment || !in_array($environment, ['test', 'live'], true)) {
-            throw new BillingAdmissionDeniedException('Files billing scope is outside the authenticated seller grants.');
+            throw BillingProblems::admissionDenied('Files billing scope is outside the authenticated seller grants.');
         }
         if (preg_match('/\A[A-Za-z0-9:_-]{1,128}\z/', $uploadKey) !== 1
             || !in_array($action, ['store', 'read-grant', 'delete-orphan', 'render', 'archive-callback', 'read-callback'], true)) {
@@ -127,7 +127,7 @@ final readonly class VaulterBillingDocumentStoreAdapter implements DocumentStora
         }
         $context = ($this->context)($seller, $environment);
         if ($context->issuerCell !== 'central' || $context->audienceCell !== 'files') {
-            throw new BillingAdmissionDeniedException('Billing storage requires a central-to-files Wire context.');
+            throw BillingProblems::admissionDenied('Billing storage requires a central-to-files Wire context.');
         }
 
         $scope = ['seller_ref' => $seller, 'environment' => $environment, 'upload_key' => $uploadKey];
@@ -157,7 +157,7 @@ final readonly class VaulterBillingDocumentStoreAdapter implements DocumentStora
     {
         $prefix = self::reference($seller, $environment, '');
         if (!str_starts_with($reference, $prefix)) {
-            throw new BillingAdmissionDeniedException('Billing blob belongs to a different seller or environment.');
+            throw BillingProblems::admissionDenied('Billing blob belongs to a different seller or environment.');
         }
 
         return substr($reference, strlen($prefix));

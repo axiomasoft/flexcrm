@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Notifications\Infrastructure\Repositories;
 
-use FlexChassis\Kernel\Ports\TariffGatePort;
+use FlexChassis\Kernel\Entitlements\TariffGatePort;
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexChassis\Runtime\SafeTenantRuntime;
 use FlexCrm\Modules\Notifications\Application\Ports\NotificationEventStore;

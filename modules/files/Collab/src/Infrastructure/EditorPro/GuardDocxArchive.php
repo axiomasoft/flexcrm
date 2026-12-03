@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Collab\Infrastructure\EditorPro;
 
-use FlexCrm\Modules\Collab\Contracts\DocxArchiveGuardPort;
+use FlexCrm\Modules\Collab\Contracts\DocxArchiveGuard;
 use FlexCrm\Modules\Collab\Domain\Exchange\DocxLimits;
 use FlexCrm\Modules\Collab\Domain\Exchange\UnsafeDocx;
 use RuntimeException;
@@ -14,7 +14,7 @@ use Vaulter\EditorPro\Exchange\Security\DocxZipArchiveGuard;
 use XMLReader;
 use ZipArchive;
 
-final class GuardDocxArchive implements DocxArchiveGuardPort
+final class GuardDocxArchive implements DocxArchiveGuard
 {
     private readonly DocxZipArchiveGuard $upstream;
 

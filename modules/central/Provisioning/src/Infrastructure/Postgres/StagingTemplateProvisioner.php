@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\Provisioning\Infrastructure\Postgres;
 
 use FlexCrm\DbVerify\CatalogVerifier;
 use FlexCrm\DbVerify\GrantsApplier;
-use FlexCrm\Modules\Provisioning\Application\Ports\TemplateDbaPort;
+use FlexCrm\Modules\Provisioning\Application\Ports\TemplateDba;
 use FlexCrm\Modules\Provisioning\Application\Services\TemplateHygienePolicy;
 use FlexCrm\Modules\Provisioning\Domain\ClusterRoleCatalog;
 use InvalidArgumentException;
@@ -14,7 +14,7 @@ use PDO;
 use RuntimeException;
 use Throwable;
 
-final readonly class StagingTemplateProvisioner implements TemplateDbaPort
+final readonly class StagingTemplateProvisioner implements TemplateDba
 {
     /** @var list<string> */
     private const array DEFAULT_EXTENSIONS = ['ltree', 'btree_gist', 'pg_trgm', 'vector'];

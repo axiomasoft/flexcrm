@@ -7,15 +7,15 @@ namespace FlexCrm\Modules\Workflows\Infrastructure\Persistence\Http;
 use FlexCrm\Modules\Workflows\Application\Approval\Actions\DelegateApprovalAction;
 use FlexCrm\Modules\Workflows\Application\Definition\Services\WorkflowCatalog;
 use FlexCrm\Modules\Workflows\Application\Incident\Actions\RecoverWorkflowIncidentAction;
-use FlexCrm\Modules\Workflows\Contracts\WorkflowRuntimePort;
-use FlexCrm\Modules\Workflows\Contracts\WorkflowSignalPort;
+use FlexCrm\Modules\Workflows\Contracts\WorkflowRuntime;
+use FlexCrm\Modules\Workflows\Contracts\WorkflowSignal;
 use FlexCrm\Modules\Workflows\Domain\Runtime\WorkflowRecord as Record;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 final readonly class WorkflowExecutionController
 {
-    public function __construct(private WorkflowRuntimePort $runtime, private WorkflowSignalPort $signals,
+    public function __construct(private WorkflowRuntime $runtime, private WorkflowSignal $signals,
         private DelegateApprovalAction $delegate, private RecoverWorkflowIncidentAction $recovery, private WorkflowCatalog $catalog) {}
 
     public function start(Request $request, string $id): JsonResponse

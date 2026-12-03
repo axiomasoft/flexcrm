@@ -59,15 +59,6 @@ parameters:
                 - ../../modules/files/DocumentTemplates/src/Infrastructure/*
             reportUnmatched: false
 
-        # [E4.4] Legacy domain/module *Problem exception classes pending consolidation onto DomainProblem (ADR-N04)
-        -
-            identifier: flexcrm.arch.rawProblemException
-            paths:
-                - ../../modules/*/*/src/*
-                - ../../modules/*/src/*
-                - ../../modules/verticals/*/src/*
-            reportUnmatched: false
-
         # [E6.1] Legacy hardcoded role slugs in modules/crm/Access & modules/crm/Organization prior to PermissionCatalogContributor
         -
             identifier: flexcrm.security.hardcodedRoleSlug

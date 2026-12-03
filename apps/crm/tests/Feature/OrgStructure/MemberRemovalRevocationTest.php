@@ -7,7 +7,7 @@ namespace FlexCrm\Tests\CrmCore\Feature\OrgStructure;
 use FlexChassis\Wire\WireError;
 use FlexChassis\Wire\WireResponse;
 use FlexCrm\Modules\Organization\Application\MemberRemovalService;
-use FlexCrm\Modules\Organization\Application\Ports\OrgTransactionPort;
+use FlexCrm\Modules\Organization\Application\Ports\OrgTransaction;
 use FlexCrm\Modules\Organization\Infrastructure\Persistence\PgConnectionResolver;
 use FlexCrm\Modules\Organization\Infrastructure\Wire\ControlPlaneIdentityWireClient;
 use PHPUnit\Framework\Attributes\Group;
@@ -58,7 +58,7 @@ final class MemberRemovalRevocationTest extends OrgHttpPostgresTestCase
 
         $this->controlPlane(static fn (): never => self::fail('Wire transport was called inside a tenant transaction.'));
         $this->tenant(function (): void {
-            $tx = $this->app->make(OrgTransactionPort::class);
+            $tx = $this->app->make(OrgTransaction::class);
             $tx->run(function (): void {
                 $db = $this->app->make(PgConnectionResolver::class)->connection();
                 self::assertSame('crm_core_runtime', $db->scalar('SELECT current_user'));

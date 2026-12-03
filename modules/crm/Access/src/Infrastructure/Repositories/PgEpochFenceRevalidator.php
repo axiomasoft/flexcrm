@@ -6,13 +6,13 @@ namespace FlexCrm\Modules\Access\Infrastructure\Repositories;
 
 use FlexChassis\Wire\Server\PolicyEpochDriftException;
 use FlexChassis\Wire\WireError;
-use FlexCrm\Modules\Access\Application\Ports\EpochFenceRevalidatorPort;
+use FlexCrm\Modules\Access\Application\Ports\EpochFenceRevalidator;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\QueryException;
 use PDO;
 
-final class PgEpochFenceRevalidator implements EpochFenceRevalidatorPort
+final class PgEpochFenceRevalidator implements EpochFenceRevalidator
 {
     public function revalidate(PreparedAuthorization $auth, object $db, bool $wire = false): void
     {

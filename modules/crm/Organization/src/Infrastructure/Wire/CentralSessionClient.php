@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Organization\Infrastructure\Wire;
 
 use FlexChassis\Wire\WireError;
-use FlexCrm\Modules\Organization\Application\Ports\ControlPlaneSessionClientPort;
+use FlexCrm\Modules\Organization\Application\Ports\ControlPlaneSessionClient;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Factory;
 
-final readonly class CentralSessionClient implements ControlPlaneSessionClientPort
+final readonly class CentralSessionClient implements ControlPlaneSessionClient
 {
     public function __construct(
         private ControlPlaneIdentityWireClient $wire,

@@ -5,21 +5,22 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Sales\Application\Timeline\Actions;
 
 use DateTimeImmutable;
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Sales\Application\Stage\Services\SalesCommandReplay;
 use FlexCrm\Modules\Sales\Application\Timeline\Services\TimelineAccess;
-use FlexCrm\Modules\Sales\Contracts\CrmProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
 use FlexCrm\Modules\Sales\Contracts\TimelineEntryDto;
-use FlexCrm\Modules\Sales\Contracts\TimelineWriterPort;
+use FlexCrm\Modules\Sales\Contracts\TimelineWriter;
 use FlexCrm\Modules\Sales\Domain\Timeline\TimelineTarget;
 use FlexCrm\Modules\Sales\Domain\Timeline\TimelineVisibility;
 
 final readonly class AddTimelineNoteAction
 {
     public function __construct(
-        private AccessPipelinePort $access,
+        private AccessPipeline $access,
         private TimelineAccess $records,
-        private TimelineWriterPort $writer,
+        private TimelineWriter $writer,
         private SalesCommandReplay $replay,
     ) {}
 
@@ -29,7 +30,7 @@ final readonly class AddTimelineNoteAction
         [$auth, $facts] = $this->records->prepare($target, 'edit', input: ['body' => $body, 'visibility_scope' => $visibility->value]);
         $finance = null;
         if ($visibility === TimelineVisibility::Finance && !in_array($visibility, $this->records->scopes($facts, $finance), true)) {
-            throw new CrmProblem('authorization_denied', 403, 'Finance timeline visibility is unavailable.');
+            throw SalesProblems::fromCode('authorization_denied', 403, 'Finance timeline visibility is unavailable.');
         }
 
         return $this->access->execute($auth, function ($db) use ($auth, $facts, $target, $visibility, $body, $finance, $command): array {

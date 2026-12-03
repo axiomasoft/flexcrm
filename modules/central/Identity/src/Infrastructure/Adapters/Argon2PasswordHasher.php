@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Identity\Infrastructure\Adapters;
 
-use FlexCrm\Modules\Identity\Application\Ports\PasswordHasherPort;
+use FlexCrm\Modules\Identity\Application\Ports\PasswordHasher;
 use SensitiveParameter;
 
-final readonly class Argon2PasswordHasher implements PasswordHasherPort
+final readonly class Argon2PasswordHasher implements PasswordHasher
 {
     public function hash(#[SensitiveParameter] string $password): string
     {

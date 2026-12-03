@@ -9,13 +9,14 @@ use FlexChassis\Kernel\Entitlements\LocalEntityCapPort;
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
 use FlexChassis\Wire\Jcs\JcsDigest;
 use FlexChassis\Wire\WireError;
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Sales\Application\Lead\Ports\LeadModeRepository;
 use FlexCrm\Modules\Sales\Application\Request\Ports\ConversionRepository;
 use FlexCrm\Modules\Sales\Application\Stage\Ports\SalesEventPublisher;
 use FlexCrm\Modules\Sales\Application\Stage\Ports\SalesRecordRepository;
 use FlexCrm\Modules\Sales\Application\Stage\Services\StageTransitioner;
-use FlexCrm\Modules\Sales\Contracts\CrmProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
 use FlexCrm\Modules\Sales\Contracts\IdempotencyRepository;
 use FlexCrm\Modules\Sales\Domain\Stage\SalesEntity;
 use LogicException;
@@ -24,7 +25,7 @@ final readonly class ConvertRequestService
 {
     public function __construct(
         private ScopedDatabasePort $database,
-        private AccessPipelinePort $access,
+        private AccessPipeline $access,
         private LocalEntityCapPort $quotas,
         private LeadModeRepository $leadMode,
         private SalesRecordRepository $records,
@@ -44,7 +45,7 @@ final readonly class ConvertRequestService
         }
         $id = strtolower($id);
         if (preg_match('/\A[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\z/', $id) !== 1) {
-            throw CrmProblem::invalidInput();
+            throw SalesProblems::invalidInput();
         }
         $input = ConversionInput::parse($key, $json, $this->canonicalizer);
         $hash = JcsDigest::ofCanonical('{"id":'.json_encode($id, JSON_THROW_ON_ERROR).',"input":'.$input->canonical.'}')->value;
@@ -79,16 +80,16 @@ final readonly class ConvertRequestService
             }
             $record = $this->records->find($source, $id, lock: true);
             if ($record['status'] === 'converted') {
-                throw new CrmProblem($source->value.'_already_converted', 409, 'The record has already been converted.');
+                throw SalesProblems::fromCode($source->value.'_already_converted', 409, 'The record has already been converted.');
             }
             if (!in_array('converted', $source->transitions()[$record['status']] ?? [], true)) {
-                throw new CrmProblem('invalid_stage_transition', 409, 'The record cannot be converted from its current status.');
+                throw SalesProblems::fromCode('invalid_stage_transition', 409, 'The record cannot be converted from its current status.');
             }
             if ((int) $record['version'] !== $input->version || StageTransitioner::facts($record) !== StageTransitioner::facts($snapshot)) {
-                throw new CrmProblem('stale_version', 409, 'The CRM record changed. Refresh and retry.');
+                throw SalesProblems::fromCode('stale_version', 409, 'The CRM record changed. Refresh and retry.');
             }
             if ($source === SalesEntity::Request && $this->leadMode->enabled(lock: true) !== $viaLead) {
-                throw new CrmProblem('lead_mode_changed', 409, 'Lead mode changed. Retry the conversion.', true);
+                throw SalesProblems::fromCode('lead_mode_changed', 409, 'Lead mode changed. Retry the conversion.', true);
             }
             try {
                 $cap?->assertAndIncrement($company, 'crm.deals.max');
@@ -125,7 +126,7 @@ final readonly class ConvertRequestService
             try {
                 return $this->access->execute($edit, fn (): array => $this->access->execute($dealCreate,
                     fn (): array => $viaLead ? $this->access->execute($create, $work) : $work()));
-            } catch (WireError|CrmProblem $error) {
+            } catch (WireError|DomainProblem $error) {
                 if (!$quotaContended || hrtime(true) >= $deadline) {
                     throw $error;
                 }

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Entitlements\Application\Actions;
 
 use DateTimeImmutable;
-use FlexCrm\Modules\Entitlements\Application\Ports\AccountOverrideRepositoryPort;
+use FlexCrm\Modules\Entitlements\Application\Ports\AccountOverrideRepository;
 use FlexCrm\Modules\Entitlements\Domain\Limit;
 use FlexCrm\Modules\Entitlements\Domain\TariffCatalog;
 use InvalidArgumentException;
@@ -15,7 +15,7 @@ final readonly class SetAccountOverrideAction
     private const array ACTIONS = ['local_block', 'narrow_limit', 'replace_rule'];
 
     public function __construct(
-        private AccountOverrideRepositoryPort $repository,
+        private AccountOverrideRepository $repository,
         private TariffCatalog $catalog,
     ) {}
 

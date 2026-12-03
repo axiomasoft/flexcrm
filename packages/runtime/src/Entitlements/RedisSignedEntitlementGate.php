@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace FlexChassis\Runtime\Entitlements;
 
+use Closure;
 use DateTimeImmutable;
-use FlexChassis\Kernel\Ports\TariffGatePort;
+use FlexChassis\Kernel\Entitlements\EntitlementDecision;
+use FlexChassis\Kernel\Entitlements\TariffGatePort;
 use FlexChassis\Runtime\ConnectionHygiene;
 use FlexChassis\Runtime\FileSecrets;
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
@@ -50,22 +52,39 @@ final readonly class RedisSignedEntitlementGate implements TariffGatePort
         ];
     }
 
-    public function hasFeature(string $accountId, string $featureKey): bool
+    public function withinRequest(Closure $work): mixed
+    {
+        return $work($this);
+    }
+
+    public function hasFeature(string $accountId, string $featureKey, bool $write = false, int $minimumEpoch = 1): bool
     {
         $snapshot = $this->load($accountId, $featureKey);
 
         return !isset($this->state->disabled[$featureKey]) && ($snapshot->features->{$featureKey} ?? null) === true;
     }
 
-    public function requireFeature(string $accountId, string $featureKey): void
-    {
-        if (!$this->hasFeature($accountId, $featureKey)) {
+    public function requireFeature(
+        string $accountId,
+        string $featureKey,
+        bool $write = false,
+        int $minimumEpoch = 1,
+    ): EntitlementDecision {
+        $snapshot = $this->load($accountId, $featureKey);
+        if (isset($this->state->disabled[$featureKey]) || ($snapshot->features->{$featureKey} ?? null) !== true) {
             throw new RuntimeException('Tariff feature is disabled.');
         }
+
+        return new EntitlementDecision((int) $snapshot->policy_epoch, false);
     }
 
-    public function limitFor(string $accountId, string $quotaKey): ?string
-    {
+    public function limitFor(
+        string $accountId,
+        string $quotaKey,
+        bool $write = false,
+        int $minimumEpoch = 1,
+        bool $localEntityCap = false,
+    ): ?string {
         $snapshot = $this->load($accountId, $quotaKey);
         if (isset($this->state->disabled[$quotaKey])) {
             return '0';

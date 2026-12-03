@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Infrastructure\Repositories;
 
-use FlexCrm\Modules\Organization\Application\Ports\CompanyRepositoryPort;
+use FlexCrm\Modules\Organization\Application\Ports\CompanyRepository;
 use FlexCrm\Modules\Organization\Contracts\Data\CompanyNode;
 use FlexCrm\Modules\Organization\Infrastructure\Persistence\PgConnectionResolver;
 use FlexCrm\Modules\Organization\Infrastructure\Persistence\PgHierarchySupport;
 
-readonly class PgCompanyRepository implements CompanyRepositoryPort
+readonly class PgCompanyRepository implements CompanyRepository
 {
     public function __construct(
         private PgConnectionResolver $connections,

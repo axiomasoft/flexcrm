@@ -8,8 +8,8 @@ use FlexCrm\Modules\Messenger\Application\Services\ChannelPolicy;
 use FlexCrm\Modules\Messenger\Application\Services\EntityDiscussions\CrmEntityChannelPolicy;
 use FlexCrm\Modules\Messenger\Domain\EntityDiscussions\EntityChannel;
 use FlexCrm\Modules\Messenger\Domain\EntityDiscussions\EntityReference;
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Messenger\Domain\MessengerAccess;
-use FlexCrm\Modules\Messenger\Domain\MessengerProblem;
 use FlexCrm\Modules\Notifications\Application\Ports\ChannelVersions;
 use FlexCrm\Modules\Notifications\Application\Ports\RealtimeChannelAccess;
 use FlexCrm\Modules\Notifications\Domain\RealtimePrincipal;
@@ -179,8 +179,8 @@ return static function (Application $app, Router $router): void {
                         $result[$id] = $response;
                         break;
                     }
-                } catch (MessengerProblem $problem) {
-                    if (!in_array($problem->status, [403, 404, 409], true)) {
+                } catch (DomainProblem $problem) {
+                    if (!in_array($problem->httpStatus(), [403, 404, 409], true)) {
                         throw $problem;
                     }
                 }

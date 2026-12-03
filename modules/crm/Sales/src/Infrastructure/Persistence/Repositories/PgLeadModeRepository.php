@@ -6,7 +6,8 @@ namespace FlexCrm\Modules\Sales\Infrastructure\Persistence\Repositories;
 
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
 use FlexCrm\Modules\Sales\Application\Lead\Ports\LeadModeRepository;
-use FlexCrm\Modules\Sales\Contracts\CrmProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
 use Illuminate\Database\Query\Builder;
 use LogicException;
 
@@ -66,7 +67,7 @@ final readonly class PgLeadModeRepository implements LeadModeRepository
         if ($this->database->connection()->scalar(
             "SELECT pg_catalog.$lock(crm.advisory_key('lead_mode', ?::text))", [$this->company()], false,
         ) !== true) {
-            throw new CrmProblem('command_in_progress', 409, 'The lead-mode setting is being processed.', true);
+            throw SalesProblems::fromCode('command_in_progress', 409, 'The lead-mode setting is being processed.', true);
         }
     }
 

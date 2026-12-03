@@ -4,15 +4,15 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Spreadsheets\Tests\Feature;
 
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Spreadsheets\Application\CfSafeWorktreePatchService;
 use FlexCrm\Modules\Spreadsheets\Contracts\SheetTarget;
-use FlexCrm\Modules\Spreadsheets\Domain\Command\SheetCommandCalculatorPort;
+use FlexCrm\Modules\Spreadsheets\Domain\Command\SheetCommandCalculator;
 use FlexCrm\Modules\Spreadsheets\Domain\Command\SheetCommandInput;
 use FlexCrm\Modules\Spreadsheets\Domain\Command\SheetCommandState;
 use FlexCrm\Modules\Spreadsheets\Domain\Command\SheetMarker;
-use FlexCrm\Modules\Spreadsheets\Domain\Shared\CanonicalJsonPort;
-use FlexCrm\Modules\Spreadsheets\Domain\Shared\IdleTransactionPort;
-use FlexCrm\Modules\Spreadsheets\Domain\Shared\SpreadsheetProblem;
+use FlexCrm\Modules\Spreadsheets\Domain\Shared\CanonicalJson;
+use FlexCrm\Modules\Spreadsheets\Domain\Shared\IdleTransaction;
 use FlexCrm\Modules\Spreadsheets\Infrastructure\Exchange\GuardCsvExport;
 use PHPUnit\Framework\TestCase;
 use stdClass;
@@ -51,7 +51,7 @@ final class CfSafeWorktreePatchTest extends TestCase
         self::assertSame([2500, 1], $batchSizes);
         self::assertSame('value_only_safe', $result['mode']);
 
-        $this->expectException(SpreadsheetProblem::class);
+        $this->expectException(DomainProblem::class);
         $this->expectExceptionMessage('limit_exceeded');
         $this->service()->preview('workbook', '14', self::workbook(), [
             ['kind' => 'set_range_values', 'sheet_id' => 'estimate', 'row' => 0, 'column' => 0, 'cells' => array_fill(0, 10001, '1')],
@@ -71,9 +71,9 @@ final class CfSafeWorktreePatchTest extends TestCase
         $snapshot = self::workbook();
         $base = new SheetCommandState('workbook', 'node', SheetCommandState::DOCUMENT_TYPE, 'command', null,
             false, new SheetMarker(1, 14, str_repeat('a', 64)), true, $snapshot);
-        $json = $this->createStub(CanonicalJsonPort::class);
+        $json = $this->createStub(CanonicalJson::class);
         $json->method('sha256')->willReturn(str_repeat('b', 64));
-        $calculator = $this->createMock(SheetCommandCalculatorPort::class);
+        $calculator = $this->createMock(SheetCommandCalculator::class);
         $calculator->expects(self::exactly(2))->method('snapshot')->willReturnCallback(
             static fn (SheetCommandState $state): stdClass => $state->content,
         );
@@ -100,7 +100,7 @@ final class CfSafeWorktreePatchTest extends TestCase
 
     private function service(): CfSafeWorktreePatchService
     {
-        $transactions = $this->createMock(IdleTransactionPort::class);
+        $transactions = $this->createMock(IdleTransaction::class);
         $transactions->expects(self::atLeastOnce())->method('assertIdle');
         return new CfSafeWorktreePatchService($transactions);
     }

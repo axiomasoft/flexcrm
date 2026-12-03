@@ -6,19 +6,19 @@ namespace FlexCrm\Modules\Attendance\Application;
 
 use DateTimeImmutable;
 use FlexChassis\Wire\WireError;
-use FlexCrm\Modules\Attendance\Contracts\AbsencePort;
-use FlexCrm\Modules\Attendance\Contracts\AttendanceQueryPort;
+use FlexCrm\Modules\Attendance\Contracts\AbsenceGateway;
+use FlexCrm\Modules\Attendance\Contracts\AttendanceQuery;
 use FlexCrm\Modules\Attendance\Domain\AbsenceArt124Splitter;
 use FlexCrm\Modules\Attendance\Infrastructure\Eloquent\AttendanceRepository as Store;
 use FlexCrm\Modules\Attendance\Infrastructure\Eloquent\TimesheetRepository;
 use Illuminate\Database\Connection;
 use Illuminate\Database\QueryException;
 
-final readonly class AbsenceWorkflowHandler implements AbsencePort
+final readonly class AbsenceWorkflowHandler implements AbsenceGateway
 {
     public function __construct(
         private AbsenceArt124Splitter $splitter,
-        private AttendanceQueryPort $queries,
+        private AttendanceQuery $queries,
         private TimesheetRepository $timesheets,
     ) {}
 

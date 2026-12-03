@@ -4,21 +4,21 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Application\Actions;
 
+use FlexCrm\Modules\Organization\Domain\Problems\OrganizationProblems;
 use DateTimeImmutable;
 use FlexChassis\Kernel\Scope\ScopeMode;
-use FlexCrm\Modules\Organization\Application\Ports\OrgCachePort;
-use FlexCrm\Modules\Organization\Application\Ports\OrgTransactionPort;
-use FlexCrm\Modules\Organization\Application\Ports\OverQuotaFreezeRepositoryPort;
-use FlexCrm\Modules\Organization\Contracts\HttpProblemException;
+use FlexCrm\Modules\Organization\Application\Ports\OrgCache;
+use FlexCrm\Modules\Organization\Application\Ports\OrgTransaction;
+use FlexCrm\Modules\Organization\Application\Ports\OverQuotaFreezeRepository;
 use FlexCrm\Modules\Organization\Domain\OrgIdentifier;
 use InvalidArgumentException;
 
 final readonly class ApplyOverQuotaFreezeAction
 {
     public function __construct(
-        private OrgTransactionPort $transactions,
-        private OverQuotaFreezeRepositoryPort $freezeRepo,
-        private ?OrgCachePort $cache = null,
+        private OrgTransaction $transactions,
+        private OverQuotaFreezeRepository $freezeRepo,
+        private ?OrgCache $cache = null,
     ) {}
 
     /**
@@ -60,16 +60,16 @@ final readonly class ApplyOverQuotaFreezeAction
         ): array {
             $scope = $this->transactions->scope();
             if ($scope->accountId !== $account || $scope->scopeMode !== ScopeMode::HoldingAll) {
-                throw new HttpProblemException('tenant_scope_mismatch', 403);
+                throw OrganizationProblems::fromCode('tenant_scope_mismatch', 403);
             }
             $this->freezeRepo->assertWorkerRole();
             if (!$this->transactions->acquireAdvisoryXactLock(ReconcileSeatsAction::lockKey($account))) {
-                throw new HttpProblemException('command_in_progress', 409, true);
+                throw OrganizationProblems::fromCode('command_in_progress', 409, true);
             }
 
             $currentEpoch = $this->freezeRepo->lockCurrentPolicyEpoch($account);
             if ($currentEpoch === null || $currentEpoch !== $policyEpoch || $policyEpoch < 1) {
-                throw new HttpProblemException('entitlement_snapshot_stale', 503, true);
+                throw OrganizationProblems::fromCode('entitlement_snapshot_stale', 503, true);
             }
 
             $companies = $companyLimit === null ? 0 : $this->freezeRepo->freezeCompanies($companyLimit);

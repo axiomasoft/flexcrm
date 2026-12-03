@@ -1,0 +1,16 @@
+<?php
+
+declare(strict_types=1);
+
+namespace FlexCrm\Modules\Tasks\Contracts;
+
+use FlexChassis\Kernel\Scope\ScopeContext;
+use Illuminate\Database\ConnectionInterface;
+
+interface WakeupHandler
+{
+    public function type(): WakeupTypeRegistry;
+
+    /** Use only the supplied SQL transaction for effects. Throw to roll back and retry. */
+    public function handle(ConnectionInterface $db, ScopeContext $scope, WakeupContext $lease): WakeupOutcome;
+}

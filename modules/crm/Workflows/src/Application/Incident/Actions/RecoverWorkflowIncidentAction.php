@@ -11,7 +11,8 @@ use FlexCrm\Modules\Workflows\Application\Runtime\Services\WorkflowAccess;
 use FlexCrm\Modules\Workflows\Application\Runtime\Services\WorkflowExecutionStore;
 use FlexCrm\Modules\Workflows\Application\Runtime\WorkflowRepository;
 use FlexCrm\Modules\Workflows\Domain\Runtime\WorkflowActor;
-use FlexCrm\Modules\Workflows\Domain\Runtime\WorkflowProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Workflows\Domain\Problems\WorkflowsProblems;
 use FlexCrm\Modules\Workflows\Domain\Runtime\WorkflowRecord as Record;
 use Illuminate\Database\ConnectionInterface;
 
@@ -27,7 +28,7 @@ final readonly class RecoverWorkflowIncidentAction
         $this->access->requireCompanyScope($auth);
         $snapshot = $this->access->run($auth, function (ConnectionInterface $db, WorkflowActor $actor) use ($id) {
             $incident = $this->store->find($db, Record::Incident, $actor->companyId, ['id' => $id])
-                ?? throw new WorkflowProblem('WFL_INCIDENT_NOT_FOUND', 404);
+                ?? throw WorkflowsProblems::fromCode('WFL_INCIDENT_NOT_FOUND', 404);
 
             return $this->execution->load($db, $actor, $incident->instance_id);
         });
@@ -38,13 +39,13 @@ final readonly class RecoverWorkflowIncidentAction
             $run = $this->execution->load($db, $actor, $snapshot->instance->id, $plans);
             $incident = $this->store->find($db, Record::Incident, $actor->companyId, ['id' => $id], true);
             if ($run->instance->status !== 'failed' || !in_array($incident?->status, ['open_manual', 'retrying'], true)) {
-                throw new WorkflowProblem('WFL_INCIDENT_NOT_OPEN', 409);
+                throw WorkflowsProblems::fromCode('WFL_INCIDENT_NOT_OPEN', 409);
             }
             match ($command) {
                 'retry' => $this->recovery->retry($run, $incident, (int) $incident->retry_count),
                 'skip' => $this->recovery->skip($run, $incident),
                 'cancel' => $this->engine->stop($run, 'cancelled'),
-                default => throw new WorkflowProblem('WFL_INVALID_INCIDENT_COMMAND'),
+                default => throw WorkflowsProblems::fromCode('WFL_INVALID_INCIDENT_COMMAND'),
             };
 
             return $this->execution->describe($run->instance);

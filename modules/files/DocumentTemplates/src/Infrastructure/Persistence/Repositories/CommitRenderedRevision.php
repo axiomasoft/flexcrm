@@ -7,7 +7,7 @@ namespace FlexCrm\Modules\DocumentTemplates\Infrastructure\Persistence\Repositor
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexChassis\Outbox\Writer\OutboxWriter;
 use FlexCrm\Modules\DocumentTemplates\Domain\Render\RenderClaim;
-use FlexCrm\Modules\DocumentTemplates\Domain\Render\RenderProblem;
+use FlexCrm\Modules\DocumentTemplates\Domain\Problems\DocumentTemplatesProblems;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\Repositories\VaulterUploadScanRepository;
 use Illuminate\Database\Connection;
 use Illuminate\Support\Str;
@@ -38,7 +38,7 @@ final readonly class CommitRenderedRevision
         $query = PgRenderJobs::leased($db, $scope, $claim);
         $job = (clone $query)->lockForUpdate()->first();
         if ($job === null) {
-            throw new RenderProblem('render_lease_expired', 409);
+            throw DocumentTemplatesProblems::fromCode('render_lease_expired', 409);
         }
         [$drive, $folder] = $this->destination->authorize($scope, $claim->drive, $claim->folder, $claim->id);
         $this->destination->assertFits($db, $scope->scopeId, $limit);
@@ -55,7 +55,7 @@ final readonly class CommitRenderedRevision
             'output_node_id' => $output->node->id, 'output_revision_id' => $revision->id, 'output_blob_ref' => $revision->blob_id,
             'output_sha256' => $facts->sha256, 'output_size_bytes' => $facts->size, 'output_legal_hold_id' => $hold,
         ]) !== 1) {
-            throw new RenderProblem('render_lease_expired', 409);
+            throw DocumentTemplatesProblems::fromCode('render_lease_expired', 409);
         }
 
         $node = (string) $output->node->id;

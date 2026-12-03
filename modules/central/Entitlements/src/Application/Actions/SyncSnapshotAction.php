@@ -6,11 +6,11 @@ namespace FlexCrm\Modules\Entitlements\Application\Actions;
 
 use Closure;
 use FlexCrm\Modules\Entitlements\Application\AuthorityGrant;
-use FlexCrm\Modules\Entitlements\Application\Ports\CanonicalizerPort;
-use FlexCrm\Modules\Entitlements\Application\Ports\DeadlinePort;
-use FlexCrm\Modules\Entitlements\Application\Ports\SnapshotFailurePort;
-use FlexCrm\Modules\Entitlements\Application\Ports\SnapshotRepositoryPort;
-use FlexCrm\Modules\Entitlements\Application\Ports\SnapshotWireAuthorityPort;
+use FlexCrm\Modules\Entitlements\Application\Ports\JsonCanonicalizer;
+use FlexCrm\Modules\Entitlements\Application\Ports\DeadlineClock;
+use FlexCrm\Modules\Entitlements\Application\Ports\SnapshotFailureRecorder;
+use FlexCrm\Modules\Entitlements\Application\Ports\SnapshotRepository;
+use FlexCrm\Modules\Entitlements\Application\Ports\SnapshotWireAuthority;
 use FlexCrm\Modules\Entitlements\Application\Services\SnapshotLifecycleService;
 use FlexCrm\Modules\Entitlements\Application\Snapshot\SnapshotActionResult;
 use FlexCrm\Modules\Entitlements\Application\Snapshot\SnapshotWireIdentity;
@@ -20,11 +20,11 @@ use stdClass;
 final readonly class SyncSnapshotAction
 {
     public function __construct(
-        private SnapshotWireAuthorityPort $authority,
-        private SnapshotRepositoryPort $store,
+        private SnapshotWireAuthority $authority,
+        private SnapshotRepository $store,
         private SnapshotLifecycleService $snapshots,
-        private CanonicalizerPort $jcs,
-        private SnapshotFailurePort $errors,
+        private JsonCanonicalizer $jcs,
+        private SnapshotFailureRecorder $errors,
         private string $spaceId,
     ) {}
 
@@ -32,7 +32,7 @@ final readonly class SyncSnapshotAction
         SnapshotWireRequestContext $request,
         stdClass $body,
         SnapshotWireIdentity $command,
-        DeadlinePort $deadline,
+        DeadlineClock $deadline,
     ): SnapshotActionResult {
         $fields = array_keys(get_object_vars($body));
         if (count($fields) !== 2 || !is_string($body->reason ?? null) || trim($body->reason) === '' || strlen($body->reason) > 200) {

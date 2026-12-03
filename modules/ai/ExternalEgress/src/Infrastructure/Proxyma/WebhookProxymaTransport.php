@@ -15,7 +15,7 @@ use FlexChassis\Runtime\PostgresIdentity;
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
 use FlexChassis\Wire\Server\WireCall;
 use FlexChassis\Wire\WireError;
-use FlexCrm\Modules\ExternalEgress\Contracts\WebhookEgressPort;
+use FlexCrm\Modules\ExternalEgress\Contracts\WebhookEgress;
 use FlexCrm\Modules\ExternalEgress\Domain\WebhookDestinationPolicy;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Connectors\PostgresConnector;
@@ -34,7 +34,7 @@ use Proxyma\Infrastructure\Http\PhysicalHttpTransport;
 use RuntimeException;
 use Throwable;
 
-final readonly class WebhookProxymaTransport implements WebhookEgressPort
+final readonly class WebhookProxymaTransport implements WebhookEgress
 {
     public function __construct(private Application $app, private DatabaseManager $connections,
         private WebhookDestinationPolicy $policy) {}

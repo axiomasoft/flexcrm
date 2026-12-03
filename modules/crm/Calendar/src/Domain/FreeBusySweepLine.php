@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Calendar\Domain;
 
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Calendar\Domain\Problems\CalendarProblems;
 final class FreeBusySweepLine
 {
     /** Each offered slot has a host that is available for its full duration. */
@@ -48,10 +50,10 @@ final class FreeBusySweepLine
         $roundRobin = array_values(array_unique($roundRobin));
         $users = array_values(array_unique([...$fixed, ...$roundRobin]));
         if ($from >= $until || $until - $from > 62 * 86400 || count($users) > 20 || $users === []) {
-            throw CalendarProblem::invalid('The free/busy window must cover at most 62 days and 20 users.');
+            throw CalendarProblems::invalid('The free/busy window must cover at most 62 days and 20 users.');
         }
         if (array_diff($users, array_keys($busy)) !== []) {
-            throw CalendarProblem::denied();
+            throw CalendarProblems::denied();
         }
         $points = [$from => [], $until => []];
         foreach ($users as $user) {

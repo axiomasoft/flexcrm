@@ -7,7 +7,7 @@ namespace FlexCrm\Modules\AiMetering\Infrastructure\Repositories;
 use ControLLM\Contracts\Data\RateCardSnapshot;
 use DateTimeImmutable;
 use FlexCrm\Modules\AiMetering\Application\Ports\RateCards;
-use FlexCrm\Modules\AiMetering\Domain\MeteringProblem;
+use FlexCrm\Modules\AiMetering\Domain\Problems\AiMeteringProblems;
 use FlexCrm\Modules\AiMetering\Domain\SignedRateCard;
 use Illuminate\Config\Repository;
 use Illuminate\Database\Query\Builder;
@@ -22,7 +22,7 @@ final readonly class PostgresRateCards implements RateCards
         $row = $this->cards($provider, $model)
             ->whereRaw('valid_period @> pg_catalog.statement_timestamp()')->first();
         if ($row === null) {
-            throw MeteringProblem::unavailable();
+            throw AiMeteringProblems::unavailable();
         }
 
         return ['id' => $row->id, 'snapshot' => $this->verify($row, $provider, $model)];
@@ -32,11 +32,11 @@ final readonly class PostgresRateCards implements RateCards
     {
         $row = $this->cards($provider, $model)->where('id', $id)->first();
         if ($row === null) {
-            throw MeteringProblem::unavailable();
+            throw AiMeteringProblems::unavailable();
         }
         $snapshot = $this->verify($row, $provider, $model);
         if (!hash_equals($digest, $snapshot->snapshotSha256)) {
-            throw MeteringProblem::unavailable();
+            throw AiMeteringProblems::unavailable();
         }
 
         return $snapshot;
@@ -53,7 +53,7 @@ final readonly class PostgresRateCards implements RateCards
     {
         $key = $this->config->array('controllm.rate_card_keys')[$row->signing_key_id] ?? null;
         if (!is_string($key)) {
-            throw MeteringProblem::unavailable();
+            throw AiMeteringProblems::unavailable();
         }
         $card = $this->signatures->verify($row->payload_jcs, $row->signing_key_id, $row->ed25519_sig, $key);
         $entry = $card->entryFor($provider, $model);
@@ -62,7 +62,7 @@ final readonly class PostgresRateCards implements RateCards
             || (string) $entry->textInputMicrosPerMillion !== (string) $row->input_micros_per_1m
             || (string) $entry->textOutputMicrosPerMillion !== (string) $row->output_micros_per_1m
             || (string) $entry->reasoningMicrosPerMillion !== (string) $row->reasoning_micros_per_1m) {
-            throw MeteringProblem::unavailable();
+            throw AiMeteringProblems::unavailable();
         }
 
         return $card;

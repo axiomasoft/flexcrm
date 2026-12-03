@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\DocumentTemplates\Infrastructure\Vaulter;
 
 use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexCrm\Modules\DocumentTemplates\Domain\Render\RenderProblem;
+use FlexCrm\Modules\DocumentTemplates\Domain\Problems\DocumentTemplatesProblems;
 use Illuminate\Foundation\Auth\User;
 use Illuminate\Support\Str;
 
@@ -29,7 +29,7 @@ final class RenderActor extends User
     {
         if (!$scope->verifyBinding || $scope->binding === null || $scope->scopeMode->isSystem()
             || !Str::isUuid($scope->scopeId) || !Str::isUuid($scope->actorId) || !Str::isUuid($scope->activeRoleId)) {
-            throw new RenderProblem('render_access_denied', 403);
+            throw DocumentTemplatesProblems::fromCode('render_access_denied', 403);
         }
 
         return new self()->forceFill(['id' => $scope->actorId]);

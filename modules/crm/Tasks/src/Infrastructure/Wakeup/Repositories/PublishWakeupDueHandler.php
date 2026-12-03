@@ -8,13 +8,13 @@ use DateTimeZone;
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexChassis\Outbox\Writer\OutboxWriter;
 use FlexCrm\Modules\Tasks\Contracts\WakeupContext;
-use FlexCrm\Modules\Tasks\Contracts\WakeupHandlerInterface;
+use FlexCrm\Modules\Tasks\Contracts\WakeupHandler;
 use FlexCrm\Modules\Tasks\Domain\Wakeup\WakeupOutcome;
 use FlexCrm\Modules\Tasks\Domain\Wakeup\WakeupTypeRegistry;
 use Illuminate\Database\ConnectionInterface;
 use RuntimeException;
 
-final readonly class PublishWakeupDueHandler implements WakeupHandlerInterface
+final readonly class PublishWakeupDueHandler implements WakeupHandler
 {
     public const string EVENT = 'tasks.wakeup.due';
 

@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Access\Presentation\Http\Controllers;
 
+use FlexCrm\Modules\Access\Domain\Problems\AccessControlProblems;
 use FlexCrm\Modules\Access\Application\ActiveRoleSwitchService;
 use FlexCrm\Modules\Access\Presentation\Http\Requests\AccessHttp;
 use FlexCrm\Modules\Access\Presentation\Http\Requests\AccessInput;
 use FlexCrm\Modules\Access\Presentation\Http\Requests\AccessRequestReader;
 use FlexCrm\Modules\Access\Presentation\Http\Resources\AccessResource;
-use FlexCrm\Modules\Organization\Contracts\HttpProblemException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -21,16 +21,16 @@ final readonly class SwitchRoleController
     {
         $proof = AccessHttp::proof($request);
         if ($proof->principalType() === 'api_key') {
-            throw new HttpProblemException('role_switch_forbidden_for_api_key', 403);
+            throw AccessControlProblems::fromCode('role_switch_forbidden_for_api_key', 403);
         }
         $session = AccessHttp::sessionKey($proof);
         $input = AccessInput::mutation($request, 'switch');
         $companyHeader = AccessHttp::selectionHeader($request, 'FlexCrm-Company-Id', 'X-Company-Id');
         if ($companyHeader !== null && $companyHeader !== $proof->companyId()) {
-            throw new HttpProblemException('active_role_mismatch', 409);
+            throw AccessControlProblems::fromCode('active_role_mismatch', 409);
         }
         if ($input['company_id'] !== $proof->companyId()) {
-            throw new HttpProblemException('tenant_scope_mismatch', 403);
+            throw AccessControlProblems::fromCode('tenant_scope_mismatch', 403);
         }
 
         $result = $this->sessions->switch(

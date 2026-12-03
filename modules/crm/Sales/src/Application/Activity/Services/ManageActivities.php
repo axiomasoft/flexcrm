@@ -7,15 +7,16 @@ namespace FlexCrm\Modules\Sales\Application\Activity\Services;
 use DateTimeImmutable;
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
 use FlexChassis\Wire\WireError;
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
-use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcerPort;
-use FlexCrm\Modules\Sales\Application\Analytics\Ports\ActivityRollupPort;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
+use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer;
+use FlexCrm\Modules\Sales\Application\Analytics\Ports\ActivityRollup;
 use FlexCrm\Modules\Sales\Application\Stage\Services\SalesCommandReplay;
 use FlexCrm\Modules\Sales\Application\Timeline\Services\TimelineAccess;
-use FlexCrm\Modules\Sales\Contracts\CrmProblem;
-use FlexCrm\Modules\Sales\Contracts\PairedCalendarEventPort;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
+use FlexCrm\Modules\Sales\Contracts\PairedCalendarEvent;
 use FlexCrm\Modules\Sales\Contracts\TimelineEntryDto;
-use FlexCrm\Modules\Sales\Contracts\TimelineWriterPort;
+use FlexCrm\Modules\Sales\Contracts\TimelineWriter;
 use FlexCrm\Modules\Sales\Domain\Timeline\TimelineTarget;
 use FlexCrm\Modules\Sales\Domain\Timeline\TimelineVisibility;
 use Illuminate\Database\Connection;
@@ -35,13 +36,13 @@ final readonly class ManageActivities
 
     public function __construct(
         private ScopedDatabasePort $database,
-        private AccessPipelinePort $access,
-        private FieldPolicyEnforcerPort $fields,
+        private AccessPipeline $access,
+        private FieldPolicyEnforcer $fields,
         private TimelineAccess $records,
         private SalesCommandReplay $replay,
-        private ActivityRollupPort $rollups,
-        private TimelineWriterPort $timeline,
-        private PairedCalendarEventPort $calendar,
+        private ActivityRollup $rollups,
+        private TimelineWriter $timeline,
+        private PairedCalendarEvent $calendar,
     ) {}
 
     public function page(?string $after): array
@@ -53,8 +54,8 @@ final readonly class ManageActivities
         foreach ($ids as $id) {
             try {
                 $items[] = $this->read($id);
-            } catch (CrmProblem|WireError $error) {
-                if (!in_array($error->status, [403, 404], true)) {
+            } catch (DomainProblem|WireError $error) {
+                if (!in_array(($error instanceof DomainProblem ? $error->httpStatus() : $error->status), [403, 404], true)) {
                     throw $error;
                 }
             }
@@ -111,7 +112,7 @@ final readonly class ManageActivities
                     }
                     if ($event !== null) {
                         if ($newTargets !== $targets) {
-                            throw CrmProblem::invalidInput();
+                            throw SalesProblems::invalidInput();
                         }
                         $changes = $this->calendar->applyActivityEdit($db, $event, $changes, $archive);
                     }
@@ -242,13 +243,13 @@ final readonly class ManageActivities
         ]);
     }
 
-    private static function missing(): CrmProblem
+    private static function missing(): DomainProblem
     {
-        return new CrmProblem('resource_not_found', 404, 'The activity is unavailable.');
+        return SalesProblems::fromCode('resource_not_found', 404, 'The activity is unavailable.');
     }
 
-    private static function changed(): CrmProblem
+    private static function changed(): DomainProblem
     {
-        return new CrmProblem('authorization_changed', 409, 'The activity changed during authorization.', true);
+        return SalesProblems::fromCode('authorization_changed', 409, 'The activity changed during authorization.', true);
     }
 }

@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Infrastructure\Cache;
 
-use FlexCrm\Modules\Organization\Application\Ports\SettingsCachePort;
+use FlexCrm\Modules\Organization\Application\Ports\SettingsCache;
 use FlexCrm\Modules\Organization\Contracts\Data\ResolvedSetting;
 use Illuminate\Contracts\Cache\Repository as CacheRepository;
 
-final readonly class TenantRedisSettingsCache implements SettingsCachePort
+final readonly class TenantRedisSettingsCache implements SettingsCache
 {
     private const int DEFAULT_TTL_SECONDS = 300;
 

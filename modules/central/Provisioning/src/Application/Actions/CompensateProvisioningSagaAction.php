@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Provisioning\Application\Actions;
 
-use FlexCrm\Modules\Provisioning\Application\Ports\ClusterPlacementRepositoryPort;
-use FlexCrm\Modules\Provisioning\Application\Ports\TenantDatabaseProvisionerPort;
-use FlexCrm\Modules\Provisioning\Contracts\EntitlementSeedingPort;
+use FlexCrm\Modules\Provisioning\Application\Ports\ClusterPlacementRepository;
+use FlexCrm\Modules\Provisioning\Application\Ports\TenantDatabaseProvisioner;
+use FlexCrm\Modules\Provisioning\Contracts\EntitlementSeeder;
 use FlexCrm\Modules\Provisioning\Contracts\ProvisionAccountCommand;
 use FlexCrm\Modules\Provisioning\Domain\ProvisioningSaga;
 use FlexCrm\Modules\Provisioning\Domain\SagaState;
@@ -15,9 +15,9 @@ use RuntimeException;
 final readonly class CompensateProvisioningSagaAction
 {
     public function __construct(
-        private ClusterPlacementRepositoryPort $placements,
-        private TenantDatabaseProvisionerPort $provisioner,
-        private EntitlementSeedingPort $entitlements,
+        private ClusterPlacementRepository $placements,
+        private TenantDatabaseProvisioner $provisioner,
+        private EntitlementSeeder $entitlements,
     ) {}
 
     public function __invoke(ProvisioningSaga $saga, ProvisionAccountCommand $command): bool

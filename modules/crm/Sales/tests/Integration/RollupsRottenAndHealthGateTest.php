@@ -10,7 +10,7 @@ use FlexCrm\Modules\Sales\Domain\Stage\SalesEntity;
 use FlexCrm\Modules\Sales\Infrastructure\Persistence\Repositories\PgAccountHealthRepository;
 use FlexCrm\Modules\Sales\Infrastructure\Persistence\Repositories\PgCrmAnalyticsRepository;
 use FlexCrm\Modules\Sales\Infrastructure\Persistence\Repositories\PgCrmWakeupRepository;
-use FlexCrm\Modules\Organization\Contracts\SignedSnapshotVerifierInterface;
+use FlexCrm\Modules\Organization\Contracts\SignedSnapshotVerifier;
 use Illuminate\Database\PostgresConnection;
 use stdClass;
 
@@ -31,7 +31,7 @@ final class RollupsRottenAndHealthGateTest extends CrmTimelinePostgresTestCase
                 VALUES (?, ?, 80, 'Manual review', ?, clock_timestamp() + interval '91 days')
                 SQL, [$this->companyA, $id, $this->actor]));
 
-            $verifier = $this->createStub(SignedSnapshotVerifierInterface::class);
+            $verifier = $this->createStub(SignedSnapshotVerifier::class);
             $verifier->method('verify')->willReturn(new stdClass());
             $repo = new PgAccountHealthRepository($verifier);
             $repo->refresh($db, $this->companyA, $id, new HealthScores(80, 80, 80, 80));

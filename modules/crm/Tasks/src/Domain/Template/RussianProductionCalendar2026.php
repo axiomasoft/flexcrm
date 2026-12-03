@@ -7,7 +7,7 @@ namespace FlexCrm\Modules\Tasks\Domain\Template;
 use DateTimeImmutable;
 use FlexCrm\Modules\Tasks\Domain\Task\TaskRuleViolation;
 
-final class RussianProductionCalendar2026 implements BusinessCalendarContract
+final class RussianProductionCalendar2026 implements BusinessCalendar
 {
     // Five-day working week, federal holidays and transfers under Decree 1466.
     private const array HOLIDAYS = [

@@ -4,15 +4,16 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Access\Infrastructure\Repositories;
 
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Access\Domain\Problems\AccessControlProblems;
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
 use FlexChassis\Wire\Jcs\JcsDigest;
-use FlexCrm\Modules\Access\Application\Ports\ActiveRoleSessionRepositoryPort;
-use FlexCrm\Modules\Organization\Contracts\HttpProblemException;
+use FlexCrm\Modules\Access\Application\Ports\ActiveRoleSessionRepository;
 use Illuminate\Database\Connection;
 use Illuminate\Support\Str;
 
-final readonly class PgActiveRoleSessionRepository implements ActiveRoleSessionRepositoryPort
+final readonly class PgActiveRoleSessionRepository implements ActiveRoleSessionRepository
 {
     public function __construct(
         private ScopedDatabasePort $database,
@@ -24,7 +25,7 @@ final readonly class PgActiveRoleSessionRepository implements ActiveRoleSessionR
         $scope = $this->database->scope();
         if ($scope->binding === null || $scope->accountId !== $accountId || $scope->scopeId !== $companyId
             || $scope->actorId !== $actorId || $scope->scopeMode->isSystem()) {
-            throw new HttpProblemException('tenant_scope_mismatch', 403);
+            throw AccessControlProblems::fromCode('tenant_scope_mismatch', 403);
         }
 
         return $this->database->connection();
@@ -55,10 +56,10 @@ final readonly class PgActiveRoleSessionRepository implements ActiveRoleSessionR
         }
         $row = $query->first(['c.parent_company_id', 'u.seat_state']);
         if ($row === null) {
-            throw new HttpProblemException('membership_revoked', 403);
+            throw AccessControlProblems::fromCode('membership_revoked', 403);
         }
         if ($write && $row->seat_state !== 'active') {
-            throw new HttpProblemException('seat_frozen_over_quota', 403);
+            throw AccessControlProblems::fromCode('seat_frozen_over_quota', 403);
         }
 
         return $row->parent_company_id === null;
@@ -73,10 +74,10 @@ final readonly class PgActiveRoleSessionRepository implements ActiveRoleSessionR
         }
         $row = $query->selectRaw('*, (expires_at IS NULL OR expires_at > pg_catalog.clock_timestamp()) AS unexpired')->first();
         if ($row !== null && ($row->principal_type !== 'user' || $row->principal_id !== $actorId)) {
-            throw new HttpProblemException('tenant_scope_mismatch', 403);
+            throw AccessControlProblems::fromCode('tenant_scope_mismatch', 403);
         }
         if ($row !== null && $row->company_id !== $expectedCompanyId) {
-            throw new HttpProblemException('active_role_mismatch', 409);
+            throw AccessControlProblems::fromCode('active_role_mismatch', 409);
         }
 
         return $row;
@@ -117,7 +118,7 @@ final readonly class PgActiveRoleSessionRepository implements ActiveRoleSessionR
         }
 
         return $query->first(['payload_jcs', 'ed25519_sig', 'key_id'])
-            ?? throw new HttpProblemException('entitlement_snapshot_stale', 503, true);
+            ?? throw AccessControlProblems::fromCode('entitlement_snapshot_stale', 503, true);
     }
 
     public function findSwitchReceipt(object $db, string $companyId, string $accountId, string $actorId, string $receiptKey, string $digest): ?array
@@ -132,7 +133,7 @@ final readonly class PgActiveRoleSessionRepository implements ActiveRoleSessionR
         }
         $receipt = json_decode($json, true, flags: JSON_THROW_ON_ERROR);
         if (!hash_equals($receipt['input_hash'], $digest)) {
-            throw new HttpProblemException('idempotency_key_conflict', 409);
+            throw AccessControlProblems::fromCode('idempotency_key_conflict', 409);
         }
 
         return $receipt['response'];

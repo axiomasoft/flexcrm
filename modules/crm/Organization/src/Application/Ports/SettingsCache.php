@@ -1,0 +1,19 @@
+<?php
+
+declare(strict_types=1);
+
+namespace FlexCrm\Modules\Organization\Application\Ports;
+
+use FlexCrm\Modules\Organization\Contracts\Data\ResolvedSetting;
+
+interface SettingsCache
+{
+    /**
+     * @return array{hit: bool, setting: ?ResolvedSetting, cacheKey: string}
+     */
+    public function get(string $accountId, string $settingKey, ?string $companyId, ?string $userId): array;
+
+    public function put(string $cacheKey, ?ResolvedSetting $setting): void;
+
+    public function invalidateKey(string $accountId, string $settingKey): void;
+}

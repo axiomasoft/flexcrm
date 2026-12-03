@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\CrmCore\Feature\OrgStructure;
 
+use FlexChassis\Kernel\Problem\DomainProblem;
 use Closure;
 use FlexChassis\Kernel\Scope\SchemaSearchPath;
 use FlexChassis\Kernel\Scope\ScopeContext;
@@ -15,10 +16,9 @@ use FlexChassis\Testing\PostgresAdmin;
 use FlexChassis\Testing\TestGuardConfig;
 use FlexChassis\Testing\TestRunJournal;
 use FlexCrm\Modules\Organization\Application\OrgSettingsCascadeService;
-use FlexCrm\Modules\Organization\Application\Ports\OrgSettingsRepositoryPort;
-use FlexCrm\Modules\Organization\Application\Ports\OrgTransactionPort;
+use FlexCrm\Modules\Organization\Application\Ports\OrgSettingsRepository;
+use FlexCrm\Modules\Organization\Application\Ports\OrgTransaction;
 use FlexCrm\Modules\Organization\Contracts\Data\OrgActorContext;
-use FlexCrm\Modules\Organization\Contracts\Exceptions\OrgValidationException;
 use FlexCrm\Modules\Organization\Domain\OrgIdentifier;
 use FlexCrm\Modules\Organization\Infrastructure\Cache\TenantRedisSettingsCache;
 use FlexCrm\Modules\Organization\Infrastructure\Security\SodiumSettingsCipher;
@@ -64,7 +64,7 @@ final class OrgSettingsRlsWithCheckTest extends TestCase
         $userId = '0194f3a0-0001-7000-8000-000000000012';
         $otherUserId = '0194f3a0-0001-7000-8000-000000000013';
         $ctx = new OrgActorContext($accountId, $companyId, 'holding_all', $userId);
-        $tx = new class($accountId, $companyId, $userId) implements OrgTransactionPort {
+        $tx = new class($accountId, $companyId, $userId) implements OrgTransaction {
             public bool $outerTransaction = false;
 
             /** @var list<callable> */
@@ -109,7 +109,7 @@ final class OrgSettingsRlsWithCheckTest extends TestCase
             }
         };
 
-        $repo = new class implements OrgSettingsRepositoryPort {
+        $repo = new class implements OrgSettingsRepository {
             /** @var array<string, array{value: mixed, is_sensitive: bool}> */
             public array $rows = [];
 
@@ -272,7 +272,7 @@ final class OrgSettingsRlsWithCheckTest extends TestCase
         try {
             $service->resolveLocale($accountId, $companyId, $userId);
             self::fail('A different actor cannot read the cached user setting.');
-        } catch (OrgValidationException) {
+        } catch (DomainProblem) {
             self::assertSame($queries, $repo->queries);
         }
         $tx->actorId = $userId;
@@ -302,7 +302,7 @@ final class OrgSettingsRlsWithCheckTest extends TestCase
         self::assertSame(['token' => 's3cr3t'], $decrypted->value);
         self::assertStringNotContainsString('s3cr3t', serialize($inMemoryCache->items));
 
-        $this->expectException(OrgValidationException::class);
+        $this->expectException(DomainProblem::class);
         $cipher->decrypt($stored, $accountId, 'user', $companyId, $otherUserId, 'smtp.password');
     }
 

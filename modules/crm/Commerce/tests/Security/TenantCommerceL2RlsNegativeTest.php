@@ -4,11 +4,12 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Commerce\Tests\Security;
 
+use FlexCrm\Modules\Commerce\Infrastructure\CommercePersistenceErrorMapper;
 use FlexChassis\Outbox\Intent\UuidV7;
 use FlexCrm\Modules\Sales\Tests\Integration\CrmPostgresTestCase;
-use FlexCrm\Modules\Commerce\Contracts\TenantCommercePort;
+use FlexCrm\Modules\Commerce\Contracts\CommerceGateway;
 use FlexCrm\Modules\Commerce\Domain\StoreScopeGuard;
-use FlexCrm\Modules\Commerce\Domain\TenantCommerceException;
+use FlexChassis\Kernel\Problem\DomainProblem;
 use PDO;
 
 require_once dirname(__DIR__, 3).'/Crm/tests/Integration/CrmPostgresTestCase.php';
@@ -81,7 +82,7 @@ final class TenantCommerceL2RlsNegativeTest extends CrmPostgresTestCase
 
     public function test_guard_denies_a_store_or_quote_the_active_company_cannot_see(): void
     {
-        $port = $this->createMock(TenantCommercePort::class);
+        $port = $this->createMock(CommerceGateway::class);
         $store = ['company_id' => $this->companyB, 'store_id' => UuidV7::generate(), 'channel_id' => UuidV7::generate()];
         $foreign = UuidV7::generate();
         $port->expects(self::once())->method('findStore')->with($this->companyB, $foreign, $store['channel_id'])->willReturn(null);
@@ -95,8 +96,8 @@ final class TenantCommerceL2RlsNegativeTest extends CrmPostgresTestCase
             try {
                 $read();
                 self::fail('A record outside active store scope was admitted.');
-            } catch (TenantCommerceException $error) {
-                self::assertSame(404, $error->status);
+            } catch (DomainProblem $error) {
+                self::assertSame(404, $error->httpStatus());
             }
         }
     }

@@ -7,7 +7,7 @@ namespace FlexCrm\Modules\Sales\Tests\Integration;
 use FlexChassis\Kernel\Database\DirectStateMutationException;
 use FlexChassis\Kernel\Database\StateMachineSqlGuard;
 use FlexChassis\Outbox\Intent\UuidV7;
-use FlexCrm\Modules\Sales\Contracts\CrmProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Sales\Domain\Stage\SalesEntity;
 
 require_once __DIR__.'/CrmSalesPostgresTestCase.php';
@@ -55,9 +55,9 @@ final class StageTransitionerGatesAndStateMachineTest extends CrmSalesPostgresTe
             try {
                 $stages->move(SalesEntity::Deal, $deal, $next, 3, null, 'Reopen', null, true);
                 self::fail('A deal with a linked order must stay closed.');
-            } catch (CrmProblem $error) {
+            } catch (DomainProblem $error) {
                 self::assertSame('deal_locked_by_order', $error->errorCode);
-                self::assertSame(409, $error->status);
+                self::assertSame(409, $error->httpStatus());
             }
         } finally {
             $db->rollBack();

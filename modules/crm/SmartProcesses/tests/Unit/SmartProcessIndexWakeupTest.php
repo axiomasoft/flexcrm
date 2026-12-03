@@ -10,7 +10,7 @@ use FlexCrm\Modules\SmartProcesses\Application\Projection\Ports\ProjectionReposi
 use FlexCrm\Modules\SmartProcesses\Application\Wakeups\Services\IndexBackfillHandler;
 use FlexCrm\Modules\SmartProcesses\Application\Wakeups\Services\IndexBackfillSchedule;
 use FlexCrm\Modules\Tasks\Contracts\WakeupContext;
-use FlexCrm\Modules\Tasks\Contracts\WakeupPort;
+use FlexCrm\Modules\Tasks\Contracts\WakeupScheduler;
 use FlexCrm\Modules\Tasks\Domain\Wakeup\WakeupOutcome;
 use FlexCrm\Modules\Tasks\Domain\Wakeup\WakeupSchedule;
 use FlexCrm\Modules\Tasks\Domain\Wakeup\WakeupTypeRegistry;
@@ -32,7 +32,7 @@ final class SmartProcessIndexWakeupTest extends TestCase
         $repository->expects(self::exactly(2))->method('lockSchema')->with($db, self::ID, true);
         $repository->method('backfillChunk')->willReturnOnConsecutiveCalls(self::ID, null);
         $repository->expects(self::once())->method('changeIndex')->with($db, self::ID, self::ID, ['index_state' => 'ready']);
-        $wakeup = $this->createMock(WakeupPort::class);
+        $wakeup = $this->createMock(WakeupScheduler::class);
         $wakeup->expects(self::once())->method('schedule')->with($db, self::ID, self::callback(
             static fn (WakeupSchedule $next): bool => $next->payload->after === self::ID && $next->payload->generation === self::GENERATION,
         ))->willReturn(self::ID);
@@ -49,7 +49,7 @@ final class SmartProcessIndexWakeupTest extends TestCase
             'id' => self::ID, 'schema_id' => self::ID, 'index_generation' => self::GENERATION, 'index_state' => 'backfilling',
         ]);
         $repository->expects(self::never())->method('backfillChunk');
-        $repo = $this->createStub(WakeupPort::class);
+        $repo = $this->createStub(WakeupScheduler::class);
         $handler = new IndexBackfillHandler($repository, new IndexBackfillSchedule($repo));
 
         self::assertSame(WakeupOutcome::Obsolete, $handler->handle(

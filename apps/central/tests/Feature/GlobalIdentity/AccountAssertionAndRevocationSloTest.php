@@ -10,7 +10,8 @@ use FlexChassis\Wire\Jcs\JcsCanonicalizer;
 use FlexCrm\Modules\Identity\Application\Ed25519AssertionIssuer;
 use FlexCrm\Modules\Identity\Contracts\RevocationProof;
 use FlexCrm\Modules\Identity\Contracts\SigningKeys;
-use FlexCrm\Modules\Identity\Domain\IdentityProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Identity\Domain\Problems\IdentityProblems;
 use FlexCrm\Modules\Identity\Infrastructure\Ed25519TokenCodec;
 use FlexCrm\Modules\Identity\Infrastructure\ImpersonationService;
 use FlexCrm\Modules\Identity\Infrastructure\MountedSigningKeys;
@@ -95,7 +96,7 @@ final class AccountAssertionAndRevocationSloTest extends TestCase
         $proof = $this->createMock(RevocationProof::class);
         $proof->expects(self::once())->method('verify')->with([
             'rev:global:'.$identity => 1, 'rev:acc:'.$alpha.':'.$identity => 1, 'rev:pat:'.$pat => 0,
-        ])->willThrowException(new IdentityProblem('identity_proof_unavailable', 503));
+        ])->willThrowException(IdentityProblems::forCode('identity_proof_unavailable', 503));
         $assertions = new Ed25519AssertionIssuer(new Ed25519TokenCodec($this->keys(), new JcsCanonicalizer(), 'https://id.flex1.ru'), $proof);
         $jwt = $assertions->issue($assertions->prepare(), $identity, $alpha, 1, 1, 1, 1000, [
             'pat_id' => $pat, 'active_role_id' => UuidV7::generate(), 'company_id' => UuidV7::generate(), 'abilities' => ['identity.me'],
@@ -220,9 +221,9 @@ final class AccountAssertionAndRevocationSloTest extends TestCase
         try {
             $operation();
             self::fail('Expected an identity problem.');
-        } catch (IdentityProblem $error) {
-            self::assertSame($code, $error->errorCode);
-            self::assertSame($status, $error->status);
+        } catch (DomainProblem $error) {
+            self::assertSame($code, $error->legacyV1Code() ?? $error->errorCode);
+            self::assertSame($status, $error->httpStatus());
         }
     }
 

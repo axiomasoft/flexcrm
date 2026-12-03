@@ -9,8 +9,8 @@ use FlexCrm\Modules\Provisioning\Application\Actions\MigrateDormantAccountJitAct
 use FlexCrm\Modules\Provisioning\Application\Actions\RegisterFleetMigrationAction;
 use FlexCrm\Modules\Provisioning\Application\Actions\ResumeFleetMigrationAction;
 use FlexCrm\Modules\Provisioning\Application\Actions\RunClaimedFleetTargetAction;
-use FlexCrm\Modules\Provisioning\Application\Ports\FleetMigrationRepositoryPort;
-use FlexCrm\Modules\Provisioning\Application\Ports\TenantMigrationTargetPort;
+use FlexCrm\Modules\Provisioning\Application\Ports\FleetMigrationRepository;
+use FlexCrm\Modules\Provisioning\Application\Ports\TenantMigrationTarget;
 use FlexCrm\Modules\Provisioning\Domain\FleetMigrationWave;
 use FlexCrm\Modules\Provisioning\Domain\FleetSloPolicy;
 use RuntimeException;
@@ -40,8 +40,8 @@ final class FleetMigrationRunner
     private readonly RunClaimedFleetTargetAction $claimedTargetAction;
 
     public function __construct(
-        ?FleetMigrationRepositoryPort $repository = null,
-        ?TenantMigrationTargetPort $targets = null,
+        ?FleetMigrationRepository $repository = null,
+        ?TenantMigrationTarget $targets = null,
     ) {
         $repo = $repository ?? self::defaultRepository();
         $executor = $targets ?? self::defaultTargetExecutor($repo);
@@ -93,24 +93,24 @@ final class FleetMigrationRunner
         return $this->claimedTargetAction->execute($controlPdo, $releaseTag, $claim, $target, $directConnector, $migrator, $digestHexCalculator, $migratorRole);
     }
 
-    private static function defaultRepository(): FleetMigrationRepositoryPort
+    private static function defaultRepository(): FleetMigrationRepository
     {
         $root = str_replace('/', '\\', dirname(str_replace('\\', '/', self::class), 2));
         $class = $root.'\\'.'Infrastructure'.'\\Repositories\\PostgresFleetMigrationRepository';
         $instance = new $class();
-        if (!$instance instanceof FleetMigrationRepositoryPort) {
+        if (!$instance instanceof FleetMigrationRepository) {
             throw new RuntimeException('Invalid default fleet migration repository.');
         }
 
         return $instance;
     }
 
-    private static function defaultTargetExecutor(FleetMigrationRepositoryPort $repository): TenantMigrationTargetPort
+    private static function defaultTargetExecutor(FleetMigrationRepository $repository): TenantMigrationTarget
     {
         $root = str_replace('/', '\\', dirname(str_replace('\\', '/', self::class), 2));
         $class = $root.'\\'.'Infrastructure'.'\\Postgres\\DirectTenantMigrationExecutor';
         $instance = new $class($repository);
-        if (!$instance instanceof TenantMigrationTargetPort) {
+        if (!$instance instanceof TenantMigrationTarget) {
             throw new RuntimeException('Invalid default tenant migration target executor.');
         }
 

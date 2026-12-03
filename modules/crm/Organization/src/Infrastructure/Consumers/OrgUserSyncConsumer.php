@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Infrastructure\Consumers;
 
+use FlexCrm\Modules\Organization\Domain\Problems\OrganizationProblems;
 use FlexChassis\Outbox\Contracts\ConsumedDelivery;
 use FlexChassis\Outbox\Contracts\ConsumerHandlerInterface;
 use FlexCrm\Modules\Organization\Application\OrgUserSyncService;
-use FlexCrm\Modules\Organization\Contracts\Exceptions\OrgValidationException;
 
 final readonly class OrgUserSyncConsumer implements ConsumerHandlerInterface
 {
@@ -33,7 +33,7 @@ final readonly class OrgUserSyncConsumer implements ConsumerHandlerInterface
 
         if ($envelope->producerCell !== 'central' || $envelope->routingScope !== 'cross_plane'
             || count($payload) !== 2 || !is_string($identityId) || !is_int($profileVersion)) {
-            throw new OrgValidationException('Invalid identity.profile.synced payload.');
+            throw OrganizationProblems::validationFailed('Invalid identity.profile.synced payload.');
         }
 
         $this->syncService->syncProfile($identityId, $profileVersion, eventAccountId: $envelope->accountId);

@@ -10,7 +10,7 @@ use FlexCrm\Modules\AiMetering\Application\Ports\CreditSettlement;
 use FlexCrm\Modules\AiMetering\Application\Ports\MeteringLedger;
 use FlexCrm\Modules\AiMetering\Application\Services\MeteringReservation;
 use FlexCrm\Modules\AiMetering\Application\Services\QuoteCredits;
-use FlexCrm\Modules\AiMetering\Domain\MeteringProblem;
+use FlexCrm\Modules\AiMetering\Domain\Problems\AiMeteringProblems;
 use FlexCrm\Modules\AiMetering\Domain\MeteringRequest;
 use FlexCrm\Modules\AiMetering\Domain\MeteringResult;
 use FlexCrm\Modules\AiMetering\Domain\ProviderReceipt;
@@ -30,7 +30,7 @@ final readonly class SettleCreditsAction
     {
         $receipt = ProviderReceipt::fromRequest($request);
         if ($receipt->overdraft !== $overdraft) {
-            throw MeteringProblem::conflict();
+            throw AiMeteringProblems::conflict();
         }
         $scope = $request->scope;
         $attempt = $request->attempt();
@@ -52,11 +52,11 @@ final readonly class SettleCreditsAction
             if (!in_array($record->state, ['dispatching', 'unknown', 'abandoned_unknown'], true)
                 || !in_array($hold->state, ['dispatching', 'pending_reconciliation'], true)
                 || $this->ledger->intent($record, $overdraft ? 'capture' : 'overdraft') !== null) {
-                throw MeteringProblem::conflict();
+                throw AiMeteringProblems::conflict();
             }
             if ($overdraft) {
                 if ($this->ledger->policy($request->scope)->overdraft_enabled !== true) {
-                    throw MeteringProblem::exhausted();
+                    throw AiMeteringProblems::exhausted();
                 }
                 $this->settlement->assertOverdraftEligible($request->scope, $hold);
             }
@@ -90,7 +90,7 @@ final readonly class SettleCreditsAction
                 return new MeteringResult($intent->result, replayed: true);
             }
             if ($record->state !== $pending) {
-                throw MeteringProblem::conflict();
+                throw AiMeteringProblems::conflict();
             }
             $usage = $commit();
             $state = $intent->request['conservative'] ? 'settled_conservative' : ($overdraft ? 'reconciled_overdraft' : 'settled');

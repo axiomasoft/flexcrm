@@ -7,7 +7,8 @@ namespace FlexCrm\Modules\Calendar\Infrastructure;
 use DateTimeImmutable;
 use DateTimeZone;
 use FlexCrm\Modules\Calendar\Contracts\CaldavCodec;
-use FlexCrm\Modules\Calendar\Domain\CalendarProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Calendar\Domain\Problems\CalendarProblems;
 use FlexCrm\Modules\Calendar\Domain\RecurrenceEngine;
 use FlexCrm\Modules\Calendar\Domain\RruleFirewall;
 use Sabre\VObject\Component;
@@ -22,14 +23,14 @@ final readonly class CaldavEventCodec implements CaldavCodec
     public function parse(string $ical): array
     {
         if (strlen($ical) > 262144) {
-            throw CalendarProblem::invalid('The calendar object is too large.');
+            throw CalendarProblems::invalid('The calendar object is too large.');
         }
         try {
             $calendar = Reader::read($ical);
             $events = $calendar instanceof VCalendar ? array_values($calendar->select('VEVENT')) : [];
             $masters = array_values(array_filter($events, static fn (Component $event): bool => !isset($event->{'RECURRENCE-ID'})));
             if (count($masters) !== 1 || count($events) > 1001) {
-                throw CalendarProblem::invalid('A single master VEVENT is required.');
+                throw CalendarProblems::invalid('A single master VEVENT is required.');
             }
             $master = $masters[0];
             $fields = $this->fields($master);
@@ -47,18 +48,18 @@ final readonly class CaldavEventCodec implements CaldavCodec
                 }
                 $rid = $event->{'RECURRENCE-ID'};
                 if (isset($rid['RANGE']) || (string) $event->UID !== $fields['ical_uid'] || isset($event->RRULE)) {
-                    throw CalendarProblem::invalid('Invalid recurrence exception.');
+                    throw CalendarProblems::invalid('Invalid recurrence exception.');
                 }
                 $date = $rid->getDateTime($zone);
                 if (isset($exceptionSemantics[$date->getTimestamp()])) {
-                    throw CalendarProblem::invalid('Duplicate recurrence exception.');
+                    throw CalendarProblems::invalid('Duplicate recurrence exception.');
                 }
                 $exception = $this->exceptionFields($event);
                 $overrides[$date->getTimestamp()] = $this->override($date, $zone, $exception);
                 $exceptionSemantics[$date->getTimestamp()] = [$date->getTimestamp(), $exception, $this->signature($event)];
             }
             if ($overrides !== [] && $fields['rrule'] === null) {
-                throw CalendarProblem::invalid('Recurrence exceptions require a master rule.');
+                throw CalendarProblems::invalid('Recurrence exceptions require a master rule.');
             }
             ksort($overrides, SORT_NUMERIC);
             ksort($exceptionSemantics, SORT_NUMERIC);
@@ -77,11 +78,11 @@ final readonly class CaldavEventCodec implements CaldavCodec
 
             return ['fields' => $fields, 'semantics' => $semantics, 'overrides' => array_values($overrides)];
         } catch (\Exception $error) {
-            if ($error instanceof CalendarProblem) {
+            if ($error instanceof DomainProblem) {
                 throw $error;
             }
 
-            throw CalendarProblem::invalid('Invalid iCalendar object.');
+            throw CalendarProblems::invalid('Invalid iCalendar object.');
         }
     }
 
@@ -159,7 +160,7 @@ final readonly class CaldavEventCodec implements CaldavCodec
     private function fields(Component $event): array
     {
         if (!isset($event->UID, $event->DTSTART)) {
-            throw CalendarProblem::invalid('UID and DTSTART are required.');
+            throw CalendarProblems::invalid('UID and DTSTART are required.');
         }
         $uid = (string) $event->UID;
         $begin = $event->DTSTART->getDateTime(new DateTimeZone('UTC'));
@@ -175,7 +176,7 @@ final readonly class CaldavEventCodec implements CaldavCodec
         $resolved = $this->recurrence->start($local, $timezone);
         $duration = $end->getTimestamp() - $begin->getTimestamp();
         if ($uid === '' || strlen($uid) > 1024 || $duration < 1 || $duration > 31622400) {
-            throw CalendarProblem::invalid();
+            throw CalendarProblems::invalid();
         }
         $parts = isset($event->RRULE) ? $this->firewall->parse((string) $event->RRULE) : [];
         ksort($parts);

@@ -5,21 +5,21 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Tasks\Infrastructure\Panels\Repositories;
 
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexCrm\Modules\Access\Application\Ports\ResourceAclRepositoryPort;
+use FlexCrm\Modules\Access\Application\Ports\ResourceAclRepository;
 use FlexCrm\Modules\Access\Application\SixStageAccessPipeline;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
-use FlexCrm\Modules\Organization\Application\Ports\DepartmentRepositoryPort;
-use FlexCrm\Modules\Tasks\Application\SavedView\SavedViewVisibilityPort;
+use FlexCrm\Modules\Organization\Application\Ports\DepartmentRepository;
+use FlexCrm\Modules\Tasks\Application\SavedView\SavedViewVisibility as SavedViewVisibilityApi;
 use FlexCrm\Modules\Tasks\Domain\SavedView\SavedViewTarget;
 use FlexCrm\Modules\Tasks\Domain\SavedView\SavedViewVisibility;
 use LogicException;
 
-final readonly class PgSavedViewVisibilityRepository implements SavedViewVisibilityPort
+final readonly class PgSavedViewVisibilityRepository implements SavedViewVisibilityApi
 {
     public function __construct(
         private ScopedDatabasePort $database,
-        private DepartmentRepositoryPort $departments,
-        private ResourceAclRepositoryPort $groups,
+        private DepartmentRepository $departments,
+        private ResourceAclRepository $groups,
     ) {}
 
     public function resolve(PreparedAuthorization $authorization, SavedViewTarget $target): SavedViewVisibility

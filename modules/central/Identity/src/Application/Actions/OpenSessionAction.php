@@ -4,25 +4,25 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Identity\Application\Actions;
 
-use FlexCrm\Modules\Identity\Application\Ports\ClockPort;
-use FlexCrm\Modules\Identity\Application\Ports\IdGeneratorPort;
-use FlexCrm\Modules\Identity\Application\Ports\IdentityRepositoryPort;
-use FlexCrm\Modules\Identity\Application\Ports\MembershipRepositoryPort;
-use FlexCrm\Modules\Identity\Application\Ports\SessionRepositoryPort;
-use FlexCrm\Modules\Identity\Application\Ports\TransactionManagerPort;
-use FlexCrm\Modules\Identity\Domain\IdentityProblem;
+use FlexCrm\Modules\Identity\Application\Ports\Clock;
+use FlexCrm\Modules\Identity\Application\Ports\IdGenerator;
+use FlexCrm\Modules\Identity\Application\Ports\IdentityRepository;
+use FlexCrm\Modules\Identity\Application\Ports\MembershipRepository;
+use FlexCrm\Modules\Identity\Application\Ports\SessionRepository;
+use FlexCrm\Modules\Identity\Application\Ports\TransactionManager;
+use FlexCrm\Modules\Identity\Domain\Problems\IdentityProblems;
 
 final readonly class OpenSessionAction
 {
     private const CLIENT = 'flexcrm:central-idp';
 
     public function __construct(
-        private TransactionManagerPort $transactions,
-        private IdentityRepositoryPort $identities,
-        private MembershipRepositoryPort $memberships,
-        private SessionRepositoryPort $sessions,
-        private IdGeneratorPort $ids,
-        private ClockPort $clock,
+        private TransactionManager $transactions,
+        private IdentityRepository $identities,
+        private MembershipRepository $memberships,
+        private SessionRepository $sessions,
+        private IdGenerator $ids,
+        private Clock $clock,
     ) {}
 
     /** @return array{session_id: string, secret: string, refresh_token: string} */
@@ -39,7 +39,7 @@ final readonly class OpenSessionAction
             if ((int) $principal->global_revocation_epoch !== $epoch
                 || !hash_equals((string) ($principal->password_hash ?? ''), $passwordHash)
                 || (bool) $principal->mfa_enabled !== $mfaVerified) {
-                throw new IdentityProblem('invalid_credentials', 401);
+                throw IdentityProblems::forCode('invalid_credentials', 401);
             }
             $now = $this->clock->now();
             $clientId = $this->sessions->ensureSpaOAuthClientId(self::CLIENT, 'Central IdP SPA');

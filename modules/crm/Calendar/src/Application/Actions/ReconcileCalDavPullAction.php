@@ -10,7 +10,8 @@ use FlexCrm\Modules\Calendar\Contracts\CalendarEventStore;
 use FlexCrm\Modules\Calendar\Contracts\CalendarSyncStore;
 use FlexCrm\Modules\Calendar\Contracts\CaldavObjectStore;
 use FlexCrm\Modules\Calendar\Domain\CalSyncJcsHasher;
-use FlexCrm\Modules\Calendar\Domain\CalendarProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Calendar\Domain\Problems\CalendarProblems;
 use FlexCrm\Modules\Calendar\Contracts\CaldavCodec;
 use Illuminate\Database\Connection;
 use Illuminate\Support\Str;
@@ -55,7 +56,7 @@ final readonly class ReconcileCalDavPullAction
             }
             if ($local?->paired_crm_activity_id !== null
                 || ($local !== null && $remote['rrule'] !== null && $this->objects->hasActiveResourceBookings($db, $local))) {
-                throw new CalendarProblem('cal.sync.paired_meeting_conflict', 409, 'A linked meeting requires a CRM update.');
+                throw CalendarProblems::fromCode('cal.sync.paired_meeting_conflict', 409, 'A linked meeting requires a CRM update.');
             }
             $baseIcal = $matched ? $intent->sent_ical : $map->raw_ical;
             $base = $baseIcal === null ? null : $this->codec->parse($baseIcal);
@@ -104,7 +105,7 @@ final readonly class ReconcileCalDavPullAction
         }
         $event = $this->events->event($db, $map->cal_event_id, true);
         if ($event->paired_crm_activity_id !== null) {
-            throw new CalendarProblem('cal.sync.paired_meeting_conflict', 409, 'A linked meeting requires a CRM update.');
+            throw CalendarProblems::fromCode('cal.sync.paired_meeting_conflict', 409, 'A linked meeting requires a CRM update.');
         }
         if ($event->status !== 'cancelled') {
             $event = $this->events->save($db, $event->company_id, $event->id, ['status' => 'cancelled']);

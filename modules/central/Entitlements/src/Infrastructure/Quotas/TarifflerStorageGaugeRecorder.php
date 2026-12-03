@@ -8,7 +8,7 @@ use DateTimeImmutable;
 use FlexChassis\Wire\Server\WireCall;
 use FlexChassis\Wire\Signing\WireContext;
 use FlexChassis\Wire\WireError;
-use FlexCrm\Modules\Entitlements\Application\Ports\DeadlinePort;
+use FlexCrm\Modules\Entitlements\Application\Ports\DeadlineClock;
 use FlexCrm\Modules\Entitlements\Application\Quotas\StorageSampleBatch;
 use FlexCrm\Modules\Entitlements\Domain\QuotaMetrics;
 use FlexCrm\Modules\Entitlements\Infrastructure\Wire\WireDeadlineAdapter;
@@ -48,7 +48,7 @@ final readonly class TarifflerStorageGaugeRecorder
         );
     }
 
-    public function recordBatch(Ref $space, StorageSampleBatch $batch, DeadlinePort $deadline): bool
+    public function recordBatch(Ref $space, StorageSampleBatch $batch, DeadlineClock $deadline): bool
     {
         $samples = [
             new GaugeSample(
@@ -136,7 +136,7 @@ final readonly class TarifflerStorageGaugeRecorder
         string $key,
         string $inputHash,
         array $samples,
-        DeadlinePort $deadline,
+        DeadlineClock $deadline,
     ): bool {
         $source = new Ref('flexcrm', 'storage_sampler', $account);
         $deadline->statementTimeoutMs();

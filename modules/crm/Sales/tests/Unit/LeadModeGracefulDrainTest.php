@@ -6,8 +6,8 @@ namespace FlexCrm\Modules\Sales\Tests\Unit;
 
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
 use FlexChassis\Kernel\Entitlements\LocalEntityCapPort;
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
-use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcerPort;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
+use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
 use FlexCrm\Modules\Access\Contracts\ResolvedFieldPolicy;
 use FlexCrm\Modules\Sales\Application\Lead\Actions\SetLeadModeAction;
@@ -40,7 +40,7 @@ final class LeadModeGracefulDrainTest extends TestCase
         $database = $this->createStub(ScopedDatabasePort::class);
         $database->method('run')->willReturnCallback(static fn (callable $work): mixed => $work());
         $action = new CreateSalesRecordAction(
-            $this->access(), $this->createStub(FieldPolicyEnforcerPort::class), $mode,
+            $this->access(), $this->createStub(FieldPolicyEnforcer::class), $mode,
             $this->createStub(LocalEntityCapPort::class), $this->createStub(ConversionRepository::class),
             $this->createStub(IdempotencyRepository::class),
             new StageTransitioner($records, $this->createStub(SalesStateMachine::class), new StageTransitionRules(), $events), $database, $records,
@@ -66,9 +66,9 @@ final class LeadModeGracefulDrainTest extends TestCase
         self::assertSame(['enabled' => false, 'open_legacy_leads_count' => 52], $action->execute('batch_convert_to_deals'));
     }
 
-    private function access(): AccessPipelinePort
+    private function access(): AccessPipeline
     {
-        $access = $this->createStub(AccessPipelinePort::class);
+        $access = $this->createStub(AccessPipeline::class);
         $authorization = new PreparedAuthorization(
             new \stdClass(), 'account', 'company', 'actor', 'human', 'actor', 'role', 'owner',
             'session', 'assignment', 1, 1, 1, 1, 1, 1, 'crm.lead.create', ResolvedFieldPolicy::fromRules([]),

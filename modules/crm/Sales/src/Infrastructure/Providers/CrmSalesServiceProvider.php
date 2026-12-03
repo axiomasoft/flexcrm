@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\Sales\Infrastructure\Providers;
 
 use FlexChassis\Runtime\SqlGuardChain;
 use FlexChassis\Runtime\TenantSqlGuard;
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Sales\Application\Deal\Ports\DealItemsRepository;
 use FlexCrm\Modules\Sales\Application\Deal\Services\SyncDealQuoteService;
 use FlexCrm\Modules\Sales\Application\Lead\Ports\LeadModeRepository;
@@ -17,8 +17,8 @@ use FlexCrm\Modules\Sales\Application\Stage\Actions\MoveSalesStageAction;
 use FlexCrm\Modules\Sales\Application\Stage\Ports\SalesEventPublisher;
 use FlexCrm\Modules\Sales\Application\Stage\Ports\SalesRecordRepository;
 use FlexCrm\Modules\Sales\Application\Stage\Ports\SalesStateMachine;
-use FlexCrm\Modules\Sales\Contracts\QuoteSyncPort;
-use FlexCrm\Modules\Sales\Contracts\StageTransitionPort;
+use FlexCrm\Modules\Sales\Contracts\QuoteSync;
+use FlexCrm\Modules\Sales\Contracts\StageTransitionGuard;
 use FlexCrm\Modules\Sales\Domain\Stage\SalesEntity;
 use FlexCrm\Modules\Sales\Infrastructure\Access\CrmAccessPipeline;
 use FlexCrm\Modules\Sales\Infrastructure\Outbox\OutboxSalesEventPublisher;
@@ -35,8 +35,8 @@ final class CrmSalesServiceProvider extends ServiceProvider
     public function register(): void
     {
         foreach ([
-            StageTransitionPort::class => MoveSalesStageAction::class,
-            QuoteSyncPort::class => SyncDealQuoteService::class,
+            StageTransitionGuard::class => MoveSalesStageAction::class,
+            QuoteSync::class => SyncDealQuoteService::class,
             SalesRecordRepository::class => PgSalesRecordRepository::class,
             SalesStateMachine::class => GuardedSalesStateMachine::class,
             SalesEventPublisher::class => OutboxSalesEventPublisher::class,
@@ -47,7 +47,7 @@ final class CrmSalesServiceProvider extends ServiceProvider
         ] as $port => $adapter) {
             $this->app->bind($port, $adapter);
         }
-        $this->app->when(PrepareConversionCounterparties::class)->needs(AccessPipelinePort::class)->give(CrmAccessPipeline::class);
+        $this->app->when(PrepareConversionCounterparties::class)->needs(AccessPipeline::class)->give(CrmAccessPipeline::class);
     }
 
     public function boot(TenantSqlGuard $tenant, SqlGuardChain $guards): void

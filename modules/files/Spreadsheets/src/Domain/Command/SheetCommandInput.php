@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Spreadsheets\Domain\Command;
 
-use FlexCrm\Modules\Spreadsheets\Domain\Shared\CanonicalJsonPort;
-use FlexCrm\Modules\Spreadsheets\Domain\Shared\SpreadsheetProblem;
+use FlexCrm\Modules\Spreadsheets\Domain\Shared\CanonicalJson;
+use FlexCrm\Modules\Spreadsheets\Domain\Problems\SpreadsheetsProblems;
 use InvalidArgumentException;
 use JsonException;
 use stdClass;
@@ -24,24 +24,24 @@ final readonly class SheetCommandInput
     public static function parse(
         string $raw,
         ?string $ifMatch,
-        CanonicalJsonPort $jcs,
-        SheetCommandParserPort $parser,
+        CanonicalJson $jcs,
+        SheetCommandParser $parser,
     ): self {
         if (strlen($raw) > 1_048_576) {
-            throw new SpreadsheetProblem('limit_exceeded', 413);
+            throw SpreadsheetsProblems::fromCode('limit_exceeded', 413);
         }
         try {
             $body = json_decode($jcs->canonicalize($raw), flags: JSON_THROW_ON_ERROR);
             if (!$body instanceof stdClass || !($body->pv ?? null) instanceof stdClass || count(get_object_vars($body->pv)) !== 4
                 || array_diff(array_keys(get_object_vars($body)), ['command_id', 'policy', 'expected_generation', 'commands', 'pv']) !== []) {
-                throw new SpreadsheetProblem('invalid_command', 422);
+                throw SpreadsheetsProblems::fromCode('invalid_command', 422);
             }
 
             $permissions = [];
             foreach (['global', 'drive', 'node', 'subject'] as $name) {
                 $counter = $body->pv->{$name} ?? null;
                 if (!is_int($counter) || $counter < 0 || $counter > 9_007_199_254_740_991) {
-                    throw new SpreadsheetProblem('invalid_command', 422);
+                    throw SpreadsheetsProblems::fromCode('invalid_command', 422);
                 }
                 $permissions[$name] = $counter;
             }
@@ -60,7 +60,7 @@ final readonly class SheetCommandInput
 
             return new self($parser->parse($body, $ifMatch), $permissions, $detach, $hash, $confirmationHash);
         } catch (JsonException|InvalidArgumentException) {
-            throw new SpreadsheetProblem('invalid_command', 422);
+            throw SpreadsheetsProblems::fromCode('invalid_command', 422);
         }
     }
 }

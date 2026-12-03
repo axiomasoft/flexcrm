@@ -10,7 +10,7 @@ use FlexChassis\Wire\Signing\WireContext;
 use FlexChassis\Wire\WireOperation;
 use Illuminate\Support\Str;
 
-final readonly class WireMeteringClient implements MeteringWirePort
+final readonly class WireMeteringClient implements MeteringWireGateway
 {
     public function __construct(private WireClient $client) {}
 

@@ -7,7 +7,7 @@ namespace FlexCrm\Modules\Collab\Application\Exchange\Actions;
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexChassis\Outbox\DirtySet\RuntimePoisonedException;
 use FlexCrm\Modules\DocumentVault\Domain\Upload\UploadRefusal;
-use FlexCrm\Modules\Collab\Contracts\DocxExchangePort;
+use FlexCrm\Modules\Collab\Contracts\DocxExchange;
 use FlexCrm\Modules\Collab\Domain\Exchange\DocxArtifactStore;
 use FlexCrm\Modules\Collab\Domain\Exchange\DocxExchangeJobs;
 use FlexCrm\Modules\Collab\Domain\Exchange\UnsafeDocx;
@@ -19,7 +19,7 @@ final readonly class RunDocxExchangeJob
     public function __construct(
         private DocxExchangeJobs $jobs,
         private DocxArtifactStore $artifacts,
-        private DocxExchangePort $converter,
+        private DocxExchange $converter,
     ) {}
 
     public function execute(ScopeContext $scope, string $job): void

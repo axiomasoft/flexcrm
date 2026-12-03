@@ -11,7 +11,7 @@ use FlexChassis\Runtime\QueueContextBoundary;
 use FlexChassis\Runtime\QueueRegistry;
 use FlexCrm\Modules\DocumentVault\Tests\FilesTestScope;
 use FlexCrm\Modules\Collab\Application\Exchange\Actions\RunDocxExchangeJob;
-use FlexCrm\Modules\Collab\Contracts\DocxExchangePort;
+use FlexCrm\Modules\Collab\Contracts\DocxExchange;
 use FlexCrm\Modules\Collab\Domain\Exchange\DocxArtifactStore;
 use FlexCrm\Modules\Collab\Domain\Exchange\DocxClaim;
 use FlexCrm\Modules\Collab\Domain\Exchange\DocxExchangeJobs;
@@ -88,7 +88,7 @@ final class SignedDocxExchangeJobTest extends TestCase
 
             return $output;
         });
-        $cli = $this->createMock(DocxExchangePort::class);
+        $cli = $this->createMock(DocxExchange::class);
         $cli->expects(self::once())->method('import')->willReturnCallback(static function (string $id, string $bytes) use ($job, $tipTap, $safe, &$order): array {
             self::assertSame([$job, 'test archive'], [$id, $bytes]);
             $order[] = 'converted';

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Entitlements\Application\Snapshot;
 
-use FlexCrm\Modules\Entitlements\Application\Ports\CanonicalizerPort;
+use FlexCrm\Modules\Entitlements\Application\Ports\JsonCanonicalizer;
 use InvalidArgumentException;
 use stdClass;
 
@@ -18,7 +18,7 @@ final readonly class SignedSnapshot
     }
 
     /**
-     * @param  CanonicalizerPort|object  $jcs
+     * @param  JsonCanonicalizer|object  $jcs
      */
     public function envelope(object $jcs): string
     {
@@ -26,7 +26,7 @@ final readonly class SignedSnapshot
         $claims->signature_ed25519 = base64_encode(hex2bin($this->signature));
         $json = json_encode($claims, JSON_THROW_ON_ERROR);
 
-        if ($jcs instanceof CanonicalizerPort) {
+        if ($jcs instanceof JsonCanonicalizer) {
             return $jcs->canonicalize($json, zeroFloat: true);
         }
 

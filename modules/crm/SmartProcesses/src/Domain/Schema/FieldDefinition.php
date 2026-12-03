@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\SmartProcesses\Domain\Schema;
 
-use FlexCrm\Modules\SmartProcesses\Domain\SmartProcess\SmartProcessProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\SmartProcesses\Domain\Problems\SmartProcessesProblems;
 
 final readonly class FieldDefinition
 {
@@ -23,23 +24,23 @@ final readonly class FieldDefinition
             || ($indexed && $type->projection() === null)
             || ($unique && (!$indexed || !$type->allowsUnique()))
             || ($trigram && (!$indexed || $type !== FieldType::String))) {
-            throw new SmartProcessProblem('sp_invalid_field_definition');
+            throw SmartProcessesProblems::fromCode('sp_invalid_field_definition');
         }
 
         if (in_array($type, [FieldType::Enum, FieldType::MultiEnum], true)) {
             if ($options === [] || !array_is_list($options) || count($options) > 100) {
-                throw new SmartProcessProblem('sp_invalid_field_options');
+                throw SmartProcessesProblems::fromCode('sp_invalid_field_options');
             }
             foreach ($options as $option) {
                 if (!is_string($option) || trim($option) === '' || !mb_check_encoding($option, 'UTF-8') || str_contains($option, "\0") || mb_strlen($option) > 255) {
-                    throw new SmartProcessProblem('sp_invalid_field_options');
+                    throw SmartProcessesProblems::fromCode('sp_invalid_field_options');
                 }
             }
             if (count(array_unique(array_map(static fn (string $value): string => mb_strtolower(trim($value, ' ')), $options))) !== count($options)) {
-                throw new SmartProcessProblem('sp_invalid_field_options');
+                throw SmartProcessesProblems::fromCode('sp_invalid_field_options');
             }
         } elseif ($options !== []) {
-            throw new SmartProcessProblem('sp_invalid_field_options');
+            throw SmartProcessesProblems::fromCode('sp_invalid_field_options');
         }
     }
 

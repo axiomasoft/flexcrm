@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Spreadsheets\Infrastructure\Vaulter;
 
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
-use FlexCrm\Modules\Spreadsheets\Domain\Shared\CanonicalJsonPort;
+use FlexCrm\Modules\Spreadsheets\Domain\Shared\CanonicalJson as CanonicalJsonApi;
 use stdClass;
 use Vaulter\Sheets\Runtime\CanonicalJson;
 
-final readonly class JcsCanonicalJsonAdapter implements CanonicalJsonPort
+final readonly class JcsCanonicalJsonAdapter implements CanonicalJsonApi
 {
     public function __construct(private JcsCanonicalizer $jcs) {}
 

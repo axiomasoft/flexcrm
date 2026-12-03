@@ -7,13 +7,14 @@ namespace FlexCrm\Modules\Calendar\Infrastructure\Repositories;
 use DateTimeImmutable;
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\Calendar\Contracts\CalendarDirectoryStore;
-use FlexCrm\Modules\Calendar\Contracts\CalendarQueryPort;
+use FlexCrm\Modules\Calendar\Contracts\CalendarQuery;
 use FlexCrm\Modules\Calendar\Domain\CalendarAclResolver;
-use FlexCrm\Modules\Calendar\Domain\CalendarProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Calendar\Domain\Problems\CalendarProblems;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Query\Builder;
 
-final readonly class PgCalendarRepository implements CalendarQueryPort, CalendarDirectoryStore
+final readonly class PgCalendarRepository implements CalendarQuery, CalendarDirectoryStore
 {
     public function __construct(private CalendarAclResolver $acl) {}
 
@@ -28,7 +29,7 @@ final readonly class PgCalendarRepository implements CalendarQueryPort, Calendar
         $row = $this->visibleCalendars($db, $scope)->where('id', $id)
             ->when($lock, static fn (Builder $query) => $query->lockForUpdate())->first();
         if ($row === null || $this->rank($row, $scope) < $rank) {
-            throw CalendarProblem::missing();
+            throw CalendarProblems::missing();
         }
         $row->access_rank = $this->rank($row, $scope);
 
@@ -39,7 +40,7 @@ final readonly class PgCalendarRepository implements CalendarQueryPort, Calendar
         DateTimeImmutable $until): array
     {
         if (count($calendars) > 20 || $from >= $until || $until->getTimestamp() - $from->getTimestamp() > 62 * 86400) {
-            throw CalendarProblem::invalid();
+            throw CalendarProblems::invalid();
         }
         $result = [];
         foreach (array_unique($calendars) as $calendar) {
@@ -82,7 +83,7 @@ final readonly class PgCalendarRepository implements CalendarQueryPort, Calendar
     public function resource(Connection $db, string $id): object
     {
         return $db->table('office_ops.cal_resources')->useWritePdo()->where('id', $id)->first()
-            ?? throw CalendarProblem::missing();
+            ?? throw CalendarProblems::missing();
     }
 
     public function saveResource(Connection $db, string $company, string $id, array $fields): void

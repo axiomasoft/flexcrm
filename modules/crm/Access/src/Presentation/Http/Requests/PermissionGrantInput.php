@@ -4,10 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Access\Presentation\Http\Requests;
 
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Access\Domain\Problems\AccessControlProblems;
 use FlexCrm\Modules\Access\Contracts\ResolvedFieldPolicy;
 use FlexCrm\Modules\Access\Domain\DataScope;
 use FlexCrm\Modules\Access\Domain\PermissionKeyValidator;
-use FlexCrm\Modules\Organization\Contracts\HttpProblemException;
 use InvalidArgumentException;
 use stdClass;
 
@@ -114,6 +115,6 @@ final class PermissionGrantInput
 
     private static function invalid(): never
     {
-        throw new HttpProblemException('validation_failed', 422);
+        throw AccessControlProblems::fromCode('validation_failed', 422);
     }
 }

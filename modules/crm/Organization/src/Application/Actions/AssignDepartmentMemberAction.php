@@ -4,15 +4,16 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Application\Actions;
 
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Organization\Domain\Problems\OrganizationProblems;
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexCrm\Modules\Organization\Application\Ports\DepartmentMemberRepositoryPort;
-use FlexCrm\Modules\Organization\Application\Ports\OrgOutboxPort;
-use FlexCrm\Modules\Organization\Application\Ports\OrgTransactionPort;
-use FlexCrm\Modules\Organization\Application\Ports\UuidGeneratorPort;
+use FlexCrm\Modules\Organization\Application\Ports\DepartmentMemberRepository;
+use FlexCrm\Modules\Organization\Application\Ports\OrgOutbox;
+use FlexCrm\Modules\Organization\Application\Ports\OrgTransaction;
+use FlexCrm\Modules\Organization\Contracts\UuidGenerator;
 use FlexCrm\Modules\Organization\Contracts\Data\DepartmentMemberRecord;
 use FlexCrm\Modules\Organization\Contracts\Data\OrgActorContext;
-use FlexCrm\Modules\Organization\Contracts\Exceptions\OrgValidationException;
 use FlexCrm\Modules\Organization\Domain\DepartmentMemberRole;
 use FlexCrm\Modules\Organization\Domain\OrgDomainEvent;
 use FlexCrm\Modules\Organization\Domain\OrgIdentifier;
@@ -21,10 +22,10 @@ use ValueError;
 final readonly class AssignDepartmentMemberAction
 {
     public function __construct(
-        private OrgTransactionPort $tx,
-        private DepartmentMemberRepositoryPort $members,
-        private OrgOutboxPort $outbox,
-        private UuidGeneratorPort $uuids,
+        private OrgTransaction $tx,
+        private DepartmentMemberRepository $members,
+        private OrgOutbox $outbox,
+        private UuidGenerator $uuids,
     ) {}
 
     public function execute(
@@ -42,7 +43,7 @@ final readonly class AssignDepartmentMemberAction
         try {
             $memberRole = DepartmentMemberRole::from($role);
         } catch (ValueError $e) {
-            throw new OrgValidationException(sprintf('Invalid department member role "%s".', $role), previous: $e);
+            throw OrganizationProblems::validationFailed(sprintf('Invalid department member role "%s".', $role), previous: $e);
         }
 
         $memberId = $this->uuids->nextUuidV7();

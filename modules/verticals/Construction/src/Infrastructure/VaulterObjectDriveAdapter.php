@@ -11,10 +11,10 @@ use FlexChassis\Wire\Signing\WireContext;
 use FlexChassis\Wire\WireError;
 use FlexChassis\Wire\WireOperation;
 use FlexChassis\Wire\WireOutcome;
-use FlexCrm\Verticals\Construction\Contracts\KsActSigningPort;
+use FlexCrm\Verticals\Construction\Contracts\KsActSigner;
 use Illuminate\Support\Str;
 
-final readonly class VaulterObjectDriveAdapter implements KsActSigningPort
+final readonly class VaulterObjectDriveAdapter implements KsActSigner
 {
     public function __construct(private WireClient $wire, private JcsCanonicalizer $jcs) {}
 

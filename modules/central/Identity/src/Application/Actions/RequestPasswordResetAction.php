@@ -4,19 +4,19 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Identity\Application\Actions;
 
-use FlexCrm\Modules\Identity\Application\Ports\ClockPort;
-use FlexCrm\Modules\Identity\Application\Ports\IdGeneratorPort;
-use FlexCrm\Modules\Identity\Application\Ports\PasswordResetDeliveryPort;
-use FlexCrm\Modules\Identity\Application\Ports\PasswordResetRepositoryPort;
+use FlexCrm\Modules\Identity\Application\Ports\Clock;
+use FlexCrm\Modules\Identity\Application\Ports\IdGenerator;
+use FlexCrm\Modules\Identity\Application\Ports\PasswordResetDelivery;
+use FlexCrm\Modules\Identity\Application\Ports\PasswordResetRepository;
 use FlexCrm\Modules\Identity\Domain\ResetToken;
 
 final readonly class RequestPasswordResetAction
 {
     public function __construct(
-        private PasswordResetRepositoryPort $resets,
-        private PasswordResetDeliveryPort $delivery,
-        private IdGeneratorPort $ids,
-        private ClockPort $clock,
+        private PasswordResetRepository $resets,
+        private PasswordResetDelivery $delivery,
+        private IdGenerator $ids,
+        private Clock $clock,
     ) {}
 
     /** Identical synchronous work for all addresses. The queue contains encrypted, short-lived data. */

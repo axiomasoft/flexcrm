@@ -4,15 +4,16 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Access\Application;
 
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Access\Domain\Problems\AccessControlProblems;
 use FlexChassis\Kernel\Entitlements\TariffGatePort;
-use FlexCrm\Modules\Access\Application\Ports\AuditLogRepositoryPort;
-use FlexCrm\Modules\Access\Application\Ports\RoleRepositoryPort;
+use FlexCrm\Modules\Access\Application\Ports\AuditLogRepository;
+use FlexCrm\Modules\Access\Application\Ports\RoleRepository;
 use FlexCrm\Modules\Access\Application\Services\ActiveRoleSelectionPolicy;
 use FlexCrm\Modules\Access\Application\Services\ResourceGrantMatcher;
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
-use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcerPort;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
+use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer;
 use FlexCrm\Modules\Access\Contracts\FieldPolicyMode;
-use FlexCrm\Modules\Organization\Contracts\HttpProblemException;
 use RuntimeException;
 
 final readonly class AccessExplainService
@@ -20,10 +21,10 @@ final readonly class AccessExplainService
     public const array STAGES = ['Tariff', 'ActiveRole', 'RBAC', 'FLS', 'ACL', 'RLS'];
 
     public function __construct(
-        private AccessPipelinePort $pipeline,
-        private RoleRepositoryPort $roles,
-        private AuditLogRepositoryPort $auditLogs,
-        private FieldPolicyEnforcerPort $fields,
+        private AccessPipeline $pipeline,
+        private RoleRepository $roles,
+        private AuditLogRepository $auditLogs,
+        private FieldPolicyEnforcer $fields,
         private TariffGatePort $tariffs,
     ) {}
 
@@ -129,7 +130,7 @@ final readonly class AccessExplainService
             }
             if ($auth->companyId !== $company || $auth->activeRoleId !== $role
                 || $auth->roleRevision !== $roleRevision || $auth->policyEpoch !== $policyEpoch) {
-                throw new HttpProblemException('authorization_changed', 409, true);
+                throw AccessControlProblems::fromCode('authorization_changed', 409, true);
             }
             $policy = $this->pipeline->execute($auth, fn (object $db): array =>
                 $this->roles->matrix($db, $auth->activeRoleId)[$capability]['field_policy']);
@@ -168,7 +169,7 @@ final readonly class AccessExplainService
 
     private static function extractErrorCode(RuntimeException $error): ?string
     {
-        if ($error instanceof HttpProblemException) {
+        if ($error instanceof DomainProblem) {
             return $error->errorCode;
         }
 

@@ -4,22 +4,22 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Presentation\Http\Controllers;
 
+use FlexCrm\Modules\Organization\Domain\Problems\OrganizationProblems;
 use DateTimeImmutable;
 use FlexChassis\Kernel\Entitlements\RequiresEntitlement;
-use FlexCrm\Modules\Organization\Application\Ports\OrgOutboxPort;
-use FlexCrm\Modules\Organization\Application\Ports\OrgTransactionPort;
-use FlexCrm\Modules\Organization\Application\Ports\UuidGeneratorPort;
+use FlexCrm\Modules\Organization\Application\Ports\OrgOutbox;
+use FlexCrm\Modules\Organization\Application\Ports\OrgTransaction;
+use FlexCrm\Modules\Organization\Contracts\UuidGenerator;
 use FlexCrm\Modules\Organization\Application\Quotas\ThreePhaseSeatCustodyService;
-use FlexCrm\Modules\Organization\Contracts\CompanyTreeServiceInterface;
+use FlexCrm\Modules\Organization\Contracts\CompanyTreeService;
 use FlexCrm\Modules\Organization\Domain\OrgDomainEvent;
 use FlexCrm\Modules\Organization\Domain\RussianCompanyRequisites;
-use FlexCrm\Modules\Organization\Application\Ports\OrgDirectoryRepositoryPort;
-use FlexCrm\Modules\Organization\Application\Ports\OrgDirectoryWriterPort;
+use FlexCrm\Modules\Organization\Application\Ports\OrgDirectoryRepository;
+use FlexCrm\Modules\Organization\Application\Ports\OrgDirectoryWriter;
 use FlexCrm\Modules\Organization\Presentation\Http\Requests\ControlPlaneClaims;
 use FlexCrm\Modules\Organization\Presentation\Http\Requests\OrgCommand;
 use FlexCrm\Modules\Organization\Presentation\Http\Requests\OrgHttpContext;
 use FlexCrm\Modules\Organization\Presentation\Http\Requests\OrgLocalPolicy;
-use FlexCrm\Modules\Organization\Presentation\Http\Requests\OrgProblem;
 use FlexCrm\Modules\Organization\Presentation\Http\Requests\OrgRead;
 use FlexCrm\Modules\Organization\Presentation\Http\Requests\OrgRequest;
 use FlexCrm\Modules\Organization\Presentation\Http\Support\EtagPreconditionGuard;
@@ -32,17 +32,17 @@ final readonly class CompanyController
     public function __construct(
         private OrgHttpContext $context,
         private OrgRead $read,
-        private OrgTransactionPort $transactions,
-        private OrgDirectoryRepositoryPort $directory,
-        private OrgDirectoryWriterPort $writer,
-        private CompanyTreeServiceInterface $companies,
+        private OrgTransaction $transactions,
+        private OrgDirectoryRepository $directory,
+        private OrgDirectoryWriter $writer,
+        private CompanyTreeService $companies,
         private OrgCommand $commands,
         private EtagPreconditionGuard $etags,
         private ThreePhaseSeatCustodyService $custody,
         private ControlPlaneClaims $claims,
         private OrgLocalPolicy $policy,
-        private OrgOutboxPort $outbox,
-        private UuidGeneratorPort $uuids,
+        private OrgOutbox $outbox,
+        private UuidGenerator $uuids,
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -103,17 +103,17 @@ final readonly class CompanyController
         $id = OrgRequest::id($id);
         $data = OrgRequest::input($request, ['name' => 'sometimes|required|string|max:200', ...self::fields()]);
         if ($data === []) {
-            throw new OrgProblem('validation_failed', 422);
+            throw OrganizationProblems::fromCode('validation_failed', 422);
         }
 
         return $this->commands->local($request, $actor, function () use ($request, $actor, $id, $data): array {
             $current = $this->receipt($request, $id, lock: true);
             $this->etags->assertMatch($request->header('If-Match'), $current['etag']);
             if ($id !== $actor->companyId && $actor->companyMode !== 'holding_all') {
-                throw new OrgProblem('tenant_scope_mismatch', 403);
+                throw OrganizationProblems::fromCode('tenant_scope_mismatch', 403);
             }
             if ($current['body']['is_read_only']) {
-                throw new OrgProblem('company_read_only', 403);
+                throw OrganizationProblems::fromCode('company_read_only', 403);
             }
             $requisites = new RussianCompanyRequisites($data['inn'] ?? null, $data['kpp'] ?? null, $data['ogrn'] ?? null);
             $changes = array_intersect_key($data, array_flip(['name', 'short_name', 'inn', 'kpp', 'ogrn']));
@@ -159,13 +159,13 @@ final readonly class CompanyController
         $actor = $this->context->actor($request, 'org.member.edit');
         $data = OrgRequest::input($request, ['user_id' => ['required', OrgRequest::UUID]]);
         if ($id !== $actor->companyId) {
-            throw new OrgProblem('tenant_scope_mismatch', 403);
+            throw OrganizationProblems::fromCode('tenant_scope_mismatch', 403);
         }
 
         return $this->commands->local($request, $actor, function () use ($id, $data, $add): array {
             $company = $this->read->one('companies', $id, lock: true);
             if ($company['is_read_only']) {
-                throw new OrgProblem('company_read_only', 403);
+                throw OrganizationProblems::fromCode('company_read_only', 403);
             }
             $this->writer->changeCompanyMembership($id, $data['user_id'], $add);
 

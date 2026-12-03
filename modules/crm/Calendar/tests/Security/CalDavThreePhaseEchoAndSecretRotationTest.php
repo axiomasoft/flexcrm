@@ -28,7 +28,7 @@ use FlexCrm\Modules\Calendar\Domain\RruleFirewall;
 use FlexCrm\Modules\Calendar\Infrastructure\CaldavEventCodec;
 use FlexCrm\Modules\Calendar\Infrastructure\JcsCanonicalCalendarJson;
 use FlexCrm\Modules\Calendar\Infrastructure\SodiumSyncSecretCipher;
-use FlexCrm\Modules\Tasks\Contracts\WakeupPort;
+use FlexCrm\Modules\Tasks\Contracts\WakeupScheduler;
 use Illuminate\Database\Connection;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
@@ -118,7 +118,7 @@ final class CalDavThreePhaseEchoAndSecretRotationTest extends TestCase
         $objects = $this->createStub(CaldavObjectStore::class);
         $hasher = new CalSyncJcsHasher(new JcsCanonicalCalendarJson(new JcsCanonicalizer()));
         $materialize = new MaterializeOccurrencesAction($events, new RecurrenceEngine(new RruleFirewall()));
-        $wakeups = new CalendarWakeupScheduler($this->createStub(WakeupPort::class));
+        $wakeups = new CalendarWakeupScheduler($this->createStub(WakeupScheduler::class));
         $changes = new RecordCalendarChangeAction($events, $objects, $store, $codec, $this->createStub(CalendarWakeupStore::class), $wakeups);
         $reconcile = new ReconcileCalDavPullAction($store, $events, $objects, $hasher, $codec, $materialize, $changes, $wakeups);
 

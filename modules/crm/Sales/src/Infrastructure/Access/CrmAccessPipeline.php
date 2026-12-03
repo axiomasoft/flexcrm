@@ -6,13 +6,14 @@ namespace FlexCrm\Modules\Sales\Infrastructure\Access;
 
 use Closure;
 use FlexChassis\Wire\WireError;
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
-use FlexCrm\Modules\Sales\Contracts\CrmProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
 
-final readonly class CrmAccessPipeline implements AccessPipelinePort
+final readonly class CrmAccessPipeline implements AccessPipeline
 {
-    public function __construct(private AccessPipelinePort $access) {}
+    public function __construct(private AccessPipeline $access) {}
 
     public function prepare(
         string $permission,
@@ -40,8 +41,8 @@ final readonly class CrmAccessPipeline implements AccessPipelinePort
         }
     }
 
-    private static function problem(WireError $error): CrmProblem
+    private static function problem(WireError $error): DomainProblem
     {
-        return new CrmProblem($error->errorCode, $error->status, $error->getMessage(), $error->retryable);
+        return SalesProblems::fromCode($error->errorCode, $error->httpStatus(), $error->getMessage(), $error->isRetryable());
     }
 }

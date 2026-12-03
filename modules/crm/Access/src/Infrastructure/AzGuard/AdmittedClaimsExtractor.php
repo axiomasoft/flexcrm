@@ -9,7 +9,7 @@ use App\Tenancy\OrgScopeFacility;
 use FlexChassis\Runtime\Tenancy\TenantRefBridge;
 use FlexChassis\Wire\WireError;
 use FlexCrm\Modules\Access\Infrastructure\Wire\CrmWireRoleProof;
-use FlexCrm\Modules\Organization\Contracts\AccessProofContract;
+use FlexCrm\Modules\Organization\Contracts\AccessProof;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Http\Request;
 
@@ -22,8 +22,8 @@ final readonly class AdmittedClaimsExtractor
     {
         $frame = $this->app->bound(OrgScopeFacility::ACTIVE) ? $this->app->make(OrgScopeFacility::ACTIVE) : null;
         $request = $this->app->make('request');
-        $proof = $request instanceof Request ? $request->attributes->get(AccessProofContract::REQUEST_ATTRIBUTE) : null;
-        if (!$frame instanceof OrgScopeFacility || !$proof instanceof AccessProofContract) {
+        $proof = $request instanceof Request ? $request->attributes->get(AccessProof::REQUEST_ATTRIBUTE) : null;
+        if (!$frame instanceof OrgScopeFacility || !$proof instanceof AccessProof) {
             throw new WireError('unauthenticated', 401, 'An admitted authorization identity is required.');
         }
         $scope = OrgScopeExtensionDecoder::requiredScope($frame->isolation);

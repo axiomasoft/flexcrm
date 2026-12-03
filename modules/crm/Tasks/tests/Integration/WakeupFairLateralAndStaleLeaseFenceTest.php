@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Tasks\Tests\Integration;
 
 use FlexCrm\Modules\Tasks\Application\Wakeup\Actions\ExecuteWakeupAction;
-use FlexCrm\Modules\Tasks\Contracts\WakeupHandlerInterface;
+use FlexCrm\Modules\Tasks\Contracts\WakeupHandler;
 use FlexCrm\Modules\Tasks\Domain\Wakeup\StaleWakeupLease;
 use FlexCrm\Modules\Tasks\Domain\Wakeup\WakeupOutcome;
 use FlexCrm\Modules\Tasks\Domain\Wakeup\WakeupTypeRegistry;
@@ -48,7 +48,7 @@ final class WakeupFairLateralAndStaleLeaseFenceTest extends WakeupAndSavedViewsP
         $this->worker->statement('CREATE TEMP TABLE wakeup_test_effect (id uuid PRIMARY KEY)');
         // A separate physical connection can take over while the original still has its effects transaction open.
         $takeover = $this->newWorkerConnection();
-        $handler = $this->createMock(WakeupHandlerInterface::class);
+        $handler = $this->createMock(WakeupHandler::class);
         $handler->method('type')->willReturn($type);
         $handler->expects(self::once())->method('handle')->willReturnCallback(function (ConnectionInterface $db) use (
             $stale, $type, $repository, $takeover,

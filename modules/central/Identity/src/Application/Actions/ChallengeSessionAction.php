@@ -4,15 +4,15 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Identity\Application\Actions;
 
-use FlexCrm\Modules\Identity\Application\Ports\IdentityRepositoryPort;
-use FlexCrm\Modules\Identity\Application\Ports\TransactionManagerPort;
-use FlexCrm\Modules\Identity\Domain\IdentityProblem;
+use FlexCrm\Modules\Identity\Application\Ports\IdentityRepository;
+use FlexCrm\Modules\Identity\Application\Ports\TransactionManager;
+use FlexCrm\Modules\Identity\Domain\Problems\IdentityProblems;
 
 final readonly class ChallengeSessionAction
 {
     public function __construct(
-        private TransactionManagerPort $transactions,
-        private IdentityRepositoryPort $identities,
+        private TransactionManager $transactions,
+        private IdentityRepository $identities,
         private VerifyTwoFactorAction $verifyTwoFactor,
         private OpenSessionAction $openSession,
     ) {}
@@ -29,7 +29,7 @@ final readonly class ChallengeSessionAction
         return $this->transactions->transaction(function () use ($identity, $epoch, $device, $ip, $code, $recovery): array {
             $user = $this->identities->lockActiveById($identity);
             if ((int) $user->global_revocation_epoch !== $epoch || !is_string($user->password_hash)) {
-                throw new IdentityProblem('unauthenticated', 401);
+                throw IdentityProblems::forCode('unauthenticated', 401);
             }
             $this->verifyTwoFactor->execute($user, $code, $recovery);
 

@@ -4,17 +4,17 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Provisioning\Infrastructure\Repositories;
 
-use FlexCrm\Modules\Provisioning\Application\Ports\TemplateCatalogRepositoryPort;
-use FlexCrm\Modules\Provisioning\Application\Ports\TemplateDbaPort;
+use FlexCrm\Modules\Provisioning\Application\Ports\TemplateCatalogRepository;
+use FlexCrm\Modules\Provisioning\Application\Ports\TemplateDba;
 use FlexCrm\Modules\Provisioning\Domain\ClusterRoleCatalog;
 use InvalidArgumentException;
 use PDO;
 use RuntimeException;
 use Throwable;
 
-final readonly class PostgresTemplateCatalogRepository implements TemplateCatalogRepositoryPort
+final readonly class PostgresTemplateCatalogRepository implements TemplateCatalogRepository
 {
-    public function __construct(private TemplateDbaPort $dba) {}
+    public function __construct(private TemplateDba $dba) {}
 
     public function assertOutsideTransaction(object $controlConnection, object $dbaConnection): void
     {

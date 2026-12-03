@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Commerce\Application\Actions;
 
-use FlexCrm\Modules\Commerce\Contracts\QuoteDealSyncPort;
+use FlexCrm\Modules\Commerce\Contracts\QuoteDealSync;
 
 final readonly class SyncQuoteToDealHandler
 {
-    public function __construct(private QuoteDealSyncPort $deals) {}
+    public function __construct(private QuoteDealSync $deals) {}
 
     public function execute(array $store, array $quote, string $deal, string $order): void
     {

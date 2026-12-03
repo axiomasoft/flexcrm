@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Sales\Application\Company\Actions;
 
-use FlexCrm\Modules\Sales\Contracts\CrmProblem;
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Access\Contracts\ResolvedFieldPolicy;
 use FlexCrm\Modules\Sales\Application\Company\Services\CrmRecordAccess;
 use FlexCrm\Modules\Sales\Contracts\CrmRecordRepository;
@@ -14,7 +14,7 @@ use FlexCrm\Modules\Sales\Contracts\RecordType;
 final readonly class ReadCrmRecordsAction
 {
     public function __construct(
-        private AccessPipelinePort $access,
+        private AccessPipeline $access,
         private CrmRecordAccess $recordAccess,
         private CrmRecordRepository $records,
     ) {}
@@ -37,7 +37,7 @@ final readonly class ReadCrmRecordsAction
         foreach ($rows as $row) {
             try {
                 $visible[] = $this->read($type, $fields, $row);
-            } catch (CrmProblem $error) {
+            } catch (DomainProblem $error) {
                 if (!in_array($error->errorCode, ['authorization_denied', 'resource_not_found'], true)) {
                     throw $error;
                 }

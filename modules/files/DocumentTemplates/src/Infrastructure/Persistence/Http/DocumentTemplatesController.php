@@ -4,13 +4,16 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentTemplates\Infrastructure\Persistence\Http;
 
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Scope\ScopeContext;
+use FlexChassis\Runtime\Http\ProblemProjector;
+use FlexChassis\Runtime\Http\ProblemProjectorConfig;
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
 use FlexCrm\Modules\DocumentTemplates\Application\Template\Actions\SaveDocumentTemplateAction;
-use FlexCrm\Modules\DocumentTemplates\Contracts\DocumentTemplatePort;
+use FlexCrm\Modules\DocumentTemplates\Contracts\DocumentTemplateCatalog;
 use FlexCrm\Modules\DocumentTemplates\Contracts\RenderRequestDto;
+use FlexCrm\Modules\DocumentTemplates\Domain\Problems\DocumentTemplatesProblems;
 use FlexCrm\Modules\DocumentTemplates\Domain\Render\RenderEntitlements;
-use FlexCrm\Modules\DocumentTemplates\Domain\Render\RenderProblem;
 use FlexCrm\Modules\DocumentTemplates\Domain\Template\TemplateCatalog;
 use FlexCrm\Modules\DocumentTemplates\Domain\Template\TemplateDefinition;
 use FlexCrm\Modules\DocumentTemplates\Infrastructure\Vaulter\RenderActor;
@@ -25,7 +28,7 @@ use Symfony\Component\HttpFoundation\Response;
 final readonly class DocumentTemplatesController
 {
     public function __construct(
-        private DocumentTemplatePort $renders,
+        private DocumentTemplateCatalog $renders,
         private TemplateCatalog $templates,
         private SaveDocumentTemplateAction $save,
         private RenderEntitlements $entitlements,
@@ -76,7 +79,7 @@ final readonly class DocumentTemplatesController
             $key = $request->header('Idempotency-Key');
             if ($key !== null) {
                 if (isset($body->idempotency_key) && $body->idempotency_key !== $key) {
-                    throw new RenderProblem('invalid_render_request');
+                    throw DocumentTemplatesProblems::fromCode('invalid_render_request');
                 }
                 $body->idempotency_key = $key;
             }
@@ -107,11 +110,11 @@ final readonly class DocumentTemplatesController
     {
         $raw = $request->getContent();
         if (strlen($raw) > 1_100_000) {
-            throw new RenderProblem('render_input_size_exceeded', 413);
+            throw DocumentTemplatesProblems::fromCode('render_input_size_exceeded', 413);
         }
         $decoded = json_decode($this->jcs->canonicalize($raw, zeroFloat: true), flags: JSON_THROW_ON_ERROR);
 
-        return $decoded instanceof stdClass ? $decoded : throw new RenderProblem('invalid_render_request');
+        return $decoded instanceof stdClass ? $decoded : throw DocumentTemplatesProblems::fromCode('invalid_render_request');
     }
 
     /** @param callable(): array<string,mixed> $action */
@@ -122,10 +125,12 @@ final readonly class DocumentTemplatesController
             $data = $action();
 
             return $status === 204 ? new Response('', 204, $headers) : new JsonResponse($data, $status, $headers);
-        } catch (RenderProblem $failure) {
-            return new JsonResponse(['code' => $failure->problem], $failure->status, $headers);
+        } catch (DomainProblem $failure) {
+            return (new ProblemProjector(new ProblemProjectorConfig(errorUrnPrefix: 'urn:flexcrm:error:')))
+                ->toRestResponse($failure, bin2hex(random_bytes(16)));
         } catch (InvalidArgumentException|JsonException) {
-            return new JsonResponse(['code' => 'invalid_render_request'], 422, $headers);
+            return (new ProblemProjector(new ProblemProjectorConfig(errorUrnPrefix: 'urn:flexcrm:error:')))
+                ->toRestResponse(DocumentTemplatesProblems::fromCode('invalid_render_request'), bin2hex(random_bytes(16)));
         }
     }
 }

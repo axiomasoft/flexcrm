@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\Tasks\Application\Wakeup\Actions;
 
 use DateTimeImmutable;
 use FlexChassis\Wire\WireError;
-use FlexCrm\Modules\Tasks\Contracts\WakeupPort;
+use FlexCrm\Modules\Tasks\Contracts\WakeupScheduler;
 use FlexCrm\Modules\Tasks\Domain\Wakeup\WakeupSchedule;
 use FlexCrm\Modules\Tasks\Domain\Wakeup\WakeupTypeRegistry;
 use Illuminate\Database\ConnectionInterface;
@@ -15,7 +15,7 @@ use stdClass;
 
 final readonly class ScheduleWakeupAction
 {
-    public function __construct(private WakeupPort $wakeups) {}
+    public function __construct(private WakeupScheduler $wakeups) {}
 
     public function execute(ConnectionInterface $db, string $companyId, stdClass $body): stdClass
     {

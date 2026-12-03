@@ -6,16 +6,17 @@ namespace FlexCrm\Modules\SmartProcesses\Domain\Schema;
 
 use Brick\Math\BigDecimal;
 use FlexChassis\Kernel\Money\MoneyAmount;
-use FlexCrm\Modules\SmartProcesses\Contracts\CustomFieldValidatorPort;
-use FlexCrm\Modules\SmartProcesses\Domain\SmartProcess\SmartProcessProblem;
+use FlexCrm\Modules\SmartProcesses\Contracts\CustomFieldValidator as CustomFieldValidatorApi;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\SmartProcesses\Domain\Problems\SmartProcessesProblems;
 use InvalidArgumentException;
 
-final class CustomFieldValidator implements CustomFieldValidatorPort
+final class CustomFieldValidator implements CustomFieldValidatorApi
 {
     public function validate(array $data, array $fields, string $stage, array $required = [], bool $applyDefaults = false): array
     {
         if (array_diff_key($data, $fields) !== []) {
-            throw new SmartProcessProblem('sp_unknown_custom_field');
+            throw SmartProcessesProblems::fromCode('sp_unknown_custom_field');
         }
         foreach ($fields as $key => $field) {
             if ($applyDefaults && !array_key_exists($key, $data) && $field->default !== null) {
@@ -24,7 +25,7 @@ final class CustomFieldValidator implements CustomFieldValidatorPort
             $value = $data[$key] ?? null;
             if (($field->required || in_array($stage, $field->requiredOn, true) || in_array($key, $required, true))
                 && ($value === null || $value === [] || (is_string($value) && trim($value) === ''))) {
-                throw new SmartProcessProblem('sp_required_custom_field');
+                throw SmartProcessesProblems::fromCode('sp_required_custom_field');
             }
             $this->validateValue($field, $value);
         }
@@ -53,7 +54,7 @@ final class CustomFieldValidator implements CustomFieldValidatorPort
             FieldType::User, FieldType::Department, FieldType::Entity, FieldType::File => self::references($value, $field->type),
         };
         if (!$valid) {
-            throw new SmartProcessProblem('sp_invalid_custom_field');
+            throw SmartProcessesProblems::fromCode('sp_invalid_custom_field');
         }
     }
 

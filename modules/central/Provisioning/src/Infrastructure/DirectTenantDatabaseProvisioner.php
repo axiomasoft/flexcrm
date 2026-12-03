@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Provisioning\Infrastructure;
 
-use FlexCrm\Modules\Provisioning\Application\Ports\TenantDatabaseProvisionerPort;
+use FlexCrm\Modules\Provisioning\Application\Ports\TenantDatabaseProvisioner;
 use FlexCrm\Modules\Provisioning\Contracts\ProvisionAccountCommand;
 use FlexCrm\Modules\Provisioning\Domain\ProvisioningSaga;
 use FlexCrm\Modules\Provisioning\Domain\SagaState;
 use PDO;
 use RuntimeException;
 
-final readonly class DirectTenantDatabaseProvisioner implements TenantDatabaseProvisionerPort
+final readonly class DirectTenantDatabaseProvisioner implements TenantDatabaseProvisioner
 {
     public function __construct(
         private TenantDatabaseCloner $databases,

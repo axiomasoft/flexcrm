@@ -8,7 +8,7 @@ use RuntimeException;
 
 final class VaultKeyRing
 {
-    public static function load(string $directory, string $active): FlexCrmKeyManagementPort
+    public static function load(string $directory, string $active): FlexCrmKeyManagement
     {
         $paths = glob(rtrim($directory, '/').'/*.key');
         if ($paths === false || $paths === []) {
@@ -24,6 +24,6 @@ final class VaultKeyRing
             $keys[basename($path, '.key')] = $key;
         }
 
-        return new FlexCrmKeyManagementPort($active, $keys);
+        return new FlexCrmKeyManagement($active, $keys);
     }
 }

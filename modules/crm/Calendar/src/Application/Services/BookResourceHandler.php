@@ -6,13 +6,14 @@ namespace FlexCrm\Modules\Calendar\Application\Services;
 
 use DateTimeImmutable;
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Calendar\Contracts\CalendarDirectoryStore;
 use FlexCrm\Modules\Calendar\Contracts\CalendarEventStore;
-use FlexCrm\Modules\Calendar\Contracts\CalendarQueryPort;
-use FlexCrm\Modules\Calendar\Contracts\ResourceBookingPort;
+use FlexCrm\Modules\Calendar\Contracts\CalendarQuery;
+use FlexCrm\Modules\Calendar\Contracts\ResourceBooking;
 use FlexCrm\Modules\Calendar\Domain\CalendarAclResolver;
-use FlexCrm\Modules\Calendar\Domain\CalendarProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Calendar\Domain\Problems\CalendarProblems;
 use FlexCrm\Modules\Calendar\Domain\ResourceBookingConflictMapper;
 use Illuminate\Database\Connection;
 use Illuminate\Database\QueryException;
@@ -21,11 +22,11 @@ final readonly class BookResourceHandler
 {
     public function __construct(
         private ScopedDatabasePort $database,
-        private AccessPipelinePort $access,
-        private CalendarQueryPort $calendars,
+        private AccessPipeline $access,
+        private CalendarQuery $calendars,
         private CalendarDirectoryStore $directory,
         private CalendarEventStore $events,
-        private ResourceBookingPort $bookings,
+        private ResourceBooking $bookings,
         private CalendarWakeupScheduler $wakeups,
         private ResourceBookingConflictMapper $errors,
     ) {}
@@ -37,12 +38,12 @@ final readonly class BookResourceHandler
         try {
             return $this->access->execute($authorization, function (Connection $db) use ($input, $key): array {
                 $scope = $this->database->scope();
-                $company = $scope->scopeId ?? throw CalendarProblem::denied();
-                $actor = $scope->actorId ?? throw CalendarProblem::denied();
+                $company = $scope->scopeId ?? throw CalendarProblems::denied();
+                $actor = $scope->actorId ?? throw CalendarProblems::denied();
                 $resource = $this->directory->resource($db, $input['resource_id']);
                 $this->calendars->calendar($db, $scope, $resource->calendar_id, CalendarAclResolver::BUSY);
                 if ($resource->company_id !== $company) {
-                    throw CalendarProblem::missing();
+                    throw CalendarProblems::missing();
                 }
                 $event = isset($input['event_id']) ? $this->events->event($db, $input['event_id'], true) : null;
                 if ($event !== null) {
@@ -53,7 +54,7 @@ final readonly class BookResourceHandler
                 $until = new DateTimeImmutable($input['ends_at']);
                 $now = new DateTimeImmutable();
                 if ($from >= $until || $until > $now->modify('+'.$resource->booking_window_days.' days')) {
-                    throw CalendarProblem::invalid('Invalid resource booking window.');
+                    throw CalendarProblems::invalid('Invalid resource booking window.');
                 }
                 $held = isset($input['hold_seconds']) ? $now->modify('+'.$input['hold_seconds'].' seconds') : null;
                 $booking = $this->bookings->book($db, $company, $actor, $resource->id, $event?->id, $from, $until, $key, $held);
@@ -73,9 +74,9 @@ final readonly class BookResourceHandler
         $authorization = $this->access->prepare('cal.resource.manage', [], 'calendar.resource_booking');
         $this->access->execute($authorization, function (Connection $db) use ($id): void {
             $scope = $this->database->scope();
-            if (!$this->bookings->release($db, $scope->scopeId ?? throw CalendarProblem::denied(),
-                $scope->actorId ?? throw CalendarProblem::denied(), $id)) {
-                throw CalendarProblem::missing();
+            if (!$this->bookings->release($db, $scope->scopeId ?? throw CalendarProblems::denied(),
+                $scope->actorId ?? throw CalendarProblems::denied(), $id)) {
+                throw CalendarProblems::missing();
             }
         });
     }
@@ -83,7 +84,7 @@ final readonly class BookResourceHandler
     public function assertSingle(array $input): void
     {
         if (isset($input['rrule']) || ($input['recurring'] ?? false)) {
-            throw new CalendarProblem('cal.resource.recurring_not_supported_v1', 422, 'Recurring resource bookings are unavailable.');
+            throw CalendarProblems::fromCode('cal.resource.recurring_not_supported_v1', 422, 'Recurring resource bookings are unavailable.');
         }
     }
 }

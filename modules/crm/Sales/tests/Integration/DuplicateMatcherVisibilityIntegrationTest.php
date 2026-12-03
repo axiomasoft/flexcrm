@@ -7,7 +7,7 @@ namespace FlexCrm\Modules\Sales\Tests\Integration;
 use Closure;
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
 use FlexChassis\Outbox\Intent\UuidV7;
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
 use FlexCrm\Modules\Access\Contracts\ResolvedFieldPolicy;
 use FlexCrm\Modules\Sales\Application\Duplicate\Services\DuplicateMatcher;
@@ -64,7 +64,7 @@ final class DuplicateMatcherVisibilityIntegrationTest extends CrmPostgresTestCas
                 'role-id', 'sales_manager', 'session', 'assignment', 1, 1, 1, 1, 1, 1,
                 'crm.company.view', ResolvedFieldPolicy::fromRules([]), dataScope: 'own', companyScopeIds: [$this->companyA],
             );
-            $access = $this->createMock(AccessPipelinePort::class);
+            $access = $this->createMock(AccessPipeline::class);
             $access->expects($this->once())->method('prepare')->willReturn($auth);
             $access->expects($this->once())->method('execute')->willReturnCallback(
                 static fn (PreparedAuthorization $prepared, Closure $work): array => $work(),

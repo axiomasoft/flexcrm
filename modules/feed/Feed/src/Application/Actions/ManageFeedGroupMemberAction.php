@@ -7,7 +7,7 @@ namespace FlexCrm\Modules\Feed\Application\Actions;
 use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Feed\Application\Dto\{ManageFeedGroupMemberInput, ManageFeedGroupMemberOutput};
 use FlexCrm\Modules\Feed\Application\Support\FeedOperationScope;
-use FlexCrm\Modules\Feed\Contracts\FeedGroupStoragePort;
+use FlexCrm\Modules\Feed\Contracts\FeedGroupStorage;
 use FlexCrm\Sdk\Attributes\{ExposeMcp, ExposeRest, ExposeWire, HitlPolicy, HttpMethod, IdempotencyPolicy, Operation, RequiresEntitlement, RequiresPermission};
 use FlexCrm\Sdk\Operations\OperationContext;
 use Ramsey\Uuid\Uuid;
@@ -26,7 +26,7 @@ use Ramsey\Uuid\Uuid;
 #[RequiresEntitlement(featureKey: 'feed.core.enabled', appSlot: 'plan:base')]
 final readonly class ManageFeedGroupMemberAction
 {
-    public function __construct(private ?FeedGroupStoragePort $groups = null) {}
+    public function __construct(private ?FeedGroupStorage $groups = null) {}
 
     #[\NoDiscard]
     public function execute(ManageFeedGroupMemberInput $input, OperationContext $ctx): ManageFeedGroupMemberOutput

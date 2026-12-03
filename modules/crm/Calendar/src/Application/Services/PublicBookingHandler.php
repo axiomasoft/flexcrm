@@ -8,7 +8,8 @@ use DateTimeImmutable;
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
 use FlexCrm\Modules\Calendar\Contracts\PublicBookingRateLimiter;
 use FlexCrm\Modules\Calendar\Contracts\PublicBookingStore;
-use FlexCrm\Modules\Calendar\Domain\CalendarProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Calendar\Domain\Problems\CalendarProblems;
 use FlexCrm\Modules\Calendar\Domain\FreeBusySweepLine;
 use Illuminate\Database\Connection;
 use Illuminate\Database\QueryException;
@@ -44,7 +45,7 @@ final readonly class PublicBookingHandler
         try {
             return $this->withToken($token, $ip, true, function (Connection $db, object $type) use ($start, $capability): array {
                 if ($this->store->activeCount($db, $type) >= 5) {
-                    throw new CalendarProblem('cal.booking.rate_limited', 429, 'The booking page has too many active holds.');
+                    throw CalendarProblems::fromCode('cal.booking.rate_limited', 429, 'The booking page has too many active holds.');
                 }
                 [$fixed, $roundRobin, $weights] = $this->hosts($type);
                 $this->store->lockHosts($db, $type->company_id, [...$fixed, ...$roundRobin]);
@@ -79,7 +80,7 @@ final readonly class PublicBookingHandler
     {
         $this->withToken($token, $ip, true, function (Connection $db, object $type) use ($id, $capability, $consent, $version, $ip): void {
             if (!$consent || !hash_equals($type->pdn_consent_version, $version)) {
-                throw new CalendarProblem('cal.booking.consent_required', 422, 'Separate personal-data consent is required.');
+                throw CalendarProblems::fromCode('cal.booking.consent_required', 422, 'Separate personal-data consent is required.');
             }
             $this->store->confirm($db, $type, $id, hash('sha256', $capability), $this->mask($ip), $version);
         });
@@ -89,13 +90,13 @@ final readonly class PublicBookingHandler
     {
         $this->limiter->consume($token, $ip);
         if (!preg_match('/\A[0-9a-f]{64}\z/', $token)) {
-            throw CalendarProblem::missing();
+            throw CalendarProblems::missing();
         }
 
         return $this->database->run(function () use ($token, $lock, $work): mixed {
             $db = $this->database->connection();
             $scope = $this->database->scope();
-            $company = $scope->scopeId ?? throw CalendarProblem::missing();
+            $company = $scope->scopeId ?? throw CalendarProblems::missing();
 
             return $work($db, $this->store->resolve($db, $company, $token, $lock));
         });
@@ -106,7 +107,7 @@ final readonly class PublicBookingHandler
         $now = new DateTimeImmutable();
         if ($from->getTimestamp() < $now->getTimestamp() - 1 || $until > $now->modify('+366 days')
             || $from >= $until || $until->getTimestamp() - $from->getTimestamp() > 62 * 86400) {
-            throw CalendarProblem::invalid('Invalid public booking window.');
+            throw CalendarProblems::invalid('Invalid public booking window.');
         }
         $hosts = array_unique([...$fixed, ...$rr]);
         $busy = $this->store->hostBusy($db, $type->company_id, $hosts, $from, $until);
@@ -122,7 +123,7 @@ final readonly class PublicBookingHandler
         if (count(array_unique([...$fixed, ...$rr])) > 20 || ($fixed === [] && $rr === [])
             || ($type->assignment_mode === 'single' && count($fixed) !== 1)
             || array_filter($weights, static fn ($value) => !is_int($value) || $value < 1 || $value > 10000)) {
-            throw CalendarProblem::missing();
+            throw CalendarProblems::missing();
         }
 
         return [$fixed, $rr, $weights];
@@ -146,15 +147,15 @@ final readonly class PublicBookingHandler
     {
         $binary = inet_pton($ip);
         if ($binary === false) {
-            throw CalendarProblem::invalid();
+            throw CalendarProblems::invalid();
         }
         $bytes = strlen($binary) === 4 ? 3 : 6;
 
         return inet_ntop(substr($binary, 0, $bytes).str_repeat("\0", strlen($binary) - $bytes)).'/'.($bytes * 8);
     }
 
-    private function unavailable(): CalendarProblem
+    private function unavailable(): DomainProblem
     {
-        return new CalendarProblem('cal.booking.slot_conflict', 409, 'The requested time is unavailable.');
+        return CalendarProblems::fromCode('cal.booking.slot_conflict', 409, 'The requested time is unavailable.');
     }
 }

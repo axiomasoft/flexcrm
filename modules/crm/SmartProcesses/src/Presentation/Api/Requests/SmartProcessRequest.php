@@ -9,7 +9,8 @@ use FlexChassis\Wire\Jcs\StreamingJsonLexer;
 use FlexChassis\Wire\WireError;
 use FlexCrm\Modules\SmartProcesses\Domain\Schema\CustomFieldValidator;
 use FlexCrm\Modules\SmartProcesses\Domain\SmartProcess\EntityBlueprint;
-use FlexCrm\Modules\SmartProcesses\Domain\SmartProcess\SmartProcessProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\SmartProcesses\Domain\Problems\SmartProcessesProblems;
 use FlexCrm\Modules\Tasks\Domain\SavedView\SavedViewCursor;
 use Illuminate\Http\Request;
 use InvalidArgumentException;
@@ -122,8 +123,8 @@ final class SmartProcessRequest
         return $value;
     }
 
-    private static function invalid(): SmartProcessProblem
+    private static function invalid(): DomainProblem
     {
-        return new SmartProcessProblem('validation_failed');
+        return SmartProcessesProblems::fromCode('validation_failed');
     }
 }

@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Domain;
 
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Organization\Domain\Problems\OrganizationProblems;
 use FlexChassis\Kernel\Hierarchy\LtreePathCodec;
-use FlexCrm\Modules\Organization\Contracts\Exceptions\OrgHierarchyCycleException;
-use FlexCrm\Modules\Organization\Contracts\Exceptions\OrgValidationException;
 use InvalidArgumentException;
 
 /**
@@ -27,7 +27,7 @@ final class TreeMovePlanner
         array $subtreeNodes,
     ): array {
         if ($newParentId !== null && $newParentId === $movingNodeId) {
-            throw new OrgHierarchyCycleException('Cannot move a hierarchy node under itself.');
+            throw OrganizationProblems::hierarchyCycle('Cannot move a hierarchy node under itself.');
         }
 
         try {
@@ -36,11 +36,11 @@ final class TreeMovePlanner
                 $newRootPath = LtreePathCodec::reparentPath($validatedMoving, null);
             } else {
                 if ($newParentPath === null) {
-                    throw new OrgValidationException('Target parent path is required when parent ID is set.');
+                    throw OrganizationProblems::validationFailed('Target parent path is required when parent ID is set.');
                 }
                 $validatedTarget = LtreePathCodec::validatePath($newParentPath);
                 if (LtreePathCodec::isAncestorOf($validatedMoving, $validatedTarget)) {
-                    throw new OrgHierarchyCycleException(sprintf(
+                    throw OrganizationProblems::hierarchyCycle(sprintf(
                         'Cannot move node "%s" under its descendant "%s".',
                         $validatedMoving,
                         $validatedTarget,
@@ -58,7 +58,7 @@ final class TreeMovePlanner
                 );
             }
         } catch (InvalidArgumentException $e) {
-            throw new OrgValidationException($e->getMessage(), previous: $e);
+            throw OrganizationProblems::validationFailed($e->getMessage(), previous: $e);
         }
 
         return [
@@ -74,7 +74,7 @@ final class TreeMovePlanner
                 ? LtreePathCodec::validateLabel($childLabel)
                 : LtreePathCodec::appendChild($parentPath, $childLabel);
         } catch (InvalidArgumentException $e) {
-            throw new OrgValidationException($e->getMessage(), previous: $e);
+            throw OrganizationProblems::validationFailed($e->getMessage(), previous: $e);
         }
     }
 }

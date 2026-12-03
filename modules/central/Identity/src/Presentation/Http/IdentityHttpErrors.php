@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Identity\Presentation\Http;
 
-use FlexCrm\Modules\Identity\Domain\IdentityProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexChassis\Runtime\Http\ProblemProjector;
+use FlexChassis\Runtime\Http\ProblemProjectorConfig;
+use FlexCrm\Modules\Identity\Domain\Problems\IdentityProblems;
 use FlexCrm\Modules\Identity\Infrastructure\IdentityAuthBindings;
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Foundation\Exceptions\Handler;
@@ -12,6 +15,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use PDOException;
+use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
 final class IdentityHttpErrors
@@ -19,29 +23,36 @@ final class IdentityHttpErrors
     public static function register(ExceptionHandler $handler): void
     {
         if ($handler instanceof Handler || method_exists($handler, 'dontReport')) {
-            $handler->dontReport([IdentityProblem::class]);
+            $handler->dontReport([DomainProblem::class]);
         }
         if (!($handler instanceof Handler || method_exists($handler, 'renderable'))) {
             return;
         }
-        $handler->renderable(static function (Throwable $error, Request $request): ?JsonResponse {
+        $handler->renderable(static function (Throwable $error, Request $request): ?Response {
             if (!$request->routeIs('idp.*')) {
                 return null;
             }
-            [$code, $status] = match (true) {
-                $error instanceof IdentityProblem => [$error->errorCode, $error->status],
-                $error instanceof ValidationException => ['validation_failed', 422],
+            $problem = match (true) {
+                $error instanceof DomainProblem => $error,
+                $error instanceof ValidationException => IdentityProblems::validationFailed(),
                 $error instanceof PDOException, $error instanceof \RedisException,
-                $error instanceof \Predis\Connection\ConnectionException => ['identity_proof_unavailable', 503],
-                default => [null, 0],
+                $error instanceof \Predis\Connection\ConnectionException => IdentityProblems::proofUnavailable(),
+                default => null,
             };
-            if ($code === null) {
+            if ($problem === null) {
                 return null;
             }
-            if ($status === 503 || in_array($code, ['unauthenticated', 'identity_revoked', 'token_reuse_detected'], true)) {
+            $status = $problem->httpStatus();
+            $code = $problem->legacyV1Code() ?? $problem->errorCode;
+            if ($status === 503 || in_array($code, ['unauthenticated', 'identity_revoked', 'token_reuse_detected', 'identity.unauthenticated', 'identity.revoked', 'identity.token_reuse_detected'], true)) {
                 IdentityAuthBindings::clearSession($request);
             }
-            $response = self::problem($code, $status);
+            $projector = new ProblemProjector(new ProblemProjectorConfig(errorUrnPrefix: 'urn:flexcrm:error:'));
+            $trace = $request->headers->get('traceparent');
+            $traceId = is_string($trace) && preg_match('/\A00-([0-9a-f]{32})-[0-9a-f]{16}-[0-9a-f]{2}\z/', $trace, $m) === 1
+                ? $m[1]
+                : bin2hex(random_bytes(16));
+            $response = $projector->toRestResponse($problem, $traceId, $request->getPathInfo());
             if ($status === 503) {
                 $response->headers->clearCookie((string) config('session.cookie'), '/', config('session.domain'), true, true, 'lax');
             }

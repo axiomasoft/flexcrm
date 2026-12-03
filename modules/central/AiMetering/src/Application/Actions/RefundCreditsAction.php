@@ -10,7 +10,7 @@ use FlexCrm\Modules\AiMetering\Application\Ports\CreditSettlement;
 use FlexCrm\Modules\AiMetering\Application\Ports\MeteringLedger;
 use FlexCrm\Modules\AiMetering\Application\Services\MeteringReservation;
 use FlexCrm\Modules\AiMetering\Application\Services\QuoteCredits;
-use FlexCrm\Modules\AiMetering\Domain\MeteringProblem;
+use FlexCrm\Modules\AiMetering\Domain\Problems\AiMeteringProblems;
 use FlexCrm\Modules\AiMetering\Domain\MeteringRequest;
 use FlexCrm\Modules\AiMetering\Domain\MeteringResult;
 use FlexCrm\Modules\AiMetering\Domain\ProviderReceipt;
@@ -52,11 +52,11 @@ final readonly class RefundCreditsAction
             if ($captured?->state !== 'succeeded' || ($captured->result['usage_digest'] ?? null) !== $predecessor
                 || ($prior['physical_call_id'] ?? null) !== $receipt->physicalCall
                 || !BigInteger::of($credits)->isLessThan($record->billable_credits_minor)) {
-                throw MeteringProblem::conflict();
+                throw AiMeteringProblems::conflict();
             }
             foreach (array_diff_key($breakdown, ['physical_call_id' => true]) as $field => $value) {
                 if ($value > ($prior[$field] ?? -1)) {
-                    throw MeteringProblem::conflict();
+                    throw AiMeteringProblems::conflict();
                 }
             }
 

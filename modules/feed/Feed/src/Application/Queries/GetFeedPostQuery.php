@@ -7,7 +7,7 @@ namespace FlexCrm\Modules\Feed\Application\Queries;
 use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Feed\Application\Dto\{GetFeedPostInput, GetFeedPostOutput};
 use FlexCrm\Modules\Feed\Application\Support\FeedOperationScope;
-use FlexCrm\Modules\Feed\Contracts\FeedStreamQueryPort;
+use FlexCrm\Modules\Feed\Contracts\FeedStreamQuery;
 use FlexCrm\Sdk\Attributes\{ExposeMcp, ExposeRest, ExposeWire, HitlPolicy, HttpMethod, IdempotencyPolicy, Operation, RequiresEntitlement, RequiresPermission};
 use FlexCrm\Sdk\Operations\OperationContext;
 use Ramsey\Uuid\Uuid;
@@ -27,7 +27,7 @@ use Ramsey\Uuid\Uuid;
 #[RequiresEntitlement(featureKey: 'feed.core.enabled', appSlot: 'plan:base')]
 final readonly class GetFeedPostQuery
 {
-    public function __construct(private ?FeedStreamQueryPort $stream = null) {}
+    public function __construct(private ?FeedStreamQuery $stream = null) {}
 
     #[\NoDiscard]
     public function execute(GetFeedPostInput $input, OperationContext $ctx): GetFeedPostOutput

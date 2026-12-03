@@ -9,8 +9,9 @@ use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
 use FlexCrm\Modules\SmartProcesses\Application\Projection\Ports\ProjectionRepository;
 use FlexCrm\Modules\SmartProcesses\Application\SmartProcess\Ports\SmartProcessEvents;
 use FlexCrm\Modules\SmartProcesses\Application\SmartProcess\Ports\SmartProcessRepository;
-use FlexCrm\Modules\SmartProcesses\Contracts\CustomFieldValidatorPort;
-use FlexCrm\Modules\SmartProcesses\Domain\SmartProcess\SmartProcessProblem;
+use FlexCrm\Modules\SmartProcesses\Contracts\CustomFieldValidator;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\SmartProcesses\Domain\Problems\SmartProcessesProblems;
 use FlexCrm\Modules\Workflows\Contracts\FieldPathReader;
 use Illuminate\Database\ConnectionInterface;
 use stdClass;
@@ -24,7 +25,7 @@ final readonly class SmartProcessRecords
         private SmartProcessRepository $store,
         private ProjectionRepository $fields,
         private FieldSchema $schema,
-        private CustomFieldValidatorPort $validator,
+        private CustomFieldValidator $validator,
         private SmartProcessEvents $events,
         private StageWorkflow $workflow,
         private FieldPathReader $fieldPaths,
@@ -35,7 +36,7 @@ final readonly class SmartProcessRecords
         [$company, $actor] = $this->access->scopedRead(static fn (ConnectionInterface $db, string $company, string $actor): array => [$company, $actor]);
         $auth = $this->access->prepare("sp.$slug.create", $input, self::FIELDS, ['company_id' => $company, 'owner_id' => $actor]);
         if ($auth->companyId !== $company || $auth->actorId !== $actor) {
-            throw new SmartProcessProblem('authorization_denied', 403);
+            throw SmartProcessesProblems::fromCode('authorization_denied', 403);
         }
 
         $snapshot = $this->access->run($auth, fn (ConnectionInterface $db): stdClass => $this->initialStage(
@@ -49,7 +50,7 @@ final readonly class SmartProcessRecords
             $entity = $this->lockedEntity($db, $company, $slug);
             $initial = $this->initialStage($db, $company, $entity->id);
             if ($initial->id !== $snapshot->id || $initial->on_enter_proc_def_id !== $definition) {
-                throw new SmartProcessProblem('sp_stage_definition_changed', 409);
+                throw SmartProcessesProblems::fromCode('sp_stage_definition_changed', 409);
             }
             $data = $this->data($db, $company, $entity, $initial, $input['data'] ?? [], true);
             $record = $this->store->insertRecord($db, $company, $entity->id, [
@@ -132,15 +133,15 @@ final readonly class SmartProcessRecords
             'pipeline_id' => $record->entity_def_id, 'stage' => $record->stage_id, 'target_stage' => $target,
         ];
         if ($entity->company_id !== $record->company_id) {
-            throw new SmartProcessProblem('authorization_denied', 403);
+            throw SmartProcessesProblems::fromCode('authorization_denied', 403);
         }
         $fields = array_values(array_unique([...self::FIELDS, ...$this->fieldPaths->inputPaths($this->output($record))]));
 
         try {
             return $this->access->prepare("sp.$slug.$operation", $input, $fields, $facts);
         } catch (WireError $error) {
-            if ($error->errorCode === 'authorization_denied' && $error->status === 403) {
-                throw new SmartProcessProblem('sp_record_not_found', 404);
+            if ($error->errorCode === 'authorization_denied' && $error->httpStatus() === 403) {
+                throw SmartProcessesProblems::fromCode('sp_record_not_found', 404);
             }
             throw $error;
         }
@@ -150,16 +151,16 @@ final readonly class SmartProcessRecords
     {
         $current = $this->lockedEntity($db, $auth->companyId, $slug);
         if ($current->id !== $entity->id || $auth->companyId !== $snapshot->company_id) {
-            throw new SmartProcessProblem('authorization_denied', 403);
+            throw SmartProcessesProblems::fromCode('authorization_denied', 403);
         }
         $record = $this->store->record($db, $auth->companyId, $entity->id, $snapshot->id, $version !== null);
         if ($record->version !== $snapshot->version || ($version !== null && $record->version !== $version)
             || $record->stage_id !== $snapshot->stage_id || $record->owner_id !== $snapshot->owner_id
             || $record->department_id !== $snapshot->department_id) {
-            throw new SmartProcessProblem('stale_version', 409);
+            throw SmartProcessesProblems::fromCode('stale_version', 409);
         }
         if ($version !== null && $record->is_locked) {
-            throw new SmartProcessProblem('sp_record_locked', 409);
+            throw SmartProcessesProblems::fromCode('sp_record_locked', 409);
         }
 
         return [$current, $record];
@@ -194,7 +195,7 @@ final readonly class SmartProcessRecords
     private function initialStage(ConnectionInterface $db, string $company, string $entity): stdClass
     {
         return array_find($this->store->stages($db, $company, $entity), static fn (stdClass $stage): bool => $stage->stage_kind === 'initial')
-            ?? throw new SmartProcessProblem('sp_initial_stage_required');
+            ?? throw SmartProcessesProblems::fromCode('sp_initial_stage_required');
     }
 
     private function output(stdClass $record): array

@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\Tasks\Tests\Integration;
 
 use DateTimeImmutable;
 use FlexChassis\Kernel\Database\StateMachineSqlGuard;
-use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcerPort;
+use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer;
 use FlexCrm\Modules\Tasks\Application\Recurrence\Actions\MaterializeRecurrenceAction;
 use FlexCrm\Modules\Tasks\Application\Recurrence\Services\RecurrenceRuleService;
 use FlexCrm\Modules\Tasks\Application\Recurrence\Services\RecurrenceWakeupScheduler;
@@ -80,7 +80,7 @@ final class RecurrenceInstanceFirstDstTest extends TasksAdvancedPostgresTestCase
         $transition->execute($instances['completed'], TaskTransition::Complete);
         $before = $this->rows($id);
         $repo = new PgRecurrenceRepository();
-        $rules = new RecurrenceRuleService($db, $access, $this->createStub(FieldPolicyEnforcerPort::class),
+        $rules = new RecurrenceRuleService($db, $access, $this->createStub(FieldPolicyEnforcer::class),
             $this->tariff('tasks.recurrence_window_days', '30'), $repo, new RRuleDateExpander(), new RecurrenceWakeupScheduler($repo));
         self::assertSame(2, $rules->update($id, 1, ['title' => 'Future title']));
         $after = $this->rows($id);

@@ -4,15 +4,15 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Identity\Infrastructure\Adapters;
 
-use FlexCrm\Modules\Identity\Application\Ports\TwoFactorProviderPort;
-use FlexCrm\Modules\Identity\Domain\IdentityProblem;
+use FlexCrm\Modules\Identity\Application\Ports\TwoFactorProvider;
+use FlexCrm\Modules\Identity\Domain\Problems\IdentityProblems;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Encryption\Encrypter;
 use Laravel\Fortify\Contracts\TwoFactorAuthenticationProvider;
 use PragmaRX\Google2FA\Google2FA;
 use SensitiveParameter;
 
-final readonly class FortifyTwoFactorProvider implements TwoFactorProviderPort
+final readonly class FortifyTwoFactorProvider implements TwoFactorProvider
 {
     public function __construct(
         private Container $container,
@@ -56,7 +56,7 @@ final readonly class FortifyTwoFactorProvider implements TwoFactorProviderPort
     private function assertAvailable(): void
     {
         if (!$this->container->bound(TwoFactorAuthenticationProvider::class) || !class_exists(Google2FA::class)) {
-            throw new IdentityProblem('identity_proof_unavailable', 503);
+            throw IdentityProblems::forCode('identity_proof_unavailable', 503);
         }
     }
 }

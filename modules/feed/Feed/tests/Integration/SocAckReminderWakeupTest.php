@@ -13,13 +13,13 @@ use FlexChassis\Wire\Client\{WireClient, WireTransportInterface};
 use FlexChassis\Wire\Signing\WireHeaderConfig;
 use FlexChassis\Wire\Tests\Support\WireFixture;
 use FlexChassis\Wire\{WireProtocol, WireRequest, WireResponse};
-use FlexCrm\Modules\Feed\Application\Ports\{FeedEntitlements, FeedTransaction, ReminderWakeupPort};
+use FlexCrm\Modules\Feed\Application\Ports\{FeedEntitlements, FeedTransaction, ReminderWakeup};
 use FlexCrm\Modules\Feed\Application\Services\AnnouncementReminders;
 use FlexCrm\Modules\Feed\Contracts\FeedPost;
 use FlexCrm\Modules\Feed\Domain\{AckReminder, FeedAccess};
 use FlexCrm\Modules\Feed\Infrastructure\Outbox\FeedWorker;
 use FlexCrm\Modules\Feed\Infrastructure\Wire\{FeedWireClient, WireReminderWakeups};
-use FlexCrm\Modules\Organization\Application\Ports\OrgDirectoryRepositoryPort;
+use FlexCrm\Modules\Organization\Application\Ports\OrgDirectoryRepository;
 use FlexCrm\Modules\Tasks\Application\Wakeup\Actions\{ExecuteWakeupAction, ScheduleWakeupAction};
 use FlexCrm\Modules\Tasks\Domain\Wakeup\WakeupTypeRegistry;
 use FlexCrm\Modules\Tasks\Infrastructure\Wakeup\Repositories\{PgWakeupRepository, PublishWakeupDueHandler, WakeupClaimer, WakeupWireCommandRepository};
@@ -72,7 +72,7 @@ final class SocAckReminderWakeupTest extends ServiceComponentTestCase
             'company_id' => $company, 'actor_id' => $scope->actorId, 'active_role_id' => $scope->activeRoleId,
             'active_role_slug' => $scope->activeRoleSlug,
         ]));
-        $this->app->instance(ReminderWakeupPort::class, $this->wire($db, $crmRuntime, $scope));
+        $this->app->instance(ReminderWakeup::class, $this->wire($db, $crmRuntime, $scope));
         $this->app->instance(FeedEntitlements::class, $this->createStub(FeedEntitlements::class));
         self::assertTrue($this->app->make(AnnouncementReminders::class)->dispatch($access, $post->id));
 
@@ -161,7 +161,7 @@ final class SocAckReminderWakeupTest extends ServiceComponentTestCase
         $transactions->method('scope')->willReturn($scope);
         $runtime = $this->app->make(SafeTenantRuntime::class);
         $transactions->method('run')->willReturnCallback(fn (callable $fn): mixed => $runtime->run($crm, $scope, $fn));
-        $directory = $this->createStub(OrgDirectoryRepositoryPort::class);
+        $directory = $this->createStub(OrgDirectoryRepository::class);
         $directory->method('wireAuthority')->willReturn(['active' => true, 'policy_epoch' => 42, 'org_epoch' => 5]);
         $transport = $this->createMock(WireTransportInterface::class);
         $controller = new WakeupScheduleWireController($receiver,

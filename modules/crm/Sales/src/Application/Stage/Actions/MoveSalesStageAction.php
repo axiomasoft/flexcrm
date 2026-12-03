@@ -5,20 +5,20 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Sales\Application\Stage\Actions;
 
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
-use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcerPort;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
+use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer;
 use FlexCrm\Modules\Sales\Application\Stage\Ports\SalesRecordRepository;
 use FlexCrm\Modules\Sales\Application\Stage\Services\SalesCommandReplay;
 use FlexCrm\Modules\Sales\Application\Stage\Services\SalesRecordFields;
 use FlexCrm\Modules\Sales\Application\Stage\Services\StageTransitioner;
-use FlexCrm\Modules\Sales\Contracts\StageTransitionPort;
+use FlexCrm\Modules\Sales\Contracts\StageTransitionGuard;
 use FlexCrm\Modules\Sales\Domain\Stage\SalesEntity;
 
-final readonly class MoveSalesStageAction implements StageTransitionPort
+final readonly class MoveSalesStageAction implements StageTransitionGuard
 {
     public function __construct(
-        private AccessPipelinePort $access,
-        private FieldPolicyEnforcerPort $projection,
+        private AccessPipeline $access,
+        private FieldPolicyEnforcer $projection,
         private ScopedDatabasePort $database,
         private SalesRecordRepository $records,
         private StageTransitioner $stages,

@@ -7,7 +7,7 @@ namespace FlexCrm\Modules\Tasks\Tests\Integration;
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
 use FlexChassis\Outbox\Intent\UuidV7;
 use FlexChassis\Wire\WireError;
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
 use FlexCrm\Modules\Access\Contracts\ResolvedFieldPolicy;
 use FlexCrm\Modules\Tasks\Infrastructure\Panels\FlexCrmSavedViewAdapter;
@@ -57,7 +57,7 @@ final class SavedViewsWorkspaceRlsAndPreTxMutationTest extends WakeupAndSavedVie
     public function testSharedMutationDenialLeavesTheViewIntact(): void
     {
         $view = $this->adapter($this->manager())->save($this->context(), $this->input(null));
-        $authority = $this->createMock(AccessPipelinePort::class);
+        $authority = $this->createMock(AccessPipeline::class);
         $authority->expects(self::exactly(2))->method('prepare')->willReturnCallback(function (string $permission): never {
             self::assertSame('core.view.manage_shared', $permission);
             self::assertSame(0, $this->runtime->transactionLevel());
@@ -77,7 +77,7 @@ final class SavedViewsWorkspaceRlsAndPreTxMutationTest extends WakeupAndSavedVie
         self::assertCount(1, $adapter->viewsFor($this->context(), $view->scope));
     }
 
-    private function adapter(AccessPipelinePort $authority): FlexCrmSavedViewAdapter
+    private function adapter(AccessPipeline $authority): FlexCrmSavedViewAdapter
     {
         $database = $this->createStub(ScopedDatabasePort::class);
         $database->method('run')->willReturnCallback(fn (callable $fn): mixed => $this->tenantTx($this->runtime, $fn));
@@ -90,9 +90,9 @@ final class SavedViewsWorkspaceRlsAndPreTxMutationTest extends WakeupAndSavedVie
         return new FlexCrmSavedViewAdapter($database, $authority, new PgSavedViewRepository(), $schema, new ViewConfigValidator());
     }
 
-    private function manager(?int $expectedCalls = null): AccessPipelinePort
+    private function manager(?int $expectedCalls = null): AccessPipeline
     {
-        $authority = $this->createMock(AccessPipelinePort::class);
+        $authority = $this->createMock(AccessPipeline::class);
         $authority->expects($expectedCalls === null ? self::once() : self::exactly($expectedCalls))
             ->method('prepare')->willReturnCallback(function (string $permission): PreparedAuthorization {
                 self::assertSame('core.view.manage_shared', $permission);

@@ -6,14 +6,14 @@ namespace FlexCrm\Modules\Tasks\Application\Task\Services;
 
 use DateTimeImmutable;
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexCrm\Modules\Tasks\Contracts\WakeupPort;
+use FlexCrm\Modules\Tasks\Contracts\WakeupScheduler;
 use FlexCrm\Modules\Tasks\Domain\Task\TaskSnapshot;
 use FlexCrm\Modules\Tasks\Domain\Wakeup\WakeupSchedule;
 use FlexCrm\Modules\Tasks\Domain\Wakeup\WakeupTypeRegistry;
 
 final readonly class ScheduleTaskDeadlines
 {
-    public function __construct(private ScopedDatabasePort $db, private WakeupPort $wakeups) {}
+    public function __construct(private ScopedDatabasePort $db, private WakeupScheduler $wakeups) {}
 
     public function schedule(TaskSnapshot $task, DateTimeImmutable $now): void
     {

@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Commerce\Domain;
 
+use FlexCrm\Modules\Commerce\Infrastructure\CommercePersistenceErrorMapper;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Commerce\Domain\Problems\CommerceProblems;
 use Brick\Math\BigDecimal;
 use Brick\Math\Exception\MathException;
 use Brick\Math\RoundingMode;
@@ -25,7 +28,7 @@ final class FxSnapshotPolicy
                 ->multipliedBy($rate)->toScale(MoneyAmount::scaleForCurrency($base), RoundingMode::HalfUp)
                 ->getUnscaledValue()->toInt();
         } catch (MathException|InvalidArgumentException) {
-            throw TenantCommerceException::invalid();
+            throw CommerceProblems::invalid();
         }
         $rateDate = is_string($date) ? DateTimeImmutable::createFromFormat('!Y-m-d', $date) : false;
         if ($total < 0 || $deal['currency'] !== $currency || !$rate->isPositive()
@@ -34,7 +37,7 @@ final class FxSnapshotPolicy
             || !in_array($source, ['cbr_rf', 'contract_fixed', 'identity'], true)
             || (($base === $currency) !== ($source === 'identity'))
             || ($source === 'identity' && !$rate->isEqualTo(1))) {
-            throw TenantCommerceException::invalid();
+            throw CommerceProblems::invalid();
         }
 
         return [

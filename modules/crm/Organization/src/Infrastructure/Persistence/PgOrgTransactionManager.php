@@ -8,10 +8,10 @@ use Closure;
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexChassis\Runtime\TenantSqlGuard;
-use FlexCrm\Modules\Organization\Application\Ports\OrgTransactionPort;
+use FlexCrm\Modules\Organization\Application\Ports\OrgTransaction;
 use Illuminate\Database\Connection;
 
-final readonly class PgOrgTransactionManager implements OrgTransactionPort, ScopedDatabasePort
+final readonly class PgOrgTransactionManager implements OrgTransaction, ScopedDatabasePort
 {
     private const int ADVISORY_LOCK_SEED = 0;
 

@@ -10,12 +10,12 @@ use DateTimeZone;
 use FlexChassis\Runtime\FileSecrets;
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
 use FlexChassis\Wire\Jcs\JcsDigest;
-use FlexCrm\Modules\Provisioning\Contracts\EntitlementSeedingPort;
+use FlexCrm\Modules\Provisioning\Contracts\EntitlementSeeder;
 use FlexCrm\Modules\Provisioning\Contracts\ProvisionAccountCommand;
 use Illuminate\Contracts\Config\Repository;
 use RuntimeException;
 
-final readonly class NullEntitlementSeedingStub implements EntitlementSeedingPort
+final readonly class NullEntitlementSeedingStub implements EntitlementSeeder
 {
     public function __construct(private Repository $config) {}
 

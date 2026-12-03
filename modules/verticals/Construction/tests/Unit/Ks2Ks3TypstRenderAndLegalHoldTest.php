@@ -10,7 +10,7 @@ use FlexCrm\Verticals\Construction\Domain\Smeta\FnsXml691Generator;
 use FlexCrm\Verticals\Construction\Infrastructure\Smeta\OfficeFilesKsRenderAdapter;
 use PHPUnit\Framework\TestCase;
 
-require_once dirname(__DIR__, 4).'/files/DocumentTemplates/src/Domain/Render/RenderProblem.php';
+require_once dirname(__DIR__, 4).'/files/DocumentTemplates/src/Domain/Problems/DocumentTemplatesProblems.php';
 require_once dirname(__DIR__, 4).'/files/DocumentTemplates/src/Domain/Sanitizer/TypstTemplateValidator.php';
 require_once dirname(__DIR__, 4).'/files/DocumentTemplates/src/Contracts/LegalHoldPolicyDto.php';
 

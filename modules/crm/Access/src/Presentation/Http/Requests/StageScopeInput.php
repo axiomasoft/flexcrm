@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Access\Presentation\Http\Requests;
 
-use FlexCrm\Modules\Organization\Contracts\HttpProblemException;
 
+use FlexCrm\Modules\Access\Domain\Problems\AccessControlProblems;
 final class StageScopeInput
 {
     public static function validate(array $stages): void
@@ -53,6 +53,6 @@ final class StageScopeInput
 
     private static function invalid(): never
     {
-        throw new HttpProblemException('validation_failed', 422);
+        throw AccessControlProblems::fromCode('validation_failed', 422);
     }
 }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Entitlements\Infrastructure\Wire;
 
 use Closure;
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Wire\Server\WireCall;
 use FlexChassis\Wire\Signing\WireContext;
 use FlexChassis\Wire\WireError;
@@ -19,7 +20,6 @@ use FlexCrm\Modules\Entitlements\Application\Actions\SyncSnapshotAction;
 use FlexCrm\Modules\Entitlements\Application\Snapshot\SnapshotActionResult;
 use FlexCrm\Modules\Entitlements\Application\Snapshot\SnapshotWireIdentity;
 use FlexCrm\Modules\Entitlements\Application\Snapshot\SnapshotWireRequestContext;
-use FlexCrm\Modules\Entitlements\Contracts\EntitlementProblem;
 use FlexCrm\Modules\Entitlements\Infrastructure\Database\CentralDatabase;
 use FlexCrm\Modules\Entitlements\Infrastructure\Repositories\SnapshotStore;
 use Illuminate\Database\DatabaseManager;
@@ -76,9 +76,9 @@ final readonly class EntitlementsWireEndpoint
             if ($actionResult->replayed) {
                 $result = $result->asReplay();
             }
-        } catch (EntitlementProblem $problem) {
+        } catch (DomainProblem $problem) {
             $result = $this->wire->failure(
-                new WireError($problem->errorCode, $problem->status, $problem->getMessage(), $problem->retryable, $problem->retryAfter),
+                new WireError($problem->errorCode, $problem->httpStatus(), $problem->getMessage(), $problem->isRetryable(), $problem->retryAfterSeconds),
                 $call->traceparent,
             );
         } catch (WireError $error) {

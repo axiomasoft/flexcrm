@@ -8,7 +8,8 @@ use FlexCrm\Modules\Workflows\Application\Runtime\Services\DagEngine;
 use FlexCrm\Modules\Workflows\Application\Runtime\Services\DagExecution;
 use FlexCrm\Modules\Workflows\Application\Runtime\WorkflowRepository;
 use FlexCrm\Modules\Workflows\Application\Runtime\WorkflowTransitions;
-use FlexCrm\Modules\Workflows\Domain\Runtime\WorkflowProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Workflows\Domain\Problems\WorkflowsProblems;
 use FlexCrm\Modules\Workflows\Domain\Runtime\WorkflowRecord as Record;
 use LogicException;
 use stdClass;
@@ -27,7 +28,7 @@ final readonly class IncidentRecovery
         if ($approval !== null) {
             $round = (int) $run->instance->current_round_no;
             if ($round >= (int) $run->version->max_rework_rounds) {
-                throw new WorkflowProblem('WFL_REWORK_LIMIT_REACHED', 409);
+                throw WorkflowsProblems::fromCode('WFL_REWORK_LIMIT_REACHED', 409);
             }
             $changes['current_round_no'] = $round + 1;
             $this->cancelApproval($run, $approval);
@@ -50,7 +51,7 @@ final readonly class IncidentRecovery
         $step = $this->step($run, $incident);
         $next = $run->graph->outgoing[$step->node_id] ?? [];
         if (count($next) !== 1) {
-            throw new WorkflowProblem('WFL_INCIDENT_CANNOT_SKIP', 409);
+            throw WorkflowsProblems::fromCode('WFL_INCIDENT_CANNOT_SKIP', 409);
         }
         $token = $this->token($run, $step);
         $approval = $this->approval($run, $step);

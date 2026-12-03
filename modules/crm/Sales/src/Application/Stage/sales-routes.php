@@ -13,8 +13,9 @@ use FlexCrm\Modules\Sales\Application\Stage\Actions\ChangeSalesRecordAction;
 use FlexCrm\Modules\Sales\Application\Stage\Actions\CreateSalesRecordAction;
 use FlexCrm\Modules\Sales\Application\Stage\Services\SalesRecordFields;
 use FlexCrm\Modules\Sales\Application\Stage\Actions\ReadSalesRecordAction;
-use FlexCrm\Modules\Sales\Contracts\CrmProblem;
-use FlexCrm\Modules\Sales\Contracts\StageTransitionPort;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
+use FlexCrm\Modules\Sales\Contracts\StageTransitionGuard;
 use FlexCrm\Modules\Sales\Domain\Relation\RelationEndpoint;
 use FlexCrm\Modules\Sales\Domain\Stage\SalesEntity;
 use FlexCrm\Modules\Sales\Infrastructure\Access\CrmHttpBoundary;
@@ -29,7 +30,7 @@ $validate = static function (Request $request, array $rules): array {
     $input = CrmJsonDecoder::decode($request->getContent());
     $validator = Validator::make($input, $rules);
     if ($validator->fails() || array_diff_key($input, $rules) !== []) {
-        throw CrmProblem::invalidInput();
+        throw SalesProblems::invalidInput();
     }
 
     return $validator->validated();
@@ -40,7 +41,7 @@ $exactAmounts = static function (array $input): array {
             try {
                 $input[$amount] = ZeroFloatAssertion::parseMinorUnitsInt($input[$amount]);
             } catch (InvalidArgumentException) {
-                throw CrmProblem::invalidInput();
+                throw SalesProblems::invalidInput();
             }
         }
     }
@@ -50,7 +51,7 @@ $exactAmounts = static function (array $input): array {
 $key = static function (Request $request): string {
     $key = $request->header('Idempotency-Key');
     if (!is_string($key) || preg_match('/\A[!-~]{1,128}\z/', $key) !== 1) {
-        throw CrmProblem::invalidInput();
+        throw SalesProblems::invalidInput();
     }
 
     return $key;
@@ -88,7 +89,7 @@ Route::prefix('api/v1/crm')->middleware(['api', CrmHttpBoundary::class])->group(
         Route::get($path, static function (Request $request, ReadSalesRecordAction $read) use ($entity, $json): JsonResponse {
             $after = $request->query('after');
             if ($after !== null && (!is_string($after) || !Illuminate\Support\Str::isUuid($after))) {
-                throw CrmProblem::invalidInput();
+                throw SalesProblems::invalidInput();
             }
 
             return $json($read->page($entity, $after));
@@ -119,7 +120,7 @@ Route::prefix('api/v1/crm')->middleware(['api', CrmHttpBoundary::class])->group(
 
             return new Response(status: 204);
         })->whereUuid('id')->middleware('throttle:api-write');
-        Route::post($path.'/{id}/stage', static function (Request $request, string $id, StageTransitionPort $move) use ($entity, $validate, $json, $command): JsonResponse {
+        Route::post($path.'/{id}/stage', static function (Request $request, string $id, StageTransitionGuard $move) use ($entity, $validate, $json, $command): JsonResponse {
             $input = $validate($request, [
                 'stage_id' => ['required', 'uuid'], 'version' => ['required', 'integer', 'min:1'],
                 'status' => ['sometimes', 'string', 'max:16'], 'reopen_reason' => ['sometimes', 'string', 'max:2000'],
@@ -149,10 +150,10 @@ Route::prefix('api/v1/crm')->middleware(['api', CrmHttpBoundary::class])->group(
         try {
             $fixed = ZeroFloatAssertion::parseMinorUnitsInt($input['doc_discount_minor'] ?? 0);
         } catch (InvalidArgumentException) {
-            throw CrmProblem::invalidInput();
+            throw SalesProblems::invalidInput();
         }
         if (array_filter($input['items'], static fn (mixed $line): bool => !is_array($line)) !== []) {
-            throw CrmProblem::invalidInput();
+            throw SalesProblems::invalidInput();
         }
         return $json($items->execute(strtolower($id), (int) $input['version'], $input['items'], $input['doc_discount_type'] ?? 'none',
             (int) ($input['doc_discount_bps'] ?? 0), $fixed, $command($request)));

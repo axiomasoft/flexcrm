@@ -9,7 +9,8 @@ use FlexChassis\Kernel\StateMachine\StateMachine;
 use FlexChassis\Kernel\StateMachine\TransitionGraph;
 use FlexCrm\Modules\SmartProcesses\Application\SmartProcess\Ports\SmartProcessEvents;
 use FlexCrm\Modules\SmartProcesses\Application\SmartProcess\Ports\SmartProcessRepository;
-use FlexCrm\Modules\SmartProcesses\Domain\SmartProcess\SmartProcessProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\SmartProcesses\Domain\Problems\SmartProcessesProblems;
 use Illuminate\Database\ConnectionInterface;
 use stdClass;
 
@@ -28,19 +29,19 @@ final readonly class StageTransitioner
     {
         [$entity, $snapshot, $stages] = $this->records->snapshot($slug, $id, 'move_stage', $stageId);
         $auth = $this->records->authorize($slug, 'move_stage', $entity, $snapshot, ['stage_id' => $stageId], $stageId);
-        $definition = ($stages[$stageId] ?? throw new SmartProcessProblem('sp_invalid_stage'))->on_enter_proc_def_id;
+        $definition = ($stages[$stageId] ?? throw SmartProcessesProblems::fromCode('sp_invalid_stage'))->on_enter_proc_def_id;
         $prepared = $definition === null ? null : $this->workflow->prepare($auth, $definition);
 
         return $this->access->run($auth, function (ConnectionInterface $db) use ($auth, $slug, $entity, $snapshot, $stageId, $definition, $prepared, $version): array {
             [$entity, $record] = $this->records->current($db, $auth, $slug, $entity, $snapshot, $version);
             $stages = $this->store->stages($db, $auth->companyId, $entity->id);
-            $target = $stages[$stageId] ?? throw new SmartProcessProblem('sp_invalid_stage');
+            $target = $stages[$stageId] ?? throw SmartProcessesProblems::fromCode('sp_invalid_stage');
             $allowed = json_decode($stages[$record->stage_id]->allowed_next_stage_ids, true, flags: JSON_THROW_ON_ERROR);
             if (!in_array($stageId, $allowed, true)) {
-                throw new SmartProcessProblem('sp_stage_transition_denied');
+                throw SmartProcessesProblems::fromCode('sp_stage_transition_denied');
             }
             if ($target->on_enter_proc_def_id !== $definition) {
-                throw new SmartProcessProblem('sp_stage_definition_changed', 409);
+                throw SmartProcessesProblems::fromCode('sp_stage_definition_changed', 409);
             }
             $this->records->data($db, $auth->companyId, $entity, $target, $this->records->decode($record));
             $fsm = new StateMachine(new TransitionGraph([$record->stage_id => $allowed]), $this->guard, $db,

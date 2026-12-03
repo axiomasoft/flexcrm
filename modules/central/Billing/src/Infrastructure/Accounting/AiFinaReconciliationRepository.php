@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Billing\Infrastructure\Accounting;
 
-use FlexCrm\Modules\Billing\Contracts\Account62ReconciliationPort;
+use FlexCrm\Modules\Billing\Contracts\Account62Reconciliation;
 use FlexCrm\Modules\Billing\Domain\BillingScope;
 use Illuminate\Database\Connection;
 use Illuminate\Database\DatabaseManager;
 
-final readonly class AiFinaReconciliationRepository implements Account62ReconciliationPort
+final readonly class AiFinaReconciliationRepository implements Account62Reconciliation
 {
     private const TABLE = 'billing.cp_aifina_reconciliation_runs';
 

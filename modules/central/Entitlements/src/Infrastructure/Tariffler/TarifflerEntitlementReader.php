@@ -7,7 +7,7 @@ namespace FlexCrm\Modules\Entitlements\Infrastructure\Tariffler;
 use DateTimeImmutable;
 use FlexCrm\Modules\Entitlements\Application\AuthorityContext;
 use FlexCrm\Modules\Entitlements\Application\AuthorityGrant;
-use FlexCrm\Modules\Entitlements\Application\Ports\EntitlementEvaluationPort;
+use FlexCrm\Modules\Entitlements\Application\Ports\EntitlementEvaluator;
 use FlexCrm\Modules\Entitlements\Contracts\EntitlementReader;
 use FlexCrm\Modules\Entitlements\Contracts\VerifiedAuthorityGrant;
 use FlexCrm\Modules\Entitlements\Domain\EntitlementDecision;
@@ -27,7 +27,7 @@ use Tariffler\Core\Enums\DecisionOutcome;
 use Tariffler\Core\Enums\RuleState;
 use Tariffler\Core\Storage\CatalogStore;
 
-final readonly class TarifflerEntitlementReader implements EntitlementEvaluationPort, EntitlementReader
+final readonly class TarifflerEntitlementReader implements EntitlementEvaluator, EntitlementReader
 {
     public function __construct(
         private CentralDatabase $database,

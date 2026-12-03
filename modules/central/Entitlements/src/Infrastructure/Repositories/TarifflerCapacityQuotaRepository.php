@@ -6,8 +6,8 @@ namespace FlexCrm\Modules\Entitlements\Infrastructure\Repositories;
 
 use FlexCrm\Modules\Entitlements\Application\AuthorityContext;
 use FlexCrm\Modules\Entitlements\Application\AuthorityGrant;
-use FlexCrm\Modules\Entitlements\Application\Ports\CapacityQuotaRepositoryPort;
-use FlexCrm\Modules\Entitlements\Application\Ports\DeadlinePort;
+use FlexCrm\Modules\Entitlements\Application\Ports\CapacityQuotaRepository;
+use FlexCrm\Modules\Entitlements\Application\Ports\DeadlineClock;
 use FlexCrm\Modules\Entitlements\Application\Quotas\QuotaCommandResult;
 use FlexCrm\Modules\Entitlements\Infrastructure\Database\CentralDatabase;
 use FlexCrm\Modules\Entitlements\Infrastructure\Quotas\TarifflerCapacityQuotaHandler;
@@ -18,7 +18,7 @@ use Tariffler\Core\Data\CommandReceipt;
 use Tariffler\Core\Data\Ref;
 use Tariffler\Quotas\Enums\PoolMode;
 
-final readonly class TarifflerCapacityQuotaRepository implements CapacityQuotaRepositoryPort
+final readonly class TarifflerCapacityQuotaRepository implements CapacityQuotaRepository
 {
     public function __construct(
         private CentralDatabase $database,
@@ -35,7 +35,7 @@ final readonly class TarifflerCapacityQuotaRepository implements CapacityQuotaRe
         string $metricKey,
         string $resourceId,
         string $amountMinor,
-        DeadlinePort $deadline,
+        DeadlineClock $deadline,
     ): QuotaCommandResult {
         return $this->run($accountId, $issuerCell, $operationId, $idempotencyKey, $metricKey, $resourceId, null, $amountMinor, $deadline);
     }
@@ -48,7 +48,7 @@ final readonly class TarifflerCapacityQuotaRepository implements CapacityQuotaRe
         string $metricKey,
         string $resourceId,
         string $allocationRef,
-        DeadlinePort $deadline,
+        DeadlineClock $deadline,
     ): QuotaCommandResult {
         return $this->run($accountId, $issuerCell, $operationId, $idempotencyKey, $metricKey, $resourceId, $allocationRef, null, $deadline);
     }
@@ -62,7 +62,7 @@ final readonly class TarifflerCapacityQuotaRepository implements CapacityQuotaRe
         string $resourceId,
         ?string $allocationRef,
         ?string $amountMinor,
-        DeadlinePort $deadline,
+        DeadlineClock $deadline,
     ): QuotaCommandResult {
         $db = $this->database->verified();
         $grant = $this->grants->forAccount($db, $accountId, $operationId);

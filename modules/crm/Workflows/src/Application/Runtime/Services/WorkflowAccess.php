@@ -6,16 +6,17 @@ namespace FlexCrm\Modules\Workflows\Application\Runtime\Services;
 
 use Closure;
 use FlexChassis\Kernel\Entitlements\TariffGatePort;
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
 use FlexCrm\Modules\Workflows\Domain\Runtime\WorkflowActor;
-use FlexCrm\Modules\Workflows\Domain\Runtime\WorkflowProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Workflows\Domain\Problems\WorkflowsProblems;
 use Illuminate\Database\ConnectionInterface;
 use LogicException;
 
 final readonly class WorkflowAccess
 {
-    public function __construct(private AccessPipelinePort $access, private TariffGatePort $tariff) {}
+    public function __construct(private AccessPipeline $access, private TariffGatePort $tariff) {}
 
     public function prepare(string $permission, ?array $input = null, bool $approvals = false, array $readFields = []): PreparedAuthorization
     {
@@ -61,7 +62,7 @@ final readonly class WorkflowAccess
     {
         if (!in_array($auth->dataScope, ['company', 'holding_all', 'holding_subtree'], true) || $auth->condition !== [] || $auth->stageScope !== []
             || !in_array($auth->companyId, $auth->companyScopeIds, true)) {
-            throw new WorkflowProblem('authorization_denied', 403);
+            throw WorkflowsProblems::fromCode('authorization_denied', 403);
         }
     }
 }

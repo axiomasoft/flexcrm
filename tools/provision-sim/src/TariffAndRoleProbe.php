@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tools\ProvisionSim;
 
+use FlexChassis\Kernel\Problem\DomainProblem;
 use App\Tenancy\OrgScopeExtensionDecoder;
 use AzGuard\AzGuard;
 use AzGuard\Exceptions\Authorization\VisibilityNotSupportedException;
@@ -17,8 +18,8 @@ use FlexChassis\Runtime\PostgresIdentity;
 use FlexChassis\Runtime\Tenancy\TenantBindingAdapter;
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
 use FlexChassis\Wire\WireError;
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
-use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcerPort;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
+use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer;
 use FlexCrm\Modules\Access\Contracts\ResolvedFieldPolicy;
 use FlexCrm\Modules\Access\Infrastructure\AzGuard\Panels\CrmUserSubject;
 use FlexCrm\Modules\Access\Infrastructure\AzGuard\Panels\FlexCrmAccessPanelProvider;
@@ -165,7 +166,7 @@ final class TariffAndRoleProbe
             $switch = false;
         }
         $fls = $catalog && $proof !== null
-            && $this->fieldPolicy($http->app->make(FieldPolicyEnforcerPort::class), $fixtures['grants'])
+            && $this->fieldPolicy($http->app->make(FieldPolicyEnforcer::class), $fixtures['grants'])
             && $this->searchAntiOracle($http, $proof);
         if (!$tariff) {
             $failures[] = 'tariff_gate_evidence_failed';
@@ -350,7 +351,7 @@ final class TariffAndRoleProbe
             ['company_id' => $proof->companyId, 'role_id' => $target], ['X-Active-Role-Id' => $proof->roleId]);
     }
 
-    private function fieldPolicy(FieldPolicyEnforcerPort $fields, array $grants): bool
+    private function fieldPolicy(FieldPolicyEnforcer $fields, array $grants): bool
     {
         if (!isset($grants['department_head'], $grants['accountant'])) {
             return false;
@@ -495,7 +496,7 @@ final class ProvisionSimTenantHttp
     public function recordAuthorityError(\Throwable $error): void
     {
         do {
-            if (str_contains($error->getMessage(), 'authority_transaction') || str_ends_with($error::class, 'AuthorityInOpenTransactionException')) {
+            if (str_contains($error->getMessage(), 'authority_transaction') || ($error instanceof DomainProblem && $error->errorCode === 'access.authority_in_open_transaction')) {
                 ++$this->authorityTransactionErrors;
 
                 return;
@@ -526,7 +527,7 @@ final class ProvisionSimTenantHttp
         return $this->request($proof, 'company_admin', 'GET', '/api/v1/org/departments')['status'] === 200
             && $this->within($proof, 'company_admin', static function (Application $app) use ($proof): bool {
                 try {
-                    $pipeline = $app->make(AccessPipelinePort::class);
+                    $pipeline = $app->make(AccessPipeline::class);
                     for ($i = 0; $i < 2; ++$i) {
                         if ($pipeline->prepare('org.department.view', [])->activeRoleId !== $proof->roleId) {
                             return false;
@@ -545,7 +546,7 @@ final class ProvisionSimTenantHttp
     {
         return $this->within($proof, $role, static function (Application $app) use ($proof): array {
             $db = $app->make(TenantDynamicConnectionResolver::class)->connection();
-            $pipeline = $app->make(AccessPipelinePort::class);
+            $pipeline = $app->make(AccessPipeline::class);
             $auth = $pipeline->prepare('crm.deal.view', ['stage'], collection: true);
             $query = (new FlexCrmAccessPanelProvider($app))->withReadSnapshot($db, 'crm.deal.view', null, false, null,
                 static function () use ($app, $db, $proof) {

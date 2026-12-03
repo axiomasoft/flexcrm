@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\Identity\Infrastructure;
 
 use FlexChassis\Outbox\Intent\UuidV7;
 use FlexChassis\Outbox\Writer\OutboxWriter;
-use FlexCrm\Modules\Identity\Domain\IdentityProblem;
+use FlexCrm\Modules\Identity\Domain\Problems\IdentityProblems;
 use Illuminate\Database\Connection;
 
 final class IdentityEvents
@@ -23,7 +23,7 @@ final class IdentityEvents
             false,
         );
         if ($sequence === null || !isset($sequence->identity_event_sequence)) {
-            throw new IdentityProblem('identity_proof_unavailable', 503);
+            throw IdentityProblems::forCode('identity_proof_unavailable', 503);
         }
         $seq = (int) $sequence->identity_event_sequence;
         $writer = new OutboxWriter(rejectFloats: true);
@@ -52,7 +52,7 @@ final class IdentityEvents
         };
         $receipt = $writer->write($db, $event, $consumers);
         if ($receipt->eventId !== $event->eventId) {
-            throw new IdentityProblem('identity_proof_unavailable', 503);
+            throw IdentityProblems::forCode('identity_proof_unavailable', 503);
         }
     }
 }

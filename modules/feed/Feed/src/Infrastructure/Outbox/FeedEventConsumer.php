@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\Feed\Infrastructure\Outbox;
 
 use FlexChassis\Kernel\Events\EventEnvelope;
 use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Kernel\Ports\TariffGatePort;
+use FlexChassis\Kernel\Entitlements\TariffGatePort;
 use FlexChassis\Outbox\Contracts\ConsumedDelivery;
 use FlexChassis\Outbox\Contracts\ConsumerHandlerInterface;
 use FlexCrm\Modules\Feed\Application\Ports\ActivityStream;

@@ -4,12 +4,13 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Access\Infrastructure\Repositories;
 
-use FlexCrm\Modules\Access\Application\Ports\RoleAssignmentRepositoryPort;
-use FlexCrm\Modules\Organization\Contracts\HttpProblemException;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Access\Domain\Problems\AccessControlProblems;
+use FlexCrm\Modules\Access\Application\Ports\RoleAssignmentRepository;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\Query\Builder;
 
-final readonly class PgRoleAssignmentRepository implements RoleAssignmentRepositoryPort
+final readonly class PgRoleAssignmentRepository implements RoleAssignmentRepository
 {
     private const string TABLE = 'access.acc_user_role_assignments';
 
@@ -40,7 +41,7 @@ final readonly class PgRoleAssignmentRepository implements RoleAssignmentReposit
             $query->lock('FOR UPDATE NOWAIT');
         }
 
-        return $query->first() ?? throw new HttpProblemException('resource_not_found', 404);
+        return $query->first() ?? throw AccessControlProblems::fromCode('resource_not_found', 404);
     }
 
     public function tryLockUserAccess(object $db, string $userId): bool
@@ -67,14 +68,14 @@ final readonly class PgRoleAssignmentRepository implements RoleAssignmentReposit
             ->lock('FOR SHARE OF m NOWAIT')
             ->first(['u.id']);
         if ($member === null) {
-            throw new HttpProblemException('membership_revoked', 403);
+            throw AccessControlProblems::fromCode('membership_revoked', 403);
         }
         if ($departmentId !== null && !$db->table('org.org_departments')
             ->where('id', $departmentId)
             ->where('company_id', $companyId)
             ->whereNull('deleted_at')
             ->exists()) {
-            throw new HttpProblemException('resource_not_found', 404);
+            throw AccessControlProblems::fromCode('resource_not_found', 404);
         }
     }
 

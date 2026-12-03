@@ -4,20 +4,20 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Application\Services;
 
-use FlexCrm\Modules\Organization\Application\Ports\OrgCachePort;
-use FlexCrm\Modules\Organization\Application\Ports\OrgMemberRepositoryPort;
-use FlexCrm\Modules\Organization\Application\Ports\OrgTransactionPort;
+use FlexCrm\Modules\Organization\Domain\Problems\OrganizationProblems;
+use FlexCrm\Modules\Organization\Application\Ports\OrgCache;
+use FlexCrm\Modules\Organization\Application\Ports\OrgMemberRepository;
+use FlexCrm\Modules\Organization\Application\Ports\OrgTransaction;
 use FlexCrm\Modules\Organization\Contracts\Data\OrgActorContext;
-use FlexCrm\Modules\Organization\Contracts\HttpProblemException;
-use FlexCrm\Modules\Organization\Contracts\OrgSettingsCascadeInterface;
+use FlexCrm\Modules\Organization\Contracts\SettingsCascade;
 
 final readonly class LocaleResolutionService
 {
     public function __construct(
-        private OrgTransactionPort $transactions,
-        private OrgSettingsCascadeInterface $settings,
-        private OrgMemberRepositoryPort $members,
-        private OrgCachePort $cache,
+        private OrgTransaction $transactions,
+        private SettingsCascade $settings,
+        private OrgMemberRepository $members,
+        private OrgCache $cache,
     ) {}
 
     public static function cacheKey(string $account, string $user): string
@@ -58,7 +58,7 @@ final readonly class LocaleResolutionService
     {
         $scope = $this->transactions->scope();
         if ($scope->accountId !== $actor->accountId || $scope->actorId !== $actor->actorId || $scope->scopeId !== $actor->companyId) {
-            throw new HttpProblemException('tenant_scope_mismatch', 403);
+            throw OrganizationProblems::fromCode('tenant_scope_mismatch', 403);
         }
     }
 }

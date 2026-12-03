@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Spreadsheets\Domain\Projection;
 
-use FlexCrm\Modules\Spreadsheets\Domain\Shared\SpreadsheetProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Spreadsheets\Domain\Problems\SpreadsheetsProblems;
 use stdClass;
 
 final class SparseWorkbookLimits
@@ -18,7 +19,7 @@ final class SparseWorkbookLimits
     {
         $sheets = $workbook->native->sheets ?? null;
         if (!$sheets instanceof stdClass) {
-            throw new SpreadsheetProblem('unsupported_content', 422);
+            throw SpreadsheetsProblems::fromCode('unsupported_content', 422);
         }
 
         $count = 0;
@@ -32,7 +33,7 @@ final class SparseWorkbookLimits
                         throw self::tooLarge('max_populated_cells');
                     }
                     if (!$cell instanceof stdClass) {
-                        throw new SpreadsheetProblem('unsupported_content', 422);
+                        throw SpreadsheetsProblems::fromCode('unsupported_content', 422);
                     }
                     foreach (['v', 'f'] as $field) {
                         self::checkText($cell->{$field} ?? null);
@@ -66,12 +67,12 @@ final class SparseWorkbookLimits
         if ($value instanceof stdClass) {
             yield from get_object_vars($value);
         } elseif ($value !== null) {
-            throw new SpreadsheetProblem('unsupported_content', 422);
+            throw SpreadsheetsProblems::fromCode('unsupported_content', 422);
         }
     }
 
-    private static function tooLarge(string $reason): SpreadsheetProblem
+    private static function tooLarge(string $reason): DomainProblem
     {
-        return new SpreadsheetProblem('limit_exceeded', 413, ['reason' => $reason]);
+        return SpreadsheetsProblems::fromCode('limit_exceeded', 413, ['reason' => $reason]);
     }
 }

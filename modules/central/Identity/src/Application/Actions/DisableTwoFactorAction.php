@@ -4,21 +4,21 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Identity\Application\Actions;
 
-use FlexCrm\Modules\Identity\Application\Ports\IdentityRepositoryPort;
-use FlexCrm\Modules\Identity\Application\Ports\PasswordHasherPort;
-use FlexCrm\Modules\Identity\Application\Ports\TransactionManagerPort;
-use FlexCrm\Modules\Identity\Application\Ports\TwoFactorRepositoryPort;
+use FlexCrm\Modules\Identity\Application\Ports\IdentityRepository;
+use FlexCrm\Modules\Identity\Application\Ports\PasswordHasher;
+use FlexCrm\Modules\Identity\Application\Ports\TransactionManager;
+use FlexCrm\Modules\Identity\Application\Ports\TwoFactorRepository;
 use FlexCrm\Modules\Identity\Application\Services\RevocationCoordinator;
-use FlexCrm\Modules\Identity\Domain\IdentityProblem;
+use FlexCrm\Modules\Identity\Domain\Problems\IdentityProblems;
 use SensitiveParameter;
 
 final readonly class DisableTwoFactorAction
 {
     public function __construct(
-        private TransactionManagerPort $transactions,
-        private IdentityRepositoryPort $identities,
-        private TwoFactorRepositoryPort $twoFactor,
-        private PasswordHasherPort $hasher,
+        private TransactionManager $transactions,
+        private IdentityRepository $identities,
+        private TwoFactorRepository $twoFactor,
+        private PasswordHasher $hasher,
         private VerifyTwoFactorAction $verifyTwoFactor,
         private RevocationCoordinator $revocations,
     ) {}
@@ -32,7 +32,7 @@ final readonly class DisableTwoFactorAction
         $this->transactions->transaction(function () use ($identity, $password, $code, $recovery): void {
             $user = $this->identities->lockActiveById($identity);
             if (!is_string($user->password_hash) || !$this->hasher->verify($password, $user->password_hash)) {
-                throw new IdentityProblem('password_confirmation_required', 403);
+                throw IdentityProblems::forCode('password_confirmation_required', 403);
             }
             $wasEnabled = (bool) $user->mfa_enabled;
             if ($wasEnabled) {

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Spreadsheets\Application\Command\Actions;
 
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Spreadsheets\Application\Command\Services\CalculateSheetCommandService;
 use FlexCrm\Modules\Spreadsheets\Application\Token\TariffEntitlementRestriction;
 use FlexCrm\Modules\Spreadsheets\Contracts\SheetScope;
@@ -11,24 +12,24 @@ use FlexCrm\Modules\Spreadsheets\Contracts\SheetTarget;
 use FlexCrm\Modules\Spreadsheets\Domain\Command\SheetCommandInput;
 use FlexCrm\Modules\Spreadsheets\Domain\Command\SheetCommandJournal;
 use FlexCrm\Modules\Spreadsheets\Domain\Command\SheetCommandState;
-use FlexCrm\Modules\Spreadsheets\Domain\Command\SheetDocumentMutationPort;
-use FlexCrm\Modules\Spreadsheets\Domain\Command\SheetLockedMutationPort;
+use FlexCrm\Modules\Spreadsheets\Domain\Command\SheetDocumentMutation;
+use FlexCrm\Modules\Spreadsheets\Domain\Command\SheetLockedMutation;
 use FlexCrm\Modules\Spreadsheets\Domain\Command\SheetPermissionFence;
-use FlexCrm\Modules\Spreadsheets\Domain\Shared\IdleTransactionPort;
-use FlexCrm\Modules\Spreadsheets\Domain\Shared\SpreadsheetProblem;
-use FlexCrm\Modules\Spreadsheets\Domain\Shared\UniqueIdGeneratorPort;
+use FlexCrm\Modules\Spreadsheets\Domain\Shared\IdleTransaction;
+use FlexCrm\Modules\Spreadsheets\Domain\Problems\SpreadsheetsProblems;
+use FlexCrm\Modules\Spreadsheets\Domain\Shared\UniqueIdGenerator;
 use stdClass;
 
 final readonly class CommitSheetCommandAction
 {
     public function __construct(
-        private IdleTransactionPort $transactions,
+        private IdleTransaction $transactions,
         private TariffEntitlementRestriction $tariffs,
         private SheetPermissionFence $permissions,
-        private SheetDocumentMutationPort $documents,
+        private SheetDocumentMutation $documents,
         private SheetCommandJournal $journal,
         private CalculateSheetCommandService $calculation,
-        private UniqueIdGeneratorPort $ids,
+        private UniqueIdGenerator $ids,
     ) {}
 
     /** @return array<string, mixed> */
@@ -38,9 +39,9 @@ final readonly class CommitSheetCommandAction
         $this->tariffs->requireFeature($scope->accountId());
         if ($scope->isSystem() || $scope->tenantId() !== $target->tenantId() || $scope->activeRoleId() === null
             || $scope->actorId() !== $target->actorId() || $target->actorType() !== 'org_user') {
-            throw new SpreadsheetProblem('forbidden', 403);
+            throw SpreadsheetsProblems::fromCode('forbidden', 403);
         }
-        $claim = $this->documents->run($scope, $target, function (SheetLockedMutationPort $locked) use ($scope, $target, $input): array {
+        $claim = $this->documents->run($scope, $target, function (SheetLockedMutation $locked) use ($scope, $target, $input): array {
             $this->permissions->assertCurrent($scope, $target, $input->permissions);
             $state = $locked->snapshot();
             $previous = $this->journal->find($locked, $scope, $target, $state->documentId, $input->command->id);
@@ -49,7 +50,7 @@ final readonly class CommitSheetCommandAction
             }
             if ($state->type !== SheetCommandState::DOCUMENT_TYPE || $state->writeMode !== 'snapshot'
                 || $state->protocol !== null || $state->pending || !$state->isWorkbookContent) {
-                throw new SpreadsheetProblem('unsupported_content', 422);
+                throw SpreadsheetsProblems::fromCode('unsupported_content', 422);
             }
             $this->journal->assertBase($locked, $state, $input);
 
@@ -66,14 +67,14 @@ final readonly class CommitSheetCommandAction
         $calc = null;
         try {
             $calc = $this->calculation->apply($target, $base, $input, $id);
-        } catch (SpreadsheetProblem $problem) {
-            if ($problem->status >= 500) {
+        } catch (DomainProblem $problem) {
+            if ($problem->httpStatus() >= 500) {
                 throw $problem;
             }
         }
         $this->tariffs->requireFeature($scope->accountId());
 
-        return $this->documents->run($scope, $target, function (SheetLockedMutationPort $locked) use (
+        return $this->documents->run($scope, $target, function (SheetLockedMutation $locked) use (
             $scope, $target, $input, $id, $lease, $base, $problem, $calc,
         ): array {
             $this->permissions->assertCurrent($scope, $target, $input->permissions);
@@ -85,7 +86,7 @@ final readonly class CommitSheetCommandAction
                 || $current->protocol !== $base->protocol
                 || $current->pending
                 || !hash_equals($current->marker->sha256, $base->marker->sha256)) {
-                throw new SpreadsheetProblem('version_conflict', 409);
+                throw SpreadsheetsProblems::fromCode('version_conflict', 409);
             }
             if ($problem === null && $calc !== null) {
                 $next = $locked->replace($calc['content'], $base->marker->position);
@@ -104,9 +105,9 @@ final readonly class CommitSheetCommandAction
                     'state' => 'rejected',
                     'command_id' => $input->command->id,
                     'error' => [
-                        'code' => $problem?->problem ?? 'runtime_failed',
-                        'status' => $problem?->status ?? 503,
-                        'detail' => $problem?->detail ?? [],
+                        'code' => $problem?->legacyV1Code() ?? $problem?->errorCode ?? 'runtime_failed',
+                        'status' => $problem?->httpStatus() ?? 503,
+                        'detail' => $problem?->context ?? [],
                     ],
                 ];
             }

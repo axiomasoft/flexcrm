@@ -9,12 +9,12 @@ use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\Tasks\Application\Recurrence\Actions\MaterializeRecurrenceAction;
 use FlexCrm\Modules\Tasks\Application\Recurrence\Services\RecurrenceWakeupScheduler;
 use FlexCrm\Modules\Tasks\Contracts\WakeupContext;
-use FlexCrm\Modules\Tasks\Contracts\WakeupHandlerInterface;
+use FlexCrm\Modules\Tasks\Contracts\WakeupHandler;
 use FlexCrm\Modules\Tasks\Domain\Wakeup\WakeupOutcome;
 use FlexCrm\Modules\Tasks\Domain\Wakeup\WakeupTypeRegistry;
 use Illuminate\Database\ConnectionInterface;
 
-final readonly class RecurrenceMaterializeWakeupHandler implements WakeupHandlerInterface
+final readonly class RecurrenceMaterializeWakeupHandler implements WakeupHandler
 {
     public function __construct(private MaterializeRecurrenceAction $materialize) {}
 

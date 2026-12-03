@@ -6,7 +6,8 @@ namespace FlexCrm\Modules\Sales\Infrastructure\Persistence\Repositories;
 
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
 use FlexCrm\Modules\Sales\Application\Relation\Ports\RelationRepository;
-use FlexCrm\Modules\Sales\Contracts\CrmProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
 use FlexCrm\Modules\Sales\Domain\Relation\RelationEndpoint;
 use Illuminate\Database\Query\Builder;
 use LogicException;
@@ -30,7 +31,7 @@ final readonly class PgRelationRepository implements RelationRepository
         if (!in_array($endpoint->type, ['company', 'contact'], true)) {
             array_push($columns, 'pipeline_id', 'stage_id');
         }
-        $row = $query->first($columns) ?? throw new CrmProblem('resource_not_found', 404, 'The relation endpoint is unavailable.');
+        $row = $query->first($columns) ?? throw SalesProblems::fromCode('resource_not_found', 404, 'The relation endpoint is unavailable.');
 
         return [
             'company_id' => $row->company_id, 'owner_id' => $row->owner_id,
@@ -51,7 +52,7 @@ final readonly class PgRelationRepository implements RelationRepository
             [$source, $target] = [$target, $source];
         }
         if ($definition === null || $definition->source_type !== $source->type || $definition->target_type !== $target->type) {
-            throw new CrmProblem('invalid_relation_type', 422, 'The relation type does not permit these endpoints.');
+            throw SalesProblems::fromCode('invalid_relation_type', 422, 'The relation type does not permit these endpoints.');
         }
         $edges = $db->table('crm.crm_relations')->useWritePdo()->where('company_id', $company)
             ->where('relation_type', $code)->whereNull('archived_at')
@@ -63,7 +64,7 @@ final readonly class PgRelationRepository implements RelationRepository
             || ($definition->max_sources !== null && $to() >= $definition->max_sources)
             || ($sameTypeSymmetric && $definition->max_targets !== null && $to() >= $definition->max_targets)
             || ($sameTypeSymmetric && $definition->max_sources !== null && $from() >= $definition->max_sources)) {
-            throw new CrmProblem('relation_cardinality_exceeded', 409, 'The relation cardinality limit has been reached.');
+            throw SalesProblems::fromCode('relation_cardinality_exceeded', 409, 'The relation cardinality limit has been reached.');
         }
 
         $values = [

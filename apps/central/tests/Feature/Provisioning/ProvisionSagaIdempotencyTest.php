@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\ControlPlane\Tests\Feature\Provisioning;
 
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Outbox\Intent\UuidV7;
 use FlexChassis\Testing\GuardedPostgresProvisioner;
 use FlexChassis\Testing\PostgresAdmin;
@@ -13,7 +14,6 @@ use FlexChassis\Testing\TestRunJournal;
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
 use FlexChassis\Wire\Jcs\JcsDigest;
 use FlexCrm\Modules\Provisioning\Application\ProvisionAccountHandler;
-use FlexCrm\Modules\Provisioning\Contracts\ProvisioningProblem;
 use FlexCrm\Modules\Provisioning\Infrastructure\PostgresProvisioningCatalog;
 use FlexCrm\Modules\Provisioning\Application\SagaWatchdogService;
 use FlexCrm\Modules\Provisioning\Contracts\ProvisionAccountCommand;
@@ -112,8 +112,9 @@ final class ProvisionSagaIdempotencyTest extends TestCase
                 try {
                     $boundary->command($invalid);
                     self::fail('Invalid signed request was accepted.');
-                } catch (ProvisioningProblem $failure) {
-                    self::assertSame($code, $failure->errorCode);
+                } catch (DomainProblem $failure) {
+                    self::assertSame('provisioning.'.$code, $failure->errorCode);
+                    self::assertSame($code, $failure->legacyV1Code());
                     $response = ProvisionAccountRequest::problem($invalid, $failure);
                     self::assertSame($status, $response->getStatusCode());
                     self::assertSame('application/problem+json', $response->headers->get('Content-Type'));
@@ -182,7 +183,7 @@ final class ProvisionSagaIdempotencyTest extends TestCase
         $command = ProvisioningTestInput::decode(ProvisioningTestInput::json($body));
         self::assertSame(['head', 'leaf'], array_column($command->companies(), 'code'));
         $body['account']['initial_companies'][0]['parent_code'] = 'leaf';
-        $this->expectException(ProvisioningProblem::class);
+        $this->expectException(DomainProblem::class);
         $this->expectExceptionCode(422);
         ProvisioningTestInput::decode(ProvisioningTestInput::json($body));
     }
@@ -457,7 +458,7 @@ final class ProvisioningPgFixture
         $this->app->instance(RecoveryAnchor::class, $anchor);
         TenantDatabaseCloner::registerWorker($this->app);
         if (!$liveEntitlements) {
-            $this->app->bind(\FlexCrm\Modules\Provisioning\Contracts\EntitlementSeedingPort::class, NullEntitlementSeedingStub::class);
+            $this->app->bind(\FlexCrm\Modules\Provisioning\Contracts\EntitlementSeeder::class, NullEntitlementSeedingStub::class);
         }
         $this->db->table('provisioning.tenant_pg_control')->insert(['id' => 1, 'recovery_generation' => $anchor->generation()]);
 

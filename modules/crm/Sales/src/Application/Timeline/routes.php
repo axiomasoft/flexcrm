@@ -11,7 +11,8 @@ use FlexCrm\Modules\Sales\Application\Health\Actions\ReadAccountHealthAction;
 use FlexCrm\Modules\Sales\Application\Timeline\Actions\AddTimelineNoteAction;
 use FlexCrm\Modules\Sales\Application\Timeline\Actions\ChangeTimelineEntryAction;
 use FlexCrm\Modules\Sales\Application\Timeline\Actions\ReadTimelineAction;
-use FlexCrm\Modules\Sales\Contracts\CrmProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
 use FlexCrm\Modules\Sales\Domain\Activity\ActivityInput;
 use FlexCrm\Modules\Sales\Domain\Analytics\AnalyticsReport;
 use FlexCrm\Modules\Sales\Domain\Timeline\TimelineCursor;
@@ -28,7 +29,7 @@ use Symfony\Component\HttpFoundation\Response;
 $validate = static function (array $input, array $rules): array {
     $validator = Validator::make($input, $rules);
     if ($validator->fails() || array_diff_key($input, $rules) !== []) {
-        throw CrmProblem::invalidInput();
+        throw SalesProblems::invalidInput();
     }
 
     return $validator->validated();
@@ -37,7 +38,7 @@ $body = static fn (Request $request): array => CrmJsonDecoder::decode($request->
 $command = static function (Request $request, array $data): array {
     $key = $request->header('Idempotency-Key');
     if (!is_string($key) || preg_match('/\A[!-~]{1,128}\z/', $key) !== 1) {
-        throw CrmProblem::invalidInput();
+        throw SalesProblems::invalidInput();
     }
 
     return ['key' => $key, 'hash' => CrmJsonDecoder::digest(['path' => $request->getPathInfo(), 'input' => $data])];

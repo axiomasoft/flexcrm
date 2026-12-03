@@ -15,7 +15,8 @@ use FlexChassis\Wire\WireResponse;
 use FlexChassis\Wire\WireResult;
 use FlexCrm\Modules\Identity\Contracts\SignedIdentityTokens;
 use FlexCrm\Modules\Identity\Domain\Identifier;
-use FlexCrm\Modules\Identity\Domain\IdentityProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Identity\Domain\Problems\IdentityProblems;
 use Illuminate\Database\Connection;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
@@ -56,8 +57,8 @@ final readonly class IdentityWireEndpoint
             );
         } catch (WireError $error) {
             return $this->http($this->wire->badRequest($error));
-        } catch (IdentityProblem $error) {
-            return $this->http($this->wire->badRequest(new WireError($error->errorCode, $error->status, 'Identity operation unavailable.', true)));
+        } catch (DomainProblem $error) {
+            return $this->http($this->wire->badRequest(new WireError($error->errorCode, $error->httpStatus(), 'Identity operation unavailable.', true)));
         } catch (\RuntimeException|\JsonException) {
             return $this->http($this->wire->badRequest(new WireError('identity_proof_unavailable', 503, 'Identity operation unavailable.', true)));
         }
@@ -67,7 +68,7 @@ final readonly class IdentityWireEndpoint
             $body = $this->operations->payload($slug, $call->payload());
             $account = $body['account_id'] ?? null;
             if (!Identifier::valid($account)) {
-                throw new IdentityProblem('validation_failed', 422);
+                throw IdentityProblems::forCode('validation_failed', 422);
             }
             $context = $call->context;
             $issuer = $slug === 'mint-assertion' ? config('auth_idp.wire_edge_issuer') : 'crm';
@@ -75,7 +76,7 @@ final readonly class IdentityWireEndpoint
                 throw new WireError('identity_scope_mismatch', 403, 'Wire caller is outside the identity operation scope.');
             }
             if (!is_string($context->actorId) || !Identifier::valid($context->actorId)) {
-                throw new IdentityProblem('unauthenticated', 401);
+                throw IdentityProblems::forCode('unauthenticated', 401);
             }
             $actorId = $context->actorId;
             $this->proof->verify([]);
@@ -125,8 +126,8 @@ final readonly class IdentityWireEndpoint
             $result = $race->replay;
         } catch (WireError $error) {
             $result = $this->wire->failure($error, $call->traceparent);
-        } catch (IdentityProblem $error) {
-            $result = $this->wire->failure(new WireError($error->errorCode, $error->status, 'Identity operation failed.'), $call->traceparent);
+        } catch (DomainProblem $error) {
+            $result = $this->wire->failure(new WireError($error->errorCode, $error->httpStatus(), 'Identity operation failed.'), $call->traceparent);
         } catch (QueryException $error) {
             $timeout = ($error->errorInfo[0] ?? null) === '57014';
             $result = $this->wire->failure(new WireError($timeout ? 'wire.deadline_exceeded' : 'identity_proof_unavailable',

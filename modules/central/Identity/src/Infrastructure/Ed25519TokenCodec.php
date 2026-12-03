@@ -8,7 +8,8 @@ use FlexChassis\Outbox\Intent\UuidV7;
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
 use FlexCrm\Modules\Identity\Contracts\SignedIdentityTokens;
 use FlexCrm\Modules\Identity\Contracts\SigningKeys;
-use FlexCrm\Modules\Identity\Domain\IdentityProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Identity\Domain\Problems\IdentityProblems;
 use JsonException;
 use RuntimeException;
 
@@ -77,7 +78,7 @@ final readonly class Ed25519TokenCodec implements SignedIdentityTokens
             try {
                 $key = $this->keys->publicKey($header['kid']);
             } catch (RuntimeException|JsonException) {
-                throw new IdentityProblem('identity_proof_unavailable', 503);
+                throw IdentityProblems::forCode('identity_proof_unavailable', 503);
             }
             if ($key === null || !sodium_crypto_sign_verify_detached($signature, $parts[1].'.'.$parts[2], $key)) {
                 throw self::invalid();
@@ -119,8 +120,8 @@ final readonly class Ed25519TokenCodec implements SignedIdentityTokens
         return $decoded;
     }
 
-    private static function invalid(): IdentityProblem
+    private static function invalid(): DomainProblem
     {
-        return new IdentityProblem('invalid_assertion', 401);
+        return IdentityProblems::forCode('invalid_assertion', 401);
     }
 }

@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Workflows\Domain\Expression;
 
-use FlexCrm\Modules\Workflows\Contracts\SafeExprEvaluatorPort;
+use FlexCrm\Modules\Workflows\Contracts\SafeExprEvaluator as SafeExprEvaluatorApi;
 
-final class SafeExprEvaluator implements SafeExprEvaluatorPort
+final class SafeExprEvaluator implements SafeExprEvaluatorApi
 {
     public function evaluate(array $expression, array $context, ?array $variables = null): bool
     {

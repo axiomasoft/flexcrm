@@ -8,12 +8,13 @@ use FlexCrm\Modules\Workflows\Application\Approval\ApproverDirectory;
 use FlexCrm\Modules\Workflows\Application\Runtime\Services\WorkflowAccess;
 use FlexCrm\Modules\Workflows\Application\Runtime\WorkflowEvents;
 use FlexCrm\Modules\Workflows\Application\Runtime\WorkflowRepository;
-use FlexCrm\Modules\Workflows\Contracts\DynamicProcessesVerticalRegistryContract;
+use FlexCrm\Modules\Workflows\Contracts\SmartProcessVerticalRegistry;
 use FlexCrm\Modules\Workflows\Domain\Approval\ApprovalSpec;
 use FlexCrm\Modules\Workflows\Domain\Graph\GraphValidator;
 use FlexCrm\Modules\Workflows\Domain\Runtime\WorkflowActor;
 use FlexCrm\Modules\Workflows\Domain\Runtime\WorkflowFingerprint;
-use FlexCrm\Modules\Workflows\Domain\Runtime\WorkflowProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Workflows\Domain\Problems\WorkflowsProblems;
 use FlexCrm\Modules\Workflows\Domain\Runtime\WorkflowRecord as Record;
 use Illuminate\Database\ConnectionInterface;
 
@@ -23,7 +24,7 @@ final readonly class PublishWorkflowAction
         private WorkflowAccess $access,
         private WorkflowRepository $store,
         private GraphValidator $validator,
-        private DynamicProcessesVerticalRegistryContract $registry,
+        private SmartProcessVerticalRegistry $registry,
         private ApproverDirectory $directory,
         private WorkflowFingerprint $fingerprint,
         private WorkflowEvents $events,
@@ -37,20 +38,20 @@ final readonly class PublishWorkflowAction
         return $this->access->run($auth, function (ConnectionInterface $db, WorkflowActor $actor) use ($definitionId, $revision): array {
             $company = $actor->companyId;
             $definition = $this->store->find($db, Record::Definition, $company, ['id' => $definitionId], true)
-                ?? throw new WorkflowProblem('WFL_DEFINITION_NOT_FOUND', 404);
+                ?? throw WorkflowsProblems::fromCode('WFL_DEFINITION_NOT_FOUND', 404);
             $draft = $this->store->find($db, Record::Draft, $company, ['definition_id' => $definitionId], true)
-                ?? throw new WorkflowProblem('WFL_DRAFT_NOT_FOUND', 404);
+                ?? throw WorkflowsProblems::fromCode('WFL_DRAFT_NOT_FOUND', 404);
             if ($draft->last_editor === $actor->actorId) {
-                throw new WorkflowProblem('WFL_PUBLISH_SOD', 403);
+                throw WorkflowsProblems::fromCode('WFL_PUBLISH_SOD', 403);
             }
             if ((int) $draft->revision !== $revision || $draft->published_version_id !== null) {
-                throw new WorkflowProblem('WFL_DRAFT_REVISION_CONFLICT', 409);
+                throw WorkflowsProblems::fromCode('WFL_DRAFT_REVISION_CONFLICT', 409);
             }
             $variables = $this->registry->expressionVariables($definition->kind);
             $document = json_decode($draft->graph_json, true, flags: JSON_THROW_ON_ERROR);
             if (isset($document['field_schema_id'])) {
                 if (!ApprovalSpec::uuid($document['field_schema_id'])) {
-                    throw new WorkflowProblem('WFL_GRAPH_INVALID_FIELD_SCHEMA');
+                    throw WorkflowsProblems::fromCode('WFL_GRAPH_INVALID_FIELD_SCHEMA');
                 }
                 $variables += $this->store->subjectFieldTypes($db, $company, $document['field_schema_id']);
             }
@@ -65,7 +66,7 @@ final readonly class PublishWorkflowAction
             $number = 1;
             if ($current !== null) {
                 $old = $this->store->find($db, Record::Version, $company, ['id' => $current], true)
-                    ?? throw new WorkflowProblem('WFL_VERSION_NOT_FOUND', 409);
+                    ?? throw WorkflowsProblems::fromCode('WFL_VERSION_NOT_FOUND', 409);
                 $number = (int) $old->version_no + 1;
                 $this->store->update($db, Record::Version, $company, $current, ['status' => 'retired']);
             }

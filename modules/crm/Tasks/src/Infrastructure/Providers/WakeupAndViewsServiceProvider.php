@@ -5,13 +5,13 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Tasks\Infrastructure\Providers;
 
 use FlexChassis\Runtime\TenantSqlGuard;
-use FlexCrm\Modules\Tasks\Application\SavedView\SavedViewVisibilityPort;
+use FlexCrm\Modules\Tasks\Application\SavedView\SavedViewVisibility;
 use FlexCrm\Modules\Tasks\Application\SavedView\Services\SavedViewQueryCompiler;
 use FlexCrm\Modules\Tasks\Application\Wakeup\Services\WakeupDispatcher;
-use FlexCrm\Modules\Tasks\Application\Wakeup\WakeupLeasePort;
-use FlexCrm\Modules\Tasks\Application\Wakeup\WakeupWireCommandPort;
-use FlexCrm\Modules\Tasks\Contracts\SavedViewCompilerPort;
-use FlexCrm\Modules\Tasks\Contracts\WakeupPort;
+use FlexCrm\Modules\Tasks\Application\Wakeup\WakeupLease;
+use FlexCrm\Modules\Tasks\Application\Wakeup\WakeupWireCommand;
+use FlexCrm\Modules\Tasks\Contracts\SavedViewCompiler;
+use FlexCrm\Modules\Tasks\Contracts\WakeupScheduler;
 use FlexCrm\Modules\Tasks\Infrastructure\Panels\CrmViewSchemaProvider;
 use FlexCrm\Modules\Tasks\Infrastructure\Panels\FlexCrmSavedViewAdapter;
 use FlexCrm\Modules\Tasks\Infrastructure\Panels\Repositories\PgSavedViewVisibilityRepository;
@@ -44,11 +44,11 @@ final class WakeupAndViewsServiceProvider extends ServiceProvider
             }
         });
 
-        $this->app->bind(WakeupPort::class, PgWakeupRepository::class);
-        $this->app->bind(WakeupLeasePort::class, WakeupClaimer::class);
-        $this->app->bind(WakeupWireCommandPort::class, WakeupWireCommandRepository::class);
-        $this->app->bind(SavedViewCompilerPort::class, SavedViewQueryCompiler::class);
-        $this->app->bind(SavedViewVisibilityPort::class, PgSavedViewVisibilityRepository::class);
+        $this->app->bind(WakeupScheduler::class, PgWakeupRepository::class);
+        $this->app->bind(WakeupLease::class, WakeupClaimer::class);
+        $this->app->bind(WakeupWireCommand::class, WakeupWireCommandRepository::class);
+        $this->app->bind(SavedViewCompiler::class, SavedViewQueryCompiler::class);
+        $this->app->bind(SavedViewVisibility::class, PgSavedViewVisibilityRepository::class);
         $this->app->bindIf(ViewSchemaProvider::class, CrmViewSchemaProvider::class);
         $this->app->bind(SavedViewRepository::class, FlexCrmSavedViewAdapter::class);
         $this->app->tag(PublishWakeupDueHandler::class, self::HANDLERS);

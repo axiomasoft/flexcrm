@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Notifications\Infrastructure;
 
 use FlexCrm\Modules\Notifications\Application\Ports\{ChannelVersions, NotificationEventStore, Notifications, RealtimeChannelResources, RealtimeIntents, RealtimeSessions};
-use FlexCrm\Modules\Notifications\Contracts\RealtimePublisherPort;
+use FlexCrm\Modules\Notifications\Contracts\RealtimeBroker;
 use FlexCrm\Modules\Notifications\Infrastructure\Realtime\{ReverbRealtimePublisher, SignedInConnections, TenantPusherEvents};
 use FlexCrm\Modules\Notifications\Infrastructure\Repositories\{PgChannelVersions, PgNotificationEvents, PgNotifications, PgRealtimeChannelResources, PgRealtimeIntents, RedisRealtimeSessions};
 use FlexCrm\Modules\Notifications\Presentation\Console\NotificationWorkerCommands;
@@ -28,7 +28,7 @@ final class NotificationsServiceProvider extends ServiceProvider
             Notifications::class => PgNotifications::class,
             RealtimeIntents::class => PgRealtimeIntents::class,
             RealtimeSessions::class => RedisRealtimeSessions::class,
-            RealtimePublisherPort::class => ReverbRealtimePublisher::class,
+            RealtimeBroker::class => ReverbRealtimePublisher::class,
             EventHandler::class => TenantPusherEvents::class,
         ] as $port => $adapter) {
             $this->app->singletonIf($port, $adapter);

@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Presentation\Http\Controllers;
 
+use FlexCrm\Modules\Organization\Domain\Problems\OrganizationProblems;
 use FlexCrm\Modules\Organization\Application\TokenManagementFacade;
 use FlexCrm\Modules\Organization\Presentation\Http\Requests\ControlPlaneClaims;
-use FlexCrm\Modules\Organization\Contracts\AccessProofContract;
+use FlexCrm\Modules\Organization\Contracts\AccessProof;
 use FlexCrm\Modules\Organization\Presentation\Http\Requests\OrgCommand;
 use FlexCrm\Modules\Organization\Presentation\Http\Requests\OrgHttpContext;
-use FlexCrm\Modules\Organization\Presentation\Http\Requests\OrgProblem;
 use FlexCrm\Modules\Organization\Presentation\Http\Requests\OrgRead;
 use FlexCrm\Modules\Organization\Presentation\Http\Requests\OrgRequest;
 use FlexCrm\Modules\Organization\Presentation\Http\Support\OpaqueCursorCodec;
@@ -48,9 +48,9 @@ final readonly class AuthTokenController
         ]);
         $data += ['ttl_seconds' => 86400];
         if (!is_int($data['ttl_seconds'])) {
-            throw new OrgProblem('validation_failed', 422);
+            throw OrganizationProblems::fromCode('validation_failed', 422);
         }
-        $proof = $request->attributes->get(AccessProofContract::REQUEST_ATTRIBUTE);
+        $proof = $request->attributes->get(AccessProof::REQUEST_ATTRIBUTE);
         TokenManagementFacade::assertAbilities($data['abilities'], $proof->effectivePermissions());
         $claims = $this->claims->capture($request);
 

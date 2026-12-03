@@ -22,7 +22,7 @@ use FlexChassis\Kernel\Entitlements\TariffGatePort;
 use FlexChassis\Outbox\Intent\UuidV7;
 use FlexChassis\Wire\WireError;
 use FlexCrm\Modules\Access\Application\BatchAuthorizationAdapter;
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Access\Infrastructure\AzGuard\Panels\CrmUserSubject;
 use FlexCrm\Modules\Access\Infrastructure\AzGuard\Panels\FlexCrmAccessPanelProvider;
 use FlexCrm\Modules\Access\Infrastructure\AzGuard\DatabaseDynamicRoleSource;
@@ -107,9 +107,9 @@ abstract class AccessPipelinePostgresCase extends OrgHttpPostgresTestCase
         return $this->app->make(TenantRuntime::class)->run($this->selectRole($role), new Purpose('tenant:http'), $work);
     }
 
-    protected function pipeline(): AccessPipelinePort
+    protected function pipeline(): AccessPipeline
     {
-        return $this->app->make(AccessPipelinePort::class);
+        return $this->app->make(AccessPipeline::class);
     }
 }
 

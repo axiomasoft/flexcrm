@@ -13,7 +13,8 @@ use DateTimeImmutable;
 use FlexChassis\Runtime\FileSecrets;
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
 use FlexCrm\Modules\Billing\Application\VerifyAdmissionTokenHandler;
-use FlexCrm\Modules\Billing\Domain\BillingAdmissionDeniedException;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Billing\Domain\Problems\BillingProblems;
 use FlexCrm\Modules\Billing\Domain\BillingScope;
 use FlexCrm\Modules\Billing\Infrastructure\BilliumOperationRunnerAdapter;
 use Illuminate\Database\DatabaseManager;
@@ -37,7 +38,7 @@ final readonly class FileSecretsMerchantCredentialsAdapter implements MerchantCr
         $billingScope = $this->callerScope($scope);
         try {
             return $this->admission->handle($billingScope, 'active')['expiresAt'];
-        } catch (BillingAdmissionDeniedException $failure) {
+        } catch (DomainProblem $failure) {
             if ($effect) {
                 throw $failure;
             }
@@ -62,7 +63,7 @@ final readonly class FileSecretsMerchantCredentialsAdapter implements MerchantCr
         $caller = $this->callers->current();
         if ($scope !== null && ($caller->installationRef !== $scope->installationRef || $caller->sellerRef !== $scope->sellerRef
             || $caller->environment !== $scope->environment || !in_array($scope->intentOwnerNamespace, $caller->intentOwnerNamespaces, true))) {
-            throw new BillingAdmissionDeniedException('Driver scope is outside the authenticated caller grants.');
+            throw BillingProblems::admissionDenied('Driver scope is outside the authenticated caller grants.');
         }
         return new BillingScope($caller->installationRef, $caller->sellerRef, $caller->environment, $scope?->intentOwnerNamespace);
     }
@@ -77,12 +78,12 @@ final readonly class FileSecretsMerchantCredentialsAdapter implements MerchantCr
     ): array {
         $this->callerScope($scope);
         if ($accountRef !== $credentials->merchantAccountRef || $credentials->expiresAt <= $this->clock->now()) {
-            throw new BillingAdmissionDeniedException('Merchant credential scope has changed or expired.');
+            throw BillingProblems::admissionDenied('Merchant credential scope has changed or expired.');
         }
         $secret = $this->merchantSecret($credentials->secretRef->locator, $scope, $revisionRef, $accountRef,
             $credentials->credentialVersionRef, $credentials->purpose);
         if ($credentials->continuityProofRef !== self::field($secret, 'continuityProofRef')) {
-            throw new BillingAdmissionDeniedException('Merchant credential continuity has changed.');
+            throw BillingProblems::admissionDenied('Merchant credential continuity has changed.');
         }
         $url = self::field($secret['endpoints'][$channel] ?? [], 'url');
         $parsed = parse_url($url);
@@ -113,18 +114,18 @@ final readonly class FileSecretsMerchantCredentialsAdapter implements MerchantCr
     private function merchantSecret(string $locator, ExecutionScope $scope, string $revision, string $account, string $version, string $purpose): array
     {
         if (preg_match('~\Asecret://([a-z0-9_-]+)/([a-zA-Z0-9_-]+(?:/[a-zA-Z0-9_-]+)*)\z~', $locator, $parts) !== 1) {
-            throw new BillingAdmissionDeniedException('Invalid mounted merchant SecretRef.');
+            throw BillingProblems::admissionDenied('Invalid mounted merchant SecretRef.');
         }
         $secret = $this->read(new FileSecrets($this->directory.'/'.$parts[1]), hash('sha256', $parts[2]).'.json');
         $identity = [...get_object_vars($scope), 'merchantRevisionRef' => $revision,
             'merchantAccountRef' => $account, 'credentialVersionRef' => $version];
         foreach ($identity as $key => $value) {
             if (($secret[$key] ?? null) !== $value) {
-                throw new BillingAdmissionDeniedException('Merchant credential mount does not match the frozen route.');
+                throw BillingProblems::admissionDenied('Merchant credential mount does not match the frozen route.');
             }
         }
         if (!is_array($secret['purposes'] ?? null) || !in_array($purpose, $secret['purposes'], true)) {
-            throw new BillingAdmissionDeniedException('Merchant credential purpose is outside the mounted grants.');
+            throw BillingProblems::admissionDenied('Merchant credential purpose is outside the mounted grants.');
         }
 
         return $secret;
@@ -144,20 +145,20 @@ final readonly class FileSecretsMerchantCredentialsAdapter implements MerchantCr
             // Exceptions from mounted input can include secret material.
         }
 
-        throw new BillingAdmissionDeniedException('Merchant secret mount is missing or invalid.');
+        throw BillingProblems::admissionDenied('Merchant secret mount is missing or invalid.');
     }
 
     private static function field(#[SensitiveParameter] array $data, string $key): string
     {
         $value = $data[$key] ?? null;
 
-        return is_string($value) && $value !== '' ? $value : throw new BillingAdmissionDeniedException('Merchant secret field is missing.');
+        return is_string($value) && $value !== '' ? $value : throw BillingProblems::admissionDenied('Merchant secret field is missing.');
     }
 
     private static function key(#[SensitiveParameter] array $data, string $field): string
     {
         $key = base64_decode(self::field($data, $field), true);
 
-        return is_string($key) && strlen($key) >= 32 ? $key : throw new BillingAdmissionDeniedException('Merchant proof key is invalid.');
+        return is_string($key) && strlen($key) >= 32 ? $key : throw BillingProblems::admissionDenied('Merchant proof key is invalid.');
     }
 }

@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\Entitlements\Infrastructure\Repositories;
 
 use DateTimeImmutable;
 use FlexChassis\Wire\WireError;
-use FlexCrm\Modules\Entitlements\Application\Ports\AccountOverrideRepositoryPort;
+use FlexCrm\Modules\Entitlements\Application\Ports\AccountOverrideRepository;
 use FlexCrm\Modules\Entitlements\Infrastructure\Database\CentralDatabase;
 use FlexCrm\Modules\Entitlements\Infrastructure\Snapshot\AccountOverrideService;
 use Tariffler\Core\Catalog\SetOverride;
@@ -15,7 +15,7 @@ use Tariffler\Core\Data\Ref;
 use Tariffler\Core\Enums\OverrideAction;
 use Tariffler\Core\Storage\CommandJournal;
 
-final readonly class TarifflerAccountOverrideRepository implements AccountOverrideRepositoryPort
+final readonly class TarifflerAccountOverrideRepository implements AccountOverrideRepository
 {
     public function __construct(
         private CentralDatabase $database,

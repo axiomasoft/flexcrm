@@ -12,14 +12,14 @@ use FlexChassis\Outbox\Routing\OutboxConsumerNames;
 use FlexChassis\Outbox\Transport\Nats64ShardSubjectRouter;
 use FlexChassis\Outbox\Transport\NatsJetStreamTriggerSeam;
 use FlexCrm\Modules\Audit\Application\Ports\AuditTransportState;
-use FlexCrm\Modules\Audit\Contracts\EventPublisherPort;
+use FlexCrm\Modules\Audit\Contracts\EventPublisher;
 use FlexCrm\Modules\Audit\Contracts\PublishedEventReceipt;
 use FlexCrm\Modules\Audit\Domain\AuditScope;
 use Illuminate\Database\ConnectionInterface;
 use InvalidArgumentException;
 use Throwable;
 
-final readonly class NatsJetStreamEventPublisher implements EventPublisherPort
+final readonly class NatsJetStreamEventPublisher implements EventPublisher
 {
     private OutboxConsumerNames $consumerRouting;
 

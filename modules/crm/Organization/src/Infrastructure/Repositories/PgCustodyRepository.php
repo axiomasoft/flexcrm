@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Infrastructure\Repositories;
 
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Organization\Domain\Problems\OrganizationProblems;
 use Closure;
 use FlexChassis\Outbox\Contracts\RemoteCustodyTransportInterface;
 use FlexChassis\Outbox\Intent\CustodyDigestMismatchException;
@@ -12,19 +14,15 @@ use FlexChassis\Outbox\Intent\RemoteCustodyEffectStore;
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
 use FlexChassis\Wire\Jcs\JcsDigest;
 use FlexChassis\Wire\WireError;
-use FlexCrm\Modules\Organization\Application\Ports\CustodyEffectStorePort;
-use FlexCrm\Modules\Organization\Application\Ports\CustodyIntentPort;
-use FlexCrm\Modules\Organization\Contracts\Exceptions\OrgConcurrencyException;
-use FlexCrm\Modules\Organization\Contracts\Exceptions\OrgStructureException;
-use FlexCrm\Modules\Organization\Contracts\HttpProblemException;
+use FlexCrm\Modules\Organization\Application\Ports\CustodyEffectStore;
+use FlexCrm\Modules\Organization\Application\Ports\CustodyIntentStore;
 use FlexCrm\Modules\Organization\Infrastructure\Persistence\PgConnectionResolver;
 use FlexCrm\Modules\Organization\Infrastructure\Wire\ControlPlaneIdentityWireClient;
-use FlexCrm\Modules\Organization\Presentation\Http\Requests\OrgProblem;
 use Illuminate\Contracts\Foundation\Application;
 use PDOException;
 use Throwable;
 
-final readonly class PgCustodyRepository implements CustodyEffectStorePort, CustodyIntentPort
+final readonly class PgCustodyRepository implements CustodyEffectStore, CustodyIntentStore
 {
     public function __construct(
         private PgConnectionResolver $connections,
@@ -58,7 +56,7 @@ final readonly class PgCustodyRepository implements CustodyEffectStorePort, Cust
         try {
             $record = $this->effects->prepareOperation($this->connections->connection(), $accountId, $scopeId, $kind, $key, $input)['record'];
         } catch (CustodyDigestMismatchException) {
-            throw new HttpProblemException('idempotency_payload_mismatch', 409);
+            throw OrganizationProblems::fromCode('idempotency_payload_mismatch', 409);
         }
 
         return [
@@ -112,10 +110,15 @@ final readonly class PgCustodyRepository implements CustodyEffectStorePort, Cust
 
             return null;
         }
-        if ($error instanceof HttpProblemException || $error instanceof WireError || $error instanceof OrgProblem) {
+        if ($error instanceof DomainProblem) {
+            return !$error->isRetryable() && $error->httpStatus() < 500 && $error->errorCode !== 'org.concurrency_conflict'
+                ? ($error->legacyV1Code() ?? $error->errorCode)
+                : null;
+        }
+        if ($error instanceof WireError) {
             return !$error->retryable && $error->status < 500 ? $error->errorCode : null;
         }
 
-        return $error instanceof OrgStructureException && !$error instanceof OrgConcurrencyException ? $error->errorCode : null;
+        return null;
     }
 }

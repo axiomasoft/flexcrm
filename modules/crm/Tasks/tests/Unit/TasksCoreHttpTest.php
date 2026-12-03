@@ -11,21 +11,21 @@ use FlexChassis\Kernel\Scope\SchemaSearchPath;
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexChassis\Kernel\Scope\ScopeMode;
 use FlexChassis\Wire\WireError;
-use FlexCrm\Modules\Access\Application\Ports\EpochFenceRevalidatorPort;
+use FlexCrm\Modules\Access\Application\Ports\EpochFenceRevalidator;
 use FlexCrm\Modules\Access\Application\SixStageAccessPipeline;
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
-use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcerPort;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
+use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer as FieldPolicyEnforcerApi;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
 use FlexCrm\Modules\Access\Contracts\ResolvedFieldPolicy;
 use FlexCrm\Modules\Access\Infrastructure\Fls\AntiOracleQueryAstGuard;
 use FlexCrm\Modules\Access\Infrastructure\Fls\FieldPolicyEnforcer;
 use FlexCrm\Modules\Tasks\Application\Kpi\Ports\PerformanceRepository;
 use FlexCrm\Modules\Tasks\Application\Project\Ports\PlanningRepository;
-use FlexCrm\Modules\Tasks\Application\SavedView\SavedViewVisibilityPort;
+use FlexCrm\Modules\Tasks\Application\SavedView\SavedViewVisibility as SavedViewVisibilityApi;
 use FlexCrm\Modules\Tasks\Application\Task\Ports\TaskEventPublisher;
 use FlexCrm\Modules\Tasks\Application\Task\Ports\TaskRepository;
-use FlexCrm\Modules\Tasks\Application\Task\Ports\TaskStateMachinePort;
-use FlexCrm\Modules\Tasks\Contracts\WakeupPort;
+use FlexCrm\Modules\Tasks\Application\Task\Ports\TaskStateMachine as TaskStateMachineApi;
+use FlexCrm\Modules\Tasks\Contracts\WakeupScheduler;
 use FlexCrm\Modules\Tasks\Domain\Project\PlanningResource;
 use FlexCrm\Modules\Tasks\Domain\SavedView\SavedViewVisibility;
 use FlexCrm\Modules\Tasks\Domain\Task\TaskSnapshot;
@@ -102,9 +102,9 @@ final class TasksCoreHttpTest extends TestCase
             $this->authorize(...),
             $fields,
             $db,
-            $this->createStub(EpochFenceRevalidatorPort::class),
+            $this->createStub(EpochFenceRevalidator::class),
         );
-        $visibility = $this->createStub(SavedViewVisibilityPort::class);
+        $visibility = $this->createStub(SavedViewVisibilityApi::class);
         $visibility->method('resolve')->willReturn(new SavedViewVisibility());
         $tasks = $this->createStub(TaskRepository::class);
         $tasks->method('find')->willReturnCallback(fn (): TaskSnapshot => $this->task);
@@ -125,15 +125,15 @@ final class TasksCoreHttpTest extends TestCase
 
         foreach ([
             ScopedDatabasePort::class => $db,
-            AccessPipelinePort::class => $access,
-            FieldPolicyEnforcerPort::class => $fields,
+            AccessPipeline::class => $access,
+            FieldPolicyEnforcerApi::class => $fields,
             PlanningRepository::class => $this->createStub(PlanningRepository::class),
             TaskRepository::class => $tasks,
-            TaskStateMachinePort::class => new TaskStateMachine($db, new StateMachineSqlGuard(), $tasks),
+            TaskStateMachineApi::class => new TaskStateMachine($db, new StateMachineSqlGuard(), $tasks),
             TaskEventPublisher::class => $this->createStub(TaskEventPublisher::class),
             PerformanceRepository::class => $this->createStub(PerformanceRepository::class),
-            SavedViewVisibilityPort::class => $visibility,
-            WakeupPort::class => $this->createStub(WakeupPort::class),
+            SavedViewVisibilityApi::class => $visibility,
+            WakeupScheduler::class => $this->createStub(WakeupScheduler::class),
         ] as $contract => $instance) {
             $this->app->instance($contract, $instance);
         }

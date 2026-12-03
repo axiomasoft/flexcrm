@@ -10,9 +10,9 @@ use FlexChassis\Kernel\Scope\ScopeMode;
 use FlexChassis\Outbox\Contracts\ConsumedDelivery;
 use FlexChassis\Outbox\Contracts\ConsumerHandlerInterface;
 use FlexChassis\Runtime\TenantSqlGuard;
-use FlexCrm\Modules\Sales\Application\Wakeups\Ports\RelationsSweepPort;
+use FlexCrm\Modules\Sales\Application\Wakeups\Ports\RelationsSweep;
 use FlexCrm\Modules\Sales\Contracts\TimelineEntryDto;
-use FlexCrm\Modules\Sales\Contracts\TimelineWriterPort;
+use FlexCrm\Modules\Sales\Contracts\TimelineWriter;
 use FlexCrm\Modules\Sales\Domain\Timeline\TimelineTarget;
 use FlexCrm\Modules\Sales\Domain\Timeline\TimelineVisibility;
 use Illuminate\Database\Connection;
@@ -24,8 +24,8 @@ final readonly class TimelineEventConsumer implements ConsumerHandlerInterface
         private Connection $db,
         private ScopeContext $tenant,
         private TenantSqlGuard $guard,
-        private TimelineWriterPort $writer,
-        private RelationsSweepPort $entities,
+        private TimelineWriter $writer,
+        private RelationsSweep $entities,
     ) {}
 
     public function consumerName(): string

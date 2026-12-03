@@ -9,7 +9,7 @@ use Closure;
 use DateTimeImmutable;
 use FlexCrm\Modules\AiMetering\Application\Ports\CreditSettlement;
 use FlexCrm\Modules\AiMetering\Application\Ports\TarifflerAuthority;
-use FlexCrm\Modules\AiMetering\Domain\MeteringProblem;
+use FlexCrm\Modules\AiMetering\Domain\Problems\AiMeteringProblems;
 use FlexCrm\Modules\AiMetering\Domain\MeteringScope;
 use Illuminate\Database\PostgresConnection;
 use stdClass;
@@ -76,7 +76,7 @@ final readonly class TarifflerSettlementRepository implements CreditSettlement
         $proof = $this->authority->run($scope->account, $id->kind, $id->operationKey,
             fn () => $this->usage->authorizeRevision($this->verifier, $id, $query, $id->kind, $input));
         if (!$proof instanceof AuthorityProof) {
-            throw MeteringProblem::unavailable();
+            throw AiMeteringProblems::unavailable();
         }
 
         return function () use ($db, $row, $id, $query, $fact, $reason, $proof): array {
@@ -86,12 +86,12 @@ final readonly class TarifflerSettlementRepository implements CreditSettlement
                 $space = $this->scopes->space();
                 $this->quotas->policyEpoch($tx, $space, lock: true);
                 if ($this->usage->checkProof($tx, $id, $query, $proof, lock: true) !== null) {
-                    throw MeteringProblem::unavailable();
+                    throw AiMeteringProblems::unavailable();
                 }
 
                 // The grant freeze and replacement procedures lock the same pool and grant rows.
                 $this->usage->lockReservationWindows($tx, $space, $row->id, exclusive: true);
-                $locked = $this->usage->reservation($tx, $space, $row->id, lock: true) ?? throw MeteringProblem::unavailable();
+                $locked = $this->usage->reservation($tx, $space, $row->id, lock: true) ?? throw AiMeteringProblems::unavailable();
                 $snapshot = $this->usage->snapshot($tx, $locked);
                 $this->usage->lockFact($tx, $space, $fact->source, $fact->factId);
                 $parts = $this->usage->parts($tx, $space, $row->id);
@@ -101,12 +101,12 @@ final readonly class TarifflerSettlementRepository implements CreditSettlement
                     ->where('space_id', $space)
                     ->where(fn ($query) => $query->whereIn('effective_grant_id', $grants)->orWhereIn('grant_id', $grants))
                     ->where('state', 'frozen')->exists()) {
-                    throw new MeteringProblem('ai_credit_grant_frozen', 409, 'A refund freeze is active for an original credit grant.');
+                    throw AiMeteringProblems::creditGrantFrozen();
                 }
 
                 $result = $this->correct->correctLocked($tx, $space, $query, $fact, $reason);
                 if ($this->usage->checkProof($tx, $id, $query, $proof) !== null) {
-                    throw MeteringProblem::unavailable();
+                    throw AiMeteringProblems::unavailable();
                 }
 
                 return $result;
@@ -119,7 +119,7 @@ final readonly class TarifflerSettlementRepository implements CreditSettlement
     private function assertOverdraftSnapshot(MeteringScope $scope, stdClass $snapshot): void
     {
         if ($snapshot->billable_max === '0' || !$this->scopes->allowsConsent($scope, $snapshot->consent->id ?? null)) {
-            throw MeteringProblem::exhausted();
+            throw AiMeteringProblems::exhausted();
         }
     }
 
@@ -146,11 +146,11 @@ final readonly class TarifflerSettlementRepository implements CreditSettlement
     private function confirmed(AllocationResult $result): array
     {
         if ($result->command->resultCode === CommandResultCode::IdempotencyConflict) {
-            throw MeteringProblem::conflict();
+            throw AiMeteringProblems::conflict();
         }
         if ($result->command->resultCode !== CommandResultCode::Succeeded || $result->unresolved !== '0'
             || $result->digest === null || $result->included === null || $result->billable === null) {
-            throw MeteringProblem::unavailable();
+            throw AiMeteringProblems::unavailable();
         }
 
         return ['credits' => (string) BigInteger::of($result->included)->plus($result->billable), 'digest' => $result->digest];

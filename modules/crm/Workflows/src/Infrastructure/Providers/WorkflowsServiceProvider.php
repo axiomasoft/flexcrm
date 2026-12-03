@@ -18,12 +18,12 @@ use FlexCrm\Modules\Workflows\Application\Runtime\WorkflowTransitions;
 use FlexCrm\Modules\Workflows\Application\Wakeups\Services\WorkflowWakeupAdmission;
 use FlexCrm\Modules\Workflows\Application\Wakeups\Services\WorkflowWakeupHandler;
 use FlexCrm\Modules\Workflows\Application\Wakeups\WorkflowWakeups;
-use FlexCrm\Modules\Workflows\Contracts\DynamicProcessesVerticalRegistryContract;
+use FlexCrm\Modules\Workflows\Contracts\SmartProcessVerticalRegistry;
 use FlexCrm\Modules\Workflows\Contracts\FieldPathReader;
-use FlexCrm\Modules\Workflows\Contracts\SafeExprEvaluatorPort;
+use FlexCrm\Modules\Workflows\Contracts\SafeExprEvaluator as SafeExprEvaluatorApi;
 use FlexCrm\Modules\Workflows\Contracts\StageWorkflowStarter;
-use FlexCrm\Modules\Workflows\Contracts\WorkflowRuntimePort;
-use FlexCrm\Modules\Workflows\Contracts\WorkflowSignalPort;
+use FlexCrm\Modules\Workflows\Contracts\WorkflowRuntime;
+use FlexCrm\Modules\Workflows\Contracts\WorkflowSignal;
 use FlexCrm\Modules\Workflows\Domain\Expression\SafeExprEvaluator;
 use FlexCrm\Modules\Workflows\Domain\Runtime\WorkflowRecord;
 use FlexCrm\Modules\Workflows\Domain\Template\DefaultVerticalRegistry;
@@ -34,7 +34,7 @@ use FlexCrm\Modules\Workflows\Infrastructure\Persistence\Repositories\PgApprover
 use FlexCrm\Modules\Workflows\Infrastructure\Persistence\Repositories\PgWorkflowRepository;
 use FlexCrm\Modules\Workflows\Infrastructure\Persistence\Repositories\PgWorkflowWakeups;
 use FlexCrm\Modules\Workflows\Infrastructure\StateMachine\WorkflowStateMachine;
-use FlexCrm\Modules\Organization\Application\Ports\OrgOutboxPort;
+use FlexCrm\Modules\Organization\Application\Ports\OrgOutbox;
 use FlexCrm\Modules\Tasks\Application\Wakeup\Services\WakeupDispatcher;
 use FlexCrm\Modules\Tasks\Domain\Wakeup\WakeupTypeRegistry as Wakeup;
 use Illuminate\Support\ServiceProvider;
@@ -50,15 +50,15 @@ final class WorkflowsServiceProvider extends ServiceProvider
             WorkflowWakeups::class => PgWorkflowWakeups::class,
             ApproverDirectory::class => PgApproverDirectory::class,
             AbsenceLookup::class => AttendanceAbsenceLookup::class,
-            SafeExprEvaluatorPort::class => SafeExprEvaluator::class,
-            WorkflowRuntimePort::class => DbDagWorkflowRuntime::class,
-            WorkflowSignalPort::class => DbDagWorkflowSignals::class,
+            SafeExprEvaluatorApi::class => SafeExprEvaluator::class,
+            WorkflowRuntime::class => DbDagWorkflowRuntime::class,
+            WorkflowSignal::class => DbDagWorkflowSignals::class,
             StageWorkflowStarter::class => DbDagStageWorkflowStarter::class,
             FieldPathReader::class => WorkflowFieldPaths::class,
         ] as $port => $adapter) {
             $this->app->bind($port, $adapter);
         }
-        $this->app->bindIf(DynamicProcessesVerticalRegistryContract::class, DefaultVerticalRegistry::class);
+        $this->app->bindIf(SmartProcessVerticalRegistry::class, DefaultVerticalRegistry::class);
         foreach ([
             Wakeup::ApprovalSla, Wakeup::ApprovalEscalate, Wakeup::IncidentRetry,
             Wakeup::TimerFire, Wakeup::DeactivatedReroute, Wakeup::StepResume,
@@ -71,7 +71,7 @@ final class WorkflowsServiceProvider extends ServiceProvider
             static fn ($app): iterable => $app->make(WorkflowWakeupAdmission::class)
                 ->handlers($app->tagged('crm.tasks.wakeup_handlers'), $app->tagged('crm.processes.wakeup_handlers')),
         );
-        $this->app->extend(OrgOutboxPort::class, static fn (OrgOutboxPort $outbox, $app): OrgOutboxPort =>
+        $this->app->extend(OrgOutbox::class, static fn (OrgOutbox $outbox, $app): OrgOutbox =>
             new DeactivationWakeupPublisher($outbox, $app->make(ScopedDatabasePort::class), $app->make(WorkflowWakeups::class)));
     }
     public function boot(TenantSqlGuard $guard): void

@@ -6,7 +6,8 @@ namespace FlexCrm\Modules\SmartProcesses\Application\SmartProcess\Services;
 
 use FlexChassis\Kernel\Entitlements\TariffGatePort;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
-use FlexCrm\Modules\SmartProcesses\Domain\SmartProcess\SmartProcessProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\SmartProcesses\Domain\Problems\SmartProcessesProblems;
 use FlexCrm\Modules\Workflows\Contracts\StageWorkflowFailure;
 use FlexCrm\Modules\Workflows\Contracts\StageWorkflowStarter;
 use Illuminate\Database\ConnectionInterface;
@@ -32,7 +33,7 @@ final readonly class StageWorkflow
 
             return $this->starter->prepareApprovers($auth, $version, $department);
         } catch (StageWorkflowFailure $error) {
-            throw new SmartProcessProblem($error->errorCode, $error->status);
+            throw SmartProcessesProblems::fromCode($error->errorCode, $error->httpStatus());
         }
     }
 
@@ -41,7 +42,7 @@ final readonly class StageWorkflow
         try {
             return $this->starter->start($db, $auth, $definition, $prepared, $record);
         } catch (StageWorkflowFailure $error) {
-            throw new SmartProcessProblem($error->errorCode, $error->status);
+            throw SmartProcessesProblems::fromCode($error->errorCode, $error->httpStatus());
         }
     }
 }

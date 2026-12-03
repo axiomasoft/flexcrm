@@ -6,8 +6,8 @@ namespace FlexCrm\Modules\Tasks\Application\Template\Services;
 
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
 use FlexChassis\Kernel\Entitlements\LocalEntityCapPort;
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
-use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcerPort;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
+use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer;
 use FlexCrm\Modules\Tasks\Application\Task\Services\TaskAccess;
 use FlexCrm\Modules\Tasks\Application\Template\Ports\TaskTemplateRepository;
 use FlexCrm\Modules\Tasks\Domain\Task\TaskRuleViolation;
@@ -28,8 +28,8 @@ final readonly class TaskTemplateService
 
     public function __construct(
         private ScopedDatabasePort $db,
-        private AccessPipelinePort $access,
-        private FieldPolicyEnforcerPort $fields,
+        private AccessPipeline $access,
+        private FieldPolicyEnforcer $fields,
         private LocalEntityCapPort $caps,
         private TaskTemplateRepository $templates,
     ) {}

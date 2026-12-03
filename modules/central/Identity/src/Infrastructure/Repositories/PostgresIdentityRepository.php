@@ -5,14 +5,15 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Identity\Infrastructure\Repositories;
 
 use DateTimeImmutable;
-use FlexCrm\Modules\Identity\Application\Ports\IdentityRepositoryPort;
-use FlexCrm\Modules\Identity\Domain\IdentityProblem;
+use FlexCrm\Modules\Identity\Application\Ports\IdentityRepository;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Identity\Domain\Problems\IdentityProblems;
 use FlexCrm\Modules\Identity\Infrastructure\IdentityDatabase;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Database\QueryException;
 
-final readonly class PostgresIdentityRepository implements IdentityRepositoryPort
+final readonly class PostgresIdentityRepository implements IdentityRepository
 {
     public function __construct(private IdentityDatabase $database) {}
 
@@ -28,7 +29,7 @@ final readonly class PostgresIdentityRepository implements IdentityRepositoryPor
         } catch (QueryException $error) {
             if (($error->errorInfo[0] ?? null) === '23505'
                 && str_contains((string) ($error->errorInfo[2] ?? ''), 'uq_cp_identities_email_active')) {
-                throw new IdentityProblem('identity_email_exists', 409);
+                throw IdentityProblems::forCode('identity_email_exists', 409);
             }
             throw $error;
         }
@@ -49,7 +50,7 @@ final readonly class PostgresIdentityRepository implements IdentityRepositoryPor
     public function lockActiveById(string $identity): object
     {
         return $this->active($this->database->connection())->where('id', $identity)->lockForUpdate()->first()
-            ?? throw new IdentityProblem('unauthenticated', 401);
+            ?? throw IdentityProblems::forCode('unauthenticated', 401);
     }
 
     public function lockActiveByEmail(string $email): ?object
@@ -86,7 +87,7 @@ final readonly class PostgresIdentityRepository implements IdentityRepositoryPor
             false,
         );
         if ($row === null || !isset($row->global_revocation_epoch)) {
-            throw new IdentityProblem('identity_proof_unavailable', 503);
+            throw IdentityProblems::forCode('identity_proof_unavailable', 503);
         }
 
         return (int) $row->global_revocation_epoch;

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Collab\Application\Exchange\Actions;
 
 use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexCrm\Modules\Collab\Contracts\DocxArchiveGuardPort;
+use FlexCrm\Modules\Collab\Contracts\DocxArchiveGuard;
 use FlexCrm\Modules\Collab\Domain\Exchange\DocxArtifactStore;
 use FlexCrm\Modules\Collab\Domain\Exchange\DocxExchangeJobs;
 use FlexCrm\Modules\Collab\Domain\Exchange\DocxJob;
@@ -19,7 +19,7 @@ final readonly class QueueDocxExchangeAction
     public function __construct(
         private DocxExchangeJobs $jobs,
         private DocxArtifactStore $artifacts,
-        private DocxArchiveGuardPort $guard,
+        private DocxArchiveGuard $guard,
     ) {}
 
     public function execute(ScopeContext $scope, Authorizable $actor, string $node, string $key, ?string $docx): DocxJob

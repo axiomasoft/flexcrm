@@ -7,7 +7,8 @@ namespace FlexCrm\Modules\Workflows\Application\Runtime\Services;
 use FlexCrm\Modules\Workflows\Application\Runtime\WorkflowEvents;
 use FlexCrm\Modules\Workflows\Application\Runtime\WorkflowRepository;
 use FlexCrm\Modules\Workflows\Domain\Runtime\WorkflowActor;
-use FlexCrm\Modules\Workflows\Domain\Runtime\WorkflowProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Workflows\Domain\Problems\WorkflowsProblems;
 use FlexCrm\Modules\Workflows\Domain\Runtime\WorkflowRecord as Record;
 use Illuminate\Database\ConnectionInterface;
 use stdClass;
@@ -20,7 +21,7 @@ final readonly class WorkflowExecutionStore
         bool $allowLocalApprovers = false): DagExecution
     {
         $instance = $this->store->find($db, Record::Instance, $actor->companyId, ['id' => $id], true)
-            ?? throw new WorkflowProblem('WFL_INSTANCE_NOT_FOUND', 404);
+            ?? throw WorkflowsProblems::fromCode('WFL_INSTANCE_NOT_FOUND', 404);
 
         return $this->fromRow($db, $actor, $instance, $plans, $allowLocalApprovers);
     }
@@ -29,7 +30,7 @@ final readonly class WorkflowExecutionStore
         bool $allowLocalApprovers = false): DagExecution
     {
         $version = $this->store->find($db, Record::Version, $actor->companyId, ['id' => $instance->version_id])
-            ?? throw new WorkflowProblem('WFL_VERSION_NOT_FOUND', 404);
+            ?? throw WorkflowsProblems::fromCode('WFL_VERSION_NOT_FOUND', 404);
 
         return new DagExecution($db, $actor, $instance, $version, $plans, $allowLocalApprovers);
     }

@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\ExternalEgress\Tests\Fault;
 
 use FlexChassis\Wire\WireError;
 use FlexCrm\Modules\ExternalEgress\Application\ExecuteExternalSubmissionHandler;
-use FlexCrm\Modules\ExternalEgress\Contracts\GovernedEgressPort;
+use FlexCrm\Modules\ExternalEgress\Contracts\GovernedEgress;
 use FlexCrm\Modules\ExternalEgress\Domain\UnknownReconcileGuard;
 use FlexCrm\Modules\ExternalEgress\Infrastructure\Ukep\DetachedCadesVerifier;
 use InvalidArgumentException;
@@ -51,7 +51,7 @@ final class ProxymaTcpDropUnknownReconcileAndUkepTest extends TestCase
 
     public function testTamperedContentIsRejectedBeforeSignatureVerificationOrDispatch(): void
     {
-        $egress = $this->createMock(GovernedEgressPort::class);
+        $egress = $this->createMock(GovernedEgress::class);
         $egress->expects(self::never())->method('send');
         $handler = new ExecuteExternalSubmissionHandler($egress, new DetachedCadesVerifier('/missing'));
         $this->expectException(InvalidArgumentException::class);

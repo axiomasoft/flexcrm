@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\Identity\Infrastructure;
 
 use FlexChassis\Wire\Server\WireCall;
 use FlexCrm\Modules\Identity\Domain\Identifier;
-use FlexCrm\Modules\Identity\Domain\IdentityProblem;
+use FlexCrm\Modules\Identity\Domain\Problems\IdentityProblems;
 use FlexCrm\Modules\Identity\Domain\PatPolicy;
 
 final readonly class IdentityWireOperations
@@ -34,7 +34,7 @@ final readonly class IdentityWireOperations
     {
         $fields = get_object_vars($payload);
         if (array_diff(array_keys($fields), ['account_id', ...self::REQUEST_FIELDS[$operation]]) !== []) {
-            throw new IdentityProblem('validation_failed', 422);
+            throw IdentityProblems::forCode('validation_failed', 422);
         }
 
         return $fields;
@@ -44,7 +44,7 @@ final readonly class IdentityWireOperations
     {
         $actor = $call->context->actorId;
         if (!is_string($actor) || !Identifier::valid($actor)) {
-            throw new IdentityProblem('unauthenticated', 401);
+            throw IdentityProblems::forCode('unauthenticated', 401);
         }
 
         return match ($slug) {
@@ -52,9 +52,9 @@ final readonly class IdentityWireOperations
                 $this->reason($data), $this->actorTrace($data, 'revoked_by_identity_id', $call)),
             'issue-invitation' => $this->invitations->issue($account, $this->company($data, $call), self::id($data, 'target_role_id'),
                 $this->actor($data, 'invited_by_identity_id', $call), $this->email($data), $this->invitationTtl($data),
-                $key ?? throw new IdentityProblem('identity_proof_unavailable', 503)),
+                $key ?? throw IdentityProblems::forCode('identity_proof_unavailable', 503)),
             'mint-assertion' => $this->mint($data, $actor, $account,
-                $key ?? throw new IdentityProblem('identity_proof_unavailable', 503)),
+                $key ?? throw IdentityProblems::forCode('identity_proof_unavailable', 503)),
             'fetch-profile' => $this->profile(self::id($data, 'identity_id'), $account, $data),
             'list-tokens' => ['tokens' => $this->tokens->list($actor, $account)],
             'issue-token' => $this->tokens->issue($actor, $account, $this->company($data, $call), $this->role($data, $call),
@@ -67,7 +67,7 @@ final readonly class IdentityWireOperations
     private function mint(array $data, string $identity, string $account, array $key): array
     {
         if (array_key_exists('pat_id', $data) === array_key_exists('session_id', $data)) {
-            throw new IdentityProblem('validation_failed', 422);
+            throw IdentityProblems::forCode('validation_failed', 422);
         }
 
         return isset($data['pat_id'])
@@ -81,10 +81,10 @@ final readonly class IdentityWireOperations
         $profile = $this->identities->profile($identity);
         $minimum = array_key_exists('min_profile_version', $input) ? $input['min_profile_version'] : 1;
         if (!is_int($minimum) || $minimum < 1) {
-            throw new IdentityProblem('validation_failed', 422);
+            throw IdentityProblems::forCode('validation_failed', 422);
         }
         if ($profile['profile_version'] < $minimum) {
-            throw new IdentityProblem('profile_version_unavailable', 409);
+            throw IdentityProblems::forCode('profile_version_unavailable', 409);
         }
 
         return $profile;
@@ -101,14 +101,14 @@ final readonly class IdentityWireOperations
     {
         $id = $payload[$field] ?? null;
 
-        return Identifier::valid($id) ? $id : throw new IdentityProblem('validation_failed', 422);
+        return Identifier::valid($id) ? $id : throw IdentityProblems::forCode('validation_failed', 422);
     }
 
     private function actor(array $data, string $field, WireCall $call): string
     {
         $actor = self::id($data, $field);
 
-        return $actor === $call->context->actorId ? $actor : throw new IdentityProblem('identity_scope_mismatch', 403);
+        return $actor === $call->context->actorId ? $actor : throw IdentityProblems::forCode('identity_scope_mismatch', 403);
     }
 
     private function actorTrace(array $data, string $field, WireCall $call): string
@@ -122,14 +122,14 @@ final readonly class IdentityWireOperations
     {
         $id = self::id($data, 'company_id');
 
-        return $id === $call->context->companyId ? $id : throw new IdentityProblem('identity_scope_mismatch', 403);
+        return $id === $call->context->companyId ? $id : throw IdentityProblems::forCode('identity_scope_mismatch', 403);
     }
 
     private function role(array $data, WireCall $call): string
     {
         $id = self::id($data, 'active_role_id');
 
-        return $id === $call->context->activeRoleId ? $id : throw new IdentityProblem('identity_scope_mismatch', 403);
+        return $id === $call->context->activeRoleId ? $id : throw IdentityProblems::forCode('identity_scope_mismatch', 403);
     }
 
     private function reason(array $input): string
@@ -137,7 +137,7 @@ final readonly class IdentityWireOperations
         $value = $input['reason'] ?? null;
 
         return is_string($value) && in_array($value, ['member_removed', 'membership_revoked', 'security', 'offboarding'], true)
-            ? $value : throw new IdentityProblem('validation_failed', 422);
+            ? $value : throw IdentityProblems::forCode('validation_failed', 422);
     }
 
     private function email(array $input): string
@@ -145,20 +145,20 @@ final readonly class IdentityWireOperations
         $email = $input['delivery_email'] ?? null;
 
         return is_string($email) && strlen($email) <= 254 && filter_var($email, FILTER_VALIDATE_EMAIL)
-            ? $email : throw new IdentityProblem('validation_failed', 422);
+            ? $email : throw IdentityProblems::forCode('validation_failed', 422);
     }
 
     private function invitationTtl(array $input): int
     {
         $ttl = $input['expires_in_seconds'] ?? null;
 
-        return is_int($ttl) && $ttl >= 1 && $ttl <= 2147483647 ? $ttl : throw new IdentityProblem('validation_failed', 422);
+        return is_int($ttl) && $ttl >= 1 && $ttl <= 2147483647 ? $ttl : throw IdentityProblems::forCode('validation_failed', 422);
     }
 
     private function name(array $input): string
     {
         $name = $input['name'] ?? null;
 
-        return is_string($name) && trim($name) !== '' && strlen($name) <= 100 ? $name : throw new IdentityProblem('validation_failed', 422);
+        return is_string($name) && trim($name) !== '' && strlen($name) <= 100 ? $name : throw IdentityProblems::forCode('validation_failed', 422);
     }
 }

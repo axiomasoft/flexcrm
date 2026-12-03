@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\CrmCore\Feature\OrgStructure;
 
+use FlexChassis\Kernel\Problem\DomainProblem;
 use Closure;
 use FlexChassis\Kernel\Events\DomainEvent;
 use FlexChassis\Runtime\TenantSqlGuard;
@@ -14,13 +15,12 @@ use FlexChassis\Testing\PostgresAdmin;
 use FlexChassis\Testing\TestGuardConfig;
 use FlexChassis\Testing\TestRunJournal;
 use FlexCrm\Modules\Organization\Application\DepartmentTreeService;
-use FlexCrm\Modules\Organization\Application\Ports\DepartmentMemberRepositoryPort;
-use FlexCrm\Modules\Organization\Application\Ports\DepartmentRepositoryPort;
-use FlexCrm\Modules\Organization\Application\Ports\OrgOutboxPort;
-use FlexCrm\Modules\Organization\Application\Ports\OrgTransactionPort;
+use FlexCrm\Modules\Organization\Application\Ports\DepartmentMemberRepository;
+use FlexCrm\Modules\Organization\Application\Ports\DepartmentRepository;
+use FlexCrm\Modules\Organization\Application\Ports\OrgOutbox;
+use FlexCrm\Modules\Organization\Application\Ports\OrgTransaction;
 use FlexCrm\Modules\Organization\Contracts\Data\DepartmentMemberRecord;
 use FlexCrm\Modules\Organization\Contracts\Data\OrgActorContext;
-use FlexCrm\Modules\Organization\Contracts\Exceptions\OrgValidationException;
 use FlexCrm\Modules\Organization\Domain\OrgDomainEvent;
 use FlexCrm\Modules\Organization\Domain\OrgIdentifier;
 use FlexCrm\Modules\Organization\Infrastructure\Outbox\OutboxOrgEventPublisher;
@@ -63,13 +63,13 @@ final class OrgDepartmentManyToManyTest extends TestCase
     public function test_assign_member_rejects_invalid_role_and_emits_added_and_role_changed_events(): void
     {
         $events = [];
-        $tx = $this->createStub(OrgTransactionPort::class);
+        $tx = $this->createStub(OrgTransaction::class);
         $tx->method('run')->willReturnCallback(static fn (callable $fn) => $fn());
         $tx->method('acquireAdvisoryXactLock')->willReturn(true);
-        $deptRepo = $this->createStub(DepartmentRepositoryPort::class);
+        $deptRepo = $this->createStub(DepartmentRepository::class);
         $deptRepo->method('currentOrgEpoch')->willReturn(7);
 
-        $memberRepo = new class implements DepartmentMemberRepositoryPort {
+        $memberRepo = new class implements DepartmentMemberRepository {
             /** @var array<string, DepartmentMemberRecord> */
             private array $rows = [];
 
@@ -96,7 +96,7 @@ final class OrgDepartmentManyToManyTest extends TestCase
             }
         };
 
-        $outbox = new class($events) implements OrgOutboxPort {
+        $outbox = new class($events) implements OrgOutbox {
             /** @param list<array{string, int}> $events */
             public function __construct(public array &$events) {}
 
@@ -123,7 +123,7 @@ final class OrgDepartmentManyToManyTest extends TestCase
         self::assertSame('deputy', $promoted->role);
         self::assertSame([['org.department_member.added', 1], ['org.department_member.role_changed', 2]], $events);
 
-        $this->expectException(OrgValidationException::class);
+        $this->expectException(DomainProblem::class);
         $svc->assignMember($ctx, $ctx->companyId, '0194f3a0-0001-7000-8000-000000000021', $ctx->actorId, 'superuser', false);
     }
 
@@ -145,8 +145,8 @@ final class OrgDepartmentManyToManyTest extends TestCase
                 $publisher->publish(new OrgActorContext($accountId, $companyId, 'scoped', $actorId, actorType: $type),
                     $event, 1, 1, $companyId);
                 self::fail('The outbox accepted an attributable event without an active role.');
-            } catch (OrgValidationException $error) {
-                self::assertSame(422, $error->status);
+            } catch (DomainProblem $error) {
+                self::assertSame(422, $error->httpStatus());
             }
         }
     }

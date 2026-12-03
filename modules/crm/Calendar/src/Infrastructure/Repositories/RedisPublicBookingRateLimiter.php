@@ -6,7 +6,8 @@ namespace FlexCrm\Modules\Calendar\Infrastructure\Repositories;
 
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
 use FlexCrm\Modules\Calendar\Contracts\PublicBookingRateLimiter;
-use FlexCrm\Modules\Calendar\Domain\CalendarProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Calendar\Domain\Problems\CalendarProblems;
 use Illuminate\Contracts\Redis\Factory;
 use LogicException;
 
@@ -31,10 +32,10 @@ final readonly class RedisPublicBookingRateLimiter implements PublicBookingRateL
             return retry
             LUA, 2, $prefix.hash('sha256', $ip), $prefix.'all', 60, 300);
         if (!is_int($retry) && !is_string($retry)) {
-            throw new CalendarProblem('cal.booking.unavailable', 503, 'Public booking is temporarily unavailable.');
+            throw CalendarProblems::fromCode('cal.booking.unavailable', 503, 'Public booking is temporarily unavailable.');
         }
         if ((int) $retry > 0) {
-            throw new CalendarProblem('cal.booking.rate_limited', 429, 'Public booking rate limit exceeded.');
+            throw CalendarProblems::fromCode('cal.booking.rate_limited', 429, 'Public booking rate limit exceeded.');
         }
     }
 }

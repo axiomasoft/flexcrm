@@ -21,10 +21,10 @@ use FlexCrm\Modules\Entitlements\Infrastructure\Snapshot\AccountOverrideService;
 use FlexCrm\Modules\Entitlements\Infrastructure\Snapshot\Ed25519SnapshotSigner;
 use FlexCrm\Modules\Entitlements\Infrastructure\Snapshot\PolicyEpochPublisher;
 use FlexCrm\Modules\Entitlements\Presentation\Snapshot\EntitlementsInternalWireController;
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Organization\Infrastructure\Entitlements\Ed25519SnapshotVerifier;
 use FlexCrm\Modules\Organization\Infrastructure\Entitlements\TenantEntitlementCacheRepository;
-use FlexCrm\Modules\Provisioning\Contracts\EntitlementSeedingPort;
-use FlexCrm\Modules\Provisioning\Contracts\ProvisioningProblem;
+use FlexCrm\Modules\Provisioning\Contracts\EntitlementSeeder;
 use FlexCrm\Modules\Provisioning\Infrastructure\TarifflerEntitlementSeedingAdapter;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Database\PostgresConnection;
@@ -91,7 +91,7 @@ final class ProvisioningRealTarifflerWiringTest extends TestCase
                 self::assertSame($uri, $routes->getByName('cp.entitlements.'.$operation)?->uri());
             }
             self::assertInstanceOf(EntitlementsInternalWireController::class, $app->make(EntitlementsInternalWireController::class));
-            $adapter = $app->make(EntitlementSeedingPort::class);
+            $adapter = $app->make(EntitlementSeeder::class);
             self::assertInstanceOf(TarifflerEntitlementSeedingAdapter::class, $adapter);
             $body = $this->scenario();
             $funded = $body;
@@ -99,9 +99,10 @@ final class ProvisioningRealTarifflerWiringTest extends TestCase
             try {
                 $adapter->reserve(ProvisioningTestInput::decode(ProvisioningTestInput::json($funded)), SnapshotTestKeys::ACCOUNT);
                 self::fail('M1 accepted the unavailable funding mode.');
-            } catch (ProvisioningProblem $problem) {
-                self::assertSame('funding_mode_unavailable', $problem->errorCode);
-                self::assertFalse($problem->retryable);
+            } catch (DomainProblem $problem) {
+                self::assertSame('provisioning.funding_mode_unavailable', $problem->errorCode);
+                self::assertSame('funding_mode_unavailable', $problem->legacyV1Code());
+                self::assertFalse($problem->isRetryable());
             }
             $admission = $fixture->admit($body);
             $account = $centralDb->table('provisioning.cp_provisioning_sagas')->where('id', $admission['saga_id'])->value('account_id');

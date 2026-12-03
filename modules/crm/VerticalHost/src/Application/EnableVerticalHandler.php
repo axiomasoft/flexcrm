@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\VerticalHost\Application;
 
 use FlexChassis\Wire\WireError;
-use FlexCrm\Modules\Organization\Contracts\AccessProofContract;
+use FlexCrm\Modules\Organization\Contracts\AccessProof;
 use FlexCrm\Modules\Organization\Contracts\VerticalSlotReader;
 use FlexCrm\Modules\VerticalHost\Contracts\VerticalDescriptor;
 use FlexCrm\Modules\VerticalHost\Domain\VerticalLifecyclePhase as Phase;
@@ -23,7 +23,7 @@ final readonly class EnableVerticalHandler
         private ModuleLifecycle $lifecycle,
     ) {}
 
-    public function __invoke(VerticalDescriptor $descriptor, AccessProofContract $proof): void
+    public function __invoke(VerticalDescriptor $descriptor, AccessProof $proof): void
     {
         if ($this->slots->verticalSlotState($proof->accountId(), $descriptor->slot, true, $proof->policyEpoch()) !== 'active') {
             throw new WireError('tariff_slot_disabled', 403, 'The vertical slot is inactive.');

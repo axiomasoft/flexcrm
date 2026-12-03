@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Provisioning\Application\Actions;
 
-use FlexCrm\Modules\Provisioning\Application\Ports\ClusterPlacementRepositoryPort;
+use FlexCrm\Modules\Provisioning\Application\Ports\ClusterPlacementRepository;
 use FlexCrm\Modules\Provisioning\Contracts\ProvisionAccountCommand;
 use FlexCrm\Modules\Provisioning\Domain\ProvisioningSaga;
 
 final readonly class SelectClusterPlacementAction
 {
-    public function __construct(private ClusterPlacementRepositoryPort $placements) {}
+    public function __construct(private ClusterPlacementRepository $placements) {}
 
     public function __invoke(ProvisioningSaga $saga, ProvisionAccountCommand $command): bool
     {

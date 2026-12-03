@@ -21,7 +21,7 @@ use FlexChassis\Wire\WireError;
 use FlexChassis\Wire\WireProtocol;
 use FlexCrm\ControlPlane\Tests\Feature\GlobalIdentity\IdentityFeatureHarness;
 use FlexCrm\ControlPlane\Tests\Feature\Provisioning\ProvisioningPgFixture;
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Entitlements\Application\Snapshot\SignedSnapshot;
 use FlexCrm\Modules\Entitlements\Application\Snapshot\SnapshotPolicy;
 use FlexCrm\Modules\Entitlements\Application\TariffCatalogSeeder;
@@ -266,7 +266,7 @@ final class SixStageSecurityMatrixE2eTest extends SecurityHttpTestCase
 
         $this->inRole($proof, function (): void {
             try {
-                $this->app->make(AccessPipelinePort::class)->prepare('cns.estimate.view', ['id'],
+                $this->app->make(AccessPipeline::class)->prepare('cns.estimate.view', ['id'],
                     feature: 'vert.construction.enabled', collection: true);
                 self::fail('The owner crossed the unpurchased construction gate.');
             } catch (WireError $error) {

@@ -4,17 +4,19 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Commerce\Application\Services;
 
-use FlexCrm\Modules\Commerce\Contracts\QuoteDealSyncPort;
-use FlexCrm\Modules\Commerce\Contracts\TenantCommercePort;
+use FlexCrm\Modules\Commerce\Infrastructure\CommercePersistenceErrorMapper;
+use FlexCrm\Modules\Commerce\Contracts\QuoteDealSync;
+use FlexCrm\Modules\Commerce\Contracts\CommerceGateway;
 use FlexCrm\Modules\Commerce\Domain\StoreScopeGuard;
-use FlexCrm\Modules\Commerce\Domain\TenantCommerceException;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Commerce\Domain\Problems\CommerceProblems;
 
 final readonly class B2bQuoteWorkflowHandler
 {
     public function __construct(
-        private TenantCommercePort $commerce,
+        private CommerceGateway $commerce,
         private StoreScopeGuard $scope,
-        private QuoteDealSyncPort $deals,
+        private QuoteDealSync $deals,
     ) {}
 
     public function execute(array $store, string $operation, ?string $id, array $input): array
@@ -30,24 +32,24 @@ final readonly class B2bQuoteWorkflowHandler
                 }
             }
 
-            throw TenantCommerceException::missing();
+            throw CommerceProblems::missing();
         }
         $kind = match ($operation) {
             'stage', 'cancel' => 'quote_request',
             'update', 'approve' => 'staged_quote',
             'renegotiate' => 'negotiated_quote',
             'request' => null,
-            default => throw TenantCommerceException::invalid(),
+            default => throw CommerceProblems::invalid(),
         };
         $quote = $kind === null ? null : $this->scope->requireRecord($store, $kind, $id, lock: true);
         $deal = $kind === null ? $input['deal_id'] : $this->commerce->linkedDeal($store, $kind, $id);
         if ($deal === null) {
-            throw TenantCommerceException::missing();
+            throw CommerceProblems::missing();
         }
         if ($kind === null) {
             $terms = $this->deals->fxTerms($store, $deal);
             if ($terms['status'] !== 'open' || $terms['commerz_order_id'] !== null || $terms['currency'] !== ($input['currency'] ?? $store['default_currency'])) {
-                throw TenantCommerceException::conflict();
+                throw CommerceProblems::conflict();
             }
         }
         $result = $this->commerce->changeQuote($store, $operation, $quote, $input);

@@ -5,11 +5,14 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\VerticalHost\Infrastructure;
 
 use Closure;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexChassis\Runtime\Http\ProblemProjector;
+use FlexChassis\Runtime\Http\ProblemProjectorConfig;
 use FlexChassis\Wire\WireError;
-use FlexCrm\Modules\Organization\Contracts\AccessProofContract;
+use FlexCrm\Modules\Organization\Contracts\AccessProof;
 use FlexCrm\Modules\Organization\Contracts\VerticalSlotReader;
+use FlexCrm\Modules\VerticalHost\Domain\Problems\VerticalHostProblems;
 use FlexCrm\Modules\VerticalHost\Domain\VerticalLifecyclePhase;
-use FlexCrm\Modules\VerticalHost\Presentation\Http\Resources\VerticalProblem;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -29,9 +32,9 @@ final readonly class VerticalSlotTariffMiddleware
     public function handle(Request $request, Closure $next, string $slug): Response
     {
         $descriptor = $this->registry->get($slug);
-        $proof = $request->attributes->get(AccessProofContract::REQUEST_ATTRIBUTE);
-        if ($descriptor === null || !$proof instanceof AccessProofContract) {
-            return VerticalProblem::response(403, 'vertical_access_denied');
+        $proof = $request->attributes->get(AccessProof::REQUEST_ATTRIBUTE);
+        if ($descriptor === null || !$proof instanceof AccessProof) {
+            return self::project($request, VerticalHostProblems::fromCode('vertical_access_denied', 403));
         }
 
         try {
@@ -40,15 +43,26 @@ final readonly class VerticalSlotTariffMiddleware
             $write = !$request->isMethodSafe();
             $problem = $phase->accessProblem($write);
             if ($problem !== null) {
-                return VerticalProblem::response(...$problem);
+                return self::project($request, VerticalHostProblems::fromCode($problem[1], $problem[0]));
             }
             $slot = $this->slots->verticalSlotState($proof->accountId(), $descriptor->slot, $write, $proof->policyEpoch());
             $problem = self::slotProblem($phase, $slot, $write);
 
-            return $problem === null ? $next($request) : VerticalProblem::response(...$problem);
+            return $problem === null ? $next($request) : self::project($request, VerticalHostProblems::fromCode($problem[1], $problem[0]));
         } catch (WireError $error) {
-            return VerticalProblem::response($error->status, $error->errorCode);
+            return self::project($request, VerticalHostProblems::fromCode($error->errorCode, $error->status));
         }
+    }
+
+    private static function project(Request $request, DomainProblem $problem): Response
+    {
+        $trace = $request->headers->get('traceparent');
+        $traceId = is_string($trace) && preg_match('/\A00-([a-f0-9]{32})-[a-f0-9]{16}-[a-f0-9]{2}\z/', $trace, $m) === 1
+            ? $m[1]
+            : bin2hex(random_bytes(16));
+
+        return (new ProblemProjector(new ProblemProjectorConfig(errorUrnPrefix: 'urn:flexcrm:error:')))
+            ->toRestResponse($problem, $traceId, $request->getPathInfo());
     }
 
     /** @return array{int, string}|null */

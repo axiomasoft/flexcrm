@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Sales\Tests\Unit;
 
 use DateTimeImmutable;
-use FlexCrm\Modules\Sales\Contracts\CrmProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Sales\Contracts\TimelineEntryDto;
 use FlexCrm\Modules\Sales\Domain\Activity\ActivityInput;
 use FlexCrm\Modules\Sales\Domain\Conversation\ConversationChannel;
@@ -56,27 +56,27 @@ final class TimelineInboxRulesTest extends TestCase
 
     public function testPrivateEntriesRequireAnAuthor(): void
     {
-        $this->expectException(CrmProblem::class);
+        $this->expectException(DomainProblem::class);
         new TimelineEntryDto(self::ID, new DateTimeImmutable(), 'tsk.closed', TimelineVisibility::PrivateAuthor,
             'crm', [new TimelineTarget('deal', self::ID)]);
     }
 
     public function testProducersCannotAppendEditableNotes(): void
     {
-        $this->expectException(CrmProblem::class);
+        $this->expectException(DomainProblem::class);
         new TimelineEntryDto(self::ID, new DateTimeImmutable(), 'note', TimelineVisibility::Record,
             'comms', [new TimelineTarget('deal', self::ID)], self::ID, self::ID);
     }
 
     public function testEmailDedupeKeyCannotBeAnArray(): void
     {
-        $this->expectException(CrmProblem::class);
+        $this->expectException(DomainProblem::class);
         new ActivityInput('email', 'done', 'in', 'Subject', [new TimelineTarget('deal', self::ID)], emailMeta: ['message_id' => ['a', 'b']]);
     }
 
     public function testActivityRequiresAValidatedTarget(): void
     {
-        $this->expectException(CrmProblem::class);
+        $this->expectException(DomainProblem::class);
         new ActivityInput('call', 'done', 'in', 'Subject', []);
     }
 

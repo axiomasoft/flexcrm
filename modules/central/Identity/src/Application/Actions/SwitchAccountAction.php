@@ -5,22 +5,22 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Identity\Application\Actions;
 
 use FlexCrm\Modules\Identity\Application\Ed25519AssertionIssuer;
-use FlexCrm\Modules\Identity\Application\Ports\ClockPort;
-use FlexCrm\Modules\Identity\Application\Ports\IdentityRepositoryPort;
-use FlexCrm\Modules\Identity\Application\Ports\MembershipRepositoryPort;
-use FlexCrm\Modules\Identity\Application\Ports\SessionRepositoryPort;
-use FlexCrm\Modules\Identity\Application\Ports\TransactionManagerPort;
-use FlexCrm\Modules\Identity\Domain\IdentityProblem;
+use FlexCrm\Modules\Identity\Application\Ports\Clock;
+use FlexCrm\Modules\Identity\Application\Ports\IdentityRepository;
+use FlexCrm\Modules\Identity\Application\Ports\MembershipRepository;
+use FlexCrm\Modules\Identity\Application\Ports\SessionRepository;
+use FlexCrm\Modules\Identity\Application\Ports\TransactionManager;
+use FlexCrm\Modules\Identity\Domain\Problems\IdentityProblems;
 
 final readonly class SwitchAccountAction
 {
     public function __construct(
-        private TransactionManagerPort $transactions,
-        private IdentityRepositoryPort $identities,
-        private MembershipRepositoryPort $memberships,
-        private SessionRepositoryPort $sessions,
+        private TransactionManager $transactions,
+        private IdentityRepository $identities,
+        private MembershipRepository $memberships,
+        private SessionRepository $sessions,
         private Ed25519AssertionIssuer $assertions,
-        private ClockPort $clock,
+        private Clock $clock,
     ) {}
 
     /**
@@ -33,11 +33,11 @@ final readonly class SwitchAccountAction
             $principal = $this->identities->lockActiveById($identity);
             $now = $this->clock->now();
             if ($this->sessions->findLiveSession($identity, $sessionId, $now) === null) {
-                throw new IdentityProblem('unauthenticated', 401);
+                throw IdentityProblems::forCode('unauthenticated', 401);
             }
             $membership = $this->memberships->requireActiveAccount($identity, $account);
             if ($company !== null && $company !== $membership->last_company_id) {
-                throw new IdentityProblem('company_scope_unverified', 403);
+                throw IdentityProblems::forCode('company_scope_unverified', 403);
             }
             $company ??= $membership->last_company_id;
             $this->sessions->updateActiveScope($sessionId, $account, $company);

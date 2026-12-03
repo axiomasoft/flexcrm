@@ -5,11 +5,12 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Calendar\Infrastructure\Repositories;
 
 use DateTimeImmutable;
-use FlexCrm\Modules\Calendar\Contracts\ResourceBookingPort;
-use FlexCrm\Modules\Calendar\Domain\CalendarProblem;
+use FlexCrm\Modules\Calendar\Contracts\ResourceBooking;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Calendar\Domain\Problems\CalendarProblems;
 use Illuminate\Database\Connection;
 
-final class PgResourceBookingRepository implements ResourceBookingPort
+final class PgResourceBookingRepository implements ResourceBooking
 {
     public function book(Connection $db, string $company, string $actor, string $resource, ?string $event,
         DateTimeImmutable $from, DateTimeImmutable $until, string $key, ?DateTimeImmutable $heldUntil): array
@@ -56,7 +57,7 @@ final class PgResourceBookingRepository implements ResourceBookingPort
     {
         if ($row->resource_id !== $resource || $row->event_id !== $event
             || new DateTimeImmutable($row->starts_at) != $from || new DateTimeImmutable($row->ends_at) != $until) {
-            throw new CalendarProblem('idempotency_payload_mismatch', 409, 'The booking key is already in use.');
+            throw CalendarProblems::fromCode('idempotency_payload_mismatch', 409, 'The booking key is already in use.');
         }
 
         return (array) $row;

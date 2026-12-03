@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Sales\Presentation\Http\Controllers;
 
 use FlexCrm\Modules\Sales\Application\Relation\Actions\ManageRelations;
-use FlexCrm\Modules\Sales\Contracts\CrmProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -35,7 +36,7 @@ final readonly class RelationController
             'metadata' => ['sometimes', 'array'],
         ]);
         if ($input === [] || isset($input['metadata']) && $input['metadata'] !== [] && array_is_list($input['metadata'])) {
-            throw CrmProblem::invalidInput();
+            throw SalesProblems::invalidInput();
         }
         foreach (['source_id', 'target_id'] as $field) {
             if (isset($input[$field])) {

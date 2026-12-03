@@ -16,8 +16,8 @@ use FlexChassis\Runtime\QueueRegistry;
 use FlexChassis\Runtime\Tenancy\QueueBoundaryFactory;
 use FlexChassis\Wire\WireError;
 use FlexCrm\Modules\Access\Application\ActiveRoleSwitchService;
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
-use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcerPort;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
+use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer;
 use FlexCrm\Modules\Access\Infrastructure\AzGuard\Panels\CrmUserSubject;
 use FlexCrm\Modules\Access\Infrastructure\AzGuard\Panels\FlexCrmAccessPanelProvider;
 use FlexCrm\Modules\Access\Infrastructure\AzGuard\TenantDynamicConnectionResolver;
@@ -162,7 +162,7 @@ final class AdminAccountantSwitchIsolationE2eTest extends SecurityHttpTestCase
                     $previous = $this->app->make('request');
                     $this->app->instance('request', $request);
                     try {
-                        return $this->app->make(AccessPipelinePort::class)->prepare('crm.deal.view', ['stage'], collection: true)->activeRoleId;
+                        return $this->app->make(AccessPipeline::class)->prepare('crm.deal.view', ['stage'], collection: true)->activeRoleId;
                     } finally {
                         $this->app->instance('request', $previous);
                     }
@@ -228,7 +228,7 @@ final class AdminAccountantSwitchIsolationE2eTest extends SecurityHttpTestCase
     {
         return $this->inRole($proof, function (): array {
             $db = $this->app->make(TenantDynamicConnectionResolver::class)->connection();
-            $pipeline = $this->app->make(AccessPipelinePort::class);
+            $pipeline = $this->app->make(AccessPipeline::class);
             $prepared = $pipeline->prepare('crm.deal.view', ['stage'], collection: true);
             $panelProvider = new FlexCrmAccessPanelProvider($this->app);
             $query = $panelProvider->withReadSnapshot($db, 'crm.deal.view', null, false, null, function () use ($db) {
@@ -256,8 +256,8 @@ final class AdminAccountantSwitchIsolationE2eTest extends SecurityHttpTestCase
     {
         $queryField = $role === 'accountant' ? 'contact.phone' : 'cost_price';
         $this->inRole($proof, function () use ($role, $queryField): void {
-            $pipeline = $this->app->make(AccessPipelinePort::class);
-            $enforcer = $this->app->make(FieldPolicyEnforcerPort::class);
+            $pipeline = $this->app->make(AccessPipeline::class);
+            $enforcer = $this->app->make(FieldPolicyEnforcer::class);
             $prepared = $pipeline->prepare('crm.deal.view', self::FIELDS, collection: true);
             $read = $enforcer->projectRead($prepared->fields, self::RECORD);
             $ai = $enforcer->redactForAi($prepared->fields, self::RECORD);

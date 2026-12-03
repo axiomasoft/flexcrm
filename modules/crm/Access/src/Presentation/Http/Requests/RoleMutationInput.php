@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Access\Presentation\Http\Requests;
 
-use FlexCrm\Modules\Organization\Contracts\HttpProblemException;
+use FlexCrm\Modules\Access\Domain\Problems\AccessControlProblems;
 use Illuminate\Http\Request;
 use LogicException;
 
@@ -18,19 +18,19 @@ final class RoleMutationInput
                 AccessCheckInput::keys($input, ['code', 'name'], ['scope_ceiling']);
                 if (!is_string($input['code']) || preg_match('/\A[a-z][a-z0-9_]{1,63}\z/', $input['code']) !== 1
                     || !is_string($input['name']) || trim($input['name']) === '' || mb_strlen($input['name']) > 160) {
-                    throw new HttpProblemException('validation_failed', 422);
+                    throw AccessControlProblems::fromCode('validation_failed', 422);
                 }
                 break;
             case 'permissions':
                 AccessCheckInput::keys($input, ['permissions'], ['scope_ceiling']);
                 if (!is_array($input['permissions']) || !array_is_list($input['permissions']) || count($input['permissions']) > 500) {
-                    throw new HttpProblemException('validation_failed', 422);
+                    throw AccessControlProblems::fromCode('validation_failed', 422);
                 }
                 $permissions = [];
                 foreach ($input['permissions'] as $grant) {
                     $permission = PermissionGrantInput::parse($grant);
                     if (isset($permissions[$permission['permission_key']])) {
-                        throw new HttpProblemException('validation_failed', 422);
+                        throw AccessControlProblems::fromCode('validation_failed', 422);
                     }
                     $permissions[$permission['permission_key']] = $permission;
                 }
@@ -44,7 +44,7 @@ final class RoleMutationInput
                     AccessRequestReader::id($input['department_id']);
                 }
                 if (array_key_exists('is_default', $input) && !is_bool($input['is_default'])) {
-                    throw new HttpProblemException('validation_failed', 422);
+                    throw AccessControlProblems::fromCode('validation_failed', 422);
                 }
                 break;
             case 'switch':

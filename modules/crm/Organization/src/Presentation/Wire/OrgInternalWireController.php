@@ -4,18 +4,18 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Presentation\Wire;
 
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Wire\Client\WireDeadlineBudget;
 use FlexChassis\Wire\Server\WireCall;
 use FlexChassis\Wire\WireError;
-use FlexCrm\Modules\Organization\Contracts\HttpProblemException;
 use FlexChassis\Wire\WireOperation;
 use FlexChassis\Wire\WireProtocol;
 use FlexChassis\Wire\WireRequest;
 use FlexChassis\Wire\WireResponse;
 use FlexChassis\Wire\WireResult;
 use FlexCrm\Modules\Organization\Application\InvitationService;
-use FlexCrm\Modules\Organization\Application\Ports\OrgTransactionPort;
-use FlexCrm\Modules\Organization\Application\Ports\OrgDirectoryRepositoryPort;
+use FlexCrm\Modules\Organization\Application\Ports\OrgTransaction;
+use FlexCrm\Modules\Organization\Application\Ports\OrgDirectoryRepository;
 use FlexCrm\Modules\Organization\Infrastructure\Wire\ControlPlaneIdentityWireClient;
 use FlexCrm\Modules\Organization\Presentation\Http\Requests\OrgRequest;
 use Illuminate\Contracts\Cache\Factory as CacheFactory;
@@ -34,8 +34,8 @@ final readonly class OrgInternalWireController
     public function __construct(
         private WireProtocol $wire,
         private ControlPlaneIdentityWireClient $client,
-        private OrgTransactionPort $transactions,
-        private OrgDirectoryRepositoryPort $directory,
+        private OrgTransaction $transactions,
+        private OrgDirectoryRepository $directory,
         private CacheFactory $cache,
         private InvitationService $invitations,
     ) {}
@@ -82,13 +82,11 @@ final readonly class OrgInternalWireController
             $result = WireResult::applied((object) $data);
         } catch (WireError $error) {
             $result = $this->wire->failure($error, $call->traceparent);
-        } catch (HttpProblemException $error) {
+        } catch (DomainProblem $error) {
             $result = $this->wire->failure(
-                new WireError($error->errorCode, $error->status, $error->getMessage(), $error->retryable),
+                new WireError($error->errorCode, $error->httpStatus(), $error->getMessage(), $error->isRetryable()),
                 $call->traceparent,
             );
-        } catch (\FlexCrm\Modules\Organization\Presentation\Http\Requests\OrgProblem) {
-            $result = $this->wire->failure(new WireError('validation_failed', 422, 'Invalid Org Wire input.'), $call->traceparent);
         } catch (QueryException $error) {
             $result = $this->wire->failure(($error->errorInfo[0] ?? null) === '57014' ? WireDeadlineBudget::exceeded() : self::unavailable(),
                 $call->traceparent);

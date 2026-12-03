@@ -21,8 +21,8 @@ use FlexCrm\Modules\DocumentVault\Contracts\TusUploadRepository;
 use FlexCrm\Modules\DocumentVault\Contracts\UploadScanner;
 use FlexCrm\Modules\DocumentVault\Contracts\VaultKeyManagement;
 use FlexCrm\Modules\DocumentVault\Domain\Custody\BlobRetention;
-use FlexCrm\Modules\DocumentVault\Infrastructure\Http\RenderVaultProblem;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Http\VaultUploadController;
+use FlexCrm\Modules\DocumentVault\Presentation\Http\Middleware\FilesHttpBoundary;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\Repositories\TusIdempotencyRegistry;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\Repositories\VaulterTusUploadRepository;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\VaultTransaction;
@@ -65,11 +65,12 @@ final class TusIdempotencyBeforeExpiryAndGcTest extends TestCase
         VaultDatabaseFixture::run($this, function (Application $app, Connection $db): void {
             $request = $this->expiredUpload($db, 'new-key', UploadStatus::Initiated);
             $controller = $this->controller($app);
-            $response = (new RenderVaultProblem())->handle($request, $controller->complete(...));
+            $response = (new FilesHttpBoundary())->handle($request, $controller->complete(...));
 
             self::assertSame(422, $response->getStatusCode());
             $problem = json_decode($response->getContent(), true, flags: JSON_THROW_ON_ERROR);
-            self::assertSame('upload_session_expired', $problem['code']);
+            self::assertSame('files.upload_session_expired', $problem['error_code']);
+            self::assertSame('upload_session_expired', $problem['legacy_error_code']);
             self::assertFalse($problem['retryable']);
         });
     }

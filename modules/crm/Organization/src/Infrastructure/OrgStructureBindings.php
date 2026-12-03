@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Infrastructure;
 
-use FlexCrm\Modules\Organization\Application\Ports\OrgDirectoryRepositoryPort;
-use FlexCrm\Modules\Organization\Application\Ports\OrgDirectoryWriterPort;
+use FlexCrm\Modules\Organization\Application\Ports\OrgDirectoryRepository;
+use FlexCrm\Modules\Organization\Application\Ports\OrgDirectoryWriter;
 use FlexCrm\Modules\Organization\Infrastructure\Repositories\PgOrgDirectoryRepository;
 use FlexCrm\Modules\Organization\Infrastructure\Repositories\PgOrgDirectoryWriter;
 use App\Tenancy\FlexCrmTenantSqlTransaction;
@@ -29,33 +29,32 @@ use FlexCrm\Modules\Organization\Application\CompanyTreeService;
 use FlexCrm\Modules\Organization\Application\DepartmentTreeService;
 use FlexCrm\Modules\Organization\Application\OrgSettingsCascadeService;
 use FlexCrm\Modules\Organization\Application\OrgUserSyncService;
-use FlexCrm\Modules\Organization\Application\Ports\ControlPlaneSessionClientPort;
-use FlexCrm\Modules\Organization\Application\Ports\CustodyEffectStorePort;
-use FlexCrm\Modules\Organization\Application\Ports\CustodyIntentPort;
-use FlexCrm\Modules\Organization\Application\Ports\IdentityWireGatewayPort;
-use FlexCrm\Modules\Organization\Application\Ports\OrgCachePort;
-use FlexCrm\Modules\Organization\Application\Ports\OrgInvitationRepositoryPort;
-use FlexCrm\Modules\Organization\Application\Ports\OrgMemberRepositoryPort;
-use FlexCrm\Modules\Organization\Application\Ports\OverQuotaFreezeRepositoryPort;
-use FlexCrm\Modules\Organization\Application\Ports\SearchExtensionRegistryPort;
-use FlexCrm\Modules\Organization\Application\Ports\CompanyRepositoryPort;
-use FlexCrm\Modules\Organization\Application\Ports\DepartmentMemberRepositoryPort;
-use FlexCrm\Modules\Organization\Application\Ports\DepartmentRepositoryPort;
-use FlexCrm\Modules\Organization\Application\Ports\OrgOutboxPort;
-use FlexCrm\Modules\Organization\Application\Ports\OrgSettingsRepositoryPort;
-use FlexCrm\Modules\Organization\Application\Ports\OrgTransactionPort;
-use FlexCrm\Modules\Organization\Application\Ports\OrgUserRepositoryPort;
-use FlexCrm\Modules\Organization\Application\Ports\ProfileLookupPort;
-use FlexCrm\Modules\Organization\Application\Ports\SettingManifestDefaultsPort;
-use FlexCrm\Modules\Organization\Application\Ports\SettingsCachePort;
-use FlexCrm\Modules\Organization\Application\Ports\SettingsCipherPort;
-use FlexCrm\Modules\Organization\Application\Ports\UuidGeneratorPort;
-use FlexCrm\Modules\Organization\Contracts\CompanyTreeServiceInterface;
-use FlexCrm\Modules\Organization\Contracts\SignedSnapshotVerifierInterface;
-use FlexCrm\Modules\Organization\Contracts\UuidGeneratorInterface;
-use FlexCrm\Modules\Organization\Contracts\DepartmentTreeServiceInterface;
-use FlexCrm\Modules\Organization\Contracts\OrgSettingsCascadeInterface;
-use FlexCrm\Modules\Organization\Contracts\Search\SearchReadProjectorPort;
+use FlexCrm\Modules\Organization\Application\Ports\ControlPlaneSessionClient;
+use FlexCrm\Modules\Organization\Application\Ports\CustodyEffectStore;
+use FlexCrm\Modules\Organization\Application\Ports\CustodyIntentStore;
+use FlexCrm\Modules\Organization\Application\Ports\IdentityWireGateway;
+use FlexCrm\Modules\Organization\Application\Ports\OrgCache;
+use FlexCrm\Modules\Organization\Application\Ports\OrgInvitationRepository;
+use FlexCrm\Modules\Organization\Application\Ports\OrgMemberRepository;
+use FlexCrm\Modules\Organization\Application\Ports\OverQuotaFreezeRepository;
+use FlexCrm\Modules\Organization\Application\Ports\SearchExtensionRegistry;
+use FlexCrm\Modules\Organization\Application\Ports\CompanyRepository;
+use FlexCrm\Modules\Organization\Application\Ports\DepartmentMemberRepository;
+use FlexCrm\Modules\Organization\Application\Ports\DepartmentRepository;
+use FlexCrm\Modules\Organization\Application\Ports\OrgOutbox;
+use FlexCrm\Modules\Organization\Application\Ports\OrgSettingsRepository;
+use FlexCrm\Modules\Organization\Application\Ports\OrgTransaction;
+use FlexCrm\Modules\Organization\Application\Ports\OrgUserRepository;
+use FlexCrm\Modules\Organization\Application\Ports\ProfileLookup;
+use FlexCrm\Modules\Organization\Application\Ports\SettingManifestDefaults;
+use FlexCrm\Modules\Organization\Application\Ports\SettingsCache;
+use FlexCrm\Modules\Organization\Application\Ports\SettingsCipher;
+use FlexCrm\Modules\Organization\Contracts\CompanyTreeService as CompanyTreeServiceApi;
+use FlexCrm\Modules\Organization\Contracts\SignedSnapshotVerifier;
+use FlexCrm\Modules\Organization\Contracts\UuidGenerator;
+use FlexCrm\Modules\Organization\Contracts\DepartmentTreeService as DepartmentTreeServiceApi;
+use FlexCrm\Modules\Organization\Contracts\SettingsCascade;
+use FlexCrm\Modules\Organization\Contracts\Search\SearchReadProjector;
 use FlexCrm\Modules\Organization\Infrastructure\Wire\CentralSessionClient;
 use FlexCrm\Modules\Organization\Infrastructure\Repositories\PgCustodyRepository;
 use FlexCrm\Modules\Organization\Infrastructure\Repositories\TenantCacheRepository;
@@ -121,19 +120,18 @@ final class OrgStructureBindings
             $c->make(FlexCrmTenantSqlTransaction::class)->run(...),
             $c->make(TenantSqlGuard::class),
         ));
-        $app->alias(PgOrgTransactionManager::class, OrgTransactionPort::class);
+        $app->alias(PgOrgTransactionManager::class, OrgTransaction::class);
         $app->alias(PgOrgTransactionManager::class, ScopedDatabasePort::class);
-        $app->singleton(CompanyRepositoryPort::class, PgCompanyRepository::class);
-        $app->singleton(DepartmentRepositoryPort::class, PgDepartmentRepository::class);
-        $app->singleton(DepartmentMemberRepositoryPort::class, PgDepartmentMemberRepository::class);
-        $app->singleton(OrgSettingsRepositoryPort::class, PgOrgSettingsRepository::class);
-        $app->singleton(OrgUserRepositoryPort::class, PgOrgUserRepository::class);
-        $app->singleton(OrgDirectoryRepositoryPort::class, PgOrgDirectoryRepository::class);
-        $app->singleton(OrgDirectoryWriterPort::class, PgOrgDirectoryWriter::class);
-        $app->singleton(OrgOutboxPort::class, OutboxOrgEventPublisher::class);
-        $app->singleton(UuidGeneratorPort::class, UuidV7Generator::class);
-        $app->alias(UuidGeneratorPort::class, UuidGeneratorInterface::class);
-        $app->singleton(SettingsCipherPort::class, static function (Application $c): SodiumSettingsCipher {
+        $app->singleton(CompanyRepository::class, PgCompanyRepository::class);
+        $app->singleton(DepartmentRepository::class, PgDepartmentRepository::class);
+        $app->singleton(DepartmentMemberRepository::class, PgDepartmentMemberRepository::class);
+        $app->singleton(OrgSettingsRepository::class, PgOrgSettingsRepository::class);
+        $app->singleton(OrgUserRepository::class, PgOrgUserRepository::class);
+        $app->singleton(OrgDirectoryRepository::class, PgOrgDirectoryRepository::class);
+        $app->singleton(OrgDirectoryWriter::class, PgOrgDirectoryWriter::class);
+        $app->singleton(OrgOutbox::class, OutboxOrgEventPublisher::class);
+        $app->singleton(UuidGenerator::class, UuidV7Generator::class);
+        $app->singleton(SettingsCipher::class, static function (Application $c): SodiumSettingsCipher {
             $cfg = $c->make('config');
             $keys = (array) $cfg->get('org_structure.settings_keys', []);
             $active = (string) $cfg->get('org_structure.active_key_id', 'app');
@@ -143,16 +141,16 @@ final class OrgStructureBindings
 
             return new SodiumSettingsCipher($keys, $active);
         });
-        $app->singleton(SettingsCachePort::class, static fn (Application $c): TenantRedisSettingsCache => new TenantRedisSettingsCache(
+        $app->singleton(SettingsCache::class, static fn (Application $c): TenantRedisSettingsCache => new TenantRedisSettingsCache(
             $c->make(CacheFactory::class)->store('tenant'),
         ));
-        $app->singleton(SettingManifestDefaultsPort::class, static fn (Application $c): ConfigSettingManifestDefaults => new ConfigSettingManifestDefaults(
+        $app->singleton(SettingManifestDefaults::class, static fn (Application $c): ConfigSettingManifestDefaults => new ConfigSettingManifestDefaults(
             (array) $c->make('config')->get('org_structure.setting_defaults', []),
         ));
-        $app->singleton(CompanyTreeServiceInterface::class, CompanyTreeService::class);
-        $app->singleton(DepartmentTreeServiceInterface::class, DepartmentTreeService::class);
-        $app->singleton(OrgSettingsCascadeInterface::class, OrgSettingsCascadeService::class);
-        $app->singleton(ProfileLookupPort::class, static function (Application $c): ControlPlaneProfileLookup {
+        $app->singleton(CompanyTreeServiceApi::class, CompanyTreeService::class);
+        $app->singleton(DepartmentTreeServiceApi::class, DepartmentTreeService::class);
+        $app->singleton(SettingsCascade::class, OrgSettingsCascadeService::class);
+        $app->singleton(ProfileLookup::class, static function (Application $c): ControlPlaneProfileLookup {
             $config = $c->make('config');
             $db = $c->make(DatabaseManager::class);
             $headers = new WireHeaderConfig('FlexCrm', 'central', ['crm', 'central'], signatureSuffix: 'Context-Sig');
@@ -164,9 +162,9 @@ final class OrgStructureBindings
             );
 
             return new ControlPlaneProfileLookup(
-                $c->make(OrgTransactionPort::class),
+                $c->make(OrgTransaction::class),
                 $c->make(PgConnectionResolver::class),
-                $c->make(UuidGeneratorPort::class),
+                $c->make(UuidGenerator::class),
                 new WireClient(new WireProtocol($headers, new MountedProfileWireKeys($files)), $transport, $db->getConnections(...)),
                 $headers,
             );
@@ -174,7 +172,7 @@ final class OrgStructureBindings
         $app->singleton(OrgUserSyncService::class);
         $app->singleton(OrgUserSyncConsumer::class);
         $app->bindIf(OrgMutationPolicy::class, OrgLocalPolicy::class);
-        $app->bindIf(SearchReadProjectorPort::class, NullSearchReadProjector::class);
+        $app->bindIf(SearchReadProjector::class, NullSearchReadProjector::class);
         $app->register(PluginsServiceProvider::class);
         OrgSearchProvider::registerPlugin($app);
         self::registerWireAndEntitlements($app);
@@ -198,17 +196,17 @@ final class OrgStructureBindings
             new ControlPlaneIdentityWireClient($c->make(WireClient::class), $c->make(WireProtocol::class)->headers));
         $app->bindIf(RemoteCustodyTransportInterface::class, ControlPlaneIdentityWireClient::class);
         $app->singleton(PgCustodyRepository::class);
-        $app->alias(PgCustodyRepository::class, CustodyEffectStorePort::class);
-        $app->alias(PgCustodyRepository::class, CustodyIntentPort::class);
-        $app->bind(ControlPlaneSessionClientPort::class, CentralSessionClient::class);
-        $app->bind(IdentityWireGatewayPort::class, ControlPlaneIdentityWireClient::class);
-        $app->bind(OrgCachePort::class, TenantCacheRepository::class);
-        $app->bind(OrgInvitationRepositoryPort::class, PgInvitationRepository::class);
-        $app->bind(OrgMemberRepositoryPort::class, PgOrgMemberRepository::class);
-        $app->bind(OverQuotaFreezeRepositoryPort::class, PgQuotaFreezeRepository::class);
-        $app->bind(SearchExtensionRegistryPort::class, PgSearchRegistry::class);
+        $app->alias(PgCustodyRepository::class, CustodyEffectStore::class);
+        $app->alias(PgCustodyRepository::class, CustodyIntentStore::class);
+        $app->bind(ControlPlaneSessionClient::class, CentralSessionClient::class);
+        $app->bind(IdentityWireGateway::class, ControlPlaneIdentityWireClient::class);
+        $app->bind(OrgCache::class, TenantCacheRepository::class);
+        $app->bind(OrgInvitationRepository::class, PgInvitationRepository::class);
+        $app->bind(OrgMemberRepository::class, PgOrgMemberRepository::class);
+        $app->bind(OverQuotaFreezeRepository::class, PgQuotaFreezeRepository::class);
+        $app->bind(SearchExtensionRegistry::class, PgSearchRegistry::class);
         $app->scoped(Ed25519SnapshotVerifier::class);
-        $app->alias(Ed25519SnapshotVerifier::class, SignedSnapshotVerifierInterface::class);
+        $app->alias(Ed25519SnapshotVerifier::class, SignedSnapshotVerifier::class);
         $app->when(Ed25519SnapshotVerifier::class)->needs(FileSecrets::class)->give(static fn (): FileSecrets =>
             new FileSecrets((string) config('org_structure.entitlement_public_keys', '/run/secrets/crm/tariffler-ed25519')));
         $app->singleton(TenantEntitlementCacheRepository::class, static fn (Application $c): TenantEntitlementCacheRepository =>

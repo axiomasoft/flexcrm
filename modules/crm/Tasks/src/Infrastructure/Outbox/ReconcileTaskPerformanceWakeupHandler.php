@@ -9,12 +9,12 @@ use FlexCrm\Modules\Tasks\Application\Kpi\Actions\ReadTaskPerformanceAction;
 use FlexCrm\Modules\Tasks\Application\Kpi\Ports\PerformanceRepository;
 use FlexCrm\Modules\Tasks\Application\Kpi\Services\TaskPerformanceProjector;
 use FlexCrm\Modules\Tasks\Contracts\WakeupContext;
-use FlexCrm\Modules\Tasks\Contracts\WakeupHandlerInterface;
+use FlexCrm\Modules\Tasks\Contracts\WakeupHandler;
 use FlexCrm\Modules\Tasks\Domain\Wakeup\WakeupOutcome;
 use FlexCrm\Modules\Tasks\Domain\Wakeup\WakeupTypeRegistry;
 use Illuminate\Database\ConnectionInterface;
 
-final readonly class ReconcileTaskPerformanceWakeupHandler implements WakeupHandlerInterface
+final readonly class ReconcileTaskPerformanceWakeupHandler implements WakeupHandler
 {
     public function __construct(private PerformanceRepository $performance) {}
 

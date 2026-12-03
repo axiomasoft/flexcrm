@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Provisioning\Infrastructure\Postgres;
 
-use FlexCrm\Modules\Provisioning\Application\Ports\FleetMigrationRepositoryPort;
-use FlexCrm\Modules\Provisioning\Application\Ports\TenantMigrationTargetPort;
+use FlexCrm\Modules\Provisioning\Application\Ports\FleetMigrationRepository;
+use FlexCrm\Modules\Provisioning\Application\Ports\TenantMigrationTarget;
 use FlexCrm\Modules\Provisioning\Domain\ClusterRoleCatalog;
 use FlexCrm\Modules\Provisioning\Domain\FleetMigrationWave;
 use PDO;
@@ -13,9 +13,9 @@ use PDOException;
 use RuntimeException;
 use Throwable;
 
-final readonly class DirectTenantMigrationExecutor implements TenantMigrationTargetPort
+final readonly class DirectTenantMigrationExecutor implements TenantMigrationTarget
 {
-    public function __construct(private FleetMigrationRepositoryPort $repository) {}
+    public function __construct(private FleetMigrationRepository $repository) {}
 
     public function migrateTarget(
         object $controlConnection,

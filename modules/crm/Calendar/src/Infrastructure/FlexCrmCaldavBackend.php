@@ -10,10 +10,10 @@ use FlexCrm\Modules\Calendar\Application\Actions\MaterializeOccurrencesAction;
 use FlexCrm\Modules\Calendar\Application\Actions\RecordCalendarChangeAction;
 use FlexCrm\Modules\Calendar\Application\Services\CalendarWakeupScheduler;
 use FlexCrm\Modules\Calendar\Contracts\CalendarEventStore;
-use FlexCrm\Modules\Calendar\Contracts\CalendarQueryPort;
+use FlexCrm\Modules\Calendar\Contracts\CalendarQuery;
 use FlexCrm\Modules\Calendar\Contracts\CaldavObjectStore;
 use FlexCrm\Modules\Calendar\Domain\CalendarAclResolver as Acl;
-use FlexCrm\Modules\Calendar\Domain\CalendarProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
 use Illuminate\Database\Connection;
 use Illuminate\Support\Str;
 use Sabre\CalDAV\Backend\AbstractBackend;
@@ -26,7 +26,7 @@ use Sabre\DAV\Exception\NotFound;
 
 final class FlexCrmCaldavBackend extends AbstractBackend implements SyncSupport
 {
-    public function __construct(private readonly ScopedDatabasePort $database, private readonly CalendarQueryPort $calendars,
+    public function __construct(private readonly ScopedDatabasePort $database, private readonly CalendarQuery $calendars,
         private readonly CalendarEventStore $events, private readonly CaldavObjectStore $objects, private readonly CaldavEventCodec $codec,
         private readonly MaterializeOccurrencesAction $materialize, private readonly RecordCalendarChangeAction $changes,
         private readonly CalendarWakeupScheduler $wakeups) {}
@@ -112,7 +112,7 @@ final class FlexCrmCaldavBackend extends AbstractBackend implements SyncSupport
         }
         try {
             $parsed = $this->codec->parse($ical);
-        } catch (CalendarProblem) {
+        } catch (DomainProblem) {
             throw new BadRequest('Invalid iCalendar object.');
         }
 
@@ -157,8 +157,8 @@ final class FlexCrmCaldavBackend extends AbstractBackend implements SyncSupport
 
                 return $work($db, $calendar);
             });
-        } catch (CalendarProblem $error) {
-            throw match ($error->status) {
+        } catch (DomainProblem $error) {
+            throw match ($error->httpStatus()) {
                 404 => new NotFound(),
                 409 => new Conflict(),
                 422 => new BadRequest('Invalid iCalendar object.'),

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentTemplates\Infrastructure\Typst;
 
-use FlexCrm\Modules\DocumentTemplates\Domain\Render\RenderProblem;
+use FlexCrm\Modules\DocumentTemplates\Domain\Problems\DocumentTemplatesProblems;
 use FlexCrm\Modules\DocumentTemplates\Domain\Render\RenderedArtifact;
 use FlexCrm\Modules\DocumentTemplates\Domain\Sanitizer\TypstTemplateValidator;
 use FlexCrm\Modules\DocumentTemplates\Domain\Template\TemplateEngine;
@@ -46,10 +46,10 @@ final readonly class TypstTemplateRenderer
         $directory = match (true) {
             in_array($code, self::CONSTRUCTION_FORMS, true) => dirname(__DIR__, 3).'/resources/typst/construction',
             in_array($code, self::FORMS, true) => __DIR__.'/typst-templates',
-            default => throw new RenderProblem('template_security_violation'),
+            default => throw DocumentTemplatesProblems::fromCode('template_security_violation'),
         };
         if (file_get_contents($directory.'/'.$code.'.typ') !== $source) {
-            throw new RenderProblem('template_security_violation');
+            throw DocumentTemplatesProblems::fromCode('template_security_violation');
         }
 
         return ['source.typ' => $source];

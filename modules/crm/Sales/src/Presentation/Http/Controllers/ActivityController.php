@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Sales\Presentation\Http\Controllers;
 
 use FlexCrm\Modules\Sales\Application\Activity\Services\ManageActivities;
-use FlexCrm\Modules\Sales\Contracts\CrmProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -42,7 +43,7 @@ final readonly class ActivityController
             'targets.*.entity_id' => ['required', 'uuid'], 'targets.*.is_primary' => ['sometimes', 'boolean'],
         ]);
         if ($input === []) {
-            throw CrmProblem::invalidInput();
+            throw SalesProblems::invalidInput();
         }
         if (isset($input['targets'])) {
             $targets = [];
@@ -50,7 +51,7 @@ final readonly class ActivityController
                 $target['entity_id'] = strtolower($target['entity_id']);
                 $key = $target['entity_type'].':'.$target['entity_id'];
                 if (isset($targets[$key])) {
-                    throw CrmProblem::invalidInput();
+                    throw SalesProblems::invalidInput();
                 }
                 $targets[$key] = [
                     'entity_type' => $target['entity_type'], 'entity_id' => $target['entity_id'],

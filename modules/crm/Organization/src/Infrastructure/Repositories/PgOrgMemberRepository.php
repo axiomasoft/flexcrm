@@ -4,13 +4,14 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Infrastructure\Repositories;
 
-use FlexCrm\Modules\Organization\Application\Ports\OrgMemberRepositoryPort;
-use FlexCrm\Modules\Organization\Contracts\HttpProblemException;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Organization\Domain\Problems\OrganizationProblems;
+use FlexCrm\Modules\Organization\Application\Ports\OrgMemberRepository;
 use FlexCrm\Modules\Organization\Infrastructure\Persistence\PgConnectionResolver;
 use Illuminate\Database\QueryException;
 use LogicException;
 
-final readonly class PgOrgMemberRepository implements OrgMemberRepositoryPort
+final readonly class PgOrgMemberRepository implements OrgMemberRepository
 {
     public function __construct(private PgConnectionResolver $connections) {}
 
@@ -22,10 +23,10 @@ final readonly class PgOrgMemberRepository implements OrgMemberRepositoryPort
             );
         } catch (QueryException $error) {
             throw match ($error->errorInfo[0] ?? null) {
-                '55P03' => new HttpProblemException('command_in_progress', 409, true),
-                '42501' => new HttpProblemException('tenant_scope_mismatch', 403),
-                'P0002' => new HttpProblemException('resource_not_found', 404),
-                'P0001' => new HttpProblemException('owner_membership_change_forbidden', 403),
+                '55P03' => OrganizationProblems::fromCode('command_in_progress', 409, true),
+                '42501' => OrganizationProblems::fromCode('tenant_scope_mismatch', 403),
+                'P0002' => OrganizationProblems::fromCode('resource_not_found', 404),
+                'P0001' => OrganizationProblems::fromCode('owner_membership_change_forbidden', 403),
                 default => $error,
             };
         }
@@ -48,9 +49,9 @@ final readonly class PgOrgMemberRepository implements OrgMemberRepositoryPort
             );
         } catch (QueryException $error) {
             throw match ($error->errorInfo[0] ?? null) {
-                '55P03' => new HttpProblemException('command_in_progress', 409, true),
-                '42501' => new HttpProblemException('tenant_scope_mismatch', 403),
-                'P0001' => new HttpProblemException('entitlement_snapshot_stale', 503, true),
+                '55P03' => OrganizationProblems::fromCode('command_in_progress', 409, true),
+                '42501' => OrganizationProblems::fromCode('tenant_scope_mismatch', 403),
+                'P0001' => OrganizationProblems::fromCode('entitlement_snapshot_stale', 503, true),
                 default => $error,
             };
         }
@@ -72,9 +73,9 @@ final readonly class PgOrgMemberRepository implements OrgMemberRepositoryPort
             );
         } catch (QueryException $error) {
             throw match ($error->errorInfo[0] ?? null) {
-                '55P03' => new HttpProblemException('command_in_progress', 409, true),
-                '42501' => new HttpProblemException('tenant_scope_mismatch', 403),
-                'P0001' => new HttpProblemException('invalid_seat_exchange', 409),
+                '55P03' => OrganizationProblems::fromCode('command_in_progress', 409, true),
+                '42501' => OrganizationProblems::fromCode('tenant_scope_mismatch', 403),
+                'P0001' => OrganizationProblems::fromCode('invalid_seat_exchange', 409),
                 default => $error,
             };
         }

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Feed;
 
-use FlexChassis\Kernel\Ports\TariffGatePort;
+use FlexChassis\Kernel\Entitlements\TariffGatePort;
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexChassis\Outbox\Contracts\ConsumerHandlerInterface;
 use FlexChassis\Runtime\Bootstrap\CellRuntimeBindings;

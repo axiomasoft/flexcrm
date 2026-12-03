@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Identity\Infrastructure\Repositories;
 
-use FlexCrm\Modules\Identity\Application\Ports\TwoFactorRepositoryPort;
+use FlexCrm\Modules\Identity\Application\Ports\TwoFactorRepository;
 use FlexCrm\Modules\Identity\Infrastructure\IdentityDatabase;
 use Illuminate\Database\Query\Builder;
 
-final readonly class PostgresTwoFactorRepository implements TwoFactorRepositoryPort
+final readonly class PostgresTwoFactorRepository implements TwoFactorRepository
 {
     public function __construct(private IdentityDatabase $database) {}
 

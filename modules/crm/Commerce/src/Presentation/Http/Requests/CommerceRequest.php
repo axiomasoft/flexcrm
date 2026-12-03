@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Commerce\Presentation\Http\Requests;
 
+use FlexCrm\Modules\Commerce\Infrastructure\CommercePersistenceErrorMapper;
 use Brick\Math\Exception\MathException;
 use Closure;
 use FlexChassis\Kernel\Money\ZeroFloatAssertion;
-use FlexCrm\Modules\Commerce\Domain\TenantCommerceException;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Commerce\Domain\Problems\CommerceProblems;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Validator;
 use InvalidArgumentException;
@@ -40,7 +42,7 @@ final class CommerceRequest extends FormRequest
         try {
             ZeroFloatAssertion::assertNoFloatsRecursive($input);
         } catch (InvalidArgumentException) {
-            throw TenantCommerceException::invalid();
+            throw CommerceProblems::invalid();
         }
         $rules = match ($kind) {
             'products', 'price-lists' => $this->catalogRules($kind, $operation),
@@ -54,7 +56,7 @@ final class CommerceRequest extends FormRequest
             default => [],
         };
         if (array_diff_key($input, $rules) !== []) {
-            throw TenantCommerceException::invalid();
+            throw CommerceProblems::invalid();
         }
 
         return Validator::make($input, $rules)->validate();

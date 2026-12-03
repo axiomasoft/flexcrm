@@ -7,8 +7,8 @@ namespace FlexCrm\Modules\Tasks\Application\Template\Actions;
 use Closure;
 use DateTimeImmutable;
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
-use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcerPort;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
+use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer;
 use FlexCrm\Modules\Tasks\Application\Dependency\Actions\LinkTaskDependencyAction;
 use FlexCrm\Modules\Tasks\Application\Dependency\Ports\DependencyRepository;
 use FlexCrm\Modules\Tasks\Application\Dependency\Services\TaskDependencyService;
@@ -31,8 +31,8 @@ final readonly class InstantiateTaskTemplateAction
 {
     public function __construct(
         private ScopedDatabasePort $db,
-        private AccessPipelinePort $access,
-        private FieldPolicyEnforcerPort $fields,
+        private AccessPipeline $access,
+        private FieldPolicyEnforcer $fields,
         private TaskTemplateService $templates,
         private TaskTemplateRepository $records,
         private PlanningRepository $projects,

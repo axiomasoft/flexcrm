@@ -9,7 +9,7 @@ use FlexChassis\Runtime\ConnectionHygiene;
 use FlexChassis\Runtime\FileSecrets;
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
 use FlexCrm\Modules\DocumentTemplates\Domain\Render\RenderEntitlements;
-use FlexCrm\Modules\DocumentTemplates\Domain\Render\RenderProblem;
+use FlexCrm\Modules\DocumentTemplates\Domain\Problems\DocumentTemplatesProblems;
 use Illuminate\Contracts\Redis\Factory;
 use stdClass;
 use Throwable;
@@ -38,28 +38,28 @@ final readonly class SignedRenderEntitlements implements RenderEntitlements
             ]);
             $claims = $this->verify($values, $account, $minimumEpoch);
         } catch (Throwable) {
-            throw new RenderProblem('entitlement_snapshot_unavailable', 503);
+            throw DocumentTemplatesProblems::fromCode('entitlement_snapshot_unavailable', 503);
         }
         // Every actor is subject to the feature decision, including account administrators.
         if (($values[1] ?? null) === '1') {
-            throw new RenderProblem('tariff_feature_disabled', 403);
+            throw DocumentTemplatesProblems::fromCode('tariff_feature_disabled', 403);
         }
         if ($claims === null) {
-            throw new RenderProblem('entitlement_snapshot_unavailable', 503);
+            throw DocumentTemplatesProblems::fromCode('entitlement_snapshot_unavailable', 503);
         }
         if (($claims->features->{self::FEATURE} ?? false) !== true) {
-            throw new RenderProblem('tariff_feature_disabled', 403);
+            throw DocumentTemplatesProblems::fromCode('tariff_feature_disabled', 403);
         }
         if (($values[2] ?? null) === '1') {
-            throw new RenderProblem('quota_storage_exceeded', 402);
+            throw DocumentTemplatesProblems::fromCode('quota_storage_exceeded', 402);
         }
         $limits = $claims->limits ?? null;
         if (!$limits instanceof stdClass || !property_exists($limits, self::STORAGE)) {
-            throw new RenderProblem('storage_quota_unavailable', 503);
+            throw DocumentTemplatesProblems::fromCode('storage_quota_unavailable', 503);
         }
         $limit = $limits->{self::STORAGE};
         if ($limit !== null && (!is_string($limit) || preg_match('/\A[0-9]+\z/', $limit) !== 1)) {
-            throw new RenderProblem('storage_quota_unavailable', 503);
+            throw DocumentTemplatesProblems::fromCode('storage_quota_unavailable', 503);
         }
 
         return $limit;

@@ -9,7 +9,7 @@ use DateTimeImmutable;
 use DateTimeZone;
 use FlexChassis\Runtime\FileSecrets;
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
-use FlexCrm\Modules\Entitlements\Contracts\BillableWindowClosurePort;
+use FlexCrm\Modules\Entitlements\Contracts\BillableWindowClosure;
 use FlexCrm\Modules\Entitlements\Infrastructure\Database\CentralDatabase;
 use FlexCrm\Modules\Entitlements\Infrastructure\Tariffler\FlexCrmDeliveryEvidence;
 use Illuminate\Contracts\Config\Repository;
@@ -21,7 +21,7 @@ use Tariffler\Quotas\Data\WindowManifest;
 use Tariffler\Quotas\Delivery\SealWindow;
 use Tariffler\Quotas\Storage\StreamStore;
 
-final readonly class Ed25519WindowClosureSigner implements BillableWindowClosurePort
+final readonly class Ed25519WindowClosureSigner implements BillableWindowClosure
 {
     public function __construct(
         private CentralDatabase $database,

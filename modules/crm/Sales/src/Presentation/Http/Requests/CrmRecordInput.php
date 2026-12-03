@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Sales\Presentation\Http\Requests;
 
-use FlexCrm\Modules\Sales\Contracts\CrmProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
 use FlexCrm\Modules\Sales\Contracts\RecordType;
 use FlexCrm\Modules\Sales\Domain\Contact\ChannelNormalizer;
 use FlexCrm\Modules\Sales\Domain\Contact\CompanyLinkRule;
@@ -115,7 +116,7 @@ final class CrmRecordInput
         }
         $input = self::validated($request, $rules);
         if ($input === []) {
-            throw CrmProblem::invalidInput();
+            throw SalesProblems::invalidInput();
         }
         $normalized = self::normalize($input);
         try {
@@ -125,7 +126,7 @@ final class CrmRecordInput
                 CompanyLinkRule::assertValid($normalized);
             }
         } catch (InvalidArgumentException) {
-            throw CrmProblem::invalidInput();
+            throw SalesProblems::invalidInput();
         }
 
         return $normalized;
@@ -160,7 +161,7 @@ final class CrmRecordInput
             return null;
         }
         if (!is_string($key) || preg_match('/\A[\x21-\x7E]{1,128}\z/', $key) !== 1) {
-            throw CrmProblem::invalidInput();
+            throw SalesProblems::invalidInput();
         }
 
         return ['key' => $key, 'hash' => CrmJsonDecoder::digest($payload)];
@@ -178,12 +179,12 @@ final class CrmRecordInput
     private static function validated(Request $request, array $rules): array
     {
         if (!$request->isJson()) {
-            throw new CrmProblem('invalid_content_type', 415, 'CRM writes require JSON.');
+            throw SalesProblems::fromCode('invalid_content_type', 415, 'CRM writes require JSON.');
         }
         $input = CrmJsonDecoder::decode($request->getContent());
         $validator = Validator::make($input, $rules);
         if (array_diff_key($input, $rules) !== [] || $validator->fails()) {
-            throw CrmProblem::invalidInput();
+            throw SalesProblems::invalidInput();
         }
 
         return $validator->validated();
@@ -209,7 +210,7 @@ final class CrmRecordInput
                 }
             }
         } catch (InvalidArgumentException) {
-            throw CrmProblem::invalidInput();
+            throw SalesProblems::invalidInput();
         }
 
         return $input;
@@ -222,7 +223,7 @@ final class CrmRecordInput
             if (is_array($value)) {
                 self::assertCleanStrings($value);
             } elseif (is_string($value) && (str_contains($value, "\0") || trim($value) === '')) {
-                throw CrmProblem::invalidInput();
+                throw SalesProblems::invalidInput();
             }
         }
     }
@@ -232,7 +233,7 @@ final class CrmRecordInput
         $value = strtolower(rtrim(trim($value), '.'));
         if (!str_contains($value, '.') || filter_var($value, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME) === false
             || filter_var($value, FILTER_VALIDATE_IP) !== false) {
-            throw CrmProblem::invalidInput();
+            throw SalesProblems::invalidInput();
         }
 
         return $value;

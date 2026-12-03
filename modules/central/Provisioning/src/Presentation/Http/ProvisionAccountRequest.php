@@ -4,14 +4,17 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Provisioning\Presentation\Http;
 
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexChassis\Runtime\Http\ProblemProjector;
+use FlexChassis\Runtime\Http\ProblemProjectorConfig;
 use FlexCrm\Modules\Provisioning\Contracts\ProvisionAccountCommand;
-use FlexCrm\Modules\Provisioning\Contracts\ProvisioningProblem;
+use FlexCrm\Modules\Provisioning\Domain\Problems\ProvisioningProblems;
 use FlexCrm\Modules\Provisioning\Infrastructure\ProvisioningWireCodec;
 use Illuminate\Contracts\Config\Repository;
-use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use JsonException;
 use RuntimeException;
+use Symfony\Component\HttpFoundation\Response;
 
 final readonly class ProvisionAccountRequest
 {
@@ -109,35 +112,22 @@ final readonly class ProvisionAccountRequest
         return $trace !== null && preg_match('/\A00-(?!0{32}-)[0-9a-f]{32}-(?!0{16}-)[0-9a-f]{16}-[0-9a-f]{2}\z/', $trace) === 1;
     }
 
-    private static function invalidSignature(): ProvisioningProblem
+    private static function invalidSignature(): DomainProblem
     {
-        return ProvisionAccountCommand::problem('invalid_signature', 401, 'Invalid or expired provisioning signature.');
+        return ProvisioningProblems::invalidSignature();
     }
 
-    public static function problem(Request $request, ProvisioningProblem $failure): JsonResponse
+    public static function problem(Request $request, DomainProblem $failure): Response
     {
         $trace = $request->headers->get('traceparent');
-        $body = [
-            'type' => 'urn:flexcrm:error:'.$failure->errorCode, 'title' => 'Provisioning request failed',
-            'status' => $failure->status, 'detail' => $failure->getMessage(), 'error_code' => $failure->errorCode,
-            'retryable' => $failure->retryable,
-        ];
-        if (self::validTrace($trace)) {
-            $body['trace_id'] = substr($trace, 3, 32);
-        } else {
-            $body['trace_id'] = bin2hex(random_bytes(16));
-        }
-        $headers = ['Content-Type' => 'application/problem+json', 'Cache-Control' => 'no-store'];
-        if ($failure->retryAfter !== null) {
-            $headers['Retry-After'] = (string) $failure->retryAfter;
-            $body['retry_after'] = $failure->retryAfter;
-        }
+        $traceId = self::validTrace($trace) ? substr($trace, 3, 32) : bin2hex(random_bytes(16));
+        $projector = new ProblemProjector(new ProblemProjectorConfig(errorUrnPrefix: 'urn:flexcrm:error:'));
 
-        return new JsonResponse($body, $failure->status, $headers);
+        return $projector->toRestResponse($failure, $traceId, $request->getPathInfo());
     }
 
-    public static function unavailable(): ProvisioningProblem
+    public static function unavailable(): DomainProblem
     {
-        return ProvisionAccountCommand::problem('provisioning_unavailable', 503, 'Provisioning is temporarily unavailable.', true, 1);
+        return ProvisioningProblems::unavailable();
     }
 }

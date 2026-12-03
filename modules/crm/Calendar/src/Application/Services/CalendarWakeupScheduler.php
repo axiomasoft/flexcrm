@@ -5,14 +5,14 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Calendar\Application\Services;
 
 use DateTimeImmutable;
-use FlexCrm\Modules\Tasks\Contracts\WakeupPort;
+use FlexCrm\Modules\Tasks\Contracts\WakeupScheduler;
 use FlexCrm\Modules\Tasks\Contracts\WakeupSchedule;
 use FlexCrm\Modules\Tasks\Contracts\WakeupTypeRegistry;
 use Illuminate\Database\Connection;
 
 final readonly class CalendarWakeupScheduler
 {
-    public function __construct(private WakeupPort $wakeup) {}
+    public function __construct(private WakeupScheduler $wakeup) {}
 
     public function horizon(Connection $db, string $company, string $id, DateTimeImmutable $due): void
     {

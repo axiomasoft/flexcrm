@@ -8,12 +8,12 @@ use Billium\Core\Contracts\Runtime\CallerContext;
 use Billium\Core\Database\RlsSessionContext;
 use Billium\Core\Internal\Database\BilliumRls;
 use Closure;
-use FlexCrm\Modules\Billing\Contracts\RlsContextScopePort;
-use FlexCrm\Modules\Billing\Domain\BillingAdmissionDeniedException;
+use FlexCrm\Modules\Billing\Contracts\RlsContextScope;
+use FlexCrm\Modules\Billing\Domain\Problems\BillingProblems;
 use Illuminate\Database\Connection;
 use Illuminate\Database\DatabaseManager;
 
-final readonly class BilliumRlsSessionBridge implements RlsContextScopePort
+final readonly class BilliumRlsSessionBridge implements RlsContextScope
 {
     public function __construct(
         private DatabaseManager $databases,
@@ -50,7 +50,7 @@ final readonly class BilliumRlsSessionBridge implements RlsContextScopePort
         if ($caller->installationRef !== $installationRef || $caller->sellerRef !== $sellerRef
             || $caller->environment !== $environment || $environment !== $this->environment
             || ($intentOwnerNamespace !== null && !in_array($intentOwnerNamespace, $caller->intentOwnerNamespaces, true))) {
-            throw new BillingAdmissionDeniedException('Billing scope is outside the authenticated caller grants.');
+            throw BillingProblems::admissionDenied('Billing scope is outside the authenticated caller grants.');
         }
 
         return $db->transaction(static function (Connection $db) use ($caller, $intentOwnerNamespace, $query): mixed {

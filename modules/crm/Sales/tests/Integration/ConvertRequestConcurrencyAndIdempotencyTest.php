@@ -7,7 +7,7 @@ namespace FlexCrm\Modules\Sales\Tests\Integration;
 use FlexChassis\Kernel\Entitlements\LocalEntityCapPort;
 use FlexChassis\Kernel\Entitlements\TariffGatePort;
 use FlexChassis\Wire\WireError;
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
 use FlexCrm\Modules\Access\Contracts\ResolvedFieldPolicy;
 use FlexCrm\Modules\Access\Infrastructure\Quotas\LocalEntityCapGuard;
@@ -16,7 +16,7 @@ use FlexCrm\Modules\Sales\Application\Lead\Actions\ConvertLeadAction;
 use FlexCrm\Modules\Sales\Application\Request\Services\ConvertRequestService;
 use FlexCrm\Modules\Sales\Application\Request\Services\PrepareConversionCounterparties;
 use FlexCrm\Modules\Sales\Application\Stage\Ports\SalesEventPublisher;
-use FlexCrm\Modules\Sales\Contracts\CrmProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Sales\Domain\Stage\SalesEntity;
 use FlexCrm\Modules\Sales\Infrastructure\Persistence\Repositories\PgConversionRepository;
 use FlexCrm\Modules\Sales\Infrastructure\Persistence\Repositories\PgCrmRecordRepository;
@@ -43,7 +43,7 @@ final class ConvertRequestConcurrencyAndIdempotencyTest extends CrmSalesPostgres
             try {
                 $service->convert($id, 'same-key', '{"version":1,"title":"Changed"}');
                 self::fail('A changed body may not reuse the idempotency key.');
-            } catch (CrmProblem $error) {
+            } catch (DomainProblem $error) {
                 self::assertSame('idempotency_key_conflict', $error->errorCode);
             }
         } finally {
@@ -98,7 +98,7 @@ final class ConvertRequestConcurrencyAndIdempotencyTest extends CrmSalesPostgres
     private function conversion(): ConvertRequestService
     {
         [$db, $database, $records, $stages] = $this->sales(self::runtime());
-        $access = $this->createStub(AccessPipelinePort::class);
+        $access = $this->createStub(AccessPipeline::class);
         $access->method('prepare')->willReturnCallback(fn (string $permission): PreparedAuthorization => new PreparedAuthorization(
             $db, $this->account, $this->companyA, $this->actor, 'human', $this->actor, $this->actor, 'owner',
             $this->actor, $this->actor, 1, 1, 1, 1, 1, 1, $permission, ResolvedFieldPolicy::fromRules([]),
@@ -163,7 +163,7 @@ final class ConvertRequestConcurrencyAndIdempotencyTest extends CrmSalesPostgres
                     try {
                         $this->conversion()->convert($id, $key($index), '{"version":1,"title":"Converted"}');
                         exit(0);
-                    } catch (CrmProblem|WireError $error) {
+                    } catch (DomainProblem|WireError $error) {
                         exit(match ($error->errorCode) {'quota_exceeded' => 2, 'command_in_progress' => 9, default => 98});
                     } catch (Throwable) {
                         exit(97);

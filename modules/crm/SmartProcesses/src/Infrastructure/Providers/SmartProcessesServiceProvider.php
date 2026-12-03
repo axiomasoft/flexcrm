@@ -15,9 +15,9 @@ use FlexCrm\Modules\SmartProcesses\Application\SmartProcess\Ports\VerticalBluepr
 use FlexCrm\Modules\SmartProcesses\Application\SmartProcess\Services\SmartProcessRegistry;
 use FlexCrm\Modules\SmartProcesses\Application\SmartProcess\Services\VerticalSmartProcessRegistry;
 use FlexCrm\Modules\SmartProcesses\Application\Wakeups\Services\IndexBackfillHandler;
-use FlexCrm\Modules\SmartProcesses\Contracts\CustomFieldValidatorPort;
-use FlexCrm\Modules\SmartProcesses\Contracts\SmartProcessRegistryPort;
-use FlexCrm\Modules\SmartProcesses\Contracts\VerticalSmartProcessRegistryPort;
+use FlexCrm\Modules\SmartProcesses\Contracts\CustomFieldValidator as CustomFieldValidatorApi;
+use FlexCrm\Modules\SmartProcesses\Contracts\SmartProcessRegistry as SmartProcessRegistryApi;
+use FlexCrm\Modules\SmartProcesses\Contracts\VerticalSmartProcessRegistry as VerticalSmartProcessRegistryApi;
 use FlexCrm\Modules\SmartProcesses\Domain\Schema\CustomFieldValidator;
 use FlexCrm\Modules\SmartProcesses\Infrastructure\Persistence\Repositories\OutboxSmartProcessEvents;
 use FlexCrm\Modules\SmartProcesses\Infrastructure\Access\Repositories\PgSmartProcessQuota;
@@ -32,9 +32,9 @@ final class SmartProcessesServiceProvider extends ServiceProvider
     public function register(): void
     {
         foreach ([
-            SmartProcessRegistryPort::class => SmartProcessRegistry::class,
-            VerticalSmartProcessRegistryPort::class => VerticalSmartProcessRegistry::class,
-            CustomFieldValidatorPort::class => CustomFieldValidator::class,
+            SmartProcessRegistryApi::class => SmartProcessRegistry::class,
+            VerticalSmartProcessRegistryApi::class => VerticalSmartProcessRegistry::class,
+            CustomFieldValidatorApi::class => CustomFieldValidator::class,
             SmartProcessRepository::class => PgSmartProcessRepository::class,
             VerticalBlueprintRepository::class => PgVerticalBlueprintRepository::class,
             ProjectionRepository::class => PgProjectionRepository::class,

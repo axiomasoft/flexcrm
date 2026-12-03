@@ -5,13 +5,13 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Identity\Infrastructure\Repositories;
 
 use DateTimeImmutable;
-use FlexCrm\Modules\Identity\Application\Ports\MembershipRepositoryPort;
-use FlexCrm\Modules\Identity\Domain\IdentityProblem;
+use FlexCrm\Modules\Identity\Application\Ports\MembershipRepository;
+use FlexCrm\Modules\Identity\Domain\Problems\IdentityProblems;
 use FlexCrm\Modules\Identity\Infrastructure\IdentityDatabase;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Query\Builder;
 
-final readonly class PostgresMembershipRepository implements MembershipRepositoryPort
+final readonly class PostgresMembershipRepository implements MembershipRepository
 {
     public function __construct(private IdentityDatabase $database) {}
 
@@ -40,9 +40,9 @@ final readonly class PostgresMembershipRepository implements MembershipRepositor
         $membership = $this->activeAccounts($db, $identity)
             ->where('m.account_id', $account)
             ->first(['m.account_id', 'm.last_company_id', 'm.account_revocation_epoch', 'a.policy_epoch', 'r.route_state', 'r.incarnation'])
-            ?? throw new IdentityProblem('membership_revoked', 403);
+            ?? throw IdentityProblems::forCode('membership_revoked', 403);
         if ($membership->route_state !== 'active') {
-            throw new IdentityProblem('fenced_recovery_generation', 503);
+            throw IdentityProblems::forCode('fenced_recovery_generation', 503);
         }
 
         return $membership;

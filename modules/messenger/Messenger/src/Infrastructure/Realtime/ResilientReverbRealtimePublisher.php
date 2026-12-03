@@ -7,7 +7,7 @@ namespace FlexCrm\Modules\Messenger\Infrastructure\Realtime;
 use Closure;
 use FlexChassis\Runtime\ConnectionHygiene;
 use FlexCrm\Modules\Notifications\Contracts\RealtimeChannelNames;
-use FlexCrm\Modules\Notifications\Contracts\RealtimePublisherPort;
+use FlexCrm\Modules\Notifications\Contracts\RealtimeBroker;
 use FlexCrm\Modules\Notifications\Domain\RealtimeRejected;
 use FlexCrm\Modules\Notifications\Domain\RealtimeUserKey;
 use Illuminate\Contracts\Redis\Factory as RedisFactory;
@@ -22,7 +22,7 @@ use RuntimeException;
  * Shared Redis-backed 3-phase Lua circuit breaker for Reverb publishing.
  * Never keeps circuit state in worker process memory.
  */
-final readonly class ResilientReverbRealtimePublisher implements RealtimePublisherPort
+final readonly class ResilientReverbRealtimePublisher implements RealtimeBroker
 {
     public const string CB_KEY = 'msg:sys:cb:reverb_primary';
     public const int FAILURE_THRESHOLD = 5;

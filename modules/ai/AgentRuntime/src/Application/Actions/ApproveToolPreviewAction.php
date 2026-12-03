@@ -4,9 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\AgentRuntime\Application\Actions;
 
-use FlexCrm\Modules\AgentRuntime\Application\Ports\{ConfirmationStore, RunStateStore, ToolPort};
-use FlexCrm\Modules\AgentRuntime\Application\Services\{ArgumentsFingerprint, BoundaryGuard, CanonicalToolRegistry, ConfirmationGate,
-    DualNarrowingAuthorizer, PiiMaskingGateway};
+use FlexCrm\Modules\AgentRuntime\Application\Ports\{ConfirmationStore, RunStateStore, ToolExecutor};
+use FlexCrm\Modules\AgentRuntime\Application\Services\{ArgumentsFingerprint, BoundaryGuard, CanonicalToolRegistry, ConfirmationGate, DualNarrowingAuthorizer, PiiMaskingGateway};
 use FlexCrm\Modules\AgentRuntime\Contracts\{RuntimeFailure, ToolCommand};
 use FlexCrm\Modules\AgentRuntime\Domain\{ApprovalProof, RunState};
 use FlexCrm\Modules\AgentRuntime\Application\Ports\DisclosureSanitizer;
@@ -22,7 +21,7 @@ final readonly class ApproveToolPreviewAction
         private RunStateStore $runs,
         private BoundaryGuard $boundary,
         private ArgumentsFingerprint $fingerprints,
-        private ToolPort $tools,
+        private ToolExecutor $tools,
         private PiiMaskingGateway $pii,
         private DisclosureSanitizer $sanitizer,
     ) {}

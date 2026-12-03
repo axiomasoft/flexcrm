@@ -4,18 +4,16 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Application\Actions;
 
+use FlexCrm\Modules\Organization\Domain\Problems\OrganizationProblems;
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexCrm\Modules\Organization\Application\Ports\DepartmentRepositoryPort;
-use FlexCrm\Modules\Organization\Application\Ports\OrgOutboxPort;
-use FlexCrm\Modules\Organization\Application\Ports\OrgTransactionPort;
-use FlexCrm\Modules\Organization\Application\Ports\UuidGeneratorPort;
+use FlexCrm\Modules\Organization\Application\Ports\DepartmentRepository;
+use FlexCrm\Modules\Organization\Application\Ports\OrgOutbox;
+use FlexCrm\Modules\Organization\Application\Ports\OrgTransaction;
+use FlexCrm\Modules\Organization\Contracts\UuidGenerator;
 use FlexCrm\Modules\Organization\Contracts\Data\DepartmentNode;
 use FlexCrm\Modules\Organization\Contracts\Data\OrgActorContext;
 use FlexCrm\Modules\Organization\Contracts\Data\TreeMoveResult;
-use FlexCrm\Modules\Organization\Contracts\Exceptions\OrgConcurrencyException;
-use FlexCrm\Modules\Organization\Contracts\Exceptions\OrgNotFoundException;
-use FlexCrm\Modules\Organization\Contracts\Exceptions\OrgValidationException;
 use FlexCrm\Modules\Organization\Domain\OrgDomainEvent;
 use FlexCrm\Modules\Organization\Domain\OrgIdentifier;
 use FlexCrm\Modules\Organization\Domain\TreeMovePlanner;
@@ -23,10 +21,10 @@ use FlexCrm\Modules\Organization\Domain\TreeMovePlanner;
 final readonly class MoveDepartmentSubtreeAction
 {
     public function __construct(
-        private OrgTransactionPort $tx,
-        private DepartmentRepositoryPort $departments,
-        private OrgOutboxPort $outbox,
-        private UuidGeneratorPort $uuids,
+        private OrgTransaction $tx,
+        private DepartmentRepository $departments,
+        private OrgOutbox $outbox,
+        private UuidGenerator $uuids,
         private TreeMovePlanner $planner = new TreeMovePlanner(),
     ) {}
 
@@ -42,19 +40,19 @@ final readonly class MoveDepartmentSubtreeAction
 
         return $this->tx->run(function () use ($context, $cid, $id, $targetParentId): TreeMoveResult {
             if (!$this->tx->acquireAdvisoryXactLock(CreateDepartmentAction::lockKey($cid))) {
-                throw new OrgConcurrencyException('Concurrent department hierarchy mutation in progress.');
+                throw OrganizationProblems::concurrencyConflict('Concurrent department hierarchy mutation in progress.');
             }
 
             $moving = $this->departments->findById($cid, $id);
             if ($moving === null) {
-                throw new OrgNotFoundException(sprintf('Department "%s" not found.', $id));
+                throw OrganizationProblems::nodeNotFound(sprintf('Department "%s" not found.', $id));
             }
 
             $newParentPath = null;
             if ($targetParentId !== null) {
                 $targetParent = $this->departments->findById($cid, $targetParentId);
                 if ($targetParent === null) {
-                    throw new OrgNotFoundException(sprintf('Target parent department "%s" not found.', $targetParentId));
+                    throw OrganizationProblems::nodeNotFound(sprintf('Target parent department "%s" not found.', $targetParentId));
                 }
                 $newParentPath = $targetParent->path;
             }
@@ -71,7 +69,7 @@ final readonly class MoveDepartmentSubtreeAction
 
             $rewritten = $this->departments->updatePaths($cid, $id, $targetParentId, $plan['rewrites']);
             if ($rewritten !== count($plan['rewrites'])) {
-                throw new OrgValidationException('The current scope cannot update the complete department subtree.');
+                throw OrganizationProblems::validationFailed('The current scope cannot update the complete department subtree.');
             }
             $orgEpoch = $this->departments->currentOrgEpoch();
 

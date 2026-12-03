@@ -5,11 +5,12 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Spreadsheets\Infrastructure\Runtime;
 
 use Closure;
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\Spreadsheets\Application\Token\TariffEntitlementRestriction;
 use FlexCrm\Modules\Spreadsheets\Domain\Command\SheetPermissionFence;
-use FlexCrm\Modules\Spreadsheets\Domain\Shared\IdleTransactionPort;
-use FlexCrm\Modules\Spreadsheets\Domain\Shared\SpreadsheetProblem;
+use FlexCrm\Modules\Spreadsheets\Domain\Problems\SpreadsheetsProblems;
+use FlexCrm\Modules\Spreadsheets\Domain\Shared\IdleTransaction;
 use FlexCrm\Modules\Spreadsheets\Infrastructure\Persistence\Repositories\SheetProjectionBuildConnection;
 use FlexCrm\Modules\Spreadsheets\Infrastructure\Persistence\Repositories\SheetProjectionDatabaseManager;
 use FlexCrm\Modules\Spreadsheets\Infrastructure\Persistence\Repositories\SheetTenantTransactions;
@@ -48,7 +49,7 @@ final readonly class SheetsRealtimeAdmission
         private TariffEntitlementRestriction $tariffs,
         private SheetPermissionFence $permissions,
         private SheetTenantTransactions $transactions,
-        private IdleTransactionPort $idle,
+        private IdleTransaction $idle,
         private DatabaseOptions $dbOptions,
     ) {}
 
@@ -88,7 +89,12 @@ final readonly class SheetsRealtimeAdmission
             return new JsonResponse(['code' => $conflict->reason], 409);
         } catch (NodeNotFoundException|PermissionDeniedException) {
             return new JsonResponse(['code' => 'resource_unavailable'], 404);
-        } catch (WorkbookProblem|SpreadsheetProblem $problem) {
+        } catch (DomainProblem $problem) {
+            $code = $problem->legacyV1Code() ?? $problem->errorCode;
+            $status = $code === 'STALE_PERMISSION_VERSION' ? 403 : $problem->httpStatus();
+
+            return new JsonResponse(['code' => $code, 'detail' => $problem->context], $status);
+        } catch (WorkbookProblem $problem) {
             $status = $problem->problem === 'STALE_PERMISSION_VERSION' ? 403 : $problem->status;
 
             return new JsonResponse(['code' => $problem->problem, 'detail' => $problem->detail], $status);
@@ -106,22 +112,22 @@ final readonly class SheetsRealtimeAdmission
     {
         $bytes = $request->getContent();
         if (strlen($bytes) > 1_048_576) {
-            throw new SpreadsheetProblem('limit_exceeded', 413);
+            throw SpreadsheetsProblems::fromCode('limit_exceeded', 413);
         }
         try {
             $body = StrictJson::decode($bytes);
         } catch (WireException) {
-            throw new SpreadsheetProblem('invalid_command', 422);
+            throw SpreadsheetsProblems::fromCode('invalid_command', 422);
         }
         if (!$body instanceof stdClass || !is_string($body->room ?? null)
             || !is_string($body->owner_id ?? null) || !Str::isUuid($body->owner_id)
             || !is_int($body->owner_fence ?? null) || $body->owner_fence < 1 || $body->owner_fence > 9_007_199_254_740_991
             || !is_int($body->base_seq ?? null) || $body->base_seq < 0 || $body->base_seq > 9_007_199_254_740_991
             || !($body->intent ?? null) instanceof stdClass || (isset($body->if_match) && !is_string($body->if_match))) {
-            throw new SpreadsheetProblem('invalid_command', 422);
+            throw SpreadsheetsProblems::fromCode('invalid_command', 422);
         }
         if ($body->room !== $room->call->room) {
-            throw new SpreadsheetProblem('room_credential_invalid', 401);
+            throw SpreadsheetsProblems::fromCode('room_credential_invalid', 401);
         }
         $command = WorkbookCommand::fromWire($body->intent, $body->if_match ?? null);
         $context = $this->transactions->run($room->scope, function () use ($room) {
@@ -165,7 +171,7 @@ final readonly class SheetsRealtimeAdmission
         $key = is_string($raw) ? trim($raw) : '';
         $presented = $request->header('X-Vaulter-Sheets-Owner');
         if (strlen($key) < 32 || strlen($key) > 4096 || $presented === null || !hash_equals($key, $presented)) {
-            throw new SpreadsheetProblem('owner_credential_invalid', 401);
+            throw SpreadsheetsProblems::fromCode('owner_credential_invalid', 401);
         }
     }
 }

@@ -5,18 +5,19 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Sales\Application\Relation\Actions;
 
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Access\Contracts\ResolvedFieldPolicy;
 use FlexCrm\Modules\Sales\Application\Relation\Ports\RelationRepository;
 use FlexCrm\Modules\Sales\Application\Request\Ports\ConversionRepository;
-use FlexCrm\Modules\Sales\Contracts\CrmProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
 use FlexCrm\Modules\Sales\Contracts\IdempotencyRepository;
 use FlexCrm\Modules\Sales\Domain\Relation\RelationEndpoint;
 
 final readonly class CreateRelationAction
 {
     public function __construct(
-        private AccessPipelinePort $access,
+        private AccessPipeline $access,
         private ScopedDatabasePort $database,
         private RelationRepository $relations,
         private ConversionRepository $locks,
@@ -27,7 +28,7 @@ final readonly class CreateRelationAction
     public function execute(string $code, RelationEndpoint $source, RelationEndpoint $target, array $metadata, string $key, string $hash): string
     {
         if (preg_match('/\A[a-z][a-z0-9_.-]{0,63}\z/', $code) !== 1 || $source == $target) {
-            throw CrmProblem::invalidInput();
+            throw SalesProblems::invalidInput();
         }
         [$sourceFacts, $targetFacts] = $this->database->run(fn (): array => [
             $this->relations->endpoint($source), $this->relations->endpoint($target),
@@ -50,7 +51,7 @@ final readonly class CreateRelationAction
                 usort($endpoints, static fn (array $a, array $b): int => [$a[0]->type, $a[0]->id] <=> [$b[0]->type, $b[0]->id]);
                 foreach ($endpoints as [$endpoint, $facts]) {
                     if ($this->relations->endpoint($endpoint, lock: true) !== $facts) {
-                        throw new CrmProblem('authorization_changed', 409, 'A relation endpoint changed. Refresh and retry.');
+                        throw SalesProblems::fromCode('authorization_changed', 409, 'A relation endpoint changed. Refresh and retry.');
                     }
                 }
                 $id = $this->relations->attach($code, $source, $target, $metadata);
@@ -66,7 +67,7 @@ final readonly class CreateRelationAction
         foreach ($fields as $key => $value) {
             $path = is_int($key) ? $parent : ltrim($parent.'.'.$key, '.');
             if (!ResolvedFieldPolicy::validPath($path) || (is_string($key) && str_contains($key, '.'))) {
-                throw CrmProblem::invalidInput();
+                throw SalesProblems::invalidInput();
             }
             $paths[$path] = true;
             if (is_array($value)) {

@@ -4,20 +4,21 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Application\Services;
 
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Organization\Domain\Problems\OrganizationProblems;
 use Closure;
-use FlexCrm\Modules\Organization\Application\Ports\CustodyEffectStorePort;
-use FlexCrm\Modules\Organization\Application\Ports\CustodyIntentPort;
-use FlexCrm\Modules\Organization\Application\Ports\OrgTransactionPort;
-use FlexCrm\Modules\Organization\Contracts\HttpProblemException;
+use FlexCrm\Modules\Organization\Application\Ports\CustodyEffectStore;
+use FlexCrm\Modules\Organization\Application\Ports\CustodyIntentStore;
+use FlexCrm\Modules\Organization\Application\Ports\OrgTransaction;
 use LogicException;
 use Throwable;
 
 final readonly class QuotaCustodyFence
 {
     public function __construct(
-        private OrgTransactionPort $transactions,
-        private CustodyEffectStorePort $effects,
-        private CustodyIntentPort $intents,
+        private OrgTransaction $transactions,
+        private CustodyEffectStore $effects,
+        private CustodyIntentStore $intents,
     ) {}
 
     /**
@@ -33,10 +34,10 @@ final readonly class QuotaCustodyFence
             || $scope->scopeMode->value !== $ctx['company_mode'] || $scope->activeRoleId !== $ctx['active_role_id']
             || $scope->activeRoleSlug !== $ctx['active_role_slug']
             || $ctx['issuer_cell'] !== 'crm' || $ctx['audience_cell'] !== 'central') {
-            throw new HttpProblemException('tenant_scope_mismatch', 403);
+            throw OrganizationProblems::fromCode('tenant_scope_mismatch', 403);
         }
         if (!$this->transactions->acquireAdvisoryXactLock('org:occupancy:'.$ctx['account_id'].':'.$kind.':'.$key)) {
-            throw new HttpProblemException('command_in_progress', 409, true);
+            throw OrganizationProblems::fromCode('command_in_progress', 409, true);
         }
 
         return $this->effects->prepareOperation($ctx['account_id'], (string) $ctx['company_id'], $kind, $key, $input);
@@ -62,7 +63,7 @@ final readonly class QuotaCustodyFence
     public function requireSubmitting(array $effect): void
     {
         if ($effect['status'] !== 'submitting') {
-            throw new HttpProblemException('custody_failed', 409);
+            throw OrganizationProblems::fromCode('custody_failed', 409);
         }
     }
 

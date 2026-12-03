@@ -4,15 +4,15 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Tasks\Application\Project\Actions;
 
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Tasks\Application\Project\Ports\PlanningRepository;
 use FlexCrm\Modules\Tasks\Application\Task\Services\TaskAccess;
-use FlexCrm\Modules\Tasks\Contracts\TasksVerticalRegistryContract;
+use FlexCrm\Modules\Tasks\Contracts\TasksVerticalRegistry;
 use FlexCrm\Modules\Tasks\Domain\Task\TaskRuleViolation;
 
-final readonly class RegisterVerticalTaskTypeAction implements TasksVerticalRegistryContract
+final readonly class RegisterVerticalTaskTypeAction implements TasksVerticalRegistry
 {
-    public function __construct(private AccessPipelinePort $access, private PlanningRepository $records) {}
+    public function __construct(private AccessPipeline $access, private PlanningRepository $records) {}
 
     public function registerTaskType(string $verticalKey, string $slug, ?string $parentTypeId = null): string
     {

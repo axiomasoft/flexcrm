@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 use FlexChassis\Wire\Client\WireDeadlineBudget;
 use FlexCrm\Modules\AiMetering\Application\Actions\ReserveCreditsAction;
-use FlexCrm\Modules\AiMetering\Domain\MeteringProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\AiMetering\Domain\MeteringRequest;
 use FlexCrm\Modules\AiMetering\Domain\MeteringScope;
 use Illuminate\Contracts\Console\Kernel;
@@ -47,8 +47,8 @@ try {
             $result = $app->make(ReserveCreditsAction::class)->execute($request);
             echo json_encode(['pid' => $pid, 'reservation_id' => $result->data['reservation_id']], JSON_THROW_ON_ERROR);
             exit(0);
-        } catch (MeteringProblem $error) {
-            if ($error->errorCode !== 'command_in_progress' || $i === 3) {
+        } catch (DomainProblem $error) {
+            if (($error->errorCode !== 'ai_metering.command_in_progress' && $error->errorCode !== 'command_in_progress') || $i === 3) {
                 throw $error;
             }
             usleep(50_000);

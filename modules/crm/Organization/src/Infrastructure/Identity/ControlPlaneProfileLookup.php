@@ -4,25 +4,25 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Infrastructure\Identity;
 
+use FlexCrm\Modules\Organization\Domain\Problems\OrganizationProblems;
 use FlexChassis\Wire\Client\WireClient;
 use FlexChassis\Wire\Signing\WireContext;
 use FlexChassis\Wire\Signing\WireHeaderConfig;
 use FlexChassis\Wire\WireOperation;
 use FlexChassis\Wire\WireOutcome;
-use FlexCrm\Modules\Organization\Application\Ports\OrgTransactionPort;
-use FlexCrm\Modules\Organization\Application\Ports\ProfileLookupPort;
-use FlexCrm\Modules\Organization\Application\Ports\UuidGeneratorPort;
-use FlexCrm\Modules\Organization\Contracts\Exceptions\OrgValidationException;
+use FlexCrm\Modules\Organization\Application\Ports\OrgTransaction;
+use FlexCrm\Modules\Organization\Application\Ports\ProfileLookup;
+use FlexCrm\Modules\Organization\Contracts\UuidGenerator;
 use FlexCrm\Modules\Organization\Infrastructure\Persistence\PgConnectionResolver;
 
-final readonly class ControlPlaneProfileLookup implements ProfileLookupPort
+final readonly class ControlPlaneProfileLookup implements ProfileLookup
 {
     private const string GLOBAL_EVENT_ACCOUNT = '00000000-0000-7000-8000-000000000000';
 
     public function __construct(
-        private OrgTransactionPort $tx,
+        private OrgTransaction $tx,
         private PgConnectionResolver $connections,
-        private UuidGeneratorPort $uuids,
+        private UuidGenerator $uuids,
         private WireClient $wire,
         private WireHeaderConfig $headers,
     ) {}
@@ -33,7 +33,7 @@ final readonly class ControlPlaneProfileLookup implements ProfileLookupPort
         $claims = $this->tx->run(function () use ($eventAccountId): array {
             $scope = $this->tx->scope();
             if ($eventAccountId !== self::GLOBAL_EVENT_ACCOUNT && $eventAccountId !== $scope->accountId) {
-                throw new OrgValidationException('The profile event does not match the active tenant account.');
+                throw OrganizationProblems::validationFailed('The profile event does not match the active tenant account.');
             }
 
             $epochs = $this->connections->connection()->selectOne(
@@ -47,7 +47,7 @@ final readonly class ControlPlaneProfileLookup implements ProfileLookupPort
                 false,
             );
             if ($epochs === null) {
-                throw new OrgValidationException('Tenant epochs are unavailable for the profile lookup.');
+                throw OrganizationProblems::validationFailed('Tenant epochs are unavailable for the profile lookup.');
             }
 
             return [
@@ -88,7 +88,7 @@ final readonly class ControlPlaneProfileLookup implements ProfileLookupPort
             || !is_string($profile->email ?? null) || !is_string($profile->full_name ?? null)
             || !is_string($profile->locale ?? null) || !is_string($profile->timezone ?? null)
             || !property_exists($profile, 'phone') || ($profile->phone !== null && !is_string($profile->phone))) {
-            throw new OrgValidationException('The control plane did not return the requested identity profile.');
+            throw OrganizationProblems::validationFailed('The control plane did not return the requested identity profile.');
         }
 
         return [

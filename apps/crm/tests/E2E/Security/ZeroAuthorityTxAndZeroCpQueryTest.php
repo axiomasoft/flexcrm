@@ -4,10 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\CrmCore\E2E\Security;
 
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Entitlements\TariffGatePort;
 use FlexChassis\Outbox\Intent\UuidV7;
 use FlexChassis\Runtime\PostgresIdentity;
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Organization\Application\LocaleResolver;
 use FlexCrm\Modules\Organization\Contracts\Data\OrgActorContext;
 use FlexCrm\Tests\CrmCore\Feature\OrgStructure\ControlPlaneCountingPdo;
@@ -87,7 +88,7 @@ final class ZeroAuthorityTxAndZeroCpQueryTest extends SecurityHttpTestCase
             $current = $this->activeProof();
             $this->inRole($current, function () use ($current, &$entitlementLatency, &$authorityLatency): void {
                 $tariffs = $this->app->make(TariffGatePort::class);
-                $authority = $this->app->make(AccessPipelinePort::class);
+                $authority = $this->app->make(AccessPipeline::class);
                 $begin = hrtime(true);
                 $entitlement = $tariffs->requireFeature(self::ACCOUNT, 'org.holding_mode', minimumEpoch: $current->policyEpoch);
                 $entitlementLatency[] = hrtime(true) - $begin;
@@ -219,7 +220,7 @@ final class SecurityQueryAudit
     public function exception(Throwable $error): void
     {
         do {
-            if (str_contains($error->getMessage(), 'authority_transaction') || str_ends_with($error::class, 'AuthorityInOpenTransactionException')) {
+            if (str_contains($error->getMessage(), 'authority_transaction') || ($error instanceof DomainProblem && $error->errorCode === 'access.authority_in_open_transaction')) {
                 ++$this->authorityErrors;
 
                 return;

@@ -13,7 +13,7 @@ use FlexChassis\Wire\Signing\WireHeaderConfig;
 use FlexChassis\Wire\WireResult;
 use FlexCrm\Modules\AgentRuntime\Infrastructure\Metering\Actions\ReconcileMeteredDispatchAction;
 use FlexCrm\Modules\AgentRuntime\Infrastructure\Metering\ControLlmWireMeteringAdapter;
-use FlexCrm\Modules\AgentRuntime\Infrastructure\Metering\MeteringWirePort;
+use FlexCrm\Modules\AgentRuntime\Infrastructure\Metering\MeteringWireGateway;
 use FlexCrm\Modules\AgentRuntime\Infrastructure\Metering\PostgresDispatchGuardRepository;
 use FlexCrm\Modules\AgentRuntime\Infrastructure\Metering\ReceiptStore;
 use FlexCrm\Modules\AgentRuntime\Infrastructure\Metering\TenantMeteringDatabase;
@@ -143,7 +143,7 @@ final class PostgresDispatchGuardTest extends ServiceComponentTestCase
         $releasePayload = $binding + ['no_effect_evidence' => $evidence, 'dispatch_fence' => 3];
         $receipt = static fn (array $data): WireReceipt =>
             new WireReceipt($reservation, JcsDigest::ofCanonical('{}'), WireResult::applied((object) $data));
-        $wire = $this->createMock(MeteringWirePort::class);
+        $wire = $this->createMock(MeteringWireGateway::class);
         $operations = [];
         $wire->expects(self::exactly(2))->method('call')->willReturnCallback(
             function (WireContext $context, string $operation, string $key, array $payload) use (

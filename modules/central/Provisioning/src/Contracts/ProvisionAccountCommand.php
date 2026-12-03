@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Provisioning\Contracts;
 
 use Closure;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexChassis\Kernel\Problem\ProblemCategory;
 use stdClass;
 
 final readonly class ProvisionAccountCommand
@@ -58,9 +60,34 @@ final readonly class ProvisionAccountCommand
         return self::fromCanonical($canonical, static fn (array $projection): string => $inputHash);
     }
 
-    public static function problem(string $code, int $status, string $detail, bool $retryable = false, ?int $retryAfter = null): ProvisioningProblem
+    public static function problem(string $code, int $status, string $detail, bool $retryable = false, ?int $retryAfter = null): DomainProblem
     {
-        return new ProvisioningProblem($code, $status, $detail, $retryable, $retryAfter);
+        $normalized = strtolower(trim($code));
+        $reason = str_starts_with($normalized, 'provisioning.') ? substr($normalized, strlen('provisioning.')) : $normalized;
+        if (preg_match('/\A[a-z][a-z0-9_]{1,63}\z/', $reason) !== 1) {
+            $reason = 'request_failed';
+        }
+        $category = match ($status) {
+            401 => ProblemCategory::Authentication,
+            403 => ProblemCategory::Authorization,
+            404 => ProblemCategory::NotFound,
+            409 => ProblemCategory::Conflict,
+            412 => ProblemCategory::PreconditionFailed,
+            429 => ProblemCategory::RateLimited,
+            503 => ProblemCategory::Unavailable,
+            504 => ProblemCategory::Timeout,
+            default => $status >= 500 ? ProblemCategory::Internal : ProblemCategory::Validation,
+        };
+
+        return new DomainProblem(
+            category: $category,
+            errorCode: 'provisioning.'.$reason,
+            detail: $detail,
+            retryable: $retryable,
+            httpStatusOverride: $status !== $category->defaultHttpStatus() ? $status : null,
+            legacyCode: $code,
+            retryAfterSeconds: $retryAfter,
+        );
     }
 
     /** @param list<string> $required @param list<string> $optional */

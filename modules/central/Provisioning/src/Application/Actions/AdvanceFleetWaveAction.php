@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Provisioning\Application\Actions;
 
 use DateTimeImmutable;
-use FlexCrm\Modules\Provisioning\Application\Ports\FleetMigrationRepositoryPort;
-use FlexCrm\Modules\Provisioning\Application\Ports\TenantMigrationTargetPort;
+use FlexCrm\Modules\Provisioning\Application\Ports\FleetMigrationRepository;
+use FlexCrm\Modules\Provisioning\Application\Ports\TenantMigrationTarget;
 use FlexCrm\Modules\Provisioning\Domain\FleetMigrationWave;
 use FlexCrm\Modules\Provisioning\Domain\FleetSloPolicy;
 use RuntimeException;
@@ -14,8 +14,8 @@ use RuntimeException;
 final readonly class AdvanceFleetWaveAction
 {
     public function __construct(
-        private FleetMigrationRepositoryPort $repository,
-        private TenantMigrationTargetPort $targets,
+        private FleetMigrationRepository $repository,
+        private TenantMigrationTarget $targets,
     ) {}
 
     /** @param array<string, mixed> $options @return array<string, mixed> */

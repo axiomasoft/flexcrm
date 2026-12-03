@@ -6,18 +6,19 @@ namespace FlexCrm\Modules\Calendar\Infrastructure\Repositories;
 
 use DateTimeImmutable;
 use FlexCrm\Modules\Calendar\Contracts\CalendarEventStore;
-use FlexCrm\Modules\Calendar\Contracts\MeetingPairPort;
-use FlexCrm\Modules\Calendar\Domain\CalendarProblem;
+use FlexCrm\Modules\Calendar\Contracts\MeetingPairSync;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Calendar\Domain\Problems\CalendarProblems;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Query\Builder;
 
-final class PgCalendarEventRepository implements CalendarEventStore, MeetingPairPort
+final class PgCalendarEventRepository implements CalendarEventStore, MeetingPairSync
 {
     public function event(Connection $db, string $id, bool $lock = false): object
     {
         return $this->events($db)->where('id', $id)
             ->when($lock, static fn (Builder $query) => $query->lock('FOR UPDATE NOWAIT'))
-            ->first() ?? throw CalendarProblem::missing();
+            ->first() ?? throw CalendarProblems::missing();
     }
 
     public function save(Connection $db, string $company, string $id, array $fields): object
@@ -53,7 +54,7 @@ final class PgCalendarEventRepository implements CalendarEventStore, MeetingPair
             ->where('dtstart_utc', '<', $until->format(DATE_ATOM))
             ->where('materialized_until', '<', $until->format(DATE_ATOM))->orderBy('id')->limit(101)->get();
         if ($items->count() > 100) {
-            throw CalendarProblem::invalid('The calendar window requires too many deferred recurrences.');
+            throw CalendarProblems::invalid('The calendar window requires too many deferred recurrences.');
         }
 
         return $items->all();
@@ -120,7 +121,7 @@ final class PgCalendarEventRepository implements CalendarEventStore, MeetingPair
         $key = unpack('N', hash('sha256', strtolower($eventId), true))[1];
         $signed = $key > 2147483647 ? $key - 4294967296 : $key;
         if ($db->scalar('SELECT pg_catalog.pg_try_advisory_xact_lock(9010, ?::integer)', [$signed], false) !== true) {
-            throw CalendarProblem::contention();
+            throw CalendarProblems::contention();
         }
 
         return $this->event($db, $eventId, true);

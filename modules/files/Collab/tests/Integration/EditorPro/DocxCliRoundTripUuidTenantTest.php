@@ -8,7 +8,7 @@ use FlexChassis\Runtime\QueueContextBoundary;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\OfficeFilesTransactionContext;
 use FlexCrm\Modules\DocumentVault\Tests\FilesTestScope;
 use FlexCrm\Modules\Collab\Application\Exchange\Actions\QueueDocxExchangeAction;
-use FlexCrm\Modules\Collab\Contracts\DocxExchangePort;
+use FlexCrm\Modules\Collab\Contracts\DocxExchange;
 use FlexCrm\Modules\Collab\Domain\Exchange\DocxArtifactStore;
 use FlexCrm\Modules\Collab\Domain\Exchange\DocxExchangeJobs;
 use FlexCrm\Modules\Collab\Infrastructure\EditorPro\DocxQueue;
@@ -34,7 +34,7 @@ final class DocxCliRoundTripUuidTenantTest extends EditorProDatabaseTestCase
         ['node' => $node] = $this->seedDocument($scope);
         $runtime = $this->runtimeConnection();
         $tx = $this->app->make(OfficeFilesTransactionContext::class);
-        $converter = $this->app->make(DocxExchangePort::class);
+        $converter = $this->app->make(DocxExchange::class);
         $version = new Process([(string) config('vaulter-editor-pro.node_binary'), '--version']);
         self::assertSame(0, $version->run());
         self::assertTrue(version_compare(ltrim(trim($version->getOutput()), 'v'), '26.13.1', '>='));

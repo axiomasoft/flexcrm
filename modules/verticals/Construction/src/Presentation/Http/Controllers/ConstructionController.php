@@ -9,7 +9,7 @@ use FlexCrm\Verticals\Construction\Application\LogDailyWorkHandler;
 use FlexCrm\Verticals\Construction\Application\ManageObjectHandler;
 use FlexCrm\Verticals\Construction\Application\ManageRequestAndWorkOrderHandler;
 use FlexCrm\Verticals\Construction\Application\ValidateEstimate421PrHandler;
-use FlexCrm\Verticals\Construction\Contracts\ConstructionQueryPort;
+use FlexCrm\Verticals\Construction\Contracts\ConstructionQueries;
 use FlexCrm\Verticals\Construction\Presentation\Http\Requests\ConstructionRequest;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -17,7 +17,7 @@ use Symfony\Component\HttpFoundation\Response;
 
 final readonly class ConstructionController
 {
-    public function __construct(private ConstructionQueryPort $query) {}
+    public function __construct(private ConstructionQueries $query) {}
 
     public function objects(): JsonResponse
     {

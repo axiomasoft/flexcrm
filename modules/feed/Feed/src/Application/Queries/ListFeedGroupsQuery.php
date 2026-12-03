@@ -7,7 +7,7 @@ namespace FlexCrm\Modules\Feed\Application\Queries;
 use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Feed\Application\Dto\{FeedGroupItemDto, ListFeedGroupsInput, ListFeedGroupsOutput};
 use FlexCrm\Modules\Feed\Application\Support\FeedOperationScope;
-use FlexCrm\Modules\Feed\Contracts\FeedGroupStoragePort;
+use FlexCrm\Modules\Feed\Contracts\FeedGroupStorage;
 use FlexCrm\Sdk\Attributes\{ExposeMcp, ExposeRest, ExposeWire, HitlPolicy, HttpMethod, IdempotencyPolicy, Operation, RequiresEntitlement, RequiresPermission};
 use FlexCrm\Sdk\Operations\OperationContext;
 
@@ -26,7 +26,7 @@ use FlexCrm\Sdk\Operations\OperationContext;
 #[RequiresEntitlement(featureKey: 'feed.core.enabled', appSlot: 'plan:base')]
 final readonly class ListFeedGroupsQuery
 {
-    public function __construct(private ?FeedGroupStoragePort $groups = null) {}
+    public function __construct(private ?FeedGroupStorage $groups = null) {}
 
     #[\NoDiscard]
     public function execute(ListFeedGroupsInput $input, OperationContext $ctx): ListFeedGroupsOutput

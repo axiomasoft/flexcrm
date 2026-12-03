@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Access\Infrastructure\Repositories;
 
+use FlexCrm\Modules\Access\Domain\Problems\AccessControlProblems;
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexCrm\Modules\Organization\Contracts\HttpProblemException;
-use FlexCrm\Modules\Organization\Contracts\OrgMutationPolicyInterface;
+use FlexCrm\Modules\Organization\Contracts\OrgMutationPolicy;
 
-final readonly class PgOrgMutationPolicy implements OrgMutationPolicyInterface
+final readonly class PgOrgMutationPolicy implements OrgMutationPolicy
 {
     public function __construct(private ScopedDatabasePort $database) {}
 
@@ -23,7 +23,7 @@ final readonly class PgOrgMutationPolicy implements OrgMutationPolicyInterface
     ): void {
         $scope = $this->database->scope();
         if ($scope->accountId !== $accountId || $scope->scopeId !== $companyId || $scope->actorId !== $actorId) {
-            throw new HttpProblemException('tenant_scope_mismatch', 403);
+            throw AccessControlProblems::fromCode('tenant_scope_mismatch', 403);
         }
         $db = $this->database->connection();
         $row = $db->selectOne(<<<'SQL'
@@ -40,7 +40,7 @@ final readonly class PgOrgMutationPolicy implements OrgMutationPolicyInterface
             || (bool) $row->is_archived
             || $row->deleted_at !== null
             || ($roleRevision > 0 && (int) $row->role_revision !== $roleRevision)) {
-            throw new HttpProblemException('authorization_changed', 409, true);
+            throw AccessControlProblems::fromCode('authorization_changed', 409, true);
         }
         if ($sessionEpoch > 0) {
             $session = $db->selectOne(<<<'SQL'
@@ -55,7 +55,7 @@ final readonly class PgOrgMutationPolicy implements OrgMutationPolicyInterface
                 FOR SHARE OF s, a NOWAIT
                 SQL, [$companyId, $actorId, $roleId, $sessionEpoch], false);
             if ($session === null) {
-                throw new HttpProblemException('authorization_changed', 409, true);
+                throw AccessControlProblems::fromCode('authorization_changed', 409, true);
             }
         }
     }

@@ -17,7 +17,7 @@ use FlexCrm\Modules\DocumentVault\Contracts\DownloadRepository;
 use FlexCrm\Modules\DocumentVault\Contracts\VaultScope;
 use FlexCrm\Modules\DocumentVault\Contracts\WrappedKeyRepository;
 use FlexCrm\Modules\DocumentVault\Domain\Crypto\BlobDataKey;
-use FlexCrm\Modules\DocumentVault\Infrastructure\Crypto\FlexCrmKeyManagementPort;
+use FlexCrm\Modules\DocumentVault\Infrastructure\Crypto\FlexCrmKeyManagement;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Crypto\LaravelStreamGrantCodec;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Crypto\SegmentedSecretStreamCipher;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Http\EncryptedStreamResponse;
@@ -198,8 +198,8 @@ final class S3ConditionalPutAndCryptoRangeTest extends TestCase
         $second = FilesTestScope::OTHER_COMPANY;
         $keys = [$first => random_bytes(32), $second => random_bytes(32)];
         $dek = random_bytes(32);
-        $old = new FlexCrmKeyManagementPort($first, $keys);
-        $new = new FlexCrmKeyManagementPort($second, $keys);
+        $old = new FlexCrmKeyManagement($first, $keys);
+        $new = new FlexCrmKeyManagement($second, $keys);
         $original = $old->wrap($dek);
         $wrapped = $new->wrap($new->unwrap($original['key_id'], $original['wrapped_dek']));
         self::assertSame($dek, $new->unwrap($wrapped['key_id'], $wrapped['wrapped_dek']));
@@ -214,8 +214,8 @@ final class S3ConditionalPutAndCryptoRangeTest extends TestCase
         $second = FilesTestScope::OTHER_COMPANY;
         $keys = [$first => random_bytes(32), $second => random_bytes(32)];
         $dek = random_bytes(32);
-        $encodedOld = BlobDataKey::encode((new FlexCrmKeyManagementPort($first, $keys))->wrap($dek)['wrapped_dek']);
-        $newKms = new FlexCrmKeyManagementPort($second, $keys);
+        $encodedOld = BlobDataKey::encode((new FlexCrmKeyManagement($first, $keys))->wrap($dek)['wrapped_dek']);
+        $newKms = new FlexCrmKeyManagement($second, $keys);
 
         $rotatedKey = null;
         $repo = new class($first, $encodedOld, $rotatedKey) implements WrappedKeyRepository {

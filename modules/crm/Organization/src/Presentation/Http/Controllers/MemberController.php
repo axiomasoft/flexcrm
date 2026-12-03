@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Presentation\Http\Controllers;
 
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Organization\Domain\Problems\OrganizationProblems;
 use FlexChassis\Wire\WireError;
 use FlexCrm\Modules\Organization\Application\MemberRemovalService;
 use FlexCrm\Modules\Organization\Application\Quotas\SeatReconciliationService;
@@ -11,7 +13,6 @@ use FlexCrm\Modules\Organization\Presentation\Http\Requests\ControlPlaneClaims;
 use FlexCrm\Modules\Organization\Presentation\Http\Requests\OrgCommand;
 use FlexCrm\Modules\Organization\Presentation\Http\Requests\OrgHttpContext;
 use FlexCrm\Modules\Organization\Presentation\Http\Requests\OrgLocalPolicy;
-use FlexCrm\Modules\Organization\Presentation\Http\Requests\OrgProblem;
 use FlexCrm\Modules\Organization\Presentation\Http\Requests\OrgRead;
 use FlexCrm\Modules\Organization\Presentation\Http\Requests\OrgRequest;
 use Illuminate\Http\JsonResponse;
@@ -69,7 +70,7 @@ final readonly class MemberController
                 return ['status' => 200, 'body' => $result];
             });
         } catch (WireError $error) {
-            throw new OrgProblem($error->errorCode, $error->status, $error->retryable);
+            throw OrganizationProblems::fromCode($error->errorCode, $error->httpStatus(), $error->isRetryable());
         }
     }
 }

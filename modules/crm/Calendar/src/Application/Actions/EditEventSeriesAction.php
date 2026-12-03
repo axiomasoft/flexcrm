@@ -6,7 +6,8 @@ namespace FlexCrm\Modules\Calendar\Application\Actions;
 
 use DateTimeImmutable;
 use FlexCrm\Modules\Calendar\Contracts\CalendarEventStore;
-use FlexCrm\Modules\Calendar\Domain\CalendarProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Calendar\Domain\Problems\CalendarProblems;
 use FlexCrm\Modules\Calendar\Domain\RecurrenceEngine;
 use Illuminate\Database\Connection;
 use Illuminate\Support\Str;
@@ -19,7 +20,7 @@ final readonly class EditEventSeriesAction
     public function execute(Connection $db, object $event, string $mode, DateTimeImmutable $at, array $changes): object
     {
         if ($event->rrule === null) {
-            throw CalendarProblem::invalid('An occurrence edit requires a recurring event.');
+            throw CalendarProblems::invalid('An occurrence edit requires a recurring event.');
         }
         if ($mode === 'this_only') {
             return $this->override($db, $event, $at, $changes);
@@ -48,7 +49,7 @@ final readonly class EditEventSeriesAction
     {
         $matches = $this->recurrence->expand($event->dtstart_local, $event->timezone, $event->rrule, $at, $at->modify('+1 second'));
         if ($matches === [] || array_key_exists('rrule', $changes)) {
-            throw CalendarProblem::invalid('The selected recurrence does not accept that edit.');
+            throw CalendarProblems::invalid('The selected recurrence does not accept that edit.');
         }
         foreach ($this->events->overrides($db, $event->id) as $override) {
             if (new DateTimeImmutable($override->recurrence_id_utc) == $at) {

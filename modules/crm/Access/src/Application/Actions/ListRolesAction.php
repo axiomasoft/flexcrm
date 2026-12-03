@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Access\Application\Actions;
 
-use FlexCrm\Modules\Access\Application\Ports\RoleRepositoryPort;
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
+use FlexCrm\Modules\Access\Application\Ports\RoleRepository;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 
 final readonly class ListRolesAction
 {
     public function __construct(
-        private AccessPipelinePort $pipeline,
-        private RoleRepositoryPort $roles,
+        private AccessPipeline $pipeline,
+        private RoleRepository $roles,
     ) {}
 
     /** @param list<string> $fields */

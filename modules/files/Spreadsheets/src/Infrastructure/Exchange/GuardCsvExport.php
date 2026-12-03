@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Spreadsheets\Infrastructure\Exchange;
 
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Spreadsheets\Domain\Exchange\CsvFormulaInjectionDefense;
-use FlexCrm\Modules\Spreadsheets\Domain\Shared\SpreadsheetProblem;
 use Vaulter\Sheets\Data\WorkbookProblem;
 
 final class GuardCsvExport
@@ -39,8 +39,8 @@ final class GuardCsvExport
             $number = !$quoted && preg_match('/\A-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:e[+-]?[0-9]+)?\z/', $value) === 1;
             try {
                 $safe = $number ? $value : CsvFormulaInjectionDefense::neutralize($value);
-            } catch (SpreadsheetProblem $problem) {
-                throw new WorkbookProblem($problem->problem, $problem->status, $problem->detail);
+            } catch (DomainProblem $problem) {
+                throw new WorkbookProblem($problem->legacyV1Code() ?? $problem->errorCode, $problem->httpStatus(), $problem->context);
             }
             $output .= $safe === $value
                 ? substr($input, $start, $offset - $start)

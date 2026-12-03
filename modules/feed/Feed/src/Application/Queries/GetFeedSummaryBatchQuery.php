@@ -7,7 +7,7 @@ namespace FlexCrm\Modules\Feed\Application\Queries;
 use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Feed\Application\Dto\{FeedEntitySummaryDto, GetFeedSummaryBatchInput, GetFeedSummaryBatchOutput};
 use FlexCrm\Modules\Feed\Application\Support\FeedOperationScope;
-use FlexCrm\Modules\Feed\Contracts\FeedStreamQueryPort;
+use FlexCrm\Modules\Feed\Contracts\FeedStreamQuery;
 use FlexCrm\Sdk\Attributes\{ExposeWire, HitlPolicy, IdempotencyPolicy, Operation, RequiresEntitlement, RequiresPermission};
 use FlexCrm\Sdk\Operations\OperationContext;
 
@@ -24,7 +24,7 @@ use FlexCrm\Sdk\Operations\OperationContext;
 #[RequiresEntitlement(appSlot: 'plan:base')]
 final readonly class GetFeedSummaryBatchQuery
 {
-    public function __construct(private ?FeedStreamQueryPort $stream = null) {}
+    public function __construct(private ?FeedStreamQuery $stream = null) {}
 
     #[\NoDiscard]
     public function execute(GetFeedSummaryBatchInput $input, OperationContext $ctx): GetFeedSummaryBatchOutput

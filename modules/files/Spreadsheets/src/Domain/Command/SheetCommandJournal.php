@@ -11,7 +11,7 @@ use stdClass;
 interface SheetCommandJournal
 {
     public function find(
-        SheetLockedMutationPort $mutation,
+        SheetLockedMutation $mutation,
         SheetScope $scope,
         SheetTarget $target,
         string $document,
@@ -20,7 +20,7 @@ interface SheetCommandJournal
 
     /** @return array{string, string} */
     public function claim(
-        SheetLockedMutationPort $mutation,
+        SheetLockedMutation $mutation,
         SheetScope $scope,
         SheetTarget $target,
         SheetCommandState $state,
@@ -29,12 +29,12 @@ interface SheetCommandJournal
     ): array;
 
     /** @return array<string, mixed>|null */
-    public function outcome(SheetLockedMutationPort $mutation, stdClass $row, SheetCommandInput $input): ?array;
+    public function outcome(SheetLockedMutation $mutation, stdClass $row, SheetCommandInput $input): ?array;
 
-    public function assertBase(SheetLockedMutationPort $mutation, SheetCommandState $state, SheetCommandInput $input): void;
+    public function assertBase(SheetLockedMutation $mutation, SheetCommandState $state, SheetCommandInput $input): void;
 
-    public function assertLease(SheetLockedMutationPort $mutation, string $id, string $token): void;
+    public function assertLease(SheetLockedMutation $mutation, string $id, string $token): void;
 
     /** @param array<string, mixed> $outcome */
-    public function settle(SheetLockedMutationPort $mutation, string $id, string $token, array $outcome): void;
+    public function settle(SheetLockedMutation $mutation, string $id, string $token, array $outcome): void;
 }

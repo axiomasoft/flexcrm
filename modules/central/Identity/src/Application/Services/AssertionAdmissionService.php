@@ -5,22 +5,23 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Identity\Application\Services;
 
 use FlexCrm\Modules\Identity\Application\Ed25519AssertionIssuer;
-use FlexCrm\Modules\Identity\Application\Ports\ClockPort;
-use FlexCrm\Modules\Identity\Application\Ports\IdentityRepositoryPort;
-use FlexCrm\Modules\Identity\Application\Ports\ImpersonationRepositoryPort;
-use FlexCrm\Modules\Identity\Application\Ports\MembershipRepositoryPort;
-use FlexCrm\Modules\Identity\Application\Ports\PersonalAccessTokenRepositoryPort;
-use FlexCrm\Modules\Identity\Domain\IdentityProblem;
+use FlexCrm\Modules\Identity\Application\Ports\Clock;
+use FlexCrm\Modules\Identity\Application\Ports\IdentityRepository;
+use FlexCrm\Modules\Identity\Application\Ports\ImpersonationRepository;
+use FlexCrm\Modules\Identity\Application\Ports\MembershipRepository;
+use FlexCrm\Modules\Identity\Application\Ports\PersonalAccessTokenRepository;
+use FlexCrm\Modules\Identity\Domain\Problems\IdentityProblems;
+use FlexChassis\Kernel\Problem\DomainProblem;
 
 final readonly class AssertionAdmissionService
 {
     public function __construct(
         private Ed25519AssertionIssuer $assertions,
-        private IdentityRepositoryPort $identities,
-        private MembershipRepositoryPort $memberships,
-        private PersonalAccessTokenRepositoryPort $tokens,
-        private ImpersonationRepositoryPort $impersonations,
-        private ClockPort $clock,
+        private IdentityRepository $identities,
+        private MembershipRepository $memberships,
+        private PersonalAccessTokenRepository $tokens,
+        private ImpersonationRepository $impersonations,
+        private Clock $clock,
     ) {}
 
     /** @return array<string, mixed> */
@@ -71,8 +72,8 @@ final readonly class AssertionAdmissionService
         return $claims;
     }
 
-    private static function revoked(): IdentityProblem
+    private static function revoked(): DomainProblem
     {
-        return new IdentityProblem('identity_revoked', 401);
+        return IdentityProblems::forCode('identity_revoked', 401);
     }
 }

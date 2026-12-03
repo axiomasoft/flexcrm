@@ -9,8 +9,8 @@ use FlexChassis\Kernel\Database\ScopedDatabasePort;
 use FlexChassis\Kernel\Entitlements\LocalEntityCapPort;
 use FlexChassis\Kernel\Entitlements\PreparedEntityCap;
 use FlexChassis\Wire\WireError;
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
-use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcerPort;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
+use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
 use FlexCrm\Modules\Access\Contracts\ResolvedFieldPolicy;
 use FlexCrm\Modules\Sales\Application\Company\Actions\ChangeCrmRecordAction;
@@ -19,7 +19,8 @@ use FlexCrm\Modules\Sales\Application\Company\Actions\ReadCrmRecordsAction;
 use FlexCrm\Modules\Sales\Application\Company\Services\CrmRecordAccess;
 use FlexCrm\Modules\Sales\Application\Duplicate\Services\DuplicateMatcher;
 use FlexCrm\Modules\Sales\Application\Merge\Services\EntityMergeService;
-use FlexCrm\Modules\Sales\Contracts\CrmProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
 use FlexCrm\Modules\Sales\Contracts\CrmRecordRepository;
 use FlexCrm\Modules\Sales\Contracts\DuplicateSearchRepository;
 use FlexCrm\Modules\Sales\Contracts\DuplicateVisibility;
@@ -250,8 +251,8 @@ final class CrmWriteHttpTest extends TestCase
         ?EntityMergeRepository $merges = null,
         ?MergeEventPublisher $events = null,
     ): CrmRecordRequest {
-        $access = $this->createStub(AccessPipelinePort::class);
-        $fields = $this->createStub(FieldPolicyEnforcerPort::class);
+        $access = $this->createStub(AccessPipeline::class);
+        $fields = $this->createStub(FieldPolicyEnforcer::class);
         $fields->method('projectRead')->willReturnCallback(static fn (ResolvedFieldPolicy $policy, array $row): array => $row);
         $insideTransaction = false;
         $permission = $type->permission('create');
@@ -339,7 +340,7 @@ final class CrmWriteHttpTest extends TestCase
                     return null;
                 }
                 if ($this->store[$slot]['hash'] !== $inputHash) {
-                    throw new CrmProblem('idempotency_key_conflict', 409, 'Idempotency-Key reused with different payload.');
+                    throw SalesProblems::fromCode('idempotency_key_conflict', 409, 'Idempotency-Key reused with different payload.');
                 }
 
                 return ['status' => $this->store[$slot]['status'], 'payload' => $this->store[$slot]['payload']];

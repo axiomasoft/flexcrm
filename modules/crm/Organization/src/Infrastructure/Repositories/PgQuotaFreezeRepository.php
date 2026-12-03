@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Infrastructure\Repositories;
 
-use FlexCrm\Modules\Organization\Application\Ports\OverQuotaFreezeRepositoryPort;
-use FlexCrm\Modules\Organization\Contracts\HttpProblemException;
+use FlexCrm\Modules\Organization\Domain\Problems\OrganizationProblems;
+use FlexCrm\Modules\Organization\Application\Ports\OverQuotaFreezeRepository;
 use FlexCrm\Modules\Organization\Infrastructure\Persistence\PgConnectionResolver;
 
-final readonly class PgQuotaFreezeRepository implements OverQuotaFreezeRepositoryPort
+final readonly class PgQuotaFreezeRepository implements OverQuotaFreezeRepository
 {
     public function __construct(private PgConnectionResolver $connections) {}
 
@@ -17,7 +17,7 @@ final readonly class PgQuotaFreezeRepository implements OverQuotaFreezeRepositor
         $db = $this->connections->connection();
         if ($db->getConfig('username') !== 'crm_core_worker'
             || $db->scalar("SELECT session_user = 'crm_core_worker' AND current_user = session_user", [], false) !== true) {
-            throw new HttpProblemException('tenant_scope_mismatch', 403);
+            throw OrganizationProblems::fromCode('tenant_scope_mismatch', 403);
         }
     }
 

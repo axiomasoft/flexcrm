@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Identity\Infrastructure\Adapters;
 
-use FlexCrm\Modules\Identity\Application\Ports\RevocationNotifierPort;
+use FlexCrm\Modules\Identity\Application\Ports\RevocationNotifier;
 use FlexCrm\Modules\Identity\Infrastructure\IdentityDatabase;
 use FlexCrm\Modules\Identity\Infrastructure\RedisRevocation;
 
-final readonly class RedisRevocationNotifier implements RevocationNotifierPort
+final readonly class RedisRevocationNotifier implements RevocationNotifier
 {
     public function __construct(
         private IdentityDatabase $database,

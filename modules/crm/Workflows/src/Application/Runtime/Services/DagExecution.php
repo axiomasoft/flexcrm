@@ -6,7 +6,8 @@ namespace FlexCrm\Modules\Workflows\Application\Runtime\Services;
 
 use FlexCrm\Modules\Workflows\Domain\Graph\WorkflowGraph;
 use FlexCrm\Modules\Workflows\Domain\Runtime\WorkflowActor;
-use FlexCrm\Modules\Workflows\Domain\Runtime\WorkflowProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Workflows\Domain\Problems\WorkflowsProblems;
 use Illuminate\Database\ConnectionInterface;
 use stdClass;
 
@@ -20,7 +21,7 @@ final readonly class DagExecution
         public bool $allowLocalApprovers = false)
     {
         if ($instance->engine !== 'db_dag' || $version->engine !== 'db_dag') {
-            throw new WorkflowProblem('WFL_ENGINE_UNAVAILABLE', 409);
+            throw WorkflowsProblems::fromCode('WFL_ENGINE_UNAVAILABLE', 409);
         }
         $this->company = $actor->companyId;
         $this->graph = new WorkflowGraph(json_decode($version->graph_json, true, flags: JSON_THROW_ON_ERROR));

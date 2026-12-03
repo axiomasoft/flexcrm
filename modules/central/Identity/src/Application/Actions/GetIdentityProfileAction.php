@@ -4,18 +4,18 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Identity\Application\Actions;
 
-use FlexCrm\Modules\Identity\Application\Ports\IdentityRepositoryPort;
-use FlexCrm\Modules\Identity\Domain\IdentityProblem;
+use FlexCrm\Modules\Identity\Application\Ports\IdentityRepository;
+use FlexCrm\Modules\Identity\Domain\Problems\IdentityProblems;
 
 final readonly class GetIdentityProfileAction
 {
-    public function __construct(private IdentityRepositoryPort $identities) {}
+    public function __construct(private IdentityRepository $identities) {}
 
     /** @return array<string, mixed> */
     public function execute(string $identity): array
     {
         $row = $this->identities->findActiveById($identity)
-            ?? throw new IdentityProblem('unauthenticated', 401);
+            ?? throw IdentityProblems::forCode('unauthenticated', 401);
 
         return [
             'identity_id' => $row->id,

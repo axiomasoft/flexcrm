@@ -6,9 +6,10 @@ namespace FlexCrm\Modules\Sales\Infrastructure\Persistence\Repositories;
 
 use DateTimeImmutable;
 use FlexChassis\Runtime\TenantSqlGuard;
-use FlexCrm\Modules\Sales\Contracts\CrmProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
 use FlexCrm\Modules\Sales\Contracts\TimelineEntryDto;
-use FlexCrm\Modules\Sales\Contracts\TimelineWriterPort;
+use FlexCrm\Modules\Sales\Contracts\TimelineWriter as TimelineWriterApi;
 use FlexCrm\Modules\Sales\Domain\Timeline\TimelineCursor;
 use FlexCrm\Modules\Sales\Domain\Timeline\TimelineTarget;
 use FlexCrm\Modules\Sales\Domain\Timeline\TimelineVisibility;
@@ -16,7 +17,7 @@ use Illuminate\Database\Connection;
 use Illuminate\Database\ConnectionInterface;
 use LogicException;
 
-final readonly class TimelineWriter implements TimelineWriterPort
+final readonly class TimelineWriter implements TimelineWriterApi
 {
     public function __construct(private TenantSqlGuard $guard) {}
 
@@ -72,7 +73,7 @@ final readonly class TimelineWriter implements TimelineWriterPort
     {
         $entry = $this->lockVisibleEntry($db, $company, $target, $id, $actor, $scopes);
         if ($entry->entry_type !== 'note' || !$entry->is_editable) {
-            throw new CrmProblem('timeline_entry_not_editable', 403, 'Only notes can be edited.');
+            throw SalesProblems::fromCode('timeline_entry_not_editable', 403, 'Only notes can be edited.');
         }
 
         $db->update(<<<'SQL'
@@ -112,6 +113,6 @@ final readonly class TimelineWriter implements TimelineWriterPort
             FOR UPDATE OF t
             SQL, [$company, $id, '{'.implode(',', array_column($scopes, 'value')).'}', $actor, $target->type, $target->id], false);
 
-        return $entry ?? throw new CrmProblem('resource_not_found', 404, 'Timeline entry was not found.');
+        return $entry ?? throw SalesProblems::fromCode('resource_not_found', 404, 'Timeline entry was not found.');
     }
 }

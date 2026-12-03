@@ -8,7 +8,7 @@ use DateTimeImmutable;
 use FlexCrm\Modules\Feed\Application\Ports\AnnouncementTargets;
 use FlexCrm\Modules\Feed\Application\Ports\FeedEntitlements;
 use FlexCrm\Modules\Feed\Application\Ports\FeedTransaction;
-use FlexCrm\Modules\Feed\Application\Ports\ReminderWakeupPort;
+use FlexCrm\Modules\Feed\Application\Ports\ReminderWakeup;
 use FlexCrm\Modules\Feed\Domain\AckReminder;
 use FlexCrm\Modules\Feed\Domain\FeedAccess;
 
@@ -17,7 +17,7 @@ final readonly class AnnouncementReminders
     public function __construct(
         private FeedTransaction $transaction,
         private AnnouncementTargets $targets,
-        private ReminderWakeupPort $wakeup,
+        private ReminderWakeup $wakeup,
         private FeedEntitlements $entitlements,
     ) {}
 

@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Identity\Infrastructure;
 
 use FlexCrm\Modules\Identity\Contracts\RevocationProof;
-use FlexCrm\Modules\Identity\Domain\IdentityProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Identity\Domain\Problems\IdentityProblems;
 use Illuminate\Database\Connection;
 use Illuminate\Support\Facades\Redis;
 use RuntimeException;
@@ -50,13 +51,13 @@ final class RedisRevocation implements RevocationProof
                     throw new RuntimeException('Invalid revocation epoch.');
                 }
                 if ((int) $current > $expected) {
-                    throw new IdentityProblem('identity_revoked', 401);
+                    throw IdentityProblems::forCode('identity_revoked', 401);
                 }
             }
-        } catch (IdentityProblem $problem) {
+        } catch (DomainProblem $problem) {
             throw $problem;
         } catch (Throwable) {
-            throw new IdentityProblem('identity_proof_unavailable', 503);
+            throw IdentityProblems::forCode('identity_proof_unavailable', 503);
         }
     }
 

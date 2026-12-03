@@ -11,7 +11,7 @@ use FlexChassis\Wire\WireError;
 use FlexChassis\Wire\WireOperation;
 use FlexChassis\Wire\WireRequest;
 use FlexChassis\Wire\WireResult;
-use FlexCrm\Modules\Collab\Contracts\PermissionVersionBumpPort;
+use FlexCrm\Modules\Collab\Contracts\PermissionVersionBumper;
 use FlexCrm\Modules\Collab\Domain\Revocation\PermissionScope;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Database\ConnectionInterface;
@@ -26,7 +26,7 @@ final readonly class BumpPermissionVersionController
     public const string PATH = '/internal/v1/files/acl/bump-permission-version';
     public const string OPERATION = 'files.acl.bump_permission_version';
 
-    public function __construct(private Container $container, private PermissionVersionBumpPort $versions) {}
+    public function __construct(private Container $container, private PermissionVersionBumper $versions) {}
 
     public function __invoke(Request $request): Response
     {

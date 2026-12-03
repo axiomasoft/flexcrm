@@ -4,12 +4,13 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Sales\Infrastructure\Persistence\Repositories;
 
-use FlexCrm\Modules\Sales\Application\Wakeups\Ports\RelationsSweepPort;
-use FlexCrm\Modules\Sales\Contracts\CrmProblem;
+use FlexCrm\Modules\Sales\Application\Wakeups\Ports\RelationsSweep;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
 use Illuminate\Database\ConnectionInterface;
 use InvalidArgumentException;
 
-final class PgRelationsSweepRepository implements RelationsSweepPort
+final class PgRelationsSweepRepository implements RelationsSweep
 {
     public function batch(ConnectionInterface $db, string $company, ?string $after): array
     {
@@ -66,7 +67,7 @@ final class PgRelationsSweepRepository implements RelationsSweepPort
             [$company], false,
         );
         if ($locked !== true) {
-            throw new CrmProblem('command_in_progress', 409, 'Relations sweep is already running.', true);
+            throw SalesProblems::fromCode('command_in_progress', 409, 'Relations sweep is already running.', true);
         }
 
         return $db->scalar(<<<'SQL'

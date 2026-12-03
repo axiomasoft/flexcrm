@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Workflows\Domain\Runtime;
 
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Workflows\Domain\Problems\WorkflowsProblems;
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
 use InvalidArgumentException;
 use JsonException;
@@ -17,7 +19,7 @@ final readonly class WorkflowFingerprint
         try {
             return $this->canonicalizer->canonicalize(json_encode($data, JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION), true);
         } catch (InvalidArgumentException|JsonException) {
-            throw new WorkflowProblem('WFL_INVALID_JSON');
+            throw WorkflowsProblems::fromCode('WFL_INVALID_JSON');
         }
     }
 

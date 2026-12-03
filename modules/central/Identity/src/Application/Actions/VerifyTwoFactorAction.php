@@ -4,15 +4,16 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Identity\Application\Actions;
 
-use FlexCrm\Modules\Identity\Application\Ports\TwoFactorProviderPort;
-use FlexCrm\Modules\Identity\Application\Ports\TwoFactorRepositoryPort;
-use FlexCrm\Modules\Identity\Domain\IdentityProblem;
+use FlexCrm\Modules\Identity\Application\Ports\TwoFactorProvider;
+use FlexCrm\Modules\Identity\Application\Ports\TwoFactorRepository;
+use FlexCrm\Modules\Identity\Domain\Problems\IdentityProblems;
+use FlexChassis\Kernel\Problem\DomainProblem;
 
 final readonly class VerifyTwoFactorAction
 {
     public function __construct(
-        private TwoFactorRepositoryPort $twoFactor,
-        private TwoFactorProviderPort $provider,
+        private TwoFactorRepository $twoFactor,
+        private TwoFactorProvider $provider,
     ) {}
 
     /** The caller holds the identity row lock inside an active transaction. */
@@ -57,8 +58,8 @@ final readonly class VerifyTwoFactorAction
         return $step;
     }
 
-    private static function invalid(): IdentityProblem
+    private static function invalid(): DomainProblem
     {
-        return new IdentityProblem('invalid_two_factor_code', 422);
+        return IdentityProblems::forCode('invalid_two_factor_code', 422);
     }
 }

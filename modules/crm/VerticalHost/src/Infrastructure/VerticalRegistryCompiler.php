@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\VerticalHost\Infrastructure;
 
 use FlexCrm\Modules\VerticalHost\Contracts\VerticalDescriptor;
-use FlexCrm\Modules\VerticalHost\Contracts\VerticalModuleContract;
+use FlexCrm\Modules\VerticalHost\Contracts\VerticalModule;
 use FlexCrm\Modules\VerticalHost\Domain\VerticalManifestValidator;
 use FlexCrm\Modules\VerticalHost\Domain\ZeroRuntimeDdlGuard;
 use Illuminate\Contracts\Container\Container;
@@ -62,7 +62,7 @@ final readonly class VerticalRegistryCompiler
         $seen = [];
         foreach ($descriptors as $slug => $descriptor) {
             $vertical = $this->container->make($descriptor->contractClass);
-            if (!$vertical instanceof VerticalModuleContract || $vertical->schemaSetName() !== $descriptor->schemaSet
+            if (!$vertical instanceof VerticalModule || $vertical->schemaSetName() !== $descriptor->schemaSet
                 || $vertical->tariffSlot() !== $descriptor->slot) {
                 throw new InvalidArgumentException('The vertical module disagrees with its manifest.');
             }

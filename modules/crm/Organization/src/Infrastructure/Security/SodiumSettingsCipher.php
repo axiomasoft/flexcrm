@@ -4,15 +4,16 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Infrastructure\Security;
 
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Organization\Domain\Problems\OrganizationProblems;
 use FlexChassis\Kernel\Money\ZeroFloatAssertion;
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
-use FlexCrm\Modules\Organization\Application\Ports\SettingsCipherPort;
-use FlexCrm\Modules\Organization\Contracts\Exceptions\OrgValidationException;
+use FlexCrm\Modules\Organization\Application\Ports\SettingsCipher;
 use InvalidArgumentException;
 use RuntimeException;
 use SodiumException;
 
-final readonly class SodiumSettingsCipher implements SettingsCipherPort
+final readonly class SodiumSettingsCipher implements SettingsCipher
 {
     private const string FORMAT = 'xchacha20poly1305-ietf-v1';
 
@@ -43,7 +44,7 @@ final readonly class SodiumSettingsCipher implements SettingsCipherPort
             $rawJson = json_encode($plaintextValue, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
             $canonical = $this->jcs->canonicalize($rawJson, zeroFloat: true);
         } catch (InvalidArgumentException $e) {
-            throw new OrgValidationException($e->getMessage(), previous: $e);
+            throw OrganizationProblems::validationFailed($e->getMessage(), previous: $e);
         }
 
         $nonce = random_bytes(SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_NPUBBYTES);
@@ -75,13 +76,13 @@ final readonly class SodiumSettingsCipher implements SettingsCipherPort
         $ctB64 = $envelope['ciphertext'] ?? null;
 
         if ($format !== self::FORMAT || !is_string($keyId) || !is_string($nonceB64) || !is_string($ctB64)) {
-            throw new OrgValidationException('Invalid encrypted setting envelope.');
+            throw OrganizationProblems::validationFailed('Invalid encrypted setting envelope.');
         }
 
         $nonce = base64_decode($nonceB64, strict: true);
         $ciphertext = base64_decode($ctB64, strict: true);
         if (!is_string($nonce) || strlen($nonce) !== SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_NPUBBYTES || !is_string($ciphertext)) {
-            throw new OrgValidationException('Malformed AEAD nonce or ciphertext in org_settings.');
+            throw OrganizationProblems::validationFailed('Malformed AEAD nonce or ciphertext in org_settings.');
         }
 
         $key = $this->resolveKey($keyId);
@@ -90,11 +91,11 @@ final readonly class SodiumSettingsCipher implements SettingsCipherPort
         try {
             $plaintext = sodium_crypto_aead_xchacha20poly1305_ietf_decrypt($ciphertext, $aad, $nonce, $key);
         } catch (SodiumException $e) {
-            throw new OrgValidationException('Failed to authenticate encrypted setting payload.', previous: $e);
+            throw OrganizationProblems::validationFailed('Failed to authenticate encrypted setting payload.', previous: $e);
         }
 
         if ($plaintext === false) {
-            throw new OrgValidationException('Failed to authenticate encrypted setting payload.');
+            throw OrganizationProblems::validationFailed('Failed to authenticate encrypted setting payload.');
         }
 
         return json_decode($plaintext, true, 512, JSON_THROW_ON_ERROR);

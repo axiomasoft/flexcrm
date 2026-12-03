@@ -5,13 +5,13 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\ExternalEgress\Application;
 
 use FlexChassis\Wire\Server\WireCall;
-use FlexCrm\Modules\ExternalEgress\Contracts\GovernedEgressPort;
-use FlexCrm\Modules\ExternalEgress\Contracts\UkepSignatureVerifierPort;
+use FlexCrm\Modules\ExternalEgress\Contracts\GovernedEgress;
+use FlexCrm\Modules\ExternalEgress\Contracts\UkepSignatureVerifier;
 use InvalidArgumentException;
 
 final readonly class ExecuteExternalSubmissionHandler
 {
-    public function __construct(private GovernedEgressPort $egress, private UkepSignatureVerifierPort $verifier) {}
+    public function __construct(private GovernedEgress $egress, private UkepSignatureVerifier $verifier) {}
 
     public function verify(array $input): array
     {

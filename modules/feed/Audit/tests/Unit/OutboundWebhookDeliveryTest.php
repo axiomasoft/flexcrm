@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\Audit\Tests\Unit;
 
 use DateTimeImmutable;
 use FlexChassis\Kernel\Events\EventEnvelope;
-use FlexChassis\Kernel\Ports\TariffGatePort;
+use FlexChassis\Kernel\Entitlements\TariffGatePort;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Scope\{SchemaSearchPath, ScopeContext, ScopeMode};
 use FlexChassis\Outbox\Contracts\ConsumedDelivery;

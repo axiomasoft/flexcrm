@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentVault\Tests;
 
-use FlexCrm\Modules\DocumentVault\Infrastructure\Crypto\FlexCrmKeyManagementPort;
+use FlexCrm\Modules\DocumentVault\Infrastructure\Crypto\FlexCrmKeyManagement;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Database\Connection;
 use Illuminate\Foundation\Application;
@@ -40,7 +40,7 @@ final class VaultDatabaseFixture
                 $config->set('vaulter-drive.scan.required', false);
             });
             $app->make(Kernel::class)->bootstrap();
-            $app->instance(FlexCrmKeyManagementPort::class, new FlexCrmKeyManagementPort(
+            $app->instance(FlexCrmKeyManagement::class, new FlexCrmKeyManagement(
                 FilesTestScope::ROLE,
                 [FilesTestScope::ROLE => random_bytes(32)],
             ));

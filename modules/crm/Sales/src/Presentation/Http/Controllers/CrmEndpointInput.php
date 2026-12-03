@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Sales\Presentation\Http\Controllers;
 
-use FlexCrm\Modules\Sales\Contracts\CrmProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
 use FlexCrm\Modules\Sales\Infrastructure\Access\CrmJsonDecoder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -23,7 +24,7 @@ final class CrmEndpointInput
     {
         $validator = Validator::make($data, $rules);
         if ($validator->fails() || array_diff_key($data, $rules) !== []) {
-            throw CrmProblem::invalidInput();
+            throw SalesProblems::invalidInput();
         }
 
         return $validator->validated();
@@ -34,7 +35,7 @@ final class CrmEndpointInput
     {
         $key = $request->headers->all('Idempotency-Key');
         if (count($key) !== 1 || !preg_match('/\A[!-~]{1,128}\z/', $key[0])) {
-            throw CrmProblem::invalidInput();
+            throw SalesProblems::invalidInput();
         }
 
         return ['key' => $key[0], 'hash' => CrmJsonDecoder::digest(['method' => $request->method(), 'input' => $context])];

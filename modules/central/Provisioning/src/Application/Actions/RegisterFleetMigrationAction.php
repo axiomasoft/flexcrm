@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Provisioning\Application\Actions;
 
-use FlexCrm\Modules\Provisioning\Application\Ports\FleetMigrationRepositoryPort;
+use FlexCrm\Modules\Provisioning\Application\Ports\FleetMigrationRepository;
 use FlexCrm\Modules\Provisioning\Domain\FleetMigrationWave;
 use RuntimeException;
 
 final readonly class RegisterFleetMigrationAction
 {
-    public function __construct(private FleetMigrationRepositoryPort $repository) {}
+    public function __construct(private FleetMigrationRepository $repository) {}
 
     /**
      * @param  array<string, mixed>  $options

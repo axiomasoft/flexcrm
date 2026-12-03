@@ -5,14 +5,15 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Sales\Application\Deal\Services;
 
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
-use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcerPort;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
+use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer;
 use FlexCrm\Modules\Sales\Application\Stage\Ports\SalesRecordRepository;
 use FlexCrm\Modules\Sales\Application\Stage\Services\SalesCommandReplay;
 use FlexCrm\Modules\Sales\Application\Stage\Services\StageTransitioner;
-use FlexCrm\Modules\Sales\Contracts\CrmProblem;
-use FlexCrm\Modules\Sales\Contracts\QuoteSnapshotPort;
-use FlexCrm\Modules\Sales\Contracts\QuoteSyncPort;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
+use FlexCrm\Modules\Sales\Contracts\QuoteSnapshotStore;
+use FlexCrm\Modules\Sales\Contracts\QuoteSync;
 use FlexCrm\Modules\Sales\Domain\Stage\SalesEntity;
 use Illuminate\Database\Connection;
 
@@ -22,12 +23,12 @@ final readonly class DealQuoteLinks
 
     public function __construct(
         private ScopedDatabasePort $database,
-        private AccessPipelinePort $access,
-        private FieldPolicyEnforcerPort $fields,
+        private AccessPipeline $access,
+        private FieldPolicyEnforcer $fields,
         private SalesRecordRepository $deals,
         private SalesCommandReplay $replay,
-        private QuoteSnapshotPort $snapshots,
-        private QuoteSyncPort $sync,
+        private QuoteSnapshotStore $snapshots,
+        private QuoteSync $sync,
     ) {}
 
     public function read(string $dealId, ?string $id, ?string $after): array
@@ -71,7 +72,7 @@ final readonly class DealQuoteLinks
                     if ($target !== null) {
                         $existing = $target->lock('FOR UPDATE NOWAIT')->first() ?? throw self::missing();
                         if ($existing->is_synced) {
-                            throw new CrmProblem('deal_items_locked_by_synced_quote', 409, 'A synced quote drives this deal.');
+                            throw SalesProblems::fromCode('deal_items_locked_by_synced_quote', 409, 'A synced quote drives this deal.');
                         }
                     }
                     if ($quoteId === null) {
@@ -116,12 +117,12 @@ final readonly class DealQuoteLinks
     private function assertDeal(string $deal, array $facts, bool $lock = false): void
     {
         if (StageTransitioner::facts($this->deals->find(SalesEntity::Deal, $deal, lock: $lock)) !== $facts) {
-            throw new CrmProblem('authorization_changed', 409, 'The deal changed during authorization.', true);
+            throw SalesProblems::fromCode('authorization_changed', 409, 'The deal changed during authorization.', true);
         }
     }
 
-    private static function missing(): CrmProblem
+    private static function missing(): DomainProblem
     {
-        return new CrmProblem('resource_not_found', 404, 'The deal quote is unavailable.');
+        return SalesProblems::fromCode('resource_not_found', 404, 'The deal quote is unavailable.');
     }
 }

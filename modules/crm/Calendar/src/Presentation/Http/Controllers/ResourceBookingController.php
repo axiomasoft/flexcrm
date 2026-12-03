@@ -6,7 +6,8 @@ namespace FlexCrm\Modules\Calendar\Presentation\Http\Controllers;
 
 use FlexCrm\Modules\Calendar\Application\Services\BookResourceHandler;
 use FlexCrm\Modules\Calendar\Application\Services\CalendarDirectoryService;
-use FlexCrm\Modules\Calendar\Domain\CalendarProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Calendar\Domain\Problems\CalendarProblems;
 use FlexCrm\Modules\Calendar\Presentation\Http\Requests\CalendarRequest as Input;
 use FlexCrm\Modules\Calendar\Presentation\Http\Resources\CalendarResource as View;
 use Illuminate\Http\JsonResponse;
@@ -49,7 +50,7 @@ final readonly class ResourceBookingController
         ]);
         $key = $request->header('Idempotency-Key');
         if (!is_string($key) || !preg_match('/\A[!-~]{1,128}\z/', $key)) {
-            throw CalendarProblem::invalid('A valid Idempotency-Key is required.');
+            throw CalendarProblems::invalid('A valid Idempotency-Key is required.');
         }
 
         return new JsonResponse($this->bookings->book($input, $key), 201);

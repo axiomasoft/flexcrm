@@ -13,7 +13,8 @@ use FlexCrm\Modules\Workflows\Application\Wakeups\WorkflowWakeups;
 use FlexCrm\Modules\Workflows\Domain\Approval\ApprovalSpec;
 use FlexCrm\Modules\Workflows\Domain\Approval\DelegationChain;
 use FlexCrm\Modules\Workflows\Domain\Runtime\WorkflowActor;
-use FlexCrm\Modules\Workflows\Domain\Runtime\WorkflowProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Workflows\Domain\Problems\WorkflowsProblems;
 use FlexCrm\Modules\Workflows\Domain\Runtime\WorkflowRecord as Record;
 use Illuminate\Database\ConnectionInterface;
 
@@ -25,7 +26,7 @@ final readonly class DelegateApprovalAction
     public function execute(string $stepId, string $assignmentId, string $target, int $version): array
     {
         if (!ApprovalSpec::uuid($stepId) || !ApprovalSpec::uuid($assignmentId) || !ApprovalSpec::uuid($target) || $version < 1) {
-            throw new WorkflowProblem('WFL_INVALID_DELEGATION');
+            throw WorkflowsProblems::fromCode('WFL_INVALID_DELEGATION');
         }
         $auth = $this->access->prepare('proc.approval.delegate', [
             'assignment_id' => $assignmentId, 'target_user_id' => $target, 'version' => $version,
@@ -35,18 +36,18 @@ final readonly class DelegateApprovalAction
         return $this->access->run($auth, function (ConnectionInterface $db, WorkflowActor $actor) use ($stepId, $assignmentId, $target, $version): array {
             [$run, $approval, $slots] = $this->locks->acquire($db, $actor, $stepId);
             $byId = array_column($slots, null, 'id');
-            $row = $byId[$assignmentId] ?? throw new WorkflowProblem('WFL_ASSIGNMENT_NOT_FOUND', 404);
+            $row = $byId[$assignmentId] ?? throw WorkflowsProblems::fromCode('WFL_ASSIGNMENT_NOT_FOUND', 404);
             if ($approval->status !== 'pending' || $row->status !== 'pending' || (int) $row->version !== $version
                 || $row->effective_user_id !== $actor->actorId || $run->terminal() || $run->instance->status === 'failed') {
-                throw new WorkflowProblem('approval_slot_escalated', 409);
+                throw WorkflowsProblems::fromCode('approval_slot_escalated', 409);
             }
             if (!$approval->allow_delegation || ($approval->forbid_self_approval && $target === $run->instance->initiator_id)) {
-                throw new WorkflowProblem('sod_violation', 403);
+                throw WorkflowsProblems::fromCode('sod_violation', 403);
             }
             $prior = trim($row->delegation_chain_ids, '{}');
             $chain = DelegationChain::extend($prior === '' ? [] : explode(',', $prior), $row->original_user_id, $row->effective_user_id, $target);
             if (!$this->directory->isActive($db, $run->company, $target) || in_array($target, array_column($slots, 'effective_user_id'), true)) {
-                throw new WorkflowProblem('NO_ELIGIBLE_APPROVER');
+                throw WorkflowsProblems::fromCode('NO_ELIGIBLE_APPROVER');
             }
             $changes = [
                 'effective_user_id' => $target, 'acting_mode' => 'delegated', 'version' => $version + 1,

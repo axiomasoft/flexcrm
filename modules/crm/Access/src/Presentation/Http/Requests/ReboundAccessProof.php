@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Access\Presentation\Http\Requests;
 
-use FlexCrm\Modules\Organization\Contracts\AccessProofContract;
+use FlexCrm\Modules\Organization\Contracts\AccessProof;
 
-final readonly class ReboundAccessProof implements AccessProofContract
+final readonly class ReboundAccessProof implements AccessProof
 {
     /**
      * @param list<string> $effectivePermissions
@@ -32,7 +32,7 @@ final readonly class ReboundAccessProof implements AccessProofContract
     ) {}
 
     public static function withActivation(
-        AccessProofContract $proof,
+        AccessProof $proof,
         int $accessEpoch,
         int $sessionEpoch,
         int $roleRevision,

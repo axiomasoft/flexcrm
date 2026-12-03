@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Sales\Application\Wakeups\Actions;
 
-use FlexCrm\Modules\Sales\Application\Wakeups\Ports\RelationsSweepPort;
+use FlexCrm\Modules\Sales\Application\Wakeups\Ports\RelationsSweep;
 use Illuminate\Database\ConnectionInterface;
 
 final readonly class SweepRelationsAction
 {
-    public function __construct(private RelationsSweepPort $relations) {}
+    public function __construct(private RelationsSweep $relations) {}
 
     /** @return ?string Cursor for the next page. */
     public function execute(ConnectionInterface $db, string $company, ?string $after): ?string

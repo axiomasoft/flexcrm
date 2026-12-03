@@ -8,14 +8,14 @@ use Closure;
 use FlexChassis\Wire\Signing\WireContext;
 use FlexChassis\Wire\Signing\WireHeaderConfig;
 use FlexChassis\Wire\WireOutcome;
-use FlexCrm\Modules\AgentRuntime\Contracts\AiMeteringPort;
+use FlexCrm\Modules\AgentRuntime\Contracts\AiMeteringGateway;
 use InvalidArgumentException;
 use Throwable;
 
-final readonly class ControLlmWireMeteringAdapter implements AiMeteringPort
+final readonly class ControLlmWireMeteringAdapter implements AiMeteringGateway
 {
     public function __construct(
-        private MeteringWirePort $wire,
+        private MeteringWireGateway $wire,
         private DispatchGuardStore $guards,
         private ReceiptStorage $receipts,
     ) {}

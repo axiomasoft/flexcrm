@@ -11,7 +11,8 @@ use FlexCrm\Modules\Workflows\Domain\Approval\ApprovalSpec;
 use FlexCrm\Modules\Workflows\Domain\Graph\GraphValidator;
 use FlexCrm\Modules\Workflows\Domain\Runtime\WorkflowActor;
 use FlexCrm\Modules\Workflows\Domain\Runtime\WorkflowFingerprint;
-use FlexCrm\Modules\Workflows\Domain\Runtime\WorkflowProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Workflows\Domain\Problems\WorkflowsProblems;
 use FlexCrm\Modules\Workflows\Domain\Runtime\WorkflowRecord as Record;
 use Illuminate\Database\ConnectionInterface;
 
@@ -45,12 +46,12 @@ final readonly class SaveWorkflowDraftAction
         return $this->access->run($auth, function (ConnectionInterface $db, WorkflowActor $actor) use ($definitionId, $revision, $origin, $graph, $trigger, $templateId): array {
             $company = $actor->companyId;
             $definition = $this->store->find($db, Record::Definition, $company, ['id' => $definitionId], true)
-                ?? throw new WorkflowProblem('WFL_DEFINITION_NOT_FOUND', 404);
+                ?? throw WorkflowsProblems::fromCode('WFL_DEFINITION_NOT_FOUND', 404);
             if ($templateId !== null) {
                 $template = $this->store->find($db, Record::Template, $company, ['id' => $templateId])
-                    ?? throw new WorkflowProblem('WFL_TEMPLATE_NOT_FOUND', 404);
+                    ?? throw WorkflowsProblems::fromCode('WFL_TEMPLATE_NOT_FOUND', 404);
                 if ($template->kind !== $definition->kind) {
-                    throw new WorkflowProblem('WFL_TEMPLATE_KIND_MISMATCH');
+                    throw WorkflowsProblems::fromCode('WFL_TEMPLATE_KIND_MISMATCH');
                 }
                 $blueprint = json_decode($template->blueprint_json, true, flags: JSON_THROW_ON_ERROR);
                 $graph = $blueprint['graph'] ?? $blueprint;
@@ -59,7 +60,7 @@ final readonly class SaveWorkflowDraftAction
             $this->assertTrigger($trigger);
             $existing = $this->store->find($db, Record::Draft, $company, ['definition_id' => $definitionId], true);
             if ((int) ($existing->revision ?? 0) !== $revision) {
-                throw new WorkflowProblem('WFL_DRAFT_REVISION_CONFLICT', 409);
+                throw WorkflowsProblems::fromCode('WFL_DRAFT_REVISION_CONFLICT', 409);
             }
             $changes = [
                 'base_version_id' => $definition->current_published_version_id, 'published_version_id' => null,
@@ -68,7 +69,7 @@ final readonly class SaveWorkflowDraftAction
                 'origin' => $origin, 'last_editor' => $actor->actorId, 'last_validation' => null, 'revision' => $revision + 1,
             ];
             if (strlen($changes['graph_json']) > 262_144) {
-                throw new WorkflowProblem('wfl_graph_quota_exceeded');
+                throw WorkflowsProblems::fromCode('wfl_graph_quota_exceeded');
             }
             if ($existing === null) {
                 $existing = $this->store->insert($db, Record::Draft, $company, ['definition_id' => $definitionId] + $changes);
@@ -88,7 +89,7 @@ final readonly class SaveWorkflowDraftAction
             || (isset($trigger['event']) && !GraphValidator::identifier($trigger['event']))
             || (isset($trigger['entity_scope_id']) && !ApprovalSpec::uuid($trigger['entity_scope_id']))
             || (isset($trigger['filter']) && !is_array($trigger['filter']))) {
-            throw new WorkflowProblem('WFL_GRAPH_INVALID_TRIGGER');
+            throw WorkflowsProblems::fromCode('WFL_GRAPH_INVALID_TRIGGER');
         }
     }
 }

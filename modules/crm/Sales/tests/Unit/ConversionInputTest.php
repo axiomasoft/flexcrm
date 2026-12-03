@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\Sales\Tests\Unit;
 
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
 use FlexCrm\Modules\Sales\Application\Request\Services\ConversionInput;
-use FlexCrm\Modules\Sales\Contracts\CrmProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -27,7 +27,7 @@ final class ConversionInputTest extends TestCase
     #[DataProvider('badInputs')]
     public function testRejectsAmbiguousInput(string $raw): void
     {
-        $this->expectException(CrmProblem::class);
+        $this->expectException(DomainProblem::class);
         ConversionInput::parse('command', $raw, new JcsCanonicalizer());
     }
 

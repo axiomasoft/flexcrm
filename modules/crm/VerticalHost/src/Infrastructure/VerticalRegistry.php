@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\VerticalHost\Infrastructure;
 
 use FlexCrm\Modules\VerticalHost\Contracts\VerticalDescriptor;
-use FlexCrm\Modules\VerticalHost\Contracts\VerticalModuleContract;
+use FlexCrm\Modules\VerticalHost\Contracts\VerticalModule;
 use Illuminate\Contracts\Container\Container;
 use LogicException;
 
@@ -25,10 +25,10 @@ final readonly class VerticalRegistry
         return $this->descriptors[$slug] ?? null;
     }
 
-    public function resolve(VerticalDescriptor $descriptor): VerticalModuleContract
+    public function resolve(VerticalDescriptor $descriptor): VerticalModule
     {
         $module = $this->container->make($descriptor->contractClass);
-        if (!$module instanceof VerticalModuleContract || $module->schemaSetName() !== $descriptor->schemaSet
+        if (!$module instanceof VerticalModule || $module->schemaSetName() !== $descriptor->schemaSet
             || $module->tariffSlot() !== $descriptor->slot
             || $module->moduleManifest()->composerName !== $descriptor->moduleName) {
             throw new LogicException('The vertical module disagrees with its descriptor.');

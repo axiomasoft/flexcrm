@@ -8,8 +8,8 @@ use Closure;
 use DateTimeImmutable;
 use FlexChassis\Wire\Client\WireDeadlineBudget;
 use FlexCrm\Modules\Entitlements\Application\AuthorityGrant;
-use FlexCrm\Modules\Entitlements\Application\Ports\DeadlinePort;
-use FlexCrm\Modules\Entitlements\Application\Ports\SnapshotRepositoryPort;
+use FlexCrm\Modules\Entitlements\Application\Ports\DeadlineClock;
+use FlexCrm\Modules\Entitlements\Application\Ports\SnapshotRepository;
 use FlexCrm\Modules\Entitlements\Application\Snapshot\SignedSnapshot;
 use FlexCrm\Modules\Entitlements\Application\Snapshot\SnapshotWireIdentity;
 use FlexCrm\Modules\Entitlements\Infrastructure\Database\CentralDatabase;
@@ -19,7 +19,7 @@ use stdClass;
 use Tariffler\Core\Access\DecideAccess;
 use Tariffler\Core\Storage\CommandJournal;
 
-final readonly class PostgresSnapshotRepository implements SnapshotRepositoryPort
+final readonly class PostgresSnapshotRepository implements SnapshotRepository
 {
     public function __construct(
         private CentralDatabase $database,
@@ -69,7 +69,7 @@ final readonly class PostgresSnapshotRepository implements SnapshotRepositoryPor
 
     public function lockAccount(object $tx, string $account, ?object $deadline): void
     {
-        if ($deadline !== null && !$deadline instanceof DeadlinePort && !$deadline instanceof WireDeadlineBudget) {
+        if ($deadline !== null && !$deadline instanceof DeadlineClock && !$deadline instanceof WireDeadlineBudget) {
             throw new LogicException('Unsupported deadline budget instance.');
         }
         $this->store->lockAccount($this->connection($tx), $account, $deadline);

@@ -13,7 +13,7 @@ use FlexChassis\Wire\Server\PgAccessEpochFence;
 use FlexCrm\Modules\Messenger\Infrastructure\Erasure\MessengerSubjectErasureHandler;
 use FlexCrm\Modules\Messenger\Presentation\Wire\MessengerErasureWireController;
 use FlexCrm\Modules\Notifications\Application\Ports\RealtimeSessions;
-use FlexCrm\Modules\Notifications\Contracts\RealtimePublisherPort;
+use FlexCrm\Modules\Notifications\Contracts\RealtimeBroker;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Support\ServiceProvider;
 
@@ -56,7 +56,7 @@ final class MessengerFeaturesServiceProvider extends ServiceProvider
         $app->bind(MessengerSubjectErasureHandler::class, static fn ($app): MessengerSubjectErasureHandler => new MessengerSubjectErasureHandler(
             $app->make(DatabaseManager::class)->connection('pgsql'),
             $app->make(Messages::class),
-            $app->make(RealtimePublisherPort::class),
+            $app->make(RealtimeBroker::class),
             static fn (string $accountId, string $subjectId, string $jobId): array => $app->make(RealtimeSessions::class)->revoke($accountId, $subjectId, $jobId),
         ));
         $app->bind(MessengerErasureWireController::class, static fn ($app): MessengerErasureWireController => new MessengerErasureWireController(

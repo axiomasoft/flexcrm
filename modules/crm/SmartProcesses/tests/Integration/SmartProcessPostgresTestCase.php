@@ -9,9 +9,9 @@ use FlexChassis\Kernel\Database\StateMachineSqlGuard;
 use FlexChassis\Kernel\Entitlements\EntitlementDecision;
 use FlexChassis\Kernel\Entitlements\TariffGatePort;
 use FlexChassis\Wire\WireError;
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
-use FlexCrm\Modules\Access\Contracts\DynamicPermissionRegistrarPort;
-use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcerPort;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
+use FlexCrm\Modules\Access\Contracts\DynamicPermissionRegistrar;
+use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer as FieldPolicyEnforcerApi;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
 use FlexCrm\Modules\Access\Contracts\ResolvedFieldPolicy;
 use FlexCrm\Modules\Access\Infrastructure\Fls\AntiOracleQueryAstGuard;
@@ -20,11 +20,11 @@ use FlexCrm\Modules\Access\Infrastructure\Repositories\PgDynamicPermissionRegist
 use FlexCrm\Modules\SmartProcesses\Application\SmartProcess\Ports\SmartProcessEvents;
 use FlexCrm\Modules\Workflows\Infrastructure\Providers\WorkflowsServiceProvider;
 use FlexCrm\Modules\SmartProcesses\Infrastructure\Providers\SmartProcessesServiceProvider;
-use FlexCrm\Modules\Tasks\Application\SavedView\SavedViewVisibilityPort;
+use FlexCrm\Modules\Tasks\Application\SavedView\SavedViewVisibility as SavedViewVisibilityApi;
 use FlexCrm\Modules\Tasks\Application\SavedView\Services\SavedViewQueryCompiler;
 use FlexCrm\Modules\Tasks\Application\SavedView\Services\SavedViewRowScope;
-use FlexCrm\Modules\Tasks\Contracts\SavedViewCompilerPort;
-use FlexCrm\Modules\Tasks\Contracts\WakeupPort;
+use FlexCrm\Modules\Tasks\Contracts\SavedViewCompiler;
+use FlexCrm\Modules\Tasks\Contracts\WakeupScheduler;
 use FlexCrm\Modules\Tasks\Domain\SavedView\SavedViewVisibility;
 use FlexCrm\Modules\Tasks\Infrastructure\Wakeup\Repositories\PgWakeupRepository;
 use FlexCrm\Modules\Tasks\Tests\Integration\TasksCorePostgresTestCase;
@@ -58,7 +58,7 @@ abstract class SmartProcessPostgresTestCase extends TasksCorePostgresTestCase
 
         [$database] = $this->services($this->actor);
         $fields = new FieldPolicyEnforcer(new AntiOracleQueryAstGuard());
-        $access = $this->createStub(AccessPipelinePort::class);
+        $access = $this->createStub(AccessPipeline::class);
         $access->method('prepare')->willReturnCallback(function (
             string $permission, array $schema, ?string $feature, ?array $input, array $query, ?array $facts
         ) use ($fields): PreparedAuthorization {
@@ -99,15 +99,15 @@ abstract class SmartProcessPostgresTestCase extends TasksCorePostgresTestCase
 
             return $this->limit;
         });
-        $visibility = $this->createStub(SavedViewVisibilityPort::class);
+        $visibility = $this->createStub(SavedViewVisibilityApi::class);
         $visibility->method('resolve')->willReturn(new SavedViewVisibility());
-        $this->app->instance(SavedViewCompilerPort::class, new SavedViewQueryCompiler(new AntiOracleQueryAstGuard(), new SavedViewRowScope(), $visibility));
+        $this->app->instance(SavedViewCompiler::class, new SavedViewQueryCompiler(new AntiOracleQueryAstGuard(), new SavedViewRowScope(), $visibility));
         $this->app->instance(ScopedDatabasePort::class, $database);
-        $this->app->instance(AccessPipelinePort::class, $access);
-        $this->app->bind(DynamicPermissionRegistrarPort::class, PgDynamicPermissionRegistrar::class);
-        $this->app->instance(FieldPolicyEnforcerPort::class, $fields);
+        $this->app->instance(AccessPipeline::class, $access);
+        $this->app->bind(DynamicPermissionRegistrar::class, PgDynamicPermissionRegistrar::class);
+        $this->app->instance(FieldPolicyEnforcerApi::class, $fields);
         $this->app->instance(TariffGatePort::class, $tariff);
-        $this->app->instance(WakeupPort::class, new PgWakeupRepository());
+        $this->app->instance(WakeupScheduler::class, new PgWakeupRepository());
         $this->app->instance(SmartProcessEvents::class, $this->createStub(SmartProcessEvents::class));
 
         Facade::clearResolvedInstances();

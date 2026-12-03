@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Collab\Application\Revocation\Services;
 
-use FlexCrm\Modules\Collab\Contracts\PermissionVersionBumpPort;
+use FlexCrm\Modules\Collab\Contracts\PermissionVersionBumper;
 use FlexCrm\Modules\Collab\Domain\Revocation\ControlPublisher;
 use FlexCrm\Modules\Collab\Domain\Revocation\FourVector;
 use FlexCrm\Modules\Collab\Domain\Revocation\PermissionChanged;
@@ -17,7 +17,7 @@ use Illuminate\Support\Facades\Log;
 use LogicException;
 use Throwable;
 
-final readonly class FourVectorPermissionVersionService implements PermissionVersionBumpPort
+final readonly class FourVectorPermissionVersionService implements PermissionVersionBumper
 {
     public function __construct(private PermissionVersionsRepository $versions, private ControlPublisher $control) {}
 

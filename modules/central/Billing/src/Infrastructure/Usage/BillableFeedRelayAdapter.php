@@ -7,8 +7,8 @@ namespace FlexCrm\Modules\Billing\Infrastructure\Usage;
 use Billium\Core\Contracts\Runtime\CallerContext;
 use Billium\Core\Data\Runtime\Caller;
 use Brick\Math\BigInteger;
-use FlexCrm\Modules\Entitlements\Contracts\BillableWindowClosurePort;
-use FlexCrm\Modules\Billing\Contracts\UsageRelayPort;
+use FlexCrm\Modules\Entitlements\Contracts\BillableWindowClosure;
+use FlexCrm\Modules\Billing\Contracts\UsageRelay;
 use FlexCrm\Modules\Billing\Infrastructure\BilliumOperationRunnerAdapter;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Database\DatabaseManager;
@@ -22,7 +22,7 @@ use Tariffler\Quotas\Data\BillableLine;
 use Tariffler\Quotas\Data\BillableWindow;
 use Tariffler\Quotas\Storage\StreamStore;
 
-final readonly class BillableFeedRelayAdapter implements UsageRelayPort
+final readonly class BillableFeedRelayAdapter implements UsageRelay
 {
     private const string OWNER = 'saas-billing';
 
@@ -32,7 +32,7 @@ final readonly class BillableFeedRelayAdapter implements UsageRelayPort
         private ClockInterface $clock,
         private CallerContext $callers,
         private BillableFeed $feed,
-        private BillableWindowClosurePort $closures,
+        private BillableWindowClosure $closures,
         private Ed25519WindowClosureVerifier $verifier,
         private BilliumUsageFactV2Ingester $ingester,
     ) {}

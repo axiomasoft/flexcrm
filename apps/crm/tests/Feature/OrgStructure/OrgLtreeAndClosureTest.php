@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\CrmCore\Feature\OrgStructure;
 
+use FlexChassis\Kernel\Problem\DomainProblem;
 use Closure;
 use LogicException;
 use DateTimeImmutable;
@@ -22,21 +23,18 @@ use FlexChassis\Testing\TestRunJournal;
 use FlexCrm\Modules\Organization\Application\CompanyTreeService;
 use FlexCrm\Modules\Organization\Application\DepartmentTreeService;
 use FlexCrm\Modules\Organization\Application\OrgUserSyncService;
-use FlexCrm\Modules\Organization\Application\Ports\CompanyRepositoryPort;
-use FlexCrm\Modules\Organization\Application\Ports\DepartmentMemberRepositoryPort;
-use FlexCrm\Modules\Organization\Application\Ports\DepartmentRepositoryPort;
-use FlexCrm\Modules\Organization\Application\Ports\OrgOutboxPort;
-use FlexCrm\Modules\Organization\Application\Ports\OrgTransactionPort;
-use FlexCrm\Modules\Organization\Application\Ports\OrgUserRepositoryPort;
-use FlexCrm\Modules\Organization\Application\Ports\ProfileLookupPort;
-use FlexCrm\Modules\Organization\Application\Ports\UuidGeneratorPort;
+use FlexCrm\Modules\Organization\Application\Ports\CompanyRepository;
+use FlexCrm\Modules\Organization\Application\Ports\DepartmentMemberRepository;
+use FlexCrm\Modules\Organization\Application\Ports\DepartmentRepository;
+use FlexCrm\Modules\Organization\Application\Ports\OrgOutbox;
+use FlexCrm\Modules\Organization\Application\Ports\OrgTransaction;
+use FlexCrm\Modules\Organization\Application\Ports\OrgUserRepository;
+use FlexCrm\Modules\Organization\Application\Ports\ProfileLookup;
+use FlexCrm\Modules\Organization\Contracts\UuidGenerator;
 use FlexCrm\Modules\Organization\Contracts\Data\CompanyNode;
 use FlexCrm\Modules\Organization\Contracts\Data\DepartmentMemberRecord;
 use FlexCrm\Modules\Organization\Contracts\Data\DepartmentNode;
 use FlexCrm\Modules\Organization\Contracts\Data\OrgActorContext;
-use FlexCrm\Modules\Organization\Contracts\Exceptions\OrgConcurrencyException;
-use FlexCrm\Modules\Organization\Contracts\Exceptions\OrgHierarchyCycleException;
-use FlexCrm\Modules\Organization\Contracts\Exceptions\OrgValidationException;
 use FlexCrm\Modules\Organization\Domain\OrgIdentifier;
 use FlexCrm\Modules\Organization\Domain\RussianCompanyRequisites;
 use FlexCrm\Modules\Organization\Domain\TreeMovePlanner;
@@ -111,7 +109,7 @@ final class OrgLtreeAndClosureTest extends TestCase
         self::assertSame($bPath.'.'.$aLabel.'.'.$cLabel, $plan['rewrites'][$childId]);
         self::assertTrue(LtreePathCodec::isAncestorOf($rPath, $plan['rewrites'][$childId]));
 
-        $this->expectException(OrgHierarchyCycleException::class);
+        $this->expectException(DomainProblem::class);
         $planner->planMove($alphaId, $aPath, $childId, $cPath, [
             ['id' => $alphaId, 'path' => $aPath],
             ['id' => $childId, 'path' => $cPath],
@@ -127,18 +125,18 @@ final class OrgLtreeAndClosureTest extends TestCase
         self::assertSame($first->inn, $second->inn);
         self::assertSame('7707AB001', $second->kpp);
 
-        $this->expectException(OrgValidationException::class);
+        $this->expectException(DomainProblem::class);
         new RussianCompanyRequisites('12345', null, null);
     }
 
     #[Group('unit')]
     public function test_company_and_department_services_fail_with_409_on_advisory_lock_contention(): void
     {
-        $contendedTx = $this->createStub(OrgTransactionPort::class);
+        $contendedTx = $this->createStub(OrgTransaction::class);
         $contendedTx->method('run')->willReturnCallback(static fn (callable $fn) => $fn());
         $contendedTx->method('acquireAdvisoryXactLock')->willReturn(false);
 
-        $outbox = new class implements OrgOutboxPort {
+        $outbox = new class implements OrgOutbox {
             public function publish(OrgActorContext $context, DomainEvent $event, int $orderingSeq, int $revision, ?string $scopeId = null, array $consumers = []): void {}
         };
         $uuids = new UuidV7Generator();
@@ -152,23 +150,23 @@ final class OrgLtreeAndClosureTest extends TestCase
 
         $companySvc = new CompanyTreeService(
             $contendedTx,
-            $this->createStub(CompanyRepositoryPort::class),
+            $this->createStub(CompanyRepository::class),
             $outbox,
             $uuids,
         );
 
         try {
             $companySvc->moveSubtree($context, '0194f3a0-0001-7000-8000-000000000011', null);
-            self::fail('Expected OrgConcurrencyException on contended company lock.');
-        } catch (OrgConcurrencyException $e) {
-            self::assertSame(409, $e->status);
+            self::fail('Expected DomainProblem on contended company lock.');
+        } catch (DomainProblem $e) {
+            self::assertSame(409, $e->httpStatus());
             self::assertSame('command_in_progress', $e->errorCode);
         }
 
         $deptSvc = new DepartmentTreeService(
             $contendedTx,
-            $this->createStub(DepartmentRepositoryPort::class),
-            $this->createStub(DepartmentMemberRepositoryPort::class),
+            $this->createStub(DepartmentRepository::class),
+            $this->createStub(DepartmentMemberRepository::class),
             $outbox,
             $uuids,
         );
@@ -180,9 +178,9 @@ final class OrgLtreeAndClosureTest extends TestCase
                 '0194f3a0-0001-7000-8000-000000000014',
                 null,
             );
-            self::fail('Expected OrgConcurrencyException on contended department lock.');
-        } catch (OrgConcurrencyException $e) {
-            self::assertSame(409, $e->status);
+            self::fail('Expected DomainProblem on contended department lock.');
+        } catch (DomainProblem $e) {
+            self::assertSame(409, $e->httpStatus());
             self::assertSame('command_in_progress', $e->errorCode);
         }
     }
@@ -191,7 +189,7 @@ final class OrgLtreeAndClosureTest extends TestCase
     public function test_org_user_sync_fetches_outside_transaction_and_enforces_lww_guard(): void
     {
         $events = [];
-        $tx = new class($events) implements OrgTransactionPort {
+        $tx = new class($events) implements OrgTransaction {
             public int $inTx = 0;
 
             /** @param list<string> $events */
@@ -230,7 +228,7 @@ final class OrgLtreeAndClosureTest extends TestCase
             }
         };
 
-        $lookup = new class($tx) implements ProfileLookupPort {
+        $lookup = new class($tx) implements ProfileLookup {
             public function __construct(private object $tx) {}
 
             public function fetchProfile(string $identityId, int $minimumVersion, string $eventAccountId): array
@@ -248,7 +246,7 @@ final class OrgLtreeAndClosureTest extends TestCase
             }
         };
 
-        $userRepo = new class implements OrgUserRepositoryPort {
+        $userRepo = new class implements OrgUserRepository {
             public int $storedVersion = 2;
 
             public string $storedName = 'Initial';
@@ -493,8 +491,8 @@ final class OrgLtreeAndClosureTest extends TestCase
                     $deptSvc->moveSubtree($ctx, $gcAlpha->id, $depts['d2']->id, $depts['d111']->id);
                 });
                 self::fail('Expected cycle_detected when moving department under its descendant.');
-            } catch (OrgHierarchyCycleException $e) {
-                self::assertSame(422, $e->status);
+            } catch (DomainProblem $e) {
+                self::assertSame(422, $e->httpStatus());
                 self::assertSame('cycle_detected', $e->errorCode);
             }
 
@@ -511,8 +509,8 @@ final class OrgLtreeAndClosureTest extends TestCase
                         $deptSvc->moveSubtree($ctx, $gcAlpha->id, $depts['d1']->id, $depts['d21']->id);
                     });
                     self::fail('Expected 409 command_in_progress under parallel lock contention.');
-                } catch (OrgConcurrencyException $e) {
-                    self::assertSame(409, $e->status);
+                } catch (DomainProblem $e) {
+                    self::assertSame(409, $e->httpStatus());
                     self::assertSame('command_in_progress', $e->errorCode);
                 }
             } finally {

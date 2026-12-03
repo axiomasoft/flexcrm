@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Infrastructure\Repositories;
 
-use FlexCrm\Modules\Organization\Application\Ports\OrgDirectoryWriterPort;
-use FlexCrm\Modules\Organization\Contracts\HttpProblemException;
+use FlexCrm\Modules\Organization\Domain\Problems\OrganizationProblems;
+use FlexCrm\Modules\Organization\Application\Ports\OrgDirectoryWriter;
 use FlexCrm\Modules\Organization\Infrastructure\Persistence\PgConnectionResolver;
 
-final readonly class PgOrgDirectoryWriter implements OrgDirectoryWriterPort
+final readonly class PgOrgDirectoryWriter implements OrgDirectoryWriter
 {
     public function __construct(private PgConnectionResolver $connections) {}
 
@@ -31,14 +31,14 @@ final readonly class PgOrgDirectoryWriter implements OrgDirectoryWriterPort
         $db = $this->connections->connection();
         $user = $db->table('org.org_users')->where('id', $userId)->whereNull('deleted_at')->first(['status', 'is_company_owner']);
         if ($user === null || ($add && $user->status !== 'active')) {
-            throw new HttpProblemException('resource_not_found', 404);
+            throw OrganizationProblems::fromCode('resource_not_found', 404);
         }
         $key = ['company_id' => $companyId, 'user_id' => $userId];
         if ($add) {
             $db->table('org.org_company_members')->upsert($key + ['deleted_at' => null], ['company_id', 'user_id'], ['deleted_at']);
         } else {
             if ($user->is_company_owner) {
-                throw new HttpProblemException('owner_membership_change_forbidden', 403);
+                throw OrganizationProblems::fromCode('owner_membership_change_forbidden', 403);
             }
             $db->table('org.org_company_members')->where($key)->whereNull('deleted_at')->update(['deleted_at' => $db->raw('pg_catalog.clock_timestamp()')]);
         }

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Access\Infrastructure\Http;
 
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Access\Domain\Problems\AccessControlProblems;
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
 use FlexChassis\Wire\Client\WireDeadlineBudget;
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
@@ -16,12 +18,8 @@ use FlexChassis\Wire\WireProtocol;
 use FlexCrm\Modules\Access\Application\Data\AccessEvaluationContext;
 use FlexCrm\Modules\Access\Application\Data\RoleMutationCommand;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
-use FlexCrm\Modules\Organization\Contracts\AccessProofContract;
-use FlexCrm\Modules\Organization\Contracts\Exceptions\OrgConcurrencyException;
-use FlexCrm\Modules\Organization\Contracts\Exceptions\OrgNotFoundException;
-use FlexCrm\Modules\Organization\Contracts\Exceptions\OrgValidationException;
-use FlexCrm\Modules\Organization\Contracts\HttpProblemException;
-use FlexCrm\Modules\Organization\Contracts\UuidGeneratorInterface;
+use FlexCrm\Modules\Organization\Contracts\AccessProof;
+use FlexCrm\Modules\Organization\Contracts\UuidGenerator;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use JsonException;
@@ -34,7 +32,7 @@ final readonly class AccessCommandFactory
     public function __construct(
         private ScopedDatabasePort $database,
         private WireProtocol $wire,
-        private UuidGeneratorInterface $ids,
+        private UuidGenerator $ids,
     ) {}
 
     public static function canonicalizeJsonBody(string $body): string
@@ -43,15 +41,15 @@ final readonly class AccessCommandFactory
             return '{}';
         }
         if (strlen($body) > 32768) {
-            throw new HttpProblemException('payload_too_large', 413);
+            throw AccessControlProblems::fromCode('payload_too_large', 413);
         }
         try {
             $json = (new JcsCanonicalizer())->canonicalize($body, zeroFloat: true);
         } catch (JsonException) {
-            throw new HttpProblemException('invalid_json', 400);
+            throw AccessControlProblems::fromCode('invalid_json', 400);
         }
         if (!str_starts_with($json, '{') || str_contains($json, '\\u0000')) {
-            throw new HttpProblemException('invalid_json', 400);
+            throw AccessControlProblems::fromCode('invalid_json', 400);
         }
 
         return $json;
@@ -60,11 +58,11 @@ final readonly class AccessCommandFactory
     /** @return ?array{error_code: string, status: int, retryable: bool} */
     public function mapException(Throwable $error): ?array
     {
-        if ($error instanceof HttpProblemException) {
-            return ['error_code' => $error->errorCode, 'status' => $error->status, 'retryable' => $error->retryable];
+        if ($error instanceof DomainProblem) {
+            return ['error_code' => $error->errorCode, 'status' => $error->httpStatus(), 'retryable' => $error->isRetryable()];
         }
         if ($error instanceof WireError) {
-            return ['error_code' => str_replace('.', '_', $error->errorCode), 'status' => $error->status, 'retryable' => $error->retryable];
+            return ['error_code' => str_replace('.', '_', $error->errorCode), 'status' => $error->httpStatus(), 'retryable' => $error->isRetryable()];
         }
         if ($error instanceof ContextDenied) {
             return ['error_code' => 'tenant_scope_mismatch', 'status' => 403, 'retryable' => false];
@@ -87,21 +85,23 @@ final readonly class AccessCommandFactory
         }
 
         return match (true) {
-            $error instanceof OrgConcurrencyException => ['error_code' => 'command_in_progress', 'status' => 409, 'retryable' => true],
-            $error instanceof OrgNotFoundException => ['error_code' => 'resource_not_found', 'status' => 404, 'retryable' => false],
-            $error instanceof OrgValidationException => ['error_code' => 'validation_failed', 'status' => 422, 'retryable' => false],
+            $error instanceof DomainProblem => [
+                'error_code' => $error->legacyV1Code() ?? $error->errorCode,
+                'status' => $error->httpStatus(),
+                'retryable' => $error->isRetryable(),
+            ],
             $error instanceof TooManyRequestsHttpException => ['error_code' => 'rate_limit_exceeded', 'status' => 429, 'retryable' => true],
             default => null,
         };
     }
 
-    public function buildDecisionContext(AccessProofContract $proof): AccessEvaluationContext
+    public function buildDecisionContext(AccessProof $proof): AccessEvaluationContext
     {
         return $this->database->run(function () use ($proof): AccessEvaluationContext {
             $scope = $this->database->scope();
             if ($scope->binding === null || $scope->accountId !== $proof->accountId() || $scope->scopeId !== $proof->companyId()
                 || $scope->actorId !== $proof->actorId() || $scope->activeRoleId !== $proof->roleId() || $scope->scopeMode->isSystem()) {
-                throw new HttpProblemException('tenant_scope_mismatch', 403);
+                throw AccessControlProblems::fromCode('tenant_scope_mismatch', 403);
             }
 
             return new AccessEvaluationContext(
@@ -122,7 +122,7 @@ final readonly class AccessCommandFactory
 
     public function buildMutationCommand(
         Request $request,
-        AccessProofContract $proof,
+        AccessProof $proof,
         PreparedAuthorization $auth,
         string $body,
         string $idempotencyHeader,
@@ -132,7 +132,7 @@ final readonly class AccessCommandFactory
             $scope = $this->database->scope();
             if ($scope->binding === null || $scope->accountId !== $auth->accountId || $scope->scopeId !== $auth->companyId
                 || $scope->actorId !== $auth->actorId || $scope->activeRoleId !== $auth->activeRoleId) {
-                throw new HttpProblemException('tenant_scope_mismatch', 403);
+                throw AccessControlProblems::fromCode('tenant_scope_mismatch', 403);
             }
 
             return [$scope->scopeMode->value, $scope->incarnation];

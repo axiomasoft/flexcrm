@@ -9,9 +9,10 @@ use Billium\Core\Data\Runtime\FinancialAdmissionToken;
 use Closure;
 use FlexChassis\Runtime\FileSecrets;
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
-use FlexCrm\Modules\Billing\Contracts\FinancialAdmissionPort;
-use FlexCrm\Modules\Billing\Contracts\RlsContextScopePort;
-use FlexCrm\Modules\Billing\Domain\BillingAdmissionDeniedException;
+use FlexCrm\Modules\Billing\Contracts\FinancialAdmission;
+use FlexCrm\Modules\Billing\Contracts\RlsContextScope;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Billing\Domain\Problems\BillingProblems;
 use Illuminate\Database\Connection;
 use Illuminate\Database\DatabaseManager;
 use JsonException;
@@ -19,13 +20,13 @@ use LogicException;
 use RuntimeException;
 use stdClass;
 
-final class FileSecretsAdmissionTokenProvider implements FinancialAdmissionPort, FinancialSessionAdmission
+final class FileSecretsAdmissionTokenProvider implements FinancialAdmission, FinancialSessionAdmission
 {
     private ?FinancialAdmissionToken $token = null;
 
     public function __construct(
         private readonly DatabaseManager $databases,
-        private readonly RlsContextScopePort $scope,
+        private readonly RlsContextScope $scope,
         private readonly string $directory = '/run/secrets/central',
     ) {}
 
@@ -38,11 +39,11 @@ final class FileSecretsAdmissionTokenProvider implements FinancialAdmissionPort,
             $claims = json_decode($raw, false, 16, JSON_THROW_ON_ERROR);
         } catch (JsonException|RuntimeException) {
             // Parser errors can contain input data from the mounted secret.
-            throw new BillingAdmissionDeniedException('Financial admission mount is missing or invalid.');
+            throw BillingProblems::admissionDenied('Financial admission mount is missing or invalid.');
         }
 
         if (!$claims instanceof stdClass) {
-            throw new BillingAdmissionDeniedException('Financial admission claims must be an object.');
+            throw BillingProblems::admissionDenied('Financial admission claims must be an object.');
         }
 
         return get_object_vars($claims);

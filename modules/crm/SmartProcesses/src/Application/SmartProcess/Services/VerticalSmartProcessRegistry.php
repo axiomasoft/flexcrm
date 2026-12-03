@@ -7,12 +7,13 @@ namespace FlexCrm\Modules\SmartProcesses\Application\SmartProcess\Services;
 use FlexCrm\Modules\SmartProcesses\Application\Schema\Services\FieldSchema;
 use FlexCrm\Modules\SmartProcesses\Application\SmartProcess\Actions\CreateSmartProcessAction;
 use FlexCrm\Modules\SmartProcesses\Application\SmartProcess\Ports\VerticalBlueprintRepository;
-use FlexCrm\Modules\SmartProcesses\Contracts\VerticalSmartProcessRegistryPort;
+use FlexCrm\Modules\SmartProcesses\Contracts\VerticalSmartProcessRegistry as VerticalSmartProcessRegistryApi;
 use FlexCrm\Modules\SmartProcesses\Domain\SmartProcess\EntityBlueprint;
-use FlexCrm\Modules\SmartProcesses\Domain\SmartProcess\SmartProcessProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\SmartProcesses\Domain\Problems\SmartProcessesProblems;
 use Illuminate\Database\ConnectionInterface;
 
-final readonly class VerticalSmartProcessRegistry implements VerticalSmartProcessRegistryPort
+final readonly class VerticalSmartProcessRegistry implements VerticalSmartProcessRegistryApi
 {
     public function __construct(
         private SmartProcessAccess $access,
@@ -32,7 +33,7 @@ final readonly class VerticalSmartProcessRegistry implements VerticalSmartProces
         }
         $auth = $this->catalog->prepare(input: $blueprint);
         if ($auth->dataScope !== 'holding_all') {
-            throw new SmartProcessProblem('authorization_denied', 403);
+            throw SmartProcessesProblems::fromCode('authorization_denied', 403);
         }
         $this->access->run($auth, function (ConnectionInterface $db) use ($module, $key, $blueprint): void {
             $this->blueprints->register($db, $module, $key, $blueprint);
@@ -51,7 +52,7 @@ final readonly class VerticalSmartProcessRegistry implements VerticalSmartProces
     private function assertKey(string $module, string $key): void
     {
         if (preg_match('/\A[a-z][a-z0-9_.-]{0,159}\z/', $module) !== 1 || !EntityBlueprint::slug($key)) {
-            throw new SmartProcessProblem('sp_invalid_blueprint');
+            throw SmartProcessesProblems::fromCode('sp_invalid_blueprint');
         }
     }
 }

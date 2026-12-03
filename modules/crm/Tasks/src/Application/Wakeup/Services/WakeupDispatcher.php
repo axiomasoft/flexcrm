@@ -10,8 +10,8 @@ use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexChassis\Kernel\Scope\ScopeMode;
 use FlexChassis\Runtime\TenantSqlGuard;
 use FlexCrm\Modules\Tasks\Application\Wakeup\Actions\ExecuteWakeupAction;
-use FlexCrm\Modules\Tasks\Application\Wakeup\WakeupLeasePort;
-use FlexCrm\Modules\Tasks\Contracts\WakeupHandlerInterface;
+use FlexCrm\Modules\Tasks\Application\Wakeup\WakeupLease;
+use FlexCrm\Modules\Tasks\Contracts\WakeupHandler;
 use FlexCrm\Modules\Tasks\Domain\Wakeup\StaleWakeupLease;
 use FlexCrm\Modules\Tasks\Domain\Wakeup\WakeupOutcome;
 use Illuminate\Database\Connection;
@@ -21,9 +21,9 @@ use Throwable;
 
 final readonly class WakeupDispatcher
 {
-    /** @param iterable<WakeupHandlerInterface> $handlers */
+    /** @param iterable<WakeupHandler> $handlers */
     public function __construct(
-        private WakeupLeasePort $leases,
+        private WakeupLease $leases,
         private ExecuteWakeupAction $execute,
         private TenantSqlGuard $guard,
         private LoggerInterface $logger,

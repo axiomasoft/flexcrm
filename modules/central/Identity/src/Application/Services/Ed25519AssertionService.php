@@ -7,7 +7,8 @@ namespace FlexCrm\Modules\Identity\Application\Services;
 use FlexCrm\Modules\Identity\Contracts\RevocationProof;
 use FlexCrm\Modules\Identity\Contracts\SignedIdentityTokens;
 use FlexCrm\Modules\Identity\Domain\Identifier;
-use FlexCrm\Modules\Identity\Domain\IdentityProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Identity\Domain\Problems\IdentityProblems;
 use FlexCrm\Modules\Identity\Domain\PatPolicy;
 
 final readonly class Ed25519AssertionService
@@ -88,7 +89,7 @@ final readonly class Ed25519AssertionService
             }
             try {
                 PatPolicy::abilities($claims['abilities'] ?? null);
-            } catch (IdentityProblem) {
+            } catch (DomainProblem) {
                 throw self::invalid();
             }
             $epochs['rev:pat:'.$claims['pat_id']] = 0;
@@ -111,8 +112,8 @@ final readonly class Ed25519AssertionService
         return $claims;
     }
 
-    private static function invalid(): IdentityProblem
+    private static function invalid(): DomainProblem
     {
-        return new IdentityProblem('invalid_assertion', 401);
+        return IdentityProblems::forCode('invalid_assertion', 401);
     }
 }

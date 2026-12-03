@@ -6,10 +6,10 @@ namespace FlexCrm\Modules\Identity\Infrastructure\Adapters;
 
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexCrm\Modules\Identity\Application\Ports\ClockPort;
+use FlexCrm\Modules\Identity\Application\Ports\Clock;
 use Illuminate\Support\Carbon;
 
-final readonly class SystemClock implements ClockPort
+final readonly class SystemClock implements Clock
 {
     public function now(): DateTimeImmutable
     {

@@ -8,7 +8,7 @@ use FlexChassis\Runtime\TenantSqlGuard;
 use FlexCrm\Modules\Calendar\Contracts as Port;
 use FlexCrm\Modules\Calendar\Infrastructure\Repositories as Repository;
 use FlexCrm\Modules\Calendar\Application\Services\MeetingPairService;
-use FlexCrm\Modules\Sales\Contracts\PairedCalendarEventPort;
+use FlexCrm\Modules\Sales\Contracts\PairedCalendarEvent;
 use Illuminate\Support\ServiceProvider;
 
 final class CalendarServiceProvider extends ServiceProvider
@@ -20,7 +20,7 @@ final class CalendarServiceProvider extends ServiceProvider
             Port\CalendarDirectoryStore::class => Repository\PgCalendarRepository::class,
             Port\CalendarEventStore::class => Repository\PgCalendarEventRepository::class,
             Port\MeetingPairPort::class => Repository\PgCalendarEventRepository::class,
-            PairedCalendarEventPort::class => MeetingPairService::class,
+            PairedCalendarEvent::class => MeetingPairService::class,
             Port\ResourceBookingPort::class => Repository\PgResourceBookingRepository::class,
             Port\PublicBookingStore::class => Repository\PgPublicBookingRepository::class,
             Port\PublicBookingRateLimiter::class => Repository\RedisPublicBookingRateLimiter::class,

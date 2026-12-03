@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\DocumentTemplates\Infrastructure\Persistence\Repositories;
 
 use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexCrm\Modules\DocumentTemplates\Domain\Render\RenderProblem;
+use FlexCrm\Modules\DocumentTemplates\Domain\Problems\DocumentTemplatesProblems;
 use FlexCrm\Modules\DocumentTemplates\Domain\Template\TemplateCatalog;
 use FlexCrm\Modules\DocumentTemplates\Domain\Template\TemplateDefinition;
 use FlexCrm\Modules\DocumentTemplates\Domain\Template\TemplateEngine;
@@ -47,7 +47,7 @@ final readonly class PgTemplateCatalog implements TemplateCatalog
     {
         return $this->transaction->run($this->database->connection('pgsql'), $scope, function (Connection $db) use ($scope, $id): array {
             $row = $this->active($db, $scope)->where('t.id', $id)->first($this->columns())
-                ?? throw new RenderProblem('template_not_found', 404);
+                ?? throw DocumentTemplatesProblems::fromCode('template_not_found', 404);
             $this->vault->authorizeSource($scope, $row->source_node_id, $id);
 
             return $this->fields($row);
@@ -68,9 +68,9 @@ final readonly class PgTemplateCatalog implements TemplateCatalog
                     ]);
                 } else {
                     $current = $this->owned($db, $scope, $id)->lockForUpdate()->first()
-                        ?? throw new RenderProblem('template_not_found', 404);
+                        ?? throw DocumentTemplatesProblems::fromCode('template_not_found', 404);
                     if ($current->code !== $input->code || $current->engine !== $input->engine->value || $current->entity_scope !== $input->entityScope) {
-                        throw new RenderProblem('immutable_template_identity', 409);
+                        throw DocumentTemplatesProblems::fromCode('immutable_template_identity', 409);
                     }
                 }
                 $version = (string) Str::uuid7();
@@ -86,11 +86,11 @@ final readonly class PgTemplateCatalog implements TemplateCatalog
                 ]);
                 $row = $this->active($db, $scope)->where('t.id', $id)->first($this->columns());
 
-                return $this->fields($row ?? throw new RenderProblem('template_not_found', 404));
+                return $this->fields($row ?? throw DocumentTemplatesProblems::fromCode('template_not_found', 404));
             });
         } catch (QueryException $failure) {
             if (($failure->errorInfo[0] ?? null) === '23505') {
-                throw new RenderProblem('template_code_conflict', 409);
+                throw DocumentTemplatesProblems::fromCode('template_code_conflict', 409);
             }
             throw $failure;
         }
@@ -100,7 +100,7 @@ final readonly class PgTemplateCatalog implements TemplateCatalog
     {
         $this->transaction->run($this->database->connection('pgsql'), $scope, function (Connection $db) use ($scope, $id): void {
             if ($this->owned($db, $scope, $id)->update(['is_active' => false, 'updated_at' => $db->raw('statement_timestamp()')]) !== 1) {
-                throw new RenderProblem('template_not_found', 404);
+                throw DocumentTemplatesProblems::fromCode('template_not_found', 404);
             }
         });
     }

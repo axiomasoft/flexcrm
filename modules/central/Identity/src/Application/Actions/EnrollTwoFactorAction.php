@@ -4,22 +4,22 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Identity\Application\Actions;
 
-use FlexCrm\Modules\Identity\Application\Ports\IdentityRepositoryPort;
-use FlexCrm\Modules\Identity\Application\Ports\PasswordHasherPort;
-use FlexCrm\Modules\Identity\Application\Ports\TransactionManagerPort;
-use FlexCrm\Modules\Identity\Application\Ports\TwoFactorProviderPort;
-use FlexCrm\Modules\Identity\Application\Ports\TwoFactorRepositoryPort;
-use FlexCrm\Modules\Identity\Domain\IdentityProblem;
+use FlexCrm\Modules\Identity\Application\Ports\IdentityRepository;
+use FlexCrm\Modules\Identity\Application\Ports\PasswordHasher;
+use FlexCrm\Modules\Identity\Application\Ports\TransactionManager;
+use FlexCrm\Modules\Identity\Application\Ports\TwoFactorProvider;
+use FlexCrm\Modules\Identity\Application\Ports\TwoFactorRepository;
+use FlexCrm\Modules\Identity\Domain\Problems\IdentityProblems;
 use SensitiveParameter;
 
 final readonly class EnrollTwoFactorAction
 {
     public function __construct(
-        private TransactionManagerPort $transactions,
-        private IdentityRepositoryPort $identities,
-        private TwoFactorRepositoryPort $twoFactor,
-        private TwoFactorProviderPort $provider,
-        private PasswordHasherPort $hasher,
+        private TransactionManager $transactions,
+        private IdentityRepository $identities,
+        private TwoFactorRepository $twoFactor,
+        private TwoFactorProvider $provider,
+        private PasswordHasher $hasher,
         private VerifyTwoFactorAction $verifyTwoFactor,
     ) {}
 
@@ -29,10 +29,10 @@ final readonly class EnrollTwoFactorAction
         return $this->transactions->transaction(function () use ($identity, $password, $code): array {
             $user = $this->identities->lockActiveById($identity);
             if (!is_string($user->password_hash) || !$this->hasher->verify($password, $user->password_hash)) {
-                throw new IdentityProblem('password_confirmation_required', 403);
+                throw IdentityProblems::forCode('password_confirmation_required', 403);
             }
             if ($user->mfa_enabled) {
-                throw new IdentityProblem('two_factor_already_enabled', 409);
+                throw IdentityProblems::forCode('two_factor_already_enabled', 409);
             }
             if ($code === null) {
                 $secret = $this->provider->generateSecretKey();

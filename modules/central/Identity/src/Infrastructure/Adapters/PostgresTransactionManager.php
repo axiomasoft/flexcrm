@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Identity\Infrastructure\Adapters;
 
 use Closure;
-use FlexCrm\Modules\Identity\Application\Ports\TransactionManagerPort;
+use FlexCrm\Modules\Identity\Application\Ports\TransactionManager;
 use FlexCrm\Modules\Identity\Infrastructure\IdentityDatabase;
 use Illuminate\Database\Connection;
 
-final readonly class PostgresTransactionManager implements TransactionManagerPort
+final readonly class PostgresTransactionManager implements TransactionManager
 {
     public function __construct(private IdentityDatabase $database) {}
 

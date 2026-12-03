@@ -7,7 +7,7 @@ namespace FlexCrm\Modules\Sales\Presentation\Http\Routes;
 use FlexCrm\Modules\Sales\Application\Consent\Ports\MarketingConsentStore;
 use FlexCrm\Modules\Sales\Application\Consent\Ports\UnsubscribeTokenResolver;
 use FlexChassis\Runtime\TenantSqlGuard;
-use FlexCrm\Modules\Sales\Contracts\QuoteSnapshotPort;
+use FlexCrm\Modules\Sales\Contracts\QuoteSnapshotStore;
 use FlexCrm\Modules\Sales\Infrastructure\Access\CrmHttpBoundary;
 use FlexCrm\Modules\Sales\Infrastructure\Consent\EncryptedUnsubscribeTokens;
 use FlexCrm\Modules\Sales\Infrastructure\Consent\PgMarketingConsentStore;
@@ -30,7 +30,7 @@ final class CrmApiServiceProvider extends ServiceProvider
         $this->app->singleton(CrmWireOperationCatalog::class, CrmWireOperationCatalog::load(...));
         $this->app->bind(MarketingConsentStore::class, PgMarketingConsentStore::class);
         $this->app->bind(UnsubscribeTokenResolver::class, EncryptedUnsubscribeTokens::class);
-        $this->app->bind(QuoteSnapshotPort::class, PgQuoteSnapshotRepository::class);
+        $this->app->bind(QuoteSnapshotStore::class, PgQuoteSnapshotRepository::class);
     }
 
     public function boot(?TenantSqlGuard $guard = null): void

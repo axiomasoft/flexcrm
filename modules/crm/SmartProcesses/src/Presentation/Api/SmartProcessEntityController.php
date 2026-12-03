@@ -5,9 +5,10 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\SmartProcesses\Presentation\Api;
 
 use FlexCrm\Modules\SmartProcesses\Application\SmartProcess\Actions\ChangeSmartProcessIndexAction;
-use FlexCrm\Modules\SmartProcesses\Contracts\SmartProcessRegistryPort;
+use FlexCrm\Modules\SmartProcesses\Contracts\SmartProcessRegistry;
 use FlexCrm\Modules\SmartProcesses\Domain\Schema\CustomFieldValidator;
-use FlexCrm\Modules\SmartProcesses\Domain\SmartProcess\SmartProcessProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\SmartProcesses\Domain\Problems\SmartProcessesProblems;
 use FlexCrm\Modules\SmartProcesses\Presentation\Api\Requests\SmartProcessRequest;
 use FlexCrm\Modules\SmartProcesses\Presentation\Api\Resources\SmartProcessResource;
 use Illuminate\Http\JsonResponse;
@@ -16,13 +17,13 @@ use Symfony\Component\HttpFoundation\Response;
 
 final readonly class SmartProcessEntityController
 {
-    public function __construct(private SmartProcessRegistryPort $registry) {}
+    public function __construct(private SmartProcessRegistry $registry) {}
 
     public function index(Request $request): JsonResponse
     {
         $after = $request->query('after');
         if ($after !== null && !CustomFieldValidator::uuid($after)) {
-            throw new SmartProcessProblem('validation_failed');
+            throw SmartProcessesProblems::fromCode('validation_failed');
         }
 
         return SmartProcessResource::respond($this->registry->list($after));
@@ -55,7 +56,7 @@ final readonly class SmartProcessEntityController
         $input = SmartProcessRequest::body($request);
         if (!is_bool($input['is_indexed'] ?? null) || array_diff(array_keys($input), ['is_indexed', 'is_unique', 'is_trgm_indexed']) !== []
             || count(array_filter($input, is_bool(...))) !== count($input)) {
-            throw new SmartProcessProblem('validation_failed');
+            throw SmartProcessesProblems::fromCode('validation_failed');
         }
 
         return SmartProcessResource::respond($action->execute($slug, $key, $input));

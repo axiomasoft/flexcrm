@@ -11,8 +11,8 @@ use FlexChassis\Wire\Server\WireCall;
 use FlexChassis\Wire\Server\WireCommandStore;
 use FlexChassis\Wire\WireError;
 use FlexChassis\Wire\WireResult;
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
-use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcerPort;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
+use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer;
 use FlexCrm\Modules\Sales\Application\Activity\Services\CreateActivityService;
 use FlexCrm\Modules\Sales\Application\Analytics\Actions\ReadCrmAnalyticsAction;
 use FlexCrm\Modules\Sales\Application\Company\Actions\ReadCrmRecordsAction;
@@ -27,9 +27,10 @@ use FlexCrm\Modules\Sales\Application\Stage\Actions\CreateSalesRecordAction;
 use FlexCrm\Modules\Sales\Application\Stage\Actions\ReadSalesRecordAction;
 use FlexCrm\Modules\Sales\Application\Timeline\Actions\AddTimelineNoteAction;
 use FlexCrm\Modules\Sales\Application\Timeline\Actions\ReadTimelineAction;
-use FlexCrm\Modules\Sales\Contracts\CrmProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
 use FlexCrm\Modules\Sales\Contracts\RecordType;
-use FlexCrm\Modules\Sales\Contracts\StageTransitionPort;
+use FlexCrm\Modules\Sales\Contracts\StageTransitionGuard;
 use FlexCrm\Modules\Sales\Domain\Activity\ActivityInput;
 use FlexCrm\Modules\Sales\Domain\Analytics\AnalyticsReport;
 use FlexCrm\Modules\Sales\Domain\Stage\SalesEntity;
@@ -85,7 +86,7 @@ final readonly class CrmProductWireHandlers
             'crm.crm.create_activity' => $this->services->make(CreateActivityService::class)->execute(self::activity($input), $command),
             'crm.crm.convert_request' => $this->convert(SalesEntity::Request, $input, $key),
             'crm.crm.convert_lead' => $this->convert(SalesEntity::Lead, $input, $key),
-            'crm.crm.move_deal_stage' => $this->services->make(StageTransitionPort::class)->move(
+            'crm.crm.move_deal_stage' => $this->services->make(StageTransitionGuard::class)->move(
                 SalesEntity::Deal, strtolower($input['deal_id']), strtolower($input['stage_id']), $input['version'],
                 $input['status'] ?? null, $input['reopen_reason'] ?? null, $input['lost_reason_id'] ?? null, $command),
             'crm.crm.update_deal_items' => $this->services->make(ReplaceDealItemsAction::class)->execute(
@@ -131,9 +132,9 @@ final readonly class CrmProductWireHandlers
         };
         $after = $input['after'] ?? null;
         if ($after !== null && !Str::isUuid($after)) {
-            throw CrmProblem::invalidInput();
+            throw SalesProblems::invalidInput();
         }
-        $access = $this->services->make(AccessPipelinePort::class);
+        $access = $this->services->make(AccessPipeline::class);
         $grant = $access->prepare('crm.'.$input['entity_type'].'.view', ['id', $field],
             query: ['filter' => [$field => $input['query']]], collection: true);
         $pattern = '%'.addcslashes($input['query'], '%_\\').'%';
@@ -155,8 +156,8 @@ final readonly class CrmProductWireHandlers
                     if (isset($record['id'], $record[$field])) {
                         $matches[] = $record;
                     }
-                } catch (CrmProblem|WireError $error) {
-                    if (!in_array($error->status, [403, 404], true)) {
+                } catch (DomainProblem|WireError $error) {
+                    if (!in_array(($error instanceof DomainProblem ? $error->httpStatus() : $error->status), [403, 404], true)) {
                         throw $error;
                     }
                 }
@@ -169,7 +170,7 @@ final readonly class CrmProductWireHandlers
     private function project(RecordType $type, array $row): array
     {
         return (new CrmRecordResource($row['record'], $type, $row['policy'],
-            $this->services->make(FieldPolicyEnforcerPort::class)))->resolve($this->services->make(Request::class));
+            $this->services->make(FieldPolicyEnforcer::class)))->resolve($this->services->make(Request::class));
     }
 
     private function timeline(array $input): array
@@ -186,7 +187,7 @@ final readonly class CrmProductWireHandlers
     {
         if ($input['report'] === 'health') {
             if (!isset($input['crm_company_id'])) {
-                throw CrmProblem::invalidInput();
+                throw SalesProblems::invalidInput();
             }
 
             return ['health' => $this->services->make(ReadAccountHealthAction::class)->execute(strtolower($input['crm_company_id']))];
@@ -262,8 +263,8 @@ final readonly class CrmProductWireHandlers
         return new TimelineTarget($input['entity_type'], strtolower($input['entity_id']), $input['is_primary'] ?? false);
     }
 
-    private static function missing(): CrmProblem
+    private static function missing(): DomainProblem
     {
-        return new CrmProblem('resource_not_found', 404, 'The requested CRM record is unavailable.');
+        return SalesProblems::fromCode('resource_not_found', 404, 'The requested CRM record is unavailable.');
     }
 }

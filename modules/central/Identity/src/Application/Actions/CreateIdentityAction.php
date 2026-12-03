@@ -4,15 +4,15 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Identity\Application\Actions;
 
-use FlexCrm\Modules\Identity\Application\Ports\IdentityRepositoryPort;
-use FlexCrm\Modules\Identity\Application\Ports\PasswordHasherPort;
+use FlexCrm\Modules\Identity\Application\Ports\IdentityRepository;
+use FlexCrm\Modules\Identity\Application\Ports\PasswordHasher;
 use SensitiveParameter;
 
 final readonly class CreateIdentityAction
 {
     public function __construct(
-        private IdentityRepositoryPort $identities,
-        private PasswordHasherPort $hasher,
+        private IdentityRepository $identities,
+        private PasswordHasher $hasher,
     ) {}
 
     /** Called from the internal provisioning path. Contact details never resolve an existing identity. */

@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Attendance\Infrastructure\Eloquent;
 
 use FlexChassis\Wire\WireError;
-use FlexCrm\Modules\Attendance\Contracts\AttendanceQueryPort;
+use FlexCrm\Modules\Attendance\Contracts\AttendanceQuery;
 use FlexCrm\Modules\Attendance\Domain\ScheduleResolver;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Query\Builder;
 
-final readonly class AttendanceRepository implements AttendanceQueryPort
+final readonly class AttendanceRepository implements AttendanceQuery
 {
     public function __construct(private ScheduleResolver $resolver, private TimesheetRepository $timesheets) {}
 

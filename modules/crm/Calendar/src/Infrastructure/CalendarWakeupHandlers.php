@@ -13,19 +13,19 @@ use FlexCrm\Modules\Calendar\Contracts\CalendarEventStore;
 use FlexCrm\Modules\Calendar\Contracts\CalendarSyncStore;
 use FlexCrm\Modules\Calendar\Contracts\CalendarWakeupStore;
 use FlexCrm\Modules\Calendar\Contracts\PublicBookingStore;
-use FlexCrm\Modules\Calendar\Contracts\ResourceBookingPort;
-use FlexCrm\Modules\Calendar\Domain\CalendarProblem;
+use FlexCrm\Modules\Calendar\Contracts\ResourceBooking;
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Tasks\Contracts\WakeupContext;
-use FlexCrm\Modules\Tasks\Contracts\WakeupHandlerInterface;
+use FlexCrm\Modules\Tasks\Contracts\WakeupHandler;
 use FlexCrm\Modules\Tasks\Contracts\WakeupOutcome;
 use FlexCrm\Modules\Tasks\Contracts\WakeupTypeRegistry;
 use Illuminate\Database\Connection;
 use Illuminate\Database\ConnectionInterface;
 
-final readonly class CalendarWakeupHandlers implements WakeupHandlerInterface
+final readonly class CalendarWakeupHandlers implements WakeupHandler
 {
     public function __construct(private WakeupTypeRegistry $kind, private CalendarEventStore $events,
-        private CalendarSyncStore $sync, private ResourceBookingPort $resources, private PublicBookingStore $public,
+        private CalendarSyncStore $sync, private ResourceBooking $resources, private PublicBookingStore $public,
         private CalendarWakeupStore $reminders, private MaterializeOccurrencesAction $materialize,
         private CalendarWakeupScheduler $scheduler,
         private OutboxWriter $outbox = new OutboxWriter(rejectFloats: true)) {}
@@ -65,8 +65,8 @@ final readonly class CalendarWakeupHandlers implements WakeupHandlerInterface
     {
         try {
             $event = $this->events->event($db, $id, true);
-        } catch (CalendarProblem $error) {
-            if ($error->status !== 404) {
+        } catch (DomainProblem $error) {
+            if ($error->httpStatus() !== 404) {
                 throw $error;
             }
 

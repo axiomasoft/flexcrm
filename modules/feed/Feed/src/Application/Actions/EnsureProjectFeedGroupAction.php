@@ -7,7 +7,7 @@ namespace FlexCrm\Modules\Feed\Application\Actions;
 use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Feed\Application\Dto\{EnsureProjectFeedGroupInput, EnsureProjectFeedGroupOutput};
 use FlexCrm\Modules\Feed\Application\Support\FeedOperationScope;
-use FlexCrm\Modules\Feed\Contracts\FeedGroupStoragePort;
+use FlexCrm\Modules\Feed\Contracts\FeedGroupStorage;
 use FlexCrm\Sdk\Attributes\{ExposeWire, HitlPolicy, IdempotencyPolicy, Operation, RequiresEntitlement, RequiresPermission};
 use FlexCrm\Sdk\Operations\OperationContext;
 use Ramsey\Uuid\Uuid;
@@ -26,7 +26,7 @@ final readonly class EnsureProjectFeedGroupAction
 {
     private const string NAMESPACE_UUID = '018f1500-0000-7000-8000-00000000feed';
 
-    public function __construct(private ?FeedGroupStoragePort $groups = null) {}
+    public function __construct(private ?FeedGroupStorage $groups = null) {}
 
     #[\NoDiscard]
     public function execute(EnsureProjectFeedGroupInput $input, OperationContext $ctx): EnsureProjectFeedGroupOutput

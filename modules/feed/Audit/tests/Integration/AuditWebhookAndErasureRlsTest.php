@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Audit\Tests\Integration;
 
 use FlexChassis\Kernel\Database\TenantSqlTransaction;
-use FlexChassis\Kernel\Ports\TariffGatePort;
+use FlexChassis\Kernel\Entitlements\TariffGatePort;
 use FlexChassis\Kernel\Scope\{ScopeContext, ScopeMode, TenantBindingExpectation};
 use FlexChassis\Outbox\Consumer\FencedConsumer;
 use FlexChassis\Outbox\Writer\OutboxWriter;

@@ -12,7 +12,7 @@ use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexChassis\Kernel\Scope\ScopeMode;
 use FlexChassis\Wire\WireError;
 use FlexCrm\Modules\Tasks\Domain\Task\TaskRuleViolation;
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Tasks\Application\Kpi\Actions\ReadTaskPerformanceAction;
 use FlexCrm\Modules\Tasks\Application\Kpi\Ports\PerformanceRepository;
 use FlexCrm\Modules\Tasks\Application\Kpi\Services\TaskPerformanceProjector;
@@ -151,7 +151,7 @@ final class TasksCoreRulesTest extends TestCase
         $tariff = $this->createMock(TariffGatePort::class);
         $tariff->expects(self::once())->method('requireFeature')->with('account', 'tasks.recurrence_dependencies_kpi')
             ->willThrowException(new WireError('tariff_feature_disabled', 403, 'The feature is disabled.'));
-        $access = $this->createMock(AccessPipelinePort::class);
+        $access = $this->createMock(AccessPipeline::class);
         $access->expects(self::never())->method('execute');
         $repo = $this->createMock(PerformanceRepository::class);
         $repo->expects(self::never())->method('performance');

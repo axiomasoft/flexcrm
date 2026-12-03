@@ -6,21 +6,21 @@ namespace FlexCrm\Verticals\Construction\Infrastructure\Eloquent;
 
 use Closure;
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
-use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcerPort;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
+use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
-use FlexCrm\Modules\VerticalHost\Contracts\VerticalTombstoneResolverPort;
-use FlexCrm\Verticals\Construction\Contracts\ConstructionQueryPort;
+use FlexCrm\Modules\VerticalHost\Contracts\VerticalTombstoneResolver;
+use FlexCrm\Verticals\Construction\Contracts\ConstructionQueries;
 use FlexCrm\Verticals\Construction\Domain\SubcontractorDtoStripper;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\Query\Builder;
 
-final readonly class ConstructionRepository implements ConstructionQueryPort, VerticalTombstoneResolverPort
+final readonly class ConstructionRepository implements ConstructionQueries, VerticalTombstoneResolver
 {
     public function __construct(
-        private AccessPipelinePort $access,
-        private FieldPolicyEnforcerPort $fields,
+        private AccessPipeline $access,
+        private FieldPolicyEnforcer $fields,
         private ScopedDatabasePort $database,
     ) {}
 

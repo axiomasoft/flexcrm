@@ -4,23 +4,23 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Application\Actions;
 
-use FlexCrm\Modules\Organization\Application\Ports\OrgTransactionPort;
-use FlexCrm\Modules\Organization\Application\Ports\SearchExtensionRegistryPort;
+use FlexCrm\Modules\Organization\Domain\Problems\OrganizationProblems;
+use FlexCrm\Modules\Organization\Application\Ports\OrgTransaction;
+use FlexCrm\Modules\Organization\Application\Ports\SearchExtensionRegistry;
 use FlexCrm\Modules\Organization\Contracts\Data\OrgActorContext;
-use FlexCrm\Modules\Organization\Contracts\HttpProblemException;
-use FlexCrm\Modules\Organization\Contracts\Search\GlobalSearchProviderInterface;
-use FlexCrm\Modules\Organization\Contracts\Search\SearchReadProjectorPort;
+use FlexCrm\Modules\Organization\Contracts\Search\GlobalSearchProvider;
+use FlexCrm\Modules\Organization\Contracts\Search\SearchReadProjector;
 use LogicException;
 
 final readonly class SearchOrgAction
 {
     public function __construct(
-        private OrgTransactionPort $transactions,
-        private SearchExtensionRegistryPort $registry,
-        private SearchReadProjectorPort $projector,
+        private OrgTransaction $transactions,
+        private SearchExtensionRegistry $registry,
+        private SearchReadProjector $projector,
     ) {}
 
-    /** @return array<string, GlobalSearchProviderInterface> */
+    /** @return array<string, GlobalSearchProvider> */
     public function providers(): array
     {
         $providers = [];
@@ -37,7 +37,7 @@ final readonly class SearchOrgAction
     }
 
     /**
-     * @param  array<string, GlobalSearchProviderInterface>  $providers
+     * @param  array<string, GlobalSearchProvider>  $providers
      * @param  array{string, string, bool}|null  $cursor
      * @return list<array<string, string>>
      */
@@ -55,7 +55,7 @@ final readonly class SearchOrgAction
         }
         if (preg_match('/(?:^|\s)[\p{L}_][\p{L}\p{N}_]*:/u', $query) === 1
             || !$this->projector->allowsQueryField($field, $nameFields)) {
-            throw new HttpProblemException('invalid_query_field', 400);
+            throw OrganizationProblems::fromCode('invalid_query_field', 400);
         }
 
         $descending = $cursor[2] ?? false;

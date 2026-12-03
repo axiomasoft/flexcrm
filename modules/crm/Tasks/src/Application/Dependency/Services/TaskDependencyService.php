@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Tasks\Application\Dependency\Services;
 
 use Closure;
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
 use FlexCrm\Modules\Tasks\Application\Dependency\Ports\DependencyRepository;
 use FlexCrm\Modules\Tasks\Application\Task\Services\TaskAccess;
@@ -19,7 +19,7 @@ final readonly class TaskDependencyService
     public const string PERMISSION = 'tsk.task.edit';
 
     public function __construct(
-        private AccessPipelinePort $access,
+        private AccessPipeline $access,
         private TaskAccess $tasks,
         private DependencyRepository $dependencies,
     ) {}

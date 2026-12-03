@@ -6,12 +6,12 @@ namespace FlexCrm\Modules\Entitlements\Application\Services;
 
 use DateTimeImmutable;
 use FlexCrm\Modules\Entitlements\Application\AuthorityGrant;
-use FlexCrm\Modules\Entitlements\Application\Ports\EntitlementEvaluationPort;
+use FlexCrm\Modules\Entitlements\Application\Ports\EntitlementEvaluator;
 use FlexCrm\Modules\Entitlements\Domain\EntitlementDecision;
 
 final readonly class EntitlementEvaluationService
 {
-    public function __construct(private EntitlementEvaluationPort $reader) {}
+    public function __construct(private EntitlementEvaluator $reader) {}
 
     /**
      * @param  list<string>  $featureKeys

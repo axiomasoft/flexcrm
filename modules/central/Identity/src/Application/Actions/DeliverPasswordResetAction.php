@@ -4,20 +4,20 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Identity\Application\Actions;
 
-use FlexCrm\Modules\Identity\Application\Ports\ClockPort;
-use FlexCrm\Modules\Identity\Application\Ports\IdGeneratorPort;
-use FlexCrm\Modules\Identity\Application\Ports\PasswordResetDeliveryPort;
-use FlexCrm\Modules\Identity\Application\Ports\PasswordResetRepositoryPort;
-use FlexCrm\Modules\Identity\Application\Ports\TransactionManagerPort;
+use FlexCrm\Modules\Identity\Application\Ports\Clock;
+use FlexCrm\Modules\Identity\Application\Ports\IdGenerator;
+use FlexCrm\Modules\Identity\Application\Ports\PasswordResetDelivery;
+use FlexCrm\Modules\Identity\Application\Ports\PasswordResetRepository;
+use FlexCrm\Modules\Identity\Application\Ports\TransactionManager;
 
 final readonly class DeliverPasswordResetAction
 {
     public function __construct(
-        private TransactionManagerPort $transactions,
-        private PasswordResetRepositoryPort $resets,
-        private PasswordResetDeliveryPort $delivery,
-        private IdGeneratorPort $ids,
-        private ClockPort $clock,
+        private TransactionManager $transactions,
+        private PasswordResetRepository $resets,
+        private PasswordResetDelivery $delivery,
+        private IdGenerator $ids,
+        private Clock $clock,
     ) {}
 
     public function execute(): bool

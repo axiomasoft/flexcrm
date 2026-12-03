@@ -6,11 +6,12 @@ namespace FlexCrm\Modules\Calendar\Application\Services;
 
 use DateTimeImmutable;
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
-use FlexCrm\Modules\Calendar\Contracts\CalendarQueryPort;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
+use FlexCrm\Modules\Calendar\Contracts\CalendarQuery;
 use FlexCrm\Modules\Calendar\Contracts\CalendarSyncStore;
 use FlexCrm\Modules\Calendar\Domain\CalendarAclResolver as Acl;
-use FlexCrm\Modules\Calendar\Domain\CalendarProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Calendar\Domain\Problems\CalendarProblems;
 use FlexCrm\Modules\Calendar\Contracts\SyncKeyRing;
 use FlexCrm\Modules\Calendar\Contracts\CalDavTransport;
 use FlexCrm\Modules\Calendar\Contracts\SyncSecretCipher;
@@ -19,7 +20,7 @@ use Illuminate\Support\Str;
 
 final readonly class ManageSyncConnectionsService
 {
-    public function __construct(private ScopedDatabasePort $database, private AccessPipelinePort $access, private CalendarQueryPort $query,
+    public function __construct(private ScopedDatabasePort $database, private AccessPipeline $access, private CalendarQuery $query,
         private CalendarSyncStore $store, private CalendarWakeupScheduler $wakeups, private SyncKeyRing $keys,
         private SyncSecretCipher $cipher, private CalDavTransport $transport, private CalDavThreePhaseSyncHandler $sync) {}
 
@@ -66,9 +67,9 @@ final readonly class ManageSyncConnectionsService
 
         return $this->access->execute($grant, function (Connection $db) use ($creating, $id, $fields): object {
             $scope = $this->database->scope();
-            $company = $scope->scopeId ?? throw CalendarProblem::denied();
+            $company = $scope->scopeId ?? throw CalendarProblems::denied();
             $this->store->lockSync($db, $id);
-            $calendar = $creating ? ($fields['calendar_id'] ?? throw CalendarProblem::invalid())
+            $calendar = $creating ? ($fields['calendar_id'] ?? throw CalendarProblems::invalid())
                 : $this->authorizedConnection($db, $id, true)->calendar_id;
             $this->query->calendar($db, $scope, $calendar, Acl::EDIT);
             $this->store->save($db, $company, $id, $fields + ['provider' => 'caldav']);

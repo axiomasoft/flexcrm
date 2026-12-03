@@ -4,24 +4,24 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Identity\Application\Actions;
 
-use FlexCrm\Modules\Identity\Application\Ports\ClockPort;
-use FlexCrm\Modules\Identity\Application\Ports\IdentityRepositoryPort;
-use FlexCrm\Modules\Identity\Application\Ports\PasswordHasherPort;
-use FlexCrm\Modules\Identity\Application\Ports\PasswordResetRepositoryPort;
-use FlexCrm\Modules\Identity\Application\Ports\TransactionManagerPort;
+use FlexCrm\Modules\Identity\Application\Ports\Clock;
+use FlexCrm\Modules\Identity\Application\Ports\IdentityRepository;
+use FlexCrm\Modules\Identity\Application\Ports\PasswordHasher;
+use FlexCrm\Modules\Identity\Application\Ports\PasswordResetRepository;
+use FlexCrm\Modules\Identity\Application\Ports\TransactionManager;
 use FlexCrm\Modules\Identity\Application\Services\RevocationCoordinator;
-use FlexCrm\Modules\Identity\Domain\IdentityProblem;
+use FlexCrm\Modules\Identity\Domain\Problems\IdentityProblems;
 use SensitiveParameter;
 
 final readonly class ChangePasswordAction
 {
     public function __construct(
-        private TransactionManagerPort $transactions,
-        private IdentityRepositoryPort $identities,
-        private PasswordResetRepositoryPort $resets,
-        private PasswordHasherPort $hasher,
+        private TransactionManager $transactions,
+        private IdentityRepository $identities,
+        private PasswordResetRepository $resets,
+        private PasswordHasher $hasher,
         private RevocationCoordinator $revocations,
-        private ClockPort $clock,
+        private Clock $clock,
     ) {}
 
     public function execute(
@@ -33,7 +33,7 @@ final readonly class ChangePasswordAction
         $this->transactions->transaction(function () use ($identity, $current, $hash): void {
             $user = $this->identities->lockActiveById($identity);
             if (!$this->hasher->verify($current, (string) ($user->password_hash ?? ''))) {
-                throw new IdentityProblem('password_confirmation_required', 403);
+                throw IdentityProblems::forCode('password_confirmation_required', 403);
             }
             $this->identities->updatePassword($identity, $hash, $this->clock->now());
             $this->resets->deleteForIdentity($identity);

@@ -9,7 +9,7 @@ use Billium\Core\Database\RlsSessionContext;
 use DateTimeImmutable;
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
 use FlexCrm\Modules\Billing\Application\RelayBillableFeedHandler;
-use FlexCrm\Modules\Billing\Contracts\UsageRelayPort;
+use FlexCrm\Modules\Billing\Contracts\UsageRelay;
 use FlexCrm\Modules\Billing\Infrastructure\Usage\Ed25519WindowClosureVerifier;
 use FlexCrm\Modules\Billing\Tests\Feature\BillableFeedPostgresFixture;
 use PHPUnit\Framework\Attributes\Group;
@@ -77,7 +77,7 @@ final class FinancialCrashRecoveryReplayDrillTest extends BillableFeedPostgresFi
             'sealed', 1, '1', new Ref('flexcrm', 'seller', $caller->sellerRef), 'test', new Ref('flexcrm', 'source', self::SOURCE));
         $verifier = new Ed25519WindowClosureVerifier($databases, new JcsCanonicalizer());
         // Test source and local cursor. The destination below is the committed Billium runtime.
-        $relay = $this->createStub(UsageRelayPort::class);
+        $relay = $this->createStub(UsageRelay::class);
         $relay->method('window')->willReturn($window);
         $relay->method('completed')->willReturn(false);
         $relay->method('position')->willReturn('0');

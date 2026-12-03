@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Workflows\Domain\Approval;
 
-use FlexCrm\Modules\Workflows\Domain\Runtime\WorkflowProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Workflows\Domain\Problems\WorkflowsProblems;
 
 final readonly class ApprovalSpec
 {
@@ -77,8 +78,8 @@ final readonly class ApprovalSpec
         return is_string($id) && preg_match('/\A[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\z/D', $id) === 1;
     }
 
-    private static function invalid(): WorkflowProblem
+    private static function invalid(): DomainProblem
     {
-        return new WorkflowProblem('WFL_GRAPH_INVALID_APPROVER');
+        return WorkflowsProblems::fromCode('WFL_GRAPH_INVALID_APPROVER');
     }
 }

@@ -13,7 +13,7 @@ use FlexCrm\Modules\AgentRuntime\Infrastructure\Metering\Actions\ReconcileMetere
 use FlexCrm\Modules\AgentRuntime\Infrastructure\Metering\ControLlmWireMeteringAdapter;
 use FlexCrm\Modules\AgentRuntime\Infrastructure\Metering\DispatchGuardStore;
 use FlexCrm\Modules\AgentRuntime\Infrastructure\Metering\DispatchOutcome;
-use FlexCrm\Modules\AgentRuntime\Infrastructure\Metering\MeteringWirePort;
+use FlexCrm\Modules\AgentRuntime\Infrastructure\Metering\MeteringWireGateway;
 use FlexCrm\Modules\AgentRuntime\Infrastructure\Metering\ReceiptStorage;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -28,7 +28,7 @@ final class ControLlmCasAndUnknownRecoveryTest extends TestCase
     #[DataProvider('denialReplayFlags')]
     public function test_denial_never_attempts_cas_or_provider_io(bool $bodyReplay, bool $wireReplay): void
     {
-        $wire = $this->createMock(MeteringWirePort::class);
+        $wire = $this->createMock(MeteringWireGateway::class);
         $denial = $this->authorization(false, $bodyReplay);
         $wire->expects(self::once())->method('call')->willReturn($wireReplay
             ? new WireReceipt($denial->operationId, $denial->inputHash, $denial->result->asReplay())
@@ -58,7 +58,7 @@ final class ControLlmCasAndUnknownRecoveryTest extends TestCase
     public function test_fresh_call_and_replayed_retry_send_exactly_once(): void
     {
         $calls = 0;
-        $wire = $this->createMock(MeteringWirePort::class);
+        $wire = $this->createMock(MeteringWireGateway::class);
         $wire->expects(self::exactly(4))->method('call')->willReturnOnConsecutiveCalls(
             $this->authorization(true, false), $this->reply(['state' => 'settled', 'reservation_id' => self::ID]),
             $this->authorization(true, true), $this->reply(['state' => 'settled']),
@@ -91,7 +91,7 @@ final class ControLlmCasAndUnknownRecoveryTest extends TestCase
 
     public function test_cas_loss_aborts_even_with_fresh_authorization(): void
     {
-        $wire = $this->createMock(MeteringWirePort::class);
+        $wire = $this->createMock(MeteringWireGateway::class);
         $wire->expects(self::exactly(2))->method('call')->willReturnOnConsecutiveCalls(
             $this->authorization(true, false), $this->reply(['state' => 'dispatching']),
         );
@@ -105,7 +105,7 @@ final class ControLlmCasAndUnknownRecoveryTest extends TestCase
 
     public function test_tcp_drop_is_reported_then_existing_provider_receipt_is_captured(): void
     {
-        $wire = $this->createMock(MeteringWirePort::class);
+        $wire = $this->createMock(MeteringWireGateway::class);
         $operations = [];
         $wire->expects(self::exactly(4))->method('call')->willReturnCallback(function ($ctx, $op, $key, $data) use (&$operations): WireReceipt {
             $operations[] = $op;

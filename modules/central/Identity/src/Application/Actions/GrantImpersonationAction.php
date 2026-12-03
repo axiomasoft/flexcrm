@@ -4,22 +4,22 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Identity\Application\Actions;
 
-use FlexCrm\Modules\Identity\Application\Ports\ClockPort;
-use FlexCrm\Modules\Identity\Application\Ports\IdentityRepositoryPort;
-use FlexCrm\Modules\Identity\Application\Ports\ImpersonationRepositoryPort;
-use FlexCrm\Modules\Identity\Application\Ports\MembershipRepositoryPort;
-use FlexCrm\Modules\Identity\Application\Ports\TransactionManagerPort;
+use FlexCrm\Modules\Identity\Application\Ports\Clock;
+use FlexCrm\Modules\Identity\Application\Ports\IdentityRepository;
+use FlexCrm\Modules\Identity\Application\Ports\ImpersonationRepository;
+use FlexCrm\Modules\Identity\Application\Ports\MembershipRepository;
+use FlexCrm\Modules\Identity\Application\Ports\TransactionManager;
 use FlexCrm\Modules\Identity\Domain\Identifier;
-use FlexCrm\Modules\Identity\Domain\IdentityProblem;
+use FlexCrm\Modules\Identity\Domain\Problems\IdentityProblems;
 
 final readonly class GrantImpersonationAction
 {
     public function __construct(
-        private TransactionManagerPort $transactions,
-        private IdentityRepositoryPort $identities,
-        private MembershipRepositoryPort $memberships,
-        private ImpersonationRepositoryPort $impersonations,
-        private ClockPort $clock,
+        private TransactionManager $transactions,
+        private IdentityRepository $identities,
+        private MembershipRepository $memberships,
+        private ImpersonationRepository $impersonations,
+        private Clock $clock,
     ) {}
 
     /** Called by the support authority with separately authenticated support and approver IDs. */
@@ -35,7 +35,7 @@ final readonly class GrantImpersonationAction
         if ($support === $approver || $support === $target || $approver === $target || $ttl < 1 || $ttl > 14400
             || !Identifier::valid($support) || !Identifier::valid($approver) || !Identifier::valid($target) || !Identifier::valid($account)
             || trim($ticket) === '' || trim($reason) === '') {
-            throw new IdentityProblem('invalid_impersonation_grant', 422);
+            throw IdentityProblems::forCode('invalid_impersonation_grant', 422);
         }
 
         return $this->transactions->transaction(function () use ($support, $approver, $target, $account, $ticket, $reason, $ttl): string {

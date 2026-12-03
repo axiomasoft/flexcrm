@@ -4,27 +4,28 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Access\Application\Services;
 
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Access\Domain\Problems\AccessControlProblems;
 use Closure;
 use FlexCrm\Modules\Access\Application\AccessExplainService;
 use FlexCrm\Modules\Access\Application\ActiveRoleSwitchService;
 use FlexCrm\Modules\Access\Application\Data\RoleMutationCommand;
 use FlexCrm\Modules\Access\Application\Data\RoleMutationOutcome;
-use FlexCrm\Modules\Access\Application\Ports\AccessCommandStorePort;
-use FlexCrm\Modules\Access\Application\Ports\AccessOutboxPort;
-use FlexCrm\Modules\Access\Application\Ports\EpochFenceRevalidatorPort;
+use FlexCrm\Modules\Access\Application\Ports\AccessCommandStore;
+use FlexCrm\Modules\Access\Application\Ports\AccessOutbox;
+use FlexCrm\Modules\Access\Application\Ports\EpochFenceRevalidator;
 use FlexCrm\Modules\Access\Application\SixStageAccessPipeline;
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
-use FlexCrm\Modules\Organization\Contracts\HttpProblemException;
 use RuntimeException;
 
 final readonly class RoleMutationCoordinator
 {
     public function __construct(
-        private AccessPipelinePort $pipeline,
-        private EpochFenceRevalidatorPort $fence,
-        private AccessCommandStorePort $commands,
-        private AccessOutboxPort $outbox,
+        private AccessPipeline $pipeline,
+        private EpochFenceRevalidator $fence,
+        private AccessCommandStore $commands,
+        private AccessOutbox $outbox,
     ) {}
 
     /**
@@ -56,7 +57,7 @@ final readonly class RoleMutationCoordinator
             }
             $current = $loadState($db, true);
             if ($current != $initial) {
-                throw new HttpProblemException('authorization_changed', 409, true);
+                throw AccessControlProblems::fromCode('authorization_changed', 409, true);
             }
             RoleAntiEscalationGuard::guard($auth, $operation, $current, $licensed);
             [$outcome, $payload, $eventType] = $persist($db, $current);
@@ -93,9 +94,9 @@ final readonly class RoleMutationCoordinator
                     $licensed[$permission] = true;
                 }
             } catch (RuntimeException $error) {
-                $status = $error instanceof HttpProblemException
-                    ? $error->status
-                    : (property_exists($error, 'status') && is_int($error->status) ? $error->status : null);
+                $status = $error instanceof DomainProblem
+                    ? $error->httpStatus()
+                    : (property_exists($error, 'status') && is_int($error->httpStatus()) ? $error->httpStatus() : null);
                 if ($status !== 403) {
                     throw $error;
                 }

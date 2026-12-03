@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Identity\Infrastructure\Repositories;
 
 use DateTimeImmutable;
-use FlexCrm\Modules\Identity\Application\Ports\RevocationRepositoryPort;
+use FlexCrm\Modules\Identity\Application\Ports\RevocationRepository;
 use FlexCrm\Modules\Identity\Infrastructure\IdentityDatabase;
 
-final readonly class PostgresRevocationRepository implements RevocationRepositoryPort
+final readonly class PostgresRevocationRepository implements RevocationRepository
 {
     public function __construct(private IdentityDatabase $database) {}
 

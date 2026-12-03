@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\Feed\Infrastructure\Jobs;
 
 use Closure;
 use FlexChassis\Kernel\Database\TenantSqlTransaction;
-use FlexChassis\Kernel\Ports\TariffGatePort;
+use FlexChassis\Kernel\Entitlements\TariffGatePort;
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexChassis\Runtime\ConnectionHygiene;
 use FlexChassis\Wire\Client\WireClient;

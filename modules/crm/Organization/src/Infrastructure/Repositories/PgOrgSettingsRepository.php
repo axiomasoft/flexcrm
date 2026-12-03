@@ -4,13 +4,14 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Infrastructure\Repositories;
 
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Organization\Domain\Problems\OrganizationProblems;
 use FlexChassis\Kernel\Money\ZeroFloatAssertion;
-use FlexCrm\Modules\Organization\Application\Ports\OrgSettingsRepositoryPort;
-use FlexCrm\Modules\Organization\Contracts\Exceptions\OrgValidationException;
+use FlexCrm\Modules\Organization\Application\Ports\OrgSettingsRepository;
 use FlexCrm\Modules\Organization\Infrastructure\Persistence\PgConnectionResolver;
 use InvalidArgumentException;
 
-readonly class PgOrgSettingsRepository implements OrgSettingsRepositoryPort
+readonly class PgOrgSettingsRepository implements OrgSettingsRepository
 {
     public function __construct(
         private PgConnectionResolver $connections,
@@ -29,14 +30,14 @@ readonly class PgOrgSettingsRepository implements OrgSettingsRepositoryPort
         try {
             ZeroFloatAssertion::assertNoFloatsRecursive($storedValue, 'value_json');
         } catch (InvalidArgumentException $e) {
-            throw new OrgValidationException($e->getMessage(), previous: $e);
+            throw OrganizationProblems::validationFailed($e->getMessage(), previous: $e);
         }
 
         $conflictTarget = match ($scopeLevel) {
             'account' => "(setting_key) WHERE scope_level = 'account'",
             'company' => "(company_id, setting_key) WHERE scope_level = 'company'",
             'user' => "(company_id, user_id, setting_key) WHERE scope_level = 'user'",
-            default => throw new OrgValidationException(sprintf('Invalid scope_level "%s".', $scopeLevel)),
+            default => throw OrganizationProblems::validationFailed(sprintf('Invalid scope_level "%s".', $scopeLevel)),
         };
 
         $encoded = json_encode($storedValue, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);

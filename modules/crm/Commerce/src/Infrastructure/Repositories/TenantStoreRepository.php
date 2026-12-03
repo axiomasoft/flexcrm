@@ -4,14 +4,16 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Commerce\Infrastructure\Repositories;
 
+use FlexCrm\Modules\Commerce\Infrastructure\CommercePersistenceErrorMapper;
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
 use FlexChassis\Outbox\Intent\UuidV7;
 use FlexChassis\Outbox\Writer\OutboxWriter;
-use FlexCrm\Modules\Commerce\Contracts\TenantCommercePort;
-use FlexCrm\Modules\Commerce\Domain\TenantCommerceException;
+use FlexCrm\Modules\Commerce\Contracts\CommerceGateway;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Commerce\Domain\Problems\CommerceProblems;
 use Illuminate\Database\Query\Builder;
 
-final readonly class TenantStoreRepository implements TenantCommercePort
+final readonly class TenantStoreRepository implements CommerceGateway
 {
     public function __construct(
         private ScopedDatabasePort $database,
@@ -25,7 +27,7 @@ final readonly class TenantStoreRepository implements TenantCommercePort
     {
         $scope = $this->database->scope();
         if ($scope->scopeId !== $company || !in_array($company, $scope->visibleScopeIds, true)) {
-            throw TenantCommerceException::denied();
+            throw CommerceProblems::denied();
         }
         $row = $this->database->connection()->table('commerce.tcom_company_stores as s')->useWritePdo()
             ->join('commerce.cmz_channels as c', static function ($join): void {
@@ -65,21 +67,21 @@ final readonly class TenantStoreRepository implements TenantCommercePort
     {
         $id = $this->catalog->write($store, $kind, $operation, $id, $input);
 
-        return $this->findRecord($store, $kind, $id) ?? throw TenantCommerceException::missing();
+        return $this->findRecord($store, $kind, $id) ?? throw CommerceProblems::missing();
     }
 
     public function changeQuote(array $store, string $operation, ?array $quote, array $input): array
     {
         [$kind, $id] = $this->quotes->change($store, $operation, $quote, $input);
 
-        return $this->findRecord($store, $kind, $id) ?? throw TenantCommerceException::missing();
+        return $this->findRecord($store, $kind, $id) ?? throw CommerceProblems::missing();
     }
 
     public function changeOrder(array $store, string $operation, array $order, array $input): array
     {
         $this->orders->change($store, $operation, $order, $input);
 
-        return $this->findRecord($store, 'orders', $order['id']) ?? throw TenantCommerceException::missing();
+        return $this->findRecord($store, 'orders', $order['id']) ?? throw CommerceProblems::missing();
     }
 
     public function linkQuote(array $store, string $kind, string $quote, string $deal, bool $primary = false): void
@@ -89,7 +91,7 @@ final readonly class TenantStoreRepository implements TenantCommercePort
         $quoteKey = ['quote_kind' => $kind, 'commerz_quote_id' => $quote];
         $table->insertOrIgnore($dealKey + $quoteKey);
         if ($this->linkedDeal($store, $kind, $quote) !== $deal) {
-            throw TenantCommerceException::conflict();
+            throw CommerceProblems::conflict();
         }
         if ($primary) {
             (clone $table)->where($dealKey)->where('is_primary', true)->update(['is_primary' => false]);
@@ -110,14 +112,14 @@ final readonly class TenantStoreRepository implements TenantCommercePort
             'SELECT pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended(?, 0))',
             ['commerce:convert:'.$store['company_id'].':'.$quote], false,
         ) !== true) {
-            throw new TenantCommerceException('command_in_progress', 409);
+            throw CommerceProblems::fromCode('command_in_progress', 409);
         }
     }
 
     public function publish(string $event, string $kind, string $id, int $version, array $payload): void
     {
         $scope = $this->database->scope();
-        $company = $scope->scopeId ?? throw TenantCommerceException::denied();
+        $company = $scope->scopeId ?? throw CommerceProblems::denied();
         $envelope = $this->outbox->buildEnvelope(
             eventId: UuidV7::generate(), eventType: $event, producerCell: 'crm',
             routingScope: 'intra_account', accountId: $scope->accountId, scopeId: $company,
@@ -127,7 +129,7 @@ final readonly class TenantStoreRepository implements TenantCommercePort
             payload: ['entity_type' => $kind, 'entity_id' => $id, 'company_id' => $company] + $payload,
         );
         if ($this->outbox->write($this->database->connection(), $envelope)->eventId !== $envelope->eventId) {
-            throw new TenantCommerceException('commerce_outbox_unavailable', 503);
+            throw CommerceProblems::fromCode('commerce_outbox_unavailable', 503);
         }
     }
 
@@ -145,7 +147,7 @@ final readonly class TenantStoreRepository implements TenantCommercePort
             'orders' => ['orders', null, null],
             'inventory' => ['stock_reservations', null, null],
             'subscriptions' => ['subscription_contracts', null, null],
-            default => throw TenantCommerceException::missing(),
+            default => throw CommerceProblems::missing(),
         };
         $query = $db->table('commerce.cmz_'.$table.' as r')->useWritePdo()->select('r.*');
         if ($kind === 'staged_quote') {

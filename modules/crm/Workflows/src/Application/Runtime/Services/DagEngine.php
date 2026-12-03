@@ -10,9 +10,9 @@ use FlexCrm\Modules\Workflows\Application\Incident\Services\WorkflowIncidents;
 use FlexCrm\Modules\Workflows\Application\Runtime\WorkflowRepository;
 use FlexCrm\Modules\Workflows\Application\Runtime\WorkflowTransitions;
 use FlexCrm\Modules\Workflows\Application\Wakeups\WorkflowWakeups;
-use FlexCrm\Modules\Workflows\Contracts\SafeExprEvaluatorPort;
+use FlexCrm\Modules\Workflows\Contracts\SafeExprEvaluator;
 use FlexCrm\Modules\Workflows\Domain\Runtime\WorkflowFingerprint;
-use FlexCrm\Modules\Workflows\Domain\Runtime\WorkflowProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Workflows\Domain\Runtime\WorkflowRecord as Record;
 use FlexCrm\Modules\Tasks\Domain\Wakeup\WakeupTypeRegistry as Wakeup;
 use LogicException;
@@ -22,7 +22,7 @@ final readonly class DagEngine
 {
     public function __construct(private WorkflowRepository $store, private WorkflowTransitions $states,
         private WorkflowWakeups $wakeups, private WorkflowExecutionStore $execution, private ApprovalAssignments $approvals,
-        private WorkflowIncidents $incidents, private SafeExprEvaluatorPort $expressions, private WorkflowFingerprint $fingerprint) {}
+        private WorkflowIncidents $incidents, private SafeExprEvaluator $expressions, private WorkflowFingerprint $fingerprint) {}
 
     public function spawn(DagExecution $run, string $node, array $extra = []): stdClass
     {
@@ -108,7 +108,7 @@ final readonly class DagEngine
                     $this->move($run, $token, $edges[0]['to']);
             }
             $this->states->fire($run->db, Record::Step, $step, 'completed');
-        } catch (WorkflowProblem $error) {
+        } catch (DomainProblem $error) {
             $this->incidents->open($run, $step, $error->errorCode);
         }
     }

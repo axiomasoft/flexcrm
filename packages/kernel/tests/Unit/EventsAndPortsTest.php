@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace FlexChassis\Kernel\Tests\Unit;
 
+use Closure;
 use DateTimeImmutable;
+use FlexChassis\Kernel\Entitlements\EntitlementDecision;
 use FlexChassis\Kernel\Events\DomainEvent;
 use FlexChassis\Kernel\Events\EventCodec;
 use FlexChassis\Kernel\Events\EventEnvelope;
@@ -12,7 +14,7 @@ use FlexChassis\Kernel\Ports\AuditPort;
 use FlexChassis\Kernel\Ports\McpToolPort;
 use FlexChassis\Kernel\Ports\PersonalDataMarker;
 use FlexChassis\Kernel\Ports\RetentionPolicy;
-use FlexChassis\Kernel\Ports\TariffGatePort;
+use FlexChassis\Kernel\Entitlements\TariffGatePort;
 use FlexChassis\Kernel\Scope\SchemaSearchPath;
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexChassis\Kernel\Scope\ScopeMode;
@@ -252,14 +254,22 @@ final class EventsAndPortsTest extends TestCase
 
         $tariff = new class implements TariffGatePort
         {
-            public function hasFeature(string $accountId, string $featureKey): bool
+            public function withinRequest(Closure $work): mixed
+            {
+                return $work($this);
+            }
+
+            public function hasFeature(string $accountId, string $featureKey, bool $write = false, int $minimumEpoch = 1): bool
             {
                 return $featureKey === 'audit_export';
             }
 
-            public function requireFeature(string $accountId, string $featureKey): void {}
+            public function requireFeature(string $accountId, string $featureKey, bool $write = false, int $minimumEpoch = 1): EntitlementDecision
+            {
+                return new EntitlementDecision(1);
+            }
 
-            public function limitFor(string $accountId, string $quotaKey): ?string
+            public function limitFor(string $accountId, string $quotaKey, bool $write = false, int $minimumEpoch = 1, bool $localEntityCap = false): ?string
             {
                 return '1000.00';
             }

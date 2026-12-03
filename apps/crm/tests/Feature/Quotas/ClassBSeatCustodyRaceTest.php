@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\CrmCore\Tests\Feature\Quotas;
 
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Organization\Domain\Problems\OrganizationProblems;
 use FlexChassis\Kernel\Database\TenantSqlTransaction;
 use FlexChassis\Kernel\Scope\SchemaSearchPath;
 use FlexChassis\Kernel\Scope\ScopeContext;
@@ -22,13 +24,11 @@ use FlexChassis\Wire\WireResponse;
 use FlexCrm\Modules\Organization\Application\InvitationService;
 use FlexCrm\Modules\Organization\Application\Actions\AcquireQuotaCustodyAction;
 use FlexCrm\Modules\Organization\Application\Quotas\ThreePhaseSeatCustodyService;
-use FlexCrm\Modules\Organization\Contracts\HttpProblemException;
 use FlexCrm\Modules\Organization\Infrastructure\Repositories\PgCustodyRepository;
-use FlexCrm\Modules\Organization\Contracts\CompanyTreeServiceInterface;
+use FlexCrm\Modules\Organization\Contracts\CompanyTreeService;
 use FlexCrm\Modules\Organization\Contracts\Data\CompanyNode;
 use FlexCrm\Modules\Organization\Contracts\Data\OrgActorContext;
 use FlexCrm\Modules\Organization\Contracts\Data\TreeMoveResult;
-use FlexCrm\Modules\Organization\Contracts\Exceptions\OrgValidationException;
 use FlexCrm\Modules\Organization\Infrastructure\Persistence\PgConnectionResolver;
 use FlexCrm\Modules\Organization\Infrastructure\Persistence\PgOrgTransactionManager;
 use FlexCrm\Modules\Organization\Infrastructure\Wire\ControlPlaneIdentityWireClient;
@@ -89,7 +89,7 @@ final class ClassBSeatCustodyRaceTest extends OrgHttpPostgresTestCase
             self::fail('The permanent local failure must roll back finalization.');
         } catch (QueryException $error) {
             self::assertSame($failure, $error->errorInfo[0]);
-        } catch (WireError|HttpProblemException $error) {
+        } catch (WireError|DomainProblem $error) {
             self::assertSame('domain', $failure);
             self::assertSame('membership_revoked', $error->errorCode);
         }
@@ -136,9 +136,9 @@ final class ClassBSeatCustodyRaceTest extends OrgHttpPostgresTestCase
         try {
             $persist();
             self::fail('An unknown outcome should fail closed.');
-        } catch (WireError|HttpProblemException $error) {
+        } catch (WireError|DomainProblem $error) {
             self::assertSame('control_plane_unavailable', $error->errorCode);
-            self::assertSame(503, $error->status);
+            self::assertSame(503, ($error instanceof DomainProblem ? $error->httpStatus() : $error->status));
         }
         self::assertFalse($this->admin->table('org.org_users')->where('id', $holder)->exists());
         self::assertSame('submitting', $this->admin->table('integration.effects')->where('idempotency_key', 'outage')->value('status'));
@@ -174,9 +174,9 @@ final class ClassBSeatCustodyRaceTest extends OrgHttpPostgresTestCase
             };
         });
 
-        $delegate = $this->app->make(CompanyTreeServiceInterface::class);
-        $this->app->instance(CompanyTreeServiceInterface::class, new class($delegate) implements CompanyTreeServiceInterface {
-            public function __construct(private readonly CompanyTreeServiceInterface $inner) {}
+        $delegate = $this->app->make(CompanyTreeService::class);
+        $this->app->instance(CompanyTreeService::class, new class($delegate) implements CompanyTreeService {
+            public function __construct(private readonly CompanyTreeService $inner) {}
 
             public function createCompany(
                 OrgActorContext $context, string $name, string $kind, ?string $parentCompanyId = null,
@@ -184,7 +184,7 @@ final class ClassBSeatCustodyRaceTest extends OrgHttpPostgresTestCase
                 bool $isHoldingRoot = false, bool $isPrimary = false, ?string $companyId = null,
                 ?string $capacityAllocationRef = null,
             ): CompanyNode {
-                throw new OrgValidationException('Simulated local company persistence failure.');
+                throw OrganizationProblems::validationFailed('Simulated local company persistence failure.');
             }
 
             public function moveSubtree(OrgActorContext $context, string $companyId, ?string $newParentCompanyId): TreeMoveResult
@@ -239,8 +239,8 @@ final class ClassBSeatCustodyRaceTest extends OrgHttpPostgresTestCase
                 ],
             ));
             self::fail('Control Plane outage must fail closed.');
-        } catch (WireError|HttpProblemException $error) {
-            self::assertSame(503, $error->status);
+        } catch (WireError|DomainProblem $error) {
+            self::assertSame(503, ($error instanceof DomainProblem ? $error->httpStatus() : $error->status));
             self::assertSame('control_plane_unavailable', $error->errorCode);
         }
         self::json($this->request('GET', '/api/v1/org/users'), 200);

@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Access\Infrastructure\Outbox;
 
 use FlexChassis\Outbox\Writer\OutboxWriter;
-use FlexCrm\Modules\Access\Application\Ports\AccessOutboxPort;
+use FlexCrm\Modules\Access\Application\Ports\AccessOutbox;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
 use Illuminate\Database\ConnectionInterface;
 use LogicException;
 
-final readonly class OutboxAccessEventPublisher implements AccessOutboxPort
+final readonly class OutboxAccessEventPublisher implements AccessOutbox
 {
     public function __construct(private OutboxWriter $outbox = new OutboxWriter(rejectFloats: true)) {}
 

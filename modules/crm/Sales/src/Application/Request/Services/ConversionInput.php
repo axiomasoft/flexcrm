@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Sales\Application\Request\Services;
 
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
-use FlexCrm\Modules\Sales\Contracts\CrmProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
 use FlexCrm\Modules\Sales\Domain\Stage\SalesEntity;
 use InvalidArgumentException;
 use JsonException;
@@ -23,31 +24,31 @@ final readonly class ConversionInput
     public static function parse(string $key, string $raw, JcsCanonicalizer $jcs): self
     {
         if (preg_match('/\A[!-~]{1,128}\z/', $key) !== 1 || strlen($raw) > 16384) {
-            throw CrmProblem::invalidInput();
+            throw SalesProblems::invalidInput();
         }
         try {
             $canonical = $jcs->canonicalize($raw, zeroFloat: true);
             $fields = json_decode($canonical, true, flags: JSON_THROW_ON_ERROR);
         } catch (InvalidArgumentException|JsonException) {
-            throw CrmProblem::invalidInput();
+            throw SalesProblems::invalidInput();
         }
         if (!is_array($fields) || !is_int($fields['version'] ?? null) || $fields['version'] < 1
             || array_diff(array_keys($fields), ['version', 'pipeline_id', 'crm_company_id', 'contact_id', 'company_name', 'contact_name', 'title']) !== []) {
-            throw CrmProblem::invalidInput();
+            throw SalesProblems::invalidInput();
         }
         foreach (['pipeline_id', 'crm_company_id', 'contact_id'] as $field) {
             if (isset($fields[$field]) && (!is_string($fields[$field])
                 || preg_match('/\A[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\z/', $fields[$field]) !== 1)) {
-                throw CrmProblem::invalidInput();
+                throw SalesProblems::invalidInput();
             }
         }
         foreach (['company_name' => 255, 'contact_name' => 380, 'title' => 255] as $field => $limit) {
             if (isset($fields[$field]) && (!is_string($fields[$field]) || trim($fields[$field]) === '' || mb_strlen($fields[$field]) > $limit)) {
-                throw CrmProblem::invalidInput();
+                throw SalesProblems::invalidInput();
             }
         }
         if ((isset($fields['crm_company_id'], $fields['company_name'])) || isset($fields['contact_id'], $fields['contact_name'])) {
-            throw CrmProblem::invalidInput();
+            throw SalesProblems::invalidInput();
         }
 
         return new self($canonical, $fields['version'], $fields['pipeline_id'] ?? null, $fields);

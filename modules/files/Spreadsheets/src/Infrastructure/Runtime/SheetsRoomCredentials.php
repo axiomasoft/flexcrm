@@ -9,7 +9,7 @@ use FlexChassis\Kernel\Scope\SchemaSearchPath;
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexChassis\Kernel\Scope\ScopeMode;
 use FlexChassis\Kernel\Scope\TenantBindingExpectation;
-use FlexCrm\Modules\Spreadsheets\Domain\Shared\SpreadsheetProblem;
+use FlexCrm\Modules\Spreadsheets\Domain\Problems\SpreadsheetsProblems;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Contracts\Encryption\Encrypter;
 use Illuminate\Support\Str;
@@ -61,7 +61,7 @@ final readonly class SheetsRoomCredentials
             || !Str::isUuid($call->tenant)
             || !Str::isUuid($call->ref->driveId)
             || !Str::isUuid($call->ref->nodeId)) {
-            throw new SpreadsheetProblem('room_credential_invalid', 401);
+            throw SpreadsheetsProblems::fromCode('room_credential_invalid', 401);
         }
 
         try {
@@ -99,7 +99,7 @@ final readonly class SheetsRoomCredentials
 
             return new SheetsRoomCredential($call, $scope, $permissions);
         } catch (DecryptException|InvalidArgumentException|JsonException|TypeError) {
-            throw new SpreadsheetProblem('room_credential_invalid', 401);
+            throw SpreadsheetsProblems::fromCode('room_credential_invalid', 401);
         }
     }
 

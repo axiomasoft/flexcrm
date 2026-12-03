@@ -5,13 +5,13 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\ExternalEgress\Application;
 
 use FlexChassis\Wire\Server\WireCall;
-use FlexCrm\Modules\ExternalEgress\Contracts\GovernedEgressPort;
+use FlexCrm\Modules\ExternalEgress\Contracts\GovernedEgress;
 use FlexCrm\Modules\ExternalEgress\Domain\ProviderRoutePolicy;
 use InvalidArgumentException;
 
 final readonly class QueryRouteHealthHandler
 {
-    public function __construct(private GovernedEgressPort $egress) {}
+    public function __construct(private GovernedEgress $egress) {}
 
     public function execute(WireCall $call, array $input): array
     {

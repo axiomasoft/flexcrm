@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Tasks\Application\Task\Actions;
 
-use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcerPort;
+use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer;
 use FlexCrm\Modules\Tasks\Application\Task\Ports\TaskRepository;
 use FlexCrm\Modules\Tasks\Application\Task\Services\TaskAccess;
 use FlexCrm\Modules\Tasks\Application\Task\Services\TaskFieldPaths;
@@ -12,7 +12,7 @@ use FlexCrm\Modules\Tasks\Domain\Task\TaskSnapshot;
 
 final readonly class ReadTaskAction
 {
-    public function __construct(private TaskAccess $access, private FieldPolicyEnforcerPort $projection, private TaskRepository $tasks) {}
+    public function __construct(private TaskAccess $access, private FieldPolicyEnforcer $projection, private TaskRepository $tasks) {}
 
     /** @return array<string, mixed> */
     public function execute(string $id): array

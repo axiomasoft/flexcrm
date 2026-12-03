@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\Sales\Infrastructure\Access;
 
 use Closure;
 use FlexChassis\Wire\WireError;
-use FlexCrm\Modules\Sales\Contracts\CrmProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -20,8 +20,8 @@ final class CrmHttpBoundary
         $traceId = self::traceId($request);
         try {
             return $next($request);
-        } catch (CrmProblem|WireError $error) {
-            return self::problem($error->status, $error->errorCode, $error->getMessage(), $error->retryable, $traceId);
+        } catch (DomainProblem|WireError $error) {
+            return self::problem(($error instanceof DomainProblem ? $error->httpStatus() : $error->status), $error->errorCode, $error->getMessage(), ($error instanceof DomainProblem ? $error->isRetryable() : $error->retryable), $traceId);
         } catch (TooManyRequestsHttpException) {
             return self::problem(429, 'rate_limit_exceeded', 'Rate limit exceeded.', true, $traceId);
         } catch (QueryException $error) {

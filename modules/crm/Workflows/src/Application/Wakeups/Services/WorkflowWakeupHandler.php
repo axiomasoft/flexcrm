@@ -7,13 +7,13 @@ namespace FlexCrm\Modules\Workflows\Application\Wakeups\Services;
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\Workflows\Domain\Runtime\WorkflowActor;
 use FlexCrm\Modules\Tasks\Contracts\WakeupContext;
-use FlexCrm\Modules\Tasks\Contracts\WakeupHandlerInterface;
+use FlexCrm\Modules\Tasks\Contracts\WakeupHandler;
 use FlexCrm\Modules\Tasks\Domain\Wakeup\WakeupOutcome;
 use FlexCrm\Modules\Tasks\Domain\Wakeup\WakeupTypeRegistry as Wakeup;
 use Illuminate\Database\ConnectionInterface;
 use LogicException;
 
-final readonly class WorkflowWakeupHandler implements WakeupHandlerInterface
+final readonly class WorkflowWakeupHandler implements WakeupHandler
 {
     public function __construct(private Wakeup $registeredType, private DagWakeups $dag, private ApprovalWakeups $approval) {}
 

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentVault\Application\StorageGauge\Actions;
 
-use FlexChassis\Kernel\Ports\TariffGatePort;
+use FlexChassis\Kernel\Entitlements\TariffGatePort;
 use FlexCrm\Modules\DocumentVault\Domain\Upload\UploadRefusal;
 
 final readonly class ResolveStorageLimitAction

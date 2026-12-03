@@ -6,7 +6,8 @@ namespace FlexCrm\Modules\SmartProcesses\Infrastructure\Persistence\Repositories
 
 use FlexCrm\Modules\SmartProcesses\Application\SmartProcess\Ports\SmartProcessRepository;
 use FlexCrm\Modules\SmartProcesses\Domain\Schema\FieldDefinition;
-use FlexCrm\Modules\SmartProcesses\Domain\SmartProcess\SmartProcessProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\SmartProcesses\Domain\Problems\SmartProcessesProblems;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Support\Str;
 use stdClass;
@@ -31,7 +32,7 @@ final class PgSmartProcessRepository implements SmartProcessRepository
             $query->lock('FOR UPDATE NOWAIT');
         }
 
-        return $query->first() ?? throw new SmartProcessProblem('sp_entity_not_found', 404);
+        return $query->first() ?? throw SmartProcessesProblems::fromCode('sp_entity_not_found', 404);
     }
 
     public function createEntity(ConnectionInterface $db, string $company, array $input, array $fields, ?string $vertical): string
@@ -110,7 +111,7 @@ final class PgSmartProcessRepository implements SmartProcessRepository
             $query->lock('FOR UPDATE NOWAIT');
         }
 
-        return $query->first() ?? throw new SmartProcessProblem('sp_record_not_found', 404);
+        return $query->first() ?? throw SmartProcessesProblems::fromCode('sp_record_not_found', 404);
     }
 
     public function insertRecord(ConnectionInterface $db, string $company, string $entity, array $data): stdClass

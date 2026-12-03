@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Infrastructure\Entitlements;
 
-use FlexCrm\Modules\Organization\Contracts\SignedSnapshotVerifierInterface;
+use FlexCrm\Modules\Organization\Contracts\SignedSnapshotVerifier;
 use DateTimeImmutable;
 use FlexChassis\Runtime\FileSecrets;
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
@@ -17,7 +17,7 @@ use Psr\Log\LoggerInterface;
 use RuntimeException;
 use stdClass;
 
-final class Ed25519SnapshotVerifier implements SignedSnapshotVerifierInterface
+final class Ed25519SnapshotVerifier implements SignedSnapshotVerifier
 {
     private const string DOMAIN = 'flexcrm:entitlement_snapshot:v1:';
     private const array POLICY = ['account_billing_state', 'grace_state', 'org_mode', 'grace_until', 'slots', 'features', 'limits'];

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Tests\CrmCore\Feature\AccessControl;
 
 use FlexChassis\Wire\WireError;
-use FlexCrm\Modules\Access\Application\AuthorityInOpenTransactionException;
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Access\Application\SixStageAccessPipeline;
 use FlexCrm\Modules\Access\Infrastructure\AzGuard\TenantDynamicConnectionResolver;
 use Illuminate\Database\ConnectionInterface;
@@ -24,7 +24,7 @@ final class Tx0GuardAndTx1EpochFenceTest extends AccessPipelinePostgresCase
         $pdo->expects(self::once())->method('inTransaction')->willReturn(true);
         $connection = new PostgresConnection($pdo, 'acc_fixture');
         self::assertSame(0, $connection->transactionLevel());
-        $this->expectException(AuthorityInOpenTransactionException::class);
+        $this->expectException(DomainProblem::class);
         SixStageAccessPipeline::assertOutsideTransaction($connection);
     }
 
@@ -50,7 +50,7 @@ final class Tx0GuardAndTx1EpochFenceTest extends AccessPipelinePostgresCase
                 try {
                     $this->pipeline()->prepare('crm.deal.view', ['id']);
                     self::fail('Tx0 joined the domain transaction.');
-                } catch (AuthorityInOpenTransactionException) {
+                } catch (DomainProblem) {
                     self::assertSame(1, $db->transactionLevel());
                 }
             });

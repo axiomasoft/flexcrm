@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Infrastructure\Search;
 
-use FlexCrm\Modules\Organization\Contracts\Search\GlobalSearchProviderInterface;
+use FlexCrm\Modules\Organization\Contracts\Search\GlobalSearchProvider;
 use FlexCrm\Modules\Organization\Infrastructure\Persistence\PgConnectionResolver;
 use Illuminate\Database\Query\Builder;
 use Packman\Plugins\Contracts\Registry\ExtensionPlugin;
@@ -12,7 +12,7 @@ use Packman\Plugins\Data\Plugin\PluginManifest;
 use Packman\Plugins\Enums\Contributions\SlotKind;
 use Packman\Plugins\Laravel\PluginRegistrar;
 
-final readonly class OrgSearchProvider implements GlobalSearchProviderInterface
+final readonly class OrgSearchProvider implements GlobalSearchProvider
 {
     private const array TYPES = [
         'company' => ['org.org_companies', 'name'],
@@ -68,13 +68,13 @@ final readonly class OrgSearchProvider implements GlobalSearchProviderInterface
         $plugin = new class implements ExtensionPlugin {
             public function manifest(): PluginManifest
             {
-                return new PluginManifest(GlobalSearchProviderInterface::SLOT, '1.0.0');
+                return new PluginManifest(GlobalSearchProvider::SLOT, '1.0.0');
             }
 
             public function register(PluginRegistrar $registrar): void
             {
-                $registrar->defineSlot(GlobalSearchProviderInterface::class, SlotKind::Contributor)
-                    ->contributeSlot(GlobalSearchProviderInterface::class, 'flexcrm.org.search', OrgSearchProvider::class);
+                $registrar->defineSlot(GlobalSearchProvider::class, SlotKind::Contributor)
+                    ->contributeSlot(GlobalSearchProvider::class, 'flexcrm.org.search', OrgSearchProvider::class);
             }
         };
         $app->instance($plugin::class, $plugin);

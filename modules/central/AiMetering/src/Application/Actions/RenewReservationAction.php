@@ -8,7 +8,7 @@ use DateTimeImmutable;
 use FlexCrm\Modules\AiMetering\Application\Ports\CreditReservations;
 use FlexCrm\Modules\AiMetering\Application\Ports\MeteringLedger;
 use FlexCrm\Modules\AiMetering\Application\Services\MeteringReservation;
-use FlexCrm\Modules\AiMetering\Domain\MeteringProblem;
+use FlexCrm\Modules\AiMetering\Domain\Problems\AiMeteringProblems;
 use FlexCrm\Modules\AiMetering\Domain\MeteringRequest;
 use FlexCrm\Modules\AiMetering\Domain\MeteringResult;
 use InvalidArgumentException;
@@ -79,6 +79,6 @@ final readonly class RenewReservationAction
 
     private function replay(stdClass $intent): MeteringResult
     {
-        return new MeteringResult($intent->result ?? throw MeteringProblem::unavailable(), replayed: true);
+        return new MeteringResult($intent->result ?? throw AiMeteringProblems::unavailable(), replayed: true);
     }
 }

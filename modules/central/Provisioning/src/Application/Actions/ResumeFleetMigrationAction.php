@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Provisioning\Application\Actions;
 
-use FlexCrm\Modules\Provisioning\Application\Ports\FleetMigrationRepositoryPort;
+use FlexCrm\Modules\Provisioning\Application\Ports\FleetMigrationRepository;
 use RuntimeException;
 
 final readonly class ResumeFleetMigrationAction
 {
-    public function __construct(private FleetMigrationRepositoryPort $repository) {}
+    public function __construct(private FleetMigrationRepository $repository) {}
 
     /** @return array{release_tag: string, status: string} */
     public function __invoke(object $controlConnection, string $releaseTag): array

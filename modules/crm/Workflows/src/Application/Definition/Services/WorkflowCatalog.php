@@ -4,14 +4,15 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Workflows\Application\Definition\Services;
 
-use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcerPort;
+use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer;
 use FlexCrm\Modules\Workflows\Application\Runtime\Services\WorkflowAccess;
 use FlexCrm\Modules\Workflows\Application\Runtime\Services\WorkflowFieldPaths;
 use FlexCrm\Modules\Workflows\Application\Runtime\WorkflowRepository;
 use FlexCrm\Modules\Workflows\Domain\Graph\GraphValidator;
 use FlexCrm\Modules\Workflows\Domain\Runtime\WorkflowActor;
 use FlexCrm\Modules\Workflows\Domain\Runtime\WorkflowFingerprint;
-use FlexCrm\Modules\Workflows\Domain\Runtime\WorkflowProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Workflows\Domain\Problems\WorkflowsProblems;
 use FlexCrm\Modules\Workflows\Domain\Runtime\WorkflowRecord as Record;
 use Illuminate\Database\ConnectionInterface;
 use stdClass;
@@ -27,7 +28,7 @@ final readonly class WorkflowCatalog
     ];
 
     public function __construct(private WorkflowAccess $access, private WorkflowRepository $store,
-        private FieldPolicyEnforcerPort $fields, private WorkflowFingerprint $fingerprint) {}
+        private FieldPolicyEnforcer $fields, private WorkflowFingerprint $fingerprint) {}
 
     public function read(Record $record, ?string $id = null, ?string $after = null): array
     {
@@ -46,7 +47,7 @@ final readonly class WorkflowCatalog
             if ($id !== null) {
                 $where[$record === Record::Draft ? 'definition_id' : 'id'] = $id;
                 $row = $this->store->find($db, $record, $actor->companyId, $where)
-                    ?? throw new WorkflowProblem('WFL_NOT_FOUND', 404);
+                    ?? throw WorkflowsProblems::fromCode('WFL_NOT_FOUND', 404);
 
                 return $this->project($row, $paths, $auth->fields);
             }
@@ -66,7 +67,7 @@ final readonly class WorkflowCatalog
         if ($input === [] || array_diff(array_keys($input), $allowed) !== []
             || (isset($input['slug']) && !GraphValidator::identifier($input['slug']))
             || (isset($input['kind']) && !in_array($input['kind'], ['dag_workflow', 'task_approval', 'smart_process'], true))) {
-            throw new WorkflowProblem('WFL_INVALID_CATALOG_INPUT');
+            throw WorkflowsProblems::fromCode('WFL_INVALID_CATALOG_INPUT');
         }
         $auth = $this->access->prepare('proc.definition.edit', $input);
         $this->access->requireCompanyScope($auth);
@@ -79,16 +80,16 @@ final readonly class WorkflowCatalog
             }
             if ($id === null) {
                 if (!isset($data['kind'], $data['slug']) || ($record === Record::Template && !isset($data['blueprint_json']))) {
-                    throw new WorkflowProblem('WFL_INVALID_CATALOG_INPUT');
+                    throw WorkflowsProblems::fromCode('WFL_INVALID_CATALOG_INPUT');
                 }
                 $row = $this->store->insert($db, $record, $actor->companyId, $data + ($record === Record::Template ? ['source' => 'manual'] : []));
 
                 return ['id' => $row->id];
             }
             $row = $this->store->find($db, $record, $actor->companyId, ['id' => $id], true)
-                ?? throw new WorkflowProblem('WFL_NOT_FOUND', 404);
+                ?? throw WorkflowsProblems::fromCode('WFL_NOT_FOUND', 404);
             if (($record === Record::Template && $row->source !== 'manual') || isset($data['kind']) && $data['kind'] !== $row->kind) {
-                throw new WorkflowProblem('WFL_CATALOG_IMMUTABLE', 409);
+                throw WorkflowsProblems::fromCode('WFL_CATALOG_IMMUTABLE', 409);
             }
             $this->store->update($db, $record, $actor->companyId, $id, $data);
 
@@ -99,18 +100,18 @@ final readonly class WorkflowCatalog
     public function delete(Record $record, string $id): void
     {
         if (!in_array($record, [Record::Definition, Record::Template, Record::Draft], true)) {
-            throw new WorkflowProblem('WFL_INVALID_CATALOG_INPUT');
+            throw WorkflowsProblems::fromCode('WFL_INVALID_CATALOG_INPUT');
         }
         $auth = $this->access->prepare('proc.definition.edit', []);
         $this->access->requireCompanyScope($auth);
         $this->access->run($auth, function (ConnectionInterface $db, WorkflowActor $actor) use ($record, $id): void {
             if ($record === Record::Draft && $this->store->find($db, Record::Definition, $actor->companyId, ['id' => $id], true) === null) {
-                throw new WorkflowProblem('WFL_NOT_FOUND', 404);
+                throw WorkflowsProblems::fromCode('WFL_NOT_FOUND', 404);
             }
             $row = $this->store->find($db, $record, $actor->companyId, [$record === Record::Draft ? 'definition_id' : 'id' => $id], true)
-                ?? throw new WorkflowProblem('WFL_NOT_FOUND', 404);
+                ?? throw WorkflowsProblems::fromCode('WFL_NOT_FOUND', 404);
             if ($record === Record::Template && $row->source !== 'manual') {
-                throw new WorkflowProblem('WFL_CATALOG_IMMUTABLE', 409);
+                throw WorkflowsProblems::fromCode('WFL_CATALOG_IMMUTABLE', 409);
             }
             $this->store->delete($db, $record, $actor->companyId, $row->id);
         });

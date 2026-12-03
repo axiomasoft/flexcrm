@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Identity\Infrastructure\Repositories;
 
 use DateTimeImmutable;
-use FlexCrm\Modules\Identity\Application\Ports\InvitationRepositoryPort;
+use FlexCrm\Modules\Identity\Application\Ports\InvitationRepository;
 use FlexCrm\Modules\Identity\Infrastructure\IdentityDatabase;
 
-final readonly class PostgresInvitationRepository implements InvitationRepositoryPort
+final readonly class PostgresInvitationRepository implements InvitationRepository
 {
     public function __construct(private IdentityDatabase $database) {}
 

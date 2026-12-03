@@ -8,11 +8,11 @@ use FlexChassis\Kernel\Events\EventEnvelope;
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexChassis\Outbox\Routing\OutboxConsumerNames;
 use FlexCrm\Modules\Audit\Application\Ports\AuditOutboxCarrier;
-use FlexCrm\Modules\Audit\Contracts\EventPublisherPort;
+use FlexCrm\Modules\Audit\Contracts\EventPublisher;
 use FlexCrm\Modules\Audit\Contracts\PublishedEventReceipt;
 use InvalidArgumentException;
 
-final readonly class PostgresOutboxEventPublisher implements EventPublisherPort
+final readonly class PostgresOutboxEventPublisher implements EventPublisher
 {
     public const string WEBHOOK_OUTBOUND_CONSUMER = 'audit.webhook_outbound';
 

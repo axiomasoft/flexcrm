@@ -4,16 +4,16 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Provisioning\Application\Actions;
 
-use FlexCrm\Modules\Provisioning\Application\Ports\FleetMigrationRepositoryPort;
-use FlexCrm\Modules\Provisioning\Application\Ports\TenantMigrationTargetPort;
+use FlexCrm\Modules\Provisioning\Application\Ports\FleetMigrationRepository;
+use FlexCrm\Modules\Provisioning\Application\Ports\TenantMigrationTarget;
 use FlexCrm\Modules\Provisioning\Domain\FleetMigrationWave;
 use RuntimeException;
 
 final readonly class RunClaimedFleetTargetAction
 {
     public function __construct(
-        private FleetMigrationRepositoryPort $repository,
-        private TenantMigrationTargetPort $targets,
+        private FleetMigrationRepository $repository,
+        private TenantMigrationTarget $targets,
     ) {}
 
     /** @param array<string, mixed> $target @return array{synced: bool, drift_detected: bool, lock_exhausted: bool} */

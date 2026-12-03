@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Application\Services;
 
+use FlexCrm\Modules\Organization\Domain\Problems\OrganizationProblems;
 use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexCrm\Modules\Organization\Contracts\Exceptions\OrgValidationException;
 
 final class OrgSettingsScopeGuard
 {
@@ -14,7 +14,7 @@ final class OrgSettingsScopeGuard
         if ($scope->accountId !== $accountId
             || ($companyId !== null && !in_array($companyId, $scope->visibleScopeIds, true))
             || ($userId !== null && $userId !== $scope->actorId)) {
-            throw new OrgValidationException('The active tenant scope does not authorize this setting target.');
+            throw OrganizationProblems::validationFailed('The active tenant scope does not authorize this setting target.');
         }
     }
 }

@@ -12,7 +12,7 @@ use FlexChassis\Runtime\QueueContextBoundary;
 use FlexChassis\Runtime\QueueRegistry;
 use FlexCrm\Modules\DocumentTemplates\Application\Render\Actions\RunDocumentRenderAction;
 use FlexCrm\Modules\DocumentTemplates\Contracts\RenderRequestDto;
-use FlexCrm\Modules\DocumentTemplates\Domain\Render\RenderProblem;
+use FlexCrm\Modules\DocumentTemplates\Domain\Problems\DocumentTemplatesProblems;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\OfficeFilesTransactionContext;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Queue\Factory;
@@ -49,7 +49,7 @@ final readonly class RenderQueue
             is_string($name) && str_ends_with($name, ':doc-render')));
         if (!$queue instanceof DatabaseQueue || $queue->getDatabase() !== $db || $db->transactionLevel() < 1
             || count($names) !== 1 || (int) $this->config->get('queue.connections.database.retry_after') <= self::LEASE) {
-            throw new RenderProblem('render_queue_unavailable', 503);
+            throw DocumentTemplatesProblems::fromCode('render_queue_unavailable', 503);
         }
         $id = $queue->pushRaw(json_encode([
             'uuid' => (string) Str::uuid7(),
@@ -60,7 +60,7 @@ final readonly class RenderQueue
             'data' => ['envelope' => $envelope],
         ], JSON_THROW_ON_ERROR), $names[0]);
         if ($id === null || $id === false) {
-            throw new RenderProblem('render_queue_unavailable', 503);
+            throw DocumentTemplatesProblems::fromCode('render_queue_unavailable', 503);
         }
     }
 

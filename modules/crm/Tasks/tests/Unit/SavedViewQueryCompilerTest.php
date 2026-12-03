@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Tasks\Tests\Unit;
 
 use FlexChassis\Wire\WireError;
-use FlexCrm\Modules\Access\Application\AuthorityInOpenTransactionException;
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
 use FlexCrm\Modules\Access\Contracts\ResolvedFieldPolicy;
 use FlexCrm\Modules\Access\Infrastructure\Fls\AntiOracleQueryAstGuard;
-use FlexCrm\Modules\Tasks\Application\SavedView\SavedViewVisibilityPort;
+use FlexCrm\Modules\Tasks\Application\SavedView\SavedViewVisibility as SavedViewVisibilityApi;
 use FlexCrm\Modules\Tasks\Application\SavedView\Services\SavedViewQueryCompiler;
 use FlexCrm\Modules\Tasks\Application\SavedView\Services\SavedViewRowScope;
 use FlexCrm\Modules\Tasks\Domain\SavedView\SavedViewCursor;
@@ -73,7 +73,7 @@ final class SavedViewQueryCompilerTest extends TestCase
     public function testVisibilityResolvesAtTransactionLevelZero(): void
     {
         $grant = $this->grant(ResolvedFieldPolicy::resolve([], []), ['include_member_of_group' => true]);
-        $visibility = $this->createMock(SavedViewVisibilityPort::class);
+        $visibility = $this->createMock(SavedViewVisibilityApi::class);
         $visibility->expects(self::once())->method('resolve')->with($grant, SavedViewTarget::Task)
             ->willReturnCallback(static function (PreparedAuthorization $auth): SavedViewVisibility {
                 self::assertSame(0, $auth->connection->transactionLevel());
@@ -88,9 +88,9 @@ final class SavedViewQueryCompilerTest extends TestCase
     {
         $db = $this->createStub(Connection::class);
         $db->method('transactionLevel')->willReturn(1);
-        $visibility = $this->createMock(SavedViewVisibilityPort::class);
+        $visibility = $this->createMock(SavedViewVisibilityApi::class);
         $visibility->expects(self::never())->method('resolve');
-        $this->expectException(AuthorityInOpenTransactionException::class);
+        $this->expectException(DomainProblem::class);
 
         $this->compiler($visibility)->compile($this->view(), SavedViewTarget::Task,
             $this->grant(ResolvedFieldPolicy::resolve([], []), db: $db));
@@ -104,10 +104,10 @@ final class SavedViewQueryCompilerTest extends TestCase
         self::assertContains('cases', $query->bindings);
     }
 
-    private function compiler(?SavedViewVisibilityPort $visibility = null): SavedViewQueryCompiler
+    private function compiler(?SavedViewVisibilityApi $visibility = null): SavedViewQueryCompiler
     {
         if ($visibility === null) {
-            $visibility = $this->createStub(SavedViewVisibilityPort::class);
+            $visibility = $this->createStub(SavedViewVisibilityApi::class);
             $visibility->method('resolve')->willReturn(new SavedViewVisibility());
         }
 

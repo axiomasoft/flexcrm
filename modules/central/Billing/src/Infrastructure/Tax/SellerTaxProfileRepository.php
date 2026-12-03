@@ -9,14 +9,14 @@ use Billium\Rating\Data\Tax\TaxSnapshot;
 use Billium\Rating\Enums\TaxMode;
 use Billium\Rating\Enums\TaxSnapshotKind;
 use DateTimeImmutable;
-use FlexCrm\Modules\Billing\Contracts\RlsContextScopePort;
+use FlexCrm\Modules\Billing\Contracts\RlsContextScope;
 use Illuminate\Database\Connection;
 use RuntimeException;
 use stdClass;
 
 final readonly class SellerTaxProfileRepository
 {
-    public function __construct(private RlsContextScopePort $rls, private CallerContext $callers) {}
+    public function __construct(private RlsContextScope $rls, private CallerContext $callers) {}
 
     public function at(string $sellerRef, string $environment, DateTimeImmutable $taxPoint): stdClass
     {

@@ -7,7 +7,7 @@ namespace FlexCrm\Modules\Entitlements\Infrastructure\Snapshot;
 use Closure;
 use DateTimeImmutable;
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
-use FlexCrm\Modules\Entitlements\Application\Ports\PolicyEpochPublisherPort;
+use FlexCrm\Modules\Entitlements\Application\Ports\PolicyEpochPublisher as PolicyEpochPublisherApi;
 use FlexCrm\Modules\Entitlements\Infrastructure\Database\CentralDatabase;
 use Illuminate\Database\PostgresConnection;
 use Illuminate\Redis\Connections\Connection;
@@ -17,7 +17,7 @@ use RuntimeException;
 use stdClass;
 use Throwable;
 
-final readonly class PolicyEpochPublisher implements PolicyEpochPublisherPort
+final readonly class PolicyEpochPublisher implements PolicyEpochPublisherApi
 {
     private const string PUBLISH = <<<'LUA'
         local previous = redis.call('GET', KEYS[2])

@@ -7,7 +7,7 @@ namespace FlexCrm\Modules\DocumentTemplates\Infrastructure\Providers;
 use FlexChassis\Runtime\FileSecrets;
 use FlexChassis\Runtime\QueueRegistry;
 use FlexCrm\Modules\DocumentTemplates\Application\Render\Actions\RunDocumentRenderAction;
-use FlexCrm\Modules\DocumentTemplates\Contracts\DocumentTemplatePort;
+use FlexCrm\Modules\DocumentTemplates\Contracts\DocumentTemplateCatalog;
 use FlexCrm\Modules\DocumentTemplates\Domain\Render\DocumentRenderer;
 use FlexCrm\Modules\DocumentTemplates\Domain\Render\RenderArtifactStore;
 use FlexCrm\Modules\DocumentTemplates\Domain\Render\RenderEntitlements;
@@ -38,7 +38,7 @@ final class DocumentTemplatesServiceProvider extends ServiceProvider
         $retryAfterKey = 'queue.connections.database.retry_after';
         $config->set($retryAfterKey, max((int) $config->get($retryAfterKey), RenderQueue::LEASE + 1));
 
-        $this->app->bind(DocumentTemplatePort::class, FilesDocumentTemplates::class);
+        $this->app->bind(DocumentTemplateCatalog::class, FilesDocumentTemplates::class);
         $this->app->bind(TemplateCatalog::class, PgTemplateCatalog::class);
         $this->app->bind(TemplateSourceReader::class, VaultTemplateSourceReader::class);
         $this->app->bind(RenderJobStore::class, PgRenderJobs::class);

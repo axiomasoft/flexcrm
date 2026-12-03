@@ -4,20 +4,20 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Identity\Application\Actions;
 
-use FlexCrm\Modules\Identity\Application\Ports\ClockPort;
-use FlexCrm\Modules\Identity\Application\Ports\IdentityRepositoryPort;
-use FlexCrm\Modules\Identity\Application\Ports\MembershipRepositoryPort;
+use FlexCrm\Modules\Identity\Application\Ports\Clock;
+use FlexCrm\Modules\Identity\Application\Ports\IdentityRepository;
+use FlexCrm\Modules\Identity\Application\Ports\MembershipRepository;
 use FlexCrm\Modules\Identity\Contracts\RevocationProof;
-use FlexCrm\Modules\Identity\Domain\IdentityProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Identity\Domain\PatPolicy;
 
 final readonly class ValidatePersonalAccessTokenAction
 {
     public function __construct(
-        private IdentityRepositoryPort $identities,
-        private MembershipRepositoryPort $memberships,
+        private IdentityRepository $identities,
+        private MembershipRepository $memberships,
         private RevocationProof $proof,
-        private ClockPort $clock,
+        private Clock $clock,
     ) {}
 
     /** @param array<mixed>|null $abilities */
@@ -50,8 +50,8 @@ final readonly class ValidatePersonalAccessTokenAction
             ]);
 
             return true;
-        } catch (IdentityProblem $error) {
-            if ($error->status === 503) {
+        } catch (DomainProblem $error) {
+            if ($error->httpStatus() === 503) {
                 throw $error;
             }
 

@@ -5,10 +5,31 @@ declare(strict_types=1);
 namespace FlexChassis\Runtime\Http;
 
 use Closure;
+use FlexChassis\Kernel\Database\CrossModuleTransactionException;
+use FlexChassis\Kernel\Database\DirectStateMutationException;
+use FlexChassis\Kernel\Database\TenantBindingMismatchException;
+use FlexChassis\Kernel\Database\TenantConnectionLostException;
+use FlexChassis\Kernel\Database\TenantContextSwitchException;
+use FlexChassis\Kernel\Database\UnsafeMigrationDownException;
+use FlexChassis\Kernel\Json\DuplicateJsonKeyException;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\FieldViolation;
 use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexChassis\Kernel\StateMachine\InvalidTransitionException;
+use FlexChassis\Outbox\Consumer\OutOfOrderDeliveryException;
+use FlexChassis\Outbox\Consumer\WorkerLeaseLostException;
+use FlexChassis\Outbox\DirtySet\RuntimePoisonedException;
+use FlexChassis\Outbox\Intent\CustodyCasConflictException;
+use FlexChassis\Outbox\Intent\CustodyDigestMismatchException;
+use FlexChassis\Outbox\Intent\InvalidIntentTransitionException;
+use FlexChassis\Outbox\Writer\OutboxEnvelopeMismatchException;
+use FlexChassis\Outbox\Writer\OutboxIoInTransactionException;
+use FlexChassis\Outbox\Writer\OutboxTransactionRequiredException;
 use FlexChassis\Runtime\Tenancy\RecoveryGenerationFence;
+use FlexChassis\Wire\Client\WireInTransactionException;
+use FlexChassis\Wire\Client\WireTransportException;
+use FlexChassis\Wire\Server\CommandInProgressException;
+use FlexChassis\Wire\Server\PolicyEpochDriftException;
 use FlexChassis\Wire\WireProtocol;
 use FlexChassis\Wire\WireRequest;
 use Illuminate\Auth\AuthenticationException;
@@ -91,6 +112,11 @@ final readonly class ProblemExceptionHandler
             return $failure;
         }
 
+        $ring0 = self::mapRing0Exception($failure);
+        if ($ring0 !== null) {
+            return $ring0;
+        }
+
         if ($failure instanceof ValidationException) {
             $violations = [];
             foreach ($failure->errors() as $field => $messages) {
@@ -160,6 +186,62 @@ final readonly class ProblemExceptionHandler
             errorCode: 'internal.unexpected_error',
             detail: 'An unexpected error occurred.',
             retryable: false,
+            previous: $failure,
+        );
+    }
+
+    private static function mapRing0Exception(Throwable $failure): ?DomainProblem
+    {
+        if ($failure instanceof WireTransportException) {
+            $isTimeout = $failure->status === 504;
+
+            return new DomainProblem(
+                category: $isTimeout ? ProblemCategory::Timeout : ProblemCategory::Unavailable,
+                errorCode: 'wire.transport_failure',
+                detail: 'Wire transport request failed.',
+                retryable: true,
+                httpStatusOverride: $failure->status >= 400 && $failure->status <= 599 ? $failure->status : null,
+                previous: $failure,
+            );
+        }
+
+        $spec = match ($failure::class) {
+            CrossModuleTransactionException::class => [ProblemCategory::Internal, 'chassis.cross_module_transaction', 'Cross-module port call inside an open transaction is forbidden.', false, null, null],
+            DirectStateMutationException::class => [ProblemCategory::Internal, 'chassis.direct_state_mutation', 'Protected state column mutation outside StateMachine scope is forbidden.', false, null, null],
+            TenantBindingMismatchException::class => [ProblemCategory::Authorization, 'chassis.tenant_binding_mismatch', 'Tenant database binding does not match the active scope.', false, null, null],
+            TenantConnectionLostException::class => [ProblemCategory::Unavailable, 'chassis.tenant_connection_lost', 'Tenant database connection was lost during transaction execution.', true, null, null],
+            TenantContextSwitchException::class => [ProblemCategory::Internal, 'chassis.tenant_context_switch', 'Tenant context switch inside an open transaction is forbidden.', false, null, null],
+            UnsafeMigrationDownException::class => [ProblemCategory::Internal, 'chassis.unsafe_migration_down', 'Unsafe downward migration was blocked.', false, null, null],
+            InvalidTransitionException::class => [ProblemCategory::Conflict, 'chassis.invalid_state_transition', 'Requested state transition is not permitted.', false, null, null],
+            OutOfOrderDeliveryException::class => [ProblemCategory::Conflict, 'outbox.out_of_order_delivery', 'Event delivery arrived out of order and was deferred.', true, null, null],
+            WorkerLeaseLostException::class => [ProblemCategory::Conflict, 'outbox.worker_lease_lost', 'Worker lease fencing token is stale or expired.', true, null, null],
+            RuntimePoisonedException::class => [ProblemCategory::Unavailable, 'outbox.runtime_poisoned', 'Worker runtime state is poisoned and must recycle.', true, null, null],
+            CustodyCasConflictException::class => [ProblemCategory::Conflict, 'outbox.custody_cas_conflict', 'Outbox custody compare-and-swap lost a concurrent race.', true, null, null],
+            CustodyDigestMismatchException::class => [ProblemCategory::Conflict, 'outbox.custody_digest_mismatch', 'Idempotency key presented a divergent canonical payload digest.', false, null, null],
+            InvalidIntentTransitionException::class => [ProblemCategory::Conflict, 'outbox.invalid_intent_transition', 'Requested custody intent state transition is invalid.', false, null, null],
+            OutboxEnvelopeMismatchException::class => [ProblemCategory::Internal, 'outbox.envelope_mismatch', 'Outbox event envelope digest verification failed.', false, null, null],
+            OutboxIoInTransactionException::class => [ProblemCategory::Internal, 'outbox.io_in_transaction', 'External I/O inside an open database transaction is forbidden.', false, null, null],
+            OutboxTransactionRequiredException::class => [ProblemCategory::Internal, 'outbox.transaction_required', 'Transactional outbox write requires an active database transaction.', false, null, null],
+            WireInTransactionException::class => [ProblemCategory::Internal, 'wire.call_in_transaction', 'Wire calls are forbidden inside an open database transaction.', false, null, null],
+            DuplicateJsonKeyException::class => [ProblemCategory::Validation, 'wire.duplicate_json_key', 'JSON object contains a duplicate member name.', false, 400, null],
+            CommandInProgressException::class => [ProblemCategory::Conflict, 'wire.command_in_progress', 'A command with this idempotency key is in progress.', true, 409, 1],
+            PolicyEpochDriftException::class => [ProblemCategory::PreconditionFailed, 'wire.policy_epoch_drift', 'The Wire authorization fence changed.', false, 412, null],
+            default => null,
+        };
+
+        if ($spec === null) {
+            return null;
+        }
+
+        [$category, $code, $detail, $retryable, $statusOverride, $retryAfter] = $spec;
+
+        return new DomainProblem(
+            category: $category,
+            errorCode: $code,
+            detail: $detail,
+            retryable: $retryable,
+            httpStatusOverride: $statusOverride !== null && $statusOverride !== $category->defaultHttpStatus() ? $statusOverride : null,
+            retryAfterSeconds: $retryAfter,
             previous: $failure,
         );
     }

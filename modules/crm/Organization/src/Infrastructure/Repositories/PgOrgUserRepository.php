@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Infrastructure\Repositories;
 
-use FlexCrm\Modules\Organization\Application\Ports\OrgUserRepositoryPort;
+use FlexCrm\Modules\Organization\Application\Ports\OrgUserRepository;
 use FlexCrm\Modules\Organization\Infrastructure\Persistence\PgConnectionResolver;
 
-readonly class PgOrgUserRepository implements OrgUserRepositoryPort
+readonly class PgOrgUserRepository implements OrgUserRepository
 {
     public function __construct(
         private PgConnectionResolver $connections,

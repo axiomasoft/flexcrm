@@ -7,7 +7,8 @@ namespace FlexCrm\Modules\AiMetering\Application\Actions;
 use FlexCrm\Modules\AiMetering\Application\Ports\CreditReservations;
 use FlexCrm\Modules\AiMetering\Application\Ports\MeteringLedger;
 use FlexCrm\Modules\AiMetering\Application\Services\SynchronizeReservation;
-use FlexCrm\Modules\AiMetering\Domain\MeteringProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\AiMetering\Domain\Problems\AiMeteringProblems;
 use FlexCrm\Modules\AiMetering\Domain\MeteringScope;
 
 final readonly class SweepReservationsAction
@@ -27,12 +28,12 @@ final readonly class SweepReservationsAction
                 $this->credits->expire($this->credits->current($candidate->tariffler_reservation_id));
                 $this->ledger->transaction($scope, $candidate->attempt_key, null, function () use ($scope, $candidate): void {
                     $record = $this->ledger->record($scope, $candidate->attempt_key, $candidate->tariffler_reservation_id)
-                        ?? throw MeteringProblem::unavailable();
+                        ?? throw AiMeteringProblems::unavailable();
                     $this->synchronize->execute($record, $this->credits->current($candidate->tariffler_reservation_id));
                 });
                 $processed++;
-            } catch (MeteringProblem $error) {
-                if ($error->errorCode !== 'command_in_progress') {
+            } catch (DomainProblem $error) {
+                if ($error->errorCode !== 'ai_metering.command_in_progress' && $error->errorCode !== 'command_in_progress') {
                     throw $error;
                 }
             }

@@ -11,11 +11,11 @@ use FlexChassis\Kernel\StateMachine\StateMachine;
 use FlexChassis\Kernel\StateMachine\TransitionGraph;
 use FlexChassis\Wire\WireError;
 use FlexCrm\Modules\Tasks\Application\Task\Ports\TaskRepository;
-use FlexCrm\Modules\Tasks\Application\Task\Ports\TaskStateMachinePort;
+use FlexCrm\Modules\Tasks\Application\Task\Ports\TaskStateMachine as TaskStateMachineApi;
 use FlexCrm\Modules\Tasks\Domain\Task\TaskSnapshot;
 use FlexCrm\Modules\Tasks\Domain\Task\TaskTransition;
 
-final readonly class TaskStateMachine implements TaskStateMachinePort
+final readonly class TaskStateMachine implements TaskStateMachineApi
 {
     public function __construct(
         private ScopedDatabasePort $db,

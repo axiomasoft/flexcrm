@@ -7,10 +7,10 @@ namespace FlexCrm\Tools\ProvisionSim;
 use FlexChassis\Outbox\Intent\UuidV7;
 use FlexChassis\Testing\TestGuardConfig;
 use FlexCrm\DbVerify\CatalogVerifier;
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\DbVerify\GrantsApplier;
 use FlexCrm\Modules\Organization\Presentation\Http\Requests\OrgAccessProof;
 use FlexCrm\Modules\Provisioning\Application\ProvisionAccountHandler;
-use FlexCrm\Modules\Provisioning\Contracts\ProvisioningProblem;
 use FlexCrm\Modules\Provisioning\Infrastructure\ProvisioningWireCodec;
 use FlexCrm\Modules\Provisioning\Infrastructure\TenantDatabaseCloner;
 use Illuminate\Database\Connection;
@@ -272,8 +272,8 @@ final class ProvisionSimVerifier
                 ProvisioningWireCodec::fromCanonical($conflictCanonical),
                 '00-'.bin2hex(random_bytes(16)).'-'.bin2hex(random_bytes(8)).'-01',
             );
-        } catch (ProvisioningProblem $problem) {
-            $conflict409 = $problem->status === 409 && $problem->errorCode === 'signup_key_conflict';
+        } catch (DomainProblem $problem) {
+            $conflict409 = $problem->httpStatus() === 409 && $problem->errorCode === 'provisioning.signup_key_conflict';
         }
 
         return ['idempotent_replay' => $idempotentOk, 'conflict_409' => $conflict409];

@@ -8,7 +8,8 @@ use FlexChassis\Kernel\Money\MoneyAmount;
 use FlexCrm\Modules\Sales\Application\Stage\Ports\SalesEventPublisher;
 use FlexCrm\Modules\Sales\Application\Stage\Ports\SalesRecordRepository;
 use FlexCrm\Modules\Sales\Application\Stage\Ports\SalesStateMachine;
-use FlexCrm\Modules\Sales\Contracts\CrmProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
 use FlexCrm\Modules\Sales\Domain\Stage\SalesEntity;
 use FlexCrm\Modules\Sales\Domain\Stage\StageTransitionRules;
 use InvalidArgumentException;
@@ -27,7 +28,7 @@ final readonly class StageTransitioner
     {
         $stage = $this->records->initialStage($entity, $pipelineId);
         if ($authorizedStage !== null && ($stage['id'] !== $authorizedStage['id'] || $stage['code'] !== $authorizedStage['code'])) {
-            throw new CrmProblem('authorization_changed', 409, 'The initial stage changed. Refresh and retry.', true);
+            throw SalesProblems::fromCode('authorization_changed', 409, 'The initial stage changed. Refresh and retry.', true);
         }
         $state = $entity->initialState();
         $initial = [
@@ -43,7 +44,7 @@ final readonly class StageTransitioner
         try {
             MoneyAmount::scaleForCurrency($initial['currency']);
         } catch (InvalidArgumentException) {
-            throw CrmProblem::invalidInput();
+            throw SalesProblems::invalidInput();
         }
         if ($entity === SalesEntity::Deal) {
             $amount = $initial['amount_minor'] ?? 0;
@@ -74,7 +75,7 @@ final readonly class StageTransitioner
         $from = $this->records->stage($entity, $record['stage_id']);
         $to = $this->records->stage($entity, $targetStageId);
         if ($authorizedTargetCode !== null && $to['code'] !== $authorizedTargetCode) {
-            throw new CrmProblem('authorization_changed', 409, 'The destination stage changed. Refresh and retry.');
+            throw SalesProblems::fromCode('authorization_changed', 409, 'The destination stage changed. Refresh and retry.');
         }
         $status = $this->targetStatus($entity, $record, $to, $status);
         if ($reasonId !== null) {
@@ -117,7 +118,7 @@ final readonly class StageTransitioner
     {
         $record = $this->records->find($entity, $snapshot['id'], lock: true);
         if ((int) $record['version'] !== $version || self::facts($record) !== self::facts($snapshot)) {
-            throw new CrmProblem('stale_version', 409, 'The CRM record changed. Refresh and retry.');
+            throw SalesProblems::fromCode('stale_version', 409, 'The CRM record changed. Refresh and retry.');
         }
 
         return $record;
@@ -144,13 +145,13 @@ final readonly class StageTransitioner
     {
         if ($entity === SalesEntity::Deal) {
             if ($requested !== null && $requested !== $stage['semantics']) {
-                throw new CrmProblem('invalid_stage_transition', 409, 'Deal status must match destination stage semantics.');
+                throw SalesProblems::fromCode('invalid_stage_transition', 409, 'Deal status must match destination stage semantics.');
             }
 
             return $stage['semantics'];
         }
         if ($requested === 'converted') {
-            throw new CrmProblem('invalid_stage_transition', 409, 'Conversion requires the convert command.');
+            throw SalesProblems::fromCode('invalid_stage_transition', 409, 'Conversion requires the convert command.');
         }
 
         return $requested ?? $record['status'];

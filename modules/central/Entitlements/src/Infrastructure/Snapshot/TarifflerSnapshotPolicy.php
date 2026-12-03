@@ -7,7 +7,7 @@ namespace FlexCrm\Modules\Entitlements\Infrastructure\Snapshot;
 use DateTimeImmutable;
 use FlexChassis\Wire\WireError;
 use FlexCrm\Modules\Entitlements\Application\AuthorityGrant;
-use FlexCrm\Modules\Entitlements\Application\Ports\SnapshotPolicyPort;
+use FlexCrm\Modules\Entitlements\Application\Ports\SnapshotPolicy as SnapshotPolicyApi;
 use FlexCrm\Modules\Entitlements\Application\Snapshot\SnapshotPolicy;
 use FlexCrm\Modules\Entitlements\Infrastructure\Tariffler\TarifflerEntitlementReader;
 use Illuminate\Database\PostgresConnection;
@@ -15,7 +15,7 @@ use LogicException;
 use Tariffler\Core\Data\Ref;
 use Tariffler\Core\Storage\CatalogStore;
 
-final readonly class TarifflerSnapshotPolicy implements SnapshotPolicyPort
+final readonly class TarifflerSnapshotPolicy implements SnapshotPolicyApi
 {
     public function __construct(private TarifflerEntitlementReader $reader, private CatalogStore $catalog) {}
 

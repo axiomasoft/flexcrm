@@ -9,7 +9,7 @@ use Billium\Execution\Data\ExecutionScope;
 use Billium\Execution\Data\ProviderEvidence;
 use Billium\Execution\Internal\Storage\ExecutionCodec;
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
-use FlexCrm\Modules\Billing\Domain\BillingAdmissionDeniedException;
+use FlexCrm\Modules\Billing\Domain\Problems\BillingProblems;
 use FlexCrm\Modules\Billing\Infrastructure\Documents\VaulterBillingDocumentStoreAdapter;
 use FlexCrm\Modules\Billing\Infrastructure\Fiscal\Ffd12CloudKktFiscalDriver;
 use RuntimeException;
@@ -24,7 +24,7 @@ final readonly class VaulterCallbackPayloadArchiveAdapter implements CallbackPay
     public function retain(ExecutionScope $scope, string $merchantRevisionRef, ProviderEvidence $delivery): string
     {
         if ($delivery->scope != $scope || $merchantRevisionRef === '') {
-            throw new BillingAdmissionDeniedException('Callback archive scope differs from the delivery route.');
+            throw BillingProblems::admissionDenied('Callback archive scope differs from the delivery route.');
         }
         $this->credentials->assertAdmitted($scope);
         $encoded = $delivery->sanitizedPayload['rawBodyBase64'] ?? null;
@@ -37,7 +37,7 @@ final readonly class VaulterCallbackPayloadArchiveAdapter implements CallbackPay
         $key = $this->credentials->proofKey($scope, $merchantRevisionRef, $delivery->merchantAccountRef,
             $fiscal ? 'fiscal_callback' : 'payment_callback');
         if (!hash_equals(hash_hmac('sha256', $raw, $key), $signature)) {
-            throw new BillingAdmissionDeniedException('Original callback signature does not verify.');
+            throw BillingProblems::admissionDenied('Original callback signature does not verify.');
         }
         (new JcsCanonicalizer())->canonicalize($raw, zeroFloat: true);
 
@@ -60,7 +60,7 @@ final readonly class VaulterCallbackPayloadArchiveAdapter implements CallbackPay
         $prefix = $this->prefix($scope, $merchantRevisionRef);
         $digest = substr($archiveRef, strlen($prefix));
         if (!str_starts_with($archiveRef, $prefix) || preg_match('/\A[a-f0-9]{64}\z/', $digest) !== 1) {
-            throw new BillingAdmissionDeniedException('Callback archive belongs to a different merchant scope.');
+            throw BillingProblems::admissionDenied('Callback archive belongs to a different merchant scope.');
         }
         $stored = $this->files->call('read-callback', $scope->sellerRef, $scope->environment, $archiveRef,
             ['merchant_revision_ref' => $merchantRevisionRef], mutation: false);
@@ -72,7 +72,7 @@ final readonly class VaulterCallbackPayloadArchiveAdapter implements CallbackPay
         }
         $delivery = ExecutionCodec::decode(ProviderEvidence::class, $frame);
         if (!$delivery instanceof ProviderEvidence || $delivery->scope != $scope) {
-            throw new BillingAdmissionDeniedException('Archived callback scope differs from the authorized route.');
+            throw BillingProblems::admissionDenied('Archived callback scope differs from the authorized route.');
         }
 
         return $delivery;

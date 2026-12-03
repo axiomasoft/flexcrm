@@ -8,8 +8,8 @@ use AzGuard\AzGuard;
 use AzGuard\Kernel\Identity\TenantRef;
 use FlexChassis\Outbox\Intent\UuidV7;
 use FlexChassis\Outbox\Writer\OutboxWriter;
-use FlexCrm\Modules\Access\Application\AuthorityInOpenTransactionException;
-use FlexCrm\Modules\Access\Contracts\AuthorityWriteRootPort;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Access\Contracts\AuthorityWriteRoot;
 use Illuminate\Database\ConnectionInterface;
 use PHPUnit\Framework\Attributes\Group;
 use RuntimeException;
@@ -22,7 +22,7 @@ final class AuthorityWriteRootTest extends AccessPipelinePostgresCase
     public function testTheJointRootUsesTheLiveModuleBinding(): void
     {
         $this->app = $this->bootRuntime(static fn () => self::fail('Opening a database connection while resolving the authority root.'));
-        self::assertInstanceOf(AuthorityWriteRootPort::class, $this->app->make(AuthorityWriteRootPort::class));
+        self::assertInstanceOf(AuthorityWriteRoot::class, $this->app->make(AuthorityWriteRoot::class));
     }
 
     #[Group('pg-integration')]
@@ -35,13 +35,13 @@ final class AuthorityWriteRootTest extends AccessPipelinePostgresCase
         $before = $this->accessEpoch();
         $this->asRole($role, function () use ($role, $principals, $eventIds): void {
             $authorization = $this->pipeline()->prepare('access.role.edit', ['name'], input: ['name' => 'Renamed']);
-            $root = $this->app->make(AuthorityWriteRootPort::class);
+            $root = $this->app->make(AuthorityWriteRoot::class);
             $event = $this->event($role['id'], $eventIds[0], 1);
             $this->pipeline()->execute($authorization, static function () use ($root, $authorization, $principals, $event): void {
                 try {
                     $root->run($authorization, static fn () => self::fail('Nested host mutation ran.'), $principals, $event);
                     self::fail('The authority root accepted an existing transaction.');
-                } catch (AuthorityInOpenTransactionException) {
+                } catch (DomainProblem) {
                     self::assertTrue($authorization->connection->getPdo()->inTransaction());
                 }
             });
@@ -77,7 +77,7 @@ final class AuthorityWriteRootTest extends AccessPipelinePostgresCase
         $this->asRole($role, function () use ($role, $principals, $eventIds): void {
             $authorization = $this->pipeline()->prepare('access.role.edit', ['name'], input: ['name' => 'Discarded']);
             try {
-                $this->app->make(AuthorityWriteRootPort::class)->run($authorization, static function (ConnectionInterface $db) use ($role): never {
+                $this->app->make(AuthorityWriteRoot::class)->run($authorization, static function (ConnectionInterface $db) use ($role): never {
                     $db->table('access.acc_roles')->where('id', $role['id'])->update(['name' => 'Discarded']);
                     throw new RuntimeException('fixture rollback');
                 }, $principals, $this->event($role['id'], $eventIds[1], 2));

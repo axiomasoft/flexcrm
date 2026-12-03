@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Access\Infrastructure\Repositories;
 
-use FlexCrm\Modules\Access\Contracts\DynamicPermissionRegistrarPort;
+use FlexCrm\Modules\Access\Contracts\DynamicPermissionRegistrar;
 use FlexCrm\Modules\Access\Domain\PermissionKeyValidator;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Support\Str;
 use LogicException;
 
-final class PgDynamicPermissionRegistrar implements DynamicPermissionRegistrarPort
+final class PgDynamicPermissionRegistrar implements DynamicPermissionRegistrar
 {
     public function register(ConnectionInterface $db, string $accountId, array $keys): void
     {

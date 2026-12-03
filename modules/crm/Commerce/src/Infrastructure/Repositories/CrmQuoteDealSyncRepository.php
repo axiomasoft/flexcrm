@@ -4,22 +4,24 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Commerce\Infrastructure\Repositories;
 
+use FlexCrm\Modules\Commerce\Infrastructure\CommercePersistenceErrorMapper;
 use Brick\Math\BigInteger;
 use Brick\Math\RoundingMode;
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
 use FlexChassis\Kernel\Money\ZeroFloatAssertion;
-use FlexCrm\Modules\Sales\Contracts\QuoteSnapshotPort;
-use FlexCrm\Modules\Sales\Contracts\QuoteSyncPort;
-use FlexCrm\Modules\Commerce\Contracts\QuoteDealSyncPort;
-use FlexCrm\Modules\Commerce\Domain\TenantCommerceException;
+use FlexCrm\Modules\Sales\Contracts\QuoteSnapshotStore;
+use FlexCrm\Modules\Sales\Contracts\QuoteSync;
+use FlexCrm\Modules\Commerce\Contracts\QuoteDealSync;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Commerce\Domain\Problems\CommerceProblems;
 
-final readonly class CrmQuoteDealSyncRepository implements QuoteDealSyncPort
+final readonly class CrmQuoteDealSyncRepository implements QuoteDealSync
 {
     /** @param class-string $quoteSnapshotClass DTO named by the CRM quote ports. */
     public function __construct(
         private ScopedDatabasePort $database,
-        private QuoteSnapshotPort $snapshots,
-        private QuoteSyncPort $deals,
+        private QuoteSnapshotStore $snapshots,
+        private QuoteSync $deals,
         private string $quoteSnapshotClass,
     ) {}
 
@@ -52,7 +54,7 @@ final readonly class CrmQuoteDealSyncRepository implements QuoteDealSyncPort
                 $db->raw("((COALESCE(fx_rate_as_of, CASE WHEN currency = base_currency THEN created_at END)) AT TIME ZONE 'UTC')::date AS fx_rate_date"),
             ]);
         if ($row === null) {
-            throw TenantCommerceException::missing();
+            throw CommerceProblems::missing();
         }
 
         return (array) $row;
@@ -69,7 +71,7 @@ final readonly class CrmQuoteDealSyncRepository implements QuoteDealSyncPort
         $taxable = $included ? $amount : $amount - $tax;
         $discount = $gross->minus($taxable)->toInt();
         if ($discount < 0 || $taxable < 0) {
-            throw TenantCommerceException::conflict();
+            throw CommerceProblems::conflict();
         }
         $code = 'no_vat';
         if ($tax !== 0) {
@@ -81,7 +83,7 @@ final readonly class CrmQuoteDealSyncRepository implements QuoteDealSyncPort
                 }
             }
             if ($code === 'no_vat') {
-                throw TenantCommerceException::conflict();
+                throw CommerceProblems::conflict();
             }
         }
 

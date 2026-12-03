@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexChassis\Runtime\Tests;
 
-use FlexChassis\Kernel\Ports\TariffGatePort;
+use FlexChassis\Kernel\Entitlements\TariffGatePort;
 use FlexChassis\Runtime\Bootstrap\CellRuntimeBindings;
 use FlexChassis\Runtime\ConnectionHygiene;
 use FlexChassis\Runtime\Entitlements\RedisSignedEntitlementGate;

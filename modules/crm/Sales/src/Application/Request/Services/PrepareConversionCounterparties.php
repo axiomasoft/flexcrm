@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Sales\Application\Request\Services;
 
 use FlexChassis\Kernel\Entitlements\LocalEntityCapPort;
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Sales\Application\Company\Services\CrmRecordAccess;
 use FlexCrm\Modules\Sales\Contracts\CrmRecordRepository;
 use FlexCrm\Modules\Sales\Contracts\RecordType;
@@ -14,7 +14,7 @@ use FlexCrm\Modules\Sales\Domain\Duplicate\SearchName;
 final readonly class PrepareConversionCounterparties
 {
     public function __construct(
-        private AccessPipelinePort $access,
+        private AccessPipeline $access,
         private CrmRecordAccess $recordAccess,
         private CrmRecordRepository $records,
         private LocalEntityCapPort $quotas,

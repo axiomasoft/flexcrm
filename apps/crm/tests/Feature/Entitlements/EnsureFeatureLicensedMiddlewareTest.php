@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\CrmCore\Tests\Feature\Entitlements;
 
+use FlexChassis\Kernel\Problem\DomainProblem;
 use App\Http\Middleware\EnsureFeatureLicensed;
 use FlexChassis\Kernel\Entitlements\RequiresEntitlement;
 use FlexCrm\ControlPlane\Tests\Feature\Entitlements\DownSnapshotWire;
@@ -21,7 +22,7 @@ $root = dirname(__DIR__, 5);
 require_once $root.'/apps/central/tests/Feature/Entitlements/Ed25519SnapshotCryptoAndStalenessTest.php';
 require_once $root.'/apps/crm/app/Http/Middleware/EnsureFeatureLicensed.php';
 require_once $root.'/modules/crm/Organization/src/Presentation/Http/Requests/OrgAccessProof.php';
-require_once $root.'/modules/crm/Organization/src/Presentation/Http/Requests/OrgProblem.php';
+require_once $root.'/modules/crm/Organization/src/Presentation/Http/Requests/DomainProblem.php';
 
 final class EnsureFeatureLicensedMiddlewareTest extends TestCase
 {

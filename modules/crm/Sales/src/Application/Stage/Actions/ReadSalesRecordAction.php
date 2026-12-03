@@ -6,19 +6,20 @@ namespace FlexCrm\Modules\Sales\Application\Stage\Actions;
 
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
 use FlexChassis\Wire\WireError;
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
-use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcerPort;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
+use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer;
 use FlexCrm\Modules\Sales\Application\Stage\Ports\SalesRecordRepository;
 use FlexCrm\Modules\Sales\Application\Stage\Services\SalesRecordFields;
 use FlexCrm\Modules\Sales\Application\Stage\Services\StageTransitioner;
-use FlexCrm\Modules\Sales\Contracts\CrmProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
 use FlexCrm\Modules\Sales\Domain\Stage\SalesEntity;
 
 final readonly class ReadSalesRecordAction
 {
     public function __construct(
-        private AccessPipelinePort $access,
-        private FieldPolicyEnforcerPort $fields,
+        private AccessPipeline $access,
+        private FieldPolicyEnforcer $fields,
         private ScopedDatabasePort $database,
         private SalesRecordRepository $records,
     ) {}
@@ -39,8 +40,8 @@ final readonly class ReadSalesRecordAction
         foreach ($records as $record) {
             try {
                 $visible[] = $this->read($entity, $record);
-            } catch (WireError|CrmProblem $error) {
-                if (!in_array($error->errorCode, ['authorization_denied', 'resource_not_found'], true)) {
+            } catch (WireError|DomainProblem $error) {
+                if (!in_array($error instanceof DomainProblem ? ($error->legacyV1Code() ?? $error->errorCode) : $error->errorCode, ['authorization_denied', 'resource_not_found'], true)) {
                     throw $error;
                 }
             }
@@ -58,7 +59,7 @@ final readonly class ReadSalesRecordAction
         $record = $this->access->execute($auth, function () use ($entity, $id, $facts): array {
             $record = $this->records->findVisible($entity, $id);
             if (StageTransitioner::facts($record) !== $facts) {
-                throw new CrmProblem('authorization_changed', 409, 'The CRM record changed. Refresh and retry.');
+                throw SalesProblems::fromCode('authorization_changed', 409, 'The CRM record changed. Refresh and retry.');
             }
 
             return $record;

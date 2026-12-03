@@ -8,7 +8,7 @@ use Brick\Math\BigDecimal;
 use Brick\Math\BigInteger;
 use Brick\Math\RoundingMode;
 use FlexChassis\Wire\Signing\WireContext;
-use FlexCrm\Verticals\Construction\Contracts\KsActSigningPort;
+use FlexCrm\Verticals\Construction\Contracts\KsActSigner;
 use FlexCrm\Verticals\Construction\Domain\Ks3CumulativeCalculator;
 use FlexCrm\Verticals\Construction\Infrastructure\Eloquent\ConstructionRepository;
 use Illuminate\Database\ConnectionInterface;
@@ -21,7 +21,7 @@ final readonly class AssembleAndSignKsActHandler
     public function __construct(
         private ConstructionRepository $repository,
         private Ks3CumulativeCalculator $calculator,
-        private KsActSigningPort $signing,
+        private KsActSigner $signing,
     ) {}
 
     public function assemble(array $input): string

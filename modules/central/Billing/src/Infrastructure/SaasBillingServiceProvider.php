@@ -14,7 +14,7 @@ use Billium\Execution\Contracts\Fiscal\FiscalDrivers;
 use Billium\Rating\Contracts\TaxSnapshotPort;
 use FlexChassis\Runtime\QueueRegistry;
 use FlexCrm\Modules\Billing\Application\VerifyAdmissionTokenHandler;
-use FlexCrm\Modules\Billing\Contracts\{BillingOperationPort, FinancialAdmissionPort, RlsContextScopePort, SubscriptionSchedulePort, UsageRelayPort};
+use FlexCrm\Modules\Billing\Contracts\{BillingOperations, FinancialAdmission, RlsContextScope, SubscriptionSchedule, UsageRelay};
 use FlexCrm\Modules\Billing\Domain\FinancialAdmissionGuard;
 use FlexCrm\Modules\Billing\Infrastructure\Documents\{TypstClosingDocumentRenderer, VaulterBillingDocumentStoreAdapter};
 use FlexCrm\Modules\Billing\Infrastructure\Fiscal\Ffd12CloudKktFiscalDriver;
@@ -55,11 +55,11 @@ final class SaasBillingServiceProvider extends ServiceProvider
         $this->app->scoped(FileSecretsAdmissionTokenProvider::class);
         $this->app->alias(FileSecretsAdmissionTokenProvider::class, FinancialSessionAdmission::class);
         $this->app->register(BilliumCoreServiceProvider::class);
-        $this->app->alias(FileSecretsAdmissionTokenProvider::class, FinancialAdmissionPort::class);
+        $this->app->alias(FileSecretsAdmissionTokenProvider::class, FinancialAdmission::class);
         $this->app->bind(VerifyAdmissionTokenHandler::class, static fn (Application $app) => new VerifyAdmissionTokenHandler(
-            $app->make(FinancialAdmissionPort::class), new FinancialAdmissionGuard(), $app->make(ClockInterface::class), $processRef,
+            $app->make(FinancialAdmission::class), new FinancialAdmissionGuard(), $app->make(ClockInterface::class), $processRef,
         ));
-        $this->app->bind(RlsContextScopePort::class, static fn (Application $app) => new BilliumRlsSessionBridge(
+        $this->app->bind(RlsContextScope::class, static fn (Application $app) => new BilliumRlsSessionBridge(
             $app->make(DatabaseManager::class), $app->make(CallerContext::class), $environment,
         ));
         $this->app->extend(OperationRunner::class, static fn (OperationRunner $runner, Application $app) => new BilliumOperationRunnerAdapter(
@@ -69,9 +69,9 @@ final class SaasBillingServiceProvider extends ServiceProvider
             static fn (): VerifyAdmissionTokenHandler => $app->make(VerifyAdmissionTokenHandler::class),
             static fn (): FileSecretsAdmissionTokenProvider => $app->make(FileSecretsAdmissionTokenProvider::class), $environment,
         ));
-        $this->app->alias(OperationRunner::class, BillingOperationPort::class);
-        $this->app->bind(UsageRelayPort::class, BillableFeedRelayAdapter::class);
-        $this->app->bind(SubscriptionSchedulePort::class, BilliumScheduleAdapter::class);
+        $this->app->alias(OperationRunner::class, BillingOperations::class);
+        $this->app->bind(UsageRelay::class, BillableFeedRelayAdapter::class);
+        $this->app->bind(SubscriptionSchedule::class, BilliumScheduleAdapter::class);
         $this->app->bind(VaulterBillingDocumentStoreAdapter::class, VaulterBillingDocumentStoreAdapter::fromApplication(...));
         $this->app->bind(TaxSnapshotPort::class, RuBillingTaxSnapshotAdapter::class);
         $this->app->bind(DocumentTaxSnapshotPort::class, RuDocumentTaxSnapshotAdapter::class);

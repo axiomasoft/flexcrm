@@ -13,7 +13,7 @@ use FlexChassis\Wire\WireOperation;
 use FlexChassis\Wire\WireProtocol;
 use FlexChassis\Wire\WireResponse;
 use FlexChassis\Wire\Tests\Support\WireFixture;
-use FlexCrm\Modules\Organization\Application\Ports\OrgDirectoryRepositoryPort;
+use FlexCrm\Modules\Organization\Application\Ports\OrgDirectoryRepository;
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
 use FlexCrm\Modules\Tasks\Application\Wakeup\Actions\ExecuteWakeupAction;
 use FlexCrm\Modules\Tasks\Application\Wakeup\Actions\ScheduleWakeupAction;
@@ -80,7 +80,7 @@ final class WakeupCheckConstraintAll36TypesTest extends WakeupAndSavedViewsPostg
         $transactions->method('connection')->willReturn($this->runtime);
         $transactions->method('scope')->willReturn($this->scope());
         $transactions->method('run')->willReturnCallback(fn (callable $fn): mixed => $this->tenantTx($this->runtime, $fn));
-        $directory = $this->createStub(OrgDirectoryRepositoryPort::class);
+        $directory = $this->createStub(OrgDirectoryRepository::class);
         $directory->method('wireAuthority')->willReturn(['active' => true, 'policy_epoch' => 42, 'org_epoch' => 5]);
         $controller = new WakeupScheduleWireController($recipient,
             new WireClient($recipient, $this->createStub(WireTransportInterface::class), fn (): array => [$this->runtime]),

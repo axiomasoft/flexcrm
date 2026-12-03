@@ -4,20 +4,22 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Commerce\Application\Actions;
 
-use FlexCrm\Modules\Commerce\Contracts\FxSnapshotPort;
-use FlexCrm\Modules\Commerce\Contracts\QuoteDealSyncPort;
-use FlexCrm\Modules\Commerce\Contracts\TenantCommercePort;
+use FlexCrm\Modules\Commerce\Infrastructure\CommercePersistenceErrorMapper;
+use FlexCrm\Modules\Commerce\Contracts\FxSnapshotStore;
+use FlexCrm\Modules\Commerce\Contracts\QuoteDealSync;
+use FlexCrm\Modules\Commerce\Contracts\CommerceGateway;
 use FlexCrm\Modules\Commerce\Domain\FxSnapshotPolicy;
 use FlexCrm\Modules\Commerce\Domain\StoreScopeGuard;
-use FlexCrm\Modules\Commerce\Domain\TenantCommerceException;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Commerce\Domain\Problems\CommerceProblems;
 
 final readonly class ConvertQuoteToOrderHandler
 {
     public function __construct(
-        private TenantCommercePort $commerce,
+        private CommerceGateway $commerce,
         private StoreScopeGuard $scope,
-        private QuoteDealSyncPort $deals,
-        private FxSnapshotPort $snapshots,
+        private QuoteDealSync $deals,
+        private FxSnapshotStore $snapshots,
         private FxSnapshotPolicy $fx,
         private SyncQuoteToDealHandler $sync,
     ) {}
@@ -27,11 +29,11 @@ final readonly class ConvertQuoteToOrderHandler
         $this->scope->requireRecord($store, 'negotiated_quote', $id);
         $this->commerce->lockConversion($store, $id);
         $quote = $this->scope->requireRecord($store, 'negotiated_quote', $id, lock: true);
-        $deal = $this->commerce->linkedDeal($store, 'negotiated_quote', $id) ?? throw TenantCommerceException::missing();
+        $deal = $this->commerce->linkedDeal($store, 'negotiated_quote', $id) ?? throw CommerceProblems::missing();
         if ($quote['status'] === 'converted') {
             $order = $this->scope->requireRecord($store, 'orders', substr($quote['converted_order_ref'], strlen('order:')));
             if (($this->snapshots->find($store, $order['id'])['quote_id'] ?? null) !== $id) {
-                throw TenantCommerceException::conflict();
+                throw CommerceProblems::conflict();
             }
 
             return $order;
@@ -39,7 +41,7 @@ final readonly class ConvertQuoteToOrderHandler
 
         $terms = $this->deals->fxTerms($store, $deal);
         if ($terms['status'] !== 'open' || $terms['commerz_order_id'] !== null) {
-            throw TenantCommerceException::conflict();
+            throw CommerceProblems::conflict();
         }
         $fx = $this->fx->capture($terms, $quote['currency'], (int) $quote['total_minor']);
         $order = $this->commerce->changeQuote($store, 'convert', $quote, []);

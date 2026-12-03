@@ -8,7 +8,7 @@ use Closure;
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\Access\Application\SixStageAccessPipeline;
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Access\Infrastructure\Fls\AntiOracleQueryAstGuard;
 use FlexCrm\Modules\Tasks\Infrastructure\Panels\Repositories\PgSavedViewRepository;
 use Illuminate\Database\Connection;
@@ -29,7 +29,7 @@ final readonly class FlexCrmSavedViewAdapter implements SavedViewRepository
 {
     public function __construct(
         private ScopedDatabasePort $database,
-        private AccessPipelinePort $authority,
+        private AccessPipeline $authority,
         private PgSavedViewRepository $views,
         private ViewSchemaProvider $schemas,
         private ViewConfigValidator $validator,

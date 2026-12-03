@@ -4,23 +4,23 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Access\Application\Actions;
 
+use FlexCrm\Modules\Access\Domain\Problems\AccessControlProblems;
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
 use FlexCrm\Modules\Access\Application\ActiveRoleSwitchService;
-use FlexCrm\Modules\Access\Application\Ports\AccessOutboxPort;
-use FlexCrm\Modules\Access\Application\Ports\ActiveRoleSessionRepositoryPort;
+use FlexCrm\Modules\Access\Application\Ports\AccessOutbox;
+use FlexCrm\Modules\Access\Application\Ports\ActiveRoleSessionRepository;
 use FlexCrm\Modules\Access\Application\Services\ActiveRoleSelectionPolicy;
-use FlexCrm\Modules\Organization\Contracts\HttpProblemException;
-use FlexCrm\Modules\Organization\Contracts\SignedSnapshotVerifierInterface;
-use FlexCrm\Modules\Organization\Contracts\UuidGeneratorInterface;
+use FlexCrm\Modules\Organization\Contracts\SignedSnapshotVerifier;
+use FlexCrm\Modules\Organization\Contracts\UuidGenerator;
 
 final readonly class SwitchActiveRoleAction
 {
     public function __construct(
         private ScopedDatabasePort $database,
-        private ActiveRoleSessionRepositoryPort $sessions,
-        private UuidGeneratorInterface $ids,
-        private SignedSnapshotVerifierInterface $verifier,
-        private AccessOutboxPort $outbox,
+        private ActiveRoleSessionRepository $sessions,
+        private UuidGenerator $ids,
+        private SignedSnapshotVerifier $verifier,
+        private AccessOutbox $outbox,
     ) {}
 
     public function execute(
@@ -35,7 +35,7 @@ final readonly class SwitchActiveRoleAction
         ?string $expectedRole = null,
     ): array {
         if ($this->database->isActive()) {
-            throw new HttpProblemException('transaction_scope_violation', 503);
+            throw AccessControlProblems::fromCode('transaction_scope_violation', 503);
         }
         $digest = $this->sessions->canonicalSwitchDigest($companyId, $roleId);
         $receiptKey = hash('sha256', $sessionKey.':'.$idempotencyKey);
@@ -57,11 +57,11 @@ final readonly class SwitchActiveRoleAction
         ): array {
             $db = $this->sessions->assertBoundConnection($accountId, $companyId, $actorId);
             if (!$this->sessions->acquireUserAccessLock($db, $actorId)) {
-                throw new HttpProblemException('command_in_progress', 409, true);
+                throw AccessControlProblems::fromCode('command_in_progress', 409, true);
             }
             $isRoot = $this->sessions->assertActiveMember($db, $companyId, $actorId, true);
             if (get_object_vars($this->sessions->fetchPolicyRow($db, $accountId, true)) !== get_object_vars($snapshot)) {
-                throw new HttpProblemException('authorization_changed', 409, true);
+                throw AccessControlProblems::fromCode('authorization_changed', 409, true);
             }
             ActiveRoleSelectionPolicy::assertFreshSnapshot($policy);
             ActiveRoleSelectionPolicy::assertHoldingAllowed($isRoot, $policy);
@@ -69,10 +69,10 @@ final readonly class SwitchActiveRoleAction
             $roles = $this->sessions->listAssignableRoles($db, $companyId, $actorId, true);
             $role = ActiveRoleSelectionPolicy::targetRole($roles, $roleId);
             if ($role->company_id !== null && !$this->sessions->lockCompanyRoleRevision($db, $roleId, $companyId, (int) $role->role_revision)) {
-                throw new HttpProblemException('role_inactive', 403);
+                throw AccessControlProblems::fromCode('role_inactive', 403);
             }
             if ($old !== null && !$old->unexpired) {
-                throw new HttpProblemException('role_inactive', 403);
+                throw AccessControlProblems::fromCode('role_inactive', 403);
             }
             $receipt = $this->sessions->findSwitchReceipt($db, $companyId, $accountId, $actorId, $receiptKey, $digest);
             if ($receipt !== null) {
@@ -80,7 +80,7 @@ final readonly class SwitchActiveRoleAction
             }
             if (($expectedRole !== null && $expectedRole !== $old?->active_role_id)
                 || ($initial && ActiveRoleSelectionPolicy::selection($old, $roles)['initial_role'] !== $roleId)) {
-                throw new HttpProblemException('active_role_mismatch', 409);
+                throw AccessControlProblems::fromCode('active_role_mismatch', 409);
             }
             $capabilitiesHash = ActiveRoleSelectionPolicy::capabilitiesHash($companyId, $role->id, (int) $role->role_revision, $policy->policy_epoch);
             $saved = $this->sessions->persistRoleSwitch(

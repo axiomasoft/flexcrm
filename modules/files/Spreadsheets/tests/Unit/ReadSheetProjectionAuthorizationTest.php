@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Spreadsheets\Tests;
 
-use FlexChassis\Kernel\Ports\TariffGatePort;
+use FlexChassis\Kernel\Entitlements\TariffGatePort;
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Scope\SchemaSearchPath;
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexChassis\Kernel\Scope\ScopeMode;
@@ -16,7 +17,6 @@ use FlexCrm\Modules\Spreadsheets\Contracts\SheetProjectionResultDto;
 use FlexCrm\Modules\Spreadsheets\Contracts\SheetRangeDto;
 use FlexCrm\Modules\Spreadsheets\Contracts\SheetTarget;
 use FlexCrm\Modules\Spreadsheets\Domain\Projection\SheetProjectionRepository;
-use FlexCrm\Modules\Spreadsheets\Domain\Shared\SpreadsheetProblem;
 use FlexCrm\Modules\Spreadsheets\Infrastructure\Persistence\Repositories\PgSheetPermissionFence;
 use FlexCrm\Modules\Spreadsheets\Infrastructure\Persistence\Repositories\SheetTenantTransactions;
 use FlexCrm\Modules\Spreadsheets\Infrastructure\Runtime\OutsideDatabaseTransaction;
@@ -48,9 +48,9 @@ final class ReadSheetProjectionAuthorizationTest extends TestCase
         try {
             $read->read($scope, $target, new SheetRangeDto('sheet', 'A1'));
             self::fail('An active role is required.');
-        } catch (SpreadsheetProblem $problem) {
-            self::assertSame(403, $problem->status);
-            self::assertSame('forbidden', $problem->problem);
+        } catch (DomainProblem $problem) {
+            self::assertSame(403, $problem->httpStatus());
+            self::assertSame('forbidden', $problem->legacyV1Code());
         }
     }
 
@@ -106,7 +106,7 @@ final class ReadSheetProjectionAuthorizationTest extends TestCase
         $tx = new SheetTenantTransactions($manager, static fn (Connection $c, ScopeContext $s, \Closure $w) => $w($c), new TenantSqlGuard());
         $fence = new PgSheetPermissionFence($tx);
 
-        $this->expectException(SpreadsheetProblem::class);
+        $this->expectException(DomainProblem::class);
         $this->expectExceptionMessage('STALE_PERMISSION_VERSION');
         $fence->assertCurrent(
             new FilesSheetScope($scope),

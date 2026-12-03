@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Sales\Domain\Conversation;
 
 use DateTimeImmutable;
-use FlexCrm\Modules\Sales\Contracts\CrmProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
 
 final readonly class InboundConversation
 {
@@ -21,7 +22,7 @@ final readonly class InboundConversation
         if (trim($threadKey) === '' || mb_strlen($threadKey) > 255
             || (($identityType === null) !== ($normalizedIdentity === null))
             || ($identityType !== null && !in_array($identityType, ['email', 'phone'], true))) {
-            throw CrmProblem::invalidInput();
+            throw SalesProblems::invalidInput();
         }
     }
 }

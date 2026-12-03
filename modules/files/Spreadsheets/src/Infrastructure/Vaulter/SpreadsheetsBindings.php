@@ -4,21 +4,21 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Spreadsheets\Infrastructure\Vaulter;
 
-use FlexChassis\Kernel\Ports\TariffGatePort;
+use FlexChassis\Kernel\Entitlements\TariffGatePort;
 use FlexChassis\Runtime\TenantSqlGuard;
 use FlexCrm\Modules\Spreadsheets\Application\Projection\Actions\ReadSheetProjectionAction;
 use FlexCrm\Modules\Spreadsheets\Application\Token\SheetEntitlementReader;
 use FlexCrm\Modules\Spreadsheets\Application\Token\TariffEntitlementRestriction;
-use FlexCrm\Modules\Spreadsheets\Contracts\SheetProjectionReaderPort;
-use FlexCrm\Modules\Spreadsheets\Domain\Command\SheetCommandCalculatorPort;
+use FlexCrm\Modules\Spreadsheets\Contracts\SheetProjectionReader;
+use FlexCrm\Modules\Spreadsheets\Domain\Command\SheetCommandCalculator;
 use FlexCrm\Modules\Spreadsheets\Domain\Command\SheetCommandJournal;
-use FlexCrm\Modules\Spreadsheets\Domain\Command\SheetCommandParserPort;
-use FlexCrm\Modules\Spreadsheets\Domain\Command\SheetDocumentMutationPort;
+use FlexCrm\Modules\Spreadsheets\Domain\Command\SheetCommandParser;
+use FlexCrm\Modules\Spreadsheets\Domain\Command\SheetDocumentMutation;
 use FlexCrm\Modules\Spreadsheets\Domain\Command\SheetPermissionFence;
 use FlexCrm\Modules\Spreadsheets\Domain\Projection\SheetProjectionRepository;
-use FlexCrm\Modules\Spreadsheets\Domain\Shared\CanonicalJsonPort;
-use FlexCrm\Modules\Spreadsheets\Domain\Shared\IdleTransactionPort;
-use FlexCrm\Modules\Spreadsheets\Domain\Shared\UniqueIdGeneratorPort;
+use FlexCrm\Modules\Spreadsheets\Domain\Shared\CanonicalJson;
+use FlexCrm\Modules\Spreadsheets\Domain\Shared\IdleTransaction;
+use FlexCrm\Modules\Spreadsheets\Domain\Shared\UniqueIdGenerator;
 use FlexCrm\Modules\Spreadsheets\Infrastructure\Exchange\GuardCsvExport;
 use FlexCrm\Modules\Spreadsheets\Infrastructure\Exchange\GuardedWorkbookExchangeRuntime;
 use FlexCrm\Modules\Spreadsheets\Infrastructure\Persistence\Repositories\PgSheetCommandJournal;
@@ -57,21 +57,21 @@ final class SpreadsheetsBindings
         ]);
 
         $app->booted(static fn () => DeferWorkbookProjection::register($app, $app->make('events')));
-        $app->bind(IdleTransactionPort::class, OutsideDatabaseTransaction::class);
-        $app->bind(CanonicalJsonPort::class, JcsCanonicalJsonAdapter::class);
-        $app->bind(UniqueIdGeneratorPort::class, LaravelUniqueIdGenerator::class);
-        $app->bind(SheetCommandParserPort::class, VaulterWorkbookCommandParser::class);
-        $app->bind(SheetCommandCalculatorPort::class, VaulterSheetCommandCalculator::class);
+        $app->bind(IdleTransaction::class, OutsideDatabaseTransaction::class);
+        $app->bind(CanonicalJson::class, JcsCanonicalJsonAdapter::class);
+        $app->bind(UniqueIdGenerator::class, LaravelUniqueIdGenerator::class);
+        $app->bind(SheetCommandParser::class, VaulterWorkbookCommandParser::class);
+        $app->bind(SheetCommandCalculator::class, VaulterSheetCommandCalculator::class);
         $app->bind(SheetEntitlementReader::class, SignedSheetEntitlements::class);
         $app->bind(TariffEntitlementRestriction::class, static fn (Application $app): TariffEntitlementRestriction => new TariffEntitlementRestriction(
             $app->make(SheetEntitlementReader::class),
             $app->bound(TariffGatePort::class) ? $app->make(TariffGatePort::class) : null,
         ));
         $app->bind(SheetCommandJournal::class, PgSheetCommandJournal::class);
-        $app->bind(SheetDocumentMutationPort::class, SheetDocumentMutations::class);
+        $app->bind(SheetDocumentMutation::class, SheetDocumentMutations::class);
         $app->bind(SheetPermissionFence::class, PgSheetPermissionFence::class);
         $app->bind(SheetProjectionRepository::class, VaulterSheetProjectionRepository::class);
-        $app->bind(SheetProjectionReaderPort::class, ReadSheetProjectionAction::class);
+        $app->bind(SheetProjectionReader::class, ReadSheetProjectionAction::class);
         $app->extend(WorkbookRuntime::class, static fn (WorkbookRuntime $runtime, Application $app) => new GuardedWorkbookRuntime(
             $runtime,
             $app->make(OutsideDatabaseTransaction::class),

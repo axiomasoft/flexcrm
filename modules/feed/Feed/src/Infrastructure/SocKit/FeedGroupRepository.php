@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\Feed\Infrastructure\SocKit;
 
 use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Feed\Contracts\FeedContext;
-use FlexCrm\Modules\Feed\Contracts\FeedGroupStoragePort;
+use FlexCrm\Modules\Feed\Contracts\FeedGroupStorage;
 use FlexCrm\Modules\Feed\Infrastructure\Repositories\FeedDatabase;
 use Illuminate\Database\QueryException;
 use Ramsey\Uuid\Uuid;
@@ -20,7 +20,7 @@ use SocKit\Surfaces\Data\Incarnation;
 use SocKit\Surfaces\Data\SurfaceKindId;
 use SocKit\Surfaces\Data\SurfaceRef;
 
-final readonly class FeedGroupRepository implements FeedGroupStoragePort
+final readonly class FeedGroupRepository implements FeedGroupStorage
 {
     public function __construct(private FeedDatabase $database) {}
 

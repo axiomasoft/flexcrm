@@ -4,10 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Workflows\Tests\Integration;
 
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Outbox\Intent\UuidV7;
 use FlexCrm\Modules\Workflows\Application\Draft\Actions\SaveWorkflowDraftAction;
 use FlexCrm\Modules\Workflows\Application\Publish\Actions\PublishWorkflowAction;
-use FlexCrm\Modules\Workflows\Contracts\WorkflowRuntimePort;
+use FlexCrm\Modules\Workflows\Contracts\WorkflowRuntime;
 use Illuminate\Database\PostgresConnection;
 use PHPUnit\Framework\Attributes\Group;
 
@@ -26,7 +27,7 @@ final class Safety22And23ImmutabilityAndDraftOnlyTest extends WorkflowPostgresTe
 
         $drafts->studio($definition, 0, $this->graph());
         $first = $publish->execute($definition, 1);
-        $runtime = $editor->make(WorkflowRuntimePort::class);
+        $runtime = $editor->make(WorkflowRuntime::class);
         $instance = $runtime->startInstance($definition, 'task', UuidV7::generate(), 'start-fixture');
         self::assertSame('waiting_event', $instance['status']);
         $drafts->studio($definition, 1, $this->graph(['type' => 'timer', 'delay_seconds' => 60]));

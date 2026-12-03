@@ -5,14 +5,14 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Provisioning\Infrastructure;
 
 use FlexCrm\Modules\Entitlements\Contracts\AccountEntitlementSeeder;
-use FlexCrm\Modules\Provisioning\Contracts\EntitlementSeedingPort;
+use FlexCrm\Modules\Provisioning\Contracts\EntitlementSeeder;
 use FlexCrm\Modules\Provisioning\Contracts\ProvisionAccountCommand;
 
 /**
  * Cross-module adapter delegating provisioning entitlement seeding strictly
  * through Entitlements' published contract (`AccountEntitlementSeeder`).
  */
-final readonly class TarifflerEntitlementSeedingAdapter implements EntitlementSeedingPort
+final readonly class TarifflerEntitlementSeedingAdapter implements EntitlementSeeder
 {
     public function __construct(private AccountEntitlementSeeder $seeder) {}
 

@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\DocumentTemplates\Infrastructure\Persistence\Repositor
 
 use Brick\Math\BigInteger;
 use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexCrm\Modules\DocumentTemplates\Domain\Render\RenderProblem;
+use FlexCrm\Modules\DocumentTemplates\Domain\Problems\DocumentTemplatesProblems;
 use FlexCrm\Modules\DocumentTemplates\Infrastructure\Vaulter\RenderActor;
 use FlexCrm\Modules\DocumentVault\Domain\Acl\SubjectDirectory;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Persistence\Repositories\PgStorageGaugeRepository;
@@ -40,14 +40,14 @@ final readonly class VaultRenderDestinationRepository
         $nodes->getQuery()->whereNull('trashed_at')->useWritePdo();
         $target = $nodes->first();
         if (!$row instanceof Drive || !$target instanceof Node || $target->kind !== NodeKind::Folder) {
-            throw new RenderProblem('render_destination_unavailable', 404);
+            throw DocumentTemplatesProblems::fromCode('render_destination_unavailable', 404);
         }
         $context = DriveContext::for($row, $this->actor($scope), $operation);
         try {
             // Vaulter exposes folder write access as authorizeCreate().
             $this->access->authorizeCreate($context, $target);
         } catch (AuthorizationException) {
-            throw new RenderProblem('render_access_denied', 403);
+            throw DocumentTemplatesProblems::fromCode('render_access_denied', 403);
         }
 
         return [$context, $target];
@@ -60,13 +60,13 @@ final readonly class VaultRenderDestinationRepository
         $node = $nodes->first();
         $drive = $node?->storage()->first();
         if (!$node instanceof Node || !$drive instanceof Drive) {
-            throw new RenderProblem('template_source_unavailable', 404);
+            throw DocumentTemplatesProblems::fromCode('template_source_unavailable', 404);
         }
         $context = DriveContext::for($drive, $this->actor($scope), $operation);
         try {
             $this->access->authorize($context, Ability::Download, $node, OperationKind::ContentEgress);
         } catch (AuthorizationException) {
-            throw new RenderProblem('template_source_unavailable', 404);
+            throw DocumentTemplatesProblems::fromCode('template_source_unavailable', 404);
         }
     }
 
@@ -77,7 +77,7 @@ final readonly class VaultRenderDestinationRepository
         }
         if ($db->scalar('SELECT pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended(?, 0))',
             ['flexcrm:storage:'.$company], false) !== true) {
-            throw new RenderProblem('render_storage_busy', 409);
+            throw DocumentTemplatesProblems::fromCode('render_storage_busy', 409);
         }
         $reservations = $db->selectOne(<<<'SQL'
             SELECT coalesce(sum(total_size_bytes), 0)::text AS bytes
@@ -86,7 +86,7 @@ final readonly class VaultRenderDestinationRepository
             SQL, [$company], false);
         if ($this->storage->sampleInTransaction($db, $company)->activeBytes
             ->plus($reservations->bytes)->plus($incoming)->isGreaterThan(BigInteger::of($limitBytes))) {
-            throw new RenderProblem('quota_storage_exceeded', 402);
+            throw DocumentTemplatesProblems::fromCode('quota_storage_exceeded', 402);
         }
     }
 
@@ -94,7 +94,7 @@ final readonly class VaultRenderDestinationRepository
     {
         $actor = RenderActor::forScope($scope);
         if ($this->subjects->departments($scope->scopeId, $scope->actorId, $scope->activeRoleId) === null) {
-            throw new RenderProblem('render_access_denied', 403);
+            throw DocumentTemplatesProblems::fromCode('render_access_denied', 403);
         }
 
         return Actor::user($actor);

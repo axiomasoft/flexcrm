@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Sales\Tests\Integration;
 
 use DateTimeImmutable;
-use FlexCrm\Modules\Sales\Contracts\CrmProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Sales\Domain\Conversation\ConversationChannel;
 use FlexCrm\Modules\Sales\Domain\Conversation\InboundConversation;
 use FlexCrm\Modules\Sales\Domain\Stage\SalesEntity;
@@ -51,8 +51,8 @@ final class ConversationSkipLockedConcurrencyTest extends CrmTimelinePostgresTes
 
                         return $row !== null ? '200' : '404';
                     });
-                } catch (CrmProblem $error) {
-                    return $error->status.' '.$error->errorCode;
+                } catch (DomainProblem $error) {
+                    return $error->httpStatus().' '.$error->errorCode;
                 }
             });
             self::assertEqualsCanonicalizing(['200', '409 occ_version_drift'], $results);

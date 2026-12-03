@@ -12,7 +12,7 @@ use FlexChassis\Wire\WireOperation;
 use FlexChassis\Wire\WireProtocol;
 use FlexChassis\Wire\WireRequest;
 use FlexChassis\Wire\WireResponse;
-use FlexCrm\Modules\Tasks\Application\Wakeup\WakeupWireCommandPort;
+use FlexCrm\Modules\Tasks\Application\Wakeup\WakeupWireCommand;
 use FlexCrm\Modules\Tasks\Infrastructure\Wakeup\WakeupTenantSelection;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -31,7 +31,7 @@ final readonly class WakeupScheduleWireController
         private WireProtocol $wire,
         private WireClient $client,
         private WakeupTenantSelection $selection,
-        private WakeupWireCommandPort $commands,
+        private WakeupWireCommand $commands,
     ) {}
 
     public static function matches(Request $request): bool

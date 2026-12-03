@@ -6,7 +6,8 @@ namespace FlexCrm\Modules\Calendar\Infrastructure\Repositories;
 
 use DateTimeImmutable;
 use FlexCrm\Modules\Calendar\Contracts\CalendarSyncStore;
-use FlexCrm\Modules\Calendar\Domain\CalendarProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Calendar\Domain\Problems\CalendarProblems;
 use FlexCrm\Modules\Calendar\Infrastructure\SodiumSyncSecretCipher;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Query\Builder;
@@ -17,7 +18,7 @@ final class PgCalendarSyncRepository implements CalendarSyncStore
     {
         return $this->connectionsQuery($db)->where('id', $id)->when($lock, static fn (Builder $query) => $query->lockForUpdate())
             ->selectRaw("*, encode(secret_nonce, 'hex') AS nonce_hex, encode(secret_ciphertext, 'hex') AS ciphertext_hex")
-            ->first() ?? throw CalendarProblem::missing();
+            ->first() ?? throw CalendarProblems::missing();
     }
 
     public function connections(Connection $db, array $calendars): array
@@ -46,7 +47,7 @@ final class PgCalendarSyncRepository implements CalendarSyncStore
     {
         if ($db->table('office_ops.cal_sync_outbound_intents')->useWritePdo()->where('connection_id', $id)
             ->whereIn('status', ['in_flight', 'reconcile', 'rebase'])->exists()) {
-            throw CalendarProblem::contention();
+            throw CalendarProblems::contention();
         }
         $this->connectionsQuery($db)->where(['company_id' => $company, 'id' => $id])->delete();
     }
@@ -56,7 +57,7 @@ final class PgCalendarSyncRepository implements CalendarSyncStore
         $key = unpack('N', hash('sha256', strtolower($id), true))[1];
         if ($db->scalar('SELECT pg_catalog.pg_try_advisory_xact_lock(9020, ?::integer)',
             [$key > 2147483647 ? $key - 4294967296 : $key], false) !== true) {
-            throw CalendarProblem::contention();
+            throw CalendarProblems::contention();
         }
     }
 
@@ -111,7 +112,7 @@ final class PgCalendarSyncRepository implements CalendarSyncStore
             ->where(['connection_id' => $connectionId, 'cal_event_id' => $eventId]);
         $current = (clone $intent)->lock('FOR UPDATE NOWAIT')->first(['status']);
         if ($current?->status === 'in_flight') {
-            throw CalendarProblem::contention();
+            throw CalendarProblems::contention();
         }
         $intent->whereIn('status', ['pending', 'reconcile', 'rebase'])->update(['status' => 'superseded']);
     }

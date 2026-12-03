@@ -6,21 +6,21 @@ namespace FlexCrm\Modules\Spreadsheets\Application\Command\Services;
 
 use FlexCrm\Modules\Spreadsheets\Contracts\SheetTarget;
 use FlexCrm\Modules\Spreadsheets\Domain\Command\ConditionalFormattingShift;
-use FlexCrm\Modules\Spreadsheets\Domain\Command\SheetCommandCalculatorPort;
+use FlexCrm\Modules\Spreadsheets\Domain\Command\SheetCommandCalculator;
 use FlexCrm\Modules\Spreadsheets\Domain\Command\SheetCommandInput;
 use FlexCrm\Modules\Spreadsheets\Domain\Command\SheetCommandState;
 use FlexCrm\Modules\Spreadsheets\Domain\Command\SheetMarker;
-use FlexCrm\Modules\Spreadsheets\Domain\Shared\CanonicalJsonPort;
-use FlexCrm\Modules\Spreadsheets\Domain\Shared\IdleTransactionPort;
+use FlexCrm\Modules\Spreadsheets\Domain\Shared\CanonicalJson;
+use FlexCrm\Modules\Spreadsheets\Domain\Shared\IdleTransaction;
 use stdClass;
 
 final readonly class CalculateSheetCommandService
 {
     public function __construct(
-        private IdleTransactionPort $transactions,
-        private SheetCommandCalculatorPort $calculator,
+        private IdleTransaction $transactions,
+        private SheetCommandCalculator $calculator,
         private ConditionalFormattingShift $formatting,
-        private CanonicalJsonPort $json,
+        private CanonicalJson $json,
     ) {}
 
     /** @return array{content: object, changed_ranges: list<mixed>, checks: ?stdClass} */

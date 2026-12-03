@@ -4,20 +4,21 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Access\Infrastructure\Repositories;
 
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Access\Domain\Problems\AccessControlProblems;
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
 use FlexCrm\Modules\Access\Application\Data\AccessEvaluationContext;
-use FlexCrm\Modules\Access\Application\Ports\AccessAuthorityQueryPort;
-use FlexCrm\Modules\Access\Application\Ports\RoleRepositoryPort;
+use FlexCrm\Modules\Access\Application\Ports\AccessAuthorityQuery;
+use FlexCrm\Modules\Access\Application\Ports\RoleRepository;
 use FlexCrm\Modules\Access\Infrastructure\AzGuard\PreResolvedOrgScopeCompiler;
-use FlexCrm\Modules\Organization\Contracts\HttpProblemException;
 use Illuminate\Database\Connection;
 
-final readonly class PgAccessAuthorityRepository implements AccessAuthorityQueryPort
+final readonly class PgAccessAuthorityRepository implements AccessAuthorityQuery
 {
     public function __construct(
         private ScopedDatabasePort $database,
-        private RoleRepositoryPort $roles,
+        private RoleRepository $roles,
         private JcsCanonicalizer $jcs = new JcsCanonicalizer(),
     ) {}
 
@@ -29,7 +30,7 @@ final readonly class PgAccessAuthorityRepository implements AccessAuthorityQuery
             || $scope->actorId !== $context->actorId || $scope->activeRoleId !== $context->activeRoleId
             || $scope->activeRoleSlug !== $context->activeRoleSlug || $scope->scopeMode !== $context->companyMode
             || min($context->roleRevision, $context->accessEpoch, $context->orgEpoch) < 1) {
-            throw new HttpProblemException('tenant_scope_mismatch', 403);
+            throw AccessControlProblems::fromCode('tenant_scope_mismatch', 403);
         }
         $db = $this->database->connection();
         if ($context->hasDeadline()) {
@@ -51,7 +52,7 @@ final readonly class PgAccessAuthorityRepository implements AccessAuthorityQuery
             ->where('id', 1)
             ->where('account_id', $accountId)
             ->first(['payload_jcs', 'key_id', 'ed25519_sig'])
-            ?? throw new HttpProblemException('acl_authority_unavailable', 503, true);
+            ?? throw AccessControlProblems::fromCode('acl_authority_unavailable', 503, true);
     }
 
     public function fetchActiveRoleState(object $db, AccessEvaluationContext $context, ?array $session = null): ?object

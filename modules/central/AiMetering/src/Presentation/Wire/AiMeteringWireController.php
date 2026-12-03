@@ -16,7 +16,8 @@ use FlexChassis\Wire\WireResult;
 use FlexCrm\Modules\AiMetering\Application\Ports\MeteringLedger;
 use FlexCrm\Modules\AiMetering\Application\Ports\WireNonceStore;
 use FlexCrm\Modules\AiMetering\Application\Services\AiMeteringOperations;
-use FlexCrm\Modules\AiMetering\Domain\MeteringProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\AiMetering\Domain\Problems\AiMeteringProblems;
 use FlexCrm\Modules\AiMetering\Domain\MeteringRequest;
 use FlexCrm\Modules\AiMetering\Domain\MeteringScope;
 use Illuminate\Database\QueryException;
@@ -90,7 +91,7 @@ final readonly class AiMeteringWireController
                 new MeteringRequest($scope, $call->inputHash->value, $call->deadline, $input, $call->idempotencyKey));
             $call->deadline->statementTimeoutMs();
             if ($operation === 'reserve-v2' && $outcome->data === []) {
-                throw MeteringProblem::exhausted();
+                throw AiMeteringProblems::exhausted();
             }
             $result = WireResult::applied((object) $outcome->data);
             if ($outcome->replayed) {
@@ -101,8 +102,8 @@ final readonly class AiMeteringWireController
             if ($call === null) {
                 return self::http($this->wire->badRequest($error));
             }
-            $result = $this->wire->failure($error, $call->traceparent, $error->status >= 500 ? WireOutcome::Unknown : WireOutcome::NotApplied);
-            if ($error->errorCode === 'ai_credits_exhausted') {
+            $result = $this->wire->failure($error, $call->traceparent, $error->httpStatus() >= 500 ? WireOutcome::Unknown : WireOutcome::NotApplied);
+            if ($error->errorCode === 'ai_metering.credits_exhausted' || $error->errorCode === 'ai_credits_exhausted') {
                 $result->problem->type = 'urn:flexcrm:error:ai-credits-exhausted';
                 $result->problem->error_code = 'ai-credits-exhausted';
             }
@@ -120,9 +121,9 @@ final readonly class AiMeteringWireController
         if ($error instanceof WireError) {
             return $error;
         }
-        if ($error instanceof MeteringProblem) {
-            return new WireError($error->errorCode, $error->status, $error->getMessage(),
-                $error->status >= 500 || $error->errorCode === 'command_in_progress');
+        if ($error instanceof DomainProblem) {
+            return new WireError($error->errorCode, $error->httpStatus(), $error->getMessage(),
+                $error->httpStatus() >= 500 || $error->errorCode === 'command_in_progress');
         }
         if ($error instanceof UnprovableUpperBoundException || $error instanceof InvalidArgumentException) {
             return new WireError('validation_failed', 422, 'Invalid AI metering input or unprovable generation bound.');

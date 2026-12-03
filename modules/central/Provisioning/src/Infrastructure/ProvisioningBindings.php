@@ -5,17 +5,17 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Provisioning\Infrastructure;
 
 use FlexChassis\Runtime\ConnectionHygiene;
-use FlexCrm\Modules\Provisioning\Application\Ports\ClusterPlacementRepositoryPort;
-use FlexCrm\Modules\Provisioning\Application\Ports\FleetMigrationRepositoryPort;
+use FlexCrm\Modules\Provisioning\Application\Ports\ClusterPlacementRepository;
+use FlexCrm\Modules\Provisioning\Application\Ports\FleetMigrationRepository;
 use FlexCrm\Modules\Provisioning\Application\Ports\ProvisionAccountStore;
 use FlexCrm\Modules\Provisioning\Application\Ports\ProvisioningSteps;
 use FlexCrm\Modules\Provisioning\Application\Ports\SagaLeaseStore;
-use FlexCrm\Modules\Provisioning\Application\Ports\TemplateCatalogRepositoryPort;
-use FlexCrm\Modules\Provisioning\Application\Ports\TemplateDbaPort;
-use FlexCrm\Modules\Provisioning\Application\Ports\TenantDatabaseProvisionerPort;
-use FlexCrm\Modules\Provisioning\Application\Ports\TenantMigrationTargetPort;
+use FlexCrm\Modules\Provisioning\Application\Ports\TemplateCatalogRepository;
+use FlexCrm\Modules\Provisioning\Application\Ports\TemplateDba;
+use FlexCrm\Modules\Provisioning\Application\Ports\TenantDatabaseProvisioner;
+use FlexCrm\Modules\Provisioning\Application\Ports\TenantMigrationTarget;
 use FlexCrm\Modules\Provisioning\Application\SagaWatchdogService;
-use FlexCrm\Modules\Provisioning\Contracts\EntitlementSeedingPort;
+use FlexCrm\Modules\Provisioning\Contracts\EntitlementSeeder;
 use FlexCrm\Modules\Provisioning\Infrastructure\Postgres\DirectTenantMigrationExecutor;
 use FlexCrm\Modules\Provisioning\Infrastructure\Postgres\StagingTemplateProvisioner;
 use FlexCrm\Modules\Provisioning\Infrastructure\Repositories\PostgresClusterPlacementRepository;
@@ -34,14 +34,14 @@ final class ProvisioningBindings
         $app->singleton(PostgresProvisioningCatalog::class);
         $app->alias(PostgresProvisioningCatalog::class, ProvisionAccountStore::class);
         $app->alias(PostgresProvisioningCatalog::class, SagaLeaseStore::class);
-        $app->bind(ClusterPlacementRepositoryPort::class, PostgresClusterPlacementRepository::class);
-        $app->bind(TenantDatabaseProvisionerPort::class, DirectTenantDatabaseProvisioner::class);
+        $app->bind(ClusterPlacementRepository::class, PostgresClusterPlacementRepository::class);
+        $app->bind(TenantDatabaseProvisioner::class, DirectTenantDatabaseProvisioner::class);
         $app->bind(ProvisioningSteps::class, PostgresProvisioningSteps::class);
-        $app->bind(FleetMigrationRepositoryPort::class, PostgresFleetMigrationRepository::class);
-        $app->bind(TenantMigrationTargetPort::class, DirectTenantMigrationExecutor::class);
-        $app->bind(TemplateCatalogRepositoryPort::class, PostgresTemplateCatalogRepository::class);
-        $app->bind(TemplateDbaPort::class, StagingTemplateProvisioner::class);
-        $app->bindIf(EntitlementSeedingPort::class, TarifflerEntitlementSeedingAdapter::class);
+        $app->bind(FleetMigrationRepository::class, PostgresFleetMigrationRepository::class);
+        $app->bind(TenantMigrationTarget::class, DirectTenantMigrationExecutor::class);
+        $app->bind(TemplateCatalogRepository::class, PostgresTemplateCatalogRepository::class);
+        $app->bind(TemplateDba::class, StagingTemplateProvisioner::class);
+        $app->bindIf(EntitlementSeeder::class, TarifflerEntitlementSeedingAdapter::class);
 
         if ($app->make('config')->get('database.connections.central.username') !== 'cp_worker') {
             return;

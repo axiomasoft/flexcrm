@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\VerticalHost\Contracts;
 
 final readonly class VerticalDescriptor
 {
-    /** @param class-string<VerticalModuleContract> $contractClass */
+    /** @param class-string<VerticalModule> $contractClass */
     public function __construct(
         public string $slug,
         public string $version,

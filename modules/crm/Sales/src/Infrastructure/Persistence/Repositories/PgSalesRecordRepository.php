@@ -6,7 +6,8 @@ namespace FlexCrm\Modules\Sales\Infrastructure\Persistence\Repositories;
 
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
 use FlexCrm\Modules\Sales\Application\Stage\Ports\SalesRecordRepository;
-use FlexCrm\Modules\Sales\Contracts\CrmProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
 use FlexCrm\Modules\Sales\Domain\Stage\SalesEntity;
 use Illuminate\Database\Query\Builder;
 use LogicException;
@@ -72,7 +73,7 @@ final readonly class PgSalesRecordRepository implements SalesRecordRepository
         if (!$this->database->connection()->table('crm.crm_lost_reasons')->where('id', $reasonId)
             ->where(fn (Builder $q) => $q->where('company_id', $this->company())->orWhereNull('company_id'))
             ->whereIn('entity_scope', ['all', $entity->value])->where('is_active', true)->whereNull('archived_at')->exists()) {
-            throw new CrmProblem('invalid_stage_reason', 422, 'The specified reason is unavailable.');
+            throw SalesProblems::fromCode('invalid_stage_reason', 422, 'The specified reason is unavailable.');
         }
     }
 
@@ -94,7 +95,7 @@ final readonly class PgSalesRecordRepository implements SalesRecordRepository
             $fields['archived_at'] = $db->raw('pg_catalog.clock_timestamp()');
         }
         if ($this->record($entity, $id)->whereNull('archived_at')->update($fields) !== 1) {
-            throw new CrmProblem('stale_version', 409, 'The CRM record changed. Refresh and retry.');
+            throw SalesProblems::fromCode('stale_version', 409, 'The CRM record changed. Refresh and retry.');
         }
 
         return $this->find($entity, $id, includeArchived: $archive);
@@ -113,7 +114,7 @@ final readonly class PgSalesRecordRepository implements SalesRecordRepository
             $fields['closed_at'] = $fields['status'] === 'open' ? null : $db->raw('pg_catalog.clock_timestamp()');
         }
         if ($this->record($entity, $id)->update($fields) !== 1) {
-            throw new CrmProblem('stale_version', 409, 'The record changed during the transition.');
+            throw SalesProblems::fromCode('stale_version', 409, 'The record changed during the transition.');
         }
 
         return $this->find($entity, $id);
@@ -183,7 +184,7 @@ final readonly class PgSalesRecordRepository implements SalesRecordRepository
     private function decode(?object $row): array
     {
         if ($row === null) {
-            throw new CrmProblem('resource_not_found', 404, 'The CRM record is unavailable.');
+            throw SalesProblems::fromCode('resource_not_found', 404, 'The CRM record is unavailable.');
         }
         $result = (array) $row;
         foreach (['custom_fields', 'gate_config', 'utm_jsonb', 'dedupe_hints_jsonb', 'enrichment_payload'] as $field) {

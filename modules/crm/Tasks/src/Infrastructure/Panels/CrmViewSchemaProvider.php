@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Tasks\Infrastructure\Panels;
 
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Access\Contracts\FieldPolicyMode;
 use FlexCrm\Modules\Tasks\Domain\SavedView\SavedViewTarget;
 use Packman\Panels\Exceptions\SavedViews\SavedViewException;
@@ -15,7 +15,7 @@ use Packman\Panels\SavedViews\Data\ViewSchema;
 
 final readonly class CrmViewSchemaProvider implements ViewSchemaProvider
 {
-    public function __construct(private AccessPipelinePort $authority) {}
+    public function __construct(private AccessPipeline $authority) {}
 
     public function schema(ViewContext $context, string $entityHandle): ViewSchema
     {

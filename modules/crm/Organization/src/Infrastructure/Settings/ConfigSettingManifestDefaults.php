@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Infrastructure\Settings;
 
-use FlexCrm\Modules\Organization\Application\Ports\SettingManifestDefaultsPort;
+use FlexCrm\Modules\Organization\Application\Ports\SettingManifestDefaults;
 
-final readonly class ConfigSettingManifestDefaults implements SettingManifestDefaultsPort
+final readonly class ConfigSettingManifestDefaults implements SettingManifestDefaults
 {
     /** @var array<string, mixed> */
     private const array BUILTIN_DEFAULTS = [

@@ -6,8 +6,8 @@ namespace FlexCrm\Modules\Entitlements\Infrastructure\Repositories;
 
 use FlexCrm\Modules\Entitlements\Application\AuthorityContext;
 use FlexCrm\Modules\Entitlements\Application\AuthorityGrant;
-use FlexCrm\Modules\Entitlements\Application\Ports\DeadlinePort;
-use FlexCrm\Modules\Entitlements\Application\Ports\SeatQuotaRepositoryPort;
+use FlexCrm\Modules\Entitlements\Application\Ports\DeadlineClock;
+use FlexCrm\Modules\Entitlements\Application\Ports\SeatQuotaRepository;
 use FlexCrm\Modules\Entitlements\Application\Quotas\QuotaCommandResult;
 use FlexCrm\Modules\Entitlements\Domain\QuotaMetrics;
 use FlexCrm\Modules\Entitlements\Infrastructure\Database\CentralDatabase;
@@ -20,7 +20,7 @@ use Tariffler\Core\Data\Ref;
 use Tariffler\Quotas\Enums\PoolMode;
 use Tariffler\Quotas\Meters\SeatOccupancy;
 
-final readonly class TarifflerSeatQuotaRepository implements SeatQuotaRepositoryPort
+final readonly class TarifflerSeatQuotaRepository implements SeatQuotaRepository
 {
     public function __construct(
         private CentralDatabase $database,
@@ -35,7 +35,7 @@ final readonly class TarifflerSeatQuotaRepository implements SeatQuotaRepository
         string $operationId,
         string $idempotencyKey,
         string $seatHolderId,
-        DeadlinePort $deadline,
+        DeadlineClock $deadline,
     ): QuotaCommandResult {
         return $this->run($accountId, $issuerCell, $operationId, $idempotencyKey, $seatHolderId, null, false, $deadline);
     }
@@ -47,7 +47,7 @@ final readonly class TarifflerSeatQuotaRepository implements SeatQuotaRepository
         string $idempotencyKey,
         string $seatHolderId,
         ?string $allocationRef,
-        DeadlinePort $deadline,
+        DeadlineClock $deadline,
     ): QuotaCommandResult {
         return $this->run($accountId, $issuerCell, $operationId, $idempotencyKey, $seatHolderId, $allocationRef, true, $deadline);
     }
@@ -60,7 +60,7 @@ final readonly class TarifflerSeatQuotaRepository implements SeatQuotaRepository
         string $seatHolderId,
         ?string $allocationRef,
         bool $release,
-        DeadlinePort $deadline,
+        DeadlineClock $deadline,
     ): QuotaCommandResult {
         $db = $this->database->verified();
         $grant = $this->grants->forAccount($db, $accountId, $operationId);

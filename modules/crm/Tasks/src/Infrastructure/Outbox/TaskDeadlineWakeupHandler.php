@@ -10,14 +10,14 @@ use FlexCrm\Modules\Tasks\Application\Kpi\Ports\PerformanceRepository;
 use FlexCrm\Modules\Tasks\Application\Kpi\Services\TaskPerformanceProjector;
 use FlexCrm\Modules\Tasks\Application\Task\Ports\TaskDeadlineRepository;
 use FlexCrm\Modules\Tasks\Contracts\WakeupContext;
-use FlexCrm\Modules\Tasks\Contracts\WakeupHandlerInterface;
+use FlexCrm\Modules\Tasks\Contracts\WakeupHandler;
 use FlexCrm\Modules\Tasks\Domain\Kpi\PerformanceMetric;
 use FlexCrm\Modules\Tasks\Domain\Wakeup\WakeupOutcome;
 use FlexCrm\Modules\Tasks\Domain\Wakeup\WakeupTypeRegistry;
 use Illuminate\Database\ConnectionInterface;
 use InvalidArgumentException;
 
-final readonly class TaskDeadlineWakeupHandler implements WakeupHandlerInterface
+final readonly class TaskDeadlineWakeupHandler implements WakeupHandler
 {
     public function __construct(
         private WakeupTypeRegistry $type,

@@ -6,14 +6,14 @@ namespace FlexCrm\Modules\Spreadsheets\Application;
 
 use Closure;
 use FlexCrm\Modules\Spreadsheets\Contracts\SheetTarget;
-use FlexCrm\Modules\Spreadsheets\Domain\Command\SheetCommandCalculatorPort;
+use FlexCrm\Modules\Spreadsheets\Domain\Command\SheetCommandCalculator;
 use FlexCrm\Modules\Spreadsheets\Domain\Command\SheetCommandInput;
 use FlexCrm\Modules\Spreadsheets\Domain\Command\SheetCommandSpec;
 use FlexCrm\Modules\Spreadsheets\Domain\Command\SheetCommandState;
 use FlexCrm\Modules\Spreadsheets\Domain\Command\SheetMarker;
-use FlexCrm\Modules\Spreadsheets\Domain\Shared\CanonicalJsonPort;
-use FlexCrm\Modules\Spreadsheets\Domain\Shared\IdleTransactionPort;
-use FlexCrm\Modules\Spreadsheets\Domain\Shared\SpreadsheetProblem;
+use FlexCrm\Modules\Spreadsheets\Domain\Shared\CanonicalJson;
+use FlexCrm\Modules\Spreadsheets\Domain\Shared\IdleTransaction;
+use FlexCrm\Modules\Spreadsheets\Domain\Problems\SpreadsheetsProblems;
 use stdClass;
 
 final readonly class CfSafeWorktreePatchService
@@ -22,18 +22,18 @@ final readonly class CfSafeWorktreePatchService
     private const SNAPSHOT_LIMIT = 33_554_432;
     private const MAX_ROWS = 1_048_576;
 
-    public function __construct(private IdleTransactionPort $transactions) {}
+    public function __construct(private IdleTransaction $transactions) {}
 
     /**
      * Preview a Files-authorized base through the existing Vaulter candidate
      * calculator. A value edit carries the expected old and proposed new cell.
      */
     public function previewWorkbook(SheetTarget $target, SheetCommandState $base, array $operations,
-        SheetCommandCalculatorPort $calculator, CanonicalJsonPort $json, ?Closure $shiftFormula = null): array
+        SheetCommandCalculator $calculator, CanonicalJson $json, ?Closure $shiftFormula = null): array
     {
         $this->transactions->assertIdle();
         if ($base->nodeId !== $target->nodeId() || !$base->isWorkbookContent || $base->pending) {
-            throw new SpreadsheetProblem('workbook_conflict', 409);
+            throw SpreadsheetsProblems::fromCode('workbook_conflict', 409);
         }
         $snapshot = $calculator->snapshot($base);
         $revision = $base->marker->etag($base->nodeId);
@@ -79,7 +79,7 @@ final readonly class CfSafeWorktreePatchService
         $values = [];
         foreach ($edit['cells'] as $offset => $cell) {
             if (!is_array($cell) || count($cell) !== 2 || !array_key_exists('before', $cell) || !array_key_exists('after', $cell)) {
-                throw new SpreadsheetProblem('invalid_command', 422);
+                throw SpreadsheetsProblems::fromCode('invalid_command', 422);
             }
             $before = $this->runtimeCell($cell['before']);
             $after = $this->runtimeCell($cell['after']);
@@ -91,7 +91,7 @@ final readonly class CfSafeWorktreePatchService
                     '/\A=(?:(?:ROUND|SUM|MIN|MAX|ABS)\(|\$?[A-Z]{1,3}\$?[1-9][0-9]{0,6}|[0-9+*\/%.(),: -])+\z/i',
                     $after->formula,
                 )) {
-                    throw new SpreadsheetProblem('unsupported_content', 422, ['reason' => 'unsafe_formula']);
+                    throw SpreadsheetsProblems::fromCode('unsupported_content', 422, ['reason' => 'unsafe_formula']);
                 }
                 $commands[] = (object) ($position + [
                     'kind' => 'set_formula', 'column' => $column, 'expected' => $before, 'formula' => $after->formula,
@@ -120,7 +120,7 @@ final readonly class CfSafeWorktreePatchService
             return null;
         }
         if (!is_array($cell) || count($cell) !== 1) {
-            throw new SpreadsheetProblem('invalid_command', 422);
+            throw SpreadsheetsProblems::fromCode('invalid_command', 422);
         }
         $field = array_key_first($cell);
         $valid = match ($field) {
@@ -130,7 +130,7 @@ final readonly class CfSafeWorktreePatchService
             default => false,
         };
         if (!$valid) {
-            throw new SpreadsheetProblem('invalid_command', 422);
+            throw SpreadsheetsProblems::fromCode('invalid_command', 422);
         }
         return (object) $cell;
     }
@@ -148,13 +148,13 @@ final readonly class CfSafeWorktreePatchService
     {
         $this->transactions->assertIdle();
         if ($workbookId === '' || $revision === '' || !array_is_list($operations) || $operations === [] || count($operations) > 64) {
-            throw new SpreadsheetProblem('invalid_command', 422);
+            throw SpreadsheetsProblems::fromCode('invalid_command', 422);
         }
         $encoded = json_encode($snapshot, JSON_THROW_ON_ERROR);
         $this->checkSize($encoded);
         $workbook = json_decode($encoded, flags: JSON_THROW_ON_ERROR);
         if (!($workbook->native ?? null) instanceof stdClass || !is_array($workbook->native->resources ?? null)) {
-            throw new SpreadsheetProblem('unsupported_content', 422);
+            throw SpreadsheetsProblems::fromCode('unsupported_content', 422);
         }
 
         $commands = $this->commands($operations);
@@ -191,12 +191,12 @@ final readonly class CfSafeWorktreePatchService
         foreach ($operations as $operation) {
             if (!is_array($operation) || !is_string($operation['sheet_id'] ?? null) || $operation['sheet_id'] === '' || !is_int($operation['row'] ?? null)
                 || $operation['row'] < 0 || $operation['row'] >= self::MAX_ROWS) {
-                throw new SpreadsheetProblem('invalid_command', 422);
+                throw SpreadsheetsProblems::fromCode('invalid_command', 422);
             }
             if (self::isStructural($operation)) {
                 if (!is_int($operation['count'] ?? null) || $operation['count'] < 1 || $operation['count'] > 10_000
                     || $operation['row'] + $operation['count'] > self::MAX_ROWS) {
-                    throw new SpreadsheetProblem('invalid_command', 422);
+                    throw SpreadsheetsProblems::fromCode('invalid_command', 422);
                 }
                 $batches[] = [array_intersect_key($operation, array_flip(['kind', 'sheet_id', 'row', 'count']))];
                 continue;
@@ -205,11 +205,11 @@ final readonly class CfSafeWorktreePatchService
             if (($operation['kind'] ?? null) !== 'set_range_values' || !is_array($cells) || !array_is_list($cells)
                 || $cells === [] || !is_int($operation['column'] ?? null) || $operation['column'] < 0
                 || count($cells) > 16_384 - $operation['column']) {
-                throw new SpreadsheetProblem('invalid_command', 422);
+                throw SpreadsheetsProblems::fromCode('invalid_command', 422);
             }
             $total += count($cells);
             if ($total > 10_000) {
-                throw new SpreadsheetProblem('limit_exceeded', 413);
+                throw SpreadsheetsProblems::fromCode('limit_exceeded', 413);
             }
             foreach (array_chunk($cells, 2500) as $index => $chunk) {
                 $batches[] = [[
@@ -229,26 +229,26 @@ final readonly class CfSafeWorktreePatchService
                 continue;
             }
             if ($formatting !== null || !is_string($resource->data ?? null)) {
-                throw new SpreadsheetProblem('unsupported_content', 422);
+                throw SpreadsheetsProblems::fromCode('unsupported_content', 422);
             }
             $rules = json_decode($resource->data === '' ? '{}' : $resource->data, flags: JSON_THROW_ON_ERROR);
             if (!$rules instanceof stdClass) {
-                throw new SpreadsheetProblem('unsupported_content', 422);
+                throw SpreadsheetsProblems::fromCode('unsupported_content', 422);
             }
             foreach ($commands as $command) {
                 foreach ($rules as $sheetId => $sheetRules) {
                     if (!is_array($sheetRules)) {
-                        throw new SpreadsheetProblem('unsupported_content', 422);
+                        throw SpreadsheetsProblems::fromCode('unsupported_content', 422);
                     }
                     $shifted = [];
                     foreach ($sheetRules as $rule) {
                         if (!is_array($rule->ranges ?? null) || !($rule->rule ?? null) instanceof stdClass) {
-                            throw new SpreadsheetProblem('unsupported_content', 422);
+                            throw SpreadsheetsProblems::fromCode('unsupported_content', 422);
                         }
                         if (($rule->rule->type ?? null) === 'formula' || isset($rule->rule->formula)
                             || (is_string($rule->rule->value ?? null) && str_starts_with($rule->rule->value, '='))) {
                             if ($shiftFormula === null) {
-                                throw new SpreadsheetProblem('CF_SHIFT_GATE_CUSTOM_FORMULA', 409);
+                                throw SpreadsheetsProblems::fromCode('CF_SHIFT_GATE_CUSTOM_FORMULA', 409);
                             }
                             $rule = $shiftFormula($rule, (string) $sheetId, $command);
                         }
@@ -277,7 +277,7 @@ final readonly class CfSafeWorktreePatchService
         $start = $range->startRow ?? null;
         $end = $range->endRow ?? null;
         if (!is_int($start) || !is_int($end) || $start < 0 || $end < $start || $end >= self::MAX_ROWS) {
-            throw new SpreadsheetProblem('unsupported_content', 422);
+            throw SpreadsheetsProblems::fromCode('unsupported_content', 422);
         }
         $row = $command['row'];
         $count = $command['count'];
@@ -285,7 +285,7 @@ final readonly class CfSafeWorktreePatchService
             $range->startRow = $start < $row ? $start : $start + $count;
             $range->endRow = $end < $row ? $end : $end + $count;
             if ($range->endRow >= self::MAX_ROWS) {
-                throw new SpreadsheetProblem('limit_exceeded', 413);
+                throw SpreadsheetsProblems::fromCode('limit_exceeded', 413);
             }
             return $range;
         }
@@ -306,7 +306,7 @@ final readonly class CfSafeWorktreePatchService
     private function checkSize(string $snapshot): void
     {
         if (strlen($snapshot) > self::SNAPSHOT_LIMIT) {
-            throw new SpreadsheetProblem('limit_exceeded', 413);
+            throw SpreadsheetsProblems::fromCode('limit_exceeded', 413);
         }
     }
 }

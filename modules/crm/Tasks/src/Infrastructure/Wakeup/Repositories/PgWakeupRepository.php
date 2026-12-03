@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Tasks\Infrastructure\Wakeup\Repositories;
 
-use FlexCrm\Modules\Tasks\Contracts\WakeupPort;
+use FlexCrm\Modules\Tasks\Contracts\WakeupScheduler;
 use FlexCrm\Modules\Tasks\Domain\Wakeup\WakeupSchedule;
 use FlexCrm\Modules\Tasks\Domain\Wakeup\WakeupTypeRegistry;
 use Illuminate\Database\ConnectionInterface;
 use LogicException;
 
-final class PgWakeupRepository implements WakeupPort
+final class PgWakeupRepository implements WakeupScheduler
 {
     public function schedule(ConnectionInterface $db, string $companyId, WakeupSchedule $wakeup): string
     {

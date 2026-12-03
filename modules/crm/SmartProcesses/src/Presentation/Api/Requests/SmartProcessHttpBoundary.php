@@ -7,7 +7,7 @@ namespace FlexCrm\Modules\SmartProcesses\Presentation\Api\Requests;
 use Closure;
 use FlexChassis\Kernel\Database\DirectStateMutationException;
 use FlexChassis\Wire\WireError;
-use FlexCrm\Modules\SmartProcesses\Domain\SmartProcess\SmartProcessProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Workflows\Contracts\StageWorkflowFailure;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
@@ -20,8 +20,8 @@ final class SmartProcessHttpBoundary
     {
         try {
             return $next($request);
-        } catch (SmartProcessProblem|WireError|StageWorkflowFailure $error) {
-            [$status, $code] = [$error->status, $error->errorCode];
+        } catch (DomainProblem|WireError|StageWorkflowFailure $error) {
+            [$status, $code] = [($error instanceof DomainProblem ? $error->httpStatus() : $error->status), $error->errorCode];
         } catch (DirectStateMutationException) {
             [$status, $code] = [422, 'sp_direct_stage_mutation'];
         } catch (QueryException $error) {

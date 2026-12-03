@@ -13,15 +13,15 @@ use Billium\Core\Data\Runtime\FinancialAdmissionToken;
 use Billium\Core\Enums\Runtime\FinancialMode;
 use Closure;
 use FlexCrm\Modules\Billing\Application\VerifyAdmissionTokenHandler;
-use FlexCrm\Modules\Billing\Contracts\BillingOperationPort;
-use FlexCrm\Modules\Billing\Domain\BillingAdmissionDeniedException;
+use FlexCrm\Modules\Billing\Contracts\BillingOperations;
+use FlexCrm\Modules\Billing\Domain\Problems\BillingProblems;
 use FlexCrm\Modules\Billing\Domain\BillingScope;
 use Illuminate\Database\DatabaseManager;
 use InvalidArgumentException;
 use LogicException;
 use PDO;
 
-final readonly class BilliumOperationRunnerAdapter implements BillingOperationPort, OperationRunner
+final readonly class BilliumOperationRunnerAdapter implements BillingOperations, OperationRunner
 {
     /**
      * @param Closure(): OperationRunner $runner
@@ -58,7 +58,7 @@ final readonly class BilliumOperationRunnerAdapter implements BillingOperationPo
         $caller = ($this->callers)()->current();
         if ($spec->environment !== $this->environment || $caller->environment !== $spec->environment
             || $caller->sellerRef !== $spec->sellerRef) {
-            throw new BillingAdmissionDeniedException('Operation scope is outside the authenticated caller grants.');
+            throw BillingProblems::admissionDenied('Operation scope is outside the authenticated caller grants.');
         }
 
         $runner = ($this->runner)();

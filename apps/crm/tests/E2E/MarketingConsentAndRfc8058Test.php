@@ -9,7 +9,7 @@ use FlexChassis\Outbox\Intent\UuidV7;
 use FlexChassis\Runtime\Http\ContextRequestBoundaryMiddleware;
 use FlexCrm\Modules\Sales\Application\Consent\Services\MarketingConsentService;
 use FlexCrm\Modules\Sales\Application\Consent\SuppressionReason;
-use FlexCrm\Modules\Sales\Contracts\CrmProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Sales\Infrastructure\Consent\EncryptedUnsubscribeTokens;
 use FlexCrm\Modules\Sales\Presentation\Http\Controllers\UnsubscribeAdmission;
 use FlexCrm\Tests\CrmCore\Feature\OrgStructure\OrgHttpPostgresTestCase;
@@ -44,8 +44,8 @@ final class MarketingConsentAndRfc8058Test extends OrgHttpPostgresTestCase
             try {
                 $consent->stageDelivery($this->recipient, $this->list, $delivery);
                 self::fail('Delivery must require active consent.');
-            } catch (CrmProblem $problem) {
-                self::assertSame(['marketing_consent_required', 403], [$problem->errorCode, $problem->status]);
+            } catch (DomainProblem $problem) {
+                self::assertSame(['marketing_consent_required', 403], [$problem->errorCode, $problem->httpStatus()]);
             }
         });
         self::assertSame(0, $this->admin->table('crm.marketing_delivery_intents')->count());
@@ -112,8 +112,8 @@ final class MarketingConsentAndRfc8058Test extends OrgHttpPostgresTestCase
                 try {
                     $consent->resubscribe($this->recipient, $list);
                     self::fail('Automatic resubscription must require a manual lift.');
-                } catch (CrmProblem $problem) {
-                    self::assertSame(['suppression_manual_lift_required', 409], [$problem->errorCode, $problem->status]);
+                } catch (DomainProblem $problem) {
+                    self::assertSame(['suppression_manual_lift_required', 409], [$problem->errorCode, $problem->httpStatus()]);
                 }
             });
             $row = $this->admin->table('crm.marketing_suppressions')->where('list_id', $list)->sole();

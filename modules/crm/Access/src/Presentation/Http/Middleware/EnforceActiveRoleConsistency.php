@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Access\Presentation\Http\Middleware;
 
+use FlexCrm\Modules\Access\Domain\Problems\AccessControlProblems;
 use Closure;
 use FlexCrm\Modules\Access\Application\AccessExplainService;
 use FlexCrm\Modules\Access\Application\ActiveRoleSwitchService;
 use FlexCrm\Modules\Access\Presentation\Http\AccessProblemRenderer;
 use FlexCrm\Modules\Access\Presentation\Http\Requests\AccessHttp;
 use FlexCrm\Modules\Access\Presentation\Http\Requests\ReboundAccessProof;
-use FlexCrm\Modules\Organization\Contracts\AccessProofContract;
-use FlexCrm\Modules\Organization\Contracts\HttpProblemException;
+use FlexCrm\Modules\Organization\Contracts\AccessProof;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -50,7 +50,7 @@ final readonly class EnforceActiveRoleConsistency
 
                 return $response;
             }
-            throw new HttpProblemException('active_role_mismatch', 409);
+            throw AccessControlProblems::fromCode('active_role_mismatch', 409);
         }
 
         if ($session === null) {
@@ -65,10 +65,10 @@ final readonly class EnforceActiveRoleConsistency
                 initial: true,
             );
             if ($activation['policy_epoch'] !== $proof->policyEpoch()) {
-                throw new HttpProblemException('authorization_changed', 409, true);
+                throw AccessControlProblems::fromCode('authorization_changed', 409, true);
             }
             $request->attributes->set(
-                AccessProofContract::REQUEST_ATTRIBUTE,
+                AccessProof::REQUEST_ATTRIBUTE,
                 ReboundAccessProof::withActivation($proof, $activation['access_epoch'], $activation['session_epoch'], $activation['role_revision'], $key),
             );
         }

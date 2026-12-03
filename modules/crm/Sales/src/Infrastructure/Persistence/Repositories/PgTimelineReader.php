@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Sales\Infrastructure\Persistence\Repositories;
 
-use FlexCrm\Modules\Sales\Application\Timeline\Ports\TimelineReaderPort;
+use FlexCrm\Modules\Sales\Application\Timeline\Ports\TimelineReader;
 use FlexCrm\Modules\Sales\Domain\Timeline\TimelineCursor;
 use Illuminate\Database\ConnectionInterface;
 
-final class PgTimelineReader implements TimelineReaderPort
+final class PgTimelineReader implements TimelineReader
 {
     public function page(ConnectionInterface $db, string $company, array $targets, string $actor, array $scopes, ?TimelineCursor $after, array $targetScopes = []): array
     {

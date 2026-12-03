@@ -6,12 +6,12 @@ namespace FlexCrm\Modules\Sales\Application\Health\Actions;
 
 use DateTimeImmutable;
 use FlexChassis\Kernel\Entitlements\TariffGatePort;
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Sales\Application\Health\Ports\AccountHealthRepository;
 use FlexCrm\Modules\Sales\Application\Stage\Services\SalesCommandReplay;
 use FlexCrm\Modules\Sales\Application\Timeline\Services\TimelineAccess;
 use FlexCrm\Modules\Sales\Domain\Timeline\TimelineTarget;
-use FlexCrm\Modules\Tasks\Contracts\WakeupPort;
+use FlexCrm\Modules\Tasks\Contracts\WakeupScheduler;
 use FlexCrm\Modules\Tasks\Domain\Wakeup\WakeupSchedule;
 use FlexCrm\Modules\Tasks\Domain\Wakeup\WakeupTypeRegistry;
 use stdClass;
@@ -19,11 +19,11 @@ use stdClass;
 final readonly class CreateHealthOverrideAction
 {
     public function __construct(
-        private AccessPipelinePort $access,
+        private AccessPipeline $access,
         private TimelineAccess $records,
         private AccountHealthRepository $health,
         private TariffGatePort $tariffs,
-        private WakeupPort $wakeups,
+        private WakeupScheduler $wakeups,
         private SalesCommandReplay $replay,
     ) {}
 

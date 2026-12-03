@@ -7,12 +7,12 @@ namespace FlexCrm\Modules\Entitlements\Application\Services;
 use Closure;
 use DateTimeImmutable;
 use FlexCrm\Modules\Entitlements\Application\AuthorityGrant;
-use FlexCrm\Modules\Entitlements\Application\Ports\DeadlinePort;
-use FlexCrm\Modules\Entitlements\Application\Ports\PolicyEpochPublisherPort;
-use FlexCrm\Modules\Entitlements\Application\Ports\SnapshotFailurePort;
-use FlexCrm\Modules\Entitlements\Application\Ports\SnapshotPolicyPort;
-use FlexCrm\Modules\Entitlements\Application\Ports\SnapshotRepositoryPort;
-use FlexCrm\Modules\Entitlements\Application\Ports\SnapshotSignerPort;
+use FlexCrm\Modules\Entitlements\Application\Ports\DeadlineClock;
+use FlexCrm\Modules\Entitlements\Application\Ports\PolicyEpochPublisher;
+use FlexCrm\Modules\Entitlements\Application\Ports\SnapshotFailureRecorder;
+use FlexCrm\Modules\Entitlements\Application\Ports\SnapshotPolicy;
+use FlexCrm\Modules\Entitlements\Application\Ports\SnapshotRepository;
+use FlexCrm\Modules\Entitlements\Application\Ports\SnapshotSigner;
 use FlexCrm\Modules\Entitlements\Application\Snapshot\SignedSnapshot;
 use FlexCrm\Modules\Entitlements\Application\Snapshot\SnapshotWireIdentity;
 use LogicException;
@@ -21,11 +21,11 @@ use stdClass;
 final readonly class SnapshotLifecycleService
 {
     public function __construct(
-        private SnapshotRepositoryPort $store,
-        private SnapshotPolicyPort $policy,
-        private SnapshotSignerPort $signer,
-        private PolicyEpochPublisherPort $publisher,
-        private SnapshotFailurePort $errors,
+        private SnapshotRepository $store,
+        private SnapshotPolicy $policy,
+        private SnapshotSigner $signer,
+        private PolicyEpochPublisher $publisher,
+        private SnapshotFailureRecorder $errors,
     ) {}
 
     public function read(string $space, string $account, int $minimumEpoch = 1): SignedSnapshot
@@ -174,7 +174,7 @@ final readonly class SnapshotLifecycleService
         if ($deadline === null) {
             return;
         }
-        if ($deadline instanceof DeadlinePort) {
+        if ($deadline instanceof DeadlineClock) {
             $deadline->statementTimeoutMs();
 
             return;

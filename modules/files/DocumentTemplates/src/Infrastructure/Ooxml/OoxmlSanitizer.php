@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\DocumentTemplates\Infrastructure\Ooxml;
 
 use DOMElement;
 use DOMXPath;
-use FlexCrm\Modules\DocumentTemplates\Domain\Render\RenderProblem;
+use FlexCrm\Modules\DocumentTemplates\Domain\Problems\DocumentTemplatesProblems;
 use RuntimeException;
 use Vaulter\EditorPro\Exchange\Configuration\ExchangeOptions;
 use Vaulter\EditorPro\Exchange\Exceptions\ExchangeException;
@@ -23,7 +23,7 @@ final class OoxmlSanitizer
     public function inspect(string $bytes): array
     {
         if (!str_starts_with($bytes, "PK\x03\x04") || strlen($bytes) > self::MAX_TOTAL) {
-            throw new RenderProblem('template_security_violation');
+            throw DocumentTemplatesProblems::fromCode('template_security_violation');
         }
         $parts = $this->unpack($bytes);
         foreach ($parts as $name => $contents) {
@@ -34,7 +34,7 @@ final class OoxmlSanitizer
             }
         }
         if (!isset($parts['word/document.xml'], $parts['[Content_Types].xml'], $parts['_rels/.rels'])) {
-            throw new RenderProblem('template_security_violation');
+            throw DocumentTemplatesProblems::fromCode('template_security_violation');
         }
         $guard = new DocxZipArchiveGuard(new ExchangeOptions(
             zipMaxEntries: 2000, zipMaxEntryBytes: self::MAX_PART, zipMaxTotalBytes: self::MAX_TOTAL, zipMaxRatio: 100,
@@ -44,9 +44,9 @@ final class OoxmlSanitizer
             $guard->assertSafe($this->pack($parts));
         } catch (ExchangeException $failure) {
             if ($failure->problemCode() === 'exchange_runtime_failed') {
-                throw new RenderProblem('renderer_unavailable', 503);
+                throw DocumentTemplatesProblems::fromCode('renderer_unavailable', 503);
             }
-            throw new RenderProblem('template_security_violation');
+            throw DocumentTemplatesProblems::fromCode('template_security_violation');
         }
 
         return $parts;
@@ -62,11 +62,11 @@ final class OoxmlSanitizer
                 throw new RuntimeException('Cannot write the OOXML inspection file.');
             }
             if ($zip->open($path, ZipArchive::CHECKCONS | ZipArchive::RDONLY) !== true) {
-                throw new RenderProblem('template_security_violation');
+                throw DocumentTemplatesProblems::fromCode('template_security_violation');
             }
             try {
                 if ($zip->numFiles > 2000) {
-                    throw new RenderProblem('template_security_violation');
+                    throw DocumentTemplatesProblems::fromCode('template_security_violation');
                 }
                 $total = 0;
                 $seen = $parts = [];
@@ -82,18 +82,18 @@ final class OoxmlSanitizer
                         || $entry['size'] < 0 || $entry['comp_size'] < 0
                         || $entry['size'] > self::MAX_PART || $entry['size'] > 100 * $entry['comp_size']
                         || ($total += $entry['size']) > self::MAX_TOTAL) {
-                        throw new RenderProblem('template_security_violation');
+                        throw DocumentTemplatesProblems::fromCode('template_security_violation');
                     }
                     $seen[$key] = true;
                     if (str_ends_with($name, '/')) {
                         if ($entry['size'] !== 0) {
-                            throw new RenderProblem('template_security_violation');
+                            throw DocumentTemplatesProblems::fromCode('template_security_violation');
                         }
                         continue;
                     }
                     $part = $zip->getFromIndex($index, self::MAX_PART + 1);
                     if ($part === false || strlen($part) !== $entry['size']) {
-                        throw new RenderProblem('template_security_violation');
+                        throw DocumentTemplatesProblems::fromCode('template_security_violation');
                     }
                     $parts[$name] = $part;
                 }
@@ -164,10 +164,10 @@ final class OoxmlSanitizer
             }
         }
         if ($xml->documentElement === null) {
-            throw new RenderProblem('template_security_violation');
+            throw DocumentTemplatesProblems::fromCode('template_security_violation');
         }
 
-        return $xml->saveXML() ?: throw new RenderProblem('template_security_violation');
+        return $xml->saveXML() ?: throw DocumentTemplatesProblems::fromCode('template_security_violation');
     }
 
     private function unsafeRelationship(DOMElement $node): bool

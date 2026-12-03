@@ -4,17 +4,19 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Commerce\Presentation\Http\Controllers;
 
+use FlexCrm\Modules\Commerce\Infrastructure\CommercePersistenceErrorMapper;
 use Closure;
 use FlexChassis\Kernel\Entitlements\RequiresEntitlement;
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
-use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcerPort;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
+use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
 use FlexCrm\Modules\Commerce\Application\Actions\ChangeOrderAction;
 use FlexCrm\Modules\Commerce\Application\Actions\ConvertQuoteToOrderHandler;
 use FlexCrm\Modules\Commerce\Application\Actions\ManageCatalogHandler;
 use FlexCrm\Modules\Commerce\Application\Services\B2bQuoteWorkflowHandler;
 use FlexCrm\Modules\Commerce\Domain\StoreScopeGuard;
-use FlexCrm\Modules\Commerce\Domain\TenantCommerceException;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Commerce\Domain\Problems\CommerceProblems;
 use FlexCrm\Modules\Commerce\Presentation\Http\Requests\CommerceRequest;
 use FlexCrm\Modules\Commerce\Presentation\Http\Resources\CommerceResource;
 use Symfony\Component\HttpFoundation\Response;
@@ -25,8 +27,8 @@ final readonly class CommerceController
     public const string SLOT = 'app:tenant_commerce';
 
     public function __construct(
-        private AccessPipelinePort $access,
-        private FieldPolicyEnforcerPort $fields,
+        private AccessPipeline $access,
+        private FieldPolicyEnforcer $fields,
         private StoreScopeGuard $scope,
         private ManageCatalogHandler $catalog,
         private B2bQuoteWorkflowHandler $quotes,
@@ -147,7 +149,7 @@ final readonly class CommerceController
                 || $secondary->roleRevision !== $grant->roleRevision || $secondary->accessEpoch !== $grant->accessEpoch
                 || $secondary->policyEpoch !== $grant->policyEpoch || $secondary->orgScopeEpoch !== $grant->orgScopeEpoch
                 || $secondary->hierarchyEpoch !== $grant->hierarchyEpoch) {
-                throw new TenantCommerceException('authorization_changed', 409);
+                throw CommerceProblems::fromCode('authorization_changed', 409);
             }
         }
         $result = $this->access->execute($grant, fn (): array => $work(
@@ -171,7 +173,7 @@ final readonly class CommerceController
     {
         if (!in_array($grant->dataScope, ['company', 'holding_subtree', 'holding_all'], true)
             || !in_array($grant->companyId, $grant->companyScopeIds, true)) {
-            throw TenantCommerceException::denied();
+            throw CommerceProblems::denied();
         }
     }
 

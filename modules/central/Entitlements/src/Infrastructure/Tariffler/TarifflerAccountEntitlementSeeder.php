@@ -6,13 +6,14 @@ namespace FlexCrm\Modules\Entitlements\Infrastructure\Tariffler;
 
 use Closure;
 use DateTimeImmutable;
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Wire\Signing\WireContext;
 use FlexChassis\Wire\WireError;
 use FlexCrm\Modules\Entitlements\Application\AuthorityGrant;
 use FlexCrm\Modules\Entitlements\Application\Snapshot\SnapshotExportService;
 use FlexCrm\Modules\Entitlements\Contracts\AccountEntitlementSeeder;
-use FlexCrm\Modules\Entitlements\Contracts\EntitlementProblem;
 use FlexCrm\Modules\Entitlements\Domain\Limit;
+use FlexCrm\Modules\Entitlements\Domain\Problems\EntitlementsProblems;
 use FlexCrm\Modules\Entitlements\Domain\TariffCatalog;
 use FlexCrm\Modules\Entitlements\Infrastructure\Database\CentralDatabase;
 use FlexCrm\Modules\Entitlements\Infrastructure\Snapshot\PolicyEpochPublisher;
@@ -40,7 +41,7 @@ final readonly class TarifflerAccountEntitlementSeeder implements AccountEntitle
     public function reserve(string $operationId, string $accountId, string $inputHash, array $entitlements): void
     {
         if (($entitlements['funding_mode'] ?? null) !== 'pre_billing_stub') {
-            throw new EntitlementProblem('funding_mode_unavailable', 422, 'This funding mode is unavailable in M1.');
+            throw EntitlementsProblems::fundingModeUnavailable();
         }
         $db = $this->connection($operationId, $accountId);
         $db->selectOne(
@@ -68,8 +69,8 @@ final readonly class TarifflerAccountEntitlementSeeder implements AccountEntitle
         $this->intent($db, $operationId, $accountId, ['POST_CLONE_HARDENED'], lock: false);
         try {
             $snapshot = $this->snapshots->read($this->spaceId, $accountId);
-        } catch (WireError|EntitlementProblem $error) {
-            if ($error->errorCode !== 'entitlement_snapshot_stale') {
+        } catch (WireError|DomainProblem $error) {
+            if ($error->errorCode !== 'entitlement_snapshot_stale' && $error->errorCode !== 'entitlements.snapshot_stale') {
                 throw $error;
             }
             $snapshot = $this->snapshots->export(

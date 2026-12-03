@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Sales\Infrastructure\Persistence\Repositories;
 
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexCrm\Modules\Sales\Contracts\CrmProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
 use FlexCrm\Modules\Sales\Contracts\CrmRecordRepository;
 use FlexCrm\Modules\Sales\Contracts\RecordType;
 use Illuminate\Database\Query\Builder;
@@ -160,8 +161,8 @@ final readonly class PgCrmRecordRepository implements CrmRecordRepository
         return $row;
     }
 
-    private static function missing(): CrmProblem
+    private static function missing(): DomainProblem
     {
-        return new CrmProblem('resource_not_found', 404, 'The CRM record is unavailable.');
+        return SalesProblems::fromCode('resource_not_found', 404, 'The CRM record is unavailable.');
     }
 }

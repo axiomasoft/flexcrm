@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Sales\Application\Health\Actions;
 
 use FlexChassis\Kernel\Entitlements\TariffGatePort;
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
-use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcerPort;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
+use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer;
 use FlexCrm\Modules\Sales\Application\Health\Ports\AccountHealthRepository;
 use FlexCrm\Modules\Sales\Application\Timeline\Services\TimelineAccess;
 use FlexCrm\Modules\Sales\Domain\Timeline\TimelineTarget;
@@ -19,8 +19,8 @@ final readonly class ReadAccountHealthAction
     ];
 
     public function __construct(
-        private AccessPipelinePort $access,
-        private FieldPolicyEnforcerPort $fields,
+        private AccessPipeline $access,
+        private FieldPolicyEnforcer $fields,
         private TimelineAccess $records,
         private AccountHealthRepository $health,
         private TariffGatePort $tariffs,

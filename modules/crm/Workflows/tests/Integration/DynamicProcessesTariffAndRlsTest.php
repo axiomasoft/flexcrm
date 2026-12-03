@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Workflows\Tests\Integration;
 
 use FlexChassis\Outbox\Intent\UuidV7;
-use FlexCrm\Modules\Workflows\Contracts\WorkflowRuntimePort;
-use FlexCrm\Modules\Workflows\Contracts\WorkflowSignalPort;
+use FlexCrm\Modules\Workflows\Contracts\WorkflowRuntime;
+use FlexCrm\Modules\Workflows\Contracts\WorkflowSignal;
 use Illuminate\Database\PostgresConnection;
 use PHPUnit\Framework\Attributes\Group;
 
@@ -18,9 +18,9 @@ final class DynamicProcessesTariffAndRlsTest extends WorkflowPostgresTestCase
     public function testSoloSuperAdminCannotStartOrApprove(): void
     {
         $app = $this->container($this->actor, tariff: $this->soloTariffs());
-        $this->assertWireProblem(403, 'tariff_feature_disabled', fn () => $app->make(WorkflowRuntimePort::class)
+        $this->assertWireProblem(403, 'tariff_feature_disabled', fn () => $app->make(WorkflowRuntime::class)
             ->startInstance(UuidV7::generate(), 'task', UuidV7::generate(), 'start'));
-        $this->assertWireProblem(403, 'tariff_feature_disabled', fn () => $app->make(WorkflowSignalPort::class)
+        $this->assertWireProblem(403, 'tariff_feature_disabled', fn () => $app->make(WorkflowSignal::class)
             ->signalApprovalDecision(UuidV7::generate(), UuidV7::generate(), true, 'approve'));
     }
 

@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Identity\Infrastructure\Repositories;
 
 use DateTimeImmutable;
-use FlexCrm\Modules\Identity\Application\Ports\PasswordResetRepositoryPort;
+use FlexCrm\Modules\Identity\Application\Ports\PasswordResetRepository;
 use FlexCrm\Modules\Identity\Infrastructure\IdentityDatabase;
 
-final readonly class PostgresPasswordResetRepository implements PasswordResetRepositoryPort
+final readonly class PostgresPasswordResetRepository implements PasswordResetRepository
 {
     public function __construct(private IdentityDatabase $database) {}
 

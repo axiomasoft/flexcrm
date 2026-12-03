@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexChassis\Runtime\Bootstrap;
 
 use Closure;
-use FlexChassis\Kernel\Ports\TariffGatePort;
+use FlexChassis\Kernel\Entitlements\TariffGatePort;
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexChassis\Runtime\ConnectionHygiene;
 use FlexChassis\Runtime\Entitlements\RedisSignedEntitlementGate;

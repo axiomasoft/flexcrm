@@ -13,7 +13,8 @@ use FlexCrm\Modules\Workflows\Application\Runtime\WorkflowTransitions;
 use FlexCrm\Modules\Workflows\Application\Wakeups\WorkflowWakeups;
 use FlexCrm\Modules\Workflows\Domain\Approval\ApprovalSpec;
 use FlexCrm\Modules\Workflows\Domain\Runtime\WorkflowFingerprint;
-use FlexCrm\Modules\Workflows\Domain\Runtime\WorkflowProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Workflows\Domain\Problems\WorkflowsProblems;
 use FlexCrm\Modules\Workflows\Domain\Runtime\WorkflowRecord as Record;
 use FlexCrm\Modules\Tasks\Domain\Wakeup\WakeupTypeRegistry as Wakeup;
 use stdClass;
@@ -31,11 +32,11 @@ final readonly class ApprovalAssignments
             $run->db, $run->company, $run->instance->initiator_id, $run->instance->initiator_dept_id, $spec,
             allowLocalOnly: $run->allowLocalApprovers);
         if (is_string($slots)) {
-            throw new WorkflowProblem($slots);
+            throw WorkflowsProblems::fromCode($slots);
         }
         foreach ($slots as $slot) {
             if (!$this->directory->isActive($run->db, $run->company, $slot['effective_user_id'])) {
-                throw new WorkflowProblem('NO_ELIGIBLE_APPROVER');
+                throw WorkflowsProblems::fromCode('NO_ELIGIBLE_APPROVER');
             }
         }
         $due = $this->deadline($spec->slaSeconds);

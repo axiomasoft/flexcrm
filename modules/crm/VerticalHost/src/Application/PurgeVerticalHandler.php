@@ -4,12 +4,13 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\VerticalHost\Application;
 
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\VerticalHost\Domain\Problems\VerticalHostProblems;
 use FlexChassis\Wire\Signing\WireContext;
 use FlexChassis\Wire\WireError;
 use FlexCrm\Modules\VerticalHost\Contracts\VerticalDescriptor;
-use FlexCrm\Modules\VerticalHost\Contracts\VerticalLifecyclePort;
+use FlexCrm\Modules\VerticalHost\Contracts\VerticalLifecycle;
 use FlexCrm\Modules\VerticalHost\Domain\VerticalLifecyclePhase as Phase;
-use FlexCrm\Modules\VerticalHost\Domain\VerticalPurgeHoldException;
 use FlexCrm\Modules\VerticalHost\Infrastructure\OfficeFilesHoldCheckAdapter;
 use FlexCrm\Modules\VerticalHost\Infrastructure\VerticalLifecycleStore;
 use FlexCrm\Modules\VerticalHost\Infrastructure\VerticalRegistry;
@@ -27,7 +28,7 @@ final readonly class PurgeVerticalHandler
     public function __invoke(VerticalDescriptor $descriptor, WireContext $context, string $operationId): void
     {
         $vertical = $this->registry->resolve($descriptor);
-        if (!$vertical instanceof VerticalLifecyclePort) {
+        if (!$vertical instanceof VerticalLifecycle) {
             throw new WireError('vertical_custody_unavailable', 503, 'Vertical custody is unavailable.');
         }
         $module = $vertical->moduleManifest()->composerName;
@@ -52,7 +53,7 @@ final readonly class PurgeVerticalHandler
         }
         foreach ($batches as $ids) {
             if ($this->files->hasLegalHold($context, $ids)) {
-                throw new VerticalPurgeHoldException('Files reported a legal hold.');
+                throw VerticalHostProblems::purgeHoldActive('Files reported a legal hold.');
             }
         }
 
@@ -64,7 +65,7 @@ final readonly class PurgeVerticalHandler
             }
             $this->store->setPhase($module, Phase::Archiving);
             if ($vertical->hasLocalLegalHold()) {
-                throw new VerticalPurgeHoldException('The vertical reported a legal hold.');
+                throw VerticalHostProblems::purgeHoldActive('The vertical reported a legal hold.');
             }
             $this->store->assertLogicalClaims($module);
             $vertical->deleteArchivedRows();

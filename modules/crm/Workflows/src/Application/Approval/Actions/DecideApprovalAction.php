@@ -15,7 +15,8 @@ use FlexCrm\Modules\Workflows\Application\Wakeups\WorkflowWakeups;
 use FlexCrm\Modules\Workflows\Domain\Approval\ApprovalSpec;
 use FlexCrm\Modules\Workflows\Domain\Runtime\WorkflowActor;
 use FlexCrm\Modules\Workflows\Domain\Runtime\WorkflowFingerprint;
-use FlexCrm\Modules\Workflows\Domain\Runtime\WorkflowProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Workflows\Domain\Problems\WorkflowsProblems;
 use FlexCrm\Modules\Workflows\Domain\Runtime\WorkflowRecord as Record;
 use Illuminate\Database\ConnectionInterface;
 use stdClass;
@@ -29,18 +30,18 @@ final readonly class DecideApprovalAction
     public function execute(string $stepId, string $assignmentId, bool $approve, string $commandId): array
     {
         if (!ApprovalSpec::uuid($stepId) || !ApprovalSpec::uuid($assignmentId) || $commandId === '' || strlen($commandId) > 128) {
-            throw new WorkflowProblem('WFL_INVALID_DECISION');
+            throw WorkflowsProblems::fromCode('WFL_INVALID_DECISION');
         }
         $auth = $this->access->prepare('proc.approval.decide', ['assignment_id' => $assignmentId, 'approved' => $approve], true);
         $this->access->requireApprovalScope($auth);
         $snapshot = $this->access->run($auth, function (ConnectionInterface $db, WorkflowActor $actor) use ($stepId, $assignmentId) {
             $slot = $this->store->find($db, Record::Assignment, $actor->companyId, ['id' => $assignmentId, 'approval_step_id' => $stepId])
-                ?? throw new WorkflowProblem('WFL_ASSIGNMENT_NOT_FOUND', 404);
+                ?? throw WorkflowsProblems::fromCode('WFL_ASSIGNMENT_NOT_FOUND', 404);
             if (!in_array($actor->actorId, [$slot->effective_user_id, $slot->original_user_id, $slot->acted_by_user_id], true)) {
-                throw new WorkflowProblem('approval_slot_escalated', 409);
+                throw WorkflowsProblems::fromCode('approval_slot_escalated', 409);
             }
             $step = $this->store->find($db, Record::Approval, $actor->companyId, ['id' => $stepId])
-                ?? throw new WorkflowProblem('WFL_APPROVAL_NOT_FOUND', 404);
+                ?? throw WorkflowsProblems::fromCode('WFL_APPROVAL_NOT_FOUND', 404);
 
             return $this->execution->load($db, $actor, $step->instance_id);
         });
@@ -54,17 +55,17 @@ final readonly class DecideApprovalAction
             $hash = $this->fingerprint->digest(['approved' => $approve]);
             if ($row->decision_operation_id === $key) {
                 if ($row->decision_input_hash !== $hash) {
-                    throw new WorkflowProblem('idempotency_payload_mismatch', 409);
+                    throw WorkflowsProblems::fromCode('idempotency_payload_mismatch', 409);
                 }
 
                 return ['id' => $approval->id, 'status' => $approval->status, 'decision' => $row->status];
             }
             if ($row->effective_user_id !== $actor->actorId || $row->status !== 'pending'
                 || $approval->status !== 'pending' || $run->terminal() || $run->instance->status === 'failed') {
-                throw new WorkflowProblem('approval_slot_escalated', 409);
+                throw WorkflowsProblems::fromCode('approval_slot_escalated', 409);
             }
             if ($approval->forbid_self_approval && $run->instance->initiator_id === $actor->actorId) {
-                throw new WorkflowProblem('sod_violation', 403);
+                throw WorkflowsProblems::fromCode('sod_violation', 403);
             }
             $decision = $approve ? 'approved' : 'rejected';
             $this->states->fire($db, Record::Assignment, $row, $decision, [
@@ -88,6 +89,6 @@ final readonly class DecideApprovalAction
             }
         }
 
-        throw new WorkflowProblem('WFL_ASSIGNMENT_NOT_FOUND', 404);
+        throw WorkflowsProblems::fromCode('WFL_ASSIGNMENT_NOT_FOUND', 404);
     }
 }

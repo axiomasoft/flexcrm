@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentTemplates\Infrastructure\Ooxml;
 
-use FlexCrm\Modules\DocumentTemplates\Domain\Render\RenderProblem;
+use FlexCrm\Modules\DocumentTemplates\Domain\Problems\DocumentTemplatesProblems;
 use FlexCrm\Modules\DocumentTemplates\Infrastructure\LibreOffice\RendererSandbox;
 
 final readonly class OoxmlTemplateRenderer
@@ -40,7 +40,7 @@ final readonly class OoxmlTemplateRenderer
                 continue;
             }
             if (($size += strlen($xml)) > 2_097_152) {
-                throw new RenderProblem('template_security_violation');
+                throw DocumentTemplatesProblems::fromCode('template_security_violation');
             }
             $inputs[$name] = $this->compiler->compile($root);
         }

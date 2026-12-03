@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentTemplates\Tests;
 
-use FlexCrm\Modules\DocumentTemplates\Domain\Render\RenderProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\DocumentTemplates\Domain\Sanitizer\TypstTemplateValidator;
 use FlexCrm\Modules\DocumentTemplates\Infrastructure\Ooxml\OoxmlSanitizer;
 use FlexCrm\Modules\DocumentTemplates\Infrastructure\Ooxml\SafeOoxmlXml;
@@ -94,7 +94,7 @@ final class TemplateSecurityFuzzTest extends TestCase
     #[DataProvider('unsafeXml')]
     public function testUnsafeXmlIsRefused(string $xml): void
     {
-        $this->expectException(RenderProblem::class);
+        $this->expectException(DomainProblem::class);
         SafeOoxmlXml::parse($xml);
     }
 

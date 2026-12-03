@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\VerticalHost\Domain;
 
 use FlexCrm\Modules\VerticalHost\Contracts\VerticalDescriptor;
-use FlexCrm\Modules\VerticalHost\Contracts\VerticalModuleContract;
+use FlexCrm\Modules\VerticalHost\Contracts\VerticalModule;
 use InvalidArgumentException;
 use Opis\JsonSchema\Validator;
 use Packman\Plugins\Contracts\Registry\ExtensionPlugin;
@@ -31,10 +31,10 @@ final readonly class VerticalManifestValidator
             || $manifest['tariff_slot'] !== 'app:'.$slug
             || ($manifest['rest_prefix'] ?? $prefix) !== $prefix
             || ($manifest['owner_cell'] ?? 'crm-core') !== 'crm-core'
-            || !is_a($contract, VerticalModuleContract::class, true)
+            || !is_a($contract, VerticalModule::class, true)
             || is_a($contract, ExtensionPlugin::class, true)
             || !is_a($plugin, ExtensionPlugin::class, true)
-            || is_a($plugin, VerticalModuleContract::class, true)) {
+            || is_a($plugin, VerticalModule::class, true)) {
             throw new InvalidArgumentException('Invalid vertical composition or slug-derived metadata.');
         }
 

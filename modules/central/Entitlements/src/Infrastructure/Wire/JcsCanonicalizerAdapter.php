@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Entitlements\Infrastructure\Wire;
 
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
-use FlexCrm\Modules\Entitlements\Application\Ports\CanonicalizerPort;
+use FlexCrm\Modules\Entitlements\Application\Ports\JsonCanonicalizer;
 
-final readonly class JcsCanonicalizerAdapter implements CanonicalizerPort
+final readonly class JcsCanonicalizerAdapter implements JsonCanonicalizer
 {
     public function __construct(private JcsCanonicalizer $jcs) {}
 

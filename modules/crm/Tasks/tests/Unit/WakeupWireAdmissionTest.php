@@ -15,7 +15,7 @@ use FlexChassis\Wire\WireProtocol;
 use FlexChassis\Wire\WireRequest;
 use FlexChassis\Wire\WireResponse;
 use FlexChassis\Wire\WireResult;
-use FlexCrm\Modules\Tasks\Application\Wakeup\WakeupWireCommandPort;
+use FlexCrm\Modules\Tasks\Application\Wakeup\WakeupWireCommand;
 use FlexCrm\Modules\Tasks\Infrastructure\Wakeup\WakeupTenantSelection;
 use FlexCrm\Modules\Tasks\Presentation\Wire\WakeupScheduleWireController;
 use Illuminate\Contracts\Cache\Factory;
@@ -33,7 +33,7 @@ final class WakeupWireAdmissionTest extends TestCase
 {
     public function testCommsSignatureAdmitsAndSignsTheResponse(): void
     {
-        $port = $this->createMock(WakeupWireCommandPort::class);
+        $port = $this->createMock(WakeupWireCommand::class);
         $port->expects(self::once())->method('apply')->willReturnCallback(static function (WireCall $call): WireResult {
             self::assertSame('comms', $call->context->issuerCell);
 
@@ -53,7 +53,7 @@ final class WakeupWireAdmissionTest extends TestCase
 
     public function testAnotherSignedCellCannotScheduleWakeups(): void
     {
-        $port = $this->createMock(WakeupWireCommandPort::class);
+        $port = $this->createMock(WakeupWireCommand::class);
         $port->expects(self::never())->method('apply');
         $fixture = new WireFixture();
         $controller = $this->controller($fixture, $port);
@@ -65,7 +65,7 @@ final class WakeupWireAdmissionTest extends TestCase
         }
     }
 
-    private function controller(WireFixture $fixture, WakeupWireCommandPort $port): WakeupScheduleWireController
+    private function controller(WireFixture $fixture, WakeupWireCommand $port): WakeupScheduleWireController
     {
         $projection = $this->createStub(Repository::class);
         $projection->method('get')->willReturn([

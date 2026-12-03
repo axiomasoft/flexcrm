@@ -4,10 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Spreadsheets\Infrastructure\Runtime;
 
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexCrm\Modules\Spreadsheets\Contracts\SheetProjectionReaderPort;
+use FlexCrm\Modules\Spreadsheets\Contracts\SheetProjectionReader;
 use FlexCrm\Modules\Spreadsheets\Contracts\SheetRangeDto;
-use FlexCrm\Modules\Spreadsheets\Domain\Shared\SpreadsheetProblem;
+use FlexCrm\Modules\Spreadsheets\Domain\Problems\SpreadsheetsProblems;
 use FlexCrm\Modules\Spreadsheets\Infrastructure\Vaulter\FilesSheetScope;
 use FlexCrm\Modules\Spreadsheets\Infrastructure\Vaulter\FilesSheetTarget;
 use Illuminate\Http\Request;
@@ -19,7 +20,7 @@ use Vaulter\Sheets\Data\WorkbookProblem;
 
 final readonly class AuthorizedWorkbookRangeReader implements WorkbookRangeReader
 {
-    public function __construct(private Request $request, private SheetProjectionReaderPort $projections) {}
+    public function __construct(private Request $request, private SheetProjectionReader $projections) {}
 
     public function readMarkedRange(
         DriveContext $context,
@@ -42,8 +43,8 @@ final readonly class AuthorizedWorkbookRangeReader implements WorkbookRangeReade
             );
         } catch (InvalidArgumentException) {
             throw new WorkbookProblem('invalid_command', 422);
-        } catch (SpreadsheetProblem $problem) {
-            throw new WorkbookProblem($problem->problem, $problem->status, $problem->detail);
+        } catch (DomainProblem $problem) {
+            throw new WorkbookProblem($problem->legacyV1Code() ?? $problem->errorCode, $problem->httpStatus(), $problem->context);
         }
 
         return [

@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Access\Application\Actions;
 
-use FlexCrm\Modules\Access\Application\Ports\RoleAssignmentRepositoryPort;
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
+use FlexCrm\Modules\Access\Application\Ports\RoleAssignmentRepository;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 
 final readonly class ListAssignmentsAction
 {
     public function __construct(
-        private AccessPipelinePort $pipeline,
-        private RoleAssignmentRepositoryPort $assignments,
+        private AccessPipeline $pipeline,
+        private RoleAssignmentRepository $assignments,
     ) {}
 
     /** @param list<string> $fields */

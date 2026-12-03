@@ -5,18 +5,18 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Organization\Application;
 
 use FlexCrm\Modules\Organization\Application\Actions\SyncOrgUserAction;
-use FlexCrm\Modules\Organization\Application\Ports\OrgTransactionPort;
-use FlexCrm\Modules\Organization\Application\Ports\OrgUserRepositoryPort;
-use FlexCrm\Modules\Organization\Application\Ports\ProfileLookupPort;
+use FlexCrm\Modules\Organization\Application\Ports\OrgTransaction;
+use FlexCrm\Modules\Organization\Application\Ports\OrgUserRepository;
+use FlexCrm\Modules\Organization\Application\Ports\ProfileLookup;
 
 final readonly class OrgUserSyncService
 {
     private SyncOrgUserAction $sync;
 
     public function __construct(
-        OrgTransactionPort $tx,
-        OrgUserRepositoryPort $users,
-        ?ProfileLookupPort $profileLookup = null,
+        OrgTransaction $tx,
+        OrgUserRepository $users,
+        ?ProfileLookup $profileLookup = null,
     ) {
         $this->sync = new SyncOrgUserAction($tx, $users, $profileLookup);
     }

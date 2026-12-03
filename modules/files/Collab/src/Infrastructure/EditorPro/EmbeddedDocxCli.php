@@ -5,17 +5,17 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Collab\Infrastructure\EditorPro;
 
 use FlexChassis\Runtime\ConnectionHygiene;
-use FlexCrm\Modules\Collab\Contracts\DocxArchiveGuardPort;
-use FlexCrm\Modules\Collab\Contracts\DocxExchangePort;
+use FlexCrm\Modules\Collab\Contracts\DocxArchiveGuard;
+use FlexCrm\Modules\Collab\Contracts\DocxExchange;
 use FlexCrm\Modules\Collab\Domain\Exchange\DocxLimits;
 use Illuminate\Support\Str;
 use RuntimeException;
 use Symfony\Component\Process\Process;
 
-final readonly class EmbeddedDocxCli implements DocxExchangePort
+final readonly class EmbeddedDocxCli implements DocxExchange
 {
     public function __construct(
-        private DocxArchiveGuardPort $guard,
+        private DocxArchiveGuard $guard,
         private ConnectionHygiene $hygiene,
         private string $node,
         private string $cli,

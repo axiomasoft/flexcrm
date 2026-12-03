@@ -7,7 +7,7 @@ namespace FlexCrm\Modules\Spreadsheets\Infrastructure\Persistence\Repositories;
 use FlexCrm\Modules\Spreadsheets\Contracts\SheetScope;
 use FlexCrm\Modules\Spreadsheets\Contracts\SheetTarget;
 use FlexCrm\Modules\Spreadsheets\Domain\Command\SheetPermissionFence;
-use FlexCrm\Modules\Spreadsheets\Domain\Shared\SpreadsheetProblem;
+use FlexCrm\Modules\Spreadsheets\Domain\Problems\SpreadsheetsProblems;
 use FlexCrm\Modules\Spreadsheets\Infrastructure\Vaulter\FilesSheetScope;
 use Illuminate\Database\Connection;
 
@@ -33,7 +33,7 @@ final readonly class PgSheetPermissionFence implements SheetPermissionFence
                     false,
                 );
                 if ($acquired !== true) {
-                    throw new SpreadsheetProblem('permission_fence_busy', 503);
+                    throw SpreadsheetsProblems::fromCode('permission_fence_busy', 503);
                 }
             }
             $rows = $db->select(
@@ -47,7 +47,7 @@ final readonly class PgSheetPermissionFence implements SheetPermissionFence
             }
             foreach ($keys as $coordinate => $key) {
                 if ($expected[$coordinate] !== ($versions[$key] ?? 0)) {
-                    throw new SpreadsheetProblem('STALE_PERMISSION_VERSION', 409);
+                    throw SpreadsheetsProblems::fromCode('STALE_PERMISSION_VERSION', 409);
                 }
             }
         });

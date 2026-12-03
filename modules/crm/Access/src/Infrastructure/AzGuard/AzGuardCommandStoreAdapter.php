@@ -13,12 +13,12 @@ use FlexChassis\Wire\Server\WireCommandStore;
 use FlexChassis\Wire\WireResult;
 use FlexCrm\Modules\Access\Application\Data\RoleMutationCommand;
 use FlexCrm\Modules\Access\Application\Data\RoleMutationOutcome;
-use FlexCrm\Modules\Access\Application\Ports\AccessCommandStorePort;
+use FlexCrm\Modules\Access\Application\Ports\AccessCommandStore;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
 use Illuminate\Database\ConnectionInterface;
 use LogicException;
 
-final readonly class AzGuardCommandStoreAdapter implements AccessCommandStorePort
+final readonly class AzGuardCommandStoreAdapter implements AccessCommandStore
 {
     public function __construct(
         private FlexCrmAccessContext $context,

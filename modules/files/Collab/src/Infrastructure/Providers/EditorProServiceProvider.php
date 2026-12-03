@@ -7,8 +7,8 @@ namespace FlexCrm\Modules\Collab\Infrastructure\Providers;
 use FlexChassis\Runtime\ConnectionHygiene;
 use FlexChassis\Runtime\QueueRegistry;
 use FlexChassis\Runtime\TenantSqlGuard;
-use FlexCrm\Modules\Collab\Contracts\DocxArchiveGuardPort;
-use FlexCrm\Modules\Collab\Contracts\DocxExchangePort;
+use FlexCrm\Modules\Collab\Contracts\DocxArchiveGuard;
+use FlexCrm\Modules\Collab\Contracts\DocxExchange;
 use FlexCrm\Modules\Collab\Domain\Exchange\DocxArtifactStore;
 use FlexCrm\Modules\Collab\Domain\Exchange\DocxExchangeJobs;
 use FlexCrm\Modules\Collab\Domain\Review\ReviewBridgeEvents;
@@ -51,15 +51,15 @@ final class EditorProServiceProvider extends ServiceProvider
         $this->app->extend(ReviewSchema::class, static fn (ReviewSchema $schema): FilesReviewSchema => new FilesReviewSchema($schema));
         $this->app->extend(HubCommandController::class, static fn (HubCommandController $controller, Application $app) =>
             new SettleReviewJournalCommands($controller, $app));
-        $this->app->bind(DocxArchiveGuardPort::class, GuardDocxArchive::class);
+        $this->app->bind(DocxArchiveGuard::class, GuardDocxArchive::class);
         $this->app->bind(DocxArtifactStore::class, VaultDocxArtifacts::class);
         $this->app->bind(DocxExchangeJobs::class, PgDocxExchangeJobs::class);
         $this->app->bind(ReviewComments::class, VaulterReviewComments::class);
         $this->app->bind(ReviewSuggestions::class, VaulterReviewSuggestions::class);
         $this->app->bind(ReviewPins::class, VaulterReviewPins::class);
         $this->app->bind(ReviewBridgeEvents::class, OutboxReviewBridgeEvents::class);
-        $this->app->bind(DocxExchangePort::class, static fn (Application $app): EmbeddedDocxCli => new EmbeddedDocxCli(
-            $app->make(DocxArchiveGuardPort::class),
+        $this->app->bind(DocxExchange::class, static fn (Application $app): EmbeddedDocxCli => new EmbeddedDocxCli(
+            $app->make(DocxArchiveGuard::class),
             $app->make(ConnectionHygiene::class),
             (string) $app['config']->get('vaulter-editor-pro.node_binary'),
             (string) $app['config']->get('vaulter-editor-pro.cli_path'),

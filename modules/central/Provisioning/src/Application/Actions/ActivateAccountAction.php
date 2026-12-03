@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Provisioning\Application\Actions;
 
-use FlexCrm\Modules\Provisioning\Application\Ports\ClusterPlacementRepositoryPort;
-use FlexCrm\Modules\Provisioning\Application\Ports\TenantDatabaseProvisionerPort;
-use FlexCrm\Modules\Provisioning\Contracts\ProvisioningProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Provisioning\Application\Ports\ClusterPlacementRepository;
+use FlexCrm\Modules\Provisioning\Application\Ports\TenantDatabaseProvisioner;
 use FlexCrm\Modules\Provisioning\Domain\ProvisioningSaga;
 use FlexCrm\Modules\Provisioning\Domain\SagaState;
 use RuntimeException;
@@ -14,8 +14,8 @@ use RuntimeException;
 final readonly class ActivateAccountAction
 {
     public function __construct(
-        private ClusterPlacementRepositoryPort $placements,
-        private TenantDatabaseProvisionerPort $provisioner,
+        private ClusterPlacementRepository $placements,
+        private TenantDatabaseProvisioner $provisioner,
     ) {}
 
     public function __invoke(ProvisioningSaga $saga): bool
@@ -43,7 +43,7 @@ final readonly class ActivateAccountAction
             }
 
             return $this->placements->advanceSaga($saga, $saga->cleanupState(), [
-                'last_error_code' => $failure instanceof ProvisioningProblem ? $failure->errorCode : 'account_activation_failed',
+                'last_error_code' => $failure instanceof DomainProblem ? ($failure->legacyV1Code() ?? $failure->errorCode) : 'account_activation_failed',
             ]);
         }
     }

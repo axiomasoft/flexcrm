@@ -18,7 +18,8 @@ use FlexCrm\Modules\AiMetering\Application\Actions\ReserveCreditsAction;
 use FlexCrm\Modules\AiMetering\Application\Actions\SettleCreditsAction;
 use FlexCrm\Modules\AiMetering\Application\Actions\SweepReservationsAction;
 use FlexCrm\Modules\AiMetering\Application\Ports\CreditSettlement;
-use FlexCrm\Modules\AiMetering\Domain\MeteringProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\AiMetering\Domain\Problems\AiMeteringProblems;
 use FlexCrm\Modules\AiMetering\Domain\MeteringRequest;
 use FlexCrm\Modules\AiMetering\Domain\MeteringResult;
 use FlexCrm\Modules\AiMetering\Domain\MeteringScope;
@@ -82,8 +83,8 @@ final class AiMeteringConcurrentReserveTest extends TestCase
             try {
                 $action->execute($this->settlementRequest($scope, $dispatch, true), overdraft: true);
                 self::fail('The grant-funded hold accepted overdraft.');
-            } catch (MeteringProblem $problem) {
-                self::assertSame(402, $problem->status);
+            } catch (DomainProblem $problem) {
+                self::assertSame(402, $problem->httpStatus());
             }
             self::assertSame(0, $db->table('ai_metering.cllm_usage_receipts')->count());
             self::assertSame('dispatching', $db->table('ai_metering.cllm_metering_records')->value('state'));
@@ -103,7 +104,7 @@ final class AiMeteringConcurrentReserveTest extends TestCase
             $db->table('ai_metering.cllm_policy_accounts')->where('account_id', $scope->account)->update(['overdraft_enabled' => true]);
             $request = $this->settlementRequest($scope, $dispatch, $overdraft);
 
-            $crash = MeteringProblem::unavailable();
+            $crash = AiMeteringProblems::unavailable();
             $settlement = $this->createMock(CreditSettlement::class);
             $settlement->expects($this->exactly((int) $overdraft))->method('assertOverdraftEligible');
             $settlement->expects($this->once())->method('prepareCapture')->willThrowException($crash);
@@ -111,7 +112,7 @@ final class AiMeteringConcurrentReserveTest extends TestCase
             try {
                 $app->make(SettleCreditsAction::class)->execute($request, $overdraft);
                 self::fail('Settlement continued past the simulated crash.');
-            } catch (MeteringProblem $problem) {
+            } catch (DomainProblem $problem) {
                 self::assertSame($crash, $problem);
             }
             self::assertSame($request->input['receipt_sha256'], $db->table('ai_metering.cllm_usage_receipts')->value('receipt_sha256'));
@@ -150,8 +151,8 @@ final class AiMeteringConcurrentReserveTest extends TestCase
             self::assertTrue($replay->replayed);
             self::assertEquals($first->data, $replay->data);
 
-            $this->expectException(MeteringProblem::class);
-            $this->expectExceptionMessage(MeteringProblem::conflict()->getMessage());
+            $this->expectException(DomainProblem::class);
+            $this->expectExceptionMessage(AiMeteringProblems::conflict()->getMessage());
             $action->execute($this->request($scope, 'renew-a', $b->input));
         });
     }

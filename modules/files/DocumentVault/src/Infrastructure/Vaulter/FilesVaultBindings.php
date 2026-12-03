@@ -19,7 +19,7 @@ use FlexCrm\Modules\DocumentVault\Contracts\TusUploadRepository;
 use FlexCrm\Modules\DocumentVault\Contracts\UploadScanner;
 use FlexCrm\Modules\DocumentVault\Contracts\VaultKeyManagement;
 use FlexCrm\Modules\DocumentVault\Contracts\WrappedKeyRepository;
-use FlexCrm\Modules\DocumentVault\Infrastructure\Crypto\FlexCrmKeyManagementPort;
+use FlexCrm\Modules\DocumentVault\Infrastructure\Crypto\FlexCrmKeyManagement;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Crypto\LaravelStreamGrantCodec;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Crypto\VaultKeyRing;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Scanner\ScanUploadContent;
@@ -74,11 +74,11 @@ final class FilesVaultBindings
         $app->bind(BlobReader::class, EncryptedBlobReader::class);
         $app->bind(StreamGrantCodec::class, LaravelStreamGrantCodec::class);
         $app->singleton(S3ConditionalPutProbe::class, static fn () => VaultS3Configuration::probe($settings));
-        $app->singleton(FlexCrmKeyManagementPort::class, static fn () => VaultKeyRing::load(
+        $app->singleton(FlexCrmKeyManagement::class, static fn () => VaultKeyRing::load(
             (string) ($settings['kek_dir'] ?? ''), (string) ($settings['active_kek'] ?? ''),
         ));
-        $app->alias(FlexCrmKeyManagementPort::class, KeyManagementPort::class);
-        $app->alias(FlexCrmKeyManagementPort::class, VaultKeyManagement::class);
+        $app->alias(FlexCrmKeyManagement::class, KeyManagementPort::class);
+        $app->alias(FlexCrmKeyManagement::class, VaultKeyManagement::class);
         $app->singleton(ClamAvContentScanner::class, static function () use ($settings): ClamAvContentScanner {
             $endpoint = (string) ($settings['clamav_socket'] ?? '');
             if (!str_starts_with($endpoint, 'unix:///')) {

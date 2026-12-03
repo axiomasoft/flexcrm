@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Provisioning\Infrastructure\Repositories;
 
 use FlexChassis\Outbox\Intent\UuidV7;
-use FlexCrm\Modules\Provisioning\Application\Ports\ClusterPlacementRepositoryPort;
+use FlexCrm\Modules\Provisioning\Application\Ports\ClusterPlacementRepository;
 use FlexCrm\Modules\Provisioning\Contracts\ProvisionAccountCommand;
 use FlexCrm\Modules\Provisioning\Domain\ProvisioningSaga;
 use FlexCrm\Modules\Provisioning\Domain\SagaState;
@@ -15,7 +15,7 @@ use Illuminate\Contracts\Config\Repository;
 use RuntimeException;
 use Tenant\Postgres\Contracts\Lifecycle\RecoveryAnchor;
 
-final readonly class PostgresClusterPlacementRepository implements ClusterPlacementRepositoryPort
+final readonly class PostgresClusterPlacementRepository implements ClusterPlacementRepository
 {
     public function __construct(
         private PostgresProvisioningCatalog $catalog,

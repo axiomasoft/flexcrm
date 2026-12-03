@@ -10,7 +10,7 @@ use FlexChassis\Wire\Client\WireDeadlineBudget;
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
 use FlexChassis\Wire\Server\WireCall;
 use FlexChassis\Wire\WireError;
-use FlexCrm\Modules\Entitlements\Application\Ports\DeadlinePort;
+use FlexCrm\Modules\Entitlements\Application\Ports\DeadlineClock;
 use FlexCrm\Modules\Entitlements\Application\Snapshot\SignedSnapshot;
 use FlexCrm\Modules\Entitlements\Application\Snapshot\SnapshotWireIdentity;
 use Illuminate\Database\PostgresConnection;
@@ -77,7 +77,7 @@ final readonly class SnapshotStore
         return $snapshot;
     }
 
-    public function lockAccount(PostgresConnection $db, string $account, DeadlinePort|WireDeadlineBudget|null $deadline): void
+    public function lockAccount(PostgresConnection $db, string $account, DeadlineClock|WireDeadlineBudget|null $deadline): void
     {
         if (!in_array($db->getConfig('username'), ['cp_runtime', 'cp_worker'], true) || $db->transactionLevel() === 0) {
             throw new LogicException('Entitlement materialization requires a central transaction.');

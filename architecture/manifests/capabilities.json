@@ -587,8 +587,8 @@
                 "construction_submit_external_package"
             ],
             "contracts_implemented": [
-                "VerticalModuleContract",
-                "TasksVerticalRegistryContract",
+                "VerticalModule",
+                "TasksVerticalRegistry",
                 "SmartProcessVerticalRegistry",
                 "ConstructionOwnerAuthority"
             ],

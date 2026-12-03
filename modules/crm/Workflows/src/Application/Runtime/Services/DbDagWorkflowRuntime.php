@@ -6,14 +6,15 @@ namespace FlexCrm\Modules\Workflows\Application\Runtime\Services;
 
 use FlexCrm\Modules\Workflows\Application\Runtime\Actions\StartWorkflowAction;
 use FlexCrm\Modules\Workflows\Application\Runtime\WorkflowRepository;
-use FlexCrm\Modules\Workflows\Contracts\WorkflowRuntimePort;
+use FlexCrm\Modules\Workflows\Contracts\WorkflowRuntime;
 use FlexCrm\Modules\Workflows\Domain\Approval\ApprovalSpec;
 use FlexCrm\Modules\Workflows\Domain\Runtime\WorkflowActor;
-use FlexCrm\Modules\Workflows\Domain\Runtime\WorkflowProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Workflows\Domain\Problems\WorkflowsProblems;
 use FlexCrm\Modules\Workflows\Domain\Runtime\WorkflowRecord as Record;
 use Illuminate\Database\ConnectionInterface;
 
-final readonly class DbDagWorkflowRuntime implements WorkflowRuntimePort
+final readonly class DbDagWorkflowRuntime implements WorkflowRuntime
 {
     public function __construct(private StartWorkflowAction $start, private WorkflowAccess $access,
         private WorkflowExecutionStore $execution, private WorkflowRepository $store, private DagEngine $engine) {}
@@ -34,7 +35,7 @@ final readonly class DbDagWorkflowRuntime implements WorkflowRuntimePort
             if (!$run->terminal()) {
                 $this->engine->stop($run, 'cancelled');
             } elseif ($run->instance->status !== 'cancelled') {
-                throw new WorkflowProblem('WFL_INSTANCE_TERMINAL', 409);
+                throw WorkflowsProblems::fromCode('WFL_INSTANCE_TERMINAL', 409);
             }
 
             return $this->execution->describe($run->instance);
@@ -49,7 +50,7 @@ final readonly class DbDagWorkflowRuntime implements WorkflowRuntimePort
 
         return $this->access->run($auth, function (ConnectionInterface $db, WorkflowActor $actor) use ($instanceId): array {
             $row = $this->store->find($db, Record::Instance, $actor->companyId, ['id' => $instanceId])
-                ?? throw new WorkflowProblem('WFL_INSTANCE_NOT_FOUND', 404);
+                ?? throw WorkflowsProblems::fromCode('WFL_INSTANCE_NOT_FOUND', 404);
 
             return $this->execution->describe($row);
         });
@@ -58,7 +59,7 @@ final readonly class DbDagWorkflowRuntime implements WorkflowRuntimePort
     private function assertId(string $id): void
     {
         if (!ApprovalSpec::uuid($id)) {
-            throw new WorkflowProblem('WFL_INVALID_INSTANCE');
+            throw WorkflowsProblems::fromCode('WFL_INVALID_INSTANCE');
         }
     }
 }

@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 use FlexCrm\Modules\VerticalHost\Infrastructure\VerticalSlotTariffMiddleware;
 use FlexCrm\Verticals\Construction\Presentation\Http\Controllers\ConstructionController;
-use FlexCrm\Verticals\Construction\Presentation\Http\Resources\ConstructionProblem;
+use FlexCrm\Verticals\Construction\Presentation\Http\Middleware\ConstructionHttpBoundary;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('api/v1/apps/construction')->middleware([
-    'api', ConstructionProblem::class, VerticalSlotTariffMiddleware::class.':construction',
+    'api', ConstructionHttpBoundary::class, VerticalSlotTariffMiddleware::class.':construction',
 ])->controller(ConstructionController::class)->group(static function (): void {
     Route::middleware('throttle:api-read')->group(static function (): void {
         Route::get('objects', 'objects');

@@ -7,20 +7,20 @@ namespace FlexCrm\Modules\Tasks\Application\SavedView\Services;
 use FlexCrm\Modules\Access\Application\SixStageAccessPipeline;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
 use FlexCrm\Modules\Access\Infrastructure\Fls\AntiOracleQueryAstGuard;
-use FlexCrm\Modules\Tasks\Application\SavedView\SavedViewVisibilityPort;
-use FlexCrm\Modules\Tasks\Contracts\SavedViewCompilerPort;
+use FlexCrm\Modules\Tasks\Application\SavedView\SavedViewVisibility;
+use FlexCrm\Modules\Tasks\Contracts\SavedViewCompiler;
 use FlexCrm\Modules\Tasks\Domain\SavedView\SavedViewCursor;
 use FlexCrm\Modules\Tasks\Domain\SavedView\SavedViewQuery;
 use FlexCrm\Modules\Tasks\Domain\SavedView\SavedViewTarget;
 use Packman\Data\Laravel\JsonDocuments;
 use Packman\Panels\SavedViews\Data\SavedQuery;
 
-final readonly class SavedViewQueryCompiler implements SavedViewCompilerPort
+final readonly class SavedViewQueryCompiler implements SavedViewCompiler
 {
     public function __construct(
         private AntiOracleQueryAstGuard $fields,
         private SavedViewRowScope $scope,
-        private SavedViewVisibilityPort $visibility,
+        private SavedViewVisibility $visibility,
     ) {}
 
     public function compile(SavedQuery $view, SavedViewTarget $target, PreparedAuthorization $authorization, array $indexedFields = [],

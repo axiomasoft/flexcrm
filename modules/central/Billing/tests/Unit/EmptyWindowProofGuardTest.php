@@ -11,7 +11,7 @@ use FlexCrm\Modules\Entitlements\Infrastructure\Database\CentralDatabase;
 use FlexCrm\Modules\Entitlements\Infrastructure\Ed25519WindowClosureSigner;
 use FlexCrm\Modules\Entitlements\Infrastructure\Tariffler\FlexCrmDeliveryEvidence;
 use FlexCrm\Modules\Billing\Application\RelayBillableFeedHandler;
-use FlexCrm\Modules\Billing\Contracts\UsageRelayPort;
+use FlexCrm\Modules\Billing\Contracts\UsageRelay;
 use FlexCrm\Modules\Billing\Infrastructure\Usage\Ed25519WindowClosureVerifier;
 use Illuminate\Config\Repository;
 use Illuminate\Database\DatabaseManager;
@@ -109,9 +109,9 @@ final class EmptyWindowProofGuardTest extends TestCase
         self::assertNull($handler->handle(self::SPACE, self::WINDOW, 'installation', 'seller', 'test', 'tariffler'));
     }
 
-    private function relay(): UsageRelayPort&\PHPUnit\Framework\MockObject\MockObject
+    private function relay(): UsageRelay&\PHPUnit\Framework\MockObject\MockObject
     {
-        $relay = $this->createMock(UsageRelayPort::class);
+        $relay = $this->createMock(UsageRelay::class);
         $relay->method('window')->willReturn(new \stdClass());
         $relay->method('position')->willReturn('0');
         $relay->method('poll')->willReturn([]);

@@ -4,13 +4,14 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\Messenger;
 
-use FlexChassis\Kernel\Ports\TariffGatePort;
+use FlexChassis\Kernel\Entitlements\TariffGatePort;
 use FlexChassis\Kernel\Scope\{SchemaSearchPath, ScopeContext, ScopeMode, TenantBindingExpectation};
 use FlexChassis\Runtime\Tenancy\CellProcessScope;
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
 use FlexCrm\Messenger\MessengerFeaturesServiceProvider;
 use FlexCrm\Modules\Messenger\Application\Pipeline\ValidateTariffEntitlementStage;
-use FlexCrm\Modules\Messenger\Domain\{MessengerAccess, MessengerProblem};
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Messenger\Domain\MessengerAccess;
 use FlexCrm\Modules\Messenger\Infrastructure\Mcp\MessengerMcpToolContributor;
 use FlexCrm\Modules\Messenger\Presentation\Http\Middleware\{RequireMessengerTariff, RequireOmnichannelWebhookEntitlement};
 use FlexCrm\Modules\Messenger\Presentation\Http\EntityDiscussions\EntityDiscussionRoutes;
@@ -87,9 +88,9 @@ final class MessengerContractQualificationTest extends TestCase
                 $request->attributes->set(MessengerAccess::class, $access);
                 try {
                     $guard->handle($request, static fn () => self::fail('Disabled Messenger write reached its action.'));
-                } catch (MessengerProblem $problem) {
-                    self::assertSame(403, $problem->status);
-                    self::assertSame('tariff_feature_disabled', $problem->problemCode);
+                } catch (DomainProblem $problem) {
+                    self::assertSame(403, $problem->httpStatus());
+                    self::assertSame('tariff_feature_disabled', $problem->legacyV1Code());
                 }
             }
             foreach ([

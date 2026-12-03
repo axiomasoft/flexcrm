@@ -11,7 +11,7 @@ use ControLLM\Contracts\Data\ModelSpec;
 use ControLLM\Contracts\Exceptions\UnprovableUpperBoundException;
 use FlexCrm\Modules\AiMetering\Application\Ports\RateCards;
 use FlexCrm\Modules\AiMetering\Application\Ports\MeteringLedger;
-use FlexCrm\Modules\AiMetering\Domain\MeteringProblem;
+use FlexCrm\Modules\AiMetering\Domain\Problems\AiMeteringProblems;
 use FlexCrm\Modules\AiMetering\Domain\OutputClampingCalculator;
 use FlexCrm\Modules\AiMetering\Domain\ProviderReceipt;
 use Illuminate\Config\Repository;
@@ -42,13 +42,13 @@ final readonly class QuoteCredits
             $usage = $this->ledger->monthlyUsage($route->id);
             $remaining = BigInteger::of($route->monthly_credit_cap)->minus($usage['committed'])->minus($usage['held']);
             if (!$remaining->isPositive()) {
-                throw MeteringProblem::exhausted();
+                throw AiMeteringProblems::exhausted();
             }
             $max = (string) BigInteger::min($max, $remaining);
         }
         $conversion = $this->creditAmount($this->config->get('controllm.credits_per_usd'));
         if ($conversion === '0') {
-            throw MeteringProblem::unavailable();
+            throw AiMeteringProblems::unavailable();
         }
 
         $raw = $this->config->array('controllm.model_limits')[$provider.':'.$model] ?? null;

@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Spreadsheets\Infrastructure\Persistence\Repositories;
 
 use FlexCrm\Modules\Spreadsheets\Domain\Command\SheetCommandState;
-use FlexCrm\Modules\Spreadsheets\Domain\Command\SheetLockedMutationPort;
+use FlexCrm\Modules\Spreadsheets\Domain\Command\SheetLockedMutation;
 use FlexCrm\Modules\Spreadsheets\Domain\Command\SheetMarker;
-use FlexCrm\Modules\Spreadsheets\Domain\Shared\SpreadsheetProblem;
+use FlexCrm\Modules\Spreadsheets\Domain\Problems\SpreadsheetsProblems;
 use Illuminate\Database\Connection;
 use LogicException;
 use Vaulter\Documents\Contracts\DocumentContent;
@@ -15,11 +15,11 @@ use Vaulter\Documents\Contracts\LockedDocumentMutation;
 use Vaulter\Sheets\Content\WorkbookContent;
 use Vaulter\Sheets\Data\WorkbookProblem;
 
-final readonly class VaulterSheetLockedMutation implements SheetLockedMutationPort
+final readonly class VaulterSheetLockedMutation implements SheetLockedMutation
 {
     public function __construct(public LockedDocumentMutation $locked) {}
 
-    public static function connection(SheetLockedMutationPort $mutation): Connection
+    public static function connection(SheetLockedMutation $mutation): Connection
     {
         if (!$mutation instanceof self) {
             throw new LogicException('Spreadsheet journal requires a Vaulter locked mutation.');
@@ -53,7 +53,7 @@ final readonly class VaulterSheetLockedMutation implements SheetLockedMutationPo
         try {
             $next = $this->locked->replace($content, $expectedPosition);
         } catch (WorkbookProblem $problem) {
-            throw new SpreadsheetProblem($problem->problem, $problem->status, $problem->detail);
+            throw SpreadsheetsProblems::fromCode($problem->problem, $problem->status, $problem->detail);
         }
 
         return new SheetMarker($next->generation, $next->position, $next->content->contentHash());

@@ -8,7 +8,7 @@ use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexCrm\Modules\Billing\Contracts\SubscriptionSchedulePort;
+use FlexCrm\Modules\Billing\Contracts\SubscriptionSchedule;
 use FlexCrm\Modules\Billing\Domain\LateOverdraftPolicy;
 use InvalidArgumentException;
 use Psr\Clock\ClockInterface;
@@ -16,7 +16,7 @@ use Psr\Clock\ClockInterface;
 final readonly class ManageBilliumScheduleHandler
 {
     public function __construct(
-        private SubscriptionSchedulePort $schedule,
+        private SubscriptionSchedule $schedule,
         private LateOverdraftPolicy $overdraft,
         private ClockInterface $clock,
     ) {}

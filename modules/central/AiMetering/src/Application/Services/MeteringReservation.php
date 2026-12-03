@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\AiMetering\Application\Services;
 
 use FlexCrm\Modules\AiMetering\Application\Ports\MeteringLedger;
-use FlexCrm\Modules\AiMetering\Domain\MeteringProblem;
+use FlexCrm\Modules\AiMetering\Domain\Problems\AiMeteringProblems;
 use FlexCrm\Modules\AiMetering\Domain\MeteringRequest;
 use stdClass;
 
@@ -16,19 +16,19 @@ final readonly class MeteringReservation
     public function require(MeteringRequest $request): stdClass
     {
         return $this->ledger->record($request->scope, $request->attempt(), $request->reservation())
-            ?? throw MeteringProblem::conflict();
+            ?? throw AiMeteringProblems::conflict();
     }
 
     /** @return array<string, mixed> */
     public function plan(stdClass $record): array
     {
-        return $this->ledger->intent($record, 'reserve')->request ?? throw MeteringProblem::unavailable();
+        return $this->ledger->intent($record, 'reserve')->request ?? throw AiMeteringProblems::unavailable();
     }
 
     public function assertFence(MeteringRequest $request, stdClass $record): void
     {
         if ($request->fence() !== (int) $record->dispatch_fence) {
-            throw MeteringProblem::conflict();
+            throw AiMeteringProblems::conflict();
         }
     }
 

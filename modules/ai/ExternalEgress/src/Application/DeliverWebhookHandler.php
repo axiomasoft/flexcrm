@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\ExternalEgress\Application;
 
-use FlexCrm\Modules\ExternalEgress\Contracts\WebhookEgressPort;
+use FlexCrm\Modules\ExternalEgress\Contracts\WebhookEgress;
 use FlexCrm\Modules\ExternalEgress\Domain\WebhookDestinationPolicy;
 use InvalidArgumentException;
 use stdClass;
@@ -17,7 +17,7 @@ final readonly class DeliverWebhookHandler
         'FlexCrm-Event-Type', 'FlexCrm-Event-Id', 'traceparent',
     ];
 
-    public function __construct(private WebhookDestinationPolicy $policy, private WebhookEgressPort $egress) {}
+    public function __construct(private WebhookDestinationPolicy $policy, private WebhookEgress $egress) {}
 
     /** @return array<string, mixed> */
     public function execute(stdClass $p, string $traceparent): array

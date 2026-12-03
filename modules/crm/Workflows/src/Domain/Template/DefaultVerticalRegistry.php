@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Workflows\Domain\Template;
 
-use FlexCrm\Modules\Workflows\Contracts\DynamicProcessesVerticalRegistryContract;
+use FlexCrm\Modules\Workflows\Contracts\SmartProcessVerticalRegistry;
 
-final class DefaultVerticalRegistry implements DynamicProcessesVerticalRegistryContract
+final class DefaultVerticalRegistry implements SmartProcessVerticalRegistry
 {
     public function expressionVariables(string $kind): array
     {

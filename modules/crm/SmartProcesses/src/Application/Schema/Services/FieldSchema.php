@@ -4,15 +4,16 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\SmartProcesses\Application\Schema\Services;
 
-use FlexCrm\Modules\SmartProcesses\Contracts\CustomFieldValidatorPort;
+use FlexCrm\Modules\SmartProcesses\Contracts\CustomFieldValidator;
 use FlexCrm\Modules\SmartProcesses\Domain\Schema\FieldDefinition;
 use FlexCrm\Modules\SmartProcesses\Domain\Schema\FieldType;
-use FlexCrm\Modules\SmartProcesses\Domain\SmartProcess\SmartProcessProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\SmartProcesses\Domain\Problems\SmartProcessesProblems;
 use stdClass;
 
 final readonly class FieldSchema
 {
-    public function __construct(private CustomFieldValidatorPort $validator) {}
+    public function __construct(private CustomFieldValidator $validator) {}
 
     public function parse(array $input): array
     {
@@ -20,7 +21,7 @@ final readonly class FieldSchema
         foreach ($input as $values) {
             $field = FieldDefinition::fromInput($values);
             if (isset($fields[$field->key])) {
-                throw new SmartProcessProblem('sp_duplicate_field');
+                throw SmartProcessesProblems::fromCode('sp_duplicate_field');
             }
             $this->validator->validateValue($field, $field->default);
             $fields[$field->key] = $field;

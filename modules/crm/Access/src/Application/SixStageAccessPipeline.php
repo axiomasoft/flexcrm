@@ -4,23 +4,25 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Access\Application;
 
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Access\Domain\Problems\AccessControlProblems;
 use Closure;
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexCrm\Modules\Access\Application\Ports\EpochFenceRevalidatorPort;
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
-use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcerPort;
+use FlexCrm\Modules\Access\Application\Ports\EpochFenceRevalidator;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
+use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
 use InvalidArgumentException;
 use PDO;
 
-final readonly class SixStageAccessPipeline implements AccessPipelinePort
+final readonly class SixStageAccessPipeline implements AccessPipeline
 {
     public function __construct(
         private Closure $connection,
         private Closure $authorize,
-        private FieldPolicyEnforcerPort $fields,
+        private FieldPolicyEnforcer $fields,
         private ScopedDatabasePort $database,
-        private EpochFenceRevalidatorPort $fence,
+        private EpochFenceRevalidator $fence,
     ) {}
 
     public function prepare(
@@ -66,7 +68,7 @@ final readonly class SixStageAccessPipeline implements AccessPipelinePort
     {
         $pdo = $db->getRawPdo();
         if ($db->transactionLevel() !== 0 || ($pdo instanceof PDO && $pdo->inTransaction())) {
-            throw new AuthorityInOpenTransactionException('Authority entry requires transaction level zero.');
+            throw AccessControlProblems::authorityInOpenTransaction('Authority entry requires transaction level zero.');
         }
     }
 }

@@ -9,8 +9,8 @@ use FlexCrm\Modules\Spreadsheets\Contracts\SheetTarget;
 use FlexCrm\Modules\Spreadsheets\Domain\Command\SheetCommandInput;
 use FlexCrm\Modules\Spreadsheets\Domain\Command\SheetCommandJournal;
 use FlexCrm\Modules\Spreadsheets\Domain\Command\SheetCommandState;
-use FlexCrm\Modules\Spreadsheets\Domain\Command\SheetLockedMutationPort;
-use FlexCrm\Modules\Spreadsheets\Domain\Shared\SpreadsheetProblem;
+use FlexCrm\Modules\Spreadsheets\Domain\Command\SheetLockedMutation;
+use FlexCrm\Modules\Spreadsheets\Domain\Problems\SpreadsheetsProblems;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Str;
@@ -22,7 +22,7 @@ use Vaulter\Sheets\Support\WorkbookClock;
 final class PgSheetCommandJournal implements SheetCommandJournal
 {
     public function find(
-        SheetLockedMutationPort $mutation,
+        SheetLockedMutation $mutation,
         SheetScope $scope,
         SheetTarget $target,
         string $document,
@@ -35,7 +35,7 @@ final class PgSheetCommandJournal implements SheetCommandJournal
 
     /** @return array{string, string} */
     public function claim(
-        SheetLockedMutationPort $mutation,
+        SheetLockedMutation $mutation,
         SheetScope $scope,
         SheetTarget $target,
         SheetCommandState $state,
@@ -67,16 +67,16 @@ final class PgSheetCommandJournal implements SheetCommandJournal
         return [$id, $token];
     }
 
-    public function outcome(SheetLockedMutationPort $mutation, stdClass $row, SheetCommandInput $input): ?array
+    public function outcome(SheetLockedMutation $mutation, stdClass $row, SheetCommandInput $input): ?array
     {
         $db = VaulterSheetLockedMutation::connection($mutation);
         $confirmation = $input->detachFormatting && $row->state === 'rejected'
             && $row->error_code === 'CF_SHIFT_GATE_CUSTOM_FORMULA' && hash_equals($row->fingerprint, $input->confirmationHash);
         if (!hash_equals($row->fingerprint, $input->inputHash) && !$confirmation) {
-            throw new SpreadsheetProblem('idempotency_conflict', 409);
+            throw SpreadsheetsProblems::fromCode('idempotency_conflict', 409);
         }
         if (!WorkbookClock::future($db, $row->replay_until)) {
-            throw new SpreadsheetProblem('command_expired', 410);
+            throw SpreadsheetsProblems::fromCode('command_expired', 410);
         }
         if ($confirmation) {
             return null;
@@ -86,24 +86,24 @@ final class PgSheetCommandJournal implements SheetCommandJournal
             'committed' => json_decode($row->evidence, true, flags: JSON_THROW_ON_ERROR),
             'rejected' => ['state' => 'rejected', 'error' => json_decode($row->intent, true, flags: JSON_THROW_ON_ERROR)['rejection']],
             'running' => WorkbookClock::future($db, $row->lease_until) ? ['state' => 'running', 'command_id' => $row->command_id] : null,
-            default => throw new SpreadsheetProblem('command_expired', 410),
+            default => throw SpreadsheetsProblems::fromCode('command_expired', 410),
         };
     }
 
-    public function assertBase(SheetLockedMutationPort $mutation, SheetCommandState $state, SheetCommandInput $input): void
+    public function assertBase(SheetLockedMutation $mutation, SheetCommandState $state, SheetCommandInput $input): void
     {
         $db = VaulterSheetLockedMutation::connection($mutation);
         $command = $input->command;
         $marker = new WorkbookMarker($state->marker->generation, $state->marker->position, $state->marker->sha256);
         if ($command->generation !== $marker->generation) {
-            throw new SpreadsheetProblem('generation_changed', 409);
+            throw SpreadsheetsProblems::fromCode('generation_changed', 409);
         }
         if ($command->policy === 'revalidate_by_id' || $command->ifMatch === $marker->etag($state->nodeId)) {
             return;
         }
         $position = StrongEtag::parsePosition($command->ifMatch, $state->nodeId, $state->marker->generation);
         if ($command->policy !== 'rebase_cells' || $position === null || $position >= $state->marker->position) {
-            throw new SpreadsheetProblem('version_conflict', 409);
+            throw SpreadsheetsProblems::fromCode('version_conflict', 409);
         }
         $sheets = array_column($command->commands, 'sheet_id');
         $cursor = $position;
@@ -115,24 +115,24 @@ final class PgSheetCommandJournal implements SheetCommandJournal
             $evidence = is_string($receipt->evidence) ? json_decode($receipt->evidence, true, flags: JSON_THROW_ON_ERROR) : null;
             $structural = $evidence['structural_sheets'] ?? null;
             if ($next > $cursor + 1 || !is_array($structural) || array_intersect($sheets, $structural) !== []) {
-                throw new SpreadsheetProblem('version_conflict', 409);
+                throw SpreadsheetsProblems::fromCode('version_conflict', 409);
             }
             $cursor = $next;
         }
         if ($cursor !== $state->marker->position) {
-            throw new SpreadsheetProblem('version_conflict', 409);
+            throw SpreadsheetsProblems::fromCode('version_conflict', 409);
         }
     }
 
-    public function assertLease(SheetLockedMutationPort $mutation, string $id, string $token): void
+    public function assertLease(SheetLockedMutation $mutation, string $id, string $token): void
     {
         $db = VaulterSheetLockedMutation::connection($mutation);
         if ($this->leased($db, $id, $token)->lockForUpdate()->first(['id']) === null) {
-            throw new SpreadsheetProblem('lease_lost', 503);
+            throw SpreadsheetsProblems::fromCode('lease_lost', 503);
         }
     }
 
-    public function settle(SheetLockedMutationPort $mutation, string $id, string $token, array $outcome): void
+    public function settle(SheetLockedMutation $mutation, string $id, string $token, array $outcome): void
     {
         $db = VaulterSheetLockedMutation::connection($mutation);
         if ($outcome['state'] === 'committed') {
@@ -145,7 +145,7 @@ final class PgSheetCommandJournal implements SheetCommandJournal
         } else {
             $row = $this->leased($db, $id, $token)->lockForUpdate()->first(['intent']);
             if ($row === null) {
-                throw new SpreadsheetProblem('lease_lost', 503);
+                throw SpreadsheetsProblems::fromCode('lease_lost', 503);
             }
             $intent = is_string($row->intent ?? null)
                 ? (json_decode($row->intent, true, flags: JSON_THROW_ON_ERROR) ?: [])
@@ -163,7 +163,7 @@ final class PgSheetCommandJournal implements SheetCommandJournal
             'finished_at' => WorkbookClock::nowExpr($db),
         ]);
         if ($updated !== 1) {
-            throw new SpreadsheetProblem('lease_lost', 503);
+            throw SpreadsheetsProblems::fromCode('lease_lost', 503);
         }
     }
 

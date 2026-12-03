@@ -11,8 +11,9 @@ use FlexCrm\Modules\SmartProcesses\Application\SmartProcess\Ports\SmartProcessRe
 use FlexCrm\Modules\SmartProcesses\Application\SmartProcess\Services\SmartProcessAccess;
 use FlexCrm\Modules\SmartProcesses\Application\SmartProcess\Services\SmartProcessRecords;
 use FlexCrm\Modules\SmartProcesses\Domain\Projection\ProjectionField;
-use FlexCrm\Modules\SmartProcesses\Domain\SmartProcess\SmartProcessProblem;
-use FlexCrm\Modules\Tasks\Contracts\SavedViewCompilerPort;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\SmartProcesses\Domain\Problems\SmartProcessesProblems;
+use FlexCrm\Modules\Tasks\Contracts\SavedViewCompiler;
 use FlexCrm\Modules\Tasks\Domain\SavedView\SavedViewCursor;
 use FlexCrm\Modules\Tasks\Domain\SavedView\SavedViewTarget;
 use Illuminate\Database\ConnectionInterface;
@@ -27,7 +28,7 @@ final readonly class ListSmartProcessRecords
         private SmartProcessRepository $store,
         private ProjectionRepository $fields,
         private SmartProcessRecords $records,
-        private SavedViewCompilerPort $compiler,
+        private SavedViewCompiler $compiler,
         private SmartProcessQueryRepository $queries,
     ) {}
 
@@ -51,7 +52,7 @@ final readonly class ListSmartProcessRecords
         }
         $auth = $this->access->prepare($permission, schema: $paths, collection: true);
         if ($auth->companyId !== $admission->companyId) {
-            throw new SmartProcessProblem('authorization_denied', 403);
+            throw SmartProcessesProblems::fromCode('authorization_denied', 403);
         }
         $indexed = ProjectionField::readyMappings($fields);
         $trigram = null;
@@ -60,7 +61,7 @@ final readonly class ListSmartProcessRecords
             $path = 'data.'.$key;
             if (!isset($indexed[$path]) || !$fields[$key]->is_trgm_indexed || $auth->fields->hasChildren($path)
                 || $auth->fields->mode($path)->rank() < FieldPolicyMode::ReadOnly->rank()) {
-                throw new SmartProcessProblem('sp_invalid_search_field');
+                throw SmartProcessesProblems::fromCode('sp_invalid_search_field');
             }
             $trigram = [$indexed[$path]['id'], $term];
         }
@@ -75,7 +76,7 @@ final readonly class ListSmartProcessRecords
             $this->fields->lockSchema($db, $entity->field_schema_id);
             $current = $this->store->entity($db, $auth->companyId, $slug);
             if ($current->id !== $entity->id || $this->signature($this->fields->fields($db, $auth->companyId, $entity->field_schema_id)) !== $this->signature($fields)) {
-                throw new SmartProcessProblem('sp_schema_changed', 409);
+                throw SmartProcessesProblems::fromCode('sp_schema_changed', 409);
             }
             $rows = $this->queries->page($db, $auth->companyId, $entity->id, $first, $trigram);
             $phase = $first->phase;

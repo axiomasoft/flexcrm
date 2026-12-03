@@ -10,7 +10,7 @@ use FlexChassis\Outbox\Intent\UuidV7;
 use FlexChassis\Outbox\Writer\OutboxWriter;
 use FlexChassis\Wire\Client\WireDeadlineBudget;
 use FlexCrm\Modules\AiMetering\Application\Ports\MeteringLedger;
-use FlexCrm\Modules\AiMetering\Domain\MeteringProblem;
+use FlexCrm\Modules\AiMetering\Domain\Problems\AiMeteringProblems;
 use FlexCrm\Modules\AiMetering\Domain\MeteringRequest;
 use FlexCrm\Modules\AiMetering\Domain\MeteringScope;
 use FlexCrm\Modules\AiMetering\Domain\ProviderReceipt;
@@ -39,7 +39,7 @@ final readonly class PostgresMeteringLedger implements MeteringLedger
             $query->lock('for share of r nowait');
         }
         if ($query->first(['a.id']) === null) {
-            throw new MeteringProblem('invalid_tenant_binding', 403, 'Wire context does not match the active account route.');
+            throw AiMeteringProblems::invalidTenantBinding();
         }
     }
 
@@ -53,7 +53,7 @@ final readonly class PostgresMeteringLedger implements MeteringLedger
             $db->selectOne("SELECT pg_catalog.set_config('lock_timeout', ?, true),
                 pg_catalog.set_config('statement_timeout', ?, true)", [$ms.'ms', ($deadline?->statementTimeoutMs() ?? 5000).'ms'], false);
             if ($db->scalar('SELECT pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended(?, 73141))', [$attempt], false) !== true) {
-                throw new MeteringProblem('command_in_progress', 409, 'The AI metering attempt is in progress.');
+                throw AiMeteringProblems::commandInProgress('The AI metering attempt is in progress.');
             }
             if ($deadline !== null) {
                 $this->assertBinding($scope);
@@ -80,7 +80,7 @@ final readonly class PostgresMeteringLedger implements MeteringLedger
             return null;
         }
         if ($row === null) {
-            throw new MeteringProblem('reservation_unavailable', 404, 'The AI metering reservation is unavailable.');
+            throw AiMeteringProblems::reservationUnavailable();
         }
 
         return $row;
@@ -94,10 +94,10 @@ final readonly class PostgresMeteringLedger implements MeteringLedger
         ]);
 
         if ($inserted !== 1) {
-            throw MeteringProblem::conflict();
+            throw AiMeteringProblems::conflict();
         }
 
-        return $this->record($scope, $attempt) ?? throw MeteringProblem::unavailable();
+        return $this->record($scope, $attempt) ?? throw AiMeteringProblems::unavailable();
     }
 
     public function update(stdClass $record, string $state, array $fields = []): void
@@ -105,7 +105,7 @@ final readonly class PostgresMeteringLedger implements MeteringLedger
         $changed = $this->table('cllm_metering_records')->where('id', $record->id)->where('state', $record->state)
             ->update(['state' => $state, 'updated_at' => $this->database->connection()->raw('pg_catalog.clock_timestamp()')] + $fields);
         if ($changed !== 1) {
-            throw MeteringProblem::conflict();
+            throw AiMeteringProblems::conflict();
         }
         $delta = (int) in_array($state, self::UNRESOLVED, true) - (int) in_array($record->state, self::UNRESOLVED, true);
         if ($delta !== 0) {
@@ -122,7 +122,7 @@ final readonly class PostgresMeteringLedger implements MeteringLedger
         }
         $this->table('cllm_policy_accounts')->insertOrIgnore(['account_id' => $scope->account]);
 
-        return $policies->lockForUpdate()->first() ?? throw MeteringProblem::unavailable();
+        return $policies->lockForUpdate()->first() ?? throw AiMeteringProblems::unavailable();
     }
 
     public function route(MeteringScope $scope): stdClass
@@ -131,7 +131,7 @@ final readonly class PostgresMeteringLedger implements MeteringLedger
             ->where(fn (Builder $q) => $q->where('company_id', $scope->company)->orWhereNull('company_id'))
             ->orderByRaw('company_id IS NULL')->first();
         if ($row === null || $row->is_active !== true) {
-            throw MeteringProblem::exhausted();
+            throw AiMeteringProblems::exhausted();
         }
 
         return $row;
@@ -183,7 +183,7 @@ final readonly class PostgresMeteringLedger implements MeteringLedger
                 );
                 $published = $writer->write($this->database->connection(), $event);
                 if ($published->eventId !== $event->eventId) {
-                    throw MeteringProblem::unavailable();
+                    throw AiMeteringProblems::unavailable();
                 }
             }
         }
@@ -193,7 +193,7 @@ final readonly class PostgresMeteringLedger implements MeteringLedger
     {
         $query = $this->table('cllm_external_effect_intents')->where('metering_record_id', $record->id)->where('effect_kind', $kind);
         if ($kind === 'renew') {
-            $query->where('wire_effect_key', $this->wireEffectKey($request, $kind) ?? throw MeteringProblem::conflict());
+            $query->where('wire_effect_key', $this->wireEffectKey($request, $kind) ?? throw AiMeteringProblems::conflict());
         }
         $row = $query->first();
         if ($row !== null) {
@@ -216,10 +216,10 @@ final readonly class PostgresMeteringLedger implements MeteringLedger
                 'pending_credits_minor' => $credits, 'state' => 'pending', 'request_sha256' => $request->digest,
                 'request_json' => json_encode((object) $data, JSON_THROW_ON_ERROR),
             ]);
-            $intent = $this->intent($record, $kind, $request) ?? throw MeteringProblem::conflict();
+            $intent = $this->intent($record, $kind, $request) ?? throw AiMeteringProblems::conflict();
         }
         if (!hash_equals($intent->request_sha256, $request->digest) || $intent->wire_effect_key !== $wireKey) {
-            throw MeteringProblem::conflict();
+            throw AiMeteringProblems::conflict();
         }
 
         return $intent;
@@ -237,7 +237,7 @@ final readonly class PostgresMeteringLedger implements MeteringLedger
             'updated_at' => $this->database->connection()->raw('pg_catalog.clock_timestamp()'),
         ]);
         if ($changed !== 1) {
-            throw MeteringProblem::conflict();
+            throw AiMeteringProblems::conflict();
         }
     }
 
@@ -250,7 +250,7 @@ final readonly class PostgresMeteringLedger implements MeteringLedger
         ]);
         $stored = $receipts->where('metering_record_id', $record->id)->first();
         if ($stored === null || $stored->physical_call_id !== $receipt->physicalCall || $stored->receipt_sha256 !== $receipt->digest) {
-            throw MeteringProblem::conflict();
+            throw AiMeteringProblems::conflict();
         }
     }
 

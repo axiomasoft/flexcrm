@@ -5,19 +5,20 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Sales\Infrastructure\Persistence\Repositories;
 
 use DateTimeImmutable;
-use FlexCrm\Modules\Sales\Contracts\MeetingActivitySyncPort;
-use FlexCrm\Modules\Sales\Contracts\CrmProblem;
+use FlexCrm\Modules\Sales\Contracts\MeetingActivitySync;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
 use FlexCrm\Modules\Sales\Contracts\TimelineEntryDto;
-use FlexCrm\Modules\Sales\Contracts\TimelineWriterPort;
+use FlexCrm\Modules\Sales\Contracts\TimelineWriter;
 use FlexCrm\Modules\Sales\Domain\Timeline\TimelineTarget;
 use FlexCrm\Modules\Sales\Domain\Timeline\TimelineVisibility;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Str;
 
-final readonly class PgMeetingActivityRepository implements MeetingActivitySyncPort
+final readonly class PgMeetingActivityRepository implements MeetingActivitySync
 {
-    public function __construct(private TimelineWriterPort $timeline) {}
+    public function __construct(private TimelineWriter $timeline) {}
 
     public function dealFacts(Connection $db, string $id, bool $lock = false): ?array
     {
@@ -85,14 +86,14 @@ final readonly class PgMeetingActivityRepository implements MeetingActivitySyncP
             sourceRefType: 'activity', sourceRefId: $id, title: $values['subject'],
         ));
         if ($cursor->id === '') {
-            throw new CrmProblem('command_in_progress', 409, 'Retry the meeting command.', true);
+            throw SalesProblems::fromCode('command_in_progress', 409, 'Retry the meeting command.', true);
         }
 
         return $id;
     }
 
-    private function mismatch(): CrmProblem
+    private function mismatch(): DomainProblem
     {
-        return new CrmProblem('cross_company_pairing_forbidden', 422, 'The meeting and CRM record must belong to the same company.');
+        return SalesProblems::fromCode('cross_company_pairing_forbidden', 422, 'The meeting and CRM record must belong to the same company.');
     }
 }

@@ -6,9 +6,9 @@ namespace FlexCrm\Modules\Tasks\Application\Task\Services;
 
 use Closure;
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
-use FlexCrm\Modules\Tasks\Application\SavedView\SavedViewVisibilityPort;
+use FlexCrm\Modules\Tasks\Application\SavedView\SavedViewVisibility;
 use FlexCrm\Modules\Tasks\Application\Task\Ports\TaskRepository;
 use FlexCrm\Modules\Tasks\Domain\SavedView\SavedViewTarget;
 use FlexCrm\Modules\Tasks\Domain\Task\TaskRuleViolation;
@@ -21,9 +21,9 @@ final readonly class TaskAccess
 
     public function __construct(
         private ScopedDatabasePort $db,
-        private AccessPipelinePort $access,
+        private AccessPipeline $access,
         private TaskRepository $tasks,
-        private ?SavedViewVisibilityPort $visibility = null,
+        private ?SavedViewVisibility $visibility = null,
     ) {}
 
     public function actor(): string

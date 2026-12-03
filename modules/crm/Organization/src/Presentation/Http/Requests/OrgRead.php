@@ -4,10 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Presentation\Http\Requests;
 
-use FlexCrm\Modules\Organization\Contracts\AccessProofContract;
-use FlexCrm\Modules\Organization\Application\Ports\OrgTransactionPort;
+use FlexCrm\Modules\Organization\Domain\Problems\OrganizationProblems;
+use FlexCrm\Modules\Organization\Contracts\AccessProof;
+use FlexCrm\Modules\Organization\Application\Ports\OrgTransaction;
 use FlexCrm\Modules\Organization\Contracts\Data\OrgActorContext;
-use FlexCrm\Modules\Organization\Application\Ports\OrgDirectoryRepositoryPort;
+use FlexCrm\Modules\Organization\Application\Ports\OrgDirectoryRepository;
 use FlexCrm\Modules\Organization\Presentation\Http\Resources\OrgResource;
 use FlexCrm\Modules\Organization\Presentation\Http\Support\OpaqueCursorCodec;
 use Illuminate\Http\Request;
@@ -21,8 +22,8 @@ final readonly class OrgRead
     ];
 
     public function __construct(
-        private OrgDirectoryRepositoryPort $directory,
-        private OrgTransactionPort $transactions,
+        private OrgDirectoryRepository $directory,
+        private OrgTransaction $transactions,
         private OpaqueCursorCodec $cursors,
     ) {}
 
@@ -52,7 +53,7 @@ final readonly class OrgRead
     public function one(string $collection, string $id, bool $lock = false): array
     {
         return $this->directory->one($collection, $id, $lock)
-            ?? throw new OrgProblem('resource_not_found', 404);
+            ?? throw OrganizationProblems::fromCode('resource_not_found', 404);
     }
 
     public function project(Request $request, string $collection, array $row): array
@@ -62,7 +63,7 @@ final readonly class OrgRead
 
     public static function cursorScope(Request $request, OrgActorContext $actor, string $collection): string
     {
-        $proof = $request->attributes->get(AccessProofContract::REQUEST_ATTRIBUTE);
+        $proof = $request->attributes->get(AccessProof::REQUEST_ATTRIBUTE);
 
         return hash('sha256', json_encode([
             $actor->accountId, $actor->companyId, $actor->actorId, $actor->activeRoleId, $actor->companyMode,

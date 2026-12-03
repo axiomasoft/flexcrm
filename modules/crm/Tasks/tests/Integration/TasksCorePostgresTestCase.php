@@ -10,7 +10,7 @@ use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexChassis\Runtime\PostgresIdentity;
 use FlexChassis\Wire\WireError;
 use FlexCrm\Modules\Tasks\Domain\Task\TaskRuleViolation;
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
 use FlexCrm\Modules\Access\Contracts\ResolvedFieldPolicy;
 use FlexCrm\Modules\Tasks\Application\Kpi\Services\TaskPerformanceProjector;
@@ -35,7 +35,7 @@ abstract class TasksCorePostgresTestCase extends WakeupAndSavedViewsPostgresTest
             ->insertGetId($input + ['company_id' => $this->company, 'author_id' => $this->actor, 'assignee_id' => $assignee, 'title' => 'Task']));
     }
 
-    /** @return array{ScopedDatabasePort, AccessPipelinePort, TaskAccess, PgTaskRepository, TaskPerformanceProjector, OutboxTaskEventPublisher} */
+    /** @return array{ScopedDatabasePort, AccessPipeline, TaskAccess, PgTaskRepository, TaskPerformanceProjector, OutboxTaskEventPublisher} */
     protected function services(string $actor, ?PostgresConnection $connection = null, bool $canAccept = false, string $roleSlug = 'owner'): array
     {
         $connection ??= $this->runtime;
@@ -53,7 +53,7 @@ abstract class TasksCorePostgresTestCase extends WakeupAndSavedViewsPostgresTest
             );
         });
         $db->method('connection')->willReturn($connection);
-        $access = $this->createStub(AccessPipelinePort::class);
+        $access = $this->createStub(AccessPipeline::class);
         $access->method('prepare')->willReturnCallback(function (string $permission) use ($connection, $actor, $canAccept, $roleSlug): PreparedAuthorization {
             self::assertSame(0, $connection->transactionLevel());
             if ($permission === 'tsk.task.accept' && !$canAccept) {

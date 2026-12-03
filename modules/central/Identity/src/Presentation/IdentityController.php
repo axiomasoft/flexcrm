@@ -15,13 +15,14 @@ use FlexCrm\Modules\Identity\Application\Actions\RotateSessionAction;
 use FlexCrm\Modules\Identity\Application\Actions\SwitchAccountAction;
 use FlexCrm\Modules\Identity\Application\Actions\UpdateProfileAction;
 use FlexCrm\Modules\Identity\Application\Ed25519AssertionIssuer;
-use FlexCrm\Modules\Identity\Application\Ports\ClockPort;
-use FlexCrm\Modules\Identity\Application\Ports\MembershipRepositoryPort;
-use FlexCrm\Modules\Identity\Application\Ports\PersonalAccessTokenRepositoryPort;
+use FlexCrm\Modules\Identity\Application\Ports\Clock;
+use FlexCrm\Modules\Identity\Application\Ports\MembershipRepository;
+use FlexCrm\Modules\Identity\Application\Ports\PersonalAccessTokenRepository;
 use FlexCrm\Modules\Identity\Contracts\PatAuthorization;
 use FlexCrm\Modules\Identity\Contracts\TenantInvitationAcceptor;
 use FlexCrm\Modules\Identity\Domain\Identifier;
-use FlexCrm\Modules\Identity\Domain\IdentityProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Identity\Domain\Problems\IdentityProblems;
 use FlexCrm\Modules\Identity\Domain\PatPolicy;
 use FlexCrm\Modules\Identity\Infrastructure\FlexCrmPersonalAccessToken;
 use FlexCrm\Modules\Identity\Infrastructure\IdentityAuthBindings;
@@ -35,9 +36,9 @@ final readonly class IdentityController
     private const ID_RULE = 'regex:'.Identifier::UUID_V7;
 
     public function __construct(
-        private MembershipRepositoryPort $memberships,
-        private PersonalAccessTokenRepositoryPort $tokens,
-        private ClockPort $clock,
+        private MembershipRepository $memberships,
+        private PersonalAccessTokenRepository $tokens,
+        private Clock $clock,
         private RestCommands $commands,
         private Ed25519AssertionIssuer $assertions,
         private RotateSessionAction $rotateSession,
@@ -68,7 +69,7 @@ final readonly class IdentityController
         } elseif ($pat instanceof FlexCrmPersonalAccessToken) {
             $this->revokeTokenAction->execute($this->actor($request), $pat->account_id, $pat->id);
         } else {
-            throw new IdentityProblem('session_required', 403);
+            throw IdentityProblems::forCode('session_required', 403);
         }
         IdentityAuthBindings::clearSession($request);
 
@@ -83,7 +84,7 @@ final readonly class IdentityController
         if (($pat !== null && !$pat->can('identity.logout_all'))
             || (isset($claims['pat_id']) && !in_array('identity.logout_all', $claims['abilities'] ?? [], true))
             || isset($claims['impersonation_grant_id'])) {
-            throw new IdentityProblem('ability_required', 403);
+            throw IdentityProblems::forCode('ability_required', 403);
         }
         $this->revokeAllSessions->execute($this->actor($request), (bool) ($input['include_tokens'] ?? false));
         IdentityAuthBindings::clearSession($request);
@@ -97,7 +98,7 @@ final readonly class IdentityController
         $claims = $request->attributes->get('idp.assertion');
         $session = $request->attributes->get('idp.session');
         if (($pat !== null && !$pat->can('identity.me')) || (isset($claims['pat_id']) && !in_array('identity.me', $claims['abilities'] ?? [], true))) {
-            throw new IdentityProblem('ability_required', 403);
+            throw IdentityProblems::forCode('ability_required', 403);
         }
 
         return response()->json($this->getProfile->execute($this->actor($request)) + [
@@ -123,7 +124,7 @@ final readonly class IdentityController
         try {
             $signing = $this->assertions->prepare();
         } catch (\Throwable) {
-            throw new IdentityProblem('identity_proof_unavailable', 503);
+            throw IdentityProblems::forCode('identity_proof_unavailable', 503);
         }
         try {
             [$result, $replayed] = $this->commands->execute($actor, 'switch-account:'.$session, $idempotencyKey, $input,
@@ -150,7 +151,7 @@ final readonly class IdentityController
             'locale' => 'sometimes|required|string|max:24', 'timezone' => 'sometimes|required|string|max:64|timezone',
         ]);
         if ($input === []) {
-            throw new IdentityProblem('validation_failed', 422);
+            throw IdentityProblems::forCode('validation_failed', 422);
         }
         [$result, $replayed] = $this->commands->execute($this->actor($request), 'update-profile', $this->idempotencyKey($request),
             $input, fn (): array => $this->updateProfileAction->execute($this->actor($request), $input));
@@ -163,7 +164,7 @@ final readonly class IdentityController
         $input = $request->validate(['invitation_token' => 'required|string|max:8192']);
         $key = $this->idempotencyKey($request);
         if (!app()->bound(TenantInvitationAcceptor::class)) {
-            throw new IdentityProblem('tenant_invitation_unavailable', 503);
+            throw IdentityProblems::forCode('tenant_invitation_unavailable', 503);
         }
 
         return response()->json($this->acceptInvitationAction->execute($this->actor($request), $input['invitation_token'],
@@ -184,7 +185,7 @@ final readonly class IdentityController
         $abilities = PatPolicy::abilities($request->input('abilities'));
         $ttl = PatPolicy::ttl($request->exists('ttl_seconds') ? $request->input('ttl_seconds') : PatPolicy::DEFAULT_TTL);
         if (!app()->bound(PatAuthorization::class)) {
-            throw new IdentityProblem('tenant_token_authority_unavailable', 503);
+            throw IdentityProblems::forCode('tenant_token_authority_unavailable', 503);
         }
         app(PatAuthorization::class)->authorize($actor, $account, $input['company_id'], $input['active_role_id'], $abilities);
         [$result, $replayed] = $this->commands->execute($actor, 'issue-token:'.$account, $key, $input + ['abilities' => $abilities, 'ttl_seconds' => $ttl],
@@ -212,7 +213,7 @@ final readonly class IdentityController
     {
         $account = $request->attributes->get('idp.account');
 
-        return is_string($account) ? $account : throw new IdentityProblem('account_scope_required', 403);
+        return is_string($account) ? $account : throw IdentityProblems::forCode('account_scope_required', 403);
     }
 
     private function actor(Request $request): string
@@ -225,7 +226,7 @@ final readonly class IdentityController
         $key = $request->header('Idempotency-Key');
 
         return is_string($key) && preg_match('/\A[A-Za-z0-9:._-]{1,128}\z/', $key) === 1
-            ? $key : throw new IdentityProblem('invalid_idempotency_key', 422);
+            ? $key : throw IdentityProblems::forCode('invalid_idempotency_key', 422);
     }
 
     private function result(array $body, bool $replayed, int $status = 200): Response

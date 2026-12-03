@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Application\Actions;
 
-use FlexCrm\Modules\Organization\Application\Ports\OrgSettingsRepositoryPort;
-use FlexCrm\Modules\Organization\Application\Ports\OrgTransactionPort;
-use FlexCrm\Modules\Organization\Application\Ports\SettingManifestDefaultsPort;
-use FlexCrm\Modules\Organization\Application\Ports\SettingsCachePort;
-use FlexCrm\Modules\Organization\Application\Ports\SettingsCipherPort;
+use FlexCrm\Modules\Organization\Domain\Problems\OrganizationProblems;
+use FlexCrm\Modules\Organization\Application\Ports\OrgSettingsRepository;
+use FlexCrm\Modules\Organization\Application\Ports\OrgTransaction;
+use FlexCrm\Modules\Organization\Application\Ports\SettingManifestDefaults;
+use FlexCrm\Modules\Organization\Application\Ports\SettingsCache;
+use FlexCrm\Modules\Organization\Application\Ports\SettingsCipher;
 use FlexCrm\Modules\Organization\Application\Services\OrgSettingsScopeGuard;
 use FlexCrm\Modules\Organization\Contracts\Data\ResolvedSetting;
-use FlexCrm\Modules\Organization\Contracts\Exceptions\OrgValidationException;
 use FlexCrm\Modules\Organization\Domain\OrgIdentifier;
 use FlexCrm\Modules\Organization\Domain\SettingKey;
 use FlexCrm\Modules\Organization\Domain\SettingScopeLevel;
@@ -20,11 +20,11 @@ use FlexCrm\Modules\Organization\Domain\SettingsCascadeResolver;
 final readonly class ResolveOrgSettingsAction
 {
     public function __construct(
-        private OrgTransactionPort $tx,
-        private OrgSettingsRepositoryPort $settings,
-        private SettingsCipherPort $cipher,
-        private SettingsCachePort $cache,
-        private SettingManifestDefaultsPort $manifestDefaults,
+        private OrgTransaction $tx,
+        private OrgSettingsRepository $settings,
+        private SettingsCipher $cipher,
+        private SettingsCache $cache,
+        private SettingManifestDefaults $manifestDefaults,
         private SettingsCascadeResolver $resolver = new SettingsCascadeResolver(),
     ) {}
 
@@ -40,7 +40,7 @@ final readonly class ResolveOrgSettingsAction
         $uid = $userId !== null ? OrgIdentifier::assertUuid($userId, 'user_id') : null;
 
         if ($uid !== null && $cid === null) {
-            throw new OrgValidationException('User-level settings lookup requires company_id.');
+            throw OrganizationProblems::validationFailed('User-level settings lookup requires company_id.');
         }
 
         $read = function () use ($aid, $key, $cid, $uid): ?ResolvedSetting {
@@ -88,7 +88,7 @@ final readonly class ResolveOrgSettingsAction
             return $entry;
         }
         if (!is_array($entry['value'])) {
-            throw new OrgValidationException('Corrupted sensitive setting envelope.');
+            throw OrganizationProblems::validationFailed('Corrupted sensitive setting envelope.');
         }
 
         return [

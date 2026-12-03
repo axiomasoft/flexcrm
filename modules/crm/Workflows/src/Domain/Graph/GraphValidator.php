@@ -6,7 +6,8 @@ namespace FlexCrm\Modules\Workflows\Domain\Graph;
 
 use FlexCrm\Modules\Workflows\Domain\Approval\ApprovalSpec;
 use FlexCrm\Modules\Workflows\Domain\Expression\SafeExprAst;
-use FlexCrm\Modules\Workflows\Domain\Runtime\WorkflowProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Workflows\Domain\Problems\WorkflowsProblems;
 
 final class GraphValidator
 {
@@ -22,7 +23,7 @@ final class GraphValidator
         $nodes = $document['nodes'] ?? null;
         $edges = $document['edges'] ?? null;
         if (!is_array($nodes) || !array_is_list($nodes) || !is_array($edges) || !array_is_list($edges)) {
-            throw new WorkflowProblem('WFL_GRAPH_INVALID_SHAPE');
+            throw WorkflowsProblems::fromCode('WFL_GRAPH_INVALID_SHAPE');
         }
         $this->quota(count($nodes) > 100 || count($edges) > 200);
         $ids = $starts = $ends = [];
@@ -30,7 +31,7 @@ final class GraphValidator
             $id = $node['id'] ?? null;
             $type = $node['type'] ?? null;
             if (!self::identifier($id) || isset($ids[$id]) || !in_array($type, self::TYPES, true)) {
-                throw new WorkflowProblem('WFL_GRAPH_INVALID_NODE');
+                throw WorkflowsProblems::fromCode('WFL_GRAPH_INVALID_NODE');
             }
             $ids[$id] = true;
             if ($type === 'start') {
@@ -46,14 +47,14 @@ final class GraphValidator
             $from = $edge['from'] ?? null;
             $to = $edge['to'] ?? null;
             if (!is_string($from) || !is_string($to) || !isset($ids[$from], $ids[$to]) || isset($seen[$from][$to])) {
-                throw new WorkflowProblem('WFL_GRAPH_INVALID_EDGE');
+                throw WorkflowsProblems::fromCode('WFL_GRAPH_INVALID_EDGE');
             }
             $seen[$from][$to] = true;
             $incoming[$to]++;
         }
         // 2. Require exactly one start without inbound edges and a successful terminal.
         if (count($starts) !== 1 || $incoming[$starts[0]] !== 0 || $ends === []) {
-            throw new WorkflowProblem('WFL_GRAPH_INVALID_TERMINALS');
+            throw WorkflowsProblems::fromCode('WFL_GRAPH_INVALID_TERMINALS');
         }
         $document['expression_schema'] = $variables;
         $graph = new WorkflowGraph($document);
@@ -71,7 +72,7 @@ final class GraphValidator
         // 8–10. Validate approvers, bounded rework and supported node configuration.
         $rounds = $document['max_rework_rounds'] ?? 10;
         if (!is_int($rounds) || $rounds < 1 || $rounds > 25) {
-            throw new WorkflowProblem('WFL_GRAPH_INVALID_REWORK');
+            throw WorkflowsProblems::fromCode('WFL_GRAPH_INVALID_REWORK');
         }
         foreach ($graph->nodes as $node) {
             $this->validateConfiguration($node, $roleExists, $actions);
@@ -91,7 +92,7 @@ final class GraphValidator
                 default => $count === 1,
             };
             if (!$valid) {
-                throw new WorkflowProblem('WFL_GRAPH_DEAD_END');
+                throw WorkflowsProblems::fromCode('WFL_GRAPH_DEAD_END');
             }
             $this->quota($type === 'fork' && $count > 10);
         }
@@ -113,7 +114,7 @@ final class GraphValidator
             }
         }
         if (count($order) !== count($graph->nodes)) {
-            throw new WorkflowProblem('WFL_GRAPH_CYCLE');
+            throw WorkflowsProblems::fromCode('WFL_GRAPH_CYCLE');
         }
 
         return $order;
@@ -124,7 +125,7 @@ final class GraphValidator
         $reachable = [$graph->start => true];
         foreach ($order as $id) {
             if (!isset($reachable[$id])) {
-                throw new WorkflowProblem('WFL_GRAPH_UNREACHABLE');
+                throw WorkflowsProblems::fromCode('WFL_GRAPH_UNREACHABLE');
             }
             foreach ($graph->outgoing[$id] ?? [] as $edge) {
                 $reachable[$edge['to']] = true;
@@ -150,7 +151,7 @@ final class GraphValidator
             $join = $node['join'] ?? null;
             if (!is_string($join) || ($graph->nodes[$join]['type'] ?? null) !== 'join'
                 || !isset($postdominators[$id][$join]) || isset($joinOwners[$join])) {
-                throw new WorkflowProblem('WFL_GRAPH_INVALID_JOIN');
+                throw WorkflowsProblems::fromCode('WFL_GRAPH_INVALID_JOIN');
             }
             $joinOwners[$join] = true;
             $branchMembers = [$id => true];
@@ -168,7 +169,7 @@ final class GraphValidator
                         continue;
                     }
                     if (isset($branchMembers[$cursor])) {
-                        throw new WorkflowProblem('WFL_GRAPH_INVALID_JOIN');
+                        throw WorkflowsProblems::fromCode('WFL_GRAPH_INVALID_JOIN');
                     }
                     $visited[$cursor] = true;
                     foreach ($graph->outgoing[$cursor] as $next) {
@@ -178,7 +179,7 @@ final class GraphValidator
                 $branchMembers += $visited;
             }
             if ($joinInputs !== $incoming[$join]) {
-                throw new WorkflowProblem('WFL_GRAPH_INVALID_JOIN');
+                throw WorkflowsProblems::fromCode('WFL_GRAPH_INVALID_JOIN');
             }
             foreach ($graph->outgoing as $from => $edges) {
                 if (isset($branchMembers[$from])) {
@@ -186,14 +187,14 @@ final class GraphValidator
                 }
                 foreach ($edges as $edge) {
                     if ($edge['to'] !== $id && isset($branchMembers[$edge['to']])) {
-                        throw new WorkflowProblem('WFL_GRAPH_INVALID_JOIN');
+                        throw WorkflowsProblems::fromCode('WFL_GRAPH_INVALID_JOIN');
                     }
                 }
             }
         }
         foreach ($graph->nodes as $id => $node) {
             if ($node['type'] === 'join' && !isset($joinOwners[$id])) {
-                throw new WorkflowProblem('WFL_GRAPH_INVALID_JOIN');
+                throw WorkflowsProblems::fromCode('WFL_GRAPH_INVALID_JOIN');
             }
         }
     }
@@ -229,19 +230,19 @@ final class GraphValidator
                 break;
             case 'action':
                 if (!in_array($node['action'] ?? null, $actions, true)) {
-                    throw new WorkflowProblem('WFL_GRAPH_INVALID_ACTION');
+                    throw WorkflowsProblems::fromCode('WFL_GRAPH_INVALID_ACTION');
                 }
                 break;
             case 'timer':
                 $seconds = $node['delay_seconds'] ?? null;
                 if (!is_int($seconds) || $seconds < 1 || $seconds > 31_536_000) {
-                    throw new WorkflowProblem('WFL_GRAPH_INVALID_TIMER');
+                    throw WorkflowsProblems::fromCode('WFL_GRAPH_INVALID_TIMER');
                 }
                 break;
             case 'wait_event':
             case 'wait_callback':
                 if (!self::identifier($node['signal'] ?? null)) {
-                    throw new WorkflowProblem('WFL_GRAPH_INVALID_SIGNAL');
+                    throw WorkflowsProblems::fromCode('WFL_GRAPH_INVALID_SIGNAL');
                 }
                 break;
         }
@@ -256,7 +257,7 @@ final class GraphValidator
     private function quota(bool $exceeded): void
     {
         if ($exceeded) {
-            throw new WorkflowProblem('wfl_graph_quota_exceeded');
+            throw WorkflowsProblems::fromCode('wfl_graph_quota_exceeded');
         }
     }
 }

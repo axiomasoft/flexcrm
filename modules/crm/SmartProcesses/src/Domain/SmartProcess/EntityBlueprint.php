@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\SmartProcesses\Domain\SmartProcess;
 
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\SmartProcesses\Domain\Problems\SmartProcessesProblems;
 use FlexCrm\Modules\SmartProcesses\Domain\Schema\CustomFieldValidator;
 use FlexCrm\Modules\SmartProcesses\Domain\Schema\FieldType;
 
@@ -21,7 +23,7 @@ final class EntityBlueprint
         if (array_diff(array_keys($input), [...self::PROPERTIES, 'fields', 'stages']) !== []
             || ($create && (!self::slug($input['slug'] ?? null) || ($input['slug'] ?? null) === 'entity' || !isset($input['name'])))
             || (!$create && ($input === [] || array_key_exists('slug', $input) || array_key_exists('fields', $input)))) {
-            throw new SmartProcessProblem('sp_invalid_entity');
+            throw SmartProcessesProblems::fromCode('sp_invalid_entity');
         }
         foreach ($input as $key => $value) {
             $valid = match ($key) {
@@ -35,7 +37,7 @@ final class EntityBlueprint
                 default => false,
             };
             if (!$valid) {
-                throw new SmartProcessProblem('sp_invalid_entity');
+                throw SmartProcessesProblems::fromCode('sp_invalid_entity');
             }
         }
         foreach ($input['fields'] ?? [] as $field) {
@@ -55,18 +57,18 @@ final class EntityBlueprint
                 || !self::slugs($stage['required_field_keys'] ?? []) || !self::slugs($stage['allowed_next'] ?? [])
                 || array_diff($stage['required_field_keys'] ?? [], $fieldKeys) !== []
                 || (isset($stage['on_enter_proc_def_id']) && !CustomFieldValidator::uuid($stage['on_enter_proc_def_id']))) {
-                throw new SmartProcessProblem('sp_invalid_stage_definition');
+                throw SmartProcessesProblems::fromCode('sp_invalid_stage_definition');
             }
             $slugs[$stage['slug']] = true;
             $initial += (int) ($stage['kind'] === 'initial');
         }
         if ($initial !== 1) {
-            throw new SmartProcessProblem('sp_initial_stage_required');
+            throw SmartProcessesProblems::fromCode('sp_initial_stage_required');
         }
         foreach ($stages as $stage) {
             $allowed = $stage['allowed_next'] ?? [];
             if (array_diff($allowed, array_keys($slugs)) !== [] || in_array($stage['slug'], $allowed, true)) {
-                throw new SmartProcessProblem('sp_invalid_stage_definition');
+                throw SmartProcessesProblems::fromCode('sp_invalid_stage_definition');
             }
         }
     }
@@ -77,11 +79,11 @@ final class EntityBlueprint
             || array_diff(array_keys($field), ['key', 'type', 'required', 'required_on_statuses', 'options', 'default', 'is_indexed', 'is_unique', 'is_trgm_indexed']) !== []
             || !self::slug($field['key'] ?? null) || !is_string($field['type'] ?? null) || FieldType::tryFrom($field['type']) === null
             || !self::slugs($field['required_on_statuses'] ?? []) || !is_array($field['options'] ?? [])) {
-            throw new SmartProcessProblem('sp_invalid_field_definition');
+            throw SmartProcessesProblems::fromCode('sp_invalid_field_definition');
         }
         foreach (['required', 'is_indexed', 'is_unique', 'is_trgm_indexed'] as $flag) {
             if (array_key_exists($flag, $field) && !is_bool($field[$flag])) {
-                throw new SmartProcessProblem('sp_invalid_field_definition');
+                throw SmartProcessesProblems::fromCode('sp_invalid_field_definition');
             }
         }
     }

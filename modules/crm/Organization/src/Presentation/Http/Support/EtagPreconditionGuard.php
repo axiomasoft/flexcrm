@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Presentation\Http\Support;
 
+use FlexCrm\Modules\Organization\Domain\Problems\OrganizationProblems;
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
-use FlexCrm\Modules\Organization\Presentation\Http\Requests\OrgProblem;
 
 final readonly class EtagPreconditionGuard
 {
@@ -21,11 +21,11 @@ final readonly class EtagPreconditionGuard
     public function assertMatch(?string $ifMatch, string $tag): void
     {
         if ($ifMatch === null) {
-            throw new OrgProblem('precondition_required', 428);
+            throw OrganizationProblems::fromCode('precondition_required', 428);
         }
 
         if (!hash_equals($tag, $ifMatch)) {
-            throw new OrgProblem('precondition_failed', 412);
+            throw OrganizationProblems::fromCode('precondition_failed', 412);
         }
     }
 }

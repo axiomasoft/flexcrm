@@ -8,7 +8,8 @@ use DateTimeImmutable;
 use FlexCrm\Modules\AiMetering\Application\Ports\CreditReservations;
 use FlexCrm\Modules\AiMetering\Application\Ports\MeteringLedger;
 use FlexCrm\Modules\AiMetering\Application\Services\MeteringReservation;
-use FlexCrm\Modules\AiMetering\Domain\MeteringProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\AiMetering\Domain\Problems\AiMeteringProblems;
 use FlexCrm\Modules\AiMetering\Domain\MeteringRequest;
 use FlexCrm\Modules\AiMetering\Domain\MeteringResult;
 use stdClass;
@@ -110,8 +111,8 @@ final readonly class AuthorizeDispatchAction
         $plan = $this->reservation->plan($record);
         try {
             $route = $this->ledger->route($request->scope);
-        } catch (MeteringProblem $failure) {
-            if ($failure->status === 402) {
+        } catch (DomainProblem $failure) {
+            if ($failure->httpStatus() === 402) {
                 return false;
             }
             throw $failure;
@@ -125,7 +126,7 @@ final readonly class AuthorizeDispatchAction
 
     private function replay(stdClass $intent): MeteringResult
     {
-        $data = $intent->result ?? throw MeteringProblem::unavailable();
+        $data = $intent->result ?? throw AiMeteringProblems::unavailable();
         $data['replayed'] = true;
 
         return new MeteringResult($data, replayed: true);

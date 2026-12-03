@@ -10,12 +10,12 @@ use FlexChassis\Wire\WireOutcome;
 use FlexCrm\Modules\AgentRuntime\Infrastructure\Metering\ControLlmWireMeteringAdapter;
 use FlexCrm\Modules\AgentRuntime\Infrastructure\Metering\DispatchGuardStore;
 use FlexCrm\Modules\AgentRuntime\Infrastructure\Metering\DispatchOutcome;
-use FlexCrm\Modules\AgentRuntime\Infrastructure\Metering\MeteringWirePort;
+use FlexCrm\Modules\AgentRuntime\Infrastructure\Metering\MeteringWireGateway;
 use FlexCrm\Modules\AgentRuntime\Infrastructure\Metering\ReceiptStorage;
 
 final readonly class ReconcileMeteredDispatchAction
 {
-    public function __construct(private MeteringWirePort $wire, private ControLlmWireMeteringAdapter $metering,
+    public function __construct(private MeteringWireGateway $wire, private ControLlmWireMeteringAdapter $metering,
         private DispatchGuardStore $guards, private ReceiptStorage $receipts) {}
 
     /**

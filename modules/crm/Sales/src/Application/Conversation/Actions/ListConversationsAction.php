@@ -4,10 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Sales\Application\Conversation\Actions;
 
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
-use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcerPort;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
+use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer;
 use FlexCrm\Modules\Sales\Application\Conversation\Ports\ConversationRepository;
-use FlexCrm\Modules\Sales\Contracts\CrmProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
 
 final readonly class ListConversationsAction
 {
@@ -17,8 +18,8 @@ final readonly class ListConversationsAction
     ];
 
     public function __construct(
-        private AccessPipelinePort $access,
-        private FieldPolicyEnforcerPort $fields,
+        private AccessPipeline $access,
+        private FieldPolicyEnforcer $fields,
         private ConversationRepository $conversations,
     ) {}
 
@@ -28,7 +29,7 @@ final readonly class ListConversationsAction
         $auth = $this->access->prepare('crm.conversation.edit', self::FIELDS, collection: true);
         if (!in_array($auth->dataScope, ['company', 'holding_subtree', 'holding_all'], true)
             || $auth->condition !== [] || $auth->stageScope !== []) {
-            throw new CrmProblem('authorization_denied', 403, 'The conversation queue is unavailable.');
+            throw SalesProblems::fromCode('authorization_denied', 403, 'The conversation queue is unavailable.');
         }
 
         $rows = $this->access->execute($auth, fn ($db): array => $this->conversations->page($db, $auth->companyId, $department, $after));

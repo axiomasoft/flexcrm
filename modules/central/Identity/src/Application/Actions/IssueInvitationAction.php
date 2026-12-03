@@ -5,22 +5,22 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Identity\Application\Actions;
 
 use DateTimeInterface;
-use FlexCrm\Modules\Identity\Application\Ports\ClockPort;
-use FlexCrm\Modules\Identity\Application\Ports\IdGeneratorPort;
-use FlexCrm\Modules\Identity\Application\Ports\IdentityRepositoryPort;
-use FlexCrm\Modules\Identity\Application\Ports\InvitationRepositoryPort;
-use FlexCrm\Modules\Identity\Application\Ports\TransactionManagerPort;
+use FlexCrm\Modules\Identity\Application\Ports\Clock;
+use FlexCrm\Modules\Identity\Application\Ports\IdGenerator;
+use FlexCrm\Modules\Identity\Application\Ports\IdentityRepository;
+use FlexCrm\Modules\Identity\Application\Ports\InvitationRepository;
+use FlexCrm\Modules\Identity\Application\Ports\TransactionManager;
 use FlexCrm\Modules\Identity\Contracts\SignedIdentityTokens;
 
 final readonly class IssueInvitationAction
 {
     public function __construct(
-        private TransactionManagerPort $transactions,
-        private IdentityRepositoryPort $identities,
-        private InvitationRepositoryPort $invitations,
+        private TransactionManager $transactions,
+        private IdentityRepository $identities,
+        private InvitationRepository $invitations,
         private SignedIdentityTokens $signer,
-        private IdGeneratorPort $ids,
-        private ClockPort $clock,
+        private IdGenerator $ids,
+        private Clock $clock,
     ) {}
 
     /**

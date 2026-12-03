@@ -4,20 +4,20 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Application\Actions;
 
+use FlexCrm\Modules\Organization\Domain\Problems\OrganizationProblems;
 use FlexChassis\Kernel\Scope\ScopeMode;
-use FlexCrm\Modules\Organization\Application\Ports\OrgCachePort;
-use FlexCrm\Modules\Organization\Application\Ports\OrgMemberRepositoryPort;
-use FlexCrm\Modules\Organization\Application\Ports\OrgTransactionPort;
+use FlexCrm\Modules\Organization\Application\Ports\OrgCache;
+use FlexCrm\Modules\Organization\Application\Ports\OrgMemberRepository;
+use FlexCrm\Modules\Organization\Application\Ports\OrgTransaction;
 use FlexCrm\Modules\Organization\Contracts\Data\OrgActorContext;
-use FlexCrm\Modules\Organization\Contracts\HttpProblemException;
 use FlexCrm\Modules\Organization\Domain\OrgIdentifier;
 
 final readonly class ReconcileSeatsAction
 {
     public function __construct(
-        private OrgTransactionPort $transactions,
-        private OrgMemberRepositoryPort $members,
-        private ?OrgCachePort $cache = null,
+        private OrgTransaction $transactions,
+        private OrgMemberRepository $members,
+        private ?OrgCache $cache = null,
     ) {}
 
     public static function lockKey(string $account): string
@@ -29,7 +29,7 @@ final readonly class ReconcileSeatsAction
     public function execute(OrgActorContext $actor, ?string $limit): array
     {
         if (!$this->transactions->acquireAdvisoryXactLock(self::lockKey($actor->accountId))) {
-            throw new HttpProblemException('command_in_progress', 409, true);
+            throw OrganizationProblems::fromCode('command_in_progress', 409, true);
         }
 
         $result = $this->members->reconcileSeats($limit);
@@ -41,7 +41,7 @@ final readonly class ReconcileSeatsAction
     public function exchange(string $account, string $freeze, string $activate): int
     {
         if ($freeze === $activate || !OrgIdentifier::isUuidV7($freeze) || !OrgIdentifier::isUuidV7($activate)) {
-            throw new HttpProblemException('validation_failed', 422);
+            throw OrganizationProblems::fromCode('validation_failed', 422);
         }
 
         return $this->transactions->run(function () use ($account, $freeze, $activate): int {
@@ -49,7 +49,7 @@ final readonly class ReconcileSeatsAction
             if ($scope->accountId !== $account
                 || !in_array($scope->scopeMode, [ScopeMode::Scoped, ScopeMode::HoldingAll], true)
                 || $scope->activeRoleSlug !== 'company_owner') {
-                throw new HttpProblemException('tenant_scope_mismatch', 403);
+                throw OrganizationProblems::fromCode('tenant_scope_mismatch', 403);
             }
 
             $changed = $this->members->exchangeSeats($freeze, $activate);

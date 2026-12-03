@@ -25,7 +25,7 @@ use Billium\Usage\Enums\CompletenessStatus;
 use Billium\Usage\Internal\DatabaseUsage;
 use Brick\Math\BigInteger;
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
-use FlexCrm\Modules\Billing\Contracts\RlsContextScopePort;
+use FlexCrm\Modules\Billing\Contracts\RlsContextScope;
 use FlexCrm\Modules\Billing\Domain\UsageFactV2Mapper;
 use FlexCrm\Modules\Billing\Domain\WindowClosureAttestation;
 use FlexCrm\Modules\Billing\Infrastructure\BilliumOperationRunnerAdapter;
@@ -42,7 +42,7 @@ final readonly class BilliumUsageFactV2Ingester
         private OperationRunner $runner,
         private CallerContext $callers,
         private BilliumOptions $options,
-        private RlsContextScopePort $rls,
+        private RlsContextScope $rls,
         private JcsCanonicalizer $jcs,
         private UsageFactV2Mapper $mapper,
         private SourceCompletenessIntake $completeness,

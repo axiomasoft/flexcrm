@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Entitlements\Infrastructure\Wire;
 
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Wire\Client\WireDeadlineBudget;
 use FlexChassis\Wire\Server\WireCall;
 use FlexChassis\Wire\WireError;
@@ -15,7 +16,6 @@ use FlexChassis\Wire\WireResponse;
 use FlexChassis\Wire\WireResult;
 use FlexCrm\Modules\Entitlements\Application\Quotas\QuotaWireCommand;
 use FlexCrm\Modules\Entitlements\Application\Services\QuotaOperationService;
-use FlexCrm\Modules\Entitlements\Contracts\EntitlementProblem;
 use FlexCrm\Modules\Entitlements\Infrastructure\Database\CentralDatabase;
 use FlexCrm\Modules\Entitlements\Infrastructure\Repositories\SnapshotStore;
 use Illuminate\Database\DatabaseManager;
@@ -101,10 +101,10 @@ final readonly class QuotasWireEndpoint
             if ($outcome->replayed) {
                 $result = $result->asReplay();
             }
-        } catch (EntitlementProblem $problem) {
+        } catch (DomainProblem $problem) {
             $result = $this->failure(
                 $call,
-                new WireError($problem->errorCode, $problem->status, $problem->getMessage(), $problem->retryable, $problem->retryAfter),
+                new WireError($problem->legacyV1Code() ?? $problem->errorCode, $problem->httpStatus(), $problem->getMessage(), $problem->isRetryable(), $problem->retryAfterSeconds),
             );
         } catch (WireError $error) {
             $result = $this->failure($call, $error);

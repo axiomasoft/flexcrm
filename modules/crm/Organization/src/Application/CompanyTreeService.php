@@ -8,17 +8,17 @@ use FlexCrm\Modules\Organization\Application\Actions\ArchiveCompanyAction;
 use FlexCrm\Modules\Organization\Application\Actions\CreateCompanyAction;
 use FlexCrm\Modules\Organization\Application\Actions\MoveCompanySubtreeAction;
 use FlexCrm\Modules\Organization\Application\Actions\UpdateCompanyAction;
-use FlexCrm\Modules\Organization\Application\Ports\CompanyRepositoryPort;
-use FlexCrm\Modules\Organization\Application\Ports\OrgOutboxPort;
-use FlexCrm\Modules\Organization\Application\Ports\OrgTransactionPort;
-use FlexCrm\Modules\Organization\Application\Ports\UuidGeneratorPort;
-use FlexCrm\Modules\Organization\Contracts\CompanyTreeServiceInterface;
+use FlexCrm\Modules\Organization\Application\Ports\CompanyRepository;
+use FlexCrm\Modules\Organization\Application\Ports\OrgOutbox;
+use FlexCrm\Modules\Organization\Application\Ports\OrgTransaction;
+use FlexCrm\Modules\Organization\Contracts\UuidGenerator;
+use FlexCrm\Modules\Organization\Contracts\CompanyTreeService as CompanyTreeServiceApi;
 use FlexCrm\Modules\Organization\Contracts\Data\CompanyNode;
 use FlexCrm\Modules\Organization\Contracts\Data\OrgActorContext;
 use FlexCrm\Modules\Organization\Contracts\Data\TreeMoveResult;
 use FlexCrm\Modules\Organization\Domain\TreeMovePlanner;
 
-final readonly class CompanyTreeService implements CompanyTreeServiceInterface
+final readonly class CompanyTreeService implements CompanyTreeServiceApi
 {
     private CreateCompanyAction $create;
     private MoveCompanySubtreeAction $move;
@@ -26,10 +26,10 @@ final readonly class CompanyTreeService implements CompanyTreeServiceInterface
     private ArchiveCompanyAction $archive;
 
     public function __construct(
-        OrgTransactionPort $tx,
-        CompanyRepositoryPort $companies,
-        OrgOutboxPort $outbox,
-        UuidGeneratorPort $uuids,
+        OrgTransaction $tx,
+        CompanyRepository $companies,
+        OrgOutbox $outbox,
+        UuidGenerator $uuids,
         TreeMovePlanner $planner = new TreeMovePlanner(),
     ) {
         $this->create = new CreateCompanyAction($tx, $companies, $outbox, $uuids, $planner);

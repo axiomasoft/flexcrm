@@ -7,7 +7,7 @@ namespace FlexCrm\Modules\Sales\Tests\Integration;
 use FlexChassis\Outbox\Intent\UuidV7;
 use FlexCrm\Modules\Sales\Application\Deal\Services\SyncDealQuoteService;
 use FlexCrm\Modules\Sales\Application\Stage\Ports\SalesEventPublisher;
-use FlexCrm\Modules\Sales\Contracts\CrmProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Sales\Domain\Deal\SyncedQuote;
 use FlexCrm\Modules\Sales\Domain\Money\DealTotalsCalculator;
 use FlexCrm\Modules\Sales\Domain\Stage\SalesEntity;
@@ -47,7 +47,7 @@ final class DealQuoteSyncTest extends CrmSalesPostgresTestCase
             try {
                 $sync->linkOrder($deal['id'], $quote->id, UuidV7::generate());
                 self::fail('A linked order is immutable.');
-            } catch (CrmProblem $error) {
+            } catch (DomainProblem $error) {
                 self::assertSame('deal_order_conflict', $error->errorCode);
             }
         } finally {

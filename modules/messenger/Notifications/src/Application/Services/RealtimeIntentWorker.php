@@ -8,7 +8,7 @@ use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\Notifications\Application\Ports\RealtimeIntents;
 use FlexCrm\Modules\Notifications\Application\Ports\RealtimeSessions;
 use FlexCrm\Modules\Notifications\Contracts\RealtimeChannelNames;
-use FlexCrm\Modules\Notifications\Contracts\RealtimePublisherPort;
+use FlexCrm\Modules\Notifications\Contracts\RealtimeBroker;
 use FlexCrm\Modules\Notifications\Domain\RealtimeIntent;
 use FlexCrm\Modules\Notifications\Domain\RealtimeRejected;
 use LogicException;
@@ -23,7 +23,7 @@ final readonly class RealtimeIntentWorker
         private RealtimeIntents $intents,
         private RealtimeSessions $sessions,
         private RealtimeChannelNames $names,
-        private RealtimePublisherPort $publisher,
+        private RealtimeBroker $publisher,
         private ?LoggerInterface $logger = null,
     ) {}
 

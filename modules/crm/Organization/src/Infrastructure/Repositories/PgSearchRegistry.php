@@ -4,18 +4,18 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Infrastructure\Repositories;
 
-use FlexCrm\Modules\Organization\Application\Ports\SearchExtensionRegistryPort;
-use FlexCrm\Modules\Organization\Contracts\Search\GlobalSearchProviderInterface;
+use FlexCrm\Modules\Organization\Application\Ports\SearchExtensionRegistry;
+use FlexCrm\Modules\Organization\Contracts\Search\GlobalSearchProvider;
 use FlexCrm\Modules\Organization\Infrastructure\Persistence\PgConnectionResolver;
 use Packman\Plugins\Contracts\Contributions\Extensions;
 
-final readonly class PgSearchRegistry implements SearchExtensionRegistryPort
+final readonly class PgSearchRegistry implements SearchExtensionRegistry
 {
     public function __construct(private PgConnectionResolver $connections, private Extensions $extensions) {}
 
     public function providers(): array
     {
-        return $this->extensions->resolve(GlobalSearchProviderInterface::class);
+        return $this->extensions->resolve(GlobalSearchProvider::class);
     }
 
     public function snippet(string $display, string $query): string

@@ -9,7 +9,7 @@ use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
 use FlexCrm\Modules\Workflows\Application\Approval\AbsenceLookup;
 use FlexCrm\Modules\Workflows\Application\Runtime\Services\WorkflowAccess;
 use FlexCrm\Modules\Workflows\Domain\Approval\ApprovalSpec;
-use FlexCrm\Modules\Workflows\Domain\Runtime\WorkflowProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
 use Illuminate\Database\ConnectionInterface;
 
 final readonly class PrepareApprovers
@@ -39,7 +39,7 @@ final readonly class PrepareApprovers
             $spec = ApprovalSpec::parse($node, static fn (string $role): bool => true);
             try {
                 $plans[$node['id']] = $resolve($spec);
-            } catch (WorkflowProblem $error) {
+            } catch (DomainProblem $error) {
                 $plans[$node['id']] = $error->errorCode;
             }
         }

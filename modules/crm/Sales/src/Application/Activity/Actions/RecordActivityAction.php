@@ -6,9 +6,9 @@ namespace FlexCrm\Modules\Sales\Application\Activity\Actions;
 
 use DateTimeImmutable;
 use FlexCrm\Modules\Sales\Application\Activity\Ports\ActivityRepository;
-use FlexCrm\Modules\Sales\Application\Analytics\Ports\ActivityRollupPort;
+use FlexCrm\Modules\Sales\Application\Analytics\Ports\ActivityRollup;
 use FlexCrm\Modules\Sales\Contracts\TimelineEntryDto;
-use FlexCrm\Modules\Sales\Contracts\TimelineWriterPort;
+use FlexCrm\Modules\Sales\Contracts\TimelineWriter;
 use FlexCrm\Modules\Sales\Domain\Activity\ActivityInput;
 use FlexCrm\Modules\Sales\Domain\Timeline\TimelineVisibility;
 use Illuminate\Database\ConnectionInterface;
@@ -18,8 +18,8 @@ final readonly class RecordActivityAction
 {
     public function __construct(
         private ActivityRepository $activities,
-        private TimelineWriterPort $timeline,
-        private ActivityRollupPort $rollups,
+        private TimelineWriter $timeline,
+        private ActivityRollup $rollups,
     ) {}
 
     /** @return array{id: string, created: bool} */

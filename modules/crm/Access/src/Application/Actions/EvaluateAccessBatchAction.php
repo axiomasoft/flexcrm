@@ -7,8 +7,8 @@ namespace FlexCrm\Modules\Access\Application\Actions;
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
 use FlexChassis\Kernel\Scope\ScopeMode;
 use FlexCrm\Modules\Access\Application\Data\AccessEvaluationContext;
-use FlexCrm\Modules\Access\Application\Ports\AccessAuthorityQueryPort;
-use FlexCrm\Modules\Access\Application\Ports\ResourceAclRepositoryPort;
+use FlexCrm\Modules\Access\Application\Ports\AccessAuthorityQuery;
+use FlexCrm\Modules\Access\Application\Ports\ResourceAclRepository;
 use FlexCrm\Modules\Access\Application\Services\PolicySnapshotVerifier;
 use FlexCrm\Modules\Access\Application\Services\ResourceGrantMatcher;
 use stdClass;
@@ -17,8 +17,8 @@ final readonly class EvaluateAccessBatchAction
 {
     public function __construct(
         private ScopedDatabasePort $database,
-        private AccessAuthorityQueryPort $authority,
-        private ResourceAclRepositoryPort $resources,
+        private AccessAuthorityQuery $authority,
+        private ResourceAclRepository $resources,
         private PolicySnapshotVerifier $policies,
     ) {}
 

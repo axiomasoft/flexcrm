@@ -7,7 +7,8 @@ namespace FlexCrm\Modules\Workflows\Infrastructure\Persistence\Http;
 use FlexCrm\Modules\Workflows\Application\Definition\Services\WorkflowCatalog;
 use FlexCrm\Modules\Workflows\Application\Draft\Actions\SaveWorkflowDraftAction;
 use FlexCrm\Modules\Workflows\Application\Publish\Actions\PublishWorkflowAction;
-use FlexCrm\Modules\Workflows\Domain\Runtime\WorkflowProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Workflows\Domain\Problems\WorkflowsProblems;
 use FlexCrm\Modules\Workflows\Domain\Runtime\WorkflowRecord as Record;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -80,7 +81,7 @@ final readonly class WorkflowCatalogController
         ] + match ($catalog) {
             'definitions' => ['is_active' => ['sometimes', 'boolean']],
             'templates' => ['blueprint' => [$required, 'array']],
-            default => throw new WorkflowProblem('WFL_NOT_FOUND', 404),
+            default => throw WorkflowsProblems::fromCode('WFL_NOT_FOUND', 404),
         };
         $values = WorkflowRequest::input($request, $rules);
         if (isset($values['is_active'])) {

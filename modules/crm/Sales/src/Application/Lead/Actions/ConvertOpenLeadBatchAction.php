@@ -4,14 +4,15 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Sales\Application\Lead\Actions;
 
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Sales\Application\Lead\Ports\LeadModeRepository;
-use FlexCrm\Modules\Sales\Contracts\CrmProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
 
 final readonly class ConvertOpenLeadBatchAction
 {
     public function __construct(
-        private AccessPipelinePort $access,
+        private AccessPipeline $access,
         private LeadModeRepository $settings,
         private ConvertLeadAction $convert,
     ) {}
@@ -22,7 +23,7 @@ final readonly class ConvertOpenLeadBatchAction
         $auth = $this->access->prepare('crm.pipeline.manage', [], input: []);
         $leads = $this->access->execute($auth, function () use ($after): array {
             if ($this->settings->enabled(lock: true)) {
-                throw new CrmProblem('lead_mode_enabled', 409, 'Lead mode must be disabled during the drain.');
+                throw SalesProblems::fromCode('lead_mode_enabled', 409, 'Lead mode must be disabled during the drain.');
             }
 
             return $this->settings->openLeadBatch($after);
@@ -33,7 +34,7 @@ final readonly class ConvertOpenLeadBatchAction
             try {
                 $this->convert->execute($lead['id'], $key, json_encode(['version' => $lead['version']], JSON_THROW_ON_ERROR));
                 $converted++;
-            } catch (CrmProblem $error) {
+            } catch (DomainProblem $error) {
                 if ($error->errorCode !== 'lead_already_converted') {
                     throw $error;
                 }

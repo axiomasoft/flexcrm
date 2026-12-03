@@ -4,22 +4,22 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Identity\Application\Services;
 
-use FlexCrm\Modules\Identity\Application\Ports\ClockPort;
-use FlexCrm\Modules\Identity\Application\Ports\IdentityEventPublisherPort;
-use FlexCrm\Modules\Identity\Application\Ports\IdentityRepositoryPort;
-use FlexCrm\Modules\Identity\Application\Ports\RevocationNotifierPort;
-use FlexCrm\Modules\Identity\Application\Ports\RevocationRepositoryPort;
+use FlexCrm\Modules\Identity\Application\Ports\Clock;
+use FlexCrm\Modules\Identity\Application\Ports\IdentityEventPublisher;
+use FlexCrm\Modules\Identity\Application\Ports\IdentityRepository;
+use FlexCrm\Modules\Identity\Application\Ports\RevocationNotifier;
+use FlexCrm\Modules\Identity\Application\Ports\RevocationRepository;
 
 final readonly class RevocationCoordinator
 {
     public const GLOBAL_ACCOUNT = '00000000-0000-0000-0000-000000000000';
 
     public function __construct(
-        private IdentityRepositoryPort $identities,
-        private RevocationRepositoryPort $revocations,
-        private IdentityEventPublisherPort $events,
-        private RevocationNotifierPort $notifier,
-        private ClockPort $clock,
+        private IdentityRepository $identities,
+        private RevocationRepository $revocations,
+        private IdentityEventPublisher $events,
+        private RevocationNotifier $notifier,
+        private Clock $clock,
     ) {}
 
     /** The caller holds the identity row lock inside an active transaction. */

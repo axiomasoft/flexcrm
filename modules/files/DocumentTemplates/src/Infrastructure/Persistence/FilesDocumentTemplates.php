@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\DocumentTemplates\Infrastructure\Persistence;
 
 use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexCrm\Modules\DocumentTemplates\Contracts\DocumentTemplatePort;
+use FlexCrm\Modules\DocumentTemplates\Contracts\DocumentTemplateCatalog;
 use FlexCrm\Modules\DocumentTemplates\Contracts\RenderReceiptDto;
 use FlexCrm\Modules\DocumentTemplates\Contracts\RenderRequestDto;
 use FlexCrm\Modules\DocumentTemplates\Domain\Render\RenderEntitlements;
@@ -17,7 +17,7 @@ use Illuminate\Database\Connection;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Support\Str;
 
-final readonly class FilesDocumentTemplates implements DocumentTemplatePort
+final readonly class FilesDocumentTemplates implements DocumentTemplateCatalog
 {
     public function __construct(
         private DatabaseManager $database,

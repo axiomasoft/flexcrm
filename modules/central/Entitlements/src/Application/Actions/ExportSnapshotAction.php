@@ -7,11 +7,11 @@ namespace FlexCrm\Modules\Entitlements\Application\Actions;
 use Closure;
 use DateTimeImmutable;
 use FlexCrm\Modules\Entitlements\Application\AuthorityGrant;
-use FlexCrm\Modules\Entitlements\Application\Ports\CanonicalizerPort;
-use FlexCrm\Modules\Entitlements\Application\Ports\DeadlinePort;
-use FlexCrm\Modules\Entitlements\Application\Ports\SnapshotFailurePort;
-use FlexCrm\Modules\Entitlements\Application\Ports\SnapshotRepositoryPort;
-use FlexCrm\Modules\Entitlements\Application\Ports\SnapshotWireAuthorityPort;
+use FlexCrm\Modules\Entitlements\Application\Ports\JsonCanonicalizer;
+use FlexCrm\Modules\Entitlements\Application\Ports\DeadlineClock;
+use FlexCrm\Modules\Entitlements\Application\Ports\SnapshotFailureRecorder;
+use FlexCrm\Modules\Entitlements\Application\Ports\SnapshotRepository;
+use FlexCrm\Modules\Entitlements\Application\Ports\SnapshotWireAuthority;
 use FlexCrm\Modules\Entitlements\Application\Services\SnapshotLifecycleService;
 use FlexCrm\Modules\Entitlements\Application\Snapshot\SignedSnapshot;
 use FlexCrm\Modules\Entitlements\Application\Snapshot\SnapshotActionResult;
@@ -21,11 +21,11 @@ use stdClass;
 final readonly class ExportSnapshotAction
 {
     public function __construct(
-        private SnapshotWireAuthorityPort $authority,
-        private SnapshotRepositoryPort $store,
+        private SnapshotWireAuthority $authority,
+        private SnapshotRepository $store,
         private SnapshotLifecycleService $snapshots,
-        private CanonicalizerPort $jcs,
-        private SnapshotFailurePort $errors,
+        private JsonCanonicalizer $jcs,
+        private SnapshotFailureRecorder $errors,
         private string $spaceId,
     ) {}
 
@@ -33,7 +33,7 @@ final readonly class ExportSnapshotAction
         SnapshotWireRequestContext $request,
         stdClass $payloadObject,
         mixed $queryMinEpoch,
-        DeadlinePort $deadline,
+        DeadlineClock $deadline,
     ): SnapshotActionResult {
         $payload = get_object_vars($payloadObject);
         $minimum = $payload['min_epoch'] ?? 1;

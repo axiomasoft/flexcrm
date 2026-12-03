@@ -7,15 +7,15 @@ namespace FlexCrm\Modules\Access\Infrastructure\Fls;
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexChassis\Wire\WireError;
-use FlexCrm\Modules\Access\Application\Ports\EpochFenceRevalidatorPort;
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
-use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcerPort;
+use FlexCrm\Modules\Access\Application\Ports\EpochFenceRevalidator;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
+use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
 use FlexCrm\Modules\Organization\Contracts\Data\OrgActorContext;
-use FlexCrm\Modules\Organization\Contracts\Search\SearchReadProjectorPort;
+use FlexCrm\Modules\Organization\Contracts\Search\SearchReadProjector;
 use Illuminate\Database\ConnectionInterface;
 
-final class FieldPolicySearchReadProjector implements SearchReadProjectorPort
+final class FieldPolicySearchReadProjector implements SearchReadProjector
 {
     private const array PERMISSIONS = [
         'company' => 'org.company.view', 'department' => 'org.department.view', 'user' => 'org.member.view',
@@ -27,10 +27,10 @@ final class FieldPolicySearchReadProjector implements SearchReadProjectorPort
     private ?ScopeContext $fencedScope = null;
 
     public function __construct(
-        private readonly AccessPipelinePort $pipeline,
-        private readonly FieldPolicyEnforcerPort $fields,
+        private readonly AccessPipeline $pipeline,
+        private readonly FieldPolicyEnforcer $fields,
         private readonly LeakproofSearchColumnRouter $columns,
-        private readonly EpochFenceRevalidatorPort $fence,
+        private readonly EpochFenceRevalidator $fence,
         private readonly ScopedDatabasePort $database,
     ) {}
 

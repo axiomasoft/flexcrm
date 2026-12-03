@@ -13,17 +13,17 @@ use FlexCrm\Modules\Access\Application\Actions\RevokeRoleAssignmentAction;
 use FlexCrm\Modules\Access\Application\Actions\UpdateRolePermissionsAction;
 use FlexCrm\Modules\Access\Application\Data\RoleMutationCommand;
 use FlexCrm\Modules\Access\Application\Data\RoleMutationOutcome;
-use FlexCrm\Modules\Access\Application\Ports\RoleRepositoryPort;
+use FlexCrm\Modules\Access\Application\Ports\RoleRepository;
 use FlexCrm\Modules\Access\Application\Services\RoleAntiEscalationGuard;
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
 use InvalidArgumentException;
 
 final readonly class RoleAdministrationService
 {
     public function __construct(
-        private AccessPipelinePort $pipeline,
-        private RoleRepositoryPort $roleRepository,
+        private AccessPipeline $pipeline,
+        private RoleRepository $roleRepository,
         private ListRolesAction $listRoles,
         private ListAssignmentsAction $listAssignments,
         private CloneRoleAction $cloneRole,

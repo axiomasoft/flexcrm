@@ -8,7 +8,7 @@ use FlexCrm\Modules\SmartProcesses\Domain\Projection\ProjectionField;
 use FlexCrm\Modules\SmartProcesses\Domain\Schema\CustomFieldValidator;
 use FlexCrm\Modules\SmartProcesses\Domain\Schema\FieldDefinition;
 use FlexCrm\Modules\SmartProcesses\Domain\Schema\FieldType;
-use FlexCrm\Modules\SmartProcesses\Domain\SmartProcess\SmartProcessProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\SmartProcesses\Presentation\Api\Requests\SmartProcessRequest;
 use Illuminate\Http\Request;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -107,7 +107,7 @@ final class SmartProcessFieldValidationTest extends TestCase
     {
         $request = Request::create('/', 'POST', content: '{"title":"Money","data":{"paid":{"amount_minor":9223372036854775807,"currency":"RUB"}}}');
         self::assertSame(PHP_INT_MAX, SmartProcessRequest::record($request, true)['data']['paid']['amount_minor']);
-        $this->expectException(SmartProcessProblem::class);
+        $this->expectException(DomainProblem::class);
         SmartProcessRequest::body(Request::create('/', 'POST', content: '{"title":"A","title":"B"}'));
     }
 }

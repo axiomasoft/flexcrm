@@ -7,7 +7,7 @@ namespace FlexCrm\Modules\DocumentTemplates\Infrastructure\Vaulter;
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexChassis\Runtime\ConnectionHygiene;
 use FlexCrm\Modules\DocumentTemplates\Domain\Render\RenderedArtifact;
-use FlexCrm\Modules\DocumentTemplates\Domain\Render\RenderProblem;
+use FlexCrm\Modules\DocumentTemplates\Domain\Problems\DocumentTemplatesProblems;
 use FlexCrm\Modules\DocumentTemplates\Domain\Template\TemplateSourceReader;
 use FlexCrm\Modules\DocumentVault\Contracts\BlobReader;
 use FlexCrm\Modules\DocumentVault\Contracts\DownloadRepository;
@@ -28,16 +28,16 @@ final readonly class VaultTemplateSourceReader implements TemplateSourceReader
         try {
             ['blob' => $blob] = $this->downloads->authorize(new FilesScope($scope), RenderActor::forScope($scope), $node, $revision);
         } catch (NotFoundHttpException) {
-            throw new RenderProblem('template_source_unavailable', 404);
+            throw DocumentTemplatesProblems::fromCode('template_source_unavailable', 404);
         }
         if ($blob->size < 1 || $blob->size > RenderedArtifact::MAX_BYTES) {
-            throw new RenderProblem('template_source_size_exceeded');
+            throw DocumentTemplatesProblems::fromCode('template_source_size_exceeded');
         }
         $stream = $this->blobs->open($blob);
         try {
             $bytes = stream_get_contents($stream, $blob->size + 1);
             if ($bytes === false || strlen($bytes) !== $blob->size || !hash_equals($blob->sha256, hash('sha256', $bytes))) {
-                throw new RenderProblem('template_source_changed');
+                throw DocumentTemplatesProblems::fromCode('template_source_changed');
             }
 
             return $bytes;

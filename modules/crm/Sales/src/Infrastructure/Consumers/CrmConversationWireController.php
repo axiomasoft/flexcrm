@@ -18,18 +18,19 @@ use FlexChassis\Wire\WireResponse;
 use FlexChassis\Wire\WireResult;
 use FlexCrm\Modules\Access\Infrastructure\Repositories\PgAccessAuthorityRepository;
 use FlexCrm\Modules\Access\Infrastructure\Wire\CrmWireRoleProof;
-use FlexCrm\Modules\Organization\Contracts\AccessProofContract;
+use FlexCrm\Modules\Organization\Contracts\AccessProof;
 use FlexCrm\Modules\Sales\Application\Conversation\Actions\ResolveInboundConversationAction;
-use FlexCrm\Modules\Sales\Application\Wakeups\Ports\RelationsSweepPort;
-use FlexCrm\Modules\Sales\Contracts\CrmProblem;
+use FlexCrm\Modules\Sales\Application\Wakeups\Ports\RelationsSweep;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
 use FlexCrm\Modules\Sales\Domain\Contact\ChannelNormalizer;
 use FlexCrm\Modules\Sales\Domain\Conversation\ConversationChannel;
 use FlexCrm\Modules\Sales\Domain\Conversation\InboundConversation;
 use FlexCrm\Modules\Sales\Domain\Relation\RelationEndpoint;
-use FlexCrm\Modules\Organization\Application\Ports\OrgDirectoryRepositoryPort;
+use FlexCrm\Modules\Organization\Application\Ports\OrgDirectoryRepository;
 use FlexCrm\Modules\Sales\Presentation\Wire\CrmWireOperationCatalog;
 use FlexCrm\Modules\Sales\Presentation\Wire\CrmProductWireHandlers;
-use FlexCrm\Modules\Workflows\Domain\Runtime\WorkflowProblem;
+
 use FlexCrm\Modules\Tasks\Domain\Task\TaskRuleViolation;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -52,10 +53,10 @@ final readonly class CrmConversationWireController
         private WireClient $client,
         private CrmTenantSelection $selections,
         private ScopedDatabasePort $transactions,
-        private OrgDirectoryRepositoryPort $directory,
+        private OrgDirectoryRepository $directory,
         private PgAccessAuthorityRepository $authority,
         private ResolveInboundConversationAction $resolve,
-        private RelationsSweepPort $entities,
+        private RelationsSweep $entities,
         private WireCommandStore $store = new WireCommandStore('crm', 'crm_inbox_wire_commands', false),
     ) {}
 
@@ -126,10 +127,10 @@ final readonly class CrmConversationWireController
             $result = $race->replay;
         } catch (\InvalidArgumentException|\ValueError|\DateMalformedStringException) {
             $result = $this->wire->failure(new WireError('validation_failed', 422, 'Invalid CRM Wire input.'), $call->traceparent);
-        } catch (CrmProblem|TaskRuleViolation $error) {
-            $result = $this->wire->failure(new WireError($error->errorCode, $error->status, $error->getMessage(), $error->retryable), $call->traceparent);
-        } catch (WorkflowProblem $error) {
-            $result = $this->wire->failure(new WireError(strtolower($error->errorCode), $error->status,
+        } catch (DomainProblem|TaskRuleViolation $error) {
+            $result = $this->wire->failure(new WireError($error->errorCode, ($error instanceof DomainProblem ? $error->httpStatus() : $error->status), $error->getMessage(), ($error instanceof DomainProblem ? $error->isRetryable() : $error->retryable)), $call->traceparent);
+        } catch (DomainProblem $error) {
+            $result = $this->wire->failure(new WireError(strtolower($error->errorCode), ($error instanceof DomainProblem ? $error->httpStatus() : $error->status),
                 'The workflow operation was rejected.', $error->errorCode === 'command_in_progress'), $call->traceparent);
         } catch (WireError $error) {
             $result = $this->wire->failure($error, $call->traceparent);
@@ -153,12 +154,12 @@ final readonly class CrmConversationWireController
 
             return CrmWireRoleProof::resolve($this->transactions->connection(), $this->authority, $call);
         });
-        $previous = $request->attributes->get(AccessProofContract::REQUEST_ATTRIBUTE);
-        $request->attributes->set(AccessProofContract::REQUEST_ATTRIBUTE, $proof);
+        $previous = $request->attributes->get(AccessProof::REQUEST_ATTRIBUTE);
+        $request->attributes->set(AccessProof::REQUEST_ATTRIBUTE, $proof);
         try {
             return $this->handlers->execute($call);
         } finally {
-            $request->attributes->set(AccessProofContract::REQUEST_ATTRIBUTE, $previous);
+            $request->attributes->set(AccessProof::REQUEST_ATTRIBUTE, $previous);
         }
     }
 
@@ -237,7 +238,7 @@ final readonly class CrmConversationWireController
         ];
         $validator = Validator::make($data, $rules);
         if ($validator->fails() || array_diff_key($data, $rules) !== []) {
-            throw CrmProblem::invalidInput();
+            throw SalesProblems::invalidInput();
         }
         $identity = isset($data['email']) ? 'email' : (isset($data['phone']) ? 'phone' : null);
 
@@ -257,12 +258,12 @@ final readonly class CrmConversationWireController
     {
         $refs = $data['refs'] ?? null;
         if (count($data) !== 1 || !is_array($refs) || !array_is_list($refs) || count($refs) > 500) {
-            throw CrmProblem::invalidInput();
+            throw SalesProblems::invalidInput();
         }
         $result = [];
         foreach ($refs as $ref) {
             if (!$ref instanceof \stdClass || count((array) $ref) !== 2 || !is_string($ref->entity_type ?? null) || !is_string($ref->entity_id ?? null)) {
-                throw CrmProblem::invalidInput();
+                throw SalesProblems::invalidInput();
             }
             $endpoint = new RelationEndpoint($ref->entity_type, strtolower($ref->entity_id));
             $result[] = ['entity_type' => $endpoint->type, 'entity_id' => $endpoint->id];

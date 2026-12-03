@@ -8,12 +8,12 @@ use Closure;
 use FlexChassis\Runtime\ConnectionHygiene;
 use FlexCrm\Modules\Messenger\Infrastructure\Realtime\ResilientReverbRealtimePublisher;
 use FlexCrm\Modules\Notifications\Contracts\RealtimeChannelNames;
-use FlexCrm\Modules\Notifications\Contracts\RealtimePublisherPort;
+use FlexCrm\Modules\Notifications\Contracts\RealtimeBroker;
 use Illuminate\Contracts\Redis\Factory as RedisFactory;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Redis\Connections\Connection as RedisConnection;
 
-final readonly class ReverbRealtimePublisher implements RealtimePublisherPort
+final readonly class ReverbRealtimePublisher implements RealtimeBroker
 {
     private ResilientReverbRealtimePublisher $inner;
 

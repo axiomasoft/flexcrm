@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Infrastructure\Repositories;
 
-use FlexCrm\Modules\Organization\Application\Ports\OrgCachePort;
+use FlexCrm\Modules\Organization\Application\Ports\OrgCache;
 use Illuminate\Contracts\Cache\Factory;
 use Throwable;
 
-final readonly class TenantCacheRepository implements OrgCachePort
+final readonly class TenantCacheRepository implements OrgCache
 {
     public function __construct(private Factory $caches) {}
 

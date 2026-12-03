@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Access\Application\Services;
 
+use FlexCrm\Modules\Access\Domain\Problems\AccessControlProblems;
 use FlexCrm\Modules\Access\Contracts\FieldPolicyMode;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
 use FlexCrm\Modules\Access\Contracts\ResolvedFieldPolicy;
 use FlexCrm\Modules\Access\Domain\DataScope;
 use FlexCrm\Modules\Access\Domain\PermissionKeyValidator;
-use FlexCrm\Modules\Organization\Contracts\HttpProblemException;
 
 final class RoleAntiEscalationGuard
 {
@@ -52,7 +52,7 @@ final class RoleAntiEscalationGuard
         }
         foreach ($target as $key => $grant) {
             if (!PermissionKeyValidator::isValid($key)) {
-                throw new HttpProblemException('validation_failed', 422);
+                throw AccessControlProblems::fromCode('validation_failed', 422);
             }
             $rank = DataScope::from($grant['data_scope'])->rank();
             if ($rank > $scope) {
@@ -95,6 +95,6 @@ final class RoleAntiEscalationGuard
 
     private static function deny(string $code): never
     {
-        throw new HttpProblemException($code, 403);
+        throw AccessControlProblems::fromCode($code, 403);
     }
 }

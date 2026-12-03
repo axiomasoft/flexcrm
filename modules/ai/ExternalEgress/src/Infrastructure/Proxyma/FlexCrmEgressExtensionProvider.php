@@ -9,20 +9,19 @@ use FlexChassis\Kernel\Database\TransactionState;
 use FlexChassis\Wire\Client\WireDeadlineBudget;
 use FlexChassis\Wire\Server\WireCall;
 use FlexChassis\Wire\WireError;
-use FlexCrm\Modules\ExternalEgress\Contracts\{GovernedEgressPort, SubmissionReconcilePort};
+use FlexCrm\Modules\ExternalEgress\Contracts\{GovernedEgress, SubmissionReconciler};
 use FlexCrm\Modules\ExternalEgress\Domain\UnknownReconcileGuard;
 use Illuminate\Database\Connection;
 use LogicException;
 use Proxyma\Contracts\Admission\ClaimActivationAuthority;
-use Proxyma\Domain\Execution\{AuthorizedWireRequest, AuthorizedWireSnapshot, ClaimCandidate, CommitLatch, LockedOwnerState,
-    LockedTransactionContext, OwnerRef, SealedWire, Uuid};
+use Proxyma\Domain\Execution\{AuthorizedWireRequest, AuthorizedWireSnapshot, ClaimCandidate, CommitLatch, LockedOwnerState, LockedTransactionContext, OwnerRef, SealedWire, Uuid};
 use Proxyma\Domain\Health\HealthEpochMap;
 use Proxyma\Domain\Policy\TenantKey;
 use Proxyma\Contracts\Execution\PhysicalTransport;
 use stdClass;
 use Throwable;
 
-final readonly class FlexCrmEgressExtensionProvider implements GovernedEgressPort, SubmissionReconcilePort
+final readonly class FlexCrmEgressExtensionProvider implements GovernedEgress, SubmissionReconciler
 {
     public function __construct(private ConstructionOwnerAuthority $authority, private GostMtlsTransportConfig $transport,
         private PhysicalTransport $physical) {}

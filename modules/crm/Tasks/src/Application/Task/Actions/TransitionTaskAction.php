@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Tasks\Application\Task\Actions;
 
 use FlexCrm\Modules\Tasks\Application\Task\Ports\TaskEventPublisher;
-use FlexCrm\Modules\Tasks\Application\Task\Ports\TaskStateMachinePort;
+use FlexCrm\Modules\Tasks\Application\Task\Ports\TaskStateMachine;
 use FlexCrm\Modules\Tasks\Application\Task\Services\TaskAccess;
 use FlexCrm\Modules\Tasks\Domain\Task\TaskRules;
 use FlexCrm\Modules\Tasks\Domain\Task\TaskRuleViolation;
@@ -16,7 +16,7 @@ final readonly class TransitionTaskAction
 {
     public function __construct(
         private TaskAccess $access,
-        private TaskStateMachinePort $machine,
+        private TaskStateMachine $machine,
         private TaskEventPublisher $events,
     ) {}
 

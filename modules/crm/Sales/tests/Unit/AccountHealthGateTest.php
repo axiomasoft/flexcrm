@@ -12,8 +12,8 @@ use FlexChassis\Kernel\Scope\SchemaSearchPath;
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexChassis\Kernel\Scope\ScopeMode;
 use FlexChassis\Wire\WireError;
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
-use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcerPort;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
+use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
 use FlexCrm\Modules\Access\Contracts\ResolvedFieldPolicy;
 use FlexCrm\Modules\Sales\Application\Analytics\Ports\AnalyticsRepository;
@@ -26,16 +26,16 @@ use FlexCrm\Modules\Sales\Application\Stage\Services\SalesCommandReplay;
 use FlexCrm\Modules\Sales\Application\Timeline\Services\TimelineAccess;
 use FlexCrm\Modules\Sales\Application\Wakeups\Actions\SweepRelationsAction;
 use FlexCrm\Modules\Sales\Application\Wakeups\Ports\CrmWakeupRepository;
-use FlexCrm\Modules\Sales\Application\Wakeups\Ports\RelationsSweepPort;
+use FlexCrm\Modules\Sales\Application\Wakeups\Ports\RelationsSweep;
 use FlexCrm\Modules\Sales\Application\Wakeups\Services\CrmWakeupHandler;
 use FlexCrm\Modules\Sales\Application\Wakeups\Services\CrmWakeupHandlerFactory;
 use FlexCrm\Modules\Sales\Contracts\CrmRecordRepository;
 use FlexCrm\Modules\Sales\Contracts\IdempotencyRepository;
 use FlexCrm\Modules\Sales\Domain\Health\HealthScores;
 use FlexCrm\Modules\Sales\Infrastructure\Persistence\Repositories\PgAccountHealthRepository;
-use FlexCrm\Modules\Organization\Contracts\SignedSnapshotVerifierInterface;
+use FlexCrm\Modules\Organization\Contracts\SignedSnapshotVerifier;
 use FlexCrm\Modules\Tasks\Contracts\WakeupContext;
-use FlexCrm\Modules\Tasks\Contracts\WakeupPort;
+use FlexCrm\Modules\Tasks\Contracts\WakeupScheduler;
 use FlexCrm\Modules\Tasks\Domain\Wakeup\WakeupOutcome;
 use FlexCrm\Modules\Tasks\Domain\Wakeup\WakeupSchedule;
 use FlexCrm\Modules\Tasks\Domain\Wakeup\WakeupTypeRegistry;
@@ -57,7 +57,7 @@ final class AccountHealthGateTest extends TestCase
             $tariffs = $this->createMock(TariffGatePort::class);
             $tariffs->expects(self::once())->method('requireFeature')->with(self::ACCOUNT, 'crm.account_health.enabled', false, 1)
                 ->willThrowException(new WireError('tariff_feature_disabled', 403, 'Disabled.'));
-            $action = new ReadAccountHealthAction($access, $this->createStub(FieldPolicyEnforcerPort::class),
+            $action = new ReadAccountHealthAction($access, $this->createStub(FieldPolicyEnforcer::class),
                 new TimelineAccess($access, $db, $records, $this->createStub(SalesRecordRepository::class)),
                 $this->createStub(AccountHealthRepository::class), $tariffs);
             try {
@@ -82,7 +82,7 @@ final class AccountHealthGateTest extends TestCase
                 new TimelineAccess($access, $db, $records, $this->createStub(SalesRecordRepository::class)),
                 $this->createStub(AccountHealthRepository::class),
                 $tariffs,
-                $this->createStub(WakeupPort::class),
+                $this->createStub(WakeupScheduler::class),
                 new SalesCommandReplay(
                     $this->createStub(ConversionRepository::class),
                     $this->createStub(IdempotencyRepository::class),
@@ -141,7 +141,7 @@ final class AccountHealthGateTest extends TestCase
     {
         $dbMissing = $this->createStub(ConnectionInterface::class);
         $dbMissing->method('selectOne')->willReturn(null);
-        $verifier = $this->createStub(SignedSnapshotVerifierInterface::class);
+        $verifier = $this->createStub(SignedSnapshotVerifier::class);
         $repo = new PgAccountHealthRepository($verifier);
         try {
             $repo->isFeatureEnabled($dbMissing, self::ACCOUNT, 'crm.account_health.enabled');
@@ -159,7 +159,7 @@ final class AccountHealthGateTest extends TestCase
             'expires_at' => (new DateTimeImmutable('-1 minute'))->format('Y-m-d\TH:i:sP'),
             'features' => (object) ['crm.account_health.enabled' => true],
         ];
-        $verifierStale = $this->createStub(SignedSnapshotVerifierInterface::class);
+        $verifierStale = $this->createStub(SignedSnapshotVerifier::class);
         $verifierStale->method('verify')->willReturn($staleClaims);
         try {
             (new PgAccountHealthRepository($verifierStale))->isFeatureEnabled($dbValid, self::ACCOUNT, 'crm.account_health.enabled');
@@ -169,7 +169,7 @@ final class AccountHealthGateTest extends TestCase
             self::assertSame('entitlement_stale', $error->errorCode);
         }
 
-        $freshVerifier = $this->createStub(SignedSnapshotVerifierInterface::class);
+        $freshVerifier = $this->createStub(SignedSnapshotVerifier::class);
         $freshVerifier->method('verify')->willReturn((object) [
             'issued_at' => (new DateTimeImmutable('-1 minute'))->format('Y-m-d\TH:i:sP'),
             'expires_at' => (new DateTimeImmutable('+4 minutes'))->format('Y-m-d\TH:i:sP'),
@@ -183,7 +183,7 @@ final class AccountHealthGateTest extends TestCase
     }
 
     /** @param array<string, mixed> $record
-     * @return array{AccessPipelinePort, CrmRecordRepository, ScopedDatabasePort}
+     * @return array{AccessPipeline, CrmRecordRepository, ScopedDatabasePort}
      */
     private function preparedContext(string $role, array $record): array
     {
@@ -191,7 +191,7 @@ final class AccountHealthGateTest extends TestCase
         $auth = new PreparedAuthorization(new stdClass(), self::ACCOUNT, self::COMPANY, self::ACTOR,
             'user', self::ACTOR, self::ACTOR, $role, self::ACTOR, self::ACTOR, 1, 1, 1, 1, 1, 1,
             'crm.deal.view', $policy);
-        $access = $this->createMock(AccessPipelinePort::class);
+        $access = $this->createMock(AccessPipeline::class);
         $access->method('prepare')->willReturn($auth);
         $access->expects(self::never())->method('execute');
         $db = $this->createStub(ScopedDatabasePort::class);
@@ -207,7 +207,7 @@ final class AccountHealthGateTest extends TestCase
         return (new CrmWakeupHandlerFactory(
             $this->createStub(CrmWakeupRepository::class),
             $this->createStub(AnalyticsRepository::class),
-            new SweepRelationsAction($this->createStub(RelationsSweepPort::class)),
+            new SweepRelationsAction($this->createStub(RelationsSweep::class)),
             $health,
         ))->make(WakeupTypeRegistry::AccountHealthRecalc);
     }

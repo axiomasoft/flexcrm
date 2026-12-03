@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Sales\Contracts;
 
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
 use DateTimeImmutable;
 use FlexCrm\Modules\Sales\Domain\Timeline\TimelineTarget;
 use FlexCrm\Modules\Sales\Domain\Timeline\TimelineVisibility;
@@ -38,7 +40,7 @@ final readonly class TimelineEntryDto
             || ($sourceRefId !== null && preg_match(self::UUID, $sourceRefId) !== 1)
             || ($visibility === TimelineVisibility::PrivateAuthor && $authorId === null)
             || ($entryType === 'note' && ($sourceModule !== 'crm' || $sourceEventId !== null || $authorId === null || $body === null || trim($body) === ''))) {
-            throw CrmProblem::invalidInput();
+            throw SalesProblems::invalidInput();
         }
     }
 }

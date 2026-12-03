@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Sales\Application\Duplicate\Services;
 
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Access\Contracts\FieldPolicyMode;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
 use FlexCrm\Modules\Sales\Contracts\DuplicateSearchRepository;
@@ -17,7 +17,7 @@ use InvalidArgumentException;
 final readonly class DuplicateMatcher
 {
     public function __construct(
-        private AccessPipelinePort $access,
+        private AccessPipeline $access,
         private DuplicateSearchRepository $search,
         private DuplicateVisibility $visibility,
     ) {}

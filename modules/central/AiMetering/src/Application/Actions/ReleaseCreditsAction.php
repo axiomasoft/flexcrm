@@ -7,7 +7,7 @@ namespace FlexCrm\Modules\AiMetering\Application\Actions;
 use FlexCrm\Modules\AiMetering\Application\Ports\CreditReservations;
 use FlexCrm\Modules\AiMetering\Application\Ports\MeteringLedger;
 use FlexCrm\Modules\AiMetering\Application\Services\MeteringReservation;
-use FlexCrm\Modules\AiMetering\Domain\MeteringProblem;
+use FlexCrm\Modules\AiMetering\Domain\Problems\AiMeteringProblems;
 use FlexCrm\Modules\AiMetering\Domain\MeteringRequest;
 use FlexCrm\Modules\AiMetering\Domain\MeteringResult;
 use stdClass;
@@ -34,11 +34,11 @@ final readonly class ReleaseCreditsAction
             }
             if ($evidence === null) {
                 if ($record->state !== 'reserved' || in_array($this->ledger->intent($record, 'dispatch')?->state, ['pending', 'succeeded'], true)) {
-                    throw MeteringProblem::conflict();
+                    throw AiMeteringProblems::conflict();
                 }
             } else {
                 if (!in_array($record->state, ['unknown', 'abandoned_unknown'], true) || $record->pinned_receipt_sha256 !== null) {
-                    throw MeteringProblem::conflict();
+                    throw AiMeteringProblems::conflict();
                 }
             }
             $this->ledger->update($record, 'release_pending');
@@ -57,7 +57,7 @@ final readonly class ReleaseCreditsAction
             $request->deadline->statementTimeoutMs();
             $key = hash('sha256', $intent->external_effect_key.':'.$hold->fence);
             if (!$this->credits->release($scope, $hold, $key, $evidence)) {
-                throw MeteringProblem::unavailable();
+                throw AiMeteringProblems::unavailable();
             }
         }
 
@@ -71,7 +71,7 @@ final readonly class ReleaseCreditsAction
                 $this->ledger->update($record, 'released');
             }
             if (!in_array($record->state, ['release_pending', 'released'], true)) {
-                throw MeteringProblem::conflict();
+                throw AiMeteringProblems::conflict();
             }
             $result = $this->released($record);
             $this->ledger->finish($intent, $result);

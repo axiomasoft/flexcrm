@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Access\Presentation\Http\Requests;
 
+use FlexCrm\Modules\Access\Domain\Problems\AccessControlProblems;
 use FlexCrm\Modules\Access\Application\Validation\AccessCheckValidator;
 use FlexCrm\Modules\Access\Infrastructure\Http\AccessCommandFactory;
-use FlexCrm\Modules\Organization\Contracts\HttpProblemException;
 use Illuminate\Http\Request;
 
 final class AccessRequestReader
@@ -27,7 +27,7 @@ final class AccessRequestReader
     {
         $headers = $request->headers->all('Idempotency-Key');
         if (count($headers) !== 1 || preg_match('/\A[!-~]{1,96}\z/', $headers[0]) !== 1 || str_contains($headers[0], ',')) {
-            throw new HttpProblemException('invalid_idempotency_key', 400);
+            throw AccessControlProblems::fromCode('invalid_idempotency_key', 400);
         }
 
         return $headers[0];
@@ -37,7 +37,7 @@ final class AccessRequestReader
     {
         $input = $request->query->all()['limit'] ?? (string) $default;
         if ((!is_string($input) && !is_int($input)) || preg_match('/\A[1-9][0-9]{0,2}\z/', (string) $input) !== 1 || (int) $input > $max) {
-            throw new HttpProblemException('validation_failed', 422);
+            throw AccessControlProblems::fromCode('validation_failed', 422);
         }
 
         return (int) $input;

@@ -5,26 +5,27 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Identity\Application\Actions;
 
 use FlexCrm\Modules\Identity\Application\Ed25519AssertionIssuer;
-use FlexCrm\Modules\Identity\Application\Ports\ClockPort;
-use FlexCrm\Modules\Identity\Application\Ports\IdentityRepositoryPort;
-use FlexCrm\Modules\Identity\Application\Ports\MembershipRepositoryPort;
-use FlexCrm\Modules\Identity\Application\Ports\SessionRepositoryPort;
-use FlexCrm\Modules\Identity\Application\Ports\TransactionManagerPort;
+use FlexCrm\Modules\Identity\Application\Ports\Clock;
+use FlexCrm\Modules\Identity\Application\Ports\IdentityRepository;
+use FlexCrm\Modules\Identity\Application\Ports\MembershipRepository;
+use FlexCrm\Modules\Identity\Application\Ports\SessionRepository;
+use FlexCrm\Modules\Identity\Application\Ports\TransactionManager;
 use FlexCrm\Modules\Identity\Application\Services\RevocationCoordinator;
-use FlexCrm\Modules\Identity\Domain\IdentityProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Identity\Domain\Problems\IdentityProblems;
 use SensitiveParameter;
 use Throwable;
 
 final readonly class RotateSessionAction
 {
     public function __construct(
-        private TransactionManagerPort $transactions,
-        private IdentityRepositoryPort $identities,
-        private MembershipRepositoryPort $memberships,
-        private SessionRepositoryPort $sessions,
+        private TransactionManager $transactions,
+        private IdentityRepository $identities,
+        private MembershipRepository $memberships,
+        private SessionRepository $sessions,
         private RevocationCoordinator $revocations,
         private Ed25519AssertionIssuer $assertions,
-        private ClockPort $clock,
+        private Clock $clock,
     ) {}
 
     /** @return array<string, mixed> */
@@ -67,11 +68,11 @@ final readonly class RotateSessionAction
                     throw self::invalidRefresh();
                 }
                 $session = $this->sessions->findLiveSession($identity, $row->session_id, $now)
-                    ?? throw new IdentityProblem('unauthenticated', 401);
+                    ?? throw IdentityProblems::forCode('unauthenticated', 401);
                 $response = [];
                 if ($session->active_account_id !== null) {
                     $membership = $this->memberships->requireActiveAccount($identity, $session->active_account_id);
-                    $signingKey = $key ?? throw new IdentityProblem('identity_proof_unavailable', 503);
+                    $signingKey = $key ?? throw IdentityProblems::forCode('identity_proof_unavailable', 503);
                     $response = [
                         'account_id' => $membership->account_id,
                         'expires_in' => Ed25519AssertionIssuer::TTL,
@@ -108,11 +109,11 @@ final readonly class RotateSessionAction
             }
         }
 
-        return $result ?? throw new IdentityProblem('token_reuse_detected', 401);
+        return $result ?? throw IdentityProblems::forCode('token_reuse_detected', 401);
     }
 
-    private static function invalidRefresh(): IdentityProblem
+    private static function invalidRefresh(): DomainProblem
     {
-        return new IdentityProblem('invalid_refresh_token', 401);
+        return IdentityProblems::forCode('invalid_refresh_token', 401);
     }
 }

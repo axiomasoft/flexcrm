@@ -6,7 +6,8 @@ namespace FlexCrm\Modules\Sales\Infrastructure\Persistence\Repositories;
 
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
 use FlexCrm\Modules\Sales\Application\Request\Ports\ConversionRepository;
-use FlexCrm\Modules\Sales\Contracts\CrmProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
 use LogicException;
 
 final readonly class PgConversionRepository implements ConversionRepository
@@ -18,7 +19,7 @@ final readonly class PgConversionRepository implements ConversionRepository
         if ($this->database->connection()->scalar(
             'SELECT pg_catalog.pg_try_advisory_xact_lock(crm.advisory_key(?::text, ?::text))', [$namespace, $key], false,
         ) !== true) {
-            throw new CrmProblem('command_in_progress', 409, 'The CRM command is already in progress.', true);
+            throw SalesProblems::fromCode('command_in_progress', 409, 'The CRM command is already in progress.', true);
         }
     }
 

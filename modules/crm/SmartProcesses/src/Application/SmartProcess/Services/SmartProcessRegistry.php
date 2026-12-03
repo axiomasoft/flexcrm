@@ -8,11 +8,11 @@ use FlexCrm\Modules\SmartProcesses\Application\Projection\Ports\ProjectionReposi
 use FlexCrm\Modules\SmartProcesses\Application\SmartProcess\Actions\CreateSmartProcessAction;
 use FlexCrm\Modules\SmartProcesses\Application\SmartProcess\Ports\SmartProcessQuota;
 use FlexCrm\Modules\SmartProcesses\Application\SmartProcess\Ports\SmartProcessRepository;
-use FlexCrm\Modules\SmartProcesses\Contracts\SmartProcessRegistryPort;
+use FlexCrm\Modules\SmartProcesses\Contracts\SmartProcessRegistry as SmartProcessRegistryApi;
 use FlexCrm\Modules\SmartProcesses\Domain\SmartProcess\EntityBlueprint;
 use Illuminate\Database\ConnectionInterface;
 
-final readonly class SmartProcessRegistry implements SmartProcessRegistryPort
+final readonly class SmartProcessRegistry implements SmartProcessRegistryApi
 {
     public function __construct(
         private CreateSmartProcessAction $create,

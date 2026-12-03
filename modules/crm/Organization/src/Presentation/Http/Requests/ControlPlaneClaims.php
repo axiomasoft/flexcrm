@@ -4,19 +4,21 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Presentation\Http\Requests;
 
-use FlexCrm\Modules\Organization\Contracts\AccessProofContract;
-use FlexCrm\Modules\Organization\Application\Ports\OrgTransactionPort;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Organization\Domain\Problems\OrganizationProblems;
+use FlexCrm\Modules\Organization\Contracts\AccessProof;
+use FlexCrm\Modules\Organization\Application\Ports\OrgTransaction;
 use Illuminate\Http\Request;
 
 final readonly class ControlPlaneClaims
 {
-    public function __construct(private OrgTransactionPort $transactions) {}
+    public function __construct(private OrgTransaction $transactions) {}
 
     public function capture(Request $request): array
     {
-        $proof = $request->attributes->get(AccessProofContract::REQUEST_ATTRIBUTE);
-        if (!$proof instanceof AccessProofContract) {
-            throw new OrgProblem('unauthenticated', 401);
+        $proof = $request->attributes->get(AccessProof::REQUEST_ATTRIBUTE);
+        if (!$proof instanceof AccessProof) {
+            throw OrganizationProblems::fromCode('unauthenticated', 401);
         }
 
         return $this->transactions->run(function () use ($proof): array {

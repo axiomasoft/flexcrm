@@ -19,8 +19,9 @@ use FlexChassis\Wire\Client\{WireClient, WireTransportInterface};
 use FlexChassis\Wire\Signing\{KeyRingInterface, WireHeaderConfig};
 use FlexChassis\Wire\WireProtocol;
 use FlexCrm\Modules\Billing\Application\VerifyAdmissionTokenHandler;
-use FlexCrm\Modules\Billing\Contracts\{FinancialAdmissionPort, RlsContextScopePort};
-use FlexCrm\Modules\Billing\Domain\{BillingAdmissionDeniedException, FinancialAdmissionGuard};
+use FlexCrm\Modules\Billing\Contracts\{FinancialAdmission, RlsContextScope};
+use FlexCrm\Modules\Billing\Domain\{FinancialAdmissionGuard};
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Billing\Domain\Tax\{Ffd12VatTagMapper, RuVatCalculator};
 use FlexCrm\Modules\Billing\Infrastructure\Documents\VaulterBillingDocumentStoreAdapter;
 use FlexCrm\Modules\Billing\Infrastructure\Fiscal\{Ffd12CloudKktFiscalDriver, Ffd12ReceiptPayloadBuilder};
@@ -69,7 +70,7 @@ final class ProviderAbsenceVerifierUtcMicrosTest extends TestCase
             self::assertSame('2025-12-31T21:00:00.000001Z', UtcMicrosProviderAbsenceVerifier::formatUtcMicros($certificate->coverageThrough));
 
             $lookup['coverageThrough'] = '2025-12-31T21:00:00.000002Z';
-            $this->expectException(BillingAdmissionDeniedException::class);
+            $this->expectException(DomainProblem::class);
             $verifier->fromLookup(200, $lookup, $binding, 'reference');
         } finally {
             unlink($filename);
@@ -143,7 +144,7 @@ final class ProviderAbsenceVerifierUtcMicrosTest extends TestCase
         $payment = new RuPspPaymentDriver($credentials, $http, $absence, $clock, $merchants, $container);
         $bank = new RuB2bBankWirePaymentDriver($credentials, $http, $absence, $clock, $merchants, $container);
         $fiscal = new Ffd12CloudKktFiscalDriver($credentials, $payment, new Ffd12ReceiptPayloadBuilder(new Ffd12VatTagMapper(), new RuVatCalculator()),
-            new SellerTaxProfileRepository($this->createStub(RlsContextScopePort::class), $callers),
+            new SellerTaxProfileRepository($this->createStub(RlsContextScope::class), $callers),
             new VaulterCallbackPayloadArchiveAdapter($files, $credentials), $clock);
         $binding = self::binding();
         $scope = $binding->scope;
@@ -193,7 +194,7 @@ final class ProviderAbsenceVerifierUtcMicrosTest extends TestCase
             try {
                 $operation();
                 self::fail('Driver accepted an invalid financial admission token.');
-            } catch (BillingAdmissionDeniedException $error) {
+            } catch (DomainProblem $error) {
                 self::assertStringContainsString('generation', $error->getMessage());
             }
         }
@@ -212,7 +213,7 @@ final class ProviderAbsenceVerifierUtcMicrosTest extends TestCase
         $callers->method('current')->willReturn(new Caller('seller', 'test', 'installation', 'actor', intentOwnerNamespaces: ['namespace']));
         $clock = $this->createStub(ClockInterface::class);
         $clock->method('now')->willReturn(new DateTimeImmutable('2025-12-31T21:01:00.000000Z'));
-        $token = $this->createStub(FinancialAdmissionPort::class);
+        $token = $this->createStub(FinancialAdmission::class);
         $anchor = ['installationRef' => 'installation', 'ownerSessionRef' => 'session',
             'deploymentGeneration' => 1, 'attachmentGeneration' => 1, 'authorityEpoch' => 1];
         $token->method('currentAnchor')->willReturn($anchor + ['state' => 'active']);

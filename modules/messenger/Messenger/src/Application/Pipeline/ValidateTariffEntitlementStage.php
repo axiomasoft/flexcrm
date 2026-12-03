@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Messenger\Application\Pipeline;
 
 use Brick\Math\BigInteger;
-use FlexChassis\Kernel\Ports\TariffGatePort;
+use FlexChassis\Kernel\Entitlements\TariffGatePort;
 use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
 use Throwable;
 

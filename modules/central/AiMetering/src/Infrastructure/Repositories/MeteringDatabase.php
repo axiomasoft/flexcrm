@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\AiMetering\Infrastructure\Repositories;
 
-use FlexCrm\Modules\AiMetering\Domain\MeteringProblem;
+use FlexCrm\Modules\AiMetering\Domain\Problems\AiMeteringProblems;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Database\PostgresConnection;
 use PDO;
@@ -19,7 +19,7 @@ final readonly class MeteringDatabase
         foreach ($this->manager->getConnections() as $db) {
             $pdo = $db->getRawPdo();
             if ($db->transactionLevel() !== 0 || ($pdo instanceof PDO && $pdo->inTransaction())) {
-                throw new MeteringProblem('wire_inside_transaction', 503, 'AI metering requires Tx0.');
+                throw AiMeteringProblems::wireInsideTransaction();
             }
         }
     }
@@ -30,7 +30,7 @@ final readonly class MeteringDatabase
         $user = $db->getConfig('username');
         if (!$db instanceof PostgresConnection || !in_array($user, ['cp_runtime', 'cp_worker'], true)
             || $db !== CentralConnection::database() || $db->getDatabaseName() === '' || $db->getTablePrefix() !== '') {
-            throw MeteringProblem::unavailable();
+            throw AiMeteringProblems::unavailable();
         }
         if ($db->transactionLevel() === 0) {
             $direct = CentralConnection::database(direct: true);
@@ -52,7 +52,7 @@ final readonly class MeteringDatabase
                     AND pg_catalog.to_regclass('public.tenant_binding') IS NULL
                     AND pg_catalog.to_regclass('trf_reservations') = pg_catalog.to_regclass('entitlements.trf_reservations')
                 SQL, [$database, $user], false) !== true) {
-            throw MeteringProblem::unavailable();
+            throw AiMeteringProblems::unavailable();
         }
     }
 }

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Tasks\Presentation\Http\Controllers;
 
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Tasks\Application\Dependency\Services\TaskDependencyService;
 use FlexCrm\Modules\Tasks\Application\Recurrence\Services\RecurrenceRuleService;
 use FlexCrm\Modules\Tasks\Application\Task\Services\TaskAccess;
@@ -19,7 +19,7 @@ use Illuminate\Support\Str;
 
 final readonly class ListTaskConfigurationController
 {
-    public function __construct(private AccessPipelinePort $access) {}
+    public function __construct(private AccessPipeline $access) {}
 
     public function templates(Request $request, TaskTemplateService $templates): JsonResponse
     {

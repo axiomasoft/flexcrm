@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Calendar\Presentation\Http\Controllers;
 
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Calendar\Contracts\CaldavPasswordStore;
 use FlexCrm\Modules\Calendar\Infrastructure\FlexCrmCaldavBackend;
 use FlexCrm\Modules\Calendar\Infrastructure\ScopedCaldavPrincipalBackend;
@@ -20,7 +20,7 @@ use Symfony\Component\HttpFoundation\Response;
 
 final readonly class CaldavController
 {
-    public function __construct(private AccessPipelinePort $access, private ScopedDatabasePort $db,
+    public function __construct(private AccessPipeline $access, private ScopedDatabasePort $db,
         private CaldavPasswordStore $passwords, private FlexCrmCaldavBackend $backend) {}
 
     public function discovery(): RedirectResponse

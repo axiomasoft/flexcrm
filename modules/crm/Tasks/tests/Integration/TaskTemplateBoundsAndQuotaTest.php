@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Tasks\Tests\Integration;
 
 use DateTimeImmutable;
-use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcerPort;
+use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer;
 use FlexCrm\Modules\Access\Infrastructure\Quotas\LocalEntityCapLimiter;
 use FlexCrm\Modules\Tasks\Application\Dependency\Actions\LinkTaskDependencyAction;
 use FlexCrm\Modules\Tasks\Application\Task\Services\ScheduleTaskDeadlines;
@@ -59,7 +59,7 @@ final class TaskTemplateBoundsAndQuotaTest extends TasksAdvancedPostgresTestCase
         [$db, $access] = $this->services($this->actor);
         $records = new PgTaskTemplateRepository($db);
         $caps = new LocalEntityCapLimiter($db, $this->tariff(TaskTemplateService::QUOTA, '10'));
-        $templates = new TaskTemplateService($db, $access, $this->createStub(FieldPolicyEnforcerPort::class), $caps, $records);
+        $templates = new TaskTemplateService($db, $access, $this->createStub(FieldPolicyEnforcer::class), $caps, $records);
         $tree = new TaskTemplateTree([['node_key' => 'root', 'title' => 'Root']]);
         $ids = [];
         try {
@@ -81,7 +81,7 @@ final class TaskTemplateBoundsAndQuotaTest extends TasksAdvancedPostgresTestCase
     {
         [$db, $access, , $tasks, $performance, $events] = $this->services($this->actor);
         $records = new PgTaskTemplateRepository($db);
-        $fields = $this->createStub(FieldPolicyEnforcerPort::class);
+        $fields = $this->createStub(FieldPolicyEnforcer::class);
         $caps = new LocalEntityCapLimiter($db, $this->tariff(TaskTemplateService::QUOTA, '100'));
         $templates = new TaskTemplateService($db, $access, $fields, $caps, $records);
         $instantiate = new InstantiateTaskTemplateAction(

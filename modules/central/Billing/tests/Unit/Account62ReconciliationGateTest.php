@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\Billing\Tests\Unit;
 
 use DomainException;
 use FlexCrm\Modules\Billing\Application\RunAccount62ReconciliationHandler;
-use FlexCrm\Modules\Billing\Contracts\Account62ReconciliationPort;
+use FlexCrm\Modules\Billing\Contracts\Account62Reconciliation;
 use FlexCrm\Modules\Billing\Domain\Accounting\Account62ReconciliationPolicy;
 use FlexCrm\Modules\Billing\Domain\BillingScope;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -24,7 +24,7 @@ final class Account62ReconciliationGateTest extends TestCase
         $start = '2026-01-01';
         $end = '2026-03-31';
         $result = null;
-        $runs = $this->createMock(Account62ReconciliationPort::class);
+        $runs = $this->createMock(Account62Reconciliation::class);
         $runs->expects($this->once())->method('record')->willReturnCallback(
             static function (BillingScope $scope, string $start, string $end, int $watermark, array $data) use (&$result): string {
                 $result = $data + [

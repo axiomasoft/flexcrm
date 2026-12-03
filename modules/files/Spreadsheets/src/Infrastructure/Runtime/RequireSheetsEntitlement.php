@@ -5,10 +5,11 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Spreadsheets\Infrastructure\Runtime;
 
 use Closure;
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\Spreadsheets\Application\Token\TariffEntitlementRestriction;
-use FlexCrm\Modules\Spreadsheets\Domain\Shared\IdleTransactionPort;
-use FlexCrm\Modules\Spreadsheets\Domain\Shared\SpreadsheetProblem;
+use FlexCrm\Modules\Spreadsheets\Domain\Problems\SpreadsheetsProblems;
+use FlexCrm\Modules\Spreadsheets\Domain\Shared\IdleTransaction;
 use FlexCrm\Modules\Spreadsheets\Infrastructure\Persistence\Repositories\SheetTenantTransactions;
 use Illuminate\Database\Connection;
 use Illuminate\Http\JsonResponse;
@@ -20,7 +21,7 @@ final readonly class RequireSheetsEntitlement
 {
     public function __construct(
         private TariffEntitlementRestriction $tariffs,
-        private IdleTransactionPort $transactions,
+        private IdleTransaction $transactions,
         private ?SheetTenantTransactions $tenantTransactions = null,
         private ?SheetsRoomCredentials $credentials = null,
     ) {}
@@ -36,7 +37,7 @@ final readonly class RequireSheetsEntitlement
             $scope = SheetRequestScope::resolve($request);
             $this->tariffs->requireFeature($scope->accountId);
             if ($name === 'vaulter.sheets.v1.commit') {
-                throw new SpreadsheetProblem('use_fenced_commands_route', 409);
+                throw SpreadsheetsProblems::fromCode('use_fenced_commands_route', 409);
             }
             if (($name === 'vaulter.sheets.realtime.session' || $name === 'vaulter.sheets.realtime.profile')
                 && $this->tenantTransactions !== null) {
@@ -44,7 +45,9 @@ final readonly class RequireSheetsEntitlement
             }
 
             return $next($request);
-        } catch (WorkbookProblem|SpreadsheetProblem $problem) {
+        } catch (DomainProblem $problem) {
+            return new JsonResponse(['code' => $problem->legacyV1Code() ?? $problem->errorCode, 'detail' => $problem->context], $problem->httpStatus());
+        } catch (WorkbookProblem $problem) {
             return new JsonResponse(['code' => $problem->problem, 'detail' => $problem->detail], $problem->status);
         }
     }

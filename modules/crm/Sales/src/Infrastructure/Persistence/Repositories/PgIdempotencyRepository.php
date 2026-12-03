@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Sales\Infrastructure\Persistence\Repositories;
 
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexCrm\Modules\Sales\Contracts\CrmProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
 use FlexCrm\Modules\Sales\Contracts\IdempotencyRepository;
 
 final readonly class PgIdempotencyRepository implements IdempotencyRepository
@@ -32,10 +33,10 @@ final readonly class PgIdempotencyRepository implements IdempotencyRepository
             if ($this->tryClaim($db, $companyId, $scope, $key, $inputHash) !== null) {
                 return null;
             }
-            throw new CrmProblem('command_in_progress', 409, 'Operation in progress; retry.', true);
+            throw SalesProblems::fromCode('command_in_progress', 409, 'Operation in progress; retry.', true);
         }
         if ($existing->input_hash !== $inputHash) {
-            throw new CrmProblem('idempotency_key_conflict', 409, 'Idempotency-Key was reused with a different request payload.');
+            throw SalesProblems::fromCode('idempotency_key_conflict', 409, 'Idempotency-Key was reused with a different request payload.');
         }
 
         return [

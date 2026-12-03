@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Sales\Infrastructure\Persistence\Repositories;
 
-use FlexCrm\Modules\Sales\Application\Timeline\Ports\TimelineRelatedRecordsPort;
+use FlexCrm\Modules\Sales\Application\Timeline\Ports\TimelineRelatedRecords;
 use FlexCrm\Modules\Sales\Domain\Timeline\TimelineTarget;
 use Illuminate\Database\ConnectionInterface;
 
-final class PgTimelineRelatedRecords implements TimelineRelatedRecordsPort
+final class PgTimelineRelatedRecords implements TimelineRelatedRecords
 {
     public function related(ConnectionInterface $db, string $company, TimelineTarget $target, array $include): array
     {

@@ -9,14 +9,12 @@ use FlexChassis\Runtime\FileSecrets;
 use FlexChassis\Runtime\Wire\MountedWireKeys;
 use FlexChassis\Wire\Signing\WireHeaderConfig;
 use FlexChassis\Wire\WireProtocol;
-use FlexCrm\Modules\AgentRuntime\Application\Ports\{ConfirmationStore, DisclosureSanitizer, NameMorphology, OfflinePiiDetector, PiiMap, PiiTextDetector, RunStateStore, TenantKeys,
-    ToolPolicyStore, ToolPort};
+use FlexCrm\Modules\AgentRuntime\Application\Ports\{ConfirmationStore, DisclosureSanitizer, NameMorphology, OfflinePiiDetector, PiiMap, PiiTextDetector, RunStateStore, TenantKeys, ToolPolicyStore, ToolExecutor};
 use FlexCrm\Modules\AgentRuntime\Application\Services\CanonicalToolRegistry;
-use FlexCrm\Modules\AgentRuntime\Contracts\SmetaHostPort;
-use FlexCrm\Modules\AgentRuntime\Infrastructure\Agentools\{PiiMaskingLlmPortDecorator, RegisteredToolPort, SdkToolPort};
+use FlexCrm\Modules\AgentRuntime\Contracts\SmetaHostGateway;
+use FlexCrm\Modules\AgentRuntime\Infrastructure\Agentools\{PiiMaskingLlmPortDecorator, RegisteredToolExecutor, SdkToolExecutor};
 use FlexCrm\Modules\AgentRuntime\Infrastructure\Pii\{LocalRussianNerDetector, MorphosNames, RussianIdentifierDetector};
-use FlexCrm\Modules\AgentRuntime\Infrastructure\Repositories\{PostgresConfirmationRepository, PostgresPiiMapRepository,
-    PostgresRunStateRepository, PostgresToolPolicyRepository};
+use FlexCrm\Modules\AgentRuntime\Infrastructure\Repositories\{PostgresConfirmationRepository, PostgresPiiMapRepository, PostgresRunStateRepository, PostgresToolPolicyRepository};
 use FlexCrm\Modules\AgentRuntime\Infrastructure\Security\{EchoLeakOutputSanitizer, SignedApprovalAuthenticator, TenantFileKeys};
 use FlexCrm\Modules\AgentRuntime\Presentation\ApproveConfirmationController;
 use FlexCrm\Modules\AgentRuntime\Presentation\SmetaWireController;
@@ -30,8 +28,8 @@ final class AgentRuntimeServiceProvider extends ServiceProvider
     {
         AgentRuntimeBindings::register($this->app);
         $smetaHost = config('agentools.host_bindings.smeta');
-        if (is_string($smetaHost) && is_a($smetaHost, SmetaHostPort::class, true)) {
-            $this->app->scoped(SmetaHostPort::class, $smetaHost);
+        if (is_string($smetaHost) && is_a($smetaHost, SmetaHostGateway::class, true)) {
+            $this->app->scoped(SmetaHostGateway::class, $smetaHost);
         }
         $this->app->when(SmetaWireController::class)->needs(WireProtocol::class)->give(static fn (): WireProtocol =>
             new WireProtocol(new WireHeaderConfig('FlexCrm', 'ai',
@@ -45,8 +43,8 @@ final class AgentRuntimeServiceProvider extends ServiceProvider
             PiiMap::class => PostgresPiiMapRepository::class,
             RunStateStore::class => PostgresRunStateRepository::class,
             ToolPolicyStore::class => PostgresToolPolicyRepository::class,
-            ToolPort::class => RegisteredToolPort::class,
-            SdkToolContract::class => SdkToolPort::class,
+            ToolExecutor::class => RegisteredToolExecutor::class,
+            SdkToolContract::class => SdkToolExecutor::class,
             LlmPort::class => PiiMaskingLlmPortDecorator::class,
         ] as $port => $adapter) {
             $this->app->scoped($port, $adapter);

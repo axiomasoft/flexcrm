@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\DocumentTemplates\Infrastructure\Ooxml;
 
 use DOMElement;
-use FlexCrm\Modules\DocumentTemplates\Domain\Render\RenderProblem;
+use FlexCrm\Modules\DocumentTemplates\Domain\Problems\DocumentTemplatesProblems;
 
 final class OoxmlPartCompiler
 {
@@ -30,7 +30,7 @@ final class OoxmlPartCompiler
 
         $shell = $element->cloneNode(false);
         if (!$shell instanceof DOMElement) {
-            throw new RenderProblem('template_security_violation');
+            throw DocumentTemplatesProblems::fromCode('template_security_violation');
         }
         $shell->appendChild($element->ownerDocument->createComment('merge-children'));
         [$before, $after] = explode('<!--merge-children-->', $this->xml($shell), 2);
@@ -57,7 +57,7 @@ final class OoxmlPartCompiler
         // Join split directives while leaving ordinary text in its original runs.
         preg_match_all('/\{\{[^{}]*\}\}/u', $text, $matches, PREG_OFFSET_CAPTURE);
         if ($matches[0] === [] || preg_match('/\{\{|\}\}/', preg_replace('/\{\{[^{}]*\}\}/u', '', $text) ?? '') === 1) {
-            throw new RenderProblem('template_security_violation');
+            throw DocumentTemplatesProblems::fromCode('template_security_violation');
         }
         $tokens = array_column($matches[0], 0);
         if (preg_match('/\{\{\s*(?:[#\/]|else\s*\}\})/u', $text) === 1) {
@@ -93,11 +93,11 @@ final class OoxmlPartCompiler
         }
         $xml = $this->xml($element);
         if (substr_count($xml, '&lt;!--merge-slot-') !== count($tokens)) {
-            throw new RenderProblem('template_security_violation');
+            throw DocumentTemplatesProblems::fromCode('template_security_violation');
         }
 
         $xml = preg_replace('/&lt;!--merge-slot-(\d+)--&gt;/', '<!--merge-slot-$1-->', $xml)
-            ?? throw new RenderProblem('template_security_violation');
+            ?? throw DocumentTemplatesProblems::fromCode('template_security_violation');
 
         return ['xml' => $xml, 'slots' => $tokens];
     }
@@ -109,6 +109,6 @@ final class OoxmlPartCompiler
 
     private function xml(DOMElement $element): string
     {
-        return $element->ownerDocument->saveXML($element) ?: throw new RenderProblem('template_security_violation');
+        return $element->ownerDocument->saveXML($element) ?: throw DocumentTemplatesProblems::fromCode('template_security_violation');
     }
 }

@@ -5,16 +5,17 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Sales\Application\Lead\Actions;
 
 use FlexChassis\Outbox\Intent\UuidV7;
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Sales\Application\Lead\Ports\LeadModeRepository;
 use FlexCrm\Modules\Sales\Application\Stage\Ports\SalesEventPublisher;
 use FlexCrm\Modules\Sales\Application\Stage\Services\SalesCommandReplay;
-use FlexCrm\Modules\Sales\Contracts\CrmProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
 
 final readonly class SetLeadModeAction
 {
     public function __construct(
-        private AccessPipelinePort $access,
+        private AccessPipeline $access,
         private LeadModeRepository $settings,
         private SalesEventPublisher $events,
         private SalesCommandReplay $replay,
@@ -24,7 +25,7 @@ final readonly class SetLeadModeAction
     public function execute(string $mode, ?array $command = null): array
     {
         if (!in_array($mode, ['enabled', 'graceful_drain', 'batch_convert_to_deals'], true)) {
-            throw CrmProblem::invalidInput();
+            throw SalesProblems::invalidInput();
         }
         $auth = $this->access->prepare('crm.pipeline.manage', ['mode'], input: ['mode' => $mode]);
 

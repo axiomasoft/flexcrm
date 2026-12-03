@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Provisioning\Application\Actions;
 
-use FlexCrm\Modules\Provisioning\Application\Ports\ClusterPlacementRepositoryPort;
-use FlexCrm\Modules\Provisioning\Application\Ports\TenantDatabaseProvisionerPort;
-use FlexCrm\Modules\Provisioning\Contracts\EntitlementSeedingPort;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Provisioning\Application\Ports\ClusterPlacementRepository;
+use FlexCrm\Modules\Provisioning\Application\Ports\TenantDatabaseProvisioner;
+use FlexCrm\Modules\Provisioning\Contracts\EntitlementSeeder;
 use FlexCrm\Modules\Provisioning\Contracts\ProvisionAccountCommand;
-use FlexCrm\Modules\Provisioning\Contracts\ProvisioningProblem;
 use FlexCrm\Modules\Provisioning\Domain\ProvisioningSaga;
 use FlexCrm\Modules\Provisioning\Domain\SagaState;
 use RuntimeException;
@@ -17,9 +17,9 @@ use Throwable;
 final readonly class ExecuteTenantBuildStepAction
 {
     public function __construct(
-        private ClusterPlacementRepositoryPort $placements,
-        private TenantDatabaseProvisionerPort $provisioner,
-        private EntitlementSeedingPort $entitlements,
+        private ClusterPlacementRepository $placements,
+        private TenantDatabaseProvisioner $provisioner,
+        private EntitlementSeeder $entitlements,
     ) {}
 
     public function __invoke(ProvisioningSaga $saga, ProvisionAccountCommand $command): bool
@@ -59,7 +59,7 @@ final readonly class ExecuteTenantBuildStepAction
         } catch (Throwable $failure) {
             // Keep the last persisted physical evidence, including an OID recorded immediately after CREATE.
             return $this->placements->advanceSaga($saga, $saga->cleanupState(), [
-                'last_error_code' => $failure instanceof ProvisioningProblem ? $failure->errorCode : match ($saga->state) {
+                'last_error_code' => $failure instanceof DomainProblem ? ($failure->legacyV1Code() ?? $failure->errorCode) : match ($saga->state) {
                     SagaState::DbCloning => 'database_clone_failed',
                     SagaState::PostCloneHardened => 'tenant_seed_failed',
                     SagaState::Verified => 'account_activation_failed',

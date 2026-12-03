@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\AiMetering\Infrastructure\Repositories;
 
 use ControLLM\Tariffler\AiCreditsMeterDefinition;
-use FlexCrm\Modules\AiMetering\Domain\MeteringProblem;
+use FlexCrm\Modules\AiMetering\Domain\Problems\AiMeteringProblems;
 use FlexCrm\Modules\AiMetering\Domain\MeteringScope;
 use Illuminate\Config\Repository;
 use Tariffler\Core\Data\AccessQuery;
@@ -40,7 +40,7 @@ final readonly class TarifflerMeteringScope
             ->where('space_id', $this->space())->where('id', UsageStore::uuid($id))
             ->where('handler_id', AiCreditsMeterDefinition::METER_ID)
             ->where('scale', AiCreditsMeterDefinition::SCALE)->where('unit', 'credit')->exists()) {
-            throw MeteringProblem::unavailable();
+            throw AiMeteringProblems::unavailable();
         }
 
         return $id;

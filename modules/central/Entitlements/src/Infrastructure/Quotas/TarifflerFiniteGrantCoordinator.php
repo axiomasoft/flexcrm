@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Entitlements\Infrastructure\Quotas;
 
-use FlexCrm\Modules\Entitlements\Application\Ports\FiniteGrantPort;
+use FlexCrm\Modules\Entitlements\Application\Ports\FiniteGrantStore;
 use Illuminate\Database\PostgresConnection;
 use InvalidArgumentException;
 use Tariffler\Core\Data\AccessQuery;
@@ -18,7 +18,7 @@ use Tariffler\Quotas\Data\UsageFact;
 use Tariffler\Quotas\Usage\ReserveUsage;
 use Tariffler\Quotas\Usage\SettleUsage;
 
-final readonly class TarifflerFiniteGrantCoordinator implements FiniteGrantPort
+final readonly class TarifflerFiniteGrantCoordinator implements FiniteGrantStore
 {
     public function __construct(
         private ReserveUsage $reserve,

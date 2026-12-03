@@ -4,12 +4,13 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Access\Infrastructure\Repositories;
 
-use FlexCrm\Modules\Access\Application\Ports\RoleRepositoryPort;
-use FlexCrm\Modules\Organization\Contracts\HttpProblemException;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Access\Domain\Problems\AccessControlProblems;
+use FlexCrm\Modules\Access\Application\Ports\RoleRepository;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\Query\Builder;
 
-final readonly class PgRoleRepository implements RoleRepositoryPort
+final readonly class PgRoleRepository implements RoleRepository
 {
     public function listRoles(object $db, string $companyId): array
     {
@@ -36,11 +37,11 @@ final readonly class PgRoleRepository implements RoleRepositoryPort
         if (!$includeArchived) {
             $query->whereNull('deleted_at')->where('is_archived', false);
         }
-        $role = $query->first() ?? throw new HttpProblemException('resource_not_found', 404);
+        $role = $query->first() ?? throw AccessControlProblems::fromCode('resource_not_found', 404);
 
         return $lock && !$role->is_system
             ? ($query->lock($write ? 'FOR UPDATE NOWAIT' : 'FOR SHARE NOWAIT')->first()
-                ?? throw new HttpProblemException('authorization_changed', 409, true))
+                ?? throw AccessControlProblems::fromCode('authorization_changed', 409, true))
             : $role;
     }
 
@@ -78,7 +79,7 @@ final readonly class PgRoleRepository implements RoleRepositoryPort
         }
 
         return $query->first(['policy_epoch', 'payload_jcs', 'ed25519_sig', 'key_id'])
-            ?? throw new HttpProblemException('entitlement_snapshot_stale', 503, true);
+            ?? throw AccessControlProblems::fromCode('entitlement_snapshot_stale', 503, true);
     }
 
     public function insertClonedRole(

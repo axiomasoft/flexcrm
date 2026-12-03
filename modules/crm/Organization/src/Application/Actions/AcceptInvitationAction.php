@@ -4,27 +4,28 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Application\Actions;
 
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Organization\Domain\Problems\OrganizationProblems;
 use Closure;
 use DateTimeImmutable;
-use FlexCrm\Modules\Organization\Application\Ports\CustodyEffectStorePort;
-use FlexCrm\Modules\Organization\Application\Ports\IdentityWireGatewayPort;
-use FlexCrm\Modules\Organization\Application\Ports\OrgInvitationRepositoryPort;
-use FlexCrm\Modules\Organization\Application\Ports\OrgOutboxPort;
-use FlexCrm\Modules\Organization\Application\Ports\OrgTransactionPort;
-use FlexCrm\Modules\Organization\Application\Ports\UuidGeneratorPort;
+use FlexCrm\Modules\Organization\Application\Ports\CustodyEffectStore;
+use FlexCrm\Modules\Organization\Application\Ports\IdentityWireGateway;
+use FlexCrm\Modules\Organization\Application\Ports\OrgInvitationRepository;
+use FlexCrm\Modules\Organization\Application\Ports\OrgOutbox;
+use FlexCrm\Modules\Organization\Application\Ports\OrgTransaction;
+use FlexCrm\Modules\Organization\Contracts\UuidGenerator;
 use FlexCrm\Modules\Organization\Contracts\Data\OrgActorContext;
-use FlexCrm\Modules\Organization\Contracts\HttpProblemException;
 use FlexCrm\Modules\Organization\Domain\OrgDomainEvent;
 
 final readonly class AcceptInvitationAction
 {
     public function __construct(
-        private OrgTransactionPort $transactions,
-        private OrgInvitationRepositoryPort $invitations,
-        private IdentityWireGatewayPort $gateway,
-        private OrgOutboxPort $outbox,
-        private UuidGeneratorPort $uuids,
-        private CustodyEffectStorePort $effects,
+        private OrgTransaction $transactions,
+        private OrgInvitationRepository $invitations,
+        private IdentityWireGateway $gateway,
+        private OrgOutbox $outbox,
+        private UuidGenerator $uuids,
+        private CustodyEffectStore $effects,
         private AcquireQuotaCustodyAction $custody,
     ) {}
 
@@ -76,9 +77,9 @@ final readonly class AcceptInvitationAction
                 },
                 $remainingMs,
             );
-        } catch (HttpProblemException $error) {
+        } catch (DomainProblem $error) {
             if ($error->errorCode === 'idempotency_payload_mismatch') {
-                throw new HttpProblemException('invitation_already_accepted', 409);
+                throw OrganizationProblems::fromCode('invitation_already_accepted', 409);
             }
             throw $error;
         }
@@ -122,25 +123,25 @@ final readonly class AcceptInvitationAction
     {
         $scope = $this->transactions->scope();
         if ($scope->accountId !== $claims['account_id'] || $scope->scopeId !== $claims['company_id']) {
-            throw new HttpProblemException('tenant_scope_mismatch', 403);
+            throw OrganizationProblems::fromCode('tenant_scope_mismatch', 403);
         }
         if (!$this->transactions->acquireAdvisoryXactLock('org:invitation:'.$acceptance['invitation_id'])) {
-            throw new HttpProblemException('command_in_progress', 409, true);
+            throw OrganizationProblems::fromCode('command_in_progress', 409, true);
         }
         $row = $this->invitations->findAndLockInvitation(
             (string) $scope->scopeId, (string) $acceptance['invitation_id'], (string) $acceptance['target_role_id'],
         );
         if ($row === null) {
-            throw new HttpProblemException('invalid_invitation', 404);
+            throw OrganizationProblems::fromCode('invalid_invitation', 404);
         }
         if ($row['status'] === 'accepted') {
             if ($row['accepted_by_identity_id'] === $acceptance['identity_id']) {
                 return true;
             }
-            throw new HttpProblemException('invitation_already_accepted', 409);
+            throw OrganizationProblems::fromCode('invitation_already_accepted', 409);
         }
         if ($row['status'] !== 'pending' || new DateTimeImmutable($row['expires_at']) <= new DateTimeImmutable()) {
-            throw new HttpProblemException('invitation_expired', 410);
+            throw OrganizationProblems::fromCode('invitation_expired', 410);
         }
 
         return false;

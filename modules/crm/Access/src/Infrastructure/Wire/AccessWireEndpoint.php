@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Access\Infrastructure\Wire;
 
+use FlexChassis\Kernel\Problem\DomainProblem;
 use App\Tenancy\OrgScopeExtensionDecoder;
 use FlexChassis\Wire\Client\WireClient;
 use FlexChassis\Wire\Server\WireCall;
@@ -16,7 +17,6 @@ use FlexChassis\Wire\WireResult;
 use FlexCrm\Modules\Access\Application\AccessBatchEvaluator;
 use FlexCrm\Modules\Access\Application\Data\AccessEvaluationContext;
 use FlexCrm\Modules\Access\Application\Validation\AccessCheckValidator;
-use FlexCrm\Modules\Organization\Contracts\HttpProblemException;
 use Illuminate\Contracts\Cache\Factory as CacheFactory;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -111,13 +111,13 @@ final readonly class AccessWireEndpoint
                 throw new WireError('wire_replay_detected', 409, 'The Wire nonce was already used.');
             }
             $result = WireResult::applied((object) $this->dispatch($call));
-        } catch (HttpProblemException $error) {
-            $wireError = $error->status >= 500
+        } catch (DomainProblem $error) {
+            $wireError = $error->httpStatus() >= 500
                 ? self::unavailable()
-                : new WireError($error->errorCode, $error->status, $error->getMessage() ?: $error->errorCode, $error->retryable);
+                : new WireError($error->errorCode, $error->httpStatus(), $error->getMessage() ?: $error->errorCode, $error->isRetryable());
             $result = $this->wire->failure($wireError, $call->traceparent);
         } catch (WireError $error) {
-            $result = $this->wire->failure($error->status >= 500 ? self::unavailable() : $error, $call->traceparent);
+            $result = $this->wire->failure($error->httpStatus() >= 500 ? self::unavailable() : $error, $call->traceparent);
         } catch (Throwable) {
             $result = $this->wire->failure(self::unavailable(), $call->traceparent);
         }
@@ -191,7 +191,7 @@ final readonly class AccessWireEndpoint
 
     private function error(WireError $error, ?WireCall $call = null): Response
     {
-        $error = $error->status >= 500 ? self::unavailable() : $error;
+        $error = $error->httpStatus() >= 500 ? self::unavailable() : $error;
         if ($call !== null) {
             try {
                 return $this->response($this->wire->response($call, $this->wire->failure($error, $call->traceparent)));

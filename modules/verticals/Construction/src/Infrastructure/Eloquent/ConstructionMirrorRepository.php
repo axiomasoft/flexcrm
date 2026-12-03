@@ -9,12 +9,12 @@ use FlexChassis\Kernel\Database\TenantSqlTransaction;
 use FlexChassis\Kernel\Database\TransactionState;
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexChassis\Kernel\Scope\ScopeMode;
-use FlexCrm\Verticals\Construction\Contracts\IntercompanyMirrorPort;
+use FlexCrm\Verticals\Construction\Contracts\IntercompanyMirror;
 use FlexCrm\Verticals\Construction\Domain\SubcontractorDtoStripper;
 use Illuminate\Database\ConnectionInterface;
 use RuntimeException;
 
-final class ConstructionMirrorRepository implements IntercompanyMirrorPort
+final class ConstructionMirrorRepository implements IntercompanyMirror
 {
     public function workOrder(ConnectionInterface $db, ScopeContext $source, ScopeContext $target, string $id): string
     {

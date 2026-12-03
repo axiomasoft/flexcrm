@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Provisioning\Application\Actions;
 
-use FlexCrm\Modules\Provisioning\Application\Ports\FleetMigrationRepositoryPort;
-use FlexCrm\Modules\Provisioning\Application\Ports\TenantMigrationTargetPort;
+use FlexCrm\Modules\Provisioning\Application\Ports\FleetMigrationRepository;
+use FlexCrm\Modules\Provisioning\Application\Ports\TenantMigrationTarget;
 use FlexCrm\Modules\Provisioning\Domain\FleetMigrationWave;
 use InvalidArgumentException;
 use RuntimeException;
@@ -13,8 +13,8 @@ use RuntimeException;
 final readonly class MigrateDormantAccountJitAction
 {
     public function __construct(
-        private FleetMigrationRepositoryPort $repository,
-        private TenantMigrationTargetPort $targets,
+        private FleetMigrationRepository $repository,
+        private TenantMigrationTarget $targets,
     ) {}
 
     /** @return array{account_id: string, status: string, http_status: int, retry_after?: int, migrated: bool} */

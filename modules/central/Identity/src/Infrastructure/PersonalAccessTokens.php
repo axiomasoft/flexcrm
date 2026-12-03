@@ -8,14 +8,14 @@ use FlexCrm\Modules\Identity\Application\Actions\IssueAssertionAction;
 use FlexCrm\Modules\Identity\Application\Actions\IssuePersonalAccessTokenAction;
 use FlexCrm\Modules\Identity\Application\Actions\RevokePersonalAccessTokenAction;
 use FlexCrm\Modules\Identity\Application\Actions\ValidatePersonalAccessTokenAction;
-use FlexCrm\Modules\Identity\Application\Ports\PersonalAccessTokenRepositoryPort;
+use FlexCrm\Modules\Identity\Application\Ports\PersonalAccessTokenRepository;
 
 final readonly class PersonalAccessTokens
 {
     public function __construct(
         private ValidatePersonalAccessTokenAction $validateAction,
         private IssuePersonalAccessTokenAction $issueAction,
-        private PersonalAccessTokenRepositoryPort $tokens,
+        private PersonalAccessTokenRepository $tokens,
         private IssueAssertionAction $issueAssertionAction,
         private RevokePersonalAccessTokenAction $revokeAction,
     ) {}

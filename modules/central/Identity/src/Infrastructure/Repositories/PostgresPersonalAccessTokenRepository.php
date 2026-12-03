@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Identity\Infrastructure\Repositories;
 
 use DateTimeImmutable;
-use FlexCrm\Modules\Identity\Application\Ports\PersonalAccessTokenRepositoryPort;
+use FlexCrm\Modules\Identity\Application\Ports\PersonalAccessTokenRepository;
 use FlexCrm\Modules\Identity\Infrastructure\Identity;
 use FlexCrm\Modules\Identity\Infrastructure\IdentityDatabase;
 use Illuminate\Support\Carbon;
 
-final readonly class PostgresPersonalAccessTokenRepository implements PersonalAccessTokenRepositoryPort
+final readonly class PostgresPersonalAccessTokenRepository implements PersonalAccessTokenRepository
 {
     public function __construct(private IdentityDatabase $database) {}
 

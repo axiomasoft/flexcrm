@@ -6,20 +6,20 @@ namespace FlexCrm\Modules\Organization\Application;
 
 use FlexCrm\Modules\Organization\Application\Actions\SearchOrgAction;
 use FlexCrm\Modules\Organization\Contracts\Data\OrgActorContext;
-use FlexCrm\Modules\Organization\Contracts\Search\GlobalSearchProviderInterface;
+use FlexCrm\Modules\Organization\Contracts\Search\GlobalSearchProvider;
 
 final readonly class GlobalSearchScaffoldService
 {
     public function __construct(private SearchOrgAction $action) {}
 
-    /** @return array<string, GlobalSearchProviderInterface> */
+    /** @return array<string, GlobalSearchProvider> */
     public function providers(): array
     {
         return $this->action->providers();
     }
 
     /**
-     * @param  array<string, GlobalSearchProviderInterface>  $providers
+     * @param  array<string, GlobalSearchProvider>  $providers
      * @param  array{string, string, bool}|null  $cursor
      * @return list<array<string, string>>
      */

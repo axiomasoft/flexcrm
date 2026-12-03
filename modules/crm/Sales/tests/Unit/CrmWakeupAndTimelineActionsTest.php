@@ -12,31 +12,32 @@ use FlexChassis\Kernel\Scope\ScopeMode;
 use FlexChassis\Kernel\Scope\TenantBindingExpectation;
 use FlexChassis\Outbox\Contracts\ConsumedDelivery;
 use FlexChassis\Runtime\TenantSqlGuard;
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
-use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcerPort;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
+use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
 use FlexCrm\Modules\Access\Contracts\ResolvedFieldPolicy;
 use FlexCrm\Modules\Sales\Application\Activity\Actions\RecordActivityAction;
 use FlexCrm\Modules\Sales\Application\Activity\Ports\ActivityRepository;
-use FlexCrm\Modules\Sales\Application\Analytics\Ports\ActivityRollupPort;
+use FlexCrm\Modules\Sales\Application\Analytics\Ports\ActivityRollup;
 use FlexCrm\Modules\Sales\Application\Analytics\Ports\AnalyticsRepository;
 use FlexCrm\Modules\Sales\Application\Conversation\Actions\ResolveInboundConversationAction;
 use FlexCrm\Modules\Sales\Application\Conversation\Ports\ConversationRepository;
 use FlexCrm\Modules\Sales\Application\Health\Ports\AccountHealthRepository;
 use FlexCrm\Modules\Sales\Application\Stage\Ports\SalesRecordRepository;
 use FlexCrm\Modules\Sales\Application\Timeline\Actions\ReadTimelineAction;
-use FlexCrm\Modules\Sales\Application\Timeline\Ports\TimelineReaderPort;
-use FlexCrm\Modules\Sales\Application\Timeline\Ports\TimelineRelatedRecordsPort;
+use FlexCrm\Modules\Sales\Application\Timeline\Ports\TimelineReader;
+use FlexCrm\Modules\Sales\Application\Timeline\Ports\TimelineRelatedRecords;
 use FlexCrm\Modules\Sales\Application\Timeline\Services\TimelineAccess;
 use FlexCrm\Modules\Sales\Application\Wakeups\Actions\SweepRelationsAction;
 use FlexCrm\Modules\Sales\Application\Wakeups\Ports\CrmWakeupRepository;
-use FlexCrm\Modules\Sales\Application\Wakeups\Ports\RelationsSweepPort;
+use FlexCrm\Modules\Sales\Application\Wakeups\Ports\RelationsSweep;
 use FlexCrm\Modules\Sales\Application\Wakeups\Services\CrmWakeupHandlerFactory;
-use FlexCrm\Modules\Sales\Contracts\CrmProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
 use FlexCrm\Modules\Sales\Contracts\CrmRecordRepository;
 use FlexCrm\Modules\Sales\Contracts\RecordType;
 use FlexCrm\Modules\Sales\Contracts\TimelineEntryDto;
-use FlexCrm\Modules\Sales\Contracts\TimelineWriterPort;
+use FlexCrm\Modules\Sales\Contracts\TimelineWriter;
 use FlexCrm\Modules\Sales\Domain\Activity\ActivityInput;
 use FlexCrm\Modules\Sales\Domain\Conversation\ConversationChannel;
 use FlexCrm\Modules\Sales\Domain\Conversation\InboundConversation;
@@ -85,7 +86,7 @@ final class CrmWakeupAndTimelineActionsTest extends TestCase
             self::callback(static fn (DateTimeImmutable $d): bool => $d->format('Y-m-d') === '2026-05-02'),
         );
 
-        $relations = $this->createMock(RelationsSweepPort::class);
+        $relations = $this->createMock(RelationsSweep::class);
         $relations->expects(self::once())->method('cursor')->with($db, self::COMPANY)->willReturn(null);
         $relations->expects(self::once())->method('batch')->with($db, self::COMPANY, self::ACTOR)->willReturn([]);
         $relations->expects(self::once())->method('saveCursor')->with($db, self::COMPANY, null);
@@ -114,7 +115,7 @@ final class CrmWakeupAndTimelineActionsTest extends TestCase
         $factory = new CrmWakeupHandlerFactory(
             $this->createStub(CrmWakeupRepository::class),
             $this->createStub(AnalyticsRepository::class),
-            new SweepRelationsAction($this->createStub(RelationsSweepPort::class)),
+            new SweepRelationsAction($this->createStub(RelationsSweep::class)),
             $this->createStub(AccountHealthRepository::class),
         );
 
@@ -145,26 +146,26 @@ final class CrmWakeupAndTimelineActionsTest extends TestCase
             'pipeline_id' => '019bb366-5a00-7000-8000-000000000006',
             'stage_id' => '019bb366-5a00-7000-8000-000000000007',
         ]);
-        $access = $this->createMock(AccessPipelinePort::class);
+        $access = $this->createMock(AccessPipeline::class);
         $access->expects(self::exactly(3))->method('prepare')->willReturnCallback(static function (string $permission) use ($auth): PreparedAuthorization {
             if ($permission === 'crm.contact.view') {
-                throw new CrmProblem('authorization_denied', 403, 'Denied');
+                throw SalesProblems::fromCode('authorization_denied', 403, 'Denied');
             }
 
             return $auth;
         });
         $access->method('execute')->willReturnCallback(fn (PreparedAuthorization $a, callable $work): mixed => $work($this->createStub(ConnectionInterface::class)));
 
-        $fields = $this->createStub(FieldPolicyEnforcerPort::class);
+        $fields = $this->createStub(FieldPolicyEnforcer::class);
         $fields->method('projectRead')->willReturnCallback(static fn (ResolvedFieldPolicy $p, array $row): array => $row);
-        $related = $this->createStub(TimelineRelatedRecordsPort::class);
+        $related = $this->createStub(TimelineRelatedRecords::class);
         $related->method('related')->willReturn([new TimelineTarget('contact', self::CONTACT_A)]);
 
         $rows = [];
         for ($i = 1; $i <= 51; $i++) {
             $rows[] = ['id' => '019bb366-5a00-7000-8000-'.str_pad((string) $i, 12, '0', STR_PAD_LEFT), 'occurred_at' => '2026-05-01T10:00:00.000000+00:00', 'payload' => ['secret' => true]];
         }
-        $reader = $this->createMock(TimelineReaderPort::class);
+        $reader = $this->createMock(TimelineReader::class);
         $reader->expects(self::once())->method('page')->with(
             self::anything(), self::COMPANY, [$target], self::ACTOR, TimelineVisibility::allowed(true), null, [],
         )->willReturn($rows);
@@ -212,9 +213,9 @@ final class CrmWakeupAndTimelineActionsTest extends TestCase
             ['id' => self::ACTOR, 'created' => true],
             ['id' => self::ACTOR, 'created' => false],
         );
-        $timeline = $this->createMock(TimelineWriterPort::class);
+        $timeline = $this->createMock(TimelineWriter::class);
         $timeline->expects(self::once())->method('append')->willReturn(new TimelineCursor(self::ENTITY, new DateTimeImmutable()));
-        $rollups = $this->createMock(ActivityRollupPort::class);
+        $rollups = $this->createMock(ActivityRollup::class);
         $rollups->expects(self::once())->method('refreshTargets');
 
         $action = new RecordActivityAction($activities, $timeline, $rollups);
@@ -228,8 +229,8 @@ final class CrmWakeupAndTimelineActionsTest extends TestCase
             $this->createStub(Connection::class),
             $this->scope(),
             new TenantSqlGuard(),
-            $this->createStub(TimelineWriterPort::class),
-            $this->createStub(RelationsSweepPort::class),
+            $this->createStub(TimelineWriter::class),
+            $this->createStub(RelationsSweep::class),
         );
         $envelope = new EventEnvelope(
             self::ACTOR, 'comms.message.sent', 1, new DateTimeImmutable('2026-05-01T00:00:00Z'), 'comms', 'intra_account',
@@ -249,7 +250,7 @@ final class CrmWakeupAndTimelineActionsTest extends TestCase
             self::assertSame('Timeline delivery requires valid target entries.', $error->getMessage());
         }
 
-        $this->expectException(CrmProblem::class);
+        $this->expectException(DomainProblem::class);
         new TimelineEntryDto(self::COMPANY, new DateTimeImmutable(), 'note', TimelineVisibility::Record, 'crm',
             [new TimelineTarget('deal', self::ENTITY)], self::ACTOR, body: '   ');
     }

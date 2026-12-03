@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Feed\Infrastructure\SocKit;
 
 use Composer\InstalledVersions;
-use FlexCrm\Modules\Feed\Contracts\CompanyFeedStorePort;
+use FlexCrm\Modules\Feed\Contracts\CompanyFeedStore;
 use FlexCrm\Modules\Feed\Infrastructure\Repositories\FeedSchema;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Console\Kernel;
@@ -46,7 +46,7 @@ final readonly class SocKitGate
                 'Host authorization, resource and fence SPIs resolve', 'Required host SPI bindings unavailable'),
             'G5' => $this->check(
                 fn (): bool => $db->transactionLevel() === 0
-                    && $this->container->make(CompanyFeedStorePort::class)->driver() === 'sockit',
+                    && $this->container->make(CompanyFeedStore::class)->driver() === 'sockit',
                 'Host publication invokes SocKit outside outer database transactions (Tx1 -> Tx2)',
                 'SocKit outer transaction boundary or driver verification failed',
             ),

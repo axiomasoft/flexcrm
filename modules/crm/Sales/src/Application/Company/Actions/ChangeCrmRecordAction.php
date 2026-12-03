@@ -5,9 +5,10 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Sales\Application\Company\Actions;
 
 use FlexChassis\Kernel\Entitlements\LocalEntityCapPort;
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Sales\Application\Company\Services\CrmRecordAccess;
-use FlexCrm\Modules\Sales\Contracts\CrmProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
 use FlexCrm\Modules\Sales\Contracts\CrmRecordRepository;
 use FlexCrm\Modules\Sales\Contracts\IdempotencyRepository;
 use FlexCrm\Modules\Sales\Contracts\RecordType;
@@ -16,7 +17,7 @@ use FlexCrm\Modules\Sales\Domain\Duplicate\SearchName;
 final readonly class ChangeCrmRecordAction
 {
     public function __construct(
-        private AccessPipelinePort $access,
+        private AccessPipeline $access,
         private CrmRecordAccess $recordAccess,
         private CrmRecordRepository $records,
         private LocalEntityCapPort $quotas,
@@ -57,7 +58,7 @@ final readonly class ChangeCrmRecordAction
             $this->recordAccess->check($type, $current, $facts, lock: true);
             if ($companyArchive && $this->records->hasOpenDeals($auth->companyId, $current['id'])) {
                 if ($archiveWithDeals === null) {
-                    throw new CrmProblem('authorization_changed', 409, 'Open deals were added during authorization.', true);
+                    throw SalesProblems::fromCode('authorization_changed', 409, 'Open deals were added during authorization.', true);
                 }
                 $this->access->execute($archiveWithDeals, static fn (): null => null);
             }

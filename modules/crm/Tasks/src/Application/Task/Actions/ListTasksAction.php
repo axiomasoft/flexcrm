@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Tasks\Application\Task\Actions;
 
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
-use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcerPort;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
+use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer;
 use FlexCrm\Modules\Access\Contracts\ResolvedFieldPolicy;
-use FlexCrm\Modules\Tasks\Application\SavedView\SavedViewVisibilityPort;
+use FlexCrm\Modules\Tasks\Application\SavedView\SavedViewVisibility;
 use FlexCrm\Modules\Tasks\Application\Task\Ports\TaskRepository;
 use FlexCrm\Modules\Tasks\Application\Task\Services\TaskAccess;
 use FlexCrm\Modules\Tasks\Application\Task\Services\TaskFieldPaths;
@@ -23,9 +23,9 @@ final readonly class ListTasksAction
     ];
 
     public function __construct(
-        private AccessPipelinePort $access,
-        private FieldPolicyEnforcerPort $projection,
-        private SavedViewVisibilityPort $visibility,
+        private AccessPipeline $access,
+        private FieldPolicyEnforcer $projection,
+        private SavedViewVisibility $visibility,
         private TaskRepository $tasks,
     ) {}
 

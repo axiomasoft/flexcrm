@@ -10,8 +10,8 @@ use FlexCrm\Modules\Tasks\Application\Recurrence\Ports\RecurrenceInstancePublish
 use FlexChassis\Kernel\Entitlements\TariffGatePort;
 use FlexChassis\Runtime\TenantSqlGuard;
 use FlexChassis\Wire\WireError;
-use FlexCrm\Modules\Organization\Contracts\AccessProofContract;
-use FlexCrm\Modules\Tasks\Contracts\WakeupHandlerInterface;
+use FlexCrm\Modules\Organization\Contracts\AccessProof;
+use FlexCrm\Modules\Tasks\Contracts\WakeupHandler;
 use FlexCrm\Modules\Tasks\Domain\Wakeup\WakeupTypeRegistry;
 use FlexCrm\Modules\Tasks\Infrastructure\Providers\TasksAdvancedServiceProvider;
 use FlexCrm\Modules\Tasks\Infrastructure\Providers\WakeupAndViewsServiceProvider;
@@ -44,7 +44,7 @@ final class TasksAdvancedRoutingTest extends TestCase
             ->willThrowException(new WireError('tariff_feature_disabled', 403, 'Solo feature is disabled.'));
         $app->instance(TariffGatePort::class, $tariff);
 
-        $proof = $this->createStub(AccessProofContract::class);
+        $proof = $this->createStub(AccessProof::class);
         $proof->method('allows')->willReturn(true);
         $proof->method('accountId')->willReturn('account');
         $proof->method('policyEpoch')->willReturn(1);
@@ -60,7 +60,7 @@ final class TasksAdvancedRoutingTest extends TestCase
             $router->aliasMiddleware('throttle', AdvancedPassThroughThrottle::class);
             foreach (['018f0000-0000-7000-8000-000000000001/dependencies', 'recurrence'] as $path) {
                 $request = Request::create('/api/v1/tasks/'.$path, 'POST', content: '{}');
-                $request->attributes->set(AccessProofContract::REQUEST_ATTRIBUTE, $proof);
+                $request->attributes->set(AccessProof::REQUEST_ATTRIBUTE, $proof);
                 $app->instance('request', $request);
                 $response = $router->dispatch($request);
                 self::assertSame(403, $response->getStatusCode());
@@ -80,7 +80,7 @@ final class TasksAdvancedRoutingTest extends TestCase
         $app->instance(RecurrenceInstancePublisher::class, $this->createStub(RecurrenceInstancePublisher::class));
         $handlers = iterator_to_array($app->tagged(WakeupAndViewsServiceProvider::HANDLERS));
         self::assertCount(1, $handlers);
-        self::assertInstanceOf(WakeupHandlerInterface::class, $handlers[0]);
+        self::assertInstanceOf(WakeupHandler::class, $handlers[0]);
         self::assertSame(WakeupTypeRegistry::RecurrenceMaterialize, $handlers[0]->type());
     }
 }

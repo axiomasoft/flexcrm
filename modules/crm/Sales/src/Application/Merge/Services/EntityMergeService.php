@@ -5,9 +5,10 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Sales\Application\Merge\Services;
 
 use FlexChassis\Kernel\Entitlements\LocalEntityCapPort;
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Sales\Application\Company\Services\CrmRecordAccess;
-use FlexCrm\Modules\Sales\Contracts\CrmProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
 use FlexCrm\Modules\Sales\Contracts\EntityMergeRepository;
 use FlexCrm\Modules\Sales\Contracts\IdempotencyRepository;
 use FlexCrm\Modules\Sales\Contracts\MergeEventPublisher;
@@ -16,7 +17,7 @@ use FlexCrm\Modules\Sales\Contracts\RecordType;
 final readonly class EntityMergeService
 {
     public function __construct(
-        private AccessPipelinePort $access,
+        private AccessPipeline $access,
         private CrmRecordAccess $records,
         private EntityMergeRepository $merges,
         private MergeEventPublisher $events,
@@ -28,7 +29,7 @@ final readonly class EntityMergeService
     public function merge(RecordType $type, string $survivorId, string $victimId, ?array $idempotency = null): void
     {
         if (!in_array($type, [RecordType::Company, RecordType::Contact], true) || $survivorId === $victimId) {
-            throw new CrmProblem('invalid_merge', 422, 'Select two different CRM records of the same type.');
+            throw SalesProblems::fromCode('invalid_merge', 422, 'Select two different CRM records of the same type.');
         }
         $canReplay = $idempotency !== null && $this->idempotency !== null;
         $survivor = $this->records->snapshot($type, $survivorId, includeArchived: $canReplay);
@@ -57,7 +58,7 @@ final readonly class EntityMergeService
             $current = $this->merges->lockPair($type, $edit->companyId, $survivor['id'], $victim['id']);
             if (($current[$survivor['id']] ?? null) !== $survivor || ($current[$victim['id']] ?? null) !== $victim
                 || $survivor['merged_into_id'] !== null || $victim['merged_into_id'] !== null) {
-                throw new CrmProblem('merge_conflict', 409, 'One of the selected records changed.', true);
+                throw SalesProblems::fromCode('merge_conflict', 409, 'One of the selected records changed.', true);
             }
             if ($cap !== null && $metric !== null) {
                 $cap->assertAndIncrement($edit->companyId, $metric, -1);

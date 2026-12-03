@@ -4,17 +4,16 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Application\Actions;
 
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Organization\Domain\Problems\OrganizationProblems;
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexCrm\Modules\Organization\Application\Ports\CompanyRepositoryPort;
-use FlexCrm\Modules\Organization\Application\Ports\OrgOutboxPort;
-use FlexCrm\Modules\Organization\Application\Ports\OrgTransactionPort;
-use FlexCrm\Modules\Organization\Application\Ports\UuidGeneratorPort;
+use FlexCrm\Modules\Organization\Application\Ports\CompanyRepository;
+use FlexCrm\Modules\Organization\Application\Ports\OrgOutbox;
+use FlexCrm\Modules\Organization\Application\Ports\OrgTransaction;
+use FlexCrm\Modules\Organization\Contracts\UuidGenerator;
 use FlexCrm\Modules\Organization\Contracts\Data\CompanyNode;
 use FlexCrm\Modules\Organization\Contracts\Data\OrgActorContext;
-use FlexCrm\Modules\Organization\Contracts\Exceptions\OrgConcurrencyException;
-use FlexCrm\Modules\Organization\Contracts\Exceptions\OrgNotFoundException;
-use FlexCrm\Modules\Organization\Contracts\Exceptions\OrgValidationException;
 use FlexCrm\Modules\Organization\Domain\CompanyKind;
 use FlexCrm\Modules\Organization\Domain\OrgDomainEvent;
 use FlexCrm\Modules\Organization\Domain\OrgIdentifier;
@@ -27,10 +26,10 @@ final readonly class CreateCompanyAction
     public const string COMPANIES_LOCK_KEY = 'flexcrm:org_tree:companies';
 
     public function __construct(
-        private OrgTransactionPort $tx,
-        private CompanyRepositoryPort $companies,
-        private OrgOutboxPort $outbox,
-        private UuidGeneratorPort $uuids,
+        private OrgTransaction $tx,
+        private CompanyRepository $companies,
+        private OrgOutbox $outbox,
+        private UuidGenerator $uuids,
         private TreeMovePlanner $planner = new TreeMovePlanner(),
     ) {}
 
@@ -50,17 +49,17 @@ final readonly class CreateCompanyAction
     ): CompanyNode {
         $trimmedName = trim($name);
         if ($trimmedName === '') {
-            throw new OrgValidationException('Company name must be non-empty.');
+            throw OrganizationProblems::validationFailed('Company name must be non-empty.');
         }
 
         try {
             $companyKind = CompanyKind::from($kind);
         } catch (ValueError $e) {
-            throw new OrgValidationException(sprintf('Invalid company kind "%s".', $kind), previous: $e);
+            throw OrganizationProblems::validationFailed(sprintf('Invalid company kind "%s".', $kind), previous: $e);
         }
 
         if ($isHoldingRoot && ($parentCompanyId !== null || $companyKind !== CompanyKind::HoldingRoot)) {
-            throw new OrgValidationException('Holding root company cannot have a parent and must have kind holding_root.');
+            throw OrganizationProblems::validationFailed('Holding root company cannot have a parent and must have kind holding_root.');
         }
 
         $requisites = new RussianCompanyRequisites($inn, $kpp, $ogrn);
@@ -73,14 +72,14 @@ final readonly class CreateCompanyAction
             $shortName, $requisites, $isHoldingRoot, $isPrimary, $capacityAllocationRef,
         ): CompanyNode {
             if (!$this->tx->acquireAdvisoryXactLock(self::COMPANIES_LOCK_KEY)) {
-                throw new OrgConcurrencyException('Concurrent company hierarchy mutation in progress.');
+                throw OrganizationProblems::concurrencyConflict('Concurrent company hierarchy mutation in progress.');
             }
 
             $parentPath = null;
             if ($parentId !== null) {
                 $parent = $this->companies->findById($parentId);
                 if ($parent === null) {
-                    throw new OrgNotFoundException(sprintf('Parent company "%s" not found.', $parentId));
+                    throw OrganizationProblems::nodeNotFound(sprintf('Parent company "%s" not found.', $parentId));
                 }
                 $parentPath = $parent->path;
             }

@@ -6,23 +6,23 @@ namespace FlexCrm\Modules\Sales\Application\Timeline\Actions;
 
 use DateTimeImmutable;
 use FlexChassis\Wire\WireError;
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
-use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcerPort;
-use FlexCrm\Modules\Sales\Application\Timeline\Ports\TimelineReaderPort;
-use FlexCrm\Modules\Sales\Application\Timeline\Ports\TimelineRelatedRecordsPort;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
+use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer;
+use FlexCrm\Modules\Sales\Application\Timeline\Ports\TimelineReader;
+use FlexCrm\Modules\Sales\Application\Timeline\Ports\TimelineRelatedRecords;
 use FlexCrm\Modules\Sales\Application\Timeline\Services\TimelineAccess;
-use FlexCrm\Modules\Sales\Contracts\CrmProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Sales\Domain\Timeline\TimelineCursor;
 use FlexCrm\Modules\Sales\Domain\Timeline\TimelineTarget;
 
 final readonly class ReadTimelineAction
 {
     public function __construct(
-        private AccessPipelinePort $access,
-        private FieldPolicyEnforcerPort $fields,
+        private AccessPipeline $access,
+        private FieldPolicyEnforcer $fields,
         private TimelineAccess $records,
-        private TimelineReaderPort $reader,
-        private TimelineRelatedRecordsPort $related,
+        private TimelineReader $reader,
+        private TimelineRelatedRecords $related,
     ) {}
 
     /** @param list<string> $include
@@ -42,8 +42,8 @@ final readonly class ReadTimelineAction
                     $relatedFinance = null;
                     $relatedScopes = $this->records->scopes($relatedFacts, $relatedFinance);
                     $authorized[$candidate->type.':'.$candidate->id] = [$relatedAuth, $relatedFacts, $relatedFinance, $relatedScopes];
-                } catch (CrmProblem|WireError $error) {
-                    if (!in_array($error->errorCode, ['resource_not_found', 'authorization_denied'], true)) {
+                } catch (DomainProblem|WireError $error) {
+                    if (!in_array($error instanceof DomainProblem ? ($error->legacyV1Code() ?? $error->errorCode) : $error->errorCode, ['resource_not_found', 'authorization_denied'], true)) {
                         throw $error;
                     }
                 }

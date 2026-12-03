@@ -5,8 +5,9 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Sales\Application\Company\Services;
 
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexCrm\Modules\Sales\Contracts\CrmProblem;
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
 use FlexCrm\Modules\Sales\Contracts\CrmRecordRepository;
 use FlexCrm\Modules\Sales\Contracts\RecordType;
@@ -14,7 +15,7 @@ use FlexCrm\Modules\Sales\Contracts\RecordType;
 final readonly class CrmRecordAccess
 {
     public function __construct(
-        private AccessPipelinePort $access,
+        private AccessPipeline $access,
         private ScopedDatabasePort $database,
         private CrmRecordRepository $records,
     ) {}
@@ -76,7 +77,7 @@ final readonly class CrmRecordAccess
     {
         $current = $this->required($type, $expected['id'], $lock);
         if ($current !== $expected || $this->currentFacts($type, $current, $lock) !== $facts) {
-            throw new CrmProblem('authorization_changed', 409, 'The CRM record changed during authorization.', true);
+            throw SalesProblems::fromCode('authorization_changed', 409, 'The CRM record changed during authorization.', true);
         }
 
         return $current;
@@ -113,8 +114,8 @@ final readonly class CrmRecordAccess
         }
     }
 
-    public static function missing(): CrmProblem
+    public static function missing(): DomainProblem
     {
-        return new CrmProblem('resource_not_found', 404, 'The CRM record is unavailable.');
+        return SalesProblems::fromCode('resource_not_found', 404, 'The CRM record is unavailable.');
     }
 }

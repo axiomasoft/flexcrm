@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace FlexCrm\Tests\OfficeFiles\Contract;
 
 use FlexChassis\Wire\WireError;
-use FlexCrm\Modules\DocumentVault\Presentation\Http\Controllers\FilesProblem;
+use FlexChassis\Runtime\Http\ProblemProjector;
+use FlexChassis\Runtime\Http\ProblemProjectorConfig;
+use FlexCrm\Modules\DocumentVault\Domain\Problems\DocumentVaultProblems;
 use FlexCrm\Modules\DocumentVault\Presentation\Http\Routes\FilesApiServiceProvider;
 use FlexCrm\Modules\DocumentVault\Presentation\Http\Routes\RequireIdleFilesRequest;
 use FlexCrm\Modules\DocumentVault\Presentation\Wire\NodeBatchRequest;
@@ -201,12 +203,15 @@ final class OfficeFilesOpenApiContractTest extends TestCase
         $request = Request::create('/api/v1/files/nodes/example', 'DELETE', server: [
             'HTTP_TRACEPARENT' => '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01',
         ]);
-        $problem = FilesProblem::response($request, 'legal_hold_active', 423);
+        $problem = (new ProblemProjector(new ProblemProjectorConfig(errorUrnPrefix: 'urn:flexcrm:error:')))
+            ->toRestResponse(DocumentVaultProblems::legalHoldLocked(), '4bf92f3577b34da6a3ce929d0e0e4736', $request->getPathInfo());
         self::assertSame('application/problem+json', $problem->headers->get('Content-Type'));
         self::assertSame(423, $problem->getStatusCode());
         $report = json_decode($problem->getContent(), flags: JSON_THROW_ON_ERROR);
         $schema = file_get_contents(self::ROOT.'/plan/examples/contracts/rfc9457-problem.schema.json');
         self::assertTrue((new Validator())->validate($report, $schema)->isValid());
+        self::assertSame('files.blocked_by_legal_hold', $report->error_code);
+        self::assertSame('legal_hold_active', $report->legacy_error_code);
         self::assertSame('4bf92f3577b34da6a3ce929d0e0e4736', $report->trace_id);
         self::assertFalse($report->retryable);
     }

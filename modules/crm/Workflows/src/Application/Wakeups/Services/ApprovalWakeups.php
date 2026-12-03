@@ -15,7 +15,7 @@ use FlexCrm\Modules\Workflows\Application\Runtime\WorkflowTransitions;
 use FlexCrm\Modules\Workflows\Application\Wakeups\WorkflowWakeups;
 use FlexCrm\Modules\Workflows\Domain\Approval\ApprovalSpec;
 use FlexCrm\Modules\Workflows\Domain\Runtime\WorkflowActor;
-use FlexCrm\Modules\Workflows\Domain\Runtime\WorkflowProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Workflows\Domain\Runtime\WorkflowRecord as Record;
 use FlexCrm\Modules\Tasks\Contracts\WakeupContext;
 use FlexCrm\Modules\Tasks\Domain\Wakeup\WakeupTypeRegistry as Wakeup;
@@ -58,7 +58,7 @@ final readonly class ApprovalWakeups
         try {
             $target = $this->approvers->local($db, $run->company, $run->instance->initiator_id, $run->instance->initiator_dept_id,
                 $spec, array_column($slots, 'effective_user_id'), allowLocalOnly: true)[0];
-        } catch (WorkflowProblem $error) {
+        } catch (DomainProblem $error) {
             $this->states->fire($db, Record::Assignment, $row, 'escalated');
             $step = $this->store->find($db, Record::Step, $run->company, ['id' => $approval->step_id])
                 ?? throw new LogicException('Workflow approval step is missing.');

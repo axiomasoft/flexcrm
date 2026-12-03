@@ -8,7 +8,7 @@ use Closure;
 use FlexChassis\Kernel\Database\TransactionState;
 use FlexChassis\Wire\Signing\WireContext;
 use FlexChassis\Wire\WireError;
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Verticals\Construction\Infrastructure\Egress\AiGatewayProxymaClient;
 use FlexCrm\Verticals\Construction\Infrastructure\Eloquent\ConstructionRepository;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -20,7 +20,7 @@ use Throwable;
 
 final readonly class SubmitExternalPackageHandler
 {
-    public function __construct(private AccessPipelinePort $access, private AiGatewayProxymaClient $gateway) {}
+    public function __construct(private AccessPipeline $access, private AiGatewayProxymaClient $gateway) {}
 
     /** The caller supplies the approved immutable Files revision and its loaded detached signature at Tx0. */
     public function prepare(WireContext $context, string $id, string $blobRef, string $payload, string $signature): array

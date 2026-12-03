@@ -12,10 +12,10 @@ use FlexCrm\Modules\Identity\Application\Actions\ListAccountsAction;
 use FlexCrm\Modules\Identity\Application\Actions\OpenSessionAction;
 use FlexCrm\Modules\Identity\Application\Actions\RedeemPasswordResetAction;
 use FlexCrm\Modules\Identity\Application\Actions\RequestPasswordResetAction;
-use FlexCrm\Modules\Identity\Application\Ports\ClockPort;
-use FlexCrm\Modules\Identity\Application\Ports\IdentityRepositoryPort;
-use FlexCrm\Modules\Identity\Application\Ports\PasswordHasherPort;
-use FlexCrm\Modules\Identity\Domain\IdentityProblem;
+use FlexCrm\Modules\Identity\Application\Ports\Clock;
+use FlexCrm\Modules\Identity\Application\Ports\IdentityRepository;
+use FlexCrm\Modules\Identity\Application\Ports\PasswordHasher;
+use FlexCrm\Modules\Identity\Domain\Problems\IdentityProblems;
 use FlexCrm\Modules\Identity\Infrastructure\Identity;
 use FlexCrm\Modules\Identity\Infrastructure\IdentityAuthBindings;
 use Illuminate\Http\Request;
@@ -27,9 +27,9 @@ final readonly class CredentialsController
     private const DUMMY_PASSWORD_HASH = '$argon2id$v=19$m=65536,t=4,p=1$dzdZb3Bmck1tRnlCNUNTeQ$F3XGMZmDwDx62O9mZUlDIxTERpq5TWYqfkiASe74Eo0';
 
     public function __construct(
-        private IdentityRepositoryPort $identities,
-        private PasswordHasherPort $hasher,
-        private ClockPort $clock,
+        private IdentityRepository $identities,
+        private PasswordHasher $hasher,
+        private Clock $clock,
         private ListAccountsAction $listAccounts,
         private OpenSessionAction $openSession,
         private ChallengeSessionAction $challengeSession,
@@ -44,12 +44,12 @@ final readonly class CredentialsController
     {
         $input = $request->validate(['email' => 'required|string|email|max:254', 'password' => 'required|string|max:1024', 'device_name' => 'required|string|max:200']);
         if (Auth::guard('web')->check()) {
-            throw new IdentityProblem('already_authenticated', 409);
+            throw IdentityProblems::forCode('already_authenticated', 409);
         }
         $user = $this->identities->findActiveByEmail($input['email']);
         $hash = $user->password_hash ?? self::DUMMY_PASSWORD_HASH;
         if (!$this->hasher->verify($input['password'], $hash) || !isset($user->password_hash) || !$this->hasher->isArgon2id($hash)) {
-            throw new IdentityProblem('invalid_credentials', 401);
+            throw IdentityProblems::forCode('invalid_credentials', 401);
         }
         $request->session()->regenerate(true);
         $request->session()->forget('idp.pending_mfa');
@@ -71,7 +71,7 @@ final readonly class CredentialsController
         [$code, $recovery] = $this->challengeInput($request);
         $pending = $request->session()->get('idp.pending_mfa');
         if (!is_array($pending) || $pending['expires'] <= $this->clock->timestamp() || Auth::guard('web')->check()) {
-            throw new IdentityProblem('unauthenticated', 401);
+            throw IdentityProblems::forCode('unauthenticated', 401);
         }
         [$user, $session] = $this->challengeSession->execute($pending['identity'], $pending['epoch'], $pending['device'],
             $request->ip(), $code, $recovery);
@@ -145,7 +145,7 @@ final readonly class CredentialsController
     {
         $input = $request->validate(['code' => 'sometimes|required|string|digits:6', 'recovery_code' => 'sometimes|required|string|size:32']);
         if (count($input) > 1 || (!$optional && $input === [])) {
-            throw new IdentityProblem('validation_failed', 422);
+            throw IdentityProblems::forCode('validation_failed', 422);
         }
 
         return [$input['code'] ?? null, $input['recovery_code'] ?? null];

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Tasks\Infrastructure\Wakeup\Repositories;
 
 use DateTimeImmutable;
-use FlexCrm\Modules\Tasks\Application\Wakeup\WakeupLeasePort;
+use FlexCrm\Modules\Tasks\Application\Wakeup\WakeupLease;
 use FlexCrm\Modules\Tasks\Contracts\WakeupContext;
 use FlexCrm\Modules\Tasks\Domain\Wakeup\WakeupOutcome;
 use FlexCrm\Modules\Tasks\Domain\Wakeup\WakeupSchedule;
@@ -13,7 +13,7 @@ use FlexCrm\Modules\Tasks\Domain\Wakeup\WakeupTypeRegistry;
 use Illuminate\Database\ConnectionInterface;
 use stdClass;
 
-final class WakeupClaimer implements WakeupLeasePort
+final class WakeupClaimer implements WakeupLease
 {
     public function claim(ConnectionInterface $db, string $worker, array $types, int $perType, int $leaseSeconds): array
     {

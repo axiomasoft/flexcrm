@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Feed\Tests\Unit;
 
-use FlexChassis\Kernel\Ports\TariffGatePort;
+use FlexChassis\Kernel\Entitlements\TariffGatePort;
 use FlexChassis\Kernel\Scope\{SchemaSearchPath, ScopeContext, ScopeMode, TenantBindingExpectation};
 use FlexChassis\Runtime\{ConnectionHygiene, SafeTenantRuntime, TenantSqlGuard};
 use FlexChassis\Wire\Client\WireClient;
@@ -16,7 +16,7 @@ use FlexChassis\Wire\{WireOperation, WireProtocol, WireResult};
 use FlexCrm\Modules\Feed\Application\Actions\PublishFeedPostAction;
 use FlexCrm\Modules\Feed\Application\Ports\{FeedEntitlements, FeedEvents, FeedPublication, FeedTransaction};
 use FlexCrm\Modules\Feed\Application\Services\AnnouncementReminders;
-use FlexCrm\Modules\Feed\Contracts\{CompanyFeedStorePort, FeedPost};
+use FlexCrm\Modules\Feed\Contracts\{CompanyFeedStore, FeedPost};
 use FlexCrm\Modules\Feed\Domain\FeedAccess;
 use FlexCrm\Modules\Feed\Domain\ValueObjects\FeedRichDocument;
 use FlexCrm\Modules\Feed\Infrastructure\FeedWorkerScope;
@@ -74,7 +74,7 @@ final class PublishFeedPostSocKitTxTest extends TestCase
             }
         };
 
-        $store = $this->createMock(CompanyFeedStorePort::class);
+        $store = $this->createMock(CompanyFeedStore::class);
         $store->method('driver')->willReturn('sockit');
         $store->expects(self::once())->method('publish')->willReturnCallback(
             function () use ($tx, $sockitPostId, &$timeline): string {
@@ -111,7 +111,7 @@ final class PublishFeedPostSocKitTxTest extends TestCase
             $publication,
             $this->createStub(FeedEntitlements::class),
             new AnnouncementReminders($tx, $this->createStub(\FlexCrm\Modules\Feed\Application\Ports\AnnouncementTargets::class),
-                $this->createStub(\FlexCrm\Modules\Feed\Application\Ports\ReminderWakeupPort::class),
+                $this->createStub(\FlexCrm\Modules\Feed\Application\Ports\ReminderWakeup::class),
                 $this->createStub(FeedEntitlements::class)),
             $events,
         );
@@ -346,9 +346,9 @@ final class PublishFeedPostSocKitTxTest extends TestCase
         $db->method('connection')->willReturn($conn);
 
         $container = new Container();
-        $store = $this->createStub(CompanyFeedStorePort::class);
+        $store = $this->createStub(CompanyFeedStore::class);
         $store->method('driver')->willReturn('sockit');
-        $container->instance(CompanyFeedStorePort::class, $store);
+        $container->instance(CompanyFeedStore::class, $store);
 
         $artisan = $this->createStub(Kernel::class);
         $artisan->method('call')->willReturnCallback(static function ($command, $args, $output): int {

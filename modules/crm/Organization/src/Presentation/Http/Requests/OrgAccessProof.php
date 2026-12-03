@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Presentation\Http\Requests;
 
-use FlexCrm\Modules\Organization\Contracts\AccessProofContract;
+use FlexCrm\Modules\Organization\Contracts\AccessProof;
 
 /** Trusted admission data populated server-side by the tenant authentication and authorization boundary. */
-final readonly class OrgAccessProof implements AccessProofContract
+final readonly class OrgAccessProof implements AccessProof
 {
     /** @param list<string> $effectivePermissions @param list<string> $tokenAbilities */
     public function __construct(

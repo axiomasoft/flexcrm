@@ -6,7 +6,8 @@ namespace FlexCrm\Modules\Workflows\Domain\Expression;
 
 use Brick\Math\BigDecimal;
 use Brick\Math\Exception\MathException;
-use FlexCrm\Modules\Workflows\Domain\Runtime\WorkflowProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Workflows\Domain\Problems\WorkflowsProblems;
 
 final readonly class SafeExprAst
 {
@@ -163,8 +164,8 @@ final readonly class SafeExprAst
         }
     }
 
-    public static function invalid(): WorkflowProblem
+    public static function invalid(): DomainProblem
     {
-        return new WorkflowProblem('WFL_GRAPH_INVALID_EXPR');
+        return WorkflowsProblems::fromCode('WFL_GRAPH_INVALID_EXPR');
     }
 }

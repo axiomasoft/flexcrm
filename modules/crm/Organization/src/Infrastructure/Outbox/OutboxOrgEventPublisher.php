@@ -4,15 +4,15 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Infrastructure\Outbox;
 
+use FlexCrm\Modules\Organization\Domain\Problems\OrganizationProblems;
 use FlexChassis\Kernel\Events\DomainEvent;
 use FlexChassis\Outbox\Writer\OutboxWriter;
-use FlexCrm\Modules\Organization\Application\Ports\OrgOutboxPort;
+use FlexCrm\Modules\Organization\Application\Ports\OrgOutbox;
 use FlexCrm\Modules\Organization\Contracts\Data\OrgActorContext;
-use FlexCrm\Modules\Organization\Contracts\Exceptions\OrgValidationException;
 use FlexCrm\Modules\Organization\Domain\OrgIdentifier;
 use FlexCrm\Modules\Organization\Infrastructure\Persistence\PgConnectionResolver;
 
-final readonly class OutboxOrgEventPublisher implements OrgOutboxPort
+final readonly class OutboxOrgEventPublisher implements OrgOutbox
 {
     public function __construct(
         private PgConnectionResolver $connections,
@@ -33,7 +33,7 @@ final readonly class OutboxOrgEventPublisher implements OrgOutboxPort
         $isSystem = $context->actorType === 'system';
         if (!$isSystem && (!in_array($context->actorType, ['human', 'ai_agent'], true)
             || $context->actorId === '' || $context->activeRoleId === null || $context->activeRoleId === '')) {
-            throw new OrgValidationException('Org outbox events need a human or AI actor with an active role, or an explicit system actor.');
+            throw OrganizationProblems::validationFailed('Org outbox events need a human or AI actor with an active role, or an explicit system actor.');
         }
         $actorId = $isSystem ? null : OrgIdentifier::assertUuid($context->actorId, 'actor_id');
         $activeRoleId = $isSystem ? null : OrgIdentifier::assertUuid((string) $context->activeRoleId, 'active_role_id');

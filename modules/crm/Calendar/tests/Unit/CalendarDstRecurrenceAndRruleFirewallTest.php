@@ -7,7 +7,7 @@ namespace FlexCrm\Modules\Calendar\Tests\Unit;
 use DateTimeImmutable;
 use FlexCrm\Modules\Calendar\Application\Actions\MaterializeOccurrencesAction;
 use FlexCrm\Modules\Calendar\Contracts\CalendarEventStore;
-use FlexCrm\Modules\Calendar\Domain\CalendarProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Calendar\Domain\FreeBusySweepLine;
 use FlexCrm\Modules\Calendar\Domain\RecurrenceEngine;
 use FlexCrm\Modules\Calendar\Domain\RruleFirewall;
@@ -76,8 +76,8 @@ final class CalendarDstRecurrenceAndRruleFirewallTest extends TestCase
         try {
             (new RruleFirewall())->parse($rule);
             self::fail('Expected recurrence rejection.');
-        } catch (CalendarProblem $error) {
-            self::assertSame(422, $error->status);
+        } catch (DomainProblem $error) {
+            self::assertSame(422, $error->httpStatus());
             self::assertSame('cal.rrule.dos_or_invalid', $error->errorCode);
         }
     }

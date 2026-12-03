@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Billing\Tests\Security;
 
 use FlexCrm\Modules\Billing\Application\VerifyAdmissionTokenHandler;
-use FlexCrm\Modules\Billing\Contracts\RlsContextScopePort;
-use FlexCrm\Modules\Billing\Domain\BillingAdmissionDeniedException;
+use FlexCrm\Modules\Billing\Contracts\RlsContextScope;
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Billing\Domain\BillingScope;
 use FlexCrm\Modules\Billing\Domain\FinancialAdmissionGuard;
 use FlexCrm\Modules\Billing\Infrastructure\FileSecretsAdmissionTokenProvider;
@@ -137,7 +137,7 @@ final class FinancialAdmissionTokenPitrTest extends TestCase
         try {
             $this->runFinancialEffect($admission);
             self::fail('An invalid financial admission reached the driver.');
-        } catch (BillingAdmissionDeniedException) {
+        } catch (DomainProblem) {
             self::assertSame(0, $this->driverCalls);
         }
     }
@@ -160,7 +160,7 @@ final class FinancialAdmissionTokenPitrTest extends TestCase
     {
         $databases = $this->createStub(DatabaseManager::class);
         $databases->method('getConnections')->willReturn($connections);
-        $scope = $this->createStub(RlsContextScopePort::class);
+        $scope = $this->createStub(RlsContextScope::class);
         $scope->method('read')->willReturn($anchor);
 
         return new VerifyAdmissionTokenHandler(

@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\Billing\Application;
 
 use DateTimeImmutable;
 use DomainException;
-use FlexCrm\Modules\Billing\Contracts\Account62ReconciliationPort;
+use FlexCrm\Modules\Billing\Contracts\Account62Reconciliation;
 use FlexCrm\Modules\Billing\Domain\Accounting\Account62ReconciliationPolicy;
 use FlexCrm\Modules\Billing\Domain\BillingScope;
 use InvalidArgumentException;
@@ -17,7 +17,7 @@ final readonly class RunAccount62ReconciliationHandler
     public const DAILY_AT_UTC = '03:00';
 
     public function __construct(
-        private Account62ReconciliationPort $runs,
+        private Account62Reconciliation $runs,
         private Account62ReconciliationPolicy $policy,
         private LoggerInterface $financeAlerts,
     ) {}

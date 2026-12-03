@@ -7,7 +7,7 @@ namespace FlexCrm\Modules\Sales\Tests\Integration;
 use DateTimeImmutable;
 use FlexChassis\Outbox\Intent\UuidV7;
 use FlexChassis\Runtime\TenantSqlGuard;
-use FlexCrm\Modules\Sales\Contracts\CrmProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Sales\Contracts\TimelineEntryDto;
 use FlexCrm\Modules\Sales\Domain\Timeline\TimelineTarget;
 use FlexCrm\Modules\Sales\Domain\Timeline\TimelineVisibility;
@@ -42,8 +42,8 @@ final class SingleWritePathTimelineTest extends CrmTimelinePostgresTestCase
             try {
                 $writer->editNote($db, $this->companyA, $target, $entry->id, $this->actor, TimelineVisibility::allowed(false), 'Forbidden');
                 self::fail('Editing a non-note must fail.');
-            } catch (CrmProblem $error) {
-                self::assertSame(403, $error->status);
+            } catch (DomainProblem $error) {
+                self::assertSame(403, $error->httpStatus());
                 self::assertSame('timeline_entry_not_editable', $error->errorCode);
             }
             $note = $writer->append($db, new TimelineEntryDto($this->companyA, new DateTimeImmutable(), 'note',

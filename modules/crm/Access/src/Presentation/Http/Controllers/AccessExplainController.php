@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Access\Presentation\Http\Controllers;
 
+use FlexCrm\Modules\Access\Domain\Problems\AccessControlProblems;
 use FlexCrm\Modules\Access\Application\AccessBatchEvaluator;
 use FlexCrm\Modules\Access\Application\AccessExplainService;
 use FlexCrm\Modules\Access\Domain\PermissionKeyValidator;
 use FlexCrm\Modules\Access\Presentation\Http\Requests\AccessHttp;
 use FlexCrm\Modules\Access\Presentation\Http\Requests\AccessInput;
 use FlexCrm\Modules\Access\Presentation\Http\Resources\AccessResource;
-use FlexCrm\Modules\Organization\Contracts\HttpProblemException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -27,7 +27,7 @@ final readonly class AccessExplainController
         $input = $request->query->all();
         AccessInput::keys($input, ['capability'], ['field', 'resource_type', 'resource_id']);
         if (!PermissionKeyValidator::isValid($input['capability'])) {
-            throw new HttpProblemException('validation_failed', 422);
+            throw AccessControlProblems::fromCode('validation_failed', 422);
         }
         $field = isset($input['field']) ? AccessInput::field($input['field']) : null;
 

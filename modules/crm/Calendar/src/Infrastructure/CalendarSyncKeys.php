@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Calendar\Infrastructure;
 
 use FlexCrm\Modules\Calendar\Contracts\SyncKeyRing;
-use FlexCrm\Modules\Calendar\Domain\CalendarProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Calendar\Domain\Problems\CalendarProblems;
 
 final class CalendarSyncKeys implements SyncKeyRing
 {
@@ -30,8 +31,8 @@ final class CalendarSyncKeys implements SyncKeyRing
         return $key;
     }
 
-    private function unavailable(): CalendarProblem
+    private function unavailable(): DomainProblem
     {
-        return new CalendarProblem('cal.sync.key_unavailable', 503, 'Calendar credential custody is unavailable.');
+        return CalendarProblems::fromCode('cal.sync.key_unavailable', 503, 'Calendar credential custody is unavailable.');
     }
 }

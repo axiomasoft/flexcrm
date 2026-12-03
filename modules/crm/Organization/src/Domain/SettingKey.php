@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Domain;
 
-use FlexCrm\Modules\Organization\Contracts\Exceptions\OrgValidationException;
 
+use FlexCrm\Modules\Organization\Domain\Problems\OrganizationProblems;
 final class SettingKey
 {
     private const string KEY_PATTERN = '/\A[a-z0-9][a-z0-9._-]{1,127}\z/';
@@ -13,7 +13,7 @@ final class SettingKey
     public static function validateKey(string $key): string
     {
         if (preg_match(self::KEY_PATTERN, $key) !== 1) {
-            throw new OrgValidationException(sprintf('Invalid setting_key "%s".', $key));
+            throw OrganizationProblems::validationFailed(sprintf('Invalid setting_key "%s".', $key));
         }
 
         return $key;
@@ -23,11 +23,11 @@ final class SettingKey
     {
         match ($scope) {
             SettingScopeLevel::Account => ($companyId === null && $userId === null)
-                ?: throw new OrgValidationException('Account settings require null company_id and user_id.'),
+                ?: throw OrganizationProblems::validationFailed('Account settings require null company_id and user_id.'),
             SettingScopeLevel::Company => ($companyId !== null && $userId === null)
-                ?: throw new OrgValidationException('Company settings require company_id and null user_id.'),
+                ?: throw OrganizationProblems::validationFailed('Company settings require company_id and null user_id.'),
             SettingScopeLevel::User => ($companyId !== null && $userId !== null)
-                ?: throw new OrgValidationException('User settings require both company_id and user_id.'),
+                ?: throw OrganizationProblems::validationFailed('User settings require both company_id and user_id.'),
         };
 
         if ($companyId !== null) {

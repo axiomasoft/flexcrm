@@ -11,7 +11,7 @@ use FlexCrm\Modules\Feed\Application\Ports\FeedEvents;
 use FlexCrm\Modules\Feed\Application\Ports\FeedTransaction;
 use FlexCrm\Modules\Feed\Application\Ports\PollKeyCipher;
 use FlexCrm\Modules\Feed\Application\Ports\Polls;
-use FlexCrm\Modules\Feed\Contracts\CompanyFeedStorePort;
+use FlexCrm\Modules\Feed\Contracts\CompanyFeedStore;
 use FlexCrm\Modules\Feed\Contracts\FeedPost;
 use FlexCrm\Modules\Feed\Contracts\FeedUuid;
 use FlexCrm\Modules\Feed\Contracts\PollDefinition;
@@ -21,7 +21,7 @@ final readonly class PollService
 {
     public function __construct(
         private FeedTransaction $transaction,
-        private CompanyFeedStorePort $store,
+        private CompanyFeedStore $store,
         private Polls $polls,
         private FeedEvents $events,
         private FeedEntitlements $entitlements,

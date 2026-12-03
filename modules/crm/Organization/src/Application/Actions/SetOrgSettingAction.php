@@ -4,14 +4,15 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Application\Actions;
 
-use FlexCrm\Modules\Organization\Application\Ports\OrgSettingsRepositoryPort;
-use FlexCrm\Modules\Organization\Application\Ports\OrgTransactionPort;
-use FlexCrm\Modules\Organization\Application\Ports\SettingsCachePort;
-use FlexCrm\Modules\Organization\Application\Ports\SettingsCipherPort;
-use FlexCrm\Modules\Organization\Application\Ports\UuidGeneratorPort;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Organization\Domain\Problems\OrganizationProblems;
+use FlexCrm\Modules\Organization\Application\Ports\OrgSettingsRepository;
+use FlexCrm\Modules\Organization\Application\Ports\OrgTransaction;
+use FlexCrm\Modules\Organization\Application\Ports\SettingsCache;
+use FlexCrm\Modules\Organization\Application\Ports\SettingsCipher;
+use FlexCrm\Modules\Organization\Contracts\UuidGenerator;
 use FlexCrm\Modules\Organization\Application\Services\OrgSettingsScopeGuard;
 use FlexCrm\Modules\Organization\Contracts\Data\OrgActorContext;
-use FlexCrm\Modules\Organization\Contracts\Exceptions\OrgValidationException;
 use FlexCrm\Modules\Organization\Domain\OrgIdentifier;
 use FlexCrm\Modules\Organization\Domain\SettingKey;
 use FlexCrm\Modules\Organization\Domain\SettingScopeLevel;
@@ -20,11 +21,11 @@ use ValueError;
 final readonly class SetOrgSettingAction
 {
     public function __construct(
-        private OrgTransactionPort $tx,
-        private OrgSettingsRepositoryPort $settings,
-        private SettingsCipherPort $cipher,
-        private SettingsCachePort $cache,
-        private UuidGeneratorPort $uuids,
+        private OrgTransaction $tx,
+        private OrgSettingsRepository $settings,
+        private SettingsCipher $cipher,
+        private SettingsCache $cache,
+        private UuidGenerator $uuids,
     ) {}
 
     public function execute(
@@ -39,7 +40,7 @@ final readonly class SetOrgSettingAction
         try {
             $scope = SettingScopeLevel::from($scopeLevel);
         } catch (ValueError $e) {
-            throw new OrgValidationException(sprintf('Invalid scope_level "%s".', $scopeLevel), previous: $e);
+            throw OrganizationProblems::validationFailed(sprintf('Invalid scope_level "%s".', $scopeLevel), previous: $e);
         }
 
         $validatedKey = SettingKey::validateKey($settingKey);
@@ -60,7 +61,7 @@ final readonly class SetOrgSettingAction
             $activeScope = $this->tx->scope();
             OrgSettingsScopeGuard::assertReadable($activeScope, $accountId, $companyId, $userId);
             if ($updatedBy !== $activeScope->actorId) {
-                throw new OrgValidationException('The setting writer must match the active tenant actor.');
+                throw OrganizationProblems::validationFailed('The setting writer must match the active tenant actor.');
             }
 
             $this->settings->upsert(

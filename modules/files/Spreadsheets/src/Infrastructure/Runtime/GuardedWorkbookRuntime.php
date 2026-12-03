@@ -4,8 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Spreadsheets\Infrastructure\Runtime;
 
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Spreadsheets\Domain\Projection\SparseWorkbookLimits;
-use FlexCrm\Modules\Spreadsheets\Domain\Shared\SpreadsheetProblem;
+use FlexCrm\Modules\Spreadsheets\Domain\Problems\SpreadsheetsProblems;
 use stdClass;
 use Vaulter\Sheets\Contracts\WorkbookRuntime;
 use Vaulter\Sheets\Data\WorkbookProblem;
@@ -22,13 +23,13 @@ final readonly class GuardedWorkbookRuntime implements WorkbookRuntime
         }
         try {
             SparseWorkbookLimits::check($request->workbook);
-        } catch (SpreadsheetProblem $problem) {
+        } catch (DomainProblem $problem) {
             // The upstream projector retries 413 by splitting selectors. A workbook-wide limit
             // cannot be fixed by splitting a range.
-            if (($request->selector->sparse ?? false) === true && $problem->status === 413) {
-                throw new WorkbookProblem('projection_limit_exceeded', 413, $problem->detail);
+            if (($request->selector->sparse ?? false) === true && $problem->httpStatus() === 413) {
+                throw new WorkbookProblem('projection_limit_exceeded', 413, $problem->context);
             }
-            throw new WorkbookProblem($problem->problem, $problem->status, $problem->detail);
+            throw new WorkbookProblem($problem->legacyV1Code() ?? $problem->errorCode, $problem->httpStatus(), $problem->context);
         }
         $reply = $this->upstream->exchange($request);
         try {
@@ -42,8 +43,8 @@ final readonly class GuardedWorkbookRuntime implements WorkbookRuntime
                     }
                 }
             }
-        } catch (SpreadsheetProblem $problem) {
-            throw new WorkbookProblem($problem->problem, $problem->status, $problem->detail);
+        } catch (DomainProblem $problem) {
+            throw new WorkbookProblem($problem->legacyV1Code() ?? $problem->errorCode, $problem->httpStatus(), $problem->context);
         }
 
         return $reply;

@@ -10,7 +10,7 @@ use FlexCrm\Modules\DocumentTemplates\Contracts\LegalHoldPolicyDto;
 use FlexCrm\Modules\DocumentTemplates\Contracts\RenderReceiptDto;
 use FlexCrm\Modules\DocumentTemplates\Domain\Render\RenderClaim;
 use FlexCrm\Modules\DocumentTemplates\Domain\Render\RenderJobStore;
-use FlexCrm\Modules\DocumentTemplates\Domain\Render\RenderProblem;
+use FlexCrm\Modules\DocumentTemplates\Domain\Problems\DocumentTemplatesProblems;
 use FlexCrm\Modules\DocumentTemplates\Domain\Template\TemplateEngine;
 use FlexCrm\Modules\DocumentTemplates\Domain\Template\TemplateVersion;
 use FlexCrm\Modules\DocumentTemplates\Infrastructure\Persistence\RenderQueue;
@@ -36,7 +36,7 @@ final readonly class PgRenderJobs implements RenderJobStore
         return $this->transaction->run($this->database->connection('pgsql'), $scope, function (Connection $db) use ($scope, $job): RenderReceiptDto {
             $row = self::forPrincipal($db, $scope)->where('id', $job)->first();
 
-            return self::receipt($row ?? throw new RenderProblem('render_job_not_found', 404));
+            return self::receipt($row ?? throw DocumentTemplatesProblems::fromCode('render_job_not_found', 404));
         });
     }
 
@@ -52,7 +52,7 @@ final readonly class PgRenderJobs implements RenderJobStore
             $query = self::forPrincipal($tx, $scope)->where('id', $job);
             $row = (clone $query)->lock('FOR UPDATE SKIP LOCKED')->first();
             if ($row === null && (clone $query)->whereIn('status', ['queued', 'rendering'])->exists()) {
-                throw new RenderProblem('render_lease_busy', 503);
+                throw DocumentTemplatesProblems::fromCode('render_lease_busy', 503);
             }
             if ($row === null || !in_array($row->status, ['queued', 'rendering'], true)) {
                 return null;
@@ -66,7 +66,7 @@ final readonly class PgRenderJobs implements RenderJobStore
                 'started_at' => $tx->raw('clock_timestamp()'),
             ]);
             if ($changed !== 1) {
-                throw new RenderProblem('render_lease_busy', 503);
+                throw DocumentTemplatesProblems::fromCode('render_lease_busy', 503);
             }
             $version = $tx->table('files.doc_template_versions as v')->join('files.doc_templates as t', static fn ($join) =>
                 $join->on('t.id', 'v.template_id')->on('t.company_id', 'v.company_id'))
@@ -90,7 +90,7 @@ final readonly class PgRenderJobs implements RenderJobStore
                 'status' => 'failed', 'lease_token' => null, 'lease_until' => null, 'error_code' => $problem,
                 'finished_at' => $db->raw('clock_timestamp()'),
             ]) !== 1) {
-                throw new RenderProblem('render_lease_expired', 409);
+                throw DocumentTemplatesProblems::fromCode('render_lease_expired', 409);
             }
         });
     }

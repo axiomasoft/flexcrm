@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Tasks\Application\Task\Actions;
 
 use DateTimeImmutable;
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Tasks\Application\Task\Ports\TaskRepository;
 use FlexCrm\Modules\Tasks\Application\Task\Services\ScheduleTaskDeadlines;
 use FlexCrm\Modules\Tasks\Application\Task\Services\TaskAccess;
@@ -17,7 +17,7 @@ final readonly class UpdateTaskAction
 {
     public function __construct(
         private TaskAccess $access,
-        private AccessPipelinePort $pipeline,
+        private AccessPipeline $pipeline,
         private TaskRepository $tasks,
         private ScheduleTaskDeadlines $deadlines,
     ) {}

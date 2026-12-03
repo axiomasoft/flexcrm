@@ -10,7 +10,7 @@ use FlexCrm\Modules\Spreadsheets\Contracts\SheetRangeDto;
 use FlexCrm\Modules\Spreadsheets\Contracts\SheetScope;
 use FlexCrm\Modules\Spreadsheets\Contracts\SheetTarget;
 use FlexCrm\Modules\Spreadsheets\Domain\Projection\SheetProjectionRepository;
-use FlexCrm\Modules\Spreadsheets\Domain\Shared\SpreadsheetProblem;
+use FlexCrm\Modules\Spreadsheets\Domain\Problems\SpreadsheetsProblems;
 use FlexCrm\Modules\Spreadsheets\Infrastructure\Vaulter\FilesSheetScope;
 use FlexCrm\Modules\Spreadsheets\Infrastructure\Vaulter\FilesSheetTarget;
 use Illuminate\Contracts\Container\Container;
@@ -46,7 +46,7 @@ final readonly class VaulterSheetProjectionRepository implements SheetProjection
     {
         $bounds = ReadCellProjection::bounds($selection->range);
         if ($bounds === null) {
-            throw new SpreadsheetProblem('invalid_command', 422);
+            throw SpreadsheetsProblems::fromCode('invalid_command', 422);
         }
         $scopeContext = FilesSheetScope::context($scope);
         $driveContext = FilesSheetTarget::drive($target);
@@ -59,11 +59,11 @@ final readonly class VaulterSheetProjectionRepository implements SheetProjection
                 $driveContext, $node, $scopeContext, $selection, $bounds, $standby,
             ): SheetProjectionResultDto {
                 if ($primary->scalar('SELECT pg_catalog.pg_is_in_recovery()', [], false) !== false) {
-                    throw new SpreadsheetProblem('projection_unavailable', 503);
+                    throw SpreadsheetsProblems::fromCode('projection_unavailable', 503);
                 }
                 // Vaulter metadata and its online ACL checks use the primary tenant frame.
                 $document = $this->authorize($driveContext, $node);
-                $head = $this->projections->ready($document) ?? throw new SpreadsheetProblem('projection_pending', 409);
+                $head = $this->projections->ready($document) ?? throw SpreadsheetsProblems::fromCode('projection_pending', 409);
                 $rectangle = [$selection->range => $bounds];
                 $ranges = $standby === null
                     ? $this->projections->ranges($head, $selection->sheet, $rectangle, $selection->limit)
@@ -71,7 +71,7 @@ final readonly class VaulterSheetProjectionRepository implements SheetProjection
                         $document, $head, $rectangle, $selection,
                     ): array {
                         if ($replica->scalar('SELECT pg_catalog.pg_is_in_recovery()', [], false) !== true) {
-                            throw new SpreadsheetProblem('projection_unavailable', 503);
+                            throw SpreadsheetsProblems::fromCode('projection_unavailable', 503);
                         }
                         $database = new VaulterDatabase(
                             $this->options, new SheetProjectionDatabaseManager($replica), $this->container,
@@ -79,14 +79,14 @@ final readonly class VaulterSheetProjectionRepository implements SheetProjection
                         $reader = $this->container->make(ReadCellProjection::class, ['database' => $database]);
                         $replicaHead = $reader->ready($document);
                         if ($replicaHead === null || $replicaHead['id'] !== $head['id']) {
-                            throw new SpreadsheetProblem('projection_pending', 409);
+                            throw SpreadsheetsProblems::fromCode('projection_pending', 409);
                         }
 
                         return $reader->ranges($replicaHead, $selection->sheet, $rectangle, $selection->limit);
                     });
                 if ($this->authorize($driveContext, $node) !== $document
                     || ($this->projections->ready($document)['id'] ?? null) !== $head['id']) {
-                    throw new SpreadsheetProblem('projection_pending', 409);
+                    throw SpreadsheetsProblems::fromCode('projection_pending', 409);
                 }
                 $marker = $head['marker'];
 
@@ -98,7 +98,7 @@ final readonly class VaulterSheetProjectionRepository implements SheetProjection
                 );
             });
         } catch (WorkbookProblem $problem) {
-            throw new SpreadsheetProblem($problem->problem, $problem->status, $problem->detail);
+            throw SpreadsheetsProblems::fromCode($problem->problem, $problem->status, $problem->detail);
         }
     }
 
@@ -108,10 +108,10 @@ final readonly class VaulterSheetProjectionRepository implements SheetProjection
             // Metadata checks Ability::View through Vaulter's online AccessResolver.
             $document = $this->documents->forContext($context)->metadata($node);
         } catch (NodeNotFoundException|NotADocumentException|PermissionDeniedException|ProfileRestrictionException) {
-            throw new SpreadsheetProblem('forbidden', 403);
+            throw SpreadsheetsProblems::fromCode('forbidden', 403);
         }
         if ($document->type !== SpreadsheetDocumentType::KEY) {
-            throw new SpreadsheetProblem('forbidden', 403);
+            throw SpreadsheetsProblems::fromCode('forbidden', 403);
         }
 
         return $document->documentId;

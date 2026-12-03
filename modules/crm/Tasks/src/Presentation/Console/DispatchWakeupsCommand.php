@@ -7,7 +7,7 @@ namespace FlexCrm\Modules\Tasks\Presentation\Console;
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexChassis\Kernel\Scope\ScopeMode;
 use FlexChassis\Outbox\Intent\UuidV7;
-use FlexCrm\Modules\Organization\Application\Ports\OrgTransactionPort;
+use FlexCrm\Modules\Organization\Application\Ports\OrgTransaction;
 use FlexCrm\Modules\Tasks\Application\Wakeup\Services\WakeupDispatcher;
 use FlexCrm\Modules\Tasks\Infrastructure\Wakeup\WakeupTenantSelection;
 use Illuminate\Console\Command;
@@ -28,7 +28,7 @@ final class DispatchWakeupsCommand extends Command
 
     protected $description = 'Claim and dispatch one fair wakeup batch for a verified tenant database';
 
-    public function handle(TenantRuntime $runtime, WakeupTenantSelection $selections, OrgTransactionPort $transactions,
+    public function handle(TenantRuntime $runtime, WakeupTenantSelection $selections, OrgTransaction $transactions,
         DatabaseManager $database, WakeupDispatcher $dispatcher): int
     {
         $limit = filter_var($this->option('per-type'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 100]]);

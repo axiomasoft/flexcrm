@@ -7,9 +7,9 @@ namespace FlexCrm\Verticals\Construction\Infrastructure;
 use FlexChassis\Wire\Client\CurlWireTransport;
 use FlexChassis\Wire\Client\WireClient;
 use FlexChassis\Wire\WireProtocol;
-use FlexCrm\Verticals\Construction\Contracts\ConstructionQueryPort;
-use FlexCrm\Verticals\Construction\Contracts\IntercompanyMirrorPort;
-use FlexCrm\Verticals\Construction\Contracts\KsActSigningPort;
+use FlexCrm\Verticals\Construction\Contracts\ConstructionQueries;
+use FlexCrm\Verticals\Construction\Contracts\IntercompanyMirror;
+use FlexCrm\Verticals\Construction\Contracts\KsActSigner;
 use FlexCrm\Verticals\Construction\Domain\ConstructionVerticalModule;
 use FlexCrm\Verticals\Construction\Infrastructure\Eloquent\ConstructionMirrorRepository;
 use FlexCrm\Verticals\Construction\Infrastructure\Eloquent\ConstructionRepository;
@@ -28,9 +28,9 @@ final class ConstructionServiceProvider extends ServiceProvider
                 new CurlWireTransport(['ai' => (string) config('verticals.ai_wire_origin')], curl_init(...), curl_exec(...)),
                 $app->make(DatabaseManager::class)->getConnections(...),
             ));
-        $this->app->bind(ConstructionQueryPort::class, ConstructionRepository::class);
-        $this->app->bind(IntercompanyMirrorPort::class, ConstructionMirrorRepository::class);
-        $this->app->bind(KsActSigningPort::class, VaulterObjectDriveAdapter::class);
+        $this->app->bind(ConstructionQueries::class, ConstructionRepository::class);
+        $this->app->bind(IntercompanyMirror::class, ConstructionMirrorRepository::class);
+        $this->app->bind(KsActSigner::class, VaulterObjectDriveAdapter::class);
         $manifests = $this->app['config']->get('verticals.manifests', []);
         if (!in_array('construction', array_column($manifests, 'slug'), true)) {
             $manifests[] = ConstructionVerticalModule::metadata();

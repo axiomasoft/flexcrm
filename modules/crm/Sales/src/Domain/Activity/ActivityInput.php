@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Sales\Domain\Activity;
 
 use DateTimeImmutable;
-use FlexCrm\Modules\Sales\Contracts\CrmProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
 use FlexCrm\Modules\Sales\Domain\Timeline\TimelineTarget;
 
 final readonly class ActivityInput
@@ -35,7 +36,7 @@ final readonly class ActivityInput
             || !in_array($direction, ['in', 'out'], true) || trim($subject) === '' || $targets === []
             || ($durationSeconds !== null && $durationSeconds < 0)
             || (isset($emailMeta['message_id']) && (!is_string($emailMeta['message_id']) || trim($emailMeta['message_id']) === ''))) {
-            throw CrmProblem::invalidInput();
+            throw SalesProblems::invalidInput();
         }
     }
 }

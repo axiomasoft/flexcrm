@@ -7,20 +7,20 @@ namespace FlexCrm\Modules\Access\Infrastructure;
 use AzGuard\AzGuardServiceProvider;
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
 use FlexChassis\Kernel\Entitlements\LocalEntityCapPort;
-use FlexCrm\Modules\Access\Application\Ports\AccessAuthorityQueryPort;
-use FlexCrm\Modules\Access\Application\Ports\AccessCommandStorePort;
-use FlexCrm\Modules\Access\Application\Ports\AccessOutboxPort;
-use FlexCrm\Modules\Access\Application\Ports\ActiveRoleSessionRepositoryPort;
-use FlexCrm\Modules\Access\Application\Ports\AuditLogRepositoryPort;
-use FlexCrm\Modules\Access\Application\Ports\EpochFenceRevalidatorPort;
-use FlexCrm\Modules\Access\Application\Ports\ResourceAclRepositoryPort;
-use FlexCrm\Modules\Access\Application\Ports\RoleAssignmentRepositoryPort;
-use FlexCrm\Modules\Access\Application\Ports\RoleRepositoryPort;
+use FlexCrm\Modules\Access\Application\Ports\AccessAuthorityQuery;
+use FlexCrm\Modules\Access\Application\Ports\AccessCommandStore;
+use FlexCrm\Modules\Access\Application\Ports\AccessOutbox;
+use FlexCrm\Modules\Access\Application\Ports\ActiveRoleSessionRepository;
+use FlexCrm\Modules\Access\Application\Ports\AuditLogRepository;
+use FlexCrm\Modules\Access\Application\Ports\EpochFenceRevalidator;
+use FlexCrm\Modules\Access\Application\Ports\ResourceAclRepository;
+use FlexCrm\Modules\Access\Application\Ports\RoleAssignmentRepository;
+use FlexCrm\Modules\Access\Application\Ports\RoleRepository;
 use FlexCrm\Modules\Access\Application\SixStageAccessPipeline;
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
-use FlexCrm\Modules\Access\Contracts\AuthorityWriteRootPort;
-use FlexCrm\Modules\Access\Contracts\DynamicPermissionRegistrarPort;
-use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcerPort;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
+use FlexCrm\Modules\Access\Contracts\AuthorityWriteRoot;
+use FlexCrm\Modules\Access\Contracts\DynamicPermissionRegistrar;
+use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer as FieldPolicyEnforcerApi;
 use FlexCrm\Modules\Access\Infrastructure\AzGuard\AzGuardCommandStoreAdapter;
 use FlexCrm\Modules\Access\Infrastructure\AzGuard\AzGuardJointAuthorityWriteRoot;
 use FlexCrm\Modules\Access\Infrastructure\AzGuard\FlexCrmAccessContext;
@@ -43,8 +43,8 @@ use FlexCrm\Modules\Access\Infrastructure\Repositories\PgRoleAssignmentRepositor
 use FlexCrm\Modules\Access\Infrastructure\Repositories\PgRoleRepository;
 use FlexCrm\Modules\Access\Infrastructure\Seeders\SystemRoleCatalogSeeder;
 use FlexCrm\Modules\Access\Infrastructure\Wire\AccessWireEndpoint;
-use FlexCrm\Modules\Organization\Contracts\OrgMutationPolicyInterface;
-use FlexCrm\Modules\Organization\Contracts\Search\SearchReadProjectorPort;
+use FlexCrm\Modules\Organization\Contracts\OrgMutationPolicy;
+use FlexCrm\Modules\Organization\Contracts\Search\SearchReadProjector;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Foundation\Application;
 use Illuminate\Http\Request;
@@ -59,27 +59,27 @@ final class AccessControlBindings
         );
 
         $app->scoped(FlexCrmAccessContext::class);
-        $app->scoped(AuthorityWriteRootPort::class, AzGuardJointAuthorityWriteRoot::class);
-        $app->bind(FieldPolicyEnforcerPort::class, FieldPolicyEnforcer::class);
-        $app->bind(DynamicPermissionRegistrarPort::class, PgDynamicPermissionRegistrar::class);
-        $app->scoped(SearchReadProjectorPort::class, FieldPolicySearchReadProjector::class);
-        $app->bind(EpochFenceRevalidatorPort::class, PgEpochFenceRevalidator::class);
-        $app->bind(AccessAuthorityQueryPort::class, PgAccessAuthorityRepository::class);
-        $app->bind(ResourceAclRepositoryPort::class, PgResourceAclRepository::class);
-        $app->bind(RoleRepositoryPort::class, PgRoleRepository::class);
-        $app->bind(RoleAssignmentRepositoryPort::class, PgRoleAssignmentRepository::class);
-        $app->bind(ActiveRoleSessionRepositoryPort::class, PgActiveRoleSessionRepository::class);
-        $app->bind(AuditLogRepositoryPort::class, PgAuditLogRepository::class);
-        $app->bind(AccessOutboxPort::class, OutboxAccessEventPublisher::class);
-        $app->bind(AccessCommandStorePort::class, AzGuardCommandStoreAdapter::class);
-        $app->bind(OrgMutationPolicyInterface::class, PgOrgMutationPolicy::class);
+        $app->scoped(AuthorityWriteRoot::class, AzGuardJointAuthorityWriteRoot::class);
+        $app->bind(FieldPolicyEnforcerApi::class, FieldPolicyEnforcer::class);
+        $app->bind(DynamicPermissionRegistrar::class, PgDynamicPermissionRegistrar::class);
+        $app->scoped(SearchReadProjector::class, FieldPolicySearchReadProjector::class);
+        $app->bind(EpochFenceRevalidator::class, PgEpochFenceRevalidator::class);
+        $app->bind(AccessAuthorityQuery::class, PgAccessAuthorityRepository::class);
+        $app->bind(ResourceAclRepository::class, PgResourceAclRepository::class);
+        $app->bind(RoleRepository::class, PgRoleRepository::class);
+        $app->bind(RoleAssignmentRepository::class, PgRoleAssignmentRepository::class);
+        $app->bind(ActiveRoleSessionRepository::class, PgActiveRoleSessionRepository::class);
+        $app->bind(AuditLogRepository::class, PgAuditLogRepository::class);
+        $app->bind(AccessOutbox::class, OutboxAccessEventPublisher::class);
+        $app->bind(AccessCommandStore::class, AzGuardCommandStoreAdapter::class);
+        $app->bind(OrgMutationPolicy::class, PgOrgMutationPolicy::class);
 
-        $app->bind(AccessPipelinePort::class, static fn (Application $c): SixStageAccessPipeline => new SixStageAccessPipeline(
+        $app->bind(AccessPipeline::class, static fn (Application $c): SixStageAccessPipeline => new SixStageAccessPipeline(
             $c->make(TenantDynamicConnectionResolver::class)->connection(...),
             (new FlexCrmAccessPanelProvider($c))->authorize(...),
-            $c->make(FieldPolicyEnforcerPort::class),
+            $c->make(FieldPolicyEnforcerApi::class),
             $c->make(ScopedDatabasePort::class),
-            $c->make(EpochFenceRevalidatorPort::class),
+            $c->make(EpochFenceRevalidator::class),
         ));
 
         $app->bindIf(LocalEntityCapPort::class, LocalEntityCapLimiter::class);

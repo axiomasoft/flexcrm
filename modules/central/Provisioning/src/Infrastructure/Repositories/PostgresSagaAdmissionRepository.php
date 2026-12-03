@@ -6,9 +6,10 @@ namespace FlexCrm\Modules\Provisioning\Infrastructure\Repositories;
 
 use FlexChassis\Outbox\Intent\UuidV7;
 use FlexCrm\Modules\Provisioning\Application\Ports\ProvisionAccountStore;
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Provisioning\Contracts\ProvisionAccountCommand;
 use FlexCrm\Modules\Provisioning\Contracts\ProvisionedAccountReceipt;
-use FlexCrm\Modules\Provisioning\Contracts\ProvisioningProblem;
+use FlexCrm\Modules\Provisioning\Domain\Problems\ProvisioningProblems;
 use FlexCrm\Modules\Provisioning\Domain\SagaState;
 use Illuminate\Database\Connection;
 use Illuminate\Database\QueryException;
@@ -154,8 +155,8 @@ final readonly class PostgresSagaAdmissionRepository implements ProvisionAccount
         }
     }
 
-    private static function admissionTimeout(): ProvisioningProblem
+    private static function admissionTimeout(): DomainProblem
     {
-        return ProvisionAccountCommand::problem('provisioning_admission_timeout', 503, 'Provisioning admission reached its time limit.', true, 1);
+        return ProvisioningProblems::admissionTimeout();
     }
 }

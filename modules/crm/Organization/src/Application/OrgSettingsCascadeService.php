@@ -6,29 +6,29 @@ namespace FlexCrm\Modules\Organization\Application;
 
 use FlexCrm\Modules\Organization\Application\Actions\ResolveOrgSettingsAction;
 use FlexCrm\Modules\Organization\Application\Actions\SetOrgSettingAction;
-use FlexCrm\Modules\Organization\Application\Ports\OrgSettingsRepositoryPort;
-use FlexCrm\Modules\Organization\Application\Ports\OrgTransactionPort;
-use FlexCrm\Modules\Organization\Application\Ports\SettingManifestDefaultsPort;
-use FlexCrm\Modules\Organization\Application\Ports\SettingsCachePort;
-use FlexCrm\Modules\Organization\Application\Ports\SettingsCipherPort;
-use FlexCrm\Modules\Organization\Application\Ports\UuidGeneratorPort;
+use FlexCrm\Modules\Organization\Application\Ports\OrgSettingsRepository;
+use FlexCrm\Modules\Organization\Application\Ports\OrgTransaction;
+use FlexCrm\Modules\Organization\Application\Ports\SettingManifestDefaults;
+use FlexCrm\Modules\Organization\Application\Ports\SettingsCache;
+use FlexCrm\Modules\Organization\Application\Ports\SettingsCipher;
+use FlexCrm\Modules\Organization\Contracts\UuidGenerator;
 use FlexCrm\Modules\Organization\Contracts\Data\OrgActorContext;
 use FlexCrm\Modules\Organization\Contracts\Data\ResolvedSetting;
-use FlexCrm\Modules\Organization\Contracts\OrgSettingsCascadeInterface;
+use FlexCrm\Modules\Organization\Contracts\SettingsCascade;
 use FlexCrm\Modules\Organization\Domain\SettingsCascadeResolver;
 
-final readonly class OrgSettingsCascadeService implements OrgSettingsCascadeInterface
+final readonly class OrgSettingsCascadeService implements SettingsCascade
 {
     private SetOrgSettingAction $setter;
     private ResolveOrgSettingsAction $resolver;
 
     public function __construct(
-        OrgTransactionPort $tx,
-        OrgSettingsRepositoryPort $settings,
-        SettingsCipherPort $cipher,
-        SettingsCachePort $cache,
-        SettingManifestDefaultsPort $manifestDefaults,
-        UuidGeneratorPort $uuids,
+        OrgTransaction $tx,
+        OrgSettingsRepository $settings,
+        SettingsCipher $cipher,
+        SettingsCache $cache,
+        SettingManifestDefaults $manifestDefaults,
+        UuidGenerator $uuids,
         SettingsCascadeResolver $cascadeResolver = new SettingsCascadeResolver(),
     ) {
         $this->setter = new SetOrgSettingAction($tx, $settings, $cipher, $cache, $uuids);

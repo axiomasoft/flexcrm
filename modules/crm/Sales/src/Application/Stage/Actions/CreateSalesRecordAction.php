@@ -7,22 +7,23 @@ namespace FlexCrm\Modules\Sales\Application\Stage\Actions;
 use Closure;
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
 use FlexChassis\Kernel\Entitlements\LocalEntityCapPort;
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
-use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcerPort;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
+use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer;
 use FlexCrm\Modules\Sales\Application\Lead\Ports\LeadModeRepository;
 use FlexCrm\Modules\Sales\Application\Request\Ports\ConversionRepository;
 use FlexCrm\Modules\Sales\Application\Stage\Ports\SalesRecordRepository;
 use FlexCrm\Modules\Sales\Application\Stage\Services\SalesRecordFields;
 use FlexCrm\Modules\Sales\Application\Stage\Services\StageTransitioner;
-use FlexCrm\Modules\Sales\Contracts\CrmProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
 use FlexCrm\Modules\Sales\Contracts\IdempotencyRepository;
 use FlexCrm\Modules\Sales\Domain\Stage\SalesEntity;
 
 final readonly class CreateSalesRecordAction
 {
     public function __construct(
-        private AccessPipelinePort $access,
-        private FieldPolicyEnforcerPort $fields,
+        private AccessPipeline $access,
+        private FieldPolicyEnforcer $fields,
         private LeadModeRepository $leadMode,
         private LocalEntityCapPort $quotas,
         private ConversionRepository $locks,
@@ -57,10 +58,10 @@ final readonly class CreateSalesRecordAction
                 return $replay['payload']['record'];
             }
             if ($entity === SalesEntity::Lead && !$this->leadMode->enabled(lock: true)) {
-                throw new CrmProblem('lead_mode_disabled', 409, 'Lead mode is disabled.');
+                throw SalesProblems::fromCode('lead_mode_disabled', 409, 'Lead mode is disabled.');
             }
             if ($stage === null) {
-                throw new CrmProblem('lead_mode_changed', 409, 'Lead mode changed. Retry lead creation.', true);
+                throw SalesProblems::fromCode('lead_mode_changed', 409, 'Lead mode changed. Retry lead creation.', true);
             }
             $cap?->assertAndIncrement($auth->companyId, 'crm.deals.max');
             unset($input['pipeline_id']);

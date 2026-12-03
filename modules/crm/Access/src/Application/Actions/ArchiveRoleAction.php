@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\Access\Application\Actions;
 
 use FlexCrm\Modules\Access\Application\Data\RoleMutationCommand;
 use FlexCrm\Modules\Access\Application\Data\RoleMutationOutcome;
-use FlexCrm\Modules\Access\Application\Ports\RoleRepositoryPort;
+use FlexCrm\Modules\Access\Application\Ports\RoleRepository;
 use FlexCrm\Modules\Access\Application\Services\RoleMutationCoordinator;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
 
@@ -14,7 +14,7 @@ final readonly class ArchiveRoleAction
 {
     public function __construct(
         private RoleMutationCoordinator $coordinator,
-        private RoleRepositoryPort $roles,
+        private RoleRepository $roles,
     ) {}
 
     public function execute(PreparedAuthorization $auth, RoleMutationCommand $command, string $roleId): RoleMutationOutcome

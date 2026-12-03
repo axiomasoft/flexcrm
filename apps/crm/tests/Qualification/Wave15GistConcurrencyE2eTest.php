@@ -5,23 +5,23 @@ declare(strict_types=1);
 namespace FlexCrm\Tests\Crm\Qualification;
 
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Attendance\Domain\T13TimesheetAggregator;
 use FlexCrm\Modules\Calendar\Application\Services\BookResourceHandler;
 use FlexCrm\Modules\Calendar\Application\Services\CalendarWakeupScheduler;
 use FlexCrm\Modules\Calendar\Contracts\CalendarDirectoryStore;
 use FlexCrm\Modules\Calendar\Contracts\CalendarEventStore;
-use FlexCrm\Modules\Calendar\Contracts\CalendarQueryPort;
-use FlexCrm\Modules\Calendar\Contracts\ResourceBookingPort;
-use FlexCrm\Modules\Calendar\Domain\CalendarProblem;
+use FlexCrm\Modules\Calendar\Contracts\CalendarQuery;
+use FlexCrm\Modules\Calendar\Contracts\ResourceBooking;
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Calendar\Domain\ResourceBookingConflictMapper;
-use FlexCrm\Modules\Tasks\Contracts\WakeupPort;
-use FlexCrm\Verticals\Construction\Presentation\Http\Resources\ConstructionProblem;
+use FlexCrm\Modules\Tasks\Contracts\WakeupScheduler;
+use FlexCrm\Verticals\Construction\Domain\Problems\ConstructionProblems;
 use PHPUnit\Framework\TestCase;
 
 require_once dirname(__DIR__, 4).'/modules/crm/Calendar/tests/bootstrap.php';
 require_once dirname(__DIR__, 4).'/modules/crm/Attendance/src/Domain/T13TimesheetAggregator.php';
-require_once dirname(__DIR__, 4).'/modules/verticals/Construction/src/Presentation/Http/Resources/ConstructionProblem.php';
+require_once dirname(__DIR__, 4).'/modules/verticals/Construction/src/Domain/Problems/ConstructionProblems.php';
 
 /** Fast qualification of domain and database contracts used by the PostgreSQL race suites. */
 final class Wave15GistConcurrencyE2eTest extends TestCase
@@ -40,24 +40,24 @@ final class Wave15GistConcurrencyE2eTest extends TestCase
 
     public function testRecurringBookingIsRejectedBeforeStorage(): void
     {
-        $access = $this->createMock(AccessPipelinePort::class);
+        $access = $this->createMock(AccessPipeline::class);
         $access->expects(self::never())->method('prepare');
         $booking = new BookResourceHandler(
             $this->createStub(ScopedDatabasePort::class),
             $access,
-            $this->createStub(CalendarQueryPort::class),
+            $this->createStub(CalendarQuery::class),
             $this->createStub(CalendarDirectoryStore::class),
             $this->createStub(CalendarEventStore::class),
-            $this->createStub(ResourceBookingPort::class),
-            new CalendarWakeupScheduler($this->createStub(WakeupPort::class)),
+            $this->createStub(ResourceBooking::class),
+            new CalendarWakeupScheduler($this->createStub(WakeupScheduler::class)),
             new ResourceBookingConflictMapper(),
         );
 
         try {
             $booking->book(['rrule' => 'FREQ=WEEKLY'], 'recurrence-test');
             self::fail('Recurring booking should have failed.');
-        } catch (CalendarProblem $error) {
-            self::assertSame([422, 'cal.resource.recurring_not_supported_v1'], [$error->status, $error->errorCode]);
+        } catch (DomainProblem $error) {
+            self::assertSame([422, 'cal.resource.recurring_not_supported_v1'], [$error->httpStatus(), $error->errorCode]);
         }
     }
 
@@ -92,10 +92,14 @@ final class Wave15GistConcurrencyE2eTest extends TestCase
         $sql = file_get_contents(self::MODULES.'/verticals/Construction/src/Infrastructure/Eloquent/guards.sql');
         self::assertMatchesRegularExpression('/ORDER BY id ASC FOR NO KEY UPDATE.*?INTO base_used, total_used/s', $sql);
         self::assertStringContainsString("a.status = 'pending_sign' OR a.signed_at IS NOT NULL", $sql);
-        self::assertSame([409, 'cns_overbilling_limit_exceeded'],
-            ConstructionProblem::databaseProblem('23514', 'CNS_OVERBILLING_LIMIT_EXCEEDED'));
-        self::assertSame([423, 'cns_legal_hold_402fz'],
-            ConstructionProblem::databaseProblem('55000', 'CNS_LEGAL_HOLD_402FZ'));
+        $overbilling = ConstructionProblems::databaseProblem('23514', 'CNS_OVERBILLING_LIMIT_EXCEEDED');
+        self::assertSame(409, $overbilling->httpStatus());
+        self::assertSame('construction.overbilling_limit_exceeded', $overbilling->errorCode);
+        self::assertSame('cns_overbilling_limit_exceeded', $overbilling->legacyV1Code());
+        $legalHold = ConstructionProblems::databaseProblem('55000', 'CNS_LEGAL_HOLD_402FZ');
+        self::assertSame(423, $legalHold->httpStatus());
+        self::assertSame('construction.legal_hold_402fz', $legalHold->errorCode);
+        self::assertSame('cns_legal_hold_402fz', $legalHold->legacyV1Code());
     }
 
     private function calendarConflict(): array
@@ -105,8 +109,8 @@ final class Wave15GistConcurrencyE2eTest extends TestCase
         try {
             (new ResourceBookingConflictMapper())->map($violation);
             self::fail('A PostgreSQL exclusion violation should map to a booking conflict.');
-        } catch (CalendarProblem $error) {
-            return [$error->status, $error->errorCode];
+        } catch (DomainProblem $error) {
+            return [$error->httpStatus(), $error->errorCode];
         }
     }
 }

@@ -21,9 +21,9 @@ use Commerz\Shipping\ShippingServiceProvider;
 use Commerz\StoredValue\StoredValueServiceProvider;
 use Commerz\Subscriptions\SubscriptionsServiceProvider;
 use FlexChassis\Runtime\TenantSqlGuard;
-use FlexCrm\Modules\Commerce\Contracts\FxSnapshotPort;
-use FlexCrm\Modules\Commerce\Contracts\QuoteDealSyncPort;
-use FlexCrm\Modules\Commerce\Contracts\TenantCommercePort;
+use FlexCrm\Modules\Commerce\Contracts\FxSnapshotStore;
+use FlexCrm\Modules\Commerce\Contracts\QuoteDealSync;
+use FlexCrm\Modules\Commerce\Contracts\CommerceGateway;
 use FlexCrm\Modules\Commerce\Domain\StockModePolicy;
 use FlexCrm\Modules\Commerce\Infrastructure\Repositories\CommerzOrderRepository;
 use FlexCrm\Modules\Commerce\Infrastructure\Repositories\CrmQuoteDealSyncRepository;
@@ -55,9 +55,9 @@ final class TenantCommerceServiceProvider extends ServiceProvider
             SubscriptionsServiceProvider::class] as $provider) {
             $this->app->register($provider);
         }
-        $this->app->bind(TenantCommercePort::class, TenantStoreRepository::class);
-        $this->app->bind(FxSnapshotPort::class, OrderFxSnapshotRepository::class);
-        $this->app->bind(QuoteDealSyncPort::class, CrmQuoteDealSyncRepository::class);
+        $this->app->bind(CommerceGateway::class, TenantStoreRepository::class);
+        $this->app->bind(FxSnapshotStore::class, OrderFxSnapshotRepository::class);
+        $this->app->bind(QuoteDealSync::class, CrmQuoteDealSyncRepository::class);
         $this->app->when(CrmQuoteDealSyncRepository::class)->needs('$quoteSnapshotClass')->giveConfig('tenant_commerce.crm_quote_snapshot');
         $this->app->bind(AssetResolverPort::class, CommerzAssetResolverAdapter::class);
         $this->app->bind(CustomerDirectory::class, CrmCustomerDirectoryAdapter::class);

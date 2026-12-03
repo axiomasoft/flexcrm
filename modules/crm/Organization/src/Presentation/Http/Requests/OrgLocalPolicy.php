@@ -4,18 +4,19 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Presentation\Http\Requests;
 
-use FlexCrm\Modules\Organization\Contracts\AccessProofContract;
+use FlexCrm\Modules\Organization\Domain\Problems\OrganizationProblems;
+use FlexCrm\Modules\Organization\Contracts\AccessProof;
 use Brick\Math\BigInteger;
 use DateTimeImmutable;
 use FlexCrm\Modules\Organization\Contracts\Data\OrgActorContext;
 use FlexCrm\Modules\Organization\Infrastructure\Entitlements\Ed25519SnapshotVerifier;
-use FlexCrm\Modules\Organization\Application\Ports\OrgDirectoryRepositoryPort;
+use FlexCrm\Modules\Organization\Application\Ports\OrgDirectoryRepository;
 use stdClass;
 
 final readonly class OrgLocalPolicy implements OrgMutationPolicy
 {
     public function __construct(
-        private OrgDirectoryRepositoryPort $directory,
+        private OrgDirectoryRepository $directory,
         private Ed25519SnapshotVerifier $snapshots,
     ) {}
 
@@ -28,18 +29,18 @@ final readonly class OrgLocalPolicy implements OrgMutationPolicy
     {
         $snapshot = $this->snapshot($account);
         if (($snapshot['features']['org.holding_mode'] ?? null) !== true) {
-            throw new OrgProblem('tariff_feature_disabled', 403);
+            throw OrganizationProblems::fromCode('tariff_feature_disabled', 403);
         }
     }
 
-    public function assertEpochs(OrgActorContext $actor, AccessProofContract $proof): void
+    public function assertEpochs(OrgActorContext $actor, AccessProof $proof): void
     {
         // Phase 02 admission verifies the principal and active role before the transaction.
         // Here we recheck the tenant-owned policy and hierarchy revisions.
         $row = $this->directory->entitlement($actor->accountId, includeHierarchy: true);
         $claims = $this->verifySnapshot($actor->accountId, $row);
         if ($claims->policy_epoch !== $proof->policyEpoch() || (int) $row->hierarchy_epoch !== $proof->orgEpoch()) {
-            throw new OrgProblem('authorization_changed', 409, true);
+            throw OrganizationProblems::fromCode('authorization_changed', 409, true);
         }
     }
 
@@ -47,14 +48,14 @@ final readonly class OrgLocalPolicy implements OrgMutationPolicy
     {
         $limits = $this->snapshot($account)['limits'] ?? [];
         if (!array_key_exists($metric, $limits)) {
-            throw new OrgProblem('entitlement_snapshot_unavailable', 503, true);
+            throw OrganizationProblems::fromCode('entitlement_snapshot_unavailable', 503, true);
         }
         $value = $limits[$metric];
         if ($value === null) {
             return null;
         }
         if (!is_string($value) || preg_match('/\A(?:0|[1-9][0-9]{0,37})\z/', $value) !== 1) {
-            throw new OrgProblem('entitlement_snapshot_unavailable', 503, true);
+            throw OrganizationProblems::fromCode('entitlement_snapshot_unavailable', 503, true);
         }
 
         return (string) BigInteger::of($value);
@@ -71,7 +72,7 @@ final readonly class OrgLocalPolicy implements OrgMutationPolicy
     private function verifySnapshot(string $account, ?stdClass $row): stdClass
     {
         if ($row === null) {
-            throw new OrgProblem('entitlement_snapshot_stale', 503, true);
+            throw OrganizationProblems::fromCode('entitlement_snapshot_stale', 503, true);
         }
         $claims = $this->snapshots->verifyPreloaded($account, $row->payload_jcs, $row->ed25519_sig, $row->key_id);
         $now = time();
@@ -79,7 +80,7 @@ final readonly class OrgLocalPolicy implements OrgMutationPolicy
             throw $this->snapshots->unverifiable($account, 'snapshot_issued_in_future');
         }
         if ((new DateTimeImmutable($claims->expires_at))->getTimestamp() < $now) {
-            throw new OrgProblem('entitlement_snapshot_stale', 503, true);
+            throw OrganizationProblems::fromCode('entitlement_snapshot_stale', 503, true);
         }
 
         return $claims;

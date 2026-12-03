@@ -6,13 +6,13 @@ namespace FlexCrm\Modules\Entitlements\Infrastructure\Snapshot;
 
 use FlexChassis\Wire\WireError;
 use FlexCrm\Modules\Entitlements\Application\AuthorityGrant;
-use FlexCrm\Modules\Entitlements\Application\Ports\SnapshotWireAuthorityPort;
+use FlexCrm\Modules\Entitlements\Application\Ports\SnapshotWireAuthority;
 use FlexCrm\Modules\Entitlements\Application\Snapshot\SnapshotWireRequestContext;
 use FlexCrm\Modules\Entitlements\Infrastructure\Database\CentralDatabase;
 use Illuminate\Database\PostgresConnection;
 use Tariffler\Core\Data\Ref;
 
-final readonly class ControlPlaneSnapshotWireAuthority implements SnapshotWireAuthorityPort
+final readonly class ControlPlaneSnapshotWireAuthority implements SnapshotWireAuthority
 {
     public function __construct(private CentralDatabase $database, private SnapshotAuthorityGrants $grants) {}
 

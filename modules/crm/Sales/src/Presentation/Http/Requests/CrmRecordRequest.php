@@ -4,13 +4,14 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Sales\Presentation\Http\Requests;
 
-use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcerPort;
+use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer;
 use FlexCrm\Modules\Sales\Application\Company\Actions\ChangeCrmRecordAction;
 use FlexCrm\Modules\Sales\Application\Company\Actions\CreateCrmRecordAction;
 use FlexCrm\Modules\Sales\Application\Company\Actions\ReadCrmRecordsAction;
 use FlexCrm\Modules\Sales\Application\Duplicate\Services\DuplicateMatcher;
 use FlexCrm\Modules\Sales\Application\Merge\Services\EntityMergeService;
-use FlexCrm\Modules\Sales\Contracts\CrmProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
 use FlexCrm\Modules\Sales\Contracts\RecordType;
 use FlexCrm\Modules\Sales\Presentation\Http\Resources\CrmRecordResource;
 use Illuminate\Http\JsonResponse;
@@ -25,7 +26,7 @@ final readonly class CrmRecordRequest
         private ReadCrmRecordsAction $read,
         private DuplicateMatcher $duplicates,
         private EntityMergeService $merge,
-        private FieldPolicyEnforcerPort $fields,
+        private FieldPolicyEnforcer $fields,
     ) {}
 
     public function index(Request $request): Response
@@ -33,7 +34,7 @@ final readonly class CrmRecordRequest
         $type = $this->type($request);
         $after = $request->query('after');
         if ($after !== null && (!is_string($after) || preg_match(CrmRoutes::UUID_REGEX, $after) !== 1)) {
-            throw new CrmProblem('validation_failed', 422, 'Invalid CRM page cursor.');
+            throw SalesProblems::fromCode('validation_failed', 422, 'Invalid CRM page cursor.');
         }
         $results = $this->read->page($type, CrmRecordInput::fields($type), $after, $request->route('parent'));
         $data = array_map(fn (array $row): array => $this->resource($type, $row)->resolve($request), $results);

@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Provisioning\Application\Actions;
 
-use FlexCrm\Modules\Provisioning\Application\Ports\TemplateCatalogRepositoryPort;
-use FlexCrm\Modules\Provisioning\Application\Ports\TemplateDbaPort;
+use FlexCrm\Modules\Provisioning\Application\Ports\TemplateCatalogRepository;
+use FlexCrm\Modules\Provisioning\Application\Ports\TemplateDba;
 use FlexCrm\Modules\Provisioning\Application\Services\TemplateHygienePolicy;
 use FlexCrm\Modules\Provisioning\Domain\FleetMigrationWave;
 use RuntimeException;
@@ -14,8 +14,8 @@ use Throwable;
 final readonly class BuildGoldenTemplateAction
 {
     public function __construct(
-        private TemplateCatalogRepositoryPort $catalog,
-        private TemplateDbaPort $dba,
+        private TemplateCatalogRepository $catalog,
+        private TemplateDba $dba,
         private TemplateHygienePolicy $policy = new TemplateHygienePolicy(),
     ) {}
 

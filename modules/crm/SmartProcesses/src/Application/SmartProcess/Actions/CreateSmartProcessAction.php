@@ -5,14 +5,15 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\SmartProcesses\Application\SmartProcess\Actions;
 
 use FlexChassis\Kernel\Entitlements\TariffGatePort;
-use FlexCrm\Modules\Access\Contracts\DynamicPermissionRegistrarPort;
+use FlexCrm\Modules\Access\Contracts\DynamicPermissionRegistrar;
 use FlexCrm\Modules\SmartProcesses\Application\Schema\Services\FieldSchema;
 use FlexCrm\Modules\SmartProcesses\Application\SmartProcess\Ports\SmartProcessQuota;
 use FlexCrm\Modules\SmartProcesses\Application\SmartProcess\Ports\SmartProcessRepository;
 use FlexCrm\Modules\SmartProcesses\Application\SmartProcess\Services\EntityCatalog;
 use FlexCrm\Modules\SmartProcesses\Application\SmartProcess\Services\SmartProcessAccess;
 use FlexCrm\Modules\SmartProcesses\Domain\SmartProcess\EntityBlueprint;
-use FlexCrm\Modules\SmartProcesses\Domain\SmartProcess\SmartProcessProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\SmartProcesses\Domain\Problems\SmartProcessesProblems;
 use Illuminate\Database\ConnectionInterface;
 
 final readonly class CreateSmartProcessAction
@@ -26,7 +27,7 @@ final readonly class CreateSmartProcessAction
         private SmartProcessRepository $store,
         private TariffGatePort $tariff,
         private SmartProcessQuota $quota,
-        private DynamicPermissionRegistrarPort $permissions,
+        private DynamicPermissionRegistrar $permissions,
     ) {}
 
     public function execute(array $input, ?string $vertical = null): array
@@ -44,10 +45,10 @@ final readonly class CreateSmartProcessAction
                 return $tariff->limitFor($auth->accountId, self::ENTITLEMENT, true, $auth->policyEpoch, localEntityCap: true);
             });
             if ($limit === '0') {
-                throw new SmartProcessProblem('tariff_feature_disabled', 403);
+                throw SmartProcessesProblems::fromCode('tariff_feature_disabled', 403);
             }
             if ($limit !== null && $limit !== '5') {
-                throw new SmartProcessProblem('entitlement_unverifiable', 403);
+                throw SmartProcessesProblems::fromCode('entitlement_unverifiable', 403);
             }
         }
 

@@ -7,7 +7,8 @@ namespace FlexCrm\Modules\Sales\Infrastructure\Consent;
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
 use FlexCrm\Modules\Sales\Application\Consent\Ports\MarketingConsentStore;
 use FlexCrm\Modules\Sales\Application\Consent\SuppressionReason;
-use FlexCrm\Modules\Sales\Contracts\CrmProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
 use Illuminate\Database\Connection;
 use Illuminate\Support\Str;
 use LogicException;
@@ -25,7 +26,7 @@ final readonly class PgMarketingConsentStore implements MarketingConsentStore
             false,
         );
         if ($acquired !== true) {
-            throw new CrmProblem('command_in_progress', 409, 'Consent is being updated. Retry the request.', true);
+            throw SalesProblems::fromCode('command_in_progress', 409, 'Consent is being updated. Retry the request.', true);
         }
     }
 
@@ -74,13 +75,13 @@ final readonly class PgMarketingConsentStore implements MarketingConsentStore
     {
         $key = $this->key($db, $recipientId, $listId);
         if (!Str::isUuid($deliveryId)) {
-            throw CrmProblem::invalidInput();
+            throw SalesProblems::invalidInput();
         }
         $intents = $db->table('crm.marketing_delivery_intents');
         $inserted = $intents->insertOrIgnore($key + ['delivery_id' => $deliveryId]);
         if ($inserted === 0 && !$intents->useWritePdo()->where($key)->where('delivery_id', $deliveryId)
             ->whereNull('cancelled_at')->exists()) {
-            throw new CrmProblem('idempotency_payload_mismatch', 409, 'The delivery identifier is already in use.');
+            throw SalesProblems::fromCode('idempotency_payload_mismatch', 409, 'The delivery identifier is already in use.');
         }
     }
 
@@ -88,7 +89,7 @@ final readonly class PgMarketingConsentStore implements MarketingConsentStore
     private function key(Connection $db, string $recipientId, string $listId): array
     {
         if (!Str::isUuid($recipientId) || !Str::isUuid($listId)) {
-            throw CrmProblem::invalidInput();
+            throw SalesProblems::invalidInput();
         }
         if (!$this->database->isActive() || $this->database->connection() !== $db || $db->transactionLevel() !== 1) {
             throw new LogicException('Consent storage requires the root company transaction.');

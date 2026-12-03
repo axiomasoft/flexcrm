@@ -5,22 +5,22 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Identity\Application\Actions;
 
 use FlexCrm\Modules\Identity\Application\Ed25519AssertionIssuer;
-use FlexCrm\Modules\Identity\Application\Ports\ClockPort;
-use FlexCrm\Modules\Identity\Application\Ports\IdentityRepositoryPort;
-use FlexCrm\Modules\Identity\Application\Ports\ImpersonationRepositoryPort;
-use FlexCrm\Modules\Identity\Application\Ports\MembershipRepositoryPort;
-use FlexCrm\Modules\Identity\Application\Ports\TransactionManagerPort;
-use FlexCrm\Modules\Identity\Domain\IdentityProblem;
+use FlexCrm\Modules\Identity\Application\Ports\Clock;
+use FlexCrm\Modules\Identity\Application\Ports\IdentityRepository;
+use FlexCrm\Modules\Identity\Application\Ports\ImpersonationRepository;
+use FlexCrm\Modules\Identity\Application\Ports\MembershipRepository;
+use FlexCrm\Modules\Identity\Application\Ports\TransactionManager;
+use FlexCrm\Modules\Identity\Domain\Problems\IdentityProblems;
 
 final readonly class MintImpersonationAssertionAction
 {
     public function __construct(
-        private TransactionManagerPort $transactions,
-        private IdentityRepositoryPort $identities,
-        private MembershipRepositoryPort $memberships,
-        private ImpersonationRepositoryPort $impersonations,
+        private TransactionManager $transactions,
+        private IdentityRepository $identities,
+        private MembershipRepository $memberships,
+        private ImpersonationRepository $impersonations,
         private Ed25519AssertionIssuer $assertions,
-        private ClockPort $clock,
+        private Clock $clock,
     ) {}
 
     public function execute(string $grant, string $authenticatedSupport): string
@@ -35,7 +35,7 @@ final readonly class MintImpersonationAssertionAction
                     $grant,
                     $authenticatedSupport,
                     $now->modify('+'.Ed25519AssertionIssuer::TTL.' seconds'),
-                ) ?? throw new IdentityProblem('invalid_impersonation_grant', 403);
+                ) ?? throw IdentityProblems::forCode('invalid_impersonation_grant', 403);
 
                 $ids = [$authenticatedSupport, $row->target_identity_id];
                 sort($ids, SORT_STRING);

@@ -9,16 +9,16 @@ use FlexChassis\Wire\Server\WireCommandStore;
 use FlexChassis\Wire\Server\WireReplayRace;
 use FlexChassis\Wire\WireError;
 use FlexChassis\Wire\WireResult;
-use FlexCrm\Modules\Organization\Application\Ports\OrgDirectoryRepositoryPort;
+use FlexCrm\Modules\Organization\Application\Ports\OrgDirectoryRepository;
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
 use FlexCrm\Modules\Tasks\Application\Wakeup\Actions\ScheduleWakeupAction;
-use FlexCrm\Modules\Tasks\Application\Wakeup\WakeupWireCommandPort;
+use FlexCrm\Modules\Tasks\Application\Wakeup\WakeupWireCommand;
 
-final readonly class WakeupWireCommandRepository implements WakeupWireCommandPort
+final readonly class WakeupWireCommandRepository implements WakeupWireCommand
 {
     public function __construct(
         private ScopedDatabasePort $transactions,
-        private OrgDirectoryRepositoryPort $directory,
+        private OrgDirectoryRepository $directory,
         private ScheduleWakeupAction $schedule,
         private WireCommandStore $store = new WireCommandStore('tasks', 'tasks_wire_commands', false),
     ) {}

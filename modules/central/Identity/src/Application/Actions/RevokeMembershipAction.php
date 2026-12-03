@@ -4,21 +4,21 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Identity\Application\Actions;
 
-use FlexCrm\Modules\Identity\Application\Ports\ClockPort;
-use FlexCrm\Modules\Identity\Application\Ports\IdentityRepositoryPort;
-use FlexCrm\Modules\Identity\Application\Ports\MembershipRepositoryPort;
-use FlexCrm\Modules\Identity\Application\Ports\TransactionManagerPort;
+use FlexCrm\Modules\Identity\Application\Ports\Clock;
+use FlexCrm\Modules\Identity\Application\Ports\IdentityRepository;
+use FlexCrm\Modules\Identity\Application\Ports\MembershipRepository;
+use FlexCrm\Modules\Identity\Application\Ports\TransactionManager;
 use FlexCrm\Modules\Identity\Application\Services\RevocationCoordinator;
-use FlexCrm\Modules\Identity\Domain\IdentityProblem;
+use FlexCrm\Modules\Identity\Domain\Problems\IdentityProblems;
 
 final readonly class RevokeMembershipAction
 {
     public function __construct(
-        private TransactionManagerPort $transactions,
-        private IdentityRepositoryPort $identities,
-        private MembershipRepositoryPort $memberships,
+        private TransactionManager $transactions,
+        private IdentityRepository $identities,
+        private MembershipRepository $memberships,
         private RevocationCoordinator $revocations,
-        private ClockPort $clock,
+        private Clock $clock,
     ) {}
 
     /** @return array{account_id: string, identity_id: string, revocation_epoch: int} */
@@ -27,7 +27,7 @@ final readonly class RevokeMembershipAction
         return $this->transactions->transaction(function () use ($identity, $account, $reason, $trace): array {
             $this->identities->lockActiveById($identity);
             $row = $this->memberships->findMembership($identity, $account)
-                ?? throw new IdentityProblem('membership_revoked', 403);
+                ?? throw IdentityProblems::forCode('membership_revoked', 403);
             $epoch = (int) $row->account_revocation_epoch;
             if ($row->membership_status !== 'removed') {
                 ++$epoch;

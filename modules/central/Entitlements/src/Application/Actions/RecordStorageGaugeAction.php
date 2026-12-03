@@ -5,12 +5,13 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Entitlements\Application\Actions;
 
 use DateTimeImmutable;
-use FlexCrm\Modules\Entitlements\Application\Ports\DeadlinePort;
-use FlexCrm\Modules\Entitlements\Application\Ports\StorageGaugeRepositoryPort;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Entitlements\Application\Ports\DeadlineClock;
+use FlexCrm\Modules\Entitlements\Application\Ports\StorageGaugeRepository;
 use FlexCrm\Modules\Entitlements\Application\Quotas\QuotaCommandResult;
 use FlexCrm\Modules\Entitlements\Application\Quotas\QuotaWireCommand;
 use FlexCrm\Modules\Entitlements\Application\Quotas\StorageSampleBatch;
-use FlexCrm\Modules\Entitlements\Contracts\EntitlementProblem;
+use FlexCrm\Modules\Entitlements\Domain\Problems\EntitlementsProblems;
 use FlexCrm\Modules\Entitlements\Domain\QuotaMetrics;
 use InvalidArgumentException;
 
@@ -18,12 +19,12 @@ final readonly class RecordStorageGaugeAction
 {
     private const string UUID_V7 = '/\A[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\z/';
 
-    public function __construct(private StorageGaugeRepositoryPort $repository) {}
+    public function __construct(private StorageGaugeRepository $repository) {}
 
-    public function execute(QuotaWireCommand $command, DeadlinePort $deadline): QuotaCommandResult
+    public function execute(QuotaWireCommand $command, DeadlineClock $deadline): QuotaCommandResult
     {
         if ($command->issuerCell !== 'files') {
-            throw new EntitlementProblem('entitlement_unverifiable', 403, 'The calling cell cannot perform this quota operation.');
+            throw EntitlementsProblems::unverifiable('The calling cell cannot perform this quota operation.');
         }
         $body = $command->payload;
         $fields = [
@@ -78,8 +79,8 @@ final readonly class RecordStorageGaugeAction
         }
     }
 
-    private static function invalidSample(): EntitlementProblem
+    private static function invalidSample(): DomainProblem
     {
-        return new EntitlementProblem('validation_failed', 422, 'Invalid storage sample.');
+        return EntitlementsProblems::validationFailed('Invalid storage sample.');
     }
 }

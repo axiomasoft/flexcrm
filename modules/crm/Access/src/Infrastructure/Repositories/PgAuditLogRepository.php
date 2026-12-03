@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Access\Infrastructure\Repositories;
 
-use FlexCrm\Modules\Access\Application\Ports\AuditLogRepositoryPort;
+use FlexCrm\Modules\Access\Application\Ports\AuditLogRepository;
 use Illuminate\Database\ConnectionInterface;
 
-final readonly class PgAuditLogRepository implements AuditLogRepositoryPort
+final readonly class PgAuditLogRepository implements AuditLogRepository
 {
     public function fetchCompanyPage(
         object $db,

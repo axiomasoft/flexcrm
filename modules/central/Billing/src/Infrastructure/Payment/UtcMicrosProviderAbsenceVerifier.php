@@ -11,7 +11,7 @@ use Billium\Execution\Internal\Authority\AuthorityClaims;
 use DateTimeImmutable;
 use DateTimeZone;
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
-use FlexCrm\Modules\Billing\Domain\BillingAdmissionDeniedException;
+use FlexCrm\Modules\Billing\Domain\Problems\BillingProblems;
 use Psr\Clock\ClockInterface;
 
 final readonly class UtcMicrosProviderAbsenceVerifier implements ProviderAbsenceVerifier
@@ -26,11 +26,11 @@ final readonly class UtcMicrosProviderAbsenceVerifier implements ProviderAbsence
         if ($certificate->binding != $binding || $certificate->expiresAt <= $this->clock->now()
             || $certificate->coverageThrough >= $certificate->expiresAt
             || $certificate->coverageThrough > $this->clock->now()) {
-            throw new BillingAdmissionDeniedException('Provider absence proof lies outside the frozen binding or coverage window.');
+            throw BillingProblems::admissionDenied('Provider absence proof lies outside the frozen binding or coverage window.');
         }
         $key = $this->credentials->proofKey($binding->scope, $binding->merchantRevisionRef, $binding->merchantAccountRef, 'absence');
         if (!hash_equals(hash_hmac('sha256', self::canonicalProof($certificate), $key), $certificate->signatureDigest)) {
-            throw new BillingAdmissionDeniedException('Provider absence proof HMAC does not verify.');
+            throw BillingProblems::admissionDenied('Provider absence proof HMAC does not verify.');
         }
     }
 
@@ -46,7 +46,7 @@ final readonly class UtcMicrosProviderAbsenceVerifier implements ProviderAbsence
             'issuerRef', 'signatureDigest', 'expiresAt'];
         foreach ($fields as $field) {
             if (!is_string($lookup[$field] ?? null) || $lookup[$field] === '') {
-                throw new BillingAdmissionDeniedException('Provider absence evidence is incomplete.');
+                throw BillingProblems::admissionDenied('Provider absence evidence is incomplete.');
             }
         }
         $certificate = new AbsenceCertificate($lookup['certificateRef'], $binding, $providerReference,
@@ -68,7 +68,7 @@ final readonly class UtcMicrosProviderAbsenceVerifier implements ProviderAbsence
     {
         $date = DateTimeImmutable::createFromFormat('!'.self::UTC_FORMAT, $input, new DateTimeZone('UTC'));
         if ($date === false || $date->format(self::UTC_FORMAT) !== $input) {
-            throw new BillingAdmissionDeniedException('Provider proof timestamp must use six UTC fractional digits.');
+            throw BillingProblems::admissionDenied('Provider proof timestamp must use six UTC fractional digits.');
         }
 
         return $date;

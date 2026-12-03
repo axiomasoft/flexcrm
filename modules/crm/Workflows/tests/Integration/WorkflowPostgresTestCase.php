@@ -8,11 +8,11 @@ use FlexChassis\Kernel\Entitlements\EntitlementDecision;
 use FlexChassis\Kernel\Entitlements\TariffGatePort;
 use FlexChassis\Outbox\Intent\UuidV7;
 use FlexChassis\Wire\WireError;
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
 use FlexCrm\Modules\Access\Contracts\ResolvedFieldPolicy;
 use FlexCrm\Modules\Workflows\Application\Runtime\WorkflowEvents;
-use FlexCrm\Modules\Workflows\Domain\Runtime\WorkflowProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Workflows\Infrastructure\Providers\WorkflowsServiceProvider;
 use FlexCrm\Modules\Tasks\Tests\Integration\TasksCorePostgresTestCase;
 use Illuminate\Container\Container;
@@ -30,7 +30,7 @@ abstract class WorkflowPostgresTestCase extends TasksCorePostgresTestCase
     protected function container(string $actor, ?PostgresConnection $connection = null, ?TariffGatePort $tariff = null): Container
     {
         $connection ??= $this->runtime;
-        $access = $this->createStub(AccessPipelinePort::class);
+        $access = $this->createStub(AccessPipeline::class);
         $access->method('prepare')->willReturnCallback(function (string $permission, array $fields, ?string $feature, ?array $input)
             use ($connection, $actor): PreparedAuthorization {
             self::assertSame(0, $connection->transactionLevel());
@@ -52,7 +52,7 @@ abstract class WorkflowPostgresTestCase extends TasksCorePostgresTestCase
         $app = new Application(dirname(__DIR__, 5).'/apps/crm');
         (new WorkflowsServiceProvider($app))->register();
         $app->instance(WorkflowEvents::class, $this->createStub(WorkflowEvents::class));
-        $app->instance(AccessPipelinePort::class, $access);
+        $app->instance(AccessPipeline::class, $access);
         $app->instance(TariffGatePort::class, $tariff);
 
         return $app;
@@ -81,8 +81,8 @@ abstract class WorkflowPostgresTestCase extends TasksCorePostgresTestCase
         try {
             $work();
             self::fail('Expected '.$code);
-        } catch (WorkflowProblem|WireError $error) {
-            self::assertSame($status, $error->status);
+        } catch (DomainProblem|WireError $error) {
+            self::assertSame($status, ($error instanceof DomainProblem ? $error->httpStatus() : $error->status));
             self::assertSame($code, $error->errorCode);
         }
     }

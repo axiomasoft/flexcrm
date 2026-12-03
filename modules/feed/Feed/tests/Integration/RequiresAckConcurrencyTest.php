@@ -7,7 +7,7 @@ namespace FlexCrm\Modules\Feed\Tests\Integration;
 use FlexChassis\Testing\ServiceComponentTestCase;
 use FlexCrm\Modules\Feed\Application\Ports\FeedEntitlements;
 use FlexCrm\Modules\Feed\Application\Ports\FeedTransaction;
-use FlexCrm\Modules\Feed\Contracts\CompanyFeedStorePort;
+use FlexCrm\Modules\Feed\Contracts\CompanyFeedStore;
 use FlexCrm\Modules\Feed\Contracts\FeedPost;
 use FlexCrm\Modules\Feed\Presentation\Http\FeedPrincipal;
 use Illuminate\Database\DatabaseManager;
@@ -28,7 +28,7 @@ final class RequiresAckConcurrencyTest extends ServiceComponentTestCase
             'company.feed', $access->companyId(), null, true);
         $tx = $this->app->make(FeedTransaction::class);
         $tx->run($access->scope, function () use ($access, $db, $post): void {
-            $this->app->make(CompanyFeedStorePort::class)->publish($access, $post);
+            $this->app->make(CompanyFeedStore::class)->publish($access, $post);
             $db->table('feed.feed_announcement_targets')->insert([
                 'post_id' => $post->id, 'company_id' => $access->companyId(), 'user_id' => $access->actorId(),
             ]);

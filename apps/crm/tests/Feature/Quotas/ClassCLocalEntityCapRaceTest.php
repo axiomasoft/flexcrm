@@ -14,7 +14,7 @@ use FlexCrm\Modules\Access\Infrastructure\Quotas\LocalEntityCapGuard;
 use FlexCrm\Modules\Access\Infrastructure\Quotas\LocalEntityCapLimiter;
 use FlexCrm\Modules\Access\Infrastructure\Quotas\QuotaCounterReconciler;
 use FlexCrm\Modules\Access\Infrastructure\Quotas\RedisGcraRateLimiter;
-use FlexCrm\Modules\Organization\Application\Ports\OrgTransactionPort;
+use FlexCrm\Modules\Organization\Application\Ports\OrgTransaction;
 use FlexCrm\Modules\Organization\Domain\OrgIdentifier;
 use FlexCrm\Modules\Organization\Infrastructure\Persistence\PgConnectionResolver;
 use FlexCrm\Modules\Organization\Infrastructure\Persistence\PgOrgTransactionManager;
@@ -167,7 +167,7 @@ final class ClassCLocalEntityCapRaceTest extends OrgHttpPostgresTestCase
     {
         $this->tenant(function () use ($rollBack): void {
             /** @var PgOrgTransactionManager $transactions */
-            $transactions = $this->app->make(OrgTransactionPort::class);
+            $transactions = $this->app->make(OrgTransaction::class);
             $connections = $this->app->make(PgConnectionResolver::class);
             $tariffs = $this->createStub(TariffGatePort::class);
             $tariffs->method('limitFor')->willReturn('5');
@@ -206,8 +206,8 @@ final class ClassCLocalEntityCapRaceTest extends OrgHttpPostgresTestCase
             'username' => 'crm_core_worker', 'password' => self::liveValue('FLEXCRM_DB_PASSWORD_CRM_CORE_WORKER'),
         ]));
         $worker = $this->app['db']->connection('quota_worker');
-        $scope = $this->tenant(fn () => $this->app->make(OrgTransactionPort::class)->run(
-            fn () => $this->app->make(OrgTransactionPort::class)->scope(),
+        $scope = $this->tenant(fn () => $this->app->make(OrgTransaction::class)->run(
+            fn () => $this->app->make(OrgTransaction::class)->scope(),
         ));
         $guard = new TenantSqlGuard();
         $connections = new PgConnectionResolver($worker, $guard);

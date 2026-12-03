@@ -10,19 +10,19 @@ use FlexCrm\Modules\Organization\Application\Actions\AssignDepartmentMemberActio
 use FlexCrm\Modules\Organization\Application\Actions\CreateDepartmentAction;
 use FlexCrm\Modules\Organization\Application\Actions\MoveDepartmentSubtreeAction;
 use FlexCrm\Modules\Organization\Application\Actions\RemoveDepartmentMemberAction;
-use FlexCrm\Modules\Organization\Application\Ports\DepartmentMemberRepositoryPort;
-use FlexCrm\Modules\Organization\Application\Ports\DepartmentRepositoryPort;
-use FlexCrm\Modules\Organization\Application\Ports\OrgOutboxPort;
-use FlexCrm\Modules\Organization\Application\Ports\OrgTransactionPort;
-use FlexCrm\Modules\Organization\Application\Ports\UuidGeneratorPort;
+use FlexCrm\Modules\Organization\Application\Ports\DepartmentMemberRepository;
+use FlexCrm\Modules\Organization\Application\Ports\DepartmentRepository;
+use FlexCrm\Modules\Organization\Application\Ports\OrgOutbox;
+use FlexCrm\Modules\Organization\Application\Ports\OrgTransaction;
+use FlexCrm\Modules\Organization\Contracts\UuidGenerator;
 use FlexCrm\Modules\Organization\Contracts\Data\DepartmentMemberRecord;
 use FlexCrm\Modules\Organization\Contracts\Data\DepartmentNode;
 use FlexCrm\Modules\Organization\Contracts\Data\OrgActorContext;
 use FlexCrm\Modules\Organization\Contracts\Data\TreeMoveResult;
-use FlexCrm\Modules\Organization\Contracts\DepartmentTreeServiceInterface;
+use FlexCrm\Modules\Organization\Contracts\DepartmentTreeService as DepartmentTreeServiceApi;
 use FlexCrm\Modules\Organization\Domain\TreeMovePlanner;
 
-final readonly class DepartmentTreeService implements DepartmentTreeServiceInterface
+final readonly class DepartmentTreeService implements DepartmentTreeServiceApi
 {
     private CreateDepartmentAction $create;
     private MoveDepartmentSubtreeAction $move;
@@ -31,11 +31,11 @@ final readonly class DepartmentTreeService implements DepartmentTreeServiceInter
     private RemoveDepartmentMemberAction $removeMember;
 
     public function __construct(
-        OrgTransactionPort $tx,
-        DepartmentRepositoryPort $departments,
-        DepartmentMemberRepositoryPort $members,
-        OrgOutboxPort $outbox,
-        UuidGeneratorPort $uuids,
+        OrgTransaction $tx,
+        DepartmentRepository $departments,
+        DepartmentMemberRepository $members,
+        OrgOutbox $outbox,
+        UuidGenerator $uuids,
         TreeMovePlanner $planner = new TreeMovePlanner(),
         ?LocalEntityCapPort $quotas = null,
     ) {

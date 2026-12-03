@@ -6,7 +6,7 @@ namespace FlexCrm\ControlPlane\Tests\Feature\GlobalIdentity;
 
 use FlexChassis\Outbox\Intent\UuidV7;
 use FlexCrm\Modules\Identity\Contracts\PatAuthorization;
-use FlexCrm\Modules\Identity\Domain\IdentityProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Identity\Domain\PatPolicy;
 use FlexCrm\Modules\Identity\Domain\ResetToken;
 use FlexCrm\Modules\Identity\Infrastructure\PasswordResetMail;
@@ -36,16 +36,16 @@ final class SanctumFortifySecurityTest extends TestCase
             try {
                 PatPolicy::ttl($invalid);
                 self::fail('Invalid lifetime was accepted.');
-            } catch (IdentityProblem $error) {
-                self::assertSame(422, $error->status);
+            } catch (DomainProblem $error) {
+                self::assertSame(422, $error->httpStatus());
             }
         }
         foreach ([['*'], ['ai.*'], [], ['name' => 'identity.me'], [null], [' identity.me']] as $invalid) {
             try {
                 PatPolicy::abilities($invalid);
                 self::fail('Invalid ability list was accepted.');
-            } catch (IdentityProblem $error) {
-                self::assertSame(422, $error->status);
+            } catch (DomainProblem $error) {
+                self::assertSame(422, $error->httpStatus());
             }
         }
     }

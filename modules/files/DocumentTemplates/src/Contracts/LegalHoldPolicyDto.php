@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\DocumentTemplates\Contracts;
 
 use DateTimeImmutable;
-use FlexCrm\Modules\DocumentTemplates\Domain\Render\RenderProblem;
+use FlexCrm\Modules\DocumentTemplates\Domain\Problems\DocumentTemplatesProblems;
 use LogicException;
 use stdClass;
 
@@ -23,7 +23,7 @@ final readonly class LegalHoldPolicyDto
     {
         $required = $input->required ?? $input->enabled ?? null;
         if (!is_bool($required) || (isset($input->required, $input->enabled) && $input->required !== $input->enabled)) {
-            throw new RenderProblem('invalid_legal_hold_policy');
+            throw DocumentTemplatesProblems::fromCode('invalid_legal_hold_policy');
         }
         $basis = $input->basis_code ?? null;
         $year = $input->reporting_year ?? null;
@@ -42,11 +42,11 @@ final readonly class LegalHoldPolicyDto
             || ($basis !== 'oks_permanent' && !is_string($until))
             || ($until !== null && (!is_string($until)
                 || preg_match('/\A\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})\z/', $until) !== 1))) {
-            throw new RenderProblem('invalid_legal_hold_policy');
+            throw DocumentTemplatesProblems::fromCode('invalid_legal_hold_policy');
         }
         if ($basis === 'oks_permanent') {
             if ($until !== null) {
-                throw new RenderProblem('invalid_legal_hold_policy');
+                throw DocumentTemplatesProblems::fromCode('invalid_legal_hold_policy');
             }
 
             return new self($required, $basis, $year, $years, null);
@@ -54,7 +54,7 @@ final readonly class LegalHoldPolicyDto
         $date = DateTimeImmutable::createFromFormat(DATE_ATOM, $until);
         if ($date === false || DateTimeImmutable::getLastErrors() !== false || $date <= new DateTimeImmutable()
             || $date < new DateTimeImmutable(sprintf('%04d-01-01T00:00:00Z', $year + $years + 1))) {
-            throw new RenderProblem('invalid_legal_hold_policy');
+            throw DocumentTemplatesProblems::fromCode('invalid_legal_hold_policy');
         }
 
         return new self($required, $basis, $year, $years, $date);

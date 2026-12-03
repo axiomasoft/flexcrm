@@ -6,11 +6,11 @@ namespace FlexCrm\Modules\Entitlements\Infrastructure\Snapshot;
 
 use Closure;
 use FlexChassis\Runtime\FileSecrets;
-use FlexCrm\Modules\Entitlements\Application\Ports\SnapshotSignerPort;
+use FlexCrm\Modules\Entitlements\Application\Ports\SnapshotSigner;
 use FlexCrm\Modules\Entitlements\Application\Snapshot\SnapshotPolicy;
 use Illuminate\Contracts\Config\Repository;
 
-final readonly class Ed25519SnapshotSignerAdapter implements SnapshotSignerPort
+final readonly class Ed25519SnapshotSignerAdapter implements SnapshotSigner
 {
     public function __construct(
         private Ed25519SnapshotSigner $signer,

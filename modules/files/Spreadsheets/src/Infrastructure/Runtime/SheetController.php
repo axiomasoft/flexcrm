@@ -5,16 +5,19 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Spreadsheets\Infrastructure\Runtime;
 
 use Closure;
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Scope\ScopeContext;
+use FlexChassis\Runtime\Http\ProblemProjector;
+use FlexChassis\Runtime\Http\ProblemProjectorConfig;
 use FlexCrm\Modules\Spreadsheets\Application\Command\Actions\CommitSheetCommandAction;
 use FlexCrm\Modules\Spreadsheets\Application\Token\TariffEntitlementRestriction;
-use FlexCrm\Modules\Spreadsheets\Contracts\SheetProjectionReaderPort;
+use FlexCrm\Modules\Spreadsheets\Contracts\SheetProjectionReader;
 use FlexCrm\Modules\Spreadsheets\Contracts\SheetRangeDto;
 use FlexCrm\Modules\Spreadsheets\Domain\Command\SheetCommandInput;
-use FlexCrm\Modules\Spreadsheets\Domain\Command\SheetCommandParserPort;
-use FlexCrm\Modules\Spreadsheets\Domain\Shared\CanonicalJsonPort;
-use FlexCrm\Modules\Spreadsheets\Domain\Shared\IdleTransactionPort;
-use FlexCrm\Modules\Spreadsheets\Domain\Shared\SpreadsheetProblem;
+use FlexCrm\Modules\Spreadsheets\Domain\Command\SheetCommandParser;
+use FlexCrm\Modules\Spreadsheets\Domain\Problems\SpreadsheetsProblems;
+use FlexCrm\Modules\Spreadsheets\Domain\Shared\CanonicalJson;
+use FlexCrm\Modules\Spreadsheets\Domain\Shared\IdleTransaction;
 use FlexCrm\Modules\Spreadsheets\Infrastructure\Persistence\Repositories\SheetTenantTransactions;
 use FlexCrm\Modules\Spreadsheets\Infrastructure\Vaulter\FilesSheetScope;
 use FlexCrm\Modules\Spreadsheets\Infrastructure\Vaulter\FilesSheetTarget;
@@ -34,16 +37,16 @@ use Vaulter\Sheets\Realtime\WorkbookRoomSession;
 final readonly class SheetController
 {
     public function __construct(
-        private SheetProjectionReaderPort $projections,
+        private SheetProjectionReader $projections,
         private CommitSheetCommandAction $commands,
         private WorkbookRoomSession $rooms,
         private SheetsRoomCredentials $credentials,
-        private CanonicalJsonPort $jcs,
-        private SheetCommandParserPort $parser,
+        private CanonicalJson $jcs,
+        private SheetCommandParser $parser,
         private NodeRequestContext $contexts,
         private TariffEntitlementRestriction $tariffs,
         private SheetTenantTransactions $transactions,
-        private IdleTransactionPort $idle,
+        private IdleTransaction $idle,
     ) {}
 
     public function projection(Request $request, string $node): JsonResponse
@@ -53,12 +56,12 @@ final readonly class SheetController
             $range = $request->query('range');
             $limit = filter_var($request->query('limit', 1_000), FILTER_VALIDATE_INT);
             if (!is_string($sheet) || !is_string($range) || $limit === false) {
-                throw new SpreadsheetProblem('invalid_command', 422);
+                throw SpreadsheetsProblems::fromCode('invalid_command', 422);
             }
             try {
                 $selection = new SheetRangeDto($sheet, $range, $limit);
             } catch (InvalidArgumentException) {
-                throw new SpreadsheetProblem('invalid_command', 422);
+                throw SpreadsheetsProblems::fromCode('invalid_command', 422);
             }
 
             $result = $this->projections->read(
@@ -115,15 +118,24 @@ final readonly class SheetController
             $scope = SheetRequestScope::resolve($request);
             $this->tariffs->requireFeature($scope->accountId);
             if (!Str::isUuid($node) || $node !== strtolower($node)) {
-                throw new SpreadsheetProblem('forbidden', 403);
+                throw SpreadsheetsProblems::fromCode('forbidden', 403);
             }
             $context = $this->transactions->run($scope, fn () => $this->contexts->resolve($request, $node));
 
             return $action($scope, $context);
         } catch (NodeNotFoundException|PermissionDeniedException) {
-            return self::json(['code' => 'forbidden'], 403);
-        } catch (WorkbookProblem|SpreadsheetProblem $problem) {
-            return self::json(['code' => $problem->problem, 'detail' => $problem->detail], $problem->status);
+            return (new ProblemProjector(new ProblemProjectorConfig(errorUrnPrefix: 'urn:flexcrm:error:')))
+                ->toRestResponse(SpreadsheetsProblems::fromCode('forbidden', 403), bin2hex(random_bytes(16)), $request->getPathInfo());
+        } catch (DomainProblem $problem) {
+            return (new ProblemProjector(new ProblemProjectorConfig(errorUrnPrefix: 'urn:flexcrm:error:')))
+                ->toRestResponse($problem, bin2hex(random_bytes(16)), $request->getPathInfo());
+        } catch (WorkbookProblem $problem) {
+            return (new ProblemProjector(new ProblemProjectorConfig(errorUrnPrefix: 'urn:flexcrm:error:')))
+                ->toRestResponse(
+                    SpreadsheetsProblems::fromCode($problem->problem, $problem->status, $problem->detail),
+                    bin2hex(random_bytes(16)),
+                    $request->getPathInfo(),
+                );
         }
     }
 

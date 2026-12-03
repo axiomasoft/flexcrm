@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Commerce\Application\Actions;
 
-use FlexCrm\Modules\Commerce\Contracts\TenantCommercePort;
+use FlexCrm\Modules\Commerce\Contracts\CommerceGateway;
 use FlexCrm\Modules\Commerce\Domain\StoreScopeGuard;
 
 final readonly class ManageCatalogHandler
 {
-    public function __construct(private TenantCommercePort $commerce, private StoreScopeGuard $scope) {}
+    public function __construct(private CommerceGateway $commerce, private StoreScopeGuard $scope) {}
 
     public function execute(array $store, string $kind, string $operation, ?string $id, array $input): array
     {

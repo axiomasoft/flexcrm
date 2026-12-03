@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Spreadsheets\Application\Token;
 
-use FlexChassis\Kernel\Ports\TariffGatePort;
-use FlexCrm\Modules\Spreadsheets\Domain\Shared\SpreadsheetProblem;
+use FlexChassis\Kernel\Entitlements\TariffGatePort;
+use FlexCrm\Modules\Spreadsheets\Domain\Problems\SpreadsheetsProblems;
 
 final readonly class TariffEntitlementRestriction
 {
@@ -22,7 +22,7 @@ final readonly class TariffEntitlementRestriction
             ? $this->gate->hasFeature($accountId, self::FEATURE)
             : $this->policy->allows($accountId);
         if (!$allowed) {
-            throw new SpreadsheetProblem('tariff_feature_disabled', 403);
+            throw SpreadsheetsProblems::fromCode('tariff_feature_disabled', 403);
         }
     }
 }

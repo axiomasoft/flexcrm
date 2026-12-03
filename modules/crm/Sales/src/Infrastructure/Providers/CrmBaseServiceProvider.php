@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Sales\Infrastructure\Providers;
 
 use FlexChassis\Runtime\TenantSqlGuard;
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Sales\Application\Company\Actions\ChangeCrmRecordAction;
 use FlexCrm\Modules\Sales\Application\Company\Actions\CreateCrmRecordAction;
 use FlexCrm\Modules\Sales\Application\Company\Actions\ReadCrmRecordsAction;
@@ -40,7 +40,7 @@ final class CrmBaseServiceProvider extends ServiceProvider
         $this->app->when([
             CrmRecordAccess::class, CreateCrmRecordAction::class, ChangeCrmRecordAction::class,
             ReadCrmRecordsAction::class, DuplicateMatcher::class, EntityMergeService::class,
-        ])->needs(AccessPipelinePort::class)->give(CrmAccessPipeline::class);
+        ])->needs(AccessPipeline::class)->give(CrmAccessPipeline::class);
     }
 
     public function boot(TenantSqlGuard $sql): void

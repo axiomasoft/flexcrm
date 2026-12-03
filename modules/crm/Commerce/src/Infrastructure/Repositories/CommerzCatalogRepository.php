@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Commerce\Infrastructure\Repositories;
 
+use FlexCrm\Modules\Commerce\Infrastructure\CommercePersistenceErrorMapper;
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
 use FlexChassis\Kernel\Money\ZeroFloatAssertion;
 use FlexChassis\Outbox\Intent\UuidV7;
-use FlexCrm\Modules\Commerce\Domain\TenantCommerceException;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Commerce\Domain\Problems\CommerceProblems;
 use Illuminate\Database\Query\Builder;
 
 final readonly class CommerzCatalogRepository
@@ -19,7 +21,7 @@ final readonly class CommerzCatalogRepository
         return match ($kind) {
             'products' => $this->writeProduct($store, $operation, $id, $input),
             'price-lists' => $this->writePriceList($store, $operation, $id, $input),
-            default => throw TenantCommerceException::invalid(),
+            default => throw CommerceProblems::invalid(),
         };
     }
 
@@ -27,7 +29,7 @@ final readonly class CommerzCatalogRepository
     {
         if (!$this->table('variants as v')->join('commerce.cmz_listings as l', 'l.product_id', '=', 'v.product_id')
             ->where(['v.id' => $variant, 'l.channel_id' => $store['channel_id'], 'l.status' => 'published'])->exists()) {
-            throw TenantCommerceException::missing();
+            throw CommerceProblems::missing();
         }
     }
 
@@ -125,7 +127,7 @@ final readonly class CommerzCatalogRepository
     private function assertExclusiveChannel(string $table, string $column, string $id, array $store): void
     {
         if ($this->table($table)->where($column, $id)->where('channel_id', '<>', $store['channel_id'])->exists()) {
-            throw TenantCommerceException::conflict();
+            throw CommerceProblems::conflict();
         }
     }
 

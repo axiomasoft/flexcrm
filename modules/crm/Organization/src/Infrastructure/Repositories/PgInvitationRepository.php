@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Organization\Infrastructure\Repositories;
 
 use FlexChassis\Wire\WireError;
-use FlexCrm\Modules\Organization\Application\Ports\OrgInvitationRepositoryPort;
+use FlexCrm\Modules\Organization\Application\Ports\OrgInvitationRepository;
 use FlexCrm\Modules\Organization\Infrastructure\Persistence\PgConnectionResolver;
 use Illuminate\Database\QueryException;
 
-final readonly class PgInvitationRepository implements OrgInvitationRepositoryPort
+final readonly class PgInvitationRepository implements OrgInvitationRepository
 {
     public function __construct(private PgConnectionResolver $connections) {}
 

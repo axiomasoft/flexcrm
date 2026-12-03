@@ -8,7 +8,7 @@ use FlexChassis\Runtime\FileSecrets;
 use FlexChassis\Runtime\Wire\MountedWireKeys;
 use FlexChassis\Wire\Signing\WireHeaderConfig;
 use FlexChassis\Wire\WireProtocol;
-use FlexCrm\Modules\ExternalEgress\Contracts\{GovernedEgressPort, SubmissionReconcilePort, UkepSignatureVerifierPort, WebhookEgressPort};
+use FlexCrm\Modules\ExternalEgress\Contracts\{GovernedEgress, SubmissionReconciler, UkepSignatureVerifier, WebhookEgress};
 use FlexCrm\Modules\ExternalEgress\Domain\{LlmSseProxymaProhibition, ProviderRoutePolicy, WebhookDestinationPolicy};
 use FlexCrm\Modules\ExternalEgress\Infrastructure\Proxyma\FlexCrmEgressExtensionProvider;
 use FlexCrm\Modules\ExternalEgress\Infrastructure\Ukep\DetachedCadesVerifier;
@@ -32,12 +32,12 @@ final class ExternalEgressServiceProvider extends ServiceProvider
     {
         $this->app->bind(WireProtocol::class, static fn () => new WireProtocol(new WireHeaderConfig('FlexCrm', 'ai'),
             new MountedWireKeys(new FileSecrets((string) config('proxyma.policy.project_defaults.wire_key_directory')))));
-        $this->app->bind(WebhookEgressPort::class, WebhookProxymaTransport::class);
-        $this->app->bind(GovernedEgressPort::class, FlexCrmEgressExtensionProvider::class);
-        $this->app->bind(SubmissionReconcilePort::class, FlexCrmEgressExtensionProvider::class);
+        $this->app->bind(WebhookEgress::class, WebhookProxymaTransport::class);
+        $this->app->bind(GovernedEgress::class, FlexCrmEgressExtensionProvider::class);
+        $this->app->bind(SubmissionReconciler::class, FlexCrmEgressExtensionProvider::class);
         $this->app->when(FlexCrmEgressExtensionProvider::class)->needs(PhysicalTransport::class)->give(PhysicalHttpTransport::class);
         $prefix = 'proxyma.policy.project_defaults.';
-        $this->app->bind(UkepSignatureVerifierPort::class, static fn () => new DetachedCadesVerifier((string) config($prefix.'ukep_verifier')));
+        $this->app->bind(UkepSignatureVerifier::class, static fn () => new DetachedCadesVerifier((string) config($prefix.'ukep_verifier')));
         $this->app->bind(ProviderRoutePolicy::class, static fn ($app) => new ProviderRoutePolicy(
             config($prefix.'construction_routes', []), $app->make(WebhookDestinationPolicy::class)));
         $this->app->bind(Authorizer::class, WebhookProxymaTransport::authorization(...));

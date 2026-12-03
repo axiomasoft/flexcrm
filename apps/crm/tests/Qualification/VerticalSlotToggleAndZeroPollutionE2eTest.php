@@ -4,11 +4,12 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\Crm\Qualification;
 
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\VerticalHost\Domain\Problems\VerticalHostProblems;
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
 use FlexCrm\Modules\Attendance\Infrastructure\Mcp\AttendanceMcpContributor;
 use FlexCrm\Modules\Calendar\Infrastructure\Mcp\CalendarMcpContributor;
 use FlexCrm\Modules\VerticalHost\Domain\VerticalLifecyclePhase;
-use FlexCrm\Modules\VerticalHost\Domain\VerticalPurgeHoldException;
 use FlexCrm\Modules\VerticalHost\Infrastructure\VerticalSlotTariffMiddleware;
 use FlexCrm\Modules\VerticalHost\Presentation\Http\Requests\VerticalHttpBoundary;
 use FlexCrm\Verticals\Construction\Infrastructure\Mcp\ConstructionMcpContributor;
@@ -23,10 +24,8 @@ require_once dirname(__DIR__, 4).'/modules/crm/Calendar/src/Infrastructure/Mcp/C
 require_once dirname(__DIR__, 4).'/modules/crm/Attendance/src/Infrastructure/Mcp/AttendanceMcpContributor.php';
 require_once dirname(__DIR__, 4).'/modules/verticals/Construction/src/Infrastructure/Mcp/ConstructionMcpContributor.php';
 require_once dirname(__DIR__, 4).'/modules/crm/VerticalHost/src/Domain/VerticalLifecyclePhase.php';
-require_once dirname(__DIR__, 4).'/modules/crm/VerticalHost/src/Domain/VerticalPurgeHoldException.php';
 require_once dirname(__DIR__, 4).'/modules/crm/VerticalHost/src/Infrastructure/VerticalSlotTariffMiddleware.php';
 require_once dirname(__DIR__, 4).'/modules/crm/VerticalHost/src/Presentation/Http/Requests/VerticalHttpBoundary.php';
-require_once dirname(__DIR__, 4).'/modules/crm/VerticalHost/src/Presentation/Http/Resources/VerticalProblem.php';
 
 /** Fast qualification of the slot, discovery and contract boundaries. */
 final class VerticalSlotToggleAndZeroPollutionE2eTest extends TestCase
@@ -90,7 +89,7 @@ final class VerticalSlotToggleAndZeroPollutionE2eTest extends TestCase
     public function testPurgeReportsLegalHoldAs423(): void
     {
         $response = (new VerticalHttpBoundary())->handle(Request::create('/api/v1/verticals/construction/purge', 'POST'),
-            static fn () => throw new VerticalPurgeHoldException('Files reported a legal hold.'));
+            static fn () => throw VerticalHostProblems::purgeHoldActive('Files reported a legal hold.'));
 
         self::assertSame(423, $response->getStatusCode());
         self::assertSame('vertical_legal_hold', json_decode($response->getContent(), flags: JSON_THROW_ON_ERROR)->error_code);

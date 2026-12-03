@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Organization\Presentation\Http\Requests;
 
 use Closure;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexChassis\Runtime\Http\ProblemProjector;
+use FlexChassis\Runtime\Http\ProblemProjectorConfig;
 use FlexChassis\Wire\WireError;
-use FlexCrm\Modules\Organization\Contracts\HttpProblemException;
-use FlexCrm\Modules\Organization\Contracts\Exceptions\OrgConcurrencyException;
-use FlexCrm\Modules\Organization\Contracts\Exceptions\OrgNotFoundException;
-use FlexCrm\Modules\Organization\Contracts\Exceptions\OrgValidationException;
+use FlexCrm\Modules\Organization\Domain\Problems\OrganizationProblems;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -21,10 +21,10 @@ final class OrgHttpBoundary
     {
         try {
             return $next($request);
-        } catch (OrgProblem $error) {
-            return $error->render($request);
-        } catch (WireError|HttpProblemException $error) {
-            return (new OrgProblem(str_replace('.', '_', $error->errorCode), $error->status, $error->retryable))->render($request);
+        } catch (DomainProblem $error) {
+            return self::project($request, $error);
+        } catch (WireError $error) {
+            return self::project($request, OrganizationProblems::fromCode(str_replace('.', '_', $error->errorCode), $error->status, $error->retryable));
         } catch (QueryException $error) {
             $detail = $error->errorInfo[2] ?? '';
             $state = $error->errorInfo[0] ?? '';
@@ -37,15 +37,25 @@ final class OrgHttpBoundary
                 $state === '23503' => ['resource_not_found', 404],
                 default => ['tenant_authority_unavailable', 503],
             };
-            return (new OrgProblem($code, $status, in_array($code, ['command_in_progress', 'tenant_authority_unavailable', 'authorization_changed'], true)))->render($request);
-        } catch (OrgConcurrencyException) {
-            return (new OrgProblem('command_in_progress', 409, true))->render($request);
-        } catch (OrgNotFoundException) {
-            return (new OrgProblem('resource_not_found', 404))->render($request);
-        } catch (OrgValidationException) {
-            return (new OrgProblem('validation_failed', 422))->render($request);
+
+            return self::project($request, OrganizationProblems::fromCode(
+                $code,
+                $status,
+                in_array($code, ['command_in_progress', 'tenant_authority_unavailable', 'authorization_changed'], true),
+            ));
         } catch (TooManyRequestsHttpException) {
-            return (new OrgProblem('rate_limit_exceeded', 429, true))->render($request);
+            return self::project($request, OrganizationProblems::fromCode('rate_limit_exceeded', 429, true));
         }
+    }
+
+    private static function project(Request $request, DomainProblem $problem): Response
+    {
+        $trace = $request->headers->get('traceparent');
+        $traceId = is_string($trace) && preg_match('/\A00-([a-f0-9]{32})-[a-f0-9]{16}-[a-f0-9]{2}\z/', $trace, $m) === 1
+            ? $m[1]
+            : bin2hex(random_bytes(16));
+
+        return (new ProblemProjector(new ProblemProjectorConfig(errorUrnPrefix: 'urn:flexcrm:error:')))
+            ->toRestResponse($problem, $traceId, $request->getPathInfo());
     }
 }

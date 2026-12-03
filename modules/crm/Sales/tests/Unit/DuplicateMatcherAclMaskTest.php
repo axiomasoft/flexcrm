@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Sales\Tests\Unit;
 
 use Closure;
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Access\Contracts\FieldPolicyMode;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
 use FlexCrm\Modules\Access\Contracts\ResolvedFieldPolicy;
@@ -28,7 +28,7 @@ final class DuplicateMatcherAclMaskTest extends TestCase
             'active-role', 'sales_manager', 'session', 'assignment', 1, 1, 1, 1, 1, 1,
             'crm.company.view', ResolvedFieldPolicy::fromRules([]), dataScope: 'own', companyScopeIds: ['company'],
         );
-        $access = $this->createMock(AccessPipelinePort::class);
+        $access = $this->createMock(AccessPipeline::class);
         $access->expects($this->once())->method('prepare')->with(
             'crm.company.view',
             self::isArray(),
@@ -100,7 +100,7 @@ final class DuplicateMatcherAclMaskTest extends TestCase
             dataScope: 'company',
             companyScopeIds: ['company'],
         );
-        $access = $this->createMock(AccessPipelinePort::class);
+        $access = $this->createMock(AccessPipeline::class);
         $access->expects($this->once())->method('prepare')->willReturn($auth);
         $access->expects($this->once())->method('execute')->willReturnCallback(
             static fn (PreparedAuthorization $auth, Closure $work): array => $work(),

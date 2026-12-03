@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Commerce\Infrastructure\Repositories;
 
+use FlexCrm\Modules\Commerce\Infrastructure\CommercePersistenceErrorMapper;
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
-use FlexCrm\Modules\Commerce\Contracts\FxSnapshotPort;
-use FlexCrm\Modules\Commerce\Domain\TenantCommerceException;
+use FlexCrm\Modules\Commerce\Contracts\FxSnapshotStore;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Commerce\Domain\Problems\CommerceProblems;
 
-final readonly class OrderFxSnapshotRepository implements FxSnapshotPort
+final readonly class OrderFxSnapshotRepository implements FxSnapshotStore
 {
     private const string TABLE = 'commerce.tcom_order_fx_snapshots';
 
@@ -30,7 +32,7 @@ final readonly class OrderFxSnapshotRepository implements FxSnapshotPort
         $row['snapshot_sha256'] = hash('sha256', $canonical);
         $inserted = $this->database->connection()->table(self::TABLE)->insertOrIgnore($row);
         if ($inserted === 0 && ($this->find($store, $order['id'])['snapshot_sha256'] ?? null) !== $row['snapshot_sha256']) {
-            throw TenantCommerceException::conflict();
+            throw CommerceProblems::conflict();
         }
     }
 

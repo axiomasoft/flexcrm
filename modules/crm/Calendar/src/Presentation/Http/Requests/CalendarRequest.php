@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Calendar\Presentation\Http\Requests;
 
 use DateTimeImmutable;
-use FlexCrm\Modules\Calendar\Domain\CalendarProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Calendar\Domain\Problems\CalendarProblems;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
@@ -16,16 +17,16 @@ final class CalendarRequest
     public static function validated(Request $request, array $rules, bool $query = false): array
     {
         if (!$query && !$request->isJson()) {
-            throw CalendarProblem::invalid('A JSON request body is required.');
+            throw CalendarProblems::invalid('A JSON request body is required.');
         }
         $input = $query ? $request->query() : $request->json()->all();
         $allowed = array_filter(array_keys($rules), static fn (string $key): bool => !str_contains($key, '.'));
         if (array_diff(array_keys($input), $allowed) !== []) {
-            throw CalendarProblem::invalid('The calendar request contains unknown fields.');
+            throw CalendarProblems::invalid('The calendar request contains unknown fields.');
         }
         $validator = Validator::make($input, $rules);
         if ($validator->fails()) {
-            throw CalendarProblem::invalid();
+            throw CalendarProblems::invalid();
         }
 
         return $validator->validated();

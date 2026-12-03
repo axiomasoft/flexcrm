@@ -4,18 +4,18 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Application\Services;
 
-use FlexCrm\Modules\Organization\Application\Ports\IdentityWireGatewayPort;
-use FlexCrm\Modules\Organization\Application\Ports\OrgCachePort;
-use FlexCrm\Modules\Organization\Application\Ports\UuidGeneratorPort;
-use FlexCrm\Modules\Organization\Contracts\HttpProblemException;
+use FlexCrm\Modules\Organization\Domain\Problems\OrganizationProblems;
+use FlexCrm\Modules\Organization\Application\Ports\IdentityWireGateway;
+use FlexCrm\Modules\Organization\Application\Ports\OrgCache;
+use FlexCrm\Modules\Organization\Contracts\UuidGenerator;
 use FlexCrm\Modules\Organization\Domain\OrgIdentifier;
 
 final readonly class TokenManagementService
 {
     public function __construct(
-        private IdentityWireGatewayPort $gateway,
-        private UuidGeneratorPort $uuids,
-        private OrgCachePort $cache,
+        private IdentityWireGateway $gateway,
+        private UuidGenerator $uuids,
+        private OrgCache $cache,
     ) {}
 
     /**
@@ -54,15 +54,15 @@ final readonly class TokenManagementService
     public static function assertAbilities(array $abilities, array $permissions): void
     {
         if (!array_is_list($abilities) || $abilities === [] || count($abilities) > 64) {
-            throw new HttpProblemException('validation_failed', 422);
+            throw OrganizationProblems::fromCode('validation_failed', 422);
         }
         foreach ($abilities as $ability) {
             if (!is_string($ability) || preg_match('/\A[a-z][a-z0-9_-]*(?:[.:][a-z0-9_-]+)*\z/', $ability) !== 1
                 || strlen($ability) > 128) {
-                throw new HttpProblemException('validation_failed', 422);
+                throw OrganizationProblems::fromCode('validation_failed', 422);
             }
             if (!in_array($ability, $permissions, true)) {
-                throw new HttpProblemException('ability_required', 403);
+                throw OrganizationProblems::fromCode('ability_required', 403);
             }
         }
     }
@@ -138,8 +138,8 @@ final readonly class TokenManagementService
         ];
     }
 
-    private static function invalidReceipt(): HttpProblemException
+    private static function invalidReceipt(): DomainProblem
     {
-        return new HttpProblemException('invalid_control_plane_receipt', 503, true);
+        return OrganizationProblems::fromCode('invalid_control_plane_receipt', 503, true);
     }
 }

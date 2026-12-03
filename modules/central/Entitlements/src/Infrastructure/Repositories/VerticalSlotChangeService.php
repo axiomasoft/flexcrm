@@ -8,7 +8,7 @@ use FlexCrm\Modules\Entitlements\Infrastructure\Snapshot\TarifflerAssignmentComm
 use DateTimeImmutable;
 use FlexChassis\Wire\WireError;
 use FlexCrm\Modules\Entitlements\Application\AuthorityGrant;
-use FlexCrm\Modules\Entitlements\Application\Ports\VerticalSlotRepositoryPort;
+use FlexCrm\Modules\Entitlements\Application\Ports\VerticalSlotRepository;
 use FlexCrm\Modules\Entitlements\Application\Snapshot\SnapshotWireIdentity;
 use FlexCrm\Modules\Entitlements\Application\Snapshot\SnapshotWireRequestContext;
 use Illuminate\Database\PostgresConnection;
@@ -16,7 +16,7 @@ use LogicException;
 use Tariffler\Core\Data\Ref;
 use Tariffler\Core\Storage\CommandJournal;
 
-final readonly class VerticalSlotChangeService implements VerticalSlotRepositoryPort
+final readonly class VerticalSlotChangeService implements VerticalSlotRepository
 {
     public function __construct(
         private TarifflerAssignmentCommands $commands,

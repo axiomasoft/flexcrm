@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Application\Services;
 
-use FlexCrm\Modules\Organization\Application\Ports\ControlPlaneSessionClientPort;
-use FlexCrm\Modules\Organization\Contracts\HttpProblemException;
+use FlexCrm\Modules\Organization\Domain\Problems\OrganizationProblems;
+use FlexCrm\Modules\Organization\Application\Ports\ControlPlaneSessionClient;
 
 final readonly class AccountSwitcherService
 {
-    public function __construct(private ControlPlaneSessionClientPort $client) {}
+    public function __construct(private ControlPlaneSessionClient $client) {}
 
     /**
      * @param  array<string, string>  $headers
@@ -25,7 +25,7 @@ final readonly class AccountSwitcherService
                 $membership,
                 array_flip(['account_id', 'slug', 'display_name', 'status', 'last_company_id']),
             ),
-            $result['accounts'] ?? throw new HttpProblemException('control_plane_unavailable', 503, true),
+            $result['accounts'] ?? throw OrganizationProblems::fromCode('control_plane_unavailable', 503, true),
         )];
     }
 
@@ -41,7 +41,7 @@ final readonly class AccountSwitcherService
         if (($result['account_id'] ?? null) !== $input['account_id']
             || ($result['expires_in'] ?? null) !== 45
             || !is_string($result['assertion'] ?? null)) {
-            throw new HttpProblemException('control_plane_unavailable', 503, true);
+            throw OrganizationProblems::fromCode('control_plane_unavailable', 503, true);
         }
 
         return [

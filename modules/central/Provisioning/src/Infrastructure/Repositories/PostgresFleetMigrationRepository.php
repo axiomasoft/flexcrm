@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Provisioning\Infrastructure\Repositories;
 
-use FlexCrm\Modules\Provisioning\Application\Ports\FleetMigrationRepositoryPort;
+use FlexCrm\Modules\Provisioning\Application\Ports\FleetMigrationRepository;
 use InvalidArgumentException;
 use PDO;
 use RuntimeException;
 
-final class PostgresFleetMigrationRepository implements FleetMigrationRepositoryPort
+final class PostgresFleetMigrationRepository implements FleetMigrationRepository
 {
     private const int CLAIM_SECONDS = 300;
 

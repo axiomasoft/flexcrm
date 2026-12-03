@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Application\Actions;
 
+use FlexCrm\Modules\Organization\Domain\Problems\OrganizationProblems;
 use Closure;
-use FlexCrm\Modules\Organization\Application\Ports\CustodyEffectStorePort;
-use FlexCrm\Modules\Organization\Application\Ports\CustodyIntentPort;
-use FlexCrm\Modules\Organization\Application\Ports\OrgTransactionPort;
+use FlexCrm\Modules\Organization\Application\Ports\CustodyEffectStore;
+use FlexCrm\Modules\Organization\Application\Ports\CustodyIntentStore;
+use FlexCrm\Modules\Organization\Application\Ports\OrgTransaction;
 use FlexCrm\Modules\Organization\Application\Services\QuotaCustodyFence;
-use FlexCrm\Modules\Organization\Contracts\HttpProblemException;
 use FlexCrm\Modules\Organization\Domain\OrgIdentifier;
 use InvalidArgumentException;
 
@@ -18,9 +18,9 @@ final readonly class AcquireQuotaCustodyAction
     private QuotaCustodyFence $fence;
 
     public function __construct(
-        private OrgTransactionPort $transactions,
-        private CustodyEffectStorePort $effects,
-        CustodyIntentPort $intents,
+        private OrgTransaction $transactions,
+        private CustodyEffectStore $effects,
+        CustodyIntentStore $intents,
         ?QuotaCustodyFence $fence = null,
     ) {
         $this->fence = $fence ?? new QuotaCustodyFence($transactions, $effects, $intents);
@@ -71,8 +71,8 @@ final readonly class AcquireQuotaCustodyAction
         }
         if ($record['status'] === 'failed') {
             throw $record['remote_status'] === 402
-                ? new HttpProblemException('quota_exceeded', 402)
-                : new HttpProblemException('custody_failed', 409);
+                ? OrganizationProblems::fromCode('quota_exceeded', 402)
+                : OrganizationProblems::fromCode('custody_failed', 409);
         }
 
         $holder ??= $record['operation_id'];
@@ -87,15 +87,15 @@ final readonly class AcquireQuotaCustodyAction
                     $this->fence->transition($effect, 'failed', $reply, error: 'quota_exceeded');
                 }
             });
-            throw new HttpProblemException('quota_exceeded', 402);
+            throw OrganizationProblems::fromCode('quota_exceeded', 402);
         }
         if ($reply['outcome'] === 'not_applied' && $reply['error_code'] === 'command_in_progress') {
-            throw new HttpProblemException('command_in_progress', 409, true);
+            throw OrganizationProblems::fromCode('command_in_progress', 409, true);
         }
         $allocation = $reply['data']['allocation_ref'] ?? null;
         if ($reply['outcome'] !== 'applied' || ($reply['data'][$holderField] ?? null) !== $holder
             || !is_string($allocation) || !QuotaCustodyFence::isAllocation($allocation)) {
-            throw new HttpProblemException('control_plane_unavailable', 503, true);
+            throw OrganizationProblems::fromCode('control_plane_unavailable', 503, true);
         }
 
         return $this->fence->finalizeOrCompensate($ctx, $acquire, $release, $key, $durable, $input, $allocation, $reply, $finalizeLocal);

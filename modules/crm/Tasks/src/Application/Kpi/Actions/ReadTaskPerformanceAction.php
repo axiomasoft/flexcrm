@@ -7,7 +7,7 @@ namespace FlexCrm\Modules\Tasks\Application\Kpi\Actions;
 use DateTimeImmutable;
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
 use FlexChassis\Kernel\Entitlements\TariffGatePort;
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Tasks\Application\Kpi\Ports\PerformanceRepository;
 use FlexCrm\Modules\Tasks\Application\Kpi\Services\TaskPerformanceProjector;
 use FlexCrm\Modules\Tasks\Domain\Task\TaskRuleViolation;
@@ -17,7 +17,7 @@ final readonly class ReadTaskPerformanceAction
     public function __construct(
         private ScopedDatabasePort $db,
         private TariffGatePort $tariffs,
-        private AccessPipelinePort $access,
+        private AccessPipeline $access,
         private PerformanceRepository $performance,
     ) {}
 

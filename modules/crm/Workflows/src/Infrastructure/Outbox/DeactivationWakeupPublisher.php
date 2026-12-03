@@ -8,14 +8,14 @@ use FlexChassis\Kernel\Database\ScopedDatabasePort;
 use FlexChassis\Kernel\Events\DomainEvent;
 use FlexCrm\Modules\Workflows\Application\Wakeups\WorkflowWakeups;
 use FlexCrm\Modules\Workflows\Domain\Approval\ApprovalSpec;
-use FlexCrm\Modules\Organization\Application\Ports\OrgOutboxPort;
+use FlexCrm\Modules\Organization\Application\Ports\OrgOutbox;
 use FlexCrm\Modules\Organization\Contracts\Data\OrgActorContext;
 use FlexCrm\Modules\Tasks\Domain\Wakeup\WakeupTypeRegistry;
 use LogicException;
 
-final readonly class DeactivationWakeupPublisher implements OrgOutboxPort
+final readonly class DeactivationWakeupPublisher implements OrgOutbox
 {
-    public function __construct(private OrgOutboxPort $outbox, private ScopedDatabasePort $database, private WorkflowWakeups $wakeups) {}
+    public function __construct(private OrgOutbox $outbox, private ScopedDatabasePort $database, private WorkflowWakeups $wakeups) {}
 
     public function publish(OrgActorContext $context, DomainEvent $event, int $orderingSeq, int $revision,
         ?string $scopeId = null, array $consumers = []): void

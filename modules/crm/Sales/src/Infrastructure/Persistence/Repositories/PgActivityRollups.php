@@ -4,11 +4,12 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Sales\Infrastructure\Persistence\Repositories;
 
-use FlexCrm\Modules\Sales\Application\Analytics\Ports\ActivityRollupPort;
-use FlexCrm\Modules\Sales\Contracts\CrmProblem;
+use FlexCrm\Modules\Sales\Application\Analytics\Ports\ActivityRollup;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
 use Illuminate\Database\ConnectionInterface;
 
-final class PgActivityRollups implements ActivityRollupPort
+final class PgActivityRollups implements ActivityRollup
 {
     public function refreshTargets(ConnectionInterface $db, string $company, array $targets): void
     {
@@ -23,7 +24,7 @@ final class PgActivityRollups implements ActivityRollupPort
                 [$company.':'.$key], false,
             );
             if ($lease?->acquired !== true) {
-                throw new CrmProblem('command_in_progress', 409, 'The activity rollup is being refreshed.', true);
+                throw SalesProblems::fromCode('command_in_progress', 409, 'The activity rollup is being refreshed.', true);
             }
             $db->statement(<<<'SQL'
                 INSERT INTO crm.crm_activity_rollups (

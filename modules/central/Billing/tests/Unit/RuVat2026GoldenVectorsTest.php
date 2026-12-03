@@ -15,7 +15,7 @@ use Billium\Rating\Data\Tax\{TaxCorrectionRequest, TaxResolutionRequest, TaxSnap
 use Billium\Rating\Enums\{TaxMode, TaxSnapshotKind};
 use Billium\Rating\Internal\Canonical\CanonicalJson;
 use DateTimeImmutable;
-use FlexCrm\Modules\Billing\Contracts\RlsContextScopePort;
+use FlexCrm\Modules\Billing\Contracts\RlsContextScope;
 use FlexCrm\Modules\Billing\Domain\Tax\Ffd12VatTagMapper;
 use FlexCrm\Modules\Billing\Domain\Tax\RuTaxRegime;
 use FlexCrm\Modules\Billing\Domain\Tax\RuVatCalculator;
@@ -93,7 +93,7 @@ final class RuVat2026GoldenVectorsTest extends TestCase
         $vat = new RuVatCalculator();
         $profile = (object) ['id' => 'seller-profile', 'vat_regime' => 'standard_22',
             'software_registry_exempt' => false, 'valid_from' => '2025-01-01T00:00:00+03:00'];
-        $scoped = $this->createMock(RlsContextScopePort::class);
+        $scoped = $this->createMock(RlsContextScope::class);
         $scoped->expects(self::exactly(4))->method('read')->with('installation', 'seller', 'test', null)->willReturn($profile);
         $caller = $this->createStub(CallerContext::class);
         $caller->method('current')->willReturn(new Caller('seller', 'test', 'installation', 'actor'));
@@ -127,7 +127,7 @@ final class RuVat2026GoldenVectorsTest extends TestCase
         $corrected = new DateTimeImmutable('2026-04-10T00:00:00+03:00');
         $original = new TaxSnapshot('original-rate', TaxSnapshotKind::Standard, TaxMode::Exclusive, 'RU', 'ru_vat',
             '0.05', $from, $point, null, 'flexcrm-ru', '1', 'original-input', 'original-evidence');
-        $scoped = $this->createMock(RlsContextScopePort::class);
+        $scoped = $this->createMock(RlsContextScope::class);
         $scoped->expects(self::once())->method('read')->with('installation', 'seller', 'test', null)
             ->willReturn((object) ['snapshot' => CanonicalJson::encode($original)]);
         $caller = $this->createStub(CallerContext::class);

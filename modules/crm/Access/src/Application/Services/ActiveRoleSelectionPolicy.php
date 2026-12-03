@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Access\Application\Services;
 
-use FlexCrm\Modules\Organization\Contracts\HttpProblemException;
+use FlexCrm\Modules\Access\Domain\Problems\AccessControlProblems;
 use stdClass;
 
 final class ActiveRoleSelectionPolicy
@@ -37,10 +37,10 @@ final class ActiveRoleSelectionPolicy
             $distinct[$role->id] = true;
         }
         if ($distinct === []) {
-            throw new HttpProblemException('no_active_role_in_company', 403);
+            throw AccessControlProblems::fromCode('no_active_role_in_company', 403);
         }
         if (count($distinct) > 1) {
-            throw new HttpProblemException('active_role_selection_required', 409);
+            throw AccessControlProblems::fromCode('active_role_selection_required', 409);
         }
 
         return ['role_inactive' => false, 'initial_role' => array_key_first($distinct)];
@@ -55,13 +55,13 @@ final class ActiveRoleSelectionPolicy
             }
         }
 
-        throw new HttpProblemException($roles === [] ? 'no_active_role_in_company' : 'role_inactive', 403);
+        throw AccessControlProblems::fromCode($roles === [] ? 'no_active_role_in_company' : 'role_inactive', 403);
     }
 
     public static function assertHoldingAllowed(bool $isHoldingRoot, stdClass $policy): void
     {
         if (!$isHoldingRoot && ($policy->features->{'org.holding_mode'} ?? null) !== true) {
-            throw new HttpProblemException('tariff_feature_disabled', 403);
+            throw AccessControlProblems::fromCode('tariff_feature_disabled', 403);
         }
     }
 
@@ -69,7 +69,7 @@ final class ActiveRoleSelectionPolicy
     {
         $now = time();
         if (strtotime($policy->issued_at) > $now || strtotime($policy->expires_at) <= $now) {
-            throw new HttpProblemException('entitlement_snapshot_stale', 503, true);
+            throw AccessControlProblems::fromCode('entitlement_snapshot_stale', 503, true);
         }
     }
 

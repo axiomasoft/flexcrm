@@ -7,7 +7,8 @@ namespace FlexCrm\Modules\Identity\Infrastructure;
 use FlexChassis\Kernel\Database\TransactionState;
 use Closure;
 use FlexChassis\Runtime\PostgresIdentity;
-use FlexCrm\Modules\Identity\Domain\IdentityProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Identity\Domain\Problems\IdentityProblems;
 use Illuminate\Database\Connection;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Support\Facades\DB;
@@ -24,7 +25,7 @@ final class IdentityDatabase
         $manager = DB::getFacadeRoot();
         foreach ($manager->getConnections() as $connection) {
             if (TransactionState::isOpen($connection)) {
-                throw new IdentityProblem($errorCode, 503);
+                throw IdentityProblems::forCode($errorCode, 503);
             }
         }
     }
@@ -34,11 +35,11 @@ final class IdentityDatabase
         $db = DB::connection('control_plane');
         $role = $db->getConfig('username');
         if (!in_array($role, ['cp_runtime', 'cp_worker'], true)) {
-            throw new IdentityProblem('identity_proof_unavailable', 503);
+            throw IdentityProblems::forCode('identity_proof_unavailable', 503);
         }
         if ($db->transactionLevel() > 0) {
             if ($db !== $this->transaction) {
-                throw new IdentityProblem('identity_proof_unavailable', 503);
+                throw IdentityProblems::forCode('identity_proof_unavailable', 503);
             }
             $row = $db->selectOne('SELECT pg_catalog.current_database() AS database, session_user AS login, current_user AS role', [], false);
             $this->assertTarget($db, $row);
@@ -50,7 +51,7 @@ final class IdentityDatabase
                 }
                 PostgresIdentity::verify($pdo, $db->getDatabaseName(), $role, true);
             } catch (RuntimeException) {
-                throw new IdentityProblem('identity_proof_unavailable', 503);
+                throw IdentityProblems::forCode('identity_proof_unavailable', 503);
             }
         }
 
@@ -90,14 +91,14 @@ final class IdentityDatabase
         SQL, [$account ?? '', $actor ?? '', $company ?? '', $role ?? ''], false);
         $this->assertTarget($db, $row);
         if ($row->supported_version !== true) {
-            throw new IdentityProblem('identity_proof_unavailable', 503);
+            throw IdentityProblems::forCode('identity_proof_unavailable', 503);
         }
     }
 
     private function assertTarget(Connection $db, ?object $row): void
     {
         if ($row?->database !== $db->getDatabaseName() || $row->login !== $db->getConfig('username') || $row->role !== $row->login) {
-            throw new IdentityProblem('identity_proof_unavailable', 503);
+            throw IdentityProblems::forCode('identity_proof_unavailable', 503);
         }
     }
 }

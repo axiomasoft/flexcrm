@@ -8,12 +8,12 @@ use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
 use FlexCrm\Modules\Workflows\Application\Approval\ApproverDirectory;
 use FlexCrm\Modules\Workflows\Application\Approval\Services\PrepareApprovers;
 use FlexCrm\Modules\Workflows\Application\Runtime\WorkflowRepository;
-use FlexCrm\Modules\Workflows\Contracts\SafeExprEvaluatorPort;
+use FlexCrm\Modules\Workflows\Contracts\SafeExprEvaluator;
 use FlexCrm\Modules\Workflows\Contracts\StageWorkflowFailure;
 use FlexCrm\Modules\Workflows\Contracts\StageWorkflowStarter;
 use FlexCrm\Modules\Workflows\Domain\Runtime\WorkflowActor;
 use FlexCrm\Modules\Workflows\Domain\Runtime\WorkflowFingerprint;
-use FlexCrm\Modules\Workflows\Domain\Runtime\WorkflowProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Workflows\Domain\Runtime\WorkflowRecord;
 use Illuminate\Database\ConnectionInterface;
 use stdClass;
@@ -27,7 +27,7 @@ final readonly class DbDagStageWorkflowStarter implements StageWorkflowStarter
         private WorkflowFingerprint $fingerprint,
         private WorkflowExecutionStore $execution,
         private DagEngine $engine,
-        private SafeExprEvaluatorPort $expressions,
+        private SafeExprEvaluator $expressions,
     ) {}
 
     /** @return array{0: stdClass, 1: ?string} */
@@ -41,8 +41,8 @@ final readonly class DbDagStageWorkflowStarter implements StageWorkflowStarter
                 $this->published($db, $auth->companyId, $definition),
                 $this->directory->department($db, $auth->companyId, $auth->actorId),
             ];
-        } catch (WorkflowProblem $error) {
-            throw new StageWorkflowFailure($error->errorCode, $error->status, $error);
+        } catch (DomainProblem $error) {
+            throw new StageWorkflowFailure($error->errorCode, $error->httpStatus(), $error);
         }
     }
 
@@ -60,8 +60,8 @@ final readonly class DbDagStageWorkflowStarter implements StageWorkflowStarter
             );
 
             return [$version->id, $plans, $department];
-        } catch (WorkflowProblem $error) {
-            throw new StageWorkflowFailure($error->errorCode, $error->status, $error);
+        } catch (DomainProblem $error) {
+            throw new StageWorkflowFailure($error->errorCode, $error->httpStatus(), $error);
         }
     }
 
@@ -102,8 +102,8 @@ final readonly class DbDagStageWorkflowStarter implements StageWorkflowStarter
             $this->engine->tick($run);
 
             return $instance->id;
-        } catch (WorkflowProblem $error) {
-            throw new StageWorkflowFailure($error->errorCode, $error->status, $error);
+        } catch (DomainProblem $error) {
+            throw new StageWorkflowFailure($error->errorCode, $error->httpStatus(), $error);
         }
     }
 

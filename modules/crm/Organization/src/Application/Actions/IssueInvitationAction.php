@@ -4,16 +4,16 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Application\Actions;
 
-use FlexCrm\Modules\Organization\Application\Ports\IdentityWireGatewayPort;
-use FlexCrm\Modules\Organization\Application\Ports\OrgInvitationRepositoryPort;
-use FlexCrm\Modules\Organization\Contracts\HttpProblemException;
+use FlexCrm\Modules\Organization\Domain\Problems\OrganizationProblems;
+use FlexCrm\Modules\Organization\Application\Ports\IdentityWireGateway;
+use FlexCrm\Modules\Organization\Application\Ports\OrgInvitationRepository;
 use FlexCrm\Modules\Organization\Domain\OrgIdentifier;
 
 final readonly class IssueInvitationAction
 {
     public function __construct(
-        private IdentityWireGatewayPort $gateway,
-        private OrgInvitationRepositoryPort $invitations,
+        private IdentityWireGateway $gateway,
+        private OrgInvitationRepository $invitations,
     ) {}
 
     /**
@@ -48,7 +48,7 @@ final readonly class IssueInvitationAction
         }
         if (!is_string($id) || !OrgIdentifier::isUuidV7($id) || !is_string($expiresAt)
             || strtotime($expiresAt) === false || !is_string($hash) || preg_match('/\A[0-9a-f]{64}\z/', $hash) !== 1) {
-            throw new HttpProblemException('invitation_receipt_incomplete', 503, true);
+            throw OrganizationProblems::fromCode('invitation_receipt_incomplete', 503, true);
         }
 
         $this->invitations->insertInvitation(

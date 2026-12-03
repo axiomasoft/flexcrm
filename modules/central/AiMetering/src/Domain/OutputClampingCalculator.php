@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\AiMetering\Domain;
 
+use FlexCrm\Modules\AiMetering\Domain\Problems\AiMeteringProblems;
 use Brick\Math\BigInteger;
 use Closure;
 use ControLLM\Contracts\Data\CreditPolicy;
@@ -43,7 +44,7 @@ final readonly class OutputClampingCalculator
             $audioInput, $audioOutput, $creditsPerUsd, estimated: true,
         )->amount->creditsMinor;
         if (BigInteger::of($credits(1, 0))->isGreaterThan($maxCredits)) {
-            throw MeteringProblem::exhausted();
+            throw AiMeteringProblems::exhausted();
         }
 
         $reasoning = $this->affordable(0, $plan->effectiveMaxReasoningTokens, $maxCredits, fn (int $n): string => $credits(1, $n));

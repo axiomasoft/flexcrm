@@ -5,13 +5,14 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Sales\Infrastructure\Persistence\Repositories;
 
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexCrm\Modules\Sales\Contracts\CrmProblem;
-use FlexCrm\Modules\Sales\Contracts\QuoteSnapshotPort;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
+use FlexCrm\Modules\Sales\Contracts\QuoteSnapshotStore;
 use FlexCrm\Modules\Sales\Domain\Deal\SyncedQuote;
 use Illuminate\Database\Query\Builder;
 use LogicException;
 
-final readonly class PgQuoteSnapshotRepository implements QuoteSnapshotPort
+final readonly class PgQuoteSnapshotRepository implements QuoteSnapshotStore
 {
     public function __construct(private ScopedDatabasePort $database) {}
 
@@ -24,7 +25,7 @@ final readonly class PgQuoteSnapshotRepository implements QuoteSnapshotPort
             && $db->scalar('SELECT snapshot = CAST(? AS jsonb) FROM crm.crm_quote_snapshots
                 WHERE company_id = ? AND deal_id = ? AND quote_id = ? AND quote_version = ?',
                 [$document, ...array_values($key)], false) !== true) {
-            throw new CrmProblem('quote_version_conflict', 409, 'The quote revision was published with different data.');
+            throw SalesProblems::fromCode('quote_version_conflict', 409, 'The quote revision was published with different data.');
         }
     }
 

@@ -13,7 +13,7 @@ use FlexChassis\Wire\WireRequest;
 use FlexChassis\Wire\WireResult;
 use FlexCrm\Modules\AgentRuntime\Application\AnalyzeSmeta421PrWireHandler;
 use FlexCrm\Modules\AgentRuntime\Application\ProposeSmetaRepairWireHandler;
-use FlexCrm\Modules\AgentRuntime\Contracts\SmetaHostPort;
+use FlexCrm\Modules\AgentRuntime\Contracts\SmetaHostGateway;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Http\Request;
 use Illuminate\Redis\RedisManager;
@@ -36,7 +36,7 @@ final readonly class SmetaWireController
     public function analyze(Request $request, AnalyzeSmeta421PrWireHandler $handler): Response
     {
         return $this->handle($request, new WireOperation('ai.construction_ai.analyze_smeta_421pr', 'POST', self::ANALYZE),
-            static fn ($call, SmetaHostPort $host): array => $handler->execute(
+            static fn ($call, SmetaHostGateway $host): array => $handler->execute(
                 $call, $host->licensed(...), $host->readAuthorizedSource(...), $host->dispatchMetered(...),
             ));
     }
@@ -44,13 +44,13 @@ final readonly class SmetaWireController
     public function propose(Request $request, ProposeSmetaRepairWireHandler $handler): Response
     {
         return $this->handle($request, new WireOperation('ai.construction_ai.propose_smeta_repair', 'POST', self::PROPOSE),
-            static fn ($call, SmetaHostPort $host): array => $handler->execute($call, $host->licensed(...), $host->proposeFilesWorktree(...)));
+            static fn ($call, SmetaHostGateway $host): array => $handler->execute($call, $host->licensed(...), $host->proposeFilesWorktree(...)));
     }
 
     public function verifyMount(Request $request): Response
     {
         return $this->handle($request, new WireOperation('ai.knowkit.verify_mount', 'POST', self::VERIFY_MOUNT),
-            static function ($call, SmetaHostPort $host): array {
+            static function ($call, SmetaHostGateway $host): array {
                 if (!$host->licensed($call->context, 'vert.construction.enabled')) {
                     throw new WireError('construction_catalogs_unavailable', 403, 'Construction catalogs are unavailable.');
                 }
@@ -99,10 +99,10 @@ final readonly class SmetaWireController
             if (!$this->redis->connection()->set('smeta:wire:nonce:crm:'.$call->context->nonce, '1', 'EX', 65, 'NX')) {
                 throw new WireError('wire_replay_detected', 409, 'The Wire nonce was already used.');
             }
-            if (!$this->container->bound(SmetaHostPort::class)) {
+            if (!$this->container->bound(SmetaHostGateway::class)) {
                 throw new WireError('smeta_unavailable', 503, 'Smeta runtime is unavailable.', true);
             }
-            $result = WireResult::applied((object) $execute($call, $this->container->make(SmetaHostPort::class)),
+            $result = WireResult::applied((object) $execute($call, $this->container->make(SmetaHostGateway::class)),
                 $operation->path === self::ANALYZE ? 202 : 200);
         } catch (Throwable $failure) {
             $error = $failure instanceof WireError ? $failure : new WireError('smeta_outcome_unknown', 503, 'Smeta outcome is unconfirmed.', true);

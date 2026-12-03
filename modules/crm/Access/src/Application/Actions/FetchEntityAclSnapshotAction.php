@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Access\Application\Actions;
 
+use FlexCrm\Modules\Access\Domain\Problems\AccessControlProblems;
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
 use FlexCrm\Modules\Access\Application\Data\AccessEvaluationContext;
-use FlexCrm\Modules\Access\Application\Ports\AccessAuthorityQueryPort;
-use FlexCrm\Modules\Access\Application\Ports\ResourceAclRepositoryPort;
+use FlexCrm\Modules\Access\Application\Ports\AccessAuthorityQuery;
+use FlexCrm\Modules\Access\Application\Ports\ResourceAclRepository;
 use FlexCrm\Modules\Access\Application\Services\PolicySnapshotVerifier;
-use FlexCrm\Modules\Organization\Contracts\HttpProblemException;
 
 final readonly class FetchEntityAclSnapshotAction
 {
@@ -17,8 +17,8 @@ final readonly class FetchEntityAclSnapshotAction
 
     public function __construct(
         private ScopedDatabasePort $database,
-        private AccessAuthorityQueryPort $authority,
-        private ResourceAclRepositoryPort $resources,
+        private AccessAuthorityQuery $authority,
+        private ResourceAclRepository $resources,
         private PolicySnapshotVerifier $policies,
     ) {}
 
@@ -41,7 +41,7 @@ final readonly class FetchEntityAclSnapshotAction
                 throw PolicySnapshotVerifier::unavailable();
             }
             if ($this->authority->fetchActiveRoleState($db, $context) === null) {
-                throw new HttpProblemException('active_role_mismatch', 403);
+                throw AccessControlProblems::fromCode('active_role_mismatch', 403);
             }
             $epoch = $this->authority->currentTransactionEpoch($db);
             if ($epoch < 1 || $epoch > 9_007_199_254_740_991) {

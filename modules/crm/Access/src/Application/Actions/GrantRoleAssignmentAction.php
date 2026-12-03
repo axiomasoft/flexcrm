@@ -4,20 +4,20 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Access\Application\Actions;
 
+use FlexCrm\Modules\Access\Domain\Problems\AccessControlProblems;
 use FlexCrm\Modules\Access\Application\Data\RoleMutationCommand;
 use FlexCrm\Modules\Access\Application\Data\RoleMutationOutcome;
-use FlexCrm\Modules\Access\Application\Ports\RoleAssignmentRepositoryPort;
-use FlexCrm\Modules\Access\Application\Ports\RoleRepositoryPort;
+use FlexCrm\Modules\Access\Application\Ports\RoleAssignmentRepository;
+use FlexCrm\Modules\Access\Application\Ports\RoleRepository;
 use FlexCrm\Modules\Access\Application\Services\RoleMutationCoordinator;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
-use FlexCrm\Modules\Organization\Contracts\HttpProblemException;
 
 final readonly class GrantRoleAssignmentAction
 {
     public function __construct(
         private RoleMutationCoordinator $coordinator,
-        private RoleRepositoryPort $roles,
-        private RoleAssignmentRepositoryPort $assignments,
+        private RoleRepository $roles,
+        private RoleAssignmentRepository $assignments,
     ) {}
 
     public function execute(PreparedAuthorization $auth, RoleMutationCommand $command, string $roleId, array $input): RoleMutationOutcome
@@ -44,7 +44,7 @@ final readonly class GrantRoleAssignmentAction
             function (object $db, array $state) use ($auth, $command, $input): array {
                 $user = $input['user_id'];
                 if (!$this->assignments->tryLockUserAccess($db, $user)) {
-                    throw new HttpProblemException('command_in_progress', 409, true);
+                    throw AccessControlProblems::fromCode('command_in_progress', 409, true);
                 }
                 $department = $input['department_id'] ?? null;
                 $this->assignments->assertActiveMemberAndDepartment($db, $auth->companyId, $user, $department);

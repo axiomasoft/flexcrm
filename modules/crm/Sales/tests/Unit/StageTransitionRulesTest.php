@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Sales\Tests\Unit;
 
-use FlexCrm\Modules\Sales\Contracts\CrmProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Sales\Domain\Stage\StageTransitionRules;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -36,7 +36,7 @@ final class StageTransitionRulesTest extends TestCase
         try {
             (new StageTransitionRules())->dealChanges($changes + self::deal(), $target + self::openStage(), $reason, null, $authorized);
             self::fail('Expected the stage gate to reject the transition.');
-        } catch (CrmProblem $error) {
+        } catch (DomainProblem $error) {
             self::assertSame($expected, $error->errorCode);
         }
     }
@@ -52,7 +52,7 @@ final class StageTransitionRulesTest extends TestCase
 
     public function testStrictGraphRejectsUnlinkedStage(): void
     {
-        $this->expectException(CrmProblem::class);
+        $this->expectException(DomainProblem::class);
         (new StageTransitionRules())->checkTopology(
             ['pipeline_id' => 'p', 'transition_mode' => 'strict_graph', 'allowed_next_stage_ids' => ['next']],
             ['pipeline_id' => 'p', 'id' => 'other'], false,
@@ -64,7 +64,7 @@ final class StageTransitionRulesTest extends TestCase
         $rules = new StageTransitionRules();
         $stage = ['gate_config' => ['required_fields' => ['custom_fields.count']]];
         $rules->checkRequiredFields(['custom_fields' => ['count' => 0]], $stage);
-        $this->expectException(CrmProblem::class);
+        $this->expectException(DomainProblem::class);
         $rules->checkRequiredFields(['custom_fields' => ['count' => ' ']], $stage);
     }
 

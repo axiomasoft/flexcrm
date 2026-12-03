@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\DocumentVault\Presentation\Wire;
 
 use FlexChassis\Kernel\Scope\ScopeContext;
+use FlexChassis\Runtime\Http\ProblemProjector;
+use FlexChassis\Runtime\Http\ProblemProjectorConfig;
 use FlexChassis\Runtime\PostgresIdentity;
 use FlexChassis\Runtime\TenantSqlGuard;
 use FlexChassis\Wire\Server\WireCall;
@@ -13,8 +15,8 @@ use FlexChassis\Wire\WireError;
 use FlexChassis\Wire\WireOperation;
 use FlexChassis\Wire\WireRequest;
 use FlexChassis\Wire\WireResult;
+use FlexCrm\Modules\DocumentVault\Domain\Problems\DocumentVaultProblems;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\OfficeFilesTransactionContext;
-use FlexCrm\Modules\DocumentVault\Presentation\Http\Controllers\FilesProblem;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Auth\Access\Authorizable;
 use Illuminate\Contracts\Auth\Authenticatable;
@@ -60,7 +62,13 @@ final readonly class NodeBatchWireController
     private function handle(Request $request, string $operation, string $path, array $issuers): Response
     {
         if (!$this->container->bound(WireKernel::class)) {
-            return FilesProblem::response($request, 'wire_unavailable', 503, retryable: true);
+            $trace = $request->headers->get('traceparent');
+            $traceId = is_string($trace) && preg_match('/\A00-([0-9a-f]{32})-[0-9a-f]{16}-[0-9a-f]{2}\z/', $trace, $m) === 1
+                ? $m[1]
+                : bin2hex(random_bytes(16));
+
+            return (new ProblemProjector(new ProblemProjectorConfig(errorUrnPrefix: 'urn:flexcrm:error:')))
+                ->toRestResponse(DocumentVaultProblems::fromCode('wire_unavailable', 503, true), $traceId, $request->getPathInfo());
         }
         $reply = $this->container->make(WireKernel::class)->handle(
             new WireRequest($request->method(), $request->getPathInfo(), $request->headers->all(), $request->getContent()),

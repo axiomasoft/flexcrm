@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\ExternalEgress\Infrastructure\Ukep;
 
-use FlexCrm\Modules\ExternalEgress\Contracts\UkepSignatureVerifierPort;
+use FlexCrm\Modules\ExternalEgress\Contracts\UkepSignatureVerifier;
 use InvalidArgumentException;
 use RuntimeException;
 use Symfony\Component\Process\Process;
 
-final readonly class DetachedCadesVerifier implements UkepSignatureVerifierPort
+final readonly class DetachedCadesVerifier implements UkepSignatureVerifier
 {
     public const MAX_PAYLOAD_BYTES = 1_048_576;
     public const MAX_SIGNATURE_BYTES = 262_144;

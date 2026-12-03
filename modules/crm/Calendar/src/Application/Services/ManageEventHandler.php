@@ -7,18 +7,19 @@ namespace FlexCrm\Modules\Calendar\Application\Services;
 use DateTimeImmutable;
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
 use FlexChassis\Wire\WireError;
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
-use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcerPort;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
+use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
 use FlexCrm\Modules\Calendar\Application\Actions\EditEventSeriesAction;
 use FlexCrm\Modules\Calendar\Application\Actions\MaterializeOccurrencesAction;
 use FlexCrm\Modules\Calendar\Application\Actions\RecordCalendarChangeAction;
 use FlexCrm\Modules\Calendar\Contracts\CalendarEventStore;
-use FlexCrm\Modules\Calendar\Contracts\CalendarQueryPort;
+use FlexCrm\Modules\Calendar\Contracts\CalendarQuery;
 use FlexCrm\Modules\Calendar\Contracts\CaldavObjectStore;
-use FlexCrm\Modules\Sales\Contracts\MeetingActivitySyncPort;
+use FlexCrm\Modules\Sales\Contracts\MeetingActivitySync;
 use FlexCrm\Modules\Calendar\Domain\CalendarAclResolver;
-use FlexCrm\Modules\Calendar\Domain\CalendarProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Calendar\Domain\Problems\CalendarProblems;
 use FlexCrm\Modules\Calendar\Domain\RecurrenceEngine;
 use Illuminate\Database\Connection;
 use Illuminate\Support\Str;
@@ -35,9 +36,9 @@ final readonly class ManageEventHandler
 
     public function __construct(
         private ScopedDatabasePort $database,
-        private AccessPipelinePort $access,
-        private FieldPolicyEnforcerPort $fields,
-        private CalendarQueryPort $calendars,
+        private AccessPipeline $access,
+        private FieldPolicyEnforcer $fields,
+        private CalendarQuery $calendars,
         private CalendarEventStore $events,
         private RecurrenceEngine $recurrence,
         private MaterializeOccurrencesAction $materialize,
@@ -46,7 +47,7 @@ final readonly class ManageEventHandler
         private MeetingPairService $pairs,
         private RecordCalendarChangeAction $changes,
         private CaldavObjectStore $objects,
-        private MeetingActivitySyncPort $activities,
+        private MeetingActivitySync $activities,
     ) {}
 
     public function save(?string $id, array $input): object
@@ -58,13 +59,13 @@ final readonly class ManageEventHandler
 
         return $this->access->execute($grant, function (Connection $db) use ($id, $input, $deal, $facts, $read): object {
             $scope = $this->database->scope();
-            $company = $scope->scopeId ?? throw CalendarProblem::denied();
+            $company = $scope->scopeId ?? throw CalendarProblems::denied();
             $event = $id !== null ? $this->events->event($db, $id) : null;
-            $calendarId = $input['calendar_id'] ?? $event?->calendar_id ?? throw CalendarProblem::invalid();
+            $calendarId = $input['calendar_id'] ?? $event?->calendar_id ?? throw CalendarProblems::invalid();
             $this->calendars->calendar($db, $scope, $calendarId, CalendarAclResolver::EDIT);
             if ($event !== null) {
                 if ($event->calendar_id !== $calendarId) {
-                    throw CalendarProblem::invalid('An event cannot change calendars.');
+                    throw CalendarProblems::invalid('An event cannot change calendars.');
                 }
                 $event = $this->pairs->lockEvent($db, $event->id);
                 $this->calendars->calendar($db, $scope, $event->calendar_id, CalendarAclResolver::EDIT);
@@ -74,7 +75,7 @@ final readonly class ManageEventHandler
             $fields = array_diff_key($input, array_flip(['scope', 'recurrence_id', 'crm_entity', 'calendar_id', 'reminders']));
             if ($mode !== 'all') {
                 if ($event === null || $at === null || $deal !== null || isset($input['reminders']) || $calendarId !== $event->calendar_id) {
-                    throw CalendarProblem::invalid();
+                    throw CalendarProblems::invalid();
                 }
                 $updated = $this->series->execute($db, $event, $mode, new DateTimeImmutable($at), $fields);
                 $this->schedule($db, $updated);
@@ -88,18 +89,18 @@ final readonly class ManageEventHandler
                 return $this->eventProjection($updated, $read);
             }
             if ($deal !== null && $this->activities->dealFacts($db, $deal, true) !== $facts) {
-                throw CalendarProblem::contention();
+                throw CalendarProblems::contention();
             }
             if ($event?->paired_crm_activity_id !== null
                 && $this->activities->linkedDeal($db, $event->paired_crm_activity_id) !== $deal) {
-                throw CalendarProblem::contention();
+                throw CalendarProblems::contention();
             }
             $rule = array_key_exists('rrule', $fields) ? $fields['rrule'] : $event?->rrule;
             if ($rule !== null && $event !== null && $this->objects->hasActiveResourceBookings($db, $event)) {
-                throw new CalendarProblem('cal.resource.recurring_not_supported_v1', 422, 'Recurring resource bookings are unavailable.');
+                throw CalendarProblems::fromCode('cal.resource.recurring_not_supported_v1', 422, 'Recurring resource bookings are unavailable.');
             }
-            $local = $fields['dtstart_local'] ?? $event?->dtstart_local ?? throw CalendarProblem::invalid();
-            $zone = $fields['timezone'] ?? $event?->timezone ?? throw CalendarProblem::invalid();
+            $local = $fields['dtstart_local'] ?? $event?->dtstart_local ?? throw CalendarProblems::invalid();
+            $zone = $fields['timezone'] ?? $event?->timezone ?? throw CalendarProblems::invalid();
             $start = $this->recurrence->start($local, $zone);
             $id ??= (string) Str::uuid7();
             $saved = $this->events->save($db, $company, $id, [
@@ -123,7 +124,7 @@ final readonly class ManageEventHandler
     public function list(string $calendar, DateTimeImmutable $from, DateTimeImmutable $until): array
     {
         if ($from >= $until || $until->getTimestamp() - $from->getTimestamp() > 93 * 86400) {
-            throw CalendarProblem::invalid('The event window must cover at most 93 days.');
+            throw CalendarProblems::invalid('The event window must cover at most 93 days.');
         }
         $grant = $this->access->prepare('cal.event.view', self::INSTANCE_FIELDS, collection: true);
 
@@ -135,7 +136,7 @@ final readonly class ManageEventHandler
                 $start = max($from, new DateTimeImmutable($event->materialized_until));
                 foreach ($this->materialize->instances($db, $event, $start, $until) as $instance) {
                     if (count($items) >= 1000) {
-                        throw CalendarProblem::invalid('Too many calendar instances in the window.');
+                        throw CalendarProblems::invalid('Too many calendar instances in the window.');
                     }
                     $items[] = (object) [
                         'id' => $event->id, 'title' => $instance['title'], 'visibility' => $instance['visibility'],
@@ -176,9 +177,9 @@ final readonly class ManageEventHandler
         $grant = $this->access->prepare('cal.event.respond', ['partstat'], input: ['partstat' => $status]);
         $this->access->execute($grant, function (Connection $db) use ($id, $status): void {
             $scope = $this->database->scope();
-            if (!$this->events->respond($db, $scope->scopeId ?? throw CalendarProblem::denied(), $id,
-                $scope->actorId ?? throw CalendarProblem::denied(), $status)) {
-                throw CalendarProblem::missing();
+            if (!$this->events->respond($db, $scope->scopeId ?? throw CalendarProblems::denied(), $id,
+                $scope->actorId ?? throw CalendarProblems::denied(), $status)) {
+                throw CalendarProblems::missing();
             }
         });
     }
@@ -193,7 +194,7 @@ final readonly class ManageEventHandler
             }
             $deal = $requested;
             if ($existing?->paired_crm_activity_id !== null) {
-                $deal ??= $this->activities->linkedDeal($db, $existing->paired_crm_activity_id) ?? throw CalendarProblem::missing();
+                $deal ??= $this->activities->linkedDeal($db, $existing->paired_crm_activity_id) ?? throw CalendarProblems::missing();
             }
 
             return [$deal, $deal === null ? null : $this->activities->dealFacts($db, $deal)];
@@ -202,7 +203,7 @@ final readonly class ManageEventHandler
             return [null, null];
         }
         if (($facts['company_id'] ?? null) !== $calendar->companyId) {
-            throw new CalendarProblem('cross_company_pairing_forbidden', 422, 'The meeting and CRM record must belong to the same company.');
+            throw CalendarProblems::fromCode('cross_company_pairing_forbidden', 422, 'The meeting and CRM record must belong to the same company.');
         }
         $crm = $this->access->prepare('crm.deal.edit', [], input: [], resource: $facts);
         $this->assertSameAuthority($calendar, $crm);
@@ -215,7 +216,7 @@ final readonly class ManageEventHandler
         try {
             $read = $this->access->prepare('cal.event.view', self::EVENT_FIELDS);
         } catch (WireError $error) {
-            if ($error->status !== 403) {
+            if ($error->httpStatus() !== 403) {
                 throw $error;
             }
 
@@ -241,7 +242,7 @@ final readonly class ManageEventHandler
             [$second->connection, $second->accountId, $second->companyId, $second->actorId, $second->principalId,
                 $second->activeRoleId, $second->sessionId, $second->assignmentId, $second->roleRevision, $second->policyEpoch,
                 $second->sessionEpoch, $second->accessEpoch, $second->orgScopeEpoch, $second->hierarchyEpoch]) {
-            throw CalendarProblem::contention();
+            throw CalendarProblems::contention();
         }
     }
 

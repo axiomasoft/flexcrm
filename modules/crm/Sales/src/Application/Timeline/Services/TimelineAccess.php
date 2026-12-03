@@ -6,12 +6,13 @@ namespace FlexCrm\Modules\Sales\Application\Timeline\Services;
 
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
 use FlexChassis\Wire\WireError;
-use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
 use FlexCrm\Modules\Sales\Application\Company\Services\CrmRecordAccess;
 use FlexCrm\Modules\Sales\Application\Stage\Ports\SalesRecordRepository;
 use FlexCrm\Modules\Sales\Application\Stage\Services\StageTransitioner;
-use FlexCrm\Modules\Sales\Contracts\CrmProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
 use FlexCrm\Modules\Sales\Contracts\CrmRecordRepository;
 use FlexCrm\Modules\Sales\Contracts\RecordType;
 use FlexCrm\Modules\Sales\Domain\Stage\SalesEntity;
@@ -25,7 +26,7 @@ final readonly class TimelineAccess
     ];
 
     public function __construct(
-        private AccessPipelinePort $access,
+        private AccessPipeline $access,
         private ScopedDatabasePort $database,
         private CrmRecordRepository $records,
         private SalesRecordRepository $sales,
@@ -49,8 +50,8 @@ final readonly class TimelineAccess
         $finance = null;
         try {
             $finance = $this->access->prepare('crm.timeline.view_finance', [], resource: $facts);
-        } catch (WireError|CrmProblem $error) {
-            if ($error->errorCode !== 'authorization_denied') {
+        } catch (WireError|DomainProblem $error) {
+            if (($error instanceof DomainProblem ? ($error->legacyV1Code() ?? $error->errorCode) : $error->errorCode) !== 'authorization_denied') {
                 throw $error;
             }
         }
@@ -62,7 +63,7 @@ final readonly class TimelineAccess
     public function assertCurrent(TimelineTarget $target, array $expected): void
     {
         if ($this->facts($target) !== $expected) {
-            throw new CrmProblem('authorization_changed', 409, 'The timeline record changed during authorization.', true);
+            throw SalesProblems::fromCode('authorization_changed', 409, 'The timeline record changed during authorization.', true);
         }
     }
 

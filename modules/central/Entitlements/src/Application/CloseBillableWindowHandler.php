@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Entitlements\Application;
 
-use FlexCrm\Modules\Entitlements\Contracts\BillableWindowClosurePort;
+use FlexCrm\Modules\Entitlements\Contracts\BillableWindowClosure;
 use InvalidArgumentException;
 use Psr\Clock\ClockInterface;
 
 final readonly class CloseBillableWindowHandler
 {
-    public function __construct(private BillableWindowClosurePort $windows, private ClockInterface $clock) {}
+    public function __construct(private BillableWindowClosure $windows, private ClockInterface $clock) {}
 
     /** @return array{payload_jcs: string, signature_ed25519: string}|null */
     public function handle(

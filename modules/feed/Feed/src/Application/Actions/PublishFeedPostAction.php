@@ -11,7 +11,7 @@ use FlexCrm\Modules\Feed\Application\Ports\FeedEvents;
 use FlexCrm\Modules\Feed\Application\Ports\FeedPublication;
 use FlexCrm\Modules\Feed\Application\Ports\FeedTransaction;
 use FlexCrm\Modules\Feed\Application\Services\AnnouncementReminders;
-use FlexCrm\Modules\Feed\Contracts\CompanyFeedStorePort;
+use FlexCrm\Modules\Feed\Contracts\CompanyFeedStore;
 use FlexCrm\Modules\Feed\Contracts\FeedPost;
 use FlexCrm\Modules\Feed\Domain\FeedAccess;
 use FlexCrm\Modules\Feed\Domain\ValueObjects\FeedRichDocument;
@@ -22,7 +22,7 @@ final readonly class PublishFeedPostAction
 {
     public function __construct(
         private FeedTransaction $transaction,
-        private CompanyFeedStorePort $store,
+        private CompanyFeedStore $store,
         private FeedPublication $publication,
         private FeedEntitlements $entitlements,
         private AnnouncementReminders $reminders,

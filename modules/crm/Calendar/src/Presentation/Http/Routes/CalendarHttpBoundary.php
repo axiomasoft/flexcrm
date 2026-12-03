@@ -6,8 +6,8 @@ namespace FlexCrm\Modules\Calendar\Presentation\Http\Routes;
 
 use Closure;
 use FlexChassis\Wire\WireError;
-use FlexCrm\Modules\Calendar\Domain\CalendarProblem;
-use FlexCrm\Modules\Sales\Contracts\CrmProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -23,8 +23,8 @@ final class CalendarHttpBoundary
             $response->headers->set('Referrer-Policy', 'no-referrer');
 
             return $response;
-        } catch (WireError|CalendarProblem|CrmProblem $error) {
-            return $this->problem($error->status, $error->errorCode, $error->getMessage());
+        } catch (WireError|DomainProblem $error) {
+            return $this->problem(($error instanceof DomainProblem ? $error->httpStatus() : $error->status), $error->errorCode, $error->getMessage());
         } catch (QueryException $query) {
             [$status, $code, $detail] = match ($query->errorInfo[0] ?? null) {
                 '23503', '23505', '23P01' => [409, 'cal.record_conflict', 'A calendar record conflicts with this operation.'],

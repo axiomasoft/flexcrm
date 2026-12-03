@@ -4,18 +4,16 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Application\Actions;
 
+use FlexCrm\Modules\Organization\Domain\Problems\OrganizationProblems;
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexCrm\Modules\Organization\Application\Ports\CompanyRepositoryPort;
-use FlexCrm\Modules\Organization\Application\Ports\OrgOutboxPort;
-use FlexCrm\Modules\Organization\Application\Ports\OrgTransactionPort;
-use FlexCrm\Modules\Organization\Application\Ports\UuidGeneratorPort;
+use FlexCrm\Modules\Organization\Application\Ports\CompanyRepository;
+use FlexCrm\Modules\Organization\Application\Ports\OrgOutbox;
+use FlexCrm\Modules\Organization\Application\Ports\OrgTransaction;
+use FlexCrm\Modules\Organization\Contracts\UuidGenerator;
 use FlexCrm\Modules\Organization\Contracts\Data\CompanyNode;
 use FlexCrm\Modules\Organization\Contracts\Data\OrgActorContext;
 use FlexCrm\Modules\Organization\Contracts\Data\TreeMoveResult;
-use FlexCrm\Modules\Organization\Contracts\Exceptions\OrgConcurrencyException;
-use FlexCrm\Modules\Organization\Contracts\Exceptions\OrgNotFoundException;
-use FlexCrm\Modules\Organization\Contracts\Exceptions\OrgValidationException;
 use FlexCrm\Modules\Organization\Domain\OrgDomainEvent;
 use FlexCrm\Modules\Organization\Domain\OrgIdentifier;
 use FlexCrm\Modules\Organization\Domain\TreeMovePlanner;
@@ -23,10 +21,10 @@ use FlexCrm\Modules\Organization\Domain\TreeMovePlanner;
 final readonly class MoveCompanySubtreeAction
 {
     public function __construct(
-        private OrgTransactionPort $tx,
-        private CompanyRepositoryPort $companies,
-        private OrgOutboxPort $outbox,
-        private UuidGeneratorPort $uuids,
+        private OrgTransaction $tx,
+        private CompanyRepository $companies,
+        private OrgOutbox $outbox,
+        private UuidGenerator $uuids,
         private TreeMovePlanner $planner = new TreeMovePlanner(),
     ) {}
 
@@ -39,22 +37,22 @@ final readonly class MoveCompanySubtreeAction
 
         return $this->tx->run(function () use ($context, $id, $targetParentId): TreeMoveResult {
             if (!$this->tx->acquireAdvisoryXactLock(CreateCompanyAction::COMPANIES_LOCK_KEY)) {
-                throw new OrgConcurrencyException('Concurrent company hierarchy mutation in progress.');
+                throw OrganizationProblems::concurrencyConflict('Concurrent company hierarchy mutation in progress.');
             }
 
             $moving = $this->companies->findById($id);
             if ($moving === null) {
-                throw new OrgNotFoundException(sprintf('Company "%s" not found.', $id));
+                throw OrganizationProblems::nodeNotFound(sprintf('Company "%s" not found.', $id));
             }
             if ($moving->isHoldingRoot && $targetParentId !== null) {
-                throw new OrgValidationException('Holding root cannot be moved beneath another company.');
+                throw OrganizationProblems::validationFailed('Holding root cannot be moved beneath another company.');
             }
 
             $newParentPath = null;
             if ($targetParentId !== null) {
                 $targetParent = $this->companies->findById($targetParentId);
                 if ($targetParent === null) {
-                    throw new OrgNotFoundException(sprintf('Target parent company "%s" not found.', $targetParentId));
+                    throw OrganizationProblems::nodeNotFound(sprintf('Target parent company "%s" not found.', $targetParentId));
                 }
                 $newParentPath = $targetParent->path;
             }
@@ -71,7 +69,7 @@ final readonly class MoveCompanySubtreeAction
 
             $rewritten = $this->companies->updatePaths($id, $targetParentId, $plan['rewrites']);
             if ($rewritten !== count($plan['rewrites'])) {
-                throw new OrgValidationException('The current scope cannot update the complete company subtree.');
+                throw OrganizationProblems::validationFailed('The current scope cannot update the complete company subtree.');
             }
             $orgEpoch = $this->companies->currentOrgEpoch();
             $orderingSeq = max($orgEpoch, $this->companies->versionSequence($id));

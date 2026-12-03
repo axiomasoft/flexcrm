@@ -13,14 +13,14 @@ use FlexCrm\Modules\Sales\Application\Wakeups\Actions\SweepRelationsAction;
 use FlexCrm\Modules\Sales\Application\Wakeups\Ports\CrmWakeupRepository;
 use FlexCrm\Modules\Sales\Domain\Health\HealthScores;
 use FlexCrm\Modules\Tasks\Contracts\WakeupContext;
-use FlexCrm\Modules\Tasks\Contracts\WakeupHandlerInterface;
+use FlexCrm\Modules\Tasks\Contracts\WakeupHandler;
 use FlexCrm\Modules\Tasks\Domain\Wakeup\WakeupOutcome;
 use FlexCrm\Modules\Tasks\Domain\Wakeup\WakeupTypeRegistry;
 use Illuminate\Database\ConnectionInterface;
 use InvalidArgumentException;
 use LogicException;
 
-final readonly class CrmWakeupHandler implements WakeupHandlerInterface
+final readonly class CrmWakeupHandler implements WakeupHandler
 {
     public function __construct(
         private WakeupTypeRegistry $kind,

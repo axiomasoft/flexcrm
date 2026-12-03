@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\DocumentVault\Tests;
 
 use FlexChassis\Kernel\Database\TenantSqlTransaction;
-use FlexCrm\Modules\DocumentVault\Infrastructure\Crypto\FlexCrmKeyManagementPort;
+use FlexCrm\Modules\DocumentVault\Infrastructure\Crypto\FlexCrmKeyManagement;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Http\VaultDownloadController;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Http\VaultTusController;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Http\VaultUploadController;
@@ -72,7 +72,7 @@ final class DualGucRlsAndS21VendorMigrationTest extends TestCase
             self::assertContains('api/v1/files/stream/{grant}', $routes);
             self::assertContains('api/v1/files/uploads/complete', $routes);
             self::assertContains('api/v1/files/uploads/tus/{upload}', $routes);
-            $app->instance(FlexCrmKeyManagementPort::class, new FlexCrmKeyManagementPort(
+            $app->instance(FlexCrmKeyManagement::class, new FlexCrmKeyManagement(
                 FilesTestScope::COMPANY,
                 [FilesTestScope::COMPANY => random_bytes(32)],
             ));

@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Billing\Infrastructure\Storefront;
 
-use FlexCrm\Modules\Billing\Contracts\PiiCipherPort;
+use FlexCrm\Modules\Billing\Contracts\PiiCipher;
 use InvalidArgumentException;
 use RuntimeException;
 use SensitiveParameter;
 use SodiumException;
 
-final readonly class SodiumPiiCipherAdapter implements PiiCipherPort
+final readonly class SodiumPiiCipherAdapter implements PiiCipher
 {
     private string $cipherKey;
     private string $indexKey;

@@ -6,10 +6,9 @@ namespace FlexCrm\Modules\Commerce\Presentation\Http\Requests;
 
 use Brick\Math\Exception\MathException;
 use Closure;
-use FlexCrm\Modules\Sales\Contracts\CrmProblem;
-use FlexCrm\Modules\Organization\Contracts\HttpProblemException;
-use FlexCrm\Modules\Commerce\Domain\TenantCommerceException;
-use FlexCrm\Modules\Commerce\Infrastructure\CommercePersistenceProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Commerce\Infrastructure\CommercePersistenceErrorMapper;
+
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -22,17 +21,17 @@ final class CommerceHttpBoundary
     {
         try {
             return $next($request);
-        } catch (TenantCommerceException|CrmProblem|HttpProblemException $error) {
-            return $this->problem($error->errorCode, $error->status);
+        } catch (DomainProblem $error) {
+            return $this->problem($error->errorCode, $error->httpStatus());
         } catch (ValidationException|MathException) {
             return $this->problem('validation_failed', 422);
         } catch (Throwable $error) {
-            $problem = CommercePersistenceProblem::map($error);
+            $problem = CommercePersistenceErrorMapper::map($error);
             if ($problem === null) {
                 throw $error;
             }
 
-            return $this->problem($problem->errorCode, $problem->status);
+            return $this->problem($problem->errorCode, $problem->httpStatus());
         }
     }
 

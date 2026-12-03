@@ -10,7 +10,8 @@ use FlexCrm\Modules\AiMetering\Application\Ports\CreditReservations;
 use FlexCrm\Modules\AiMetering\Application\Ports\MeteringLedger;
 use FlexCrm\Modules\AiMetering\Application\Services\MeteringReservation;
 use FlexCrm\Modules\AiMetering\Application\Services\QuoteCredits;
-use FlexCrm\Modules\AiMetering\Domain\MeteringProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\AiMetering\Domain\Problems\AiMeteringProblems;
 use FlexCrm\Modules\AiMetering\Domain\MeteringRequest;
 use FlexCrm\Modules\AiMetering\Domain\MeteringResult;
 use stdClass;
@@ -40,14 +41,14 @@ final readonly class ReserveCreditsAction
         $reserve = $this->credits->prepareReserve($scope, $route, $intent->pending_credits_minor, $intent->external_effect_key);
 
         return $this->ledger->transaction($scope, $attempt, $request->deadline, function () use ($scope, $attempt, $request, $plan, $reserve): MeteringResult {
-            $record = $this->ledger->record($scope, $attempt) ?? throw MeteringProblem::unavailable();
+            $record = $this->ledger->record($scope, $attempt) ?? throw AiMeteringProblems::unavailable();
             $intent = $this->ledger->prepare($record, $request, 'reserve');
             if ($intent->state !== 'pending') {
                 return $this->result($intent, replayed: true);
             }
             $policy = $this->ledger->policy($scope);
             if ($policy->open_unknown_count >= $policy->max_unknown_in_flight) {
-                throw MeteringProblem::unavailable();
+                throw AiMeteringProblems::unavailable();
             }
             $route = $this->ledger->route($scope);
             $withinMonthlyCap = true;
@@ -61,8 +62,8 @@ final readonly class ReserveCreditsAction
                     && $withinMonthlyCap
                     && new DateTimeImmutable($plan['valid_until']) > new DateTimeImmutable()
                     ? $reserve($policy) : null;
-            } catch (MeteringProblem $error) {
-                if ($error->status !== 402) {
+            } catch (DomainProblem $error) {
+                if ($error->httpStatus() !== 402) {
                     throw $error;
                 }
                 $held = null;
@@ -93,6 +94,6 @@ final readonly class ReserveCreditsAction
             return new MeteringResult([], $replayed);
         }
 
-        return new MeteringResult($intent->result ?? throw MeteringProblem::unavailable(), $replayed);
+        return new MeteringResult($intent->result ?? throw AiMeteringProblems::unavailable(), $replayed);
     }
 }

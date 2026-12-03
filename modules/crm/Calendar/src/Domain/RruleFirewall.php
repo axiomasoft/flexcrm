@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Calendar\Domain;
 
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Calendar\Domain\Problems\CalendarProblems;
 use DateTimeImmutable;
 use DateTimeZone;
 
@@ -78,9 +80,9 @@ final class RruleFirewall
         return $date;
     }
 
-    public static function invalid(): CalendarProblem
+    public static function invalid(): DomainProblem
     {
-        return new CalendarProblem('cal.rrule.dos_or_invalid', 422, 'Invalid or excessive recurrence rule.');
+        return CalendarProblems::fromCode('cal.rrule.dos_or_invalid', 422, 'Invalid or excessive recurrence rule.');
     }
 
     private function bounded(string $value, int $max): bool

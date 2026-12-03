@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Billing\Application;
 
 use DateTimeImmutable;
-use FlexCrm\Modules\Billing\Contracts\FinancialAdmissionPort;
-use FlexCrm\Modules\Billing\Domain\BillingAdmissionDeniedException;
+use FlexCrm\Modules\Billing\Contracts\FinancialAdmission;
+use FlexCrm\Modules\Billing\Domain\Problems\BillingProblems;
 use FlexCrm\Modules\Billing\Domain\BillingScope;
 use FlexCrm\Modules\Billing\Domain\FinancialAdmissionGuard;
 use Psr\Clock\ClockInterface;
@@ -14,7 +14,7 @@ use Psr\Clock\ClockInterface;
 final readonly class VerifyAdmissionTokenHandler
 {
     public function __construct(
-        private FinancialAdmissionPort $tokens,
+        private FinancialAdmission $tokens,
         private FinancialAdmissionGuard $guard,
         private ClockInterface $clock,
         private string $processRef,
@@ -24,7 +24,7 @@ final readonly class VerifyAdmissionTokenHandler
     public function handle(BillingScope $scope, string $mode): array
     {
         if ($this->processRef === '') {
-            throw new BillingAdmissionDeniedException('Financial admission process is unconfigured.');
+            throw BillingProblems::admissionDenied('Financial admission process is unconfigured.');
         }
 
         $claims = $this->tokens->readClaims();

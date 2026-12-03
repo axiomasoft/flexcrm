@@ -9,7 +9,8 @@ use DateTimeImmutable;
 use FlexCrm\Modules\Workflows\Application\Approval\AbsenceLookup;
 use FlexCrm\Modules\Workflows\Application\Approval\ApproverDirectory;
 use FlexCrm\Modules\Workflows\Domain\Approval\ApprovalSpec;
-use FlexCrm\Modules\Workflows\Domain\Runtime\WorkflowProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Workflows\Domain\Problems\WorkflowsProblems;
 use Illuminate\Database\ConnectionInterface;
 
 final readonly class ApproverResolver
@@ -27,7 +28,7 @@ final readonly class ApproverResolver
     {
         // Leased wakeups can resolve only from the company directory because they run in Tx1.
         if (!$allowLocalOnly && $this->absence->available()) {
-            throw new WorkflowProblem('APPROVER_PREPARATION_REQUIRED');
+            throw WorkflowsProblems::fromCode('APPROVER_PREPARATION_REQUIRED');
         }
 
         return $this->resolve(static fn (Closure $work): mixed => $work($db), $company, $initiator, $department, $spec, false, $excluded);
@@ -41,7 +42,7 @@ final readonly class ApproverResolver
             $candidates = $read(fn (ConnectionInterface $db): array => $this->directory->candidates($db, $company, $initiator, $department, $approver));
             $slot = $this->select($read, $company, $initiator, $spec->forbidSelf, $candidates, $excluded, $checkAbsence);
             if ($slot === null) {
-                throw new WorkflowProblem('NO_ELIGIBLE_APPROVER');
+                throw WorkflowsProblems::fromCode('NO_ELIGIBLE_APPROVER');
             }
             $slots[] = $slot + ['weight' => $approver['weight'], 'spec' => $approver];
             $excluded[] = $slot['effective_user_id'];
@@ -61,7 +62,7 @@ final readonly class ApproverResolver
             while ($current !== null && !in_array($current, $excluded, true) && (!$forbidSelf || $current !== $initiator)
                 && $read(fn (ConnectionInterface $db): bool => $this->directory->isActive($db, $company, $current))) {
                 if (isset($visited[$current]) || count($visited) > 3) {
-                    throw new WorkflowProblem('OOO_CHAIN_CYCLE');
+                    throw WorkflowsProblems::fromCode('OOO_CHAIN_CYCLE');
                 }
                 $visited[$current] = true;
                 $absence = $checkAbsence ? $this->absence->active($company, $current, $now) : null;

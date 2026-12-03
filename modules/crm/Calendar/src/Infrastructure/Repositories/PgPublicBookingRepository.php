@@ -6,7 +6,8 @@ namespace FlexCrm\Modules\Calendar\Infrastructure\Repositories;
 
 use DateTimeImmutable;
 use FlexCrm\Modules\Calendar\Contracts\PublicBookingStore;
-use FlexCrm\Modules\Calendar\Domain\CalendarProblem;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Calendar\Domain\Problems\CalendarProblems;
 use Illuminate\Database\Connection;
 use Illuminate\Support\Str;
 
@@ -16,13 +17,13 @@ final class PgPublicBookingRepository implements PublicBookingStore
     {
         $resolved = $db->selectOne('SELECT * FROM office_ops.resolve_public_booking_token(?)', [$token], false);
         if ($resolved === null || $resolved->company_id !== $company) {
-            throw CalendarProblem::missing();
+            throw CalendarProblems::missing();
         }
 
         return $db->table('office_ops.cal_booking_types')->useWritePdo()->where([
             'id' => $resolved->booking_type_id, 'company_id' => $company, 'is_public' => true, 'public_token' => hash('sha256', $token),
         ])->selectRaw('*, to_json(fixed_host_user_ids) AS fixed_hosts')
-            ->when($lock, static fn ($query) => $query->lockForUpdate())->first() ?? throw CalendarProblem::missing();
+            ->when($lock, static fn ($query) => $query->lockForUpdate())->first() ?? throw CalendarProblems::missing();
     }
 
     public function hostBusy(Connection $db, string $company, array $hosts, DateTimeImmutable $from, DateTimeImmutable $until): array
@@ -55,7 +56,7 @@ final class PgPublicBookingRepository implements PublicBookingStore
             $key = unpack('N', hash('sha256', $company.'|'.$host, true))[1];
             if ($db->scalar('SELECT pg_catalog.pg_try_advisory_xact_lock(9030, ?::integer)',
                 [$key > 2147483647 ? $key - 4294967296 : $key], false) !== true) {
-                throw CalendarProblem::contention();
+                throw CalendarProblems::contention();
             }
         }
         $db->table('office_ops.cal_booking_holds')->where('company_id', $company)
@@ -91,14 +92,14 @@ final class PgPublicBookingRepository implements PublicBookingStore
                 'guest_capability_hash' => $hash])->orderBy('id')->lockForUpdate()
             ->selectRaw('*, held_until > pg_catalog.clock_timestamp() AS still_held')->get();
         if ($rows->isEmpty()) {
-            throw CalendarProblem::missing();
+            throw CalendarProblems::missing();
         }
         foreach ($rows as $hold) {
             if ($hold->status === 'confirmed') {
                 continue;
             }
             if ($hold->status !== 'held' || !$hold->still_held) {
-                throw new CalendarProblem('cal.booking.hold_expired', 409, 'The booking hold has expired.');
+                throw CalendarProblems::fromCode('cal.booking.hold_expired', 409, 'The booking hold has expired.');
             }
             $consent = (string) Str::uuid7();
             $db->table('office_ops.cal_booking_consents')->insert([

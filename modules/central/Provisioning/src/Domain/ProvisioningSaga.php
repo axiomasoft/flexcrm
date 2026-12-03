@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Provisioning\Domain;
 
+use FlexCrm\Modules\Provisioning\Domain\Problems\ProvisioningProblems;
 use LogicException;
 
 final readonly class ProvisioningSaga
@@ -43,7 +44,7 @@ final readonly class ProvisioningSaga
     public static function assertUnactivated(object $account): void
     {
         if ($account->activated_at !== null || $account->status !== 'provisioning') {
-            throw new ActivatedDatabaseDropForbiddenException('Account is ineligible for unactivated database compensation.');
+            throw ProvisioningProblems::activatedDatabaseDropForbidden();
         }
     }
 

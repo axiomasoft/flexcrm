@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Infrastructure\Repositories;
 
-use FlexCrm\Modules\Organization\Application\Ports\DepartmentMemberRepositoryPort;
+use FlexCrm\Modules\Organization\Application\Ports\DepartmentMemberRepository;
 use FlexCrm\Modules\Organization\Contracts\Data\DepartmentMemberRecord;
 use FlexCrm\Modules\Organization\Infrastructure\Persistence\PgConnectionResolver;
 
-readonly class PgDepartmentMemberRepository implements DepartmentMemberRepositoryPort
+readonly class PgDepartmentMemberRepository implements DepartmentMemberRepository
 {
     public function __construct(
         private PgConnectionResolver $connections,

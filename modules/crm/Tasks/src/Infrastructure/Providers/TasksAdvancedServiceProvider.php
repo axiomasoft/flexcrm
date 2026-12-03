@@ -11,7 +11,7 @@ use FlexCrm\Modules\Tasks\Application\Recurrence\Ports\RecurrenceInstancePublish
 use FlexCrm\Modules\Tasks\Application\Recurrence\Ports\RecurrenceRepository;
 use FlexCrm\Modules\Tasks\Application\Template\Ports\TaskTemplateRepository;
 use FlexCrm\Modules\Tasks\Application\Wakeups\RecurrenceMaterializeWakeupHandler;
-use FlexCrm\Modules\Tasks\Domain\Template\BusinessCalendarContract;
+use FlexCrm\Modules\Tasks\Domain\Template\BusinessCalendar;
 use FlexCrm\Modules\Tasks\Domain\Template\RussianProductionCalendar2026;
 use FlexCrm\Modules\Tasks\Infrastructure\Persistence\Repositories\PgDependencyRepository;
 use FlexCrm\Modules\Tasks\Infrastructure\Persistence\Repositories\PgRecurrenceRepository;
@@ -33,7 +33,7 @@ final class TasksAdvancedServiceProvider extends ServiceProvider
         ] as $port => $adapter) {
             $this->app->bind($port, $adapter);
         }
-        $this->app->bindIf(BusinessCalendarContract::class, RussianProductionCalendar2026::class);
+        $this->app->bindIf(BusinessCalendar::class, RussianProductionCalendar2026::class);
         $this->app->tag(RecurrenceMaterializeWakeupHandler::class, WakeupAndViewsServiceProvider::HANDLERS);
     }
 

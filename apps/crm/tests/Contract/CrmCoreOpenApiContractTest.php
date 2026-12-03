@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\Crm\Contract;
 
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Sales\Presentation\Wire\CrmWireOperationCatalog;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Contracts\Foundation\Application as ApplicationContract;
@@ -21,7 +22,7 @@ use Symfony\Component\Yaml\Yaml;
 
 require_once dirname(__DIR__, 4).'/packages/runtime/src/bootstrap.php';
 foreach ([
-    'Contracts/CrmProblem',
+    'Contracts/DomainProblem',
     'Application/Consent/Ports/MarketingConsentStore',
     'Application/Consent/Services/MarketingConsentService',
     'Application/Consent/SuppressionReason',

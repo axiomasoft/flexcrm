@@ -8,12 +8,12 @@ use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\SmartProcesses\Application\Projection\Ports\ProjectionRepository;
 use FlexCrm\Modules\SmartProcesses\Domain\Schema\CustomFieldValidator;
 use FlexCrm\Modules\Tasks\Contracts\WakeupContext;
-use FlexCrm\Modules\Tasks\Contracts\WakeupHandlerInterface;
+use FlexCrm\Modules\Tasks\Contracts\WakeupHandler;
 use FlexCrm\Modules\Tasks\Domain\Wakeup\WakeupOutcome;
 use FlexCrm\Modules\Tasks\Domain\Wakeup\WakeupTypeRegistry;
 use Illuminate\Database\ConnectionInterface;
 
-final readonly class IndexBackfillHandler implements WakeupHandlerInterface
+final readonly class IndexBackfillHandler implements WakeupHandler
 {
     public function __construct(private ProjectionRepository $repository, private IndexBackfillSchedule $schedule) {}
 
