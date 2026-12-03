@@ -4,9 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\SavedViews\Domain\Contracts;
 
-use FlexCrm\Modules\SavedViews\Domain\ValueObjects\WakeupIntent;
 use FlexCrm\Sdk\Operations\OperationContext;
-use Illuminate\Database\ConnectionInterface;
 
 /**
  * Universal platform wakeup dispatcher (zero Tasks coupling, zero PG LISTEN/NOTIFY).
@@ -17,7 +15,6 @@ interface WakeupDispatcher
     public function dispatch(
         WakeupIntent $intent,
         OperationContext $ctx,
-        ?ConnectionInterface $db = null,
     ): string;
 
     /**
@@ -28,7 +25,6 @@ interface WakeupDispatcher
     public function dispatchBatch(
         array $intents,
         OperationContext $ctx,
-        ?ConnectionInterface $db = null,
     ): array;
 
     /**
@@ -40,6 +36,5 @@ interface WakeupDispatcher
         ?string $cursor,
         int $batchSize,
         OperationContext $ctx,
-        ?ConnectionInterface $db = null,
     ): array;
 }

@@ -25,16 +25,12 @@ final readonly class SavedViewResponseProjector
     #[\NoDiscard]
     public function projectExecution(ExecuteSavedViewOutput $output): array
     {
-        $maskedLookup = array_fill_keys($output->maskedFields, true);
-        $hiddenLookup = array_fill_keys($output->strippedHiddenFields, true);
+        $maskedLookup = array_fill_keys($output->_fls_masked_fields, true);
 
         $projectedRows = [];
         foreach ($output->rows as $row) {
             $cleanRow = [];
             foreach ($row as $field => $value) {
-                if (isset($hiddenLookup[$field])) {
-                    continue;
-                }
                 if (isset($maskedLookup[$field])) {
                     $cleanRow[$field] = '***';
 
@@ -51,7 +47,7 @@ final readonly class SavedViewResponseProjector
             'view_type' => $output->viewType,
             'rows' => $projectedRows,
             'next_cursor' => $output->nextCursor,
-            '_fls_masked_fields' => $output->maskedFields,
+            '_fls_masked_fields' => $output->_fls_masked_fields,
         ];
     }
 }

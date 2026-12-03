@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\SavedViews\Infrastructure\Persistence;
 
 use FlexCrm\Modules\SavedViews\Domain\Contracts\EntityFieldCatalog;
-use FlexCrm\Modules\SavedViews\Domain\ValueObjects\EntityFieldDefinition;
+use FlexCrm\Modules\SavedViews\Domain\Contracts\EntityFieldDefinition;
 use FlexCrm\Sdk\Entity\EntityTypeKey;
 
 /**

@@ -1145,7 +1145,7 @@
             "cell": "crm",
             "phase": "core_cells",
             "path": "apps/crm/database/migrations/2026_12_03_000002_create_views_schema.php",
-            "checksum_sha256": "1be7d3092d200bb4ae6b55681c62f95b317c533fef4f5115b1079746e69dd225",
+            "checksum_sha256": "d019b1ca7f9bb4e27f8716a1417a2bd8fd1b817c2748b6da915822f1704d18b6",
             "target_schemas": [
                 "views"
             ],

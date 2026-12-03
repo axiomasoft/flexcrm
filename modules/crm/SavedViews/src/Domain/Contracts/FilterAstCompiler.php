@@ -5,9 +5,6 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\SavedViews\Domain\Contracts;
 
 use DateTimeImmutable;
-use FlexCrm\Modules\SavedViews\Domain\ValueObjects\CompiledFilterQuery;
-use FlexCrm\Modules\SavedViews\Domain\ValueObjects\CursorPage;
-use FlexCrm\Modules\SavedViews\Domain\ValueObjects\SanitizedViewQuery;
 use FlexCrm\Sdk\Entity\EntityTypeKey;
 
 /**

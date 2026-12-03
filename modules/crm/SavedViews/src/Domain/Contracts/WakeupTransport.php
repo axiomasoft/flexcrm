@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\SavedViews\Domain\Contracts;
 
-use FlexCrm\Modules\SavedViews\Domain\ValueObjects\WakeupIntent;
-
 /**
  * Non-PG-LISTEN/NOTIFY transport sink for wakeup scheduling and cursor polling (Redis Streams / Reverb / Outbox).
  */

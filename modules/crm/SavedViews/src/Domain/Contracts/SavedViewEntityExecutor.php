@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\SavedViews\Domain\Contracts;
 
-use FlexCrm\Modules\SavedViews\Domain\ValueObjects\CompiledFilterQuery;
-use FlexCrm\Modules\SavedViews\Domain\ValueObjects\CursorPage;
 use FlexCrm\Sdk\Entity\EntityTypeKey;
 use FlexCrm\Sdk\Operations\OperationContext;
 

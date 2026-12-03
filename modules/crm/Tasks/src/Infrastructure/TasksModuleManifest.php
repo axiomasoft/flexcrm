@@ -4,13 +4,12 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Tasks\Infrastructure;
 
-use FlexCrm\Modules\SavedViews\Domain\Contracts\SavedViewExecutorRegistry;
-use FlexCrm\Modules\SavedViews\Domain\Contracts\WakeupDispatcher;
-use FlexCrm\Modules\SavedViews\Domain\ValueObjects\EntityFieldDefinition;
+use FlexCrm\Modules\SavedViews\Domain\Contracts\EntityFieldDefinition;
 use FlexCrm\Modules\SavedViews\Infrastructure\Persistence\InMemoryEntityFieldCatalog;
 use FlexCrm\Modules\SavedViews\Infrastructure\SavedViewsModuleManifest;
 use FlexCrm\Modules\Tasks\Infrastructure\Panels\TasksSavedViewEntityExecutor;
 use FlexCrm\Modules\Tasks\Infrastructure\Providers\TasksCoreServiceProvider;
+use FlexCrm\Modules\Tasks\Infrastructure\Providers\WakeupAndViewsServiceProvider;
 use FlexCrm\Sdk\Entity\DiscussionProfile;
 use FlexCrm\Sdk\Entity\DriveProfile;
 use FlexCrm\Sdk\Entity\EntityTypeContributor;
@@ -29,7 +28,7 @@ use Illuminate\Support\ServiceProvider;
  */
 final class TasksModuleManifest extends ServiceProvider implements ModuleManifest, EntityTypeContributor
 {
-    public const string WAKEUP_HANDLERS_TAG = SavedViewsModuleManifest::WAKEUP_HANDLERS_TAG;
+    public const string WAKEUP_HANDLERS_TAG = WakeupAndViewsServiceProvider::HANDLERS;
 
     public function __construct(mixed $app = null)
     {
@@ -69,12 +68,6 @@ final class TasksModuleManifest extends ServiceProvider implements ModuleManifes
                     new EntityFieldDefinition('completed_at', 'completed_at', 'timestamptz'),
                 ],
             );
-        }
-
-        if ($this->app->bound(SavedViewExecutorRegistry::class) && $this->app->bound(WakeupDispatcher::class)) {
-            // Ensure consumer wiring resolves SavedViews platform contracts cleanly
-            $this->app->make(SavedViewExecutorRegistry::class);
-            $this->app->make(WakeupDispatcher::class);
         }
     }
 

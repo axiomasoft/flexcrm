@@ -7,15 +7,16 @@ namespace FlexCrm\Modules\SavedViews\Application\Services;
 use Closure;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCrm\Modules\SavedViews\Domain\Contracts\CursorPage;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\FieldPolicyResolver;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\FilterAstCompiler;
+use FlexCrm\Modules\SavedViews\Domain\Contracts\FilterQuerySpec;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\SavedViewExecutorRegistry;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\SavedViewRepository;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\SavedViewShareRepository;
 use FlexCrm\Modules\SavedViews\Domain\Entities\SavedView;
+use FlexCrm\Modules\SavedViews\Domain\Entities\SavedViewShare;
 use FlexCrm\Modules\SavedViews\Domain\Services\ViewAstFlsSanitizer;
-use FlexCrm\Modules\SavedViews\Domain\ValueObjects\CursorPage;
-use FlexCrm\Modules\SavedViews\Domain\ValueObjects\FilterQuerySpec;
 use FlexCrm\Modules\SavedViews\Domain\ValueObjects\FlsQuerySanitizeMode;
 use FlexCrm\Modules\SavedViews\Domain\ValueObjects\ShareTargetKind;
 use FlexCrm\Sdk\Attributes\ExposeWire;
@@ -56,8 +57,8 @@ final readonly class SavedViewExecutionService
         OperationContext $ctx,
         ?FilterQuerySpec $adHocOverride = null,
     ): array {
-        $view = $this->views->findById($viewId);
-        if ($view === null) {
+        $viewRecord = $this->views->findById($viewId);
+        if ($viewRecord === null) {
             throw new DomainProblem(
                 category: ProblemCategory::NotFound,
                 errorCode: 'views.not_found',
@@ -65,6 +66,7 @@ final readonly class SavedViewExecutionService
                 context: ['view_id' => $viewId],
             );
         }
+        $view = SavedView::fromRecord($viewRecord);
 
         $this->assertViewReadable($view, $ctx);
         $this->assertWireBudget($ctx);
@@ -85,9 +87,24 @@ final readonly class SavedViewExecutionService
         $executor = $this->executors->resolve($view->entityType);
         $result = $executor->execute($view->entityType, $compiled, $clampedPage, $ctx);
 
+        $maskedLookup = array_fill_keys($sanitized->maskedFields, true);
+        $hiddenLookup = array_fill_keys($sanitized->strippedHiddenFields, true);
+        $projectedRows = [];
+        foreach ($result['rows'] as $row) {
+            $cleanRow = [];
+            foreach ($row as $field => $value) {
+                $fieldKey = (string) $field;
+                if (isset($hiddenLookup[$fieldKey])) {
+                    continue;
+                }
+                $cleanRow[$fieldKey] = isset($maskedLookup[$fieldKey]) ? '***' : $value;
+            }
+            $projectedRows[] = $cleanRow;
+        }
+
         return [
             'view' => $view,
-            'rows' => $result['rows'],
+            'rows' => $projectedRows,
             'next_cursor' => $result['next_cursor'],
             'masked_fields' => $sanitized->maskedFields,
             'stripped_hidden_fields' => $sanitized->strippedHiddenFields,
@@ -118,7 +135,8 @@ final readonly class SavedViewExecutionService
             );
         }
 
-        foreach ($this->shares->findByViewId($view->id) as $share) {
+        foreach ($this->shares->findByViewId($view->id) as $shareRecord) {
+            $share = SavedViewShare::fromRecord($shareRecord);
             $matched = match ($share->targetKind) {
                 ShareTargetKind::User => strtolower($share->targetRef) === strtolower($ctx->actorUserId->value),
                 ShareTargetKind::Role => $ctx->activeRoleId !== null

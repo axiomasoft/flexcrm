@@ -8,13 +8,13 @@ use DateTimeImmutable;
 use DateTimeZone;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCrm\Modules\SavedViews\Domain\Contracts\CompiledFilterQuery;
+use FlexCrm\Modules\SavedViews\Domain\Contracts\CursorPage;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\EntityFieldCatalog;
+use FlexCrm\Modules\SavedViews\Domain\Contracts\EntityFieldDefinition;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\FilterAstCompiler;
-use FlexCrm\Modules\SavedViews\Domain\ValueObjects\CompiledFilterQuery;
-use FlexCrm\Modules\SavedViews\Domain\ValueObjects\CursorPage;
-use FlexCrm\Modules\SavedViews\Domain\ValueObjects\EntityFieldDefinition;
-use FlexCrm\Modules\SavedViews\Domain\ValueObjects\FilterNode;
-use FlexCrm\Modules\SavedViews\Domain\ValueObjects\SanitizedViewQuery;
+use FlexCrm\Modules\SavedViews\Domain\Contracts\FilterNode;
+use FlexCrm\Modules\SavedViews\Domain\Contracts\SanitizedViewQuery;
 use FlexCrm\Sdk\Entity\EntityTypeKey;
 
 /**
@@ -84,7 +84,7 @@ final readonly class PgFilterAstCompiler implements FilterAstCompiler
             $projectedKeys[] = $def->fieldKey;
         }
 
-        $whereSql = $this->compileNode($entityType, $spec->filter, $creatorTz, $now, $bindings);
+        $whereSql = $this->compileNode($entityType, $spec->filter, $creatorTz, $now, $bindings, $maskedSet);
 
         $orderParts = [];
         /** @var list<array{expr: string, pgType: string, dir: string}> $seekCols */
@@ -146,6 +146,7 @@ final readonly class PgFilterAstCompiler implements FilterAstCompiler
 
     /**
      * @param list<string|int|bool|null> $bindings
+     * @param array<string, true> $maskedSet
      */
     private function compileNode(
         EntityTypeKey $entityType,
@@ -153,6 +154,7 @@ final readonly class PgFilterAstCompiler implements FilterAstCompiler
         DateTimeZone $creatorTz,
         DateTimeImmutable $nowInCreatorTz,
         array &$bindings,
+        array $maskedSet = [],
     ): string {
         if ($node->isGroup()) {
             if ($node->items === []) {
@@ -162,7 +164,7 @@ final readonly class PgFilterAstCompiler implements FilterAstCompiler
             $glue = strtoupper($node->combinator ?? 'and');
             $parts = [];
             foreach ($node->items as $child) {
-                $parts[] = $this->compileNode($entityType, $child, $creatorTz, $nowInCreatorTz, $bindings);
+                $parts[] = $this->compileNode($entityType, $child, $creatorTz, $nowInCreatorTz, $bindings, $maskedSet);
             }
 
             return '('.implode(' '.$glue.' ', $parts).')';
@@ -185,6 +187,15 @@ final readonly class PgFilterAstCompiler implements FilterAstCompiler
                 category: ProblemCategory::Validation,
                 errorCode: 'views.field_not_filterable',
                 detail: sprintf('Field "%s" is not filterable.', $fieldKey),
+            );
+        }
+
+        if (isset($maskedSet[$fieldKey]) && $def->conditionalFlsSql === null) {
+            throw new DomainProblem(
+                category: ProblemCategory::Authorization,
+                errorCode: 'views.fls_masked_field_forbidden',
+                detail: sprintf('Filter field "%s" is masked by field-level security policy and cannot be queried.', $fieldKey),
+                context: ['field' => $fieldKey, 'clause' => 'filter'],
             );
         }
 
@@ -425,7 +436,7 @@ final readonly class PgFilterAstCompiler implements FilterAstCompiler
             return sprintf('CASE WHEN %s THEN %s ELSE NULL END AS "%s"', $def->conditionalFlsSql, $col, $def->fieldKey);
         }
         if ($isMasked) {
-            return sprintf('%s AS "%s"', $col, $def->fieldKey);
+            return sprintf("'***'::text AS \"%s\"", $def->fieldKey);
         }
 
         return $def->fieldKey === $def->columnName ? $col : sprintf('%s AS "%s"', $col, $def->fieldKey);
@@ -438,7 +449,7 @@ final readonly class PgFilterAstCompiler implements FilterAstCompiler
             return sprintf('(CASE WHEN %s THEN %s ELSE NULL END)', $def->conditionalFlsSql, $col);
         }
         if ($isMasked) {
-            return sprintf('(CASE WHEN TRUE THEN %s ELSE NULL END)', $col);
+            return 'NULL';
         }
 
         return $col;

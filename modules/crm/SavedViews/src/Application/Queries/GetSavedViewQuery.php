@@ -9,6 +9,7 @@ use FlexChassis\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\SavedViewRepository;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\SavedViewShareRepository;
 use FlexCrm\Modules\SavedViews\Domain\Entities\SavedView;
+use FlexCrm\Modules\SavedViews\Domain\Entities\SavedViewShare;
 use FlexCrm\Modules\SavedViews\Domain\ValueObjects\ShareTargetKind;
 use FlexCrm\Sdk\Attributes\ExposeMcp;
 use FlexCrm\Sdk\Attributes\ExposeRest;
@@ -48,8 +49,8 @@ final readonly class GetSavedViewQuery
     #[\NoDiscard]
     public function execute(GetSavedViewInput $input, OperationContext $ctx): GetSavedViewOutput
     {
-        $view = $this->views->findById($input->viewId);
-        if ($view === null) {
+        $viewRecord = $this->views->findById($input->viewId);
+        if ($viewRecord === null) {
             throw new DomainProblem(
                 category: ProblemCategory::NotFound,
                 errorCode: 'views.not_found',
@@ -57,8 +58,12 @@ final readonly class GetSavedViewQuery
                 context: ['view_id' => $input->viewId],
             );
         }
+        $view = SavedView::fromRecord($viewRecord);
 
-        $viewShares = $this->shares->findByViewId($view->id);
+        $viewShares = array_map(
+            static fn (array $record): SavedViewShare => SavedViewShare::fromRecord($record),
+            $this->shares->findByViewId($view->id),
+        );
         if (! $this->isReadable($view, $viewShares, $ctx)) {
             throw new DomainProblem(
                 category: ProblemCategory::Authorization,
@@ -72,7 +77,7 @@ final readonly class GetSavedViewQuery
     }
 
     /**
-     * @param list<\FlexCrm\Modules\SavedViews\Domain\Entities\SavedViewShare> $shares
+     * @param list<SavedViewShare> $shares
      */
     private function isReadable(SavedView $view, array $shares, OperationContext $ctx): bool
     {

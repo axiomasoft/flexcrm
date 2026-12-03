@@ -7,6 +7,7 @@ namespace FlexCrm\Modules\SavedViews\Application\Actions;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\SavedViewRepository;
+use FlexCrm\Modules\SavedViews\Domain\Entities\SavedView;
 use FlexCrm\Sdk\Attributes\ExposeMcp;
 use FlexCrm\Sdk\Attributes\ExposeRest;
 use FlexCrm\Sdk\Attributes\ExposeWire;
@@ -43,8 +44,8 @@ final readonly class DeleteSavedViewAction
     #[\NoDiscard]
     public function execute(DeleteSavedViewInput $input, OperationContext $ctx): DeleteSavedViewOutput
     {
-        $existing = $this->views->findById($input->viewId);
-        if ($existing === null) {
+        $existingRecord = $this->views->findById($input->viewId);
+        if ($existingRecord === null) {
             throw new DomainProblem(
                 category: ProblemCategory::NotFound,
                 errorCode: 'views.not_found',
@@ -52,6 +53,7 @@ final readonly class DeleteSavedViewAction
                 context: ['view_id' => $input->viewId],
             );
         }
+        $existing = SavedView::fromRecord($existingRecord);
 
         if (! $existing->isOwnedBy($ctx->actorUserId->value)) {
             throw new DomainProblem(

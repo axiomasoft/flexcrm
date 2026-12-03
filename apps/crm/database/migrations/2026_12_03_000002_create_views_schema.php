@@ -74,7 +74,10 @@ return new class extends FlexTenantMigration
                 saved_view_id uuid NOT NULL REFERENCES views.saved_views(id) ON DELETE CASCADE,
                 company_id uuid NOT NULL,
                 target_kind text COLLATE "C" NOT NULL CHECK (target_kind IN ('role', 'department', 'user', 'company')),
-                target_ref text NOT NULL CHECK (pg_catalog.length(target_ref) BETWEEN 1 AND 256),
+                target_ref text NOT NULL CHECK (
+                    pg_catalog.length(target_ref) BETWEEN 1 AND 256
+                    AND (target_kind <> 'department' OR target_ref ~ '^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)*$')
+                ),
                 can_edit boolean NOT NULL DEFAULT false,
                 UNIQUE (saved_view_id, target_kind, target_ref)
             );
@@ -92,6 +95,29 @@ return new class extends FlexTenantMigration
 
             CREATE INDEX IF NOT EXISTS idx_views_saved_view_pins_order
                 ON views.saved_view_pins (company_id, user_id, sort_order, saved_view_id);
+
+            CREATE OR REPLACE FUNCTION views.is_saved_view_owner(
+                p_saved_view_id uuid,
+                p_company_id uuid,
+                p_actor_user_id uuid
+            ) RETURNS boolean
+            LANGUAGE sql
+            STABLE
+            SECURITY DEFINER
+            SET search_path = pg_catalog
+            AS $$
+                SELECT EXISTS (
+                    SELECT 1
+                      FROM views.saved_views v
+                     WHERE v.id = p_saved_view_id
+                       AND v.company_id = p_company_id
+                       AND v.owner_user_id = p_actor_user_id
+                );
+            $$;
+
+            ALTER FUNCTION views.is_saved_view_owner(uuid, uuid, uuid) OWNER TO crm_core_owner;
+            REVOKE ALL ON FUNCTION views.is_saved_view_owner(uuid, uuid, uuid) FROM PUBLIC;
+            GRANT EXECUTE ON FUNCTION views.is_saved_view_owner(uuid, uuid, uuid) TO crm_core_runtime, crm_core_worker;
             SQL);
 
         $accountBoundExpr = RlsPolicyBuilder::gucUuidExpr('flexcrm.account_id');
@@ -161,9 +187,12 @@ return new class extends FlexTenantMigration
         );
 
         $savedViewsUpdateCheck = sprintf(
-            '(%s IS NOT NULL AND "company_id" = %s)',
+            '(%s IS NOT NULL AND "company_id" = %s AND (("owner_user_id" = %s AND (SELECT views.is_saved_view_owner("id", "company_id", %s))) OR ("visibility" = \'shared\' AND (SELECT views.is_saved_view_owner("id", "company_id", "owner_user_id")) AND %s)))',
             $accountBoundExpr,
             $activeCompanyExpr,
+            $actorExpr,
+            $actorExpr,
+            $shareMatchExpr('AND s.can_edit = true'),
         );
 
         $savedViewsDelete = sprintf(
@@ -186,7 +215,15 @@ return new class extends FlexTenantMigration
             )
             ->applyToTable();
 
-        // saved_view_shares SELECT never queries saved_views to avoid RLS policy recursion (42P17)
+        // Allow crm_core_owner (subject to FORCE RLS) to read saved_views inside views.is_saved_view_owner()
+        // without querying saved_view_shares, preventing 42P17 RLS recursion while keeping fail-closed scope isolation.
+        $db->statement(sprintf(
+            'CREATE POLICY "saved_views_owner_select" ON "views"."saved_views" AS PERMISSIVE FOR SELECT TO "crm_core_owner" USING ((%s IS NOT NULL AND "company_id" = %s));',
+            $accountBoundExpr,
+            $activeCompanyExpr,
+        ));
+
+        // saved_view_shares SELECT and write policies never trigger saved_views RLS recursion (42P17)
         $sharesSelect = sprintf(
             '(%s IS NOT NULL AND ("company_id" = %s OR "company_id" = ANY(%s::uuid[])))',
             $accountBoundExpr,
@@ -195,7 +232,7 @@ return new class extends FlexTenantMigration
         );
 
         $sharesWrite = sprintf(
-            '(%s IS NOT NULL AND "company_id" = %s AND EXISTS (SELECT 1 FROM views.saved_views v WHERE v.id = views.saved_view_shares.saved_view_id AND v.company_id = views.saved_view_shares.company_id AND v.owner_user_id = %s))',
+            '(%s IS NOT NULL AND "company_id" = %s AND (SELECT views.is_saved_view_owner("saved_view_id", "company_id", %s)))',
             $accountBoundExpr,
             $activeCompanyExpr,
             $actorExpr,
@@ -300,6 +337,7 @@ return new class extends FlexTenantMigration
             DROP TABLE IF EXISTS views.saved_view_pins;
             DROP TABLE IF EXISTS views.saved_view_shares;
             DROP TABLE IF EXISTS views.saved_views;
+            DROP FUNCTION IF EXISTS views.is_saved_view_owner(uuid, uuid, uuid);
             DROP SCHEMA IF EXISTS views;
             SQL);
     }

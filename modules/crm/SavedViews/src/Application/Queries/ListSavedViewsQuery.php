@@ -62,9 +62,12 @@ final readonly class ListSavedViewsQuery
             }
         }
 
-        $fetched = $this->views->listVisible($entityType, $input->cursor, $limit + 1);
-        $hasMore = count($fetched) > $limit;
-        $slice = array_slice($fetched, 0, $limit);
+        $fetchedRecords = $this->views->listVisible($entityType, $input->cursor, $limit + 1);
+        $hasMore = count($fetchedRecords) > $limit;
+        $slice = array_map(
+            static fn (array $record): SavedView => SavedView::fromRecord($record),
+            array_slice($fetchedRecords, 0, $limit),
+        );
 
         $items = array_map(
             static fn (SavedView $view): array => [

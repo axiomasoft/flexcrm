@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\SavedViews\Tests\Unit;
 
 use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\SavedViews\Domain\Contracts\FilterQuerySpec;
 use FlexCrm\Modules\SavedViews\Domain\Services\ViewAstFlsSanitizer;
-use FlexCrm\Modules\SavedViews\Domain\ValueObjects\FilterQuerySpec;
 use FlexCrm\Modules\SavedViews\Domain\ValueObjects\FlsQuerySanitizeMode;
 use FlexCrm\Sdk\Access\FieldAccessMode;
 use PHPUnit\Framework\TestCase;
@@ -97,6 +97,43 @@ final class ViewAstFlsSanitizerTest extends TestCase
         } catch (DomainProblem $problem) {
             self::assertSame(403, $problem->httpStatus());
             self::assertSame('views.fls_hidden_field_forbidden', $problem->errorCode);
+        }
+
+        // 3. Masked field inside direct filter or ORDER BY -> 403 views.fls_masked_field_forbidden (anti-oracle)
+        $maskedModes = [
+            'title' => FieldAccessMode::READ_ONLY,
+            'phone' => FieldAccessMode::MASKED,
+        ];
+        $maskedFilter = FilterQuerySpec::fromArrays(
+            filterAst: [
+                'combinator' => 'and',
+                'items' => [['field' => 'phone', 'op' => 'contains', 'value' => '999']],
+            ],
+            displayFields: ['title', 'phone'],
+        );
+
+        try {
+            $ignored = $sanitizer->sanitize($maskedFilter, $maskedModes, FlsQuerySanitizeMode::DirectReject403);
+            unset($ignored);
+            self::fail('Expected 403 DomainProblem on masked filter field.');
+        } catch (DomainProblem $problem) {
+            self::assertSame(403, $problem->httpStatus());
+            self::assertSame('views.fls_masked_field_forbidden', $problem->errorCode);
+        }
+
+        $maskedSort = FilterQuerySpec::fromArrays(
+            filterAst: ['combinator' => 'and', 'items' => []],
+            sortSpec: [['field' => 'phone', 'direction' => 'asc']],
+            displayFields: ['title', 'phone'],
+        );
+
+        try {
+            $ignored = $sanitizer->sanitize($maskedSort, $maskedModes, FlsQuerySanitizeMode::DirectReject403);
+            unset($ignored);
+            self::fail('Expected 403 DomainProblem on masked sort field.');
+        } catch (DomainProblem $problem) {
+            self::assertSame(403, $problem->httpStatus());
+            self::assertSame('views.fls_masked_field_forbidden', $problem->errorCode);
         }
     }
 }

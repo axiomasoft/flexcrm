@@ -6,8 +6,8 @@ namespace FlexCrm\Modules\SavedViews\Application\Queries;
 
 use FlexCrm\Modules\SavedViews\Application\Services\SavedViewExecutionService;
 use FlexCrm\Modules\SavedViews\Application\Services\StrictJsonAstDecoder;
-use FlexCrm\Modules\SavedViews\Domain\ValueObjects\CursorPage;
-use FlexCrm\Modules\SavedViews\Domain\ValueObjects\FilterQuerySpec;
+use FlexCrm\Modules\SavedViews\Domain\Contracts\CursorPage;
+use FlexCrm\Modules\SavedViews\Domain\Contracts\FilterQuerySpec;
 use FlexCrm\Sdk\Attributes\ExposeMcp;
 use FlexCrm\Sdk\Attributes\ExposeRest;
 use FlexCrm\Sdk\Attributes\ExposeWire;
@@ -99,8 +99,7 @@ final readonly class ExecuteSavedViewQuery
             entityType: $result['view']->entityType->value,
             viewType: $result['view']->viewType->value,
             rows: $normalizedRows,
-            maskedFields: $result['masked_fields'],
-            strippedHiddenFields: $result['stripped_hidden_fields'],
+            _fls_masked_fields: $result['masked_fields'],
             nextCursor: $result['next_cursor'],
         );
     }

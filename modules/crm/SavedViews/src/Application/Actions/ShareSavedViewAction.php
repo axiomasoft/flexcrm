@@ -46,8 +46,8 @@ final readonly class ShareSavedViewAction
     #[\NoDiscard]
     public function execute(ShareSavedViewInput $input, OperationContext $ctx): ShareSavedViewOutput
     {
-        $existing = $this->views->findById($input->viewId);
-        if ($existing === null) {
+        $existingRecord = $this->views->findById($input->viewId);
+        if ($existingRecord === null) {
             throw new DomainProblem(
                 category: ProblemCategory::NotFound,
                 errorCode: 'views.not_found',
@@ -55,6 +55,7 @@ final readonly class ShareSavedViewAction
                 context: ['view_id' => $input->viewId],
             );
         }
+        $existing = SavedView::fromRecord($existingRecord);
 
         if (! $existing->isOwnedBy($ctx->actorUserId->value)) {
             throw new DomainProblem(
@@ -86,26 +87,35 @@ final readonly class ShareSavedViewAction
             $canEdit = (bool) ($entry['can_edit'] ?? false);
 
             $kind = is_string($kindRaw) ? ShareTargetKind::tryFrom($kindRaw) : null;
-            if ($kind === null || ! is_string($refRaw) || trim($refRaw) === '') {
+            $trimmedRef = is_string($refRaw) ? trim($refRaw) : '';
+            if ($kind === null || $trimmedRef === '' || strlen($trimmedRef) > 256) {
                 throw new DomainProblem(
                     category: ProblemCategory::Validation,
                     errorCode: 'views.invalid_share_rule',
-                    detail: 'Each share entry requires valid target_kind (role|department|user|company) and non-empty target_ref.',
+                    detail: 'Each share entry requires valid target_kind (role|department|user|company) and 1..256 byte non-empty target_ref.',
                 );
             }
 
-            $shareEntities[] = new SavedViewShare(
+            if ($kind === ShareTargetKind::Department && preg_match(SavedViewShare::DEPARTMENT_LTREE_PATTERN, $trimmedRef) !== 1) {
+                throw new DomainProblem(
+                    category: ProblemCategory::Validation,
+                    errorCode: 'views.invalid_share_rule',
+                    detail: sprintf('Department share target_ref "%s" must be a valid ltree path.', $trimmedRef),
+                );
+            }
+
+            $shareEntities[] = (new SavedViewShare(
                 id: UuidV7::generate(),
                 savedViewId: $existing->id,
                 companyId: $existing->companyId,
                 targetKind: $kind,
-                targetRef: trim($refRaw),
+                targetRef: $trimmedRef,
                 canEdit: $canEdit,
-            );
+            ))->toRecord();
         }
 
         $targetVisibility = $shareEntities === [] ? ViewVisibility::Private : ViewVisibility::Shared;
-        $updated = $this->views->updateWithOcc(new SavedView(
+        $updatedRecord = $this->views->updateWithOcc((new SavedView(
             id: $existing->id,
             companyId: $existing->companyId,
             entityType: $existing->entityType,
@@ -120,9 +130,14 @@ final readonly class ShareSavedViewAction
             version: $existing->version + 1,
             createdAt: $existing->createdAt,
             updatedAt: new DateTimeImmutable('now'),
-        ), $input->expectedVersion);
+        ))->toRecord(), $input->expectedVersion);
 
-        $persisted = $this->shares->replaceShares($updated->id, $updated->companyId, $shareEntities);
+        $updated = SavedView::fromRecord($updatedRecord);
+        $persistedRecords = $this->shares->replaceShares($updated->id, $updated->companyId, $shareEntities);
+        $persisted = array_map(
+            static fn (array $record): SavedViewShare => SavedViewShare::fromRecord($record),
+            $persistedRecords,
+        );
 
         return new ShareSavedViewOutput(
             viewId: $updated->id,

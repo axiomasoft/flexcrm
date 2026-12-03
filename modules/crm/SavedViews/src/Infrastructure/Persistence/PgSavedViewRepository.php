@@ -12,7 +12,6 @@ use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\ProblemCategory;
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\SavedViewRepository;
-use FlexCrm\Modules\SavedViews\Domain\Entities\SavedView;
 use FlexCrm\Modules\SavedViews\Domain\ValueObjects\ViewType;
 use FlexCrm\Modules\SavedViews\Domain\ValueObjects\ViewVisibility;
 use FlexCrm\Sdk\Attributes\ExposeWire;
@@ -22,6 +21,8 @@ use Illuminate\Database\QueryException;
 
 /**
  * PostgreSQL 19 repository for `views.saved_views` enforcing OCC and InitPlan RLS.
+ *
+ * @phpstan-import-type SavedViewRecord from SavedViewRepository
  */
 final readonly class PgSavedViewRepository implements SavedViewRepository
 {
@@ -36,7 +37,7 @@ final readonly class PgSavedViewRepository implements SavedViewRepository
         private ?Closure $wireRemainingBudgetMsProbe = null,
     ) {}
 
-    public function findById(string $viewId): ?SavedView
+    public function findById(string $viewId): ?array
     {
         $this->assertWireDeadlineBudget();
         $conn = $this->resolveConnection();
@@ -141,7 +142,7 @@ final readonly class PgSavedViewRepository implements SavedViewRepository
         return $result;
     }
 
-    public function insert(SavedView $view): SavedView
+    public function insert(array $view): array
     {
         $this->assertWireDeadlineBudget();
         $conn = $this->resolveConnection();
@@ -151,14 +152,14 @@ final readonly class PgSavedViewRepository implements SavedViewRepository
             return TenantSqlTransaction::run(
                 $conn,
                 $scopeCtx,
-                static fn (ConnectionInterface $txDb): SavedView => self::executeInsert($txDb, $view),
+                static fn (ConnectionInterface $txDb): array => self::executeInsert($txDb, $view),
             );
         }
 
         return self::executeInsert($conn, $view);
     }
 
-    public function updateWithOcc(SavedView $view, int $expectedVersion): SavedView
+    public function updateWithOcc(array $view, int $expectedVersion): array
     {
         $this->assertWireDeadlineBudget();
         $conn = $this->resolveConnection();
@@ -169,7 +170,7 @@ final readonly class PgSavedViewRepository implements SavedViewRepository
                 return TenantSqlTransaction::run(
                     $conn,
                     $scopeCtx,
-                    static fn (ConnectionInterface $txDb): SavedView => self::executeUpdateWithOcc($txDb, $view, $expectedVersion),
+                    static fn (ConnectionInterface $txDb): array => self::executeUpdateWithOcc($txDb, $view, $expectedVersion),
                 );
             }
 
@@ -179,8 +180,8 @@ final readonly class PgSavedViewRepository implements SavedViewRepository
                 throw new DomainProblem(
                     category: ProblemCategory::Conflict,
                     errorCode: 'views.version_conflict',
-                    detail: sprintf('Concurrent update conflict on saved view "%s".', $view->id),
-                    context: ['view_id' => $view->id],
+                    detail: sprintf('Concurrent update conflict on saved view "%s".', $view['id']),
+                    context: ['view_id' => $view['id']],
                     previous: $e,
                 );
             }
@@ -206,7 +207,11 @@ final readonly class PgSavedViewRepository implements SavedViewRepository
         return $work($conn);
     }
 
-    private static function executeInsert(ConnectionInterface $db, SavedView $view): SavedView
+    /**
+     * @param SavedViewRecord $view
+     * @return SavedViewRecord
+     */
+    private static function executeInsert(ConnectionInterface $db, array $view): array
     {
         $db->statement(
             <<<'SQL'
@@ -223,31 +228,35 @@ final readonly class PgSavedViewRepository implements SavedViewRepository
             )
             SQL,
             [
-                $view->id,
-                $view->companyId,
-                $view->entityType->value,
-                $view->ownerUserId,
-                $view->title,
-                $view->viewType->value,
-                $view->visibility->value,
-                $view->creatorTimezone,
-                json_encode($view->filterAst, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
-                json_encode($view->sortSpec, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
-                json_encode($view->displayFields, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
-                $view->version,
-                $view->createdAt->format('Y-m-d\TH:i:s.uP'),
-                $view->updatedAt->format('Y-m-d\TH:i:s.uP'),
+                $view['id'],
+                $view['company_id'],
+                $view['entity_type'],
+                $view['owner_user_id'],
+                $view['title'],
+                $view['view_type'],
+                $view['visibility'],
+                $view['creator_timezone'],
+                json_encode($view['filter_ast'], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+                json_encode($view['sort_spec'], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+                json_encode($view['display_fields'], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+                $view['version'],
+                $view['created_at']->format('Y-m-d\TH:i:s.uP'),
+                $view['updated_at']->format('Y-m-d\TH:i:s.uP'),
             ],
         );
 
         return $view;
     }
 
-    private static function executeUpdateWithOcc(ConnectionInterface $db, SavedView $view, int $expectedVersion): SavedView
+    /**
+     * @param SavedViewRecord $view
+     * @return SavedViewRecord
+     */
+    private static function executeUpdateWithOcc(ConnectionInterface $db, array $view, int $expectedVersion): array
     {
         $existing = $db->selectOne(
             'SELECT version FROM views.saved_views WHERE id = ?::uuid FOR UPDATE NOWAIT',
-            [$view->id],
+            [$view['id']],
             false,
         );
 
@@ -255,8 +264,8 @@ final readonly class PgSavedViewRepository implements SavedViewRepository
             throw new DomainProblem(
                 category: ProblemCategory::NotFound,
                 errorCode: 'views.not_found',
-                detail: sprintf('Saved view "%s" was not found.', $view->id),
-                context: ['view_id' => $view->id],
+                detail: sprintf('Saved view "%s" was not found.', $view['id']),
+                context: ['view_id' => $view['id']],
             );
         }
 
@@ -267,12 +276,12 @@ final readonly class PgSavedViewRepository implements SavedViewRepository
                 errorCode: 'views.version_conflict',
                 detail: sprintf(
                     'Optimistic concurrency conflict on saved view "%s": expected %d, actual %d.',
-                    $view->id,
+                    $view['id'],
                     $expectedVersion,
                     $actualVersion,
                 ),
                 context: [
-                    'view_id' => $view->id,
+                    'view_id' => $view['id'],
                     'expected_version' => $expectedVersion,
                     'actual_version' => $actualVersion,
                 ],
@@ -296,16 +305,16 @@ final readonly class PgSavedViewRepository implements SavedViewRepository
                AND version = ?
             SQL,
             [
-                $view->title,
-                $view->viewType->value,
-                $view->visibility->value,
-                $view->creatorTimezone,
-                json_encode($view->filterAst, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
-                json_encode($view->sortSpec, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
-                json_encode($view->displayFields, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+                $view['title'],
+                $view['view_type'],
+                $view['visibility'],
+                $view['creator_timezone'],
+                json_encode($view['filter_ast'], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+                json_encode($view['sort_spec'], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+                json_encode($view['display_fields'], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
                 $newVersion,
-                $view->updatedAt->format('Y-m-d\TH:i:s.uP'),
-                $view->id,
+                $view['updated_at']->format('Y-m-d\TH:i:s.uP'),
+                $view['id'],
                 $expectedVersion,
             ],
         );
@@ -314,30 +323,20 @@ final readonly class PgSavedViewRepository implements SavedViewRepository
             throw new DomainProblem(
                 category: ProblemCategory::Conflict,
                 errorCode: 'views.version_conflict',
-                detail: sprintf('Optimistic concurrency conflict while updating saved view "%s".', $view->id),
-                context: ['view_id' => $view->id],
+                detail: sprintf('Optimistic concurrency conflict while updating saved view "%s".', $view['id']),
+                context: ['view_id' => $view['id']],
             );
         }
 
-        return new SavedView(
-            id: $view->id,
-            companyId: $view->companyId,
-            entityType: $view->entityType,
-            ownerUserId: $view->ownerUserId,
-            title: $view->title,
-            viewType: $view->viewType,
-            visibility: $view->visibility,
-            creatorTimezone: $view->creatorTimezone,
-            filterAst: $view->filterAst,
-            sortSpec: $view->sortSpec,
-            displayFields: $view->displayFields,
-            version: $newVersion,
-            createdAt: $view->createdAt,
-            updatedAt: $view->updatedAt,
-        );
+        $view['version'] = $newVersion;
+
+        return $view;
     }
 
-    private static function hydrateRow(mixed $row): ?SavedView
+    /**
+     * @return SavedViewRecord|null
+     */
+    private static function hydrateRow(mixed $row): ?array
     {
         $data = is_object($row) ? get_object_vars($row) : (is_array($row) ? $row : null);
         if ($data === null) {
@@ -354,22 +353,22 @@ final readonly class PgSavedViewRepository implements SavedViewRepository
         $sortSpec = json_decode((string) ($data['sort_spec_json'] ?? '[]'), true, 64, JSON_THROW_ON_ERROR);
         $displayFields = json_decode((string) ($data['display_fields_json'] ?? '[]'), true, 64, JSON_THROW_ON_ERROR);
 
-        return new SavedView(
-            id: (string) $data['id'],
-            companyId: (string) $data['company_id'],
-            entityType: EntityTypeKey::fromString((string) $data['entity_type']),
-            ownerUserId: (string) $data['owner_user_id'],
-            title: (string) ($data['title'] ?? ''),
-            viewType: $viewType,
-            visibility: $visibility,
-            creatorTimezone: (string) ($data['creator_timezone'] ?? 'UTC'),
-            filterAst: is_array($filterAst) ? $filterAst : [],
-            sortSpec: is_array($sortSpec) ? array_values($sortSpec) : [],
-            displayFields: is_array($displayFields) ? array_values(array_map(strval(...), $displayFields)) : [],
-            version: (int) ($data['version'] ?? 1),
-            createdAt: new DateTimeImmutable((string) ($data['created_at'] ?? 'now')),
-            updatedAt: new DateTimeImmutable((string) ($data['updated_at'] ?? 'now')),
-        );
+        return [
+            'id' => (string) $data['id'],
+            'company_id' => (string) $data['company_id'],
+            'entity_type' => EntityTypeKey::fromString((string) $data['entity_type'])->value,
+            'owner_user_id' => (string) $data['owner_user_id'],
+            'title' => (string) ($data['title'] ?? ''),
+            'view_type' => $viewType->value,
+            'visibility' => $visibility->value,
+            'creator_timezone' => (string) ($data['creator_timezone'] ?? 'UTC'),
+            'filter_ast' => is_array($filterAst) ? $filterAst : [],
+            'sort_spec' => is_array($sortSpec) ? array_values($sortSpec) : [],
+            'display_fields' => is_array($displayFields) ? array_values(array_map(strval(...), $displayFields)) : [],
+            'version' => (int) ($data['version'] ?? 1),
+            'created_at' => new DateTimeImmutable((string) ($data['created_at'] ?? 'now')),
+            'updated_at' => new DateTimeImmutable((string) ($data['updated_at'] ?? 'now')),
+        ];
     }
 
     private function resolveConnection(): ConnectionInterface

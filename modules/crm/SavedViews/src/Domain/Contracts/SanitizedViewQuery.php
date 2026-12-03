@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace FlexCrm\Modules\SavedViews\Domain\ValueObjects;
+namespace FlexCrm\Modules\SavedViews\Domain\Contracts;
 
 /**
  * Result of `ViewAstFlsSanitizer`: sanitized query spec plus fields requiring FLS masking.

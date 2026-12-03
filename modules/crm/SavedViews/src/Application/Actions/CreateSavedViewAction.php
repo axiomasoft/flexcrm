@@ -11,10 +11,10 @@ use FlexChassis\Kernel\Problem\FieldViolation;
 use FlexChassis\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\SavedViews\Application\Services\StrictJsonAstDecoder;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\FieldPolicyResolver;
+use FlexCrm\Modules\SavedViews\Domain\Contracts\FilterQuerySpec;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\SavedViewRepository;
 use FlexCrm\Modules\SavedViews\Domain\Entities\SavedView;
 use FlexCrm\Modules\SavedViews\Domain\Services\ViewAstFlsSanitizer;
-use FlexCrm\Modules\SavedViews\Domain\ValueObjects\FilterQuerySpec;
 use FlexCrm\Modules\SavedViews\Domain\ValueObjects\FlsQuerySanitizeMode;
 use FlexCrm\Sdk\Attributes\ExposeMcp;
 use FlexCrm\Sdk\Attributes\ExposeRest;
@@ -120,8 +120,8 @@ final readonly class CreateSavedViewAction
             updatedAt: $now,
         );
 
-        $saved = $this->views->insert($entity);
+        $savedRecord = $this->views->insert($entity->toRecord());
 
-        return CreateSavedViewOutput::fromEntity($saved);
+        return CreateSavedViewOutput::fromEntity(SavedView::fromRecord($savedRecord));
     }
 }

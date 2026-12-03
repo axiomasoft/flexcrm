@@ -7,10 +7,10 @@ namespace FlexCrm\Modules\SavedViews\Tests\Unit;
 use DateTimeImmutable;
 use DateTimeZone;
 use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexCrm\Modules\SavedViews\Domain\ValueObjects\CursorPage;
-use FlexCrm\Modules\SavedViews\Domain\ValueObjects\EntityFieldDefinition;
-use FlexCrm\Modules\SavedViews\Domain\ValueObjects\FilterQuerySpec;
-use FlexCrm\Modules\SavedViews\Domain\ValueObjects\SanitizedViewQuery;
+use FlexCrm\Modules\SavedViews\Domain\Contracts\CursorPage;
+use FlexCrm\Modules\SavedViews\Domain\Contracts\EntityFieldDefinition;
+use FlexCrm\Modules\SavedViews\Domain\Contracts\FilterQuerySpec;
+use FlexCrm\Modules\SavedViews\Domain\Contracts\SanitizedViewQuery;
 use FlexCrm\Modules\SavedViews\Infrastructure\Persistence\InMemoryEntityFieldCatalog;
 use FlexCrm\Modules\SavedViews\Infrastructure\Sql\PgFilterAstCompiler;
 use FlexCrm\Sdk\Entity\EntityTypeKey;
@@ -131,5 +131,31 @@ final class PgFilterAstCompilerTest extends TestCase
         } catch (DomainProblem $problem) {
             self::assertSame('views.unregistered_field', $problem->errorCode);
         }
+    }
+
+    public function test_masked_projection_uses_placeholder_and_sort_never_emits_case_when_true(): void
+    {
+        $dealType = EntityTypeKey::fromString('sales.deal');
+        $catalog = new InMemoryEntityFieldCatalog();
+        $catalog->registerEntity(
+            $dealType,
+            'sales.deals',
+            [
+                new EntityFieldDefinition('title', 'title', 'text'),
+                new EntityFieldDefinition('phone', 'phone', 'text'),
+            ],
+        );
+        $compiler = new PgFilterAstCompiler($catalog);
+
+        $spec = FilterQuerySpec::fromArrays(
+            filterAst: ['combinator' => 'and', 'items' => []],
+            sortSpec: [['field' => 'phone', 'direction' => 'asc']],
+            displayFields: ['title', 'phone'],
+        );
+
+        $compiled = $compiler->compile($dealType, new SanitizedViewQuery($spec, maskedFields: ['phone']));
+        self::assertStringContainsString("'***'::text AS \"phone\"", $compiled->sql);
+        self::assertStringNotContainsString('CASE WHEN TRUE', $compiled->sql);
+        self::assertStringContainsString('ORDER BY NULL ASC NULLS LAST, r."id" ASC', $compiled->sql);
     }
 }

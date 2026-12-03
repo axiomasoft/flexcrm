@@ -6,11 +6,11 @@ namespace FlexCrm\Modules\SavedViews\Domain\Services;
 
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\ProblemCategory;
-use FlexCrm\Modules\SavedViews\Domain\ValueObjects\FilterNode;
-use FlexCrm\Modules\SavedViews\Domain\ValueObjects\FilterQuerySpec;
+use FlexCrm\Modules\SavedViews\Domain\Contracts\FilterNode;
+use FlexCrm\Modules\SavedViews\Domain\Contracts\FilterQuerySpec;
+use FlexCrm\Modules\SavedViews\Domain\Contracts\SanitizedViewQuery;
+use FlexCrm\Modules\SavedViews\Domain\Contracts\SortSpecItem;
 use FlexCrm\Modules\SavedViews\Domain\ValueObjects\FlsQuerySanitizeMode;
-use FlexCrm\Modules\SavedViews\Domain\ValueObjects\SanitizedViewQuery;
-use FlexCrm\Modules\SavedViews\Domain\ValueObjects\SortSpecItem;
 use FlexCrm\Sdk\Access\FieldAccessMode;
 
 /**
@@ -84,10 +84,17 @@ final readonly class ViewAstFlsSanitizer
 
             if ($access === FieldAccessMode::MASKED) {
                 $masked[$sort->field] = true;
-                if ($mode === FlsQuerySanitizeMode::SanitizeForSharedView) {
-                    // Prevent ordering inference on masked fields in shared views
-                    continue;
+                if ($mode === FlsQuerySanitizeMode::DirectReject403) {
+                    throw new DomainProblem(
+                        category: ProblemCategory::Authorization,
+                        errorCode: 'views.fls_masked_field_forbidden',
+                        detail: sprintf('Sort field "%s" is masked by field-level security policy and cannot be used for sorting.', $sort->field),
+                        context: ['field' => $sort->field, 'clause' => 'sort'],
+                    );
                 }
+
+                // Prevent ordering inference on masked fields in shared views
+                continue;
             }
 
             $sanitizedSorts[] = $sort;
@@ -195,10 +202,17 @@ final readonly class ViewAstFlsSanitizer
 
         if ($access === FieldAccessMode::MASKED) {
             $masked[$field] = true;
-            if ($mode === FlsQuerySanitizeMode::SanitizeForSharedView) {
-                // Strip predicates on masked fields on shared views so hidden distribution cannot be probed
-                return null;
+            if ($mode === FlsQuerySanitizeMode::DirectReject403) {
+                throw new DomainProblem(
+                    category: ProblemCategory::Authorization,
+                    errorCode: 'views.fls_masked_field_forbidden',
+                    detail: sprintf('Filter field "%s" is masked by field-level security policy and cannot be queried.', $field),
+                    context: ['field' => $field, 'clause' => 'filter'],
+                );
             }
+
+            // Strip predicates on masked fields on shared views so hidden distribution cannot be probed
+            return null;
         }
 
         return $node;

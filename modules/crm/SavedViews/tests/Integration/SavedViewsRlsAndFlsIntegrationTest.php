@@ -23,6 +23,9 @@ use FlexCrm\Modules\SavedViews\Application\Queries\GetSavedViewQuery;
 use FlexCrm\Modules\SavedViews\Application\Queries\ListSavedViewsInput;
 use FlexCrm\Modules\SavedViews\Application\Queries\ListSavedViewsQuery;
 use FlexCrm\Modules\SavedViews\Application\Services\SavedViewExecutionService;
+use FlexCrm\Modules\SavedViews\Domain\Contracts\CompiledFilterQuery;
+use FlexCrm\Modules\SavedViews\Domain\Contracts\CursorPage;
+use FlexCrm\Modules\SavedViews\Domain\Contracts\EntityFieldDefinition;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\FieldPolicyResolver;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\SavedViewEntityExecutor;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\SavedViewRepository;
@@ -30,9 +33,6 @@ use FlexCrm\Modules\SavedViews\Domain\Contracts\SavedViewShareRepository;
 use FlexCrm\Modules\SavedViews\Domain\Entities\SavedView;
 use FlexCrm\Modules\SavedViews\Domain\Entities\SavedViewShare;
 use FlexCrm\Modules\SavedViews\Domain\Services\ViewAstFlsSanitizer;
-use FlexCrm\Modules\SavedViews\Domain\ValueObjects\CompiledFilterQuery;
-use FlexCrm\Modules\SavedViews\Domain\ValueObjects\CursorPage;
-use FlexCrm\Modules\SavedViews\Domain\ValueObjects\EntityFieldDefinition;
 use FlexCrm\Modules\SavedViews\Domain\ValueObjects\ShareTargetKind;
 use FlexCrm\Modules\SavedViews\Domain\ValueObjects\ViewType;
 use FlexCrm\Modules\SavedViews\Domain\ValueObjects\ViewVisibility;
@@ -79,6 +79,11 @@ final class SavedViewsRlsAndFlsIntegrationTest extends TestCase
         self::assertStringNotContainsString('app.', $joinedSql);
         self::assertStringContainsString('OPERATOR(ext.@>)', $joinedSql);
         self::assertStringContainsString("pg_catalog.current_setting('flexcrm.visible_company_ids', true)", $joinedSql);
+        self::assertStringContainsString('views.is_saved_view_owner', $joinedSql);
+        self::assertStringContainsString('SECURITY DEFINER', $joinedSql);
+        self::assertStringContainsString('SET search_path = pg_catalog', $joinedSql);
+        self::assertStringContainsString("target_kind <> 'department' OR target_ref ~", $joinedSql);
+        self::assertStringContainsString('saved_views_owner_select', $joinedSql);
 
         // 2. Verify private vs shared RLS visibility + FLS shared execution + _fls_masked_fields + 6 MCP tools
         $companyId = '0194f3a0-1111-7000-8000-000000000011';
@@ -196,10 +201,26 @@ final class SavedViewsRlsAndFlsIntegrationTest extends TestCase
         self::assertSame($sharedOut->viewId, $visibleToSales->items[0]['view_id']);
 
         $execOut = $executeQuery->execute(new ExecuteSavedViewInput(viewId: $sharedOut->viewId, limit: 200), $salesCtx);
+        self::assertSame(['phone'], $execOut->_fls_masked_fields);
+        self::assertSame('***', $execOut->rows[0]['phone']);
+        self::assertArrayNotHasKey('margin_pct', $execOut->rows[0]);
         $projected = (new SavedViewResponseProjector())->projectExecution($execOut);
         self::assertSame(['phone'], $projected['_fls_masked_fields']);
         self::assertSame('***', $projected['rows'][0]['phone']);
         self::assertArrayNotHasKey('margin_pct', $projected['rows'][0]);
+
+        // Invalid ltree target_ref for department share is rejected before SQL layer
+        try {
+            $ignored = $shareAction->execute(new ShareSavedViewInput(
+                viewId: $sharedOut->viewId,
+                expectedVersion: 2,
+                sharesJson: '[{"target_kind":"department","target_ref":"hq.sales; DROP TABLE","can_edit":false}]',
+            ), $adminCtx);
+            unset($ignored);
+            self::fail('Expected invalid department ltree share target_ref to be rejected.');
+        } catch (DomainProblem $problem) {
+            self::assertSame('views.invalid_share_rule', $problem->errorCode);
+        }
 
         // Outsider user in `hq.hr` sees 0 views and cannot get/execute either view
         $gucState['actor_user_id'] = $outsiderUserId;
@@ -368,11 +389,11 @@ final class SavedViewsRlsAndFlsIntegrationTest extends TestCase
                 $this->store = &$store;
             }
 
-            public function findById(string $viewId): ?SavedView
+            public function findById(string $viewId): ?array
             {
                 $view = $this->store[$viewId] ?? null;
 
-                return $view !== null && ($this->isVisible)($view) ? $view : null;
+                return $view !== null && ($this->isVisible)($view) ? $view->toRecord() : null;
             }
 
             public function listVisible(?EntityTypeKey $entityType = null, ?string $afterId = null, int $limit = 50): array
@@ -388,22 +409,24 @@ final class SavedViewsRlsAndFlsIntegrationTest extends TestCase
                     if ($afterId !== null && strcmp($view->id, $afterId) <= 0) {
                         continue;
                     }
-                    $result[] = $view;
+                    $result[] = $view->toRecord();
                 }
 
                 return array_slice($result, 0, $limit);
             }
 
-            public function insert(SavedView $view): SavedView
+            public function insert(array $view): array
             {
-                $this->store[$view->id] = $view;
+                $entity = SavedView::fromRecord($view);
+                $this->store[$entity->id] = $entity;
 
-                return $view;
+                return $entity->toRecord();
             }
 
-            public function updateWithOcc(SavedView $view, int $expectedVersion): SavedView
+            public function updateWithOcc(array $view, int $expectedVersion): array
             {
-                $current = $this->store[$view->id] ?? null;
+                $entity = SavedView::fromRecord($view);
+                $current = $this->store[$entity->id] ?? null;
                 if ($current === null || $current->version !== $expectedVersion) {
                     throw new DomainProblem(
                         category: \FlexChassis\Kernel\Problem\ProblemCategory::Conflict,
@@ -411,9 +434,9 @@ final class SavedViewsRlsAndFlsIntegrationTest extends TestCase
                         detail: 'Version conflict.',
                     );
                 }
-                $this->store[$view->id] = $view;
+                $this->store[$entity->id] = $entity;
 
-                return $view;
+                return $entity->toRecord();
             }
 
             public function delete(string $viewId): bool
@@ -439,14 +462,24 @@ final class SavedViewsRlsAndFlsIntegrationTest extends TestCase
 
             public function findByViewId(string $savedViewId): array
             {
-                return $this->store[$savedViewId] ?? [];
+                return array_map(
+                    static fn (SavedViewShare $share): array => $share->toRecord(),
+                    $this->store[$savedViewId] ?? [],
+                );
             }
 
             public function replaceShares(string $savedViewId, string $companyId, array $shares): array
             {
-                $this->store[$savedViewId] = array_values($shares);
+                $entities = array_map(
+                    static fn (array $record): SavedViewShare => SavedViewShare::fromRecord($record),
+                    array_values($shares),
+                );
+                $this->store[$savedViewId] = $entities;
 
-                return $this->store[$savedViewId];
+                return array_map(
+                    static fn (SavedViewShare $share): array => $share->toRecord(),
+                    $entities,
+                );
             }
         };
 

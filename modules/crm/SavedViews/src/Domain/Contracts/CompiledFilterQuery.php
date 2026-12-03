@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace FlexCrm\Modules\SavedViews\Domain\ValueObjects;
+namespace FlexCrm\Modules\SavedViews\Domain\Contracts;
 
 /**
  * Parameterized PostgreSQL query produced by `PgFilterAstCompiler` (`$1, $2, ...` bindings).

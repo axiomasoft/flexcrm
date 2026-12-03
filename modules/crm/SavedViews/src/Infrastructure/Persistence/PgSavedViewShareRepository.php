@@ -9,7 +9,6 @@ use FlexChassis\Kernel\Database\TenantSqlTransaction;
 use FlexChassis\Kernel\Database\TransactionState;
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\SavedViewShareRepository;
-use FlexCrm\Modules\SavedViews\Domain\Entities\SavedViewShare;
 use FlexCrm\Modules\SavedViews\Domain\ValueObjects\ShareTargetKind;
 use Illuminate\Database\ConnectionInterface;
 
@@ -57,14 +56,14 @@ final readonly class PgSavedViewShareRepository implements SavedViewShareReposit
             if ($kind === null) {
                 continue;
             }
-            $shares[] = new SavedViewShare(
-                id: (string) $data['id'],
-                savedViewId: (string) $data['saved_view_id'],
-                companyId: (string) $data['company_id'],
-                targetKind: $kind,
-                targetRef: (string) $data['target_ref'],
-                canEdit: (bool) ($data['can_edit'] ?? false),
-            );
+            $shares[] = [
+                'id' => (string) $data['id'],
+                'saved_view_id' => (string) $data['saved_view_id'],
+                'company_id' => (string) $data['company_id'],
+                'target_kind' => $kind->value,
+                'target_ref' => (string) $data['target_ref'],
+                'can_edit' => (bool) ($data['can_edit'] ?? false),
+            ];
         }
 
         return $shares;
@@ -91,12 +90,12 @@ final readonly class PgSavedViewShareRepository implements SavedViewShareReposit
                     DO UPDATE SET can_edit = EXCLUDED.can_edit
                     SQL,
                     [
-                        $share->id,
+                        $share['id'],
                         $savedViewId,
                         $companyId,
-                        $share->targetKind->value,
-                        $share->targetRef,
-                        $share->canEdit,
+                        $share['target_kind'],
+                        $share['target_ref'],
+                        $share['can_edit'],
                     ],
                 );
             }

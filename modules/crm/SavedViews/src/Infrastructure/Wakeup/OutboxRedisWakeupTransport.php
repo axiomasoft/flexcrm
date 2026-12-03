@@ -8,20 +8,23 @@ use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
 use FlexChassis\Kernel\Database\ExternalIoGuard;
+use FlexCrm\Modules\SavedViews\Domain\Contracts\WakeupIntent;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\WakeupTransport;
-use FlexCrm\Modules\SavedViews\Domain\ValueObjects\WakeupIntent;
 use FlexCrm\Sdk\Entity\EntityRef;
 use Illuminate\Database\ConnectionInterface;
 
 /**
  * Redis Streams + Reverb wakeup transport without PG `LISTEN/NOTIFY` (`S04`, `CF-13`).
+ *
+ * Resolves the Redis connection lazily so container registration/boot does not open
+ * a live Redis socket during CLI/manifest compilation.
  */
 final readonly class OutboxRedisWakeupTransport implements WakeupTransport
 {
     private const string SINK_NAME = 'redis.wakeup_stream';
 
     /**
-     * @param object $redis Redis connection/driver supporting `rpush`/`xadd`/`lrange` or `xrange`
+     * @param object|(Closure(): object) $redis Redis connection/driver or lazy factory supporting `xadd`/`xrange` or `rpush`/`lrange`
      * @param ConnectionInterface|(Closure(): ?ConnectionInterface)|null $dbConnectionGuard
      */
     public function __construct(
@@ -37,6 +40,7 @@ final readonly class OutboxRedisWakeupTransport implements WakeupTransport
     ): void {
         $this->assertOutsideTransaction();
 
+        $redis = $this->resolveRedis();
         $streamKey = self::streamKey($accountId);
         $envelope = json_encode([
             'dispatch_id' => $dispatchId,
@@ -51,14 +55,20 @@ final readonly class OutboxRedisWakeupTransport implements WakeupTransport
             'payload' => $intent->payload,
         ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
 
-        if (method_exists($this->redis, 'xadd')) {
-            $this->redis->xadd($streamKey, '*', ['event' => $envelope]);
+        if (method_exists($redis, 'xadd')) {
+            $redis->xadd($streamKey, '*', ['event' => $envelope]);
 
             return;
         }
 
-        if (method_exists($this->redis, 'rpush')) {
-            $this->redis->rpush($streamKey, $envelope);
+        if (method_exists($redis, 'command')) {
+            $redis->command('xadd', [$streamKey, '*', ['event' => $envelope]]);
+
+            return;
+        }
+
+        if (method_exists($redis, 'rpush')) {
+            $redis->rpush($streamKey, $envelope);
         }
     }
 
@@ -66,43 +76,38 @@ final readonly class OutboxRedisWakeupTransport implements WakeupTransport
     {
         $this->assertOutsideTransaction();
 
-        if (! method_exists($this->redis, 'lrange')) {
+        $redis = $this->resolveRedis();
+        $count = max(1, $batchSize);
+
+        if (method_exists($redis, 'xrange')) {
+            return $this->readStreamEntries(
+                $redis->xrange($streamKey, self::streamStartId($cursor), '+', $count),
+                $cursor,
+            );
+        }
+
+        if (method_exists($redis, 'command')) {
+            return $this->readStreamEntries(
+                $redis->command('xrange', [$streamKey, self::streamStartId($cursor), '+', $count]),
+                $cursor,
+            );
+        }
+
+        if (! method_exists($redis, 'lrange')) {
             return ['items' => [], 'next_cursor' => $cursor];
         }
 
         $offset = $cursor !== null && ctype_digit($cursor) ? (int) $cursor : 0;
-        $end = $offset + max(1, $batchSize) - 1;
+        $end = $offset + $count - 1;
         /** @var list<string> $rawItems */
-        $rawItems = $this->redis->lrange($streamKey, $offset, $end);
+        $rawItems = $redis->lrange($streamKey, $offset, $end);
 
         $items = [];
         foreach ($rawItems as $raw) {
-            $decoded = json_decode($raw, true, 32, JSON_THROW_ON_ERROR);
-            if (! is_array($decoded)) {
-                continue;
+            $decodedItem = $this->decodeEnvelope($raw);
+            if ($decodedItem !== null) {
+                $items[] = $decodedItem;
             }
-            $entityType = (string) ($decoded['entity_type'] ?? '');
-            $entityId = (string) ($decoded['entity_id'] ?? '');
-            $dispatchId = (string) ($decoded['dispatch_id'] ?? '');
-            $companyId = (string) ($decoded['company_id'] ?? '');
-            $wakeupType = (string) ($decoded['wakeup_type'] ?? '');
-            $dedupeKey = (string) ($decoded['dedupe_key'] ?? '');
-            $dueAt = (string) ($decoded['due_at'] ?? 'now');
-            $payload = is_array($decoded['payload'] ?? null) ? $decoded['payload'] : [];
-            $correlationId = is_string($decoded['correlation_id'] ?? null) ? $decoded['correlation_id'] : null;
-
-            $items[] = [
-                'dispatch_id' => $dispatchId,
-                'company_id' => $companyId,
-                'intent' => new WakeupIntent(
-                    entity: EntityRef::of($entityType, $entityId),
-                    wakeupType: $wakeupType,
-                    dedupeKey: $dedupeKey,
-                    dueAt: new DateTimeImmutable($dueAt),
-                    payload: $payload,
-                    correlationId: $correlationId,
-                ),
-            ];
         }
 
         $nextCursor = $rawItems !== [] ? (string) ($offset + count($rawItems)) : $cursor;
@@ -116,6 +121,97 @@ final readonly class OutboxRedisWakeupTransport implements WakeupTransport
     public static function streamKey(string $accountId): string
     {
         return sprintf('{wakeup:%s}:stream', $accountId);
+    }
+
+    /**
+     * @return array{
+     *   items: list<array{dispatch_id: string, company_id: string, intent: WakeupIntent}>,
+     *   next_cursor: ?string
+     * }
+     */
+    private function readStreamEntries(mixed $rawEntries, ?string $cursor): array
+    {
+        if (! is_array($rawEntries) || $rawEntries === []) {
+            return ['items' => [], 'next_cursor' => $cursor];
+        }
+
+        $items = [];
+        $lastEntryId = null;
+
+        foreach ($rawEntries as $entryId => $fields) {
+            $entryIdStr = (string) $entryId;
+            if ($cursor !== null && $entryIdStr === $cursor) {
+                continue;
+            }
+
+            $lastEntryId = $entryIdStr;
+            $rawEnvelope = is_array($fields) ? ($fields['event'] ?? null) : (is_string($fields) ? $fields : null);
+            if (! is_string($rawEnvelope) || $rawEnvelope === '') {
+                continue;
+            }
+
+            $decodedItem = $this->decodeEnvelope($rawEnvelope);
+            if ($decodedItem !== null) {
+                $items[] = $decodedItem;
+            }
+        }
+
+        return [
+            'items' => $items,
+            'next_cursor' => $lastEntryId ?? $cursor,
+        ];
+    }
+
+    /**
+     * @return array{dispatch_id: string, company_id: string, intent: WakeupIntent}|null
+     */
+    private function decodeEnvelope(string $raw): ?array
+    {
+        $decoded = json_decode($raw, true, 32, JSON_THROW_ON_ERROR);
+        if (! is_array($decoded)) {
+            return null;
+        }
+
+        $entityType = (string) ($decoded['entity_type'] ?? '');
+        $entityId = (string) ($decoded['entity_id'] ?? '');
+        $dispatchId = (string) ($decoded['dispatch_id'] ?? '');
+        $companyId = (string) ($decoded['company_id'] ?? '');
+        $wakeupType = (string) ($decoded['wakeup_type'] ?? '');
+        $dedupeKey = (string) ($decoded['dedupe_key'] ?? '');
+        $dueAt = (string) ($decoded['due_at'] ?? 'now');
+        $payload = is_array($decoded['payload'] ?? null) ? $decoded['payload'] : [];
+        $correlationId = is_string($decoded['correlation_id'] ?? null) ? $decoded['correlation_id'] : null;
+
+        return [
+            'dispatch_id' => $dispatchId,
+            'company_id' => $companyId,
+            'intent' => new WakeupIntent(
+                entity: EntityRef::of($entityType, $entityId),
+                wakeupType: $wakeupType,
+                dedupeKey: $dedupeKey,
+                dueAt: new DateTimeImmutable($dueAt),
+                payload: $payload,
+                correlationId: $correlationId,
+            ),
+        ];
+    }
+
+    private static function streamStartId(?string $cursor): string
+    {
+        if ($cursor === null || $cursor === '' || $cursor === '0') {
+            return '-';
+        }
+
+        if (preg_match('/\A[0-9]+-[0-9]+\z/', $cursor) === 1) {
+            return '('.$cursor;
+        }
+
+        return '-';
+    }
+
+    private function resolveRedis(): object
+    {
+        return $this->redis instanceof Closure ? ($this->redis)() : $this->redis;
     }
 
     private function assertOutsideTransaction(): void

@@ -6,7 +6,6 @@ namespace FlexCrm\Modules\Tasks\Infrastructure\Providers;
 
 use FlexChassis\Runtime\SqlGuardChain;
 use FlexChassis\Runtime\TenantSqlGuard;
-use FlexCrm\Modules\SavedViews\Infrastructure\SavedViewsModuleManifest;
 use FlexCrm\Modules\Tasks\Application\Checklist\Ports\ChecklistRepository;
 use FlexCrm\Modules\Tasks\Application\Kpi\Ports\PerformanceRepository;
 use FlexCrm\Modules\Tasks\Application\Project\Actions\RegisterVerticalTaskTypeAction;
@@ -48,9 +47,9 @@ final class TasksCoreServiceProvider extends ServiceProvider
             $key = TaskDeadlineWakeupHandler::class.':'.$type->value;
             $this->app->bind($key, fn ($app): TaskDeadlineWakeupHandler =>
                 $app->makeWith(TaskDeadlineWakeupHandler::class, ['type' => $type]));
-            $this->app->tag($key, SavedViewsModuleManifest::WAKEUP_HANDLERS_TAG);
+            $this->app->tag($key, WakeupAndViewsServiceProvider::HANDLERS);
         }
-        $this->app->tag(ReconcileTaskPerformanceWakeupHandler::class, SavedViewsModuleManifest::WAKEUP_HANDLERS_TAG);
+        $this->app->tag(ReconcileTaskPerformanceWakeupHandler::class, WakeupAndViewsServiceProvider::HANDLERS);
     }
 
     public function boot(TenantSqlGuard $tenant, SqlGuardChain $guards): void

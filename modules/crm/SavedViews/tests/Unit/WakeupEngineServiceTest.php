@@ -7,9 +7,14 @@ namespace FlexCrm\Modules\SavedViews\Tests\Unit;
 use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
+use FlexChassis\Kernel\Database\ExternalIoGuard;
 use FlexCrm\Modules\SavedViews\Application\Services\WakeupEngineService;
+use FlexCrm\Modules\SavedViews\Domain\Contracts\TransactionBoundaryGuard;
+use FlexCrm\Modules\SavedViews\Domain\Contracts\WakeupIntent;
+use FlexCrm\Modules\SavedViews\Domain\Contracts\WakeupIntentHandler;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\WakeupTransport;
-use FlexCrm\Modules\SavedViews\Domain\ValueObjects\WakeupIntent;
+use FlexCrm\Modules\SavedViews\Infrastructure\Security\ExternalIoTransactionBoundaryGuard;
+use FlexCrm\Modules\SavedViews\Infrastructure\Wakeup\OutboxRedisWakeupTransport;
 use FlexCrm\Sdk\Entity\EntityRef;
 use FlexCrm\Sdk\Operations\OperationContext;
 use FlexCrm\Sdk\ValueObjects\UuidV7;
@@ -63,7 +68,34 @@ final class WakeupEngineServiceTest extends TestCase
 
         $txDepth = 0;
         $db = $this->makeConnection($txDepth);
-        $engine = new WakeupEngineService($transport, $db);
+        /** @var list<array{dispatch_id: string, wakeup_type: string}> $delivered */
+        $delivered = [];
+        $handler = new class($delivered) implements WakeupIntentHandler {
+            /** @var list<array{dispatch_id: string, wakeup_type: string}> */
+            private array $deliveredRef;
+
+            /** @param list<array{dispatch_id: string, wakeup_type: string}> $delivered */
+            public function __construct(array &$delivered)
+            {
+                $this->deliveredRef = &$delivered;
+            }
+
+            public function supports(string $wakeupType): bool
+            {
+                return true;
+            }
+
+            public function handle(WakeupIntent $intent, string $dispatchId, OperationContext $ctx): void
+            {
+                $this->deliveredRef[] = ['dispatch_id' => $dispatchId, 'wakeup_type' => $intent->wakeupType];
+            }
+        };
+
+        $engine = new WakeupEngineService(
+            transport: $transport,
+            txGuard: new ExternalIoTransactionBoundaryGuard($db),
+            handlers: [$handler],
+        );
 
         $companyId = '0194f3a0-0102-7000-8000-000000000002';
         $ctx = $this->makeContext($companyId);
@@ -102,6 +134,112 @@ final class WakeupEngineServiceTest extends TestCase
 
         $cursorBatch = $engine->dispatchFromCursor('{wakeup:acc}:stream', '0', 10, $ctx);
         self::assertSame(3, $cursorBatch['dispatched']);
+        // Verify dispatchFromCursor delivered to handlers and did NOT republish back to transport
+        self::assertCount(3, $published);
+        self::assertCount(3, $delivered);
+    }
+
+    public function test_redis_stream_transport_is_lazy_and_reads_via_xrange(): void
+    {
+        $redisFactoryCalled = 0;
+        $stream = [];
+        $seq = 0;
+
+        $redisDriver = new class($stream, $seq) {
+            /** @var array<string, array<string, array<string, string>>> */
+            private array $streamRef;
+
+            private int $seqRef;
+
+            /** @param array<string, array<string, array<string, string>>> $stream */
+            public function __construct(array &$stream, int &$seq)
+            {
+                $this->streamRef = &$stream;
+                $this->seqRef = &$seq;
+            }
+
+            /** @param array<string, string> $fields */
+            public function xadd(string $key, string $id, array $fields): string
+            {
+                ++$this->seqRef;
+                $entryId = sprintf('170000000000%d-0', $this->seqRef);
+                $this->streamRef[$key][$entryId] = $fields;
+
+                return $entryId;
+            }
+
+            /** @return array<string, array<string, string>> */
+            public function xrange(string $key, string $start, string $end, int $count): array
+            {
+                $all = $this->streamRef[$key] ?? [];
+                $exclusiveAfter = str_starts_with($start, '(') ? substr($start, 1) : null;
+                $result = [];
+                foreach ($all as $entryId => $fields) {
+                    if ($exclusiveAfter !== null && strcmp($entryId, $exclusiveAfter) <= 0) {
+                        continue;
+                    }
+                    $result[$entryId] = $fields;
+                    if (count($result) >= $count) {
+                        break;
+                    }
+                }
+
+                return $result;
+            }
+        };
+
+        $transport = new OutboxRedisWakeupTransport(
+            redis: static function () use (&$redisFactoryCalled, $redisDriver): object {
+                ++$redisFactoryCalled;
+
+                return $redisDriver;
+            },
+        );
+
+        self::assertSame(0, $redisFactoryCalled);
+
+        $accountId = '0194f3a0-0101-7000-8000-000000000001';
+        $companyId = '0194f3a0-0102-7000-8000-000000000002';
+        $dueAt = new DateTimeImmutable('2026-12-03T15:00:00Z', new DateTimeZone('UTC'));
+
+        $transport->publish(
+            new WakeupIntent(
+                entity: EntityRef::of('sales.deal', '0194f3a0-1001-7000-8000-000000000011'),
+                wakeupType: 'sales.rotten_check',
+                dedupeKey: 'deal:1',
+                dueAt: $dueAt,
+            ),
+            $accountId,
+            $companyId,
+            '0194f3a0-2001-7000-8000-000000000001',
+        );
+        $transport->publish(
+            new WakeupIntent(
+                entity: EntityRef::of('tasks.task', '0194f3a0-1002-7000-8000-000000000012'),
+                wakeupType: 'tasks.due_reminder',
+                dedupeKey: 'task:2',
+                dueAt: $dueAt,
+            ),
+            $accountId,
+            $companyId,
+            '0194f3a0-2002-7000-8000-000000000002',
+        );
+
+        self::assertGreaterThan(0, $redisFactoryCalled);
+
+        $streamKey = OutboxRedisWakeupTransport::streamKey($accountId);
+        $page1 = $transport->readBatch($streamKey, null, 1);
+        self::assertCount(1, $page1['items']);
+        self::assertSame('1700000000001-0', $page1['next_cursor']);
+
+        $page2 = $transport->readBatch($streamKey, $page1['next_cursor'], 10);
+        self::assertCount(1, $page2['items']);
+        self::assertSame('1700000000002-0', $page2['next_cursor']);
+        self::assertSame('tasks.due_reminder', $page2['items'][0]['intent']->wakeupType);
+
+        $page3 = $transport->readBatch($streamKey, $page2['next_cursor'], 10);
+        self::assertCount(0, $page3['items']);
+        self::assertSame('1700000000002-0', $page3['next_cursor']);
     }
 
     public function test_throws_if_called_inside_open_pg_transaction(): void
@@ -117,7 +255,10 @@ final class WakeupEngineServiceTest extends TestCase
 
         $txDepth = 1;
         $db = $this->makeConnection($txDepth);
-        $engine = new WakeupEngineService($transport, $db);
+        $engine = new WakeupEngineService(
+            transport: $transport,
+            txGuard: static fn (string $sink): mixed => ExternalIoGuard::assertOutsideTransaction($db, $sink),
+        );
 
         $ctx = $this->makeContext('0194f3a0-0102-7000-8000-000000000002');
         $intent = new WakeupIntent(

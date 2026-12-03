@@ -10,11 +10,12 @@ use FlexChassis\Kernel\Problem\FieldViolation;
 use FlexChassis\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\SavedViews\Application\Services\StrictJsonAstDecoder;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\FieldPolicyResolver;
+use FlexCrm\Modules\SavedViews\Domain\Contracts\FilterQuerySpec;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\SavedViewRepository;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\SavedViewShareRepository;
 use FlexCrm\Modules\SavedViews\Domain\Entities\SavedView;
+use FlexCrm\Modules\SavedViews\Domain\Entities\SavedViewShare;
 use FlexCrm\Modules\SavedViews\Domain\Services\ViewAstFlsSanitizer;
-use FlexCrm\Modules\SavedViews\Domain\ValueObjects\FilterQuerySpec;
 use FlexCrm\Modules\SavedViews\Domain\ValueObjects\FlsQuerySanitizeMode;
 use FlexCrm\Modules\SavedViews\Domain\ValueObjects\ShareTargetKind;
 use FlexCrm\Sdk\Attributes\ExposeMcp;
@@ -56,8 +57,8 @@ final readonly class UpdateSavedViewAction
     #[\NoDiscard]
     public function execute(UpdateSavedViewInput $input, OperationContext $ctx): UpdateSavedViewOutput
     {
-        $existing = $this->views->findById($input->viewId);
-        if ($existing === null) {
+        $existingRecord = $this->views->findById($input->viewId);
+        if ($existingRecord === null) {
             throw new DomainProblem(
                 category: ProblemCategory::NotFound,
                 errorCode: 'views.not_found',
@@ -65,6 +66,7 @@ final readonly class UpdateSavedViewAction
                 context: ['view_id' => $input->viewId],
             );
         }
+        $existing = SavedView::fromRecord($existingRecord);
 
         if (! $this->canMutate($existing, $ctx)) {
             throw new DomainProblem(
@@ -141,9 +143,9 @@ final readonly class UpdateSavedViewAction
             updatedAt: new DateTimeImmutable('now'),
         );
 
-        $saved = $this->views->updateWithOcc($updated, $input->expectedVersion);
+        $savedRecord = $this->views->updateWithOcc($updated->toRecord(), $input->expectedVersion);
 
-        return UpdateSavedViewOutput::fromEntity($saved);
+        return UpdateSavedViewOutput::fromEntity(SavedView::fromRecord($savedRecord));
     }
 
     private function canMutate(SavedView $view, OperationContext $ctx): bool
@@ -157,7 +159,8 @@ final readonly class UpdateSavedViewAction
         }
 
         $shares = $this->shares->findByViewId($view->id);
-        foreach ($shares as $share) {
+        foreach ($shares as $shareRecord) {
+            $share = SavedViewShare::fromRecord($shareRecord);
             if (! $share->canEdit) {
                 continue;
             }

@@ -23,6 +23,7 @@ use FlexCrm\Modules\SavedViews\Domain\Contracts\FilterAstCompiler;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\SavedViewExecutorRegistry;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\SavedViewRepository;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\SavedViewShareRepository;
+use FlexCrm\Modules\SavedViews\Domain\Contracts\TransactionBoundaryGuard;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\WakeupDispatcher;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\WakeupTransport;
 use FlexCrm\Modules\SavedViews\Domain\Services\ViewAstFlsSanitizer;
@@ -31,9 +32,9 @@ use FlexCrm\Modules\SavedViews\Infrastructure\Persistence\InMemorySavedViewExecu
 use FlexCrm\Modules\SavedViews\Infrastructure\Persistence\PgSavedViewRepository;
 use FlexCrm\Modules\SavedViews\Infrastructure\Persistence\PgSavedViewShareRepository;
 use FlexCrm\Modules\SavedViews\Infrastructure\Security\AccessFieldPolicyResolver;
+use FlexCrm\Modules\SavedViews\Infrastructure\Security\ExternalIoTransactionBoundaryGuard;
 use FlexCrm\Modules\SavedViews\Infrastructure\Sql\PgFilterAstCompiler;
 use FlexCrm\Modules\SavedViews\Infrastructure\Wakeup\OutboxRedisWakeupTransport;
-use FlexCrm\Modules\SavedViews\Presentation\Http\SavedViewResponseProjector;
 use FlexCrm\Sdk\Access\PermissionCatalogContributor;
 use FlexCrm\Sdk\Access\PermissionDefinition;
 use FlexCrm\Sdk\ModuleManifest;
@@ -48,7 +49,7 @@ use Illuminate\Support\ServiceProvider;
  */
 final class SavedViewsModuleManifest extends ServiceProvider implements ModuleManifest, PermissionCatalogContributor
 {
-    public const string WAKEUP_HANDLERS_TAG = 'crm.tasks.wakeup_handlers';
+    public const string WAKEUP_HANDLERS_TAG = 'flexcrm.wakeup.handlers';
 
     public const string EXECUTORS_TAG = 'flexcrm.saved_views.executors';
 
@@ -93,8 +94,8 @@ final class SavedViewsModuleManifest extends ServiceProvider implements ModuleMa
             scopeResolver: $scopeResolver($c),
         ));
 
-        $this->app->singleton(EntityFieldCatalog::class, InMemoryEntityFieldCatalog::class);
         $this->app->singleton(InMemoryEntityFieldCatalog::class);
+        $this->app->alias(InMemoryEntityFieldCatalog::class, EntityFieldCatalog::class);
 
         $this->app->singleton(SavedViewExecutorRegistry::class, static fn (Application $c): SavedViewExecutorRegistry => new InMemorySavedViewExecutorRegistry(
             $c->tagged(self::EXECUTORS_TAG),
@@ -107,10 +108,15 @@ final class SavedViewsModuleManifest extends ServiceProvider implements ModuleMa
         $this->app->singleton(ViewAstFlsSanitizer::class);
         $this->app->singleton(FilterAstCompiler::class, PgFilterAstCompiler::class);
         $this->app->singleton(SavedViewExecutionService::class);
-        $this->app->singleton(SavedViewResponseProjector::class);
+
+        $this->app->singleton(TransactionBoundaryGuard::class, static fn (Application $c): TransactionBoundaryGuard => new ExternalIoTransactionBoundaryGuard(
+            static fn (): ?ConnectionInterface => $c->bound(DatabaseManager::class)
+                ? $c->make(DatabaseManager::class)->connection('tenant')
+                : null,
+        ));
 
         $this->app->singleton(WakeupTransport::class, static fn (Application $c): WakeupTransport => new OutboxRedisWakeupTransport(
-            redis: $c->make('redis')->connection('tenant'),
+            redis: static fn (): object => $c->make('redis')->connection('tenant'),
             dbConnectionGuard: static fn (): ?ConnectionInterface => $c->bound(DatabaseManager::class)
                 ? $c->make(DatabaseManager::class)->connection('tenant')
                 : null,
@@ -118,9 +124,8 @@ final class SavedViewsModuleManifest extends ServiceProvider implements ModuleMa
 
         $this->app->singleton(WakeupDispatcher::class, static fn (Application $c): WakeupDispatcher => new WakeupEngineService(
             transport: $c->make(WakeupTransport::class),
-            dbConnectionGuard: static fn (): ?ConnectionInterface => $c->bound(DatabaseManager::class)
-                ? $c->make(DatabaseManager::class)->connection('tenant')
-                : null,
+            txGuard: $c->make(TransactionBoundaryGuard::class),
+            handlers: $c->tagged(self::WAKEUP_HANDLERS_TAG),
         ));
 
         $this->app->singleton(CreateSavedViewAction::class);
