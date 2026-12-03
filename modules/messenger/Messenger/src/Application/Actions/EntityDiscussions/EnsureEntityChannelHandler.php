@@ -69,7 +69,8 @@ final readonly class EnsureEntityChannelHandler
     public function authorizedChannel(MessengerAccess $access, EntityReference $entity, int $aclVersion): EntityChannel
     {
         $current = $this->channels->find($access->companyId, $entity, lockForShare: true);
-        if ($current === null || $this->subscriptions->revoked($access->companyId, $current, $access->actorId)) {
+        // Suspended (role / seat) and revoked bindings are denied alike; only `active` (or no binding yet) passes.
+        if ($current === null || ($this->subscriptions->bindingState($access->companyId, $current, $access->actorId)?->allowsAccess() ?? true) === false) {
             throw new DomainProblem(ProblemCategory::Authorization, 'messenger.entity_access_denied', 'Entity discussion access denied.');
         }
         $current->requireVersion($aclVersion);

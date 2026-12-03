@@ -25,7 +25,7 @@ final readonly class PgEntityMessageSearch implements EntityMessageSearch
                    OR indexed.tsv_ru_en @@ pg_catalog.websearch_to_tsquery('pg_catalog.english'::regconfig, ?))
               AND NOT EXISTS (SELECT 1 FROM messenger.msg_entity_subscriptions AS sub
                 WHERE sub.company_id = indexed.company_id AND sub.chatom_channel_id = indexed.chatom_channel_id
-                  AND sub.user_id = ? AND sub.is_revoked = true)
+                  AND sub.user_id = ? AND sub.binding_state <> 'active')
             ORDER BY indexed.message_created_at DESC, indexed.message_id DESC
             LIMIT ?
             SQL, [$access->companyId, $query, $query, $access->actorId, $limit], useReadPdo: false);
@@ -45,7 +45,7 @@ final readonly class PgEntityMessageSearch implements EntityMessageSearch
                   AND channel.acl_version = approved.acl_version AND channel.status = 'active'
                   AND NOT EXISTS (SELECT 1 FROM messenger.msg_entity_subscriptions AS sub
                     WHERE sub.company_id = indexed.company_id AND sub.chatom_channel_id = indexed.chatom_channel_id
-                      AND sub.user_id = ? AND sub.is_revoked = true)
+                      AND sub.user_id = ? AND sub.binding_state <> 'active')
                 ORDER BY approved.rank
                 LIMIT ?
                 FOR SHARE OF channel

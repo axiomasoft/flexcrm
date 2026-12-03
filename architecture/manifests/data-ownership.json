@@ -1063,6 +1063,22 @@
                         "setting_overrides",
                         "encrypted_secret_values"
                     ]
+                },
+                {
+                    "schema": "entities",
+                    "owner_role": "crm_core_owner",
+                    "owner_cell": "crm",
+                    "owner_modules": [
+                        "EntityDirectory"
+                    ],
+                    "migration_order": 26,
+                    "rls_mode": "enable_and_force",
+                    "key_tables": [
+                        "entity_type_catalog",
+                        "entity_relations",
+                        "search_documents",
+                        "idempotency_keys"
+                    ]
                 }
             ]
         },

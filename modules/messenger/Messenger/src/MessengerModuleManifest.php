@@ -26,7 +26,9 @@ use FlexCrm\Modules\Messenger\Application\Queries\{
     ListOmnichannelChannelsQuery,
     SearchMessagesQuery,
 };
+use FlexCrm\Modules\Messenger\Application\Services\EntityDiscussionSyncService;
 use FlexCrm\Modules\Messenger\Domain\MessengerPermissionCatalogContributor;
+use FlexCrm\Sdk\Events\ConsumerRegistration;
 use FlexCrm\Sdk\ModuleManifest;
 
 final readonly class MessengerModuleManifest implements ModuleManifest
@@ -75,9 +77,16 @@ final readonly class MessengerModuleManifest implements ModuleManifest
         ];
     }
 
+    /**
+     * Entity lifecycle consumers of the crm EntityDirectory outbox (ADR-N28, CF-15): ACL changes drive the 4-state
+     * discussion binding machine and merges switch source channels to `read_only_merged`.
+     */
     public function eventConsumers(): array
     {
-        return [];
+        return [
+            new ConsumerRegistration('messenger.entity_acl_sync', EntityDiscussionSyncService::EVENT_ACL_CHANGED, EntityDiscussionSyncService::class, 50, true),
+            new ConsumerRegistration('messenger.entity_merge_sync', EntityDiscussionSyncService::EVENT_MERGED, EntityDiscussionSyncService::class, 50, true),
+        ];
     }
 
     public function serviceProviderClass(): ?string

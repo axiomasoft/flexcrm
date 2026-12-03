@@ -31,6 +31,7 @@
         "flexcrm/mod-attendance": "*@dev",
         "flexcrm/mod-calendar": "*@dev",
         "flexcrm/mod-commerce": "*@dev",
+        "flexcrm/mod-entity-directory": "*@dev",
         "flexcrm/mod-organization": "*@dev",
         "flexcrm/mod-projects": "*@dev",
         "flexcrm/mod-sales": "*@dev",

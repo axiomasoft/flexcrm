@@ -21,6 +21,7 @@ use FlexCrm\Modules\Tasks\Infrastructure\Providers\TasksCoreServiceProvider;
 use FlexCrm\Modules\Tasks\Infrastructure\Providers\WakeupAndViewsServiceProvider;
 use FlexCrm\Modules\Tasks\Presentation\Http\Routes\SavedViewRoutesServiceProvider;
 use FlexCrm\Modules\Commerce\Infrastructure\TenantCommerceServiceProvider;
+use FlexCrm\Modules\EntityDirectory\Infrastructure\EntityDirectoryModuleManifest;
 use FlexCrm\Modules\VerticalHost\Infrastructure\VerticalHostServiceProvider;
 use FlexCrm\Verticals\Construction\Infrastructure\ConstructionServiceProvider;
 use Tenant\Laravel\TenantServiceProvider;
@@ -31,6 +32,7 @@ return [
     OrgStructureServiceProvider::class,
     OrganizationModuleManifest::class,
     SettingsModuleManifest::class,
+    EntityDirectoryModuleManifest::class,
     AccessControlServiceProvider::class,
     CrmBaseServiceProvider::class,
     CrmSalesServiceProvider::class,

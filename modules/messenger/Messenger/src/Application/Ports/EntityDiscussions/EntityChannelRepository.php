@@ -21,4 +21,10 @@ interface EntityChannelRepository
     public function rotate(string $company, EntityReference $entity, string $user, int $expectedVersion): ?int;
 
     public function recordMessage(string $company, EntityReference $entity, EntityChannel $channel, array $message): bool;
+
+    /**
+     * CF-15: switches the source channel to `read_only_merged` pointing at the canonical merge target. Messages stay
+     * in the source channel (no history transfer). Idempotent; returns null when the source has no channel.
+     */
+    public function markReadOnlyMerged(string $company, EntityReference $source, string $targetTypeKey, string $targetId): ?EntityChannel;
 }

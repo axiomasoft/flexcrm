@@ -48,6 +48,13 @@
     },
     {
       "type": "path",
+      "url": "modules/crm/EntityDirectory",
+      "options": {
+        "symlink": true
+      }
+    },
+    {
+      "type": "path",
       "url": "modules/crm/Settings",
       "options": {
         "symlink": true

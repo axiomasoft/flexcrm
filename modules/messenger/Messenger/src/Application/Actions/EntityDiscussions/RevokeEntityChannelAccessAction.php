@@ -11,6 +11,7 @@ use FlexCrm\Modules\Messenger\Application\Ports\EntityDiscussions\EntityChannelR
 use FlexCrm\Modules\Messenger\Application\Ports\EntityDiscussions\EntityDiscussionEvents;
 use FlexCrm\Modules\Messenger\Application\Ports\EntityDiscussions\EntitySubscriptions;
 use FlexCrm\Modules\Messenger\Application\Ports\MessengerTransaction;
+use FlexCrm\Modules\Messenger\Domain\Entities\DiscussionBindingState;
 use FlexCrm\Modules\Messenger\Domain\EntityDiscussions\EntityReference;
 use FlexCrm\Modules\Messenger\Domain\MessengerAccess;
 
@@ -34,7 +35,8 @@ final readonly class RevokeEntityChannelAccessAction
             if ($current === null) {
                 throw new DomainProblem(ProblemCategory::Conflict, 'messenger.entity_channel_missing', 'Entity discussion channel is missing.');
             }
-            if ($current->aclVersion > $expectedVersion && $this->subscriptions->revoked($access->companyId, $current, $user)) {
+            if ($current->aclVersion > $expectedVersion
+                && $this->subscriptions->bindingState($access->companyId, $current, $user) === DiscussionBindingState::Revoked) {
                 return $current->aclVersion;
             }
             $version = $this->channels->rotate($access->companyId, $entity, $user, $expectedVersion);

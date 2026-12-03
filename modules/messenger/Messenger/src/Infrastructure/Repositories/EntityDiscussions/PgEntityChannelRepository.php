@@ -21,9 +21,9 @@ final readonly class PgEntityChannelRepository implements EntityChannelRepositor
         if ($lockForShare) {
             $query->lock('FOR SHARE');
         }
-        $row = $query->first(['chatom_channel_id', 'acl_version', 'status', 'last_message_seq']);
+        $row = $query->first(['chatom_channel_id', 'acl_version', 'status', 'last_message_seq', 'channel_mode', 'merged_into_entity_type', 'merged_into_entity_id']);
 
-        return $row === null ? null : new EntityChannel($row->chatom_channel_id, (int) $row->acl_version, $row->status, (int) $row->last_message_seq);
+        return $row === null ? null : self::channel($row);
     }
 
     public function existsBatch(string $company, array $entities): array
@@ -86,10 +86,13 @@ final readonly class PgEntityChannelRepository implements EntityChannelRepositor
             return null;
         }
         $db->statement(<<<'SQL'
-            INSERT INTO messenger.msg_entity_subscriptions (company_id, chatom_channel_id, user_id, subscription_reason, is_following, is_revoked)
-            VALUES (?, ?, ?, 'manual', false, true)
-            ON CONFLICT (company_id, chatom_channel_id, user_id) DO UPDATE SET is_revoked = true, is_following = false
-            SQL, [$company, $row->chatom_channel_id, $user]);
+            INSERT INTO messenger.msg_entity_subscriptions
+                (company_id, chatom_channel_id, user_id, subscription_reason, is_following, binding_state, last_acl_version)
+            VALUES (?, ?, ?, 'manual', false, 'revoked', ?)
+            ON CONFLICT (company_id, chatom_channel_id, user_id) DO UPDATE SET
+                binding_state = 'revoked', is_following = false,
+                last_acl_version = GREATEST(last_acl_version, EXCLUDED.last_acl_version)
+            SQL, [$company, $row->chatom_channel_id, $user, (int) $row->acl_version]);
 
         return (int) $row->acl_version;
     }
@@ -117,5 +120,41 @@ final readonly class PgEntityChannelRepository implements EntityChannelRepositor
             SQL, [$message['position'], $message['created_at'], $company, $channel->channelId]);
 
         return true;
+    }
+
+    public function markReadOnlyMerged(string $company, EntityReference $source, string $targetTypeKey, string $targetId): ?EntityChannel
+    {
+        // CF-15: only the channel mode flips; no message, search row or subscription is copied to the target.
+        $row = $this->database->connection('pgsql')->selectOne(<<<'SQL'
+            UPDATE messenger.msg_entity_channels
+               SET channel_mode = 'read_only_merged', merged_into_entity_type = ?, merged_into_entity_id = ?::uuid
+             WHERE company_id = ? AND entity_type = ? AND entity_id = ?
+               AND (channel_mode = 'normal' OR (merged_into_entity_type = ? AND merged_into_entity_id = ?::uuid))
+            RETURNING chatom_channel_id, acl_version, status, last_message_seq, channel_mode,
+                      merged_into_entity_type, merged_into_entity_id
+            SQL, [$targetTypeKey, $targetId, $company, $source->type, $source->id, $targetTypeKey, $targetId], useReadPdo: false);
+        if ($row === null) {
+            $existing = $this->find($company, $source);
+            if ($existing !== null && $existing->isReadOnlyMerged()) {
+                throw new DomainProblem(ProblemCategory::Conflict, 'messenger.channel_already_merged', 'Entity discussion channel was already merged into another entity.');
+            }
+
+            return $existing;
+        }
+
+        return self::channel($row);
+    }
+
+    private static function channel(object $row): EntityChannel
+    {
+        return new EntityChannel(
+            (string) $row->chatom_channel_id,
+            (int) $row->acl_version,
+            (string) $row->status,
+            (int) $row->last_message_seq,
+            (string) ($row->channel_mode ?? 'normal'),
+            isset($row->merged_into_entity_type) ? (string) $row->merged_into_entity_type : null,
+            isset($row->merged_into_entity_id) ? (string) $row->merged_into_entity_id : null,
+        );
     }
 }

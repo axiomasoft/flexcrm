@@ -22,11 +22,18 @@ final class EntityDiscussionsSchema
                 chatom_channel_id uuid NOT NULL UNIQUE REFERENCES messenger.chatom_ent_channels(id) ON DELETE RESTRICT,
                 acl_version bigint NOT NULL DEFAULT 1 CHECK (acl_version >= 1),
                 status text NOT NULL DEFAULT 'active' CHECK (status IN ('active','archived','erased')),
+                channel_mode text NOT NULL DEFAULT 'normal',
+                merged_into_entity_type text NULL,
+                merged_into_entity_id uuid NULL,
                 last_message_seq bigint NOT NULL DEFAULT 0 CHECK (last_message_seq >= 0),
                 active_msg_count bigint NOT NULL DEFAULT 0 CHECK (active_msg_count >= 0),
                 last_message_at timestamptz(6),
                 UNIQUE (company_id, space_key, entity_type, entity_id),
-                UNIQUE (company_id, chatom_channel_id)
+                UNIQUE (company_id, chatom_channel_id),
+                CONSTRAINT chk_entity_channels_channel_mode CHECK (
+                    (channel_mode = 'normal' AND merged_into_entity_type IS NULL AND merged_into_entity_id IS NULL)
+                    OR (channel_mode = 'read_only_merged' AND merged_into_entity_type IS NOT NULL AND merged_into_entity_id IS NOT NULL)
+                )
             );
             CREATE INDEX idx_msg_entity_channels_lookup ON messenger.msg_entity_channels (company_id, entity_type, entity_id)
                 INCLUDE (chatom_channel_id, acl_version, status, last_message_seq);
@@ -39,18 +46,25 @@ final class EntityDiscussionsSchema
                     'creator','owner','assignee','watcher','participant','mention','manual'
                 )),
                 is_following boolean NOT NULL DEFAULT true,
-                is_revoked boolean NOT NULL DEFAULT false,
+                binding_state text NOT NULL DEFAULT 'active',
+                last_acl_version bigint NOT NULL DEFAULT 0,
                 notification_level text NOT NULL DEFAULT 'all' CHECK (notification_level IN ('all','mentions_only','muted')),
                 last_read_message_id uuid,
                 last_read_seq bigint NOT NULL DEFAULT 0 CHECK (last_read_seq >= 0),
                 unread_mentions_count integer NOT NULL DEFAULT 0 CHECK (unread_mentions_count >= 0),
                 FOREIGN KEY (company_id, chatom_channel_id)
                     REFERENCES messenger.msg_entity_channels(company_id, chatom_channel_id) ON DELETE CASCADE,
-                UNIQUE (company_id, chatom_channel_id, user_id)
+                UNIQUE (company_id, chatom_channel_id, user_id),
+                CONSTRAINT chk_entity_subscriptions_binding_state CHECK (
+                    binding_state IN ('active','suspended_by_role','suspended_by_seat','revoked')
+                ),
+                CONSTRAINT chk_entity_subscriptions_last_acl_version CHECK (last_acl_version >= 0)
             );
             CREATE INDEX idx_msg_entity_subs_unread_badge ON messenger.msg_entity_subscriptions (company_id, user_id)
                 INCLUDE (chatom_channel_id, last_read_seq, unread_mentions_count, notification_level)
-                WHERE is_following = true AND is_revoked = false;
+                WHERE is_following = true AND binding_state = 'active';
+            CREATE INDEX idx_msg_entity_subs_binding_state ON messenger.msg_entity_subscriptions
+                (company_id, chatom_channel_id, binding_state) INCLUDE (user_id, last_acl_version);
             SQL);
 
         foreach (['msg_entity_channels', 'msg_entity_subscriptions'] as $table) {

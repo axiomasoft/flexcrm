@@ -1,0 +1,28 @@
+{
+    "name": "flexcrm/mod-entity-directory",
+    "description": "FlexCRM EntityDirectory module: two-tier EntityTypeRegistry (AOT + runtime sp.<slug>), entity relation graph, BitmapOr search projection, idempotency store and the EntityAuthority Wire batch contract",
+    "type": "library",
+    "license": "proprietary",
+    "require": {
+        "php": "^8.6",
+        "axiomasoft/flex-kernel": "^1.0",
+        "axiomasoft/flex-outbox": "^1.0",
+        "axiomasoft/flex-runtime": "^1.0",
+        "axiomasoft/flex-sdk": "^1.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "FlexCrm\\Modules\\EntityDirectory\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "FlexCrm\\Modules\\EntityDirectory\\Tests\\": "tests/"
+        }
+    },
+    "config": {
+        "sort-packages": true
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
+}

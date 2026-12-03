@@ -9,6 +9,7 @@ use FlexChassis\Runtime\QueueRegistry;
 use FlexCrm\Modules\Messenger\Application\Actions\EntityDiscussions\MentionFanOutJob;
 use FlexCrm\Modules\Messenger\Application\Ports\EntityDiscussions\EntityAclAuthority;
 use FlexCrm\Modules\Messenger\Application\Ports\EntityDiscussions\EntityAclCache;
+use FlexCrm\Modules\Messenger\Application\Ports\EntityDiscussions\EntityAuthorityResolver;
 use FlexCrm\Modules\Messenger\Application\Ports\EntityDiscussions\EntityCapabilityVerifier;
 use FlexCrm\Modules\Messenger\Application\Ports\EntityDiscussions\EntityChannelRepository;
 use FlexCrm\Modules\Messenger\Application\Ports\EntityDiscussions\EntityDiscussionEvents;
@@ -36,6 +37,7 @@ use FlexCrm\Modules\Messenger\Infrastructure\Repositories\EntityDiscussions\Redi
 use FlexCrm\Modules\Messenger\Infrastructure\Repositories\Omnichannel\PgOmnichannelMessages;
 use FlexCrm\Modules\Messenger\Infrastructure\Repositories\Omnichannel\QueuedOmnichannelIngress;
 use FlexCrm\Modules\Messenger\Infrastructure\Repositories\Omnichannel\RedisTelegramRateLimiter;
+use FlexCrm\Modules\Messenger\Infrastructure\Wire\WireEntityAuthorityClient;
 use FlexCrm\Modules\Messenger\Presentation\Http\EntityDiscussions\EntityDiscussionRoutes;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Foundation\Application;
@@ -48,6 +50,7 @@ final class EntityDiscussionsServiceProvider extends ServiceProvider
     {
         foreach ([
             EntityAclAuthority::class => static fn ($app) => WireEntityAclAuthority::fromEnvironment($app->make(DatabaseManager::class)),
+            EntityAuthorityResolver::class => static fn ($app) => WireEntityAuthorityClient::fromEnvironment($app->make(DatabaseManager::class)),
             EntityAclCache::class => RedisEntityAclCache::class, EntityCapabilityVerifier::class => SignedEntityCapability::class,
             EntityChannelRepository::class => PgEntityChannelRepository::class, EntitySubscriptions::class => PgEntitySubscriptions::class,
             EntityDiscussionEvents::class => PgEntityDiscussionEvents::class, EntityMessageSearch::class => PgEntityMessageSearch::class,

@@ -40,12 +40,12 @@ final readonly class MentionFanOutJob
 
         $deliver = $this->transactions->run($author->scope, function () use ($author, $entity, $aclVersion, $allowed): array {
             $channel = $this->channels->find($author->companyId, $entity, lockForShare: true);
-            if ($channel === null || $channel->status !== 'active' || $channel->aclVersion !== $aclVersion) {
+            if ($channel === null || $channel->status !== 'active' || $channel->isReadOnlyMerged() || $channel->aclVersion !== $aclVersion) {
                 return [];
             }
             $deliver = [];
             foreach ($allowed as $recipient) {
-                if (!$this->subscriptions->revoked($author->companyId, $channel, $recipient)) {
+                if ($this->subscriptions->bindingState($author->companyId, $channel, $recipient)?->allowsAccess() ?? true) {
                     $this->subscriptions->subscribe($author->companyId, $channel, $recipient, 'mention');
                     $deliver[] = $recipient;
                 }
