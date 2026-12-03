@@ -982,10 +982,20 @@
                     ],
                     "migration_order": 41,
                     "rls_mode": "enable_and_force",
+                    "zero_ddl_strategy": "sidecar_leakproof_typed_index_and_sha256_unique",
                     "key_tables": [
-                        "custom_entities",
-                        "field_schemas",
-                        "records"
+                        "process_types",
+                        "pipelines",
+                        "stages",
+                        "records",
+                        "custom_field_definitions",
+                        "custom_field_options",
+                        "custom_field_fls_policies",
+                        "custom_field_index_entries",
+                        "custom_field_unique_values",
+                        "custom_field_entity_refs",
+                        "card_layouts",
+                        "blueprints"
                     ]
                 },
                 {

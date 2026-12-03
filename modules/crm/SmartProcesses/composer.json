@@ -1,6 +1,6 @@
 {
     "name": "flexcrm/mod-smart-processes",
-    "description": "FlexCRM Smart Processes custom entity constructor and typed Strategy-C projections",
+    "description": "FlexCRM SmartProcesses, ConstructorSDK, CardLayout, leakproof FORCE-RLS sidecar indexes, and Blueprints module",
     "type": "library",
     "license": "proprietary",
     "require": {
@@ -9,6 +9,7 @@
         "axiomasoft/flex-kernel": "^1.0",
         "axiomasoft/flex-outbox": "^1.0",
         "axiomasoft/flex-runtime": "^1.0",
+        "axiomasoft/flex-sdk": "^1.0",
         "axiomasoft/flex-wire": "^1.0",
         "brick/math": "^1.0",
         "laravel/framework": "^13.44"
@@ -17,5 +18,15 @@
         "psr-4": {
             "FlexCrm\\Modules\\SmartProcesses\\": "src/"
         }
-    }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "FlexCrm\\Modules\\SmartProcesses\\Tests\\": "tests/"
+        }
+    },
+    "config": {
+        "sort-packages": true
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
 }

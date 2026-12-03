@@ -83,6 +83,13 @@
     },
     {
       "type": "path",
+      "url": "modules/crm/SmartProcesses",
+      "options": {
+        "symlink": true
+      }
+    },
+    {
+      "type": "path",
       "url": "modules/crm/*",
       "options": {
         "symlink": true

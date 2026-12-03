@@ -13,6 +13,7 @@ use FlexCrm\Modules\Sales\Infrastructure\Providers\CrmTimelineServiceProvider;
 use FlexCrm\Modules\Sales\Presentation\Http\Routes\CrmApiServiceProvider;
 use FlexCrm\Modules\Workflows\Infrastructure\Providers\WorkflowsServiceProvider;
 use FlexCrm\Modules\SmartProcesses\Infrastructure\Providers\SmartProcessesServiceProvider;
+use FlexCrm\Modules\SmartProcesses\Infrastructure\SmartProcessesModuleManifest;
 use FlexCrm\Modules\Organization\Infrastructure\OrganizationModuleManifest;
 use FlexCrm\Modules\Organization\Infrastructure\OrgStructureServiceProvider;
 use FlexCrm\Modules\Projects\Infrastructure\ProjectsModuleManifest;
@@ -49,6 +50,7 @@ return [
     TasksAdvancedServiceProvider::class,
     WorkflowsServiceProvider::class,
     SmartProcessesServiceProvider::class,
+    SmartProcessesModuleManifest::class,
     CrmTimelineServiceProvider::class,
     CrmApiServiceProvider::class,
     CalendarServiceProvider::class,
