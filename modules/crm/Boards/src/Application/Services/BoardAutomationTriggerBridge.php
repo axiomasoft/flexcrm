@@ -25,18 +25,12 @@ final readonly class BoardAutomationTriggerBridge
         private ?Closure $dispatcher = null,
     ) {}
 
-    /**
-     * @return array{triggeredCount: int, nextCausationDepth: int}
-     */
-    #[\NoDiscard]
-    public function triggerColumnEntry(
+    public function assertCausationDepthAllowed(
         Board $board,
         BoardColumn $targetColumn,
-        string $entityType,
-        string $entityId,
         int $causationDepth,
-        string $correlationId,
-    ): array {
+        bool $willTriggerEntry = true,
+    ): void {
         if ($causationDepth < 0 || $causationDepth > self::MAX_CAUSATION_DEPTH) {
             throw new DomainProblem(
                 ProblemCategory::Conflict,
@@ -55,11 +49,8 @@ final readonly class BoardAutomationTriggerBridge
             );
         }
 
-        if ($board->isPersonalPlan() || $targetColumn->autoMutations === []) {
-            return [
-                'triggeredCount' => 0,
-                'nextCausationDepth' => $causationDepth,
-            ];
+        if (! $willTriggerEntry || $board->isPersonalPlan() || $targetColumn->autoMutations === []) {
+            return;
         }
 
         $nextDepth = $causationDepth + 1;
@@ -80,6 +71,30 @@ final readonly class BoardAutomationTriggerBridge
                 ],
             );
         }
+    }
+
+    /**
+     * @return array{triggeredCount: int, nextCausationDepth: int}
+     */
+    #[\NoDiscard]
+    public function triggerColumnEntry(
+        Board $board,
+        BoardColumn $targetColumn,
+        string $entityType,
+        string $entityId,
+        int $causationDepth,
+        string $correlationId,
+    ): array {
+        $this->assertCausationDepthAllowed($board, $targetColumn, $causationDepth, true);
+
+        if ($board->isPersonalPlan() || $targetColumn->autoMutations === []) {
+            return [
+                'triggeredCount' => 0,
+                'nextCausationDepth' => $causationDepth,
+            ];
+        }
+
+        $nextDepth = $causationDepth + 1;
 
         $triggered = 0;
         foreach ($targetColumn->autoMutations as $mutationSpec) {

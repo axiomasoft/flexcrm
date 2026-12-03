@@ -87,17 +87,12 @@ final readonly class MoveBoardCardAction
         );
 
         // Enforce anti-loop causation_depth <= 8 before committing mutation
-        $automationResult = ['triggeredCount' => 0, 'nextCausationDepth' => $in->causationDepth];
-        if (! $board->isPersonalPlan() && ($in->causationDepth > 0 || $targetColumn->autoMutations !== [])) {
-            $automationResult = $this->automationBridge->triggerColumnEntry(
-                board: $board,
-                targetColumn: $targetColumn,
-                entityType: $entityType,
-                entityId: $entityId,
-                causationDepth: $in->causationDepth,
-                correlationId: $ctx->operationId->value,
-            );
-        }
+        $this->automationBridge->assertCausationDepthAllowed(
+            board: $board,
+            targetColumn: $targetColumn,
+            causationDepth: $in->causationDepth,
+            willTriggerEntry: ! $alreadyInTargetColumn,
+        );
 
         $newRankKey = $this->rankAllocator->allocate($in->prevRankKey, $in->nextRankKey, true);
 
@@ -122,6 +117,18 @@ final readonly class MoveBoardCardAction
                 rankKey: $newRankKey,
                 sprintId: $in->sprintId ?? $currentPosition?->sprintId,
             ));
+        }
+
+        $automationResult = ['triggeredCount' => 0, 'nextCausationDepth' => $in->causationDepth];
+        if (! $alreadyInTargetColumn && ! $board->isPersonalPlan() && $targetColumn->autoMutations !== []) {
+            $automationResult = $this->automationBridge->triggerColumnEntry(
+                board: $board,
+                targetColumn: $targetColumn,
+                entityType: $entityType,
+                entityId: $entityId,
+                causationDepth: $in->causationDepth,
+                correlationId: $ctx->operationId->value,
+            );
         }
 
         $rebalanceScheduled = $this->rankAllocator->needsRebalance($savedPos->rankKey);

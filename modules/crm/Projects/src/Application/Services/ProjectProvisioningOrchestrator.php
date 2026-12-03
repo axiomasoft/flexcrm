@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Projects\Application\Services;
 
+use Closure;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Projects\Domain\Contracts\ProjectRepository;
@@ -31,9 +32,13 @@ final readonly class ProjectProvisioningOrchestrator
         'Внешний доступ',
     ];
 
+    /**
+     * @param (Closure(): int)|null $nowNs
+     */
     public function __construct(
         private ProjectWorkspaceProvisioner $provisioner,
         private ProjectRepository $projects,
+        private ?Closure $nowNs = null,
     ) {}
 
     /**
@@ -59,24 +64,10 @@ final readonly class ProjectProvisioningOrchestrator
         array $seedFolders = self::DEFAULT_DRIVE_SEED_FOLDERS,
         ?string $traceparent = null,
     ): array {
-        if ($remainingBudgetMs < self::MIN_CALLER_BUDGET_MS) {
-            throw new DomainProblem(
-                ProblemCategory::Timeout,
-                'projects.wire_deadline_budget_insufficient',
-                sprintf(
-                    'Project workspace Wire provisioning requires >= %dms caller budget, got %dms.',
-                    self::MIN_CALLER_BUDGET_MS,
-                    $remainingBudgetMs,
-                ),
-                context: [
-                    'project_id' => $project->id,
-                    'remaining_budget_ms' => $remainingBudgetMs,
-                    'required_budget_ms' => self::MIN_CALLER_BUDGET_MS,
-                ],
-                retryable: true,
-                httpStatusOverride: 504,
-            );
-        }
+        $clock = $this->nowNs ?? static fn (): int => (int) hrtime(true);
+        $deadlineNs = $clock() + max(0, $remainingBudgetMs) * 1_000_000;
+
+        $driveBudgetMs = $this->requireRemainingBudgetMs($project->id, $deadlineNs, $clock);
 
         $principalUrns = $project->principalGroupUrns();
         $members = $memberUserIds !== [] ? $memberUserIds : [$project->ownerUserId];
@@ -88,11 +79,13 @@ final readonly class ProjectProvisioningOrchestrator
             actorUserId: $actorUserId,
             operationId: $operationId,
             idempotencyKey: $idempotencyKey.':drive',
-            remainingBudgetMs: $remainingBudgetMs,
+            remainingBudgetMs: $driveBudgetMs,
             seedFolders: $folders,
             principalGroupUrns: $principalUrns,
             traceparent: $traceparent,
         );
+
+        $chatBudgetMs = $this->requireRemainingBudgetMs($project->id, $deadlineNs, $clock);
 
         $chatResult = $this->provisioner->ensureProjectSpace(
             project: $project,
@@ -100,11 +93,13 @@ final readonly class ProjectProvisioningOrchestrator
             actorUserId: $actorUserId,
             operationId: $operationId,
             idempotencyKey: $idempotencyKey.':chat',
-            remainingBudgetMs: $remainingBudgetMs,
+            remainingBudgetMs: $chatBudgetMs,
             memberUserIds: $members,
             principalGroupUrns: $principalUrns,
             traceparent: $traceparent,
         );
+
+        $feedBudgetMs = $this->requireRemainingBudgetMs($project->id, $deadlineNs, $clock);
 
         $feedResult = $this->provisioner->ensureProjectFeedGroup(
             project: $project,
@@ -112,7 +107,7 @@ final readonly class ProjectProvisioningOrchestrator
             actorUserId: $actorUserId,
             operationId: $operationId,
             idempotencyKey: $idempotencyKey.':feed',
-            remainingBudgetMs: $remainingBudgetMs,
+            remainingBudgetMs: $feedBudgetMs,
             initialMemberIds: $members,
             principalGroupUrns: $principalUrns,
             traceparent: $traceparent,
@@ -127,5 +122,33 @@ final readonly class ProjectProvisioningOrchestrator
             'chat' => $chatResult,
             'feed' => $feedResult,
         ];
+    }
+
+    /**
+     * @param Closure(): int $clock
+     */
+    private function requireRemainingBudgetMs(string $projectId, int $deadlineNs, Closure $clock): int
+    {
+        $leftMs = max(0, intdiv($deadlineNs - $clock(), 1_000_000));
+        if ($leftMs < self::MIN_CALLER_BUDGET_MS) {
+            throw new DomainProblem(
+                ProblemCategory::Timeout,
+                'projects.wire_deadline_budget_insufficient',
+                sprintf(
+                    'Project workspace Wire provisioning requires >= %dms caller budget, got %dms.',
+                    self::MIN_CALLER_BUDGET_MS,
+                    $leftMs,
+                ),
+                context: [
+                    'project_id' => $projectId,
+                    'remaining_budget_ms' => $leftMs,
+                    'required_budget_ms' => self::MIN_CALLER_BUDGET_MS,
+                ],
+                retryable: true,
+                httpStatusOverride: 504,
+            );
+        }
+
+        return $leftMs;
     }
 }

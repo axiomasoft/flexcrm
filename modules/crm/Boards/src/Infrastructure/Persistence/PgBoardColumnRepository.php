@@ -6,6 +6,8 @@ namespace FlexCrm\Modules\Boards\Infrastructure\Persistence;
 
 use Closure;
 use FlexChassis\Kernel\Database\TransactionState;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexChassis\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Boards\Domain\Contracts\BoardColumnRepository;
 use FlexCrm\Modules\Boards\Domain\Entities\BoardColumn;
 use Illuminate\Database\ConnectionInterface;
@@ -55,9 +57,22 @@ final readonly class PgBoardColumnRepository implements BoardColumnRepository
     {
         $conn = $this->connection();
 
-        $work = function (ConnectionInterface $tx) use ($columns): array {
+        $work = function (ConnectionInterface $tx) use ($boardId, $columns): array {
             $saved = [];
             foreach ($columns as $col) {
+                if ($col->boardId !== $boardId) {
+                    throw new DomainProblem(
+                        ProblemCategory::Conflict,
+                        'boards.column_board_mismatch',
+                        sprintf('Board column "%s" belongs to board "%s", not "%s".', $col->id, $col->boardId, $boardId),
+                        context: [
+                            'board_id' => $boardId,
+                            'column_board_id' => $col->boardId,
+                            'column_id' => $col->id,
+                        ],
+                    );
+                }
+
                 $autoJson = json_encode($col->autoMutations, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
                 $row = $tx->selectOne(
                     'INSERT INTO boards.board_columns (
@@ -76,6 +91,7 @@ final readonly class PgBoardColumnRepository implements BoardColumnRepository
                             is_terminal_done = EXCLUDED.is_terminal_done,
                             auto_mutations = EXCLUDED.auto_mutations,
                             updated_at = pg_catalog.clock_timestamp()
+                        WHERE boards.board_columns.board_id = EXCLUDED.board_id
                     RETURNING *',
                     [
                         $col->id,
@@ -92,12 +108,23 @@ final readonly class PgBoardColumnRepository implements BoardColumnRepository
                     ],
                     false,
                 );
-                $saved[] = $row !== null ? $this->hydrate($row) : $col;
+                if ($row === null) {
+                    throw new DomainProblem(
+                        ProblemCategory::Conflict,
+                        'boards.column_board_mismatch',
+                        sprintf('Board column "%s" belongs to a different board than "%s".', $col->id, $col->boardId),
+                        context: [
+                            'board_id' => $col->boardId,
+                            'column_id' => $col->id,
+                        ],
+                    );
+                }
+                $saved[] = $this->hydrate($row);
             }
 
             usort(
                 $saved,
-                static fn (BoardColumn $a, BoardColumn $b): int => strcmp($a->rankKey, $b->rankKey) ?: strcmp($a->id, $b->id),
+                static fn (BoardColumn $a, BoardColumn $b): int => [$a->rankKey, $a->id] <=> [$b->rankKey, $b->id],
             );
 
             return $saved;
@@ -108,7 +135,7 @@ final readonly class PgBoardColumnRepository implements BoardColumnRepository
             : $conn->transaction(static fn (ConnectionInterface $tx): array => $work($tx));
     }
 
-    private function hydrate(object|array $row): BoardColumn
+    private function hydrate(mixed $row): BoardColumn
     {
         $data = $row instanceof stdClass ? (array) $row : (is_array($row) ? $row : (array) $row);
         $rawAuto = $data['auto_mutations'] ?? '[]';

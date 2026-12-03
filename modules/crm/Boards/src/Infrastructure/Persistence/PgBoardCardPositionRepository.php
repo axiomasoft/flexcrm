@@ -303,14 +303,65 @@ final readonly class PgBoardCardPositionRepository implements BoardCardPositionR
                 $lastLocked = $locked[array_key_last($locked)];
             }
 
+            // Ensure boundary tie-groups are never split (UNIQUE(column_id, rank_key) is intentionally absent)
+            $countByRank = static function (string $rankKey) use ($tx, $boardId, $columnId): int {
+                $countRow = $tx->selectOne(
+                    'SELECT COUNT(*)::integer AS cnt
+                     FROM boards.board_card_positions
+                     WHERE board_id = ?::uuid
+                       AND column_id = ?::uuid
+                       AND rank_key COLLATE "C" = ? COLLATE "C"',
+                    [$boardId, $columnId, $rankKey],
+                    false,
+                );
+                $countData = $countRow instanceof stdClass ? (array) $countRow : (is_array($countRow) ? $countRow : []);
+
+                return (int) ($countData['cnt'] ?? 0);
+            };
+
+            $firstRank = $firstLocked->rankKey;
+            $lockedFirstCount = 0;
+            foreach ($locked as $item) {
+                if ($item->rankKey !== $firstRank) {
+                    break;
+                }
+                ++$lockedFirstCount;
+            }
+            if ($lockedFirstCount < $countByRank($firstRank)) {
+                $locked = array_slice($locked, $lockedFirstCount);
+            }
+
+            if ($locked === []) {
+                return ['rebalancedCount' => 0, 'maxKeyLengthAfter' => 0];
+            }
+
+            $lastRank = $locked[array_key_last($locked)]->rankKey;
+            $lockedLastCount = 0;
+            for ($i = count($locked) - 1; $i >= 0; --$i) {
+                if ($locked[$i]->rankKey !== $lastRank) {
+                    break;
+                }
+                ++$lockedLastCount;
+            }
+            if ($lockedLastCount < $countByRank($lastRank)) {
+                $locked = array_slice($locked, 0, count($locked) - $lockedLastCount);
+            }
+
+            if ($locked === []) {
+                return ['rebalancedCount' => 0, 'maxKeyLengthAfter' => 0];
+            }
+
+            $firstLocked = $locked[0];
+            $lastLocked = $locked[array_key_last($locked)];
+
             $lowerNeighborRow = $tx->selectOne(
                 'SELECT rank_key FROM boards.board_card_positions
                  WHERE board_id = ?::uuid
                    AND column_id = ?::uuid
-                   AND (rank_key COLLATE "C", entity_id) < (? COLLATE "C", ?::uuid)
-                 ORDER BY rank_key COLLATE "C" DESC, entity_id DESC
+                   AND rank_key COLLATE "C" < ? COLLATE "C"
+                 ORDER BY rank_key COLLATE "C" DESC
                  LIMIT 1',
-                [$boardId, $columnId, $firstLocked->rankKey, $firstLocked->entityId],
+                [$boardId, $columnId, $firstLocked->rankKey],
                 false,
             );
             $lowerData = $lowerNeighborRow instanceof stdClass ? (array) $lowerNeighborRow : (is_array($lowerNeighborRow) ? $lowerNeighborRow : []);
@@ -322,10 +373,10 @@ final readonly class PgBoardCardPositionRepository implements BoardCardPositionR
                 'SELECT rank_key FROM boards.board_card_positions
                  WHERE board_id = ?::uuid
                    AND column_id = ?::uuid
-                   AND (rank_key COLLATE "C", entity_id) > (? COLLATE "C", ?::uuid)
-                 ORDER BY rank_key COLLATE "C" ASC, entity_id ASC
+                   AND rank_key COLLATE "C" > ? COLLATE "C"
+                 ORDER BY rank_key COLLATE "C" ASC
                  LIMIT 1',
-                [$boardId, $columnId, $lastLocked->rankKey, $lastLocked->entityId],
+                [$boardId, $columnId, $lastLocked->rankKey],
                 false,
             );
             $upperData = $upperNeighborRow instanceof stdClass ? (array) $upperNeighborRow : (is_array($upperNeighborRow) ? $upperNeighborRow : []);
@@ -361,7 +412,7 @@ final readonly class PgBoardCardPositionRepository implements BoardCardPositionR
             : $conn->transaction(static fn (ConnectionInterface $tx): array => $work($tx));
     }
 
-    private function hydrate(object|array $row): BoardCardPosition
+    private function hydrate(mixed $row): BoardCardPosition
     {
         $data = $row instanceof stdClass ? (array) $row : (is_array($row) ? $row : (array) $row);
 

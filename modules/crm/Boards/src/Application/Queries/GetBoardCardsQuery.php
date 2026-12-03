@@ -6,11 +6,13 @@ namespace FlexCrm\Modules\Boards\Application\Queries;
 
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCrm\Modules\Boards\Domain\Contracts\BoardAggregatePolicyResolver;
 use FlexCrm\Modules\Boards\Domain\Contracts\BoardCardPositionRepository;
 use FlexCrm\Modules\Boards\Domain\Contracts\BoardColumnRepository;
 use FlexCrm\Modules\Boards\Domain\Contracts\BoardRepository;
 use FlexCrm\Modules\Boards\Domain\Contracts\ColumnAggregateCalculator;
 use FlexCrm\Modules\Boards\Domain\Services\BoardColumnResolver;
+use FlexCrm\Modules\Boards\Presentation\Projection\BoardColumnSummaryProjector;
 use FlexCrm\Sdk\Attributes\ExposeMcp;
 use FlexCrm\Sdk\Attributes\ExposeRest;
 use FlexCrm\Sdk\Attributes\ExposeWire;
@@ -41,7 +43,9 @@ final readonly class GetBoardCardsQuery
         private BoardColumnRepository $columns,
         private BoardCardPositionRepository $positions,
         private ColumnAggregateCalculator $aggregates,
+        private ?BoardAggregatePolicyResolver $aggregatePolicy = null,
         private BoardColumnResolver $columnResolver = new BoardColumnResolver(),
+        private BoardColumnSummaryProjector $summaryProjector = new BoardColumnSummaryProjector(),
     ) {}
 
     #[\NoDiscard]
@@ -67,6 +71,9 @@ final readonly class GetBoardCardsQuery
         );
 
         $rawTotals = $this->aggregates->calculateByColumn($board->id);
+        $policy = $this->aggregatePolicy !== null
+            ? $this->aggregatePolicy->resolveAggregatePolicy($board, $ctx)
+            : ['canReadField' => false, 'preventAggInference' => true];
 
         $serializedColumns = [];
         foreach ($boardColumns as $col) {
@@ -76,8 +83,14 @@ final readonly class GetBoardCardsQuery
                 'total_rows_count' => 0,
             ];
 
-            $redacted = ! $in->canReadAggregateField
-                || ($stat['masked_rows_count'] > 0 && $in->preventAggInference);
+            $summary = $this->summaryProjector->projectColumnAggregate(
+                columnId: $col->id,
+                visibleSumMinor: $stat['visible_sum_minor'],
+                maskedRowsCount: $stat['masked_rows_count'],
+                totalRowsCount: $stat['total_rows_count'],
+                canReadField: $policy['canReadField'],
+                preventAggInference: $policy['preventAggInference'],
+            );
 
             $serializedColumns[] = [
                 'column_id' => $col->id,
@@ -88,10 +101,10 @@ final readonly class GetBoardCardsQuery
                 'wip_limit_hard' => $col->wipLimitHard,
                 'is_default_unplanned' => $col->isDefaultUnplanned,
                 'is_terminal_done' => $col->isTerminalDone,
-                'card_count' => $stat['total_rows_count'],
-                'sum_minor' => $redacted ? null : $stat['visible_sum_minor'],
-                'masked_rows_count' => $stat['masked_rows_count'],
-                'redacted' => $redacted,
+                'card_count' => $summary['card_count'],
+                'sum_minor' => $summary['sum_minor'],
+                'masked_rows_count' => $summary['masked_rows_count'],
+                'redacted' => $summary['redacted'],
             ];
         }
 

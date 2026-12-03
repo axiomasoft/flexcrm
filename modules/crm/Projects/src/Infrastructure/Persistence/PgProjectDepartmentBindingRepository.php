@@ -67,12 +67,12 @@ final readonly class PgProjectDepartmentBindingRepository implements ProjectDepa
     {
         return $this->connection()->affectingStatement(
             'DELETE FROM projects.project_department_bindings
-             WHERE project_id = ?::uuid AND dept_path = ?::ext.ltree',
+             WHERE project_id = ?::uuid AND dept_path OPERATOR(ext.=) ?::ext.ltree',
             [$projectId, $deptPath],
         ) > 0;
     }
 
-    private function hydrate(object|array $row): ProjectDepartmentBinding
+    private function hydrate(mixed $row): ProjectDepartmentBinding
     {
         $data = $row instanceof stdClass ? (array) $row : (is_array($row) ? $row : (array) $row);
 

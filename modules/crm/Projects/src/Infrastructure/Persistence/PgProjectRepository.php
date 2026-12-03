@@ -382,7 +382,7 @@ final readonly class PgProjectRepository implements ProjectRepository
         );
     }
 
-    private function hydrateProject(object|array $row): Project
+    private function hydrateProject(mixed $row): Project
     {
         $data = $row instanceof stdClass ? (array) $row : (is_array($row) ? $row : (array) $row);
 

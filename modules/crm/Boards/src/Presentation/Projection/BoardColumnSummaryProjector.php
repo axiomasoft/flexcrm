@@ -29,7 +29,7 @@ final readonly class BoardColumnSummaryProjector
         int $visibleSumMinor,
         int $maskedRowsCount,
         int $totalRowsCount,
-        bool $canReadField = true,
+        bool $canReadField = false,
         bool $preventAggInference = true,
     ): array {
         $redacted = ! $canReadField || ($maskedRowsCount > 0 && $preventAggInference);
@@ -50,7 +50,7 @@ final readonly class BoardColumnSummaryProjector
     #[\NoDiscard]
     public function projectBoardColumns(
         array $aggregatesByColumn,
-        bool $canReadField = true,
+        bool $canReadField = false,
         bool $preventAggInference = true,
     ): array {
         $projected = [];

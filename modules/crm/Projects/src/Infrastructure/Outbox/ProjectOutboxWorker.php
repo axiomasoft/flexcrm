@@ -135,7 +135,7 @@ final readonly class ProjectOutboxWorker
             try {
                 $project = $this->projects->findById($projectId);
                 if ($project === null) {
-                    $this->markTerminalOrRetry(
+                    $newState = $this->markTerminalOrRetry(
                         db: $db,
                         eventId: $eventId,
                         leaseToken: $leaseToken,
@@ -145,7 +145,9 @@ final readonly class ProjectOutboxWorker
                         errorDetail: 'Target project missing during outbox provisioning.',
                         uncertainOutcome: false,
                     );
-                    ++$deadLettered;
+                    if ($newState === 'dead_letter') {
+                        ++$deadLettered;
+                    }
 
                     continue;
                 }
@@ -189,7 +191,7 @@ final readonly class ProjectOutboxWorker
                 } elseif ($newState === 'dead_letter') {
                     $this->safeMarkDegraded($projectId);
                     ++$deadLettered;
-                } else {
+                } elseif ($newState === 'pending') {
                     ++$retried;
                 }
             }
@@ -298,13 +300,13 @@ final readonly class ProjectOutboxWorker
         string $errorDetail,
         bool $uncertainOutcome,
         bool $retryable = false,
-    ): string {
+    ): ?string {
         $nextState = $uncertainOutcome
             ? 'uncertain'
             : ((! $retryable || $attempts >= self::MAX_ATTEMPTS) ? 'dead_letter' : 'pending');
         $backoffSeconds = $nextState === 'pending' ? min(300, 1 << min(8, max(0, $attempts - 1))) : 0;
 
-        $db->transaction(static function (ConnectionInterface $tx) use (
+        $affected = $db->transaction(static function (ConnectionInterface $tx) use (
             $eventId,
             $leaseToken,
             $fencingToken,
@@ -312,8 +314,8 @@ final readonly class ProjectOutboxWorker
             $backoffSeconds,
             $errorCode,
             $errorDetail,
-        ): void {
-            $tx->affectingStatement(
+        ): int {
+            return $tx->affectingStatement(
                 'UPDATE projects.outbox_events
                  SET state = ?,
                      lease_token = CASE WHEN ? = \'uncertain\' THEN lease_token ELSE NULL END,
@@ -339,7 +341,7 @@ final readonly class ProjectOutboxWorker
             );
         });
 
-        return $nextState;
+        return $affected > 0 ? $nextState : null;
     }
 
     private function safeMarkDegraded(string $projectId): void

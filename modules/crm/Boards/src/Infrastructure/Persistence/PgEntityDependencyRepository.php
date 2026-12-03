@@ -65,7 +65,7 @@ final readonly class PgEntityDependencyRepository implements EntityDependencyRep
         return $row !== null ? $this->hydrate($row) : $dependency;
     }
 
-    private function hydrate(object|array $row): EntityDependency
+    private function hydrate(mixed $row): EntityDependency
     {
         $data = $row instanceof stdClass ? (array) $row : (is_array($row) ? $row : (array) $row);
 

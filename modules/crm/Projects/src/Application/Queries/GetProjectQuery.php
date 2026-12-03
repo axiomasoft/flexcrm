@@ -6,6 +6,7 @@ namespace FlexCrm\Modules\Projects\Application\Queries;
 
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCrm\Modules\Projects\Domain\Contracts\ProjectAssignedEntityReader;
 use FlexCrm\Modules\Projects\Domain\Contracts\ProjectDepartmentBindingRepository;
 use FlexCrm\Modules\Projects\Domain\Contracts\ProjectEntityLinkRepository;
 use FlexCrm\Modules\Projects\Domain\Contracts\ProjectMemberRepository;
@@ -42,6 +43,7 @@ final readonly class GetProjectQuery
         private ProjectDepartmentBindingRepository $departmentBindings,
         private ProjectEntityLinkRepository $entityLinks,
         private ProjectAccessEvaluator $accessEvaluator = new ProjectAccessEvaluator(),
+        private ?ProjectAssignedEntityReader $assignedEntityReader = null,
     ) {}
 
     #[\NoDiscard]
@@ -63,11 +65,14 @@ final readonly class GetProjectQuery
         }
 
         $allLinks = $this->entityLinks->listByProject($project->id);
+        $assignedOrFollowedEntityKeys = $this->assignedEntityReader !== null
+            ? $this->assignedEntityReader->listAssignedOrFollowedEntityKeys($project, $ctx, $allLinks)
+            : [];
         $visibleLinks = $this->accessEvaluator->filterVisibleEntityLinks(
             links: $allLinks,
             member: $directMember,
             effectiveRole: $decision['effectiveRole'],
-            assignedOrFollowedEntityKeys: $in->assignedOrFollowedEntityKeys,
+            assignedOrFollowedEntityKeys: $assignedOrFollowedEntityKeys,
         );
 
         $serializedLinks = [];

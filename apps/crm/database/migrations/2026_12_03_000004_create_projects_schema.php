@@ -166,7 +166,7 @@ return new class extends FlexTenantMigration
             SQL;
 
         $projectsSelectPredicate = sprintf(
-            '(%s IS NOT NULL AND ("company_id" = %s OR "company_id" = ANY(%s::uuid[])) AND ((SELECT pg_catalog.current_user) = \'crm_core_worker\' OR "visibility" IN (\'internal_company\', \'public_portal\') OR "owner_user_id" = %s OR EXISTS (SELECT 1 FROM projects.project_members pm WHERE pm.project_id = projects.id AND pm.user_id = %s) OR (%s IS NOT NULL AND EXISTS (SELECT 1 FROM projects.project_department_bindings pdb WHERE pdb.project_id = projects.id AND ((pdb.include_subdepartments AND pdb.dept_path OPERATOR(ext.@>) %s) OR (NOT pdb.include_subdepartments AND pdb.dept_path = %s))))))',
+            '(%s IS NOT NULL AND ("company_id" = %s OR "company_id" = ANY(%s::uuid[])) AND ((SELECT current_user) = \'crm_core_worker\' OR "visibility" IN (\'internal_company\', \'public_portal\') OR "owner_user_id" = %s OR EXISTS (SELECT 1 FROM projects.project_members pm WHERE pm.project_id = projects.id AND pm.user_id = %s) OR (%s IS NOT NULL AND EXISTS (SELECT 1 FROM projects.project_department_bindings pdb WHERE pdb.project_id = projects.id AND ((pdb.include_subdepartments AND pdb.dept_path OPERATOR(ext.@>) %s) OR (NOT pdb.include_subdepartments AND pdb.dept_path OPERATOR(ext.=) %s))))))',
             $accountBoundExpr,
             $activeCompanyExpr,
             $visibleCompaniesExpr,

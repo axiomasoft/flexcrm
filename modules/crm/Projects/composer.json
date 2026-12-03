@@ -10,6 +10,7 @@
         "axiomasoft/flex-runtime": "^1.0",
         "axiomasoft/flex-sdk": "^1.0",
         "axiomasoft/flex-wire": "^1.0",
+        "flexcrm/mod-tasks": "*@dev",
         "laravel/framework": "^13.44"
     },
     "autoload": {

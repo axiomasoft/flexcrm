@@ -17,6 +17,7 @@ use FlexCrm\Modules\Boards\Application\Queries\GetBoardCardsQuery;
 use FlexCrm\Modules\Boards\Application\Queries\ListBoardsQuery;
 use FlexCrm\Modules\Boards\Application\Services\BoardAutomationTriggerBridge;
 use FlexCrm\Modules\Boards\Application\Services\StageBackedMoveCoordinator;
+use FlexCrm\Modules\Boards\Domain\Contracts\BoardAggregatePolicyResolver;
 use FlexCrm\Modules\Boards\Domain\Contracts\BoardCardPositionRepository;
 use FlexCrm\Modules\Boards\Domain\Contracts\BoardColumnRepository;
 use FlexCrm\Modules\Boards\Domain\Contracts\BoardRepository;
@@ -24,6 +25,7 @@ use FlexCrm\Modules\Boards\Domain\Contracts\ColumnAggregateCalculator;
 use FlexCrm\Modules\Boards\Domain\Contracts\EntityDependencyRepository;
 use FlexCrm\Modules\Boards\Domain\Contracts\StageTransitionGateway;
 use FlexCrm\Modules\Boards\Domain\Contracts\WorkCalendarReader;
+use FlexCrm\Modules\Boards\Domain\Entities\Board;
 use FlexCrm\Modules\Boards\Domain\Services\BoardColumnResolver;
 use FlexCrm\Modules\Boards\Domain\Services\DependencyCycleGuard;
 use FlexCrm\Modules\Boards\Domain\Services\FractionalRankAllocator;
@@ -32,6 +34,7 @@ use FlexCrm\Modules\Boards\Infrastructure\Persistence\PgBoardColumnRepository;
 use FlexCrm\Modules\Boards\Infrastructure\Persistence\PgBoardRepository;
 use FlexCrm\Modules\Boards\Infrastructure\Persistence\PgColumnAggregateQuery;
 use FlexCrm\Modules\Boards\Infrastructure\Persistence\PgEntityDependencyRepository;
+use FlexCrm\Modules\Boards\Presentation\Projection\BoardColumnSummaryProjector;
 use FlexCrm\Sdk\Access\PermissionCatalogContributor;
 use FlexCrm\Sdk\Access\PermissionDefinition;
 use FlexCrm\Sdk\ModuleManifest;
@@ -46,6 +49,8 @@ final class BoardsModuleManifest extends ServiceProvider implements ModuleManife
     public const string STAGE_GATEWAY_HANDLER_BINDING = 'flexcrm.boards.stage_transition_handler';
 
     public const string CALENDAR_EXCEPTIONS_BINDING = 'flexcrm.calendar.work_calendar_exceptions';
+
+    public const string AGGREGATE_POLICY_RESOLVER_BINDING = 'flexcrm.boards.aggregate_policy_resolver';
 
     public function __construct(mixed $app = null)
     {
@@ -66,25 +71,68 @@ final class BoardsModuleManifest extends ServiceProvider implements ModuleManife
             db: static fn (): ?ConnectionInterface => $c->bound(DatabaseManager::class) ? $c->make(DatabaseManager::class)->connection('tenant') : null,
         ));
 
+        $this->app->singleton(BoardAggregatePolicyResolver::class, static function (Application $c): BoardAggregatePolicyResolver {
+            $bound = $c->bound(self::AGGREGATE_POLICY_RESOLVER_BINDING) ? $c->make(self::AGGREGATE_POLICY_RESOLVER_BINDING) : null;
+            if ($bound instanceof BoardAggregatePolicyResolver) {
+                return $bound;
+            }
+            $resolver = $bound instanceof Closure ? $bound : null;
+
+            return new class($resolver) implements BoardAggregatePolicyResolver {
+                /**
+                 * @param (Closure(Board, OperationContext): array{canReadField: bool, preventAggInference: bool})|null $resolver
+                 */
+                public function __construct(
+                    private readonly ?Closure $resolver = null,
+                ) {}
+
+                public function resolveAggregatePolicy(Board $board, OperationContext $ctx): array
+                {
+                    if ($this->resolver === null) {
+                        return [
+                            'canReadField' => false,
+                            'preventAggInference' => true,
+                        ];
+                    }
+
+                    /** @var array{canReadField: bool, preventAggInference: bool} */
+                    return ($this->resolver)($board, $ctx);
+                }
+            };
+        });
+
         $this->app->singleton(WorkCalendarReader::class, static function (Application $c): WorkCalendarReader {
             $sdkReaderContract = 'FlexCrm\\Sdk\\Constructor\\WorkCalendarReader';
             if ($c->bound($sdkReaderContract)) {
                 $sdkReader = $c->make($sdkReaderContract);
-                if (is_object($sdkReader) && method_exists($sdkReader, 'addWorkMinutes') && method_exists($sdkReader, 'isWorkingDay')) {
-                    return new class($sdkReader) implements WorkCalendarReader {
-                        public function __construct(private readonly object $delegate) {}
+                if (is_object($sdkReader)) {
+                    $addCallable = [$sdkReader, 'addWorkMinutes'];
+                    $isWorkingCallable = [$sdkReader, 'isWorkingDay'];
+                    if (is_callable($addCallable) && is_callable($isWorkingCallable)) {
+                        return new class(
+                            Closure::fromCallable($addCallable),
+                            Closure::fromCallable($isWorkingCallable),
+                        ) implements WorkCalendarReader {
+                            /**
+                             * @param Closure(DateTimeImmutable, int, string): DateTimeImmutable $addWorkMinutesFn
+                             * @param Closure(DateTimeImmutable, string): bool $isWorkingDayFn
+                             */
+                            public function __construct(
+                                private readonly Closure $addWorkMinutesFn,
+                                private readonly Closure $isWorkingDayFn,
+                            ) {}
 
-                        public function addWorkMinutes(DateTimeImmutable $anchor, int $workMinutes, string $companyId): DateTimeImmutable
-                        {
-                            /** @var DateTimeImmutable */
-                            return $this->delegate->addWorkMinutes($anchor, $workMinutes, $companyId);
-                        }
+                            public function addWorkMinutes(DateTimeImmutable $anchor, int $workMinutes, string $companyId): DateTimeImmutable
+                            {
+                                return ($this->addWorkMinutesFn)($anchor, $workMinutes, $companyId);
+                            }
 
-                        public function isWorkingDay(DateTimeImmutable $date, string $companyId): bool
-                        {
-                            return (bool) $this->delegate->isWorkingDay($date, $companyId);
-                        }
-                    };
+                            public function isWorkingDay(DateTimeImmutable $date, string $companyId): bool
+                            {
+                                return (bool) ($this->isWorkingDayFn)($date, $companyId);
+                            }
+                        };
+                    }
                 }
             }
 
@@ -178,6 +226,7 @@ final class BoardsModuleManifest extends ServiceProvider implements ModuleManife
 
         $this->app->singleton(FractionalRankAllocator::class);
         $this->app->singleton(BoardColumnResolver::class);
+        $this->app->singleton(BoardColumnSummaryProjector::class);
         $this->app->singleton(DependencyCycleGuard::class);
         $this->app->singleton(StageBackedMoveCoordinator::class);
         $this->app->singleton(BoardAutomationTriggerBridge::class);

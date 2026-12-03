@@ -86,7 +86,7 @@ final readonly class PgProjectMemberRepository implements ProjectMemberRepositor
         ) > 0;
     }
 
-    private function hydrate(object|array $row): ProjectMember
+    private function hydrate(mixed $row): ProjectMember
     {
         $data = $row instanceof stdClass ? (array) $row : (is_array($row) ? $row : (array) $row);
 

@@ -72,7 +72,7 @@ final readonly class PgProjectEntityLinkRepository implements ProjectEntityLinkR
         ) > 0;
     }
 
-    private function hydrate(object|array $row): ProjectEntityLink
+    private function hydrate(mixed $row): ProjectEntityLink
     {
         $data = $row instanceof stdClass ? (array) $row : (is_array($row) ? $row : (array) $row);
 

@@ -16,8 +16,6 @@ final readonly class GetBoardCardsInput
         public ?string $columnId = null,
         #[FromQuery('sprintId')]
         public ?string $sprintId = null,
-        public bool $canReadAggregateField = true,
-        public bool $preventAggInference = true,
         /** @var list<string> */
         public array $candidateEntityIds = [],
         #[FromQuery('limit')]

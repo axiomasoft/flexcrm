@@ -19,12 +19,14 @@ use FlexCrm\Modules\Projects\Application\Queries\GetProjectQuery;
 use FlexCrm\Modules\Projects\Application\Queries\ListProjectsQuery;
 use FlexCrm\Modules\Projects\Application\Services\AclEpochDeltaPublisher;
 use FlexCrm\Modules\Projects\Application\Services\ProjectProvisioningOrchestrator;
+use FlexCrm\Modules\Projects\Domain\Contracts\ProjectAssignedEntityReader;
 use FlexCrm\Modules\Projects\Domain\Contracts\ProjectDepartmentBindingRepository;
 use FlexCrm\Modules\Projects\Domain\Contracts\ProjectEntityLinkRepository;
 use FlexCrm\Modules\Projects\Domain\Contracts\ProjectMemberRepository;
 use FlexCrm\Modules\Projects\Domain\Contracts\ProjectRepository;
 use FlexCrm\Modules\Projects\Domain\Contracts\ProjectWorkspaceProvisioner;
 use FlexCrm\Modules\Projects\Domain\Entities\Project;
+use FlexCrm\Modules\Projects\Domain\Entities\ProjectEntityLink;
 use FlexCrm\Modules\Projects\Domain\Services\ProjectAccessEvaluator;
 use FlexCrm\Modules\Projects\Infrastructure\Outbox\ProjectOutboxWorker;
 use FlexCrm\Modules\Projects\Infrastructure\Persistence\PgProjectDepartmentBindingRepository;
@@ -43,6 +45,7 @@ use FlexCrm\Sdk\Entity\EntityTypeDescriptor;
 use FlexCrm\Sdk\Entity\EntityTypeKey;
 use FlexCrm\Sdk\Entity\RetentionProfile;
 use FlexCrm\Sdk\ModuleManifest;
+use FlexCrm\Sdk\Operations\OperationContext;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\DatabaseManager;
@@ -51,6 +54,8 @@ use RuntimeException;
 
 final class ProjectsModuleManifest extends ServiceProvider implements ModuleManifest, PermissionCatalogContributor, EntityTypeContributor
 {
+    public const string ASSIGNED_ENTITY_READER_BINDING = 'flexcrm.projects.assigned_entity_reader';
+
     public function __construct(mixed $app = null)
     {
         if ($app instanceof Application) {
@@ -67,6 +72,35 @@ final class ProjectsModuleManifest extends ServiceProvider implements ModuleMani
         $this->app->singleton(ProjectDepartmentBindingRepository::class, static fn (Application $c): ProjectDepartmentBindingRepository => new PgProjectDepartmentBindingRepository($dbResolver($c)));
         $this->app->singleton(ProjectEntityLinkRepository::class, static fn (Application $c): ProjectEntityLinkRepository => new PgProjectEntityLinkRepository($dbResolver($c)));
         $this->app->singleton(ProjectAccessEvaluator::class);
+        $this->app->singleton(ProjectAssignedEntityReader::class, static function (Application $c): ProjectAssignedEntityReader {
+            $bound = $c->bound(self::ASSIGNED_ENTITY_READER_BINDING) ? $c->make(self::ASSIGNED_ENTITY_READER_BINDING) : null;
+            if ($bound instanceof ProjectAssignedEntityReader) {
+                return $bound;
+            }
+            $resolver = $bound instanceof Closure ? $bound : null;
+
+            return new class($resolver) implements ProjectAssignedEntityReader {
+                /**
+                 * @param (Closure(Project, OperationContext, list<ProjectEntityLink>): list<string>)|null $resolver
+                 */
+                public function __construct(
+                    private readonly ?Closure $resolver = null,
+                ) {}
+
+                public function listAssignedOrFollowedEntityKeys(
+                    Project $project,
+                    OperationContext $ctx,
+                    array $links,
+                ): array {
+                    if ($this->resolver === null) {
+                        return [];
+                    }
+
+                    /** @var list<string> */
+                    return ($this->resolver)($project, $ctx, $links);
+                }
+            };
+        });
 
         $this->app->singleton(WireDriveProvisioningClient::class, static fn (Application $c): WireDriveProvisioningClient => new WireDriveProvisioningClient(
             wire: $c->make(WireClient::class),
@@ -110,7 +144,7 @@ final class ProjectsModuleManifest extends ServiceProvider implements ModuleMani
                         actorUserId: $actorUserId,
                         operationId: $operationId,
                         idempotencyKey: $idempotencyKey,
-                        budget: WireDeadlineBudget::start(max(0, $remainingBudgetMs)),
+                        budget: $this->startBudget($remainingBudgetMs),
                         seedFolders: $seedFolders,
                         principalGroupUrns: $principalGroupUrns,
                         traceparent: $traceparent,
@@ -134,7 +168,7 @@ final class ProjectsModuleManifest extends ServiceProvider implements ModuleMani
                         actorUserId: $actorUserId,
                         operationId: $operationId,
                         idempotencyKey: $idempotencyKey,
-                        budget: WireDeadlineBudget::start(max(0, $remainingBudgetMs)),
+                        budget: $this->startBudget($remainingBudgetMs),
                         memberUserIds: $memberUserIds,
                         principalGroupUrns: $principalGroupUrns,
                         traceparent: $traceparent,
@@ -158,11 +192,16 @@ final class ProjectsModuleManifest extends ServiceProvider implements ModuleMani
                         actorUserId: $actorUserId,
                         operationId: $operationId,
                         idempotencyKey: $idempotencyKey,
-                        budget: WireDeadlineBudget::start(max(0, $remainingBudgetMs)),
+                        budget: $this->startBudget($remainingBudgetMs),
                         initialMemberIds: $initialMemberIds,
                         principalGroupUrns: $principalGroupUrns,
                         traceparent: $traceparent,
                     );
+                }
+
+                private function startBudget(int $remainingBudgetMs): WireDeadlineBudget
+                {
+                    return WireDeadlineBudget::start(min(WireDeadlineBudget::MAX_MS, max(0, $remainingBudgetMs)));
                 }
             };
         });

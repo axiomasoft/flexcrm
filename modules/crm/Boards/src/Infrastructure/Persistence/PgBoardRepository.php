@@ -118,7 +118,7 @@ final readonly class PgBoardRepository implements BoardRepository
         return $boards;
     }
 
-    private function hydrate(object|array $row): Board
+    private function hydrate(mixed $row): Board
     {
         $data = $row instanceof stdClass ? (array) $row : (is_array($row) ? $row : (array) $row);
 

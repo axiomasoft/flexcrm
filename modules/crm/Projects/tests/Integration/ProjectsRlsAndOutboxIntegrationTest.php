@@ -29,6 +29,7 @@ use FlexCrm\Modules\Projects\Application\Queries\ListProjectsInput;
 use FlexCrm\Modules\Projects\Application\Queries\ListProjectsQuery;
 use FlexCrm\Modules\Projects\Application\Services\AclEpochDeltaPublisher;
 use FlexCrm\Modules\Projects\Application\Services\ProjectProvisioningOrchestrator;
+use FlexCrm\Modules\Projects\Domain\Contracts\ProjectAssignedEntityReader;
 use FlexCrm\Modules\Projects\Domain\Contracts\ProjectDepartmentBindingRepository;
 use FlexCrm\Modules\Projects\Domain\Contracts\ProjectEntityLinkRepository;
 use FlexCrm\Modules\Projects\Domain\Contracts\ProjectMemberRepository;
@@ -208,16 +209,41 @@ final class ProjectsRlsAndOutboxIntegrationTest extends TestCase
         self::assertCount(1, $listOut->items);
 
         $guestCtx = $this->makeContext(self::GUEST_ID, 'extranet.partner');
-        $guestCard = $getQuery->execute(
-            new GetProjectInput($created->projectId, ['sp.milestone:'.$exposedId, 'sp.contract:'.$hiddenId]),
+        // Fail-closed: unbound ProjectAssignedEntityReader returns [] -> guest sees 0 links
+        $unboundGuestCard = $getQuery->execute(new GetProjectInput($created->projectId), $guestCtx);
+        self::assertSame('external_guest', $unboundGuestCard->effectiveProjectRole);
+        self::assertCount(0, $unboundGuestCard->visibleEntityLinks);
+
+        // Server-side ProjectAssignedEntityReader resolves assigned keys; expose_summary_to_guests=false remains hidden
+        $serverScopedGetQuery = new GetProjectQuery(
+            projects: $state['projects'],
+            members: $state['members'],
+            departmentBindings: $state['departments'],
+            entityLinks: $state['links'],
+            assignedEntityReader: new class($exposedId, $hiddenId) implements ProjectAssignedEntityReader {
+                public function __construct(
+                    private readonly string $exposedId,
+                    private readonly string $hiddenId,
+                ) {}
+
+                public function listAssignedOrFollowedEntityKeys(Project $project, OperationContext $ctx, array $links): array
+                {
+                    return ['sp.milestone:'.$this->exposedId, 'sp.contract:'.$this->hiddenId];
+                }
+            },
+        );
+        $guestCard = $serverScopedGetQuery->execute(
+            new GetProjectInput($created->projectId),
             $guestCtx,
         );
         self::assertSame('external_guest', $guestCard->effectiveProjectRole);
         self::assertCount(1, $guestCard->visibleEntityLinks);
         self::assertSame($exposedId, $guestCard->visibleEntityLinks[0]['entity_id']);
 
+        $projectEntity = $state['projects']->findById($created->projectId);
+        self::assertNotNull($projectEntity);
         $projected = $projector->projectCard(
-            project: $state['projects']->findById($created->projectId),
+            project: $projectEntity,
             ctx: $ownerCtx,
             directMember: $state['members']->findMember($created->projectId, self::OWNER_ID),
             departmentBindings: $state['departments']->listByProject($created->projectId),
@@ -260,6 +286,9 @@ final class ProjectsRlsAndOutboxIntegrationTest extends TestCase
         self::assertStringContainsString('FORCE ROW LEVEL SECURITY', $joinedSql);
         self::assertStringContainsString('"status" <> \'legal_hold\'', $joinedSql);
         self::assertStringContainsString('OPERATOR(ext.@>)', $joinedSql);
+        self::assertStringContainsString('OPERATOR(ext.=)', $joinedSql);
+        self::assertStringContainsString('(SELECT current_user)', $joinedSql);
+        self::assertStringNotContainsString('pg_catalog.current_user', $joinedSql);
         self::assertStringNotContainsString('LISTEN ', $joinedSql);
         self::assertStringNotContainsString('NOTIFY ', $joinedSql);
 
@@ -366,6 +395,164 @@ final class ProjectsRlsAndOutboxIntegrationTest extends TestCase
         } catch (DomainProblem $problem) {
             self::assertSame('projects.version_conflict_or_locked', $problem->errorCode);
         }
+    }
+
+    public function test_outbox_worker_skips_degraded_and_counters_when_fencing_token_lost(): void
+    {
+        $state = $this->createRlsAndOutboxFixtureState();
+        $createAction = new CreateProjectFromTemplateAction($state['projects']);
+        $ownerCtx = $this->makeContext(self::OWNER_ID, 'hq.delivery');
+        $created = $createAction->execute(new CreateProjectFromTemplateInput(code: 'PRJ-FENCE', title: 'Fencing Loss Check'), $ownerCtx);
+        $state['projects']->markProvisioningState($created->projectId, 'ready');
+
+        $eventId = (string) $state['outboxRows'][0]['id'];
+        $staleLeaseToken = KernelUuidV7::generate();
+
+        $failingProvisioner = new class implements ProjectWorkspaceProvisioner {
+            public function ensureEntityDrive(Project $project, string $accountId, string $actorUserId, string $operationId, string $idempotencyKey, int $remainingBudgetMs, array $seedFolders = [], array $principalGroupUrns = [], ?string $traceparent = null): array
+            {
+                throw new DomainProblem(\FlexChassis\Kernel\Problem\ProblemCategory::Unavailable, 'projects.non_retryable_fail', 'Fatal error', retryable: false);
+            }
+
+            public function ensureProjectSpace(Project $project, string $accountId, string $actorUserId, string $operationId, string $idempotencyKey, int $remainingBudgetMs, array $memberUserIds = [], array $principalGroupUrns = [], ?string $traceparent = null): array
+            {
+                return [];
+            }
+
+            public function ensureProjectFeedGroup(Project $project, string $accountId, string $actorUserId, string $operationId, string $idempotencyKey, int $remainingBudgetMs, array $initialMemberIds = [], array $principalGroupUrns = [], ?string $traceparent = null): array
+            {
+                return [];
+            }
+        };
+
+        $fencedOutConn = new class($created->projectId, $eventId, $staleLeaseToken) implements ConnectionInterface {
+            public function __construct(
+                private readonly string $projectId,
+                private readonly string $eventId,
+                private readonly string $leaseToken,
+            ) {}
+
+            public function table($table, $as = null)
+            {
+                throw new \RuntimeException('Unused');
+            }
+
+            public function raw($value)
+            {
+                return $value;
+            }
+
+            public function selectOne($query, $bindings = [], $useReadPdo = true): mixed
+            {
+                return null;
+            }
+
+            public function scalar($query, $bindings = [], $useReadPdo = true): mixed
+            {
+                return null;
+            }
+
+            public function select($query, $bindings = [], $useReadPdo = true): array
+            {
+                if (str_contains((string) $query, 'FOR UPDATE SKIP LOCKED')) {
+                    return [[
+                        'id' => $this->eventId,
+                        'account_id' => ProjectsRlsAndOutboxIntegrationTest::ACCOUNT_ID,
+                        'company_id' => ProjectsRlsAndOutboxIntegrationTest::COMPANY_ID,
+                        'project_id' => $this->projectId,
+                        'event_type' => 'ensure_project_spaces',
+                        'operation_id' => KernelUuidV7::generate(),
+                        'idempotency_key' => 'fence-loss',
+                        'ordering_seq' => 1,
+                        'payload_jcs' => '{}',
+                        'state' => 'leased',
+                        'attempts' => 1,
+                        'lease_token' => $this->leaseToken,
+                        'fencing_token' => 1,
+                        'traceparent' => null,
+                    ]];
+                }
+
+                return [];
+            }
+
+            public function cursor($query, $bindings = [], $useReadPdo = true): Generator
+            {
+                yield from [];
+            }
+
+            public function insert($query, $bindings = []): bool
+            {
+                return true;
+            }
+
+            public function update($query, $bindings = []): int
+            {
+                return 0;
+            }
+
+            public function delete($query, $bindings = []): int
+            {
+                return 0;
+            }
+
+            public function statement($query, $bindings = []): bool
+            {
+                return true;
+            }
+
+            public function affectingStatement($query, $bindings = []): int
+            {
+                // Simulate 0 rows affected on CAS settlement because another worker superseded the fencing_token
+                return 0;
+            }
+
+            public function unprepared($query): bool
+            {
+                return true;
+            }
+
+            public function prepareBindings(array $bindings): array
+            {
+                return $bindings;
+            }
+
+            public function transaction(Closure $callback, $attempts = 1): mixed
+            {
+                return $callback($this);
+            }
+
+            public function beginTransaction(): void {}
+
+            public function commit(): void {}
+
+            public function rollBack($toLevel = null): void {}
+
+            public function transactionLevel(): int
+            {
+                return 0;
+            }
+
+            public function pretend(Closure $callback): array
+            {
+                return [];
+            }
+        };
+
+        $worker = new ProjectOutboxWorker(
+            new ProjectProvisioningOrchestrator($failingProvisioner, $state['projects']),
+            $state['projects'],
+        );
+
+        $report = $worker->processBatch($fencedOutConn, 'stale-worker-1', 10, 30, WireDeadlineBudget::start(2000));
+        self::assertSame(1, $report['claimed']);
+        self::assertSame(0, $report['dead_lettered']);
+        self::assertSame(0, $report['retried']);
+        self::assertSame(0, $report['uncertain']);
+
+        $projectAfter = $state['projects']->findById($created->projectId);
+        self::assertNotNull($projectAfter);
+        self::assertSame('ready', $projectAfter->provisioningState, 'Stale worker losing its fence MUST NOT overwrite ready state with degraded.');
     }
 
     private function makeContext(string $actorId, string $ltree): OperationContext
@@ -1019,10 +1206,14 @@ final class ProjectsRlsAndOutboxIntegrationTest extends TestCase
         if (! is_string($dsn) || trim($dsn) === '') {
             return null;
         }
-        $adminUser = (string) (getenv('FLEXCRM_TEST_PG_ADMIN_USER') ?: 'postgres');
-        $adminPass = (string) (getenv('FLEXCRM_TEST_PG_ADMIN_PASSWORD') ?: '');
-        $runtimeUser = (string) (getenv('FLEXCRM_TEST_PG_RUNTIME_USER') ?: 'crm_core_runtime');
-        $runtimePass = (string) (getenv('FLEXCRM_TEST_PG_RUNTIME_PASSWORD') ?: '');
+        $rawAdminUser = getenv('FLEXCRM_TEST_PG_ADMIN_USER');
+        $adminUser = ($rawAdminUser !== false && $rawAdminUser !== '') ? $rawAdminUser : 'postgres';
+        $rawAdminPass = getenv('FLEXCRM_TEST_PG_ADMIN_PASSWORD');
+        $adminPass = $rawAdminPass !== false ? $rawAdminPass : '';
+        $rawRuntimeUser = getenv('FLEXCRM_TEST_PG_RUNTIME_USER');
+        $runtimeUser = ($rawRuntimeUser !== false && $rawRuntimeUser !== '') ? $rawRuntimeUser : 'crm_core_runtime';
+        $rawRuntimePass = getenv('FLEXCRM_TEST_PG_RUNTIME_PASSWORD');
+        $runtimePass = $rawRuntimePass !== false ? $rawRuntimePass : '';
 
         try {
             $admin = new PDO($dsn, $adminUser, $adminPass, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);

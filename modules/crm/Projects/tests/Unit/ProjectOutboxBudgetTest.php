@@ -204,6 +204,98 @@ final class ProjectOutboxBudgetTest extends TestCase
         self::assertSame('ready', $res['provisioning_state']);
     }
 
+    public function test_orchestrator_enforces_monotonic_budget_across_sequential_wire_calls(): void
+    {
+        $nowNs = 1_000_000_000_000;
+        $clock = static function () use (&$nowNs): int {
+            return $nowNs;
+        };
+
+        $markedState = null;
+        $repo = new class($markedState) implements ProjectRepository {
+            public function __construct(private ?string &$stateRef) {}
+
+            public function createWithOutbox(Project $project, ProjectMember $ownerMember, string $accountId, string $operationId, string $idempotencyKey, array $outboxPayload, ?string $traceparent = null): Project
+            {
+                return $project;
+            }
+
+            public function findById(string $projectId): ?Project
+            {
+                return null;
+            }
+
+            public function listVisible(?string $status = null, ?string $kind = null, int $limit = 50, ?string $afterId = null): array
+            {
+                return [];
+            }
+
+            public function updateWithOutbox(Project $updated, int $expectedVersion, string $accountId, string $operationId, string $idempotencyKey, string $eventType, array $outboxPayload, ?string $traceparent = null): Project
+            {
+                return $updated;
+            }
+
+            public function bumpAclEpochWithOutbox(string $projectId, string $accountId, string $operationId, string $idempotencyKey, string $eventType, callable $payloadBuilder, ?string $traceparent = null, ?callable $inTxMutation = null): Project
+            {
+                throw new RuntimeException('Unused');
+            }
+
+            public function markProvisioningState(string $projectId, string $provisioningState): void
+            {
+                $this->stateRef = $provisioningState;
+            }
+        };
+
+        $callBudgets = [];
+        $provisioner = new class($nowNs, $callBudgets) implements ProjectWorkspaceProvisioner {
+            /**
+             * @param list<array{step: string, budget: int}> $budgetsRef
+             */
+            public function __construct(
+                private int &$nowNsRef,
+                private array &$budgetsRef,
+            ) {}
+
+            public function ensureEntityDrive(Project $project, string $accountId, string $actorUserId, string $operationId, string $idempotencyKey, int $remainingBudgetMs, array $seedFolders = [], array $principalGroupUrns = [], ?string $traceparent = null): array
+            {
+                $this->budgetsRef[] = ['step' => 'drive', 'budget' => $remainingBudgetMs];
+                // Simulate drive RPC consuming 350ms out of 500ms, leaving 150ms (< 201ms!)
+                $this->nowNsRef += 350_000_000;
+
+                return ['drive_id' => $project->driveId, 'root_node_id' => $project->driveId];
+            }
+
+            public function ensureProjectSpace(Project $project, string $accountId, string $actorUserId, string $operationId, string $idempotencyKey, int $remainingBudgetMs, array $memberUserIds = [], array $principalGroupUrns = [], ?string $traceparent = null): array
+            {
+                $this->budgetsRef[] = ['step' => 'chat', 'budget' => $remainingBudgetMs];
+
+                return ['space_id' => $project->chatSpaceId, 'created' => true];
+            }
+
+            public function ensureProjectFeedGroup(Project $project, string $accountId, string $actorUserId, string $operationId, string $idempotencyKey, int $remainingBudgetMs, array $initialMemberIds = [], array $principalGroupUrns = [], ?string $traceparent = null): array
+            {
+                $this->budgetsRef[] = ['step' => 'feed', 'budget' => $remainingBudgetMs];
+
+                return ['group_id' => $project->feedGroupId, 'created' => true];
+            }
+        };
+
+        $orchestrator = new ProjectProvisioningOrchestrator($provisioner, $repo, $clock);
+        $project = $this->makeProject();
+
+        try {
+            $ignored = $orchestrator->provisionWorkspace($project, self::ACCOUNT_ID, self::ACTOR_ID, self::OPERATION_ID, 'idem-mono', 500);
+            unset($ignored);
+            self::fail('Expected call #2 to abort when monotonic remaining budget dropped below 201ms.');
+        } catch (DomainProblem $problem) {
+            self::assertSame('projects.wire_deadline_budget_insufficient', $problem->errorCode);
+            self::assertSame(150, $problem->context['remaining_budget_ms']);
+        }
+
+        self::assertSame([['step' => 'drive', 'budget' => 500]], $callBudgets);
+        self::assertNull($markedState);
+    }
+
     private function makeProject(): Project
     {
         $spaces = DeterministicSpaceIds::forProject(self::ACCOUNT_ID, self::PROJECT_ID);

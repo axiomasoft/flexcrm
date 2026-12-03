@@ -1181,7 +1181,7 @@
             "cell": "crm",
             "phase": "core_cells",
             "path": "apps/crm/database/migrations/2026_12_03_000004_create_projects_schema.php",
-            "checksum_sha256": "06c4e47b838eca56e7c5728fc726128389936f361e1dad517c8f3d7cb45ea557",
+            "checksum_sha256": "3658a614d4f0b979d2532c37f38b229051af36d93107799206261be9127003c1",
             "target_schemas": [
                 "projects"
             ],
