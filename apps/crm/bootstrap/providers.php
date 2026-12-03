@@ -12,8 +12,10 @@ use FlexCrm\Modules\Sales\Infrastructure\Providers\CrmTimelineServiceProvider;
 use FlexCrm\Modules\Sales\Presentation\Http\Routes\CrmApiServiceProvider;
 use FlexCrm\Modules\Workflows\Infrastructure\Providers\WorkflowsServiceProvider;
 use FlexCrm\Modules\SmartProcesses\Infrastructure\Providers\SmartProcessesServiceProvider;
+use FlexCrm\Modules\Organization\Infrastructure\OrganizationModuleManifest;
 use FlexCrm\Modules\Organization\Infrastructure\OrgStructureServiceProvider;
 use FlexCrm\Modules\Projects\Infrastructure\Providers\ProjectsServiceProvider;
+use FlexCrm\Modules\Settings\Infrastructure\SettingsModuleManifest;
 use FlexCrm\Modules\Tasks\Infrastructure\Providers\TasksAdvancedServiceProvider;
 use FlexCrm\Modules\Tasks\Infrastructure\Providers\TasksCoreServiceProvider;
 use FlexCrm\Modules\Tasks\Infrastructure\Providers\WakeupAndViewsServiceProvider;
@@ -27,6 +29,8 @@ return [
     TenantRuntimeServiceProvider::class,
     TenantServiceProvider::class,
     OrgStructureServiceProvider::class,
+    OrganizationModuleManifest::class,
+    SettingsModuleManifest::class,
     AccessControlServiceProvider::class,
     CrmBaseServiceProvider::class,
     CrmSalesServiceProvider::class,

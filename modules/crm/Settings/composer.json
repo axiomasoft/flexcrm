@@ -1,0 +1,29 @@
+{
+    "name": "flexcrm/mod-settings",
+    "description": "FlexCRM Core Settings Module with 7-level cascade, XChaCha20-Poly1305 PAE secrets, and Redis epoch cache",
+    "type": "library",
+    "license": "proprietary",
+    "require": {
+        "php": "^8.6",
+        "ext-sodium": "*",
+        "axiomasoft/flex-kernel": "^1.0",
+        "axiomasoft/flex-runtime": "^1.0",
+        "axiomasoft/flex-sdk": "^1.0",
+        "opis/json-schema": "^2.6"
+    },
+    "autoload": {
+        "psr-4": {
+            "FlexCrm\\Modules\\Settings\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "FlexCrm\\Modules\\Settings\\Tests\\": "tests/"
+        }
+    },
+    "config": {
+        "sort-packages": true
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
+}

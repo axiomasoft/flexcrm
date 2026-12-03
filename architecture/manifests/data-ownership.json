@@ -1048,6 +1048,21 @@
                         "records",
                         "lifecycle_log"
                     ]
+                },
+                {
+                    "schema": "settings",
+                    "owner_role": "crm_core_owner",
+                    "owner_cell": "crm",
+                    "owner_modules": [
+                        "Settings"
+                    ],
+                    "migration_order": 25,
+                    "rls_mode": "enable_and_force",
+                    "key_tables": [
+                        "setting_definitions",
+                        "setting_overrides",
+                        "encrypted_secret_values"
+                    ]
                 }
             ]
         },
