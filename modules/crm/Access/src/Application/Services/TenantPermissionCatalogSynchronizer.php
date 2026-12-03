@@ -41,7 +41,7 @@ final readonly class TenantPermissionCatalogSynchronizer
         array $installedSlots = ['plan:base'],
     ): array {
         $normalizedSlots = array_values(array_unique(array_merge(['plan:base'], $installedSlots)));
-        $existingLineage = $this->lineageRepository->findAllForAccount($accountId);
+        $existingLineageRecords = $this->lineageRepository->findAllForAccount($accountId);
 
         $createdRoles = [];
         $updatedRoles = [];
@@ -58,10 +58,11 @@ final readonly class TenantPermissionCatalogSynchronizer
                 continue;
             }
 
-            $lineage = $existingLineage[$presetKey] ?? null;
-            $presetHash = $preset['preset_hash'];
+            $lineageRecord = $existingLineageRecords[$presetKey] ?? null;
+            $lineage = $lineageRecord !== null ? RolePresetLineage::fromRecord($lineageRecord) : null;
+            $effectiveSyncHash = $this->effectiveSyncHash($preset, $catalog, $normalizedSlots);
 
-            if ($lineage !== null && hash_equals($lineage->lastSyncedHash, $presetHash)) {
+            if ($lineage !== null && hash_equals($lineage->lastSyncedHash, $effectiveSyncHash)) {
                 $skippedUnchanged[] = $presetKey;
                 continue;
             }
@@ -124,11 +125,11 @@ final readonly class TenantPermissionCatalogSynchronizer
                 accountId: $accountId,
                 roleId: $roleId,
                 presetKey: $presetKey,
-                lastSyncedHash: $presetHash,
+                lastSyncedHash: $effectiveSyncHash,
                 customizedKeys: $lineage?->customizedKeys ?? [],
                 syncedAt: gmdate(DATE_ATOM),
             );
-            $this->lineageRepository->saveLineage($updatedLineage);
+            $this->lineageRepository->saveLineage($updatedLineage->toRecord());
 
             if ($lineage === null) {
                 $createdRoles[] = $presetKey;
@@ -156,5 +157,37 @@ final readonly class TenantPermissionCatalogSynchronizer
             'skipped_customized_keys' => $skippedCustomizedKeys,
             'skipped_critical_keys' => $skippedCriticalKeys,
         ];
+    }
+
+    /**
+     * @param array{
+     *     required_app_slot: ?string,
+     *     permission_keys: list<string>,
+     *     preset_hash: string
+     * } $preset
+     * @param list<string> $normalizedSlots
+     */
+    private function effectiveSyncHash(
+        array $preset,
+        CompiledPermissionCatalog $catalog,
+        array $normalizedSlots,
+    ): string {
+        $applicableSlots = [];
+        $requiredSlot = $preset['required_app_slot'] ?? null;
+        if ($requiredSlot !== null && in_array($requiredSlot, $normalizedSlots, true)) {
+            $applicableSlots[] = $requiredSlot;
+        }
+
+        foreach ($preset['permission_keys'] as $permKey) {
+            $entry = $catalog->get($permKey);
+            if ($entry !== null && in_array($entry->tariffSlot, $normalizedSlots, true)) {
+                $applicableSlots[] = $entry->tariffSlot;
+            }
+        }
+
+        $applicableSlots = array_values(array_unique($applicableSlots));
+        sort($applicableSlots, SORT_STRING);
+
+        return hash('sha256', $preset['preset_hash'].'|'.implode(',', $applicableSlots));
     }
 }

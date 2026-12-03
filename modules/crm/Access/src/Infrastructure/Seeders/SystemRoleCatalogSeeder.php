@@ -38,7 +38,7 @@ final class SystemRoleCatalogSeeder extends Seeder
 
         $db->transaction(function () use ($db, $catalog, $synchronizer): void {
             $accountId = $this->initializeSeedContext($db);
-            $synchronizer->sync($accountId, $catalog, ['plan:base']);
+            (void) $synchronizer->sync($accountId, $catalog, ['plan:base']);
         });
     }
 

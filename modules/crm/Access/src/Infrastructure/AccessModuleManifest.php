@@ -2,13 +2,12 @@
 
 declare(strict_types=1);
 
-namespace FlexCrm\Modules\Access;
+namespace FlexCrm\Modules\Access\Infrastructure;
 
 use FlexCrm\Modules\Access\Application\Services\PermissionCatalogCompilationPass;
 use FlexCrm\Modules\Access\Application\Services\TenantPermissionCatalogSynchronizer;
 use FlexCrm\Modules\Access\Domain\Contracts\RolePresetLineageRepository;
 use FlexCrm\Modules\Access\Domain\ValueObjects\CompiledPermissionCatalog;
-use FlexCrm\Modules\Access\Infrastructure\AccessControlServiceProvider;
 use FlexCrm\Modules\Access\Infrastructure\AzGuard\CompiledPermissionCatalogSource;
 use FlexCrm\Modules\Access\Infrastructure\Catalog\AccessControlPermissionContributor;
 use FlexCrm\Modules\Access\Infrastructure\Catalog\WireInfrastructurePermissionContributor;

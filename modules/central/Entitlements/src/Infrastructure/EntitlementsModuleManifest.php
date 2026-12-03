@@ -2,10 +2,9 @@
 
 declare(strict_types=1);
 
-namespace FlexCrm\Modules\Entitlements;
+namespace FlexCrm\Modules\Entitlements\Infrastructure;
 
 use FlexCrm\Modules\Entitlements\Infrastructure\Catalog\EntitlementsPermissionContributor;
-use FlexCrm\Modules\Entitlements\Infrastructure\EntitlementsServiceProvider;
 use FlexCrm\Sdk\ModuleManifest;
 
 /**

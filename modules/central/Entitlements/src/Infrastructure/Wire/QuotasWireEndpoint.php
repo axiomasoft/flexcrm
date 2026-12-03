@@ -49,6 +49,7 @@ final readonly class QuotasWireEndpoint
         private SnapshotStore $bindings,
         private QuotaOperationService $operations,
         private LoggerInterface $log,
+        private ?PresetCapabilityLookup $capabilityLookup = null,
     ) {}
 
     public function handle(Request $request): Response
@@ -84,6 +85,8 @@ final readonly class QuotasWireEndpoint
             if (!$this->redis->connection('central')->set($nonce, '1', 'EX', 65, 'NX')) {
                 throw new WireError('wire_replay_detected', 409, 'The Wire nonce was already used.');
             }
+            $capabilities = ($this->capabilityLookup ?? new PresetCapabilityLookup())
+                ->forRoleSlug($call->context->activeRoleSlug);
             $command = new QuotaWireCommand(
                 $call->operation->name,
                 $call->operationId,
@@ -94,6 +97,7 @@ final readonly class QuotasWireEndpoint
                 $call->context->activeRoleSlug,
                 $call->context->issuerCell,
                 get_object_vars($call->payload()),
+                $capabilities,
             );
             $outcome = $this->operations->dispatch($command, new WireDeadlineAdapter($call->deadline));
             $call->deadline->statementTimeoutMs();

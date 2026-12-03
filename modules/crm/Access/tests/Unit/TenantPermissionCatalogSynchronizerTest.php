@@ -7,11 +7,9 @@ namespace FlexCrm\Modules\Access\Tests\Unit;
 use FlexCrm\Modules\Access\Application\Services\PermissionCatalogCompilationPass;
 use FlexCrm\Modules\Access\Application\Services\TenantPermissionCatalogSynchronizer;
 use FlexCrm\Modules\Access\Domain\Contracts\RolePresetLineageRepository;
-use FlexCrm\Modules\Access\Domain\Entities\RolePresetLineage;
 use FlexCrm\Modules\Access\Domain\ValueObjects\CompiledPermissionCatalog;
 use FlexCrm\Modules\Access\Domain\ValueObjects\CompiledPermissionEntry;
 use FlexCrm\Modules\Access\Infrastructure\Catalog\AccessControlPermissionContributor;
-use FlexCrm\Modules\Entitlements\Infrastructure\Catalog\EntitlementsPermissionContributor;
 use FlexCrm\Sdk\Access\PermissionCatalogContributor;
 use FlexCrm\Sdk\Access\PermissionDefinition;
 use FlexCrm\Sdk\Access\RolePresetGrant;
@@ -62,14 +60,14 @@ final class TenantPermissionCatalogSynchronizerTest extends TestCase
         $accountId = '01950000-0000-7000-8000-000000000002';
 
         $v1 = $this->compileSampleCatalog(includeStandardLeadView: false, includeNewCritical: false);
-        $sync->sync($accountId, $v1, ['plan:base']);
+        $v1Report = $sync->sync($accountId, $v1, ['plan:base']);
+        self::assertCount(5, $v1Report['created_roles']);
 
         // Admin customized 'sales.deal.delete' on system.company_admin (removed it)
         $adminPreset = CompiledPermissionCatalog::ARCHETYPE_COMPANY_ADMIN;
         $adminRoleId = $repo->roleIdsByPreset[$adminPreset];
         unset($repo->grantsByRole[$adminRoleId]['sales.deal.delete']);
-        $repo->lineage[$accountId][$adminPreset] = $repo->lineage[$accountId][$adminPreset]
-            ->withSync($repo->lineage[$accountId][$adminPreset]->lastSyncedHash, ['sales.deal.delete']);
+        $repo->lineage[$accountId][$adminPreset]['customized_keys'] = ['sales.deal.delete'];
 
         $v2 = $this->compileSampleCatalog(includeStandardLeadView: true, includeNewCritical: false);
         $report = $sync->sync($accountId, $v2, ['plan:base']);
@@ -86,7 +84,8 @@ final class TenantPermissionCatalogSynchronizerTest extends TestCase
         $accountId = '01950000-0000-7000-8000-000000000003';
 
         $v1 = $this->compileSampleCatalog(includeStandardLeadView: false, includeNewCritical: false);
-        $sync->sync($accountId, $v1, ['plan:base']);
+        $v1Report = $sync->sync($accountId, $v1, ['plan:base']);
+        self::assertCount(5, $v1Report['created_roles']);
 
         $v2 = $this->compileSampleCatalog(includeStandardLeadView: false, includeNewCritical: true);
         $report = $sync->sync($accountId, $v2, ['plan:base']);
@@ -120,11 +119,62 @@ final class TenantPermissionCatalogSynchronizerTest extends TestCase
         self::assertArrayHasKey('construction.site_foreman', $repo->roleIdsByPreset);
     }
 
+    public function test_enabling_addon_slot_with_same_catalog_grants_addon_permissions_to_existing_archetypes(): void
+    {
+        $repo = $this->makeInMemoryRepository();
+        $sync = new TenantPermissionCatalogSynchronizer($repo);
+        $accountId = '01950000-0000-7000-8000-000000000005';
+
+        $catalog = $this->compileSampleCatalog(
+            includeStandardLeadView: false,
+            includeNewCritical: false,
+            includeCollabAddon: true,
+        );
+
+        $initial = $sync->sync($accountId, $catalog, ['plan:base']);
+        self::assertCount(5, $initial['created_roles']);
+        $empRoleId = $repo->roleIdsByPreset[CompiledPermissionCatalog::ARCHETYPE_EMPLOYEE];
+        self::assertArrayNotHasKey('collab.doc.view', $repo->grantsByRole[$empRoleId]);
+
+        $upgraded = $sync->sync($accountId, $catalog, ['plan:base', 'addon:collab']);
+        self::assertContains(CompiledPermissionCatalog::ARCHETYPE_EMPLOYEE, $upgraded['updated_roles']);
+        self::assertContains('collab.doc.view', $upgraded['added_permissions'][CompiledPermissionCatalog::ARCHETYPE_EMPLOYEE] ?? []);
+        self::assertArrayHasKey('collab.doc.view', $repo->grantsByRole[$empRoleId]);
+        self::assertContains(CompiledPermissionCatalog::ARCHETYPE_EXTERNAL_COLLABORATOR, $upgraded['skipped_unchanged']);
+    }
+
     private function compileSampleCatalog(
         bool $includeStandardLeadView,
         bool $includeNewCritical,
         bool $includeVerticalPreset = false,
+        bool $includeCollabAddon = false,
     ): CompiledPermissionCatalog {
+        $entitlementsContributor = new class implements PermissionCatalogContributor {
+            public function permissions(): array
+            {
+                return [
+                    new PermissionDefinition('entitlements.catalog.view', 'entitlements', 'View catalog', 'View tariff catalog.', ['account', 'company']),
+                    new PermissionDefinition('entitlements.apps.manage', 'entitlements', 'Manage apps', 'Manage account apps.', ['account'], sensitive: true),
+                ];
+            }
+
+            public function rolePresetGrants(): array
+            {
+                return [
+                    new RolePresetGrant('system_account_owner', ['entitlements.catalog.view', 'entitlements.apps.manage']),
+                    new RolePresetGrant('system_company_admin', ['entitlements.catalog.view']),
+                ];
+            }
+
+            /** @return array<string, array<string, mixed>> */
+            public function permissionMetadata(): array
+            {
+                return [
+                    'entitlements.catalog.view' => ['risk_class' => CompiledPermissionEntry::RISK_LOW],
+                    'entitlements.apps.manage' => ['risk_class' => CompiledPermissionEntry::RISK_CRITICAL, 'is_system_capability' => true],
+                ];
+            }
+        };
         $orgContributor = new class implements PermissionCatalogContributor {
             public function permissions(): array
             {
@@ -215,16 +265,44 @@ final class TenantPermissionCatalogSynchronizerTest extends TestCase
 
         $contributors = [
             new AccessControlPermissionContributor(),
-            new EntitlementsPermissionContributor(),
+            $entitlementsContributor,
             $orgContributor,
             $salesContributor,
         ];
         $ownership = [
             'Access' => ['access', 'wire', 'webhooks'],
-            'Entitlements' => ['entitlements'],
+            $entitlementsContributor::class => ['entitlements'],
             $orgContributor::class => ['org'],
             $salesContributor::class => ['sales'],
         ];
+
+        if ($includeCollabAddon) {
+            $collabAddon = new class implements PermissionCatalogContributor {
+                public function permissions(): array
+                {
+                    return [
+                        new PermissionDefinition('collab.doc.view', 'collab', 'View collab docs', 'View collab docs.', requiredAppSlot: 'addon:collab'),
+                    ];
+                }
+
+                public function rolePresetGrants(): array
+                {
+                    return [
+                        new RolePresetGrant('system_employee', ['collab.doc.view']),
+                    ];
+                }
+
+                /** @return array<string, array<string, mixed>> */
+                public function permissionMetadata(): array
+                {
+                    return [
+                        'collab.doc.view' => ['risk_class' => CompiledPermissionEntry::RISK_LOW, 'tariff_slot' => 'addon:collab'],
+                    ];
+                }
+            };
+            $contributors[] = $collabAddon;
+            $ownership[$collabAddon::class] = ['collab'];
+        }
 
         if ($includeVerticalPreset) {
             $vertical = new class implements PermissionCatalogContributor {
@@ -272,7 +350,16 @@ final class TenantPermissionCatalogSynchronizerTest extends TestCase
     private function makeInMemoryRepository(): object
     {
         return new class implements RolePresetLineageRepository {
-            /** @var array<string, array<string, RolePresetLineage>> */
+            /**
+             * @var array<string, array<string, array{
+             *     account_id: string,
+             *     role_id: string,
+             *     preset_key: string,
+             *     last_synced_hash: string,
+             *     customized_keys: list<string>,
+             *     synced_at: string
+             * }>>
+             */
             public array $lineage = [];
             /** @var array<string, string> */
             public array $roleIdsByPreset = [];
@@ -285,7 +372,7 @@ final class TenantPermissionCatalogSynchronizerTest extends TestCase
                 return $this->lineage[$accountId] ?? [];
             }
 
-            public function findByPresetKey(string $accountId, string $presetKey): ?RolePresetLineage
+            public function findByPresetKey(string $accountId, string $presetKey): ?array
             {
                 return $this->lineage[$accountId][$presetKey] ?? null;
             }
@@ -320,9 +407,9 @@ final class TenantPermissionCatalogSynchronizerTest extends TestCase
                 return $roleId;
             }
 
-            public function saveLineage(RolePresetLineage $lineage): void
+            public function saveLineage(array $lineage): void
             {
-                $this->lineage[$lineage->accountId][$lineage->presetKey] = $lineage;
+                $this->lineage[$lineage['account_id']][$lineage['preset_key']] = $lineage;
             }
         };
     }

@@ -6,13 +6,14 @@ namespace FlexCrm\Modules\Access\Infrastructure\Persistence;
 
 use Closure;
 use FlexCrm\Modules\Access\Domain\Contracts\RolePresetLineageRepository;
-use FlexCrm\Modules\Access\Domain\Entities\RolePresetLineage;
 use Illuminate\Database\ConnectionInterface;
 use RuntimeException;
 
 /**
  * PostgreSQL 19 repository for `access.acc_role_preset_lineage` and preset role grants (`S08`).
  * Uses positional `?` placeholders exclusively.
+ *
+ * @phpstan-import-type RolePresetLineageRecord from RolePresetLineageRepository
  */
 final readonly class PgRolePresetLineageRepository implements RolePresetLineageRepository
 {
@@ -36,13 +37,13 @@ final readonly class PgRolePresetLineageRepository implements RolePresetLineageR
         $result = [];
         foreach ($rows as $row) {
             $lineage = $this->hydrateLineage($row);
-            $result[$lineage->presetKey] = $lineage;
+            $result[$lineage['preset_key']] = $lineage;
         }
 
         return $result;
     }
 
-    public function findByPresetKey(string $accountId, string $presetKey): ?RolePresetLineage
+    public function findByPresetKey(string $accountId, string $presetKey): ?array
     {
         $db = $this->connection();
         $row = $db->selectOne(<<<'SQL'
@@ -152,10 +153,10 @@ final readonly class PgRolePresetLineageRepository implements RolePresetLineageR
         return $roleId;
     }
 
-    public function saveLineage(RolePresetLineage $lineage): void
+    public function saveLineage(array $lineage): void
     {
         $db = $this->connection();
-        $customizedJson = json_encode(array_values($lineage->customizedKeys), JSON_THROW_ON_ERROR);
+        $customizedJson = json_encode(array_values($lineage['customized_keys']), JSON_THROW_ON_ERROR);
 
         $db->statement(<<<'SQL'
             INSERT INTO access.acc_role_preset_lineage
@@ -167,28 +168,31 @@ final readonly class PgRolePresetLineageRepository implements RolePresetLineageR
                 customized_keys = EXCLUDED.customized_keys,
                 synced_at = pg_catalog.clock_timestamp()
             SQL, [
-            $lineage->accountId,
-            $lineage->roleId,
-            $lineage->presetKey,
-            $lineage->lastSyncedHash,
+            $lineage['account_id'],
+            $lineage['role_id'],
+            $lineage['preset_key'],
+            $lineage['last_synced_hash'],
             $customizedJson,
         ]);
     }
 
-    private function hydrateLineage(object $row): RolePresetLineage
+    /**
+     * @return RolePresetLineageRecord
+     */
+    private function hydrateLineage(object $row): array
     {
         $decoded = json_decode((string) ($row->customized_keys ?? '[]'), true, flags: JSON_THROW_ON_ERROR);
         /** @var list<string> $customized */
         $customized = is_array($decoded) ? array_values(array_map(strval(...), $decoded)) : [];
 
-        return new RolePresetLineage(
-            accountId: (string) $row->account_id,
-            roleId: (string) $row->role_id,
-            presetKey: (string) $row->preset_key,
-            lastSyncedHash: (string) $row->last_synced_hash,
-            customizedKeys: $customized,
-            syncedAt: (string) ($row->synced_at ?? ''),
-        );
+        return [
+            'account_id' => (string) $row->account_id,
+            'role_id' => (string) $row->role_id,
+            'preset_key' => (string) $row->preset_key,
+            'last_synced_hash' => (string) $row->last_synced_hash,
+            'customized_keys' => $customized,
+            'synced_at' => (string) ($row->synced_at ?? ''),
+        ];
     }
 
     private function connection(): ConnectionInterface

@@ -7,6 +7,7 @@ namespace FlexCrm\Modules\Access\Application\Services;
 use FlexChassis\Kernel\Json\JcsCanonicalizer;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCrm\Modules\Access\Domain\DataScope;
 use FlexCrm\Modules\Access\Domain\ValueObjects\CompiledPermissionCatalog;
 use FlexCrm\Modules\Access\Domain\ValueObjects\CompiledPermissionEntry;
 use FlexCrm\Sdk\Access\PermissionCatalogContributor;
@@ -408,9 +409,12 @@ final readonly class PermissionCatalogCompilationPass
                     }
 
                     $override = is_array($grantOverrides[$permKey] ?? null) ? $grantOverrides[$permKey] : [];
-                    $defaultScope = $this->defaultDataScopeForPreset($presets[$presetKey]['scope_ceiling'], $entries[$permKey]);
+                    $dataScope = is_string($override['data_scope'] ?? null)
+                        ? $override['data_scope']
+                        : $this->defaultDataScopeForPreset($presets[$presetKey]['scope_ceiling'], $entries[$permKey]);
+                    $this->assertScopeWithinCeiling($presetKey, $permKey, $dataScope, $presets[$presetKey]['scope_ceiling']);
                     $presets[$presetKey]['grants'][$permKey] = [
-                        'data_scope' => is_string($override['data_scope'] ?? null) ? $override['data_scope'] : $defaultScope,
+                        'data_scope' => $dataScope,
                         'field_policy' => is_array($override['field_policy'] ?? null) ? $override['field_policy'] : [],
                     ];
                 }
@@ -462,10 +466,43 @@ final readonly class PermissionCatalogCompilationPass
         return match ($ceiling) {
             'holding_all' => 'holding_all',
             'company' => 'company',
-            'department_tree' => in_array('department_subtree', $entry->supportedScopes, true) ? 'department_tree' : 'company',
+            'department_tree' => (in_array('department_subtree', $entry->supportedScopes, true) || in_array('department_tree', $entry->supportedScopes, true))
+                ? 'department_tree'
+                : (in_array('department', $entry->supportedScopes, true) ? 'department' : 'own'),
             'coassignee' => 'coassignee',
             default => 'own',
         };
+    }
+
+    private function assertScopeWithinCeiling(
+        string $presetKey,
+        string $permissionKey,
+        string $dataScope,
+        string $scopeCeiling,
+    ): void {
+        $ceilingEnum = DataScope::tryFrom($scopeCeiling);
+        if ($ceilingEnum === null) {
+            throw new DomainProblem(
+                category: ProblemCategory::Validation,
+                errorCode: 'access.catalog_invalid_scope_ceiling',
+                detail: sprintf('Preset "%s" declares invalid scope_ceiling "%s".', $presetKey, $scopeCeiling),
+            );
+        }
+
+        $grantEnum = DataScope::tryFrom($dataScope);
+        if ($grantEnum === null || $grantEnum->rank() > $ceilingEnum->rank()) {
+            throw new DomainProblem(
+                category: ProblemCategory::Validation,
+                errorCode: 'access.catalog_scope_exceeds_ceiling',
+                detail: sprintf(
+                    'Preset "%s" grant "%s" data_scope "%s" exceeds scope_ceiling "%s".',
+                    $presetKey,
+                    $permissionKey,
+                    $dataScope,
+                    $scopeCeiling,
+                ),
+            );
+        }
     }
 
     /**

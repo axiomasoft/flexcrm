@@ -1,6 +1,6 @@
 {
-    "catalog_sha256": "c6b411e73470dfc4d6e2d828eca05101114d41f90c9a217c2fdc28b0e8ca0aa2",
-    "epoch_tag": "c6b411e73470dfc4",
+    "catalog_sha256": "75674648dc7c4defdacabd0fde25b9bfaae6aebd0778a9efc5174d2a5c971eec",
+    "epoch_tag": "75674648dc7c4def",
     "legacy_aliases": {
         "access.assignment.manage": "access.assignments.manage",
         "access.role.edit": "access.roles.manage",
@@ -1605,11 +1605,11 @@
                     "field_policy": []
                 },
                 "access.catalog.view": {
-                    "data_scope": "company",
+                    "data_scope": "own",
                     "field_policy": []
                 },
                 "access.roles.view": {
-                    "data_scope": "company",
+                    "data_scope": "own",
                     "field_policy": []
                 },
                 "access.session.switch_role": {
@@ -1621,63 +1621,63 @@
                     "field_policy": []
                 },
                 "feed.group.create": {
-                    "data_scope": "company",
+                    "data_scope": "department",
                     "field_policy": []
                 },
                 "feed.group.manage": {
-                    "data_scope": "company",
+                    "data_scope": "department",
                     "field_policy": []
                 },
                 "feed.group.view": {
-                    "data_scope": "company",
+                    "data_scope": "department",
                     "field_policy": []
                 },
                 "feed.post.acknowledge": {
-                    "data_scope": "company",
+                    "data_scope": "department",
                     "field_policy": []
                 },
                 "feed.post.create": {
-                    "data_scope": "company",
+                    "data_scope": "department",
                     "field_policy": []
                 },
                 "feed.post.publish_company": {
-                    "data_scope": "company",
+                    "data_scope": "department",
                     "field_policy": []
                 },
                 "feed.post.view": {
-                    "data_scope": "company",
+                    "data_scope": "department",
                     "field_policy": []
                 },
                 "feed.post.vote": {
-                    "data_scope": "company",
+                    "data_scope": "department",
                     "field_policy": []
                 },
                 "messenger.channel.read": {
-                    "data_scope": "company",
+                    "data_scope": "department",
                     "field_policy": []
                 },
                 "messenger.channel.search": {
-                    "data_scope": "company",
+                    "data_scope": "department",
                     "field_policy": []
                 },
                 "messenger.message.attach": {
-                    "data_scope": "company",
+                    "data_scope": "department",
                     "field_policy": []
                 },
                 "messenger.message.post_internal": {
-                    "data_scope": "company",
+                    "data_scope": "department",
                     "field_policy": []
                 },
                 "messenger.message.react": {
-                    "data_scope": "company",
+                    "data_scope": "department",
                     "field_policy": []
                 },
                 "messenger.message.whisper": {
-                    "data_scope": "company",
+                    "data_scope": "department",
                     "field_policy": []
                 },
                 "messenger.omnichannel.reply_external": {
-                    "data_scope": "company",
+                    "data_scope": "department",
                     "field_policy": []
                 }
             },
@@ -1705,7 +1705,7 @@
                 "messenger.message.whisper",
                 "messenger.omnichannel.reply_external"
             ],
-            "preset_hash": "60dc1d863c0b7f7f8eaf069ca6c01a6a20d94453c05f3ac1319a95f2504379e4",
+            "preset_hash": "ece3b2ccceb4b86513249579766d3f767363d9db79c18a9e3e71144a3fc466f5",
             "preset_key": "system.department_head",
             "required_app_slot": null,
             "requires_app_seat": false,

@@ -4,19 +4,29 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Access\Domain\Contracts;
 
-use FlexCrm\Modules\Access\Domain\Entities\RolePresetLineage;
-
 /**
  * Persistence contract for `access.acc_role_preset_lineage` and preset role synchronization.
+ *
+ * @phpstan-type RolePresetLineageRecord array{
+ *     account_id: string,
+ *     role_id: string,
+ *     preset_key: string,
+ *     last_synced_hash: string,
+ *     customized_keys: list<string>,
+ *     synced_at: string
+ * }
  */
 interface RolePresetLineageRepository
 {
     /**
-     * @return array<string, RolePresetLineage> Keyed by `presetKey`
+     * @return array<string, RolePresetLineageRecord> Keyed by `preset_key`
      */
     public function findAllForAccount(string $accountId): array;
 
-    public function findByPresetKey(string $accountId, string $presetKey): ?RolePresetLineage;
+    /**
+     * @return RolePresetLineageRecord|null
+     */
+    public function findByPresetKey(string $accountId, string $presetKey): ?array;
 
     /**
      * @return array<string, array{data_scope: string, field_policy: array<string, mixed>, effect: string}>
@@ -39,5 +49,8 @@ interface RolePresetLineageRepository
         array $grantsToApply,
     ): string;
 
-    public function saveLineage(RolePresetLineage $lineage): void;
+    /**
+     * @param RolePresetLineageRecord $lineage
+     */
+    public function saveLineage(array $lineage): void;
 }

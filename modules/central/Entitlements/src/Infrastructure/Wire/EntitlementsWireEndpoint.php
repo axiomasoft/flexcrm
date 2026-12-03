@@ -46,6 +46,7 @@ final readonly class EntitlementsWireEndpoint
         private SyncSnapshotAction $syncAction,
         private AssignVerticalSlotAction $assignSlotAction,
         private LoggerInterface $log,
+        private ?PresetCapabilityLookup $capabilityLookup = null,
     ) {}
 
     public function handle(Request $request): Response
@@ -142,6 +143,8 @@ final readonly class EntitlementsWireEndpoint
     {
         $payload = $call->payload();
         $deadline = new WireDeadlineAdapter($call->deadline);
+        $capabilities = ($this->capabilityLookup ?? new PresetCapabilityLookup())
+            ->forRoleSlug($call->context->activeRoleSlug);
         $wireContext = new SnapshotWireRequestContext(
             $call->context->accountId,
             $call->context->incarnation,
@@ -153,6 +156,7 @@ final readonly class EntitlementsWireEndpoint
             $call->operation->name,
             $call->operation->mutation,
             is_string($payload->slot ?? null) ? $payload->slot : null,
+            $capabilities,
         );
 
         if (!$call->operation->mutation) {

@@ -6,11 +6,11 @@ namespace FlexCrm\Modules\Access\Tests\Unit;
 
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Access\Application\Services\PermissionCatalogCompilationPass;
+use FlexCrm\Modules\Access\Domain\DataScope;
 use FlexCrm\Modules\Access\Domain\ValueObjects\CompiledPermissionCatalog;
 use FlexCrm\Modules\Access\Domain\ValueObjects\CompiledPermissionEntry;
 use FlexCrm\Modules\Access\Infrastructure\Catalog\AccessControlPermissionContributor;
 use FlexCrm\Modules\Access\Infrastructure\Catalog\WireInfrastructurePermissionContributor;
-use FlexCrm\Modules\Entitlements\Infrastructure\Catalog\EntitlementsPermissionContributor;
 use FlexCrm\Sdk\Access\PermissionCatalogContributor;
 use FlexCrm\Sdk\Access\PermissionDefinition;
 use FlexCrm\Sdk\Access\RolePresetGrant;
@@ -68,16 +68,52 @@ final class PermissionCatalogCompilationPassTest extends TestCase
             }
         };
 
+        $entitlementsFixture = new class implements PermissionCatalogContributor {
+            public function permissions(): array
+            {
+                return [
+                    new PermissionDefinition(
+                        key: 'entitlements.apps.manage',
+                        domain: 'entitlements',
+                        title: 'Manage account apps and tariff slots',
+                        description: 'Enable or disable modules, verticals, and tariff upgrades.',
+                        supportedScopes: ['account'],
+                        sensitive: true,
+                    ),
+                ];
+            }
+
+            public function rolePresetGrants(): array
+            {
+                return [
+                    new RolePresetGrant('system_account_owner', ['entitlements.apps.manage']),
+                ];
+            }
+
+            /** @return array<string, array<string, mixed>> */
+            public function permissionMetadata(): array
+            {
+                return [
+                    'entitlements.apps.manage' => [
+                        'risk_class' => CompiledPermissionEntry::RISK_CRITICAL,
+                        'tariff_slot' => 'plan:base',
+                        'requires_app_seat' => false,
+                        'is_system_capability' => true,
+                    ],
+                ];
+            }
+        };
+
         $contributors = [
             new AccessControlPermissionContributor(),
-            new EntitlementsPermissionContributor(),
+            $entitlementsFixture,
             new WireInfrastructurePermissionContributor(),
             $fakeVertical,
         ];
 
         $ownershipMap = [
             'Access' => ['access', 'wire', 'webhooks'],
-            'Entitlements' => ['entitlements'],
+            $entitlementsFixture::class => ['entitlements'],
             $fakeVertical::class => ['construction'],
         ];
 
@@ -328,6 +364,62 @@ final class PermissionCatalogCompilationPassTest extends TestCase
             self::fail('Expected infra permission not grantable error.');
         } catch (DomainProblem $problem) {
             self::assertSame('access.catalog_infra_permission_not_grantable', $problem->errorCode);
+        }
+    }
+
+    public function test_department_head_grants_never_exceed_scope_ceiling_and_rejects_overscoped_override(): void
+    {
+        $catalog = (new PermissionCatalogCompilationPass())->compile(
+            [new AccessControlPermissionContributor()],
+            ['Access' => ['access', 'wire', 'webhooks']],
+        );
+
+        $deptHead = $catalog->presets[CompiledPermissionCatalog::ARCHETYPE_DEPARTMENT_HEAD];
+        $ceilingRank = DataScope::from($deptHead['scope_ceiling'])->rank();
+        foreach ($deptHead['grants'] as $permKey => $grant) {
+            self::assertLessThanOrEqual(
+                $ceilingRank,
+                DataScope::from($grant['data_scope'])->rank(),
+                sprintf('Grant "%s" on system.department_head exceeded scope_ceiling.', $permKey),
+            );
+        }
+        self::assertSame('own', $deptHead['grants']['access.catalog.view']['data_scope']);
+
+        $overscopedContributor = new class implements PermissionCatalogContributor {
+            public function permissions(): array
+            {
+                return [
+                    new PermissionDefinition('sales.deal.view', 'sales', 'View deals', 'View deals.'),
+                ];
+            }
+
+            public function rolePresetGrants(): array
+            {
+                return [
+                    new RolePresetGrant('system_department_head', ['sales.deal.view']),
+                ];
+            }
+
+            /** @return array<string, array<string, mixed>> */
+            public function presetMetadata(): array
+            {
+                return [
+                    'system_department_head' => [
+                        'grants' => [
+                            'sales.deal.view' => ['data_scope' => 'company'],
+                        ],
+                    ],
+                ];
+            }
+        };
+
+        try {
+            (new PermissionCatalogCompilationPass())->compile([$overscopedContributor], [
+                $overscopedContributor::class => ['sales'],
+            ]);
+            self::fail('Expected scope ceiling violation error.');
+        } catch (DomainProblem $problem) {
+            self::assertSame('access.catalog_scope_exceeds_ceiling', $problem->errorCode);
         }
     }
 }

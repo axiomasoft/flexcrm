@@ -28,7 +28,7 @@ final class CompileAccessCatalogCommand extends Command
 
     public function handle(PermissionCatalogCompilationPass $compiler): int
     {
-        $repoRoot = dirname(__DIR__, 5);
+        $repoRoot = dirname(__DIR__, 6);
         $phpOut = is_string($this->option('php-out')) && $this->option('php-out') !== ''
             ? $this->option('php-out')
             : $repoRoot.'/apps/crm/bootstrap/cache/access_catalog.php';
@@ -36,7 +36,8 @@ final class CompileAccessCatalogCommand extends Command
             ? $this->option('json-out')
             : $repoRoot.'/architecture/manifests/access-catalog.json';
 
-        [$contributors, $ownershipMap] = self::discoverFromWorkspace($repoRoot);
+        $strict = (bool) $this->option('strict');
+        [$contributors, $ownershipMap] = self::discoverFromWorkspace($repoRoot, $strict);
         $catalog = $compiler->compile($contributors, $ownershipMap);
 
         self::writeCatalogArtifacts($catalog, $phpOut, $jsonOut);
@@ -54,7 +55,7 @@ final class CompileAccessCatalogCommand extends Command
     /**
      * @return array{0: list<PermissionCatalogContributor>, 1: array<string, mixed>}
      */
-    public static function discoverFromWorkspace(string $repoRoot): array
+    public static function discoverFromWorkspace(string $repoRoot, bool $strict = false): array
     {
         $root = rtrim($repoRoot, '/');
         $modulesJsonPath = $root.'/architecture/manifests/modules.json';
@@ -103,70 +104,166 @@ final class CompileAccessCatalogCommand extends Command
 
         $contributors = [];
         $seenClasses = [];
-
-        foreach ($manifestFiles as $file) {
-            $fqcn = self::extractDeclaredClass($file);
-            if ($fqcn === null) {
-                continue;
-            }
-            if (!class_exists($fqcn)) {
-                require_once $file;
-            }
-            if (!class_exists($fqcn)) {
-                continue;
-            }
-
-            $ref = new ReflectionClass($fqcn);
-            if ($ref->isAbstract() || $ref->isInterface() || !$ref->implementsInterface(ModuleManifest::class)) {
-                continue;
-            }
-
-            $ctor = $ref->getConstructor();
-            if ($ctor !== null && $ctor->getNumberOfRequiredParameters() > 0) {
-                continue;
-            }
-
-            /** @var ModuleManifest $manifest */
-            $manifest = $ref->newInstance();
-            $moduleName = self::moduleNameFromFqcn($fqcn);
-
-            if (!isset($ownershipMap[$moduleName])) {
-                $domains = $manifest->ownedSchemas();
-                if ($moduleName === 'EntityDirectory') {
-                    $domains[] = 'wire';
-                }
-                $ownershipMap[$moduleName] = [
-                    'module' => $moduleName,
-                    'cell' => $manifest->cellId(),
-                    'kind' => str_contains($fqcn, '\\Verticals\\') ? 'vertical' : 'core',
-                    'domains' => array_values(array_unique($domains)),
-                ];
-            }
-
-            foreach ($manifest->permissionCatalogContributors() as $contributorClass) {
-                if (isset($seenClasses[$contributorClass])) {
+        $psr4Map = self::workspacePsr4Map($root);
+        $autoloader = static function (string $class) use ($psr4Map): void {
+            foreach ($psr4Map as $prefix => $baseDirs) {
+                if (!str_starts_with($class, $prefix)) {
                     continue;
                 }
-                $seenClasses[$contributorClass] = true;
+                $relative = str_replace('\\', '/', substr($class, strlen($prefix))).'.php';
+                foreach ($baseDirs as $baseDir) {
+                    $candidate = $baseDir.$relative;
+                    if (is_file($candidate)) {
+                        require_once $candidate;
+                        return;
+                    }
+                }
+            }
+        };
 
-                if ($contributorClass === $fqcn && $manifest instanceof PermissionCatalogContributor) {
-                    $contributors[] = $manifest;
+        spl_autoload_register($autoloader);
+        try {
+            foreach ($manifestFiles as $file) {
+                $fqcn = self::extractDeclaredClass($file);
+                if ($fqcn === null) {
+                    if ($strict) {
+                        throw new RuntimeException(sprintf('Unable to extract manifest class from "%s".', $file));
+                    }
+                    continue;
+                }
+                if (!class_exists($fqcn)) {
+                    require_once $file;
+                }
+                if (!class_exists($fqcn)) {
+                    if ($strict) {
+                        throw new RuntimeException(sprintf('Manifest class "%s" could not be loaded from "%s".', $fqcn, $file));
+                    }
                     continue;
                 }
 
-                $cRef = new ReflectionClass($contributorClass);
-                $cCtor = $cRef->getConstructor();
-                if ($cCtor !== null && $cCtor->getNumberOfRequiredParameters() > 0) {
+                $ref = new ReflectionClass($fqcn);
+                if ($ref->isAbstract() || $ref->isInterface() || !$ref->implementsInterface(ModuleManifest::class)) {
+                    if ($strict) {
+                        throw new RuntimeException(sprintf('Class "%s" in "%s" is not a concrete ModuleManifest implementation.', $fqcn, $file));
+                    }
                     continue;
                 }
-                $instance = $cRef->newInstance();
-                if ($instance instanceof PermissionCatalogContributor) {
+
+                $ctor = $ref->getConstructor();
+                if ($ctor !== null && $ctor->getNumberOfRequiredParameters() > 0) {
+                    if ($strict) {
+                        throw new RuntimeException(sprintf('Manifest "%s" requires constructor parameters and cannot be instantiated.', $fqcn));
+                    }
+                    continue;
+                }
+
+                /** @var ModuleManifest $manifest */
+                $manifest = $ref->newInstance();
+                $moduleName = self::moduleNameFromFqcn($fqcn);
+
+                if (!isset($ownershipMap[$moduleName])) {
+                    $domains = $manifest->ownedSchemas();
+                    if ($moduleName === 'EntityDirectory') {
+                        $domains[] = 'wire';
+                    }
+                    $ownershipMap[$moduleName] = [
+                        'module' => $moduleName,
+                        'cell' => $manifest->cellId(),
+                        'kind' => str_contains($fqcn, '\\Verticals\\') ? 'vertical' : 'core',
+                        'domains' => array_values(array_unique($domains)),
+                    ];
+                }
+
+                foreach ($manifest->permissionCatalogContributors() as $contributorClass) {
+                    if (isset($seenClasses[$contributorClass])) {
+                        continue;
+                    }
+                    $seenClasses[$contributorClass] = true;
+
+                    if ($contributorClass === $fqcn && $manifest instanceof PermissionCatalogContributor) {
+                        $contributors[] = $manifest;
+                        continue;
+                    }
+
+                    if (!class_exists($contributorClass)) {
+                        if ($strict) {
+                            throw new RuntimeException(sprintf(
+                                'PermissionCatalogContributor "%s" declared by "%s" could not be loaded.',
+                                $contributorClass,
+                                $fqcn,
+                            ));
+                        }
+                        continue;
+                    }
+
+                    $cRef = new ReflectionClass($contributorClass);
+                    $cCtor = $cRef->getConstructor();
+                    if ($cCtor !== null && $cCtor->getNumberOfRequiredParameters() > 0) {
+                        if ($strict) {
+                            throw new RuntimeException(sprintf(
+                                'PermissionCatalogContributor "%s" requires constructor parameters and cannot be instantiated.',
+                                $contributorClass,
+                            ));
+                        }
+                        continue;
+                    }
+                    $instance = $cRef->newInstance();
+                    if (!$instance instanceof PermissionCatalogContributor) {
+                        if ($strict) {
+                            throw new RuntimeException(sprintf(
+                                'Contributor "%s" declared by "%s" does not implement PermissionCatalogContributor.',
+                                $contributorClass,
+                                $fqcn,
+                            ));
+                        }
+                        continue;
+                    }
                     $contributors[] = $instance;
+                }
+            }
+        } finally {
+            spl_autoload_unregister($autoloader);
+        }
+
+        return [$contributors, $ownershipMap];
+    }
+
+    /**
+     * @return array<string, list<string>>
+     */
+    private static function workspacePsr4Map(string $root): array
+    {
+        $map = [];
+        $composerFiles = glob($root.'/modules/*/*/composer.json') ?: [];
+        sort($composerFiles, SORT_STRING);
+
+        foreach ($composerFiles as $composerFile) {
+            $raw = file_get_contents($composerFile);
+            if (!is_string($raw)) {
+                continue;
+            }
+            $decoded = json_decode($raw, true, flags: JSON_THROW_ON_ERROR);
+            $psr4 = $decoded['autoload']['psr-4'] ?? null;
+            if (!is_array($psr4)) {
+                continue;
+            }
+            $moduleDir = dirname($composerFile);
+            foreach ($psr4 as $namespace => $paths) {
+                if (!is_string($namespace) || $namespace === '') {
+                    continue;
+                }
+                $prefix = rtrim($namespace, '\\').'\\';
+                foreach ((array) $paths as $relPath) {
+                    if (is_string($relPath) && $relPath !== '') {
+                        $map[$prefix][] = $moduleDir.'/'.trim($relPath, '/').'/';
+                    }
                 }
             }
         }
 
-        return [$contributors, $ownershipMap];
+        uksort($map, static fn (string $a, string $b): int => strlen($b) <=> strlen($a));
+
+        return $map;
     }
 
     public static function writeCatalogArtifacts(
