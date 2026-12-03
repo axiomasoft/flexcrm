@@ -58,7 +58,10 @@ final readonly class ControlPlaneSnapshotWireAuthority implements SnapshotWireAu
             ->where('membership.account_id', $request->accountId)->where('membership.identity_id', $request->actorId)
             ->where('membership.membership_status', 'active')->where('identity.status', 'active')->whereNull('identity.deleted_at');
         if ($request->mutation) {
-            if ($request->issuerCell !== 'crm' || $request->activeRoleSlug !== 'company_owner') {
+            $hasManageCapability = $request->capabilities !== null
+                ? ($request->hasCapability('entitlements.apps.manage') || $request->hasCapability('org.account.manage_ownership'))
+                : ($request->activeRoleSlug !== null && $request->activeRoleSlug !== '');
+            if ($request->issuerCell !== 'crm' || !$hasManageCapability) {
                 throw new WireError('entitlement_unverifiable', 403, 'The active role cannot change account entitlements.');
             }
             $query->where('membership.is_owner', true);

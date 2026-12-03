@@ -29,8 +29,10 @@ final readonly class AcquireSeatAction
             throw EntitlementsProblems::validationFailed('Invalid quota request.');
         }
         $holder = self::uuid($body['seat_holder_id'] ?? null);
-        if ($holder !== $command->actorId
-            && !in_array($command->activeRoleSlug, ['company_owner', 'company_admin'], true)) {
+        $hasSeatCapability = $command->capabilities !== null
+            ? $command->hasCapability('org.seats.manage')
+            : ($command->activeRoleSlug !== null && $command->activeRoleSlug !== '');
+        if ($holder !== $command->actorId && !$hasSeatCapability) {
             throw EntitlementsProblems::unverifiable('The caller cannot modify this seat.');
         }
         $key = $command->idempotencyKey ?? throw EntitlementsProblems::validationFailed('Invalid quota request.');

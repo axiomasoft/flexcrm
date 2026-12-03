@@ -6,37 +6,42 @@ namespace FlexCrm\Modules\Access\Domain;
 
 enum SystemRoleCode: string
 {
-    case CompanyOwner = 'company_owner';
-    case CompanyAdmin = 'company_admin';
-    case DepartmentHead = 'department_head';
-    case Employee = 'employee';
-    case Accountant = 'accountant';
-    case SalesManager = 'sales_manager';
-    case ExternalAuditor = 'external_auditor';
-    case AiAgentService = 'ai_agent_service';
+    case AccountOwner = 'system.account_owner';
+    case CompanyAdmin = 'system.company_admin';
+    case DepartmentHead = 'system.department_head';
+    case StandardEmployee = 'system.employee';
+    case ExternalCollaborator = 'system.external_collaborator';
+
+    public function roleCode(): string
+    {
+        return match ($this) {
+            self::AccountOwner => 'system_account_owner',
+            self::CompanyAdmin => 'system_company_admin',
+            self::DepartmentHead => 'system_department_head',
+            self::StandardEmployee => 'system_employee',
+            self::ExternalCollaborator => 'system_external_collaborator',
+        };
+    }
 
     public function scopeCeiling(): DataScope
     {
         return match ($this) {
-            self::CompanyOwner => DataScope::HoldingAll,
-            self::CompanyAdmin, self::Accountant, self::ExternalAuditor, self::AiAgentService => DataScope::Company,
+            self::AccountOwner => DataScope::HoldingAll,
+            self::CompanyAdmin => DataScope::Company,
             self::DepartmentHead => DataScope::DepartmentTree,
-            self::Employee => DataScope::Coassignee,
-            self::SalesManager => DataScope::Department,
+            self::StandardEmployee => DataScope::Coassignee,
+            self::ExternalCollaborator => DataScope::Own,
         };
     }
 
     public function hierarchyRank(): int
     {
         return match ($this) {
-            self::CompanyOwner => 10,
+            self::AccountOwner => 10,
             self::CompanyAdmin => 20,
             self::DepartmentHead => 40,
-            self::Employee => 80,
-            self::Accountant => 50,
-            self::SalesManager => 60,
-            self::ExternalAuditor => 90,
-            self::AiAgentService => 70,
+            self::StandardEmployee => 80,
+            self::ExternalCollaborator => 95,
         };
     }
 }

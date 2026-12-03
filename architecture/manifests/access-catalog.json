@@ -1,0 +1,1855 @@
+{
+    "catalog_sha256": "c6b411e73470dfc4d6e2d828eca05101114d41f90c9a217c2fdc28b0e8ca0aa2",
+    "epoch_tag": "c6b411e73470dfc4",
+    "legacy_aliases": {
+        "access.assignment.manage": "access.assignments.manage",
+        "access.role.edit": "access.roles.manage",
+        "access.role.manage": "access.roles.manage"
+    },
+    "permissions": {
+        "access.assignments.manage": {
+            "description": "Grant and revoke role assignments under Poset and Anti-Lockout checks.",
+            "domain": "access",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "access.assignments.manage",
+            "legacy_aliases": [
+                "access.assignment.manage"
+            ],
+            "owner_module": "Access",
+            "requires_app_seat": false,
+            "risk_class": "critical",
+            "sensitive": true,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department_subtree",
+                "project"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Manage role assignments"
+        },
+        "access.assignments.view": {
+            "description": "Inspect user and principal role assignments across org nodes and resources.",
+            "domain": "access",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "access.assignments.view",
+            "legacy_aliases": [],
+            "owner_module": "Access",
+            "requires_app_seat": false,
+            "risk_class": "low",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department_subtree"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "View role assignments"
+        },
+        "access.audit.explain": {
+            "description": "Inspect 7-contour decision explanation trace.",
+            "domain": "access",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "access.audit.explain",
+            "legacy_aliases": [],
+            "owner_module": "Access",
+            "requires_app_seat": false,
+            "risk_class": "low",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "own"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Explain authorization decision"
+        },
+        "access.catalog.view": {
+            "description": "Read compiled permission definitions, scopes, and FLS field metadata.",
+            "domain": "access",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "access.catalog.view",
+            "legacy_aliases": [],
+            "owner_module": "Access",
+            "requires_app_seat": false,
+            "risk_class": "low",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "View compiled permission catalog"
+        },
+        "access.roles.manage": {
+            "description": "Create, update, and archive dynamic roles and FLS field policies under AntiEscalationPolicyGuard.",
+            "domain": "access",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": true,
+            "key": "access.roles.manage",
+            "legacy_aliases": [
+                "access.role.edit",
+                "access.role.manage"
+            ],
+            "owner_module": "Access",
+            "requires_app_seat": false,
+            "risk_class": "critical",
+            "sensitive": true,
+            "supported_scopes": [
+                "account",
+                "company"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Manage roles and FLS policies"
+        },
+        "access.roles.view": {
+            "description": "List neutral system archetype roles and custom tenant roles.",
+            "domain": "access",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "access.roles.view",
+            "legacy_aliases": [],
+            "owner_module": "Access",
+            "requires_app_seat": false,
+            "risk_class": "low",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "View roles and presets"
+        },
+        "access.session.switch_role": {
+            "description": "Switch the actor single active role in the current session.",
+            "domain": "access",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "access.session.switch_role",
+            "legacy_aliases": [],
+            "owner_module": "Access",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "own"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Switch active session role"
+        },
+        "access.share.manage": {
+            "description": "Grant and revoke granular entity-level share access.",
+            "domain": "access",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "access.share.manage",
+            "legacy_aliases": [],
+            "owner_module": "Access",
+            "requires_app_seat": false,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "company",
+                "department_subtree",
+                "project",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Manage entity shares"
+        },
+        "audit.log.export": {
+            "description": "Generate signed compliance exports of audit records.",
+            "domain": "audit",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "audit.log.export",
+            "legacy_aliases": [],
+            "owner_module": "Audit",
+            "requires_app_seat": false,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "account",
+                "company"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Export compliance audit bundles"
+        },
+        "audit.log.view": {
+            "description": "Inspect immutable audit records and verify Merkle proofs.",
+            "domain": "audit",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "audit.log.view",
+            "legacy_aliases": [],
+            "owner_module": "Audit",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "View audit log and proofs"
+        },
+        "entities.record.view": {
+            "description": "Allows global entity search filtered by the EntityAuthority.",
+            "domain": "entities",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "entities.record.view",
+            "legacy_aliases": [],
+            "owner_module": "EntityDirectory",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Search entities"
+        },
+        "entities.relation.link": {
+            "description": "Allows creating and archiving relations between visible entities.",
+            "domain": "entities",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "entities.relation.link",
+            "legacy_aliases": [],
+            "owner_module": "EntityDirectory",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Link and unlink entities"
+        },
+        "entities.relation.view": {
+            "description": "Allows listing relations whose both ends are visible.",
+            "domain": "entities",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "entities.relation.view",
+            "legacy_aliases": [],
+            "owner_module": "EntityDirectory",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "View entity relations"
+        },
+        "entities.type.manage": {
+            "description": "Allows registering runtime sp.<slug> entity types (catalog rows, zero DDL).",
+            "domain": "entities",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "entities.type.manage",
+            "legacy_aliases": [],
+            "owner_module": "EntityDirectory",
+            "requires_app_seat": false,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Register runtime entity types"
+        },
+        "entities.type.view": {
+            "description": "Allows listing AOT and runtime smart-process entity types.",
+            "domain": "entities",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "entities.type.view",
+            "legacy_aliases": [],
+            "owner_module": "EntityDirectory",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "View entity types"
+        },
+        "entitlements.apps.manage": {
+            "description": "Enable or disable modules, verticals, and tariff upgrades (System Capability).",
+            "domain": "entitlements",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": true,
+            "key": "entitlements.apps.manage",
+            "legacy_aliases": [],
+            "owner_module": "Entitlements",
+            "requires_app_seat": false,
+            "risk_class": "critical",
+            "sensitive": true,
+            "supported_scopes": [
+                "account"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Manage account apps and tariff slots"
+        },
+        "entitlements.catalog.view": {
+            "description": "Read tariff plans, app slots, and price tiers.",
+            "domain": "entitlements",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "entitlements.catalog.view",
+            "legacy_aliases": [],
+            "owner_module": "Entitlements",
+            "requires_app_seat": false,
+            "risk_class": "low",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "View tariff catalog"
+        },
+        "entitlements.snapshot.sync": {
+            "description": "Force resynchronization of signed Ed25519 EntitlementSnapshot v2.",
+            "domain": "entitlements",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "entitlements.snapshot.sync",
+            "legacy_aliases": [],
+            "owner_module": "Entitlements",
+            "requires_app_seat": false,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "account"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Synchronize entitlement snapshot"
+        },
+        "entitlements.subscription.read": {
+            "description": "Read active subscription, seat pools, grace state, and limits.",
+            "domain": "entitlements",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "entitlements.subscription.read",
+            "legacy_aliases": [],
+            "owner_module": "Entitlements",
+            "requires_app_seat": false,
+            "risk_class": "low",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Read account subscription"
+        },
+        "feed.group.create": {
+            "description": "Create new feed groups subject to plan limits.",
+            "domain": "feed",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "feed.group.create",
+            "legacy_aliases": [],
+            "owner_module": "Feed",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Create feed groups"
+        },
+        "feed.group.manage": {
+            "description": "Add or remove members in feed groups.",
+            "domain": "feed",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "feed.group.manage",
+            "legacy_aliases": [],
+            "owner_module": "Feed",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Manage feed groups"
+        },
+        "feed.group.view": {
+            "description": "List and view feed groups within permitted company scopes.",
+            "domain": "feed",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "feed.group.view",
+            "legacy_aliases": [],
+            "owner_module": "Feed",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "View feed groups"
+        },
+        "feed.post.acknowledge": {
+            "description": "Confirm reading mandatory company announcements.",
+            "domain": "feed",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "feed.post.acknowledge",
+            "legacy_aliases": [],
+            "owner_module": "Feed",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Acknowledge announcements"
+        },
+        "feed.post.create": {
+            "description": "Publish posts and polls in feed groups and streams.",
+            "domain": "feed",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "feed.post.create",
+            "legacy_aliases": [],
+            "owner_module": "Feed",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Create feed posts and polls"
+        },
+        "feed.post.publish_company": {
+            "description": "Publish company-wide announcements and inspect acknowledgement reports.",
+            "domain": "feed",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "feed.post.publish_company",
+            "legacy_aliases": [],
+            "owner_module": "Feed",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Publish company announcements"
+        },
+        "feed.post.view": {
+            "description": "View posts, announcements and polls in accessible feed scopes.",
+            "domain": "feed",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "feed.post.view",
+            "legacy_aliases": [],
+            "owner_module": "Feed",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "View feed posts"
+        },
+        "feed.post.vote": {
+            "description": "Submit a vote in accessible feed polls.",
+            "domain": "feed",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "feed.post.vote",
+            "legacy_aliases": [],
+            "owner_module": "Feed",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Vote in feed polls"
+        },
+        "messenger.channel.read": {
+            "description": "Read channels, threads, unread counts and mark channels as read.",
+            "domain": "messenger",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "messenger.channel.read",
+            "legacy_aliases": [],
+            "owner_module": "Messenger",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Read messenger channels and messages"
+        },
+        "messenger.channel.search": {
+            "description": "Search messages within permitted channels and entity discussions.",
+            "domain": "messenger",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "messenger.channel.search",
+            "legacy_aliases": [],
+            "owner_module": "Messenger",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Search messenger messages"
+        },
+        "messenger.message.attach": {
+            "description": "Bind scanned Vaulter attachments to messages.",
+            "domain": "messenger",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "messenger.message.attach",
+            "legacy_aliases": [],
+            "owner_module": "Messenger",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Attach files to messages"
+        },
+        "messenger.message.post_internal": {
+            "description": "Send internal team messages and polls in accessible channels.",
+            "domain": "messenger",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "messenger.message.post_internal",
+            "legacy_aliases": [],
+            "owner_module": "Messenger",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Post internal team messages"
+        },
+        "messenger.message.react": {
+            "description": "Toggle emoji reactions on accessible messages.",
+            "domain": "messenger",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "messenger.message.react",
+            "legacy_aliases": [],
+            "owner_module": "Messenger",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "React to messenger messages"
+        },
+        "messenger.message.whisper": {
+            "description": "Post strictly internal whisper notes on omnichannel bindings.",
+            "domain": "messenger",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "messenger.message.whisper",
+            "legacy_aliases": [],
+            "owner_module": "Messenger",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Post internal whisper notes"
+        },
+        "messenger.omnichannel.reply_external": {
+            "description": "Queue external customer-facing replies through omnichannel bindings.",
+            "domain": "messenger",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "messenger.omnichannel.reply_external",
+            "legacy_aliases": [],
+            "owner_module": "Messenger",
+            "requires_app_seat": false,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Send external omnichannel replies"
+        },
+        "notifications.inbox.manage": {
+            "description": "Mark inbox notifications as read.",
+            "domain": "notifications",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "notifications.inbox.manage",
+            "legacy_aliases": [],
+            "owner_module": "Notifications",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Manage notifications inbox"
+        },
+        "notifications.inbox.view": {
+            "description": "View inbox notifications and unread counters.",
+            "domain": "notifications",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "notifications.inbox.view",
+            "legacy_aliases": [],
+            "owner_module": "Notifications",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "View notifications inbox"
+        },
+        "notifications.preferences.manage": {
+            "description": "Configure personal digest and quiet hours settings.",
+            "domain": "notifications",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "notifications.preferences.manage",
+            "legacy_aliases": [],
+            "owner_module": "Notifications",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Manage notification preferences"
+        },
+        "notifications.subscription.manage": {
+            "description": "Mute, unmute or unsubscribe from entity discussion notifications.",
+            "domain": "notifications",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "notifications.subscription.manage",
+            "legacy_aliases": [],
+            "owner_module": "Notifications",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Manage entity subscriptions"
+        },
+        "notifications.subscription.view": {
+            "description": "Inspect notification subscription and mute status on entities.",
+            "domain": "notifications",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "notifications.subscription.view",
+            "legacy_aliases": [],
+            "owner_module": "Notifications",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "View entity subscriptions"
+        },
+        "settings.schema.view": {
+            "description": "Allows listing declarative module setting definitions and schemas.",
+            "domain": "settings",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "settings.schema.view",
+            "legacy_aliases": [],
+            "owner_module": "Settings",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "View setting definitions"
+        },
+        "settings.value.explain": {
+            "description": "Allows inspecting the 7-level settings cascade trace and parent locks.",
+            "domain": "settings",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "settings.value.explain",
+            "legacy_aliases": [],
+            "owner_module": "Settings",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Explain settings cascade"
+        },
+        "settings.value.manage": {
+            "description": "Allows creating, locking, and resetting setting overrides.",
+            "domain": "settings",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "settings.value.manage",
+            "legacy_aliases": [],
+            "owner_module": "Settings",
+            "requires_app_seat": false,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Manage setting overrides"
+        },
+        "settings.value.view": {
+            "description": "Allows reading effective cascaded setting values with secret redaction.",
+            "domain": "settings",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "settings.value.view",
+            "legacy_aliases": [],
+            "owner_module": "Settings",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Resolve effective settings"
+        },
+        "views.view.create": {
+            "description": "Allows creating private or shared saved views.",
+            "domain": "views",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "views.view.create",
+            "legacy_aliases": [],
+            "owner_module": "SavedViews",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Create saved views"
+        },
+        "views.view.delete": {
+            "description": "Allows permanently deleting owned saved views.",
+            "domain": "views",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "views.view.delete",
+            "legacy_aliases": [],
+            "owner_module": "SavedViews",
+            "requires_app_seat": false,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Delete saved views"
+        },
+        "views.view.edit": {
+            "description": "Allows updating saved views and managing share grants.",
+            "domain": "views",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "views.view.edit",
+            "legacy_aliases": [],
+            "owner_module": "SavedViews",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Edit and share saved views"
+        },
+        "views.view.execute": {
+            "description": "Allows executing saved view queries with FLS anti-oracle enforcement.",
+            "domain": "views",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "views.view.execute",
+            "legacy_aliases": [],
+            "owner_module": "SavedViews",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Execute saved views"
+        },
+        "views.view.read": {
+            "description": "Allows listing and reading private and shared saved views.",
+            "domain": "views",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "views.view.read",
+            "legacy_aliases": [],
+            "owner_module": "SavedViews",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Read saved views"
+        },
+        "webhooks.audit.outbound": {
+            "description": "Service-principal-only infrastructure capability (non-grantable to custom roles).",
+            "domain": "webhooks",
+            "fls_fields": [],
+            "grantable_to_custom_roles": false,
+            "is_system_capability": false,
+            "key": "webhooks.audit.outbound",
+            "legacy_aliases": [],
+            "owner_module": "Access",
+            "requires_app_seat": false,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "account"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Dispatch outbound audit webhooks"
+        },
+        "webhooks.billing.inbound": {
+            "description": "Service-principal-only infrastructure capability (non-grantable to custom roles).",
+            "domain": "webhooks",
+            "fls_fields": [],
+            "grantable_to_custom_roles": false,
+            "is_system_capability": false,
+            "key": "webhooks.billing.inbound",
+            "legacy_aliases": [],
+            "owner_module": "Access",
+            "requires_app_seat": false,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "account"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Receive inbound billing webhooks"
+        },
+        "webhooks.messenger.inbound": {
+            "description": "Service-principal-only infrastructure capability (non-grantable to custom roles).",
+            "domain": "webhooks",
+            "fls_fields": [],
+            "grantable_to_custom_roles": false,
+            "is_system_capability": false,
+            "key": "webhooks.messenger.inbound",
+            "legacy_aliases": [],
+            "owner_module": "Access",
+            "requires_app_seat": false,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "account"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Receive inbound messenger webhooks"
+        },
+        "wire.ai.egress_proxy": {
+            "description": "Service-principal-only infrastructure capability (non-grantable to custom roles).",
+            "domain": "wire",
+            "fls_fields": [],
+            "grantable_to_custom_roles": false,
+            "is_system_capability": false,
+            "key": "wire.ai.egress_proxy",
+            "legacy_aliases": [],
+            "owner_module": "Access",
+            "requires_app_seat": false,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "account"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Invoke governed egress proxy via Wire"
+        },
+        "wire.ai.mcp_dispatch": {
+            "description": "Service-principal-only infrastructure capability (non-grantable to custom roles).",
+            "domain": "wire",
+            "fls_fields": [],
+            "grantable_to_custom_roles": false,
+            "is_system_capability": false,
+            "key": "wire.ai.mcp_dispatch",
+            "legacy_aliases": [],
+            "owner_module": "Access",
+            "requires_app_seat": false,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "account"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Dispatch MCP operation via Wire"
+        },
+        "wire.ai.rag_retrieve": {
+            "description": "Service-principal-only infrastructure capability (non-grantable to custom roles).",
+            "domain": "wire",
+            "fls_fields": [],
+            "grantable_to_custom_roles": false,
+            "is_system_capability": false,
+            "key": "wire.ai.rag_retrieve",
+            "legacy_aliases": [],
+            "owner_module": "Access",
+            "requires_app_seat": false,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "account"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Retrieve RAG chunks via Wire"
+        },
+        "wire.central.ai_metering": {
+            "description": "Service-principal-only infrastructure capability (non-grantable to custom roles).",
+            "domain": "wire",
+            "fls_fields": [],
+            "grantable_to_custom_roles": false,
+            "is_system_capability": false,
+            "key": "wire.central.ai_metering",
+            "legacy_aliases": [],
+            "owner_module": "Access",
+            "requires_app_seat": false,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "account"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Meter AI credits via Wire"
+        },
+        "wire.central.entitlements_sync": {
+            "description": "Service-principal-only infrastructure capability (non-grantable to custom roles).",
+            "domain": "wire",
+            "fls_fields": [],
+            "grantable_to_custom_roles": false,
+            "is_system_capability": false,
+            "key": "wire.central.entitlements_sync",
+            "legacy_aliases": [],
+            "owner_module": "Access",
+            "requires_app_seat": false,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "account"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Sync entitlements via Wire"
+        },
+        "wire.central.identity_assert": {
+            "description": "Service-principal-only infrastructure capability (non-grantable to custom roles).",
+            "domain": "wire",
+            "fls_fields": [],
+            "grantable_to_custom_roles": false,
+            "is_system_capability": false,
+            "key": "wire.central.identity_assert",
+            "legacy_aliases": [],
+            "owner_module": "Access",
+            "requires_app_seat": false,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "account"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Assert identity via Wire"
+        },
+        "wire.central.seats_allocate": {
+            "description": "Service-principal-only infrastructure capability (non-grantable to custom roles).",
+            "domain": "wire",
+            "fls_fields": [],
+            "grantable_to_custom_roles": false,
+            "is_system_capability": false,
+            "key": "wire.central.seats_allocate",
+            "legacy_aliases": [],
+            "owner_module": "Access",
+            "requires_app_seat": false,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "account"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Allocate seats via Wire"
+        },
+        "wire.crm.access_evaluate": {
+            "description": "Service-principal-only infrastructure capability (non-grantable to custom roles).",
+            "domain": "wire",
+            "fls_fields": [],
+            "grantable_to_custom_roles": false,
+            "is_system_capability": false,
+            "key": "wire.crm.access_evaluate",
+            "legacy_aliases": [],
+            "owner_module": "Access",
+            "requires_app_seat": false,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "account"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Evaluate access batch via Wire"
+        },
+        "wire.crm.entities_authority": {
+            "description": "Service-principal-only infrastructure capability (non-grantable to custom roles).",
+            "domain": "wire",
+            "fls_fields": [],
+            "grantable_to_custom_roles": false,
+            "is_system_capability": false,
+            "key": "wire.crm.entities_authority",
+            "legacy_aliases": [],
+            "owner_module": "Access",
+            "requires_app_seat": false,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "account"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Resolve entity authority via Wire"
+        },
+        "wire.crm.sales_ingest": {
+            "description": "Service-principal-only infrastructure capability (non-grantable to custom roles).",
+            "domain": "wire",
+            "fls_fields": [],
+            "grantable_to_custom_roles": false,
+            "is_system_capability": false,
+            "key": "wire.crm.sales_ingest",
+            "legacy_aliases": [],
+            "owner_module": "Access",
+            "requires_app_seat": false,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "account"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Ingest sales events via Wire"
+        },
+        "wire.crm.settings_snapshot": {
+            "description": "Service-principal-only infrastructure capability (non-grantable to custom roles).",
+            "domain": "wire",
+            "fls_fields": [],
+            "grantable_to_custom_roles": false,
+            "is_system_capability": false,
+            "key": "wire.crm.settings_snapshot",
+            "legacy_aliases": [],
+            "owner_module": "Access",
+            "requires_app_seat": false,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "account"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Fetch settings snapshot via Wire"
+        },
+        "wire.entities.exists": {
+            "description": "Service permission reserved for integrity and 152-FZ erasure workers.",
+            "domain": "wire",
+            "fls_fields": [],
+            "grantable_to_custom_roles": false,
+            "is_system_capability": false,
+            "key": "wire.entities.exists",
+            "legacy_aliases": [],
+            "owner_module": "EntityDirectory",
+            "requires_app_seat": false,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "account"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "EntityAuthority exists_batch"
+        },
+        "wire.entities.get_summary": {
+            "description": "Service permission for cross-cell batched entity preview cards.",
+            "domain": "wire",
+            "fls_fields": [],
+            "grantable_to_custom_roles": false,
+            "is_system_capability": false,
+            "key": "wire.entities.get_summary",
+            "legacy_aliases": [],
+            "owner_module": "EntityDirectory",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "EntityAuthority get_summary_batch"
+        },
+        "wire.entities.resolve_access": {
+            "description": "Service permission for cross-cell batched entity access resolution.",
+            "domain": "wire",
+            "fls_fields": [],
+            "grantable_to_custom_roles": false,
+            "is_system_capability": false,
+            "key": "wire.entities.resolve_access",
+            "legacy_aliases": [],
+            "owner_module": "EntityDirectory",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "EntityAuthority resolve_access_batch"
+        },
+        "wire.feed.activity_publish": {
+            "description": "Service-principal-only infrastructure capability (non-grantable to custom roles).",
+            "domain": "wire",
+            "fls_fields": [],
+            "grantable_to_custom_roles": false,
+            "is_system_capability": false,
+            "key": "wire.feed.activity_publish",
+            "legacy_aliases": [],
+            "owner_module": "Access",
+            "requires_app_seat": false,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "account"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Publish activity stream via Wire"
+        },
+        "wire.feed.audit_append": {
+            "description": "Service-principal-only infrastructure capability (non-grantable to custom roles).",
+            "domain": "wire",
+            "fls_fields": [],
+            "grantable_to_custom_roles": false,
+            "is_system_capability": false,
+            "key": "wire.feed.audit_append",
+            "legacy_aliases": [],
+            "owner_module": "Access",
+            "requires_app_seat": false,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "account"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Append WORM audit log via Wire"
+        },
+        "wire.files.acl_sync": {
+            "description": "Service-principal-only infrastructure capability (non-grantable to custom roles).",
+            "domain": "wire",
+            "fls_fields": [],
+            "grantable_to_custom_roles": false,
+            "is_system_capability": false,
+            "key": "wire.files.acl_sync",
+            "legacy_aliases": [],
+            "owner_module": "Access",
+            "requires_app_seat": false,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "account"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Sync file ACL mirrors via Wire"
+        },
+        "wire.files.collab_bump_pv": {
+            "description": "Service-principal-only infrastructure capability (non-grantable to custom roles).",
+            "domain": "wire",
+            "fls_fields": [],
+            "grantable_to_custom_roles": false,
+            "is_system_capability": false,
+            "key": "wire.files.collab_bump_pv",
+            "legacy_aliases": [],
+            "owner_module": "Access",
+            "requires_app_seat": false,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "account"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Bump collab permission version via Wire"
+        },
+        "wire.files.render_snapshot": {
+            "description": "Service-principal-only infrastructure capability (non-grantable to custom roles).",
+            "domain": "wire",
+            "fls_fields": [],
+            "grantable_to_custom_roles": false,
+            "is_system_capability": false,
+            "key": "wire.files.render_snapshot",
+            "legacy_aliases": [],
+            "owner_module": "Access",
+            "requires_app_seat": false,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "account"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Render document snapshot via Wire"
+        },
+        "wire.messenger.discussion_sync": {
+            "description": "Service-principal-only infrastructure capability (non-grantable to custom roles).",
+            "domain": "wire",
+            "fls_fields": [],
+            "grantable_to_custom_roles": false,
+            "is_system_capability": false,
+            "key": "wire.messenger.discussion_sync",
+            "legacy_aliases": [],
+            "owner_module": "Access",
+            "requires_app_seat": false,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "account"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Sync entity discussions via Wire"
+        },
+        "wire.messenger.notify_dispatch": {
+            "description": "Service-principal-only infrastructure capability (non-grantable to custom roles).",
+            "domain": "wire",
+            "fls_fields": [],
+            "grantable_to_custom_roles": false,
+            "is_system_capability": false,
+            "key": "wire.messenger.notify_dispatch",
+            "legacy_aliases": [],
+            "owner_module": "Access",
+            "requires_app_seat": false,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "account"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Dispatch notifications via Wire"
+        }
+    },
+    "presets": {
+        "auditor": {
+            "assign_by_default": false,
+            "grants": {
+                "audit.log.export": {
+                    "data_scope": "company",
+                    "field_policy": []
+                },
+                "audit.log.view": {
+                    "data_scope": "company",
+                    "field_policy": []
+                }
+            },
+            "hierarchy_rank": 60,
+            "name": "Auditor",
+            "permission_keys": [
+                "audit.log.export",
+                "audit.log.view"
+            ],
+            "preset_hash": "490c0141b1b95f277cded6c3862fdc4d4b81156451bfa63f66087128dcd6d4f5",
+            "preset_key": "auditor",
+            "required_app_slot": null,
+            "requires_app_seat": false,
+            "role_code": "auditor",
+            "scope_ceiling": "company",
+            "target_archetype": null
+        },
+        "system.account_owner": {
+            "assign_by_default": false,
+            "grants": {
+                "access.assignments.manage": {
+                    "data_scope": "holding_all",
+                    "field_policy": []
+                },
+                "access.assignments.view": {
+                    "data_scope": "holding_all",
+                    "field_policy": []
+                },
+                "access.audit.explain": {
+                    "data_scope": "holding_all",
+                    "field_policy": []
+                },
+                "access.catalog.view": {
+                    "data_scope": "holding_all",
+                    "field_policy": []
+                },
+                "access.roles.manage": {
+                    "data_scope": "holding_all",
+                    "field_policy": []
+                },
+                "access.roles.view": {
+                    "data_scope": "holding_all",
+                    "field_policy": []
+                },
+                "access.session.switch_role": {
+                    "data_scope": "own",
+                    "field_policy": []
+                },
+                "access.share.manage": {
+                    "data_scope": "holding_all",
+                    "field_policy": []
+                },
+                "entitlements.apps.manage": {
+                    "data_scope": "holding_all",
+                    "field_policy": []
+                },
+                "entitlements.catalog.view": {
+                    "data_scope": "holding_all",
+                    "field_policy": []
+                },
+                "entitlements.snapshot.sync": {
+                    "data_scope": "holding_all",
+                    "field_policy": []
+                },
+                "entitlements.subscription.read": {
+                    "data_scope": "holding_all",
+                    "field_policy": []
+                }
+            },
+            "hierarchy_rank": 10,
+            "name": "Account Owner",
+            "permission_keys": [
+                "access.assignments.manage",
+                "access.assignments.view",
+                "access.audit.explain",
+                "access.catalog.view",
+                "access.roles.manage",
+                "access.roles.view",
+                "access.session.switch_role",
+                "access.share.manage",
+                "entitlements.apps.manage",
+                "entitlements.catalog.view",
+                "entitlements.snapshot.sync",
+                "entitlements.subscription.read"
+            ],
+            "preset_hash": "b20907336c19ede6818749b0464714e07c57128cb3ef5758da5275694a6e95f0",
+            "preset_key": "system.account_owner",
+            "required_app_slot": null,
+            "requires_app_seat": false,
+            "role_code": "system_account_owner",
+            "scope_ceiling": "holding_all",
+            "target_archetype": "system.account_owner"
+        },
+        "system.company_admin": {
+            "assign_by_default": false,
+            "grants": {
+                "access.assignments.manage": {
+                    "data_scope": "company",
+                    "field_policy": []
+                },
+                "access.assignments.view": {
+                    "data_scope": "company",
+                    "field_policy": []
+                },
+                "access.audit.explain": {
+                    "data_scope": "company",
+                    "field_policy": []
+                },
+                "access.catalog.view": {
+                    "data_scope": "company",
+                    "field_policy": []
+                },
+                "access.roles.manage": {
+                    "data_scope": "company",
+                    "field_policy": []
+                },
+                "access.roles.view": {
+                    "data_scope": "company",
+                    "field_policy": []
+                },
+                "access.session.switch_role": {
+                    "data_scope": "own",
+                    "field_policy": []
+                },
+                "access.share.manage": {
+                    "data_scope": "company",
+                    "field_policy": []
+                },
+                "entitlements.catalog.view": {
+                    "data_scope": "company",
+                    "field_policy": []
+                },
+                "entitlements.subscription.read": {
+                    "data_scope": "company",
+                    "field_policy": []
+                }
+            },
+            "hierarchy_rank": 20,
+            "name": "Company Admin",
+            "permission_keys": [
+                "access.assignments.manage",
+                "access.assignments.view",
+                "access.audit.explain",
+                "access.catalog.view",
+                "access.roles.manage",
+                "access.roles.view",
+                "access.session.switch_role",
+                "access.share.manage",
+                "entitlements.catalog.view",
+                "entitlements.subscription.read"
+            ],
+            "preset_hash": "9e479bb23211f93071f23869217fa3c81a595b210a6ddc125bdad604f1326577",
+            "preset_key": "system.company_admin",
+            "required_app_slot": null,
+            "requires_app_seat": false,
+            "role_code": "system_company_admin",
+            "scope_ceiling": "company",
+            "target_archetype": "system.company_admin"
+        },
+        "system.department_head": {
+            "assign_by_default": false,
+            "grants": {
+                "access.assignments.view": {
+                    "data_scope": "department_tree",
+                    "field_policy": []
+                },
+                "access.catalog.view": {
+                    "data_scope": "company",
+                    "field_policy": []
+                },
+                "access.roles.view": {
+                    "data_scope": "company",
+                    "field_policy": []
+                },
+                "access.session.switch_role": {
+                    "data_scope": "own",
+                    "field_policy": []
+                },
+                "access.share.manage": {
+                    "data_scope": "department_tree",
+                    "field_policy": []
+                },
+                "feed.group.create": {
+                    "data_scope": "company",
+                    "field_policy": []
+                },
+                "feed.group.manage": {
+                    "data_scope": "company",
+                    "field_policy": []
+                },
+                "feed.group.view": {
+                    "data_scope": "company",
+                    "field_policy": []
+                },
+                "feed.post.acknowledge": {
+                    "data_scope": "company",
+                    "field_policy": []
+                },
+                "feed.post.create": {
+                    "data_scope": "company",
+                    "field_policy": []
+                },
+                "feed.post.publish_company": {
+                    "data_scope": "company",
+                    "field_policy": []
+                },
+                "feed.post.view": {
+                    "data_scope": "company",
+                    "field_policy": []
+                },
+                "feed.post.vote": {
+                    "data_scope": "company",
+                    "field_policy": []
+                },
+                "messenger.channel.read": {
+                    "data_scope": "company",
+                    "field_policy": []
+                },
+                "messenger.channel.search": {
+                    "data_scope": "company",
+                    "field_policy": []
+                },
+                "messenger.message.attach": {
+                    "data_scope": "company",
+                    "field_policy": []
+                },
+                "messenger.message.post_internal": {
+                    "data_scope": "company",
+                    "field_policy": []
+                },
+                "messenger.message.react": {
+                    "data_scope": "company",
+                    "field_policy": []
+                },
+                "messenger.message.whisper": {
+                    "data_scope": "company",
+                    "field_policy": []
+                },
+                "messenger.omnichannel.reply_external": {
+                    "data_scope": "company",
+                    "field_policy": []
+                }
+            },
+            "hierarchy_rank": 40,
+            "name": "Department Head",
+            "permission_keys": [
+                "access.assignments.view",
+                "access.catalog.view",
+                "access.roles.view",
+                "access.session.switch_role",
+                "access.share.manage",
+                "feed.group.create",
+                "feed.group.manage",
+                "feed.group.view",
+                "feed.post.acknowledge",
+                "feed.post.create",
+                "feed.post.publish_company",
+                "feed.post.view",
+                "feed.post.vote",
+                "messenger.channel.read",
+                "messenger.channel.search",
+                "messenger.message.attach",
+                "messenger.message.post_internal",
+                "messenger.message.react",
+                "messenger.message.whisper",
+                "messenger.omnichannel.reply_external"
+            ],
+            "preset_hash": "60dc1d863c0b7f7f8eaf069ca6c01a6a20d94453c05f3ac1319a95f2504379e4",
+            "preset_key": "system.department_head",
+            "required_app_slot": null,
+            "requires_app_seat": false,
+            "role_code": "system_department_head",
+            "scope_ceiling": "department_tree",
+            "target_archetype": "system.department_head"
+        },
+        "system.employee": {
+            "assign_by_default": true,
+            "grants": {
+                "access.audit.explain": {
+                    "data_scope": "coassignee",
+                    "field_policy": []
+                },
+                "access.catalog.view": {
+                    "data_scope": "coassignee",
+                    "field_policy": []
+                },
+                "access.session.switch_role": {
+                    "data_scope": "own",
+                    "field_policy": []
+                },
+                "feed.group.create": {
+                    "data_scope": "coassignee",
+                    "field_policy": []
+                },
+                "feed.group.view": {
+                    "data_scope": "coassignee",
+                    "field_policy": []
+                },
+                "feed.post.acknowledge": {
+                    "data_scope": "coassignee",
+                    "field_policy": []
+                },
+                "feed.post.create": {
+                    "data_scope": "coassignee",
+                    "field_policy": []
+                },
+                "feed.post.view": {
+                    "data_scope": "coassignee",
+                    "field_policy": []
+                },
+                "feed.post.vote": {
+                    "data_scope": "coassignee",
+                    "field_policy": []
+                },
+                "messenger.channel.read": {
+                    "data_scope": "coassignee",
+                    "field_policy": []
+                },
+                "messenger.channel.search": {
+                    "data_scope": "coassignee",
+                    "field_policy": []
+                },
+                "messenger.message.attach": {
+                    "data_scope": "coassignee",
+                    "field_policy": []
+                },
+                "messenger.message.post_internal": {
+                    "data_scope": "coassignee",
+                    "field_policy": []
+                },
+                "messenger.message.react": {
+                    "data_scope": "coassignee",
+                    "field_policy": []
+                },
+                "messenger.message.whisper": {
+                    "data_scope": "coassignee",
+                    "field_policy": []
+                },
+                "notifications.inbox.manage": {
+                    "data_scope": "coassignee",
+                    "field_policy": []
+                },
+                "notifications.inbox.view": {
+                    "data_scope": "coassignee",
+                    "field_policy": []
+                },
+                "notifications.preferences.manage": {
+                    "data_scope": "coassignee",
+                    "field_policy": []
+                },
+                "notifications.subscription.manage": {
+                    "data_scope": "coassignee",
+                    "field_policy": []
+                },
+                "notifications.subscription.view": {
+                    "data_scope": "coassignee",
+                    "field_policy": []
+                }
+            },
+            "hierarchy_rank": 80,
+            "name": "Standard Employee",
+            "permission_keys": [
+                "access.audit.explain",
+                "access.catalog.view",
+                "access.session.switch_role",
+                "feed.group.create",
+                "feed.group.view",
+                "feed.post.acknowledge",
+                "feed.post.create",
+                "feed.post.view",
+                "feed.post.vote",
+                "messenger.channel.read",
+                "messenger.channel.search",
+                "messenger.message.attach",
+                "messenger.message.post_internal",
+                "messenger.message.react",
+                "messenger.message.whisper",
+                "notifications.inbox.manage",
+                "notifications.inbox.view",
+                "notifications.preferences.manage",
+                "notifications.subscription.manage",
+                "notifications.subscription.view"
+            ],
+            "preset_hash": "618ff4abc078c35df33cc6d7b3ae9a28bf61c5fc60f10dfa4c35f060abccc3a8",
+            "preset_key": "system.employee",
+            "required_app_slot": null,
+            "requires_app_seat": false,
+            "role_code": "system_employee",
+            "scope_ceiling": "coassignee",
+            "target_archetype": "system.employee"
+        },
+        "system.external_collaborator": {
+            "assign_by_default": false,
+            "grants": {
+                "access.session.switch_role": {
+                    "data_scope": "own",
+                    "field_policy": []
+                }
+            },
+            "hierarchy_rank": 95,
+            "name": "External Collaborator",
+            "permission_keys": [
+                "access.session.switch_role"
+            ],
+            "preset_hash": "10f95a51912f048163f6f6bc69f03c535fe8d00b7326311dd18134eedf62a63e",
+            "preset_key": "system.external_collaborator",
+            "required_app_slot": null,
+            "requires_app_seat": false,
+            "role_code": "system_external_collaborator",
+            "scope_ceiling": "own",
+            "target_archetype": "system.external_collaborator"
+        }
+    },
+    "schema_version": 1
+}

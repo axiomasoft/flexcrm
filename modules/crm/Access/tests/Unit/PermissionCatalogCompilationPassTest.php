@@ -1,0 +1,333 @@
+<?php
+
+declare(strict_types=1);
+
+namespace FlexCrm\Modules\Access\Tests\Unit;
+
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Access\Application\Services\PermissionCatalogCompilationPass;
+use FlexCrm\Modules\Access\Domain\ValueObjects\CompiledPermissionCatalog;
+use FlexCrm\Modules\Access\Domain\ValueObjects\CompiledPermissionEntry;
+use FlexCrm\Modules\Access\Infrastructure\Catalog\AccessControlPermissionContributor;
+use FlexCrm\Modules\Access\Infrastructure\Catalog\WireInfrastructurePermissionContributor;
+use FlexCrm\Modules\Entitlements\Infrastructure\Catalog\EntitlementsPermissionContributor;
+use FlexCrm\Sdk\Access\PermissionCatalogContributor;
+use FlexCrm\Sdk\Access\PermissionDefinition;
+use FlexCrm\Sdk\Access\RolePresetGrant;
+use PHPUnit\Framework\TestCase;
+
+final class PermissionCatalogCompilationPassTest extends TestCase
+{
+    public function test_compiles_core_and_fake_vertical_contributors_deterministically(): void
+    {
+        $fakeVertical = new class implements PermissionCatalogContributor {
+            public function permissions(): array
+            {
+                return [
+                    new PermissionDefinition(
+                        key: 'construction.site.view',
+                        domain: 'construction',
+                        title: 'View construction sites',
+                        description: 'View sites inside assigned scope.',
+                        supportedScopes: ['account', 'company', 'project', 'resource'],
+                        requiredAppSlot: 'app:construction',
+                    ),
+                ];
+            }
+
+            public function rolePresetGrants(): array
+            {
+                return [
+                    new RolePresetGrant('construction_site_foreman', ['construction.site.view']),
+                ];
+            }
+
+            /** @return array<string, array<string, mixed>> */
+            public function permissionMetadata(): array
+            {
+                return [
+                    'construction.site.view' => [
+                        'risk_class' => CompiledPermissionEntry::RISK_LOW,
+                        'tariff_slot' => 'app:construction',
+                        'requires_app_seat' => true,
+                    ],
+                ];
+            }
+
+            /** @return array<string, array<string, mixed>> */
+            public function presetMetadata(): array
+            {
+                return [
+                    'construction_site_foreman' => [
+                        'preset_key' => 'construction.site_foreman',
+                        'tariff_slot' => 'app:construction',
+                        'requires_app_seat' => true,
+                        'scope_ceiling' => 'company',
+                    ],
+                ];
+            }
+        };
+
+        $contributors = [
+            new AccessControlPermissionContributor(),
+            new EntitlementsPermissionContributor(),
+            new WireInfrastructurePermissionContributor(),
+            $fakeVertical,
+        ];
+
+        $ownershipMap = [
+            'Access' => ['access', 'wire', 'webhooks'],
+            'Entitlements' => ['entitlements'],
+            $fakeVertical::class => ['construction'],
+        ];
+
+        $compiler = new PermissionCatalogCompilationPass();
+        $first = $compiler->compile($contributors, $ownershipMap);
+        $second = $compiler->compile(array_reverse($contributors), $ownershipMap);
+
+        self::assertSame($first->catalogSha256, $second->catalogSha256);
+        self::assertSame(64, strlen($first->catalogSha256));
+        self::assertSame(substr($first->catalogSha256, 0, 16), $first->epochTag);
+
+        $siteView = $first->get('construction.site.view');
+        self::assertNotNull($siteView);
+        self::assertTrue($siteView->requiresAppSeat);
+        self::assertSame('app:construction', $siteView->tariffSlot);
+
+        $wireEval = $first->get('wire.crm.access_evaluate');
+        self::assertNotNull($wireEval);
+        self::assertFalse($wireEval->grantableToCustomRoles);
+
+        self::assertArrayHasKey('construction.site_foreman', $first->presets);
+        self::assertSame('app:construction', $first->presets['construction.site_foreman']['required_app_slot']);
+        self::assertTrue($first->presets['construction.site_foreman']['requires_app_seat']);
+    }
+
+    public function test_rejects_permission_key_and_legacy_alias_collisions(): void
+    {
+        $first = new class implements PermissionCatalogContributor {
+            public function permissions(): array
+            {
+                return [
+                    new PermissionDefinition('sales.deal.view', 'sales', 'View deals', 'Read deal records.'),
+                ];
+            }
+
+            public function rolePresetGrants(): array
+            {
+                return [];
+            }
+
+            /** @return array<string, array<string, mixed>> */
+            public function permissionMetadata(): array
+            {
+                return [
+                    'sales.deal.view' => ['legacy_aliases' => ['crm.crm.deal.view']],
+                ];
+            }
+        };
+
+        $duplicateKey = new class implements PermissionCatalogContributor {
+            public function permissions(): array
+            {
+                return [
+                    new PermissionDefinition('sales.deal.view', 'sales', 'Duplicate view deals', 'Duplicate.'),
+                ];
+            }
+
+            public function rolePresetGrants(): array
+            {
+                return [];
+            }
+        };
+
+        $compiler = new PermissionCatalogCompilationPass();
+
+        try {
+            $compiler->compile([$first, $duplicateKey], [
+                $first::class => ['sales'],
+                $duplicateKey::class => ['sales'],
+            ]);
+            self::fail('Expected collision DomainProblem for duplicate permission key.');
+        } catch (DomainProblem $problem) {
+            self::assertSame('access.catalog_permission_collision', $problem->errorCode);
+        }
+
+        $duplicateAlias = new class implements PermissionCatalogContributor {
+            public function permissions(): array
+            {
+                return [
+                    new PermissionDefinition('sales.lead.view', 'sales', 'View leads', 'Read leads.'),
+                ];
+            }
+
+            public function rolePresetGrants(): array
+            {
+                return [];
+            }
+
+            /** @return array<string, array<string, mixed>> */
+            public function permissionMetadata(): array
+            {
+                return [
+                    'sales.lead.view' => ['legacy_aliases' => ['crm.crm.deal.view']],
+                ];
+            }
+        };
+
+        try {
+            $compiler->compile([$first, $duplicateAlias], [
+                $first::class => ['sales'],
+                $duplicateAlias::class => ['sales'],
+            ]);
+            self::fail('Expected collision DomainProblem for overlapping legacyAlias.');
+        } catch (DomainProblem $problem) {
+            self::assertSame('access.catalog_permission_collision', $problem->errorCode);
+        }
+    }
+
+    public function test_rejects_domain_hijack_from_core_contributor(): void
+    {
+        $hijacker = new class implements PermissionCatalogContributor {
+            public function permissions(): array
+            {
+                return [
+                    new PermissionDefinition('construction.site.view', 'construction', 'Hijacked', 'Unauthorized vertical domain.'),
+                ];
+            }
+
+            public function rolePresetGrants(): array
+            {
+                return [];
+            }
+        };
+
+        $compiler = new PermissionCatalogCompilationPass();
+
+        try {
+            $compiler->compile([$hijacker], [
+                $hijacker::class => ['module' => 'Access', 'cell' => 'crm', 'kind' => 'core', 'domains' => ['access']],
+            ]);
+            self::fail('Expected domain ownership violation.');
+        } catch (DomainProblem $problem) {
+            self::assertSame('access.catalog_domain_ownership_violation', $problem->errorCode);
+        }
+    }
+
+    public function test_rejects_requires_app_seat_on_non_app_slot(): void
+    {
+        foreach (['plan:base', 'addon:collab'] as $invalidSlot) {
+            $badSeatContributor = new class($invalidSlot) implements PermissionCatalogContributor {
+                public function __construct(private string $slot) {}
+
+                public function permissions(): array
+                {
+                    return [
+                        new PermissionDefinition(
+                            key: 'collab.document.edit',
+                            domain: 'collab',
+                            title: 'Edit document',
+                            description: 'Edit document.',
+                            requiredAppSlot: $this->slot,
+                        ),
+                    ];
+                }
+
+                public function rolePresetGrants(): array
+                {
+                    return [];
+                }
+
+                /** @return array<string, array<string, mixed>> */
+                public function permissionMetadata(): array
+                {
+                    return [
+                        'collab.document.edit' => [
+                            'tariff_slot' => $this->slot,
+                            'requires_app_seat' => true,
+                        ],
+                    ];
+                }
+            };
+
+            try {
+                (new PermissionCatalogCompilationPass())->compile([$badSeatContributor], [
+                    $badSeatContributor::class => ['collab'],
+                ]);
+                self::fail(sprintf('Expected invalid app seat slot error for "%s".', $invalidSlot));
+            } catch (DomainProblem $problem) {
+                self::assertSame('access.catalog_invalid_app_seat_slot', $problem->errorCode);
+            }
+        }
+    }
+
+    public function test_rejects_ai_prefix_and_legacy_prefixes_as_primary_keys(): void
+    {
+        foreach ([
+            ['key' => 'ai.model.invoke', 'domain' => 'ai'],
+            ['key' => 'cns.object.view', 'domain' => 'cns'],
+            ['key' => 'tsk.task.view', 'domain' => 'tsk'],
+        ] as $case) {
+            $badKeyContributor = new class($case['key'], $case['domain']) implements PermissionCatalogContributor {
+                public function __construct(private string $key, private string $domain) {}
+
+                public function permissions(): array
+                {
+                    return [
+                        new PermissionDefinition($this->key, $this->domain, 'Forbidden key', 'Must fail compilation.'),
+                    ];
+                }
+
+                public function rolePresetGrants(): array
+                {
+                    return [];
+                }
+            };
+
+            try {
+                (new PermissionCatalogCompilationPass())->compile([$badKeyContributor], [
+                    $badKeyContributor::class => [$case['domain']],
+                ]);
+                self::fail(sprintf('Expected invalid permission key error for "%s".', $case['key']));
+            } catch (DomainProblem $problem) {
+                self::assertSame('access.catalog_invalid_permission_key', $problem->errorCode);
+            }
+        }
+    }
+
+    public function test_rejects_grantable_infrastructure_permission(): void
+    {
+        $badWireContributor = new class implements PermissionCatalogContributor {
+            public function permissions(): array
+            {
+                return [
+                    new PermissionDefinition('wire.crm.access_evaluate', 'wire', 'Wire access', 'Infra only.'),
+                ];
+            }
+
+            public function rolePresetGrants(): array
+            {
+                return [];
+            }
+
+            /** @return array<string, array<string, mixed>> */
+            public function permissionMetadata(): array
+            {
+                return [
+                    'wire.crm.access_evaluate' => [
+                        'grantable_to_custom_roles' => true,
+                    ],
+                ];
+            }
+        };
+
+        try {
+            (new PermissionCatalogCompilationPass())->compile([$badWireContributor], [
+                $badWireContributor::class => ['wire'],
+            ]);
+            self::fail('Expected infra permission not grantable error.');
+        } catch (DomainProblem $problem) {
+            self::assertSame('access.catalog_infra_permission_not_grantable', $problem->errorCode);
+        }
+    }
+}

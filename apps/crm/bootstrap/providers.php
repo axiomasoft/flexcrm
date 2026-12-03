@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Tenancy\TenantRuntimeServiceProvider;
+use FlexCrm\Modules\Access\AccessModuleManifest;
 use FlexCrm\Modules\Access\Infrastructure\AccessControlServiceProvider;
 use FlexCrm\Modules\Attendance\Infrastructure\AttendanceServiceProvider;
 use FlexCrm\Modules\Boards\Infrastructure\BoardsModuleManifest;
@@ -40,6 +41,7 @@ return [
     SavedViewsModuleManifest::class,
     ProjectsModuleManifest::class,
     BoardsModuleManifest::class,
+    AccessModuleManifest::class,
     AccessControlServiceProvider::class,
     CrmBaseServiceProvider::class,
     CrmSalesServiceProvider::class,

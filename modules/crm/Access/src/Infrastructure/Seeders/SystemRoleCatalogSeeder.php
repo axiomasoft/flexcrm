@@ -4,15 +4,27 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Access\Infrastructure\Seeders;
 
-use FlexCrm\Modules\Access\Domain\SystemRoleCode;
+use FlexCrm\Modules\Access\Application\Services\PermissionCatalogCompilationPass;
+use FlexCrm\Modules\Access\Application\Services\TenantPermissionCatalogSynchronizer;
+use FlexCrm\Modules\Access\Domain\ValueObjects\CompiledPermissionCatalog;
+use FlexCrm\Modules\Access\Infrastructure\Catalog\AccessControlPermissionContributor;
+use FlexCrm\Modules\Access\Infrastructure\Catalog\WireInfrastructurePermissionContributor;
+use FlexCrm\Modules\Access\Infrastructure\Persistence\PgRolePresetLineageRepository;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Seeder;
 use RuntimeException;
 use stdClass;
 
+/**
+ * Seeds the 5 neutral `SystemRoleArchetype` presets via the AOT permission catalog
+ * and {@see TenantPermissionCatalogSynchronizer} (`ADR-N17`).
+ */
 final class SystemRoleCatalogSeeder extends Seeder
 {
-    public function __construct(private readonly Connection $database) {}
+    public function __construct(
+        private readonly Connection $database,
+        private readonly ?CompiledPermissionCatalog $compiledCatalog = null,
+    ) {}
 
     public function run(): void
     {
@@ -20,25 +32,30 @@ final class SystemRoleCatalogSeeder extends Seeder
         if ($db->transactionLevel() !== 0 || $db->getPdo()->inTransaction()) {
             throw new RuntimeException('System role seeding must own its transaction.');
         }
-        $catalog = self::catalog();
-        $db->transaction(function () use ($db, $catalog): void {
-            $this->initializeSeedContext($db);
-            foreach (SystemRoleCode::cases() as $role) {
-                $id = $this->seedRole($db, $role, $catalog[$role->value]);
-                foreach ($catalog[$role->value] as $key => $permission) {
-                    $this->seedPermission($db, $id, $key, $permission);
-                }
-            }
+
+        $catalog = $this->compiledCatalog ?? self::defaultCatalog();
+        $synchronizer = new TenantPermissionCatalogSynchronizer(new PgRolePresetLineageRepository($db));
+
+        $db->transaction(function () use ($db, $catalog, $synchronizer): void {
+            $accountId = $this->initializeSeedContext($db);
+            $synchronizer->sync($accountId, $catalog, ['plan:base']);
         });
     }
 
-    /** @return array<string, array<string, array{scope: \FlexCrm\Modules\Access\Domain\DataScope, stages: ?array, fields: array, condition: ?array}>> */
-    public static function catalog(): array
+    public static function defaultCatalog(): CompiledPermissionCatalog
     {
-        return SystemRoleCatalogDefinition::catalog();
+        return (new PermissionCatalogCompilationPass())->compile(
+            [
+                new AccessControlPermissionContributor(),
+                new WireInfrastructurePermissionContributor(),
+            ],
+            [
+                'Access' => ['access', 'wire', 'webhooks'],
+            ],
+        );
     }
 
-    private function initializeSeedContext(Connection $db): void
+    private function initializeSeedContext(Connection $db): string
     {
         $db->unprepared("SET LOCAL lock_timeout = '2s'; SET LOCAL statement_timeout = '60s';");
         if ($db->scalar(<<<'SQL'
@@ -55,67 +72,28 @@ final class SystemRoleCatalogSeeder extends Seeder
             SQL, [json_encode($db->getConfig('tenant_binding') ?? new stdClass(), JSON_THROW_ON_ERROR)], false) !== true) {
             throw new RuntimeException('System role seeding requires the configured tenant database and seed role.');
         }
+
         $db->selectOne(<<<'SQL'
             SELECT pg_catalog.set_config('flexcrm.company_mode', 'system', true),
                    pg_catalog.set_config('flexcrm.allow_system_seed', 'on', true)
             SQL, [], false);
-    }
 
-    private function seedRole(Connection $db, SystemRoleCode $code, array $permissions): string
-    {
-        $name = ucwords(str_replace('_', ' ', $code->value));
-        $db->statement(<<<'SQL'
-            INSERT INTO access.acc_roles (code, name, is_system, scope_ceiling, hierarchy_rank)
-            VALUES (?, ?, true, ?, ?)
-            ON CONFLICT (code) WHERE company_id IS NULL AND deleted_at IS NULL DO NOTHING
-            SQL, [$code->value, $name, $code->scopeCeiling()->value, $code->hierarchyRank()]);
-        $row = $db->selectOne(<<<'SQL'
-            SELECT id, is_system FROM access.acc_roles
-            WHERE code = ? AND company_id IS NULL AND deleted_at IS NULL FOR NO KEY UPDATE
-            SQL, [$code->value], false);
-        if ($row === null || $row->is_system !== true) {
-            throw new RuntimeException('A shared custom role occupies the system role code '.$code->value.'.');
+        $accountId = $db->scalar(
+            "SELECT NULLIF(pg_catalog.current_setting('flexcrm.account_id', true), '')",
+            [],
+            false,
+        );
+
+        if (!is_string($accountId) || $accountId === '') {
+            $accountId = $db->scalar(
+                'SELECT account_id::text FROM org.org_entitlement_cache WHERE id = 1',
+                [],
+                false,
+            );
         }
 
-        $db->table('access.acc_role_permissions')->where('role_id', $row->id)
-            ->whereNotIn('permission_key', array_keys($permissions))->delete();
-        $db->update(<<<'SQL'
-            UPDATE access.acc_roles SET name = ?, scope_ceiling = ?, hierarchy_rank = ?
-            WHERE id = ? AND (name, scope_ceiling, hierarchy_rank) IS DISTINCT FROM (?::varchar, ?::varchar, ?::smallint)
-            SQL, [$name, $code->scopeCeiling()->value, $code->hierarchyRank(), $row->id,
-            $name, $code->scopeCeiling()->value, $code->hierarchyRank()]);
-
-        return $row->id;
-    }
-
-    private function seedPermission(Connection $db, string $role, string $key, array $permission): void
-    {
-        $segments = explode('.', $key);
-        $module = array_shift($segments);
-        $action = array_pop($segments) ?? $module;
-        $entity = implode('.', $segments) ?: $action;
-        $json = static fn (?array $value): ?string => $value === null ? null : json_encode((object) $value, JSON_THROW_ON_ERROR);
-
-        // Skip equal rows before the BEFORE INSERT trigger can bump the role revision.
-        $db->statement(<<<'SQL'
-            WITH desired AS (
-                SELECT ?::uuid AS role_id, ?::varchar AS permission_key, ?::varchar AS module_key,
-                       ?::varchar AS entity_key, ?::varchar AS action, ?::varchar AS data_scope,
-                       ?::jsonb AS stage_scope_json, ?::jsonb AS field_policy_json, ?::jsonb AS condition_json
-            )
-            INSERT INTO access.acc_role_permissions
-                (role_id, permission_key, module_key, entity_key, action, data_scope, stage_scope_json, field_policy_json, condition_json)
-            SELECT d.* FROM desired d
-            WHERE NOT EXISTS (
-                SELECT FROM access.acc_role_permissions p WHERE p.role_id = d.role_id AND p.permission_key = d.permission_key
-                  AND (p.module_key, p.entity_key, p.action, p.data_scope, p.stage_scope_json, p.field_policy_json, p.condition_json, p.effect)
-                  IS NOT DISTINCT FROM (d.module_key, d.entity_key, d.action, d.data_scope, d.stage_scope_json, d.field_policy_json, d.condition_json, 'allow'::text)
-            )
-            ON CONFLICT (role_id, permission_key) DO UPDATE SET
-                module_key = EXCLUDED.module_key, entity_key = EXCLUDED.entity_key, action = EXCLUDED.action,
-                effect = 'allow', data_scope = EXCLUDED.data_scope, stage_scope_json = EXCLUDED.stage_scope_json,
-                field_policy_json = EXCLUDED.field_policy_json, condition_json = EXCLUDED.condition_json
-            SQL, [$role, $key, $module, $entity, $action, $permission['scope']->value,
-            $json($permission['stages']), $json($permission['fields']), $json($permission['condition'])]);
+        return is_string($accountId) && $accountId !== ''
+            ? $accountId
+            : '00000000-0000-7000-8000-000000000000';
     }
 }

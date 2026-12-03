@@ -18,14 +18,12 @@ final class QuotaMetrics
     public const array CAPACITY_METRICS = [
         'org.companies.max',
         'ai.agents.max',
-        'vert.construction.objects.max',
     ];
 
     /** @var array<string, string> */
     public const array CAPACITY_ISSUERS = [
         'org.companies.max' => 'crm',
         'ai.agents.max' => 'ai',
-        'vert.construction.objects.max' => 'crm',
     ];
 
     public static function issuerForCapacity(string $metric): ?string
