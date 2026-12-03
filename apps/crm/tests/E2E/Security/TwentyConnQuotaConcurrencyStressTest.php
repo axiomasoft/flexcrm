@@ -229,7 +229,7 @@ final class TwentyConnQuotaConcurrencyStressTest extends SecurityHttpTestCase
         $method = $seat ? 'acquire-seat' : 'acquire-capacity';
         $sender = $keys->protocol();
         $context = WireContext::fromClaims(array_replace(WireFixture::claims(), [
-            'account_id' => $account, 'audience_cell' => 'central', 'active_role_slug' => 'company_admin',
+            'account_id' => $account, 'audience_cell' => 'central', 'active_role_slug' => 'system_company_admin',
             'nonce' => bin2hex(random_bytes(16)),
         ]), $sender->headers, accountLevel: true);
         $operation = new WireOperation('cp.quotas.'.str_replace('-', '_', $method), 'POST',

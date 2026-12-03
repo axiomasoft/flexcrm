@@ -6,6 +6,7 @@ namespace FlexCrm\Modules\Organization\Infrastructure;
 
 use Closure;
 use FlexCrm\Modules\Organization\Application\Ports\DepartmentRepository;
+use FlexCrm\Modules\Organization\Infrastructure\Catalog\OrganizationPermissionContributor;
 use FlexCrm\Sdk\ModuleManifest;
 use FlexCrm\Sdk\Settings\ModuleSettingsContributor;
 use FlexCrm\Sdk\Settings\SettingDefinition;
@@ -88,7 +89,7 @@ final class OrganizationModuleManifest extends ServiceProvider implements Module
 
     public function permissionCatalogContributors(): array
     {
-        return [];
+        return [OrganizationPermissionContributor::class];
     }
 
     public function settingsContributors(): array

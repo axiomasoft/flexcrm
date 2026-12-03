@@ -1,6 +1,6 @@
 {
-    "catalog_sha256": "75674648dc7c4defdacabd0fde25b9bfaae6aebd0778a9efc5174d2a5c971eec",
-    "epoch_tag": "75674648dc7c4def",
+    "catalog_sha256": "1345f31c31d2066d9c2449325a696e333f15a002e5bf65940711f3708eaddefc",
+    "epoch_tag": "1345f31c31d2066d",
     "legacy_aliases": {
         "access.assignment.manage": "access.assignments.manage",
         "access.role.edit": "access.roles.manage",
@@ -206,6 +206,90 @@
             ],
             "tariff_slot": "plan:base",
             "title": "View audit log and proofs"
+        },
+        "boards.board.configure": {
+            "description": "Allows configuring board columns, WIP limits, stage bindings, and auto_mutations.",
+            "domain": "boards",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "boards.board.configure",
+            "legacy_aliases": [],
+            "owner_module": "Boards",
+            "requires_app_seat": false,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Configure board columns and WIP limits"
+        },
+        "boards.board.view": {
+            "description": "Allows listing boards and reading ordered columns, cards, and FLS-redacted totals.",
+            "domain": "boards",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "boards.board.view",
+            "legacy_aliases": [],
+            "owner_module": "Boards",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "View boards and cards"
+        },
+        "boards.card.move": {
+            "description": "Allows moving cards across/within columns and linking FS/SS/FF/SF dependencies.",
+            "domain": "boards",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "boards.card.move",
+            "legacy_aliases": [],
+            "owner_module": "Boards",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Move board cards and manage dependencies"
+        },
+        "boards.sprint.plan": {
+            "description": "Allows planning sprints by assigning backlog items to sprint columns.",
+            "domain": "boards",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "boards.sprint.plan",
+            "legacy_aliases": [],
+            "owner_module": "Boards",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Plan Scrum sprints"
         },
         "entities.record.view": {
             "description": "Allows global entity search filtered by the EntityAuthority.",
@@ -806,6 +890,127 @@
             "tariff_slot": "plan:base",
             "title": "View entity subscriptions"
         },
+        "org.account.manage_ownership": {
+            "description": "Transfer account ownership and manage root account-level entitlement bindings (System Capability).",
+            "domain": "org",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": true,
+            "key": "org.account.manage_ownership",
+            "legacy_aliases": [],
+            "owner_module": "Organization",
+            "requires_app_seat": false,
+            "risk_class": "critical",
+            "sensitive": true,
+            "supported_scopes": [
+                "account"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Manage account ownership"
+        },
+        "org.seats.manage": {
+            "description": "Acquire and release seat allocations for organization members (System Capability).",
+            "domain": "org",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": true,
+            "key": "org.seats.manage",
+            "legacy_aliases": [],
+            "owner_module": "Organization",
+            "requires_app_seat": false,
+            "risk_class": "critical",
+            "sensitive": true,
+            "supported_scopes": [
+                "account",
+                "company"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Manage organization seats"
+        },
+        "projects.member.manage": {
+            "description": "Allows adding/removing members and binding departments with Principal-Group URN sync.",
+            "domain": "projects",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "projects.member.manage",
+            "legacy_aliases": [],
+            "owner_module": "Projects",
+            "requires_app_seat": false,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Manage project members and department bindings"
+        },
+        "projects.project.create": {
+            "description": "Allows creating project collaboration workspaces from templates.",
+            "domain": "projects",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "projects.project.create",
+            "legacy_aliases": [],
+            "owner_module": "Projects",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Create project workspaces"
+        },
+        "projects.project.edit": {
+            "description": "Allows updating project metadata, status transitions, and entity links.",
+            "domain": "projects",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "projects.project.edit",
+            "legacy_aliases": [],
+            "owner_module": "Projects",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Edit project workspaces"
+        },
+        "projects.project.view": {
+            "description": "Allows reading visible project workspaces, spaces, and filtered entity links.",
+            "domain": "projects",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "projects.project.view",
+            "legacy_aliases": [],
+            "owner_module": "Projects",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "View project workspaces"
+        },
         "settings.schema.view": {
             "description": "Allows listing declarative module setting definitions and schemas.",
             "domain": "settings",
@@ -889,6 +1094,216 @@
             ],
             "tariff_slot": "plan:base",
             "title": "Resolve effective settings"
+        },
+        "smart_process.blueprint.instantiate": {
+            "description": "Allows instantiating task and project blueprints with work-calendar date calculations.",
+            "domain": "smart_process",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "smart_process.blueprint.instantiate",
+            "legacy_aliases": [],
+            "owner_module": "SmartProcesses",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Instantiate blueprints"
+        },
+        "smart_process.blueprint.manage": {
+            "description": "Allows creating task and project template blueprints.",
+            "domain": "smart_process",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "smart_process.blueprint.manage",
+            "legacy_aliases": [],
+            "owner_module": "SmartProcesses",
+            "requires_app_seat": false,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Manage blueprints"
+        },
+        "smart_process.layout.manage": {
+            "description": "Allows configuring CardLayout profiles per entity type, pipeline, and role.",
+            "domain": "smart_process",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "smart_process.layout.manage",
+            "legacy_aliases": [],
+            "owner_module": "SmartProcesses",
+            "requires_app_seat": false,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Manage CardLayouts"
+        },
+        "smart_process.record.create": {
+            "description": "Allows creating records inside dynamic smart processes.",
+            "domain": "smart_process",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "smart_process.record.create",
+            "legacy_aliases": [],
+            "owner_module": "SmartProcesses",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Create smart-process records"
+        },
+        "smart_process.record.delete": {
+            "description": "Allows deleting smart-process records and purging their sidecar indexes.",
+            "domain": "smart_process",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "smart_process.record.delete",
+            "legacy_aliases": [],
+            "owner_module": "SmartProcesses",
+            "requires_app_seat": false,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Delete smart-process records"
+        },
+        "smart_process.record.edit": {
+            "description": "Allows updating records inside dynamic smart processes.",
+            "domain": "smart_process",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "smart_process.record.edit",
+            "legacy_aliases": [],
+            "owner_module": "SmartProcesses",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Edit smart-process records"
+        },
+        "smart_process.record.move_stage": {
+            "description": "Allows transitioning smart-process records across pipeline stages.",
+            "domain": "smart_process",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "smart_process.record.move_stage",
+            "legacy_aliases": [],
+            "owner_module": "SmartProcesses",
+            "requires_app_seat": false,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Move smart-process record stage"
+        },
+        "smart_process.record.view": {
+            "description": "Allows searching records through leakproof sidecar indexes and reading FLS-projected cards.",
+            "domain": "smart_process",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "smart_process.record.view",
+            "legacy_aliases": [],
+            "owner_module": "SmartProcesses",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "View smart-process records"
+        },
+        "smart_process.schema.manage": {
+            "description": "Allows evolving sp.<slug> types, defining custom fields, and configuring stage gates/FLS.",
+            "domain": "smart_process",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "smart_process.schema.manage",
+            "legacy_aliases": [],
+            "owner_module": "SmartProcesses",
+            "requires_app_seat": false,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Manage smart-process schemas and custom fields"
+        },
+        "smart_process.type.view": {
+            "description": "Allows listing and describing dynamic smart processes and entity custom-field schemas.",
+            "domain": "smart_process",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "smart_process.type.view",
+            "legacy_aliases": [],
+            "owner_module": "SmartProcesses",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "View smart-process types and schemas"
         },
         "views.view.create": {
             "description": "Allows creating private or shared saved views.",
@@ -1505,6 +1920,14 @@
                 "entitlements.subscription.read": {
                     "data_scope": "holding_all",
                     "field_policy": []
+                },
+                "org.account.manage_ownership": {
+                    "data_scope": "holding_all",
+                    "field_policy": []
+                },
+                "org.seats.manage": {
+                    "data_scope": "holding_all",
+                    "field_policy": []
                 }
             },
             "hierarchy_rank": 10,
@@ -1521,9 +1944,11 @@
                 "entitlements.apps.manage",
                 "entitlements.catalog.view",
                 "entitlements.snapshot.sync",
-                "entitlements.subscription.read"
+                "entitlements.subscription.read",
+                "org.account.manage_ownership",
+                "org.seats.manage"
             ],
-            "preset_hash": "b20907336c19ede6818749b0464714e07c57128cb3ef5758da5275694a6e95f0",
+            "preset_hash": "7d124cd4fc5c9be62a19e5b0a41421dcb992aeed346de07a79940d92af104f6b",
             "preset_key": "system.account_owner",
             "required_app_slot": null,
             "requires_app_seat": false,
@@ -1573,6 +1998,10 @@
                 "entitlements.subscription.read": {
                     "data_scope": "company",
                     "field_policy": []
+                },
+                "org.seats.manage": {
+                    "data_scope": "company",
+                    "field_policy": []
                 }
             },
             "hierarchy_rank": 20,
@@ -1587,9 +2016,10 @@
                 "access.session.switch_role",
                 "access.share.manage",
                 "entitlements.catalog.view",
-                "entitlements.subscription.read"
+                "entitlements.subscription.read",
+                "org.seats.manage"
             ],
-            "preset_hash": "9e479bb23211f93071f23869217fa3c81a595b210a6ddc125bdad604f1326577",
+            "preset_hash": "11c0a63dffbffe0da7c19faeeba8a87f52ffaa007af7cf230c131072b2b52507",
             "preset_key": "system.company_admin",
             "required_app_slot": null,
             "requires_app_seat": false,

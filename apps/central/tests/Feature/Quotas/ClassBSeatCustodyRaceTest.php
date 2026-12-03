@@ -226,7 +226,7 @@ final class ClassBSeatCustodyRaceTest extends TestCase
         $sender = $keys->protocol($issuer);
         $context = WireContext::fromClaims(array_replace(WireFixture::claims(), [
             'account_id' => $account->externalId, 'issuer_cell' => $issuer, 'audience_cell' => 'central',
-            'active_role_slug' => 'company_admin', 'nonce' => bin2hex(random_bytes(16)),
+            'active_role_slug' => 'system_company_admin', 'nonce' => bin2hex(random_bytes(16)),
         ]), $sender->headers, accountLevel: true);
         $storage = $route === 'record-storage-sample';
         $operation = new WireOperation(
