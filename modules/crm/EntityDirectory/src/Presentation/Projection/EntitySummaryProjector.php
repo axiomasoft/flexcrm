@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\EntityDirectory\Presentation\Projection;
 
+use FlexCrm\Modules\EntityDirectory\Application\Dto\EntitySummaryCardDto;
+use FlexCrm\Modules\EntityDirectory\Application\Dto\EntitySummaryResultDto;
+use FlexCrm\Modules\EntityDirectory\Application\Dto\RedactedEntityBadgeDto;
 use FlexCrm\Modules\EntityDirectory\Application\Queries\GetSummaryBatchOutput;
 use FlexCrm\Sdk\Entity\EntityRef;
 use FlexCrm\Sdk\Entity\EntitySummaryItem;
@@ -26,52 +29,76 @@ final readonly class EntitySummaryProjector
     public const string KIND_HIDDEN = 'hidden';
 
     /**
-     * @return array{results: list<array<string, mixed>>}
+     * @param list<array{ref: EntityRef, visible: bool, summary: ?EntitySummaryItem}> $items
+     */
+    #[\NoDiscard]
+    public function projectBatch(array $items): GetSummaryBatchOutput
+    {
+        $results = [];
+        foreach ($items as $item) {
+            $results[] = $this->projectItemDto($item['ref'], $item['visible'], $item['summary']);
+        }
+
+        return new GetSummaryBatchOutput($results);
+    }
+
+    /**
+     * @return array{results: list<array{type: string, id: string, kind: string, visible: bool, summary: ?array<string, string|int|bool|null>}>}
      */
     #[\NoDiscard]
     public function project(GetSummaryBatchOutput $output): array
     {
-        $results = [];
-        foreach ($output->items as $item) {
-            $results[] = $this->projectItem($item['ref'], $item['visible'], $item['summary']);
+        return $output->toArray();
+    }
+
+    #[\NoDiscard]
+    public function projectItemDto(EntityRef $ref, bool $visible, ?EntitySummaryItem $summary): EntitySummaryResultDto
+    {
+        if (! $visible || $summary === null || ! $summary->ref->equals($ref)) {
+            return new EntitySummaryResultDto(
+                type: $ref->type->value,
+                id: $ref->id->value,
+                kind: self::KIND_HIDDEN,
+                visible: false,
+                summary: null,
+            );
+        }
+        if ($summary->redactedBadge) {
+            return new EntitySummaryResultDto(
+                type: $ref->type->value,
+                id: $ref->id->value,
+                kind: self::KIND_REDACTED_BADGE,
+                visible: true,
+                summary: new RedactedEntityBadgeDto(
+                    title: $summary->title,
+                    acl_version: $summary->aclVersion,
+                    redacted: true,
+                ),
+            );
         }
 
-        return ['results' => $results];
+        return new EntitySummaryResultDto(
+            type: $ref->type->value,
+            id: $ref->id->value,
+            kind: self::KIND_SUMMARY,
+            visible: true,
+            summary: new EntitySummaryCardDto(
+                title: $summary->title,
+                subtitle: $summary->subtitle,
+                status_badge: $summary->statusBadge,
+                updated_at: $summary->updatedAtIso,
+                acl_version: $summary->aclVersion,
+                redacted: false,
+            ),
+        );
     }
 
     /**
-     * @return array<string, mixed>
+     * @return array{type: string, id: string, kind: string, visible: bool, summary: ?array<string, string|int|bool|null>}
      */
     #[\NoDiscard]
     public function projectItem(EntityRef $ref, bool $visible, ?EntitySummaryItem $summary): array
     {
-        $base = ['type' => $ref->type->value, 'id' => $ref->id->value];
-        if (! $visible || $summary === null || ! $summary->ref->equals($ref)) {
-            return $base + ['kind' => self::KIND_HIDDEN, 'visible' => false, 'summary' => null];
-        }
-        if ($summary->redactedBadge) {
-            return $base + [
-                'kind' => self::KIND_REDACTED_BADGE,
-                'visible' => true,
-                'summary' => [
-                    'title' => $summary->title,
-                    'acl_version' => $summary->aclVersion,
-                    'redacted' => true,
-                ],
-            ];
-        }
-
-        return $base + [
-            'kind' => self::KIND_SUMMARY,
-            'visible' => true,
-            'summary' => [
-                'title' => $summary->title,
-                'subtitle' => $summary->subtitle,
-                'status_badge' => $summary->statusBadge,
-                'updated_at' => $summary->updatedAtIso,
-                'acl_version' => $summary->aclVersion,
-                'redacted' => false,
-            ],
-        ];
+        return $this->projectItemDto($ref, $visible, $summary)->toArray();
     }
 }

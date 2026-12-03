@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\EntityDirectory\Infrastructure\Persistence;
 
 use Closure;
+use FlexChassis\Kernel\Database\TenantSqlTransaction;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\EntityDirectory\Domain\Contracts\SearchReadProjector;
 use Illuminate\Database\ConnectionInterface;
 use Throwable;
@@ -100,9 +102,13 @@ final readonly class PgSearchReadProjector implements SearchReadProjector
 
     /**
      * @param ConnectionInterface|(Closure(): ConnectionInterface) $db
+     * @param ConnectionInterface|(Closure(): ?ConnectionInterface)|null $readDb
+     * @param (Closure(): ?ScopeContext)|null $scopeResolver
      */
     public function __construct(
         private ConnectionInterface|Closure $db,
+        private ConnectionInterface|Closure|null $readDb = null,
+        private ?Closure $scopeResolver = null,
     ) {}
 
     public function search(array $query): array
@@ -122,19 +128,19 @@ final readonly class PgSearchReadProjector implements SearchReadProjector
         }
         $limit = max(1, min(self::MAX_LIMIT, $query['limit']));
 
-        $db = $this->connection();
+        $db = $this->readConnection();
         if ($query['min_lsn'] !== null) {
             $this->waitForReplayedLsn($db, $query['min_lsn']);
         }
 
-        $run = static function (ConnectionInterface $db) use ($query, $companies, $limit): array {
-            $db->selectOne(
+        $run = static function (ConnectionInterface $txDb) use ($query, $companies, $limit): array {
+            $txDb->selectOne(
                 "SELECT pg_catalog.set_config('pg_trgm.word_similarity_threshold', ?, true) AS threshold",
                 [sprintf('%.2F', self::TRIGRAM_WORD_SIMILARITY_THRESHOLD)],
                 false,
             );
 
-            return $db->select(self::SEARCH_SQL, [
+            return $txDb->select(self::SEARCH_SQL, [
                 $query['text'],
                 $query['text'],
                 $query['actor_id'],
@@ -144,8 +150,15 @@ final readonly class PgSearchReadProjector implements SearchReadProjector
                 $limit,
             ], false);
         };
-        // `set_config(..., true)` is transaction-local: open a transaction when the caller has none.
-        $rows = $db->transactionLevel() > 0 ? $run($db) : $db->transaction($run);
+        $scopeCtx = $this->scopeResolver !== null ? ($this->scopeResolver)() : null;
+        if ($db->transactionLevel() > 0) {
+            $rows = $run($db);
+        } elseif ($scopeCtx instanceof ScopeContext) {
+            $rows = TenantSqlTransaction::readOnly($db, $scopeCtx, $run);
+        } else {
+            // `set_config(..., true)` is transaction-local: open a transaction when the caller has none.
+            $rows = $db->transaction($run);
+        }
 
         $records = [];
         foreach ($rows as $row) {
@@ -207,9 +220,19 @@ final readonly class PgSearchReadProjector implements SearchReadProjector
         if (preg_match(self::LSN_PATTERN, $lsn) !== 1) {
             throw self::invalid('min_lsn must be a PostgreSQL LSN (X/Y hex).');
         }
-        $recovery = $db->selectOne('SELECT pg_catalog.pg_is_in_recovery() AS replica', [], true);
+        // Check recovery on the same primary/dedicated-replica PDO that runs WAIT FOR LSN and the search tx.
+        $recovery = $db->selectOne('SELECT pg_catalog.pg_is_in_recovery() AS replica', [], false);
         if (! is_object($recovery) || ! in_array($recovery->replica ?? false, [true, 1, '1', 't', 'true'], true)) {
             return;
+        }
+        if ($db->transactionLevel() > 0) {
+            throw new DomainProblem(
+                category: ProblemCategory::Unavailable,
+                errorCode: 'entities.replica_lag',
+                detail: 'WAIT FOR LSN must execute before opening a read transaction snapshot.',
+                retryable: true,
+                retryAfterSeconds: 1,
+            );
         }
         try {
             // Utility statement: the validated LSN literal is inlined (no bind parameters for WAIT FOR).
@@ -252,5 +275,15 @@ final readonly class PgSearchReadProjector implements SearchReadProjector
     private function connection(): ConnectionInterface
     {
         return $this->db instanceof Closure ? ($this->db)() : $this->db;
+    }
+
+    private function readConnection(): ConnectionInterface
+    {
+        if ($this->readDb === null) {
+            return $this->connection();
+        }
+        $read = $this->readDb instanceof Closure ? ($this->readDb)() : $this->readDb;
+
+        return $read ?? $this->connection();
     }
 }

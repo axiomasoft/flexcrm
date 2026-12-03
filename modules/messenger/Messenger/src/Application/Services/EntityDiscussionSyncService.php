@@ -192,7 +192,8 @@ final readonly class EntityDiscussionSyncService
                 }
                 $current = $binding['state'];
                 $aclVersion = $decision['acl_version'] ?? $channel->aclVersion;
-                $target = $decision['visible']
+                $canRead = $hasAppSeat && $decision['visible'] && in_array('view', $decision['allowed_actions'], true);
+                $target = $canRead
                     ? $current->recover(true, $decision['acl_version'], $binding['last_acl_version'])
                     : $current->deny($access->scope->activeRoleId !== null, $hasAppSeat, false);
                 if ($target !== $current
@@ -218,7 +219,8 @@ final readonly class EntityDiscussionSyncService
             return $channel;
         }
         $decisions = $this->authority->resolveAccessBatch($access, self::PURPOSE, [$target], $parentRemainingMs);
-        if (($decisions[$target['type'].':'.$target['id']]['visible'] ?? false) !== true) {
+        $decision = $decisions[$target['type'].':'.$target['id']] ?? null;
+        if ($decision === null || $decision['visible'] !== true || ! in_array('view', $decision['allowed_actions'], true)) {
             throw new DomainProblem(ProblemCategory::Authorization, 'messenger.entity_access_denied', 'Entity discussion access denied.');
         }
 

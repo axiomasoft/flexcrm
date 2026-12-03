@@ -4,32 +4,23 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\EntityDirectory\Application\Actions;
 
+use FlexCrm\Modules\EntityDirectory\Application\Dto\EntityRelationDto;
+
 final readonly class LinkEntitiesOutput
 {
-    /**
-     * @param array{
-     *     relation_id: string,
-     *     source: array{type: string, id: string},
-     *     target: array{type: string, id: string},
-     *     relation_kind: string,
-     *     metadata: array<string, mixed>,
-     *     relation_state: string,
-     *     created_at: string
-     * } $relation
-     */
     public function __construct(
-        public array $relation,
+        public EntityRelationDto $relation,
         public bool $changed,
         public bool $replayed = false,
     ) {}
 
     /**
-     * @return array{relation: array<string, mixed>, changed: bool}
+     * @return array{relation: array{relation_id: string, source: array{type: string, id: string}, target: array{type: string, id: string}, relation_kind: string, metadata: array<string, string|int|bool|null>, relation_state: string, created_at: string}, changed: bool}
      */
     #[\NoDiscard]
     public function toArray(): array
     {
-        return ['relation' => $this->relation, 'changed' => $this->changed];
+        return ['relation' => $this->relation->toArray(), 'changed' => $this->changed];
     }
 
     /**
@@ -40,9 +31,8 @@ final readonly class LinkEntitiesOutput
     #[\NoDiscard]
     public static function fromReplay(array $payload): self
     {
-        /** @var array{relation_id: string, source: array{type: string, id: string}, target: array{type: string, id: string}, relation_kind: string, metadata: array<string, mixed>, relation_state: string, created_at: string} $relation */
         $relation = is_array($payload['relation'] ?? null) ? $payload['relation'] : [];
 
-        return new self($relation, ($payload['changed'] ?? false) === true, replayed: true);
+        return new self(EntityRelationDto::fromArray($relation), ($payload['changed'] ?? false) === true, replayed: true);
     }
 }

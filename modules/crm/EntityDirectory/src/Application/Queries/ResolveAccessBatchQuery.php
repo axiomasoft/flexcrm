@@ -6,6 +6,7 @@ namespace FlexCrm\Modules\EntityDirectory\Application\Queries;
 
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCrm\Modules\EntityDirectory\Application\Dto\EntityAccessDecisionItemDto;
 use FlexCrm\Modules\EntityDirectory\Application\Services\EntityAuthorityService;
 use FlexCrm\Sdk\Attributes\ExposeWire;
 use FlexCrm\Sdk\Attributes\HitlPolicy;
@@ -61,7 +62,7 @@ final readonly class ResolveAccessBatchQuery
 
         $results = [];
         foreach ($this->authority->resolveAccess($items, $ctx) as $decision) {
-            $results[] = EntityAuthorityService::decisionPayload($decision);
+            $results[] = EntityAccessDecisionItemDto::fromArray(EntityAuthorityService::decisionPayload($decision));
         }
 
         return new ResolveAccessBatchOutput($results);

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\EntityDirectory\Application\Queries;
 
 use FlexCrm\Modules\EntityDirectory\Application\Services\EntityAuthorityService;
+use FlexCrm\Modules\EntityDirectory\Presentation\Projection\EntitySummaryProjector;
 use FlexCrm\Sdk\Attributes\ExposeWire;
 use FlexCrm\Sdk\Attributes\HitlPolicy;
 use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
@@ -38,6 +39,7 @@ final readonly class GetSummaryBatchQuery
 {
     public function __construct(
         private EntityAuthorityService $authority,
+        private EntitySummaryProjector $projector = new EntitySummaryProjector(),
     ) {}
 
     #[\NoDiscard]
@@ -52,6 +54,6 @@ final readonly class GetSummaryBatchQuery
             $refs[] = new EntityRef($item->type, $item->id);
         }
 
-        return new GetSummaryBatchOutput($this->authority->summaries($refs, $ctx));
+        return $this->projector->projectBatch($this->authority->summaries($refs, $ctx));
     }
 }

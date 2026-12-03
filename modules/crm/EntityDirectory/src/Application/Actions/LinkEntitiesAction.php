@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\EntityDirectory\Application\Actions;
 
+use FlexChassis\Kernel\Json\DuplicateJsonKeyException;
 use FlexChassis\Kernel\Json\JcsCanonicalizer;
+use FlexChassis\Kernel\Json\StreamingJsonLexer;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCrm\Modules\EntityDirectory\Application\Dto\EntityRelationDto;
 use FlexCrm\Modules\EntityDirectory\Application\Services\EntityAuthorityService;
 use FlexCrm\Modules\EntityDirectory\Domain\Contracts\EntityRelationRepository;
 use FlexCrm\Modules\EntityDirectory\Domain\Contracts\IdempotencyKeyStore;
@@ -24,6 +27,7 @@ use FlexCrm\Sdk\Entity\EntityAccessRequestItem;
 use FlexCrm\Sdk\Entity\EntityRef;
 use FlexCrm\Sdk\Operations\OperationContext;
 use InvalidArgumentException;
+use JsonException;
 
 /**
  * Links two entities in `entities.entity_relations` and emits `core.entity.updated.v1` for both ends
@@ -81,11 +85,11 @@ final readonly class LinkEntitiesAction
         if (preg_match(EntityRelation::KIND_PATTERN, $input->relationKind) !== 1) {
             throw self::invalid('relation_kind must be lowercase snake_case (2..64 chars).');
         }
-        $canonical = $this->canonicalMetadata($input->metadata);
+        $canonical = $this->canonicalMetadata($this->decodeMetadataJson($input->metadataJson));
 
         $claimKey = $ctx->idempotencyKey;
         if ($claimKey !== null) {
-            $hash = hash('sha256', $this->jcs->canonicalizeValue($input->canonicalRequest(), true));
+            $hash = hash('sha256', $this->jcs->canonicalizeValue($input->canonicalRequest($canonical), true));
             $claim = $this->idempotency->claim($ctx->accountId->value, $claimKey, $hash);
             if (! $claim['is_new']) {
                 if ($claim['response_payload'] === null) {
@@ -136,12 +140,38 @@ final readonly class LinkEntitiesAction
             'created_by_actor_id' => $ctx->actorUserId->value,
         ], self::eventContext($ctx, $company));
 
-        $output = new LinkEntitiesOutput(EntityRelation::fromRecord($result['relation'])->toArray(), $result['changed']);
+        $output = new LinkEntitiesOutput(EntityRelationDto::fromArray(EntityRelation::fromRecord($result['relation'])->toArray()), $result['changed']);
         if ($claimKey !== null) {
             $this->idempotency->complete($ctx->accountId->value, $claimKey, 201, $output->toArray());
         }
 
         return $output;
+    }
+
+    /**
+     * @return array<array-key, mixed>
+     */
+    private function decodeMetadataJson(string $rawJson): array
+    {
+        $trimmed = trim($rawJson);
+        if ($trimmed === '' || $trimmed === '{}') {
+            return [];
+        }
+
+        try {
+            if (function_exists('mb_convert_encoding')) {
+                StreamingJsonLexer::scan($rawJson);
+            }
+            $decoded = json_decode($rawJson, true, 16, JSON_THROW_ON_ERROR);
+        } catch (DuplicateJsonKeyException|JsonException $error) {
+            throw self::invalid('metadata_json must be a valid JSON object without duplicate keys: '.$error->getMessage());
+        }
+
+        if (! is_array($decoded) || ($decoded !== [] && array_is_list($decoded))) {
+            throw self::invalid('metadata_json must decode to a JSON object.');
+        }
+
+        return $decoded;
     }
 
     /**

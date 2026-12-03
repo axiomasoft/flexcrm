@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\EntityDirectory\Application\Queries;
 
+use FlexCrm\Modules\EntityDirectory\Application\Dto\EntityExistsItemDto;
 use FlexCrm\Modules\EntityDirectory\Application\Services\EntityAuthorityService;
 use FlexCrm\Sdk\Attributes\ExposeWire;
 use FlexCrm\Sdk\Attributes\HitlPolicy;
@@ -52,6 +53,11 @@ final readonly class ExistsBatchQuery
             $refs[] = new EntityRef($item->type, $item->id);
         }
 
-        return new ExistsBatchOutput($this->authority->exists($refs, $ctx));
+        $results = array_map(
+            static fn (array $row): EntityExistsItemDto => new EntityExistsItemDto($row['type'], $row['id'], $row['exists']),
+            $this->authority->exists($refs, $ctx),
+        );
+
+        return new ExistsBatchOutput($results);
     }
 }

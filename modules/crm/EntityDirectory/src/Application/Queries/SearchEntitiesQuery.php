@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\EntityDirectory\Application\Queries;
 
+use Closure;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCrm\Modules\EntityDirectory\Application\Dto\SearchEntityHitDto;
 use FlexCrm\Modules\EntityDirectory\Application\Services\EntityAuthorityService;
 use FlexCrm\Modules\EntityDirectory\Domain\Contracts\SearchReadProjector;
 use FlexCrm\Modules\EntityDirectory\Domain\Entities\SearchDocumentEntry;
@@ -32,7 +34,7 @@ use FlexCrm\Sdk\Operations\OperationContext;
     mutation: false,
     idempotency: IdempotencyPolicy::NONE,
     hitl: HitlPolicy::NONE,
-    transactional: true,
+    transactional: false,
     defaultTimeoutMs: 3000,
     summary: 'Search entities via tsv_public/tsv_restricted BitmapOr + trigram 0.35 with EntityAuthority filtering.',
 )]
@@ -54,10 +56,14 @@ final readonly class SearchEntitiesQuery
     /** Candidate over-fetch factor compensating authority filtering. */
     private const int CANDIDATE_FACTOR = 3;
 
+    /**
+     * @param (Closure(Closure(): list<SearchEntityHitDto>): list<SearchEntityHitDto>)|null $withinReadTx
+     */
     public function __construct(
         private SearchReadProjector $projector,
         private EntityAuthorityService $authority,
         private EntityTypeRegistry $types,
+        private ?Closure $withinReadTx = null,
     ) {}
 
     #[\NoDiscard]
@@ -91,43 +97,47 @@ final readonly class SearchEntitiesQuery
             'min_lsn' => $input->minLsn,
         ]);
 
-        $candidates = [];
-        foreach ($records as $record) {
-            $entry = SearchDocumentEntry::fromRecord($record);
-            if ($this->types->find($entry->ref->type->value, $ctx->activeCompanyId->value) !== null) {
-                $candidates[$entry->urn()] ??= $entry;
+        $filterHits = function () use ($records, $input, $ctx): array {
+            $candidates = [];
+            foreach ($records as $record) {
+                $entry = SearchDocumentEntry::fromRecord($record);
+                if ($this->types->find($entry->ref->type->value, $ctx->activeCompanyId->value) !== null) {
+                    $candidates[$entry->urn()] ??= $entry;
+                }
             }
-        }
-        if ($candidates === []) {
-            return new SearchEntitiesOutput([]);
-        }
+            if ($candidates === []) {
+                return [];
+            }
 
-        $hits = [];
-        foreach (array_chunk(array_values($candidates), EntityAuthorityService::MAX_BATCH_ITEMS) as $chunk) {
-            $items = array_map(
-                static fn (SearchDocumentEntry $entry): EntityAccessRequestItem => new EntityAccessRequestItem($entry->ref->type, $entry->ref->id),
-                $chunk,
-            );
-            foreach ($this->authority->resolveAccess($items, $ctx) as $index => $decision) {
-                if (! $decision->visible) {
-                    continue;
-                }
-                $entry = $chunk[$index];
-                $badgeOnly = $this->authority->isBadgeOnly($entry->ref->type, $ctx);
-                $hits[] = [
-                    'type' => $entry->ref->type->value,
-                    'id' => $entry->ref->id->value,
-                    'title' => $badgeOnly
-                        ? ($this->types->find($entry->ref->type->value, $ctx->activeCompanyId->value)?->displayName ?? $entry->ref->type->value)
-                        : $entry->title,
-                    'matched_via' => $badgeOnly ? SearchReadProjector::MATCHED_TSV_PUBLIC : $entry->matchedVia,
-                    'redacted_badge' => $badgeOnly,
-                ];
-                if (count($hits) >= $input->limit) {
-                    break 2;
+            $hits = [];
+            foreach (array_chunk(array_values($candidates), EntityAuthorityService::MAX_BATCH_ITEMS) as $chunk) {
+                $items = array_map(
+                    static fn (SearchDocumentEntry $entry): EntityAccessRequestItem => new EntityAccessRequestItem($entry->ref->type, $entry->ref->id),
+                    $chunk,
+                );
+                foreach ($this->authority->resolveAccess($items, $ctx) as $index => $decision) {
+                    if (! $decision->visible) {
+                        continue;
+                    }
+                    $entry = $chunk[$index];
+                    $hits[] = new SearchEntityHitDto(
+                        type: $entry->ref->type->value,
+                        id: $entry->ref->id->value,
+                        title: $entry->title,
+                        matched_via: $entry->matchedVia,
+                        redacted_badge: false,
+                    );
+                    if (count($hits) >= $input->limit) {
+                        break 2;
+                    }
                 }
             }
-        }
+
+            return $hits;
+        };
+
+        /** @var list<SearchEntityHitDto> $hits */
+        $hits = $this->withinReadTx !== null ? ($this->withinReadTx)($filterHits) : $filterHits();
 
         return new SearchEntitiesOutput($hits);
     }

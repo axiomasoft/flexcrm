@@ -55,7 +55,7 @@ final class EntityDirectoryWireAndSearchIntegrationTest extends TestCase
     /** @var array<string, object> PG 19 emulation of entities.idempotency_keys */
     private array $receipts = [];
 
-    /** @var list<array{sql: string, bindings: array<array-key, mixed>}> */
+    /** @var list<array{sql: string, bindings: array<array-key, mixed>, use_read_pdo: bool, tx_level: int}> */
     private array $statements = [];
 
     /** @var list<array<string, mixed>> */
@@ -70,12 +70,12 @@ final class EntityDirectoryWireAndSearchIntegrationTest extends TestCase
         $store = new PgIdempotencyKeyStore($this->connection());
         $action = new LinkEntitiesAction($this->relations(), $this->authority(), $store);
         $ctx = $this->context(idempotencyKey: 'link-deal-a-task-t');
-        $input = new LinkEntitiesInput('sales.deal', self::DEAL_A, 'tasks.task', self::TASK_T, 'blocks', ['note' => 'kickoff']);
+        $input = LinkEntitiesInput::fromMetadata('sales.deal', self::DEAL_A, 'tasks.task', self::TASK_T, 'blocks', ['note' => 'kickoff']);
 
         $first = $action->execute($input, $ctx);
         self::assertFalse($first->replayed);
         self::assertTrue($first->changed);
-        self::assertSame('blocks', $first->relation['relation_kind']);
+        self::assertSame('blocks', $first->relation->relation_kind);
         self::assertCount(1, $this->linkedEdges);
 
         $replay = $action->execute($input, $ctx);
@@ -99,7 +99,7 @@ final class EntityDirectoryWireAndSearchIntegrationTest extends TestCase
         self::assertSame([
             ['type' => 'sales.deal', 'id' => self::DEAL_A, 'title' => 'Kickoff deal', 'matched_via' => 'tsv_public', 'redacted_badge' => false],
             ['type' => 'sales.deal', 'id' => self::DEAL_B, 'title' => 'Kick-off retainer', 'matched_via' => 'trgm', 'redacted_badge' => false],
-        ], $result->hits, 'The hidden candidate never surfaces.');
+        ], $result->toArray()['hits'], 'The hidden candidate never surfaces.');
 
         $sql = implode("\n", array_column($this->statements, 'sql'));
         self::assertStringContainsString("WAIT FOR LSN '0/16B3748' WITH (TIMEOUT '2s')", $sql);
@@ -108,12 +108,35 @@ final class EntityDirectoryWireAndSearchIntegrationTest extends TestCase
         self::assertStringContainsString('d.tsv_restricted @@ p.q', $sql);
         self::assertStringContainsString('p.raw OPERATOR(ext.<%) d.trgm_text', $sql);
         self::assertStringContainsString('d.company_id = ANY (p.company_ids)', $sql);
+        $waitStmt = array_values(array_filter($this->statements, static fn (array $s): bool => str_starts_with(ltrim($s['sql']), 'WAIT FOR LSN')));
+        self::assertCount(1, $waitStmt);
+        self::assertSame(0, $waitStmt[0]['tx_level'], 'WAIT FOR LSN must execute before opening any snapshot.');
+        self::assertFalse($waitStmt[0]['use_read_pdo']);
+        $recoveryStmt = array_values(array_filter($this->statements, static fn (array $s): bool => str_contains($s['sql'], 'pg_is_in_recovery')));
+        self::assertFalse($recoveryStmt[0]['use_read_pdo'], 'pg_is_in_recovery must target the same PDO as WAIT FOR LSN and SEARCH_SQL.');
         $threshold = array_values(array_filter($this->statements, static fn (array $s): bool => str_contains($s['sql'], 'set_config')));
         self::assertSame(['0.35'], $threshold[0]['bindings']);
+        self::assertSame(1, $threshold[0]['tx_level']);
+        self::assertFalse($threshold[0]['use_read_pdo']);
         self::assertSame(SearchReadProjector::TRIGRAM_WORD_SIMILARITY_THRESHOLD, 0.35);
         $search = array_values(array_filter($this->statements, static fn (array $s): bool => str_contains($s['sql'], 'FROM entities.search_documents')));
         self::assertSame('{'.self::COMPANY.'}', $search[0]['bindings'][4], 'Company scope comes from the signed context.');
         self::assertSame('{sales.deal}', $search[0]['bindings'][5]);
+        self::assertSame(1, $search[0]['tx_level']);
+        self::assertFalse($search[0]['use_read_pdo']);
+
+        // Calling WAIT FOR LSN on a replica inside an already-open transaction fails closed.
+        $replicaConn = $this->connection(replica: true);
+        $replicaProjector = new PgSearchReadProjector($replicaConn);
+        try {
+            $replicaConn->transaction(static fn () => $replicaProjector->search([
+                'text' => 'kickoff', 'company_ids' => [self::COMPANY], 'actor_id' => self::ACTOR, 'active_role_id' => self::ROLE,
+                'entity_types' => [], 'limit' => 5, 'min_lsn' => '0/16B3748',
+            ]));
+            self::fail('WAIT FOR LSN inside an active snapshot must be rejected.');
+        } catch (DomainProblem $problem) {
+            self::assertSame('entities.replica_lag', $problem->errorCode);
+        }
 
         // Invalid LSN tokens are rejected before any SQL is built.
         try {
@@ -151,10 +174,11 @@ final class EntityDirectoryWireAndSearchIntegrationTest extends TestCase
         // Through the action: same key, different target -> 409 and no second edge.
         $action = new LinkEntitiesAction($this->relations(), $this->authority(), $store);
         $ctx = $this->context(idempotencyKey: 'link-mismatch');
-        $action->execute(new LinkEntitiesInput('sales.deal', self::DEAL_A, 'tasks.task', self::TASK_T), $ctx);
+        $seeded = $action->execute(new LinkEntitiesInput('sales.deal', self::DEAL_A, 'tasks.task', self::TASK_T), $ctx);
+        self::assertTrue($seeded->changed);
         try {
-            $action->execute(new LinkEntitiesInput('sales.deal', self::DEAL_B, 'tasks.task', self::TASK_T), $ctx);
-            self::fail('Reusing the idempotency key with another payload must fail.');
+            $rejected = $action->execute(new LinkEntitiesInput('sales.deal', self::DEAL_B, 'tasks.task', self::TASK_T), $ctx);
+            self::fail('Reusing the idempotency key with another payload must fail: '.$rejected->relation->relation_id);
         } catch (DomainProblem $problem) {
             self::assertSame('entities.idempotency_payload_mismatch', $problem->errorCode);
             self::assertSame(409, $problem->httpStatus());
@@ -163,8 +187,8 @@ final class EntityDirectoryWireAndSearchIntegrationTest extends TestCase
 
         // Hidden endpoints are reported exactly like missing ones (anti-oracle).
         try {
-            $action->execute(new LinkEntitiesInput('sales.deal', self::DEAL_HIDDEN, 'tasks.task', self::TASK_T), $this->context(idempotencyKey: 'link-hidden'));
-            self::fail('Linking a hidden entity must fail.');
+            $rejected = $action->execute(new LinkEntitiesInput('sales.deal', self::DEAL_HIDDEN, 'tasks.task', self::TASK_T), $this->context(idempotencyKey: 'link-hidden'));
+            self::fail('Linking a hidden entity must fail: '.$rejected->relation->relation_id);
         } catch (DomainProblem $problem) {
             self::assertSame('entities.relation_endpoint_unavailable', $problem->errorCode);
             self::assertSame(404, $problem->httpStatus());
@@ -380,13 +404,13 @@ final class EntityDirectoryWireAndSearchIntegrationTest extends TestCase
         };
 
         return new class($handler, $log) implements ConnectionInterface {
-            /** @var list<array{sql: string, bindings: array<array-key, mixed>}> */
+            /** @var list<array{sql: string, bindings: array<array-key, mixed>, use_read_pdo: bool, tx_level: int}> */
             private array $log;
 
             private int $depth = 0;
 
             /**
-             * @param list<array{sql: string, bindings: array<array-key, mixed>}> $log
+             * @param list<array{sql: string, bindings: array<array-key, mixed>, use_read_pdo: bool, tx_level: int}> $log
              */
             public function __construct(private readonly Closure $handler, array &$log)
             {
@@ -410,7 +434,7 @@ final class EntityDirectoryWireAndSearchIntegrationTest extends TestCase
 
             public function selectOne($query, $bindings = [], $useReadPdo = true): mixed
             {
-                return $this->run((string) $query, $bindings);
+                return $this->run((string) $query, $bindings, (bool) $useReadPdo);
             }
 
             public function scalar($query, $bindings = [], $useReadPdo = true): mixed
@@ -420,7 +444,7 @@ final class EntityDirectoryWireAndSearchIntegrationTest extends TestCase
 
             public function select($query, $bindings = [], $useReadPdo = true): array
             {
-                $rows = $this->run((string) $query, $bindings);
+                $rows = $this->run((string) $query, $bindings, (bool) $useReadPdo);
 
                 return is_array($rows) ? $rows : [];
             }
@@ -432,36 +456,36 @@ final class EntityDirectoryWireAndSearchIntegrationTest extends TestCase
 
             public function insert($query, $bindings = []): bool
             {
-                $this->run((string) $query, $bindings);
+                $this->run((string) $query, $bindings, false);
 
                 return true;
             }
 
             public function update($query, $bindings = []): int
             {
-                return (int) $this->run((string) $query, $bindings);
+                return (int) $this->run((string) $query, $bindings, false);
             }
 
             public function delete($query, $bindings = []): int
             {
-                return (int) $this->run((string) $query, $bindings);
+                return (int) $this->run((string) $query, $bindings, false);
             }
 
             public function statement($query, $bindings = []): bool
             {
-                $this->run((string) $query, $bindings);
+                $this->run((string) $query, $bindings, false);
 
                 return true;
             }
 
             public function affectingStatement($query, $bindings = []): int
             {
-                return (int) $this->run((string) $query, $bindings);
+                return (int) $this->run((string) $query, $bindings, false);
             }
 
             public function unprepared($query): bool
             {
-                $this->log[] = ['sql' => (string) $query, 'bindings' => []];
+                $this->log[] = ['sql' => (string) $query, 'bindings' => [], 'use_read_pdo' => false, 'tx_level' => $this->depth];
 
                 return true;
             }
@@ -509,9 +533,9 @@ final class EntityDirectoryWireAndSearchIntegrationTest extends TestCase
             /**
              * @param array<array-key, mixed> $bindings
              */
-            private function run(string $sql, array $bindings): mixed
+            private function run(string $sql, array $bindings, bool $useReadPdo): mixed
             {
-                $this->log[] = ['sql' => $sql, 'bindings' => $bindings];
+                $this->log[] = ['sql' => $sql, 'bindings' => $bindings, 'use_read_pdo' => $useReadPdo, 'tx_level' => $this->depth];
 
                 return ($this->handler)($sql, $bindings);
             }

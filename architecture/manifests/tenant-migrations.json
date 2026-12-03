@@ -1145,7 +1145,7 @@
             "cell": "messenger",
             "phase": "core_cells",
             "path": "apps/messenger/database/migrations/2026_12_03_000001_alter_messenger_discussion_bindings_4state.php",
-            "checksum_sha256": "fe1b16a42190fa276e9a81b935f9798546c307d838a5bbeee3195b92d985e3dd",
+            "checksum_sha256": "04578cdce1dbdd9e1ba2f57ea0420afe48f72e5fed6dd3d00392b0f14d66460d",
             "target_schemas": [
                 "messenger"
             ],

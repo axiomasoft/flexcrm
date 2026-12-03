@@ -92,6 +92,11 @@ final class EntityDiscussion4StateMachineTest extends TestCase
         $this->authorityDecisions['sales.deal:'.self::DEAL] = ['visible' => true, 'allowed_actions' => ['view'], 'acl_version' => 6, 'lifecycle_state' => 'open'];
         self::assertSame([$deal->key() => 'active'], $service->reconcileAccess($access, [$deal], hasAppSeat: true));
 
+        // Even if a response reports visible: true, missing AppSeat or missing 'view' action suspends (never recovers).
+        self::assertSame([$deal->key() => 'suspended_by_seat'], $service->reconcileAccess($access, [$deal], hasAppSeat: false));
+        $this->authorityDecisions['sales.deal:'.self::DEAL] = ['visible' => true, 'allowed_actions' => [], 'acl_version' => 7, 'lifecycle_state' => 'open'];
+        self::assertSame([$deal->key() => 'suspended_by_role'], $service->reconcileAccess($access, [$deal], hasAppSeat: true));
+
         // Explicit removal revokes.
         $revoked = $service->onAclChanged($scope, [
             'company_id' => Fixture::COMPANY_A, 'entity_type' => 'sales.deal', 'entity_id' => self::DEAL, 'acl_version' => 7,

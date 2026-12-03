@@ -5,6 +5,10 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\EntityDirectory\Infrastructure;
 
 use Closure;
+use FlexChassis\Kernel\Database\TenantSqlTransaction;
+use FlexChassis\Kernel\Database\TransactionState;
+use FlexChassis\Kernel\Scope\ScopeContext;
+use FlexChassis\Runtime\TenantSqlGuard;
 use FlexCrm\Modules\EntityDirectory\Application\Actions\LinkEntitiesAction;
 use FlexCrm\Modules\EntityDirectory\Application\Actions\RegisterRuntimeEntityTypeAction;
 use FlexCrm\Modules\EntityDirectory\Application\Actions\UnlinkEntitiesAction;
@@ -26,11 +30,13 @@ use FlexCrm\Modules\EntityDirectory\Infrastructure\Persistence\PgEntityRelationR
 use FlexCrm\Modules\EntityDirectory\Infrastructure\Persistence\PgEntityTypeCatalogRepository;
 use FlexCrm\Modules\EntityDirectory\Infrastructure\Persistence\PgIdempotencyKeyStore;
 use FlexCrm\Modules\EntityDirectory\Infrastructure\Persistence\PgSearchReadProjector;
+use FlexCrm\Modules\EntityDirectory\Presentation\Projection\EntitySummaryProjector;
 use FlexCrm\Sdk\Access\PermissionCatalogContributor;
 use FlexCrm\Sdk\Access\PermissionDefinition;
 use FlexCrm\Sdk\Entity\EntityTypeContributor;
 use FlexCrm\Sdk\ModuleManifest;
 use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Database\Connection;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Support\ServiceProvider;
@@ -62,6 +68,36 @@ final class EntityDirectoryModuleManifest extends ServiceProvider implements Mod
         $this->app->singleton(self::class, static fn (): self => new self());
 
         $tenant = static fn (Application $c): Closure => static fn (): ConnectionInterface => $c->make(DatabaseManager::class)->connection(self::TENANT_CONNECTION);
+        $replica = static function (Application $c): ?ConnectionInterface {
+            if (! $c->bound('config') || ! $c->bound(DatabaseManager::class)) {
+                return null;
+            }
+            $config = $c->make('config');
+            if (is_object($config) && method_exists($config, 'has') && $config->has('database.connections.tenant_read')) {
+                return $c->make(DatabaseManager::class)->connection('tenant_read');
+            }
+
+            return null;
+        };
+        $scopeResolver = static fn (Application $c): Closure => static function () use ($c): ?ScopeContext {
+            if ($c->bound(ScopeContext::class)) {
+                $bound = $c->make(ScopeContext::class);
+                if ($bound instanceof ScopeContext) {
+                    return $bound;
+                }
+            }
+            if ($c->bound(TenantSqlGuard::class) && $c->bound(DatabaseManager::class)) {
+                $conn = $c->make(DatabaseManager::class)->connection(self::TENANT_CONNECTION);
+                if ($conn instanceof Connection) {
+                    $active = $c->make(TenantSqlGuard::class)->activeContextOrNull($conn);
+                    if ($active instanceof ScopeContext) {
+                        return $active;
+                    }
+                }
+            }
+
+            return null;
+        };
 
         $this->app->singleton(EntityTypeCatalogRepository::class, static fn (Application $c): EntityTypeCatalogRepository => new PgEntityTypeCatalogRepository($tenant($c)));
         $this->app->singleton(EntityLifecycleOutboxPublisher::class, static fn (Application $c): EntityLifecycleOutboxPublisher => new EntityLifecycleOutboxPublisher($tenant($c)));
@@ -69,8 +105,13 @@ final class EntityDirectoryModuleManifest extends ServiceProvider implements Mod
             $tenant($c),
             $c->make(EntityLifecycleOutboxPublisher::class),
         ));
-        $this->app->singleton(SearchReadProjector::class, static fn (Application $c): SearchReadProjector => new PgSearchReadProjector($tenant($c)));
+        $this->app->singleton(SearchReadProjector::class, static fn (Application $c): SearchReadProjector => new PgSearchReadProjector(
+            $tenant($c),
+            static fn (): ?ConnectionInterface => $replica($c),
+            $scopeResolver($c),
+        ));
         $this->app->singleton(IdempotencyKeyStore::class, static fn (Application $c): IdempotencyKeyStore => new PgIdempotencyKeyStore($tenant($c)));
+        $this->app->singleton(EntitySummaryProjector::class, static fn (): EntitySummaryProjector => new EntitySummaryProjector());
 
         $this->app->singleton(EntityTypeRegistry::class, static function (Application $c): EntityTypeRegistry {
             /** @var iterable<EntityTypeContributor> $contributors */
@@ -86,7 +127,31 @@ final class EntityDirectoryModuleManifest extends ServiceProvider implements Mod
             $c->make(EntityAccessAdapterRegistry::class),
         ));
 
+        $this->app->singleton(SearchEntitiesQuery::class, static function (Application $c) use ($tenant, $scopeResolver): SearchEntitiesQuery {
+            $resolveScope = $scopeResolver($c);
+            $resolveConn = $tenant($c);
+            $withinReadTx = static function (Closure $work) use ($resolveConn, $resolveScope): mixed {
+                $scopeCtx = $resolveScope();
+                $conn = $resolveConn();
+                if ($scopeCtx instanceof ScopeContext && ! TransactionState::isOpen($conn)) {
+                    return TenantSqlTransaction::readOnly($conn, $scopeCtx, static fn (): mixed => $work());
+                }
+
+                return $work();
+            };
+
+            return new SearchEntitiesQuery(
+                $c->make(SearchReadProjector::class),
+                $c->make(EntityAuthorityService::class),
+                $c->make(EntityTypeRegistry::class),
+                $withinReadTx,
+            );
+        });
+
         foreach ($this->operationClasses() as $operation) {
+            if ($operation === SearchEntitiesQuery::class) {
+                continue;
+            }
             $this->app->singleton($operation);
         }
     }

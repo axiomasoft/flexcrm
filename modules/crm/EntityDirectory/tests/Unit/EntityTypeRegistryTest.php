@@ -114,8 +114,8 @@ final class EntityTypeRegistryTest extends TestCase
         self::assertSame('sp.invoice_draft', $first->typeKey);
         $before = count($this->statements);
         try {
-            $action->execute(new RegisterRuntimeEntityTypeInput('invoice_draft', 'Invoice draft', 'Invoice drafts'), $this->context());
-            self::fail('A duplicate runtime type must be rejected.');
+            $duplicate = $action->execute(new RegisterRuntimeEntityTypeInput('invoice_draft', 'Invoice draft', 'Invoice drafts'), $this->context());
+            self::fail('A duplicate runtime type must be rejected: '.$duplicate->typeKey);
         } catch (DomainProblem $problem) {
             self::assertSame('entities.duplicate_entity_type', $problem->errorCode);
             self::assertSame(409, $problem->httpStatus());

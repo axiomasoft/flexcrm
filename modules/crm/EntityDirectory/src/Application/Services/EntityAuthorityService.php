@@ -123,13 +123,19 @@ final readonly class EntityAuthorityService
     }
 
     /**
-     * Validates one raw `{type, id[, min_acl_version]}` item, rejecting smuggled identity fields.
+     * Validates one raw `{type, id[, min_acl_version]}` item (or DTO), rejecting smuggled identity fields.
      *
-     * @param array<array-key, mixed> $item
+     * @param array<array-key, mixed>|object $item
      */
     #[\NoDiscard]
-    public static function parseRequestItem(array $item, bool $allowMinAclVersion = true): EntityAccessRequestItem
+    public static function parseRequestItem(array|object $item, bool $allowMinAclVersion = true): EntityAccessRequestItem
     {
+        if (is_object($item)) {
+            $item = get_object_vars($item);
+            if (($item['min_acl_version'] ?? null) === null) {
+                unset($item['min_acl_version']);
+            }
+        }
         foreach (array_keys($item) as $field) {
             if (in_array($field, self::FORBIDDEN_BODY_FIELDS, true)) {
                 throw self::invalid(sprintf('Field "%s" is taken from the signed FlexCrm-Context and must not appear in the body.', (string) $field));
@@ -152,7 +158,7 @@ final readonly class EntityAuthorityService
     }
 
     /**
-     * Resolves access for 1..100 items in request order.
+     * Resolves access for 1..100 items in request order (fail-closed on unlicensed paid slots).
      *
      * @param list<EntityAccessRequestItem> $items
      * @return list<EntityAccessDecision>
@@ -160,14 +166,24 @@ final readonly class EntityAuthorityService
     #[\NoDiscard]
     public function resolveAccess(array $items, OperationContext $ctx): array
     {
+        return $this->resolveAccessInternal($items, $ctx, allowBadgeOnly: false);
+    }
+
+    /**
+     * @param list<EntityAccessRequestItem> $items
+     * @return list<EntityAccessDecision>
+     */
+    private function resolveAccessInternal(array $items, OperationContext $ctx, bool $allowBadgeOnly): array
+    {
         self::assertBatchSize(count($items));
         $this->admitInbound($ctx);
 
         $decisions = [];
-        foreach ($this->groupByAdapter($items, $ctx) as [$adapter, $group]) {
+        foreach ($this->groupByAdapter($items, $ctx, $allowBadgeOnly) as [$adapter, $group]) {
             $resolved = $adapter === null ? [] : $adapter->resolveAccess(array_values($group), $ctx);
             foreach ($group as $urn => $item) {
-                $decisions[$urn] = $this->normalize($item, $resolved[$urn] ?? null, $this->isBadgeOnly($item->type, $ctx));
+                $badgeOnly = $allowBadgeOnly && $this->isBadgeOnly($item->type, $ctx);
+                $decisions[$urn] = $this->normalize($item, $resolved[$urn] ?? null, $badgeOnly);
             }
         }
 
@@ -202,7 +218,7 @@ final readonly class EntityAuthorityService
         $byAdapter = [];
         foreach ($refs as $ref) {
             $adapter = $this->adapters()->adapterFor($ref->type);
-            $key = $adapter === null ? '' : spl_object_hash($adapter);
+            $key = $adapter === null ? '' : (string) spl_object_id($adapter);
             $byAdapter[$key]['adapter'] = $adapter;
             $byAdapter[$key]['refs'][$ref->toUrn()] = $ref;
         }
@@ -237,7 +253,7 @@ final readonly class EntityAuthorityService
     public function summaries(array $refs, OperationContext $ctx): array
     {
         $items = array_map(static fn (EntityRef $ref): EntityAccessRequestItem => new EntityAccessRequestItem($ref->type, $ref->id), $refs);
-        $decisions = $this->resolveAccess($items, $ctx);
+        $decisions = $this->resolveAccessInternal($items, $ctx, allowBadgeOnly: true);
 
         $visibleByAdapter = [];
         $redacted = [];
@@ -253,7 +269,7 @@ final readonly class EntityAuthorityService
             }
             $adapter = $this->adapters()->adapterFor($ref->type);
             if ($adapter !== null) {
-                $key = spl_object_hash($adapter);
+                $key = (string) spl_object_id($adapter);
                 $visibleByAdapter[$key]['adapter'] = $adapter;
                 $visibleByAdapter[$key]['refs'][$ref->toUrn()] = $ref;
             }
@@ -322,13 +338,13 @@ final readonly class EntityAuthorityService
      * @param list<EntityAccessRequestItem> $items
      * @return list<array{0: ?EntityAccessAdapter, 1: array<string, EntityAccessRequestItem>}>
      */
-    private function groupByAdapter(array $items, OperationContext $ctx): array
+    private function groupByAdapter(array $items, OperationContext $ctx, bool $allowBadgeOnly): array
     {
         $buckets = [];
         foreach ($items as $item) {
             $urn = (new EntityRef($item->type, $item->id))->toUrn();
-            $adapter = $this->eligible($item->type, $ctx) ? $this->adapters()->adapterFor($item->type) : null;
-            $key = $adapter === null ? '' : spl_object_hash($adapter);
+            $adapter = $this->eligible($item->type, $ctx, $allowBadgeOnly) ? $this->adapters()->adapterFor($item->type) : null;
+            $key = $adapter === null ? '' : (string) spl_object_id($adapter);
             $buckets[$key][0] = $adapter;
             $buckets[$key][1][$urn] = $item;
         }
@@ -338,9 +354,10 @@ final readonly class EntityAuthorityService
 
     /**
      * Fail-closed eligibility: an active role is mandatory and the type must be registered for the active company.
-     * A type gated by an unlicensed paid slot stays eligible only for actors holding `plan:base` (badge redaction).
+     * A type gated by an unlicensed paid slot stays eligible only for `get_summary_batch` (`$allowBadgeOnly = true`)
+     * when the actor holds `plan:base` (badge redaction); `resolveAccess()` remains strictly fail-closed.
      */
-    private function eligible(EntityTypeKey $type, OperationContext $ctx): bool
+    private function eligible(EntityTypeKey $type, OperationContext $ctx, bool $allowBadgeOnly = false): bool
     {
         if ($ctx->activeRoleId === null) {
             return false;
@@ -349,8 +366,11 @@ final readonly class EntityAuthorityService
         if (! $registered instanceof RegisteredEntityType) {
             return false;
         }
+        if ($registered->lacksLicensedSlot($ctx->licensedAppSlots)) {
+            return $allowBadgeOnly && $ctx->hasLicensedAppSlot(self::BASE_PLAN_SLOT);
+        }
 
-        return ! $registered->lacksLicensedSlot($ctx->licensedAppSlots) || $ctx->hasLicensedAppSlot(self::BASE_PLAN_SLOT);
+        return true;
     }
 
     /**

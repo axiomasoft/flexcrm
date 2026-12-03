@@ -130,6 +130,15 @@ final class MessengerEntityBindingIntegrationTest extends TestCase
             self::assertSame('messenger.entity_access_denied', $problem->errorCode);
         }
 
+        // Reading merged history requires an explicit 'view' action, not just visible: true.
+        $this->decisions['sales.deal:'.self::TARGET_DEAL] = ['visible' => true, 'allowed_actions' => [], 'acl_version' => 7, 'lifecycle_state' => 'open'];
+        try {
+            $messagesService->list($access, $source, null, null);
+            self::fail('Reading a merged channel without view action must fail.');
+        } catch (DomainProblem $problem) {
+            self::assertSame('messenger.entity_access_denied', $problem->errorCode);
+        }
+
         $this->decisions['sales.deal:'.self::TARGET_DEAL] = ['visible' => true, 'allowed_actions' => ['view'], 'acl_version' => 7, 'lifecycle_state' => 'open'];
         $history = $messagesService->list($access, $source, null, null);
         self::assertSame(['m-1', 'm-2'], array_column($history, 'id'), 'Only the source history, read in place.');
@@ -148,6 +157,9 @@ final class MessengerEntityBindingIntegrationTest extends TestCase
         self::assertStringContainsString('CHECK (binding_state IN (%L, %L, %L, %L))', $sql);
         self::assertStringContainsString("v_sub, 'active', 'suspended_by_role', 'suspended_by_seat', 'revoked'", $sql);
         self::assertStringContainsString("CASE WHEN is_revoked THEN %L ELSE %L END", $sql);
+        self::assertStringContainsString('DROP TRIGGER IF EXISTS realtime_from_entity_revoke', $sql);
+        self::assertStringContainsString('CREATE OR REPLACE FUNCTION messenger.stage_realtime_entity_revoke_v1()', $sql);
+        self::assertStringContainsString('AFTER INSERT OR UPDATE OF binding_state ON messenger.%I', $sql);
         self::assertStringContainsString("'ALTER TABLE messenger.%I DROP COLUMN is_revoked'", $sql);
         self::assertStringContainsString('last_acl_version bigint NOT NULL DEFAULT 0', $sql);
         self::assertStringContainsString("channel_mode text NOT NULL DEFAULT %L', v_ch, 'normal'", $sql);

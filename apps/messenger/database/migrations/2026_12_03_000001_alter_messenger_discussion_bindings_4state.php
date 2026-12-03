@@ -99,6 +99,8 @@ return new class extends FlexTenantMigration
                 IF EXISTS (SELECT 1 FROM pg_catalog.pg_attribute
                            WHERE attrelid = pg_catalog.format('messenger.%I', v_sub)::regclass
                              AND attname = 'is_revoked' AND NOT attisdropped) THEN
+                    -- Drop the legacy is_revoked trigger before backfilling and dropping the column.
+                    EXECUTE pg_catalog.format('DROP TRIGGER IF EXISTS realtime_from_entity_revoke ON messenger.%I', v_sub);
                     -- The owner has no runtime policy; open a transaction-scoped NO FORCE window for the data move only.
                     EXECUTE pg_catalog.format('ALTER TABLE messenger.%I NO FORCE ROW LEVEL SECURITY', v_sub);
                     EXECUTE pg_catalog.format(
@@ -109,6 +111,28 @@ return new class extends FlexTenantMigration
                     EXECUTE 'DROP INDEX IF EXISTS messenger.idx_msg_entity_subs_unread_badge';
                     EXECUTE pg_catalog.format('ALTER TABLE messenger.%I DROP COLUMN is_revoked', v_sub);
                 END IF;
+
+                EXECUTE pg_catalog.format('DROP TRIGGER IF EXISTS realtime_from_entity_revoke ON messenger.%I', v_sub);
+                EXECUTE $fn_ddl$
+                    CREATE OR REPLACE FUNCTION messenger.stage_realtime_entity_revoke_v1() RETURNS trigger
+                    LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$
+                    DECLARE
+                        scope_company uuid := coalesce(NEW.company_id, NULLIF(pg_catalog.current_setting('flexcrm.company_id', true), '')::uuid);
+                    BEGIN
+                        IF (TG_OP = 'UPDATE' AND OLD.binding_state <> 'active') THEN
+                            RETURN NEW;
+                        END IF;
+                        INSERT INTO messenger.msg_realtime_publish_intents
+                            (account_id, company_id, source_event_id, recipient_id, disposition, event_name, expires_at)
+                        VALUES (NULLIF(pg_catalog.current_setting('flexcrm.account_id', true), '')::uuid, scope_company,
+                            pg_catalog.uuidv7(), NEW.user_id, 'clear', 'comms.session.revoked', 'infinity');
+                        RETURN NEW;
+                    END $fn$;
+                $fn_ddl$;
+                EXECUTE pg_catalog.format(
+                    'CREATE TRIGGER realtime_from_entity_revoke AFTER INSERT OR UPDATE OF binding_state ON messenger.%I '
+                    'FOR EACH ROW WHEN (NEW.binding_state <> %L) EXECUTE FUNCTION messenger.stage_realtime_entity_revoke_v1()',
+                    v_sub, 'active');
 
                 EXECUTE pg_catalog.format(
                     'CREATE INDEX IF NOT EXISTS idx_msg_entity_subs_unread_badge ON messenger.%I (company_id, user_id) '
@@ -202,6 +226,7 @@ return new class extends FlexTenantMigration
                     EXECUTE 'DROP VIEW messenger.msg_entity_channels';
                 END IF;
 
+                EXECUTE pg_catalog.format('DROP TRIGGER IF EXISTS realtime_from_entity_revoke ON messenger.%I', v_sub);
                 EXECUTE pg_catalog.format(
                     'ALTER TABLE messenger.%I ADD COLUMN IF NOT EXISTS is_revoked boolean NOT NULL DEFAULT false', v_sub);
                 EXECUTE pg_catalog.format('ALTER TABLE messenger.%I NO FORCE ROW LEVEL SECURITY', v_sub);
@@ -212,6 +237,26 @@ return new class extends FlexTenantMigration
                 EXECUTE 'DROP INDEX IF EXISTS messenger.idx_msg_entity_subs_unread_badge';
                 EXECUTE pg_catalog.format('ALTER TABLE messenger.%I DROP COLUMN IF EXISTS binding_state', v_sub);
                 EXECUTE pg_catalog.format('ALTER TABLE messenger.%I DROP COLUMN IF EXISTS last_acl_version', v_sub);
+                EXECUTE $fn_ddl$
+                    CREATE OR REPLACE FUNCTION messenger.stage_realtime_entity_revoke_v1() RETURNS trigger
+                    LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$
+                    DECLARE
+                        scope_company uuid := coalesce(NEW.company_id, NULLIF(pg_catalog.current_setting('flexcrm.company_id', true), '')::uuid);
+                    BEGIN
+                        IF (TG_OP = 'UPDATE' AND OLD.is_revoked) THEN
+                            RETURN NEW;
+                        END IF;
+                        INSERT INTO messenger.msg_realtime_publish_intents
+                            (account_id, company_id, source_event_id, recipient_id, disposition, event_name, expires_at)
+                        VALUES (NULLIF(pg_catalog.current_setting('flexcrm.account_id', true), '')::uuid, scope_company,
+                            pg_catalog.uuidv7(), NEW.user_id, 'clear', 'comms.session.revoked', 'infinity');
+                        RETURN NEW;
+                    END $fn$;
+                $fn_ddl$;
+                EXECUTE pg_catalog.format(
+                    'CREATE TRIGGER realtime_from_entity_revoke AFTER INSERT OR UPDATE OF is_revoked ON messenger.%I '
+                    'FOR EACH ROW WHEN (NEW.is_revoked) EXECUTE FUNCTION messenger.stage_realtime_entity_revoke_v1()',
+                    v_sub);
                 EXECUTE pg_catalog.format(
                     'CREATE INDEX IF NOT EXISTS idx_msg_entity_subs_unread_badge ON messenger.%I (company_id, user_id) '
                     'INCLUDE (chatom_channel_id, last_read_seq, unread_mentions_count, notification_level) '

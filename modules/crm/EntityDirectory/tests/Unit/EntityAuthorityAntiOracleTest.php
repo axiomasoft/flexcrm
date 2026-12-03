@@ -79,7 +79,7 @@ final class EntityAuthorityAntiOracleTest extends TestCase
         $output = $query->execute(new ResolveAccessBatchInput('discussion_bind', $items), $ctx);
 
         self::assertCount(100, $output->results);
-        foreach ($output->results as $index => $result) {
+        foreach ($output->toArray()['results'] as $index => $result) {
             self::assertSame($items[$index]['id'], $result['id'], 'Results keep the request order.');
             if (isset($expectedVisible[$result['id']])) {
                 self::assertTrue($result['visible']);
@@ -100,10 +100,10 @@ final class EntityAuthorityAntiOracleTest extends TestCase
             self::assertSame(['plan:base'], $seen->licensedAppSlots);
         }
         try {
-            $query->execute(new ResolveAccessBatchInput('discussion_bind', [
+            $rejected = $query->execute(new ResolveAccessBatchInput('discussion_bind', [
                 ['type' => 'sales.deal', 'id' => self::uuid(0x1000), 'actor_user_id' => self::uuid(0x9999)],
             ]), $ctx);
-            self::fail('Identity fields in the body must be rejected.');
+            self::fail('Identity fields in the body must be rejected: '.count($rejected->results));
         } catch (DomainProblem $problem) {
             self::assertSame('entities.validation_failed', $problem->errorCode);
             self::assertSame(400, $problem->httpStatus());
@@ -115,12 +115,20 @@ final class EntityAuthorityAntiOracleTest extends TestCase
         $this->records['vert_construction.object:'.$objectId] = [
             'company' => self::COMPANY, 'actions' => ['view'], 'acl' => 3, 'state' => 'active', 'title' => 'Secret estimate 1 250 000 RUB',
         ];
+        // resolve_access_batch stays strictly fail-closed on unlicensed paid slots even with plan:base.
+        $unlicensedAccess = $query->execute(
+            new ResolveAccessBatchInput('discussion_bind', [['type' => 'vert_construction.object', 'id' => $objectId]]),
+            $ctx,
+        );
+        self::assertSame(self::hiddenPayload('vert_construction.object', $objectId), $unlicensedAccess->results[0]->toArray());
+
         $summaryOutput = (new GetSummaryBatchQuery($this->authority()))->execute(new GetSummaryBatchInput([
             ['type' => 'sales.deal', 'id' => $dealId],
             ['type' => 'vert_construction.object', 'id' => $objectId],
             ['type' => 'sales.deal', 'id' => self::uuid(0x1001)],
         ]), $ctx);
-        $projected = (new EntitySummaryProjector())->project($summaryOutput)['results'];
+        $projected = $summaryOutput->toArray()['results'];
+        self::assertSame($projected, (new EntitySummaryProjector())->project($summaryOutput)['results']);
 
         self::assertSame(EntitySummaryProjector::KIND_SUMMARY, $projected[0]['kind']);
         self::assertSame('Deal 0', $projected[0]['summary']['title']);
@@ -167,7 +175,7 @@ final class EntityAuthorityAntiOracleTest extends TestCase
         $unknown = (new ResolveAccessBatchQuery($this->authority()))->execute(
             new ResolveAccessBatchInput('relation_link', [['type' => 'unknown.thing', 'id' => $id]]),
             $ctx,
-        )->results[0];
+        )->results[0]->toArray();
         self::assertSame(self::hiddenPayload('unknown.thing', $id), $unknown);
 
         $this->records['sales.deal:'.$id]['company'] = self::COMPANY;
@@ -190,8 +198,8 @@ final class EntityAuthorityAntiOracleTest extends TestCase
             $items[] = ['type' => 'sales.deal', 'id' => self::uuid(0x4000 + $i)];
         }
         try {
-            $query->execute(new ResolveAccessBatchInput('discussion_bind', $items), $ctx);
-            self::fail('A batch of 101 items must be rejected.');
+            $rejected = $query->execute(new ResolveAccessBatchInput('discussion_bind', $items), $ctx);
+            self::fail('A batch of 101 items must be rejected: '.count($rejected->results));
         } catch (DomainProblem $problem) {
             self::assertSame('entities.batch_limit_exceeded', $problem->errorCode);
             self::assertSame(400, $problem->httpStatus());
@@ -201,7 +209,8 @@ final class EntityAuthorityAntiOracleTest extends TestCase
         $tight = $this->context(remainingMs: 150, slots: ['plan:base']);
         $problem = null;
         try {
-            $query->execute(new ResolveAccessBatchInput('discussion_bind', [['type' => 'sales.deal', 'id' => self::uuid(0x5000)]]), $tight);
+            $unused = $query->execute(new ResolveAccessBatchInput('discussion_bind', [['type' => 'sales.deal', 'id' => self::uuid(0x5000)]]), $tight);
+            self::fail('Tight deadline must be rejected: '.count($unused->results));
         } catch (DomainProblem $caught) {
             $problem = $caught;
         }
@@ -247,7 +256,7 @@ final class EntityAuthorityAntiOracleTest extends TestCase
             new ResolveAccessBatchInput('discussion_bind', [['type' => 'sales.deal', 'id' => self::uuid(0x5001)]]),
             $this->context(remainingMs: 151, slots: ['plan:base']),
         );
-        self::assertTrue($admitted->results[0]['visible']);
+        self::assertTrue($admitted->results[0]->visible);
 
         // 4. Caller: a parent budget of 200 ms never dispatches the Wire RPC; 201 ms dispatches 151 ms unclamped.
         $sent = [];

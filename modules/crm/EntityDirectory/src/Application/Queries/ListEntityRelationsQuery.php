@@ -6,6 +6,7 @@ namespace FlexCrm\Modules\EntityDirectory\Application\Queries;
 
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCrm\Modules\EntityDirectory\Application\Dto\EntityRelationDto;
 use FlexCrm\Modules\EntityDirectory\Application\Services\EntityAuthorityService;
 use FlexCrm\Modules\EntityDirectory\Domain\Contracts\EntityRelationRepository;
 use FlexCrm\Modules\EntityDirectory\Domain\Entities\EntityRelation;
@@ -112,7 +113,7 @@ final readonly class ListEntityRelationsQuery
         $relations = [];
         foreach ($edges as $edge) {
             if (isset($visible[$edge->otherEnd($anchor)->toUrn()])) {
-                $relations[] = $edge->toArray();
+                $relations[] = EntityRelationDto::fromArray($edge->toArray());
             }
         }
         $last = $edges[array_key_last($edges)];
