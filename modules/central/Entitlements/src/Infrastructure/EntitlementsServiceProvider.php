@@ -4,7 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Entitlements\Infrastructure;
 
-use FlexCrm\Modules\Entitlements\Infrastructure\Wire\WireRouteRegistrar;
+use FlexChassis\Wire\Server\WireRouteRegistrar;
+use FlexCrm\Modules\Entitlements\Infrastructure\Wire\EntitlementsWireEndpoint;
+use FlexCrm\Modules\Entitlements\Infrastructure\Wire\QuotasWireEndpoint;
+use FlexCrm\Modules\Entitlements\Presentation\Snapshot\EntitlementsInternalWireController;
+use FlexCrm\Modules\Entitlements\Presentation\Wire\QuotasInternalWireController;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Routing\Router;
@@ -22,7 +26,13 @@ final class EntitlementsServiceProvider extends ServiceProvider
     public function boot(Router $router, Dispatcher $events): void
     {
         if (!$this->app->routesAreCached()) {
-            WireRouteRegistrar::registerAll($router);
+            $prefix = EntitlementsWireEndpoint::PREFIX;
+            WireRouteRegistrar::registerRoutes($router, EntitlementsInternalWireController::class, [
+                ['method' => 'GET', 'path' => $prefix.'{accountId}/snapshot', 'name' => 'cp.entitlements.get_signed_snapshot'],
+                ['method' => 'POST', 'path' => $prefix.'sync-snapshot', 'name' => 'cp.entitlements.sync_snapshot'],
+                ['method' => 'POST', 'path' => $prefix.'assign-vertical-slot', 'name' => 'cp.entitlements.assign_vertical_slot'],
+            ]);
+            WireRouteRegistrar::registerPostMap($router, QuotasInternalWireController::class, QuotasWireEndpoint::OPERATIONS);
         }
         EntitlementsBindings::bootWorker(
             $this->app,

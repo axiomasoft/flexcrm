@@ -21,11 +21,14 @@ use FlexCrm\Modules\Access\Infrastructure\Fls\AntiOracleQueryAstGuard;
 use FlexCrm\Modules\Access\Infrastructure\Fls\FieldPolicyEnforcer;
 use FlexCrm\Modules\Tasks\Application\Kpi\Ports\PerformanceRepository;
 use FlexCrm\Modules\Tasks\Application\Project\Ports\PlanningRepository;
+use FlexCrm\Modules\Tasks\Application\Project\Services\ProjectRecordsAdapter;
 use FlexCrm\Modules\Tasks\Application\SavedView\SavedViewVisibility as SavedViewVisibilityApi;
 use FlexCrm\Modules\Tasks\Application\Task\Ports\TaskEventPublisher;
 use FlexCrm\Modules\Tasks\Application\Task\Ports\TaskRepository;
 use FlexCrm\Modules\Tasks\Application\Task\Ports\TaskStateMachine as TaskStateMachineApi;
+use FlexCrm\Modules\Tasks\Contracts\ProjectRecords;
 use FlexCrm\Modules\Tasks\Contracts\WakeupScheduler;
+use FlexCrm\Modules\Tasks\Infrastructure\Providers\TasksEndpointCatalog;
 use FlexCrm\Modules\Tasks\Domain\Project\PlanningResource;
 use FlexCrm\Modules\Tasks\Domain\SavedView\SavedViewVisibility;
 use FlexCrm\Modules\Tasks\Domain\Task\TaskSnapshot;
@@ -128,6 +131,7 @@ final class TasksCoreHttpTest extends TestCase
             AccessPipeline::class => $access,
             FieldPolicyEnforcerApi::class => $fields,
             PlanningRepository::class => $this->createStub(PlanningRepository::class),
+            ProjectRecords::class => $this->app->make(ProjectRecordsAdapter::class),
             TaskRepository::class => $tasks,
             TaskStateMachineApi::class => new TaskStateMachine($db, new StateMachineSqlGuard(), $tasks),
             TaskEventPublisher::class => $this->createStub(TaskEventPublisher::class),
@@ -140,7 +144,7 @@ final class TasksCoreHttpTest extends TestCase
 
         $this->router()->middlewareGroup('api', []);
         $this->router()->aliasMiddleware('throttle', TasksTestThrottle::class);
-        require dirname(__DIR__, 2).'/src/Application/Task/tasks-routes.php';
+        TasksEndpointCatalog::registerCore($this->router(), $this->app);
     }
 
     protected function tearDown(): void

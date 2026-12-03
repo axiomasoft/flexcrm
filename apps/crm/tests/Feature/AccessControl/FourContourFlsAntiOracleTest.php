@@ -10,10 +10,10 @@ use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Access\Contracts\FieldPolicyMode;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
 use FlexCrm\Modules\Access\Contracts\ResolvedFieldPolicy;
+use FlexCrm\Modules\Access\Domain\Fls\LeakproofSearchColumnMapper;
 use FlexCrm\Modules\Access\Infrastructure\Fls\AntiOracleQueryAstGuard;
 use FlexCrm\Modules\Access\Infrastructure\Fls\FieldPolicyEnforcer;
 use FlexCrm\Modules\Access\Infrastructure\Fls\FieldPolicySearchReadProjector;
-use FlexCrm\Modules\Access\Infrastructure\Fls\LeakproofSearchColumnRouter;
 use FlexCrm\Modules\Access\Infrastructure\Seeders\SystemRoleCatalogSeeder;
 use FlexCrm\Modules\Organization\Contracts\Search\SearchReadProjector;
 use FlexCrm\Modules\Organization\Presentation\Http\Requests\OrgAccessProof;
@@ -92,7 +92,7 @@ final class FourContourFlsAntiOracleTest extends AccessPipelinePostgresCase
     #[Group('unit')]
     public function testLeakproofLookupAndSplitVectorSelection(): void
     {
-        $router = new LeakproofSearchColumnRouter(new AntiOracleQueryAstGuard());
+        $router = new LeakproofSearchColumnMapper(new AntiOracleQueryAstGuard());
         self::assertSame(['sql' => 'email_lower = ?', 'bindings' => ['a@example.test']],
             $router->lookup('contact.email', false, 'A@Example.TEST', $this->policy()));
         self::assertSame(['sql' => 'email_lower ~>=~ ? AND email_lower ~<~ ?', 'bindings' => ['alice', 'alicf']],

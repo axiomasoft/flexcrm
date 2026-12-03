@@ -32,7 +32,6 @@ use FlexCrm\Modules\Spreadsheets\Infrastructure\Runtime\DeferWorkbookProjection;
 use FlexCrm\Modules\Spreadsheets\Infrastructure\Runtime\GuardedWorkbookRuntime;
 use FlexCrm\Modules\Spreadsheets\Infrastructure\Runtime\OutsideDatabaseTransaction;
 use FlexCrm\Modules\Spreadsheets\Infrastructure\Runtime\RequireSheetsEntitlement;
-use FlexCrm\Modules\Spreadsheets\Infrastructure\Runtime\SheetRoutes;
 use FlexCrm\Modules\Spreadsheets\Infrastructure\Runtime\SheetsRealtimeAdmission;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Routing\Router;
@@ -94,7 +93,7 @@ final class SpreadsheetsBindings
             }
         }
         if (!$app->routesAreCached()) {
-            SheetRoutes::register($router);
+            SpreadsheetsEndpointCatalog::register($router, $app);
         }
     }
 }

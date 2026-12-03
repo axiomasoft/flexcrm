@@ -6,9 +6,11 @@ namespace FlexCrm\Modules\DocumentVault\Tests;
 
 use FlexChassis\Kernel\Database\TenantSqlTransaction;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Crypto\FlexCrmKeyManagement;
-use FlexCrm\Modules\DocumentVault\Infrastructure\Http\VaultDownloadController;
-use FlexCrm\Modules\DocumentVault\Infrastructure\Http\VaultTusController;
-use FlexCrm\Modules\DocumentVault\Infrastructure\Http\VaultUploadController;
+use FlexCrm\Modules\DocumentVault\Application\Actions\CompleteVaultUploadAction;
+use FlexCrm\Modules\DocumentVault\Application\Actions\CreateTusUploadAction;
+use FlexCrm\Modules\DocumentVault\Application\Actions\IssueDownloadGrantAction;
+use FlexCrm\Modules\DocumentVault\Presentation\Streaming\HandleTusUploadController;
+use FlexCrm\Modules\DocumentVault\Presentation\Streaming\StreamVaultFileController;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Storage\S3ConditionalPutProbe;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\OfficeFilesTransactionContext;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\Repositories\PreparedBlobStore;
@@ -78,8 +80,14 @@ final class DualGucRlsAndS21VendorMigrationTest extends TestCase
             ));
             $app->instance(EncrypterContract::class, new Encrypter(random_bytes(32), 'aes-256-cbc'));
             self::assertInstanceOf(PreparedBlobStore::class, $app->make(BlobStore::class));
-            foreach ([VaultDownloadController::class, VaultUploadController::class, VaultTusController::class] as $controller) {
-                self::assertInstanceOf($controller, $app->make($controller));
+            foreach ([
+                IssueDownloadGrantAction::class,
+                CreateTusUploadAction::class,
+                CompleteVaultUploadAction::class,
+                StreamVaultFileController::class,
+                HandleTusUploadController::class,
+            ] as $handler) {
+                self::assertInstanceOf($handler, $app->make($handler));
             }
             foreach ($app->make('migrator')->paths() as $path) {
                 self::assertDoesNotMatchRegularExpression('~/(?:vendor/axiomasoft|\.private(?:-vendor)?)/~', $path);

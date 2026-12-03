@@ -4,8 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentVault\Presentation\Http\Routes;
 
-use FlexCrm\Modules\DocumentVault\Infrastructure\Http\VaultTusController;
-use FlexCrm\Modules\DocumentVault\Infrastructure\Http\VaultUploadController;
+use FlexCrm\Modules\DocumentVault\Infrastructure\Providers\DocumentVaultEndpointCatalog;
 use FlexCrm\Modules\DocumentVault\Presentation\Http\Controllers\CreateFilesNodeController;
 use FlexCrm\Modules\DocumentVault\Presentation\Http\Controllers\FilesDriveIndexController;
 use FlexCrm\Modules\DocumentVault\Presentation\Http\Controllers\FilesNodeIndexController;
@@ -32,9 +31,7 @@ final class FilesApiRoutes
         $router->prefix('api/v1')->name('files.v1.')
             ->middleware(['api', FilesHttpBoundary::class, 'auth', RequireIdleFilesRequest::class])
             ->group(static function (Router $router): void {
-                $router->post('files/uploads/stage', [VaultTusController::class, 'start'])
-                    ->middleware('throttle:vaulter-uploads')->name('uploads.stage');
-                $router->post('files/nodes/files', [VaultUploadController::class, 'complete'])->name('files.store');
+                DocumentVaultEndpointCatalog::registerApiUploadRoutes($router, app());
                 $router->post('legal-holds', [LegalHoldController::class, 'store'])->name('legal-holds.store');
 
                 self::registerDrives($router);

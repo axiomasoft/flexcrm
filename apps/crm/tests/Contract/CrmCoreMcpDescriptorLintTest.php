@@ -5,9 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Tests\Crm\Contract;
 
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
-use FlexCrm\Modules\Sales\Presentation\Mcp\CrmMcpToolContributor;
 use FlexCrm\Modules\Sales\Presentation\Mcp\CrmToolPermissions;
-use Illuminate\Contracts\Foundation\Application;
 use InvalidArgumentException;
 use Opis\JsonSchema\Errors\ErrorFormatter;
 use Opis\JsonSchema\Validator;
@@ -16,7 +14,6 @@ use PHPUnit\Framework\TestCase;
 use stdClass;
 
 require_once dirname(__DIR__, 4).'/packages/runtime/src/bootstrap.php';
-require_once dirname(__DIR__, 4).'/modules/crm/Sales/src/Presentation/Mcp/CrmMcpToolContributor.php';
 require_once dirname(__DIR__, 4).'/modules/crm/Sales/src/Presentation/Mcp/CrmToolPermissions.php';
 
 final class CrmCoreMcpDescriptorLintTest extends TestCase
@@ -57,11 +54,23 @@ final class CrmCoreMcpDescriptorLintTest extends TestCase
         'smart_process_move_record_stage' => ['mutate_irreversible', 'smart_process.record.move_stage', 'attributes.entities.custom_create'],
     ];
 
-    public function testContributorExportsExactlyThePublishedDescriptors(): void
+    public function testPublishedCatalogExportsExactlyTheExpectedDescriptors(): void
     {
-        $app = $this->createStub(Application::class);
-        $app->method('basePath')->willReturnCallback(static fn (string $path): string => self::ROOT.'/apps/crm/'.$path);
-        $catalog = (new CrmMcpToolContributor($app, new JcsCanonicalizer()))->descriptors();
+        $canonicalizer = new JcsCanonicalizer();
+        $raw = file_get_contents(self::ROOT.'/contracts/crm/mcp-tools.json');
+        self::assertIsString($raw);
+        $decoded = json_decode($canonicalizer->canonicalize($raw, zeroFloat: true), flags: JSON_THROW_ON_ERROR);
+        self::assertIsArray($decoded);
+
+        $catalog = [];
+        foreach ($decoded as $descriptor) {
+            self::assertInstanceOf(stdClass::class, $descriptor);
+            $contract = clone $descriptor;
+            unset($contract->contract_hash);
+            $canonical = $canonicalizer->canonicalize(json_encode($contract, JSON_THROW_ON_ERROR), zeroFloat: true);
+            self::assertSame('sha-256:'.hash('sha256', $canonical), $descriptor->contract_hash);
+            $catalog[$descriptor->name] = $descriptor;
+        }
 
         self::assertSame(array_keys(self::CATALOG), array_keys($catalog));
         self::assertCount(31, $catalog);

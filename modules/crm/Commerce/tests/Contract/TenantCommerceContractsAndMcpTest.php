@@ -13,8 +13,6 @@ use FlexCrm\Modules\McpHub\Contracts\McpIdentity;
 use FlexCrm\Modules\McpHub\Contracts\McpPrincipal;
 use FlexCrm\Modules\McpHub\Contracts\OperationInvoker;
 use FlexCrm\Modules\McpHub\Infrastructure\Wire\WireCanonicalJson;
-use FlexCrm\Modules\Billing\Infrastructure\Mcp\SaasBillingReadMcpContributor;
-use FlexCrm\Modules\Commerce\Infrastructure\Mcp\TenantCommerceMcpContributor;
 use PHPUnit\Framework\TestCase;
 use stdClass;
 
@@ -34,10 +32,21 @@ final class TenantCommerceContractsAndMcpTest extends TestCase
             });
         }
 
-        $commerce = new TenantCommerceMcpContributor();
-        $billing = new SaasBillingReadMcpContributor();
-        self::assertSame([], $commerce->descriptors(['plan:base']));
-        $tools = [...$commerce->descriptors([TenantCommerceMcpContributor::SLOT]), ...$billing->descriptors()];
+        $commerceTools = json_decode((string) file_get_contents($root.'/contracts/crm/tenant-commerce-mcp.json'), flags: JSON_THROW_ON_ERROR)->tools;
+        $billingTools = json_decode((string) file_get_contents($root.'/contracts/central/wire.json'), flags: JSON_THROW_ON_ERROR)->mcp_tools;
+        self::assertSame([
+            'commerce_search_catalog',
+            'commerce_get_quote',
+            'commerce_list_orders',
+            'commerce_create_quote_request',
+            'commerce_stage_quote',
+            'commerce_submit_quote_for_approval',
+            'commerce_convert_quote_to_order',
+            'commerce_create_draft_order',
+        ], array_column($commerceTools, 'name'));
+        self::assertSame(['billing_get_account_balance', 'billing_list_invoices'], array_column($billingTools, 'name'));
+        self::assertSame(['read', 'read'], array_column($billingTools, 'risk_class'));
+        $tools = [...$commerceTools, ...$billingTools];
         $validator = new ToolSchemaValidator();
         $registry = new CanonicalToolRegistry($validator, new WireCanonicalJson(new JcsCanonicalizer()));
         $counts = [0, 0];
@@ -70,7 +79,7 @@ final class TenantCommerceContractsAndMcpTest extends TestCase
         $allowed = array_column($tools, 'name');
         $features = ['ai.mcp.enabled', 'plan:base'];
         $inactive = new McpPrincipal($identity, 'human', null, $features, $capabilities, $allowed, $capabilities);
-        $active = new McpPrincipal($identity, 'human', null, [...$features, TenantCommerceMcpContributor::SLOT],
+        $active = new McpPrincipal($identity, 'human', null, [...$features, 'app:commerce'],
             $capabilities, $allowed, $capabilities);
         self::assertSame(['billing_get_account_balance', 'billing_list_invoices'], array_keys($catalog->forPrincipal($inactive)));
         self::assertCount(10, $catalog->forPrincipal($active));

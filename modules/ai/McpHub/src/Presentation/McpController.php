@@ -16,7 +16,7 @@ use FlexCrm\Modules\McpHub\Contracts\PrincipalAuthority;
 use FlexCrm\Modules\McpHub\Contracts\ToolDescriptor;
 use FlexCrm\Modules\McpHub\Infrastructure\KnowKit\KnowKitServerFactory;
 use FlexCrm\Modules\McpHub\Infrastructure\KnowKit\KnowKitToolAdapter;
-use FlexCrm\Modules\McpHub\Infrastructure\KnowKit\RequestToolSlot;
+use FlexCrm\Modules\McpHub\Infrastructure\KnowKit\ToolSlotRequest;
 use FlexCrm\Modules\McpHub\Infrastructure\McpScopeAuthenticator;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Http\Request;
@@ -89,7 +89,7 @@ final readonly class McpController
                 }
             }
 
-            $reply = $this->server->handle($principal, new RequestToolSlot($adapters), $request->upstreamEnvelope(), $request->headers);
+            $reply = $this->server->handle($principal, new ToolSlotRequest($adapters), $request->upstreamEnvelope(), $request->headers);
 
             return McpProtocolResponse::fromUpstream($request, $reply, $definitions, $this->server->ttlMs, $sunset);
         } catch (McpFailure $failure) {

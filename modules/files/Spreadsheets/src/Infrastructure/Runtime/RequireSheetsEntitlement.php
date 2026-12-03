@@ -11,6 +11,7 @@ use FlexCrm\Modules\Spreadsheets\Application\Token\TariffEntitlementRestriction;
 use FlexCrm\Modules\Spreadsheets\Domain\Problems\SpreadsheetsProblems;
 use FlexCrm\Modules\Spreadsheets\Domain\Shared\IdleTransaction;
 use FlexCrm\Modules\Spreadsheets\Infrastructure\Persistence\Repositories\SheetTenantTransactions;
+use FlexCrm\Modules\Spreadsheets\Infrastructure\Persistence\SheetScopeContext;
 use Illuminate\Database\Connection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -34,7 +35,7 @@ final readonly class RequireSheetsEntitlement
         }
         $this->transactions->assertIdle();
         try {
-            $scope = SheetRequestScope::resolve($request);
+            $scope = SheetScopeContext::resolve($request);
             $this->tariffs->requireFeature($scope->accountId);
             if ($name === 'vaulter.sheets.v1.commit') {
                 throw SpreadsheetsProblems::fromCode('use_fenced_commands_route', 409);

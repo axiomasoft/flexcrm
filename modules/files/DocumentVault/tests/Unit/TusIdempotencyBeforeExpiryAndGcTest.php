@@ -21,8 +21,12 @@ use FlexCrm\Modules\DocumentVault\Contracts\TusUploadRepository;
 use FlexCrm\Modules\DocumentVault\Contracts\UploadScanner;
 use FlexCrm\Modules\DocumentVault\Contracts\VaultKeyManagement;
 use FlexCrm\Modules\DocumentVault\Domain\Custody\BlobRetention;
-use FlexCrm\Modules\DocumentVault\Infrastructure\Http\VaultUploadController;
+use FlexCrm\Modules\DocumentVault\Application\Actions\CompleteVaultUploadAction;
+use FlexCrm\Modules\DocumentVault\Application\Dtos\CompleteVaultUploadInput;
+use FlexCrm\Modules\DocumentVault\Application\Dtos\FilesExecutionScope;
 use FlexCrm\Modules\DocumentVault\Presentation\Http\Middleware\FilesHttpBoundary;
+use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCrm\Sdk\ValueObjects\UuidV7;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\Repositories\TusIdempotencyRegistry;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\Repositories\VaulterTusUploadRepository;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\VaultTransaction;
@@ -53,10 +57,12 @@ final class TusIdempotencyBeforeExpiryAndGcTest extends TestCase
             ]);
             $app->make(TusIdempotencyRegistry::class)->store($db, FilesTestScope::forCompany(), self::UPLOAD, 'commit-key', $receipt);
 
-            $response = $this->controller($app)->complete($request);
+            $output = $this->actionHandler($app, $request)->execute(
+                new CompleteVaultUploadInput(self::UPLOAD, 'commit-key'),
+                $this->operationContext('commit-key'),
+            );
 
-            self::assertSame(200, $response->getStatusCode());
-            self::assertSame($receipt, $response->getData(true));
+            self::assertSame($receipt, $output->payload);
         });
     }
 
@@ -64,8 +70,14 @@ final class TusIdempotencyBeforeExpiryAndGcTest extends TestCase
     {
         VaultDatabaseFixture::run($this, function (Application $app, Connection $db): void {
             $request = $this->expiredUpload($db, 'new-key', UploadStatus::Initiated);
-            $controller = $this->controller($app);
-            $response = (new FilesHttpBoundary())->handle($request, $controller->complete(...));
+            $handler = $this->actionHandler($app, $request);
+            $response = (new FilesHttpBoundary())->handle(
+                $request,
+                fn () => new \Illuminate\Http\JsonResponse($handler->execute(
+                    new CompleteVaultUploadInput(self::UPLOAD, 'new-key'),
+                    $this->operationContext('new-key'),
+                )->payload),
+            );
 
             self::assertSame(422, $response->getStatusCode());
             $problem = json_decode($response->getContent(), true, flags: JSON_THROW_ON_ERROR);
@@ -153,7 +165,7 @@ final class TusIdempotencyBeforeExpiryAndGcTest extends TestCase
         return $request;
     }
 
-    private function controller(Application $app): VaultUploadController
+    private function actionHandler(Application $app, Request $request): CompleteVaultUploadAction
     {
         $driver = $this->createStub(PermissionDriver::class);
         $driver->method('override')->willReturn(Effect::Allow);
@@ -167,7 +179,35 @@ final class TusIdempotencyBeforeExpiryAndGcTest extends TestCase
         $uploads = $app->make(TusUploadRepository::class);
         self::assertInstanceOf(VaulterTusUploadRepository::class, $uploads);
 
-        return new VaultUploadController($this->action($uploads));
+        /** @var \Illuminate\Contracts\Auth\Access\Authorizable&\Illuminate\Contracts\Auth\Authenticatable $actor */
+        $actor = $request->user();
+
+        return new CompleteVaultUploadAction(
+            $this->action($uploads),
+            new FilesExecutionScope(FilesTestScope::forCompany(), $actor),
+        );
+    }
+
+    private function operationContext(string $key): OperationContext
+    {
+        $zero = UuidV7::fromString('00000000-0000-7000-8000-000000000000');
+
+        return new OperationContext(
+            accountId: $zero,
+            activeCompanyId: $zero,
+            companyMode: 'company',
+            visibleCompanyIds: [],
+            actorUserId: $zero,
+            activeRoleId: null,
+            orgScopeLtree: null,
+            licensedAppSlots: [],
+            policyEpoch: 1,
+            operationId: $zero,
+            idempotencyKey: $key,
+            traceparent: '00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-01',
+            deadlineMonotonicNs: (int) hrtime(true) + 5_000_000_000,
+            channel: 'rest',
+        );
     }
 
     private function action(TusUploadRepository $uploads): CompleteTusUploadAction

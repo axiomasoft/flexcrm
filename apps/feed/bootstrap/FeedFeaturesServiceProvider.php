@@ -12,10 +12,8 @@ use FlexChassis\Runtime\ConnectionHygiene;
 use FlexChassis\Runtime\QueueRegistry;
 use FlexChassis\Wire\Client\WireClient;
 use FlexCrm\Modules\Audit\Domain\AuditScope;
-use FlexCrm\Modules\Audit\Infrastructure\Mcp\AuditMcpToolContributor;
 use FlexCrm\Modules\Audit\Infrastructure\Webhooks\OutboundWebhookBindings;
 use FlexCrm\Modules\Feed\Infrastructure\Jobs\FeedAnnouncementFanoutJob;
-use FlexCrm\Modules\Feed\Infrastructure\Mcp\FeedMcpToolContributor;
 use FlexCrm\Modules\Feed\Infrastructure\Outbox\{FeedEventConsumer, FeedWorker};
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Support\ServiceProvider;
@@ -68,11 +66,6 @@ final class FeedFeaturesServiceProvider extends ServiceProvider
             $app->make(WireClient::class),
             static fn (ScopeContext $scope, string $peer) => CellRuntimeBindings::wireIdentity($app, $scope, $peer),
         ));
-
-        $app->tag([
-            FeedMcpToolContributor::class,
-            AuditMcpToolContributor::class,
-        ], 'flexcrm.ai.mcp_tool_contributors');
 
         OutboundWebhookBindings::register($app);
         ErasureBindings::register($app);

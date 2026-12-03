@@ -20,10 +20,9 @@ use FlexCrm\Modules\Collab\Infrastructure\EditorPro\EditorProTables;
 use FlexCrm\Modules\Collab\Infrastructure\EditorPro\EmbeddedDocxCli;
 use FlexCrm\Modules\Collab\Infrastructure\EditorPro\FilesReviewSchema;
 use FlexCrm\Modules\Collab\Infrastructure\EditorPro\GuardDocxArchive;
-use FlexCrm\Modules\Collab\Infrastructure\EditorPro\Http\EditorProRoutes;
-use FlexCrm\Modules\Collab\Infrastructure\EditorPro\Http\RequireFilesReviewRoute;
 use FlexCrm\Modules\Collab\Infrastructure\EditorPro\Http\SettleReviewJournalCommands;
 use FlexCrm\Modules\Collab\Infrastructure\EditorPro\ProcessSignedDocxJob;
+use FlexCrm\Modules\Collab\Infrastructure\Providers\EditorProEndpointCatalog;
 use FlexCrm\Modules\Collab\Infrastructure\EditorPro\Repositories\PgDocxExchangeJobs;
 use FlexCrm\Modules\Collab\Infrastructure\EditorPro\Repositories\VaultDocxArtifacts;
 use FlexCrm\Modules\Collab\Infrastructure\EditorPro\Repositories\VaulterReviewComments;
@@ -41,9 +40,6 @@ final class EditorProServiceProvider extends ServiceProvider
     public function register(): void
     {
         $config = $this->app['config'];
-        $config->set('vaulter.routes.middleware.authenticated', [
-            ...$config->get('vaulter.routes.middleware.authenticated', []), RequireFilesReviewRoute::class,
-        ]);
         $config->set('vaulter-documents.tiptap.block_ids', true);
         // The review pin protects pruning through Vaulter's RevisionPruneProtection SPI.
         $config->set('vaulter-editor-pro-review.pins.enforce_retention', false);
@@ -74,7 +70,7 @@ final class EditorProServiceProvider extends ServiceProvider
         }
         $queue->register(DocxQueue::TYPE, fn (array $payload) => $this->app->make(ProcessSignedDocxJob::class)->handle($payload));
         if (!$this->app->routesAreCached()) {
-            EditorProRoutes::register($router);
+            EditorProEndpointCatalog::register($router, $this->app);
         }
     }
 }

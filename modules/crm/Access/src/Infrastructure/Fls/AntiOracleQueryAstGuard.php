@@ -7,8 +7,9 @@ namespace FlexCrm\Modules\Access\Infrastructure\Fls;
 use FlexChassis\Wire\WireError;
 use FlexCrm\Modules\Access\Contracts\FieldPolicyMode;
 use FlexCrm\Modules\Access\Contracts\ResolvedFieldPolicy;
+use FlexCrm\Modules\Access\Contracts\SearchFieldGuard;
 
-final class AntiOracleQueryAstGuard
+final class AntiOracleQueryAstGuard implements SearchFieldGuard
 {
     private const array LOGICAL = ['$and', '$or', '$nor'];
     private const array COMPARISONS = ['eq', 'ne', 'lt', 'lte', 'gt', 'gte', 'in', 'not_in', 'like', 'prefix', 'contains', 'is_null'];
@@ -113,6 +114,11 @@ final class AntiOracleQueryAstGuard
             }
             $this->fields($policy, $fields);
         }
+    }
+
+    public function invalidField(): never
+    {
+        throw self::invalid();
     }
 
     public static function invalid(): WireError

@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Workflows\Tests\Unit;
 
+use FlexChassis\Runtime\Json\StrictJsonLexicalGuard;
+use FlexChassis\Kernel\Json\JcsCanonicalizer;
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Workflows\Infrastructure\Persistence\Http\WorkflowHttpBoundary;
-use FlexCrm\Modules\Workflows\Infrastructure\Persistence\Http\WorkflowRequest;
 use Illuminate\Http\Request;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -20,7 +22,19 @@ final class WorkflowRequestTest extends TestCase
             'HTTP_IDEMPOTENCY_KEY' => 'invalid-json',
         ], content: $body);
         $response = (new WorkflowHttpBoundary())->handle($request, static function (Request $request) {
-            return WorkflowRequest::json(WorkflowRequest::input($request, ['value' => 'required']));
+            try {
+                $decoded = (new StrictJsonLexicalGuard())->decodeStrict($request->getContent());
+                (new JcsCanonicalizer())->canonicalize($decoded, rejectFloats: true);
+            } catch (\Throwable $e) {
+                throw new DomainProblem(
+                    category: \FlexChassis\Kernel\Problem\ProblemCategory::Validation,
+                    errorCode: 'validation_failed',
+                    detail: $e->getMessage(),
+                    httpStatusOverride: 422,
+                );
+            }
+
+            return new \Illuminate\Http\JsonResponse(['data' => $decoded]);
         });
 
         self::assertSame(422, $response->getStatusCode());

@@ -111,6 +111,39 @@ final class PhpStanCustomRulesTest extends RuleTestCase
         $errors = $this->gatherAnalyserErrors([$bad]);
         self::assertSame([NoControllerInInfrastructureRule::IDENTIFIER], $this->identifiers($errors));
         self::assertSame(4, $errors[0]->getLine());
+
+        $badMcpStub = $this->writeFixture('modules/crm/Attendance/src/Infrastructure/Mcp/BadAttendanceMcpContributor.php', <<<'PHP'
+            <?php
+            declare(strict_types=1);
+            namespace FlexCrm\Modules\Attendance\Infrastructure\Mcp;
+            final class BadAttendanceMcpContributor {}
+            PHP);
+        self::assertSame(
+            [NoControllerInInfrastructureRule::IDENTIFIER],
+            $this->identifiers($this->gatherAnalyserErrors([$badMcpStub])),
+        );
+
+        $badRoutes = $this->writeFixture('modules/files/Collab/src/Infrastructure/Http/BadEditorProRoutes.php', <<<'PHP'
+            <?php
+            declare(strict_types=1);
+            namespace FlexCrm\Modules\Collab\Infrastructure\Http;
+            final class BadEditorProRoutes {}
+            PHP);
+        self::assertSame(
+            [NoControllerInInfrastructureRule::IDENTIFIER],
+            $this->identifiers($this->gatherAnalyserErrors([$badRoutes])),
+        );
+
+        $badRequest = $this->writeFixture('modules/crm/Workflows/src/Infrastructure/Http/WorkflowRequest.php', <<<'PHP'
+            <?php
+            declare(strict_types=1);
+            namespace FlexCrm\Modules\Workflows\Infrastructure\Http;
+            final class WorkflowRequest {}
+            PHP);
+        self::assertSame(
+            [NoControllerInInfrastructureRule::IDENTIFIER],
+            $this->identifiers($this->gatherAnalyserErrors([$badRequest])),
+        );
     }
 
     public function test_rule_02_no_raw_problem_exception(): void

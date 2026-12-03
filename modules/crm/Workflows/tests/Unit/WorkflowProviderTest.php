@@ -37,15 +37,15 @@ final class WorkflowProviderTest extends TestCase
             self::assertInstanceOf(PgWorkflowRepository::class, $app->make(WorkflowRepository::class));
             $id = '10000000-0000-7000-8000-000000000001';
             foreach ([
-                'POST /definitions/'.$id.'/publish' => 'publish',
-                'POST /templates/'.$id.'/install' => 'install',
-                'POST /approvals/'.$id.'/reject' => 'decide',
-                'POST /approvals/'.$id.'/delegate' => 'delegate',
-                'GET /incidents' => 'incidents',
-            ] as $route => $action) {
+                'POST /definitions/'.$id.'/publish' => 'workflows.definition.publish',
+                'POST /templates/'.$id.'/install' => 'workflows.template.install',
+                'POST /approvals/'.$id.'/reject' => 'workflows.approval.decide',
+                'POST /approvals/'.$id.'/delegate' => 'workflows.approval.delegate',
+                'GET /incidents' => 'workflows.incident.list',
+            ] as $route => $routeName) {
                 [$method, $path] = explode(' ', $route, 2);
                 $matched = $router->getRoutes()->match(Request::create('/api/v1/processes'.$path, $method));
-                self::assertStringEndsWith('@'.$action, $matched->getActionName());
+                self::assertSame($routeName, $matched->getName());
             }
         } finally {
             Facade::clearResolvedInstance('router');

@@ -11,6 +11,7 @@ use FlexCrm\Modules\Access\Application\Ports\EpochFenceRevalidator;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
+use FlexCrm\Modules\Access\Domain\Fls\LeakproofSearchColumnMapper;
 use FlexCrm\Modules\Organization\Contracts\Data\OrgActorContext;
 use FlexCrm\Modules\Organization\Contracts\Search\SearchReadProjector;
 use Illuminate\Database\ConnectionInterface;
@@ -29,7 +30,7 @@ final class FieldPolicySearchReadProjector implements SearchReadProjector
     public function __construct(
         private readonly AccessPipeline $pipeline,
         private readonly FieldPolicyEnforcer $fields,
-        private readonly LeakproofSearchColumnRouter $columns,
+        private readonly LeakproofSearchColumnMapper $columns,
         private readonly EpochFenceRevalidator $fence,
         private readonly ScopedDatabasePort $database,
     ) {}

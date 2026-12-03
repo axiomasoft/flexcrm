@@ -27,6 +27,8 @@ use FlexCrm\Modules\Access\Infrastructure\AzGuard\FlexCrmAccessContext;
 use FlexCrm\Modules\Access\Infrastructure\AzGuard\Panels\FlexCrmAccessPanelProvider;
 use FlexCrm\Modules\Access\Infrastructure\AzGuard\TenantDynamicConnectionResolver;
 use FlexCrm\Modules\Access\Infrastructure\Fls\FieldPolicyEnforcer;
+use FlexCrm\Modules\Access\Contracts\SearchFieldGuard;
+use FlexCrm\Modules\Access\Infrastructure\Fls\AntiOracleQueryAstGuard;
 use FlexCrm\Modules\Access\Infrastructure\Fls\FieldPolicySearchReadProjector;
 use FlexCrm\Modules\Access\Infrastructure\Outbox\OutboxAccessEventPublisher;
 use FlexCrm\Modules\Access\Infrastructure\Quotas\LocalEntityCapLimiter;
@@ -61,6 +63,7 @@ final class AccessControlBindings
         $app->scoped(FlexCrmAccessContext::class);
         $app->scoped(AuthorityWriteRoot::class, AzGuardJointAuthorityWriteRoot::class);
         $app->bind(FieldPolicyEnforcerApi::class, FieldPolicyEnforcer::class);
+        $app->bind(SearchFieldGuard::class, AntiOracleQueryAstGuard::class);
         $app->bind(DynamicPermissionRegistrar::class, PgDynamicPermissionRegistrar::class);
         $app->scoped(SearchReadProjector::class, FieldPolicySearchReadProjector::class);
         $app->bind(EpochFenceRevalidator::class, PgEpochFenceRevalidator::class);

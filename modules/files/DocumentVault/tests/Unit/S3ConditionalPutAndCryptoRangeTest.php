@@ -21,7 +21,12 @@ use FlexCrm\Modules\DocumentVault\Infrastructure\Crypto\FlexCrmKeyManagement;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Crypto\LaravelStreamGrantCodec;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Crypto\SegmentedSecretStreamCipher;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Http\EncryptedStreamResponse;
-use FlexCrm\Modules\DocumentVault\Infrastructure\Http\VaultDownloadController;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\DocumentVault\Application\Actions\IssueDownloadGrantAction;
+use FlexCrm\Modules\DocumentVault\Application\Dtos\FilesExecutionScope;
+use FlexCrm\Modules\DocumentVault\Application\Dtos\IssueDownloadGrantInput;
+use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCrm\Sdk\ValueObjects\UuidV7;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Storage\S3ConditionalPutProbe;
 use GuzzleHttp\Promise\Create;
 use GuzzleHttp\Psr7\Response;
@@ -168,12 +173,37 @@ final class S3ConditionalPutAndCryptoRangeTest extends TestCase
     {
         $repository = $this->createMock(DownloadRepository::class);
         $repository->expects(self::never())->method('authorize');
-        $controller = new VaultDownloadController($this->grants(), $repository, $this->createStub(BlobReader::class));
-        $request = Request::create('/api/v1/files/node/stream?ttl=301');
-        $request->attributes->set(\FlexChassis\Kernel\Scope\ScopeContext::class, FilesTestScope::forCompany());
-        $request->setUserResolver(static fn () => (new User())->setKeyType('string')->forceFill(['id' => FilesTestScope::ACTOR]));
+        $actor = (new User())->setKeyType('string')->forceFill(['id' => FilesTestScope::ACTOR]);
+        $action = new IssueDownloadGrantAction(
+            $this->grants(),
+            $repository,
+            new FilesExecutionScope(FilesTestScope::forCompany(), $actor),
+        );
+        $zero = UuidV7::fromString('00000000-0000-7000-8000-000000000000');
+        $ctx = new OperationContext(
+            accountId: $zero,
+            activeCompanyId: $zero,
+            companyMode: 'company',
+            visibleCompanyIds: [],
+            actorUserId: $zero,
+            activeRoleId: null,
+            orgScopeLtree: null,
+            licensedAppSlots: [],
+            policyEpoch: 1,
+            operationId: $zero,
+            idempotencyKey: null,
+            traceparent: '00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-01',
+            deadlineMonotonicNs: (int) hrtime(true) + 5_000_000_000,
+            channel: 'rest',
+        );
 
-        self::assertSame(422, $controller->issue($request, 'node')->getStatusCode());
+        try {
+            $action->execute(new IssueDownloadGrantInput('node', 301), $ctx);
+            self::fail('TTL 301 must be rejected with 422.');
+        } catch (DomainProblem $problem) {
+            self::assertSame(422, $problem->httpStatus());
+            self::assertSame('invalid_stream_grant_ttl', $problem->errorCode);
+        }
     }
 
     public function testGrantExpiresAndIsBoundToCurrentRole(): void

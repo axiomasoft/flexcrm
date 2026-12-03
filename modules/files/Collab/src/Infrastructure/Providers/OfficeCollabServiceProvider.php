@@ -8,7 +8,6 @@ use FlexChassis\Runtime\TenantSqlGuard;
 use FlexChassis\Wire\Server\AuthorizerInterface;
 use FlexChassis\Wire\Server\EpochFenceReaderInterface;
 use FlexChassis\Wire\Server\WireKernel;
-use FlexCrm\Modules\DocumentVault\Infrastructure\Http\RequireFilesScope;
 use FlexCrm\Modules\Collab\Application\Revocation\Services\FourVectorPermissionVersionService;
 use FlexCrm\Modules\Collab\Contracts\PermissionVersionBumper;
 use FlexCrm\Modules\Collab\Domain\Collaboration\DocumentDriveRepository;
@@ -18,11 +17,10 @@ use FlexCrm\Modules\Collab\Infrastructure\Persistence\Repositories\PgCollaborati
 use FlexCrm\Modules\Collab\Infrastructure\Persistence\Repositories\PgPermissionVersionsRepository;
 use FlexCrm\Modules\Collab\Infrastructure\Persistence\Schema\CollaborationTables;
 use FlexCrm\Modules\Collab\Infrastructure\Redis\RedisCollaborationControl;
-use FlexCrm\Modules\Collab\Infrastructure\Vaulter\BumpPermissionVersionController;
 use FlexCrm\Modules\Collab\Infrastructure\Vaulter\CollaborationSecretsInvariant;
-use FlexCrm\Modules\Collab\Infrastructure\Vaulter\CollaborationTokenController;
 use FlexCrm\Modules\Collab\Infrastructure\Vaulter\OfficeCollabBindings;
 use FlexCrm\Modules\Collab\Infrastructure\Vaulter\ReconcileCollaborationControlCommand;
+use FlexCrm\Modules\Collab\Presentation\Wire\BumpPermissionVersionWireHandler;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Router;
@@ -51,10 +49,9 @@ final class OfficeCollabServiceProvider extends ServiceProvider
             }
         }
         if (!$this->app->routesAreCached()) {
-            $routes->post('/api/v1/docs/{id}/collab-token', CollaborationTokenController::class)
-                ->middleware(['api', 'auth', RequireFilesScope::class])->name('files.collaboration.token');
-            $routes->post(BumpPermissionVersionController::PATH, BumpPermissionVersionController::class)
-                ->middleware(['api'])->name(BumpPermissionVersionController::OPERATION);
+            EditorProEndpointCatalog::registerCollabTokenRoute($routes, $this->app);
+            $routes->post(BumpPermissionVersionWireHandler::PATH, BumpPermissionVersionWireHandler::class)
+                ->middleware(['api'])->name(BumpPermissionVersionWireHandler::OPERATION);
         }
 
         if ($this->app->bound(AuthorizerInterface::class) && $this->app->bound(EpochFenceReaderInterface::class)) {

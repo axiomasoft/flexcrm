@@ -21,8 +21,8 @@ use FlexChassis\Wire\WireProtocol;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\OfficeFilesTransactionContext;
 use FlexCrm\Modules\DocumentVault\Tests\FilesTestScope;
 use FlexCrm\Modules\Collab\Domain\Revocation\FourVector;
-use FlexCrm\Modules\Collab\Infrastructure\Vaulter\BumpPermissionVersionController;
 use FlexCrm\Modules\Collab\Infrastructure\Vaulter\FilesRoomCredentials;
+use FlexCrm\Modules\Collab\Presentation\Wire\BumpPermissionVersionWireHandler;
 use Illuminate\Database\Connection;
 use Illuminate\Contracts\Redis\Factory;
 use Illuminate\Support\Str;
@@ -86,7 +86,7 @@ final class FourVectorRoleSwitchFenceIntegrationTest extends ServiceComponentTes
             $this->createStub(EpochFenceReaderInterface::class),
             static fn (): ScopeContext => OfficeFilesTransactionContext::forCompany($scope),
         ));
-        $operation = new WireOperation(BumpPermissionVersionController::OPERATION, 'POST', BumpPermissionVersionController::PATH);
+        $operation = new WireOperation(BumpPermissionVersionWireHandler::OPERATION, 'POST', BumpPermissionVersionWireHandler::PATH);
         $context = WireContext::fromClaims(array_replace(WireFixture::claims(), [
             'account_id' => $scope->accountId, 'company_id' => $scope->scopeId, 'incarnation' => $scope->incarnation,
             'actor_id' => $scope->actorId, 'active_role_id' => $scope->activeRoleId, 'active_role_slug' => $scope->activeRoleSlug,

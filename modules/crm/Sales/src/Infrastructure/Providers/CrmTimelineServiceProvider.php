@@ -9,15 +9,16 @@ use FlexCrm\Modules\Sales\Application\Activity\Ports\ActivityRepository;
 use FlexCrm\Modules\Sales\Application\Analytics\Ports\{ActivityRollup, AnalyticsRepository};
 use FlexCrm\Modules\Sales\Application\Conversation\Ports\ConversationRepository;
 use FlexCrm\Modules\Sales\Application\Health\Ports\AccountHealthRepository;
+use FlexCrm\Modules\Sales\Application\Ports\InboundConversationResolution;
 use FlexCrm\Modules\Sales\Application\Timeline\Ports\{TimelineReader, TimelineRelatedRecords};
 use FlexCrm\Modules\Sales\Application\Wakeups\Ports\{CrmWakeupRepository, RelationsSweep};
 use FlexCrm\Modules\Sales\Application\Wakeups\Services\CrmWakeupHandlerFactory;
 use FlexCrm\Modules\Sales\Contracts\MeetingActivitySync;
 use FlexCrm\Modules\Sales\Contracts\TimelineWriter;
-use FlexCrm\Modules\Sales\Infrastructure\Consumers\{ConsumeTimelineEventsCommand, CrmConversationWireController};
+use FlexCrm\Modules\Sales\Infrastructure\Consumers\{ConsumeTimelineEventsCommand, PgInboundConversationResolution};
 use FlexCrm\Modules\Sales\Infrastructure\Partitions\DetachTimelinePartitionsCommand;
 use FlexCrm\Modules\Sales\Infrastructure\Persistence\Repositories as Pg;
-use FlexCrm\Modules\Sales\Presentation\Wire\CrmWireOperationCatalog;
+use FlexCrm\Modules\Sales\Presentation\Wire\{CrmWireEndpointController, CrmWireOperationCatalog};
 use FlexCrm\Modules\Tasks\Domain\Wakeup\WakeupTypeRegistry;
 use Illuminate\Foundation\Application;
 use Illuminate\Http\Request;
@@ -40,6 +41,7 @@ final class CrmTimelineServiceProvider extends ServiceProvider
             AccountHealthRepository::class => Pg\PgAccountHealthRepository::class,
             CrmWakeupRepository::class => Pg\PgCrmWakeupRepository::class,
             RelationsSweep::class => Pg\PgRelationsSweepRepository::class,
+            InboundConversationResolution::class => PgInboundConversationResolution::class,
         ] as $port => $repository) {
             $this->app->bind($port, $repository);
         }
@@ -52,7 +54,7 @@ final class CrmTimelineServiceProvider extends ServiceProvider
         }
         $this->app->extend('crm.tenancy.http_admission', static fn (callable $admit, Application $app): callable =>
             static fn (Request $request) => $request->isMethod('POST') && $app->make(CrmWireOperationCatalog::class)->operation($request->getPathInfo()) !== null
-                ? $app->make(CrmConversationWireController::class)->admit($request)
+                ? $app->make(CrmWireEndpointController::class)->admit($request)
                 : $admit($request));
     }
 
@@ -69,7 +71,7 @@ final class CrmTimelineServiceProvider extends ServiceProvider
         $this->loadRoutesFrom(__DIR__.'/../../Application/Timeline/routes.php');
         if (!$this->app->routesAreCached()) {
             foreach ($this->app->make(CrmWireOperationCatalog::class)->operations() as $operation) {
-                Route::post($operation->path, CrmConversationWireController::class)->name($operation->name);
+                Route::post($operation->path, CrmWireEndpointController::class)->name($operation->name);
             }
         }
     }

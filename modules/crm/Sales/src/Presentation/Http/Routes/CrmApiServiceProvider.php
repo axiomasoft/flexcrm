@@ -17,7 +17,6 @@ use FlexCrm\Modules\Sales\Presentation\Http\Controllers\ConvertConversationContr
 use FlexCrm\Modules\Sales\Presentation\Http\Controllers\DealQuoteController;
 use FlexCrm\Modules\Sales\Presentation\Http\Controllers\RelationController;
 use FlexCrm\Modules\Sales\Presentation\Http\Controllers\UnsubscribeController;
-use FlexCrm\Modules\Sales\Presentation\Mcp\CrmMcpToolContributor;
 use FlexCrm\Modules\Sales\Presentation\Wire\CrmWireOperationCatalog;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
@@ -26,7 +25,6 @@ final class CrmApiServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        $this->app->tag(CrmMcpToolContributor::class, 'crm.mcp_tool_contributors');
         $this->app->singleton(CrmWireOperationCatalog::class, CrmWireOperationCatalog::load(...));
         $this->app->bind(MarketingConsentStore::class, PgMarketingConsentStore::class);
         $this->app->bind(UnsubscribeTokenResolver::class, EncryptedUnsubscribeTokens::class);

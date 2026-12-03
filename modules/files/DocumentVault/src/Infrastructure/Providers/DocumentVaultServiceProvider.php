@@ -6,13 +6,14 @@ namespace FlexCrm\Modules\DocumentVault\Infrastructure\Providers;
 
 use FlexChassis\Runtime\TenantSqlGuard;
 use FlexCrm\Modules\DocumentVault\Domain\Custody\BlobRetention;
-use FlexCrm\Modules\DocumentVault\Infrastructure\Http\FilesVaultRoutes;
+use FlexCrm\Modules\DocumentVault\Infrastructure\Providers\DocumentVaultEndpointCatalog;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Storage\S3ConditionalPutProbe;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\FilesVaultBindings;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\VaulterCoreTables;
 use FlexCrm\Modules\DocumentVault\Presentation\Console\S3ConditionalPutSelfTestCommand;
 use FlexCrm\Modules\DocumentVault\Presentation\Console\VerifyRecoveryCommand;
 use Illuminate\Console\Events\CommandStarting;
+use Illuminate\Routing\Router;
 use Illuminate\Support\ServiceProvider;
 
 final class DocumentVaultServiceProvider extends ServiceProvider
@@ -45,7 +46,7 @@ final class DocumentVaultServiceProvider extends ServiceProvider
         }
 
         if (!$this->app->routesAreCached()) {
-            FilesVaultRoutes::register();
+            DocumentVaultEndpointCatalog::register($this->app->make(Router::class), $this->app);
         }
 
         $this->commands([S3ConditionalPutSelfTestCommand::class, VerifyRecoveryCommand::class]);

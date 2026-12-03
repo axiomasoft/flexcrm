@@ -65,10 +65,6 @@ final class MessengerFeaturesServiceProvider extends ServiceProvider
             $app->make(PgAccessEpochFence::class),
             $app->make(MessengerSubjectErasureHandler::class),
         ));
-        $app->tag([
-            \FlexCrm\Modules\Messenger\Infrastructure\Mcp\MessengerMcpToolContributor::class,
-            \FlexCrm\Modules\Notifications\Infrastructure\Mcp\NotificationsMcpToolContributor::class,
-        ], 'flexcrm.ai.mcp_tool_contributors');
     }
 
     public function boot(QueueRegistry $queue): void

@@ -18,6 +18,7 @@ use FlexCrm\Modules\Tasks\Infrastructure\Persistence\Repositories\PgRecurrenceRe
 use FlexCrm\Modules\Tasks\Infrastructure\Persistence\Repositories\PgTaskTemplateRepository;
 use FlexCrm\Modules\Tasks\Infrastructure\Recurrence\OutboxRecurrenceInstancePublisher;
 use FlexCrm\Modules\Tasks\Infrastructure\Recurrence\RRuleDateExpander;
+use Illuminate\Routing\Router;
 use Illuminate\Support\ServiceProvider;
 
 final class TasksAdvancedServiceProvider extends ServiceProvider
@@ -44,6 +45,6 @@ final class TasksAdvancedServiceProvider extends ServiceProvider
                 $tenant->register($connection, 'tasks', $table, 'company_id');
             }
         }
-        $this->loadRoutesFrom(__DIR__.'/../Persistence/Http/tasks-advanced-routes.php');
+        TasksEndpointCatalog::registerAdvanced($this->app->make(Router::class), $this->app);
     }
 }

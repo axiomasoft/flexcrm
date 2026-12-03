@@ -20,7 +20,12 @@ final class WorkflowHttpBoundary
             return $next($request);
         } catch (DomainProblem|WireError $error) {
             $status = ($error instanceof DomainProblem ? $error->httpStatus() : $error->status);
-            $code = $error->errorCode;
+            $code = $error instanceof DomainProblem && str_starts_with($error->errorCode, 'protocol.')
+                ? 'validation_failed'
+                : $error->errorCode;
+            if ($error instanceof DomainProblem && str_starts_with($error->errorCode, 'protocol.')) {
+                $status = 422;
+            }
         } catch (QueryException $query) {
             [$status, $code] = match ($query->errorInfo[0] ?? null) {
                 '55P03', '40001', '40P01' => [409, 'command_in_progress'],

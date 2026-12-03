@@ -37,6 +37,8 @@ use FlexCrm\Modules\Workflows\Infrastructure\StateMachine\WorkflowStateMachine;
 use FlexCrm\Modules\Organization\Application\Ports\OrgOutbox;
 use FlexCrm\Modules\Tasks\Application\Wakeup\Services\WakeupDispatcher;
 use FlexCrm\Modules\Tasks\Domain\Wakeup\WakeupTypeRegistry as Wakeup;
+use FlexCrm\Modules\Workflows\Infrastructure\Providers\WorkflowEndpointCatalog;
+use Illuminate\Routing\Router;
 use Illuminate\Support\ServiceProvider;
 
 final class WorkflowsServiceProvider extends ServiceProvider
@@ -59,10 +61,7 @@ final class WorkflowsServiceProvider extends ServiceProvider
             $this->app->bind($port, $adapter);
         }
         $this->app->bindIf(SmartProcessVerticalRegistry::class, DefaultVerticalRegistry::class);
-        foreach ([
-            Wakeup::ApprovalSla, Wakeup::ApprovalEscalate, Wakeup::IncidentRetry,
-            Wakeup::TimerFire, Wakeup::DeactivatedReroute, Wakeup::StepResume,
-        ] as $type) {
+        foreach ([Wakeup::ApprovalSla, Wakeup::ApprovalEscalate, Wakeup::IncidentRetry, Wakeup::TimerFire, Wakeup::DeactivatedReroute, Wakeup::StepResume] as $type) {
             $key = WorkflowWakeupHandler::class.':'.$type->value;
             $this->app->bind($key, static fn ($app) => $app->makeWith(WorkflowWakeupHandler::class, ['registeredType' => $type]));
             $this->app->tag($key, 'crm.processes.wakeup_handlers');
@@ -77,10 +76,9 @@ final class WorkflowsServiceProvider extends ServiceProvider
     public function boot(TenantSqlGuard $guard): void
     {
         foreach (WorkflowRecord::cases() as $record) {
-            foreach (['tenant', 'tenant_queue'] as $connection) {
-                $guard->register($connection, 'tasks', $record->value, 'company_id');
-            }
+            $guard->register('tenant', 'tasks', $record->value, 'company_id');
+            $guard->register('tenant_queue', 'tasks', $record->value, 'company_id');
         }
-        $this->loadRoutesFrom(__DIR__.'/../Persistence/Http/process-routes.php');
+        WorkflowEndpointCatalog::register($this->app->make(Router::class), $this->app);
     }
 }

@@ -14,8 +14,8 @@ use FlexCrm\Modules\Collab\Domain\Exchange\DocxSource;
 use FlexCrm\Modules\Collab\Domain\Exchange\UnsafeDocx;
 use FlexCrm\Modules\Collab\Infrastructure\EditorPro\EmbeddedDocxCli;
 use FlexCrm\Modules\Collab\Infrastructure\EditorPro\GuardDocxArchive;
-use FlexCrm\Modules\Collab\Infrastructure\EditorPro\Http\DocxExchangeController;
-use FlexCrm\Modules\Collab\Infrastructure\EditorPro\Http\QueueDocxRequest;
+use FlexCrm\Modules\Collab\Presentation\Streaming\DownloadDocxArtifactController;
+use FlexCrm\Modules\Collab\Presentation\Streaming\Requests\QueueDocxUploadRequest;
 use Illuminate\Auth\GenericUser;
 use Illuminate\Contracts\Auth\Access\Authorizable;
 use Illuminate\Database\DatabaseManager;
@@ -68,8 +68,8 @@ final class DocxZipArchiveGuardSecurityTest extends TestCase
             $jobs->expects(self::never())->method('register');
             $artifacts = $this->createMock(DocxArtifactStore::class);
             $artifacts->expects(self::never())->method('store');
-            $controller = new DocxExchangeController(new QueueDocxExchangeAction($jobs, $artifacts, $guard), $jobs, $artifacts);
-            $request = new QueueDocxRequest(files: ['file' => new UploadedFile($path, 'document.docx', test: true)]);
+            $controller = new DownloadDocxArtifactController(new QueueDocxExchangeAction($jobs, $artifacts, $guard), $jobs, $artifacts);
+            $request = new QueueDocxUploadRequest(files: ['file' => new UploadedFile($path, 'document.docx', test: true)]);
             $request->attributes->set(ScopeContext::class, FilesTestScope::forCompany());
             $request->setUserResolver(static fn () => new class(['id' => FilesTestScope::ACTOR]) extends GenericUser implements Authorizable {
                 public function can($abilities, $arguments = []): bool
@@ -81,7 +81,7 @@ final class DocxZipArchiveGuardSecurityTest extends TestCase
             $request->setValidator(new Validator(new Translator(new ArrayLoader(), 'en'), ['idempotency_key' => 'import-fixture'], ['idempotency_key' => 'required']));
 
             try {
-                $controller->store($request, (string) Str::uuid7());
+                $controller->import($request, (string) Str::uuid7());
                 self::fail('The import endpoint accepted an unsafe archive.');
             } catch (UnprocessableEntityHttpException $failure) {
                 self::assertSame(422, $failure->getStatusCode());

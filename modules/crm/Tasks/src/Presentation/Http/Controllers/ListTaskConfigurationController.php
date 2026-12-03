@@ -10,7 +10,6 @@ use FlexCrm\Modules\Tasks\Application\Recurrence\Services\RecurrenceRuleService;
 use FlexCrm\Modules\Tasks\Application\Task\Services\TaskAccess;
 use FlexCrm\Modules\Tasks\Application\Template\Services\TaskTemplateService;
 use FlexCrm\Modules\Tasks\Domain\Task\TaskRuleViolation;
-use FlexCrm\Modules\Tasks\Infrastructure\Persistence\Http\TaskRequest;
 use FlexChassis\Wire\WireError;
 use Illuminate\Database\Connection;
 use Illuminate\Http\JsonResponse;
@@ -35,7 +34,7 @@ final readonly class ListTaskConfigurationController
     {
         $after = $request->query('after');
         if ($after !== null && !Str::isUuid($after)) {
-            throw TaskRequest::invalid();
+            throw new WireError('validation_failed', 422, 'Invalid task input.');
         }
         $grant = $this->access->prepare($permission, [], feature: $feature, collection: true);
         $ids = $this->access->execute($grant, static fn (Connection $db): array => $db->table('tasks.'.$table)
@@ -53,6 +52,6 @@ final readonly class ListTaskConfigurationController
             }
         }
 
-        return TaskRequest::json($items);
+        return new JsonResponse(['data' => $items], 200, ['Cache-Control' => 'no-store']);
     }
 }

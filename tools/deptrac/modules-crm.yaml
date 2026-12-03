@@ -27,6 +27,12 @@ deptrac:
     - name: Sales_Internal
       collectors:
         - { type: classLike, value: '^FlexCrm\\Modules\\Sales\\(?!Contracts\\)' }
+    - name: Projects_Contracts
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Modules\\Projects\\Contracts\\' }
+    - name: Projects_Internal
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Modules\\Projects\\(?!Contracts\\)' }
     - name: Tasks_Contracts
       collectors:
         - { type: classLike, value: '^FlexCrm\\Modules\\Tasks\\Contracts\\' }
@@ -78,6 +84,8 @@ deptrac:
     VerticalHost_Internal: [VerticalHost_Contracts, Organization_Contracts, Access_Contracts]
     Sales_Contracts: []
     Sales_Internal: [Sales_Contracts, Organization_Contracts, Access_Contracts]
+    Projects_Contracts: []
+    Projects_Internal: [Projects_Contracts, Organization_Contracts, Access_Contracts, Tasks_Contracts]
     Tasks_Contracts: []
     Tasks_Internal: [Tasks_Contracts, Organization_Contracts, Access_Contracts, Sales_Contracts]
     SmartProcesses_Contracts: []

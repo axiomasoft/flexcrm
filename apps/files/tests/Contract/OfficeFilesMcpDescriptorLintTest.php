@@ -5,8 +5,6 @@ declare(strict_types=1);
 namespace FlexCrm\Tests\OfficeFiles\Contract;
 
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
-use FlexCrm\Modules\DocumentVault\Presentation\Mcp\FilesMcpToolContributor;
-use Illuminate\Contracts\Foundation\Application;
 use Opis\JsonSchema\Errors\ErrorFormatter;
 use Opis\JsonSchema\Validator;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -14,7 +12,6 @@ use PHPUnit\Framework\TestCase;
 use stdClass;
 
 require_once dirname(__DIR__, 4).'/packages/runtime/src/bootstrap.php';
-require_once dirname(__DIR__, 4).'/modules/files/DocumentVault/src/Presentation/Mcp/FilesMcpToolContributor.php';
 
 final class OfficeFilesMcpDescriptorLintTest extends TestCase
 {
@@ -39,12 +36,23 @@ final class OfficeFilesMcpDescriptorLintTest extends TestCase
 
     private const CONFIRMED = ['office_commit_patch', 'files_create_folder', 'files_render_template', 'files_update_node_grant'];
 
-    public function testContributorExportsExactlyThePublishedDescriptors(): void
+    public function testPublishedCatalogExportsExactlyTheExpectedDescriptors(): void
     {
-        $app = $this->createStub(Application::class);
-        $app->method('basePath')->willReturnCallback(static fn (string $path): string => self::ROOT.'/apps/files/'.$path);
-        $catalog = new FilesMcpToolContributor($app, new JcsCanonicalizer());
-        $published = $catalog->descriptors();
+        $canonicalizer = new JcsCanonicalizer();
+        $raw = file_get_contents(self::ROOT.'/contracts/files/mcp-tools.json');
+        self::assertIsString($raw);
+        $descriptors = json_decode($canonicalizer->canonicalize($raw, zeroFloat: true), flags: JSON_THROW_ON_ERROR);
+        self::assertIsArray($descriptors);
+
+        $published = [];
+        foreach ($descriptors as $definition) {
+            self::assertInstanceOf(stdClass::class, $definition);
+            $contract = clone $definition;
+            unset($contract->contract_hash);
+            $canonical = $canonicalizer->canonicalize(json_encode($contract, JSON_THROW_ON_ERROR), zeroFloat: true);
+            self::assertSame('sha-256:'.hash('sha256', $canonical), $definition->contract_hash);
+            $published[$definition->name] = $definition;
+        }
 
         self::assertSame(array_keys(self::RISK), array_keys(array_intersect_key(self::RISK, $published)));
         self::assertCount(14, $published);

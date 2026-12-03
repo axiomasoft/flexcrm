@@ -22,14 +22,14 @@ use FlexCrm\Modules\Tasks\Domain\Task\TaskRules;
 use FlexCrm\Modules\Tasks\Domain\Task\TaskSnapshot;
 use FlexCrm\Modules\Tasks\Domain\Task\TaskTransition;
 use FlexCrm\Modules\Tasks\Domain\TimeLog\ActiveTimer;
-use FlexCrm\Modules\Tasks\Infrastructure\Persistence\Http\ParticipantController;
-use FlexCrm\Modules\Tasks\Infrastructure\Persistence\Http\PlanningController;
-use FlexCrm\Modules\Tasks\Infrastructure\Persistence\Http\RequiresPermission;
-use FlexCrm\Modules\Tasks\Infrastructure\Persistence\Http\TaskController;
+use FlexCrm\Modules\Tasks\Application\Actions\AddTaskCoassigneeAction;
+use FlexCrm\Modules\Tasks\Application\Actions\CreateStageAction;
+use FlexCrm\Modules\Tasks\Application\Actions\CreateTaskAction;
+use FlexCrm\Modules\Tasks\Application\Queries\ListTasksQuery;
+use FlexCrm\Sdk\Attributes\RequiresEntitlement;
+use FlexCrm\Sdk\Attributes\RequiresPermission;
 use FlexCrm\Modules\Tasks\Infrastructure\Persistence\Http\TasksHttpBoundary;
-use FlexChassis\Kernel\Entitlements\RequiresEntitlement;
 use ReflectionClass;
-use ReflectionMethod;
 use Illuminate\Database\Connection;
 use Illuminate\Http\Request;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -164,11 +164,15 @@ final class TasksCoreRulesTest extends TestCase
 
     public function testControllersCarryExplicitPermissionAndEntitlementAttributesAndBoundaryRendersRetryableViolations(): void
     {
-        foreach ([TaskController::class, PlanningController::class, ParticipantController::class] as $controller) {
-            foreach ((new ReflectionClass($controller))->getMethods(ReflectionMethod::IS_PUBLIC) as $method) {
-                self::assertNotSame([], $method->getAttributes(RequiresPermission::class), $controller.'::'.$method->getName());
-                self::assertNotSame([], $method->getAttributes(RequiresEntitlement::class), $controller.'::'.$method->getName());
-            }
+        foreach ([
+            CreateTaskAction::class,
+            ListTasksQuery::class,
+            CreateStageAction::class,
+            AddTaskCoassigneeAction::class,
+        ] as $operation) {
+            $reflection = new ReflectionClass($operation);
+            self::assertNotSame([], $reflection->getAttributes(RequiresPermission::class), $operation);
+            self::assertNotSame([], $reflection->getAttributes(RequiresEntitlement::class), $operation);
         }
 
         $response = (new TasksHttpBoundary())->handle(

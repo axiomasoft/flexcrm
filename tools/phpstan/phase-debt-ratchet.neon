@@ -49,15 +49,6 @@ parameters:
             path: ../../apps/files/bootstrap/providers.php
             count: 2
 
-        # [E4.4 / E8.1] Legacy controllers & HTTP endpoints inside modules/files/**/Infrastructure (21 files moved to Presentation in Phase 05/08)
-        -
-            identifier: flexcrm.arch.controllerInInfrastructure
-            paths:
-                - ../../modules/files/DocumentVault/src/Infrastructure/*
-                - ../../modules/files/Collab/src/Infrastructure/*
-                - ../../modules/files/Spreadsheets/src/Infrastructure/*
-                - ../../modules/files/DocumentTemplates/src/Infrastructure/*
-            reportUnmatched: false
 
         # [E6.1] Legacy hardcoded role slugs in modules/crm/Access & modules/crm/Organization prior to PermissionCatalogContributor
         -

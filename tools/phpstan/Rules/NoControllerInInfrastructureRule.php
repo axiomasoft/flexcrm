@@ -42,7 +42,7 @@ final class NoControllerInInfrastructureRule implements Rule
         }
 
         $shortName = $node->name->toString();
-        $forbiddenByName = preg_match('/(?:Controller|RouteRegistrar|Routes|FormRequest|McpToolContributor)\z/', $shortName) === 1
+        $forbiddenByName = preg_match('/(?:Controller|RouteRegistrar|Routes|FormRequest|Mcp(?:Tool)?Contributor)\z/', $shortName) === 1
             || (str_ends_with($shortName, 'Route') && ! str_ends_with($shortName, 'Router'))
             || (str_ends_with($shortName, 'Request') && (
                 preg_match('/\\\\Http(?:\\\\|$)/', $namespace) === 1
@@ -103,7 +103,12 @@ final class NoControllerInInfrastructureRule implements Rule
 
         foreach ($node->implements as $iface) {
             $resolved = $scope->resolveName($iface);
-            if (str_ends_with($resolved, '\\McpToolContributor') || $resolved === 'McpToolContributor') {
+            if (
+                str_ends_with($resolved, '\\McpToolContributor')
+                || $resolved === 'McpToolContributor'
+                || str_ends_with($resolved, '\\McpContributor')
+                || $resolved === 'McpContributor'
+            ) {
                 return true;
             }
         }

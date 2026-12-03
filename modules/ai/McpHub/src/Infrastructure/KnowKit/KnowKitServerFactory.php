@@ -36,12 +36,12 @@ final readonly class KnowKitServerFactory
      * @param array<string, string> $headers
      * @return array{status: int, headers: array<string, string>, body: array<string, mixed>}
      */
-    public function handle(McpPrincipal $principal, RequestToolSlot $tools, array $envelope, array $headers): array
+    public function handle(McpPrincipal $principal, ToolSlotRequest $tools, array $envelope, array $headers): array
     {
         return $this->make($principal, $tools)->handleHttp($envelope, $headers);
     }
 
-    private function make(McpPrincipal $principal, RequestToolSlot $tools): StatelessMcpServer
+    private function make(McpPrincipal $principal, ToolSlotRequest $tools): StatelessMcpServer
     {
         if ($this->serverClass !== StatelessMcpServer::class || $this->slot !== McpToolSlot::SLOT_NAME) {
             throw new LogicException('Invalid upstream MCP server or slot binding.');

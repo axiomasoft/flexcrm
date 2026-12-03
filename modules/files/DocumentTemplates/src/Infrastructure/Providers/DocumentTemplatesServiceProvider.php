@@ -16,7 +16,6 @@ use FlexCrm\Modules\DocumentTemplates\Domain\Template\TemplateCatalog;
 use FlexCrm\Modules\DocumentTemplates\Domain\Template\TemplateSourceReader;
 use FlexCrm\Modules\DocumentTemplates\Infrastructure\LibreOffice\DualTrackDocumentRenderer;
 use FlexCrm\Modules\DocumentTemplates\Infrastructure\Persistence\FilesDocumentTemplates;
-use FlexCrm\Modules\DocumentTemplates\Infrastructure\Persistence\Http\DocumentTemplateRoutes;
 use FlexCrm\Modules\DocumentTemplates\Infrastructure\Persistence\RenderQueue;
 use FlexCrm\Modules\DocumentTemplates\Infrastructure\Persistence\Repositories\PgRenderJobs;
 use FlexCrm\Modules\DocumentTemplates\Infrastructure\Persistence\Repositories\PgRenderLegalHoldRecorder;
@@ -55,7 +54,7 @@ final class DocumentTemplatesServiceProvider extends ServiceProvider
         $queue->register(RenderQueue::TYPE, fn (array $payload) =>
             RenderQueue::handle($this->app->make(RunDocumentRenderAction::class), $payload));
         if ($this->app instanceof Application && !$this->app->routesAreCached()) {
-            DocumentTemplateRoutes::register($router);
+            DocumentTemplatesEndpointCatalog::register($router, $this->app);
         }
     }
 }

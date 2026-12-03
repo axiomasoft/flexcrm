@@ -1,0 +1,260 @@
+<?php
+
+declare(strict_types=1);
+
+namespace FlexCrm\Modules\Tasks\Infrastructure\Providers;
+
+use FlexChassis\Runtime\Http\OperationRouteRegistrar;
+use FlexCrm\Modules\Projects\Application\Actions\CreateProjectAction;
+use FlexCrm\Modules\Projects\Application\Actions\DeleteProjectAction;
+use FlexCrm\Modules\Projects\Application\Actions\UpdateProjectAction;
+use FlexCrm\Modules\Projects\Application\Dtos\CreateProjectInput;
+use FlexCrm\Modules\Projects\Application\Dtos\DeleteProjectInput;
+use FlexCrm\Modules\Projects\Application\Dtos\GetProjectInput;
+use FlexCrm\Modules\Projects\Application\Dtos\ListProjectsInput;
+use FlexCrm\Modules\Projects\Application\Dtos\UpdateProjectInput;
+use FlexCrm\Modules\Projects\Application\Queries\GetProjectQuery;
+use FlexCrm\Modules\Projects\Application\Queries\ListProjectsQuery;
+use FlexCrm\Modules\Tasks\Application\Actions\AcceptTaskAction;
+use FlexCrm\Modules\Tasks\Application\Actions\AddTaskChecklistItemAction;
+use FlexCrm\Modules\Tasks\Application\Actions\AddTaskCoassigneeAction;
+use FlexCrm\Modules\Tasks\Application\Actions\AddTaskWatcherAction;
+use FlexCrm\Modules\Tasks\Application\Actions\CancelTaskAction;
+use FlexCrm\Modules\Tasks\Application\Actions\CompleteTaskAction;
+use FlexCrm\Modules\Tasks\Application\Actions\CreateSprintAction;
+use FlexCrm\Modules\Tasks\Application\Actions\CreateStageAction;
+use FlexCrm\Modules\Tasks\Application\Actions\CreateTaskAction;
+use FlexCrm\Modules\Tasks\Application\Actions\CreateTaskDependencyAction;
+use FlexCrm\Modules\Tasks\Application\Actions\CreateTaskRecurrenceAction;
+use FlexCrm\Modules\Tasks\Application\Actions\CreateTaskTemplateAction;
+use FlexCrm\Modules\Tasks\Application\Actions\CreateTaskTypeAction;
+use FlexCrm\Modules\Tasks\Application\Actions\DeleteSprintAction;
+use FlexCrm\Modules\Tasks\Application\Actions\DeleteStageAction;
+use FlexCrm\Modules\Tasks\Application\Actions\DeleteTaskAction;
+use FlexCrm\Modules\Tasks\Application\Actions\DeleteTaskDependencyAction;
+use FlexCrm\Modules\Tasks\Application\Actions\DeleteTaskRecurrenceAction;
+use FlexCrm\Modules\Tasks\Application\Actions\DeleteTaskTemplateAction;
+use FlexCrm\Modules\Tasks\Application\Actions\DeleteTaskTypeAction;
+use FlexCrm\Modules\Tasks\Application\Actions\InstantiateTaskTemplateAction;
+use FlexCrm\Modules\Tasks\Application\Actions\PauseTaskAction;
+use FlexCrm\Modules\Tasks\Application\Actions\RejectTaskAction;
+use FlexCrm\Modules\Tasks\Application\Actions\RemoveTaskChecklistItemAction;
+use FlexCrm\Modules\Tasks\Application\Actions\RemoveTaskCoassigneeAction;
+use FlexCrm\Modules\Tasks\Application\Actions\RemoveTaskWatcherAction;
+use FlexCrm\Modules\Tasks\Application\Actions\ResumeTaskAction;
+use FlexCrm\Modules\Tasks\Application\Actions\StartTaskAction;
+use FlexCrm\Modules\Tasks\Application\Actions\StartTaskTimerAction;
+use FlexCrm\Modules\Tasks\Application\Actions\StopTaskTimerAction;
+use FlexCrm\Modules\Tasks\Application\Actions\SubmitTaskAction;
+use FlexCrm\Modules\Tasks\Application\Actions\ToggleTaskChecklistItemAction;
+use FlexCrm\Modules\Tasks\Application\Actions\UpdateSprintAction;
+use FlexCrm\Modules\Tasks\Application\Actions\UpdateStageAction;
+use FlexCrm\Modules\Tasks\Application\Actions\UpdateTaskAction;
+use FlexCrm\Modules\Tasks\Application\Actions\UpdateTaskRecurrenceAction;
+use FlexCrm\Modules\Tasks\Application\Actions\UpdateTaskTemplateAction;
+use FlexCrm\Modules\Tasks\Application\Actions\UpdateTaskTypeAction;
+use FlexCrm\Modules\Tasks\Application\Dtos\AddChecklistItemInput;
+use FlexCrm\Modules\Tasks\Application\Dtos\CreateSprintInput;
+use FlexCrm\Modules\Tasks\Application\Dtos\CreateStageInput;
+use FlexCrm\Modules\Tasks\Application\Dtos\CreateTaskDependencyInput;
+use FlexCrm\Modules\Tasks\Application\Dtos\CreateTaskInput;
+use FlexCrm\Modules\Tasks\Application\Dtos\CreateTaskRecurrenceInput;
+use FlexCrm\Modules\Tasks\Application\Dtos\CreateTaskTemplateInput;
+use FlexCrm\Modules\Tasks\Application\Dtos\CreateTaskTypeInput;
+use FlexCrm\Modules\Tasks\Application\Dtos\DeletePlanningRecordInput;
+use FlexCrm\Modules\Tasks\Application\Dtos\DeleteTaskDependencyInput;
+use FlexCrm\Modules\Tasks\Application\Dtos\DeleteTaskInput;
+use FlexCrm\Modules\Tasks\Application\Dtos\DeleteTaskRecurrenceInput;
+use FlexCrm\Modules\Tasks\Application\Dtos\DeleteTaskTemplateInput;
+use FlexCrm\Modules\Tasks\Application\Dtos\GetPlanningRecordInput;
+use FlexCrm\Modules\Tasks\Application\Dtos\GetTaskInput;
+use FlexCrm\Modules\Tasks\Application\Dtos\GetTaskKpiPerformanceInput;
+use FlexCrm\Modules\Tasks\Application\Dtos\GetTaskRecurrenceInput;
+use FlexCrm\Modules\Tasks\Application\Dtos\GetTaskTemplateInput;
+use FlexCrm\Modules\Tasks\Application\Dtos\InstantiateTaskTemplateInput;
+use FlexCrm\Modules\Tasks\Application\Dtos\ListPlanningRecordsInput;
+use FlexCrm\Modules\Tasks\Application\Dtos\ListTasksInput;
+use FlexCrm\Modules\Tasks\Application\Dtos\RemoveChecklistItemInput;
+use FlexCrm\Modules\Tasks\Application\Dtos\RemoveTaskParticipantInput;
+use FlexCrm\Modules\Tasks\Application\Dtos\StartTaskTimerInput;
+use FlexCrm\Modules\Tasks\Application\Dtos\StopTaskTimerInput;
+use FlexCrm\Modules\Tasks\Application\Dtos\TaskParticipantInput;
+use FlexCrm\Modules\Tasks\Application\Dtos\ToggleChecklistItemInput;
+use FlexCrm\Modules\Tasks\Application\Dtos\TransitionTaskInput;
+use FlexCrm\Modules\Tasks\Application\Dtos\UpdateSprintInput;
+use FlexCrm\Modules\Tasks\Application\Dtos\UpdateStageInput;
+use FlexCrm\Modules\Tasks\Application\Dtos\UpdateTaskInput;
+use FlexCrm\Modules\Tasks\Application\Dtos\UpdateTaskRecurrenceInput;
+use FlexCrm\Modules\Tasks\Application\Dtos\UpdateTaskTemplateInput;
+use FlexCrm\Modules\Tasks\Application\Dtos\UpdateTaskTypeInput;
+use FlexCrm\Modules\Tasks\Application\Queries\GetSprintQuery;
+use FlexCrm\Modules\Tasks\Application\Queries\GetStageQuery;
+use FlexCrm\Modules\Tasks\Application\Queries\GetTaskKpiPerformanceQuery;
+use FlexCrm\Modules\Tasks\Application\Queries\GetTaskQuery;
+use FlexCrm\Modules\Tasks\Application\Queries\GetTaskRecurrenceQuery;
+use FlexCrm\Modules\Tasks\Application\Queries\GetTaskTemplateQuery;
+use FlexCrm\Modules\Tasks\Application\Queries\GetTaskTypeQuery;
+use FlexCrm\Modules\Tasks\Application\Queries\ListSprintsQuery;
+use FlexCrm\Modules\Tasks\Application\Queries\ListStagesQuery;
+use FlexCrm\Modules\Tasks\Application\Queries\ListTasksQuery;
+use FlexCrm\Modules\Tasks\Application\Queries\ListTaskTypesQuery;
+use FlexCrm\Modules\Tasks\Infrastructure\Persistence\Http\TasksHttpBoundary;
+use FlexCrm\Modules\Tasks\Presentation\Http\Controllers\ListTaskConfigurationController;
+use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCrm\Sdk\ValueObjects\UuidV7;
+use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Http\Request;
+use Illuminate\Routing\Router;
+
+final class TasksEndpointCatalog
+{
+    public static function registerCore(Router $router, Application $app): void
+    {
+        self::loadProjectsClasses();
+
+        $readSpecs = [
+            ['method' => 'GET', 'path' => 'tasks', 'handler' => ListTasksQuery::class, 'input' => ListTasksInput::class, 'operation_id' => 'tasks.task.list', 'envelope_key' => 'data'],
+            ['method' => 'GET', 'path' => 'tasks/{id}', 'handler' => GetTaskQuery::class, 'input' => GetTaskInput::class, 'operation_id' => 'tasks.task.get', 'envelope_key' => 'data', 'where_uuid' => ['id']],
+            ['method' => 'GET', 'path' => 'kpi/performance', 'handler' => GetTaskKpiPerformanceQuery::class, 'input' => GetTaskKpiPerformanceInput::class, 'operation_id' => 'tasks.kpi.performance', 'envelope_key' => 'data'],
+            ['method' => 'GET', 'path' => 'projects', 'handler' => ListProjectsQuery::class, 'input' => ListProjectsInput::class, 'operation_id' => 'projects.project.list', 'envelope_key' => 'data'],
+            ['method' => 'GET', 'path' => 'projects/{id}', 'handler' => GetProjectQuery::class, 'input' => GetProjectInput::class, 'operation_id' => 'projects.project.get', 'envelope_key' => 'data', 'where_uuid' => ['id']],
+            ['method' => 'GET', 'path' => 'stages', 'handler' => ListStagesQuery::class, 'input' => ListPlanningRecordsInput::class, 'operation_id' => 'tasks.stage.list', 'envelope_key' => 'data'],
+            ['method' => 'GET', 'path' => 'stages/{id}', 'handler' => GetStageQuery::class, 'input' => GetPlanningRecordInput::class, 'operation_id' => 'tasks.stage.get', 'envelope_key' => 'data', 'where_uuid' => ['id']],
+            ['method' => 'GET', 'path' => 'sprints', 'handler' => ListSprintsQuery::class, 'input' => ListPlanningRecordsInput::class, 'operation_id' => 'tasks.sprint.list', 'envelope_key' => 'data'],
+            ['method' => 'GET', 'path' => 'sprints/{id}', 'handler' => GetSprintQuery::class, 'input' => GetPlanningRecordInput::class, 'operation_id' => 'tasks.sprint.get', 'envelope_key' => 'data', 'where_uuid' => ['id']],
+            ['method' => 'GET', 'path' => 'task-types', 'handler' => ListTaskTypesQuery::class, 'input' => ListPlanningRecordsInput::class, 'operation_id' => 'tasks.task_type.list', 'envelope_key' => 'data'],
+            ['method' => 'GET', 'path' => 'task-types/{id}', 'handler' => GetTaskTypeQuery::class, 'input' => GetPlanningRecordInput::class, 'operation_id' => 'tasks.task_type.get', 'envelope_key' => 'data', 'where_uuid' => ['id']],
+        ];
+
+        $writeSpecs = [
+            ['method' => 'POST', 'path' => 'tasks', 'handler' => CreateTaskAction::class, 'input' => CreateTaskInput::class, 'operation_id' => 'tasks.task.create', 'success_status' => 201, 'envelope_key' => 'data'],
+            ['method' => 'PATCH', 'path' => 'tasks/{id}', 'handler' => UpdateTaskAction::class, 'input' => UpdateTaskInput::class, 'operation_id' => 'tasks.task.update', 'envelope_key' => 'data', 'where_uuid' => ['id']],
+            ['method' => 'DELETE', 'path' => 'tasks/{id}', 'handler' => DeleteTaskAction::class, 'input' => DeleteTaskInput::class, 'operation_id' => 'tasks.task.delete', 'success_status' => 204, 'where_uuid' => ['id']],
+            ['method' => 'POST', 'path' => '{id}/start', 'handler' => StartTaskAction::class, 'input' => TransitionTaskInput::class, 'operation_id' => 'tasks.task.start', 'envelope_key' => 'data', 'where_uuid' => ['id']],
+            ['method' => 'POST', 'path' => '{id}/pause', 'handler' => PauseTaskAction::class, 'input' => TransitionTaskInput::class, 'operation_id' => 'tasks.task.pause', 'envelope_key' => 'data', 'where_uuid' => ['id']],
+            ['method' => 'POST', 'path' => '{id}/resume', 'handler' => ResumeTaskAction::class, 'input' => TransitionTaskInput::class, 'operation_id' => 'tasks.task.resume', 'envelope_key' => 'data', 'where_uuid' => ['id']],
+            ['method' => 'POST', 'path' => '{id}/submit', 'handler' => SubmitTaskAction::class, 'input' => TransitionTaskInput::class, 'operation_id' => 'tasks.task.submit', 'envelope_key' => 'data', 'where_uuid' => ['id']],
+            ['method' => 'POST', 'path' => '{id}/accept', 'handler' => AcceptTaskAction::class, 'input' => TransitionTaskInput::class, 'operation_id' => 'tasks.task.accept', 'envelope_key' => 'data', 'where_uuid' => ['id']],
+            ['method' => 'POST', 'path' => '{id}/reject', 'handler' => RejectTaskAction::class, 'input' => TransitionTaskInput::class, 'operation_id' => 'tasks.task.reject', 'envelope_key' => 'data', 'where_uuid' => ['id']],
+            ['method' => 'POST', 'path' => '{id}/complete', 'handler' => CompleteTaskAction::class, 'input' => TransitionTaskInput::class, 'operation_id' => 'tasks.task.complete', 'envelope_key' => 'data', 'where_uuid' => ['id']],
+            ['method' => 'POST', 'path' => '{id}/cancel', 'handler' => CancelTaskAction::class, 'input' => TransitionTaskInput::class, 'operation_id' => 'tasks.task.cancel', 'envelope_key' => 'data', 'where_uuid' => ['id']],
+            ['method' => 'POST', 'path' => '{id}/timers/start', 'handler' => StartTaskTimerAction::class, 'input' => StartTaskTimerInput::class, 'operation_id' => 'tasks.timer.start', 'envelope_key' => 'data', 'where_uuid' => ['id']],
+            ['method' => 'POST', 'path' => '{id}/timers/stop', 'handler' => StopTaskTimerAction::class, 'input' => StopTaskTimerInput::class, 'operation_id' => 'tasks.timer.stop', 'success_status' => 201, 'envelope_key' => 'data', 'where_uuid' => ['id']],
+            ['method' => 'POST', 'path' => 'projects', 'handler' => CreateProjectAction::class, 'input' => CreateProjectInput::class, 'operation_id' => 'projects.project.create', 'success_status' => 201, 'envelope_key' => 'data'],
+            ['method' => 'PATCH', 'path' => 'projects/{id}', 'handler' => UpdateProjectAction::class, 'input' => UpdateProjectInput::class, 'operation_id' => 'projects.project.update', 'success_status' => 204, 'where_uuid' => ['id']],
+            ['method' => 'DELETE', 'path' => 'projects/{id}', 'handler' => DeleteProjectAction::class, 'input' => DeleteProjectInput::class, 'operation_id' => 'projects.project.delete', 'success_status' => 204, 'where_uuid' => ['id']],
+            ['method' => 'POST', 'path' => 'stages', 'handler' => CreateStageAction::class, 'input' => CreateStageInput::class, 'operation_id' => 'tasks.stage.create', 'success_status' => 201, 'envelope_key' => 'data'],
+            ['method' => 'PATCH', 'path' => 'stages/{id}', 'handler' => UpdateStageAction::class, 'input' => UpdateStageInput::class, 'operation_id' => 'tasks.stage.update', 'success_status' => 204, 'where_uuid' => ['id']],
+            ['method' => 'DELETE', 'path' => 'stages/{id}', 'handler' => DeleteStageAction::class, 'input' => DeletePlanningRecordInput::class, 'operation_id' => 'tasks.stage.delete', 'success_status' => 204, 'where_uuid' => ['id']],
+            ['method' => 'POST', 'path' => 'sprints', 'handler' => CreateSprintAction::class, 'input' => CreateSprintInput::class, 'operation_id' => 'tasks.sprint.create', 'success_status' => 201, 'envelope_key' => 'data'],
+            ['method' => 'PATCH', 'path' => 'sprints/{id}', 'handler' => UpdateSprintAction::class, 'input' => UpdateSprintInput::class, 'operation_id' => 'tasks.sprint.update', 'success_status' => 204, 'where_uuid' => ['id']],
+            ['method' => 'DELETE', 'path' => 'sprints/{id}', 'handler' => DeleteSprintAction::class, 'input' => DeletePlanningRecordInput::class, 'operation_id' => 'tasks.sprint.delete', 'success_status' => 204, 'where_uuid' => ['id']],
+            ['method' => 'POST', 'path' => 'task-types', 'handler' => CreateTaskTypeAction::class, 'input' => CreateTaskTypeInput::class, 'operation_id' => 'tasks.task_type.create', 'success_status' => 201, 'envelope_key' => 'data'],
+            ['method' => 'PATCH', 'path' => 'task-types/{id}', 'handler' => UpdateTaskTypeAction::class, 'input' => UpdateTaskTypeInput::class, 'operation_id' => 'tasks.task_type.update', 'success_status' => 204, 'where_uuid' => ['id']],
+            ['method' => 'DELETE', 'path' => 'task-types/{id}', 'handler' => DeleteTaskTypeAction::class, 'input' => DeletePlanningRecordInput::class, 'operation_id' => 'tasks.task_type.delete', 'success_status' => 204, 'where_uuid' => ['id']],
+            ['method' => 'POST', 'path' => '{id}/coassignees', 'handler' => AddTaskCoassigneeAction::class, 'input' => TaskParticipantInput::class, 'operation_id' => 'tasks.coassignee.add', 'success_status' => 201, 'envelope_key' => 'data', 'where_uuid' => ['id']],
+            ['method' => 'DELETE', 'path' => '{id}/coassignees/{user}', 'handler' => RemoveTaskCoassigneeAction::class, 'input' => RemoveTaskParticipantInput::class, 'operation_id' => 'tasks.coassignee.remove', 'success_status' => 204, 'where_uuid' => ['id', 'user']],
+            ['method' => 'POST', 'path' => '{id}/watchers', 'handler' => AddTaskWatcherAction::class, 'input' => TaskParticipantInput::class, 'operation_id' => 'tasks.watcher.add', 'success_status' => 201, 'envelope_key' => 'data', 'where_uuid' => ['id']],
+            ['method' => 'DELETE', 'path' => '{id}/watchers/{user}', 'handler' => RemoveTaskWatcherAction::class, 'input' => RemoveTaskParticipantInput::class, 'operation_id' => 'tasks.watcher.remove', 'success_status' => 204, 'where_uuid' => ['id', 'user']],
+            ['method' => 'POST', 'path' => '{id}/checklist', 'handler' => AddTaskChecklistItemAction::class, 'input' => AddChecklistItemInput::class, 'operation_id' => 'tasks.checklist.add', 'success_status' => 201, 'envelope_key' => 'data', 'where_uuid' => ['id']],
+            ['method' => 'POST', 'path' => '{id}/checklist/{item}/toggle', 'handler' => ToggleTaskChecklistItemAction::class, 'input' => ToggleChecklistItemInput::class, 'operation_id' => 'tasks.checklist.toggle', 'envelope_key' => 'data', 'where_uuid' => ['id', 'item']],
+            ['method' => 'DELETE', 'path' => '{id}/checklist/{item}', 'handler' => RemoveTaskChecklistItemAction::class, 'input' => RemoveChecklistItemInput::class, 'operation_id' => 'tasks.checklist.remove', 'success_status' => 204, 'where_uuid' => ['id', 'item']],
+        ];
+
+        $contextFactory = self::contextFactory();
+
+        $router->prefix('api/v1/tasks')
+            ->middleware(['api', TasksHttpBoundary::class])
+            ->group(static function (Router $group) use ($app, $readSpecs, $writeSpecs, $contextFactory): void {
+                $group->middleware('throttle:api-read')->group(static function (Router $readGroup) use ($app, $readSpecs, $contextFactory): void {
+                    OperationRouteRegistrar::registerRoutes($readGroup, $app, $readSpecs, $contextFactory);
+                });
+                $group->middleware('throttle:api-write')->group(static function (Router $writeGroup) use ($app, $writeSpecs, $contextFactory): void {
+                    OperationRouteRegistrar::registerRoutes($writeGroup, $app, $writeSpecs, $contextFactory);
+                });
+            });
+    }
+
+    public static function registerAdvanced(Router $router, Application $app): void
+    {
+        $readSpecs = [
+            ['method' => 'GET', 'path' => 'templates/{id}', 'handler' => GetTaskTemplateQuery::class, 'input' => GetTaskTemplateInput::class, 'operation_id' => 'tasks.template.get', 'envelope_key' => 'data', 'where_uuid' => ['id']],
+            ['method' => 'GET', 'path' => 'recurrence/{id}', 'handler' => GetTaskRecurrenceQuery::class, 'input' => GetTaskRecurrenceInput::class, 'operation_id' => 'tasks.recurrence.get', 'envelope_key' => 'data', 'where_uuid' => ['id']],
+        ];
+
+        $writeSpecs = [
+            ['method' => 'POST', 'path' => '{id}/dependencies', 'handler' => CreateTaskDependencyAction::class, 'input' => CreateTaskDependencyInput::class, 'operation_id' => 'tasks.dependency.create', 'success_status' => 201, 'envelope_key' => 'data', 'where_uuid' => ['id']],
+            ['method' => 'DELETE', 'path' => '{id}/dependencies/{successor}', 'handler' => DeleteTaskDependencyAction::class, 'input' => DeleteTaskDependencyInput::class, 'operation_id' => 'tasks.dependency.delete', 'success_status' => 204, 'where_uuid' => ['id', 'successor']],
+            ['method' => 'POST', 'path' => 'templates', 'handler' => CreateTaskTemplateAction::class, 'input' => CreateTaskTemplateInput::class, 'operation_id' => 'tasks.template.create', 'success_status' => 201, 'envelope_key' => 'data'],
+            ['method' => 'PATCH', 'path' => 'templates/{id}', 'handler' => UpdateTaskTemplateAction::class, 'input' => UpdateTaskTemplateInput::class, 'operation_id' => 'tasks.template.update', 'success_status' => 204, 'where_uuid' => ['id']],
+            ['method' => 'DELETE', 'path' => 'templates/{id}', 'handler' => DeleteTaskTemplateAction::class, 'input' => DeleteTaskTemplateInput::class, 'operation_id' => 'tasks.template.delete', 'success_status' => 204, 'where_uuid' => ['id']],
+            ['method' => 'POST', 'path' => 'templates/{id}/instantiate', 'handler' => InstantiateTaskTemplateAction::class, 'input' => InstantiateTaskTemplateInput::class, 'operation_id' => 'tasks.template.instantiate', 'success_status' => 201, 'envelope_key' => 'data', 'where_uuid' => ['id']],
+            ['method' => 'POST', 'path' => 'recurrence', 'handler' => CreateTaskRecurrenceAction::class, 'input' => CreateTaskRecurrenceInput::class, 'operation_id' => 'tasks.recurrence.create', 'success_status' => 201, 'envelope_key' => 'data'],
+            ['method' => 'PATCH', 'path' => 'recurrence/{id}', 'handler' => UpdateTaskRecurrenceAction::class, 'input' => UpdateTaskRecurrenceInput::class, 'operation_id' => 'tasks.recurrence.update', 'envelope_key' => 'data', 'where_uuid' => ['id']],
+            ['method' => 'DELETE', 'path' => 'recurrence/{id}', 'handler' => DeleteTaskRecurrenceAction::class, 'input' => DeleteTaskRecurrenceInput::class, 'operation_id' => 'tasks.recurrence.delete', 'success_status' => 204, 'where_uuid' => ['id']],
+        ];
+
+        $contextFactory = self::contextFactory();
+
+        $router->prefix('api/v1/tasks')
+            ->middleware(['api', TasksHttpBoundary::class])
+            ->group(static function (Router $group) use ($app, $readSpecs, $writeSpecs, $contextFactory): void {
+                $group->middleware('throttle:api-read')->group(static function (Router $readGroup) use ($app, $readSpecs, $contextFactory): void {
+                    $readGroup->get('templates', [ListTaskConfigurationController::class, 'templates']);
+                    $readGroup->get('recurrence', [ListTaskConfigurationController::class, 'recurrence']);
+                    OperationRouteRegistrar::registerRoutes($readGroup, $app, $readSpecs, $contextFactory);
+                });
+                $group->middleware('throttle:api-write')->group(static function (Router $writeGroup) use ($app, $writeSpecs, $contextFactory): void {
+                    OperationRouteRegistrar::registerRoutes($writeGroup, $app, $writeSpecs, $contextFactory);
+                });
+            });
+    }
+
+    /**
+     * @return \Closure(Request, array<string, mixed>): OperationContext
+     */
+    private static function contextFactory(): \Closure
+    {
+        return static function (Request $request, array $spec): OperationContext {
+            $key = $request->header('Idempotency-Key');
+            $zero = UuidV7::fromString('00000000-0000-7000-8000-000000000000');
+
+            return new OperationContext(
+                accountId: $zero,
+                activeCompanyId: $zero,
+                companyMode: 'company',
+                visibleCompanyIds: [],
+                actorUserId: $zero,
+                activeRoleId: null,
+                orgScopeLtree: null,
+                licensedAppSlots: [],
+                policyEpoch: 1,
+                operationId: $zero,
+                idempotencyKey: is_string($key) && $key !== '' ? $key : null,
+                traceparent: (string) $request->header('traceparent', '00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-01'),
+                deadlineMonotonicNs: (int) hrtime(true) + 5_000_000_000,
+                channel: 'rest',
+            );
+        };
+    }
+
+    private static function loadProjectsClasses(): void
+    {
+        if (class_exists(CreateProjectAction::class)) {
+            return;
+        }
+        $projectsSrc = dirname(__DIR__, 4).'/Projects/src/Application';
+        foreach ([
+            $projectsSrc.'/Dtos/ProjectOperationDtos.php',
+            $projectsSrc.'/Queries/ListProjectsQuery.php',
+            $projectsSrc.'/Queries/GetProjectQuery.php',
+            $projectsSrc.'/Actions/CreateProjectAction.php',
+            $projectsSrc.'/Actions/UpdateProjectAction.php',
+            $projectsSrc.'/Actions/DeleteProjectAction.php',
+        ] as $file) {
+            if (is_file($file)) {
+                require_once $file;
+            }
+        }
+    }
+}

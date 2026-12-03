@@ -1,0 +1,111 @@
+<?php
+
+declare(strict_types=1);
+
+namespace FlexCrm\Modules\Workflows\Infrastructure\Providers;
+
+use FlexChassis\Runtime\Http\OperationRouteRegistrar;
+use FlexCrm\Modules\Workflows\Application\Actions\CancelWorkflowInstanceAction;
+use FlexCrm\Modules\Workflows\Application\Actions\CreateWorkflowCatalogItemAction;
+use FlexCrm\Modules\Workflows\Application\Actions\DecideWorkflowApprovalAction;
+use FlexCrm\Modules\Workflows\Application\Actions\DelegateWorkflowApprovalAction;
+use FlexCrm\Modules\Workflows\Application\Actions\DeleteWorkflowCatalogItemAction;
+use FlexCrm\Modules\Workflows\Application\Actions\InstallWorkflowTemplateAction;
+use FlexCrm\Modules\Workflows\Application\Actions\PublishWorkflowDefinitionAction;
+use FlexCrm\Modules\Workflows\Application\Actions\RecoverWorkflowIncidentAction;
+use FlexCrm\Modules\Workflows\Application\Actions\SaveWorkflowDraftAction;
+use FlexCrm\Modules\Workflows\Application\Actions\StartWorkflowInstanceAction;
+use FlexCrm\Modules\Workflows\Application\Actions\UpdateWorkflowCatalogItemAction;
+use FlexCrm\Modules\Workflows\Application\Dtos\CancelWorkflowInstanceInput;
+use FlexCrm\Modules\Workflows\Application\Dtos\CreateWorkflowCatalogItemInput;
+use FlexCrm\Modules\Workflows\Application\Dtos\DecideWorkflowApprovalInput;
+use FlexCrm\Modules\Workflows\Application\Dtos\DelegateWorkflowApprovalInput;
+use FlexCrm\Modules\Workflows\Application\Dtos\DeleteWorkflowCatalogItemInput;
+use FlexCrm\Modules\Workflows\Application\Dtos\GetWorkflowCatalogItemInput;
+use FlexCrm\Modules\Workflows\Application\Dtos\GetWorkflowInstanceInput;
+use FlexCrm\Modules\Workflows\Application\Dtos\InstallWorkflowTemplateInput;
+use FlexCrm\Modules\Workflows\Application\Dtos\ListWorkflowApprovalsInput;
+use FlexCrm\Modules\Workflows\Application\Dtos\ListWorkflowCatalogInput;
+use FlexCrm\Modules\Workflows\Application\Dtos\ListWorkflowIncidentsInput;
+use FlexCrm\Modules\Workflows\Application\Dtos\PublishWorkflowDefinitionInput;
+use FlexCrm\Modules\Workflows\Application\Dtos\RecoverWorkflowIncidentInput;
+use FlexCrm\Modules\Workflows\Application\Dtos\SaveWorkflowDraftInput;
+use FlexCrm\Modules\Workflows\Application\Dtos\StartWorkflowInstanceInput;
+use FlexCrm\Modules\Workflows\Application\Dtos\UpdateWorkflowCatalogItemInput;
+use FlexCrm\Modules\Workflows\Domain\Problems\WorkflowsProblems;
+use FlexCrm\Modules\Workflows\Infrastructure\Persistence\Http\WorkflowHttpBoundary;
+use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCrm\Sdk\ValueObjects\UuidV7;
+use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Http\Request;
+use Illuminate\Routing\Router;
+
+final class WorkflowEndpointCatalog
+{
+    public static function register(Router $router, Application $app): void
+    {
+        $catalogRegex = ['catalog' => '(?:definitions|drafts|templates)'];
+        $writeCatalog = ['catalog' => '(?:definitions|templates)'];
+
+        $readSpecs = [
+            ['method' => 'GET', 'path' => 'approvals', 'handler' => \FlexCrm\Modules\Workflows\Application\Queries\ListWorkflowApprovalsQuery::class, 'input' => ListWorkflowApprovalsInput::class, 'operation_id' => 'workflows.approval.list', 'envelope_key' => 'data', 'route_name' => 'workflows.approval.list'],
+            ['method' => 'GET', 'path' => 'incidents', 'handler' => \FlexCrm\Modules\Workflows\Application\Queries\ListWorkflowIncidentsQuery::class, 'input' => ListWorkflowIncidentsInput::class, 'operation_id' => 'workflows.incident.list', 'envelope_key' => 'data', 'route_name' => 'workflows.incident.list'],
+            ['method' => 'GET', 'path' => 'instances/{id}', 'handler' => \FlexCrm\Modules\Workflows\Application\Queries\GetWorkflowInstanceQuery::class, 'input' => GetWorkflowInstanceInput::class, 'operation_id' => 'workflows.instance.get', 'envelope_key' => 'data', 'where_uuid' => ['id'], 'route_name' => 'workflows.instance.get'],
+            ['method' => 'GET', 'path' => '{catalog}', 'handler' => \FlexCrm\Modules\Workflows\Application\Queries\ListWorkflowCatalogQuery::class, 'input' => ListWorkflowCatalogInput::class, 'operation_id' => 'workflows.catalog.list', 'envelope_key' => 'data', 'where' => $catalogRegex, 'route_name' => 'workflows.catalog.list'],
+            ['method' => 'GET', 'path' => '{catalog}/{id}', 'handler' => \FlexCrm\Modules\Workflows\Application\Queries\GetWorkflowCatalogItemQuery::class, 'input' => GetWorkflowCatalogItemInput::class, 'operation_id' => 'workflows.catalog.get', 'envelope_key' => 'data', 'where' => $catalogRegex, 'where_uuid' => ['id'], 'route_name' => 'workflows.catalog.get'],
+        ];
+
+        $writeSpecs = [
+            ['method' => 'POST', 'path' => '{catalog}', 'handler' => CreateWorkflowCatalogItemAction::class, 'input' => CreateWorkflowCatalogItemInput::class, 'operation_id' => 'workflows.catalog.create', 'success_status' => 201, 'envelope_key' => 'data', 'where' => $writeCatalog, 'route_name' => 'workflows.catalog.create'],
+            ['method' => 'PATCH', 'path' => '{catalog}/{id}', 'handler' => UpdateWorkflowCatalogItemAction::class, 'input' => UpdateWorkflowCatalogItemInput::class, 'operation_id' => 'workflows.catalog.update', 'envelope_key' => 'data', 'where' => $writeCatalog, 'where_uuid' => ['id'], 'route_name' => 'workflows.catalog.update'],
+            ['method' => 'DELETE', 'path' => '{catalog}/{id}', 'handler' => DeleteWorkflowCatalogItemAction::class, 'input' => DeleteWorkflowCatalogItemInput::class, 'operation_id' => 'workflows.catalog.delete', 'success_status' => 204, 'where' => $catalogRegex, 'where_uuid' => ['id'], 'route_name' => 'workflows.catalog.delete'],
+            ['method' => 'PUT', 'path' => 'drafts/{id}', 'handler' => SaveWorkflowDraftAction::class, 'input' => SaveWorkflowDraftInput::class, 'operation_id' => 'workflows.draft.save', 'envelope_key' => 'data', 'where_uuid' => ['id'], 'route_name' => 'workflows.draft.save'],
+            ['method' => 'POST', 'path' => 'templates/{id}/install', 'handler' => InstallWorkflowTemplateAction::class, 'input' => InstallWorkflowTemplateInput::class, 'operation_id' => 'workflows.template.install', 'success_status' => 201, 'envelope_key' => 'data', 'where_uuid' => ['id'], 'route_name' => 'workflows.template.install'],
+            ['method' => 'POST', 'path' => 'definitions/{id}/publish', 'handler' => PublishWorkflowDefinitionAction::class, 'input' => PublishWorkflowDefinitionInput::class, 'operation_id' => 'workflows.definition.publish', 'envelope_key' => 'data', 'where_uuid' => ['id'], 'route_name' => 'workflows.definition.publish'],
+            ['method' => 'POST', 'path' => 'definitions/{id}/start', 'handler' => StartWorkflowInstanceAction::class, 'input' => StartWorkflowInstanceInput::class, 'operation_id' => 'workflows.instance.start', 'success_status' => 201, 'envelope_key' => 'data', 'where_uuid' => ['id'], 'route_name' => 'workflows.instance.start'],
+            ['method' => 'POST', 'path' => 'instances/{id}/cancel', 'handler' => CancelWorkflowInstanceAction::class, 'input' => CancelWorkflowInstanceInput::class, 'operation_id' => 'workflows.instance.cancel', 'envelope_key' => 'data', 'where_uuid' => ['id'], 'route_name' => 'workflows.instance.cancel'],
+            ['method' => 'POST', 'path' => 'approvals/{id}/delegate', 'handler' => DelegateWorkflowApprovalAction::class, 'input' => DelegateWorkflowApprovalInput::class, 'operation_id' => 'workflows.approval.delegate', 'envelope_key' => 'data', 'where_uuid' => ['id'], 'route_name' => 'workflows.approval.delegate'],
+            ['method' => 'POST', 'path' => 'approvals/{id}/{decision}', 'handler' => DecideWorkflowApprovalAction::class, 'input' => DecideWorkflowApprovalInput::class, 'operation_id' => 'workflows.approval.decide', 'envelope_key' => 'data', 'where_uuid' => ['id'], 'where' => ['decision' => '(?:approve|reject)'], 'route_name' => 'workflows.approval.decide'],
+            ['method' => 'POST', 'path' => 'incidents/{id}/{command}', 'handler' => RecoverWorkflowIncidentAction::class, 'input' => RecoverWorkflowIncidentInput::class, 'operation_id' => 'workflows.incident.recover', 'envelope_key' => 'data', 'where_uuid' => ['id'], 'where' => ['command' => '(?:retry|skip|cancel)'], 'route_name' => 'workflows.incident.recover'],
+        ];
+
+        $contextFactory = static function (Request $request, array $spec): OperationContext {
+            $isWrite = strtoupper((string) $spec['method']) !== 'GET';
+            $keyHeader = $request->headers->all('Idempotency-Key');
+            $key = $keyHeader[0] ?? null;
+            if ($isWrite && (count($keyHeader) !== 1 || !is_string($key) || preg_match('/\A[A-Za-z0-9._:-]{1,128}\z/D', $key) !== 1)) {
+                throw WorkflowsProblems::fromCode('idempotency_key_required', 400);
+            }
+
+            $zero = UuidV7::fromString('00000000-0000-7000-8000-000000000000');
+
+            return new OperationContext(
+                accountId: $zero,
+                activeCompanyId: $zero,
+                companyMode: 'company',
+                visibleCompanyIds: [],
+                actorUserId: $zero,
+                activeRoleId: null,
+                orgScopeLtree: null,
+                licensedAppSlots: [],
+                policyEpoch: 1,
+                operationId: $zero,
+                idempotencyKey: is_string($key) ? $key : null,
+                traceparent: (string) $request->header('traceparent', '00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-01'),
+                deadlineMonotonicNs: (int) hrtime(true) + 5_000_000_000,
+                channel: 'rest',
+            );
+        };
+
+        $router->prefix('api/v1/processes')
+            ->middleware(['api', WorkflowHttpBoundary::class])
+            ->group(static function (Router $group) use ($app, $readSpecs, $writeSpecs, $contextFactory): void {
+                $group->middleware('throttle:api-read')->group(static function (Router $readGroup) use ($app, $readSpecs, $contextFactory): void {
+                    OperationRouteRegistrar::registerRoutes($readGroup, $app, $readSpecs, $contextFactory);
+                });
+                $group->middleware('throttle:api-write')->group(static function (Router $writeGroup) use ($app, $writeSpecs, $contextFactory): void {
+                    OperationRouteRegistrar::registerRoutes($writeGroup, $app, $writeSpecs, $contextFactory);
+                });
+            });
+    }
+}

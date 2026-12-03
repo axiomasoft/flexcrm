@@ -10,6 +10,8 @@ use FlexCrm\Modules\Tasks\Application\Checklist\Ports\ChecklistRepository;
 use FlexCrm\Modules\Tasks\Application\Kpi\Ports\PerformanceRepository;
 use FlexCrm\Modules\Tasks\Application\Project\Actions\RegisterVerticalTaskTypeAction;
 use FlexCrm\Modules\Tasks\Application\Project\Ports\PlanningRepository;
+use FlexCrm\Modules\Tasks\Application\Project\Services\ProjectRecordsAdapter;
+use FlexCrm\Modules\Tasks\Contracts\ProjectRecords;
 use FlexCrm\Modules\Tasks\Contracts\TasksVerticalRegistry;
 use FlexCrm\Modules\Tasks\Application\Task\Ports as Task;
 use FlexCrm\Modules\Tasks\Application\TimeLog\Ports\TimerRepository;
@@ -19,6 +21,7 @@ use FlexCrm\Modules\Tasks\Infrastructure\Outbox\ReconcileTaskPerformanceWakeupHa
 use FlexCrm\Modules\Tasks\Infrastructure\Outbox\TaskDeadlineWakeupHandler;
 use FlexCrm\Modules\Tasks\Infrastructure\Persistence\Repositories as Pg;
 use FlexCrm\Modules\Tasks\Infrastructure\StateMachine\TaskStateMachine;
+use Illuminate\Routing\Router;
 use Illuminate\Support\ServiceProvider;
 
 final class TasksCoreServiceProvider extends ServiceProvider
@@ -35,6 +38,7 @@ final class TasksCoreServiceProvider extends ServiceProvider
             TimerRepository::class => Pg\PgTimerRepository::class,
             PerformanceRepository::class => Pg\PgPerformanceRepository::class,
             PlanningRepository::class => Pg\PgPlanningRepository::class,
+            ProjectRecords::class => ProjectRecordsAdapter::class,
             TasksVerticalRegistry::class => RegisterVerticalTaskTypeAction::class,
         ] as $port => $adapter) {
             $this->app->bind($port, $adapter);
@@ -61,6 +65,6 @@ final class TasksCoreServiceProvider extends ServiceProvider
         }
         $guards->protectState('tenant', 'tasks.tsk_tasks', ['status']);
         $guards->protectState('tenant_queue', 'tasks.tsk_tasks', ['status']);
-        $this->loadRoutesFrom(__DIR__.'/../../Application/Task/tasks-routes.php');
+        TasksEndpointCatalog::registerCore($this->app->make(Router::class), $this->app);
     }
 }
