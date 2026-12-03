@@ -1253,7 +1253,7 @@
             "cell": "crm",
             "phase": "core_cells",
             "path": "apps/crm/database/migrations/2026_12_01_000602_create_access_roles_scopes_epochs_and_antilockout.php",
-            "checksum_sha256": "39a4e551da9fa531ce2f2ab469776a01a3ae6ef9dd6dd793b775d950c6f0d425",
+            "checksum_sha256": "400f2fa97dbf26da9448201d8c95dd5ef8fc896124d30422f64933c67f271576",
             "target_schemas": [
                 "access"
             ],
@@ -1267,6 +1267,24 @@
         },
         {
             "seq": 64,
+            "migration_id": "crm:2026_12_01_000603_create_access_entity_field_search_index",
+            "cell": "crm",
+            "phase": "core_cells",
+            "path": "apps/crm/database/migrations/2026_12_01_000603_create_access_entity_field_search_index.php",
+            "checksum_sha256": "2daf074ccaf09251d092ada55b599a5a489cb3497dcd8961d4ebf8dd49f5e1d0",
+            "target_schemas": [
+                "access"
+            ],
+            "ddl_phase": "expand",
+            "transactional": true,
+            "max_lock_timeout_ms": 2000,
+            "max_statement_timeout_ms": 30000,
+            "depends_on": [
+                "crm:2026_12_01_000602_create_access_roles_scopes_epochs_and_antilockout"
+            ]
+        },
+        {
+            "seq": 65,
             "migration_id": "vertical:2026_01_01_000010_create_tenant_vert_construction_17_tables_and_triggers",
             "cell": "vertical",
             "vertical_slug": "construction",
@@ -1285,7 +1303,7 @@
             ]
         },
         {
-            "seq": 65,
+            "seq": 66,
             "migration_id": "vertical:2026_12_01_000001_add_construction_estimate_validation_intent",
             "cell": "vertical",
             "vertical_slug": "construction",

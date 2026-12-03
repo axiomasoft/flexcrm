@@ -50,6 +50,7 @@ final readonly class OperationPipeline
         private JcsCanonicalizer $jcs = new JcsCanonicalizer(),
         private int $minReceiverBudgetMs = self::MIN_RECEIVER_BUDGET_MS,
         private ?LoggerInterface $logger = null,
+        private FieldProjectionHook $fieldProjectionHook = new NullFieldProjectionHook(),
     ) {
         if ($this->minReceiverBudgetMs < self::MIN_RECEIVER_BUDGET_MS) {
             throw new InvalidArgumentException(sprintf(
@@ -94,6 +95,8 @@ final readonly class OperationPipeline
         $remainingMs = $this->admitDeadline($envelope);
         $scope = $scope->withStatementTimeoutMs(self::statementBudgetMs($remainingMs, $spec));
         $context = $this->hooks->contextFactory($scope, $envelope, $spec);
+        $this->fieldProjectionHook->assertInputWritable($spec, $input, $context);
+        ExternalIoGuard::assertOutsideTransaction($db, 'operation_pipeline.tx0');
 
         $idempotencyKey = $spec->mutation ? $envelope->idempotencyKey : null;
         $digest = $idempotencyKey === null
@@ -131,6 +134,9 @@ final readonly class OperationPipeline
         // ---------------------------------------------------------------- Tx0-post
         ExternalIoGuard::assertOutsideTransaction($db, 'operation_pipeline.tx0_post');
         $projected = $this->hooks->flsReadProjector($scope, $spec, $result->payload);
+        $isExportContext = $envelope->channel === OperationChannel::MCP
+            || (is_array($spec->rest) && ($spec->rest['export'] ?? false) === true);
+        $projected = $this->fieldProjectionHook->projectOutput($spec, $projected, $context, $isExportContext);
         $final = $this->projectChannel($spec, $envelope->channel, $result, $projected, $replayed);
 
         if ($spec->mutation && ! $replayed) {

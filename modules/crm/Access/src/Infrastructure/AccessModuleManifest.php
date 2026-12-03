@@ -4,6 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Access\Infrastructure;
 
+use FlexChassis\Runtime\Operations\CompiledOperationSpec;
+use FlexChassis\Runtime\Operations\FieldProjectionHook;
+use FlexCrm\Modules\Access\Application\Services\ExportEpochFencedCursor;
+use FlexCrm\Modules\Access\Application\Services\FieldPolicyEnforcer;
+use FlexCrm\Modules\Access\Application\Services\LeakproofQueryCompiler;
 use FlexCrm\Modules\Access\Application\Services\PermissionCatalogCompilationPass;
 use FlexCrm\Modules\Access\Application\Services\TenantPermissionCatalogSynchronizer;
 use FlexCrm\Modules\Access\Domain\Contracts\ActiveRoleSessionRepository;
@@ -12,6 +17,7 @@ use FlexCrm\Modules\Access\Domain\Contracts\RoleAssignmentRepository;
 use FlexCrm\Modules\Access\Domain\Contracts\RolePresetLineageRepository;
 use FlexCrm\Modules\Access\Domain\Contracts\RoleRepository;
 use FlexCrm\Modules\Access\Domain\Guards\AntiEscalationPolicyGuard;
+use FlexCrm\Modules\Access\Domain\ValueObjects\AuthzContextToken;
 use FlexCrm\Modules\Access\Domain\ValueObjects\CompiledPermissionCatalog;
 use FlexCrm\Modules\Access\Infrastructure\AzGuard\AccessScopeQueryFilter;
 use FlexCrm\Modules\Access\Infrastructure\AzGuard\ActorSubjectResolver;
@@ -32,10 +38,12 @@ use FlexCrm\Modules\Access\Infrastructure\Catalog\AccessControlPermissionContrib
 use FlexCrm\Modules\Access\Infrastructure\Catalog\WireInfrastructurePermissionContributor;
 use FlexCrm\Modules\Access\Infrastructure\Console\CompileAccessCatalogCommand;
 use FlexCrm\Modules\Access\Infrastructure\Persistence\PgActiveRoleSessionRepository;
+use FlexCrm\Modules\Access\Infrastructure\Persistence\PgEntityFieldSearchIndexRepository;
 use FlexCrm\Modules\Access\Infrastructure\Persistence\PgEpochFenceRepository;
 use FlexCrm\Modules\Access\Infrastructure\Persistence\PgRoleAssignmentRepository;
 use FlexCrm\Modules\Access\Infrastructure\Persistence\PgRolePresetLineageRepository;
 use FlexCrm\Modules\Access\Infrastructure\Persistence\PgRoleRepository;
+use FlexCrm\Modules\Access\Infrastructure\Runtime\AccessControlFieldProjectionHook;
 use FlexChassis\Wire\Client\WireClient;
 use FlexChassis\Wire\Client\WireInTransactionException;
 use FlexChassis\Wire\Signing\WireContext;
@@ -165,6 +173,100 @@ final class AccessModuleManifest extends ServiceProvider implements ModuleManife
         $this->app->singleton(
             CompiledPermissionCatalog::class,
             static fn (Application $c): CompiledPermissionCatalog => $c->make(CompiledPermissionCatalogSource::class)->catalog(),
+        );
+
+        // E6.3: 4-contour FLS enforcer, anti-oracle LeakproofQueryCompiler, FTS index repo,
+        // ExportEpochFencedCursor, and host-injected Ring 0 FieldProjectionHook.
+        $this->app->singleton(FieldPolicyEnforcer::class);
+        $this->app->singleton(
+            LeakproofQueryCompiler::class,
+            static fn (Application $c): LeakproofQueryCompiler => new LeakproofQueryCompiler(
+                $c->make(FieldPolicyEnforcer::class),
+            ),
+        );
+        $this->app->singleton(
+            PgEntityFieldSearchIndexRepository::class,
+            static fn (Application $c): PgEntityFieldSearchIndexRepository => new PgEntityFieldSearchIndexRepository(
+                $tenantConnection($c),
+                $c->make(LeakproofQueryCompiler::class),
+            ),
+        );
+        $this->app->singleton(
+            ExportEpochFencedCursor::class,
+            static fn (Application $c): ExportEpochFencedCursor => new ExportEpochFencedCursor(
+                fieldPolicyEnforcer: $c->make(FieldPolicyEnforcer::class),
+                epochFenceRepository: $c->make(EpochFenceRepository::class),
+                readOnlyTxRunner: static function (array $txContext, \Closure $callback) use ($c): array {
+                    $db = $c->make(DatabaseManager::class)->connection('tenant_direct');
+                    $visiblePgArray = $txContext['visible_company_ids'] === []
+                        ? '{}'
+                        : '{'.implode(',', $txContext['visible_company_ids']).'}';
+
+                    $db->beginTransaction();
+                    try {
+                        $db->statement('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY');
+                        $db->selectOne(<<<'SQL'
+                            SELECT
+                                pg_catalog.set_config('flexcrm.account_id', ?, true),
+                                pg_catalog.set_config('flexcrm.active_company_id', ?, true),
+                                pg_catalog.set_config('flexcrm.company_id', ?, true),
+                                pg_catalog.set_config('flexcrm.company_mode', ?, true),
+                                pg_catalog.set_config('flexcrm.visible_company_ids', ?, true),
+                                pg_catalog.set_config('flexcrm.actor_user_id', ?, true),
+                                pg_catalog.set_config('flexcrm.actor_id', ?, true),
+                                pg_catalog.set_config('flexcrm.active_role_id', ?, true)
+                            SQL, [
+                            $txContext['account_id'],
+                            $txContext['company_id'],
+                            $txContext['company_id'],
+                            count($txContext['visible_company_ids']) > 1 ? 'holding_subtree' : 'single',
+                            $visiblePgArray,
+                            $txContext['actor_id'],
+                            $txContext['actor_id'],
+                            $txContext['active_role_id'],
+                        ], false);
+
+                        $page = $callback();
+                        $db->commit();
+
+                        return $page;
+                    } catch (\Throwable $error) {
+                        if ($db->transactionLevel() > 0) {
+                            $db->rollBack();
+                        }
+                        throw $error;
+                    }
+                },
+            ),
+        );
+        $this->app->singleton(
+            AccessControlFieldProjectionHook::class,
+            static fn (Application $c): AccessControlFieldProjectionHook => new AccessControlFieldProjectionHook(
+                enforcer: $c->make(FieldPolicyEnforcer::class),
+                policyResolver: static function (CompiledOperationSpec $op, object $ctx) use ($c): ?array {
+                    if (!$c->bound(AuthzContextToken::class)) {
+                        return null;
+                    }
+                    $token = $c->make(AuthzContextToken::class);
+                    $parts = explode('.', $op->operationId);
+                    if (count($parts) < 2) {
+                        return null;
+                    }
+                    $entityType = $parts[0].'.'.$parts[1];
+                    if (!isset($token->flsPolicyMap[$entityType])) {
+                        return null;
+                    }
+
+                    return [
+                        'entity_type' => $entityType,
+                        'policy' => $token->flsPolicyMap[$entityType],
+                    ];
+                },
+            ),
+        );
+        $this->app->singleton(
+            FieldProjectionHook::class,
+            static fn (Application $c): FieldProjectionHook => $c->make(AccessControlFieldProjectionHook::class),
         );
     }
 
