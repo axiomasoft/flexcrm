@@ -123,7 +123,7 @@ final readonly class AiMeteringWireController
         }
         if ($error instanceof DomainProblem) {
             return new WireError($error->errorCode, $error->httpStatus(), $error->getMessage(),
-                $error->httpStatus() >= 500 || $error->errorCode === 'command_in_progress');
+                $error->httpStatus() >= 500 || $error->isRetryable());
         }
         if ($error instanceof UnprovableUpperBoundException || $error instanceof InvalidArgumentException) {
             return new WireError('validation_failed', 422, 'Invalid AI metering input or unprovable generation bound.');

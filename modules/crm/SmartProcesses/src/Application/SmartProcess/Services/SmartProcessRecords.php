@@ -140,7 +140,7 @@ final readonly class SmartProcessRecords
         try {
             return $this->access->prepare("sp.$slug.$operation", $input, $fields, $facts);
         } catch (WireError $error) {
-            if ($error->errorCode === 'authorization_denied' && $error->httpStatus() === 403) {
+            if ($error->errorCode === 'authorization_denied' && $error->status === 403) {
                 throw SmartProcessesProblems::fromCode('sp_record_not_found', 404);
             }
             throw $error;

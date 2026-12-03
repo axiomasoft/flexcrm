@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Sales\Infrastructure\Access;
 
 use Closure;
-use FlexChassis\Wire\WireError;
 use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexChassis\Runtime\Http\ProblemProjector;
+use FlexChassis\Runtime\Http\ProblemProjectorConfig;
+use FlexChassis\Wire\WireError;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -20,8 +22,11 @@ final class CrmHttpBoundary
         $traceId = self::traceId($request);
         try {
             return $next($request);
-        } catch (DomainProblem|WireError $error) {
-            return self::problem(($error instanceof DomainProblem ? $error->httpStatus() : $error->status), $error->errorCode, $error->getMessage(), ($error instanceof DomainProblem ? $error->isRetryable() : $error->retryable), $traceId);
+        } catch (DomainProblem $error) {
+            return (new ProblemProjector(new ProblemProjectorConfig(errorUrnPrefix: 'urn:flexcrm:error:')))
+                ->toRestResponse($error, $traceId, $request->getPathInfo());
+        } catch (WireError $error) {
+            return self::problem($error->status, $error->errorCode, $error->getMessage(), $error->retryable, $traceId);
         } catch (TooManyRequestsHttpException) {
             return self::problem(429, 'rate_limit_exceeded', 'Rate limit exceeded.', true, $traceId);
         } catch (QueryException $error) {
@@ -63,7 +68,7 @@ final class CrmHttpBoundary
 
     private static function problem(int $status, string $code, string $detail, bool $retryable, string $traceId): JsonResponse
     {
-        $safeCode = preg_match('/\A[a-z][a-z0-9_]{1,95}\z/', $code) === 1 ? $code : 'crm_error';
+        $safeCode = preg_match('/\A[a-z][a-z0-9_.]{1,95}\z/', $code) === 1 ? $code : 'crm_error';
         $safeDetail = mb_substr(trim($detail) !== '' ? trim($detail) : 'CRM request failed.', 0, 1000);
         $payload = [
             'type' => 'urn:flexcrm:error:'.$safeCode,

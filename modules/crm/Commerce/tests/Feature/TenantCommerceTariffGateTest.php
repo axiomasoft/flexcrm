@@ -29,7 +29,7 @@ final class TenantCommerceTariffGateTest extends TestCase
             static fn () => self::fail('A disabled commerce slot reached the controller.'));
         self::assertSame(403, $response->getStatusCode());
         $problem = json_decode($response->getContent(), true, flags: JSON_THROW_ON_ERROR);
-        self::assertSame('tariff_feature_disabled', $problem['error_code']);
+        self::assertSame('org.tariff_feature_disabled', $problem['error_code']);
         self::assertSame('app:tenant_commerce', $problem['required_slot']);
         self::assertSame('commerce.enabled', $problem['feature_key']);
     }

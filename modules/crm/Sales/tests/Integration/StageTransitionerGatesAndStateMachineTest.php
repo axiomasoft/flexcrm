@@ -56,7 +56,7 @@ final class StageTransitionerGatesAndStateMachineTest extends CrmSalesPostgresTe
                 $stages->move(SalesEntity::Deal, $deal, $next, 3, null, 'Reopen', null, true);
                 self::fail('A deal with a linked order must stay closed.');
             } catch (DomainProblem $error) {
-                self::assertSame('deal_locked_by_order', $error->errorCode);
+                self::assertSame('sales.deal_locked_by_order', $error->errorCode);
                 self::assertSame(409, $error->httpStatus());
             }
         } finally {

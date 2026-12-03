@@ -380,6 +380,25 @@ final class ProblemProjectorAllChannelsTest extends TestCase
 
     public function testPositiveRing0ExceptionsProjectAcrossAllChannels(): void
     {
+        $keys = new class implements KeyRingInterface {
+            public function signingKey(string $issuerCell): WireKey
+            {
+                return new WireKey('k-'.$issuerCell, str_repeat('s', 40).$issuerCell);
+            }
+
+            public function verificationKey(string $issuerCell, string $kid): ?WireKey
+            {
+                return $kid === 'k-'.$issuerCell ? $this->signingKey($issuerCell) : null;
+            }
+        };
+        $receiver = new WireProtocol(new WireHeaderConfig('FlexCrm', 'crm', ['central', 'crm'], 'central'), $keys);
+        $caller = new WireProtocol(new WireHeaderConfig('FlexCrm', 'central', ['central', 'crm'], 'central'), $keys);
+        $wireRequest = new WireRequest('POST', '/internal/v1/sales/deals/resolve', [
+            'FlexCrm-Signature' => 'caller-signature',
+            'FlexCrm-Operation-Id' => '0195f0a4-7b1c-7cc2-9d55-0a1b2c3d4e5f',
+            'Traceparent' => '00-'.self::TRACE_ID.'-00f067aa0ba902b7-01',
+        ], '{"items":[]}');
+
         $projector = new ProblemProjector(new ProblemProjectorConfig('urn:chassis:error:'));
         $handler = new ProblemExceptionHandler($projector, 'urn:chassis:error:');
 
@@ -415,6 +434,20 @@ final class ProblemProjectorAllChannelsTest extends TestCase
             $rest = $projector->toRestPayload($problem, self::TRACE_ID);
             self::assertSame($expectedCode, $rest['error_code']);
             self::assertSame($expectedStatus, $rest['status']);
+
+            $signed = $projector->toSignedWireRejection($problem, $receiver, $wireRequest, self::TRACE_ID);
+            self::assertSame($expectedStatus, $signed['status']);
+            self::assertSame(WireOutcome::NotApplied->value, $signed['outcome']);
+            self::assertNotSame('', $signed['headers']['FlexCrm-Signature'] ?? '');
+            $wireEnvelope = json_decode($signed['body'], true, flags: JSON_THROW_ON_ERROR);
+            self::assertSame($expectedCode, $wireEnvelope['problem']['error_code']);
+            self::assertSame($signed['headers']['FlexCrm-Signature'], $wireEnvelope['signature_hmac_sha256']);
+            $receipt = $caller->verifyResponse(
+                $wireRequest,
+                'crm',
+                new WireResponse($signed['status'], $signed['headers'], $signed['body']),
+            );
+            self::assertSame(WireOutcome::NotApplied, $receipt->result->outcome);
 
             $mcp = $projector->toMcpError($problem, self::TRACE_ID);
             self::assertTrue($mcp['isError']);

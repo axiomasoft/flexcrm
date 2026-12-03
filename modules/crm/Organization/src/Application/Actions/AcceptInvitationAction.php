@@ -78,7 +78,7 @@ final readonly class AcceptInvitationAction
                 $remainingMs,
             );
         } catch (DomainProblem $error) {
-            if ($error->errorCode === 'idempotency_payload_mismatch') {
+            if (($error->legacyV1Code() ?? $error->errorCode) === 'idempotency_payload_mismatch') {
                 throw OrganizationProblems::fromCode('invitation_already_accepted', 409);
             }
             throw $error;

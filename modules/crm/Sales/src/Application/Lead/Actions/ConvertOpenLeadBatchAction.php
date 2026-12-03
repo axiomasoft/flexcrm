@@ -35,7 +35,7 @@ final readonly class ConvertOpenLeadBatchAction
                 $this->convert->execute($lead['id'], $key, json_encode(['version' => $lead['version']], JSON_THROW_ON_ERROR));
                 $converted++;
             } catch (DomainProblem $error) {
-                if ($error->errorCode !== 'lead_already_converted') {
+                if (($error->legacyV1Code() ?? $error->errorCode) !== 'lead_already_converted') {
                     throw $error;
                 }
             }

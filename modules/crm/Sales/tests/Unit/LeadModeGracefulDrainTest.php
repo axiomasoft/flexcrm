@@ -49,7 +49,7 @@ final class LeadModeGracefulDrainTest extends TestCase
             fn () => $action->execute(SalesEntity::Lead, ['title' => 'Lead'], 'key', 'hash'));
         self::assertSame(409, $response->getStatusCode());
         self::assertSame('application/problem+json', $response->headers->get('Content-Type'));
-        self::assertSame('lead_mode_disabled', json_decode((string) $response->getContent(), true, flags: JSON_THROW_ON_ERROR)['error_code']);
+        self::assertSame('sales.lead_mode_disabled', json_decode((string) $response->getContent(), true, flags: JSON_THROW_ON_ERROR)['error_code']);
     }
 
     public function testGracefulDrainDoesNotEnqueueConversionUnlessSelected(): void

@@ -44,7 +44,7 @@ final class SingleWritePathTimelineTest extends CrmTimelinePostgresTestCase
                 self::fail('Editing a non-note must fail.');
             } catch (DomainProblem $error) {
                 self::assertSame(403, $error->httpStatus());
-                self::assertSame('timeline_entry_not_editable', $error->errorCode);
+                self::assertSame('sales.timeline_entry_not_editable', $error->errorCode);
             }
             $note = $writer->append($db, new TimelineEntryDto($this->companyA, new DateTimeImmutable(), 'note',
                 TimelineVisibility::Record, 'crm', [$target], $this->actor, body: 'Initial'));

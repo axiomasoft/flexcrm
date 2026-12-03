@@ -96,7 +96,7 @@ final readonly class RoleMutationCoordinator
             } catch (RuntimeException $error) {
                 $status = $error instanceof DomainProblem
                     ? $error->httpStatus()
-                    : (property_exists($error, 'status') && is_int($error->httpStatus()) ? $error->httpStatus() : null);
+                    : (property_exists($error, 'status') && is_int($error->status) ? $error->status : null);
                 if ($status !== 403) {
                     throw $error;
                 }

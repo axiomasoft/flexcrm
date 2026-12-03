@@ -62,7 +62,7 @@ final readonly class AccessCommandFactory
             return ['error_code' => $error->errorCode, 'status' => $error->httpStatus(), 'retryable' => $error->isRetryable()];
         }
         if ($error instanceof WireError) {
-            return ['error_code' => str_replace('.', '_', $error->errorCode), 'status' => $error->httpStatus(), 'retryable' => $error->isRetryable()];
+            return ['error_code' => str_replace('.', '_', $error->errorCode), 'status' => $error->status, 'retryable' => $error->retryable];
         }
         if ($error instanceof ContextDenied) {
             return ['error_code' => 'tenant_scope_mismatch', 'status' => 403, 'retryable' => false];

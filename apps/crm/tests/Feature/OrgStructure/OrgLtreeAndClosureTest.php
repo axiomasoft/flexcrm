@@ -160,7 +160,7 @@ final class OrgLtreeAndClosureTest extends TestCase
             self::fail('Expected DomainProblem on contended company lock.');
         } catch (DomainProblem $e) {
             self::assertSame(409, $e->httpStatus());
-            self::assertSame('command_in_progress', $e->errorCode);
+            self::assertSame('org.concurrency_conflict', $e->errorCode);
         }
 
         $deptSvc = new DepartmentTreeService(
@@ -181,7 +181,7 @@ final class OrgLtreeAndClosureTest extends TestCase
             self::fail('Expected DomainProblem on contended department lock.');
         } catch (DomainProblem $e) {
             self::assertSame(409, $e->httpStatus());
-            self::assertSame('command_in_progress', $e->errorCode);
+            self::assertSame('org.concurrency_conflict', $e->errorCode);
         }
     }
 
@@ -493,7 +493,7 @@ final class OrgLtreeAndClosureTest extends TestCase
                 self::fail('Expected cycle_detected when moving department under its descendant.');
             } catch (DomainProblem $e) {
                 self::assertSame(422, $e->httpStatus());
-                self::assertSame('cycle_detected', $e->errorCode);
+                self::assertSame('org.hierarchy_cycle', $e->errorCode);
             }
 
             // Parallel move lock contention: another backend holds the dept advisory xact lock
@@ -511,7 +511,7 @@ final class OrgLtreeAndClosureTest extends TestCase
                     self::fail('Expected 409 command_in_progress under parallel lock contention.');
                 } catch (DomainProblem $e) {
                     self::assertSame(409, $e->httpStatus());
-                    self::assertSame('command_in_progress', $e->errorCode);
+                    self::assertSame('org.concurrency_conflict', $e->errorCode);
                 }
             } finally {
                 if ($holderPdo->inTransaction()) {

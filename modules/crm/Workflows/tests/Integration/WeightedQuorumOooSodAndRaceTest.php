@@ -169,7 +169,7 @@ final class WeightedQuorumOooSodAndRaceTest extends WorkflowPostgresTestCase
                 $app->make(WorkflowSignal::class)->signalApprovalDecision($step, $slot->id, true, 'race-vote');
                 exit(10);
             } catch (DomainProblem $error) {
-                exit($error->httpStatus() === 409 && $error->errorCode === 'approval_slot_escalated' ? 11 : 12);
+                exit($error->httpStatus() === 409 && $error->errorCode === 'workflows.approval_slot_escalated' ? 11 : 12);
             } catch (Throwable) {
                 exit(13);
             }

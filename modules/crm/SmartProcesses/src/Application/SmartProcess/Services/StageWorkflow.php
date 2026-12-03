@@ -33,7 +33,7 @@ final readonly class StageWorkflow
 
             return $this->starter->prepareApprovers($auth, $version, $department);
         } catch (StageWorkflowFailure $error) {
-            throw SmartProcessesProblems::fromCode($error->errorCode, $error->httpStatus());
+            throw SmartProcessesProblems::fromCode($error->errorCode, $error->status);
         }
     }
 
@@ -42,7 +42,7 @@ final readonly class StageWorkflow
         try {
             return $this->starter->start($db, $auth, $definition, $prepared, $record);
         } catch (StageWorkflowFailure $error) {
-            throw SmartProcessesProblems::fromCode($error->errorCode, $error->httpStatus());
+            throw SmartProcessesProblems::fromCode($error->errorCode, $error->status);
         }
     }
 }

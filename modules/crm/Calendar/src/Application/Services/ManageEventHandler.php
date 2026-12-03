@@ -216,7 +216,7 @@ final readonly class ManageEventHandler
         try {
             $read = $this->access->prepare('cal.event.view', self::EVENT_FIELDS);
         } catch (WireError $error) {
-            if ($error->httpStatus() !== 403) {
+            if ($error->status !== 403) {
                 throw $error;
             }
 

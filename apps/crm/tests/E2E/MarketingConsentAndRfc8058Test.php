@@ -45,7 +45,7 @@ final class MarketingConsentAndRfc8058Test extends OrgHttpPostgresTestCase
                 $consent->stageDelivery($this->recipient, $this->list, $delivery);
                 self::fail('Delivery must require active consent.');
             } catch (DomainProblem $problem) {
-                self::assertSame(['marketing_consent_required', 403], [$problem->errorCode, $problem->httpStatus()]);
+                self::assertSame(['sales.marketing_consent_required', 403], [$problem->errorCode, $problem->httpStatus()]);
             }
         });
         self::assertSame(0, $this->admin->table('crm.marketing_delivery_intents')->count());
@@ -113,7 +113,7 @@ final class MarketingConsentAndRfc8058Test extends OrgHttpPostgresTestCase
                     $consent->resubscribe($this->recipient, $list);
                     self::fail('Automatic resubscription must require a manual lift.');
                 } catch (DomainProblem $problem) {
-                    self::assertSame(['suppression_manual_lift_required', 409], [$problem->errorCode, $problem->httpStatus()]);
+                    self::assertSame(['sales.suppression_manual_lift_required', 409], [$problem->errorCode, $problem->httpStatus()]);
                 }
             });
             $row = $this->admin->table('crm.marketing_suppressions')->where('list_id', $list)->sole();

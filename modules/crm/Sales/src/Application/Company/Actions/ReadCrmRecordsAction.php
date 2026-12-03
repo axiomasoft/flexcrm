@@ -38,7 +38,7 @@ final readonly class ReadCrmRecordsAction
             try {
                 $visible[] = $this->read($type, $fields, $row);
             } catch (DomainProblem $error) {
-                if (!in_array($error->errorCode, ['authorization_denied', 'resource_not_found'], true)) {
+                if (!in_array($error->legacyV1Code() ?? $error->errorCode, ['authorization_denied', 'resource_not_found'], true)) {
                     throw $error;
                 }
             }

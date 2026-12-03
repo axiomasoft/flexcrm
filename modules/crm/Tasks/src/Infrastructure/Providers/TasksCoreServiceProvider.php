@@ -30,7 +30,7 @@ final class TasksCoreServiceProvider extends ServiceProvider
             Task\TaskParticipantRepository::class => Pg\PgTaskParticipantRepository::class,
             Task\TaskDeadlineRepository::class => Pg\PgTaskDeadlineRepository::class,
             Task\TaskEventPublisher::class => OutboxTaskEventPublisher::class,
-            Task\TaskStateMachinePort::class => TaskStateMachine::class,
+            Task\TaskStateMachine::class => TaskStateMachine::class,
             ChecklistRepository::class => Pg\PgChecklistRepository::class,
             TimerRepository::class => Pg\PgTimerRepository::class,
             PerformanceRepository::class => Pg\PgPerformanceRepository::class,

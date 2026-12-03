@@ -73,7 +73,7 @@ final readonly class DepartmentController
                 return $this->receipt($request, $node->id, status: 201);
             });
         } catch (WireError $error) {
-            throw OrganizationProblems::fromCode($error->errorCode, $error->httpStatus(), $error->isRetryable());
+            throw OrganizationProblems::fromCode($error->errorCode, $error->status, $error->retryable);
         }
     }
 

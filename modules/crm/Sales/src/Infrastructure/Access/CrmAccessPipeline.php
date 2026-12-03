@@ -43,6 +43,6 @@ final readonly class CrmAccessPipeline implements AccessPipeline
 
     private static function problem(WireError $error): DomainProblem
     {
-        return SalesProblems::fromCode($error->errorCode, $error->httpStatus(), $error->getMessage(), $error->isRetryable());
+        return SalesProblems::fromCode($error->errorCode, $error->status, $error->getMessage(), $error->retryable);
     }
 }

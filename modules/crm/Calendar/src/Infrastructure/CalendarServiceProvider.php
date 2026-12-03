@@ -16,12 +16,12 @@ final class CalendarServiceProvider extends ServiceProvider
     public function register(): void
     {
         foreach ([
-            Port\CalendarQueryPort::class => Repository\PgCalendarRepository::class,
+            Port\CalendarQuery::class => Repository\PgCalendarRepository::class,
             Port\CalendarDirectoryStore::class => Repository\PgCalendarRepository::class,
             Port\CalendarEventStore::class => Repository\PgCalendarEventRepository::class,
-            Port\MeetingPairPort::class => Repository\PgCalendarEventRepository::class,
+            Port\MeetingPairSync::class => Repository\PgCalendarEventRepository::class,
             PairedCalendarEvent::class => MeetingPairService::class,
-            Port\ResourceBookingPort::class => Repository\PgResourceBookingRepository::class,
+            Port\ResourceBooking::class => Repository\PgResourceBookingRepository::class,
             Port\PublicBookingStore::class => Repository\PgPublicBookingRepository::class,
             Port\PublicBookingRateLimiter::class => Repository\RedisPublicBookingRateLimiter::class,
             Port\CalendarSyncStore::class => Repository\PgCalendarSyncRepository::class,

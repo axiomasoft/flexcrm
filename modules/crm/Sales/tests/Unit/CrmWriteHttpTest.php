@@ -152,7 +152,7 @@ final class CrmWriteHttpTest extends TestCase
         self::assertSame(201, $replay->getStatusCode());
         self::assertSame(['data' => ['id' => 'created-once']], json_decode((string) $replay->getContent(), true));
         self::assertSame(409, $conflict->getStatusCode());
-        self::assertSame('idempotency_key_conflict', json_decode((string) $conflict->getContent(), true)['error_code']);
+        self::assertSame('sales.idempotency_key_conflict', json_decode((string) $conflict->getContent(), true)['error_code']);
     }
 
     public function testArchiveReplays204AfterTheRecordIsArchived(): void

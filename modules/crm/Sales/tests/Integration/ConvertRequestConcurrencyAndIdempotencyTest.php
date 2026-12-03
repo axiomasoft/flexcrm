@@ -44,7 +44,7 @@ final class ConvertRequestConcurrencyAndIdempotencyTest extends CrmSalesPostgres
                 $service->convert($id, 'same-key', '{"version":1,"title":"Changed"}');
                 self::fail('A changed body may not reuse the idempotency key.');
             } catch (DomainProblem $error) {
-                self::assertSame('idempotency_key_conflict', $error->errorCode);
+                self::assertSame('sales.idempotency_key_conflict', $error->errorCode);
             }
         } finally {
             $this->clearFixtures();

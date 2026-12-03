@@ -48,7 +48,7 @@ final class DealQuoteSyncTest extends CrmSalesPostgresTestCase
                 $sync->linkOrder($deal['id'], $quote->id, UuidV7::generate());
                 self::fail('A linked order is immutable.');
             } catch (DomainProblem $error) {
-                self::assertSame('deal_order_conflict', $error->errorCode);
+                self::assertSame('sales.deal_order_conflict', $error->errorCode);
             }
         } finally {
             $db->rollBack();

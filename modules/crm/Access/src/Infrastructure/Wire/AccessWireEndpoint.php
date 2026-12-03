@@ -117,7 +117,7 @@ final readonly class AccessWireEndpoint
                 : new WireError($error->errorCode, $error->httpStatus(), $error->getMessage() ?: $error->errorCode, $error->isRetryable());
             $result = $this->wire->failure($wireError, $call->traceparent);
         } catch (WireError $error) {
-            $result = $this->wire->failure($error->httpStatus() >= 500 ? self::unavailable() : $error, $call->traceparent);
+            $result = $this->wire->failure($error->status >= 500 ? self::unavailable() : $error, $call->traceparent);
         } catch (Throwable) {
             $result = $this->wire->failure(self::unavailable(), $call->traceparent);
         }
@@ -191,7 +191,7 @@ final readonly class AccessWireEndpoint
 
     private function error(WireError $error, ?WireCall $call = null): Response
     {
-        $error = $error->httpStatus() >= 500 ? self::unavailable() : $error;
+        $error = $error->status >= 500 ? self::unavailable() : $error;
         if ($call !== null) {
             try {
                 return $this->response($this->wire->response($call, $this->wire->failure($error, $call->traceparent)));

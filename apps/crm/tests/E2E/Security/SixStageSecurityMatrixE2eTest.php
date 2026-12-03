@@ -258,7 +258,7 @@ final class SixStageSecurityMatrixE2eTest extends SecurityHttpTestCase
 
         $response = $this->requestAs($proof, 'POST', self::COMPANY_CREATE, self::NEW_COMPANY);
         $body = self::json($response, 403);
-        self::assertSame('tariff_feature_disabled', $body['error_code']);
+        self::assertSame('org.tariff_feature_disabled', $body['error_code']);
         self::assertSame('org.holding_mode', $body['feature_key']);
         self::assertSame('base:plan', $body['required_slot']);
         self::assertNotEmpty($body['upgrade_hint']);

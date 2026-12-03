@@ -129,9 +129,6 @@ final readonly class CrmConversationWireController
             $result = $this->wire->failure(new WireError('validation_failed', 422, 'Invalid CRM Wire input.'), $call->traceparent);
         } catch (DomainProblem|TaskRuleViolation $error) {
             $result = $this->wire->failure(new WireError($error->errorCode, ($error instanceof DomainProblem ? $error->httpStatus() : $error->status), $error->getMessage(), ($error instanceof DomainProblem ? $error->isRetryable() : $error->retryable)), $call->traceparent);
-        } catch (DomainProblem $error) {
-            $result = $this->wire->failure(new WireError(strtolower($error->errorCode), ($error instanceof DomainProblem ? $error->httpStatus() : $error->status),
-                'The workflow operation was rejected.', $error->errorCode === 'command_in_progress'), $call->traceparent);
         } catch (WireError $error) {
             $result = $this->wire->failure($error, $call->traceparent);
         } catch (QueryException $error) {

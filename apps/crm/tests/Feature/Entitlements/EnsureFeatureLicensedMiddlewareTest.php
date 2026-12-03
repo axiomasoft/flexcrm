@@ -22,7 +22,7 @@ $root = dirname(__DIR__, 5);
 require_once $root.'/apps/central/tests/Feature/Entitlements/Ed25519SnapshotCryptoAndStalenessTest.php';
 require_once $root.'/apps/crm/app/Http/Middleware/EnsureFeatureLicensed.php';
 require_once $root.'/modules/crm/Organization/src/Presentation/Http/Requests/OrgAccessProof.php';
-require_once $root.'/modules/crm/Organization/src/Presentation/Http/Requests/DomainProblem.php';
+require_once $root.'/modules/crm/Organization/src/Domain/Problems/OrganizationProblems.php';
 
 final class EnsureFeatureLicensedMiddlewareTest extends TestCase
 {
@@ -57,7 +57,7 @@ final class EnsureFeatureLicensedMiddlewareTest extends TestCase
             self::assertSame(403, $response->getStatusCode());
             self::assertSame('application/problem+json', $response->headers->get('Content-Type'));
             $body = json_decode($response->getContent(), true, flags: JSON_THROW_ON_ERROR);
-            self::assertSame('tariff_feature_disabled', $body['error_code']);
+            self::assertSame('org.tariff_feature_disabled', $body['error_code']);
             self::assertSame($feature, $body['feature_key']);
             self::assertSame($slot, $body['required_slot']);
             self::assertNotEmpty($body['upgrade_hint']);
@@ -80,7 +80,7 @@ final class EnsureFeatureLicensedMiddlewareTest extends TestCase
         $expired = $this->middleware($repo, 901)->handle($this->request('holding'),
             static fn () => self::fail('Expired entitlement allowed an action.'));
         self::assertSame(503, $expired->getStatusCode());
-        self::assertSame('entitlement_snapshot_stale', json_decode($expired->getContent(), true)['error_code']);
+        self::assertSame('org.entitlement_snapshot_stale', json_decode($expired->getContent(), true)['error_code']);
     }
 
     private function request(string $method, bool $authenticated = true): Request
