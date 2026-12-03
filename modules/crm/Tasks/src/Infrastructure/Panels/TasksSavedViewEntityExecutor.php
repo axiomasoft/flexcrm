@@ -69,7 +69,7 @@ final readonly class TasksSavedViewEntityExecutor implements SavedViewEntityExec
         $positional = [];
 
         $translated = preg_replace_callback(
-            "/'(?:[^']|'')*'|\$([1-9][0-9]*)/",
+            "/'(?:[^']|'')*'|\\\$([1-9][0-9]*)/",
             static function (array $matches) use ($bindings, &$positional): string {
                 if (! isset($matches[1]) || $matches[1] === '') {
                     return $matches[0];

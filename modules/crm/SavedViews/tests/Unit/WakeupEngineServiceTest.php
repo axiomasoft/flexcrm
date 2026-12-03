@@ -9,7 +9,6 @@ use DateTimeImmutable;
 use DateTimeZone;
 use FlexChassis\Kernel\Database\ExternalIoGuard;
 use FlexCrm\Modules\SavedViews\Application\Services\WakeupEngineService;
-use FlexCrm\Modules\SavedViews\Domain\Contracts\TransactionBoundaryGuard;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\WakeupIntent;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\WakeupIntentHandler;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\WakeupTransport;
@@ -257,7 +256,9 @@ final class WakeupEngineServiceTest extends TestCase
         $db = $this->makeConnection($txDepth);
         $engine = new WakeupEngineService(
             transport: $transport,
-            txGuard: static fn (string $sink): mixed => ExternalIoGuard::assertOutsideTransaction($db, $sink),
+            txGuard: static function (string $sink) use ($db): void {
+                ExternalIoGuard::assertOutsideTransaction($db, $sink);
+            },
         );
 
         $ctx = $this->makeContext('0194f3a0-0102-7000-8000-000000000002');
