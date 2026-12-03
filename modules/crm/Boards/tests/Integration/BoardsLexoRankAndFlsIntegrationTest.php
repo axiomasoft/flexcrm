@@ -511,11 +511,12 @@ final class BoardsLexoRankAndFlsIntegrationTest extends TestCase
 
         $updatedRanks = [];
         $makeConn = function (bool $lockAllThree) use ($boardId, $columnId, $e1, $e2, $e3, &$updatedRanks): ConnectionInterface {
-            return new class($boardId, $columnId, $e1, $e2, $e3, $lockAllThree, $updatedRanks) implements ConnectionInterface {
+            return new class($boardId, $columnId, self::COMPANY_ID, $e1, $e2, $e3, $lockAllThree, $updatedRanks) implements ConnectionInterface {
                 /** @param list<string> $ranksRef */
                 public function __construct(
                     private readonly string $boardId,
                     private readonly string $columnId,
+                    private readonly string $companyId,
                     private readonly string $e1,
                     private readonly string $e2,
                     private readonly string $e3,
@@ -553,11 +554,11 @@ final class BoardsLexoRankAndFlsIntegrationTest extends TestCase
                     $sql = (string) $query;
                     if (str_contains($sql, 'FOR UPDATE SKIP LOCKED')) {
                         $rows = [
-                            (object) ['board_id' => $this->boardId, 'entity_type' => 'sp.work_item', 'entity_id' => $this->e1, 'company_id' => BoardsLexoRankAndFlsIntegrationTest::COMPANY_ID, 'column_id' => $this->columnId, 'rank_key' => 'U'],
-                            (object) ['board_id' => $this->boardId, 'entity_type' => 'sp.work_item', 'entity_id' => $this->e2, 'company_id' => BoardsLexoRankAndFlsIntegrationTest::COMPANY_ID, 'column_id' => $this->columnId, 'rank_key' => 'U'],
+                            (object) ['board_id' => $this->boardId, 'entity_type' => 'sp.work_item', 'entity_id' => $this->e1, 'company_id' => $this->companyId, 'column_id' => $this->columnId, 'rank_key' => 'U'],
+                            (object) ['board_id' => $this->boardId, 'entity_type' => 'sp.work_item', 'entity_id' => $this->e2, 'company_id' => $this->companyId, 'column_id' => $this->columnId, 'rank_key' => 'U'],
                         ];
                         if ($this->lockAllThree) {
-                            $rows[] = (object) ['board_id' => $this->boardId, 'entity_type' => 'sp.work_item', 'entity_id' => $this->e3, 'company_id' => BoardsLexoRankAndFlsIntegrationTest::COMPANY_ID, 'column_id' => $this->columnId, 'rank_key' => 'U'];
+                            $rows[] = (object) ['board_id' => $this->boardId, 'entity_type' => 'sp.work_item', 'entity_id' => $this->e3, 'company_id' => $this->companyId, 'column_id' => $this->columnId, 'rank_key' => 'U'];
                         }
 
                         return $rows;

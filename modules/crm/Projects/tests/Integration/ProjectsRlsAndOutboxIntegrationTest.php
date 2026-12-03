@@ -416,20 +416,22 @@ final class ProjectsRlsAndOutboxIntegrationTest extends TestCase
 
             public function ensureProjectSpace(Project $project, string $accountId, string $actorUserId, string $operationId, string $idempotencyKey, int $remainingBudgetMs, array $memberUserIds = [], array $principalGroupUrns = [], ?string $traceparent = null): array
             {
-                return [];
+                return ['space_id' => $project->chatSpaceId, 'created' => false];
             }
 
             public function ensureProjectFeedGroup(Project $project, string $accountId, string $actorUserId, string $operationId, string $idempotencyKey, int $remainingBudgetMs, array $initialMemberIds = [], array $principalGroupUrns = [], ?string $traceparent = null): array
             {
-                return [];
+                return ['group_id' => $project->feedGroupId, 'created' => false];
             }
         };
 
-        $fencedOutConn = new class($created->projectId, $eventId, $staleLeaseToken) implements ConnectionInterface {
+        $fencedOutConn = new class($created->projectId, $eventId, $staleLeaseToken, self::ACCOUNT_ID, self::COMPANY_ID) implements ConnectionInterface {
             public function __construct(
                 private readonly string $projectId,
                 private readonly string $eventId,
                 private readonly string $leaseToken,
+                private readonly string $accountId,
+                private readonly string $companyId,
             ) {}
 
             public function table($table, $as = null)
@@ -457,8 +459,8 @@ final class ProjectsRlsAndOutboxIntegrationTest extends TestCase
                 if (str_contains((string) $query, 'FOR UPDATE SKIP LOCKED')) {
                     return [[
                         'id' => $this->eventId,
-                        'account_id' => ProjectsRlsAndOutboxIntegrationTest::ACCOUNT_ID,
-                        'company_id' => ProjectsRlsAndOutboxIntegrationTest::COMPANY_ID,
+                        'account_id' => $this->accountId,
+                        'company_id' => $this->companyId,
                         'project_id' => $this->projectId,
                         'event_type' => 'ensure_project_spaces',
                         'operation_id' => KernelUuidV7::generate(),
