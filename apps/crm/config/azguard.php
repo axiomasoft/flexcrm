@@ -103,18 +103,40 @@ return [
 
     // Named grant sources passed to panels via `permissions(['dynamic_roles'])` (`L4-32`):
     // `DatabaseDynamicRoleSource` implements `P0.3` `DynamicRoleSource` (`ProvidesGrants` + `FiltersQueries`).
+    // S21: `packman.schema.auto_load_migrations = false` (enforced globally; mirrored inside source metadata
+    // because AzGuardOptions maintains a closed top-level configuration schema).
     'sources' => [
         'dynamic_roles' => [
             'provider' => \FlexCrm\Modules\Access\Infrastructure\AzGuard\DatabaseDynamicRoleSource::class,
             'contract' => \AzGuard\Contracts\Sources\DynamicRoleSource::class,
+            'auto_load_migrations' => false,
             'schema' => 'access',
             'roles_table' => 'access.acc_roles',
             'permissions_table' => 'access.acc_role_permissions',
-            'assignments_table' => 'access.acc_user_role_assignments',
+            'assignments_table' => 'access.acc_role_assignments',
+            'legacy_assignments_table' => 'access.acc_user_role_assignments',
             'active_role_sessions_table' => 'access.acc_active_role_sessions',
+            'entity_shares_table' => 'access.acc_entity_shares',
+            'account_epochs_table' => 'access.acc_account_epochs',
+            'subject_epochs_table' => 'access.acc_subject_epochs',
             'epoch_fence_table' => 'access.acc_epoch_fence',
+            'tenant_role_source' => \FlexCrm\Modules\Access\Infrastructure\AzGuard\TenantRoleAndGrantSource::class,
+            'scope_evaluator' => \FlexCrm\Modules\Access\Infrastructure\AzGuard\OrgLtreeAssignmentScopeEvaluator::class,
+            'resource_scope_resolver' => \FlexCrm\Modules\Access\Infrastructure\AzGuard\EntityResourceScopeResolver::class,
             'grant_condition' => \FlexCrm\Modules\Access\Infrastructure\AzGuard\ActiveRoleGrantCondition::class,
+            'stage_grant_condition' => \FlexCrm\Modules\Access\Infrastructure\AzGuard\StageScopeGrantCondition::class,
             'tariff_restriction' => \FlexCrm\Modules\Access\Infrastructure\AzGuard\TariffEntitlementRestriction::class,
+            'app_seat_restriction' => \FlexCrm\Modules\Access\Infrastructure\AzGuard\AppSeatEntitlementRestriction::class,
+            'over_quota_restriction' => \FlexCrm\Modules\Access\Infrastructure\AzGuard\OverQuotaReadOnlyRestriction::class,
+            'four_epoch_salt_provider' => \FlexCrm\Modules\Access\Infrastructure\AzGuard\FourEpochCacheKeySaltProvider::class,
+            'guc_transaction_initializer' => \FlexCrm\Modules\Access\Infrastructure\AzGuard\FlexCrmGucTransactionInitializer::class,
+            'read_fence_guard' => \FlexCrm\Modules\Access\Infrastructure\AzGuard\EpochFenceReadGuard::class,
+            'query_filter' => \FlexCrm\Modules\Access\Infrastructure\AzGuard\AccessScopeQueryFilter::class,
+            'before_hook' => \FlexCrm\Modules\Access\Infrastructure\AzGuard\Tx0GuardBeforeHook::class,
+            'after_hook' => \FlexCrm\Modules\Access\Infrastructure\AzGuard\ExplainTraceAfterHook::class,
+            'change_participant' => \FlexCrm\Modules\Access\Infrastructure\AzGuard\AntiEscalationChangeParticipant::class,
+            'subject_model' => \FlexCrm\Modules\Access\Infrastructure\AzGuard\FlexCrmActorSubject::class,
+            'subject_resolver' => \FlexCrm\Modules\Access\Infrastructure\AzGuard\ActorSubjectResolver::class,
         ],
     ],
 

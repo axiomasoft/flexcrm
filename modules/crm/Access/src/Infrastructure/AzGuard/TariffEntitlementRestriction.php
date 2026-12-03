@@ -12,29 +12,89 @@ use AzGuard\Kernel\Decision\AccessRequest;
 use AzGuard\Kernel\Decision\Grant;
 use AzGuard\Kernel\Decision\RestrictionResult;
 use AzGuard\Kernel\Decision\RoleContribution;
+use FlexChassis\Kernel\Entitlements\TariffGatePort;
+use FlexCrm\Modules\Access\Domain\ValueObjects\CompiledPermissionCatalog;
+use Throwable;
 
+/**
+ * Unbypassable tariff entitlement restriction (`ADR-N20`, `S05 §2.1`, `S11`).
+ *
+ * CRITICAL INVARIANT: `exemptsSuperAdmin()` strictly returns `false` — account owners
+ * and superadmins can NEVER bypass account tariff restrictions.
+ */
 final readonly class TariffEntitlementRestriction implements Restriction, FiltersAccessQueries
 {
-    public function __construct(private FlexCrmAccessContext $context) {}
+    public function __construct(
+        private ?FlexCrmAccessContext $context = null,
+        private ?TariffGatePort $tariffGate = null,
+        private ?CompiledPermissionCatalog $catalog = null,
+    ) {}
 
-    public function key(): string { return 'tariff_entitlement'; }
+    public function key(): string
+    {
+        return 'tariff_entitlement';
+    }
 
-    public function exemptsSuperAdmin(): bool { return false; }
+    public function exemptsSuperAdmin(): bool
+    {
+        return false;
+    }
 
     public function appliesTo(AccessRequest $request, EvaluationContext $context): bool
     {
-        return $this->context->tariffApplies($request->permission()->local());
+        $permission = $request->permission()->local();
+        if ($this->context !== null && $this->tariffGate === null) {
+            return $this->context->tariffApplies($permission);
+        }
+
+        if ($this->catalog !== null) {
+            return $this->catalog->find($permission) !== null;
+        }
+
+        return true;
     }
 
     public function check(AccessRequest $request, EvaluationContext $context): RestrictionResult
     {
-        return $this->context->featureEnabled($request->permission()->local())
-            ? RestrictionResult::pass() : RestrictionResult::deny('tariff_feature_disabled');
+        return $this->isEntitled($request, $context)
+            ? RestrictionResult::pass()
+            : RestrictionResult::deny('tariff_feature_disabled');
     }
 
-    public function predicate(AccessRequest $request, string $resourceType, EvaluationContext $context, Grant|RoleContribution|null $contribution = null): AccessPredicate
+    public function predicate(
+        AccessRequest $request,
+        string $resourceType,
+        EvaluationContext $context,
+        Grant|RoleContribution|null $contribution = null,
+    ): AccessPredicate {
+        return !$this->appliesTo($request, $context) || $this->isEntitled($request, $context)
+            ? AccessPredicate::pass()
+            : AccessPredicate::deny();
+    }
+
+    private function isEntitled(AccessRequest $request, EvaluationContext $context): bool
     {
-        return !$this->appliesTo($request, $context) || $this->context->featureEnabled($request->permission()->local())
-            ? AccessPredicate::pass() : AccessPredicate::deny();
+        $permission = $request->permission()->local();
+
+        if ($this->context !== null && $this->tariffGate === null) {
+            return $this->context->featureEnabled($permission);
+        }
+
+        $slot = $this->catalog?->find($permission)?->tariffSlot ?? 'plan:base';
+        if ($this->tariffGate === null) {
+            // Without an external TariffGate wired, only plan:base is permitted in E6.2 baseline; paid slots fail closed.
+            return $slot === 'plan:base';
+        }
+
+        $accountId = $context->scope()->tenant->id();
+        if ($accountId === null || $accountId === '') {
+            return false;
+        }
+
+        try {
+            return $this->tariffGate->hasFeature($accountId, $slot);
+        } catch (Throwable) {
+            return false;
+        }
     }
 }

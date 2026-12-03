@@ -20,4 +20,9 @@ enum FieldPolicyMode: string
             self::ReadWrite => 3,
         };
     }
+
+    public function covers(self $requested): bool
+    {
+        return $this->rank() >= $requested->rank();
+    }
 }
