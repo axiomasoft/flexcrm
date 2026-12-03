@@ -59,7 +59,7 @@ final class MeetingPairLockOrderAndPublicConsentTest extends OrgHttpPostgresTest
         $hold = $this->assertJson(201, $this->anonymous('POST', $path.'/hold', ['starts_at' => $start->format(DATE_ATOM)]));
         $confirm = array_intersect_key($hold, ['id' => true, 'hold_token' => true]);
         $denied = $this->assertJson(422, $this->anonymous('POST', $path.'/confirm', $confirm));
-        self::assertSame('cal.booking.consent_required', $denied['error_code']);
+        self::assertSame('calendar.consent_required', $denied['error_code']);
         $this->assertJson(200, $this->anonymous('POST', $path.'/confirm', $confirm + ['pdn_consent' => true, 'pdn_consent_version' => 'v1']));
 
         $password = $this->assertJson(201, $this->authorized('POST', '/api/v1/calendar/caldav-password', []))['app_password'];

@@ -78,7 +78,7 @@ final class CalendarDstRecurrenceAndRruleFirewallTest extends TestCase
             self::fail('Expected recurrence rejection.');
         } catch (DomainProblem $error) {
             self::assertSame(422, $error->httpStatus());
-            self::assertSame('cal.rrule.dos_or_invalid', $error->errorCode);
+            self::assertSame('calendar.dos_or_invalid', $error->errorCode);
         }
     }
 

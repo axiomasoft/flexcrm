@@ -124,7 +124,7 @@ final class ClassCLocalEntityCapRaceTest extends OrgHttpPostgresTestCase
         self::assertInstanceOf(LocalEntityCapLimiter::class, $this->app->make(LocalEntityCapPort::class));
         $this->controlPlane(static fn (): never => self::fail('Class C HTTP enforcement should not call Control Plane mutations.'));
         $overCap = $this->request('POST', '/api/v1/org/departments', ['name' => 'Sixth Department'], ['Idempotency-Key' => 'sixth-dept']);
-        self::assertSame('quota_exceeded', self::json($overCap, 402)['error_code']);
+        self::assertSame('org.quota_exceeded', self::json($overCap, 402)['error_code']);
     }
 
     public function test_rate_denial_is_tenant_scoped_and_includes_retry_after(): void

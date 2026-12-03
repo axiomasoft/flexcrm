@@ -35,7 +35,7 @@ final class Wave15GistConcurrencyE2eTest extends TestCase
             "/EXCLUDE USING gist \(resource_id ext\.gist_uuid_ops WITH =, slot WITH &&\) WHERE \(status IN \('held','confirmed'\)\)/",
             $sql,
         );
-        self::assertSame([409, 'cal.resource.slot_conflict'], $this->calendarConflict());
+        self::assertSame([409, 'calendar.slot_conflict'], $this->calendarConflict());
     }
 
     public function testRecurringBookingIsRejectedBeforeStorage(): void
@@ -57,7 +57,7 @@ final class Wave15GistConcurrencyE2eTest extends TestCase
             $booking->book(['rrule' => 'FREQ=WEEKLY'], 'recurrence-test');
             self::fail('Recurring booking should have failed.');
         } catch (DomainProblem $error) {
-            self::assertSame([422, 'cal.resource.recurring_not_supported_v1'], [$error->httpStatus(), $error->errorCode]);
+            self::assertSame([422, 'calendar.recurring_not_supported_v1'], [$error->httpStatus(), $error->errorCode]);
         }
     }
 

@@ -42,7 +42,7 @@ final class ResourceBookingGistConcurrencyTest extends CalendarPostgresTestCase
         unset($calendar, $resource, $db);
 
         try {
-            self::assertSame(['201', '409 cal.resource.slot_conflict'], $this->race($resourceId));
+            self::assertSame(['201', '409 calendar.slot_conflict'], $this->race($resourceId));
             $db = $this->runtime();
             $db->beginTransaction();
             $this->scope($db);
@@ -71,7 +71,7 @@ final class ResourceBookingGistConcurrencyTest extends CalendarPostgresTestCase
             $handler->book(['rrule' => 'FREQ=WEEKLY'], 'repeat');
             self::fail('Expected recurring booking rejection.');
         } catch (DomainProblem $error) {
-            self::assertSame([422, 'cal.resource.recurring_not_supported_v1'], [$error->httpStatus(), $error->errorCode]);
+            self::assertSame([422, 'calendar.recurring_not_supported_v1'], [$error->httpStatus(), $error->errorCode]);
         }
     }
 

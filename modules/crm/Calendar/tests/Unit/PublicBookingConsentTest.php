@@ -57,7 +57,7 @@ final class PublicBookingConsentTest extends TestCase
                 static fn (Request $request) => (new PublicBookingController($service))->confirm($request, $token));
             self::assertSame(422, $response->getStatusCode());
             self::assertSame('application/problem+json', $response->headers->get('Content-Type'));
-            self::assertSame('cal.booking.consent_required', json_decode($response->getContent(), true)['error_code']);
+            self::assertSame('calendar.consent_required', json_decode($response->getContent(), true)['error_code']);
         } finally {
             Validator::clearResolvedInstances();
             Validator::setFacadeApplication(null);

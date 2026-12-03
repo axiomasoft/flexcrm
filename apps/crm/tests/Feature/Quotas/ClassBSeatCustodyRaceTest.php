@@ -137,7 +137,7 @@ final class ClassBSeatCustodyRaceTest extends OrgHttpPostgresTestCase
             $persist();
             self::fail('An unknown outcome should fail closed.');
         } catch (WireError|DomainProblem $error) {
-            self::assertSame('control_plane_unavailable', $error->errorCode);
+            self::assertSame('org.control_plane_unavailable', $error->errorCode);
             self::assertSame(503, ($error instanceof DomainProblem ? $error->httpStatus() : $error->status));
         }
         self::assertFalse($this->admin->table('org.org_users')->where('id', $holder)->exists());
@@ -199,7 +199,7 @@ final class ClassBSeatCustodyRaceTest extends OrgHttpPostgresTestCase
         });
         $companyFail = $this->request('POST', '/api/v1/org/companies', ['name' => 'Rollback Co', 'kind' => 'legal_entity'],
             ['Idempotency-Key' => 'company-phase2-fail'], mode: 'holding_all');
-        self::assertSame('validation_failed', self::json($companyFail, 422)['error_code']);
+        self::assertSame('org.validation_failed', self::json($companyFail, 422)['error_code']);
         self::assertSame('pending', $this->admin->table('integration.carrier_intents')
             ->where('intent_kind', 'cp.quotas.release_capacity')->value('state'));
 
@@ -241,7 +241,7 @@ final class ClassBSeatCustodyRaceTest extends OrgHttpPostgresTestCase
             self::fail('Control Plane outage must fail closed.');
         } catch (WireError|DomainProblem $error) {
             self::assertSame(503, ($error instanceof DomainProblem ? $error->httpStatus() : $error->status));
-            self::assertSame('control_plane_unavailable', $error->errorCode);
+            self::assertSame('org.control_plane_unavailable', $error->errorCode);
         }
         self::json($this->request('GET', '/api/v1/org/users'), 200);
 

@@ -206,7 +206,7 @@ final class CrossAccountAccountantE2eTest extends TestCase
             $denied = $this->switchAccount($app, $cookies, $alpha['account_id']);
             $allowed = $this->switchAccount($app, $cookies, $beta['account_id']);
             self::assertSame(403, $denied->getStatusCode(), (string) $denied->getContent());
-            self::assertSame('membership_revoked', self::body($denied)['error_code']);
+            self::assertSame('identity.membership_revoked', self::body($denied)['error_code']);
             self::assertSame(200, $allowed->getStatusCode(), (string) $allowed->getContent());
             self::assertSame($identity, $assertions->verify(self::body($allowed)['assertion'], $beta['account_id'], time())['sub']);
             self::assertLessThanOrEqual(30_000_000_000, hrtime(true) - $before);

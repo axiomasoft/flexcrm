@@ -102,7 +102,7 @@ final readonly class AiMeteringWireController
             if ($call === null) {
                 return self::http($this->wire->badRequest($error));
             }
-            $result = $this->wire->failure($error, $call->traceparent, $error->httpStatus() >= 500 ? WireOutcome::Unknown : WireOutcome::NotApplied);
+            $result = $this->wire->failure($error, $call->traceparent, $error->status >= 500 ? WireOutcome::Unknown : WireOutcome::NotApplied);
             if ($error->errorCode === 'ai_metering.credits_exhausted' || $error->errorCode === 'ai_credits_exhausted') {
                 $result->problem->type = 'urn:flexcrm:error:ai-credits-exhausted';
                 $result->problem->error_code = 'ai-credits-exhausted';

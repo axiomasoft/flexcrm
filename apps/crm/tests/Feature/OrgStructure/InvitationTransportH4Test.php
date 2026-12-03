@@ -125,10 +125,10 @@ final class InvitationTransportH4Test extends OrgHttpPostgresTestCase
         self::assertSame(2, $central->table('identity.cp_identities')->count());
         self::assertFalse($central->table('identity.cp_identities')->where('primary_email', 'alice.work@acme.ru')->exists());
         self::json($accept($id, 'alice-accept'), 200);
-        self::assertSame('invitation_already_accepted', self::json($accept($id, 'another-accept'), 409)['problem']['error_code']);
+        self::assertSame('org.invitation_already_accepted', self::json($accept($id, 'another-accept'), 409)['problem']['error_code']);
 
         $expired = $this->seedInvitation(self::COMPANY, '2000-01-01');
-        self::assertSame('invitation_expired', self::json($accept($expired, 'expired'), 410)['problem']['error_code']);
+        self::assertSame('org.invitation_expired', self::json($accept($expired, 'expired'), 410)['problem']['error_code']);
         $foreign = $this->seedInvitation($this->foreignCompany, '2099-01-01');
         self::assertSame(404, $accept($foreign, 'foreign')->getStatusCode());
         $this->tenant(function () use ($foreign): void {

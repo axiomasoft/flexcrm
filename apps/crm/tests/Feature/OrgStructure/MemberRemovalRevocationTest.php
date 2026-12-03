@@ -43,7 +43,7 @@ final class MemberRemovalRevocationTest extends OrgHttpPostgresTestCase
         self::assertSame('pending', $this->admin->table('integration.carrier_intents')
             ->where('intent_kind', 'cp.identity.revoke_membership')->value('state'));
         $this->tenant(fn () => self::assertNull($this->app['cache']->store('tenant')->get($key)), $this->member);
-        self::assertSame('membership_revoked', self::json($this->request('GET', '/api/v1/org/users', actor: $this->member), 403)['error_code']);
+        self::assertSame('org.membership_revoked', self::json($this->request('GET', '/api/v1/org/users', actor: $this->member), 403)['error_code']);
     }
 
     public function test_runtime_cannot_write_administrative_columns_and_wire_refuses_open_transactions(): void
