@@ -13,23 +13,38 @@ use AzGuard\Kernel\Decision\Grant;
 use AzGuard\Kernel\Decision\RestrictionResult;
 use AzGuard\Kernel\Decision\RoleContribution;
 use Closure;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Access\Application\Services\SignedTariffGate;
 use FlexCrm\Modules\Access\Domain\ValueObjects\CompiledPermissionCatalog;
 use Throwable;
 
 /**
- * Unbypassable per-user `AppSeat` entitlement restriction (`ADR-N20`, `S05 §2.1`, `S11`).
+ * Unbypassable per-user `AppSeat` entitlement restriction (`ADR-N20`, `ADR-N39`, `S05 §2.1`, `S11`).
  *
  * CRITICAL INVARIANT: `exemptsSuperAdmin()` strictly returns `false` — account owners
  * and superadmins can NEVER bypass `UserAppSeat` allocation checks.
  */
 final readonly class AppSeatEntitlementRestriction implements Restriction, FiltersAccessQueries
 {
+    /** @var list<string> */
+    private const array READ_ONLY_ACTIONS = [
+        'view',
+        'read',
+        'list',
+        'search',
+        'inspect',
+        'explain',
+        'export',
+        'calculate',
+    ];
+
     /**
      * @param ?Closure(string $accountId, string $subjectId, string $slotKey): bool $seatChecker Fail-closed lookup for active user AppSeat
      */
     public function __construct(
         private ?CompiledPermissionCatalog $catalog = null,
         private ?Closure $seatChecker = null,
+        private ?SignedTariffGate $signedTariffGate = null,
     ) {}
 
     public function key(): string
@@ -55,9 +70,11 @@ final readonly class AppSeatEntitlementRestriction implements Restriction, Filte
             return RestrictionResult::pass();
         }
 
-        return $this->hasActiveAppSeat($request, $context)
+        $denialReason = $this->evaluateDenialReason($request, $context);
+
+        return $denialReason === null
             ? RestrictionResult::pass()
-            : RestrictionResult::deny('app_seat_required');
+            : RestrictionResult::deny($denialReason);
     }
 
     public function predicate(
@@ -70,28 +87,63 @@ final readonly class AppSeatEntitlementRestriction implements Restriction, Filte
             return AccessPredicate::pass();
         }
 
-        return $this->hasActiveAppSeat($request, $context)
+        return $this->evaluateDenialReason($request, $context) === null
             ? AccessPredicate::pass()
             : AccessPredicate::deny();
     }
 
-    private function hasActiveAppSeat(AccessRequest $request, EvaluationContext $context): bool
+    private function evaluateDenialReason(AccessRequest $request, EvaluationContext $context): ?string
     {
-        $entry = $this->catalog?->find($request->permission()->local());
+        $permission = $request->permission()->local();
+        $entry = $this->catalog?->find($permission);
         if ($entry === null || !$entry->requiresAppSeat) {
-            return true;
+            return null;
         }
 
         $accountId = $context->scope()->tenant->id();
         $subjectId = $request->subject()->id();
-        if ($accountId === null || $accountId === '' || $subjectId === '' || $this->seatChecker === null) {
-            return false;
+        if ($accountId === null || $accountId === '' || $subjectId === '') {
+            return 'app_seat_required';
         }
 
-        try {
-            return ($this->seatChecker)($accountId, $subjectId, $entry->tariffSlot) === true;
-        } catch (Throwable) {
-            return false;
+        if ($this->seatChecker !== null) {
+            try {
+                return ($this->seatChecker)($accountId, $subjectId, $entry->tariffSlot) === true
+                    ? null
+                    : 'app_seat_required';
+            } catch (Throwable) {
+                return 'app_seat_required';
+            }
         }
+
+        if ($this->signedTariffGate === null) {
+            return 'app_seat_required';
+        }
+
+        $intent = $this->isReadOnlyPermission($permission)
+            ? SignedTariffGate::INTENT_READ
+            : SignedTariffGate::INTENT_MUTATE;
+
+        try {
+            $decision = $this->signedTariffGate->requireAppSeat($accountId, $subjectId, $entry->tariffSlot, $intent);
+
+            return $decision['allowed'] ? null : 'app_seat_required';
+        } catch (DomainProblem $problem) {
+            return match ($problem->errorCode) {
+                'entitlements.over_quota_read_only' => 'over_quota_read_only',
+                'entitlements.invalid_custody_proof' => 'invalid_custody_proof',
+                default => 'app_seat_required',
+            };
+        } catch (Throwable) {
+            return 'app_seat_required';
+        }
+    }
+
+    private function isReadOnlyPermission(string $permissionKey): bool
+    {
+        $parts = explode('.', $permissionKey);
+        $action = end($parts);
+
+        return is_string($action) && in_array($action, self::READ_ONLY_ACTIONS, true);
     }
 }

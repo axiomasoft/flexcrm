@@ -4,14 +4,18 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Access\Infrastructure;
 
+use FlexChassis\Kernel\Entitlements\TariffGatePort;
 use FlexChassis\Runtime\Operations\CompiledOperationSpec;
 use FlexChassis\Runtime\Operations\FieldProjectionHook;
 use FlexCrm\Modules\Access\Application\Services\ExportEpochFencedCursor;
 use FlexCrm\Modules\Access\Application\Services\FieldPolicyEnforcer;
 use FlexCrm\Modules\Access\Application\Services\LeakproofQueryCompiler;
 use FlexCrm\Modules\Access\Application\Services\PermissionCatalogCompilationPass;
+use FlexCrm\Modules\Access\Application\Services\SignedTariffGate;
 use FlexCrm\Modules\Access\Application\Services\TenantPermissionCatalogSynchronizer;
+use FlexCrm\Modules\Access\Application\Services\TenantSeatCustodyCoordinator;
 use FlexCrm\Modules\Access\Domain\Contracts\ActiveRoleSessionRepository;
+use FlexCrm\Modules\Access\Domain\Contracts\AppSeatProjectionRepository;
 use FlexCrm\Modules\Access\Domain\Contracts\EpochFenceRepository;
 use FlexCrm\Modules\Access\Domain\Contracts\RoleAssignmentRepository;
 use FlexCrm\Modules\Access\Domain\Contracts\RolePresetLineageRepository;
@@ -31,13 +35,16 @@ use FlexCrm\Modules\Access\Infrastructure\AzGuard\FourEpochCacheKeySaltProvider;
 use FlexCrm\Modules\Access\Infrastructure\AzGuard\OrgLtreeAssignmentScopeEvaluator;
 use FlexCrm\Modules\Access\Infrastructure\AzGuard\OverQuotaReadOnlyRestriction;
 use FlexCrm\Modules\Access\Infrastructure\AzGuard\StageScopeGrantCondition;
+use FlexCrm\Modules\Access\Infrastructure\AzGuard\TariffEntitlementRestriction;
 use FlexCrm\Modules\Access\Infrastructure\AzGuard\TenantRoleAndGrantSource;
 use FlexCrm\Modules\Access\Infrastructure\AzGuard\Tx0GuardBeforeHook;
 use FlexCrm\Modules\Access\Infrastructure\Cache\RedisAuthzEpochCache;
+use FlexCrm\Modules\Access\Infrastructure\Cache\RedisEntitlementSeatCache;
 use FlexCrm\Modules\Access\Infrastructure\Catalog\AccessControlPermissionContributor;
 use FlexCrm\Modules\Access\Infrastructure\Catalog\WireInfrastructurePermissionContributor;
 use FlexCrm\Modules\Access\Infrastructure\Console\CompileAccessCatalogCommand;
 use FlexCrm\Modules\Access\Infrastructure\Persistence\PgActiveRoleSessionRepository;
+use FlexCrm\Modules\Access\Infrastructure\Persistence\PgAppSeatProjectionRepository;
 use FlexCrm\Modules\Access\Infrastructure\Persistence\PgEntityFieldSearchIndexRepository;
 use FlexCrm\Modules\Access\Infrastructure\Persistence\PgEpochFenceRepository;
 use FlexCrm\Modules\Access\Infrastructure\Persistence\PgRoleAssignmentRepository;
@@ -106,14 +113,71 @@ final class AccessModuleManifest extends ServiceProvider implements ModuleManife
             EpochFenceRepository::class,
             static fn (Application $c): EpochFenceRepository => new PgEpochFenceRepository($tenantConnection($c)),
         );
+        $this->app->singleton(
+            AppSeatProjectionRepository::class,
+            static fn (Application $c): AppSeatProjectionRepository => new PgAppSeatProjectionRepository($tenantConnection($c)),
+        );
+
+        $txGuard = static function (Application $c): \Closure {
+            return static function () use ($c): void {
+                foreach ($c->make(DatabaseManager::class)->getConnections() as $connection) {
+                    if ($connection->transactionLevel() > 0) {
+                        throw new WireInTransactionException();
+                    }
+                }
+            };
+        };
+
+        $this->app->singleton(
+            RedisEntitlementSeatCache::class,
+            static fn (Application $c): RedisEntitlementSeatCache => new RedisEntitlementSeatCache(
+                redis: $c->make('redis')->connection('tenant'),
+                transactionGuard: $txGuard($c),
+            ),
+        );
+
+        $this->app->singleton(SignedTariffGate::class, static function (Application $c): SignedTariffGate {
+            /** @var array<string, string> $publicKeys */
+            $publicKeys = (array) $c->make('config')->get('entitlements.ed25519_public_keys', []);
+            $seatCache = $c->make(RedisEntitlementSeatCache::class);
+
+            return new SignedTariffGate(
+                publicKeysByKid: $publicKeys,
+                snapshotJsonResolver: static fn (string $accountId): ?string => $seatCache->getSignedSnapshot($accountId),
+                seatProjections: $c->make(AppSeatProjectionRepository::class),
+                seatCacheReader: static fn (string $accountId, string $userId, string $slotKey, int $poolEpoch): ?array => $seatCache->getSeat($accountId, $userId, $slotKey, $poolEpoch),
+            );
+        });
+        $this->app->bind(TariffGatePort::class, SignedTariffGate::class);
+
+        $this->app->singleton(TenantSeatCustodyCoordinator::class, static fn (Application $c): TenantSeatCustodyCoordinator => new TenantSeatCustodyCoordinator(
+            projections: $c->make(AppSeatProjectionRepository::class),
+            epochFence: $c->make(EpochFenceRepository::class),
+            roleSessions: $c->make(ActiveRoleSessionRepository::class),
+            roles: $c->make(RoleRepository::class),
+            redisWarmup: static function (string $accountId, string $slotKey, int $poolEpoch, array $liveAssignments) use ($c): void {
+                $c->make(RedisEntitlementSeatCache::class)->warmSeatEpoch($accountId, $poolEpoch, $liveAssignments);
+            },
+        ));
 
         $this->app->singleton(AntiEscalationPolicyGuard::class);
         $this->app->singleton(TenantRoleAndGrantSource::class);
         $this->app->singleton(StageScopeGrantCondition::class);
-        $this->app->singleton(AppSeatEntitlementRestriction::class, static fn (Application $c): AppSeatEntitlementRestriction => new AppSeatEntitlementRestriction(
-            $c->make(CompiledPermissionCatalog::class),
+        $this->app->singleton(TariffEntitlementRestriction::class, static fn (Application $c): TariffEntitlementRestriction => new TariffEntitlementRestriction(
+            context: null,
+            tariffGate: $c->make(SignedTariffGate::class),
+            catalog: $c->make(CompiledPermissionCatalog::class),
         ));
-        $this->app->singleton(OverQuotaReadOnlyRestriction::class);
+        $this->app->singleton(AppSeatEntitlementRestriction::class, static fn (Application $c): AppSeatEntitlementRestriction => new AppSeatEntitlementRestriction(
+            catalog: $c->make(CompiledPermissionCatalog::class),
+            seatChecker: null,
+            signedTariffGate: $c->make(SignedTariffGate::class),
+        ));
+        $this->app->singleton(OverQuotaReadOnlyRestriction::class, static fn (Application $c): OverQuotaReadOnlyRestriction => new OverQuotaReadOnlyRestriction(
+            poolStateResolver: null,
+            signedTariffGate: $c->make(SignedTariffGate::class),
+            catalog: $c->make(CompiledPermissionCatalog::class),
+        ));
         $this->app->singleton(OrgLtreeAssignmentScopeEvaluator::class);
         $this->app->singleton(EntityResourceScopeResolver::class);
         $this->app->singleton(FourEpochCacheKeySaltProvider::class, static fn (Application $c): FourEpochCacheKeySaltProvider => new FourEpochCacheKeySaltProvider(

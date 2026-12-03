@@ -17,13 +17,25 @@ use FlexCrm\Modules\Access\Domain\ValueObjects\CompiledPermissionCatalog;
 use Throwable;
 
 /**
- * Unbypassable tariff entitlement restriction (`ADR-N20`, `S05 §2.1`, `S11`).
+ * Unbypassable tariff entitlement restriction (`ADR-N20`, `ADR-N39`, `S05 §2.1`, `S11`).
  *
  * CRITICAL INVARIANT: `exemptsSuperAdmin()` strictly returns `false` — account owners
  * and superadmins can NEVER bypass account tariff restrictions.
  */
 final readonly class TariffEntitlementRestriction implements Restriction, FiltersAccessQueries
 {
+    /** @var list<string> */
+    private const array READ_ONLY_ACTIONS = [
+        'view',
+        'read',
+        'list',
+        'search',
+        'inspect',
+        'explain',
+        'export',
+        'calculate',
+    ];
+
     public function __construct(
         private ?FlexCrmAccessContext $context = null,
         private ?TariffGatePort $tariffGate = null,
@@ -92,9 +104,19 @@ final readonly class TariffEntitlementRestriction implements Restriction, Filter
         }
 
         try {
-            return $this->tariffGate->hasFeature($accountId, $slot);
+            $isWrite = !$this->isReadOnlyPermission($permission);
+
+            return $this->tariffGate->hasFeature($accountId, $slot, write: $isWrite);
         } catch (Throwable) {
             return false;
         }
+    }
+
+    private function isReadOnlyPermission(string $permissionKey): bool
+    {
+        $parts = explode('.', $permissionKey);
+        $action = end($parts);
+
+        return is_string($action) && in_array($action, self::READ_ONLY_ACTIONS, true);
     }
 }

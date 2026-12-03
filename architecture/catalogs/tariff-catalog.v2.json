@@ -1,0 +1,608 @@
+{
+    "schema_version": "2.0",
+    "version_number": 2,
+    "currency": "RUB",
+    "billing_cycles": [
+        "monthly",
+        "quarterly",
+        "annual"
+    ],
+    "cycle_discounts": {
+        "monthly": {
+            "months_multiplier": 1,
+            "discount_bps": 0
+        },
+        "quarterly": {
+            "months_multiplier": 3,
+            "discount_bps": 1000
+        },
+        "annual": {
+            "months_multiplier": 12,
+            "discount_bps": 2000
+        }
+    },
+    "bundle_discounts": [
+        {
+            "bundle_code": "multi_app_2",
+            "min_distinct_apps": 2,
+            "eligible_slot_pattern": "^app:",
+            "discount_bps": 1000,
+            "priority": 100
+        },
+        {
+            "bundle_code": "multi_app_3",
+            "min_distinct_apps": 3,
+            "eligible_slot_pattern": "^app:",
+            "discount_bps": 1500,
+            "priority": 200
+        }
+    ],
+    "over_quota_policy": {
+        "grace_days": 14,
+        "delete_customer_data": false,
+        "notification_days": [
+            0,
+            7,
+            11,
+            13,
+            14
+        ],
+        "resolution_action": "tariffs_resolve_over_quota_seats"
+    },
+    "feature_key_aliases": {
+        "crm.core": "crm.core.enabled",
+        "collab.core": "collab.core.enabled",
+        "sheets.core": "sheets.core.enabled",
+        "attendance.core": "attendance.core.enabled",
+        "vert.construction.core": "construction.core.enabled",
+        "vert.construction.ks2_ks3": "construction.ks2_ks3.enabled",
+        "vert.hospitality.pms": "hospitality.pms_chessboard.enabled",
+        "storage.bytes.limit": "vaulter.storage_bytes.limit"
+    },
+    "components": [
+        {
+            "slot_key": "plan:base",
+            "component_kind": "base_plan",
+            "title_ru": "Базовая платформа FlexCRM",
+            "licensing_mode": "per_seat_subset",
+            "seat_dependency": "requires_base_seat",
+            "tax_category": "ru_registry_software_license",
+            "revenue_recognition": "ratable_over_period",
+            "availability_status": "ga",
+            "editions": [
+                {
+                    "edition_code": "standard",
+                    "currency": "RUB",
+                    "billing_cycles": [
+                        "monthly",
+                        "quarterly",
+                        "annual"
+                    ],
+                    "flat_fee_minor": 0,
+                    "tier_mode": "graduated",
+                    "min_qty": 1,
+                    "max_qty": null,
+                    "unit_step": 1,
+                    "proration_eligible": true,
+                    "cycle_discount_eligible": true,
+                    "bundle_discount_eligible": false,
+                    "price_bands": [
+                        {
+                            "band_range": "[1,11)",
+                            "min_qty": 1,
+                            "max_qty": 10,
+                            "unit_price_minor": 149000
+                        },
+                        {
+                            "band_range": "[11,51)",
+                            "min_qty": 11,
+                            "max_qty": 50,
+                            "unit_price_minor": 129000
+                        },
+                        {
+                            "band_range": "[51,201)",
+                            "min_qty": 51,
+                            "max_qty": 200,
+                            "unit_price_minor": 109000
+                        },
+                        {
+                            "band_range": "[201,)",
+                            "min_qty": 201,
+                            "max_qty": null,
+                            "unit_price_minor": 89000
+                        }
+                    ],
+                    "features": {
+                        "crm.core.enabled": true,
+                        "tasks.core.enabled": true,
+                        "calendar.core.enabled": true,
+                        "attendance.core.enabled": true,
+                        "projects.core.enabled": true,
+                        "boards.core.enabled": true,
+                        "files.core.enabled": true,
+                        "messenger.core.enabled": true,
+                        "feed.core.enabled": true,
+                        "ai.mcp.enabled": true,
+                        "mcp.write.enabled": true
+                    },
+                    "limits": {
+                        "crm.contacts.limit": 100000,
+                        "org.companies.limit": 5,
+                        "audit.retention.days": 365,
+                        "vaulter.storage_bytes.limit": 107374182400
+                    }
+                }
+            ]
+        },
+        {
+            "slot_key": "app:construction",
+            "component_kind": "app_module",
+            "title_ru": "Модуль «Строительство»",
+            "licensing_mode": "per_seat_subset",
+            "seat_dependency": "requires_base_seat",
+            "tax_category": "ru_registry_software_license",
+            "revenue_recognition": "ratable_over_period",
+            "availability_status": "ga",
+            "editions": [
+                {
+                    "edition_code": "standard",
+                    "currency": "RUB",
+                    "billing_cycles": [
+                        "monthly",
+                        "quarterly",
+                        "annual"
+                    ],
+                    "flat_fee_minor": 0,
+                    "tier_mode": "flat_unit",
+                    "min_qty": 1,
+                    "max_qty": null,
+                    "unit_step": 1,
+                    "proration_eligible": true,
+                    "cycle_discount_eligible": true,
+                    "bundle_discount_eligible": true,
+                    "price_bands": [
+                        {
+                            "band_range": "[1,)",
+                            "min_qty": 1,
+                            "max_qty": null,
+                            "unit_price_minor": 199000
+                        }
+                    ],
+                    "features": {
+                        "construction.core.enabled": true,
+                        "construction.ks2_ks3.enabled": true
+                    },
+                    "limits": {}
+                }
+            ]
+        },
+        {
+            "slot_key": "app:construction_external",
+            "component_kind": "app_module",
+            "title_ru": "Внешние подрядчики модуля «Строительство»",
+            "licensing_mode": "per_seat_standalone",
+            "seat_dependency": "standalone_external_allowed",
+            "tax_category": "ru_registry_software_license",
+            "revenue_recognition": "ratable_over_period",
+            "availability_status": "ga",
+            "editions": [
+                {
+                    "edition_code": "standard",
+                    "currency": "RUB",
+                    "billing_cycles": [
+                        "monthly",
+                        "quarterly",
+                        "annual"
+                    ],
+                    "flat_fee_minor": 0,
+                    "tier_mode": "flat_unit",
+                    "min_qty": 1,
+                    "max_qty": null,
+                    "unit_step": 1,
+                    "proration_eligible": true,
+                    "cycle_discount_eligible": true,
+                    "bundle_discount_eligible": true,
+                    "price_bands": [
+                        {
+                            "band_range": "[1,)",
+                            "min_qty": 1,
+                            "max_qty": null,
+                            "unit_price_minor": 79000
+                        }
+                    ],
+                    "features": {
+                        "construction.external_portal.enabled": true
+                    },
+                    "limits": {}
+                }
+            ]
+        },
+        {
+            "slot_key": "app:accounting",
+            "component_kind": "app_module",
+            "title_ru": "Модуль «Бухгалтерия и финансы (iFina)»",
+            "licensing_mode": "hybrid_base_plus_seats",
+            "seat_dependency": "requires_base_seat",
+            "tax_category": "ru_registry_software_license",
+            "revenue_recognition": "ratable_over_period",
+            "availability_status": "reserved_seam",
+            "editions": [
+                {
+                    "edition_code": "standard",
+                    "currency": "RUB",
+                    "billing_cycles": [
+                        "monthly",
+                        "quarterly",
+                        "annual"
+                    ],
+                    "flat_fee_minor": 490000,
+                    "tier_mode": "flat_unit",
+                    "min_qty": 1,
+                    "max_qty": null,
+                    "unit_step": 1,
+                    "proration_eligible": true,
+                    "cycle_discount_eligible": true,
+                    "bundle_discount_eligible": true,
+                    "price_bands": [
+                        {
+                            "band_range": "[1,)",
+                            "min_qty": 1,
+                            "max_qty": null,
+                            "unit_price_minor": 149000
+                        }
+                    ],
+                    "features": {
+                        "accounting.aifina_federation.enabled": true
+                    },
+                    "limits": {}
+                }
+            ]
+        },
+        {
+            "slot_key": "app:hospitality",
+            "component_kind": "app_module",
+            "title_ru": "Модуль «Гостиничный бизнес (PMS)»",
+            "licensing_mode": "per_seat_subset",
+            "seat_dependency": "requires_base_seat",
+            "tax_category": "ru_registry_software_license",
+            "revenue_recognition": "ratable_over_period",
+            "availability_status": "ga",
+            "editions": [
+                {
+                    "edition_code": "standard",
+                    "currency": "RUB",
+                    "billing_cycles": [
+                        "monthly",
+                        "quarterly",
+                        "annual"
+                    ],
+                    "flat_fee_minor": 0,
+                    "tier_mode": "flat_unit",
+                    "min_qty": 1,
+                    "max_qty": null,
+                    "unit_step": 1,
+                    "proration_eligible": true,
+                    "cycle_discount_eligible": true,
+                    "bundle_discount_eligible": true,
+                    "price_bands": [
+                        {
+                            "band_range": "[1,)",
+                            "min_qty": 1,
+                            "max_qty": null,
+                            "unit_price_minor": 179000
+                        }
+                    ],
+                    "features": {
+                        "hospitality.pms_chessboard.enabled": true
+                    },
+                    "limits": {}
+                }
+            ]
+        },
+        {
+            "slot_key": "app:clinics",
+            "component_kind": "app_module",
+            "title_ru": "Модуль «Клиники»",
+            "licensing_mode": "per_seat_subset",
+            "seat_dependency": "requires_base_seat",
+            "tax_category": "ru_registry_software_license",
+            "revenue_recognition": "ratable_over_period",
+            "availability_status": "planned",
+            "editions": [
+                {
+                    "edition_code": "standard",
+                    "currency": "RUB",
+                    "billing_cycles": [
+                        "monthly",
+                        "quarterly",
+                        "annual"
+                    ],
+                    "flat_fee_minor": 0,
+                    "tier_mode": "flat_unit",
+                    "min_qty": 1,
+                    "max_qty": null,
+                    "unit_step": 1,
+                    "proration_eligible": true,
+                    "cycle_discount_eligible": true,
+                    "bundle_discount_eligible": true,
+                    "price_bands": [
+                        {
+                            "band_range": "[1,)",
+                            "min_qty": 1,
+                            "max_qty": null,
+                            "unit_price_minor": 189000
+                        }
+                    ],
+                    "features": {
+                        "clinics.core.enabled": true
+                    },
+                    "limits": {}
+                }
+            ]
+        },
+        {
+            "slot_key": "app:logistics",
+            "component_kind": "app_module",
+            "title_ru": "Модуль «Логистика»",
+            "licensing_mode": "per_seat_subset",
+            "seat_dependency": "requires_base_seat",
+            "tax_category": "ru_registry_software_license",
+            "revenue_recognition": "ratable_over_period",
+            "availability_status": "planned",
+            "editions": [
+                {
+                    "edition_code": "standard",
+                    "currency": "RUB",
+                    "billing_cycles": [
+                        "monthly",
+                        "quarterly",
+                        "annual"
+                    ],
+                    "flat_fee_minor": 0,
+                    "tier_mode": "flat_unit",
+                    "min_qty": 1,
+                    "max_qty": null,
+                    "unit_step": 1,
+                    "proration_eligible": true,
+                    "cycle_discount_eligible": true,
+                    "bundle_discount_eligible": true,
+                    "price_bands": [
+                        {
+                            "band_range": "[1,)",
+                            "min_qty": 1,
+                            "max_qty": null,
+                            "unit_price_minor": 169000
+                        }
+                    ],
+                    "features": {
+                        "logistics.core.enabled": true
+                    },
+                    "limits": {}
+                }
+            ]
+        },
+        {
+            "slot_key": "addon:collab",
+            "component_kind": "resource_addon",
+            "title_ru": "Совместное редактирование документов (Collab)",
+            "licensing_mode": "account_flat",
+            "seat_dependency": "none",
+            "tax_category": "ru_registry_software_license",
+            "revenue_recognition": "ratable_over_period",
+            "availability_status": "ga",
+            "editions": [
+                {
+                    "edition_code": "standard",
+                    "currency": "RUB",
+                    "billing_cycles": [
+                        "monthly",
+                        "quarterly",
+                        "annual"
+                    ],
+                    "flat_fee_minor": 290000,
+                    "tier_mode": "none",
+                    "min_qty": 1,
+                    "max_qty": 1,
+                    "unit_step": 1,
+                    "proration_eligible": true,
+                    "cycle_discount_eligible": true,
+                    "bundle_discount_eligible": false,
+                    "price_bands": [],
+                    "features": {
+                        "collab.core.enabled": true
+                    },
+                    "limits": {}
+                }
+            ]
+        },
+        {
+            "slot_key": "addon:sheets",
+            "component_kind": "resource_addon",
+            "title_ru": "Электронные таблицы (Sheets)",
+            "licensing_mode": "account_flat",
+            "seat_dependency": "none",
+            "tax_category": "ru_registry_software_license",
+            "revenue_recognition": "ratable_over_period",
+            "availability_status": "ga",
+            "editions": [
+                {
+                    "edition_code": "standard",
+                    "currency": "RUB",
+                    "billing_cycles": [
+                        "monthly",
+                        "quarterly",
+                        "annual"
+                    ],
+                    "flat_fee_minor": 290000,
+                    "tier_mode": "none",
+                    "min_qty": 1,
+                    "max_qty": 1,
+                    "unit_step": 1,
+                    "proration_eligible": true,
+                    "cycle_discount_eligible": true,
+                    "bundle_discount_eligible": false,
+                    "price_bands": [],
+                    "features": {
+                        "sheets.core.enabled": true
+                    },
+                    "limits": {}
+                }
+            ]
+        },
+        {
+            "slot_key": "addon:storage_10gb",
+            "component_kind": "resource_addon",
+            "title_ru": "Дополнительное хранилище +10 ГБ",
+            "licensing_mode": "account_flat",
+            "seat_dependency": "none",
+            "tax_category": "ru_registry_software_license",
+            "revenue_recognition": "ratable_over_period",
+            "availability_status": "ga",
+            "editions": [
+                {
+                    "edition_code": "standard",
+                    "currency": "RUB",
+                    "billing_cycles": [
+                        "monthly",
+                        "quarterly",
+                        "annual"
+                    ],
+                    "flat_fee_minor": 0,
+                    "tier_mode": "flat_unit",
+                    "min_qty": 1,
+                    "max_qty": null,
+                    "unit_step": 1,
+                    "proration_eligible": true,
+                    "cycle_discount_eligible": true,
+                    "bundle_discount_eligible": false,
+                    "price_bands": [
+                        {
+                            "band_range": "[1,)",
+                            "min_qty": 1,
+                            "max_qty": null,
+                            "unit_price_minor": 49000
+                        }
+                    ],
+                    "features": {},
+                    "limits": {
+                        "vaulter.storage_bytes.limit": 10737418240
+                    }
+                }
+            ]
+        },
+        {
+            "slot_key": "addon:extra_company",
+            "component_kind": "resource_addon",
+            "title_ru": "Дополнительная компания в холдинге",
+            "licensing_mode": "account_flat",
+            "seat_dependency": "none",
+            "tax_category": "ru_registry_software_license",
+            "revenue_recognition": "ratable_over_period",
+            "availability_status": "ga",
+            "editions": [
+                {
+                    "edition_code": "standard",
+                    "currency": "RUB",
+                    "billing_cycles": [
+                        "monthly",
+                        "quarterly",
+                        "annual"
+                    ],
+                    "flat_fee_minor": 0,
+                    "tier_mode": "flat_unit",
+                    "min_qty": 1,
+                    "max_qty": null,
+                    "unit_step": 1,
+                    "proration_eligible": true,
+                    "cycle_discount_eligible": true,
+                    "bundle_discount_eligible": false,
+                    "price_bands": [
+                        {
+                            "band_range": "[1,)",
+                            "min_qty": 1,
+                            "max_qty": null,
+                            "unit_price_minor": 199000
+                        }
+                    ],
+                    "features": {},
+                    "limits": {
+                        "org.companies.limit": 1
+                    }
+                }
+            ]
+        },
+        {
+            "slot_key": "addon:implementation_support",
+            "component_kind": "resource_addon",
+            "title_ru": "Услуги внедрения и сопровождения (НДС)",
+            "licensing_mode": "account_flat",
+            "seat_dependency": "none",
+            "tax_category": "taxable_standard_service",
+            "revenue_recognition": "ratable_over_period",
+            "availability_status": "ga",
+            "editions": [
+                {
+                    "edition_code": "standard",
+                    "currency": "RUB",
+                    "billing_cycles": [
+                        "monthly",
+                        "quarterly",
+                        "annual"
+                    ],
+                    "flat_fee_minor": 1500000,
+                    "tier_mode": "none",
+                    "min_qty": 1,
+                    "max_qty": 1,
+                    "unit_step": 1,
+                    "proration_eligible": true,
+                    "cycle_discount_eligible": true,
+                    "bundle_discount_eligible": false,
+                    "price_bands": [],
+                    "features": {
+                        "support.implementation.enabled": true
+                    },
+                    "limits": {}
+                }
+            ]
+        },
+        {
+            "slot_key": "pack:ai_credits_1m",
+            "component_kind": "usage_pack",
+            "title_ru": "Пакет AI-кредитов (1 000 000)",
+            "licensing_mode": "account_flat",
+            "seat_dependency": "none",
+            "tax_category": "usage_metered_pool",
+            "revenue_recognition": "upon_consumption",
+            "availability_status": "ga",
+            "editions": [
+                {
+                    "edition_code": "standard",
+                    "currency": "RUB",
+                    "billing_cycles": [
+                        "monthly",
+                        "quarterly",
+                        "annual"
+                    ],
+                    "flat_fee_minor": 0,
+                    "tier_mode": "flat_unit",
+                    "min_qty": 1,
+                    "max_qty": null,
+                    "unit_step": 1,
+                    "proration_eligible": false,
+                    "cycle_discount_eligible": false,
+                    "bundle_discount_eligible": false,
+                    "price_bands": [
+                        {
+                            "band_range": "[1,)",
+                            "min_qty": 1,
+                            "max_qty": null,
+                            "unit_price_minor": 250000
+                        }
+                    ],
+                    "features": {},
+                    "limits": {}
+                }
+            ]
+        }
+    ]
+}

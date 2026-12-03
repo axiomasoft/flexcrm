@@ -13,12 +13,15 @@ use AzGuard\Kernel\Decision\Grant;
 use AzGuard\Kernel\Decision\RestrictionResult;
 use AzGuard\Kernel\Decision\RoleContribution;
 use Closure;
+use FlexCrm\Modules\Access\Application\Services\SignedTariffGate;
+use FlexCrm\Modules\Access\Domain\ValueObjects\CompiledPermissionCatalog;
 use Throwable;
 
 /**
- * Enforces read-only mode on write/mutation permissions when an account or seat pool is
- * in over-quota or suspended state (`ADR-N20`, `S05 §2.1`, `S11`).
+ * Enforces read-only mode on write/mutation permissions when an individual seat assignment
+ * is `read_only_excess` or the slot/account is `suspended_unpaid` (`ADR-N20`, `ADR-N23`, `ADR-N39`, `S11`).
  *
+ * Paid `active` seats continue full read/write even while their pool is in `over_quota_enforced`.
  * CRITICAL INVARIANT: `exemptsSuperAdmin()` strictly returns `false`.
  */
 final readonly class OverQuotaReadOnlyRestriction implements Restriction, FiltersAccessQueries
@@ -35,20 +38,24 @@ final readonly class OverQuotaReadOnlyRestriction implements Restriction, Filter
         'calculate',
     ];
 
-    /** @var list<string> */
+    /**
+     * Seat/slot states that strictly block mutations (ADR-N39: `over_quota_enforced` itself
+     * does NOT block paid `active` seats; only `read_only_excess` seats and `suspended_unpaid` block writes).
+     *
+     * @var list<string>
+     */
     private const array BLOCKING_STATES = [
-        'read_only_over_quota',
-        'over_quota_enforced',
-        'frozen_over_quota',
-        'blocked_over_quota',
+        'read_only_excess',
         'suspended_unpaid',
     ];
 
     /**
-     * @param ?Closure(string $accountId, string $subjectId, string $permission): string $poolStateResolver Returns pool/seat state
+     * @param ?Closure(string $accountId, string $subjectId, string $permission): string $poolStateResolver Returns effective seat/slot state
      */
     public function __construct(
         private ?Closure $poolStateResolver = null,
+        private ?SignedTariffGate $signedTariffGate = null,
+        private ?CompiledPermissionCatalog $catalog = null,
     ) {}
 
     public function key(): string
@@ -94,7 +101,7 @@ final readonly class OverQuotaReadOnlyRestriction implements Restriction, Filter
 
     private function isBlockedByQuota(AccessRequest $request, EvaluationContext $context): bool
     {
-        if ($this->poolStateResolver === null) {
+        if ($this->poolStateResolver === null && $this->signedTariffGate === null) {
             return false;
         }
 
@@ -103,8 +110,18 @@ final readonly class OverQuotaReadOnlyRestriction implements Restriction, Filter
             return true;
         }
 
+        $permission = $request->permission()->local();
+        $subjectId = $request->subject()->id();
+
         try {
-            $state = ($this->poolStateResolver)($accountId, $request->subject()->id(), $request->permission()->local());
+            if ($this->poolStateResolver !== null) {
+                $state = ($this->poolStateResolver)($accountId, $subjectId, $permission);
+            } elseif ($this->signedTariffGate !== null) {
+                $slot = $this->catalog?->find($permission)?->tariffSlot ?? SignedTariffGate::BASE_SLOT_KEY;
+                $state = $this->signedTariffGate->resolveEffectiveSeatWriteState($accountId, $subjectId, $slot);
+            } else {
+                return false;
+            }
 
             return in_array($state, self::BLOCKING_STATES, true);
         } catch (Throwable) {

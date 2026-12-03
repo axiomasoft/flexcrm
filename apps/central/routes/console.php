@@ -2,10 +2,13 @@
 
 declare(strict_types=1);
 
+use FlexCrm\Modules\Entitlements\Infrastructure\Jobs\EnforceOverQuotaGraceJob;
+use FlexCrm\Modules\Entitlements\Infrastructure\Jobs\SweepExpiredSeatLeasesJob;
 use FlexCrm\Modules\Provisioning\Presentation\Console\BootstrapRolesCommand;
 use FlexCrm\Modules\Provisioning\Presentation\Console\BuildTemplateCommand;
 use FlexCrm\Modules\Provisioning\Presentation\Console\RunFleetMigrationCommand;
 use Illuminate\Console\Application;
+use Illuminate\Support\Facades\Schedule;
 
 $root = dirname(__DIR__, 3);
 spl_autoload_register(static function (string $class) use ($root): void {
@@ -29,3 +32,19 @@ Application::starting(static fn (Application $artisan) => $artisan->resolveComma
     BuildTemplateCommand::class,
     RunFleetMigrationCommand::class,
 ]));
+
+// Central Control Plane scheduler (`ADR-N23`, `ADR-N36`, `ADR-N39`):
+// Enforces single-server execution across replicas via `Schedule::alwaysOnOneServer()`.
+if (class_exists(Schedule::class) && Schedule::getFacadeRoot() !== null) {
+    Schedule::alwaysOnOneServer();
+
+    Schedule::job(new EnforceOverQuotaGraceJob())
+        ->everyFifteenMinutes()
+        ->name('cp:entitlements:enforce-over-quota-grace')
+        ->withoutOverlapping();
+
+    Schedule::job(new SweepExpiredSeatLeasesJob())
+        ->everyMinute()
+        ->name('cp:entitlements:sweep-expired-seat-leases')
+        ->withoutOverlapping();
+}

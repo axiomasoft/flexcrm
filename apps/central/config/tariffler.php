@@ -4,16 +4,20 @@ declare(strict_types=1);
 
 return [
     // Native `axiomasoft/tariffler` (`packages/core/config/tariffler.php`) keys:
-    'connection' => 'central',
+    // Strictly bound to `'control_plane'` connection (never `'central'`), zero vendor migrations (`S21`).
+    'connection' => 'control_plane',
     'schema' => 'entitlements',
+    'auto_load_migrations' => false,
     'lock_timeout_ms' => 2000,
     'retry' => [
         'max_attempts' => (int) env('TARIFFLER_RETRY_MAX_ATTEMPTS', 3),
         'backoff_ms' => (int) env('TARIFFLER_RETRY_BACKOFF_MS', 25),
     ],
-    'digest_version' => 1,
+    'digest_version' => 2,
     'authority' => [
-        'verifier' => \FlexCrm\Modules\Entitlements\Infrastructure\Tariffler\FlexCrmAuthorityVerifier::class,
+        'verifier' => \FlexCrm\Modules\Entitlements\Infrastructure\Tariffler\FlexCrmTarifflerAuthorityVerifier::class,
+        'coverage_contributor' => \FlexCrm\Modules\Entitlements\Infrastructure\Tariffler\FlexCrmTarifflerCoverageContributor::class,
+        'feature_evaluator' => \FlexCrm\Modules\Entitlements\Infrastructure\Tariffler\FlexCrmTarifflerFeatureEvaluator::class,
         'max_staleness_seconds' => 60,
         'require_proof_for_read' => true,
     ],
@@ -26,6 +30,16 @@ return [
     'migrations' => [
         'auto_load_guard_key' => 'packman.schema.auto_load_migrations',
         'auto_load_migrations' => false,
+    ],
+
+    // Modular Tariff Catalog v2 (`ADR-N20`, `CF-12`).
+    'catalog' => [
+        'schema_version' => '2.0',
+        'manifest_path' => 'architecture/catalogs/tariff-catalog.v2.json',
+        'base_slot' => 'plan:base',
+        'default_edition' => 'standard',
+        'default_funding_mode' => env('TARIFFLER_DEFAULT_FUNDING_MODE', 'pre_billing_stub'),
+        'allowed_funding_modes' => ['pre_billing_stub', 'billium_ar'],
     ],
 
     // Limit encoding & error taxonomy parity (`L2-28`, `L2-40`):
@@ -44,14 +58,16 @@ return [
         'rate_denial_error_code' => 'rate_limit_exceeded',
     ],
 
-    // Upstream PR-8 (`SignedSnapshotExporter`): PureEdDSA Ed25519 snapshot signer & 3-tier distribution policy (`L3-09`, `L3-16`).
+    // PureEdDSA Ed25519 EntitlementSnapshot v2 (< 16 KiB, zero user lists, ADR-N39 `seat_custody:v2` proofs).
     'snapshot_signer' => [
         'algorithm' => 'Ed25519',
         'canonicalization' => 'rfc8785-jcs',
-        'envelope_schema' => 'entitlement.snapshot.v1',
+        'envelope_schema' => 'entitlement.snapshot.v2',
+        'max_size_bytes' => 16384,
+        'custody_proof_version' => 'seat_custody:v2',
         // Directory-mounted secrets (`/run/secrets/central/tariffler-ed25519:ro`) for atomic key rotation (>= 7d overlap).
         'keys_dir' => env('TARIFFLER_ED25519_KEYS_DIR', '/run/secrets/central/tariffler-ed25519'),
-        'active_key_id' => env('TARIFFLER_ED25519_ACTIVE_KID', 'flexcrm:ed25519:2026-01:entitlements-primary'),
+        'active_key_id' => env('TARIFFLER_ED25519_ACTIVE_KID', 'flexcrm:ed25519:2026-12:entitlements-primary'),
         'redis_store' => 'central',
         'redis_ttl_seconds' => (int) env('TARIFFLER_SNAPSHOT_REDIS_TTL_SECONDS', 300),
         'write_stale_seconds' => (int) env('TARIFFLER_SNAPSHOT_WRITE_STALE_SECONDS', 300),
@@ -64,35 +80,43 @@ return [
         'unverifiable_error_code' => 'entitlement_unverifiable',
     ],
 
-    // Orthogonal priority slots (composition without O(2^N) SKU explosion).
+    // Modular slot priorities and 14-day over-quota downgrade policy (`ADR-N20`, `ADR-N23`, `ADR-N39`).
     'billing_routes' => [],
 
     'slots' => [
         'defaults' => [
-            'plan' => [
-                'slot' => 'base:plan',
+            'base_plan' => [
+                'slot' => 'plan:base',
                 'priority' => 100,
-                'default_plan_code' => 'solo',
-                'allowed_codes' => ['solo', 'smb_pro', 'enterprise'],
-                // Unified funding mode enum (`L3-15`): `'pre_billing_stub'` (M1/provision-sim) | `'billium_ar'` (M2/live).
+                'default_edition' => 'standard',
                 'default_funding_mode' => env('TARIFFLER_DEFAULT_FUNDING_MODE', 'pre_billing_stub'),
                 'allowed_funding_modes' => ['pre_billing_stub', 'billium_ar'],
             ],
             'app' => [
                 'priority' => 200,
                 'slots' => [
-                    'app:construction' => ['feature_prefix' => 'vert.construction.*'],
-                    'app:tenant_commerce' => ['feature_prefix' => 'commerce.*'],
-                    'app:attendance' => ['feature_prefix' => 'attendance.*'],
+                    'app:construction' => ['licensing_mode' => 'per_seat_subset', 'seat_dependency' => 'requires_base_seat'],
+                    'app:construction_external' => ['licensing_mode' => 'per_seat_standalone', 'seat_dependency' => 'standalone_external_allowed'],
+                    'app:accounting' => ['licensing_mode' => 'hybrid_base_plus_seats', 'seat_dependency' => 'requires_base_seat', 'availability_status' => 'reserved_seam'],
+                    'app:hospitality' => ['licensing_mode' => 'per_seat_subset', 'seat_dependency' => 'requires_base_seat'],
+                    'app:clinics' => ['licensing_mode' => 'per_seat_subset', 'seat_dependency' => 'requires_base_seat'],
+                    'app:logistics' => ['licensing_mode' => 'per_seat_subset', 'seat_dependency' => 'requires_base_seat'],
                 ],
             ],
             'addon' => [
                 'priority' => 300,
                 'slots' => [
-                    'addon:ai_pack',
-                    'addon:storage',
-                    'addon:seats_extra',
-                    'addon:compliance_archive',
+                    'addon:collab',
+                    'addon:sheets',
+                    'addon:storage_10gb',
+                    'addon:extra_company',
+                    'addon:implementation_support',
+                ],
+            ],
+            'pack' => [
+                'priority' => 350,
+                'slots' => [
+                    'pack:ai_credits_1m',
                 ],
             ],
             'overrides' => [
@@ -103,14 +127,17 @@ return [
         'over_quota' => [
             'grace_days' => 14,
             'delete_customer_data' => false,
-            'grace_states' => ['none', 'grace_over_quota', 'restricted'],
-            'freeze_states' => ['read_only_over_quota', 'frozen_over_quota'],
+            'notification_days' => [0, 7, 11, 13, 14],
+            'resolution_action' => 'tariffs_resolve_over_quota_seats',
+            'pool_states' => ['active', 'grace_over_quota', 'over_quota_enforced', 'suspended_unpaid'],
+            'excess_seat_status' => 'read_only_excess',
+            'lease_ttl_seconds' => 30,
         ],
     ],
 
-    // Upstream PR-9 (`P0.1`): Pre-PSP Refund Freeze (`E2E-14`) & D6 8-level physical lock order.
+    // Pre-PSP Refund Freeze & billable feed grace window.
     'refund_freeze' => [
         'table' => 'entitlements.trf_grant_freezes',
-        'billable_feed_completeness_grace_seconds' => 900, // 15m window before Ed25519 `metering.usage.window_closed` (`L3-36`)
+        'billable_feed_completeness_grace_seconds' => 900,
     ],
 ];
