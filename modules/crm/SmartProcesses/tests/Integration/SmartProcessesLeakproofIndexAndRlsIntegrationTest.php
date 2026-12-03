@@ -474,7 +474,7 @@ final class SmartProcessesLeakproofIndexAndRlsIntegrationTest extends TestCase
                 return null;
             }
 
-            public function select($query, $bindings = [], $useReadPdo = true)
+            public function select($query, $bindings = [], $useReadPdo = true, array $fetchUsing = [])
             {
                 $this->record((string) $query, $bindings);
 
@@ -488,7 +488,7 @@ final class SmartProcessesLeakproofIndexAndRlsIntegrationTest extends TestCase
                 return [];
             }
 
-            public function cursor($query, $bindings = [], $useReadPdo = true): Generator
+            public function cursor($query, $bindings = [], $useReadPdo = true, array $fetchUsing = []): Generator
             {
                 $this->record((string) $query, $bindings);
                 yield from $this->selectRows;

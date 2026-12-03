@@ -292,6 +292,7 @@ final readonly class PgCustomFieldIndexRepository implements CustomFieldIndexRep
                 $whereParts[] = "{$baseAlias}.field_uid = ?";
                 $bindings[] = $sort['field_uid'];
                 $whereParts[] = "{$baseAlias}.{$sortCol} IS NOT NULL";
+                $whereParts[] = "{$baseAlias}.array_ord = 0";
             }
         }
 
@@ -299,11 +300,11 @@ final readonly class PgCustomFieldIndexRepository implements CustomFieldIndexRep
         $countBindings = $bindings;
 
         $joinSql = '';
+        $groupBySql = "GROUP BY {$baseAlias}.entity_id";
         $orderBySql = "ORDER BY {$baseAlias}.entity_id ASC";
         if ($sort !== null) {
             $sortCol = self::resolveTypedColumn($sort['column']);
             $dir = strtolower($sort['direction']) === 'desc' ? 'DESC' : 'ASC';
-            $agg = $dir === 'DESC' ? 'MAX' : 'MIN';
             if ($firstFilter !== null) {
                 $joinSql = "LEFT JOIN smart_process.custom_field_index_entries AS es
                     ON es.company_id = ?::uuid
@@ -312,9 +313,11 @@ final readonly class PgCustomFieldIndexRepository implements CustomFieldIndexRep
                    AND es.entity_id = {$baseAlias}.entity_id
                    AND es.array_ord = 0";
                 array_unshift($bindings, $companyId, $entityTypeKey, $sort['field_uid']);
-                $orderBySql = "ORDER BY {$agg}(es.{$sortCol}) {$dir} NULLS LAST, {$baseAlias}.entity_id ASC";
+                $groupBySql = "GROUP BY {$baseAlias}.entity_id, es.{$sortCol}";
+                $orderBySql = "ORDER BY es.{$sortCol} {$dir} NULLS LAST, {$baseAlias}.entity_id ASC";
             } else {
-                $orderBySql = "ORDER BY {$agg}({$baseAlias}.{$sortCol}) {$dir}, {$baseAlias}.entity_id ASC";
+                $groupBySql = "GROUP BY {$baseAlias}.entity_id, {$baseAlias}.{$sortCol}";
+                $orderBySql = "ORDER BY {$baseAlias}.{$sortCol} {$dir}, {$baseAlias}.entity_id ASC";
             }
         }
 
@@ -322,7 +325,7 @@ final readonly class PgCustomFieldIndexRepository implements CustomFieldIndexRep
                 FROM smart_process.custom_field_index_entries AS {$baseAlias}
                 {$joinSql}
                 WHERE {$whereSql}
-                GROUP BY {$baseAlias}.entity_id
+                {$groupBySql}
                 {$orderBySql}
                 LIMIT ? OFFSET ?";
         $bindings[] = $limit;
