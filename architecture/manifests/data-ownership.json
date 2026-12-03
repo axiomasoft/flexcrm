@@ -1079,6 +1079,21 @@
                         "search_documents",
                         "idempotency_keys"
                     ]
+                },
+                {
+                    "schema": "views",
+                    "owner_role": "crm_core_owner",
+                    "owner_cell": "crm",
+                    "owner_modules": [
+                        "SavedViews"
+                    ],
+                    "migration_order": 27,
+                    "rls_mode": "enable_and_force",
+                    "key_tables": [
+                        "saved_views",
+                        "saved_view_shares",
+                        "saved_view_pins"
+                    ]
                 }
             ]
         },

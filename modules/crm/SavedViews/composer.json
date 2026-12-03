@@ -1,0 +1,29 @@
+{
+    "name": "flexcrm/mod-saved-views",
+    "description": "FlexCRM Core SavedViews Module (schema views, FilterQuerySpec AST, anti-oracle FLS sanitizer, 6 views_* MCP tools, and universal WakeupEngine)",
+    "type": "library",
+    "license": "proprietary",
+    "require": {
+        "php": "^8.6",
+        "axiomasoft/flex-kernel": "^1.0",
+        "axiomasoft/flex-outbox": "^1.0",
+        "axiomasoft/flex-runtime": "^1.0",
+        "axiomasoft/flex-sdk": "^1.0",
+        "axiomasoft/flex-wire": "^1.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "FlexCrm\\Modules\\SavedViews\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "FlexCrm\\Modules\\SavedViews\\Tests\\": "tests/"
+        }
+    },
+    "config": {
+        "sort-packages": true
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
+}

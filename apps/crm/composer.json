@@ -35,6 +35,7 @@
         "flexcrm/mod-organization": "*@dev",
         "flexcrm/mod-projects": "*@dev",
         "flexcrm/mod-sales": "*@dev",
+        "flexcrm/mod-saved-views": "*@dev",
         "flexcrm/mod-settings": "*@dev",
         "flexcrm/mod-smart-processes": "*@dev",
         "flexcrm/mod-tasks": "*@dev",

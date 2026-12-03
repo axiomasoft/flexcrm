@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Tasks\Infrastructure\Providers;
 
 use FlexChassis\Runtime\TenantSqlGuard;
+use FlexCrm\Modules\SavedViews\Infrastructure\SavedViewsModuleManifest;
 use FlexCrm\Modules\Tasks\Application\Dependency\Ports\DependencyRepository;
 use FlexCrm\Modules\Tasks\Application\Recurrence\Ports\RecurrenceDateExpander;
 use FlexCrm\Modules\Tasks\Application\Recurrence\Ports\RecurrenceInstancePublisher;
@@ -35,7 +36,7 @@ final class TasksAdvancedServiceProvider extends ServiceProvider
             $this->app->bind($port, $adapter);
         }
         $this->app->bindIf(BusinessCalendar::class, RussianProductionCalendar2026::class);
-        $this->app->tag(RecurrenceMaterializeWakeupHandler::class, WakeupAndViewsServiceProvider::HANDLERS);
+        $this->app->tag(RecurrenceMaterializeWakeupHandler::class, SavedViewsModuleManifest::WAKEUP_HANDLERS_TAG);
     }
 
     public function boot(TenantSqlGuard $tenant): void

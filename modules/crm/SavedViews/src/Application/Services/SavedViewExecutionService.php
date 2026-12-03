@@ -1,0 +1,164 @@
+<?php
+
+declare(strict_types=1);
+
+namespace FlexCrm\Modules\SavedViews\Application\Services;
+
+use Closure;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCrm\Modules\SavedViews\Domain\Contracts\FieldPolicyResolver;
+use FlexCrm\Modules\SavedViews\Domain\Contracts\FilterAstCompiler;
+use FlexCrm\Modules\SavedViews\Domain\Contracts\SavedViewExecutorRegistry;
+use FlexCrm\Modules\SavedViews\Domain\Contracts\SavedViewRepository;
+use FlexCrm\Modules\SavedViews\Domain\Contracts\SavedViewShareRepository;
+use FlexCrm\Modules\SavedViews\Domain\Entities\SavedView;
+use FlexCrm\Modules\SavedViews\Domain\Services\ViewAstFlsSanitizer;
+use FlexCrm\Modules\SavedViews\Domain\ValueObjects\CursorPage;
+use FlexCrm\Modules\SavedViews\Domain\ValueObjects\FilterQuerySpec;
+use FlexCrm\Modules\SavedViews\Domain\ValueObjects\FlsQuerySanitizeMode;
+use FlexCrm\Modules\SavedViews\Domain\ValueObjects\ShareTargetKind;
+use FlexCrm\Sdk\Attributes\ExposeWire;
+use FlexCrm\Sdk\Operations\OperationContext;
+
+/**
+ * Orchestrates SavedView authorization, pre-SQL FLS sanitization, AST compilation,
+ * WireDeadlineBudget verification, and domain executor dispatch.
+ */
+final readonly class SavedViewExecutionService
+{
+    /**
+     * @param (Closure(): int)|null $monotonicClockNs Optional monotonic nanosecond clock (`S03`)
+     */
+    public function __construct(
+        private SavedViewRepository $views,
+        private SavedViewShareRepository $shares,
+        private FieldPolicyResolver $fieldPolicies,
+        private ViewAstFlsSanitizer $sanitizer,
+        private FilterAstCompiler $compiler,
+        private SavedViewExecutorRegistry $executors,
+        private ?Closure $monotonicClockNs = null,
+    ) {}
+
+    /**
+     * @return array{
+     *   view: SavedView,
+     *   rows: list<array<string, mixed>>,
+     *   next_cursor: ?string,
+     *   masked_fields: list<string>,
+     *   stripped_hidden_fields: list<string>
+     * }
+     */
+    #[\NoDiscard]
+    public function executeSavedView(
+        string $viewId,
+        CursorPage $page,
+        OperationContext $ctx,
+        ?FilterQuerySpec $adHocOverride = null,
+    ): array {
+        $view = $this->views->findById($viewId);
+        if ($view === null) {
+            throw new DomainProblem(
+                category: ProblemCategory::NotFound,
+                errorCode: 'views.not_found',
+                detail: sprintf('Saved view "%s" was not found.', $viewId),
+                context: ['view_id' => $viewId],
+            );
+        }
+
+        $this->assertViewReadable($view, $ctx);
+        $this->assertWireBudget($ctx);
+
+        $spec = $adHocOverride ?? $view->toFilterQuerySpec();
+        $mode = $adHocOverride !== null || ! $view->isShared()
+            ? FlsQuerySanitizeMode::DirectReject403
+            : FlsQuerySanitizeMode::SanitizeForSharedView;
+
+        $referenced = $this->sanitizer->collectReferencedFields($spec);
+        $fieldModes = $this->fieldPolicies->resolveModes($view->entityType, $referenced, $ctx);
+
+        // Enforce FLS AST sanitization strictly BEFORE compiling SQL
+        $sanitized = $this->sanitizer->sanitize($spec, $fieldModes, $mode);
+        $clampedPage = $page->clampLimit(50);
+        $compiled = $this->compiler->compile($view->entityType, $sanitized, $clampedPage);
+
+        $executor = $this->executors->resolve($view->entityType);
+        $result = $executor->execute($view->entityType, $compiled, $clampedPage, $ctx);
+
+        return [
+            'view' => $view,
+            'rows' => $result['rows'],
+            'next_cursor' => $result['next_cursor'],
+            'masked_fields' => $sanitized->maskedFields,
+            'stripped_hidden_fields' => $sanitized->strippedHiddenFields,
+        ];
+    }
+
+    private function assertViewReadable(SavedView $view, OperationContext $ctx): void
+    {
+        if (! in_array($view->companyId, $ctx->visibleCompanyIds, true)) {
+            throw new DomainProblem(
+                category: ProblemCategory::Authorization,
+                errorCode: 'views.access_denied',
+                detail: 'Saved view is outside the actor visible company scope.',
+                context: ['view_id' => $view->id],
+            );
+        }
+
+        if ($view->isOwnedBy($ctx->actorUserId->value)) {
+            return;
+        }
+
+        if (! $view->isShared()) {
+            throw new DomainProblem(
+                category: ProblemCategory::Authorization,
+                errorCode: 'views.access_denied',
+                detail: 'Private saved view is only accessible to its owner.',
+                context: ['view_id' => $view->id],
+            );
+        }
+
+        foreach ($this->shares->findByViewId($view->id) as $share) {
+            $matched = match ($share->targetKind) {
+                ShareTargetKind::User => strtolower($share->targetRef) === strtolower($ctx->actorUserId->value),
+                ShareTargetKind::Role => $ctx->activeRoleId !== null
+                    && strtolower($share->targetRef) === strtolower($ctx->activeRoleId->value),
+                ShareTargetKind::Company => strtolower($share->targetRef) === strtolower($view->companyId),
+                ShareTargetKind::Department => $ctx->orgScopeLtree !== null
+                    && ($ctx->orgScopeLtree === $share->targetRef || str_starts_with($ctx->orgScopeLtree, $share->targetRef.'.')),
+            };
+
+            if ($matched) {
+                return;
+            }
+        }
+
+        throw new DomainProblem(
+            category: ProblemCategory::Authorization,
+            errorCode: 'views.access_denied',
+            detail: 'Actor does not hold a matching share grant for this saved view.',
+            context: ['view_id' => $view->id],
+        );
+    }
+
+    private function assertWireBudget(OperationContext $ctx): void
+    {
+        if ($ctx->channel !== 'wire') {
+            return;
+        }
+
+        $nowNs = $this->monotonicClockNs !== null ? ($this->monotonicClockNs)() : hrtime(true);
+        $remainingMs = $ctx->remainingBudgetMs($nowNs);
+        if ($remainingMs < ExposeWire::MIN_CALLER_BUDGET_MS) {
+            throw new DomainProblem(
+                category: ProblemCategory::Timeout,
+                errorCode: 'views.deadline_budget_exhausted',
+                detail: sprintf(
+                    'Remaining Wire deadline budget (%dms) is below required %dms.',
+                    $remainingMs,
+                    ExposeWire::MIN_CALLER_BUDGET_MS,
+                ),
+            );
+        }
+    }
+}

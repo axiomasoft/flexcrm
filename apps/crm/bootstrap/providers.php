@@ -15,11 +15,12 @@ use FlexCrm\Modules\SmartProcesses\Infrastructure\Providers\SmartProcessesServic
 use FlexCrm\Modules\Organization\Infrastructure\OrganizationModuleManifest;
 use FlexCrm\Modules\Organization\Infrastructure\OrgStructureServiceProvider;
 use FlexCrm\Modules\Projects\Infrastructure\Providers\ProjectsServiceProvider;
+use FlexCrm\Modules\SavedViews\Infrastructure\SavedViewsModuleManifest;
 use FlexCrm\Modules\Settings\Infrastructure\SettingsModuleManifest;
 use FlexCrm\Modules\Tasks\Infrastructure\Providers\TasksAdvancedServiceProvider;
 use FlexCrm\Modules\Tasks\Infrastructure\Providers\TasksCoreServiceProvider;
 use FlexCrm\Modules\Tasks\Infrastructure\Providers\WakeupAndViewsServiceProvider;
-use FlexCrm\Modules\Tasks\Presentation\Http\Routes\SavedViewRoutesServiceProvider;
+use FlexCrm\Modules\Tasks\Infrastructure\TasksModuleManifest;
 use FlexCrm\Modules\Commerce\Infrastructure\TenantCommerceServiceProvider;
 use FlexCrm\Modules\EntityDirectory\Infrastructure\EntityDirectoryModuleManifest;
 use FlexCrm\Modules\VerticalHost\Infrastructure\VerticalHostServiceProvider;
@@ -33,10 +34,12 @@ return [
     OrganizationModuleManifest::class,
     SettingsModuleManifest::class,
     EntityDirectoryModuleManifest::class,
+    SavedViewsModuleManifest::class,
     AccessControlServiceProvider::class,
     CrmBaseServiceProvider::class,
     CrmSalesServiceProvider::class,
     WakeupAndViewsServiceProvider::class,
+    TasksModuleManifest::class,
     TasksCoreServiceProvider::class,
     ProjectsServiceProvider::class,
     TasksAdvancedServiceProvider::class,
@@ -46,7 +49,6 @@ return [
     CrmApiServiceProvider::class,
     CalendarServiceProvider::class,
     AttendanceServiceProvider::class,
-    SavedViewRoutesServiceProvider::class,
     TenantCommerceServiceProvider::class,
     ConstructionServiceProvider::class,
     VerticalHostServiceProvider::class,

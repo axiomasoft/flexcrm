@@ -55,6 +55,13 @@
     },
     {
       "type": "path",
+      "url": "modules/crm/SavedViews",
+      "options": {
+        "symlink": true
+      }
+    },
+    {
+      "type": "path",
       "url": "modules/crm/Settings",
       "options": {
         "symlink": true
