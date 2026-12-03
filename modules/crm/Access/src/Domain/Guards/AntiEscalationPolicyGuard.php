@@ -60,7 +60,19 @@ final readonly class AntiEscalationPolicyGuard
         array $fieldCatalogByPermission = [],
         array $mandatorySystemVisibleFields = self::MANDATORY_SYSTEM_VISIBLE_FIELDS,
     ): void {
-        if ($actorActiveRoleId !== '' && hash_equals($actorActiveRoleId, $targetRoleId)) {
+        if ($actorActiveRoleId === '' || $targetRoleId === '') {
+            throw new DomainProblem(
+                category: ProblemCategory::Authorization,
+                errorCode: 'access.privilege_escalation_denied',
+                detail: 'Actor active role and target role must be specified before role mutation.',
+                context: [
+                    'actor_active_role_id' => $actorActiveRoleId,
+                    'target_role_id' => $targetRoleId,
+                ],
+            );
+        }
+
+        if (hash_equals($actorActiveRoleId, $targetRoleId)) {
             throw new DomainProblem(
                 category: ProblemCategory::Authorization,
                 errorCode: 'access.self_role_mutation_denied',
@@ -194,6 +206,7 @@ final readonly class AntiEscalationPolicyGuard
         $allFields = array_values(array_unique([
             ...array_keys($actorOverrides),
             ...array_keys($targetOverrides),
+            ...array_keys($fieldCatalog),
         ]));
 
         foreach ($allFields as $fieldKey) {
@@ -201,13 +214,13 @@ final readonly class AntiEscalationPolicyGuard
             $isMandatoryVisible = isset($mandatoryLookup[$fieldKey])
                 || (bool) ($descriptor['isMandatorySystemVisible'] ?? $descriptor['is_mandatory_system_visible'] ?? false);
 
-            $defaultMode = isset($descriptor['default_mode'])
+            $catalogDefault = isset($descriptor['default_mode'])
                 ? self::resolveFieldPolicyMode($descriptor['default_mode'])
-                : FieldPolicyMode::Hidden;
+                : null;
 
             $targetMode = array_key_exists($fieldKey, $targetOverrides)
                 ? self::resolveFieldPolicyMode($targetOverrides[$fieldKey])
-                : $defaultMode;
+                : ($catalogDefault ?? FieldPolicyMode::ReadWrite);
 
             if ($isMandatoryVisible && array_key_exists($fieldKey, $targetOverrides)
                 && in_array($targetMode, [FieldPolicyMode::Hidden, FieldPolicyMode::Masked], true)) {
@@ -235,14 +248,13 @@ final readonly class AntiEscalationPolicyGuard
                 );
             }
 
-            // If target omits an override for a field that the actor has restricted, fail closed unless actor is ReadWrite.
-            if (!array_key_exists($fieldKey, $targetOverrides)) {
-                continue;
-            }
+            $actorDefaultMode = $isMandatoryVisible
+                ? ($catalogDefault ?? FieldPolicyMode::ReadOnly)
+                : ($catalogDefault ?? FieldPolicyMode::Hidden);
 
             $actorMode = array_key_exists($fieldKey, $actorOverrides)
                 ? self::resolveFieldPolicyMode($actorOverrides[$fieldKey])
-                : ($isMandatoryVisible ? FieldPolicyMode::ReadOnly : $defaultMode);
+                : $actorDefaultMode;
 
             if (!$actorMode->covers($targetMode)) {
                 throw new DomainProblem(

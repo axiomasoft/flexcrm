@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Access\Tests\Integration;
 
+use FlexChassis\Kernel\Database\RlsPolicyBuilder;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Access\Domain\ValueObjects\AuthzContextToken;
 use FlexCrm\Modules\Access\Domain\ValueObjects\EpochVector;
@@ -15,6 +16,7 @@ use Illuminate\Redis\Connectors\PhpRedisConnector;
 use PDO;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\TestCase;
+use ReflectionMethod;
 
 /**
  * Live PG 19 + Redis 7 integration test covering:
@@ -43,7 +45,7 @@ final class EpochFenceAndRedisAuthzCacheTest extends TestCase
         $dsn = getenv('FLEXCRM_PG19_TEST_DSN');
         $redisHost = getenv('FLEXCRM_REDIS_TEST_HOST');
         if (!is_string($dsn) || $dsn === '' || !is_string($redisHost) || $redisHost === '') {
-            self::markTestSkipped('Live PG 19 (FLEXCRM_PG19_TEST_DSN) and Redis (FLEXCRM_REDIS_TEST_HOST) are not configured.');
+            self::fail('Live PG 19 (FLEXCRM_PG19_TEST_DSN) and Redis (FLEXCRM_REDIS_TEST_HOST) are not configured.');
         }
 
         $pdo = new PDO(
@@ -53,6 +55,21 @@ final class EpochFenceAndRedisAuthzCacheTest extends TestCase
             [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION],
         );
         $this->db = new PostgresConnection($pdo, getenv('FLEXCRM_PG19_TEST_DB') ?: 'flexcrm_test_e62');
+
+        $pdo->exec('CREATE SCHEMA IF NOT EXISTS ext; CREATE EXTENSION IF NOT EXISTS ltree SCHEMA ext; CREATE EXTENSION IF NOT EXISTS btree_gist SCHEMA ext;');
+        $pdo->exec('CREATE SCHEMA IF NOT EXISTS access;');
+        $migration = require dirname(__DIR__, 5).'/apps/crm/database/migrations/2026_12_01_000602_create_access_roles_scopes_epochs_and_antilockout.php';
+        $upTenant = new ReflectionMethod($migration, 'upTenant');
+        $pdo->beginTransaction();
+        try {
+            $upTenant->invoke($migration, $this->db, new RlsPolicyBuilder($this->db, 'access'));
+            $pdo->commit();
+        } catch (\Throwable $error) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $error;
+        }
 
         $redisConn = (new PhpRedisConnector())->connect([
             'host' => $redisHost,

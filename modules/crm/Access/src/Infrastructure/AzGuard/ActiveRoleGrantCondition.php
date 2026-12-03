@@ -69,11 +69,7 @@ final readonly class ActiveRoleGrantCondition implements GrantCondition, Filters
 
         if ($this->context !== null && $this->scope !== null && $this->activeRoleResolver === null) {
             if ($this->isValidEntityShare($contribution, $context)) {
-                $companyId = $contribution->fields()['company_id'] ?? null;
-
-                return is_string($companyId) && $companyId !== ''
-                    ? AccessPredicate::eq('company_id', $companyId)
-                    : AccessPredicate::pass();
+                return $this->entitySharePredicate($contribution);
             }
 
             return $this->matchesHostContext($contribution, $request, $context)
@@ -82,7 +78,7 @@ final readonly class ActiveRoleGrantCondition implements GrantCondition, Filters
         }
 
         if ($this->isValidEntityShare($contribution, $context)) {
-            return AccessPredicate::pass();
+            return $this->entitySharePredicate($contribution);
         }
 
         $activeRoleId = $this->resolveActiveRoleId($request, $context);
@@ -94,6 +90,30 @@ final readonly class ActiveRoleGrantCondition implements GrantCondition, Filters
             && hash_equals($activeRoleId, $grantRoleId)
             ? AccessPredicate::pass()
             : AccessPredicate::deny();
+    }
+
+    private function entitySharePredicate(Grant|RoleContribution $contribution): AccessPredicate
+    {
+        $fields = $contribution->fields();
+        $companyId = $fields['company_id'] ?? null;
+        $resourceRef = $fields['resource_ref'] ?? null;
+
+        if (!is_string($companyId) || $companyId === '' || !is_string($resourceRef) || $resourceRef === '') {
+            return AccessPredicate::deny();
+        }
+
+        $parts = explode(':', $resourceRef, 2);
+        $resourceId = count($parts) === 2 ? $parts[1] : $resourceRef;
+        if ($resourceId === '') {
+            return AccessPredicate::deny();
+        }
+
+        return AccessPredicate::all(
+            AccessPredicate::notNull('company_id'),
+            AccessPredicate::eq('company_id', $companyId),
+            AccessPredicate::notNull('id'),
+            AccessPredicate::eq('id', $resourceId),
+        );
     }
 
     private function matchesHostContext(Grant|RoleContribution $grant, AccessRequest $request, EvaluationContext $context): bool

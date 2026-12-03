@@ -73,8 +73,8 @@ return [
         'key_id' => env('AZGUARD_CACHE_KEY_ID', 'k1'),
         'previous_keys' => [],
         // Upstream `PR-A1` (`P0.3`, `L1-13`): key registered in `config.schema.json` + `AzGuardOptions.php`;
-        // mixes `active_role_id` + epoch vector into `PermissionSetCache::key()` (`PermissionSetCache.php:77-92`).
-        'salt_provider' => \FlexCrm\Modules\Access\Infrastructure\AzGuard\ActiveRoleCacheKeySaltProvider::class,
+        // mixes `active_role_id` + 4-epoch vector (`rev`, `pol`, `rol`, `seat`) into `PermissionSetCache::key()`.
+        'salt_provider' => \FlexCrm\Modules\Access\Infrastructure\AzGuard\FourEpochCacheKeySaltProvider::class,
     ],
 
     'catalog' => [

@@ -37,6 +37,8 @@ use FlexCrm\Modules\Access\Infrastructure\Persistence\PgRoleAssignmentRepository
 use FlexCrm\Modules\Access\Infrastructure\Persistence\PgRolePresetLineageRepository;
 use FlexCrm\Modules\Access\Infrastructure\Persistence\PgRoleRepository;
 use FlexChassis\Wire\Client\WireClient;
+use FlexChassis\Wire\Client\WireInTransactionException;
+use FlexChassis\Wire\Signing\WireContext;
 use FlexCrm\Sdk\ModuleManifest;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\ConnectionInterface;
@@ -130,6 +132,14 @@ final class AccessModuleManifest extends ServiceProvider implements ModuleManife
         $this->app->singleton(RedisAuthzEpochCache::class, static fn (Application $c): RedisAuthzEpochCache => new RedisAuthzEpochCache(
             redis: $c->make('redis')->connection('tenant'),
             wireClient: $c->bound(WireClient::class) ? $c->make(WireClient::class) : null,
+            wireContextResolver: static fn (): ?WireContext => $c->bound(WireContext::class) ? $c->make(WireContext::class) : null,
+            transactionGuard: static function () use ($c): void {
+                foreach ($c->make(DatabaseManager::class)->getConnections() as $connection) {
+                    if ($connection->transactionLevel() > 0) {
+                        throw new WireInTransactionException();
+                    }
+                }
+            },
         ));
 
         $this->app->singleton(TenantPermissionCatalogSynchronizer::class);

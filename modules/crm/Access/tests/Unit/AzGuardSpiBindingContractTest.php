@@ -21,6 +21,8 @@ use AzGuard\Contracts\Scopes\ResourceScopeResolver;
 use AzGuard\Contracts\Sources\DynamicRoleSource;
 use AzGuard\Contracts\Sources\FencesReads;
 use AzGuard\Contracts\Sources\ProvidesPermissions;
+use AzGuard\Contracts\Sources\ProvidesRoleGrants;
+use AzGuard\Contracts\Sources\Volatility;
 use AzGuard\Contracts\Storage\TransactionContextInitializer;
 use AzGuard\Contracts\Subjects\AzGuardSubject;
 use AzGuard\Contracts\Subjects\SubjectResolver;
@@ -80,7 +82,7 @@ final class AzGuardSpiBindingContractTest extends TestCase
     {
         $contracts = [
             CompiledPermissionCatalogSource::class => [ProvidesPermissions::class],
-            DatabaseDynamicRoleSource::class => [DynamicRoleSource::class],
+            DatabaseDynamicRoleSource::class => [DynamicRoleSource::class, ProvidesRoleGrants::class],
             TenantRoleAndGrantSource::class => [DynamicRoleSource::class],
             OrgLtreeAssignmentScopeEvaluator::class => [QueryableAssignmentScopeEvaluator::class],
             EntityResourceScopeResolver::class => [ResourceScopeResolver::class],
@@ -194,6 +196,35 @@ final class AzGuardSpiBindingContractTest extends TestCase
         $options = AzGuardOptions::fromArray($azguardConfig);
         self::assertFalse($options->scheduleEnabled());
         self::assertSame('uuid', $options->hostKeys());
+        self::assertSame(FourEpochCacheKeySaltProvider::class, $azguardConfig['cache']['salt_provider']);
+
+        $source = new DatabaseDynamicRoleSource(new \Illuminate\Container\Container());
+        self::assertSame(Volatility::Volatile, $source->volatility());
+
+        $condition = new ActiveRoleGrantCondition();
+        $tenant = TenantRef::of('account', '0194f3a0-0001-7000-8000-000000000010');
+        $scope = AccessScope::in($tenant);
+        $request = AccessRequest::for(
+            SubjectRef::of('user', '0194f3a0-0001-7000-8000-000000000020'),
+            PermissionKey::of('crm', 'sales.deal.view'),
+        )->inScope($scope);
+        $ctx = $this->makeEvaluationContext($this->makePanel(), $scope);
+
+        $shareGrant = Grant::of(PermissionPattern::of('crm', 'sales.deal.view'), 'dynamic_roles', $scope, fields: [
+            'grant_origin' => 'entity_share',
+            'share_id' => '0194f3a0-0001-7000-8000-000000000030',
+            'company_id' => '0194f3a0-0001-7000-8000-000000000040',
+            'resource_ref' => 'sales.deal:0194f3a0-0001-7000-8000-000000000050',
+        ]);
+        $predicate = $condition->predicate($request, 'deal', $ctx, $shareGrant);
+        self::assertSame('all', $predicate->operation);
+
+        $missingRefGrant = Grant::of(PermissionPattern::of('crm', 'sales.deal.view'), 'dynamic_roles', $scope, fields: [
+            'grant_origin' => 'entity_share',
+            'share_id' => '0194f3a0-0001-7000-8000-000000000030',
+            'company_id' => '0194f3a0-0001-7000-8000-000000000040',
+        ]);
+        self::assertSame('deny', $condition->predicate($request, 'deal', $ctx, $missingRefGrant)->operation);
     }
 
     public function test_org_ltree_evaluator_switches_adaptively_at_128_nodes_and_returns_true(): void

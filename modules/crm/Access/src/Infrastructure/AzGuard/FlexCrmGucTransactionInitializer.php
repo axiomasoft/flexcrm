@@ -58,6 +58,8 @@ final readonly class FlexCrmGucTransactionInitializer implements TransactionCont
         'flexcrm.write_verticals',
     ];
 
+    private const string UUID_PATTERN = '/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/i';
+
     /** @var list<string> */
     private const array ALLOWED_COMPANY_MODES = [
         'single',
@@ -95,9 +97,11 @@ final readonly class FlexCrmGucTransactionInitializer implements TransactionCont
         }
 
         $payload = ($this->payloadResolver)();
-        $this->assertValidPayload($payload);
+        [$expectedResourceRef, $expectedIncarnation, $expectedRecoveryGeneration] = $this->assertValidPayload($payload);
 
-        $visibleCsv = implode(',', $payload['visible_company_ids']);
+        $visiblePgArray = $payload['visible_company_ids'] === []
+            ? '{}'
+            : '{'.implode(',', $payload['visible_company_ids']).'}';
         $licensedCsv = implode(',', $payload['licensed_slots']);
         $readVerticalsCsv = implode(',', $payload['read_verticals']);
         $writeVerticalsCsv = implode(',', $payload['write_verticals']);
@@ -109,12 +113,9 @@ final readonly class FlexCrmGucTransactionInitializer implements TransactionCont
                  WHERE b.singleton = true
                    AND b.owner_id = 'tenant-postgres'
                    AND b.protocol IN ('tenant.binding/1', 'tenant-postgres/v1')
-                   AND b.resource_ref <> ''
-                   AND b.incarnation <> ''
-                   AND b.recovery_generation <> ''
-                   AND (?::text IS NULL OR b.resource_ref = ?)
-                   AND (?::text IS NULL OR b.incarnation = ?)
-                   AND (?::text IS NULL OR b.recovery_generation = ?)
+                   AND b.resource_ref = ?
+                   AND b.incarnation = ?
+                   AND b.recovery_generation = ?
                    AND pg_catalog.current_setting('server_version_num')::integer / 10000 = 19
                    AND current_user = session_user
             )
@@ -134,17 +135,14 @@ final readonly class FlexCrmGucTransactionInitializer implements TransactionCont
                 pg_catalog.set_config('flexcrm.write_verticals', ?, true) AS write_verticals
               FROM binding
             SQL, [
-            $payload['expected_resource_ref'] ?? null,
-            $payload['expected_resource_ref'] ?? null,
-            $payload['expected_incarnation'] ?? null,
-            $payload['expected_incarnation'] ?? null,
-            $payload['expected_recovery_generation'] ?? null,
-            $payload['expected_recovery_generation'] ?? null,
+            $expectedResourceRef,
+            $expectedIncarnation,
+            $expectedRecoveryGeneration,
             $payload['account_id'],
             $payload['active_company_id'],
             $payload['active_company_id'],
             $payload['company_mode'],
-            $visibleCsv,
+            $visiblePgArray,
             $payload['actor_user_id'],
             $payload['actor_user_id'],
             $payload['active_role_id'],
@@ -161,8 +159,9 @@ final readonly class FlexCrmGucTransactionInitializer implements TransactionCont
 
     /**
      * @param GucPayload $payload
+     * @return array{0: string, 1: string, 2: string}
      */
-    private function assertValidPayload(array $payload): void
+    private function assertValidPayload(array $payload): array
     {
         if ($payload['account_id'] === '' || $payload['active_company_id'] === '' || $payload['actor_user_id'] === '') {
             throw new TenantBindingMismatchException('Missing required account_id, active_company_id, or actor_user_id for Tx1 GUC binding.');
@@ -171,5 +170,25 @@ final readonly class FlexCrmGucTransactionInitializer implements TransactionCont
         if (!in_array($payload['company_mode'], self::ALLOWED_COMPANY_MODES, true)) {
             throw new TenantBindingMismatchException(sprintf('Unsupported company_mode "%s".', $payload['company_mode']));
         }
+
+        foreach ($payload['visible_company_ids'] as $companyId) {
+            if (!is_string($companyId) || preg_match(self::UUID_PATTERN, $companyId) !== 1) {
+                throw new TenantBindingMismatchException('Invalid UUID in visible_company_ids for Tx1 GUC binding.');
+            }
+        }
+
+        $expectedResourceRef = array_key_exists('expected_resource_ref', $payload) && $payload['expected_resource_ref'] !== null
+            ? $payload['expected_resource_ref']
+            : 'account:'.$payload['account_id'];
+        $expectedIncarnation = $payload['expected_incarnation'] ?? null;
+        $expectedRecoveryGeneration = $payload['expected_recovery_generation'] ?? null;
+
+        if (!is_string($expectedResourceRef) || $expectedResourceRef === ''
+            || !is_string($expectedIncarnation) || $expectedIncarnation === ''
+            || !is_string($expectedRecoveryGeneration) || $expectedRecoveryGeneration === '') {
+            throw new TenantBindingMismatchException('Missing required tenant binding expectations (resource_ref, incarnation, recovery_generation).');
+        }
+
+        return [$expectedResourceRef, $expectedIncarnation, $expectedRecoveryGeneration];
     }
 }

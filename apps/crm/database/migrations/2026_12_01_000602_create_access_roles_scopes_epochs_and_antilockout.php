@@ -97,7 +97,7 @@ return new class extends FlexTenantMigration
                     ADD COLUMN IF NOT EXISTS version bigint NOT NULL DEFAULT 1;
 
                 ALTER TABLE access.roles
-                    ALTER COLUMN scope_ceiling SET DEFAULT 'company';
+                    ALTER COLUMN scope_ceiling SET DEFAULT 'holding_all';
 
                 UPDATE access.roles
                    SET slug = code
@@ -121,7 +121,7 @@ return new class extends FlexTenantMigration
                         NEW.code := pg_catalog.left(pg_catalog.regexp_replace(NEW.slug, '[^a-z0-9_]', '_', 'g'), 64);
                     END IF;
                     IF NEW.scope_ceiling IS NULL THEN
-                        NEW.scope_ceiling := 'company';
+                        NEW.scope_ceiling := 'holding_all';
                     END IF;
                     IF NEW.version IS NULL OR NEW.version < 1 THEN
                         NEW.version := COALESCE(NEW.role_revision, 1);
@@ -135,6 +135,19 @@ return new class extends FlexTenantMigration
                     BEFORE INSERT OR UPDATE ON access.roles
                     FOR EACH ROW EXECUTE FUNCTION access.trg_roles_sync_canonical_columns();
 
+                DROP POLICY IF EXISTS p_acc_roles_select ON access.roles;
+                DROP POLICY IF EXISTS p_acc_roles_insert ON access.roles;
+                DROP POLICY IF EXISTS p_acc_roles_update ON access.roles;
+                DROP POLICY IF EXISTS p_acc_roles_delete ON access.roles;
+                DROP POLICY IF EXISTS p_acc_roles_system ON access.roles;
+                DROP POLICY IF EXISTS roles_select ON access.roles;
+                DROP POLICY IF EXISTS roles_insert ON access.roles;
+                DROP POLICY IF EXISTS roles_update ON access.roles;
+                DROP POLICY IF EXISTS roles_delete ON access.roles;
+                DROP POLICY IF EXISTS roles_maint ON access.roles;
+                SQL);
+            $this->applyAccountRls($db, $rls, 'roles');
+            $db->unprepared(<<<'SQL'
                 CREATE OR REPLACE VIEW access.acc_roles
                     WITH (security_invoker = true) AS
                     SELECT * FROM access.roles;
@@ -152,7 +165,7 @@ return new class extends FlexTenantMigration
                     slug              text        NOT NULL CHECK (slug ~ '^[a-z][a-z0-9_.-]{1,63}$'),
                     name              text        NOT NULL,
                     archetype         text        NULL CHECK (archetype IS NULL OR archetype IN (
-                        'account_owner', 'company_admin', 'department_head', 'employee', 'external_collaborator'
+                        'system_account_owner', 'system_company_admin', 'system_department_head', 'system_employee', 'system_external_collaborator'
                     )),
                     required_app_slot text        NULL CHECK (required_app_slot IS NULL OR required_app_slot ~ '^(plan|app|addon|pack):[a-z][a-z0-9_]{1,47}$'),
                     is_system         boolean     NOT NULL DEFAULT false,
@@ -230,6 +243,19 @@ return new class extends FlexTenantMigration
                     BEFORE INSERT OR UPDATE ON access.role_permissions
                     FOR EACH ROW EXECUTE FUNCTION access.trg_role_permissions_sync_canonical_columns();
 
+                DROP POLICY IF EXISTS p_acc_role_permissions_select ON access.role_permissions;
+                DROP POLICY IF EXISTS p_acc_role_permissions_insert ON access.role_permissions;
+                DROP POLICY IF EXISTS p_acc_role_permissions_update ON access.role_permissions;
+                DROP POLICY IF EXISTS p_acc_role_permissions_delete ON access.role_permissions;
+                DROP POLICY IF EXISTS p_acc_role_permissions_system ON access.role_permissions;
+                DROP POLICY IF EXISTS role_permissions_select ON access.role_permissions;
+                DROP POLICY IF EXISTS role_permissions_insert ON access.role_permissions;
+                DROP POLICY IF EXISTS role_permissions_update ON access.role_permissions;
+                DROP POLICY IF EXISTS role_permissions_delete ON access.role_permissions;
+                DROP POLICY IF EXISTS role_permissions_maint ON access.role_permissions;
+                SQL);
+            $this->applyAccountRls($db, $rls, 'role_permissions');
+            $db->unprepared(<<<'SQL'
                 CREATE OR REPLACE VIEW access.acc_role_permissions
                     WITH (security_invoker = true) AS
                     SELECT * FROM access.role_permissions;
@@ -337,6 +363,19 @@ return new class extends FlexTenantMigration
                     BEFORE INSERT OR UPDATE ON access.active_role_sessions
                     FOR EACH ROW EXECUTE FUNCTION access.trg_active_role_sessions_sync_canonical_columns();
 
+                DROP POLICY IF EXISTS p_acc_active_role_sessions_select ON access.active_role_sessions;
+                DROP POLICY IF EXISTS p_acc_active_role_sessions_insert ON access.active_role_sessions;
+                DROP POLICY IF EXISTS p_acc_active_role_sessions_update ON access.active_role_sessions;
+                DROP POLICY IF EXISTS p_acc_active_role_sessions_delete ON access.active_role_sessions;
+                DROP POLICY IF EXISTS p_acc_active_role_sessions_system ON access.active_role_sessions;
+                DROP POLICY IF EXISTS active_role_sessions_select ON access.active_role_sessions;
+                DROP POLICY IF EXISTS active_role_sessions_insert ON access.active_role_sessions;
+                DROP POLICY IF EXISTS active_role_sessions_update ON access.active_role_sessions;
+                DROP POLICY IF EXISTS active_role_sessions_delete ON access.active_role_sessions;
+                DROP POLICY IF EXISTS active_role_sessions_maint ON access.active_role_sessions;
+                SQL);
+            $this->applyAccountRls($db, $rls, 'active_role_sessions');
+            $db->unprepared(<<<'SQL'
                 CREATE OR REPLACE VIEW access.acc_active_role_sessions
                     WITH (security_invoker = true) AS
                     SELECT * FROM access.active_role_sessions;
@@ -425,6 +464,8 @@ return new class extends FlexTenantMigration
                 ON access.acc_entity_shares (account_id, company_id, grantee_kind, grantee_id);
             CREATE INDEX IF NOT EXISTS idx_acc_entity_shares_resource
                 ON access.acc_entity_shares (account_id, company_id, resource_ref);
+            CREATE INDEX IF NOT EXISTS idx_acc_entity_shares_company_resource
+                ON access.acc_entity_shares (company_id, account_id, resource_ref);
 
             CREATE TABLE IF NOT EXISTS access.acc_account_epochs (
                 account_id   uuid        PRIMARY KEY,

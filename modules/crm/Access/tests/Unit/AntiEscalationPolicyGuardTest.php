@@ -198,4 +198,103 @@ final class AntiEscalationPolicyGuardTest extends TestCase
             }
         }
     }
+
+    public function test_negative_fls_escalation_by_omission_and_empty_role_ids_fail_closed(): void
+    {
+        // Omitting an actor-restricted field with unknown catalog default resolves target to ReadWrite -> 403
+        try {
+            $this->guard->assertCanMutateRole(
+                actorActiveRoleId: '0194f3a0-0001-7000-8000-000000000001',
+                targetRoleId: '0194f3a0-0001-7000-8000-000000000002',
+                actorPermissions: [
+                    'sales.deal.view' => [
+                        'data_scope' => DataScope::Company,
+                        'fls_overrides' => ['margin' => FieldPolicyMode::Masked],
+                    ],
+                ],
+                targetPermissions: [
+                    'sales.deal.view' => [
+                        'data_scope' => DataScope::Own,
+                        'fls_overrides' => [],
+                    ],
+                ],
+            );
+            self::fail('Expected privilege_escalation_denied when actor-restricted FLS override is omitted.');
+        } catch (DomainProblem $problem) {
+            self::assertSame(403, $problem->httpStatus());
+            self::assertSame('access.privilege_escalation_denied', $problem->errorCode);
+        }
+
+        // Omitting an actor-restricted field when catalog default is ReadOnly -> 403
+        try {
+            $this->guard->assertCanMutateRole(
+                actorActiveRoleId: '0194f3a0-0001-7000-8000-000000000001',
+                targetRoleId: '0194f3a0-0001-7000-8000-000000000002',
+                actorPermissions: [
+                    'sales.deal.view' => [
+                        'data_scope' => DataScope::Company,
+                        'fls_overrides' => ['margin' => FieldPolicyMode::Hidden],
+                    ],
+                ],
+                targetPermissions: [
+                    'sales.deal.view' => [
+                        'data_scope' => DataScope::Own,
+                    ],
+                ],
+                fieldCatalogByPermission: [
+                    'sales.deal.view' => [
+                        'margin' => ['default_mode' => FieldPolicyMode::ReadOnly],
+                    ],
+                ],
+            );
+            self::fail('Expected privilege_escalation_denied when omitted field inherits ReadOnly over actor Hidden.');
+        } catch (DomainProblem $problem) {
+            self::assertSame(403, $problem->httpStatus());
+            self::assertSame('access.privilege_escalation_denied', $problem->errorCode);
+        }
+
+        // Omitting a field present only in fieldCatalog where catalog default is ReadWrite while actor holds ReadOnly -> 403
+        try {
+            $this->guard->assertCanMutateRole(
+                actorActiveRoleId: '0194f3a0-0001-7000-8000-000000000001',
+                targetRoleId: '0194f3a0-0001-7000-8000-000000000002',
+                actorPermissions: [
+                    'sales.deal.view' => [
+                        'data_scope' => DataScope::Company,
+                        'fls_overrides' => ['secret_notes' => FieldPolicyMode::ReadOnly],
+                    ],
+                ],
+                targetPermissions: [
+                    'sales.deal.view' => [
+                        'data_scope' => DataScope::Own,
+                    ],
+                ],
+                fieldCatalogByPermission: [
+                    'sales.deal.view' => [
+                        'secret_notes' => ['default_mode' => FieldPolicyMode::ReadWrite],
+                    ],
+                ],
+            );
+            self::fail('Expected privilege_escalation_denied for omitted field in fieldCatalog.');
+        } catch (DomainProblem $problem) {
+            self::assertSame(403, $problem->httpStatus());
+            self::assertSame('access.privilege_escalation_denied', $problem->errorCode);
+        }
+
+        // Empty actorActiveRoleId or targetRoleId must fail closed with 403 access.privilege_escalation_denied
+        foreach ([['', '0194f3a0-0001-7000-8000-000000000002'], ['0194f3a0-0001-7000-8000-000000000001', '']] as [$actorRole, $targetRole]) {
+            try {
+                $this->guard->assertCanMutateRole(
+                    actorActiveRoleId: $actorRole,
+                    targetRoleId: $targetRole,
+                    actorPermissions: ['sales.deal.view' => ['data_scope' => DataScope::Company]],
+                    targetPermissions: ['sales.deal.view' => ['data_scope' => DataScope::Own]],
+                );
+                self::fail('Expected privilege_escalation_denied for empty role ID.');
+            } catch (DomainProblem $problem) {
+                self::assertSame(403, $problem->httpStatus());
+                self::assertSame('access.privilege_escalation_denied', $problem->errorCode);
+            }
+        }
+    }
 }

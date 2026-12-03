@@ -10,6 +10,7 @@ use Closure;
 use FlexCrm\Modules\Access\Domain\Contracts\EpochFenceRepository;
 use FlexCrm\Modules\Access\Domain\ValueObjects\EpochVector;
 use Illuminate\Contracts\Container\Container;
+use Throwable;
 
 /**
  * Live `AzGuard\Contracts\CacheKeySaltProvider` returning the canonical 7-component 4-epoch salt
@@ -42,28 +43,32 @@ final readonly class FourEpochCacheKeySaltProvider implements CacheKeySaltProvid
         }
 
         if ($this->app !== null && $this->app->bound(FlexCrmAccessContext::class)) {
-            $host = $this->app->make(FlexCrmAccessContext::class);
-            $claims = $host->claims();
-            $snapshot = $host->snapshot();
+            try {
+                $host = $this->app->make(FlexCrmAccessContext::class);
+                $claims = $host->claims();
+                $snapshot = $host->snapshot();
 
-            $accountId = (string) ($claims['account_id'] ?? '');
-            $companyId = (string) ($claims['company_id'] ?? '');
-            $activeRoleId = (string) ($claims['active_role_id'] ?? '');
-            $actorId = (string) ($claims['actor_id'] ?? $claims['principal_id'] ?? '');
+                $accountId = (string) ($claims['account_id'] ?? '');
+                $companyId = (string) ($claims['company_id'] ?? '');
+                $activeRoleId = (string) ($claims['active_role_id'] ?? '');
+                $actorId = (string) ($claims['actor_id'] ?? $claims['principal_id'] ?? '');
 
-            $vector = ($this->epochs !== null && $accountId !== '' && $actorId !== '')
-                ? $this->epochs->readVector($accountId, $actorId)
-                : null;
+                $vector = ($this->epochs !== null && $accountId !== '' && $actorId !== '')
+                    ? $this->epochs->readVector($accountId, $actorId)
+                    : null;
 
-            return [
-                'acc' => $accountId,
-                'cmp' => $companyId,
-                'role' => $activeRoleId,
-                'rev' => (string) ($vector['rev_epoch'] ?? $snapshot['rev_epoch'] ?? $snapshot['access_epoch'] ?? 1),
-                'pol' => (string) ($vector['policy_epoch'] ?? $snapshot['policy_epoch'] ?? 1),
-                'rol' => (string) ($vector['role_epoch'] ?? $snapshot['session_epoch'] ?? $snapshot['role_revision'] ?? 1),
-                'seat' => (string) ($vector['app_seat_epoch'] ?? $snapshot['app_seat_epoch'] ?? 1),
-            ];
+                return [
+                    'acc' => $accountId,
+                    'cmp' => $companyId,
+                    'role' => $activeRoleId,
+                    'rev' => (string) ($vector['rev_epoch'] ?? $snapshot['rev_epoch'] ?? $snapshot['access_epoch'] ?? 1),
+                    'pol' => (string) ($vector['policy_epoch'] ?? $snapshot['policy_epoch'] ?? 1),
+                    'rol' => (string) ($vector['role_epoch'] ?? $snapshot['session_epoch'] ?? $snapshot['role_revision'] ?? 1),
+                    'seat' => (string) ($vector['app_seat_epoch'] ?? $snapshot['app_seat_epoch'] ?? 1),
+                ];
+            } catch (Throwable) {
+                // FlexCrmAccessContext is inactive outside HTTP/pipeline frames; fall through to EvaluationContext.
+            }
         }
 
         $accountId = (string) ($context->scope()->tenant->id() ?? '');

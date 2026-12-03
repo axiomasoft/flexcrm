@@ -4,9 +4,14 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Access\Tests\Integration;
 
+use AzGuard\Context\AssignmentScopePhase;
+use AzGuard\Context\AssignmentScopeRuntime;
 use AzGuard\Contracts\Authorization\EvaluationContext;
+use AzGuard\Contracts\Scopes\QueryableAssignmentScopeDefinition;
+use AzGuard\Kernel\Decision\Grant;
 use AzGuard\Kernel\Identity\AccessScope;
 use AzGuard\Kernel\Identity\ActorRef;
+use AzGuard\Kernel\Identity\PermissionPattern;
 use AzGuard\Kernel\Identity\SubjectRef;
 use AzGuard\Kernel\Identity\TenantRef;
 use AzGuard\Panels\Panel;
@@ -14,16 +19,23 @@ use AzGuard\Panels\PanelSettings;
 use AzGuard\Panels\Reads;
 use AzGuard\Panels\StateRefresh;
 use DateTimeImmutable;
+use FlexChassis\Kernel\Database\RlsPolicyBuilder;
+use FlexCrm\Modules\Access\Infrastructure\AzGuard\OrgLtreeAssignmentScopeEvaluator;
 use FlexCrm\Modules\Access\Infrastructure\AzGuard\TenantRoleAndGrantSource;
 use FlexCrm\Modules\Access\Infrastructure\Persistence\PgActiveRoleSessionRepository;
 use FlexCrm\Modules\Access\Infrastructure\Persistence\PgEpochFenceRepository;
 use FlexCrm\Modules\Access\Infrastructure\Persistence\PgRoleAssignmentRepository;
 use FlexCrm\Modules\Access\Infrastructure\Persistence\PgRoleRepository;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\PostgresConnection;
+use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Database\Query\Grammars\PostgresGrammar;
+use Illuminate\Database\Query\Processors\PostgresProcessor;
 use PDO;
-use PDOException;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\TestCase;
+use ReflectionMethod;
 
 /**
  * PG 19 integration test covering:
@@ -44,6 +56,9 @@ final class DynamicRolesLtreeResourceAndAntiLockoutTest extends TestCase
     private const string STAGE_1 = '0194f3a0-0010-7000-8000-000000000031';
     private const string STAGE_2 = '0194f3a0-0010-7000-8000-000000000032';
 
+    private ?string $dsn = null;
+    private string $user = 'postgres';
+    private string $password = '';
     private ?PDO $pdoA = null;
     private ?PDO $pdoB = null;
     private ?PostgresConnection $db = null;
@@ -58,9 +73,12 @@ final class DynamicRolesLtreeResourceAndAntiLockoutTest extends TestCase
         $dbName = getenv('FLEXCRM_PG19_TEST_DB') ?: 'flexcrm_test_e62';
 
         if (!is_string($dsn) || $dsn === '') {
-            self::markTestSkipped('PG 19 integration DSN (FLEXCRM_PG19_TEST_DSN) is not configured.');
+            self::fail('PG 19 integration DSN (FLEXCRM_PG19_TEST_DSN) is not configured.');
         }
 
+        $this->dsn = $dsn;
+        $this->user = $user;
+        $this->password = $password;
         $this->pdoA = new PDO($dsn, $user, $password, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
         $this->pdoB = new PDO($dsn, $user, $password, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
         $this->db = new PostgresConnection($this->pdoA, $dbName);
@@ -97,9 +115,9 @@ final class DynamicRolesLtreeResourceAndAntiLockoutTest extends TestCase
         $roleRepo->saveRole([
             'account_id' => self::ACCOUNT_ID,
             'id' => self::OWNER_ROLE,
-            'slug' => 'account_owner',
+            'slug' => 'system_account_owner',
             'name' => 'Account Owner',
-            'archetype' => 'account_owner',
+            'archetype' => 'system_account_owner',
             'required_app_slot' => null,
             'is_system' => true,
             'is_archived' => false,
@@ -124,7 +142,7 @@ final class DynamicRolesLtreeResourceAndAntiLockoutTest extends TestCase
             'id' => self::SITE_ROLE,
             'slug' => 'site_pipeline_manager',
             'name' => 'Site & Pipeline Manager',
-            'archetype' => 'employee',
+            'archetype' => 'system_employee',
             'required_app_slot' => null,
             'is_system' => false,
             'is_archived' => false,
@@ -221,6 +239,72 @@ final class DynamicRolesLtreeResourceAndAntiLockoutTest extends TestCase
         foreach ($siteGrants as $grant) {
             self::assertNotSame('org.account.manage_ownership', $grant->pattern->local());
         }
+
+        // Verify adaptive <= 128 vs > 128 ltree threshold against PG 19 ext.ltree
+        $evaluator = new OrgLtreeAssignmentScopeEvaluator();
+        $definition = $this->createMock(QueryableAssignmentScopeDefinition::class);
+        $panel = $ctx->panel();
+        $scope = AccessScope::in($tenant);
+
+        $smallDeptIds = array_map(
+            static fn (int $i): string => sprintf('0194f3a0-0010-7000-8100-%012x', $i),
+            range(1, 128),
+        );
+        $smallRuntime = new AssignmentScopeRuntime(
+            panel: $panel,
+            scope: $scope,
+            subject: $subject,
+            user: null,
+            role: null,
+            grant: Grant::of(PermissionPattern::of('crm', 'sales.deal.view'), 'dynamic_roles', $scope, fields: [
+                'scope_kind' => 'department_subtree',
+                'department_ids' => $smallDeptIds,
+                'scope_ltree' => 'root.region_west',
+            ]),
+            actor: null,
+            actorModel: null,
+            now: new DateTimeImmutable(),
+            phase: AssignmentScopePhase::Access,
+        );
+        $smallBuilder = $this->makePgBuilder();
+        self::assertTrue($evaluator->eligibleContexts($smallRuntime, $definition, $smallBuilder));
+        self::assertStringContainsString('department_id = ANY(?::uuid[])', $smallBuilder->toSql());
+
+        $largeDeptIds = array_map(
+            static fn (int $i): string => sprintf('0194f3a0-0010-7000-8200-%012x', $i),
+            range(1, 129),
+        );
+        $largeRuntime = new AssignmentScopeRuntime(
+            panel: $panel,
+            scope: $scope,
+            subject: $subject,
+            user: null,
+            role: null,
+            grant: Grant::of(PermissionPattern::of('crm', 'sales.deal.view'), 'dynamic_roles', $scope, fields: [
+                'scope_kind' => 'department_subtree',
+                'department_ids' => $largeDeptIds,
+                'scope_ltree' => 'root.region_west',
+            ]),
+            actor: null,
+            actorModel: null,
+            now: new DateTimeImmutable(),
+            phase: AssignmentScopePhase::Access,
+        );
+        $largeBuilder = $this->makePgBuilder();
+        self::assertTrue($evaluator->eligibleContexts($largeRuntime, $definition, $largeBuilder));
+        self::assertStringContainsString('dept_path <@ ?::ext.ltree', $largeBuilder->toSql());
+
+        // Live PG 19 GiST ext.ltree query verification with > 128 ltree nodes
+        $ltreeMatchCount = $this->db->selectOne(<<<'SQL'
+            WITH nodes AS (
+                SELECT ('root.region_west.branch_' || gs::text)::ext.ltree AS dept_path
+                  FROM pg_catalog.generate_series(1, 130) AS gs
+            )
+            SELECT count(*)::int AS cnt
+              FROM nodes
+             WHERE dept_path <@ ?::ext.ltree
+            SQL, ['root.region_west'], false);
+        self::assertSame(130, (int) ($ltreeMatchCount->cnt ?? 0));
     }
 
     public function test_concurrent_anti_lockout_race_protects_last_account_owner(): void
@@ -228,6 +312,7 @@ final class DynamicRolesLtreeResourceAndAntiLockoutTest extends TestCase
         self::assertNotNull($this->pdoA);
         self::assertNotNull($this->pdoB);
         self::assertNotNull($this->db);
+        self::assertNotNull($this->dsn);
 
         $roleRepo = new PgRoleRepository($this->db);
         $assignRepo = new PgRoleAssignmentRepository($this->db);
@@ -237,9 +322,9 @@ final class DynamicRolesLtreeResourceAndAntiLockoutTest extends TestCase
         $roleRepo->saveRole([
             'account_id' => self::ACCOUNT_ID,
             'id' => self::OWNER_ROLE,
-            'slug' => 'account_owner',
+            'slug' => 'system_account_owner',
             'name' => 'Account Owner',
-            'archetype' => 'account_owner',
+            'archetype' => 'system_account_owner',
             'required_app_slot' => null,
             'is_system' => true,
             'is_archived' => false,
@@ -278,26 +363,76 @@ final class DynamicRolesLtreeResourceAndAntiLockoutTest extends TestCase
             ]);
         }
 
-        // Connection A deletes owner 1 inside a transaction (acquires FOR UPDATE row lock on acc_account_epochs)
+        // Connection A deletes owner 1 inside an open transaction (acquires FOR UPDATE row lock on acc_account_epochs)
         $this->pdoA->beginTransaction();
         $stmtA = $this->pdoA->prepare('DELETE FROM access.acc_role_assignments WHERE account_id = ?::uuid AND id = ?::uuid');
         $stmtA->execute([self::ACCOUNT_ID, $assign1]);
+
+        // Connection B runs concurrently in a child process and MUST block on acc_account_epochs FOR UPDATE until A commits
+        $workerScript = <<<'PHP'
+            $dsn = getenv('FLEXCRM_PG19_TEST_DSN');
+            $user = getenv('FLEXCRM_PG19_TEST_USER') ?: 'postgres';
+            $pass = getenv('FLEXCRM_PG19_TEST_PASSWORD') ?: '';
+            $accountId = $argv[1];
+            $assignId = $argv[2];
+            $pdo = new PDO($dsn, $user, $pass, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+            $pdo->beginTransaction();
+            try {
+                $stmt = $pdo->prepare('DELETE FROM access.acc_role_assignments WHERE account_id = ?::uuid AND id = ?::uuid');
+                $stmt->execute([$accountId, $assignId]);
+                $pdo->commit();
+                echo json_encode(['ok' => true], JSON_THROW_ON_ERROR);
+            } catch (PDOException $e) {
+                if ($pdo->inTransaction()) {
+                    $pdo->rollBack();
+                }
+                echo json_encode(['ok' => false, 'code' => $e->getCode(), 'message' => $e->getMessage()], JSON_THROW_ON_ERROR);
+            }
+            PHP;
+
+        $descriptors = [
+            0 => ['pipe', 'r'],
+            1 => ['pipe', 'w'],
+            2 => ['pipe', 'w'],
+        ];
+        $proc = proc_open([PHP_BINARY, '-r', $workerScript, '--', self::ACCOUNT_ID, $assign2], $descriptors, $pipes);
+        self::assertIsResource($proc);
+        fclose($pipes[0]);
+
+        // Wait until Connection B is visibly blocked waiting on the PG row lock before Connection A commits
+        $blocked = false;
+        $deadline = microtime(true) + 3.0;
+        while (microtime(true) < $deadline) {
+            $lockRow = $this->pdoB->query(<<<'SQL'
+                SELECT count(*)::int AS waiting
+                  FROM pg_catalog.pg_stat_activity
+                 WHERE wait_event_type = 'Lock'
+                   AND state = 'active'
+                   AND query LIKE '%acc_role_assignments%'
+                SQL)->fetch(PDO::FETCH_ASSOC);
+            if (is_array($lockRow) && (int) ($lockRow['waiting'] ?? 0) >= 1) {
+                $blocked = true;
+                break;
+            }
+            usleep(20_000);
+        }
+        self::assertTrue($blocked, 'Connection B must block on acc_account_epochs FOR UPDATE while Connection A is uncommitted.');
+
+        // Now commit A -> B unblocks, observes 0 remaining owners, and fails with P0001 access.last_account_owner_protected
         $this->pdoA->commit();
 
-        // Connection B attempts to delete owner 2 -> serialized AFTER A and MUST fail with P0001 access.last_account_owner_protected
-        $this->pdoB->beginTransaction();
-        try {
-            $stmtB = $this->pdoB->prepare('DELETE FROM access.acc_role_assignments WHERE account_id = ?::uuid AND id = ?::uuid');
-            $stmtB->execute([self::ACCOUNT_ID, $assign2]);
-            $this->pdoB->commit();
-            self::fail('Expected Anti-Lockout trigger to reject removal of the last account owner.');
-        } catch (PDOException $error) {
-            if ($this->pdoB->inTransaction()) {
-                $this->pdoB->rollBack();
-            }
-            self::assertSame('P0001', $error->getCode());
-            self::assertStringContainsString('access.last_account_owner_protected', $error->getMessage());
-        }
+        $stdout = (string) stream_get_contents($pipes[1]);
+        $stderr = (string) stream_get_contents($pipes[2]);
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+        $exitCode = proc_close($proc);
+
+        self::assertSame(0, $exitCode, 'Child worker failed: '.$stderr);
+        $decoded = json_decode($stdout, true, 16, JSON_THROW_ON_ERROR);
+        self::assertIsArray($decoded);
+        self::assertFalse($decoded['ok'] ?? true, 'Expected Anti-Lockout trigger to reject concurrent removal of the last account owner.');
+        self::assertSame('P0001', $decoded['code'] ?? null);
+        self::assertStringContainsString('access.last_account_owner_protected', (string) ($decoded['message'] ?? ''));
 
         self::assertGreaterThanOrEqual(1, $assignRepo->countActiveOwnershipHolders(self::ACCOUNT_ID));
     }
@@ -305,8 +440,39 @@ final class DynamicRolesLtreeResourceAndAntiLockoutTest extends TestCase
     private function bootstrapE62Schema(): void
     {
         self::assertNotNull($this->pdoA);
+        self::assertNotNull($this->db);
         $this->pdoA->exec('CREATE SCHEMA IF NOT EXISTS ext; CREATE EXTENSION IF NOT EXISTS ltree SCHEMA ext; CREATE EXTENSION IF NOT EXISTS btree_gist SCHEMA ext;');
         $this->pdoA->exec('CREATE SCHEMA IF NOT EXISTS access;');
+
+        $migration = require dirname(__DIR__, 5).'/apps/crm/database/migrations/2026_12_01_000602_create_access_roles_scopes_epochs_and_antilockout.php';
+        $upTenant = new ReflectionMethod($migration, 'upTenant');
+        $this->pdoA->beginTransaction();
+        try {
+            $upTenant->invoke($migration, $this->db, new RlsPolicyBuilder($this->db, 'access'));
+            $this->pdoA->commit();
+        } catch (\Throwable $error) {
+            if ($this->pdoA->inTransaction()) {
+                $this->pdoA->rollBack();
+            }
+            throw $error;
+        }
+    }
+
+    /**
+     * @return Builder<Model>
+     */
+    private function makePgBuilder(): Builder
+    {
+        self::assertNotNull($this->db);
+        $grammar = new PostgresGrammar($this->db);
+        $query = new QueryBuilder($this->db, $grammar, new PostgresProcessor());
+        $query->from('org.departments');
+        $builder = new Builder($query);
+        $builder->setModel(new class extends Model {
+            protected $table = 'org.departments';
+        });
+
+        return $builder;
     }
 
     private function makeContext(TenantRef $tenant, string $actorId): EvaluationContext

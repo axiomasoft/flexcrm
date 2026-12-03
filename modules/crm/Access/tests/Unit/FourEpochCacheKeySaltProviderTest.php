@@ -5,12 +5,21 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Access\Tests\Unit;
 
 use AzGuard\Contracts\Authorization\EvaluationContext;
+use FlexChassis\Kernel\Database\TransactionState;
 use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexChassis\Wire\Client\WireClient;
+use FlexChassis\Wire\Testing\ContractDouble;
+use FlexChassis\Wire\Testing\DoubleServer;
+use FlexChassis\Wire\Testing\FaultMode;
+use FlexChassis\Wire\Tests\Support\WireFixture;
+use FlexChassis\Wire\WireOperation;
 use FlexCrm\Modules\Access\Domain\ValueObjects\AuthzContextToken;
 use FlexCrm\Modules\Access\Domain\ValueObjects\EpochVector;
 use FlexCrm\Modules\Access\Infrastructure\AzGuard\FourEpochCacheKeySaltProvider;
 use FlexCrm\Modules\Access\Infrastructure\Cache\RedisAuthzEpochCache;
+use Illuminate\Database\ConnectionInterface;
 use Illuminate\Redis\Connections\Connection;
+use PDO;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 
@@ -190,6 +199,85 @@ final class FourEpochCacheKeySaltProviderTest extends TestCase
         } catch (DomainProblem $problem) {
             self::assertSame(503, $problem->httpStatus());
             self::assertSame('access.authority_unavailable', $problem->errorCode);
+        }
+
+        // Live WireClient::call() path invokes POST /internal/v1/crm/access/evaluate-batch and returns decoded result
+        $fixture = new WireFixture();
+        $operation = RedisAuthzEpochCache::evaluateBatchWireOperation();
+        $transport = new ContractDouble(new DoubleServer($fixture->protocol(), $operation));
+        $wireClient = new WireClient($fixture->protocol(WireFixture::CALLER_CELL), $transport, static fn (): array => []);
+        $cacheWithWireClient = new RedisAuthzEpochCache(
+            redis: $failingRedis,
+            wireClient: $wireClient,
+            wireContextResolver: static fn (): \FlexChassis\Wire\Signing\WireContext => $fixture->context([
+                'account_id' => self::ACCOUNT_ID,
+                'actor_id' => self::ACTOR_ID,
+            ]),
+        );
+
+        $wireResult = $cacheWithWireClient->resolveOrEvaluateBatchFallback(
+            self::ACCOUNT_ID,
+            self::COMPANY_ID,
+            self::ACTOR_ID,
+            self::ROLE_ID,
+            $publicKey,
+            [['ref_id' => 'c1', 'permission' => 'sales.deal.view']],
+        );
+        self::assertSame('wire_fallback', $wireResult['source']);
+        self::assertCount(1, $transport->calls);
+        self::assertSame(RedisAuthzEpochCache::WIRE_EVALUATE_BATCH_PATH, $transport->calls[0]['request']->path);
+
+        // When WireClient receives 503 Unavailable -> fail closed with 503 access.authority_unavailable
+        $unavailableTransport = new ContractDouble(new DoubleServer($fixture->protocol(), $operation), FaultMode::Unavailable);
+        $unavailableWireClient = new WireClient($fixture->protocol(WireFixture::CALLER_CELL), $unavailableTransport, static fn (): array => []);
+        $cacheWithFailingWire = new RedisAuthzEpochCache(
+            redis: $failingRedis,
+            wireClient: $unavailableWireClient,
+            wireContextResolver: static fn (): \FlexChassis\Wire\Signing\WireContext => $fixture->context(),
+        );
+        try {
+            $cacheWithFailingWire->resolveOrEvaluateBatchFallback(
+                self::ACCOUNT_ID,
+                self::COMPANY_ID,
+                self::ACTOR_ID,
+                self::ROLE_ID,
+                $publicKey,
+                [['ref_id' => 'c1', 'permission' => 'sales.deal.view']],
+            );
+            self::fail('Expected 503 access.authority_unavailable when WireClient returns NotApplied.');
+        } catch (DomainProblem $problem) {
+            self::assertSame(503, $problem->httpStatus());
+            self::assertSame('access.authority_unavailable', $problem->errorCode);
+        }
+
+        // S04: closure fallback inside open transaction must also refuse and throw 503 access.authority_unavailable
+        $openTxConn = $this->createMock(ConnectionInterface::class);
+        $openTxConn->method('transactionLevel')->willReturn(1);
+        $openTxWire = new WireClient($fixture->protocol(WireFixture::CALLER_CELL), $transport, static fn (): array => [$openTxConn]);
+        $closureCalled = false;
+        $cacheInTx = new RedisAuthzEpochCache(
+            redis: $failingRedis,
+            wireClient: $openTxWire,
+            wireEvaluateBatchFallback: static function () use (&$closureCalled): array {
+                $closureCalled = true;
+
+                return [];
+            },
+        );
+        try {
+            $cacheInTx->resolveOrEvaluateBatchFallback(
+                self::ACCOUNT_ID,
+                self::COMPANY_ID,
+                self::ACTOR_ID,
+                self::ROLE_ID,
+                $publicKey,
+                [['ref_id' => 'c1', 'permission' => 'sales.deal.view']],
+            );
+            self::fail('Expected S04 refusal before closure fallback inside open transaction.');
+        } catch (DomainProblem $problem) {
+            self::assertSame(503, $problem->httpStatus());
+            self::assertSame('access.authority_unavailable', $problem->errorCode);
+            self::assertFalse($closureCalled);
         }
     }
 }

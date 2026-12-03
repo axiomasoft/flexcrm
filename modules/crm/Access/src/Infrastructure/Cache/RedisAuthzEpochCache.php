@@ -5,11 +5,15 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Access\Infrastructure\Cache;
 
 use Closure;
+use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\ProblemCategory;
 use FlexChassis\Wire\Client\WireClient;
 use FlexChassis\Wire\Client\WireDeadlineBudget;
+use FlexChassis\Wire\Jcs\JcsCanonicalizer;
+use FlexChassis\Wire\Signing\WireContext;
 use FlexChassis\Wire\WireOperation;
+use FlexChassis\Wire\WireOutcome;
 use FlexCrm\Modules\Access\Domain\ValueObjects\AuthzContextToken;
 use FlexCrm\Modules\Access\Domain\ValueObjects\EpochVector;
 use FlexCrm\Modules\Access\Infrastructure\AzGuard\FourEpochCacheKeySaltProvider;
@@ -39,12 +43,17 @@ final class RedisAuthzEpochCache
 
     /**
      * @param ?Closure(array<string, mixed>, WireDeadlineBudget): array<string, mixed> $wireEvaluateBatchFallback
+     * @param ?Closure(string, string, string, string): ?WireContext $wireContextResolver
+     * @param ?Closure(): void $transactionGuard
      */
     public function __construct(
         private readonly Connection $redis,
         private readonly ?WireClient $wireClient = null,
         private readonly ?Closure $wireEvaluateBatchFallback = null,
         ?string $luaDirectory = null,
+        private readonly ?Closure $wireContextResolver = null,
+        private readonly ?Closure $transactionGuard = null,
+        private readonly ?JcsCanonicalizer $canonicalizer = null,
     ) {
         $dir = $luaDirectory ?? __DIR__.'/Lua';
         $readScript = file_get_contents($dir.'/read_authz_context.lua');
@@ -268,6 +277,7 @@ final class RedisAuthzEpochCache
         array $batchChecks,
         ?WireDeadlineBudget $deadline = null,
         ?int $nowTimestamp = null,
+        ?WireContext $wireContext = null,
     ): array {
         try {
             $cached = $this->readAuthzContext(
@@ -292,6 +302,16 @@ final class RedisAuthzEpochCache
             }
         } catch (Throwable) {
             // Redis unavailable -> fall through to signed Wire RPC fallback (never degrade-to-allow).
+        }
+
+        // S04: verify outside DB transaction BEFORE either fallback path executes.
+        try {
+            if ($this->transactionGuard !== null) {
+                ($this->transactionGuard)();
+            }
+            $this->wireClient?->refuseInsideTransaction();
+        } catch (Throwable $error) {
+            throw self::authorityUnavailable($error);
         }
 
         $budget = $deadline ?? WireDeadlineBudget::start(250);
@@ -322,8 +342,46 @@ final class RedisAuthzEpochCache
         }
 
         if ($this->wireClient !== null) {
+            $context = $wireContext ?? ($this->wireContextResolver !== null
+                ? ($this->wireContextResolver)($accountId, $companyId, $actorId, $activeRoleId)
+                : null);
+
+            if (!$context instanceof WireContext) {
+                throw self::authorityUnavailable();
+            }
+
             try {
-                $this->wireClient->refuseInsideTransaction();
+                $canonicalJson = ($this->canonicalizer ?? new JcsCanonicalizer())->canonicalizeValue($payload, zeroFloat: true);
+                $receipt = $this->wireClient->call(
+                    operation: self::evaluateBatchWireOperation(),
+                    context: $context,
+                    operationId: UuidV7::generate(),
+                    idempotencyKey: null,
+                    json: $canonicalJson,
+                    budget: $budget,
+                );
+
+                $result = $receipt->result;
+                if ($result->outcome !== WireOutcome::Applied || $result->status < 200 || $result->status >= 300) {
+                    throw self::authorityUnavailable();
+                }
+
+                $decoded = [];
+                if ($result->data !== null) {
+                    $raw = json_decode(json_encode($result->data, JSON_THROW_ON_ERROR), true, 64, JSON_THROW_ON_ERROR);
+                    if (!is_array($raw)) {
+                        throw self::authorityUnavailable();
+                    }
+                    /** @var array<string, mixed> $decoded */
+                    $decoded = $raw;
+                }
+
+                return [
+                    'source' => 'wire_fallback',
+                    'batch_response' => $decoded,
+                ];
+            } catch (DomainProblem $problem) {
+                throw $problem;
             } catch (Throwable $error) {
                 throw self::authorityUnavailable($error);
             }

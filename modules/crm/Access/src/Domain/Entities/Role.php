@@ -18,11 +18,11 @@ final readonly class Role
 
     /** @var list<string> */
     public const array VALID_ARCHETYPES = [
-        'account_owner',
-        'company_admin',
-        'department_head',
-        'employee',
-        'external_collaborator',
+        'system_account_owner',
+        'system_company_admin',
+        'system_department_head',
+        'system_employee',
+        'system_external_collaborator',
     ];
 
     public function __construct(
