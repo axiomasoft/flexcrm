@@ -6,7 +6,7 @@
     "FlexCrm-Context",
     "FlexCrm-Context-Sig",
     "FlexCrm-Operation-Id",
-    "X-FlexCrm-Content-Digest",
+    "FlexCrm-Content-Digest",
     "FlexCrm-Deadline-Remaining-Ms",
     "traceparent"
   ],

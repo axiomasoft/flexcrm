@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\Crm\Contract;
 
-use FlexCrm\Modules\Crm\Presentation\Wire\CrmWireOperationCatalog;
+use FlexCrm\Modules\Sales\Presentation\Wire\CrmWireOperationCatalog;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Contracts\Foundation\Application as ApplicationContract;
 use Illuminate\Filesystem\Filesystem;
@@ -31,7 +31,7 @@ foreach ([
     'Presentation/Http/Routes/CrmApiServiceProvider',
     'Presentation/Wire/CrmWireOperationCatalog',
 ] as $source) {
-    require_once dirname(__DIR__, 4).'/modules/crm/Crm/src/'.$source.'.php';
+    require_once dirname(__DIR__, 4).'/modules/crm/Sales/src/'.$source.'.php';
 }
 
 final class CrmCoreOpenApiContractTest extends TestCase
@@ -74,7 +74,7 @@ final class CrmCoreOpenApiContractTest extends TestCase
                       {"type": "object", "required": ["permissions", "transaction_level"],
                         "properties": {
                           "permissions": {"type": "array", "minItems": 1, "uniqueItems": true,
-                            "items": {"type": "string", "pattern": "^(crm|tsk|proc|sp|core)\\."}},
+                            "items": {"type": "string", "pattern": "^(sales|tasks|projects|workflows|smart_process|core)\\."}},
                           "transaction_level": {"const": 0}
                         }},
                       {"const": {"admission": "opaque_unsubscribe_token"}}

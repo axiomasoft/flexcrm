@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tools\ProvisionSim;
 
-use FlexCrm\Modules\AccessControl\Domain\SystemRoleCode;
+use FlexCrm\Modules\Access\Domain\SystemRoleCode;
 use InvalidArgumentException;
 
 /**
@@ -37,7 +37,7 @@ final class PresetRegistry
     public static function systemRoles(): array
     {
         if (!enum_exists(SystemRoleCode::class)) {
-            require_once dirname(__DIR__, 3).'/modules/crm/AccessControl/src/Domain/SystemRoleCode.php';
+            require_once dirname(__DIR__, 3).'/modules/crm/Access/src/Domain/SystemRoleCode.php';
         }
 
         return array_column(SystemRoleCode::cases(), 'value');

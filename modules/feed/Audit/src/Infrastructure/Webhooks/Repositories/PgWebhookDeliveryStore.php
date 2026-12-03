@@ -24,8 +24,8 @@ final readonly class PgWebhookDeliveryStore implements WebhookDeliveryStore
                     encode(s.signing_secret_encrypted, 'hex') AS active_secret,
                     encode(s.previous_secret_encrypted, 'hex') AS previous_secret,
                     extract(epoch FROM s.previous_secret_expires_at)::bigint AS previous_expires
-                FROM comms.webhook_deliveries d
-                JOIN comms.webhook_subscriptions s ON s.id = d.subscription_id AND s.company_id = d.company_id
+                FROM audit.webhook_deliveries d
+                JOIN audit.webhook_subscriptions s ON s.id = d.subscription_id AND s.company_id = d.company_id
                 WHERE d.id = ? AND (
                     (d.status = 'delivering' AND d.lease_until <= statement_timestamp()) OR (
                         d.status IN ('pending', 'retrying') AND d.next_retry_at <= statement_timestamp()
@@ -49,7 +49,7 @@ final readonly class PgWebhookDeliveryStore implements WebhookDeliveryStore
                 $values += ['attempt_count' => ++$row->attempt_count, 'operation_id' => $token, 'attempt_headers' => null];
                 $row->operation_id = $token;
             }
-            $this->db->table('comms.webhook_deliveries')->where('id', $id)->increment('revision', 1, $values);
+            $this->db->table('audit.webhook_deliveries')->where('id', $id)->increment('revision', 1, $values);
 
             return (array) $row + ['recovering' => $recovering];
         });
@@ -57,7 +57,7 @@ final readonly class PgWebhookDeliveryStore implements WebhookDeliveryStore
 
     public function prepare(ScopeContext $scope, string $id, string $token, array $headers): bool
     {
-        return TenantSqlTransaction::run($this->db, $scope, fn (): bool => $this->db->table('comms.webhook_deliveries')
+        return TenantSqlTransaction::run($this->db, $scope, fn (): bool => $this->db->table('audit.webhook_deliveries')
             ->where('id', $id)->where('attempt_token', $token)->whereNull('attempt_headers')
             ->whereRaw('lease_until > statement_timestamp()')
             ->update(['attempt_headers' => json_encode($headers, JSON_THROW_ON_ERROR)]) === 1);
@@ -66,8 +66,8 @@ final readonly class PgWebhookDeliveryStore implements WebhookDeliveryStore
     public function due(ScopeContext $scope): array
     {
         return TenantSqlTransaction::readOnly($this->db, $scope, fn (): array => $this->db->select(<<<'SQL'
-            SELECT d.id, d.company_id FROM comms.webhook_deliveries d
-            JOIN comms.webhook_subscriptions s ON s.id = d.subscription_id AND s.company_id = d.company_id
+            SELECT d.id, d.company_id FROM audit.webhook_deliveries d
+            JOIN audit.webhook_subscriptions s ON s.id = d.subscription_id AND s.company_id = d.company_id
             WHERE d.dispatch_after <= statement_timestamp() AND (
                 (d.status = 'delivering' AND d.lease_until <= statement_timestamp()) OR (
                     d.status IN ('pending', 'retrying') AND d.next_retry_at <= statement_timestamp() AND s.is_active
@@ -82,8 +82,8 @@ final readonly class PgWebhookDeliveryStore implements WebhookDeliveryStore
     public function reserveDispatch(ScopeContext $scope, string $id): bool
     {
         return TenantSqlTransaction::run($this->db, $scope, fn (): bool => $this->db->scalar(<<<'SQL'
-            UPDATE comms.webhook_deliveries SET dispatch_after = statement_timestamp() + interval '30 seconds'
-            WHERE id IN (SELECT id FROM comms.webhook_deliveries WHERE id = ?
+            UPDATE audit.webhook_deliveries SET dispatch_after = statement_timestamp() + interval '30 seconds'
+            WHERE id IN (SELECT id FROM audit.webhook_deliveries WHERE id = ?
                 AND dispatch_after <= statement_timestamp()
                 AND status IN ('pending', 'retrying', 'delivering') FOR UPDATE SKIP LOCKED)
             RETURNING true
@@ -94,7 +94,7 @@ final readonly class PgWebhookDeliveryStore implements WebhookDeliveryStore
         string $status, ?int $delaySeconds): void
     {
         TenantSqlTransaction::run($this->db, $scope, function () use ($scope, $id, $token, $result, $status, $delaySeconds): void {
-            $query = $this->db->table('comms.webhook_deliveries')->where('id', $id)
+            $query = $this->db->table('audit.webhook_deliveries')->where('id', $id)
                 ->where('status', 'delivering')->where('attempt_token', $token)
                 ->whereRaw('lease_until > statement_timestamp()');
             $row = (clone $query)->lock('FOR UPDATE NOWAIT')->first();
@@ -115,7 +115,7 @@ final readonly class PgWebhookDeliveryStore implements WebhookDeliveryStore
             if ($status === 'dead_lettered') {
                 $this->deadLetter($scope, $row, $result);
             } elseif ($status === 'succeeded') {
-                $this->db->table('comms.webhook_subscriptions')->where('id', $row->subscription_id)
+                $this->db->table('audit.webhook_subscriptions')->where('id', $row->subscription_id)
                     ->where('is_active', true)->where('target_url', $row->destination_url)
                     ->whereRaw('active_role_id IS NOT DISTINCT FROM ?::uuid', [$row->projection_role_id])
                     ->where('consecutive_failures', '>', 0)->increment('revision', 1, ['consecutive_failures' => 0]);
@@ -129,18 +129,18 @@ final readonly class PgWebhookDeliveryStore implements WebhookDeliveryStore
     private function deadLetter(ScopeContext $scope, object $row, DeliveryResult $result): void
     {
         $this->db->insert(<<<'SQL'
-            INSERT INTO comms.webhook_dlq (account_id, company_id, delivery_id, delivery_revision, subscription_id,
+            INSERT INTO audit.webhook_dlq (account_id, company_id, delivery_id, delivery_revision, subscription_id,
                 outbox_event_id, payload_jcs_sha256, attempt_count, last_http_status, last_error_code, dead_lettered_at)
             SELECT account_id, company_id, id, revision, subscription_id, outbox_event_id,
                 payload_jcs_sha256, attempt_count, last_http_status, last_error_code, dead_lettered_at
-            FROM comms.webhook_deliveries WHERE id = ?
+            FROM audit.webhook_deliveries WHERE id = ?
             SQL, [$row->id]);
         $this->event($scope, $row, 'webhook.delivery.dead_lettered');
         if (in_array($result->error, ['webhook_tariff_disabled', 'proxyma_delivery_unresolved'], true)) {
             return;
         }
         $subscription = $this->db->selectOne(<<<'SQL'
-            UPDATE comms.webhook_subscriptions
+            UPDATE audit.webhook_subscriptions
                SET consecutive_failures = consecutive_failures + 1, revision = revision + 1,
                    is_active = consecutive_failures < 2,
                    circuit_open_until = CASE WHEN consecutive_failures >= 2

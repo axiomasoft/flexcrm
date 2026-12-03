@@ -14,8 +14,8 @@ use FlexChassis\Wire\Signing\WireContext;
 use FlexChassis\Wire\Signing\WireHeaderConfig;
 use FlexChassis\Wire\Tests\Support\WireFixture;
 use FlexChassis\Wire\WireOperation;
-use FlexCrm\Modules\OrgStructure\Presentation\Http\Requests\OrgAccessProof;
-use FlexCrm\Modules\OrgStructure\Presentation\Http\Requests\OrgCommand;
+use FlexCrm\Modules\Organization\Presentation\Http\Requests\OrgAccessProof;
+use FlexCrm\Modules\Organization\Presentation\Http\Requests\OrgCommand;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Http\Request;
 use PHPUnit\Framework\Attributes\Group;
@@ -82,7 +82,7 @@ final class ApiPaginationEtagTokenAndSearchTest extends OrgHttpPostgresTestCase
         $first = self::json($this->request('POST', $path, $input, $key), 201);
         $replayed = $this->request('POST', $path, array_reverse($input, true), $key);
         self::assertSame($first, self::json($replayed, 201));
-        self::assertSame('true', $replayed->headers->get('X-FlexCrm-Idempotency-Replayed'));
+        self::assertSame('true', $replayed->headers->get('FlexCrm-Idempotency-Replayed'));
         self::assertSame('idempotency_key_conflict',
             self::json($this->request('POST', $path, ['name' => 'Different'], $key), 409)['error_code']);
 

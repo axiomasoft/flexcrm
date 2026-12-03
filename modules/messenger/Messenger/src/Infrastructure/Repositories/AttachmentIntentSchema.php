@@ -12,7 +12,7 @@ final class AttachmentIntentSchema
 {
     public static function create(): void
     {
-        Schema::create('comms.msg_attachment_intents', static function (Blueprint $table): void {
+        Schema::create('messenger.msg_attachment_intents', static function (Blueprint $table): void {
             $table->uuid('id')->primary();
             $table->uuid('company_id')->nullable();
             $table->uuid('channel_id');
@@ -29,11 +29,11 @@ final class AttachmentIntentSchema
             $table->string('scan_definitions', 64)->nullable();
             $table->jsonb('waveform')->nullable();
             $table->boolean('voice_validation_failed')->default(false);
-            $table->foreign('channel_id')->references('chatom_channel_id')->on('comms.msg_channel_scopes')->restrictOnDelete();
+            $table->foreign('channel_id')->references('chatom_channel_id')->on('messenger.msg_channel_scopes')->restrictOnDelete();
             $table->index(['channel_id', 'state']);
         });
         DB::unprepared(<<<'SQL'
-            ALTER TABLE comms.msg_attachment_intents
+            ALTER TABLE messenger.msg_attachment_intents
                 ADD CHECK (state IN ('submitting', 'uncertain', 'clean', 'quarantined')),
                 ADD CHECK (size_bytes BETWEEN 1 AND CASE WHEN is_voice THEN 26214400 ELSE 104857600 END),
                 ADD CHECK (sha256 ~ '^[0-9a-f]{64}$'),

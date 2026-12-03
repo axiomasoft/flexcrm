@@ -18,7 +18,8 @@ final class CanonicalToolRegistry
     {
         foreach ($handlers as $handler) {
             $name = $handler->definition()->name;
-            if (preg_match('/(?:\A|[._])(?:marketing|campaign|campaigns|psp|aifina)(?:[._]|\z)/', $name)) {
+            // CF-22: aifina tools are permitted for licensed app:accounting seats; marketing/campaign/psp remain blocked.
+            if (preg_match('/(?:\A|[._])(?:marketing|campaign|campaigns|psp)(?:[._]|\z)/', $name)) {
                 continue;
             }
             if (isset($this->handlers[$name])) {

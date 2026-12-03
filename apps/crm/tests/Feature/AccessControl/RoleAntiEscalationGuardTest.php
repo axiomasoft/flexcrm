@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Tests\CrmCore\Feature\AccessControl;
 
 use FlexChassis\Outbox\Intent\UuidV7;
-use FlexCrm\Modules\OrgStructure\Presentation\Http\Requests\OrgAccessProof;
+use FlexCrm\Modules\Organization\Presentation\Http\Requests\OrgAccessProof;
 use FlexCrm\Tests\CrmCore\Feature\OrgStructure\OrgHttpPostgresTestCase;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Http\Request;

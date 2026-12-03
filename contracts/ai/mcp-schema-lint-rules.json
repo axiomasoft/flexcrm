@@ -1,10 +1,10 @@
 {
   "minimum_tools": 70,
-  "required_namespaces": ["flex", "crm", "tasks", "proc", "sp", "vaulter", "office", "comms", "soc", "ntf", "audit", "kb", "entitlements"],
-  "meta_tools": ["flex.discover_tools", "flex.describe_tool", "flex.invoke_deferred"],
+  "required_namespaces": ["flex", "sales", "tasks", "workflows", "smart_process", "files", "office", "messenger", "feed", "notifications", "audit", "knowledge", "entitlements"],
+  "meta_tools": ["flex_discover_tools", "flex_describe_tool", "flex_invoke_deferred"],
   "role_core_reads": 5,
   "minimum_confirmation_ttl_seconds": 30,
-  "blocked_namespaces": ["ai", "aifina", "billium", "identity", "tenancy", "trf", "tariffler", "tsk", "wfl"],
+  "blocked_namespaces": ["ai", "billium", "identity", "tenancy", "trf", "tariffler", "tsk", "wfl"],
   "blocked_operation_patterns": [
     "refund|payout|break_?glass|campaign.*launch|launch.*campaign|broadcast.*schedul|schedul.*broadcast",
     "trf_override|(?:plan|slot).*mutat|switch_?role|system_?role|company_?owner|signing_?key",
@@ -13,10 +13,12 @@
   "legacy_features": {
     "plan": "ai.mcp.enabled",
     "base:plan": "ai.mcp.enabled",
-    "app:tenant_commerce": "commerce.enabled"
+    "plan:base": "ai.mcp.enabled",
+    "app:commerce": "commerce.core.enabled",
+    "app:tenant_commerce": "commerce.core.enabled"
   },
   "risk_overrides": {
-    "flex.invoke_deferred": "read",
-    "comms.send_omnichannel_reply": "external_egress"
+    "flex_invoke_deferred": "read",
+    "messenger_send_omnichannel_reply": "external_egress"
   }
 }

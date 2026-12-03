@@ -174,7 +174,7 @@
   ],
   "frozen_contract_sha256": {
     "contracts/ai/openapi.yaml": "fb323c5473b60f65d7224ecb0e99821b80f4ab93705eaf9f765b855849b3a4a9",
-    "contracts/ai/wire.json": "0e78f40daff5f81129d7033a96f4099e6c7348c01d9c7c670f5be982a2705262",
+    "contracts/ai/wire.json": "5ae5d42c3d58fd983798955f8099cdb270e7721fe96102462e92eb1fdf36307e",
     "contracts/ai/asyncapi.yaml": "76d71d4ac5b2ba96037509085aec709c18a1b3b9a7d6b76cb5f2694b156e8e1d"
   },
   "rest_prefixes": [
@@ -217,7 +217,7 @@
     ],
     "mcp_modules": [
       "flex",
-      "kb"
+      "knowledge"
     ]
   },
   "consumes": {

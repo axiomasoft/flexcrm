@@ -18,7 +18,7 @@ final readonly class PgMemberlessChat implements SpaceChatGateway
     public function createEntityChannel(string $actorId): string
     {
         $row = $this->connection()->selectOne(<<<'SQL'
-            INSERT INTO comms.chatom_ent_channels (id, type, created_by_type, created_by_id, created_at, updated_at)
+            INSERT INTO messenger.chatom_ent_channels (id, type, created_by_type, created_by_id, created_at, updated_at)
             VALUES (pg_catalog.uuidv7(), 'entity_bound', 'user', ?, now(), now())
             RETURNING id
             SQL, [$actorId], useReadPdo: false);
@@ -99,8 +99,8 @@ final readonly class PgMemberlessChat implements SpaceChatGateway
     private function tables(string $space): array
     {
         return match ($space) {
-            'entity_discussions' => ['comms.chatom_ent_channels', 'comms.chatom_ent_messages'],
-            'omnichannel' => ['comms.chatom_omni_channels', 'comms.chatom_omni_messages'],
+            'entity_discussions' => ['messenger.chatom_ent_channels', 'messenger.chatom_ent_messages'],
+            'omnichannel' => ['messenger.chatom_omni_channels', 'messenger.chatom_omni_messages'],
             default => throw new LogicException('Unknown memberless Chatom space.'),
         };
     }

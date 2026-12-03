@@ -21,9 +21,9 @@ paths:
         schema: files
       x-tariff:
         slots:
-        - base:plan
+        - plan:base
         exempts_super_admin: false
-        feature_key: vaulter.sheets
+        feature_key: files.sheets.enabled
       responses:
         '201':
           description: Room credential
@@ -58,9 +58,9 @@ paths:
         schema: files
       x-tariff:
         slots:
-        - base:plan
+        - plan:base
         exempts_super_admin: false
-        feature_key: vaulter.sheets
+        feature_key: files.sheets.enabled
       description: Custom-formula conditional formatting conflicts return 409 cf_shift_gate_custom_formula.
       parameters:
       - name: If-Match
@@ -145,9 +145,9 @@ paths:
         schema: files
       x-tariff:
         slots:
-        - base:plan
+        - plan:base
         exempts_super_admin: false
-        feature_key: vaulter.sheets
+        feature_key: files.sheets.enabled
       description: CSV exports always apply formula injection defense.
       requestBody:
         required: true
@@ -203,9 +203,9 @@ paths:
         schema: files
       x-tariff:
         slots:
-        - base:plan
+        - plan:base
         exempts_super_admin: false
-        feature_key: vaulter.sheets
+        feature_key: files.sheets.enabled
       description: CSV exports always apply formula injection defense.
       requestBody:
         required: true
@@ -261,9 +261,9 @@ paths:
         schema: files
       x-tariff:
         slots:
-        - base:plan
+        - plan:base
         exempts_super_admin: false
-        feature_key: vaulter.sheets
+        feature_key: files.sheets.enabled
       parameters:
       - name: sheet_id
         in: query
@@ -362,7 +362,7 @@ components:
           pattern: ^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]+)+$
           maxLength: 120
           description: Optional Tariffler Class A feature key evaluated on 402/403 entitlement rejections (e.g. vert.construction.enabled,
-            vaulter.collab).
+            files.collab.enabled).
         quota_key:
           type: string
           pattern: ^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]+)+$

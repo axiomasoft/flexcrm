@@ -1,5 +1,5 @@
 {
-    "name": "flexcrm/document-vault",
+    "name": "flexcrm/mod-document-vault",
     "type": "library",
     "require": {
         "php": "^8.6",

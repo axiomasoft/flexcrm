@@ -57,9 +57,9 @@ final class CompanyFeedSocKitPostgresTest extends ServiceComponentTestCase
         foreach ([[$origin, 1], [$other, 0]] as [$access, $count]) {
             $tx->run($access->scope, static function () use ($db, $probes, $count): void {
                 $pdo = $db->getPdo();
-                self::assertSame('comms_social_runtime', $pdo->query('SELECT current_user')->fetchColumn());
+                self::assertSame('feed_runtime', $pdo->query('SELECT current_user')->fetchColumn());
                 foreach ($probes as $name => [$column, $id]) {
-                    $statement = $pdo->prepare("SELECT count(*) FROM social.sck_{$name} WHERE {$column} = ?");
+                    $statement = $pdo->prepare("SELECT count(*) FROM feed.sck_{$name} WHERE {$column} = ?");
                     $statement->execute([$id]);
                     self::assertSame($count, (int) $statement->fetchColumn(), $name);
                 }
@@ -87,14 +87,14 @@ final class CompanyFeedSocKitPostgresTest extends ServiceComponentTestCase
         $handle = $this->app->make(OperationHandles::class)->forSurface($surface);
         $audience = json_encode(AudienceSpec::direct($handle->actor->actor)->toWire(), JSON_THROW_ON_ERROR);
         $media = '[{"owner":"test","id":"fixture-media"}]';
-        $owner->table('social.sck_posts')->where('id', $postId)->update([
+        $owner->table('feed.sck_posts')->where('id', $postId)->update([
             'revision' => 3, 'audience' => $audience, 'media_refs' => $media,
         ]);
-        $revisions = $owner->table('social.sck_post_revisions')->where('post_id', $postId);
+        $revisions = $owner->table('feed.sck_post_revisions')->where('post_id', $postId);
         $revisions->update(['audience' => $audience, 'media_refs' => $media, 'reason' => 'private historical reason']);
         $first = (array) $revisions->first();
         foreach ([2, 3] as $revision) {
-            $owner->table('social.sck_post_revisions')->insert(array_replace($first, [
+            $owner->table('feed.sck_post_revisions')->insert(array_replace($first, [
                 'id' => FeedPostgresFixture::id(), 'revision' => $revision, 'action' => 'edit', 'body' => 'Edit '.$revision,
             ]));
         }
@@ -112,7 +112,7 @@ final class CompanyFeedSocKitPostgresTest extends ServiceComponentTestCase
         ));
         self::assertTrue($result->operation->isSuccess(), $result->operation->problem?->value ?? '');
         self::assertEquals($history, $revisions->limit(3)->get($columns)->all());
-        $post = $owner->table('social.sck_posts')->where('id', $postId)->first();
+        $post = $owner->table('feed.sck_posts')->where('id', $postId)->first();
         self::assertNull($post->body);
         self::assertSame('erased', $post->content_state);
         self::assertNotNull($post->erased_at);
@@ -174,7 +174,7 @@ final class CompanyFeedSocKitPostgresTest extends ServiceComponentTestCase
         ];
         $probes = [];
         foreach ($rows as $name => $columns) {
-            $db->table('social.sck_'.$name)->insert($columns);
+            $db->table('feed.sck_'.$name)->insert($columns);
             $key = $name === 'tombstones' ? 'surface_id' : 'id';
             $probes[$name] = [$key, $columns[$key]];
         }

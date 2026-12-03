@@ -27,16 +27,16 @@ final class OmnichannelWhisperPostgresTest extends ServiceComponentTestCase
             $scope->execute([Fixture::ACCOUNT, Fixture::COMPANY_A, '{'.Fixture::COMPANY_A.'}', Fixture::ACTOR, Fixture::ROLE]);
             $channel = (string) Uuid::uuid7();
             $binding = (string) Uuid::uuid7();
-            $pdo->prepare("INSERT INTO comms.chatom_omni_channels (id, type, created_by_type, created_by_id)
+            $pdo->prepare("INSERT INTO messenger.chatom_omni_channels (id, type, created_by_type, created_by_id)
                 VALUES (?, 'omnichannel', 'user', ?)")->execute([$channel, Fixture::ACTOR]);
-            $pdo->prepare("INSERT INTO comms.msg_omnichannel_bindings
+            $pdo->prepare("INSERT INTO messenger.msg_omnichannel_bindings
                 (id, company_id, chatom_channel_id, provider, connector_account_id, external_thread_id, external_sender_handle, session_policy)
                 VALUES (?, ?, ?, 'webchat', ?, ?, 'visitor', 'webchat')")->execute([$binding, Fixture::COMPANY_A, $channel, $binding, $binding]);
 
             foreach (['internal_whisper', 'omni.internal_whisper'] as $kind) {
                 $pdo->exec('SAVEPOINT forbidden_kind');
                 try {
-                    $pdo->prepare("INSERT INTO comms.msg_omnichannel_delivery_log
+                    $pdo->prepare("INSERT INTO messenger.msg_omnichannel_delivery_log
                         (company_id, binding_id, direction, message_kind, provider, external_idempotency_key)
                         VALUES (?, ?, 'outbound', ?, 'webchat', ?)")->execute([Fixture::COMPANY_A, $binding, $kind, $binding]);
                     self::fail('The delivery log accepted a whisper.');
@@ -46,7 +46,7 @@ final class OmnichannelWhisperPostgresTest extends ServiceComponentTestCase
                 }
             }
 
-            $count = $pdo->prepare('SELECT count(*) FROM comms.msg_omnichannel_delivery_log WHERE binding_id = ?');
+            $count = $pdo->prepare('SELECT count(*) FROM messenger.msg_omnichannel_delivery_log WHERE binding_id = ?');
             $count->execute([$binding]);
             self::assertSame(0, (int) $count->fetchColumn());
         } finally {

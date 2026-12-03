@@ -7,7 +7,7 @@ paths:
     get:
       operationId: listCompanyRecords
       summary: List company records
-      x-azguard: {permissions: [crm.company.view], transaction_level: 0}
+      x-azguard: {permissions: [sales.company.view], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       parameters:
       - {name: after, in: query, required: false, schema: {type: string, format: uuid}}
@@ -33,7 +33,7 @@ paths:
     post:
       operationId: createCompany
       summary: Create company
-      x-azguard: {permissions: [crm.company.create], transaction_level: 0}
+      x-azguard: {permissions: [sales.company.create], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       parameters:
       - {$ref: '#/components/parameters/IdempotencyKey'}
@@ -107,7 +107,7 @@ paths:
     get:
       operationId: getCompany
       summary: Get company
-      x-azguard: {permissions: [crm.company.view], transaction_level: 0}
+      x-azguard: {permissions: [sales.company.view], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -130,7 +130,7 @@ paths:
     patch:
       operationId: updateCompany
       summary: Update company
-      x-azguard: {permissions: [crm.company.edit], transaction_level: 0}
+      x-azguard: {permissions: [sales.company.edit], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -204,7 +204,7 @@ paths:
     delete:
       operationId: deleteCompany
       summary: Delete company
-      x-azguard: {permissions: [crm.company.delete], transaction_level: 0}
+      x-azguard: {permissions: [sales.company.delete], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -223,7 +223,7 @@ paths:
       operationId: mergeCompany
       summary: Merge company
       description: Manual merge. More than 2,000 timeline references schedule a backfill.
-      x-azguard: {permissions: [crm.company.edit, crm.company.delete], transaction_level: 0}
+      x-azguard: {permissions: [sales.company.edit, sales.company.delete], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       parameters:
       - {$ref: '#/components/parameters/IdempotencyKey'}
@@ -251,7 +251,7 @@ paths:
     post:
       operationId: checkCompanyDuplicates
       summary: Check company duplicates
-      x-azguard: {permissions: [crm.company.view], transaction_level: 0}
+      x-azguard: {permissions: [sales.company.view], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       requestBody:
         required: true
@@ -310,7 +310,7 @@ paths:
     get:
       operationId: listContactRecords
       summary: List contact records
-      x-azguard: {permissions: [crm.contact.view], transaction_level: 0}
+      x-azguard: {permissions: [sales.contact.view], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       parameters:
       - {name: after, in: query, required: false, schema: {type: string, format: uuid}}
@@ -336,7 +336,7 @@ paths:
     post:
       operationId: createContact
       summary: Create contact
-      x-azguard: {permissions: [crm.contact.create], transaction_level: 0}
+      x-azguard: {permissions: [sales.contact.create], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       x-tariff: {exempts_super_admin: false, quota_key: crm.contacts.max}
       parameters:
@@ -393,7 +393,7 @@ paths:
     get:
       operationId: getContact
       summary: Get contact
-      x-azguard: {permissions: [crm.contact.view], transaction_level: 0}
+      x-azguard: {permissions: [sales.contact.view], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -416,7 +416,7 @@ paths:
     patch:
       operationId: updateContact
       summary: Update contact
-      x-azguard: {permissions: [crm.contact.edit], transaction_level: 0}
+      x-azguard: {permissions: [sales.contact.edit], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -471,7 +471,7 @@ paths:
     delete:
       operationId: deleteContact
       summary: Delete contact
-      x-azguard: {permissions: [crm.contact.delete], transaction_level: 0}
+      x-azguard: {permissions: [sales.contact.delete], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -490,7 +490,7 @@ paths:
       operationId: mergeContact
       summary: Merge contact
       description: Manual merge. More than 2,000 timeline references schedule a backfill.
-      x-azguard: {permissions: [crm.contact.edit, crm.contact.delete], transaction_level: 0}
+      x-azguard: {permissions: [sales.contact.edit, sales.contact.delete], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       parameters:
       - {$ref: '#/components/parameters/IdempotencyKey'}
@@ -518,7 +518,7 @@ paths:
     post:
       operationId: checkContactDuplicates
       summary: Check contact duplicates
-      x-azguard: {permissions: [crm.contact.view], transaction_level: 0}
+      x-azguard: {permissions: [sales.contact.view], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       requestBody:
         required: true
@@ -561,7 +561,7 @@ paths:
     get:
       operationId: listCompanyRequisiteRecords
       summary: List company requisite records
-      x-azguard: {permissions: [crm.company.edit], transaction_level: 0}
+      x-azguard: {permissions: [sales.company.edit], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       parameters:
       - {name: parent, in: path, required: true, schema: {type: string, format: uuid}}
@@ -588,7 +588,7 @@ paths:
     post:
       operationId: createCompanyRequisite
       summary: Create company requisite
-      x-azguard: {permissions: [crm.company.edit], transaction_level: 0}
+      x-azguard: {permissions: [sales.company.edit], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       parameters:
       - {name: parent, in: path, required: true, schema: {type: string, format: uuid}}
@@ -685,7 +685,7 @@ paths:
     get:
       operationId: getCompanyRequisite
       summary: Get company requisite
-      x-azguard: {permissions: [crm.company.edit], transaction_level: 0}
+      x-azguard: {permissions: [sales.company.edit], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       parameters:
       - {name: parent, in: path, required: true, schema: {type: string, format: uuid}}
@@ -709,7 +709,7 @@ paths:
     patch:
       operationId: updateCompanyRequisite
       summary: Update company requisite
-      x-azguard: {permissions: [crm.company.edit], transaction_level: 0}
+      x-azguard: {permissions: [sales.company.edit], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       parameters:
       - {name: parent, in: path, required: true, schema: {type: string, format: uuid}}
@@ -806,7 +806,7 @@ paths:
     delete:
       operationId: deleteCompanyRequisite
       summary: Delete company requisite
-      x-azguard: {permissions: [crm.company.edit], transaction_level: 0}
+      x-azguard: {permissions: [sales.company.edit], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       parameters:
       - {name: parent, in: path, required: true, schema: {type: string, format: uuid}}
@@ -825,7 +825,7 @@ paths:
     get:
       operationId: listRequisiteBankAccountRecords
       summary: List requisite bank account records
-      x-azguard: {permissions: [crm.company.edit], transaction_level: 0}
+      x-azguard: {permissions: [sales.company.edit], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       parameters:
       - {name: parent, in: path, required: true, schema: {type: string, format: uuid}}
@@ -852,7 +852,7 @@ paths:
     post:
       operationId: createRequisiteBankAccount
       summary: Create requisite bank account
-      x-azguard: {permissions: [crm.company.edit], transaction_level: 0}
+      x-azguard: {permissions: [sales.company.edit], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       parameters:
       - {name: parent, in: path, required: true, schema: {type: string, format: uuid}}
@@ -914,7 +914,7 @@ paths:
     get:
       operationId: getRequisiteBankAccount
       summary: Get requisite bank account
-      x-azguard: {permissions: [crm.company.edit], transaction_level: 0}
+      x-azguard: {permissions: [sales.company.edit], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       parameters:
       - {name: parent, in: path, required: true, schema: {type: string, format: uuid}}
@@ -938,7 +938,7 @@ paths:
     patch:
       operationId: updateRequisiteBankAccount
       summary: Update requisite bank account
-      x-azguard: {permissions: [crm.company.edit], transaction_level: 0}
+      x-azguard: {permissions: [sales.company.edit], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       parameters:
       - {name: parent, in: path, required: true, schema: {type: string, format: uuid}}
@@ -1000,7 +1000,7 @@ paths:
     delete:
       operationId: deleteRequisiteBankAccount
       summary: Delete requisite bank account
-      x-azguard: {permissions: [crm.company.edit], transaction_level: 0}
+      x-azguard: {permissions: [sales.company.edit], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       parameters:
       - {name: parent, in: path, required: true, schema: {type: string, format: uuid}}
@@ -1019,7 +1019,7 @@ paths:
     get:
       operationId: listContactCompanyLinkRecords
       summary: List contact company link records
-      x-azguard: {permissions: [crm.contact.edit], transaction_level: 0}
+      x-azguard: {permissions: [sales.contact.edit], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       parameters:
       - {name: parent, in: path, required: true, schema: {type: string, format: uuid}}
@@ -1046,7 +1046,7 @@ paths:
     post:
       operationId: createContactCompanyLink
       summary: Create contact company link
-      x-azguard: {permissions: [crm.contact.edit], transaction_level: 0}
+      x-azguard: {permissions: [sales.contact.edit], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       parameters:
       - {name: parent, in: path, required: true, schema: {type: string, format: uuid}}
@@ -1104,7 +1104,7 @@ paths:
     get:
       operationId: getContactCompanyLink
       summary: Get contact company link
-      x-azguard: {permissions: [crm.contact.edit], transaction_level: 0}
+      x-azguard: {permissions: [sales.contact.edit], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       parameters:
       - {name: parent, in: path, required: true, schema: {type: string, format: uuid}}
@@ -1128,7 +1128,7 @@ paths:
     patch:
       operationId: updateContactCompanyLink
       summary: Update contact company link
-      x-azguard: {permissions: [crm.contact.edit], transaction_level: 0}
+      x-azguard: {permissions: [sales.contact.edit], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       parameters:
       - {name: parent, in: path, required: true, schema: {type: string, format: uuid}}
@@ -1186,7 +1186,7 @@ paths:
     delete:
       operationId: deleteContactCompanyLink
       summary: Delete contact company link
-      x-azguard: {permissions: [crm.contact.edit], transaction_level: 0}
+      x-azguard: {permissions: [sales.contact.edit], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       parameters:
       - {name: parent, in: path, required: true, schema: {type: string, format: uuid}}
@@ -1205,7 +1205,7 @@ paths:
     get:
       operationId: listRequestRecords
       summary: List request records
-      x-azguard: {permissions: [crm.request.view], transaction_level: 0}
+      x-azguard: {permissions: [sales.request.view], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       parameters:
       - {name: after, in: query, required: false, schema: {type: string, format: uuid}}
@@ -1231,7 +1231,7 @@ paths:
     post:
       operationId: createRequest
       summary: Create request
-      x-azguard: {permissions: [crm.request.create], transaction_level: 0}
+      x-azguard: {permissions: [sales.request.create], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       parameters:
       - {$ref: '#/components/parameters/IdempotencyKey'}
@@ -1286,7 +1286,7 @@ paths:
     get:
       operationId: getRequest
       summary: Get request
-      x-azguard: {permissions: [crm.request.view], transaction_level: 0}
+      x-azguard: {permissions: [sales.request.view], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -1309,7 +1309,7 @@ paths:
     patch:
       operationId: updateRequest
       summary: Update request
-      x-azguard: {permissions: [crm.request.edit], transaction_level: 0}
+      x-azguard: {permissions: [sales.request.edit], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -1358,7 +1358,7 @@ paths:
     delete:
       operationId: deleteRequest
       summary: Delete request
-      x-azguard: {permissions: [crm.request.delete], transaction_level: 0}
+      x-azguard: {permissions: [sales.request.delete], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -1387,7 +1387,7 @@ paths:
       operationId: moveRequestStage
       summary: Move request stage
       description: Stage graph and optimistic version apply.
-      x-azguard: {permissions: [crm.request.edit], transaction_level: 0}
+      x-azguard: {permissions: [sales.request.edit], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -1428,8 +1428,8 @@ paths:
     post:
       operationId: convertRequest
       summary: Convert request
-      description: Direct request conversion also requires crm.request.convert_direct.
-      x-azguard: {permissions: [crm.request.edit, crm.deal.create], transaction_level: 0}
+      description: Direct request conversion also requires sales.request.convert_direct.
+      x-azguard: {permissions: [sales.request.edit, sales.deal.create], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       x-tariff: {exempts_super_admin: false, quota_key: crm.deals.max}
       parameters:
@@ -1473,7 +1473,7 @@ paths:
     get:
       operationId: listLeadRecords
       summary: List lead records
-      x-azguard: {permissions: [crm.lead.view], transaction_level: 0}
+      x-azguard: {permissions: [sales.lead.view], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       parameters:
       - {name: after, in: query, required: false, schema: {type: string, format: uuid}}
@@ -1499,7 +1499,7 @@ paths:
     post:
       operationId: createLead
       summary: Create lead
-      x-azguard: {permissions: [crm.lead.create], transaction_level: 0}
+      x-azguard: {permissions: [sales.lead.create], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       parameters:
       - {$ref: '#/components/parameters/IdempotencyKey'}
@@ -1537,7 +1537,7 @@ paths:
     get:
       operationId: getLead
       summary: Get lead
-      x-azguard: {permissions: [crm.lead.view], transaction_level: 0}
+      x-azguard: {permissions: [sales.lead.view], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -1560,7 +1560,7 @@ paths:
     patch:
       operationId: updateLead
       summary: Update lead
-      x-azguard: {permissions: [crm.lead.edit], transaction_level: 0}
+      x-azguard: {permissions: [sales.lead.edit], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -1597,7 +1597,7 @@ paths:
     delete:
       operationId: deleteLead
       summary: Delete lead
-      x-azguard: {permissions: [crm.lead.delete], transaction_level: 0}
+      x-azguard: {permissions: [sales.lead.delete], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -1626,7 +1626,7 @@ paths:
       operationId: moveLeadStage
       summary: Move lead stage
       description: Stage graph and optimistic version apply.
-      x-azguard: {permissions: [crm.lead.edit], transaction_level: 0}
+      x-azguard: {permissions: [sales.lead.edit], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -1667,7 +1667,7 @@ paths:
     post:
       operationId: convertLead
       summary: Convert lead
-      x-azguard: {permissions: [crm.lead.edit, crm.deal.create], transaction_level: 0}
+      x-azguard: {permissions: [sales.lead.edit, sales.deal.create], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       x-tariff: {exempts_super_admin: false, quota_key: crm.deals.max}
       parameters:
@@ -1711,7 +1711,7 @@ paths:
     get:
       operationId: listDealRecords
       summary: List deal records
-      x-azguard: {permissions: [crm.deal.view], transaction_level: 0}
+      x-azguard: {permissions: [sales.deal.view], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       parameters:
       - {name: after, in: query, required: false, schema: {type: string, format: uuid}}
@@ -1737,7 +1737,7 @@ paths:
     post:
       operationId: createDeal
       summary: Create deal
-      x-azguard: {permissions: [crm.deal.create], transaction_level: 0}
+      x-azguard: {permissions: [sales.deal.create], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       x-tariff: {exempts_super_admin: false, quota_key: crm.deals.max}
       parameters:
@@ -1777,7 +1777,7 @@ paths:
     get:
       operationId: getDeal
       summary: Get deal
-      x-azguard: {permissions: [crm.deal.view], transaction_level: 0}
+      x-azguard: {permissions: [sales.deal.view], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -1800,7 +1800,7 @@ paths:
     patch:
       operationId: updateDeal
       summary: Update deal
-      x-azguard: {permissions: [crm.deal.edit], transaction_level: 0}
+      x-azguard: {permissions: [sales.deal.edit], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -1841,7 +1841,7 @@ paths:
     delete:
       operationId: deleteDeal
       summary: Delete deal
-      x-azguard: {permissions: [crm.deal.delete], transaction_level: 0}
+      x-azguard: {permissions: [sales.deal.delete], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -1869,9 +1869,9 @@ paths:
     post:
       operationId: moveDealStage
       summary: Move deal stage
-      description: Stage graph and optimistic version apply. Reopening a deal requires a reason, pipeline support and crm.deal.reopen.
+      description: Stage graph and optimistic version apply. Reopening a deal requires a reason, pipeline support and sales.deal.reopen.
         A linked order locks reopening.
-      x-azguard: {permissions: [crm.deal.move_stage], transaction_level: 0}
+      x-azguard: {permissions: [sales.deal.move_stage], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -1912,7 +1912,7 @@ paths:
     put:
       operationId: setLeadMode
       summary: Set lead mode
-      x-azguard: {permissions: [crm.pipeline.manage], transaction_level: 0}
+      x-azguard: {permissions: [sales.pipeline.manage], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       parameters:
       - {$ref: '#/components/parameters/IdempotencyKey'}
@@ -1950,7 +1950,7 @@ paths:
       operationId: replaceDealItems
       summary: Replace deal items
       description: Synchronized quote mode locks manual deal items.
-      x-azguard: {permissions: [crm.deal.edit], transaction_level: 0}
+      x-azguard: {permissions: [sales.deal.edit], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -2022,7 +2022,7 @@ paths:
     get:
       operationId: listDealQuoteRecords
       summary: List deal quote records
-      x-azguard: {permissions: [crm.deal.edit], transaction_level: 0}
+      x-azguard: {permissions: [sales.deal.edit], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       parameters:
       - {name: parent, in: path, required: true, schema: {type: string, format: uuid}}
@@ -2049,7 +2049,7 @@ paths:
     post:
       operationId: createDealQuote
       summary: Create deal quote
-      x-azguard: {permissions: [crm.deal.edit], transaction_level: 0}
+      x-azguard: {permissions: [sales.deal.edit], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       parameters:
       - {name: parent, in: path, required: true, schema: {type: string, format: uuid}}
@@ -2085,7 +2085,7 @@ paths:
     get:
       operationId: getDealQuote
       summary: Get deal quote
-      x-azguard: {permissions: [crm.deal.edit], transaction_level: 0}
+      x-azguard: {permissions: [sales.deal.edit], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       parameters:
       - {name: parent, in: path, required: true, schema: {type: string, format: uuid}}
@@ -2109,7 +2109,7 @@ paths:
     patch:
       operationId: updateDealQuote
       summary: Update deal quote
-      x-azguard: {permissions: [crm.deal.edit], transaction_level: 0}
+      x-azguard: {permissions: [sales.deal.edit], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       parameters:
       - {name: parent, in: path, required: true, schema: {type: string, format: uuid}}
@@ -2145,7 +2145,7 @@ paths:
     delete:
       operationId: deleteDealQuote
       summary: Delete deal quote
-      x-azguard: {permissions: [crm.deal.edit], transaction_level: 0}
+      x-azguard: {permissions: [sales.deal.edit], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       parameters:
       - {name: parent, in: path, required: true, schema: {type: string, format: uuid}}
@@ -2164,7 +2164,7 @@ paths:
     get:
       operationId: listPipelineRecords
       summary: List pipeline records
-      x-azguard: {permissions: [crm.pipeline.manage], transaction_level: 0}
+      x-azguard: {permissions: [sales.pipeline.manage], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       parameters:
       - {name: after, in: query, required: false, schema: {type: string, format: uuid}}
@@ -2190,7 +2190,7 @@ paths:
     post:
       operationId: createPipeline
       summary: Create pipeline
-      x-azguard: {permissions: [crm.pipeline.manage], transaction_level: 0}
+      x-azguard: {permissions: [sales.pipeline.manage], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       x-tariff: {exempts_super_admin: false, quota_key: crm.pipelines.max}
       parameters:
@@ -2238,7 +2238,7 @@ paths:
     get:
       operationId: getPipeline
       summary: Get pipeline
-      x-azguard: {permissions: [crm.pipeline.manage], transaction_level: 0}
+      x-azguard: {permissions: [sales.pipeline.manage], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -2261,7 +2261,7 @@ paths:
     patch:
       operationId: updatePipeline
       summary: Update pipeline
-      x-azguard: {permissions: [crm.pipeline.manage], transaction_level: 0}
+      x-azguard: {permissions: [sales.pipeline.manage], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -2307,7 +2307,7 @@ paths:
     delete:
       operationId: deletePipeline
       summary: Delete pipeline
-      x-azguard: {permissions: [crm.pipeline.manage], transaction_level: 0}
+      x-azguard: {permissions: [sales.pipeline.manage], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -2325,7 +2325,7 @@ paths:
     get:
       operationId: listStageRecords
       summary: List stage records
-      x-azguard: {permissions: [crm.pipeline.manage], transaction_level: 0}
+      x-azguard: {permissions: [sales.pipeline.manage], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       parameters:
       - {name: after, in: query, required: false, schema: {type: string, format: uuid}}
@@ -2351,7 +2351,7 @@ paths:
     post:
       operationId: createStage
       summary: Create stage
-      x-azguard: {permissions: [crm.pipeline.manage], transaction_level: 0}
+      x-azguard: {permissions: [sales.pipeline.manage], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       parameters:
       - {$ref: '#/components/parameters/IdempotencyKey'}
@@ -2414,7 +2414,7 @@ paths:
     get:
       operationId: getStage
       summary: Get stage
-      x-azguard: {permissions: [crm.pipeline.manage], transaction_level: 0}
+      x-azguard: {permissions: [sales.pipeline.manage], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -2437,7 +2437,7 @@ paths:
     patch:
       operationId: updateStage
       summary: Update stage
-      x-azguard: {permissions: [crm.pipeline.manage], transaction_level: 0}
+      x-azguard: {permissions: [sales.pipeline.manage], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -2500,7 +2500,7 @@ paths:
     delete:
       operationId: deleteStage
       summary: Delete stage
-      x-azguard: {permissions: [crm.pipeline.manage], transaction_level: 0}
+      x-azguard: {permissions: [sales.pipeline.manage], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -2518,7 +2518,7 @@ paths:
     get:
       operationId: listSourceRecords
       summary: List source records
-      x-azguard: {permissions: [crm.pipeline.manage], transaction_level: 0}
+      x-azguard: {permissions: [sales.pipeline.manage], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       parameters:
       - {name: after, in: query, required: false, schema: {type: string, format: uuid}}
@@ -2544,7 +2544,7 @@ paths:
     post:
       operationId: createSource
       summary: Create source
-      x-azguard: {permissions: [crm.pipeline.manage], transaction_level: 0}
+      x-azguard: {permissions: [sales.pipeline.manage], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       parameters:
       - {$ref: '#/components/parameters/IdempotencyKey'}
@@ -2585,7 +2585,7 @@ paths:
     get:
       operationId: getSource
       summary: Get source
-      x-azguard: {permissions: [crm.pipeline.manage], transaction_level: 0}
+      x-azguard: {permissions: [sales.pipeline.manage], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -2608,7 +2608,7 @@ paths:
     patch:
       operationId: updateSource
       summary: Update source
-      x-azguard: {permissions: [crm.pipeline.manage], transaction_level: 0}
+      x-azguard: {permissions: [sales.pipeline.manage], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -2649,7 +2649,7 @@ paths:
     delete:
       operationId: deleteSource
       summary: Delete source
-      x-azguard: {permissions: [crm.pipeline.manage], transaction_level: 0}
+      x-azguard: {permissions: [sales.pipeline.manage], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -2667,7 +2667,7 @@ paths:
     get:
       operationId: listLostReasonRecords
       summary: List lost reason records
-      x-azguard: {permissions: [crm.pipeline.manage], transaction_level: 0}
+      x-azguard: {permissions: [sales.pipeline.manage], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       parameters:
       - {name: after, in: query, required: false, schema: {type: string, format: uuid}}
@@ -2693,7 +2693,7 @@ paths:
     post:
       operationId: createLostReason
       summary: Create lost reason
-      x-azguard: {permissions: [crm.pipeline.manage], transaction_level: 0}
+      x-azguard: {permissions: [sales.pipeline.manage], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       parameters:
       - {$ref: '#/components/parameters/IdempotencyKey'}
@@ -2734,7 +2734,7 @@ paths:
     get:
       operationId: getLostReason
       summary: Get lost reason
-      x-azguard: {permissions: [crm.pipeline.manage], transaction_level: 0}
+      x-azguard: {permissions: [sales.pipeline.manage], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -2757,7 +2757,7 @@ paths:
     patch:
       operationId: updateLostReason
       summary: Update lost reason
-      x-azguard: {permissions: [crm.pipeline.manage], transaction_level: 0}
+      x-azguard: {permissions: [sales.pipeline.manage], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -2798,7 +2798,7 @@ paths:
     delete:
       operationId: deleteLostReason
       summary: Delete lost reason
-      x-azguard: {permissions: [crm.pipeline.manage], transaction_level: 0}
+      x-azguard: {permissions: [sales.pipeline.manage], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -3186,7 +3186,7 @@ paths:
     get:
       operationId: getTimeline
       summary: Get timeline
-      description: Uses keyset pagination. Finance-restricted entries require crm.timeline.view_finance.
+      description: Uses keyset pagination. Finance-restricted entries require sales.timeline.view_finance.
       x-azguard: {permissions: ['crm.{entity}.view'], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       parameters:
@@ -3437,7 +3437,7 @@ paths:
     post:
       operationId: convertConversation
       summary: Convert conversation
-      x-azguard: {permissions: [crm.conversation.edit, crm.request.create], transaction_level: 0}
+      x-azguard: {permissions: [crm.conversation.edit, sales.request.create], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -3474,7 +3474,7 @@ paths:
     get:
       operationId: getForecastAnalytics
       summary: Get forecast analytics
-      x-azguard: {permissions: [crm.deal.view], transaction_level: 0}
+      x-azguard: {permissions: [sales.deal.view], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       parameters:
       - {name: date, in: query, required: false, schema: {type: string, format: date}}
@@ -3498,7 +3498,7 @@ paths:
     get:
       operationId: getRottenAnalytics
       summary: Get rotten analytics
-      x-azguard: {permissions: [crm.deal.view], transaction_level: 0}
+      x-azguard: {permissions: [sales.deal.view], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       parameters:
       - {name: date, in: query, required: false, schema: {type: string, format: date}}
@@ -3522,7 +3522,7 @@ paths:
     get:
       operationId: getFunnelAnalytics
       summary: Get funnel analytics
-      x-azguard: {permissions: [crm.deal.view], transaction_level: 0}
+      x-azguard: {permissions: [sales.deal.view], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       parameters:
       - {name: date, in: query, required: false, schema: {type: string, format: date}}
@@ -3546,7 +3546,7 @@ paths:
     get:
       operationId: getHealthAnalytics
       summary: Get health analytics
-      x-azguard: {permissions: [crm.deal.view], transaction_level: 0}
+      x-azguard: {permissions: [sales.deal.view], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       x-tariff: {exempts_super_admin: false, feature_key: crm.account_health.enabled}
       parameters:
@@ -3571,7 +3571,7 @@ paths:
     post:
       operationId: overrideCompanyHealth
       summary: Override company health
-      x-azguard: {permissions: [crm.deal.view], transaction_level: 0}
+      x-azguard: {permissions: [sales.deal.view], transaction_level: 0}
       x-rls: {required: true, schema: crm}
       x-tariff: {exempts_super_admin: false, feature_key: crm.account_health.enabled}
       parameters:

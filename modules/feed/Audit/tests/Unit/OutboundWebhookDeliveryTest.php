@@ -133,10 +133,10 @@ final class OutboundWebhookDeliveryTest extends TestCase
             static function (WireCall $call) use ($contract, $validator): WireResult {
                 self::assertTrue($validator->validate($call->payload(), $contract->request)->isValid());
                 $headers = (array) $call->payload()->headers;
-                self::assertSame(self::DELIVERY, $headers['X-FlexCrm-Delivery-Id']);
+                self::assertSame(self::DELIVERY, $headers['FlexCrm-Delivery-Id']);
                 self::assertSame(self::BODY, base64_decode($call->payload()->body_base64, true));
-                self::assertTrue(WebhookSignature::verify(time(), $headers['X-FlexCrm-Webhook-Timestamp'], self::DELIVERY,
-                    self::BODY, $headers['X-FlexCrm-Signature'], self::SECRET));
+                self::assertTrue(WebhookSignature::verify(time(), $headers['FlexCrm-Webhook-Timestamp'], self::DELIVERY,
+                    self::BODY, $headers['FlexCrm-Signature'], self::SECRET));
                 $data = (object) ['http_status' => 204];
                 self::assertTrue($validator->validate($data, $contract->responses->{'200'})->isValid());
 

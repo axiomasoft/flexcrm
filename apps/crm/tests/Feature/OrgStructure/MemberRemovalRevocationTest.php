@@ -6,10 +6,10 @@ namespace FlexCrm\Tests\CrmCore\Feature\OrgStructure;
 
 use FlexChassis\Wire\WireError;
 use FlexChassis\Wire\WireResponse;
-use FlexCrm\Modules\OrgStructure\Application\MemberRemovalService;
-use FlexCrm\Modules\OrgStructure\Application\Ports\OrgTransactionPort;
-use FlexCrm\Modules\OrgStructure\Infrastructure\Persistence\PgConnectionResolver;
-use FlexCrm\Modules\OrgStructure\Infrastructure\Wire\ControlPlaneIdentityWireClient;
+use FlexCrm\Modules\Organization\Application\MemberRemovalService;
+use FlexCrm\Modules\Organization\Application\Ports\OrgTransactionPort;
+use FlexCrm\Modules\Organization\Infrastructure\Persistence\PgConnectionResolver;
+use FlexCrm\Modules\Organization\Infrastructure\Wire\ControlPlaneIdentityWireClient;
 use PHPUnit\Framework\Attributes\Group;
 
 require_once __DIR__.'/OrgRestApiTest.php';

@@ -473,7 +473,7 @@
           ]
         }
       },
-      "tariff_feature": "vaulter.doc_templates_pdf"
+      "tariff_feature": "files.templates.enabled"
     },
     "files.legal_hold.place": {
       "method": "POST",

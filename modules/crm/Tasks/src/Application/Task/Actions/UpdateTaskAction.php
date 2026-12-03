@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Tasks\Application\Task\Actions;
 
 use DateTimeImmutable;
-use FlexCrm\Modules\AccessControl\Contracts\AccessPipelinePort;
+use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
 use FlexCrm\Modules\Tasks\Application\Task\Ports\TaskRepository;
 use FlexCrm\Modules\Tasks\Application\Task\Services\ScheduleTaskDeadlines;
 use FlexCrm\Modules\Tasks\Application\Task\Services\TaskAccess;

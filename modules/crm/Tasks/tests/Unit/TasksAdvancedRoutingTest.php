@@ -10,7 +10,7 @@ use FlexCrm\Modules\Tasks\Application\Recurrence\Ports\RecurrenceInstancePublish
 use FlexChassis\Kernel\Entitlements\TariffGatePort;
 use FlexChassis\Runtime\TenantSqlGuard;
 use FlexChassis\Wire\WireError;
-use FlexCrm\Modules\OrgStructure\Contracts\AccessProofContract;
+use FlexCrm\Modules\Organization\Contracts\AccessProofContract;
 use FlexCrm\Modules\Tasks\Contracts\WakeupHandlerInterface;
 use FlexCrm\Modules\Tasks\Domain\Wakeup\WakeupTypeRegistry;
 use FlexCrm\Modules\Tasks\Infrastructure\Providers\TasksAdvancedServiceProvider;

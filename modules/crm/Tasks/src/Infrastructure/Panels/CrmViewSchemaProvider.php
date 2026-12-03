@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Tasks\Infrastructure\Panels;
 
-use FlexCrm\Modules\AccessControl\Contracts\AccessPipelinePort;
-use FlexCrm\Modules\AccessControl\Contracts\FieldPolicyMode;
+use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
+use FlexCrm\Modules\Access\Contracts\FieldPolicyMode;
 use FlexCrm\Modules\Tasks\Domain\SavedView\SavedViewTarget;
 use Packman\Panels\Exceptions\SavedViews\SavedViewException;
 use Packman\Panels\SavedViews\Contracts\ViewSchemaProvider;

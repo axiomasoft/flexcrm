@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Tests\CrmCore\Feature\AccessControl;
 
 use FlexChassis\Outbox\Intent\UuidV7;
-use FlexCrm\Modules\AccessControl\Application\ActiveRoleSwitchService;
+use FlexCrm\Modules\Access\Application\ActiveRoleSwitchService;
 use FlexCrm\Tests\CrmCore\Feature\OrgStructure\OrgHttpPostgresTestCase;
 use PHPUnit\Framework\Attributes\Group;
 
@@ -20,7 +20,7 @@ final class SwitchRoleDsdAndMultiTabTest extends OrgHttpPostgresTestCase
         $assignment = $this->assign($accountant);
         $startingEpoch = (int) $this->sessions()->value('session_epoch');
         $path = '/api/v1/auth/switch-role';
-        $headers = ['Idempotency-Key' => 'accounting', 'X-FlexCrm-Active-Role' => self::ROLE, 'X-FlexCrm-Company-Id' => self::COMPANY];
+        $headers = ['Idempotency-Key' => 'accounting', 'FlexCrm-Active-Role' => self::ROLE, 'FlexCrm-Company-Id' => self::COMPANY];
         $input = ['company_id' => self::COMPANY, 'role_id' => $accountant];
         $result = self::json($this->request('POST', $path, $input, $headers), 200);
         self::assertSame($startingEpoch + 1, $result['session_epoch']);
@@ -44,7 +44,7 @@ final class SwitchRoleDsdAndMultiTabTest extends OrgHttpPostgresTestCase
         self::assertEqualsCanonicalizing(ActiveRoleSwitchService::CONSUMERS, $this->admin->table('integration.deliveries')
             ->where('event_id', $event->event_id)->pluck('consumer_name')->all());
 
-        $stale = $this->request('GET', '/api/v1/access/roles', headers: ['X-FlexCrm-Active-Role' => self::ROLE]);
+        $stale = $this->request('GET', '/api/v1/access/roles', headers: ['FlexCrm-Active-Role' => self::ROLE]);
         self::assertSame('active_role_mismatch', self::json($stale, 409)['error_code']);
         $this->admin->table('access.acc_user_role_assignments')->where('id', $assignment)->update(['revoked_at' => now()]);
         $inactive = self::json($this->request('GET', '/api/v1/access/roles'), 403);

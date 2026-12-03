@@ -6,7 +6,7 @@
     "FlexCrm-Context",
     "FlexCrm-Signature",
     "FlexCrm-Operation-Id",
-    "X-FlexCrm-Content-Digest",
+    "FlexCrm-Content-Digest",
     "FlexCrm-Deadline-Remaining-Ms",
     "Traceparent",
     "Idempotency-Key"

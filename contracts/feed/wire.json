@@ -62,7 +62,7 @@
           ]
         }
       },
-      "authorization_header": "X-FlexCrm-Erasure-Authorization",
+      "authorization_header": "FlexCrm-Erasure-Authorization",
       "required_capability": "compliance.erasure.manage",
       "owner_cell": "feed"
     },
@@ -238,19 +238,19 @@
             "type": "object",
             "additionalProperties": false,
             "properties": {
-              "X-FlexCrm-Delivery-Id": {
+              "FlexCrm-Delivery-Id": {
                 "type": "string"
               },
-              "X-FlexCrm-Webhook-Timestamp": {
+              "FlexCrm-Webhook-Timestamp": {
                 "type": "string"
               },
-              "X-FlexCrm-Event-Type": {
+              "FlexCrm-Event-Type": {
                 "type": "string"
               },
-              "X-FlexCrm-Event-Id": {
+              "FlexCrm-Event-Id": {
                 "type": "string"
               },
-              "X-FlexCrm-Signature": {
+              "FlexCrm-Signature": {
                 "type": "string"
               },
               "traceparent": {
@@ -258,11 +258,11 @@
               }
             },
             "required": [
-              "X-FlexCrm-Delivery-Id",
-              "X-FlexCrm-Webhook-Timestamp",
-              "X-FlexCrm-Event-Type",
-              "X-FlexCrm-Event-Id",
-              "X-FlexCrm-Signature",
+              "FlexCrm-Delivery-Id",
+              "FlexCrm-Webhook-Timestamp",
+              "FlexCrm-Event-Type",
+              "FlexCrm-Event-Id",
+              "FlexCrm-Signature",
               "traceparent"
             ]
           }

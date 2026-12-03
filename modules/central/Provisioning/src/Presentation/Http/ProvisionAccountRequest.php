@@ -65,7 +65,7 @@ final readonly class ProvisionAccountRequest
         }
         $canonical = ProvisioningWireCodec::canonical($request->isMethod('GET') && $body === '' ? '{}' : $body);
         $digest = ProvisioningWireCodec::digest($canonical);
-        if (!hash_equals($digest, self::header($request, 'X-FlexCrm-Content-Digest') ?? '')) {
+        if (!hash_equals($digest, self::header($request, 'FlexCrm-Content-Digest') ?? '')) {
             throw ProvisionAccountCommand::problem('invalid_content_digest', 400, 'Content digest does not match the canonical request.');
         }
         $key = self::header($request, 'Idempotency-Key');

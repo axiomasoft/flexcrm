@@ -22,8 +22,8 @@ spl_autoload_register(static function (string $class) use ($root): void {
         'FlexCrm\\Tools\\ProvisionSim\\' => '/tools/provision-sim/src/',
         'FlexCrm\\DbVerify\\' => '/tools/db-verify/src/',
         'FlexCrm\\Modules\\Provisioning\\' => '/modules/central/Provisioning/src/',
-        'FlexCrm\\Modules\\GlobalIdentity\\' => '/modules/central/GlobalIdentity/src/',
-        'FlexCrm\\Modules\\OrgStructure\\' => '/modules/crm/OrgStructure/src/',
+        'FlexCrm\Modules\Identity\\' => '/modules/central/Identity/src/',
+        'FlexCrm\Modules\Organization\\' => '/modules/crm/Organization/src/',
     ];
     foreach ($prefixes as $prefix => $dir) {
         if (str_starts_with($class, $prefix)) {

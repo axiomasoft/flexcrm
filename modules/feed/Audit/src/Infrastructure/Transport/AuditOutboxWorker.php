@@ -29,7 +29,7 @@ final readonly class AuditOutboxWorker
     {
         AuditScope::requireBound($scope);
         $this->hygiene->assertIdle();
-        if (!$scope->scopeMode->isSystem() || $this->db->scalar('SELECT current_user') !== 'comms_social_worker') {
+        if (!$scope->scopeMode->isSystem() || $this->db->scalar('SELECT current_user') !== 'feed_worker') {
             throw new RuntimeException('Audit outbox consumption requires its worker role.');
         }
         $hint = $this->carrier->relay($scope, $limit);

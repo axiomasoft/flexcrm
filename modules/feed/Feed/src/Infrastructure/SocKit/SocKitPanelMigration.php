@@ -30,12 +30,12 @@ final class SocKitPanelMigration
     public function apply(Connection $db, bool $up): void
     {
         FeedSchema::requirePostgres19($db);
-        if ($db->scalar("SELECT pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended('social.sck_panel.v1', 0))", [], false) !== true) {
+        if ($db->scalar("SELECT pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended('feed.sck_panel.v1', 0))", [], false) !== true) {
             throw new RuntimeException('Another SocKit schema installation is running.');
         }
         [$schema, $physical] = self::compile($db);
         $program = (new SnapshotDdl())->compile($schema->jsonSerialize(), $physical);
-        $expected = array_map(static fn (string $name): string => '"social"."sck_'.$name.'"', self::TABLES);
+        $expected = array_map(static fn (string $name): string => '"feed"."sck_'.$name.'"', self::TABLES);
         if (count($program['tables']) !== count($expected) || array_diff($program['tables'], $expected) !== []) {
             throw new RuntimeException('SocKit panel table inventory changed.');
         }
@@ -72,7 +72,7 @@ final class SocKitPanelMigration
         $panel = (new FeedPanelProvider())->panel(new Panel(provider: FeedPanelProvider::class));
         $schema = $compiler->compile($panel->materialize($compiler->entities(FeedPanelProvider::MODULES, $components)), $components);
         $deployment = StorageDeployment::fromArray(config('sockit.storage.deployments.pgsql'));
-        $physical = (new StoragePreflight())->compile($schema, new StorageLocation($deployment, $db->getDatabaseName(), 'social'), '');
+        $physical = (new StoragePreflight())->compile($schema, new StorageLocation($deployment, $db->getDatabaseName(), 'feed'), '');
         return [$schema, $physical];
     }
 

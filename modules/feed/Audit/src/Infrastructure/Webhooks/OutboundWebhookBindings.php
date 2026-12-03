@@ -31,7 +31,7 @@ use Throwable;
 
 final class OutboundWebhookBindings
 {
-    private const string WEBHOOK_ENTITLEMENT = 'comms.webhooks.enabled';
+    private const string WEBHOOK_ENTITLEMENT = 'audit.webhooks.enabled';
 
     public static function register(Application $app): void
     {
@@ -98,7 +98,7 @@ final class OutboundWebhookBindings
                 throw new RuntimeException('Invalid queued webhook delivery.');
             }
             $db = $app->make(DatabaseManager::class)->connection('pgsql');
-            if (!in_array($db->getConfig('username'), ['feed_worker', 'comms_social_worker'], true)) {
+            if (!in_array($db->getConfig('username'), ['feed_worker', 'feed_worker'], true)) {
                 throw new RuntimeException('Webhook delivery requires the Feed worker role.');
             }
             $keys = new FileSecrets((string) (getenv('FEED_WEBHOOK_KEY_DIR') ?: getenv('COMMS_WEBHOOK_KEY_DIR') ?: '/run/secrets/feed/webhooks'));

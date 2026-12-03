@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Tasks\Application\Dependency\Services;
 
 use Closure;
-use FlexCrm\Modules\AccessControl\Contracts\AccessPipelinePort;
-use FlexCrm\Modules\AccessControl\Contracts\PreparedAuthorization;
+use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
+use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
 use FlexCrm\Modules\Tasks\Application\Dependency\Ports\DependencyRepository;
 use FlexCrm\Modules\Tasks\Application\Task\Services\TaskAccess;
 use FlexCrm\Modules\Tasks\Domain\Task\TaskRuleViolation;

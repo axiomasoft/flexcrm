@@ -1,0 +1,20 @@
+{
+    "name": "flexcrm/mod-billing",
+    "description": "Control Plane SaaS billing and financial admission",
+    "type": "library",
+    "license": "proprietary",
+    "require": {
+        "php": "^8.6",
+        "axiomasoft/billium-contracts": "0.1.0",
+        "axiomasoft/billium-core": "0.1.0",
+        "axiomasoft/flex-runtime": "^1.0",
+        "axiomasoft/flex-wire": "^1.0",
+        "psr/clock": "^1.0",
+        "symfony/clock": "^8.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "FlexCrm\\Modules\\Billing\\": "src/"
+        }
+    }
+}

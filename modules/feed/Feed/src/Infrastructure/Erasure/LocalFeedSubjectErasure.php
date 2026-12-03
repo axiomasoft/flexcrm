@@ -18,24 +18,24 @@ final readonly class LocalFeedSubjectErasure implements FeedSubjectErasure
 
     /** @var list<string> */
     private const array REQUIRED_RELATIONS = [
-        'social.sck_posts',
-        'social.sck_post_revisions',
-        'social.feed_post_meta',
-        'social.feed_stream_entries',
-        'social.feed_post_mentions',
-        'social.feed_announcements_ack',
-        'social.feed_announcement_targets',
-        'social.feed_poll_participation',
-        'social.feed_poll_public_votes',
+        'feed.sck_posts',
+        'feed.sck_post_revisions',
+        'feed.feed_post_meta',
+        'feed.feed_stream_entries',
+        'feed.feed_post_mentions',
+        'feed.feed_announcements_ack',
+        'feed.feed_announcement_targets',
+        'feed.feed_poll_participation',
+        'feed.feed_poll_public_votes',
     ];
 
     /** @var list<array{0: string, 1: string}> */
     private const array DERIVED_TABLES = [
-        ['social.feed_post_mentions', 'target_id'],
-        ['social.feed_announcements_ack', 'user_id'],
-        ['social.feed_announcement_targets', 'user_id'],
-        ['social.feed_poll_participation', 'user_id'],
-        ['social.feed_poll_public_votes', 'user_id'],
+        ['feed.feed_post_mentions', 'target_id'],
+        ['feed.feed_announcements_ack', 'user_id'],
+        ['feed.feed_announcement_targets', 'user_id'],
+        ['feed.feed_poll_participation', 'user_id'],
+        ['feed.feed_poll_public_votes', 'user_id'],
     ];
 
     public function __construct(private ConnectionInterface $db) {}
@@ -94,7 +94,7 @@ final readonly class LocalFeedSubjectErasure implements FeedSubjectErasure
 
     private function erasureScope(ScopeContext $scope, string $jobId, string $leaseToken): ScopeContext
     {
-        if (!$scope->scopeMode->isSystem() || !in_array($this->db->getConfig('username'), ['feed_worker', 'comms_social_worker'], true)) {
+        if (!$scope->scopeMode->isSystem() || !in_array($this->db->getConfig('username'), ['feed_worker', 'feed_worker'], true)) {
             throw new LogicException('Feed erasure requires a scoped worker lease.');
         }
 
@@ -111,8 +111,8 @@ final readonly class LocalFeedSubjectErasure implements FeedSubjectErasure
             [
                 'audit.erasure_job' => $jobId,
                 'audit.erasure_lease' => $leaseToken,
-                'comms.erasure_job' => $jobId,
-                'comms.erasure_lease' => $leaseToken,
+                'audit.erasure_job' => $jobId,
+                'audit.erasure_lease' => $leaseToken,
             ],
             scopeGucNoun: 'company',
             binding: $scope->binding,
@@ -122,7 +122,7 @@ final readonly class LocalFeedSubjectErasure implements FeedSubjectErasure
 
     private function erasePosts(ScopeContext $scope, string $subjectId, int $limit): int
     {
-        $postIds = $this->db->table('social.feed_post_meta')
+        $postIds = $this->db->table('feed.feed_post_meta')
             ->where('company_id', $scope->scopeId)
             ->where('author_id', $subjectId)
             ->orderBy('post_id')
@@ -132,7 +132,7 @@ final readonly class LocalFeedSubjectErasure implements FeedSubjectErasure
         $anonymous = (new ActorRef('user', self::DELETED_USER))->toWire();
 
         foreach ($postIds as $postId) {
-            $vendorId = $this->db->table('social.feed_backend_bindings')
+            $vendorId = $this->db->table('feed.feed_backend_bindings')
                 ->where('entity_kind', 'post')
                 ->where('canonical_id', $postId)
                 ->where('company_id', $scope->scopeId)
@@ -140,8 +140,8 @@ final readonly class LocalFeedSubjectErasure implements FeedSubjectErasure
                 ->value('external_id') ?? $postId;
 
             $this->eraseVendorPost($scope, (string) $vendorId, $author, $anonymous);
-            $this->db->table('social.feed_post_meta')->where('post_id', $postId)->update(['author_id' => self::DELETED_USER]);
-            $this->db->table('social.feed_stream_entries')->where('post_id', $postId)->update([
+            $this->db->table('feed.feed_post_meta')->where('post_id', $postId)->update(['author_id' => self::DELETED_USER]);
+            $this->db->table('feed.feed_stream_entries')->where('post_id', $postId)->update([
                 'author_id' => self::DELETED_USER,
                 'title' => '',
                 'body_plain' => null,
@@ -157,18 +157,18 @@ final readonly class LocalFeedSubjectErasure implements FeedSubjectErasure
     {
         $this->db->update(<<<'SQL'
             WITH erased AS (
-                UPDATE social.sck_posts SET body = NULL, media_refs = '[]', author_ref = ?,
+                UPDATE feed.sck_posts SET body = NULL, media_refs = '[]', author_ref = ?,
                     content_state = 'erased', visibility = 'deleted', erased_at = COALESCE(erased_at, statement_timestamp()),
                     revision = revision + 1, privacy_revision = revision + 1, safety_generation = revision + 1, updated_at = statement_timestamp()
                 WHERE id = ? AND author_ref = ? AND split_part(host_key, ':', 1) = ?
                 RETURNING id, revision, privacy_revision, audience,
                     publication_state, visibility, content_state, body_format
             ), redacted AS (
-                UPDATE social.sck_post_revisions r SET body = NULL, media_refs = '[]', reason = NULL,
+                UPDATE feed.sck_post_revisions r SET body = NULL, media_refs = '[]', reason = NULL,
                     actor_ref = CASE WHEN r.actor_ref = ? THEN ? ELSE r.actor_ref END
                 FROM erased e WHERE r.post_id = e.id
             )
-            INSERT INTO social.sck_post_revisions (id, post_id, revision, privacy_revision, actor_ref, action,
+            INSERT INTO feed.sck_post_revisions (id, post_id, revision, privacy_revision, actor_ref, action,
                 audience, publication_state, visibility, content_state, body_format, media_refs, created_at)
             SELECT pg_catalog.uuidv7(), id, revision, privacy_revision, ?, 'erase',
                 audience, publication_state, visibility, content_state, body_format, '[]', statement_timestamp() FROM erased

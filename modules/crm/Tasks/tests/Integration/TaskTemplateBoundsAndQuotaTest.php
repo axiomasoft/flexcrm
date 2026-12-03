@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Tasks\Tests\Integration;
 
 use DateTimeImmutable;
-use FlexCrm\Modules\AccessControl\Contracts\FieldPolicyEnforcerPort;
-use FlexCrm\Modules\AccessControl\Infrastructure\Quotas\LocalEntityCapLimiter;
+use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcerPort;
+use FlexCrm\Modules\Access\Infrastructure\Quotas\LocalEntityCapLimiter;
 use FlexCrm\Modules\Tasks\Application\Dependency\Actions\LinkTaskDependencyAction;
 use FlexCrm\Modules\Tasks\Application\Task\Services\ScheduleTaskDeadlines;
 use FlexCrm\Modules\Tasks\Application\Task\Services\TaskQuota;

@@ -8,7 +8,7 @@
     "FlexCrm-Context-Sig",
     "FlexCrm-Operation-Id",
     "Idempotency-Key",
-    "X-FlexCrm-Content-Digest",
+    "FlexCrm-Content-Digest",
     "FlexCrm-Deadline-Remaining-Ms",
     "traceparent"
   ],

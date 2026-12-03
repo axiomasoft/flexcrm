@@ -29,7 +29,7 @@ final class RequiresAckConcurrencyTest extends ServiceComponentTestCase
         $tx = $this->app->make(FeedTransaction::class);
         $tx->run($access->scope, function () use ($access, $db, $post): void {
             $this->app->make(CompanyFeedStorePort::class)->publish($access, $post);
-            $db->table('social.feed_announcement_targets')->insert([
+            $db->table('feed.feed_announcement_targets')->insert([
                 'post_id' => $post->id, 'company_id' => $access->companyId(), 'user_id' => $access->actorId(),
             ]);
         });
@@ -76,14 +76,14 @@ final class RequiresAckConcurrencyTest extends ServiceComponentTestCase
         self::assertSame([...array_fill(0, 19, 0), 10], $statuses);
 
         $db = $this->runtimeConnection();
-        self::assertSame(1, $tx->run($access->scope, fn (): int => $db->table('social.feed_announcements_ack')
+        self::assertSame(1, $tx->run($access->scope, fn (): int => $db->table('feed.feed_announcements_ack')
             ->where('post_id', $post->id)->count()));
         self::assertSame(1, (int) FeedPostgresFixture::connect($db, (string) getenv('TEST_PGUSERNAME'), admin: true)->scalar(
             "SELECT count(*) FROM integration.events WHERE event_type = 'soc.post.acknowledged'
               AND stream_key = ?", ['soc:post:'.$post->id], false,
         ));
         self::assertSame(0, (int) $db->scalar(
-            "SELECT pg_catalog.pg_stat_get_dead_tuples('social.feed_announcements_ack'::regclass)", [], false,
+            "SELECT pg_catalog.pg_stat_get_dead_tuples('feed.feed_announcements_ack'::regclass)", [], false,
         ));
     }
 }

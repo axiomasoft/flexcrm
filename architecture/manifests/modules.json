@@ -1,339 +1,568 @@
 {
-  "$schema": "../schemas/modules.schema.json",
-  "schema_version": 1,
-  "description": "Canonical module topology across all 6 FlexCRM macro-cells plus vertical modules (modules/verticals/*). Verified acyclic per cell via Kahn topological sort; Deptrac 3.0 enforces 0-baseline Clean Architecture (Contracts -> [], Domain -> [Contracts], Application -> [Domain, Contracts], Infrastructure -> [Application, Domain, Contracts], Presentation -> [Application, Domain, Contracts, Infrastructure]) and strictly forbids cross-cell imports and vertical-to-vertical dependencies.",
-  "governance": {
-    "service_provider_max_loc": 80,
-    "deptrac_baseline_violations_allowed": 0,
-    "cross_cell_import_policy": "physically_forbidden_via_composer",
-    "intra_cell_import_policy": "contracts_namespace_only_acyclic_dag",
-    "vertical_module_policy": {
-      "composition_over_inheritance": "implements VerticalModuleContract + separate ExtensionPlugin registration (NEVER extends ExtensionPlugin)",
-      "runtime_ddl_forbidden": true,
-      "in_tx_port_allowlist_forbidden": true,
-      "cross_vertical_dependency_forbidden": true
+    "$schema": "../schemas/modules.schema.json",
+    "schema_version": 1,
+    "description": "Canonical module topology across all 6 FlexCRM macro-cells plus vertical modules (modules/verticals/*). Verified acyclic per cell via Kahn topological sort; Deptrac 3.0 enforces 0-baseline Clean Architecture (Contracts -> [], Domain -> [Contracts], Application -> [Domain, Contracts], Infrastructure -> [Application, Domain, Contracts], Presentation -> [Application, Domain, Contracts, Infrastructure]) and strictly forbids cross-cell imports and vertical-to-vertical dependencies.",
+    "governance": {
+        "service_provider_max_loc": 80,
+        "deptrac_baseline_violations_allowed": 0,
+        "cross_cell_import_policy": "physically_forbidden_via_composer",
+        "intra_cell_import_policy": "contracts_namespace_only_acyclic_dag",
+        "vertical_module_policy": {
+            "composition_over_inheritance": "implements VerticalModuleContract + separate ExtensionPlugin registration (NEVER extends ExtensionPlugin)",
+            "runtime_ddl_forbidden": true,
+            "in_tx_port_allowlist_forbidden": true,
+            "cross_vertical_dependency_forbidden": true
+        },
+        "in_tx_port_allowlist": [
+            {
+                "caller": "Calendar",
+                "callee": "Crm",
+                "port": "FlexCrm\\Modules\\Calendar\\Contracts\\MeetingPairService",
+                "rationale": "Atomic creation of cal_events + crm_activities + sync TimelineWriter eliminating bidirectional echo loops",
+                "extraction_plan": "co-locate"
+            }
+        ]
     },
-    "in_tx_port_allowlist": [
-      {
-        "caller": "Calendar",
-        "callee": "Crm",
-        "port": "FlexCrm\\Modules\\Calendar\\Contracts\\MeetingPairService",
-        "rationale": "Atomic creation of cal_events + crm_activities + sync TimelineWriter eliminating bidirectional echo loops",
-        "extraction_plan": "co-locate"
-      }
+    "modules": [
+        {
+            "id": "Identity",
+            "cell": "central",
+            "kind": "core",
+            "path": "modules/central/Identity",
+            "namespace": "FlexCrm\\Modules\\Identity",
+            "depends_on": [],
+            "owns_schemas": [
+                "identity"
+            ],
+            "owns_prefixes": [
+                "cp_identities",
+                "cp_identity_accounts",
+                "cp_idp_sessions",
+                "cp_oauth_clients",
+                "cp_refresh_tokens",
+                "cp_impersonation_grants",
+                "cp_revocation_epochs"
+            ]
+        },
+        {
+            "id": "Entitlements",
+            "cell": "central",
+            "kind": "core",
+            "path": "modules/central/Entitlements",
+            "namespace": "FlexCrm\\Modules\\Entitlements",
+            "depends_on": [],
+            "owns_schemas": [
+                "entitlements"
+            ],
+            "owns_prefixes": [
+                "trf_",
+                "cp_signing_keys",
+                "cp_entitlement_",
+                "cp_vertical_catalog"
+            ]
+        },
+        {
+            "id": "Provisioning",
+            "cell": "central",
+            "kind": "core",
+            "path": "modules/central/Provisioning",
+            "namespace": "FlexCrm\\Modules\\Provisioning",
+            "depends_on": [
+                "Identity",
+                "Entitlements"
+            ],
+            "owns_schemas": [
+                "provisioning"
+            ],
+            "owns_prefixes": [
+                "tenant_pg_",
+                "cp_accounts",
+                "cp_domains",
+                "cp_provisioning_sagas",
+                "cp_fleet_migrations",
+                "cp_schema_states",
+                "cp_control_routes",
+                "cp_ops_maintenance_jobs"
+            ]
+        },
+        {
+            "id": "AiMetering",
+            "cell": "central",
+            "kind": "core",
+            "path": "modules/central/AiMetering",
+            "namespace": "FlexCrm\\Modules\\AiMetering",
+            "depends_on": [
+                "Entitlements"
+            ],
+            "owns_schemas": [
+                "ai_metering"
+            ],
+            "owns_prefixes": [
+                "cllm_",
+                "cp_ai_budget_routes"
+            ]
+        },
+        {
+            "id": "Billing",
+            "cell": "central",
+            "kind": "core",
+            "path": "modules/central/Billing",
+            "namespace": "FlexCrm\\Modules\\Billing",
+            "depends_on": [
+                "Identity",
+                "Entitlements",
+                "Provisioning",
+                "AiMetering"
+            ],
+            "owns_schemas": [
+                "billing"
+            ],
+            "owns_prefixes": [
+                "billium_",
+                "cmz_",
+                "cp_tax_seller_profiles",
+                "cp_aifina_"
+            ]
+        },
+        {
+            "id": "Organization",
+            "cell": "crm",
+            "kind": "core",
+            "path": "modules/crm/Organization",
+            "namespace": "FlexCrm\\Modules\\Organization",
+            "depends_on": [],
+            "owns_schemas": [
+                "org"
+            ],
+            "owns_prefixes": [
+                "org_"
+            ]
+        },
+        {
+            "id": "Access",
+            "cell": "crm",
+            "kind": "core",
+            "path": "modules/crm/Access",
+            "namespace": "FlexCrm\\Modules\\Access",
+            "depends_on": [
+                "Organization"
+            ],
+            "owns_schemas": [
+                "access"
+            ],
+            "owns_prefixes": [
+                "azg_",
+                "acc_"
+            ]
+        },
+        {
+            "id": "VerticalHost",
+            "cell": "crm",
+            "kind": "core",
+            "path": "modules/crm/VerticalHost",
+            "namespace": "FlexCrm\\Modules\\VerticalHost",
+            "depends_on": [
+                "Organization",
+                "Access"
+            ],
+            "owns_schemas": [
+                "org"
+            ],
+            "owns_prefixes": [
+                "mod_"
+            ]
+        },
+        {
+            "id": "Sales",
+            "cell": "crm",
+            "kind": "core",
+            "path": "modules/crm/Sales",
+            "namespace": "FlexCrm\\Modules\\Sales",
+            "depends_on": [
+                "Organization",
+                "Access"
+            ],
+            "owns_schemas": [
+                "crm"
+            ],
+            "owns_prefixes": [
+                "crm_"
+            ]
+        },
+        {
+            "id": "Tasks",
+            "cell": "crm",
+            "kind": "core",
+            "path": "modules/crm/Tasks",
+            "namespace": "FlexCrm\\Modules\\Tasks",
+            "depends_on": [
+                "Organization",
+                "Access",
+                "Sales"
+            ],
+            "owns_schemas": [
+                "tasks"
+            ],
+            "owns_prefixes": [
+                "tsk_",
+                "sys_saved_view",
+                "sys_wakeups"
+            ]
+        },
+        {
+            "id": "SmartProcesses",
+            "cell": "crm",
+            "kind": "core",
+            "path": "modules/crm/SmartProcesses",
+            "namespace": "FlexCrm\\Modules\\SmartProcesses",
+            "depends_on": [
+                "Organization",
+                "Access",
+                "Tasks",
+                "Workflows"
+            ]
+        },
+        {
+            "id": "Workflows",
+            "cell": "crm",
+            "kind": "core",
+            "path": "modules/crm/Workflows",
+            "namespace": "FlexCrm\\Modules\\Workflows",
+            "depends_on": [
+                "Organization",
+                "Access",
+                "Tasks"
+            ]
+        },
+        {
+            "id": "Calendar",
+            "cell": "crm",
+            "kind": "core",
+            "path": "modules/crm/Calendar",
+            "namespace": "FlexCrm\\Modules\\Calendar",
+            "depends_on": [
+                "Organization",
+                "Access",
+                "Sales",
+                "Tasks"
+            ],
+            "owns_schemas": [
+                "office_ops"
+            ],
+            "owns_prefixes": [
+                "cal_"
+            ]
+        },
+        {
+            "id": "Attendance",
+            "cell": "crm",
+            "kind": "core",
+            "tariff_slot": "app:attendance",
+            "path": "modules/crm/Attendance",
+            "namespace": "FlexCrm\\Modules\\Attendance",
+            "depends_on": [
+                "Organization",
+                "Access",
+                "Calendar",
+                "Tasks"
+            ],
+            "owns_schemas": [
+                "office_ops"
+            ],
+            "owns_prefixes": [
+                "att_"
+            ]
+        },
+        {
+            "id": "Commerce",
+            "cell": "crm",
+            "kind": "core",
+            "tariff_slot": "app:tenant_commerce",
+            "path": "modules/crm/Commerce",
+            "namespace": "FlexCrm\\Modules\\Commerce",
+            "depends_on": [
+                "Organization",
+                "Access",
+                "Sales"
+            ],
+            "owns_schemas": [
+                "commerce"
+            ],
+            "owns_prefixes": [
+                "cmz_",
+                "tcom_"
+            ]
+        },
+        {
+            "id": "Construction",
+            "cell": "crm",
+            "kind": "vertical",
+            "tariff_slot": "app:construction",
+            "path": "modules/verticals/Construction",
+            "namespace": "FlexCrm\\Verticals\\Construction",
+            "depends_on": [
+                "Organization",
+                "Access",
+                "VerticalHost",
+                "Sales",
+                "Tasks",
+                "SmartProcesses",
+                "Workflows"
+            ],
+            "owns_schemas": [
+                "vert_construction"
+            ],
+            "owns_prefixes": [
+                "cns_"
+            ],
+            "deptrac_isolated_layer": "Vertical_Construction_Internal",
+            "in_tx_port_allowed": false
+        },
+        {
+            "id": "DocumentVault",
+            "cell": "files",
+            "kind": "core",
+            "path": "modules/files/DocumentVault",
+            "namespace": "FlexCrm\\Modules\\DocumentVault",
+            "depends_on": [],
+            "owns_schemas": [
+                "files"
+            ],
+            "owns_prefixes": [
+                "v_blobs",
+                "v_drives",
+                "v_nodes",
+                "v_node_",
+                "v_revisions",
+                "v_uploads",
+                "v_ai_",
+                "ref_org_",
+                "crm_entity_acl_",
+                "doc_legal_holds"
+            ]
+        },
+        {
+            "id": "Collab",
+            "cell": "files",
+            "kind": "core",
+            "path": "modules/files/Collab",
+            "namespace": "FlexCrm\\Modules\\Collab",
+            "depends_on": [
+                "DocumentVault"
+            ],
+            "owns_schemas": [
+                "files"
+            ],
+            "owns_prefixes": [
+                "v_collaboration_",
+                "v_document_"
+            ]
+        },
+        {
+            "id": "Spreadsheets",
+            "cell": "files",
+            "kind": "core",
+            "path": "modules/files/Spreadsheets",
+            "namespace": "FlexCrm\\Modules\\Spreadsheets",
+            "depends_on": [
+                "DocumentVault"
+            ],
+            "owns_schemas": [
+                "files"
+            ],
+            "owns_prefixes": [
+                "v_sheets_"
+            ]
+        },
+        {
+            "id": "DocumentTemplates",
+            "cell": "files",
+            "kind": "core",
+            "path": "modules/files/DocumentTemplates",
+            "namespace": "FlexCrm\\Modules\\DocumentTemplates",
+            "depends_on": [
+                "DocumentVault"
+            ],
+            "owns_schemas": [
+                "files"
+            ],
+            "owns_prefixes": [
+                "doc_templates",
+                "doc_template_versions",
+                "doc_render_jobs"
+            ]
+        },
+        {
+            "id": "Audit",
+            "cell": "feed",
+            "kind": "core",
+            "path": "modules/feed/Audit",
+            "composer_package": "flexcrm/mod-audit",
+            "namespace": "FlexCrm\\Modules\\Audit",
+            "depends_on": [
+                "Feed"
+            ],
+            "owns_schemas": [
+                "audit"
+            ],
+            "owns_prefixes": [
+                "sys_audit_",
+                "audit_merkle_",
+                "sys_erasure_",
+                "webhook_"
+            ]
+        },
+        {
+            "id": "Notifications",
+            "cell": "messenger",
+            "kind": "core",
+            "path": "modules/messenger/Notifications",
+            "composer_package": "flexcrm/mod-notifications",
+            "namespace": "FlexCrm\\Modules\\Notifications",
+            "depends_on": [],
+            "owns_schemas": [
+                "notifications"
+            ],
+            "owns_prefixes": [
+                "ntf_"
+            ]
+        },
+        {
+            "id": "Messenger",
+            "cell": "messenger",
+            "kind": "core",
+            "path": "modules/messenger/Messenger",
+            "composer_package": "flexcrm/mod-messenger",
+            "namespace": "FlexCrm\\Modules\\Messenger",
+            "depends_on": [
+                "Notifications"
+            ],
+            "owns_schemas": [
+                "messenger"
+            ],
+            "owns_prefixes": [
+                "chatom_msg_",
+                "chatom_ent_",
+                "chatom_omni_",
+                "msg_channel_",
+                "msg_entity_",
+                "msg_member_",
+                "msg_thread_",
+                "msg_realtime_",
+                "msg_omnichannel_",
+                "msg_search_",
+                "msg_retention_",
+                "msg_attachment_",
+                "msg_wire_",
+                "msg_erasure_executions"
+            ]
+        },
+        {
+            "id": "Feed",
+            "cell": "feed",
+            "kind": "core",
+            "path": "modules/feed/Feed",
+            "composer_package": "flexcrm/mod-feed",
+            "namespace": "FlexCrm\\Modules\\Feed",
+            "depends_on": [],
+            "owns_schemas": [
+                "feed"
+            ],
+            "owns_prefixes": [
+                "sck_",
+                "feed_",
+                "activity_stream_"
+            ]
+        },
+        {
+            "id": "ExternalEgress",
+            "cell": "ai",
+            "kind": "core",
+            "path": "modules/ai/ExternalEgress",
+            "namespace": "FlexCrm\\Modules\\ExternalEgress",
+            "depends_on": [],
+            "owns_schemas": [
+                "ai_pxm"
+            ],
+            "owns_prefixes": [
+                "pxm_"
+            ]
+        },
+        {
+            "id": "KnowledgeRag",
+            "cell": "ai",
+            "kind": "core",
+            "path": "modules/ai/KnowledgeRag",
+            "namespace": "FlexCrm\\Modules\\KnowledgeRag",
+            "depends_on": [],
+            "owns_schemas": [
+                "ai_knk",
+                "ai"
+            ],
+            "owns_prefixes": [
+                "ai_rag_",
+                "ai_catalog_mounts",
+                "knk_"
+            ]
+        },
+        {
+            "id": "AgentRuntime",
+            "cell": "ai",
+            "kind": "core",
+            "path": "modules/ai/AgentRuntime",
+            "namespace": "FlexCrm\\Modules\\AgentRuntime",
+            "depends_on": [
+                "KnowledgeRag",
+                "ExternalEgress"
+            ],
+            "owns_schemas": [
+                "ai_agt",
+                "ai"
+            ],
+            "owns_prefixes": [
+                "ai_pii_",
+                "ai_agent_",
+                "ai_llm_",
+                "ai_hitl_",
+                "ai_tool_",
+                "ai_taint_",
+                "ai_stream_"
+            ]
+        },
+        {
+            "id": "OfficeAiBridge",
+            "cell": "ai",
+            "kind": "core",
+            "path": "modules/ai/OfficeAiBridge",
+            "namespace": "FlexCrm\\Modules\\OfficeAiBridge",
+            "depends_on": [
+                "AgentRuntime"
+            ],
+            "owns_schemas": [
+                "ai"
+            ],
+            "owns_prefixes": [
+                "ai_office_"
+            ]
+        },
+        {
+            "id": "McpHub",
+            "cell": "ai",
+            "kind": "core",
+            "path": "modules/ai/McpHub",
+            "namespace": "FlexCrm\\Modules\\McpHub",
+            "depends_on": [
+                "AgentRuntime",
+                "KnowledgeRag",
+                "OfficeAiBridge",
+                "ExternalEgress"
+            ],
+            "owns_schemas": [
+                "ai"
+            ],
+            "owns_prefixes": [
+                "ai_mcp_"
+            ]
+        }
     ]
-  },
-  "modules": [
-    {
-      "id": "GlobalIdentity",
-      "cell": "central",
-      "kind": "core",
-      "path": "modules/central/GlobalIdentity",
-      "namespace": "FlexCrm\\Modules\\GlobalIdentity",
-      "depends_on": [],
-      "owns_schemas": ["identity"],
-      "owns_prefixes": ["cp_identities", "cp_identity_accounts", "cp_idp_sessions", "cp_oauth_clients", "cp_refresh_tokens", "cp_impersonation_grants", "cp_revocation_epochs"]
-    },
-    {
-      "id": "Entitlements",
-      "cell": "central",
-      "kind": "core",
-      "path": "modules/central/Entitlements",
-      "namespace": "FlexCrm\\Modules\\Entitlements",
-      "depends_on": [],
-      "owns_schemas": ["entitlements"],
-      "owns_prefixes": ["trf_", "cp_signing_keys", "cp_entitlement_", "cp_vertical_catalog"]
-    },
-    {
-      "id": "Provisioning",
-      "cell": "central",
-      "kind": "core",
-      "path": "modules/central/Provisioning",
-      "namespace": "FlexCrm\\Modules\\Provisioning",
-      "depends_on": ["GlobalIdentity", "Entitlements"],
-      "owns_schemas": ["provisioning"],
-      "owns_prefixes": ["tenant_pg_", "cp_accounts", "cp_domains", "cp_provisioning_sagas", "cp_fleet_migrations", "cp_schema_states", "cp_control_routes", "cp_ops_maintenance_jobs"]
-    },
-    {
-      "id": "AiMetering",
-      "cell": "central",
-      "kind": "core",
-      "path": "modules/central/AiMetering",
-      "namespace": "FlexCrm\\Modules\\AiMetering",
-      "depends_on": ["Entitlements"],
-      "owns_schemas": ["ai_metering"],
-      "owns_prefixes": ["cllm_", "cp_ai_budget_routes"]
-    },
-    {
-      "id": "SaasBilling",
-      "cell": "central",
-      "kind": "core",
-      "path": "modules/central/SaasBilling",
-      "namespace": "FlexCrm\\Modules\\SaasBilling",
-      "depends_on": ["GlobalIdentity", "Entitlements", "Provisioning", "AiMetering"],
-      "owns_schemas": ["billing"],
-      "owns_prefixes": ["billium_", "cmz_", "cp_tax_seller_profiles", "cp_aifina_"]
-    },
-    {
-      "id": "OrgStructure",
-      "cell": "crm",
-      "kind": "core",
-      "path": "modules/crm/OrgStructure",
-      "namespace": "FlexCrm\\Modules\\OrgStructure",
-      "depends_on": [],
-      "owns_schemas": ["org"],
-      "owns_prefixes": ["org_"]
-    },
-    {
-      "id": "AccessControl",
-      "cell": "crm",
-      "kind": "core",
-      "path": "modules/crm/AccessControl",
-      "namespace": "FlexCrm\\Modules\\AccessControl",
-      "depends_on": ["OrgStructure"],
-      "owns_schemas": ["access"],
-      "owns_prefixes": ["azg_", "acc_"]
-    },
-    {
-      "id": "VerticalHost",
-      "cell": "crm",
-      "kind": "core",
-      "path": "modules/crm/VerticalHost",
-      "namespace": "FlexCrm\\Modules\\VerticalHost",
-      "depends_on": ["OrgStructure", "AccessControl"],
-      "owns_schemas": ["org"],
-      "owns_prefixes": ["mod_"]
-    },
-    {
-      "id": "Crm",
-      "cell": "crm",
-      "kind": "core",
-      "path": "modules/crm/Crm",
-      "namespace": "FlexCrm\\Modules\\Crm",
-      "depends_on": ["OrgStructure", "AccessControl"],
-      "owns_schemas": ["crm"],
-      "owns_prefixes": ["crm_"]
-    },
-    {
-      "id": "Tasks",
-      "cell": "crm",
-      "kind": "core",
-      "path": "modules/crm/Tasks",
-      "namespace": "FlexCrm\\Modules\\Tasks",
-      "depends_on": ["OrgStructure", "AccessControl", "Crm"],
-      "owns_schemas": ["tasks"],
-      "owns_prefixes": ["tsk_", "sys_saved_view", "sys_wakeups"]
-    },
-    {
-      "id": "DynamicProcesses",
-      "cell": "crm",
-      "kind": "core",
-      "path": "modules/crm/DynamicProcesses",
-      "namespace": "FlexCrm\\Modules\\DynamicProcesses",
-      "depends_on": ["OrgStructure", "AccessControl", "Tasks"],
-      "owns_schemas": ["tasks"],
-      "owns_prefixes": ["proc_"]
-    },
-    {
-      "id": "Calendar",
-      "cell": "crm",
-      "kind": "core",
-      "path": "modules/crm/Calendar",
-      "namespace": "FlexCrm\\Modules\\Calendar",
-      "depends_on": ["OrgStructure", "AccessControl", "Crm", "Tasks"],
-      "owns_schemas": ["office_ops"],
-      "owns_prefixes": ["cal_"]
-    },
-    {
-      "id": "Attendance",
-      "cell": "crm",
-      "kind": "core",
-      "tariff_slot": "app:attendance",
-      "path": "modules/crm/Attendance",
-      "namespace": "FlexCrm\\Modules\\Attendance",
-      "depends_on": ["OrgStructure", "AccessControl", "Calendar", "Tasks"],
-      "owns_schemas": ["office_ops"],
-      "owns_prefixes": ["att_"]
-    },
-    {
-      "id": "TenantCommerce",
-      "cell": "crm",
-      "kind": "core",
-      "tariff_slot": "app:tenant_commerce",
-      "path": "modules/crm/TenantCommerce",
-      "namespace": "FlexCrm\\Modules\\TenantCommerce",
-      "depends_on": ["OrgStructure", "AccessControl", "Crm"],
-      "owns_schemas": ["commerce"],
-      "owns_prefixes": ["cmz_", "tcom_"]
-    },
-    {
-      "id": "Construction",
-      "cell": "crm",
-      "kind": "vertical",
-      "tariff_slot": "app:construction",
-      "path": "modules/verticals/Construction",
-      "namespace": "FlexCrm\\Verticals\\Construction",
-      "depends_on": [
-        "OrgStructure",
-        "AccessControl",
-        "VerticalHost",
-        "Crm",
-        "Tasks",
-        "DynamicProcesses"
-      ],
-      "owns_schemas": ["vert_construction"],
-      "owns_prefixes": ["cns_"],
-      "deptrac_isolated_layer": "Vertical_Construction_Internal",
-      "in_tx_port_allowed": false
-    },
-    {
-      "id": "DocumentVault",
-      "cell": "files",
-      "kind": "core",
-      "path": "modules/files/DocumentVault",
-      "namespace": "FlexCrm\\Modules\\DocumentVault",
-      "depends_on": [],
-      "owns_schemas": ["files"],
-      "owns_prefixes": ["v_blobs", "v_drives", "v_nodes", "v_node_", "v_revisions", "v_uploads", "v_ai_", "ref_org_", "crm_entity_acl_", "doc_legal_holds"]
-    },
-    {
-      "id": "OfficeCollab",
-      "cell": "files",
-      "kind": "core",
-      "path": "modules/files/OfficeCollab",
-      "namespace": "FlexCrm\\Modules\\OfficeCollab",
-      "depends_on": ["DocumentVault"],
-      "owns_schemas": ["files"],
-      "owns_prefixes": ["v_collaboration_", "v_document_"]
-    },
-    {
-      "id": "Spreadsheets",
-      "cell": "files",
-      "kind": "core",
-      "path": "modules/files/Spreadsheets",
-      "namespace": "FlexCrm\\Modules\\Spreadsheets",
-      "depends_on": ["DocumentVault"],
-      "owns_schemas": ["files"],
-      "owns_prefixes": ["v_sheets_"]
-    },
-    {
-      "id": "DocumentTemplates",
-      "cell": "files",
-      "kind": "core",
-      "path": "modules/files/DocumentTemplates",
-      "namespace": "FlexCrm\\Modules\\DocumentTemplates",
-      "depends_on": ["DocumentVault"],
-      "owns_schemas": ["files"],
-      "owns_prefixes": ["doc_templates", "doc_template_versions", "doc_render_jobs"]
-    },
-    {
-      "id": "Audit",
-      "cell": "feed",
-      "kind": "core",
-      "path": "modules/feed/Audit",
-      "composer_package": "flexcrm/mod-audit",
-      "namespace": "FlexCrm\\Modules\\Audit",
-      "depends_on": ["Feed"],
-      "owns_schemas": ["audit"],
-      "owns_prefixes": ["sys_audit_", "audit_merkle_", "sys_erasure_", "webhook_"]
-    },
-    {
-      "id": "Notifications",
-      "cell": "messenger",
-      "kind": "core",
-      "path": "modules/messenger/Notifications",
-      "composer_package": "flexcrm/mod-notifications",
-      "namespace": "FlexCrm\\Modules\\Notifications",
-      "depends_on": [],
-      "owns_schemas": ["notifications"],
-      "owns_prefixes": ["ntf_"]
-    },
-    {
-      "id": "Messenger",
-      "cell": "messenger",
-      "kind": "core",
-      "path": "modules/messenger/Messenger",
-      "composer_package": "flexcrm/mod-messenger",
-      "namespace": "FlexCrm\\Modules\\Messenger",
-      "depends_on": ["Notifications"],
-      "owns_schemas": ["messenger"],
-      "owns_prefixes": [
-        "chatom_msg_",
-        "chatom_ent_",
-        "chatom_omni_",
-        "msg_channel_",
-        "msg_entity_",
-        "msg_member_",
-        "msg_thread_",
-        "msg_realtime_",
-        "msg_omnichannel_",
-        "msg_search_",
-        "msg_retention_",
-        "msg_attachment_",
-        "msg_wire_",
-        "msg_erasure_executions"
-      ]
-    },
-    {
-      "id": "Feed",
-      "cell": "feed",
-      "kind": "core",
-      "path": "modules/feed/Feed",
-      "composer_package": "flexcrm/mod-feed",
-      "namespace": "FlexCrm\\Modules\\Feed",
-      "depends_on": [],
-      "owns_schemas": ["feed"],
-      "owns_prefixes": ["sck_", "feed_", "activity_stream_"]
-    },
-    {
-      "id": "ExternalEgress",
-      "cell": "ai",
-      "kind": "core",
-      "path": "modules/ai/ExternalEgress",
-      "namespace": "FlexCrm\\Modules\\ExternalEgress",
-      "depends_on": [],
-      "owns_schemas": ["ai_pxm"],
-      "owns_prefixes": ["pxm_"]
-    },
-    {
-      "id": "KnowledgeRag",
-      "cell": "ai",
-      "kind": "core",
-      "path": "modules/ai/KnowledgeRag",
-      "namespace": "FlexCrm\\Modules\\KnowledgeRag",
-      "depends_on": [],
-      "owns_schemas": ["ai_knk", "ai"],
-      "owns_prefixes": ["ai_rag_", "ai_catalog_mounts", "knk_"]
-    },
-    {
-      "id": "AgentRuntime",
-      "cell": "ai",
-      "kind": "core",
-      "path": "modules/ai/AgentRuntime",
-      "namespace": "FlexCrm\\Modules\\AgentRuntime",
-      "depends_on": ["KnowledgeRag", "ExternalEgress"],
-      "owns_schemas": ["ai_agt", "ai"],
-      "owns_prefixes": ["ai_pii_", "ai_agent_", "ai_llm_", "ai_hitl_", "ai_tool_", "ai_taint_", "ai_stream_"]
-    },
-    {
-      "id": "OfficeAiBridge",
-      "cell": "ai",
-      "kind": "core",
-      "path": "modules/ai/OfficeAiBridge",
-      "namespace": "FlexCrm\\Modules\\OfficeAiBridge",
-      "depends_on": ["AgentRuntime"],
-      "owns_schemas": ["ai"],
-      "owns_prefixes": ["ai_office_"]
-    },
-    {
-      "id": "McpHub",
-      "cell": "ai",
-      "kind": "core",
-      "path": "modules/ai/McpHub",
-      "namespace": "FlexCrm\\Modules\\McpHub",
-      "depends_on": ["AgentRuntime", "KnowledgeRag", "OfficeAiBridge", "ExternalEgress"],
-      "owns_schemas": ["ai"],
-      "owns_prefixes": ["ai_mcp_"]
-    }
-  ]
 }

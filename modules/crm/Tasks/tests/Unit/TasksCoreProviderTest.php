@@ -16,7 +16,7 @@ use FlexChassis\Runtime\ScopeAncestrySqlGuard;
 use FlexChassis\Runtime\SqlGuardChain;
 use FlexChassis\Runtime\TenantSqlGuard;
 use FlexChassis\Wire\WireError;
-use FlexCrm\Modules\AccessControl\Contracts\AccessPipelinePort;
+use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
 use FlexCrm\Modules\Tasks\Application\Kpi\Ports\PerformanceRepository;
 use FlexCrm\Modules\Tasks\Application\Task\Ports\TaskDeadlineRepository;
 use FlexCrm\Modules\Tasks\Application\Task\Ports\TaskRepository;

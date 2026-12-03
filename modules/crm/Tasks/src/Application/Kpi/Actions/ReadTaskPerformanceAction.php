@@ -7,7 +7,7 @@ namespace FlexCrm\Modules\Tasks\Application\Kpi\Actions;
 use DateTimeImmutable;
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
 use FlexChassis\Kernel\Entitlements\TariffGatePort;
-use FlexCrm\Modules\AccessControl\Contracts\AccessPipelinePort;
+use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
 use FlexCrm\Modules\Tasks\Application\Kpi\Ports\PerformanceRepository;
 use FlexCrm\Modules\Tasks\Application\Kpi\Services\TaskPerformanceProjector;
 use FlexCrm\Modules\Tasks\Domain\Task\TaskRuleViolation;

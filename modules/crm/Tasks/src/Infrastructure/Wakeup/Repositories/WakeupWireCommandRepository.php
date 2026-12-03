@@ -9,7 +9,7 @@ use FlexChassis\Wire\Server\WireCommandStore;
 use FlexChassis\Wire\Server\WireReplayRace;
 use FlexChassis\Wire\WireError;
 use FlexChassis\Wire\WireResult;
-use FlexCrm\Modules\OrgStructure\Application\Ports\OrgDirectoryRepositoryPort;
+use FlexCrm\Modules\Organization\Application\Ports\OrgDirectoryRepositoryPort;
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
 use FlexCrm\Modules\Tasks\Application\Wakeup\Actions\ScheduleWakeupAction;
 use FlexCrm\Modules\Tasks\Application\Wakeup\WakeupWireCommandPort;

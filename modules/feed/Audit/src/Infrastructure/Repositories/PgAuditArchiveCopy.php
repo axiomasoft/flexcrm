@@ -105,14 +105,14 @@ final readonly class PgAuditArchiveCopy implements AuditArchiveCopy
         foreach ($fields as $key => $value) {
             array_push($args, '-v', "{$key}={$value}");
         }
-        if (!in_array($config['username'] ?? null, ['feed_maintenance', 'comms_social_maintenance'], true)
+        if (!in_array($config['username'] ?? null, ['feed_maintenance', 'feed_maintenance'], true)
             || !is_string($config['host'] ?? null) || !is_string($config['database'] ?? null)
             || str_contains($config['database'], '=') || str_starts_with($config['database'], 'postgres')) {
             throw new RuntimeException('Invalid audit COPY maintenance connection.');
         }
         $sql = <<<SQL
             BEGIN READ ONLY ISOLATION LEVEL REPEATABLE READ;
-            SELECT current_user IN ('feed_maintenance', 'comms_social_maintenance') AND current_setting('server_version_num')::int >= 190000
+            SELECT current_user IN ('feed_maintenance', 'feed_maintenance') AND current_setting('server_version_num')::int >= 190000
                 AND EXISTS (SELECT 1 FROM public.tenant_binding WHERE singleton AND protocol = :'protocol'
                     AND owner_id = :'owner' AND resource_ref = :'ref' AND incarnation = :'incarnation'
                     AND recovery_generation = :'recovery') AS admitted \\gset

@@ -123,7 +123,7 @@ final readonly class DigestDeliveryPipeline
     {
         $rows = $db->select(<<<'SQL'
             SELECT DISTINCT s.chatom_channel_id::text AS id
-            FROM comms.msg_entity_subscriptions s
+            FROM messenger.msg_entity_subscriptions s
             WHERE s.user_id = ? AND s.is_revoked = true
             SQL, [$recipientId]);
 

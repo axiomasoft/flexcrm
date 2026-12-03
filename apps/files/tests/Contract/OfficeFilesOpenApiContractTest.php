@@ -72,7 +72,7 @@ final class OfficeFilesOpenApiContractTest extends TestCase
                   "required": ["permissions", "active_role_required", "scope", "schema"],
                   "properties": {
                     "permissions": {"type": "array", "minItems": 1, "uniqueItems": true,
-                      "items": {"type": "string", "pattern": "^(office_files|node|drive)\\.[a-z_]+(?:\\.[a-z_]+)?$"}},
+                      "items": {"type": "string", "pattern": "^(files|node|drive)\\.[a-z_]+(?:\\.[a-z_]+)?$"}},
                     "active_role_required": {"const": true},
                     "scope": {"const": "company"},
                     "schema": {"const": "files"}
@@ -82,9 +82,9 @@ final class OfficeFilesOpenApiContractTest extends TestCase
                   "type": "object",
                   "required": ["slots", "exempts_super_admin"],
                   "properties": {
-                    "slots": {"type": "array", "uniqueItems": true, "contains": {"const": "base:plan"}},
+                    "slots": {"type": "array", "uniqueItems": true, "contains": {"const": "plan:base"}},
                     "exempts_super_admin": {"const": false},
-                    "feature_key": {"enum": ["vaulter.collab", "vaulter.sheets", "vaulter.doc_templates_pdf"]},
+                    "feature_key": {"enum": ["files.collab.enabled", "files.sheets.enabled", "files.templates.enabled"]},
                     "quota_key": {"const": "storage.active_bytes"}
                   }
                 }
@@ -129,7 +129,7 @@ final class OfficeFilesOpenApiContractTest extends TestCase
             }
             $tariff = $operation['x-tariff'];
             if (in_array($prefix, ['sheets', 'templates'], true)) {
-                self::assertSame($prefix === 'sheets' ? 'vaulter.sheets' : 'vaulter.doc_templates_pdf', $tariff['feature_key']);
+                self::assertSame($prefix === 'sheets' ? 'files.sheets.enabled' : 'files.templates.enabled', $tariff['feature_key']);
             }
             if (str_contains($route, '/uploads/')) {
                 self::assertContains('addon:storage', $tariff['slots']);

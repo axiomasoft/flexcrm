@@ -50,14 +50,14 @@ final readonly class PgAgentReplyRetention implements AgentReplyRetention
     private function prefix(string $space): string
     {
         $database = $this->database->connection('pgsql');
-        if ($database->transactionLevel() !== 0 || $database->getConfig('username') !== 'comms_social_worker') {
+        if ($database->transactionLevel() !== 0 || $database->getConfig('username') !== 'messenger_worker') {
             throw new LogicException('Reply retention requires the Comms worker outside a transaction.');
         }
 
         return match ($space) {
-            'default' => 'comms.chatom_msg',
-            'entity_discussions' => 'comms.chatom_ent',
-            'omnichannel' => 'comms.chatom_omni',
+            'default' => 'messenger.chatom_msg',
+            'entity_discussions' => 'messenger.chatom_ent',
+            'omnichannel' => 'messenger.chatom_omni',
             default => throw new LogicException('Unexpected Chatom retention space.'),
         };
     }

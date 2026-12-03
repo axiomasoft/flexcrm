@@ -1,0 +1,103 @@
+<?php
+
+declare(strict_types=1);
+
+namespace FlexCrm\Modules\Organization\Application\Actions;
+
+use Closure;
+use FlexCrm\Modules\Organization\Application\Ports\CustodyEffectStorePort;
+use FlexCrm\Modules\Organization\Application\Ports\CustodyIntentPort;
+use FlexCrm\Modules\Organization\Application\Ports\OrgTransactionPort;
+use FlexCrm\Modules\Organization\Application\Services\QuotaCustodyFence;
+use FlexCrm\Modules\Organization\Contracts\HttpProblemException;
+use FlexCrm\Modules\Organization\Domain\OrgIdentifier;
+use InvalidArgumentException;
+
+final readonly class AcquireQuotaCustodyAction
+{
+    private QuotaCustodyFence $fence;
+
+    public function __construct(
+        private OrgTransactionPort $transactions,
+        private CustodyEffectStorePort $effects,
+        CustodyIntentPort $intents,
+        ?QuotaCustodyFence $fence = null,
+    ) {
+        $this->fence = $fence ?? new QuotaCustodyFence($transactions, $effects, $intents);
+    }
+
+    /**
+     * @param  array<string, mixed>  $claims
+     * @param  Closure(string): void  $stageLocal
+     * @param  Closure(string, string): void  $finalizeLocal
+     */
+    public function execute(
+        array $claims,
+        string $key,
+        string $metric,
+        ?string $holder,
+        string $localInputDigest,
+        Closure $stageLocal,
+        Closure $finalizeLocal,
+        ?Closure $remainingMs = null,
+    ): bool {
+        $this->effects->refuseInsideTransaction();
+        $ctx = $this->effects->validateClaims($claims);
+        if (($holder === null ? $metric !== 'org.companies.max' : !OrgIdentifier::isUuidV7($holder))
+            || preg_match('/\A[A-Za-z0-9:._-]{1,128}\z/', $key) !== 1
+            || !in_array($metric, ['org.seats.max', 'org.companies.max'], true)) {
+            throw new InvalidArgumentException('Invalid tenant occupancy operation.');
+        }
+
+        $seat = $metric === 'org.seats.max';
+        $acquire = $seat ? 'cp.quotas.acquire_seat' : 'cp.quotas.acquire_capacity';
+        $release = $seat ? 'cp.quotas.release_seat' : 'cp.quotas.release_capacity';
+        $holderField = $seat ? 'seat_holder_id' : 'resource_id';
+        $scopeInput = ['account_id' => $ctx['account_id'], 'metric_key' => $metric];
+        $durable = $scopeInput + [$holderField => $holder, 'local_input_digest' => $localInputDigest];
+
+        $record = $this->transactions->run(function () use ($ctx, $acquire, $key, $durable, $stageLocal): array {
+            $effect = $this->fence->lockEffect($ctx, $acquire, $key, $durable);
+            if ($effect['status'] === 'pending_local') {
+                $stageLocal($effect['operation_id']);
+                $this->fence->transition($effect, 'submitting', data: $durable);
+            }
+
+            return $effect;
+        });
+
+        if ($record['status'] === 'completed') {
+            return false;
+        }
+        if ($record['status'] === 'failed') {
+            throw $record['remote_status'] === 402
+                ? new HttpProblemException('quota_exceeded', 402)
+                : new HttpProblemException('custody_failed', 409);
+        }
+
+        $holder ??= $record['operation_id'];
+        $input = $scopeInput + [$holderField => $holder];
+        $reply = $this->effects->sendQuotaCommand(
+            $acquire, $ctx['claims'], $record['operation_id'], $seat ? $input : $input + ['delta' => 1], $remainingMs,
+        );
+        if ($reply['outcome'] === 'not_applied' && $reply['status'] === 402 && $reply['error_code'] === 'quota_exceeded') {
+            $this->transactions->run(function () use ($ctx, $acquire, $key, $durable, $reply): void {
+                $effect = $this->fence->lockEffect($ctx, $acquire, $key, $durable);
+                if ($effect['status'] === 'submitting') {
+                    $this->fence->transition($effect, 'failed', $reply, error: 'quota_exceeded');
+                }
+            });
+            throw new HttpProblemException('quota_exceeded', 402);
+        }
+        if ($reply['outcome'] === 'not_applied' && $reply['error_code'] === 'command_in_progress') {
+            throw new HttpProblemException('command_in_progress', 409, true);
+        }
+        $allocation = $reply['data']['allocation_ref'] ?? null;
+        if ($reply['outcome'] !== 'applied' || ($reply['data'][$holderField] ?? null) !== $holder
+            || !is_string($allocation) || !QuotaCustodyFence::isAllocation($allocation)) {
+            throw new HttpProblemException('control_plane_unavailable', 503, true);
+        }
+
+        return $this->fence->finalizeOrCompensate($ctx, $acquire, $release, $key, $durable, $input, $allocation, $reply, $finalizeLocal);
+    }
+}

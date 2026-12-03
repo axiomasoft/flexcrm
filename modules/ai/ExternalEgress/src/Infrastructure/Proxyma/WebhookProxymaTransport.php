@@ -47,7 +47,7 @@ final readonly class WebhookProxymaTransport implements WebhookEgressPort
         $safe = new SafeUrl($url);
         $tenant = new TenantKey($call->context->accountId.':'.$call->context->companyId);
         $key = $call->idempotencyKey ?? throw new InvalidArgumentException('A webhook idempotency key is required.');
-        $delivery = $headers['X-FlexCrm-Delivery-Id'];
+        $delivery = $headers['FlexCrm-Delivery-Id'];
         $db = $this->connections->connection('tenant_ai_pxm');
         $receipts = new WebhookDeliveryRepository($db);
         $known = $receipts->existing($tenant->value, $delivery, $key, $call->inputHash->value);
@@ -55,7 +55,7 @@ final readonly class WebhookProxymaTransport implements WebhookEgressPort
             return $known;
         }
 
-        $timestamp = (int) $headers['X-FlexCrm-Webhook-Timestamp'];
+        $timestamp = (int) $headers['FlexCrm-Webhook-Timestamp'];
         if (abs(time() - $timestamp) >= 300) {
             throw new WireError('webhook_timestamp_expired', 422, 'The webhook signature timestamp has expired.');
         }

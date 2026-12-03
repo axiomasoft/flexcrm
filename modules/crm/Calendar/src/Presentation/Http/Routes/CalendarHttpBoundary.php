@@ -7,7 +7,7 @@ namespace FlexCrm\Modules\Calendar\Presentation\Http\Routes;
 use Closure;
 use FlexChassis\Wire\WireError;
 use FlexCrm\Modules\Calendar\Domain\CalendarProblem;
-use FlexCrm\Modules\Crm\Contracts\CrmProblem;
+use FlexCrm\Modules\Sales\Contracts\CrmProblem;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;

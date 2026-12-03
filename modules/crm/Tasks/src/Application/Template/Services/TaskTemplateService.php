@@ -6,8 +6,8 @@ namespace FlexCrm\Modules\Tasks\Application\Template\Services;
 
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
 use FlexChassis\Kernel\Entitlements\LocalEntityCapPort;
-use FlexCrm\Modules\AccessControl\Contracts\AccessPipelinePort;
-use FlexCrm\Modules\AccessControl\Contracts\FieldPolicyEnforcerPort;
+use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
+use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcerPort;
 use FlexCrm\Modules\Tasks\Application\Task\Services\TaskAccess;
 use FlexCrm\Modules\Tasks\Application\Template\Ports\TaskTemplateRepository;
 use FlexCrm\Modules\Tasks\Domain\Task\TaskRuleViolation;

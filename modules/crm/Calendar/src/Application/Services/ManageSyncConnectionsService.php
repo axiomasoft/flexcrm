@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\Calendar\Application\Services;
 
 use DateTimeImmutable;
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexCrm\Modules\AccessControl\Contracts\AccessPipelinePort;
+use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
 use FlexCrm\Modules\Calendar\Contracts\CalendarQueryPort;
 use FlexCrm\Modules\Calendar\Contracts\CalendarSyncStore;
 use FlexCrm\Modules\Calendar\Domain\CalendarAclResolver as Acl;

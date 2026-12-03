@@ -19,7 +19,7 @@ require __DIR__.'/integration-bootstrap.php';
 ['connection' => $config, 'binding' => $data] = json_decode(stream_get_contents(STDIN), true, flags: JSON_THROW_ON_ERROR);
 $pdo = (new PostgresConnector())->connect($config);
 $db = new PostgresConnection($pdo, $config['database'], '', $config);
-if ($db->scalar('SELECT current_user') !== 'comms_social_runtime') {
+if ($db->scalar('SELECT current_user') !== 'feed_runtime') {
     throw new RuntimeException('Unexpected archive qualification writer role.');
 }
 $db->statement("SET lock_timeout = '50ms'");

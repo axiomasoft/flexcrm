@@ -19,7 +19,7 @@ use FlexCrm\Modules\Feed\Contracts\FeedPost;
 use FlexCrm\Modules\Feed\Domain\{AckReminder, FeedAccess};
 use FlexCrm\Modules\Feed\Infrastructure\Outbox\FeedWorker;
 use FlexCrm\Modules\Feed\Infrastructure\Wire\{FeedWireClient, WireReminderWakeups};
-use FlexCrm\Modules\OrgStructure\Application\Ports\OrgDirectoryRepositoryPort;
+use FlexCrm\Modules\Organization\Application\Ports\OrgDirectoryRepositoryPort;
 use FlexCrm\Modules\Tasks\Application\Wakeup\Actions\{ExecuteWakeupAction, ScheduleWakeupAction};
 use FlexCrm\Modules\Tasks\Domain\Wakeup\WakeupTypeRegistry;
 use FlexCrm\Modules\Tasks\Infrastructure\Wakeup\Repositories\{PgWakeupRepository, PublishWakeupDueHandler, WakeupClaimer, WakeupWireCommandRepository};
@@ -47,11 +47,11 @@ final class SocAckReminderWakeupTest extends ServiceComponentTestCase
         $published = new DateTimeImmutable('-8 days', new \DateTimeZone('UTC'));
         $this->app->make(FeedTransaction::class)->run($scope, function () use ($principal, $db, $post, $recipient, $published): void {
             $stamp = $published->format(DATE_ATOM);
-            $db->insert("INSERT INTO social.feed_post_meta
+            $db->insert("INSERT INTO feed.feed_post_meta
                 (post_id, company_id, surface_kind, surface_target_id, kind, requires_ack, author_id, published_at)
                 VALUES (?, ?, 'company.feed', ?, 'announcement', true, ?, ?)",
                 [$post->id, $principal->companyId(), $principal->companyId(), $principal->actorId(), $stamp]);
-            $db->table('social.feed_announcement_targets')->insert([
+            $db->table('feed.feed_announcement_targets')->insert([
                 'post_id' => $post->id, 'company_id' => $principal->companyId(), 'user_id' => $recipient, 'enrolled_at' => $stamp,
             ]);
         });
@@ -65,7 +65,7 @@ final class SocAckReminderWakeupTest extends ServiceComponentTestCase
 
         $crmRuntime = FeedPostgresFixture::connect($db, 'crm_core_runtime');
         $crmWorker = FeedPostgresFixture::connect($db, 'crm_core_worker');
-        $commsWorker = FeedPostgresFixture::connect($db, 'comms_social_worker');
+        $commsWorker = FeedPostgresFixture::connect($db, 'feed_worker');
         $admin = FeedPostgresFixture::connect($db, (string) getenv('TEST_PGUSERNAME'), admin: true);
         $access = new FeedAccess($scope, $principal->capabilities, array_replace(WireFixture::claims(), [
             'issuer_cell' => 'comms', 'account_id' => $scope->accountId, 'incarnation' => $scope->incarnation,
@@ -98,7 +98,7 @@ final class SocAckReminderWakeupTest extends ServiceComponentTestCase
         $original = $manager->connection('pgsql');
         $manager->setDefaultConnection('pgsql');
         $workerConfig = array_replace($original->getConfig(), [
-            'username' => 'comms_social_worker',
+            'username' => 'feed_worker',
             'password' => getenv('FLEXCRM_DB_PASSWORD_COMMS_SOCIAL_WORKER'),
         ]);
         $config = $this->app->make('config');

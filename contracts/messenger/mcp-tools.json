@@ -1,457 +1,454 @@
 [
     {
-        "schema_version": 1,
-        "name": "comms.list_channels",
-        "wire_name": "comms_list_channels",
-        "module": "comms",
-        "owner_cell": "messenger",
-        "description": "List Messenger channels visible to the admitted principal.",
-        "pinned": false,
-        "deferred": true,
         "cache_scope": "none",
-        "read_only": true,
+        "contract_hash": "jcs-sha256-v1:031d640d39b3c902b31e05d795822aef38514addd405ac41fa439dc791409480",
+        "deferred": true,
+        "description": "List Messenger channels visible to the admitted principal.",
         "destructive": false,
         "idempotent": true,
-        "requires_confirmation": false,
-        "tariff_slot": "plan",
-        "required_permissions": [
-            "comms.channel.read"
-        ],
         "input_schema": {
-            "type": "object",
             "additionalProperties": false,
             "properties": {
                 "cursor": {
-                    "type": "string",
+                    "maxLength": 512,
                     "minLength": 1,
-                    "maxLength": 512
+                    "type": "string"
                 },
                 "limit": {
-                    "type": "integer",
+                    "maximum": 50,
                     "minimum": 1,
-                    "maximum": 50
+                    "type": "integer"
                 }
             },
-            "required": []
+            "required": [],
+            "type": "object"
         },
+        "module": "messenger",
+        "name": "messenger_list_channels",
         "output_schema": {
             "type": "object"
         },
-        "contract_hash": "jcs-sha256-v1:ded75ab7fdc17f4d71b0c0fce12ff7c73a11b07e35c12a9544a7661a0da288c7"
+        "owner_cell": "messenger",
+        "pinned": false,
+        "read_only": true,
+        "required_permissions": [
+            "messenger.channel.read"
+        ],
+        "requires_confirmation": false,
+        "schema_version": 1,
+        "tariff_slot": "plan:base",
+        "wire_name": "messenger_list_channels",
+        "x-flexcrm-logical-tool": "comms.list_channels"
     },
     {
-        "schema_version": 1,
-        "name": "comms.read_messages",
-        "wire_name": "comms_read_messages",
-        "module": "comms",
-        "owner_cell": "messenger",
-        "description": "Read authorized channel messages with PII masked.",
-        "pinned": false,
-        "deferred": true,
         "cache_scope": "none",
-        "read_only": true,
+        "contract_hash": "jcs-sha256-v1:2220fdd6683c7b12a65a8822ac525b29f41cedf08171bdfabe71e8a53132cf10",
+        "deferred": true,
+        "description": "Read authorized channel messages with PII masked.",
         "destructive": false,
         "idempotent": true,
-        "requires_confirmation": false,
-        "tariff_slot": "plan",
-        "required_permissions": [
-            "comms.channel.read"
-        ],
         "input_schema": {
-            "type": "object",
             "additionalProperties": false,
             "properties": {
+                "channel_id": {
+                    "format": "uuid",
+                    "type": "string"
+                },
                 "cursor": {
-                    "type": "string",
+                    "maxLength": 512,
                     "minLength": 1,
-                    "maxLength": 512
+                    "type": "string"
                 },
                 "limit": {
-                    "type": "integer",
+                    "maximum": 50,
                     "minimum": 1,
-                    "maximum": 50
-                },
-                "channel_id": {
-                    "type": "string",
-                    "format": "uuid"
+                    "type": "integer"
                 }
             },
             "required": [
                 "channel_id"
-            ]
+            ],
+            "type": "object"
         },
+        "module": "messenger",
+        "name": "messenger_read_messages",
         "output_schema": {
             "type": "object"
         },
-        "contract_hash": "jcs-sha256-v1:af014337fca3b9efa69039da302951d18827dcc361e166d63bb919f246bca555"
+        "owner_cell": "messenger",
+        "pinned": false,
+        "read_only": true,
+        "required_permissions": [
+            "messenger.channel.read"
+        ],
+        "requires_confirmation": false,
+        "schema_version": 1,
+        "tariff_slot": "plan:base",
+        "wire_name": "messenger_read_messages",
+        "x-flexcrm-logical-tool": "comms.read_messages"
     },
     {
-        "schema_version": 1,
-        "name": "comms.search_messages",
-        "wire_name": "comms_search_messages",
-        "module": "comms",
-        "owner_cell": "messenger",
-        "description": "Search messages with live channel access filtering and PII masking.",
-        "pinned": false,
-        "deferred": true,
         "cache_scope": "none",
-        "read_only": true,
+        "contract_hash": "jcs-sha256-v1:8d19e6d35a017809514aedae2152cfc3427267bf173672b30eda5b0923fb369a",
+        "deferred": true,
+        "description": "Search messages with live channel access filtering and PII masking.",
         "destructive": false,
         "idempotent": true,
-        "requires_confirmation": false,
-        "tariff_slot": "plan",
-        "required_permissions": [
-            "comms.channel.read"
-        ],
         "input_schema": {
-            "type": "object",
             "additionalProperties": false,
             "properties": {
                 "cursor": {
-                    "type": "string",
+                    "maxLength": 512,
                     "minLength": 1,
-                    "maxLength": 512
+                    "type": "string"
                 },
                 "limit": {
-                    "type": "integer",
+                    "maximum": 50,
                     "minimum": 1,
-                    "maximum": 50
+                    "type": "integer"
                 },
                 "query": {
-                    "type": "string",
+                    "maxLength": 500,
                     "minLength": 1,
-                    "maxLength": 500
+                    "type": "string"
                 }
             },
             "required": [
                 "query"
-            ]
+            ],
+            "type": "object"
         },
+        "module": "messenger",
+        "name": "messenger_search_messages",
         "output_schema": {
             "type": "object"
         },
-        "contract_hash": "jcs-sha256-v1:55a5a21df3fe209d694dbcd622dd23cff9d20dd7ebdb8fb4393bb2f757698028"
+        "owner_cell": "messenger",
+        "pinned": false,
+        "read_only": true,
+        "required_permissions": [
+            "messenger.channel.read"
+        ],
+        "requires_confirmation": false,
+        "schema_version": 1,
+        "tariff_slot": "plan:base",
+        "wire_name": "messenger_search_messages",
+        "x-flexcrm-logical-tool": "comms.search_messages"
     },
     {
-        "schema_version": 1,
-        "name": "comms.get_entity_discussion",
-        "wire_name": "comms_get_entity_discussion",
-        "module": "comms",
-        "owner_cell": "messenger",
-        "description": "Read an authorized discussion linked to a CRM entity.",
-        "pinned": false,
-        "deferred": true,
         "cache_scope": "none",
-        "read_only": true,
+        "contract_hash": "jcs-sha256-v1:3d34d472832a805149dccbf349937fe8fa5e8533acf2bfaf69872c665b62bf69",
+        "deferred": true,
+        "description": "Read an authorized discussion linked to a CRM entity.",
         "destructive": false,
         "idempotent": true,
-        "requires_confirmation": false,
-        "tariff_slot": "plan",
-        "required_permissions": [
-            "comms.channel.read"
-        ],
         "input_schema": {
-            "type": "object",
             "additionalProperties": false,
             "properties": {
-                "entity_type": {
-                    "type": "string",
+                "cursor": {
+                    "maxLength": 512,
                     "minLength": 1,
-                    "maxLength": 32
+                    "type": "string"
                 },
                 "entity_id": {
-                    "type": "string",
-                    "format": "uuid"
+                    "format": "uuid",
+                    "type": "string"
                 },
-                "cursor": {
-                    "type": "string",
+                "entity_type": {
+                    "maxLength": 32,
                     "minLength": 1,
-                    "maxLength": 512
+                    "type": "string"
                 },
                 "limit": {
-                    "type": "integer",
+                    "maximum": 50,
                     "minimum": 1,
-                    "maximum": 50
+                    "type": "integer"
                 }
             },
             "required": [
                 "entity_type",
                 "entity_id"
-            ]
+            ],
+            "type": "object"
         },
+        "module": "messenger",
+        "name": "messenger_get_entity_discussion",
         "output_schema": {
             "type": "object"
         },
-        "contract_hash": "jcs-sha256-v1:619bc2650d424bd64d30b11b9ec498580a9219c868ba3bb7f5cfa4f7f639ca2e"
+        "owner_cell": "messenger",
+        "pinned": false,
+        "read_only": true,
+        "required_permissions": [
+            "messenger.channel.read"
+        ],
+        "requires_confirmation": false,
+        "schema_version": 1,
+        "tariff_slot": "plan:base",
+        "wire_name": "messenger_get_entity_discussion",
+        "x-flexcrm-logical-tool": "comms.get_entity_discussion"
     },
     {
-        "schema_version": 1,
-        "name": "comms.post_message",
-        "wire_name": "comms_post_message",
-        "module": "comms",
-        "owner_cell": "messenger",
-        "description": "Post a message in an authorized Messenger channel.",
-        "pinned": false,
-        "deferred": true,
         "cache_scope": "none",
-        "read_only": false,
+        "contract_hash": "jcs-sha256-v1:05e82a0541257f81d11bb5b3b25b868b73dfe2218263946bd1f0547f816a6a7f",
+        "deferred": true,
+        "description": "Post a message in an authorized Messenger channel.",
         "destructive": false,
         "idempotent": true,
-        "requires_confirmation": true,
-        "tariff_slot": "plan",
-        "required_permissions": [
-            "comms.channel.post"
-        ],
         "input_schema": {
-            "type": "object",
             "additionalProperties": false,
             "properties": {
-                "channel_id": {
-                    "type": "string",
-                    "format": "uuid"
-                },
                 "body": {
-                    "type": "string",
+                    "maxLength": 8192,
                     "minLength": 1,
-                    "maxLength": 8192
+                    "type": "string"
+                },
+                "channel_id": {
+                    "format": "uuid",
+                    "type": "string"
                 }
             },
             "required": [
                 "channel_id",
                 "body"
-            ]
+            ],
+            "type": "object"
         },
+        "module": "messenger",
+        "name": "messenger_post_message",
         "output_schema": {
             "type": "object"
         },
-        "contract_hash": "jcs-sha256-v1:a0a5c47260395b3c15ae050f41764294ddc24e4ca1bbf3d4131e8c5329a8816c"
+        "owner_cell": "messenger",
+        "pinned": false,
+        "read_only": false,
+        "required_permissions": [
+            "messenger.channel.post"
+        ],
+        "requires_confirmation": true,
+        "schema_version": 1,
+        "tariff_slot": "plan:base",
+        "wire_name": "messenger_post_message",
+        "x-flexcrm-logical-tool": "comms.post_message"
     },
     {
-        "schema_version": 1,
-        "name": "comms.open_direct",
-        "wire_name": "comms_open_direct",
-        "module": "comms",
-        "owner_cell": "messenger",
-        "description": "Open a direct channel with one admitted recipient.",
-        "pinned": false,
-        "deferred": true,
         "cache_scope": "none",
-        "read_only": false,
+        "contract_hash": "jcs-sha256-v1:d5d178542ac1c119263d932f7552e1e12d147399ead8657953a0a63494d056ff",
+        "deferred": true,
+        "description": "Open a direct channel with one admitted recipient.",
         "destructive": false,
         "idempotent": true,
-        "requires_confirmation": true,
-        "tariff_slot": "plan",
-        "required_permissions": [
-            "comms.channel.post"
-        ],
         "input_schema": {
-            "type": "object",
             "additionalProperties": false,
             "properties": {
                 "recipient_id": {
-                    "type": "string",
-                    "format": "uuid"
+                    "format": "uuid",
+                    "type": "string"
                 }
             },
             "required": [
                 "recipient_id"
-            ]
+            ],
+            "type": "object"
         },
+        "module": "messenger",
+        "name": "messenger_open_direct",
         "output_schema": {
             "type": "object"
         },
-        "contract_hash": "jcs-sha256-v1:8efdd7057854c71246c329348940622d3b7c3f5ef774a2034bf101cf74a1095e"
+        "owner_cell": "messenger",
+        "pinned": false,
+        "read_only": false,
+        "required_permissions": [
+            "messenger.channel.post"
+        ],
+        "requires_confirmation": true,
+        "schema_version": 1,
+        "tariff_slot": "plan:base",
+        "wire_name": "messenger_open_direct",
+        "x-flexcrm-logical-tool": "comms.open_direct"
     },
     {
-        "schema_version": 1,
-        "name": "comms.post_entity_comment",
-        "wire_name": "comms_post_entity_comment",
-        "module": "comms",
-        "owner_cell": "messenger",
-        "description": "Comment on an authorized CRM entity discussion.",
-        "pinned": false,
-        "deferred": true,
         "cache_scope": "none",
-        "read_only": false,
+        "contract_hash": "jcs-sha256-v1:bdcdb37f01fa8922cd18c65ca0ed284b9fd979d893bcc66310f9ab06dae80a4b",
+        "deferred": true,
+        "description": "Comment on an authorized CRM entity discussion.",
         "destructive": false,
         "idempotent": true,
-        "requires_confirmation": true,
-        "tariff_slot": "plan",
-        "required_permissions": [
-            "comms.channel.post"
-        ],
         "input_schema": {
-            "type": "object",
             "additionalProperties": false,
             "properties": {
-                "entity_type": {
-                    "type": "string",
+                "body": {
+                    "maxLength": 8192,
                     "minLength": 1,
-                    "maxLength": 32
+                    "type": "string"
                 },
                 "entity_id": {
-                    "type": "string",
-                    "format": "uuid"
+                    "format": "uuid",
+                    "type": "string"
                 },
-                "body": {
-                    "type": "string",
+                "entity_type": {
+                    "maxLength": 32,
                     "minLength": 1,
-                    "maxLength": 8192
+                    "type": "string"
                 }
             },
             "required": [
                 "entity_type",
                 "entity_id",
                 "body"
-            ]
+            ],
+            "type": "object"
         },
+        "module": "messenger",
+        "name": "messenger_post_entity_comment",
         "output_schema": {
             "type": "object"
         },
-        "contract_hash": "jcs-sha256-v1:4d708eba92241c44c9e3b657a9f6f274aff08c3a407c0e097e88f9613a0495b9"
+        "owner_cell": "messenger",
+        "pinned": false,
+        "read_only": false,
+        "required_permissions": [
+            "messenger.channel.post"
+        ],
+        "requires_confirmation": true,
+        "schema_version": 1,
+        "tariff_slot": "plan:base",
+        "wire_name": "messenger_post_entity_comment",
+        "x-flexcrm-logical-tool": "comms.post_entity_comment"
     },
     {
-        "schema_version": 1,
-        "name": "comms.post_omnichannel_whisper",
-        "wire_name": "comms_post_omnichannel_whisper",
-        "module": "comms",
-        "owner_cell": "messenger",
+        "cache_scope": "none",
+        "contract_hash": "jcs-sha256-v1:7a3497b6628b0dda6db865321b28bd8053355c63b8c69193297b117d2d9f2149",
+        "deferred": true,
         "description": "Post a private omnichannel whisper for staff.",
-        "pinned": false,
-        "deferred": true,
-        "cache_scope": "none",
-        "read_only": false,
         "destructive": false,
         "idempotent": true,
-        "requires_confirmation": true,
-        "tariff_slot": "plan",
-        "required_permissions": [
-            "comms.omnichannel.whisper"
-        ],
         "input_schema": {
-            "type": "object",
             "additionalProperties": false,
             "properties": {
                 "binding_id": {
-                    "type": "string",
-                    "format": "uuid"
+                    "format": "uuid",
+                    "type": "string"
                 },
                 "body": {
-                    "type": "string",
+                    "maxLength": 8192,
                     "minLength": 1,
-                    "maxLength": 8192
+                    "type": "string"
                 }
             },
             "required": [
                 "binding_id",
                 "body"
-            ]
+            ],
+            "type": "object"
         },
+        "module": "messenger",
+        "name": "messenger_post_omnichannel_whisper",
         "output_schema": {
             "type": "object"
         },
-        "contract_hash": "jcs-sha256-v1:a34ea85fde4a35134e8560c1fbb245cc6b8235e069bf8151dd750b217f45adba"
+        "owner_cell": "messenger",
+        "pinned": false,
+        "read_only": false,
+        "required_permissions": [
+            "messenger.omnichannel.whisper"
+        ],
+        "requires_confirmation": true,
+        "schema_version": 1,
+        "tariff_slot": "plan:base",
+        "wire_name": "messenger_post_omnichannel_whisper",
+        "x-flexcrm-logical-tool": "comms.post_omnichannel_whisper"
     },
     {
-        "schema_version": 1,
-        "name": "comms.send_omnichannel_reply",
-        "wire_name": "comms_send_omnichannel_reply",
-        "module": "comms",
-        "owner_cell": "messenger",
+        "cache_scope": "none",
+        "contract_hash": "jcs-sha256-v1:1e4a5ddee82e7ee7df1cf754b83adbd5c2ab0332788846880ae06029d20daafd",
+        "deferred": true,
         "description": "Send a confirmed external omnichannel reply.",
-        "pinned": false,
-        "deferred": true,
-        "cache_scope": "none",
-        "read_only": false,
         "destructive": false,
         "idempotent": true,
-        "requires_confirmation": true,
-        "tariff_slot": "plan",
-        "required_permissions": [
-            "comms.omnichannel.reply"
-        ],
         "input_schema": {
-            "type": "object",
             "additionalProperties": false,
             "properties": {
                 "binding_id": {
-                    "type": "string",
-                    "format": "uuid"
+                    "format": "uuid",
+                    "type": "string"
                 },
                 "body": {
-                    "type": "string",
+                    "maxLength": 8192,
                     "minLength": 1,
-                    "maxLength": 8192
+                    "type": "string"
                 }
             },
             "required": [
                 "binding_id",
                 "body"
-            ]
+            ],
+            "type": "object"
         },
+        "module": "messenger",
+        "name": "messenger_send_omnichannel_reply",
         "output_schema": {
             "type": "object"
         },
-        "contract_hash": "jcs-sha256-v1:a31d6c8053f675c31f9219b918eff3f7353dc5ffa101d954d2df3d2b58534ee6"
+        "owner_cell": "messenger",
+        "pinned": false,
+        "read_only": false,
+        "required_permissions": [
+            "messenger.omnichannel.reply"
+        ],
+        "requires_confirmation": true,
+        "schema_version": 1,
+        "tariff_slot": "plan:base",
+        "wire_name": "messenger_send_omnichannel_reply",
+        "x-flexcrm-logical-tool": "comms.send_omnichannel_reply"
     },
     {
-        "schema_version": 1,
-        "name": "comms.create_poll",
-        "wire_name": "comms_create_poll",
-        "module": "comms",
-        "owner_cell": "messenger",
-        "description": "Create a poll in an authorized Messenger channel.",
-        "pinned": false,
-        "deferred": true,
         "cache_scope": "none",
-        "read_only": false,
+        "contract_hash": "jcs-sha256-v1:92490d65e3718bd38834986dca60d78a76f2027ee913e95cec39a21ab155f18a",
+        "deferred": true,
+        "description": "Create a poll in an authorized Messenger channel.",
         "destructive": false,
         "idempotent": true,
-        "requires_confirmation": true,
-        "tariff_slot": "plan",
-        "required_permissions": [
-            "comms.channel.post"
-        ],
         "input_schema": {
-            "type": "object",
             "additionalProperties": false,
             "properties": {
-                "question": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 1024
-                },
-                "options": {
-                    "type": "array",
-                    "maxItems": 50,
-                    "items": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 512
-                    },
-                    "minItems": 2
-                },
-                "is_anonymous": {
-                    "type": "boolean"
-                },
                 "allow_multiple": {
                     "type": "boolean"
                 },
                 "allow_vote_change": {
                     "type": "boolean"
                 },
-                "k_anonymity_min": {
-                    "type": "integer",
-                    "minimum": 5,
-                    "maximum": 32767
+                "channel_id": {
+                    "format": "uuid",
+                    "type": "string"
                 },
                 "closes_at": {
-                    "type": "string",
-                    "format": "date-time"
+                    "format": "date-time",
+                    "type": "string"
                 },
-                "channel_id": {
-                    "type": "string",
-                    "format": "uuid"
+                "is_anonymous": {
+                    "type": "boolean"
+                },
+                "k_anonymity_min": {
+                    "maximum": 32767,
+                    "minimum": 5,
+                    "type": "integer"
+                },
+                "options": {
+                    "items": {
+                        "maxLength": 512,
+                        "minLength": 1,
+                        "type": "string"
+                    },
+                    "maxItems": 50,
+                    "minItems": 2,
+                    "type": "array"
+                },
+                "question": {
+                    "maxLength": 1024,
+                    "minLength": 1,
+                    "type": "string"
                 }
             },
             "required": [
@@ -460,173 +457,190 @@
                 "options",
                 "is_anonymous",
                 "closes_at"
-            ]
+            ],
+            "type": "object"
         },
+        "module": "messenger",
+        "name": "messenger_create_poll",
         "output_schema": {
             "type": "object"
         },
-        "contract_hash": "jcs-sha256-v1:bcd981eb29aca0a95757ac9ec142fbba1139070ea5497fb9ca3a2cd307d2055f"
+        "owner_cell": "messenger",
+        "pinned": false,
+        "read_only": false,
+        "required_permissions": [
+            "messenger.channel.post"
+        ],
+        "requires_confirmation": true,
+        "schema_version": 1,
+        "tariff_slot": "plan:base",
+        "wire_name": "messenger_create_poll",
+        "x-flexcrm-logical-tool": "comms.create_poll"
     },
     {
-        "schema_version": 1,
-        "name": "comms.write_agent_reply_slot",
-        "wire_name": "comms_write_agent_reply_slot",
-        "module": "comms",
-        "owner_cell": "messenger",
-        "description": "Write a reply to the single preallocated agent slot.",
-        "pinned": false,
-        "deferred": true,
         "cache_scope": "none",
-        "read_only": false,
+        "contract_hash": "jcs-sha256-v1:3539cd5f610bf93bfa7d77bf9e56695f88817dbfa265986f354fb1b74a2aa545",
+        "deferred": true,
+        "description": "Write a reply to the single preallocated agent slot.",
         "destructive": false,
         "idempotent": false,
-        "requires_confirmation": false,
-        "tariff_slot": "plan",
-        "required_permissions": [
-            "comms.channel.post"
-        ],
         "input_schema": {
-            "type": "object",
             "additionalProperties": false,
             "properties": {
-                "slot_id": {
-                    "type": "string",
-                    "format": "uuid"
-                },
                 "body": {
-                    "type": "string",
+                    "maxLength": 8192,
                     "minLength": 1,
-                    "maxLength": 8192
+                    "type": "string"
+                },
+                "slot_id": {
+                    "format": "uuid",
+                    "type": "string"
                 }
             },
             "required": [
                 "slot_id",
                 "body"
-            ]
+            ],
+            "type": "object"
         },
+        "module": "messenger",
+        "name": "messenger_write_agent_reply_slot",
         "output_schema": {
             "type": "object"
         },
-        "contract_hash": "jcs-sha256-v1:d99b7c3102d3f115abbc3a713f0829b1cec1c3eca95fc82adfce6555bf7c3a02"
+        "owner_cell": "messenger",
+        "pinned": false,
+        "read_only": false,
+        "required_permissions": [
+            "messenger.channel.post"
+        ],
+        "requires_confirmation": false,
+        "schema_version": 1,
+        "tariff_slot": "plan:base",
+        "wire_name": "messenger_write_agent_reply_slot",
+        "x-flexcrm-logical-tool": "comms.write_agent_reply_slot"
     },
     {
-        "schema_version": 1,
-        "name": "ntf.list_notifications",
-        "wire_name": "ntf_list_notifications",
-        "module": "ntf",
-        "owner_cell": "messenger",
-        "description": "List the principal’s notification inbox.",
-        "pinned": false,
-        "deferred": true,
         "cache_scope": "none",
-        "read_only": true,
+        "contract_hash": "jcs-sha256-v1:98a1b26f8cc55ae38a35696954bd02432f2ddca7a2fcb0cecf55aafb8be46254",
+        "deferred": true,
+        "description": "List the principal’s notification inbox.",
         "destructive": false,
         "idempotent": true,
-        "requires_confirmation": false,
-        "tariff_slot": "plan",
-        "required_permissions": [],
         "input_schema": {
-            "type": "object",
             "additionalProperties": false,
             "properties": {
                 "cursor": {
-                    "type": "string",
+                    "maxLength": 512,
                     "minLength": 1,
-                    "maxLength": 512
+                    "type": "string"
                 },
                 "limit": {
-                    "type": "integer",
+                    "maximum": 50,
                     "minimum": 1,
-                    "maximum": 50
+                    "type": "integer"
                 },
                 "unread_only": {
                     "type": "boolean"
                 }
             },
-            "required": []
+            "required": [],
+            "type": "object"
         },
+        "module": "notifications",
+        "name": "notifications_list_notifications",
         "output_schema": {
             "type": "object"
         },
-        "contract_hash": "jcs-sha256-v1:be4a9fb0d0a10f8e37301fbd44016d3a51d22e642bed370a88bd9e4ba18178b8"
+        "owner_cell": "messenger",
+        "pinned": false,
+        "read_only": true,
+        "required_permissions": [],
+        "requires_confirmation": false,
+        "schema_version": 1,
+        "tariff_slot": "plan:base",
+        "wire_name": "notifications_list_notifications",
+        "x-flexcrm-logical-tool": "ntf.list_notifications"
     },
     {
-        "schema_version": 1,
-        "name": "ntf.mark_read",
-        "wire_name": "ntf_mark_read",
-        "module": "ntf",
-        "owner_cell": "messenger",
-        "description": "Mark one notification in the principal’s inbox as read.",
-        "pinned": false,
-        "deferred": true,
         "cache_scope": "none",
-        "read_only": false,
+        "contract_hash": "jcs-sha256-v1:b390baf2a0fa97ac32387f9e6306a2d1155090948f40ab79776daabc3ed59f9f",
+        "deferred": true,
+        "description": "Mark one notification in the principal’s inbox as read.",
         "destructive": false,
         "idempotent": false,
-        "requires_confirmation": false,
-        "tariff_slot": "plan",
-        "required_permissions": [],
         "input_schema": {
-            "type": "object",
             "additionalProperties": false,
             "properties": {
                 "notification_id": {
-                    "type": "string",
-                    "format": "uuid"
+                    "format": "uuid",
+                    "type": "string"
                 }
             },
             "required": [
                 "notification_id"
-            ]
+            ],
+            "type": "object"
         },
+        "module": "notifications",
+        "name": "notifications_mark_read",
         "output_schema": {
             "type": "object"
         },
-        "contract_hash": "jcs-sha256-v1:29360e4e55fa53ee346ba4811a3f8d2e505e5ddcb79f448e918cf09eef8cd6d8"
+        "owner_cell": "messenger",
+        "pinned": false,
+        "read_only": false,
+        "required_permissions": [],
+        "requires_confirmation": false,
+        "schema_version": 1,
+        "tariff_slot": "plan:base",
+        "wire_name": "notifications_mark_read",
+        "x-flexcrm-logical-tool": "ntf.mark_read"
     },
     {
-        "schema_version": 1,
-        "name": "ntf.update_preferences",
-        "wire_name": "ntf_update_preferences",
-        "module": "ntf",
-        "owner_cell": "messenger",
-        "description": "Update one channel preference of the admitted principal.",
-        "pinned": false,
-        "deferred": true,
         "cache_scope": "none",
-        "read_only": false,
+        "contract_hash": "jcs-sha256-v1:ee50e827740101703fe0f9c4ab864a1cbd445b4d2b585d226f9ba67ee4a65b3d",
+        "deferred": true,
+        "description": "Update one channel preference of the admitted principal.",
         "destructive": false,
         "idempotent": false,
-        "requires_confirmation": false,
-        "tariff_slot": "plan",
-        "required_permissions": [],
         "input_schema": {
-            "type": "object",
             "additionalProperties": false,
             "properties": {
-                "event_type": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 128
-                },
                 "channel": {
-                    "type": "string",
+                    "maxLength": 32,
                     "minLength": 1,
-                    "maxLength": 32
+                    "type": "string"
                 },
                 "enabled": {
                     "type": "boolean"
+                },
+                "event_type": {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
                 }
             },
             "required": [
                 "event_type",
                 "channel",
                 "enabled"
-            ]
+            ],
+            "type": "object"
         },
+        "module": "notifications",
+        "name": "notifications_update_preferences",
         "output_schema": {
             "type": "object"
         },
-        "contract_hash": "jcs-sha256-v1:437b9ce3ab964c7ac93ddf3069329462d90847a32981eca47df2c46658b66586"
+        "owner_cell": "messenger",
+        "pinned": false,
+        "read_only": false,
+        "required_permissions": [],
+        "requires_confirmation": false,
+        "schema_version": 1,
+        "tariff_slot": "plan:base",
+        "wire_name": "notifications_update_preferences",
+        "x-flexcrm-logical-tool": "ntf.update_preferences"
     }
 ]

@@ -1,5 +1,5 @@
 {
-    "name": "flexcrm/ai-metering",
+    "name": "flexcrm/mod-ai-metering",
     "description": "Central AI credit admission, dispatch fencing, and settlement",
     "type": "library",
     "license": "proprietary",

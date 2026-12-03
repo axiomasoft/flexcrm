@@ -179,12 +179,12 @@ final class NotificationHttpTest extends NotificationDatabaseTestCase
         $db = $this->runtimeConnection();
         $message = Uuid::uuid7()->toString();
         TenantSqlTransaction::run($db, $scope, static function () use ($db, $scope, $channel, $message): void {
-            $db->table('comms.chatom_msg_messages')->insert([
+            $db->table('messenger.chatom_msg_messages')->insert([
                 'id' => $message, 'channel_id' => $channel, 'position' => 1, 'position_source' => 'commit',
                 'sender_type' => 'user', 'sender_id' => $scope->actorId, 'type' => 'regular', 'status' => 'sent',
                 'content' => '{}', 'body' => 'Private message', 'created_at' => now(), 'updated_at' => now(),
             ]);
-            $db->table('comms.msg_search_index')->insert([
+            $db->table('messenger.msg_search_index')->insert([
                 'message_id' => $message, 'company_id' => $scope->scopeId, 'space_key' => 'messenger',
                 'chatom_channel_id' => $channel, 'sender_id' => $scope->actorId, 'visibility_scope' => 'company_dm',
                 'message_visibility' => 'internal_team', 'body_normalized' => 'Private message', 'message_created_at' => now(),
@@ -197,7 +197,7 @@ final class NotificationHttpTest extends NotificationDatabaseTestCase
     private function rotate(ScopeContext $scope, string $channel): void
     {
         $db = $this->runtimeConnection();
-        self::assertSame(1, TenantSqlTransaction::run($db, $scope, fn () => $db->table('comms.msg_channel_scopes')
+        self::assertSame(1, TenantSqlTransaction::run($db, $scope, fn () => $db->table('messenger.msg_channel_scopes')
             ->where('chatom_channel_id', $channel)->update(['acl_version' => 2])));
     }
 

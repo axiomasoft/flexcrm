@@ -50,7 +50,7 @@ final class KnowledgeRagContractTest extends TestCase
         self::assertEquals(RagWireController::ROUTES, $routes);
 
         $tools = json_decode(file_get_contents($contracts.'knowledge-mcp-tools.json'), true, flags: JSON_THROW_ON_ERROR);
-        self::assertSame(['kb.search_chunks', 'kb.search_catalogs', 'kb.disclose_evidence'], array_column($tools, 'name'));
+        self::assertSame(['knowledge_search_chunks', 'knowledge_search_catalogs', 'knowledge_disclose_evidence'], array_column($tools, 'name'));
         foreach ($tools as $tool) {
             self::assertSame('read', $tool['risk_class']);
             self::assertFalse($tool['input_schema']['additionalProperties']);

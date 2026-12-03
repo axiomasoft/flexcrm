@@ -12,17 +12,17 @@ use FlexChassis\Wire\Signing\WireContext;
 use FlexChassis\Wire\Tests\Support\WireFixture;
 use FlexChassis\Wire\WireOperation;
 use FlexChassis\Wire\WireProtocol;
-use FlexCrm\Modules\GlobalIdentity\Contracts\SignedIdentityTokens;
-use FlexCrm\Modules\GlobalIdentity\Contracts\SigningKeys;
-use FlexCrm\Modules\GlobalIdentity\Contracts\TenantInvitationAcceptor;
-use FlexCrm\Modules\GlobalIdentity\Domain\IdentityProblem;
-use FlexCrm\Modules\GlobalIdentity\Infrastructure\Ed25519TokenCodec;
-use FlexCrm\Modules\GlobalIdentity\Infrastructure\IdentityDatabase;
-use FlexCrm\Modules\GlobalIdentity\Infrastructure\IdentityEvents;
-use FlexCrm\Modules\GlobalIdentity\Infrastructure\IdentityService;
-use FlexCrm\Modules\GlobalIdentity\Infrastructure\InvitationService;
-use FlexCrm\Modules\OrgStructure\Application\Ports\OrgTransactionPort;
-use FlexCrm\Modules\OrgStructure\Infrastructure\Persistence\PgConnectionResolver;
+use FlexCrm\Modules\Identity\Contracts\SignedIdentityTokens;
+use FlexCrm\Modules\Identity\Contracts\SigningKeys;
+use FlexCrm\Modules\Identity\Contracts\TenantInvitationAcceptor;
+use FlexCrm\Modules\Identity\Domain\IdentityProblem;
+use FlexCrm\Modules\Identity\Infrastructure\Ed25519TokenCodec;
+use FlexCrm\Modules\Identity\Infrastructure\IdentityDatabase;
+use FlexCrm\Modules\Identity\Infrastructure\IdentityEvents;
+use FlexCrm\Modules\Identity\Infrastructure\IdentityService;
+use FlexCrm\Modules\Identity\Infrastructure\InvitationService;
+use FlexCrm\Modules\Organization\Application\Ports\OrgTransactionPort;
+use FlexCrm\Modules\Organization\Infrastructure\Persistence\PgConnectionResolver;
 use Illuminate\Http\Request;
 use PHPUnit\Framework\Attributes\Group;
 use Symfony\Component\HttpFoundation\Response;
@@ -37,9 +37,9 @@ final class InvitationTransportH4Test extends OrgHttpPostgresTestCase
         $central = $this->controlDatabase();
         $root = dirname(__DIR__, 5);
         spl_autoload_register(static function (string $class) use ($root): void {
-            $prefix = 'FlexCrm\\Modules\\GlobalIdentity\\';
+            $prefix = 'FlexCrm\Modules\Identity\\';
             if (str_starts_with($class, $prefix)) {
-                $file = $root.'/modules/central/GlobalIdentity/src/'.str_replace('\\', '/', substr($class, strlen($prefix))).'.php';
+                $file = $root.'/modules/central/Identity/src/'.str_replace('\\', '/', substr($class, strlen($prefix))).'.php';
                 if (is_file($file)) {
                     require_once $file;
                 }
@@ -52,7 +52,7 @@ final class InvitationTransportH4Test extends OrgHttpPostgresTestCase
         $this->app['config']->set('database.connections.control_plane', $config);
         $migrations = [
             $root.'/apps/central/database/migrations/2026_01_01_000001_create_control_plane_provisioning_and_identity_tables.php',
-            $root.'/modules/central/GlobalIdentity/src/Infrastructure/Migrations/2026_01_01_000003_add_global_identity_auth_state.php',
+            $root.'/modules/central/Identity/src/Infrastructure/Migrations/2026_01_01_000003_add_global_identity_auth_state.php',
         ];
         foreach ($migrations as $path) {
             $migration = require $path;

@@ -1,5 +1,5 @@
 {
-    "name": "flexcrm/agent-runtime",
+    "name": "flexcrm/mod-agent-runtime",
     "description": "FlexCRM agent authorization, confirmation and model security boundaries",
     "type": "library",
     "license": "proprietary",

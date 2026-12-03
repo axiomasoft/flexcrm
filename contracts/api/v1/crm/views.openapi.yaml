@@ -8,7 +8,7 @@ paths:
       operationId: listSavedViewRecords
       summary: List saved view records
       x-azguard:
-        permissions: ['tsk.task.view', 'sp.{slug}.view']
+        permissions: ['tasks.task.view', 'smart_process.{slug}.view']
         transaction_level: 0
         permission_for_entity: true
         entity_view_required: true

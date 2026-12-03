@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Tests\Crm\Qualification;
 
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexCrm\Modules\AccessControl\Contracts\AccessPipelinePort;
+use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
 use FlexCrm\Modules\Attendance\Domain\T13TimesheetAggregator;
 use FlexCrm\Modules\Calendar\Application\Services\BookResourceHandler;
 use FlexCrm\Modules\Calendar\Application\Services\CalendarWakeupScheduler;

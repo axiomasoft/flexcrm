@@ -2213,7 +2213,7 @@
             "time": "2026-11-22T16:52:20+00:00"
         },
         {
-            "name": "flexcrm/attendance-module",
+            "name": "flexcrm/mod-attendance",
             "version": "dev-flexcrm/candidate-E0.3",
             "dist": {
                 "type": "path",
@@ -2245,7 +2245,7 @@
             }
         },
         {
-            "name": "flexcrm/calendar-module",
+            "name": "flexcrm/mod-calendar",
             "version": "dev-flexcrm/candidate-E0.3",
             "dist": {
                 "type": "path",
@@ -2281,7 +2281,7 @@
             }
         },
         {
-            "name": "flexcrm/construction",
+            "name": "flexcrm/vertical-construction",
             "version": "1.0.0",
             "dist": {
                 "type": "path",
@@ -2315,11 +2315,11 @@
             }
         },
         {
-            "name": "flexcrm/crm-module",
+            "name": "flexcrm/mod-sales",
             "version": "dev-flexcrm/candidate-E0.3",
             "dist": {
                 "type": "path",
-                "url": "../../modules/crm/Crm",
+                "url": "../../modules/crm/Sales",
                 "reference": "bbfe2bcc8c6134a87661372e3327fad086f287ea"
             },
             "require": {
@@ -2334,7 +2334,7 @@
             "type": "library",
             "autoload": {
                 "psr-4": {
-                    "FlexCrm\\Modules\\Crm\\": "src/"
+                    "FlexCrm\\Modules\\Sales\\": "src/"
                 }
             },
             "transport-options": {
@@ -2343,11 +2343,11 @@
             }
         },
         {
-            "name": "flexcrm/dynamic-processes",
+            "name": "flexcrm/mod-workflows",
             "version": "dev-flexcrm/candidate-E0.3",
             "dist": {
                 "type": "path",
-                "url": "../../modules/crm/DynamicProcesses",
+                "url": "../../modules/crm/Workflows",
                 "reference": "8342650dbb773c1118c58a86d8f9587abd259071"
             },
             "require": {
@@ -2363,7 +2363,7 @@
             "type": "library",
             "autoload": {
                 "psr-4": {
-                    "FlexCrm\\Modules\\DynamicProcesses\\": "src/"
+                    "FlexCrm\\Modules\\Workflows\\": "src/"
                 }
             },
             "license": [
@@ -2375,11 +2375,11 @@
             }
         },
         {
-            "name": "flexcrm/mod-access-control",
+            "name": "flexcrm/mod-access",
             "version": "dev-flexcrm/candidate-E0.3",
             "dist": {
                 "type": "path",
-                "url": "../../modules/crm/AccessControl",
+                "url": "../../modules/crm/Access",
                 "reference": "69910f51768a83e4c0ebc45273b32e54c5859cf8"
             },
             "require": {
@@ -2398,7 +2398,7 @@
             "type": "library",
             "autoload": {
                 "psr-4": {
-                    "FlexCrm\\Modules\\AccessControl\\": "src/"
+                    "FlexCrm\\Modules\\Access\\": "src/"
                 }
             },
             "license": [
@@ -2410,11 +2410,11 @@
             }
         },
         {
-            "name": "flexcrm/mod-org-structure",
+            "name": "flexcrm/mod-organization",
             "version": "dev-flexcrm/candidate-E0.3",
             "dist": {
                 "type": "path",
-                "url": "../../modules/crm/OrgStructure",
+                "url": "../../modules/crm/Organization",
                 "reference": "6d63693d04567152c86ebc996de9fc74f1354e7f"
             },
             "require": {
@@ -2432,7 +2432,7 @@
             "type": "library",
             "autoload": {
                 "psr-4": {
-                    "FlexCrm\\Modules\\OrgStructure\\": "src/"
+                    "FlexCrm\\Modules\\Organization\\": "src/"
                 }
             },
             "license": [
@@ -2484,11 +2484,11 @@
             }
         },
         {
-            "name": "flexcrm/tenant-commerce",
+            "name": "flexcrm/mod-commerce",
             "version": "dev-flexcrm/candidate-E0.3",
             "dist": {
                 "type": "path",
-                "url": "../../modules/crm/TenantCommerce",
+                "url": "../../modules/crm/Commerce",
                 "reference": "912781d97ad813a117f9579ac2d56860f6bab095"
             },
             "require": {
@@ -2503,7 +2503,7 @@
             "type": "library",
             "autoload": {
                 "psr-4": {
-                    "FlexCrm\\Modules\\TenantCommerce\\": "src/"
+                    "FlexCrm\\Modules\\Commerce\\": "src/"
                 }
             },
             "license": [
@@ -2516,7 +2516,7 @@
             }
         },
         {
-            "name": "flexcrm/vertical-host",
+            "name": "flexcrm/mod-vertical-host",
             "version": "dev-flexcrm/candidate-E0.3",
             "dist": {
                 "type": "path",
@@ -8710,6 +8710,6 @@
         "php": "^8.6",
         "ext-sodium": "*"
     },
-    "platform-dev": {},
+    "platform-dev": [],
     "plugin-api-version": "2.6.0"
 }

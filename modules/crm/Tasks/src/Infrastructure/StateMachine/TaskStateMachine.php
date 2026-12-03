@@ -25,7 +25,7 @@ final readonly class TaskStateMachine implements TaskStateMachinePort
 
     public function fire(TaskSnapshot $task, TaskTransition $action, ?string $reason): int
     {
-        $machine = new StateMachine(TransitionGraph::fromArray(TaskTransition::graph()), $this->guard, $this->db->connection());
+        $machine = new StateMachine(TransitionGraph::fromArray(TaskTransition::graph()), $this->guard, $this->db->connection(), gucName: 'flexcrm.fsm_guard_token');
         try {
             return $machine->fire($task, $action->target(), fn (TaskSnapshot $entity): int =>
                 $this->tasks->applyTransition($entity, $action, $reason));

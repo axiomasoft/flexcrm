@@ -8,7 +8,7 @@ use FlexChassis\Outbox\Intent\UuidV7;
 use FlexChassis\Testing\TestGuardConfig;
 use FlexCrm\DbVerify\CatalogVerifier;
 use FlexCrm\DbVerify\GrantsApplier;
-use FlexCrm\Modules\OrgStructure\Presentation\Http\Requests\OrgAccessProof;
+use FlexCrm\Modules\Organization\Presentation\Http\Requests\OrgAccessProof;
 use FlexCrm\Modules\Provisioning\Application\ProvisionAccountHandler;
 use FlexCrm\Modules\Provisioning\Contracts\ProvisioningProblem;
 use FlexCrm\Modules\Provisioning\Infrastructure\ProvisioningWireCodec;

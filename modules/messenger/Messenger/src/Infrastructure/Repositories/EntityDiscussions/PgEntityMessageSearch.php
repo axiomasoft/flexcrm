@@ -16,14 +16,14 @@ final readonly class PgEntityMessageSearch implements EntityMessageSearch
     {
         return $this->database->connection('pgsql')->select(<<<'SQL'
             SELECT indexed.message_id, channel.entity_type, channel.entity_id, channel.acl_version
-            FROM comms.msg_search_index AS indexed
-            JOIN comms.msg_entity_channels AS channel USING (company_id, chatom_channel_id)
-            JOIN comms.chatom_ent_messages AS message ON message.id = indexed.message_id
+            FROM messenger.msg_search_index AS indexed
+            JOIN messenger.msg_entity_channels AS channel USING (company_id, chatom_channel_id)
+            JOIN messenger.chatom_ent_messages AS message ON message.id = indexed.message_id
                 AND message.channel_id = indexed.chatom_channel_id AND message.deleted_at IS NULL AND message.status IN ('sent', 'delivered', 'read')
             WHERE indexed.company_id = ? AND indexed.space_key = 'entity_discussions' AND channel.status = 'active'
               AND (indexed.tsv_ru_en @@ pg_catalog.websearch_to_tsquery('pg_catalog.russian'::regconfig, ?)
                    OR indexed.tsv_ru_en @@ pg_catalog.websearch_to_tsquery('pg_catalog.english'::regconfig, ?))
-              AND NOT EXISTS (SELECT 1 FROM comms.msg_entity_subscriptions AS sub
+              AND NOT EXISTS (SELECT 1 FROM messenger.msg_entity_subscriptions AS sub
                 WHERE sub.company_id = indexed.company_id AND sub.chatom_channel_id = indexed.chatom_channel_id
                   AND sub.user_id = ? AND sub.is_revoked = true)
             ORDER BY indexed.message_created_at DESC, indexed.message_id DESC
@@ -37,13 +37,13 @@ final readonly class PgEntityMessageSearch implements EntityMessageSearch
             WITH authorized AS MATERIALIZED (
                 SELECT indexed.message_id, indexed.entity_type, indexed.entity_id, indexed.body_normalized, approved.rank
                 FROM pg_catalog.jsonb_to_recordset(?::jsonb) AS approved(message_id uuid, acl_version bigint, rank integer)
-                JOIN comms.msg_search_index AS indexed USING (message_id)
-                JOIN comms.msg_entity_channels AS channel USING (company_id, chatom_channel_id)
-                JOIN comms.chatom_ent_messages AS message ON message.id = indexed.message_id
+                JOIN messenger.msg_search_index AS indexed USING (message_id)
+                JOIN messenger.msg_entity_channels AS channel USING (company_id, chatom_channel_id)
+                JOIN messenger.chatom_ent_messages AS message ON message.id = indexed.message_id
                     AND message.channel_id = indexed.chatom_channel_id AND message.deleted_at IS NULL AND message.status IN ('sent', 'delivered', 'read')
                 WHERE indexed.company_id = ? AND indexed.space_key = 'entity_discussions'
                   AND channel.acl_version = approved.acl_version AND channel.status = 'active'
-                  AND NOT EXISTS (SELECT 1 FROM comms.msg_entity_subscriptions AS sub
+                  AND NOT EXISTS (SELECT 1 FROM messenger.msg_entity_subscriptions AS sub
                     WHERE sub.company_id = indexed.company_id AND sub.chatom_channel_id = indexed.chatom_channel_id
                       AND sub.user_id = ? AND sub.is_revoked = true)
                 ORDER BY approved.rank

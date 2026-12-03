@@ -1,0 +1,68 @@
+<?php
+
+declare(strict_types=1);
+
+namespace FlexCrm\Modules\Sales\Infrastructure\Persistence\Repositories;
+
+use FlexChassis\Kernel\Database\ScopedDatabasePort;
+use FlexCrm\Modules\Sales\Contracts\CrmProblem;
+use FlexCrm\Modules\Sales\Contracts\IdempotencyRepository;
+
+final readonly class PgIdempotencyRepository implements IdempotencyRepository
+{
+    public function __construct(private ScopedDatabasePort $database) {}
+
+    public function begin(string $companyId, string $scope, string $key, string $inputHash): ?array
+    {
+        $db = $this->database->connection();
+        $db->delete(
+            'DELETE FROM crm.crm_idempotency_keys WHERE company_id = ? AND command_scope = ? AND idempotency_key = ? AND expires_at <= pg_catalog.clock_timestamp()',
+            [$companyId, $scope, $key],
+        );
+        if ($this->tryClaim($db, $companyId, $scope, $key, $inputHash) !== null) {
+            return null;
+        }
+        $existing = $db->selectOne(<<<'SQL'
+            SELECT input_hash, http_status, response_payload
+            FROM crm.crm_idempotency_keys
+            WHERE company_id = ? AND command_scope = ? AND idempotency_key = ?
+            FOR UPDATE NOWAIT
+            SQL, [$companyId, $scope, $key], false);
+        if ($existing === null) {
+            if ($this->tryClaim($db, $companyId, $scope, $key, $inputHash) !== null) {
+                return null;
+            }
+            throw new CrmProblem('command_in_progress', 409, 'Operation in progress; retry.', true);
+        }
+        if ($existing->input_hash !== $inputHash) {
+            throw new CrmProblem('idempotency_key_conflict', 409, 'Idempotency-Key was reused with a different request payload.');
+        }
+
+        return [
+            'status' => (int) $existing->http_status,
+            'payload' => json_decode((string) $existing->response_payload, true, flags: JSON_THROW_ON_ERROR),
+        ];
+    }
+
+    public function complete(string $companyId, string $scope, string $key, int $status, array $payload): void
+    {
+        $this->database->connection()->update(<<<'SQL'
+            UPDATE crm.crm_idempotency_keys
+            SET http_status = ?, response_payload = ?::jsonb
+            WHERE company_id = ? AND command_scope = ? AND idempotency_key = ?
+            SQL, [$status, json_encode($payload, JSON_THROW_ON_ERROR), $companyId, $scope, $key]);
+    }
+
+    private function tryClaim(object $db, string $companyId, string $scope, string $key, string $inputHash): ?string
+    {
+        $id = $db->scalar(<<<'SQL'
+            INSERT INTO crm.crm_idempotency_keys
+                (company_id, command_scope, idempotency_key, input_hash, http_status, response_payload, expires_at)
+            VALUES (?, ?, ?, ?, 102, '{}'::jsonb, pg_catalog.clock_timestamp() + interval '24 hours')
+            ON CONFLICT (company_id, command_scope, idempotency_key) DO NOTHING
+            RETURNING id
+            SQL, [$companyId, $scope, $key, $inputHash], false);
+
+        return is_string($id) ? $id : null;
+    }
+}

@@ -54,7 +54,7 @@ final class FeedPostgresFixture
 
         return new FeedAccess(new ScopeContext('flexcrm', $account ?? (Uuid::isValid($resourceAccount) ? $resourceAccount : self::id()),
             $binding->incarnation, $company, ScopeMode::Scoped, [$company], $actor ?? self::id(), self::id(),
-            SchemaSearchPath::from(['comms', 'social', 'audit', 'integration', 'ext', 'pg_temp']),
+            SchemaSearchPath::from(['feed', 'audit', 'integration', 'ext', 'pg_temp']),
             activeRoleSlug: $roleSlug, scopeGucNoun: 'company', binding: new TenantBindingExpectation(
                 $binding->resource_ref, $binding->incarnation, $binding->recovery_generation, $binding->protocol, $binding->owner_id,
             ), statementTimeoutMs: 10000), $capabilities);

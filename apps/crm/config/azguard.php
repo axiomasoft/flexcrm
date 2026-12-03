@@ -9,7 +9,7 @@ use AzGuard\Storage\Models\RoleGrant;
 return [
     'panels' => [
         'providers' => [
-            \FlexCrm\Modules\AccessControl\Infrastructure\AzGuard\Panels\FlexCrmAccessPanelProvider::class,
+            \FlexCrm\Modules\Access\Infrastructure\AzGuard\Panels\FlexCrmAccessPanelProvider::class,
         ],
     ],
 
@@ -39,13 +39,13 @@ return [
         // FQCN resolvers only (never closures — survives `php artisan config:cache`).
         'tenants' => [
             'resolvers' => [
-                \FlexCrm\Modules\AccessControl\Infrastructure\AzGuard\FlexCrmTenantResolver::class,
+                \FlexCrm\Modules\Access\Infrastructure\AzGuard\FlexCrmTenantResolver::class,
             ],
         ],
 
         'scopes' => [
             'resolvers' => [
-                \FlexCrm\Modules\AccessControl\Infrastructure\AzGuard\CompanyScopeResolver::class,
+                \FlexCrm\Modules\Access\Infrastructure\AzGuard\CompanyScopeResolver::class,
             ],
         ],
     ],
@@ -74,7 +74,7 @@ return [
         'previous_keys' => [],
         // Upstream `PR-A1` (`P0.3`, `L1-13`): key registered in `config.schema.json` + `AzGuardOptions.php`;
         // mixes `active_role_id` + epoch vector into `PermissionSetCache::key()` (`PermissionSetCache.php:77-92`).
-        'salt_provider' => \FlexCrm\Modules\AccessControl\Infrastructure\AzGuard\ActiveRoleCacheKeySaltProvider::class,
+        'salt_provider' => \FlexCrm\Modules\Access\Infrastructure\AzGuard\ActiveRoleCacheKeySaltProvider::class,
     ],
 
     'catalog' => [
@@ -89,8 +89,8 @@ return [
             // `config.schema.json` + `AzGuardOptions.php` to resolve active `acc_<hex>` dynamically at Tx0
             // and initialize the 7-GUC RLS context inside AzGuard's joint authority transaction root.
             'connection' => null,
-            'connection_resolver' => \FlexCrm\Modules\AccessControl\Infrastructure\AzGuard\TenantDynamicConnectionResolver::class,
-            'transaction_initializer' => \FlexCrm\Modules\AccessControl\Infrastructure\AzGuard\FlexCrmAzGuardTransactionContextInitializer::class,
+            'connection_resolver' => \FlexCrm\Modules\Access\Infrastructure\AzGuard\TenantDynamicConnectionResolver::class,
+            'transaction_initializer' => \FlexCrm\Modules\Access\Infrastructure\AzGuard\FlexCrmAzGuardTransactionContextInitializer::class,
             'table_prefix' => 'azg_',
             'host_keys' => 'uuid',
         ],
@@ -105,7 +105,7 @@ return [
     // `DatabaseDynamicRoleSource` implements `P0.3` `DynamicRoleSource` (`ProvidesGrants` + `FiltersQueries`).
     'sources' => [
         'dynamic_roles' => [
-            'provider' => \FlexCrm\Modules\AccessControl\Infrastructure\AzGuard\DatabaseDynamicRoleSource::class,
+            'provider' => \FlexCrm\Modules\Access\Infrastructure\AzGuard\DatabaseDynamicRoleSource::class,
             'contract' => \AzGuard\Contracts\Sources\DynamicRoleSource::class,
             'schema' => 'access',
             'roles_table' => 'access.acc_roles',
@@ -113,8 +113,8 @@ return [
             'assignments_table' => 'access.acc_user_role_assignments',
             'active_role_sessions_table' => 'access.acc_active_role_sessions',
             'epoch_fence_table' => 'access.acc_epoch_fence',
-            'grant_condition' => \FlexCrm\Modules\AccessControl\Infrastructure\AzGuard\ActiveRoleGrantCondition::class,
-            'tariff_restriction' => \FlexCrm\Modules\AccessControl\Infrastructure\AzGuard\TariffEntitlementRestriction::class,
+            'grant_condition' => \FlexCrm\Modules\Access\Infrastructure\AzGuard\ActiveRoleGrantCondition::class,
+            'tariff_restriction' => \FlexCrm\Modules\Access\Infrastructure\AzGuard\TariffEntitlementRestriction::class,
         ],
     ],
 

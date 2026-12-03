@@ -19,36 +19,36 @@ use FlexChassis\Testing\GuardedPostgresProvisioner;
 use FlexChassis\Testing\PostgresAdmin;
 use FlexChassis\Testing\TestGuardConfig;
 use FlexChassis\Testing\TestRunJournal;
-use FlexCrm\Modules\OrgStructure\Application\CompanyTreeService;
-use FlexCrm\Modules\OrgStructure\Application\DepartmentTreeService;
-use FlexCrm\Modules\OrgStructure\Application\OrgUserSyncService;
-use FlexCrm\Modules\OrgStructure\Application\Ports\CompanyRepositoryPort;
-use FlexCrm\Modules\OrgStructure\Application\Ports\DepartmentMemberRepositoryPort;
-use FlexCrm\Modules\OrgStructure\Application\Ports\DepartmentRepositoryPort;
-use FlexCrm\Modules\OrgStructure\Application\Ports\OrgOutboxPort;
-use FlexCrm\Modules\OrgStructure\Application\Ports\OrgTransactionPort;
-use FlexCrm\Modules\OrgStructure\Application\Ports\OrgUserRepositoryPort;
-use FlexCrm\Modules\OrgStructure\Application\Ports\ProfileLookupPort;
-use FlexCrm\Modules\OrgStructure\Application\Ports\UuidGeneratorPort;
-use FlexCrm\Modules\OrgStructure\Contracts\Data\CompanyNode;
-use FlexCrm\Modules\OrgStructure\Contracts\Data\DepartmentMemberRecord;
-use FlexCrm\Modules\OrgStructure\Contracts\Data\DepartmentNode;
-use FlexCrm\Modules\OrgStructure\Contracts\Data\OrgActorContext;
-use FlexCrm\Modules\OrgStructure\Contracts\Exceptions\OrgConcurrencyException;
-use FlexCrm\Modules\OrgStructure\Contracts\Exceptions\OrgHierarchyCycleException;
-use FlexCrm\Modules\OrgStructure\Contracts\Exceptions\OrgValidationException;
-use FlexCrm\Modules\OrgStructure\Domain\OrgIdentifier;
-use FlexCrm\Modules\OrgStructure\Domain\RussianCompanyRequisites;
-use FlexCrm\Modules\OrgStructure\Domain\TreeMovePlanner;
-use FlexCrm\Modules\OrgStructure\Infrastructure\Consumers\OrgUserSyncConsumer;
-use FlexCrm\Modules\OrgStructure\Infrastructure\Outbox\OutboxOrgEventPublisher;
-use FlexCrm\Modules\OrgStructure\Infrastructure\Persistence\PgCompanyRepository;
-use FlexCrm\Modules\OrgStructure\Infrastructure\Persistence\PgConnectionResolver;
-use FlexCrm\Modules\OrgStructure\Infrastructure\Persistence\PgDepartmentMemberRepository;
-use FlexCrm\Modules\OrgStructure\Infrastructure\Persistence\PgDepartmentRepository;
-use FlexCrm\Modules\OrgStructure\Infrastructure\Persistence\PgOrgTransactionManager;
-use FlexCrm\Modules\OrgStructure\Infrastructure\Persistence\PgOrgUserRepository;
-use FlexCrm\Modules\OrgStructure\Infrastructure\UuidV7Generator;
+use FlexCrm\Modules\Organization\Application\CompanyTreeService;
+use FlexCrm\Modules\Organization\Application\DepartmentTreeService;
+use FlexCrm\Modules\Organization\Application\OrgUserSyncService;
+use FlexCrm\Modules\Organization\Application\Ports\CompanyRepositoryPort;
+use FlexCrm\Modules\Organization\Application\Ports\DepartmentMemberRepositoryPort;
+use FlexCrm\Modules\Organization\Application\Ports\DepartmentRepositoryPort;
+use FlexCrm\Modules\Organization\Application\Ports\OrgOutboxPort;
+use FlexCrm\Modules\Organization\Application\Ports\OrgTransactionPort;
+use FlexCrm\Modules\Organization\Application\Ports\OrgUserRepositoryPort;
+use FlexCrm\Modules\Organization\Application\Ports\ProfileLookupPort;
+use FlexCrm\Modules\Organization\Application\Ports\UuidGeneratorPort;
+use FlexCrm\Modules\Organization\Contracts\Data\CompanyNode;
+use FlexCrm\Modules\Organization\Contracts\Data\DepartmentMemberRecord;
+use FlexCrm\Modules\Organization\Contracts\Data\DepartmentNode;
+use FlexCrm\Modules\Organization\Contracts\Data\OrgActorContext;
+use FlexCrm\Modules\Organization\Contracts\Exceptions\OrgConcurrencyException;
+use FlexCrm\Modules\Organization\Contracts\Exceptions\OrgHierarchyCycleException;
+use FlexCrm\Modules\Organization\Contracts\Exceptions\OrgValidationException;
+use FlexCrm\Modules\Organization\Domain\OrgIdentifier;
+use FlexCrm\Modules\Organization\Domain\RussianCompanyRequisites;
+use FlexCrm\Modules\Organization\Domain\TreeMovePlanner;
+use FlexCrm\Modules\Organization\Infrastructure\Consumers\OrgUserSyncConsumer;
+use FlexCrm\Modules\Organization\Infrastructure\Outbox\OutboxOrgEventPublisher;
+use FlexCrm\Modules\Organization\Infrastructure\Persistence\PgCompanyRepository;
+use FlexCrm\Modules\Organization\Infrastructure\Persistence\PgConnectionResolver;
+use FlexCrm\Modules\Organization\Infrastructure\Persistence\PgDepartmentMemberRepository;
+use FlexCrm\Modules\Organization\Infrastructure\Persistence\PgDepartmentRepository;
+use FlexCrm\Modules\Organization\Infrastructure\Persistence\PgOrgTransactionManager;
+use FlexCrm\Modules\Organization\Infrastructure\Persistence\PgOrgUserRepository;
+use FlexCrm\Modules\Organization\Infrastructure\UuidV7Generator;
 use FlexCrm\Modules\Provisioning\Infrastructure\Postgres\ClusterRoleBootstrapper;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Connectors\ConnectionFactory;
@@ -66,7 +66,7 @@ require_once dirname(__DIR__, 5).'/packages/runtime/src/bootstrap.php';
 
 spl_autoload_register(static function (string $class): void {
     $roots = [
-        'FlexCrm\\Modules\\OrgStructure\\' => dirname(__DIR__, 5).'/modules/crm/OrgStructure/src/',
+        'FlexCrm\Modules\Organization\\' => dirname(__DIR__, 5).'/modules/crm/Organization/src/',
         'FlexCrm\\Modules\\Provisioning\\' => dirname(__DIR__, 5).'/modules/central/Provisioning/src/',
         'FlexCrm\\DbVerify\\' => dirname(__DIR__, 5).'/tools/db-verify/src/',
     ];
@@ -441,7 +441,7 @@ final class OrgLtreeAndClosureTest extends TestCase
             $epochBeforeMove = $companyRepo->currentOrgEpoch();
 
             // Move d11 (with children d111, d112) under d2 -> verifies ltree path rewrite, closure rows, and org_epoch++
-            $moveResult = $this->inRuntimeTx($db, $accountId, $gcAlpha->id, 'holding_all', $actorId, $roleId, function () use ($deptSvc, $ctx, $gcAlpha, $depts): \FlexCrm\Modules\OrgStructure\Contracts\Data\TreeMoveResult {
+            $moveResult = $this->inRuntimeTx($db, $accountId, $gcAlpha->id, 'holding_all', $actorId, $roleId, function () use ($deptSvc, $ctx, $gcAlpha, $depts): \FlexCrm\Modules\Organization\Contracts\Data\TreeMoveResult {
                 return $deptSvc->moveSubtree($ctx, $gcAlpha->id, $depts['d11']->id, $depts['d2']->id);
             });
 

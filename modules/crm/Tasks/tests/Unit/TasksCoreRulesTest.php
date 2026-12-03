@@ -12,7 +12,7 @@ use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexChassis\Kernel\Scope\ScopeMode;
 use FlexChassis\Wire\WireError;
 use FlexCrm\Modules\Tasks\Domain\Task\TaskRuleViolation;
-use FlexCrm\Modules\AccessControl\Contracts\AccessPipelinePort;
+use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
 use FlexCrm\Modules\Tasks\Application\Kpi\Actions\ReadTaskPerformanceAction;
 use FlexCrm\Modules\Tasks\Application\Kpi\Ports\PerformanceRepository;
 use FlexCrm\Modules\Tasks\Application\Kpi\Services\TaskPerformanceProjector;

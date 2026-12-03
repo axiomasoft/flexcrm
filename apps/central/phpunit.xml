@@ -5,8 +5,8 @@
             <directory>../../packages/runtime/tests/Integration</directory>
             <directory>../../packages/testing/tests/Integration</directory>
         </testsuite>
-        <testsuite name="SaasBilling">
-            <directory>../../modules/central/SaasBilling/tests</directory>
+        <testsuite name="Billing">
+            <directory>../../modules/central/Billing/tests</directory>
         </testsuite>
     </testsuites>
     <php>

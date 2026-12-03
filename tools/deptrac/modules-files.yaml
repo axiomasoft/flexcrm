@@ -10,12 +10,12 @@ deptrac:
     - name: DocumentVault_Internal
       collectors:
         - { type: classLike, value: '^FlexCrm\\Modules\\DocumentVault\\(?!Contracts\\)' }
-    - name: OfficeCollab_Contracts
+    - name: Collab_Contracts
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\OfficeCollab\\Contracts\\' }
-    - name: OfficeCollab_Internal
+        - { type: classLike, value: '^FlexCrm\\Modules\\Collab\\Contracts\\' }
+    - name: Collab_Internal
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\OfficeCollab\\(?!Contracts\\)' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\Collab\\(?!Contracts\\)' }
     - name: Spreadsheets_Contracts
       collectors:
         - { type: classLike, value: '^FlexCrm\\Modules\\Spreadsheets\\Contracts\\' }
@@ -31,8 +31,8 @@ deptrac:
   ruleset:
     DocumentVault_Contracts: []
     DocumentVault_Internal: [DocumentVault_Contracts]
-    OfficeCollab_Contracts: []
-    OfficeCollab_Internal: [OfficeCollab_Contracts, DocumentVault_Contracts]
+    Collab_Contracts: []
+    Collab_Internal: [Collab_Contracts, DocumentVault_Contracts]
     Spreadsheets_Contracts: []
     Spreadsheets_Internal: [Spreadsheets_Contracts, DocumentVault_Contracts]
     DocumentTemplates_Contracts: []

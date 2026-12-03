@@ -4,12 +4,12 @@ deptrac:
   exclude_files:
     - '#/(?:tests|vendor)/#'
   layers:
-    - name: GlobalIdentity_Contracts
+    - name: Identity_Contracts
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\GlobalIdentity\\Contracts\\' }
-    - name: GlobalIdentity_Internal
+        - { type: classLike, value: '^FlexCrm\\Modules\\Identity\\Contracts\\' }
+    - name: Identity_Internal
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\GlobalIdentity\\(?!Contracts\\)' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\Identity\\(?!Contracts\\)' }
     - name: Entitlements_Contracts
       collectors:
         - { type: classLike, value: '^FlexCrm\\Modules\\Entitlements\\Contracts\\' }
@@ -28,21 +28,21 @@ deptrac:
     - name: AiMetering_Internal
       collectors:
         - { type: classLike, value: '^FlexCrm\\Modules\\AiMetering\\(?!Contracts\\)' }
-    - name: SaasBilling_Contracts
+    - name: Billing_Contracts
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\SaasBilling\\Contracts\\' }
-    - name: SaasBilling_Internal
+        - { type: classLike, value: '^FlexCrm\\Modules\\Billing\\Contracts\\' }
+    - name: Billing_Internal
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\SaasBilling\\(?!Contracts\\)' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\Billing\\(?!Contracts\\)' }
   ruleset:
-    GlobalIdentity_Contracts: []
-    GlobalIdentity_Internal: [GlobalIdentity_Contracts]
+    Identity_Contracts: []
+    Identity_Internal: [Identity_Contracts]
     Entitlements_Contracts: []
     Entitlements_Internal: [Entitlements_Contracts]
     Provisioning_Contracts: []
-    Provisioning_Internal: [Provisioning_Contracts, GlobalIdentity_Contracts, Entitlements_Contracts]
+    Provisioning_Internal: [Provisioning_Contracts, Identity_Contracts, Entitlements_Contracts]
     AiMetering_Contracts: []
     AiMetering_Internal: [AiMetering_Contracts, Entitlements_Contracts]
-    SaasBilling_Contracts: []
-    SaasBilling_Internal: [SaasBilling_Contracts, GlobalIdentity_Contracts, Entitlements_Contracts, Provisioning_Contracts, AiMetering_Contracts]
+    Billing_Contracts: []
+    Billing_Internal: [Billing_Contracts, Identity_Contracts, Entitlements_Contracts, Provisioning_Contracts, AiMetering_Contracts]
   skip_violations: {}

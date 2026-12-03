@@ -76,7 +76,7 @@ final class TaskAssigneeOnlyAndKpiTest extends TasksCorePostgresTestCase
             $db->update("UPDATE tasks.tsk_tasks SET status = 'done' WHERE company_id = ? AND id = ?", [$this->company, $task]));
         $this->assertSqlState('42501', $write);
         $this->assertSqlState('42501', fn () => $this->tenantTx($this->runtime, function (PostgresConnection $db) use ($task): void {
-            $db->selectOne("SELECT pg_catalog.set_config('app.fsm_guard_token', 'untrusted', true)", [], false);
+            $db->selectOne("SELECT pg_catalog.set_config('flexcrm.fsm_guard_token', 'untrusted', true)", [], false);
             $db->update("UPDATE tasks.tsk_tasks SET status = 'in_progress' WHERE company_id = ? AND id = ?", [$this->company, $task]);
         }));
         (new StateMachineSqlGuard())->protectConnection($this->runtime, ['tasks.tsk_tasks' => ['status']]);

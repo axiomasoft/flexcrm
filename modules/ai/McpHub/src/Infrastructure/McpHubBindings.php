@@ -30,7 +30,7 @@ final class McpHubBindings
     public static function registerContributors(Application $app): void
     {
         $app->tag(ProgressiveToolContributor::class, McpToolSlot::SLOT_NAME);
-        foreach (['crm', 'files', 'comms'] as $cell) {
+        foreach (['crm', 'files', 'messenger', 'feed'] as $cell) {
             $id = PublishedToolCatalog::class.'.'.$cell;
             $app->bind($id, static fn (Application $app) => new PublishedToolCatalog(
                 $app->basePath('../../contracts/'.$cell.'/mcp-tools.json'), $app->make(JcsCanonicalizer::class),

@@ -3,8 +3,8 @@
 declare(strict_types=1);
 
 use FlexChassis\Kernel\Database\MigrationDownGuard;
-use FlexCrm\Modules\SaasBilling\Infrastructure\BilliumRlsSessionBridge;
-use FlexCrm\Modules\SaasBilling\Infrastructure\SaasBillingServiceProvider;
+use FlexCrm\Modules\Billing\Infrastructure\BilliumRlsSessionBridge;
+use FlexCrm\Modules\Billing\Infrastructure\SaasBillingServiceProvider;
 use Illuminate\Database\Connection;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Database\Migrations\Migration;

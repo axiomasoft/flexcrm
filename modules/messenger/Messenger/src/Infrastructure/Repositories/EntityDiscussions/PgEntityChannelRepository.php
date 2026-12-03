@@ -16,7 +16,7 @@ final readonly class PgEntityChannelRepository implements EntityChannelRepositor
 
     public function find(string $company, EntityReference $entity, bool $lockForShare = false): ?EntityChannel
     {
-        $query = $this->database->connection('pgsql')->table('comms.msg_entity_channels')
+        $query = $this->database->connection('pgsql')->table('messenger.msg_entity_channels')
             ->useWritePdo()->where('company_id', $company)->where('entity_type', $entity->type)->where('entity_id', $entity->id);
         if ($lockForShare) {
             $query->lock('FOR SHARE');
@@ -35,7 +35,7 @@ final readonly class PgEntityChannelRepository implements EntityChannelRepositor
         $rows = $this->database->connection('pgsql')->select(<<<'SQL'
             SELECT channel.entity_type, channel.entity_id
             FROM pg_catalog.jsonb_to_recordset(?::jsonb) AS entity(type text, id uuid)
-            JOIN comms.msg_entity_channels AS channel ON channel.entity_type = entity.type AND channel.entity_id = entity.id
+            JOIN messenger.msg_entity_channels AS channel ON channel.entity_type = entity.type AND channel.entity_id = entity.id
             WHERE channel.company_id = ? AND channel.status <> 'erased'
             SQL, [json_encode(array_values($refs), JSON_THROW_ON_ERROR), $company], useReadPdo: false);
         $results = array_fill_keys(array_keys($refs), false);
@@ -58,7 +58,7 @@ final readonly class PgEntityChannelRepository implements EntityChannelRepositor
     public function create(string $company, EntityReference $entity, string $channelId): EntityChannel
     {
         $row = $this->database->connection('pgsql')->selectOne(<<<'SQL'
-            INSERT INTO comms.msg_entity_channels (company_id, entity_type, entity_id, chatom_channel_id)
+            INSERT INTO messenger.msg_entity_channels (company_id, entity_type, entity_id, chatom_channel_id)
             VALUES (?, ?, ?, ?)
             ON CONFLICT (company_id, space_key, entity_type, entity_id) DO SELECT
             RETURNING WITH (OLD AS prior) id, chatom_channel_id, acl_version, (prior.id IS NULL) AS created
@@ -76,7 +76,7 @@ final readonly class PgEntityChannelRepository implements EntityChannelRepositor
     {
         $db = $this->database->connection('pgsql');
         $row = $db->selectOne(<<<'SQL'
-            UPDATE comms.msg_entity_channels
+            UPDATE messenger.msg_entity_channels
             SET acl_version = acl_version + 1
             WHERE company_id = ? AND entity_type = ? AND entity_id = ? AND acl_version = ?
             RETURNING chatom_channel_id, acl_version
@@ -86,7 +86,7 @@ final readonly class PgEntityChannelRepository implements EntityChannelRepositor
             return null;
         }
         $db->statement(<<<'SQL'
-            INSERT INTO comms.msg_entity_subscriptions (company_id, chatom_channel_id, user_id, subscription_reason, is_following, is_revoked)
+            INSERT INTO messenger.msg_entity_subscriptions (company_id, chatom_channel_id, user_id, subscription_reason, is_following, is_revoked)
             VALUES (?, ?, ?, 'manual', false, true)
             ON CONFLICT (company_id, chatom_channel_id, user_id) DO UPDATE SET is_revoked = true, is_following = false
             SQL, [$company, $row->chatom_channel_id, $user]);
@@ -98,7 +98,7 @@ final readonly class PgEntityChannelRepository implements EntityChannelRepositor
     {
         $db = $this->database->connection('pgsql');
         $inserted = $db->affectingStatement(<<<'SQL'
-            INSERT INTO comms.msg_search_index
+            INSERT INTO messenger.msg_search_index
                 (message_id, company_id, space_key, chatom_channel_id, entity_type, entity_id, sender_id,
                  visibility_scope, message_visibility, body_normalized, message_created_at)
             VALUES (?, ?, 'entity_discussions', ?, ?, ?, ?, 'company_private', 'internal_team', ?, ?)
@@ -109,7 +109,7 @@ final readonly class PgEntityChannelRepository implements EntityChannelRepositor
             return false;
         }
         $db->update(<<<'SQL'
-            UPDATE comms.msg_entity_channels SET
+            UPDATE messenger.msg_entity_channels SET
                 last_message_seq = GREATEST(last_message_seq, ?),
                 last_message_at = GREATEST(last_message_at, ?::timestamptz),
                 active_msg_count = active_msg_count + 1

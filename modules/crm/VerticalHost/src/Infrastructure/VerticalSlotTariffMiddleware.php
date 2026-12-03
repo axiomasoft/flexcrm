@@ -6,8 +6,8 @@ namespace FlexCrm\Modules\VerticalHost\Infrastructure;
 
 use Closure;
 use FlexChassis\Wire\WireError;
-use FlexCrm\Modules\OrgStructure\Contracts\AccessProofContract;
-use FlexCrm\Modules\OrgStructure\Contracts\VerticalSlotReader;
+use FlexCrm\Modules\Organization\Contracts\AccessProofContract;
+use FlexCrm\Modules\Organization\Contracts\VerticalSlotReader;
 use FlexCrm\Modules\VerticalHost\Domain\VerticalLifecyclePhase;
 use FlexCrm\Modules\VerticalHost\Presentation\Http\Resources\VerticalProblem;
 use Illuminate\Http\Request;

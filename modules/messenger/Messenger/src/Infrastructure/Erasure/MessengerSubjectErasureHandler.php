@@ -45,9 +45,9 @@ final readonly class MessengerSubjectErasureHandler
         ['messenger.msg_entity_subscriptions', 'user_id'],
         ['messenger.msg_search_index', 'sender_id'],
         ['messenger.msg_realtime_publish_intents', 'recipient_id'],
-        ['audit.ntf_notifications', 'recipient_id'],
-        ['audit.ntf_preferences', 'user_id'],
-        ['audit.ntf_realtime_delivery_intents', 'recipient_id'],
+        ['notifications.ntf_notifications', 'recipient_id'],
+        ['notifications.ntf_preferences', 'user_id'],
+        ['notifications.ntf_realtime_delivery_intents', 'recipient_id'],
         ['notifications.ntf_group_members_ref', 'user_id'],
     ];
 

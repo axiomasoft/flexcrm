@@ -93,7 +93,7 @@ final class M1SecurityGateSuiteTest extends TestCase
         $this->ownedDatabase();
         [$status, $list] = $this->mcp('tools/list', new stdClass());
         self::assertSame(200, $status);
-        $wireName = 'crm_search_entities';
+        $wireName = 'sales_search_entities';
         self::assertContains($wireName, array_column($list['result']['tools'] ?? [], 'name'));
         [$status, $reply] = $this->mcp('tools/call', (object) [
             'name' => $wireName,

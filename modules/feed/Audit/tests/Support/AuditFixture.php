@@ -27,7 +27,7 @@ final class AuditFixture
         return new ScopeContext('flexcrm', self::ACCOUNT, $binding->incarnation, $company,
             $role === null ? ScopeMode::System : ScopeMode::Scoped, $company === null ? [] : [$company],
             $role === null ? null : self::ACTOR, $role,
-            SchemaSearchPath::from(['comms', 'social', 'audit', 'integration', 'ext', 'pg_temp']),
+            SchemaSearchPath::from(['feed', 'audit', 'integration', 'ext', 'pg_temp']),
             scopeGucNoun: 'company', binding: $binding);
     }
 

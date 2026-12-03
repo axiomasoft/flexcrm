@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace FlexCrm\Tests\CrmCore\Feature\AccessControl;
 
 use FlexChassis\Wire\WireError;
-use FlexCrm\Modules\AccessControl\Application\AuthorityInOpenTransactionException;
-use FlexCrm\Modules\AccessControl\Application\SixStageAccessPipeline;
-use FlexCrm\Modules\AccessControl\Infrastructure\AzGuard\TenantDynamicConnectionResolver;
+use FlexCrm\Modules\Access\Application\AuthorityInOpenTransactionException;
+use FlexCrm\Modules\Access\Application\SixStageAccessPipeline;
+use FlexCrm\Modules\Access\Infrastructure\AzGuard\TenantDynamicConnectionResolver;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\PostgresConnection;
 use PDO;

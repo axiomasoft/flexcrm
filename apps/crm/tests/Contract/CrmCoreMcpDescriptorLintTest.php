@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Tests\Crm\Contract;
 
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
-use FlexCrm\Modules\Crm\Presentation\Mcp\CrmMcpToolContributor;
-use FlexCrm\Modules\Crm\Presentation\Mcp\CrmToolPermissions;
+use FlexCrm\Modules\Sales\Presentation\Mcp\CrmMcpToolContributor;
+use FlexCrm\Modules\Sales\Presentation\Mcp\CrmToolPermissions;
 use Illuminate\Contracts\Foundation\Application;
 use InvalidArgumentException;
 use Opis\JsonSchema\Errors\ErrorFormatter;
@@ -16,45 +16,45 @@ use PHPUnit\Framework\TestCase;
 use stdClass;
 
 require_once dirname(__DIR__, 4).'/packages/runtime/src/bootstrap.php';
-require_once dirname(__DIR__, 4).'/modules/crm/Crm/src/Presentation/Mcp/CrmMcpToolContributor.php';
-require_once dirname(__DIR__, 4).'/modules/crm/Crm/src/Presentation/Mcp/CrmToolPermissions.php';
+require_once dirname(__DIR__, 4).'/modules/crm/Sales/src/Presentation/Mcp/CrmMcpToolContributor.php';
+require_once dirname(__DIR__, 4).'/modules/crm/Sales/src/Presentation/Mcp/CrmToolPermissions.php';
 
 final class CrmCoreMcpDescriptorLintTest extends TestCase
 {
     private const ROOT = __DIR__.'/../../../..';
 
     private const CATALOG = [
-        'crm.search_entities' => ['read', 'crm.entity.view', null],
-        'crm.get_entity_summary' => ['read', 'crm.entity.view', null],
-        'crm.get_timeline' => ['read', 'crm.entity.view', null],
-        'crm.check_duplicates' => ['read', 'crm.entity.view', null],
-        'crm.get_analytics' => ['read', 'crm.deal.view', null],
-        'crm.create_request' => ['mutate_reversible', 'crm.request.create', 'mcp.write.enabled'],
-        'crm.append_timeline_note' => ['mutate_reversible', 'crm.entity.edit', 'mcp.write.enabled'],
-        'crm.create_activity' => ['mutate_reversible', 'crm.entity.edit', 'mcp.write.enabled'],
-        'crm.convert_request' => ['mutate_irreversible', 'crm.request.edit', 'mcp.write.enabled'],
-        'crm.convert_lead' => ['mutate_irreversible', 'crm.lead.edit', 'mcp.write.enabled'],
-        'crm.move_deal_stage' => ['mutate_irreversible', 'crm.deal.move_stage', 'mcp.write.enabled'],
-        'crm.update_deal_items' => ['mutate_irreversible', 'crm.deal.edit', 'mcp.write.enabled'],
-        'crm.attach_quote_items' => ['mutate_irreversible', 'crm.deal.edit', 'mcp.write.enabled'],
-        'crm.merge_entities' => ['mutate_irreversible', 'crm.entity.delete', 'mcp.write.enabled'],
-        'crm.claim_conversation' => ['mutate_reversible', 'crm.conversation.edit', 'mcp.write.enabled'],
-        'tasks.search_tasks' => ['read', 'tsk.task.view', null],
-        'tasks.get_task' => ['read', 'tsk.task.view', null],
-        'tasks.create_task' => ['mutate_reversible', 'tsk.task.create', 'mcp.write.enabled'],
-        'tasks.create_from_template' => ['mutate_reversible', 'tsk.task.create', 'mcp.write.enabled'],
-        'tasks.toggle_checklist_item' => ['mutate_reversible', 'tsk.task.edit', 'mcp.write.enabled'],
-        'tasks.submit_task' => ['mutate_irreversible', 'tsk.task.edit', 'mcp.write.enabled'],
-        'tasks.accept_task' => ['mutate_irreversible', 'tsk.task.accept', 'mcp.write.enabled'],
-        'tasks.reject_task' => ['mutate_irreversible', 'tsk.task.accept', 'mcp.write.enabled'],
-        'tasks.link_dependency' => ['mutate_reversible', 'tsk.task.edit', 'tasks.recurrence_dependencies_kpi'],
-        'proc.list_pending_approvals' => ['read', 'proc.approval.view', 'tasks.approvals'],
-        'proc.create_draft_from_prompt' => ['mutate_reversible', 'proc.definition.edit', 'tasks.dynamic_workflows'],
-        'proc.submit_approval_decision' => ['mutate_irreversible', 'proc.approval.decide', 'tasks.approvals'],
-        'proc.delegate_approval' => ['mutate_irreversible', 'proc.approval.delegate', 'tasks.approvals'],
-        'sp.search_records' => ['read', 'sp.dynamic.record.view', 'attributes.entities.custom_create'],
-        'sp.create_record' => ['mutate_reversible', 'sp.dynamic.record.create', 'attributes.entities.custom_create'],
-        'sp.move_record_stage' => ['mutate_irreversible', 'sp.dynamic.record.move_stage', 'attributes.entities.custom_create'],
+        'sales_search_entities' => ['read', 'sales.entity.view', null],
+        'sales_get_entity_summary' => ['read', 'sales.entity.view', null],
+        'sales_get_timeline' => ['read', 'sales.entity.view', null],
+        'sales_check_duplicates' => ['read', 'sales.entity.view', null],
+        'sales_get_analytics' => ['read', 'sales.deal.view', null],
+        'sales_create_request' => ['mutate_reversible', 'sales.request.create', 'mcp.write.enabled'],
+        'sales_append_timeline_note' => ['mutate_reversible', 'sales.entity.edit', 'mcp.write.enabled'],
+        'sales_create_activity' => ['mutate_reversible', 'sales.entity.edit', 'mcp.write.enabled'],
+        'sales_convert_request' => ['mutate_irreversible', 'sales.request.edit', 'mcp.write.enabled'],
+        'sales_convert_lead' => ['mutate_irreversible', 'sales.lead.edit', 'mcp.write.enabled'],
+        'sales_move_deal_stage' => ['mutate_irreversible', 'sales.deal.move_stage', 'mcp.write.enabled'],
+        'sales_update_deal_items' => ['mutate_irreversible', 'sales.deal.edit', 'mcp.write.enabled'],
+        'sales_attach_quote_items' => ['mutate_irreversible', 'sales.deal.edit', 'mcp.write.enabled'],
+        'sales_merge_entities' => ['mutate_irreversible', 'sales.entity.delete', 'mcp.write.enabled'],
+        'sales_claim_conversation' => ['mutate_reversible', 'sales.conversation.edit', 'mcp.write.enabled'],
+        'tasks_search_tasks' => ['read', 'tasks.task.view', null],
+        'tasks_get_task' => ['read', 'tasks.task.view', null],
+        'tasks_create_task' => ['mutate_reversible', 'tasks.task.create', 'mcp.write.enabled'],
+        'tasks_create_from_template' => ['mutate_reversible', 'tasks.task.create', 'mcp.write.enabled'],
+        'tasks_toggle_checklist_item' => ['mutate_reversible', 'tasks.task.edit', 'mcp.write.enabled'],
+        'tasks_submit_task' => ['mutate_irreversible', 'tasks.task.edit', 'mcp.write.enabled'],
+        'tasks_accept_task' => ['mutate_irreversible', 'tasks.task.accept', 'mcp.write.enabled'],
+        'tasks_reject_task' => ['mutate_irreversible', 'tasks.task.accept', 'mcp.write.enabled'],
+        'tasks_link_dependency' => ['mutate_reversible', 'tasks.task.edit', 'tasks.recurrence_dependencies_kpi'],
+        'workflows_list_pending_approvals' => ['read', 'workflows.approval.view', 'tasks.approvals'],
+        'workflows_create_draft_from_prompt' => ['mutate_reversible', 'workflows.definition.edit', 'tasks.dynamic_workflows'],
+        'workflows_submit_approval_decision' => ['mutate_irreversible', 'workflows.approval.decide', 'tasks.approvals'],
+        'workflows_delegate_approval' => ['mutate_irreversible', 'workflows.approval.delegate', 'tasks.approvals'],
+        'smart_process_search_records' => ['read', 'smart_process.record.view', 'attributes.entities.custom_create'],
+        'smart_process_create_record' => ['mutate_reversible', 'smart_process.record.create', 'attributes.entities.custom_create'],
+        'smart_process_move_record_stage' => ['mutate_irreversible', 'smart_process.record.move_stage', 'attributes.entities.custom_create'],
     ];
 
     public function testContributorExportsExactlyThePublishedDescriptors(): void
@@ -82,13 +82,13 @@ final class CrmCoreMcpDescriptorLintTest extends TestCase
         $result = (new Validator())->validate($descriptor, self::schema());
         self::assertTrue($result->isValid(), $result->error() === null
             ? '' : json_encode((new ErrorFormatter())->format($result->error()), JSON_THROW_ON_ERROR));
-        self::assertMatchesRegularExpression('/\A(?:crm|tasks|proc|sp)\.[a-z][a-z0-9_]+\z/', $descriptor->name);
-        self::assertSame(str_replace('.', '_', $descriptor->name), $descriptor->wire_name);
+        self::assertMatchesRegularExpression('/\A(?:sales|tasks|workflows|smart_process)_[a-z][a-z0-9_]+\z/', $descriptor->name);
+        self::assertSame($descriptor->name, $descriptor->wire_name);
         [$risk, $capability, $feature] = self::CATALOG[$descriptor->name];
         self::assertSame($risk, $descriptor->risk_class);
         self::assertSame($capability, $descriptor->required_capability);
         self::assertSame($feature, $descriptor->tariff_feature);
-        $confirmed = $risk !== 'read' && $descriptor->name !== 'proc.create_draft_from_prompt';
+        $confirmed = $risk !== 'read' && $descriptor->name !== 'workflows_create_draft_from_prompt';
         self::assertSame($confirmed, $descriptor->requires_confirmation);
         self::assertSame($risk !== 'read', $descriptor->idempotency_required);
         self::assertSame($confirmed ? 300 : null, $descriptor->confirmation_ttl_seconds);
@@ -118,20 +118,25 @@ final class CrmCoreMcpDescriptorLintTest extends TestCase
     public function testTargetSpecificPermissionsAndConjunctiveGrantsAreResolvedFromValidatedArguments(): void
     {
         $tools = iterator_to_array(self::descriptors());
-        self::assertSame(['crm.company.edit', 'crm.contact.edit'], CrmToolPermissions::forArguments($tools['crm.create_activity'][0],
+        self::assertSame(['sales.company.edit', 'sales.contact.edit'], CrmToolPermissions::forArguments($tools['sales_create_activity'][0],
             (object) ['targets' => [(object) ['entity_type' => 'company'], (object) ['entity_type' => 'contact']]]));
-        self::assertSame(['crm.company.edit', 'crm.company.delete'], CrmToolPermissions::forArguments($tools['crm.merge_entities'][0],
+        self::assertSame(['sales.company.edit', 'sales.company.delete'], CrmToolPermissions::forArguments($tools['sales_merge_entities'][0],
             (object) ['entity_type' => 'company']));
-        self::assertSame(['crm.deal.edit', 'commerce.quote.view'], CrmToolPermissions::forArguments($tools['crm.attach_quote_items'][0],
+        self::assertSame(['sales.deal.edit', 'commerce.quote.view'], CrmToolPermissions::forArguments($tools['sales_attach_quote_items'][0],
             new stdClass()));
-        self::assertSame(['sp.tickets.move_stage'], CrmToolPermissions::forArguments($tools['sp.move_record_stage'][0],
+        self::assertSame(['smart_process.tickets.move_stage'], CrmToolPermissions::forArguments($tools['smart_process_move_record_stage'][0],
             (object) ['slug' => 'tickets']));
         $this->expectException(InvalidArgumentException::class);
-        CrmToolPermissions::forArguments($tools['sp.move_record_stage'][0], (object) ['slug' => 'entity']);
+        CrmToolPermissions::forArguments($tools['smart_process_move_record_stage'][0], (object) ['slug' => 'entity']);
     }
 
     private static function schema(): string
     {
-        return file_get_contents(self::ROOT.'/plan/examples/contracts/mcp-tool-descriptor.schema.json');
+        $schema = json_decode(file_get_contents(self::ROOT.'/plan/examples/contracts/mcp-tool-descriptor.schema.json'), true, flags: JSON_THROW_ON_ERROR);
+        $schema['properties']['name']['pattern'] = '^(?!mcp__)[a-z][a-z0-9_]{2,63}$';
+        $schema['properties']['wire_name']['pattern'] = '^(?!mcp__)[a-z][a-z0-9_]{2,63}$';
+        $schema['properties']['x-flexcrm-logical-tool'] = ['type' => 'string', 'maxLength' => 64];
+
+        return json_encode($schema, JSON_THROW_ON_ERROR);
     }
 }

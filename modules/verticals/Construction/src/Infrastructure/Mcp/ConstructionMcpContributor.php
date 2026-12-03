@@ -10,12 +10,12 @@ use stdClass;
 final class ConstructionMcpContributor
 {
     public const SLOT = 'app:construction';
-    public const ENABLED = 'vert.construction.enabled';
+    public const ENABLED = 'construction.core.enabled';
 
-    private const SUBCONTRACTOR_TOOLS = ['construction.list_objects', 'construction.list_work_orders'];
+    private const SUBCONTRACTOR_TOOLS = ['construction_list_objects', 'construction_list_work_orders'];
     private const QUOTAS = [
-        'construction.validate_estimate_421pr' => 'vert.construction.smeta_runs.monthly',
-        'construction.submit_external_package' => 'vert.construction.external_submit',
+        'construction_validate_estimate_421pr' => 'construction.smeta_runs.limit',
+        'construction_submit_external_package' => 'construction.external_submit.enabled',
     ];
 
     /** @return list<stdClass> */
@@ -26,7 +26,7 @@ final class ConstructionMcpContributor
         $catalog = json_decode($source ?: throw new RuntimeException('Construction MCP publication is unavailable.'),
             flags: JSON_THROW_ON_ERROR);
 
-        return array_values(array_filter($catalog, static fn (stdClass $tool): bool => str_starts_with($tool->name, 'construction.')));
+        return array_values(array_filter($catalog, static fn (stdClass $tool): bool => str_starts_with($tool->name, 'construction_')));
     }
 
     /** @return array<string, string> MCP quota keys indexed by metered operation. */

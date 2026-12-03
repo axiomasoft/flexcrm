@@ -29,7 +29,7 @@ final readonly class PgErasureJobs implements ErasureJobs
             throw new \LogicException('Erasure intent requires a bound transaction.');
         }
         $this->db->insert(
-            'INSERT INTO comms.msg_erasure_jobs (account_id, company_id, idempotency_key, subject_id, subject_type, erasure_mode, requested_by)
+            'INSERT INTO audit.sys_erasure_jobs (account_id, company_id, idempotency_key, subject_id, subject_type, erasure_mode, requested_by)
             VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (company_id, idempotency_key) DO NOTHING',
             [$scope->accountId, $scope->scopeId, $request->key, $request->subjectId, $request->subjectType, $request->mode, $scope->actorId],
         );
@@ -158,6 +158,6 @@ final readonly class PgErasureJobs implements ErasureJobs
 
     private function table(): Builder
     {
-        return $this->db->table('comms.msg_erasure_jobs');
+        return $this->db->table('audit.sys_erasure_jobs');
     }
 }

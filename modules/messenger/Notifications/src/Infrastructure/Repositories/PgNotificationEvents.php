@@ -24,7 +24,7 @@ final readonly class PgNotificationEvents implements NotificationEventStore
     {
         $this->run($scope, static function (Connection $db) use ($scope, $event, $actor, $company): void {
             $db->affectingStatement(
-                "INSERT INTO comms.msg_realtime_publish_intents
+                "INSERT INTO messenger.msg_realtime_publish_intents
                     (account_id, company_id, source_event_id, recipient_id, disposition, event_name, expires_at)
                  VALUES (?, ?, ?, ?, 'clear', 'comms.session.revoked', 'infinity')
                  ON CONFLICT DO NOTHING",
@@ -41,7 +41,7 @@ final readonly class PgNotificationEvents implements NotificationEventStore
     private function run(ScopeContext $scope, callable $work): mixed
     {
         $connection = $this->database->connection('pgsql');
-        if (!in_array($connection->getConfig('username'), ['messenger_worker', 'comms_social_worker'], true)
+        if (!in_array($connection->getConfig('username'), ['messenger_worker', 'messenger_worker'], true)
             || !$scope->scopeMode->isSystem()
             || !$scope->verifyBinding
             || $scope->binding === null

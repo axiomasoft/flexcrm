@@ -65,13 +65,13 @@ final readonly class SocKitActor implements ActorContextResolver
         $db = $this->database->connection('pgsql');
         $account = getenv('FLEXCRM_FEED_ACCOUNT_ID');
         $generation = getenv('FLEXCRM_FEED_TENANT_RECOVERY_GENERATION');
-        if (PHP_SAPI !== 'cli' || $db->getConfig('username') !== 'comms_social_worker'
+        if (PHP_SAPI !== 'cli' || $db->getConfig('username') !== 'feed_worker'
             || !is_string($account) || !FeedUuid::isCanonicalLower($account)
             || !is_string($generation) || $generation === '') {
             throw new UnresolvedActorException('SocKit worker identity is unavailable.');
         }
 
-        PostgresIdentity::verify($db->getPdo(), $db->getDatabaseName(), 'comms_social_worker', restricted: true);
+        PostgresIdentity::verify($db->getPdo(), $db->getDatabaseName(), 'feed_worker', restricted: true);
 
         return new ActorContext(new ActorRef('service', 'comms-social'), ActorKind::Service,
             new InstallationRef($account), AgeBand::Unknown, ContextProvenance::Worker, generation: $generation);

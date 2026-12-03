@@ -8,7 +8,7 @@ use DateTimeImmutable;
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
 use FlexChassis\Outbox\Intent\UuidV7;
 use FlexChassis\Wire\WireError;
-use FlexCrm\Modules\AccessControl\Contracts\PreparedAuthorization;
+use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
 use FlexCrm\Modules\Tasks\Application\SavedView\Services\SavedViewRowScope;
 use FlexCrm\Modules\Tasks\Application\Task\Ports\TaskRepository;
 use FlexCrm\Modules\Tasks\Domain\SavedView\SavedViewTarget;

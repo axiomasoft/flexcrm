@@ -59,19 +59,25 @@ final class CanonicalToolRegistryTest extends TestCase
         $registry = $this->registry();
         $descriptor = self::descriptor((object) ['properties' => new stdClass()]);
         $registry->register($descriptor);
-        $tool = $registry->tools()['crm_find_items'];
+        $tool = $registry->tools()['sales_find_items'];
         self::assertSame('sha-256:'.hash('sha256', (new JcsCanonicalizer())->canonicalize(json_encode($descriptor))), $tool->contractHash);
         self::assertSame('{}', json_encode($tool->schema()->properties));
         $this->expectExceptionMessage('invalid_wire_tool_name');
         $registry->register($descriptor);
     }
 
-    public function testRejectsThreeSegmentName(): void
+    public function testRejectsThreeSegmentOrDottedOrReservedPrefixNames(): void
     {
-        $tool = self::descriptor(new stdClass());
-        $tool->name = 'crm.deals.delete';
-        $this->expectExceptionMessage('invalid_canonical_tool_name');
-        $this->registry()->register($tool);
+        foreach (['crm.deals.delete', 'sales.move_deal_stage', 'mcp__secret', str_repeat('a', 65)] as $badName) {
+            $tool = self::descriptor(new stdClass());
+            $tool->name = $badName;
+            try {
+                $this->registry()->register($tool);
+                self::fail("Invalid MCP tool name {$badName} was accepted.");
+            } catch (McpFailure $error) {
+                self::assertSame('invalid_canonical_tool_name', $error->getMessage());
+            }
+        }
     }
 
     public function testValidatesComposedAndReferencedArgumentsWithObjectIdentity(): void
@@ -82,7 +88,7 @@ final class CanonicalToolRegistryTest extends TestCase
             JSON, flags: JSON_THROW_ON_ERROR);
         $registry = $this->registry();
         $registry->register(self::descriptor($schema));
-        $tool = $registry->tools()['crm_find_items'];
+        $tool = $registry->tools()['sales_find_items'];
         $validator = new ToolSchemaValidator();
         $validator->validate((object) ['filter' => (object) ['number' => 12]], $tool->schema());
         $validator->validate((object) ['filter' => new stdClass()], $tool->schema());
@@ -98,10 +104,11 @@ final class CanonicalToolRegistryTest extends TestCase
     private static function descriptor(stdClass $schema): stdClass
     {
         return (object) [
-            'name' => 'crm.find_items',
+            'name' => 'sales_find_items',
+            'x-flexcrm-logical-tool' => 'crm.find_items',
             'description' => 'Find items available to the active caller.',
             'risk_class' => 'read',
-            'required_capability' => 'crm.item.view',
+            'required_capability' => 'sales.item.view',
             'input_schema' => (object) (get_object_vars($schema) + ['type' => 'object', 'additionalProperties' => false]),
         ];
     }

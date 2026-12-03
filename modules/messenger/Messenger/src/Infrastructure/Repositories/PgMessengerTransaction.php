@@ -19,8 +19,8 @@ final readonly class PgMessengerTransaction implements MessengerTransaction
     {
         $connection = $this->database->connection('pgsql');
         if ($scope->binding === null || !$scope->verifyBinding || $scope->gucPrefix !== 'flexcrm' || $scope->scopeGucNoun !== 'company'
-            || !in_array($connection->getConfig('username'), ['comms_social_runtime', 'comms_social_worker'], true)
-            || ($scope->scopeMode->isSystem() && $connection->getConfig('username') !== 'comms_social_worker')) {
+            || !in_array($connection->getConfig('username'), ['messenger_runtime', 'messenger_worker'], true)
+            || ($scope->scopeMode->isSystem() && $connection->getConfig('username') !== 'messenger_worker')) {
             throw new LogicException('Messenger requires a verified Comms runtime transaction.');
         }
 

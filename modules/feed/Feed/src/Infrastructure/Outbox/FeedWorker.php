@@ -47,7 +47,7 @@ final readonly class FeedWorker
     private function connection(): Connection
     {
         $db = $this->database->connection('pgsql');
-        if ($db->scalar('SELECT current_user', [], false) !== 'comms_social_worker') {
+        if ($db->scalar('SELECT current_user', [], false) !== 'feed_worker') {
             throw new RuntimeException('Company feed background processing requires the Comms worker role.');
         }
 

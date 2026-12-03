@@ -24,7 +24,7 @@ final readonly class PgNotifications implements Notifications
             throw new LogicException('Notification staging requires a bound transaction.');
         }
 
-        return $db->scalar('SELECT audit.dispatch_notification_v1(?, ?, ?, ?, ?, ?, ?::jsonb, ?)',
+        return $db->scalar('SELECT notifications.dispatch_notification_v1(?, ?, ?, ?, ?, ?, ?::jsonb, ?)',
             [$input->source, $input->recipient, $company, $input->category, $input->urgency, $input->coalescingKey, $input->payloadJson, $publishRealtime],
             false) === true;
     }
@@ -32,7 +32,7 @@ final readonly class PgNotifications implements Notifications
     public function inbox(ScopeContext $scope, ?string $before, bool $unreadOnly): array
     {
         return $this->run($scope, static function (Connection $db) use ($scope, $before, $unreadOnly): array {
-            $query = $db->table('audit.ntf_notifications')->useWritePdo()->where('recipient_id', $scope->actorId);
+            $query = $db->table('notifications.ntf_notifications')->useWritePdo()->where('recipient_id', $scope->actorId);
             if ($unreadOnly) {
                 $query->whereNull('read_at');
             }
@@ -57,7 +57,7 @@ final readonly class PgNotifications implements Notifications
     public function markRead(ScopeContext $scope, ?string $id): int
     {
         return $this->run($scope, static function (Connection $db) use ($scope, $id): int {
-            $query = $db->table('audit.ntf_notifications')->where('recipient_id', $scope->actorId)->whereNull('read_at');
+            $query = $db->table('notifications.ntf_notifications')->where('recipient_id', $scope->actorId)->whereNull('read_at');
             if ($id !== null) {
                 $query->where('id', $id);
             }
@@ -69,7 +69,7 @@ final readonly class PgNotifications implements Notifications
     public function preferences(ScopeContext $scope): array
     {
         return $this->run($scope, static function (Connection $db) use ($scope): array {
-            $rows = $db->table('audit.ntf_preferences')->useWritePdo()->where('user_id', $scope->actorId)->orderBy('category')
+            $rows = $db->table('notifications.ntf_preferences')->useWritePdo()->where('user_id', $scope->actorId)->orderBy('category')
                 ->get(['category', 'digest_mode', 'quiet_hours_json'])->all();
             foreach ($rows as $row) {
                 $row->quiet_hours_json = $row->quiet_hours_json === null ? null : json_decode($row->quiet_hours_json, true, flags: JSON_THROW_ON_ERROR);
@@ -82,7 +82,7 @@ final readonly class PgNotifications implements Notifications
     public function savePreference(ScopeContext $scope, string $category, string $mode, ?array $quiet): void
     {
         $this->run($scope, static function (Connection $db) use ($scope, $category, $mode, $quiet): void {
-            $db->table('audit.ntf_preferences')->upsert([
+            $db->table('notifications.ntf_preferences')->upsert([
                 'account_id' => $scope->accountId, 'user_id' => $scope->actorId, 'company_id' => $scope->scopeId,
                 'category' => $category, 'digest_mode' => $mode,
                 'quiet_hours_json' => $quiet === null ? null : json_encode($quiet, JSON_THROW_ON_ERROR),
@@ -96,8 +96,8 @@ final readonly class PgNotifications implements Notifications
         return $this->run($scope, static fn (Connection $db): array => $db->select(<<<'SQL'
             WITH due AS (
                 SELECT n.id, n.recipient_id, n.latest_source_event_id, n.category
-                FROM audit.ntf_notifications n
-                LEFT JOIN audit.ntf_preferences p ON p.user_id = n.recipient_id AND p.category = n.category
+                FROM notifications.ntf_notifications n
+                LEFT JOIN notifications.ntf_preferences p ON p.user_id = n.recipient_id AND p.category = n.category
                 CROSS JOIN LATERAL (
                     SELECT extract(hour FROM (now() AT TIME ZONE coalesce(p.quiet_hours_json->>'timezone', 'UTC')))::int * 60
                         + extract(minute FROM (now() AT TIME ZONE coalesce(p.quiet_hours_json->>'timezone', 'UTC')))::int AS minute,
@@ -117,7 +117,7 @@ final readonly class PgNotifications implements Notifications
     public function markEmailed(ScopeContext $scope, array $items): int
     {
         return $this->run($scope, static fn (Connection $db): int => $db->affectingStatement(<<<'SQL'
-            UPDATE audit.ntf_notifications AS n SET emailed_at = pg_catalog.clock_timestamp()
+            UPDATE notifications.ntf_notifications AS n SET emailed_at = pg_catalog.clock_timestamp()
             FROM pg_catalog.jsonb_to_recordset(?::jsonb) AS sent(id uuid, latest_source_event_id uuid)
             WHERE n.id = sent.id AND n.latest_source_event_id = sent.latest_source_event_id
                 AND n.emailed_at IS NULL AND n.read_at IS NULL AND NOT n.is_mandatory_immediate
@@ -127,7 +127,7 @@ final readonly class PgNotifications implements Notifications
     private function run(ScopeContext $scope, Closure $work, bool $worker = false): mixed
     {
         $db = $this->database->connection('pgsql');
-        $role = $worker ? 'comms_social_worker' : 'comms_social_runtime';
+        $role = $worker ? 'messenger_worker' : 'messenger_runtime';
         if (!$scope->verifyBinding || $scope->binding === null || $scope->gucPrefix !== 'flexcrm'
             || $scope->scopeGucNoun !== 'company' || $scope->scopeMode->isSystem() !== $worker
             || (!$worker && ($scope->actorId === null || $scope->scopeId === null))

@@ -1,5 +1,5 @@
 {
-    "name": "flexcrm/attendance-module",
+    "name": "flexcrm/mod-attendance",
     "description": "FlexCRM time and attendance",
     "type": "library",
     "license": "proprietary",

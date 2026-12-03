@@ -97,16 +97,16 @@ final class EntityDiscussionsPostgresTest extends ServiceComponentTestCase
     {
         return $this->app->make(MessengerTransaction::class)->run($access->scope, function () use ($access, $entity): array {
             $db = $this->app->make(DatabaseManager::class)->connection('pgsql');
-            $mappings = $db->table('comms.msg_entity_channels')->where('company_id', $access->companyId)
+            $mappings = $db->table('messenger.msg_entity_channels')->where('company_id', $access->companyId)
                 ->where('entity_type', $entity->type)->where('entity_id', $entity->id);
             $channelId = $mappings->value('chatom_channel_id');
 
             return [
-                'channels' => $db->table('comms.chatom_ent_channels')->where('created_by_id', $access->actorId)->count(),
+                'channels' => $db->table('messenger.chatom_ent_channels')->where('created_by_id', $access->actorId)->count(),
                 'mappings' => $mappings->count(),
-                'messages' => $channelId === null ? 0 : $db->table('comms.chatom_ent_messages')->where('channel_id', $channelId)->count(),
-                'orphans' => $db->table('comms.chatom_ent_channels as channel')
-                    ->leftJoin('comms.msg_entity_channels as entity', 'entity.chatom_channel_id', '=', 'channel.id')
+                'messages' => $channelId === null ? 0 : $db->table('messenger.chatom_ent_messages')->where('channel_id', $channelId)->count(),
+                'orphans' => $db->table('messenger.chatom_ent_channels as channel')
+                    ->leftJoin('messenger.msg_entity_channels as entity', 'entity.chatom_channel_id', '=', 'channel.id')
                     ->where('channel.created_by_id', $access->actorId)->whereNull('entity.id')->count(),
             ];
         });

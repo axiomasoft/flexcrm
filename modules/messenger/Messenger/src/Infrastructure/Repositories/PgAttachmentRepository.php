@@ -14,7 +14,7 @@ use Illuminate\Support\Str;
 
 final readonly class PgAttachmentRepository implements AttachmentRepository
 {
-    private const string INTENTS = 'comms.msg_attachment_intents';
+    private const string INTENTS = 'messenger.msg_attachment_intents';
 
     public function __construct(private DatabaseManager $database) {}
 
@@ -26,8 +26,8 @@ final readonly class PgAttachmentRepository implements AttachmentRepository
             throw new DomainProblem(ProblemCategory::Conflict, 'messenger.attachment_upload_busy', 'Attachment upload is busy.', legacyCode: 'attachment_upload_busy');
         }
 
-        $message = $database->table('comms.chatom_msg_messages as message')
-            ->join('comms.msg_channel_scopes as scope', 'scope.chatom_channel_id', '=', 'message.channel_id')
+        $message = $database->table('messenger.chatom_msg_messages as message')
+            ->join('messenger.msg_channel_scopes as scope', 'scope.chatom_channel_id', '=', 'message.channel_id')
             ->where('message.id', $upload->messageId)->where('message.channel_id', $upload->channelId)
             ->where('message.sender_type', 'user')->where('message.sender_id', $actor)
             ->whereNull('message.deleted_at')->where('message.status', '<>', 'hidden');
@@ -100,7 +100,7 @@ final readonly class PgAttachmentRepository implements AttachmentRepository
         }
 
         if (!$clean) {
-            $database->table('comms.chatom_msg_audit_records')->insert([
+            $database->table('messenger.chatom_msg_audit_records')->insert([
                 'id' => (string) Str::uuid7(),
                 'action' => 'attachment.quarantine',
                 'actor_type' => 'user',
@@ -114,13 +114,13 @@ final readonly class PgAttachmentRepository implements AttachmentRepository
             return;
         }
 
-        $messageIsActive = $database->table('comms.chatom_msg_messages')->where('id', $intent->message_id)
+        $messageIsActive = $database->table('messenger.chatom_msg_messages')->where('id', $intent->message_id)
             ->where('channel_id', $intent->channel_id)->whereNull('deleted_at')->where('status', '<>', 'hidden')->exists();
         if (!$messageIsActive) {
             throw new DomainProblem(ProblemCategory::Authorization, 'messenger.attachment_access_denied', 'Attachment access denied.', legacyCode: 'attachment_access_denied');
         }
 
-        $database->table('comms.chatom_msg_attachments')->insert([
+        $database->table('messenger.chatom_msg_attachments')->insert([
             'id' => $id,
             'message_id' => $intent->message_id,
             'channel_id' => $intent->channel_id,
@@ -174,9 +174,9 @@ final readonly class PgAttachmentRepository implements AttachmentRepository
     private function cleanAttachments(): Builder
     {
         return $this->database->connection('pgsql')->table(self::INTENTS.' as intent')
-            ->join('comms.chatom_msg_attachments as attachment', 'attachment.id', '=', 'intent.id')
-            ->join('comms.chatom_msg_messages as message', 'message.id', '=', 'attachment.message_id')
-            ->join('comms.msg_channel_scopes as scope', 'scope.chatom_channel_id', '=', 'attachment.channel_id')
+            ->join('messenger.chatom_msg_attachments as attachment', 'attachment.id', '=', 'intent.id')
+            ->join('messenger.chatom_msg_messages as message', 'message.id', '=', 'attachment.message_id')
+            ->join('messenger.msg_channel_scopes as scope', 'scope.chatom_channel_id', '=', 'attachment.channel_id')
             ->where('intent.state', 'clean')->where('attachment.state', 'finalized')
             ->where(function (Builder $query): void {
                 $query->where('intent.is_voice', false)->orWhereNotNull('intent.waveform');

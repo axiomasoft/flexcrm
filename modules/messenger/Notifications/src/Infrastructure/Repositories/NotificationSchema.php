@@ -26,7 +26,7 @@ final class NotificationSchema
             CREATE INDEX ntf_group_members_ref_user ON notifications.ntf_group_members_ref (company_id, user_id, group_id)
                 WHERE state = 'active';
 
-            CREATE TABLE audit.ntf_notifications (
+            CREATE TABLE notifications.ntf_notifications (
                 id uuid PRIMARY KEY DEFAULT pg_catalog.uuidv7(),
                 account_id uuid NOT NULL,
                 company_id uuid,
@@ -49,15 +49,15 @@ final class NotificationSchema
                 CHECK (is_mandatory_immediate = (urgency = 'mandatory_immediate')),
                 CHECK (NOT is_mandatory_immediate OR coalescing_key IS NULL)
             ) WITH (fillfactor=80, autovacuum_vacuum_scale_factor=0.02);
-            CREATE UNIQUE INDEX ntf_unread_coalescing ON audit.ntf_notifications (recipient_id, coalescing_key)
+            CREATE UNIQUE INDEX ntf_unread_coalescing ON notifications.ntf_notifications (recipient_id, coalescing_key)
                 WHERE read_at IS NULL AND coalescing_key IS NOT NULL;
-            CREATE INDEX ntf_notifications_company ON audit.ntf_notifications (company_id, recipient_id, created_at DESC);
-            CREATE INDEX ntf_inbox ON audit.ntf_notifications (recipient_id, created_at DESC, id DESC);
-            CREATE INDEX ntf_coalesced_sources ON audit.ntf_notifications USING gin (coalesced_source_event_ids);
-            CREATE INDEX ntf_due_digest ON audit.ntf_notifications (digest_due_at, recipient_id)
+            CREATE INDEX ntf_notifications_company ON notifications.ntf_notifications (company_id, recipient_id, created_at DESC);
+            CREATE INDEX ntf_inbox ON notifications.ntf_notifications (recipient_id, created_at DESC, id DESC);
+            CREATE INDEX ntf_coalesced_sources ON notifications.ntf_notifications USING gin (coalesced_source_event_ids);
+            CREATE INDEX ntf_due_digest ON notifications.ntf_notifications (digest_due_at, recipient_id)
                 WHERE read_at IS NULL AND emailed_at IS NULL AND NOT is_mandatory_immediate;
 
-            CREATE TABLE audit.ntf_preferences (
+            CREATE TABLE notifications.ntf_preferences (
                 account_id uuid NOT NULL,
                 user_id uuid NOT NULL,
                 company_id uuid,
@@ -70,9 +70,9 @@ final class NotificationSchema
                 CHECK (category NOT IN ('requires_ack', 'security', 'role_revoke', 'hitl')
                     OR (digest_mode = 'instant' AND quiet_hours_json IS NULL))
             );
-            CREATE INDEX ntf_preferences_company ON audit.ntf_preferences (company_id, user_id);
+            CREATE INDEX ntf_preferences_company ON notifications.ntf_preferences (company_id, user_id);
 
-            CREATE TABLE audit.ntf_realtime_delivery_intents (
+            CREATE TABLE notifications.ntf_realtime_delivery_intents (
                 id uuid PRIMARY KEY DEFAULT pg_catalog.uuidv7(),
                 account_id uuid NOT NULL,
                 company_id uuid,
@@ -94,12 +94,12 @@ final class NotificationSchema
                 CHECK (delivery_mode <> 'channel_broadcast' OR company_id IS NOT NULL),
                 UNIQUE (source_event_id, recipient_id)
             ) WITH (fillfactor=75);
-            CREATE INDEX ntf_intent_company ON audit.ntf_realtime_delivery_intents (company_id, id);
-            CREATE INDEX ntf_intent_pending ON audit.ntf_realtime_delivery_intents (available_at, id) WHERE state = 'pending';
-            CREATE INDEX ntf_intent_submitting ON audit.ntf_realtime_delivery_intents (lease_expires_at, id) WHERE state = 'submitting';
-            CREATE INDEX ntf_intent_uncertain ON audit.ntf_realtime_delivery_intents (available_at, id) WHERE state = 'uncertain';
+            CREATE INDEX ntf_intent_company ON notifications.ntf_realtime_delivery_intents (company_id, id);
+            CREATE INDEX ntf_intent_pending ON notifications.ntf_realtime_delivery_intents (available_at, id) WHERE state = 'pending';
+            CREATE INDEX ntf_intent_submitting ON notifications.ntf_realtime_delivery_intents (lease_expires_at, id) WHERE state = 'submitting';
+            CREATE INDEX ntf_intent_uncertain ON notifications.ntf_realtime_delivery_intents (available_at, id) WHERE state = 'uncertain';
             SQL);
-        RealtimeIntentSchema::protect('audit.ntf_realtime_delivery_intents', 'state');
+        RealtimeIntentSchema::protect('notifications.ntf_realtime_delivery_intents', 'state');
         $this->installPolicies();
         (new NotificationDispatchFunction())->install();
         (new RealtimeAudienceFunction())->install();
@@ -109,11 +109,11 @@ final class NotificationSchema
     {
         DB::unprepared(<<<'SQL'
             DROP FUNCTION audit.can_subscribe_realtime_scope_v1(text, uuid);
-            DROP FUNCTION audit.dispatch_notification_v1(uuid, uuid, uuid, text, text, text, jsonb, boolean);
+            DROP FUNCTION notifications.dispatch_notification_v1(uuid, uuid, uuid, text, text, text, jsonb, boolean);
             REVOKE USAGE ON SCHEMA audit FROM org_tree_reader;
             REVOKE USAGE ON SCHEMA notifications FROM org_tree_reader;
             DROP TABLE notifications.ntf_group_members_ref;
-            DROP TABLE audit.ntf_realtime_delivery_intents, audit.ntf_preferences, audit.ntf_notifications;
+            DROP TABLE notifications.ntf_realtime_delivery_intents, notifications.ntf_preferences, notifications.ntf_notifications;
             SQL);
     }
 
@@ -130,52 +130,52 @@ final class NotificationSchema
         $recipient = "{$account} AND recipient_id = {$actor}";
         $preferenceOwner = "{$account} AND user_id = {$actor}";
         $preferences = "{$producer} AND user_id = {$actor}";
-        $definer = 'comms_social_migrator, comms_social_owner';
+        $definer = 'messenger_migrator, messenger_owner';
         foreach (['ntf_notifications', 'ntf_preferences'] as $table) {
             DB::unprepared("ALTER TABLE audit.{$table} ENABLE ROW LEVEL SECURITY;
                 ALTER TABLE audit.{$table} FORCE ROW LEVEL SECURITY;
-                REVOKE ALL ON audit.{$table} FROM PUBLIC, comms_social_runtime, comms_social_worker;");
+                REVOKE ALL ON audit.{$table} FROM PUBLIC, messenger_runtime, messenger_worker;");
         }
-        DB::unprepared("GRANT SELECT, UPDATE (read_at) ON audit.ntf_notifications TO comms_social_runtime;
-            GRANT SELECT, UPDATE (emailed_at) ON audit.ntf_notifications TO comms_social_worker;
+        DB::unprepared("GRANT SELECT, UPDATE (read_at) ON notifications.ntf_notifications TO messenger_runtime;
+            GRANT SELECT, UPDATE (emailed_at) ON notifications.ntf_notifications TO messenger_worker;
             GRANT SELECT, INSERT, UPDATE (latest_source_event_id, coalesced_source_event_ids, item_count, payload_json, updated_at, digest_due_at, emailed_at)
-                ON audit.ntf_notifications TO {$definer};
-            CREATE POLICY ntf_inbox_read ON audit.ntf_notifications FOR SELECT TO comms_social_runtime USING ({$recipient});
-            CREATE POLICY ntf_inbox_mark_read ON audit.ntf_notifications FOR UPDATE TO comms_social_runtime
+                ON notifications.ntf_notifications TO {$definer};
+            CREATE POLICY ntf_inbox_read ON notifications.ntf_notifications FOR SELECT TO messenger_runtime USING ({$recipient});
+            CREATE POLICY ntf_inbox_mark_read ON notifications.ntf_notifications FOR UPDATE TO messenger_runtime
                 USING ({$recipient}) WITH CHECK ({$recipient});
-            CREATE POLICY ntf_digest_read ON audit.ntf_notifications FOR SELECT TO comms_social_worker USING ({$worker});
-            CREATE POLICY ntf_digest_settle ON audit.ntf_notifications FOR UPDATE TO comms_social_worker
+            CREATE POLICY ntf_digest_read ON notifications.ntf_notifications FOR SELECT TO messenger_worker USING ({$worker});
+            CREATE POLICY ntf_digest_settle ON notifications.ntf_notifications FOR UPDATE TO messenger_worker
                 USING ({$worker}) WITH CHECK ({$worker});
-            CREATE POLICY ntf_producer_read ON audit.ntf_notifications FOR SELECT TO {$definer} USING ({$writer});
-            CREATE POLICY ntf_producer_insert ON audit.ntf_notifications FOR INSERT TO {$definer} WITH CHECK ({$writer});
-            CREATE POLICY ntf_producer_coalesce ON audit.ntf_notifications FOR UPDATE TO {$definer} USING ({$writer}) WITH CHECK ({$writer});
-            CREATE POLICY ntf_inbox_deny_delete ON audit.ntf_notifications FOR DELETE TO comms_social_runtime, comms_social_worker USING ({$account} AND false);
-            CREATE POLICY ntf_notifications_system ON audit.ntf_notifications FOR ALL TO comms_social_maintenance, comms_social_migrator USING ({$worker}) WITH CHECK ({$worker});
-            GRANT SELECT, INSERT, UPDATE (company_id, digest_mode, quiet_hours_json, updated_at) ON audit.ntf_preferences TO comms_social_runtime;
-            GRANT SELECT ON audit.ntf_preferences TO {$definer}, comms_social_worker;
-            CREATE POLICY ntf_preferences_read ON audit.ntf_preferences FOR SELECT TO comms_social_runtime USING ({$preferenceOwner});
-            CREATE POLICY ntf_preferences_insert ON audit.ntf_preferences FOR INSERT TO comms_social_runtime WITH CHECK ({$preferences});
-            CREATE POLICY ntf_preferences_update ON audit.ntf_preferences FOR UPDATE TO comms_social_runtime USING ({$preferenceOwner}) WITH CHECK ({$preferences});
-            CREATE POLICY ntf_preferences_producer_read ON audit.ntf_preferences FOR SELECT TO {$definer} USING ({$account});
-            CREATE POLICY ntf_preferences_digest_read ON audit.ntf_preferences FOR SELECT TO comms_social_worker USING ({$worker});
-            CREATE POLICY ntf_preferences_deny_delete ON audit.ntf_preferences FOR DELETE TO comms_social_runtime, comms_social_worker USING ({$account} AND false);
-            CREATE POLICY ntf_preferences_system ON audit.ntf_preferences FOR ALL TO comms_social_maintenance, comms_social_migrator USING ({$worker}) WITH CHECK ({$worker});
-            GRANT INSERT ON audit.ntf_realtime_delivery_intents TO {$definer};
-            CREATE POLICY ntf_producer_intent ON audit.ntf_realtime_delivery_intents FOR INSERT TO {$definer} WITH CHECK ({$writer});
+            CREATE POLICY ntf_producer_read ON notifications.ntf_notifications FOR SELECT TO {$definer} USING ({$writer});
+            CREATE POLICY ntf_producer_insert ON notifications.ntf_notifications FOR INSERT TO {$definer} WITH CHECK ({$writer});
+            CREATE POLICY ntf_producer_coalesce ON notifications.ntf_notifications FOR UPDATE TO {$definer} USING ({$writer}) WITH CHECK ({$writer});
+            CREATE POLICY ntf_inbox_deny_delete ON notifications.ntf_notifications FOR DELETE TO messenger_runtime, messenger_worker USING ({$account} AND false);
+            CREATE POLICY ntf_notifications_system ON notifications.ntf_notifications FOR ALL TO messenger_maintenance, messenger_migrator USING ({$worker}) WITH CHECK ({$worker});
+            GRANT SELECT, INSERT, UPDATE (company_id, digest_mode, quiet_hours_json, updated_at) ON notifications.ntf_preferences TO messenger_runtime;
+            GRANT SELECT ON notifications.ntf_preferences TO {$definer}, messenger_worker;
+            CREATE POLICY ntf_preferences_read ON notifications.ntf_preferences FOR SELECT TO messenger_runtime USING ({$preferenceOwner});
+            CREATE POLICY ntf_preferences_insert ON notifications.ntf_preferences FOR INSERT TO messenger_runtime WITH CHECK ({$preferences});
+            CREATE POLICY ntf_preferences_update ON notifications.ntf_preferences FOR UPDATE TO messenger_runtime USING ({$preferenceOwner}) WITH CHECK ({$preferences});
+            CREATE POLICY ntf_preferences_producer_read ON notifications.ntf_preferences FOR SELECT TO {$definer} USING ({$account});
+            CREATE POLICY ntf_preferences_digest_read ON notifications.ntf_preferences FOR SELECT TO messenger_worker USING ({$worker});
+            CREATE POLICY ntf_preferences_deny_delete ON notifications.ntf_preferences FOR DELETE TO messenger_runtime, messenger_worker USING ({$account} AND false);
+            CREATE POLICY ntf_preferences_system ON notifications.ntf_preferences FOR ALL TO messenger_maintenance, messenger_migrator USING ({$worker}) WITH CHECK ({$worker});
+            GRANT INSERT ON notifications.ntf_realtime_delivery_intents TO {$definer};
+            CREATE POLICY ntf_producer_intent ON notifications.ntf_realtime_delivery_intents FOR INSERT TO {$definer} WITH CHECK ({$writer});
             ALTER TABLE notifications.ntf_group_members_ref ENABLE ROW LEVEL SECURITY;
             ALTER TABLE notifications.ntf_group_members_ref FORCE ROW LEVEL SECURITY;
-            REVOKE ALL ON notifications.ntf_group_members_ref FROM PUBLIC, comms_social_runtime, comms_social_worker;
-            GRANT USAGE ON SCHEMA notifications TO org_tree_reader, comms_social_runtime, comms_social_worker;
+            REVOKE ALL ON notifications.ntf_group_members_ref FROM PUBLIC, messenger_runtime, messenger_worker;
+            GRANT USAGE ON SCHEMA notifications TO org_tree_reader, messenger_runtime, messenger_worker;
             GRANT SELECT ON notifications.ntf_group_members_ref TO org_tree_reader;
-            GRANT SELECT, INSERT, UPDATE (state, revision, updated_at), DELETE ON notifications.ntf_group_members_ref TO comms_social_worker;
+            GRANT SELECT, INSERT, UPDATE (state, revision, updated_at), DELETE ON notifications.ntf_group_members_ref TO messenger_worker;
             CREATE POLICY ntf_group_members_org_reader_select ON notifications.ntf_group_members_ref FOR SELECT TO org_tree_reader
                 USING ({$account} AND company_id = ANY ({$visible}));
-            CREATE POLICY ntf_group_members_worker_read ON notifications.ntf_group_members_ref FOR SELECT TO comms_social_worker USING ({$worker});
-            CREATE POLICY ntf_group_members_worker_insert ON notifications.ntf_group_members_ref FOR INSERT TO comms_social_worker WITH CHECK ({$worker});
-            CREATE POLICY ntf_group_members_worker_update ON notifications.ntf_group_members_ref FOR UPDATE TO comms_social_worker USING ({$worker}) WITH CHECK ({$worker});
-            CREATE POLICY ntf_group_members_erasure_delete ON notifications.ntf_group_members_ref FOR DELETE TO comms_social_worker
+            CREATE POLICY ntf_group_members_worker_read ON notifications.ntf_group_members_ref FOR SELECT TO messenger_worker USING ({$worker});
+            CREATE POLICY ntf_group_members_worker_insert ON notifications.ntf_group_members_ref FOR INSERT TO messenger_worker WITH CHECK ({$worker});
+            CREATE POLICY ntf_group_members_worker_update ON notifications.ntf_group_members_ref FOR UPDATE TO messenger_worker USING ({$worker}) WITH CHECK ({$worker});
+            CREATE POLICY ntf_group_members_erasure_delete ON notifications.ntf_group_members_ref FOR DELETE TO messenger_worker
                 USING ({$worker} AND company_id = {$company} AND {$erasureJob} IS NOT NULL);
-            CREATE POLICY ntf_group_members_deny_delete ON notifications.ntf_group_members_ref FOR DELETE TO comms_social_runtime USING ({$account} AND false);
-            CREATE POLICY ntf_group_members_system ON notifications.ntf_group_members_ref FOR ALL TO comms_social_maintenance, comms_social_migrator USING ({$worker}) WITH CHECK ({$worker});");
+            CREATE POLICY ntf_group_members_deny_delete ON notifications.ntf_group_members_ref FOR DELETE TO messenger_runtime USING ({$account} AND false);
+            CREATE POLICY ntf_group_members_system ON notifications.ntf_group_members_ref FOR ALL TO messenger_maintenance, messenger_migrator USING ({$worker}) WITH CHECK ({$worker});");
     }
 }

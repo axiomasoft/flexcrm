@@ -1,5 +1,5 @@
 {
-    "name": "flexcrm/vertical-host",
+    "name": "flexcrm/mod-vertical-host",
     "type": "library",
     "license": "proprietary",
     "require": {

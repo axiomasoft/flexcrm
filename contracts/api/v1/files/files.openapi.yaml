@@ -16,7 +16,7 @@ paths:
         schema: files
       x-tariff:
         slots:
-        - base:plan
+        - plan:base
         exempts_super_admin: false
       parameters:
       - name: drive_id
@@ -62,7 +62,7 @@ paths:
         schema: files
       x-tariff:
         slots:
-        - base:plan
+        - plan:base
         exempts_super_admin: false
       parameters:
       - name: Idempotency-Key
@@ -112,7 +112,7 @@ paths:
         schema: files
       x-tariff:
         slots:
-        - base:plan
+        - plan:base
         exempts_super_admin: false
       responses:
         '200':
@@ -134,7 +134,7 @@ paths:
         schema: files
       x-tariff:
         slots:
-        - base:plan
+        - plan:base
         exempts_super_admin: false
       parameters:
       - name: Idempotency-Key
@@ -179,7 +179,7 @@ paths:
         schema: files
       x-tariff:
         slots:
-        - base:plan
+        - plan:base
         exempts_super_admin: false
       parameters:
       - name: Idempotency-Key
@@ -220,7 +220,7 @@ paths:
         schema: files
       x-tariff:
         slots:
-        - base:plan
+        - plan:base
         exempts_super_admin: false
       parameters:
       - name: drive_id
@@ -266,7 +266,7 @@ paths:
         schema: files
       x-tariff:
         slots:
-        - base:plan
+        - plan:base
         - addon:storage
         exempts_super_admin: false
         quota_key: storage.active_bytes
@@ -323,7 +323,7 @@ paths:
         schema: files
       x-tariff:
         slots:
-        - base:plan
+        - plan:base
         exempts_super_admin: false
       responses:
         '200':
@@ -345,7 +345,7 @@ paths:
         schema: files
       x-tariff:
         slots:
-        - base:plan
+        - plan:base
         exempts_super_admin: false
       parameters:
       - name: Idempotency-Key
@@ -390,7 +390,7 @@ paths:
         schema: files
       x-tariff:
         slots:
-        - base:plan
+        - plan:base
         exempts_super_admin: false
       parameters:
       - name: Idempotency-Key
@@ -431,7 +431,7 @@ paths:
         schema: files
       x-tariff:
         slots:
-        - base:plan
+        - plan:base
         exempts_super_admin: false
       parameters:
       - name: drive_id
@@ -477,7 +477,7 @@ paths:
         schema: files
       x-tariff:
         slots:
-        - base:plan
+        - plan:base
         exempts_super_admin: false
       parameters:
       - name: Idempotency-Key
@@ -529,7 +529,7 @@ paths:
         schema: files
       x-tariff:
         slots:
-        - base:plan
+        - plan:base
         exempts_super_admin: false
       responses:
         '200':
@@ -551,7 +551,7 @@ paths:
         schema: files
       x-tariff:
         slots:
-        - base:plan
+        - plan:base
         exempts_super_admin: false
       parameters:
       - name: Idempotency-Key
@@ -596,7 +596,7 @@ paths:
         schema: files
       x-tariff:
         slots:
-        - base:plan
+        - plan:base
         exempts_super_admin: false
       parameters:
       - name: Idempotency-Key
@@ -642,7 +642,7 @@ paths:
         schema: files
       x-tariff:
         slots:
-        - base:plan
+        - plan:base
         exempts_super_admin: false
       parameters:
       - name: Idempotency-Key
@@ -684,7 +684,7 @@ paths:
         schema: files
       x-tariff:
         slots:
-        - base:plan
+        - plan:base
         exempts_super_admin: false
       parameters:
       - name: Idempotency-Key
@@ -717,7 +717,7 @@ paths:
         schema: files
       x-tariff:
         slots:
-        - base:plan
+        - plan:base
         - addon:storage
         exempts_super_admin: false
         quota_key: storage.active_bytes
@@ -773,7 +773,7 @@ paths:
         schema: files
       x-tariff:
         slots:
-        - base:plan
+        - plan:base
         - addon:storage
         exempts_super_admin: false
         quota_key: storage.active_bytes
@@ -834,7 +834,7 @@ paths:
         schema: files
       x-tariff:
         slots:
-        - base:plan
+        - plan:base
         - addon:storage
         exempts_super_admin: false
         quota_key: storage.active_bytes
@@ -866,7 +866,7 @@ paths:
         schema: files
       x-tariff:
         slots:
-        - base:plan
+        - plan:base
         - addon:storage
         exempts_super_admin: false
         quota_key: storage.active_bytes
@@ -910,7 +910,7 @@ paths:
         schema: files
       x-tariff:
         slots:
-        - base:plan
+        - plan:base
         - addon:storage
         exempts_super_admin: false
         quota_key: storage.active_bytes
@@ -971,7 +971,7 @@ paths:
         schema: files
       x-tariff:
         slots:
-        - base:plan
+        - plan:base
         exempts_super_admin: false
       parameters:
       - name: ttl
@@ -1010,7 +1010,7 @@ paths:
         schema: files
       x-tariff:
         slots:
-        - base:plan
+        - plan:base
         exempts_super_admin: false
       parameters:
       - name: Range
@@ -1090,7 +1090,7 @@ paths:
         schema: files
       x-tariff:
         slots:
-        - base:plan
+        - plan:base
         exempts_super_admin: false
       responses:
         '200':
@@ -1118,7 +1118,7 @@ paths:
         schema: files
       x-tariff:
         slots:
-        - base:plan
+        - plan:base
         exempts_super_admin: false
       parameters:
       - name: Idempotency-Key
@@ -1171,7 +1171,7 @@ paths:
         schema: files
       x-tariff:
         slots:
-        - base:plan
+        - plan:base
         exempts_super_admin: false
       parameters:
       - name: grant_id
@@ -1213,7 +1213,7 @@ paths:
         schema: files
       x-tariff:
         slots:
-        - base:plan
+        - plan:base
         exempts_super_admin: false
       parameters:
       - name: Idempotency-Key
@@ -1263,13 +1263,13 @@ paths:
       operationId: listNodeLegalHolds
       x-acl:
         permissions:
-        - office_files.compliance.legal_hold
+        - files.compliance.legal_hold
         active_role_required: true
         scope: company
         schema: files
       x-tariff:
         slots:
-        - base:plan
+        - plan:base
         - addon:compliance_archive
         exempts_super_admin: false
       responses:
@@ -1363,7 +1363,7 @@ components:
           pattern: ^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]+)+$
           maxLength: 120
           description: Optional Tariffler Class A feature key evaluated on 402/403 entitlement rejections (e.g. vert.construction.enabled,
-            vaulter.collab).
+            files.collab.enabled).
         quota_key:
           type: string
           pattern: ^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]+)+$

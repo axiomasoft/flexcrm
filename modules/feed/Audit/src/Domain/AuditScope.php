@@ -14,7 +14,7 @@ final class AuditScope
     {
         if (!$scope->verifyBinding || $scope->binding?->recoveryGeneration === null
             || $scope->gucPrefix !== 'flexcrm' || $scope->scopeGucNoun !== 'company'
-            || array_diff($scope->searchPath->schemas, ['comms', 'social', 'audit', 'integration', 'ext', 'pg_temp']) !== []
+            || array_diff($scope->searchPath->schemas, ['feed', 'audit', 'integration', 'ext', 'pg_temp']) !== []
             || !AuditRedactor::uuid($scope->accountId)
             || ($scope->scopeId !== null && !AuditRedactor::uuid($scope->scopeId))
             || (!$scope->scopeMode->isSystem() && (

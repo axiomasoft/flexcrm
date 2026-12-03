@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Tasks\Application\Task\Services;
 
-use FlexCrm\Modules\AccessControl\Contracts\ResolvedFieldPolicy;
+use FlexCrm\Modules\Access\Contracts\ResolvedFieldPolicy;
 
 final class TaskFieldPaths
 {

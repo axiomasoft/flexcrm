@@ -244,31 +244,31 @@
       },
       "features": {
         "org.holding_mode": true,
-        "crm.leads.enabled": true,
+        "sales.leads.enabled": true,
         "tasks.processes.enabled": true,
-        "vaulter.collab.enabled": true,
-        "vaulter.sheets.enabled": true,
-        "comms.omnichannel.enabled": true,
-        "comms.webhooks.enabled": true,
-        "soc.feed.enabled": true,
+        "files.collab.enabled": true,
+        "files.sheets.enabled": true,
+        "messenger.omnichannel.enabled": true,
+        "audit.webhooks.enabled": true,
+        "feed.company_stream.enabled": true,
         "commerce.b2b_quotes.enabled": true,
-        "vert.construction.enabled": true,
-        "vert.construction.smeta_ai": true,
-        "vert.construction.external_submit": true,
-        "attendance.enabled": false,
+        "construction.core.enabled": true,
+        "construction.smeta_ai.enabled": true,
+        "construction.external_submit.enabled": true,
+        "attendance.core.enabled": false,
         "ai.mcp.enabled": true
       },
       "limits": {
-        "org.seats.max": null,
-        "org.companies.max": "25",
-        "org.departments.max": null,
-        "crm.pipelines.max": null,
-        "crm.deals.max": null,
+        "org.seats.limit": null,
+        "org.companies.limit": "25",
+        "org.departments.limit": null,
+        "sales.pipelines.limit": null,
+        "sales.deals.limit": null,
         "storage.active_bytes": "10995116277760",
         "storage.max_file_bytes": "5368709120",
-        "vert.construction.objects.max": null,
-        "vert.construction.smeta_runs.monthly": "2000",
-        "ai.agents.max": "50",
+        "construction.objects.limit": null,
+        "construction.smeta_runs.limit": "2000",
+        "ai.agents.limit": "50",
         "ai.credits.monthly": "20000000"
       },
       "signing_alg": "Ed25519",
@@ -288,7 +288,7 @@
       "org_mode": "single",
       "grace_until": "2026-12-13T18:00:00Z",
       "slots": {
-        "base:plan": {
+        "plan:base": {
           "state": "grace",
           "plan_version": "solo@2026-01",
           "effective_from": "2026-11-29T00:00:00Z",
@@ -297,13 +297,13 @@
       },
       "features": {
         "org.holding_mode": false,
-        "vaulter.collab.enabled": false,
-        "soc.feed.enabled": true
+        "files.collab.enabled": false,
+        "feed.company_stream.enabled": true
       },
       "limits": {
-        "org.seats.max": "5",
-        "org.companies.max": "1",
-        "crm.deals.max": "1000",
+        "org.seats.limit": "5",
+        "org.companies.limit": "1",
+        "sales.deals.limit": "1000",
         "storage.active_bytes": "10737418240"
       },
       "signing_alg": "Ed25519",

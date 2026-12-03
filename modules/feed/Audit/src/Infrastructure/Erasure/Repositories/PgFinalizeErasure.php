@@ -77,7 +77,7 @@ final readonly class PgFinalizeErasure implements FinalizeErasure
         $auditId = $this->audit->appendRecord($scope, $job['id']);
 
         return TenantSqlTransaction::run($this->db, $scope, function () use ($scope, $job, $lease, $signature, $payload, $hash, $outcome, $auditId): array {
-            $count = $this->db->table('comms.msg_erasure_jobs')->where('id', $job['id'])->where('phase', 6)
+            $count = $this->db->table('audit.sys_erasure_jobs')->where('id', $job['id'])->where('phase', 6)
                 ->where('lease_token', $lease)->whereRaw('lease_until > statement_timestamp()')
                 ->update(['status' => $outcome, 'lease_token' => null, 'lease_until' => null]);
             if ($count !== 1) {

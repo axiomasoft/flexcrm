@@ -33,14 +33,20 @@
     "name": {
       "type": "string",
       "maxLength": 64,
-      "pattern": "^[a-z][a-z0-9]{1,15}\\.[a-z][a-z0-9_]{2,47}$",
-      "description": "Strict 2-segment canonical MCP tool name (<module>.<verb>_<noun>)."
+      "pattern": "^(?!mcp__)[a-z][a-z0-9_]{2,63}$",
+      "description": "Canonical dotless MCP tool name (CF-09)."
+    },
+    "x-flexcrm-logical-tool": {
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^[a-z][a-z0-9_]{1,20}\\.[a-z][a-z0-9_]{2,47}$",
+      "description": "Logical dotted N-1 alias for audit/backward mapping."
     },
     "wire_name": {
       "type": "string",
       "maxLength": 64,
-      "pattern": "^[a-z][a-z0-9]{1,15}_[a-z][a-z0-9_]{2,47}$",
-      "description": "Transport-safe underscore alias (<module>_<verb>_<noun>)."
+      "pattern": "^(?!mcp__)[a-z][a-z0-9_]{2,63}$",
+      "description": "Canonical wire/LLM tool identifier matching name."
     },
     "module": {
       "type": "string",
@@ -80,7 +86,7 @@
     },
     "tariff_slot": {
       "type": "string",
-      "pattern": "^(?:plan|(?:base|app|addon):[a-z][a-z0-9_]+)$",
+      "pattern": "^(?:plan|app|addon|pack):[a-z][a-z0-9_]+$",
       "maxLength": 64
     },
     "required_permissions": {
@@ -150,7 +156,8 @@
   "examples": [
     {
       "schema_version": 1,
-      "name": "flex.discover_tools",
+      "name": "flex_discover_tools",
+      "x-flexcrm-logical-tool": "flex.discover_tools",
       "wire_name": "flex_discover_tools",
       "module": "flex",
       "owner_cell": "ai",
@@ -162,7 +169,7 @@
       "destructive": false,
       "idempotent": true,
       "requires_confirmation": false,
-      "tariff_slot": "plan",
+      "tariff_slot": "plan:base",
       "required_permissions": ["ai.mcp.discover"],
       "input_schema": {
         "type": "object",

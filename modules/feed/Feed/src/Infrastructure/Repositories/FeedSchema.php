@@ -28,7 +28,7 @@ final class FeedSchema
     {
         self::requirePostgres19($db);
         $db->unprepared(<<<'SQL'
-            CREATE TABLE social.feed_post_meta (
+            CREATE TABLE feed.feed_post_meta (
                 post_id uuid PRIMARY KEY DEFAULT pg_catalog.uuidv7(),
                 company_id uuid,
                 surface_kind text NOT NULL CHECK (surface_kind IN ('company.feed','dept.feed','group.feed','holding.feed')),
@@ -56,8 +56,8 @@ final class FeedSchema
                 CHECK (surface_kind <> 'company.feed' OR surface_target_id = company_id),
                 CHECK (group_id IS NULL OR surface_target_id = group_id)
             );
-            CREATE INDEX feed_post_meta_chronology ON social.feed_post_meta (company_id, published_at DESC, post_id DESC);
-            CREATE TABLE social.feed_backend_bindings (
+            CREATE INDEX feed_post_meta_chronology ON feed.feed_post_meta (company_id, published_at DESC, post_id DESC);
+            CREATE TABLE feed.feed_backend_bindings (
                 entity_kind text NOT NULL CHECK (entity_kind IN ('post','group','surface')),
                 canonical_id uuid NOT NULL,
                 driver text NOT NULL CHECK (driver IN ('sockit','chatom_feed')),
@@ -66,9 +66,9 @@ final class FeedSchema
                 PRIMARY KEY (entity_kind, canonical_id, driver),
                 UNIQUE (entity_kind, driver, external_id)
             );
-            CREATE INDEX feed_backend_bindings_company ON social.feed_backend_bindings (company_id, entity_kind, canonical_id);
-            CREATE TABLE social.feed_stream_entries (
-                post_id uuid PRIMARY KEY REFERENCES social.feed_post_meta ON DELETE CASCADE,
+            CREATE INDEX feed_backend_bindings_company ON feed.feed_backend_bindings (company_id, entity_kind, canonical_id);
+            CREATE TABLE feed.feed_stream_entries (
+                post_id uuid PRIMARY KEY REFERENCES feed.feed_post_meta ON DELETE CASCADE,
                 company_id uuid,
                 surface_kind text NOT NULL,
                 group_id uuid,
@@ -88,30 +88,30 @@ final class FeedSchema
                     setweight(to_tsvector('russian', coalesce(body_plain,'')), 'B')
                 ) STORED
             );
-            CREATE INDEX feed_stream_chronology ON social.feed_stream_entries (company_id, published_at DESC, post_id DESC) WHERE NOT is_erased;
-            CREATE INDEX feed_stream_pinned ON social.feed_stream_entries (pinned_until DESC, published_at DESC, post_id DESC) WHERE NOT is_erased;
-            CREATE INDEX feed_stream_search ON social.feed_stream_entries USING gin (search_vector);
-            CREATE INDEX feed_stream_dept ON social.feed_stream_entries USING gist (dept_path);
-            CREATE INDEX feed_stream_title ON social.feed_stream_entries USING gin (title ext.gin_trgm_ops);
-            CREATE TABLE social.feed_post_mentions (
-                post_id uuid REFERENCES social.feed_post_meta ON DELETE CASCADE,
+            CREATE INDEX feed_stream_chronology ON feed.feed_stream_entries (company_id, published_at DESC, post_id DESC) WHERE NOT is_erased;
+            CREATE INDEX feed_stream_pinned ON feed.feed_stream_entries (pinned_until DESC, published_at DESC, post_id DESC) WHERE NOT is_erased;
+            CREATE INDEX feed_stream_search ON feed.feed_stream_entries USING gin (search_vector);
+            CREATE INDEX feed_stream_dept ON feed.feed_stream_entries USING gist (dept_path);
+            CREATE INDEX feed_stream_title ON feed.feed_stream_entries USING gin (title ext.gin_trgm_ops);
+            CREATE TABLE feed.feed_post_mentions (
+                post_id uuid REFERENCES feed.feed_post_meta ON DELETE CASCADE,
                 company_id uuid,
                 mention_type text CHECK (mention_type IN ('user','department','group','all')),
                 target_id uuid,
                 PRIMARY KEY (post_id, mention_type, target_id)
             );
-            CREATE INDEX feed_mentions_target ON social.feed_post_mentions (mention_type, target_id, post_id);
-            CREATE INDEX feed_mentions_company ON social.feed_post_mentions (company_id, post_id);
-            CREATE TABLE social.feed_announcements_ack (
-                post_id uuid REFERENCES social.feed_post_meta ON DELETE CASCADE,
+            CREATE INDEX feed_mentions_target ON feed.feed_post_mentions (mention_type, target_id, post_id);
+            CREATE INDEX feed_mentions_company ON feed.feed_post_mentions (company_id, post_id);
+            CREATE TABLE feed.feed_announcements_ack (
+                post_id uuid REFERENCES feed.feed_post_meta ON DELETE CASCADE,
                 company_id uuid,
                 user_id uuid,
                 acknowledged_at timestamptz(6) NOT NULL DEFAULT clock_timestamp(),
                 PRIMARY KEY (post_id, user_id)
             );
-            CREATE INDEX feed_announcements_ack_company ON social.feed_announcements_ack (company_id, post_id, user_id);
-            CREATE TABLE social.feed_announcement_targets (
-                post_id uuid REFERENCES social.feed_post_meta ON DELETE CASCADE,
+            CREATE INDEX feed_announcements_ack_company ON feed.feed_announcements_ack (company_id, post_id, user_id);
+            CREATE TABLE feed.feed_announcement_targets (
+                post_id uuid REFERENCES feed.feed_post_meta ON DELETE CASCADE,
                 company_id uuid,
                 user_id uuid,
                 applicable_to_new_hires boolean NOT NULL DEFAULT false,
@@ -126,16 +126,16 @@ final class FeedSchema
                 next_reminder_at timestamptz(6),
                 PRIMARY KEY (post_id, user_id)
             ) WITH (fillfactor=80);
-            CREATE INDEX feed_targets_pending ON social.feed_announcement_targets (next_reminder_at, post_id)
+            CREATE INDEX feed_targets_pending ON feed.feed_announcement_targets (next_reminder_at, post_id)
                 WHERE status = 'pending' AND next_reminder_at IS NOT NULL;
-            CREATE INDEX feed_targets_user ON social.feed_announcement_targets (user_id, post_id) WHERE status = 'pending';
-            CREATE INDEX feed_targets_company ON social.feed_announcement_targets (company_id, post_id, user_id);
-            CREATE TABLE social.feed_post_discussions (
-                post_id uuid PRIMARY KEY REFERENCES social.feed_post_meta ON DELETE CASCADE,
+            CREATE INDEX feed_targets_user ON feed.feed_announcement_targets (user_id, post_id) WHERE status = 'pending';
+            CREATE INDEX feed_targets_company ON feed.feed_announcement_targets (company_id, post_id, user_id);
+            CREATE TABLE feed.feed_post_discussions (
+                post_id uuid PRIMARY KEY REFERENCES feed.feed_post_meta ON DELETE CASCADE,
                 company_id uuid,
                 chatom_channel_id uuid NOT NULL UNIQUE
             );
-            CREATE INDEX feed_post_discussions_company ON social.feed_post_discussions (company_id, post_id);
+            CREATE INDEX feed_post_discussions_company ON feed.feed_post_discussions (company_id, post_id);
             SQL);
         (new PollSchema())->create($db);
         (new FeedActivitySchema())->create($db);
@@ -147,12 +147,12 @@ final class FeedSchema
     public function drop(Connection $db): void
     {
         self::requirePostgres19($db);
-        $db->unprepared('DROP FUNCTION social.sync_feed_announcement_membership_v1(uuid, text); DROP FUNCTION social.search_feed_ids_v1(text, integer); DROP FUNCTION social.feed_announcement_audience_v1(uuid);');
+        $db->unprepared('DROP FUNCTION feed.sync_feed_announcement_membership_v1(uuid, text); DROP FUNCTION feed.search_feed_ids_v1(text, integer); DROP FUNCTION feed.feed_announcement_audience_v1(uuid);');
         foreach (array_reverse(self::TABLES) as $table) {
-            $db->unprepared("DROP TABLE social.{$table}");
+            $db->unprepared("DROP TABLE feed.{$table}");
         }
-        $db->unprepared('DROP FUNCTION social.can_read_feed_audience_v1(uuid, text, ext.ltree, uuid);
-            DROP FUNCTION social.feed_department_matches_v1(uuid, uuid, ext.ltree);
+        $db->unprepared('DROP FUNCTION feed.can_read_feed_audience_v1(uuid, text, ext.ltree, uuid);
+            DROP FUNCTION feed.feed_department_matches_v1(uuid, uuid, ext.ltree);
             DROP FUNCTION social.forbid_public_vote_on_anonymous_poll();
             DROP FUNCTION social.keep_poll_identity_v1();');
     }

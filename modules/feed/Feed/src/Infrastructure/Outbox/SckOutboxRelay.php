@@ -14,7 +14,7 @@ use FlexCrm\Modules\Feed\Infrastructure\Repositories\FeedDatabase;
 use Ramsey\Uuid\Uuid;
 
 /**
- * Idempotent relay from social.sck_outbox ensuring Tx2 host projections
+ * Idempotent relay from feed.sck_outbox ensuring Tx2 host projections
  * (feed_post_meta, feed_stream_entries, feed_announcement_targets, integration.publish_event_v1)
  * recover cleanly if a process crashes between Tx1 (SocKit) and Tx2.
  */
@@ -45,10 +45,10 @@ final readonly class SckOutboxRelay
                 SELECT o.id AS outbox_id, o.event_id, o.envelope, o.deliveries, o.kind AS outbox_kind,
                        p.id AS sockit_post_id, p.host_type, p.host_key, p.surface_kind, p.author_ref, p.body, p.published_at,
                        r.command_key AS receipt_command_key, b.canonical_id AS bound_post_id
-                FROM social.sck_outbox o
-                JOIN social.sck_posts p ON p.id = (o.envelope->'payload'->'post'->>'id')::uuid
-                LEFT JOIN social.sck_receipts r ON r.digest = o.digest
-                LEFT JOIN social.feed_backend_bindings b
+                FROM feed.sck_outbox o
+                JOIN feed.sck_posts p ON p.id = (o.envelope->'payload'->'post'->>'id')::uuid
+                LEFT JOIN feed.sck_receipts r ON r.digest = o.digest
+                LEFT JOIN feed.feed_backend_bindings b
                        ON b.entity_kind = 'post' AND b.driver = 'sockit' AND b.external_id = p.id::text
                 WHERE (o.host_key = ? OR split_part(o.host_key, ':', 1) = ?)
                   AND NOT pg_catalog.jsonb_exists(o.deliveries::jsonb, ?)
@@ -92,11 +92,11 @@ final readonly class SckOutboxRelay
                 $document = $bodyPlain === null ? null : json_encode(FeedRichDocument::fromPlainText($bodyPlain)->toArray(), JSON_THROW_ON_ERROR);
 
                 $insertedMeta = $db->affectingStatement(<<<'SQL'
-                    INSERT INTO social.feed_post_meta
+                    INSERT INTO feed.feed_post_meta
                         (post_id, company_id, surface_kind, surface_target_id, group_id, kind, requires_ack, author_id, published_at)
                     SELECT ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?::timestamptz, statement_timestamp())
                     WHERE NOT EXISTS (
-                        SELECT 1 FROM social.feed_backend_bindings
+                        SELECT 1 FROM feed.feed_backend_bindings
                         WHERE entity_kind = 'post' AND driver = 'sockit' AND external_id = ?
                     )
                     ON CONFLICT (post_id) DO NOTHING
@@ -104,28 +104,28 @@ final readonly class SckOutboxRelay
 
                 if ($insertedMeta > 0) {
                     $db->insert(<<<'SQL'
-                        INSERT INTO social.feed_stream_entries
+                        INSERT INTO feed.feed_stream_entries
                             (post_id, company_id, surface_kind, group_id, dept_path, kind, requires_ack,
                              pinned_until, author_id, title, body_plain, body_document, published_at)
                         SELECT post_id, company_id, surface_kind, group_id, dept_path, kind, requires_ack,
                             pinned_until, author_id, ?, ?, ?::jsonb, published_at
-                        FROM social.feed_post_meta WHERE post_id = ?
+                        FROM feed.feed_post_meta WHERE post_id = ?
                         ON CONFLICT (post_id) DO NOTHING
                         SQL, [mb_substr($bodyPlain ?? 'Post', 0, 120), $bodyPlain, $document, $postId]);
 
                     $db->insert(<<<'SQL'
-                        INSERT INTO social.feed_backend_bindings (entity_kind, canonical_id, driver, company_id, external_id)
+                        INSERT INTO feed.feed_backend_bindings (entity_kind, canonical_id, driver, company_id, external_id)
                         VALUES ('post', ?, 'sockit', ?, ?)
                         ON CONFLICT (entity_kind, canonical_id, driver) DO NOTHING
                         SQL, [$postId, $company, $sockitPostId]);
 
                     if ($requiresAck) {
                         $db->insert(<<<'SQL'
-                            INSERT INTO social.feed_announcement_targets
+                            INSERT INTO feed.feed_announcement_targets
                                 (post_id, company_id, user_id, applicable_to_new_hires, next_reminder_at)
                             SELECT p.post_id, p.company_id, a.user_id, p.applicable_to_new_hires, p.published_at + interval '24 hours'
-                            FROM social.feed_post_meta p
-                            CROSS JOIN LATERAL social.feed_announcement_audience_v1(p.post_id) a
+                            FROM feed.feed_post_meta p
+                            CROSS JOIN LATERAL feed.feed_announcement_audience_v1(p.post_id) a
                             WHERE p.post_id = ? AND p.requires_ack
                             ON CONFLICT (post_id, user_id) DO NOTHING
                             SQL, [$postId]);
@@ -163,7 +163,7 @@ final readonly class SckOutboxRelay
                 }
 
                 $deliveries[self::CONSUMER_KEY] = true;
-                $db->table('social.sck_outbox')
+                $db->table('feed.sck_outbox')
                     ->where('id', $row->outbox_id)
                     ->update(['deliveries' => json_encode($deliveries, JSON_THROW_ON_ERROR)]);
                 ++$relayed;

@@ -20,7 +20,7 @@ parameters:
             count: 1
         -
             identifier: flexcrm.bootstrap.directSplAutoload
-            path: ../../modules/central/GlobalIdentity/src/Infrastructure/GlobalIdentityServiceProvider.php
+            path: ../../modules/central/Identity/src/Infrastructure/GlobalIdentityServiceProvider.php
             count: 1
         -
             identifier: flexcrm.bootstrap.directSplAutoload
@@ -28,11 +28,11 @@ parameters:
             count: 1
         -
             identifier: flexcrm.bootstrap.directSplAutoload
-            path: ../../modules/crm/AccessControl/src/Infrastructure/AccessControlServiceProvider.php
+            path: ../../modules/crm/Access/src/Infrastructure/AccessControlServiceProvider.php
             count: 1
         -
             identifier: flexcrm.bootstrap.directSplAutoload
-            path: ../../modules/crm/OrgStructure/src/Infrastructure/OrgStructureServiceProvider.php
+            path: ../../modules/crm/Organization/src/Infrastructure/OrgStructureServiceProvider.php
             count: 1
         -
             identifier: flexcrm.bootstrap.directSplAutoload
@@ -54,7 +54,7 @@ parameters:
             identifier: flexcrm.arch.controllerInInfrastructure
             paths:
                 - ../../modules/files/DocumentVault/src/Infrastructure/*
-                - ../../modules/files/OfficeCollab/src/Infrastructure/*
+                - ../../modules/files/Collab/src/Infrastructure/*
                 - ../../modules/files/Spreadsheets/src/Infrastructure/*
                 - ../../modules/files/DocumentTemplates/src/Infrastructure/*
             reportUnmatched: false
@@ -68,12 +68,12 @@ parameters:
                 - ../../modules/verticals/*/src/*
             reportUnmatched: false
 
-        # [E6.1] Legacy hardcoded role slugs in modules/crm/AccessControl & modules/crm/OrgStructure prior to PermissionCatalogContributor
+        # [E6.1] Legacy hardcoded role slugs in modules/crm/Access & modules/crm/Organization prior to PermissionCatalogContributor
         -
             identifier: flexcrm.security.hardcodedRoleSlug
             paths:
-                - ../../modules/crm/AccessControl/src/*
-                - ../../modules/crm/OrgStructure/src/*
+                - ../../modules/crm/Access/src/*
+                - ../../modules/crm/Organization/src/*
             reportUnmatched: false
 
         # [E6.1 / E9.1] Legacy vertical entrypoints in modules/verticals/Construction prior to #[RequiresAppSeat] migration

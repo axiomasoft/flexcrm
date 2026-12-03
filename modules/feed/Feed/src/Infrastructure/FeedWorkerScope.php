@@ -24,7 +24,7 @@ final class FeedWorkerScope
         $incarnation = $this->required('FLEXCRM_FEED_TENANT_INCARNATION');
 
         return new ScopeContext('flexcrm', $boundAccount, $incarnation, $company, ScopeMode::Scoped, [$company], null, null,
-            SchemaSearchPath::from(['comms', 'social', 'audit', 'integration', 'ext', 'pg_temp']),
+            SchemaSearchPath::from(['feed', 'audit', 'integration', 'ext', 'pg_temp']),
             scopeGucNoun: 'company', binding: new TenantBindingExpectation(
                 $this->required('FLEXCRM_FEED_TENANT_RESOURCE_REF'), $incarnation,
                 $this->required('FLEXCRM_FEED_TENANT_RECOVERY_GENERATION'),

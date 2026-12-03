@@ -10,13 +10,13 @@ paths:
       operationId: listLegalHolds
       x-acl:
         permissions:
-        - office_files.compliance.legal_hold
+        - files.compliance.legal_hold
         active_role_required: true
         scope: company
         schema: files
       x-tariff:
         slots:
-        - base:plan
+        - plan:base
         - addon:compliance_archive
         exempts_super_admin: false
       responses:
@@ -41,13 +41,13 @@ paths:
       operationId: placeLegalHold
       x-acl:
         permissions:
-        - office_files.legal_hold.place
+        - files.legal_hold.place
         active_role_required: true
         scope: company
         schema: files
       x-tariff:
         slots:
-        - base:plan
+        - plan:base
         - addon:compliance_archive
         exempts_super_admin: false
       requestBody:
@@ -106,13 +106,13 @@ paths:
       operationId: releaseLegalHold
       x-acl:
         permissions:
-        - office_files.legal_hold.release
+        - files.legal_hold.release
         active_role_required: true
         scope: company
         schema: files
       x-tariff:
         slots:
-        - base:plan
+        - plan:base
         - addon:compliance_archive
         exempts_super_admin: false
       requestBody:
@@ -210,7 +210,7 @@ components:
           pattern: ^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]+)+$
           maxLength: 120
           description: Optional Tariffler Class A feature key evaluated on 402/403 entitlement rejections (e.g. vert.construction.enabled,
-            vaulter.collab).
+            files.collab.enabled).
         quota_key:
           type: string
           pattern: ^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]+)+$

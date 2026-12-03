@@ -30,9 +30,9 @@ final class EventsAuditPostgresTest extends ServiceComponentTestCase
     public function testWormRejectsParentAndChildMutationsUnderRuntimeAndOwner(): void
     {
         $runtime = $this->runtimeConnection();
-        $owner = $this->connection('comms_social_owner', 'TEST_AUDIT_OWNER_PASSWORD');
+        $owner = $this->connection('feed_owner', 'TEST_AUDIT_OWNER_PASSWORD');
         self::assertGreaterThanOrEqual(190000, (int) $runtime->scalar('SHOW server_version_num'));
-        self::assertSame('comms_social_owner', $owner->scalar('SELECT current_user'));
+        self::assertSame('feed_owner', $owner->scalar('SELECT current_user'));
         $child = $runtime->scalar("SELECT 'sys_audit_log_' || to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYY_MM')");
         self::assertMatchesRegularExpression('/^sys_audit_log_[0-9]{4}_[0-9]{2}$/D', $child);
 
@@ -103,8 +103,8 @@ final class EventsAuditPostgresTest extends ServiceComponentTestCase
     public function testOutOfOrderAuditDeliveryKeepsAttemptsAtZero(): void
     {
         $db = $this->runtimeConnection();
-        $worker = $this->connection('comms_social_worker', 'TEST_AUDIT_WORKER_PASSWORD');
-        $owner = $this->connection('comms_social_owner', 'TEST_AUDIT_OWNER_PASSWORD');
+        $worker = $this->connection('feed_worker', 'TEST_AUDIT_WORKER_PASSWORD');
+        $owner = $this->connection('feed_owner', 'TEST_AUDIT_OWNER_PASSWORD');
         $scope = Fixture::scope($this->binding($db));
         $writer = new OutboxWriter();
         $eventId = (string) Uuid::uuid7();
@@ -130,7 +130,7 @@ final class EventsAuditPostgresTest extends ServiceComponentTestCase
     public function testFencedDeliveryAppendsAnOpaqueOriginId(): void
     {
         $db = $this->runtimeConnection();
-        $worker = $this->connection('comms_social_worker', 'TEST_AUDIT_WORKER_PASSWORD');
+        $worker = $this->connection('feed_worker', 'TEST_AUDIT_WORKER_PASSWORD');
         $scope = Fixture::scope($this->binding($db));
         $writer = new OutboxWriter();
         $eventId = (string) Uuid::uuid7();

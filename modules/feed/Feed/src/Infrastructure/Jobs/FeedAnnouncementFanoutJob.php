@@ -53,13 +53,13 @@ final readonly class FeedAnnouncementFanoutJob
             $users = TenantSqlTransaction::readOnly($db, $scope, static function () use ($db, $company, $postId, $cursor, $limit): array {
                 $rows = $cursor === null
                     ? $db->select(
-                        "SELECT user_id FROM social.feed_announcement_targets
+                        "SELECT user_id FROM feed.feed_announcement_targets
                          WHERE company_id = ? AND post_id = ? AND status = 'pending' ORDER BY user_id LIMIT ?",
                         [$company, $postId, $limit],
                         false,
                     )
                     : $db->select(
-                        "SELECT user_id FROM social.feed_announcement_targets
+                        "SELECT user_id FROM feed.feed_announcement_targets
                          WHERE company_id = ? AND post_id = ? AND status = 'pending' AND user_id > ? ORDER BY user_id LIMIT ?",
                         [$company, $postId, $cursor, $limit],
                         false,

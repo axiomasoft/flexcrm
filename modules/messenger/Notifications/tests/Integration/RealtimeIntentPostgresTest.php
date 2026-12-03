@@ -44,24 +44,24 @@ final class RealtimeIntentPostgresTest extends NotificationDatabaseTestCase
             new PgChannelVersions($workerDatabase));
         $channel = TenantSqlTransaction::run($db, $scope, function () use ($db, $actor, $recipient, $scope, $entity): string {
             $channel = $this->app->make(SpaceChatGateway::class)->createEntityChannel($actor);
-            $db->table('comms.msg_entity_channels')->insert([
+            $db->table('messenger.msg_entity_channels')->insert([
                 'company_id' => $scope->scopeId, 'entity_type' => 'task', 'entity_id' => $entity, 'chatom_channel_id' => $channel,
             ]);
-            $db->table('comms.msg_entity_subscriptions')->insert([
+            $db->table('messenger.msg_entity_subscriptions')->insert([
                 'company_id' => $scope->scopeId, 'chatom_channel_id' => $channel, 'user_id' => $recipient,
                 'subscription_reason' => 'watcher',
             ]);
 
             return $channel;
         });
-        $post = fn (string $message) => TenantSqlTransaction::run($db, $scope, fn () => $db->table('comms.msg_search_index')->insert([
+        $post = fn (string $message) => TenantSqlTransaction::run($db, $scope, fn () => $db->table('messenger.msg_search_index')->insert([
             'message_id' => $message, 'company_id' => $scope->scopeId, 'space_key' => 'entity_discussions',
             'chatom_channel_id' => $channel, 'entity_type' => 'task', 'entity_id' => $entity, 'sender_id' => $actor,
             'visibility_scope' => 'entity', 'message_visibility' => 'internal_team',
             'body_normalized' => 'Private message', 'message_created_at' => now(),
         ]));
         $rows = fn () => TenantSqlTransaction::readOnly($workerConnection, $system,
-            fn () => $workerConnection->table('comms.msg_realtime_publish_intents')->get());
+            fn () => $workerConnection->table('messenger.msg_realtime_publish_intents')->get());
 
         $post($uncertain);
         $claim = $intents->claim($system, false, false);
@@ -69,7 +69,7 @@ final class RealtimeIntentPostgresTest extends NotificationDatabaseTestCase
         self::assertSame($uncertain, $claim->sourceEvent);
         self::assertSame(1, $claim->version);
         TenantSqlTransaction::run($workerConnection, $system, fn () => $workerConnection
-            ->table('comms.msg_realtime_publish_intents')->where('id', $claim->id)
+            ->table('messenger.msg_realtime_publish_intents')->where('id', $claim->id)
             ->update(['lease_expires_at' => now()->subSecond()]));
         self::assertSame(1, $intents->expireLeases($system));
         self::assertSame('uncertain', $rows()->firstWhere('id', $claim->id)->status);
@@ -81,7 +81,7 @@ final class RealtimeIntentPostgresTest extends NotificationDatabaseTestCase
         $rotate = static function () use ($rotator, $scope, $channel): void {
             TenantSqlTransaction::run($rotator, $scope, static function () use ($rotator, $channel): void {
                 $rotator->statement("SET LOCAL lock_timeout = '100ms'");
-                $channelRow = $rotator->table('comms.msg_entity_channels')->where('chatom_channel_id', $channel);
+                $channelRow = $rotator->table('messenger.msg_entity_channels')->where('chatom_channel_id', $channel);
                 self::assertNotNull($channelRow->lockForNoKeyUpdate()->first());
                 self::assertSame(1, $channelRow->update(['acl_version' => 2]));
             });
@@ -114,8 +114,8 @@ final class RealtimeIntentPostgresTest extends NotificationDatabaseTestCase
         self::assertSame('{}', $rotation->payload);
 
         TenantSqlTransaction::run($db, $scope, function () use ($db, $channel, $scope, $actor, $pending): void {
-            $db->table('comms.msg_entity_subscriptions')->where('chatom_channel_id', $channel)->update(['is_revoked' => true]);
-            $db->table('comms.msg_realtime_publish_intents')->insert([
+            $db->table('messenger.msg_entity_subscriptions')->where('chatom_channel_id', $channel)->update(['is_revoked' => true]);
+            $db->table('messenger.msg_realtime_publish_intents')->insert([
                 'account_id' => $scope->accountId, 'company_id' => $scope->scopeId, 'source_event_id' => $pending,
                 'recipient_id' => $actor, 'disposition' => 'clear', 'event_name' => 'comms.session.revoked',
             ]);

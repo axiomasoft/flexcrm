@@ -19,7 +19,7 @@ final class AttendanceMcpContributor
         $catalog = json_decode($source ?: throw new RuntimeException('Wave 1.5 MCP publication is unavailable.'),
             flags: JSON_THROW_ON_ERROR);
 
-        return array_values(array_filter($catalog, static fn (stdClass $tool): bool => str_starts_with($tool->name, 'att.')));
+        return array_values(array_filter($catalog, static fn (stdClass $tool): bool => str_starts_with($tool->name, 'attendance_')));
     }
 
     /**

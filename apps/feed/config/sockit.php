@@ -19,7 +19,7 @@ use FlexCrm\Modules\Feed\Infrastructure\SocKit\HoldingSurfaceProvider;
 return [
     'storage' => [
         'rls_mode' => 'enforced',
-        'rls_role' => 'comms_social_runtime',
+        'rls_role' => 'feed_runtime',
         'deployments' => [
             'pgsql' => [
                 'cluster' => env('SOCKIT_PG_CLUSTER', 'flexcrm-tenant'),

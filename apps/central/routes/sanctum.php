@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use FlexCrm\Modules\GlobalIdentity\Presentation\IdentityHttpBoundary;
+use FlexCrm\Modules\Identity\Presentation\IdentityHttpBoundary;
 use Illuminate\Support\Facades\Route;
 use Laravel\Sanctum\Http\Controllers\CsrfCookieController;
 

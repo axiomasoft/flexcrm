@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Tasks\Application\Task\Actions;
 
-use FlexCrm\Modules\AccessControl\Contracts\AccessPipelinePort;
-use FlexCrm\Modules\AccessControl\Contracts\FieldPolicyEnforcerPort;
-use FlexCrm\Modules\AccessControl\Contracts\ResolvedFieldPolicy;
+use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
+use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcerPort;
+use FlexCrm\Modules\Access\Contracts\ResolvedFieldPolicy;
 use FlexCrm\Modules\Tasks\Application\SavedView\SavedViewVisibilityPort;
 use FlexCrm\Modules\Tasks\Application\Task\Ports\TaskRepository;
 use FlexCrm\Modules\Tasks\Application\Task\Services\TaskAccess;

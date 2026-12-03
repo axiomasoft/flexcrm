@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\Tasks\Application\Task\Services;
 
 use Brick\Math\BigInteger;
 use FlexChassis\Kernel\Entitlements\TariffGatePort;
-use FlexCrm\Modules\AccessControl\Contracts\PreparedAuthorization;
+use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
 use FlexCrm\Modules\Tasks\Domain\Task\TaskRuleViolation;
 
 final readonly class TaskQuota

@@ -1,84 +1,87 @@
 [
-  {
-    "risk_class": "read",
-    "required_capability": "kb.chunks.view",
-    "name": "kb.search_chunks",
-    "description": "Search authorized knowledge chunks in the active company.",
-    "input_schema": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "query_text": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 1024,
-          "pattern": "\\S"
+    {
+        "description": "Search authorized knowledge chunks in the active company.",
+        "input_schema": {
+            "additionalProperties": false,
+            "properties": {
+                "query_text": {
+                    "maxLength": 1024,
+                    "minLength": 1,
+                    "pattern": "\\S",
+                    "type": "string"
+                },
+                "top_k": {
+                    "maximum": 20,
+                    "minimum": 1,
+                    "type": "integer"
+                }
+            },
+            "required": [
+                "query_text"
+            ],
+            "type": "object"
         },
-        "top_k": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 20
-        }
-      },
-      "required": [
-        "query_text"
-      ]
-    }
-  },
-  {
-    "risk_class": "read",
-    "required_capability": "kb.chunks.view",
-    "name": "kb.search_catalogs",
-    "description": "Search entitled, read-only curated knowledge catalogs.",
-    "input_schema": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "query_text": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 1024,
-          "pattern": "\\S"
+        "name": "knowledge_search_chunks",
+        "required_capability": "knowledge.chunk.view",
+        "risk_class": "read",
+        "x-flexcrm-logical-tool": "kb.search_chunks"
+    },
+    {
+        "description": "Search entitled, read-only curated knowledge catalogs.",
+        "input_schema": {
+            "additionalProperties": false,
+            "properties": {
+                "catalog_code": {
+                    "pattern": "^[a-z0-9_][a-z0-9_.-]{0,63}$",
+                    "type": "string"
+                },
+                "query_text": {
+                    "maxLength": 1024,
+                    "minLength": 1,
+                    "pattern": "\\S",
+                    "type": "string"
+                },
+                "top_k": {
+                    "maximum": 20,
+                    "minimum": 1,
+                    "type": "integer"
+                }
+            },
+            "required": [
+                "query_text"
+            ],
+            "type": "object"
         },
-        "top_k": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 20
+        "name": "knowledge_search_catalogs",
+        "required_capability": "knowledge.chunk.view",
+        "risk_class": "read",
+        "x-flexcrm-logical-tool": "kb.search_catalogs"
+    },
+    {
+        "description": "Recheck source access and disclose currently authorized evidence.",
+        "input_schema": {
+            "additionalProperties": false,
+            "properties": {
+                "evidence_ids": {
+                    "items": {
+                        "maxLength": 2048,
+                        "minLength": 1,
+                        "type": "string"
+                    },
+                    "maxItems": 20,
+                    "minItems": 1,
+                    "type": "array",
+                    "uniqueItems": true
+                }
+            },
+            "required": [
+                "evidence_ids"
+            ],
+            "type": "object"
         },
-        "catalog_code": {
-          "type": "string",
-          "pattern": "^[a-z0-9_][a-z0-9_.-]{0,63}$"
-        }
-      },
-      "required": [
-        "query_text"
-      ]
+        "name": "knowledge_disclose_evidence",
+        "required_capability": "knowledge.chunk.view",
+        "risk_class": "read",
+        "x-flexcrm-logical-tool": "kb.disclose_evidence"
     }
-  },
-  {
-    "risk_class": "read",
-    "required_capability": "kb.chunks.view",
-    "name": "kb.disclose_evidence",
-    "description": "Recheck source access and disclose currently authorized evidence.",
-    "input_schema": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "evidence_ids": {
-          "type": "array",
-          "items": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 2048
-          },
-          "minItems": 1,
-          "maxItems": 20,
-          "uniqueItems": true
-        }
-      },
-      "required": [
-        "evidence_ids"
-      ]
-    }
-  }
 ]

@@ -19,9 +19,9 @@ final readonly class PgChannelVersions implements ChannelVersions
             throw new LogicException('Channel versions require a bound tenant transaction.');
         }
         $sql = match ($space) {
-            'ent' => "SELECT acl_version FROM comms.msg_entity_channels WHERE chatom_channel_id = ? AND status = 'active'",
-            'msg' => 'SELECT acl_version FROM comms.msg_channel_scopes WHERE chatom_channel_id = ?',
-            'omni' => 'SELECT acl_version FROM comms.msg_omnichannel_bindings WHERE chatom_channel_id = ?',
+            'ent' => "SELECT acl_version FROM messenger.msg_entity_channels WHERE chatom_channel_id = ? AND status = 'active'",
+            'msg' => 'SELECT acl_version FROM messenger.msg_channel_scopes WHERE chatom_channel_id = ?',
+            'omni' => 'SELECT acl_version FROM messenger.msg_omnichannel_bindings WHERE chatom_channel_id = ?',
         };
         if ($lock) {
             $sql .= ' FOR SHARE';

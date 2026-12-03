@@ -30,8 +30,8 @@ final readonly class FilesMcpToolContributor
         $tools = [];
         foreach ($descriptors as $definition) {
             if (!$definition instanceof stdClass || !is_string($definition->name ?? null)
-                || preg_match('/\A(?:vaulter|office)\.[a-z][a-z0-9_]+\z/D', $definition->name) !== 1
-                || ($definition->wire_name ?? null) !== str_replace('.', '_', $definition->name)
+                || preg_match('/\A(?:files|office)_[a-z][a-z0-9_]+\z/D', $definition->name) !== 1
+                || ($definition->wire_name ?? null) !== $definition->name
                 || isset($tools[$definition->name]) || !is_string($definition->contract_hash ?? null)) {
                 throw new LogicException('Invalid Files MCP descriptor identity.');
             }

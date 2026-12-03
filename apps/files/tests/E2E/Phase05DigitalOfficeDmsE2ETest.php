@@ -201,7 +201,7 @@ final class Phase05DigitalOfficeDmsE2ETest extends ServiceComponentTestCase
                 'headers' => [
                     'Accept' => 'application/json',
                     'Authorization' => 'Bearer '.self::setting('FILES_E2E_SWITCH_TOKEN'),
-                    'X-FlexCrm-Active-Role' => self::uuid(self::setting('FILES_E2E_ADMIN_ROLE_ID')),
+                    'FlexCrm-Active-Role' => self::uuid(self::setting('FILES_E2E_ADMIN_ROLE_ID')),
                     'Idempotency-Key' => 'p57-switch:'.Str::uuid7(),
                 ],
                 'json' => ['company_id' => self::uuid(self::setting('FILES_E2E_COMPANY_ID')), 'role_id' => $role],

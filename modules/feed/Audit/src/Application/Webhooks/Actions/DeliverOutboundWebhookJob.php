@@ -24,7 +24,7 @@ final readonly class DeliverOutboundWebhookJob
 
     public function handle(ScopeContext $scope, string $id): void
     {
-        $enabled = $this->tariffs->hasFeature($scope->accountId, 'comms.webhooks.enabled');
+        $enabled = $this->tariffs->hasFeature($scope->accountId, 'audit.webhooks.enabled');
         $token = Uuid::uuid7()->toString();
         $delivery = $this->store->claim($scope, $id, $token);
         if ($delivery === null) {
@@ -36,7 +36,7 @@ final readonly class DeliverOutboundWebhookJob
         $headers = $delivery['attempt_headers'] === null ? null
             : json_decode($delivery['attempt_headers'], true, flags: JSON_THROW_ON_ERROR);
         $uncertain = $delivery['recovering'] && ($headers !== null || $operation === null);
-        if (!$enabled || $operation === null || ($headers !== null && $now - (int) $headers['X-FlexCrm-Webhook-Timestamp'] >= 300)) {
+        if (!$enabled || $operation === null || ($headers !== null && $now - (int) $headers['FlexCrm-Webhook-Timestamp'] >= 300)) {
             $error = $uncertain ? 'proxyma_delivery_unresolved' : 'webhook_tariff_disabled';
             $this->record($scope, $delivery, $token, new DeliveryResult(410, $error));
 
@@ -91,11 +91,11 @@ final readonly class DeliverOutboundWebhookJob
         }
 
         return [
-            'X-FlexCrm-Delivery-Id' => $row['id'],
-            'X-FlexCrm-Webhook-Timestamp' => (string) $now,
-            'X-FlexCrm-Event-Type' => $row['event_type'],
-            'X-FlexCrm-Event-Id' => $row['outbox_event_id'],
-            'X-FlexCrm-Signature' => WebhookSignature::sign($now, $row['id'], $row['raw_body'], ...$secrets),
+            'FlexCrm-Delivery-Id' => $row['id'],
+            'FlexCrm-Webhook-Timestamp' => (string) $now,
+            'FlexCrm-Event-Type' => $row['event_type'],
+            'FlexCrm-Event-Id' => $row['outbox_event_id'],
+            'FlexCrm-Signature' => WebhookSignature::sign($now, $row['id'], $row['raw_body'], ...$secrets),
             'traceparent' => $row['traceparent'],
         ];
     }

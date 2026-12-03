@@ -1,5 +1,5 @@
 {
-    "name": "flexcrm/mcp-hub",
+    "name": "flexcrm/mod-mcp-hub",
     "description": "FlexCRM stateless MCP hub and progressive tool discovery",
     "type": "library",
     "license": "proprietary",

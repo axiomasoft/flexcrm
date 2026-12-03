@@ -24,9 +24,9 @@ use FlexChassis\Wire\WireResult;
 use FlexCrm\Modules\Entitlements\Application\Snapshot\SignedSnapshot;
 use FlexCrm\Modules\Entitlements\Application\Snapshot\SnapshotPolicy;
 use FlexCrm\Modules\Entitlements\Infrastructure\Snapshot\Ed25519SnapshotSigner;
-use FlexCrm\Modules\OrgStructure\Infrastructure\Entitlements\Ed25519SnapshotVerifier;
-use FlexCrm\Modules\OrgStructure\Infrastructure\Entitlements\TenantEntitlementCacheRepository;
-use FlexCrm\Modules\OrgStructure\Infrastructure\Entitlements\ThreeTierEntitlementResolver;
+use FlexCrm\Modules\Organization\Infrastructure\Entitlements\Ed25519SnapshotVerifier;
+use FlexCrm\Modules\Organization\Infrastructure\Entitlements\TenantEntitlementCacheRepository;
+use FlexCrm\Modules\Organization\Infrastructure\Entitlements\ThreeTierEntitlementResolver;
 use Illuminate\Database\PostgresConnection;
 use Illuminate\Redis\Connections\Connection;
 use InvalidArgumentException;
@@ -41,9 +41,9 @@ foreach ([
     'modules/central/Entitlements/src/Application/Snapshot/SnapshotPolicy.php',
     'modules/central/Entitlements/src/Application/Snapshot/SignedSnapshot.php',
     'modules/central/Entitlements/src/Infrastructure/Snapshot/Ed25519SnapshotSigner.php',
-    'modules/crm/OrgStructure/src/Infrastructure/Entitlements/Ed25519SnapshotVerifier.php',
-    'modules/crm/OrgStructure/src/Infrastructure/Entitlements/TenantEntitlementCacheRepository.php',
-    'modules/crm/OrgStructure/src/Infrastructure/Entitlements/ThreeTierEntitlementResolver.php',
+    'modules/crm/Organization/src/Infrastructure/Entitlements/Ed25519SnapshotVerifier.php',
+    'modules/crm/Organization/src/Infrastructure/Entitlements/TenantEntitlementCacheRepository.php',
+    'modules/crm/Organization/src/Infrastructure/Entitlements/ThreeTierEntitlementResolver.php',
 ] as $file) {
     require_once $root.'/'.$file;
 }

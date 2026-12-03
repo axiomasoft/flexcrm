@@ -10,13 +10,13 @@ paths:
       operationId: listDrives
       x-acl:
         permissions:
-        - office_files.company_drive.read
+        - files.drive.view
         active_role_required: true
         scope: company
         schema: files
       x-tariff:
         slots:
-        - base:plan
+        - plan:base
         exempts_super_admin: false
       responses:
         '200':
@@ -48,13 +48,13 @@ paths:
       operationId: createDrive
       x-acl:
         permissions:
-        - office_files.company_drive.manage
+        - files.drive.manage
         active_role_required: true
         scope: company
         schema: files
       x-tariff:
         slots:
-        - base:plan
+        - plan:base
         exempts_super_admin: false
       parameters:
       - name: Idempotency-Key
@@ -97,13 +97,13 @@ paths:
       operationId: showDrive
       x-acl:
         permissions:
-        - office_files.company_drive.read
+        - files.drive.view
         active_role_required: true
         scope: company
         schema: files
       x-tariff:
         slots:
-        - base:plan
+        - plan:base
         exempts_super_admin: false
       responses:
         '200':
@@ -119,13 +119,13 @@ paths:
       operationId: updateDrive
       x-acl:
         permissions:
-        - office_files.company_drive.manage
+        - files.drive.manage
         active_role_required: true
         scope: company
         schema: files
       x-tariff:
         slots:
-        - base:plan
+        - plan:base
         exempts_super_admin: false
       parameters:
       - name: Idempotency-Key
@@ -164,13 +164,13 @@ paths:
       operationId: deleteDrive
       x-acl:
         permissions:
-        - office_files.company_drive.manage
+        - files.drive.manage
         active_role_required: true
         scope: company
         schema: files
       x-tariff:
         slots:
-        - base:plan
+        - plan:base
         exempts_super_admin: false
       parameters:
       - name: Idempotency-Key
@@ -273,7 +273,7 @@ components:
           pattern: ^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]+)+$
           maxLength: 120
           description: Optional Tariffler Class A feature key evaluated on 402/403 entitlement rejections (e.g. vert.construction.enabled,
-            vaulter.collab).
+            files.collab.enabled).
         quota_key:
           type: string
           pattern: ^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]+)+$

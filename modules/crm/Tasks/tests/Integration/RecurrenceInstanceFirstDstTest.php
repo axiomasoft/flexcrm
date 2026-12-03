@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\Tasks\Tests\Integration;
 
 use DateTimeImmutable;
 use FlexChassis\Kernel\Database\StateMachineSqlGuard;
-use FlexCrm\Modules\AccessControl\Contracts\FieldPolicyEnforcerPort;
+use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcerPort;
 use FlexCrm\Modules\Tasks\Application\Recurrence\Actions\MaterializeRecurrenceAction;
 use FlexCrm\Modules\Tasks\Application\Recurrence\Services\RecurrenceRuleService;
 use FlexCrm\Modules\Tasks\Application\Recurrence\Services\RecurrenceWakeupScheduler;

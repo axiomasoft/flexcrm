@@ -20,11 +20,15 @@ final class CanonicalToolRegistry
     public function register(stdClass $descriptor): void
     {
         $name = $descriptor->name ?? null;
-        if (!is_string($name) || !preg_match('/\A[a-z][a-z0-9]{1,15}\.[a-z][a-z0-9_]{2,47}\z/', $name)) {
+        if (!is_string($name) || !preg_match('/\A(?!mcp__)[a-z][a-z0-9_]{2,63}\z/', $name)) {
             throw new McpFailure('invalid_canonical_tool_name');
         }
-        $wireName = str_replace('.', '_', $name);
-        if (strlen($wireName) > 64 || (property_exists($descriptor, 'wire_name') && $descriptor->wire_name !== $wireName) || isset($this->tools[$wireName])) {
+        $logicalTool = $descriptor->{'x-flexcrm-logical-tool'} ?? null;
+        if ($logicalTool !== null && (!is_string($logicalTool) || !preg_match('/\A[a-z][a-z0-9_]{1,20}\.[a-z][a-z0-9_]{2,47}\z/', $logicalTool))) {
+            throw new McpFailure('invalid_canonical_tool_name');
+        }
+        $wireName = $name;
+        if ((property_exists($descriptor, 'wire_name') && $descriptor->wire_name !== $wireName) || isset($this->tools[$wireName])) {
             throw new McpFailure('invalid_wire_tool_name');
         }
         $schema = $descriptor->input_schema ?? null;

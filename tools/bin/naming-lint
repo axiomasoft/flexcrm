@@ -23,8 +23,10 @@ $rootOverride = null;
 $targetPaths = [];
 
 foreach (array_slice($argv, 1) as $arg) {
-    if ($arg === '--strict') {
+    if ($arg === '--strict' || $arg === '--mode=strict') {
         $strict = true;
+    } elseif ($arg === '--mode=fast') {
+        $strict = false;
     } elseif ($arg === '--json') {
         $jsonOutput = true;
     } elseif (str_starts_with($arg, '--root=')) {

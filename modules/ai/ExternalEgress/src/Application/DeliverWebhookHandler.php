@@ -13,8 +13,8 @@ final readonly class DeliverWebhookHandler
 {
     private const UUID_V7 = '/\A[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\z/';
     private const HEADERS = [
-        'X-FlexCrm-Delivery-Id', 'X-FlexCrm-Webhook-Timestamp', 'X-FlexCrm-Signature',
-        'X-FlexCrm-Event-Type', 'X-FlexCrm-Event-Id', 'traceparent',
+        'FlexCrm-Delivery-Id', 'FlexCrm-Webhook-Timestamp', 'FlexCrm-Signature',
+        'FlexCrm-Event-Type', 'FlexCrm-Event-Id', 'traceparent',
     ];
 
     public function __construct(private WebhookDestinationPolicy $policy, private WebhookEgressPort $egress) {}
@@ -38,11 +38,11 @@ final readonly class DeliverWebhookHandler
                 throw new InvalidArgumentException('Invalid webhook header.');
             }
         }
-        $timestamp = $headers['X-FlexCrm-Webhook-Timestamp'];
-        if (!preg_match(self::UUID_V7, $headers['X-FlexCrm-Delivery-Id'])
-            || !preg_match(self::UUID_V7, $headers['X-FlexCrm-Event-Id'])
+        $timestamp = $headers['FlexCrm-Webhook-Timestamp'];
+        if (!preg_match(self::UUID_V7, $headers['FlexCrm-Delivery-Id'])
+            || !preg_match(self::UUID_V7, $headers['FlexCrm-Event-Id'])
             || !preg_match('/\A[0-9]{1,10}\z/', $timestamp)
-            || !preg_match('/\At='.preg_quote($timestamp, '/').'(?:,v1=[a-f0-9]{64}){1,2}\z/', $headers['X-FlexCrm-Signature'])
+            || !preg_match('/\At='.preg_quote($timestamp, '/').'(?:,v1=[a-f0-9]{64}){1,2}\z/', $headers['FlexCrm-Signature'])
             || $headers['traceparent'] !== $traceparent) {
             throw new InvalidArgumentException('Webhook signed headers failed validation.');
         }

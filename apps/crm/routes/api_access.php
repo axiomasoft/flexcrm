@@ -2,13 +2,13 @@
 
 declare(strict_types=1);
 
-use FlexCrm\Modules\AccessControl\Presentation\Http\Controllers\AccessAuditController;
-use FlexCrm\Modules\AccessControl\Presentation\Http\Controllers\AccessExplainController;
-use FlexCrm\Modules\AccessControl\Presentation\Http\Controllers\AssignmentController;
-use FlexCrm\Modules\AccessControl\Presentation\Http\Controllers\RoleController;
-use FlexCrm\Modules\AccessControl\Presentation\Http\Controllers\SwitchRoleController;
-use FlexCrm\Modules\AccessControl\Presentation\Http\Middleware\EnforceActiveRoleConsistency;
-use FlexCrm\Modules\AccessControl\Presentation\Http\Requests\AccessHttp;
+use FlexCrm\Modules\Access\Presentation\Http\Controllers\AccessAuditController;
+use FlexCrm\Modules\Access\Presentation\Http\Controllers\AccessExplainController;
+use FlexCrm\Modules\Access\Presentation\Http\Controllers\AssignmentController;
+use FlexCrm\Modules\Access\Presentation\Http\Controllers\RoleController;
+use FlexCrm\Modules\Access\Presentation\Http\Controllers\SwitchRoleController;
+use FlexCrm\Modules\Access\Presentation\Http\Middleware\EnforceActiveRoleConsistency;
+use FlexCrm\Modules\Access\Presentation\Http\Requests\AccessHttp;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('api/v1')->name('access.')->middleware(['api', AccessHttp::class])->group(static function (): void {

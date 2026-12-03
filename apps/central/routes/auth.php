@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-use FlexCrm\Modules\GlobalIdentity\Presentation\AuthenticateIdentity;
-use FlexCrm\Modules\GlobalIdentity\Presentation\CredentialsController;
-use FlexCrm\Modules\GlobalIdentity\Presentation\IdentityController;
-use FlexCrm\Modules\GlobalIdentity\Presentation\IdentityHttpBoundary;
-use FlexCrm\Modules\GlobalIdentity\Presentation\IdentityWireController;
+use FlexCrm\Modules\Identity\Presentation\AuthenticateIdentity;
+use FlexCrm\Modules\Identity\Presentation\CredentialsController;
+use FlexCrm\Modules\Identity\Presentation\IdentityController;
+use FlexCrm\Modules\Identity\Presentation\IdentityHttpBoundary;
+use FlexCrm\Modules\Identity\Presentation\IdentityWireController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('api/v1')->name('idp.')->controller(IdentityController::class)->group(static function (): void {

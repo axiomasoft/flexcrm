@@ -35,7 +35,7 @@ abstract class NotificationDatabaseTestCase extends ServiceComponentTestCase
 
     protected function workerDatabase(): DatabaseManager
     {
-        $role = 'comms_social_worker';
+        $role = 'messenger_worker';
         $password = getenv('FLEXCRM_DB_PASSWORD_COMMS_SOCIAL_WORKER');
         self::assertIsString($password, 'Set FLEXCRM_DB_PASSWORD_COMMS_SOCIAL_WORKER for the isolated test database.');
         $config = $this->runtimeConnection()->getConfig();

@@ -86,7 +86,7 @@ final readonly class ChatomSchemaMigration
         if ((int) $version->version < 190000) {
             throw new LogicException('Messenger migrations require PostgreSQL 19.');
         }
-        $connection->statement('SET LOCAL search_path = comms, pg_catalog, pg_temp');
+        $connection->statement('SET LOCAL search_path = messenger, pg_catalog, pg_temp');
     }
 
     private function usesStep(string $space, string $step): bool

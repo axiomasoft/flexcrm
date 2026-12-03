@@ -1,5 +1,5 @@
 {
-    "name": "flexcrm/external-egress",
+    "name": "flexcrm/mod-external-egress",
     "description": "FlexCRM ExternalEgress module",
     "type": "library",
     "license": "proprietary",

@@ -16,7 +16,7 @@ use InvalidArgumentException;
 final class AuditOperationScope
 {
     /** @var list<string> */
-    private const array SEARCH_PATH = ['comms', 'social', 'audit', 'integration', 'ext', 'pg_temp'];
+    private const array SEARCH_PATH = ['feed', 'audit', 'integration', 'ext', 'pg_temp'];
 
     public static function fromContext(OperationContext $ctx, bool $system = false): ScopeContext
     {

@@ -100,9 +100,9 @@ final class EventsAuditArchivePostgresTest extends ServiceComponentTestCase
         $config = $runtime->getConfig();
         unset($config['url'], $config['name']);
         $db = $this->app->make(DatabaseManager::class)->connectUsing('audit-maintenance',
-            array_replace($config, ['username' => 'comms_social_maintenance', 'password' => $password]), true);
-        self::assertSame('comms_social_maintenance', $db->scalar('SELECT current_user'));
-        self::assertSame('comms_social_maintenance', $db->scalar(
+            array_replace($config, ['username' => 'feed_maintenance', 'password' => $password]), true);
+        self::assertSame('feed_maintenance', $db->scalar('SELECT current_user'));
+        self::assertSame('feed_maintenance', $db->scalar(
             "SELECT pg_get_userbyid(relowner) FROM pg_class WHERE oid = 'audit.sys_audit_log'::regclass",
         ));
 
@@ -117,8 +117,8 @@ final class EventsAuditArchivePostgresTest extends ServiceComponentTestCase
             CREATE TABLE audit.{$name} PARTITION OF audit.sys_audit_log FOR VALUES FROM ('2020-11-01T00:00:00Z') TO ('2020-12-01T00:00:00Z');
             ALTER TABLE audit.{$name} ENABLE ROW LEVEL SECURITY;
             ALTER TABLE audit.{$name} FORCE ROW LEVEL SECURITY;
-            CREATE POLICY test_read ON audit.{$name} FOR SELECT TO comms_social_maintenance USING (true);
-            CREATE POLICY test_seed ON audit.{$name} FOR INSERT TO comms_social_maintenance WITH CHECK (true);
+            CREATE POLICY test_read ON audit.{$name} FOR SELECT TO feed_maintenance USING (true);
+            CREATE POLICY test_seed ON audit.{$name} FOR INSERT TO feed_maintenance WITH CHECK (true);
             SQL);
         TenantSqlTransaction::run($db, $scope, function () use ($db, $name, $canonical): void {
             $row = (new AuditRedactor())->redact(Fixture::input(), null, Fixture::ENTITY, ['type' => 'system'], null) + [

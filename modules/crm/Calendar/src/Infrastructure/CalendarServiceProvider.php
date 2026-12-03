@@ -8,7 +8,7 @@ use FlexChassis\Runtime\TenantSqlGuard;
 use FlexCrm\Modules\Calendar\Contracts as Port;
 use FlexCrm\Modules\Calendar\Infrastructure\Repositories as Repository;
 use FlexCrm\Modules\Calendar\Application\Services\MeetingPairService;
-use FlexCrm\Modules\Crm\Contracts\PairedCalendarEventPort;
+use FlexCrm\Modules\Sales\Contracts\PairedCalendarEventPort;
 use Illuminate\Support\ServiceProvider;
 
 final class CalendarServiceProvider extends ServiceProvider

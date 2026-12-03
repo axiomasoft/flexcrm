@@ -34,26 +34,26 @@ final class VerticalSlotToggleAndZeroPollutionE2eTest extends TestCase
     private const ROOT = __DIR__.'/../../../..';
     private const FEATURES = [
         'ai.mcp.enabled', 'mcp.write.enabled', 'calendar.resource_booking', 'attendance.core.enabled',
-        'vert.construction.enabled', 'vert.construction.ks_acts', 'vert.construction.smeta_ai', 'vert.construction.external_submit',
+        'construction.core.enabled', 'construction.ks_acts.enabled', 'construction.smeta_ai.enabled', 'construction.external_submit.enabled',
     ];
     private const CONSTRUCTION_PERMISSIONS = [
-        'list_objects' => 'cns.object.view',
-        'get_object_budget' => 'cns.estimate.view',
-        'list_work_orders' => 'cns.work_order.view',
-        'get_validation_report' => 'cns.estimate.view',
-        'get_overbilling_headroom' => 'cns.ks_act.view',
-        'search_normatives' => 'cns.estimate.view',
-        'reconcile_submission' => 'cns.external.view',
-        'create_request_draft' => 'cns.request.create',
-        'create_work_order_draft' => 'cns.work_order.create',
-        'log_work_progress' => 'cns.work.record',
-        'assemble_ks2_draft' => 'cns.ks_act.create',
-        'validate_estimate_421pr' => 'cns.estimate.validate',
-        'propose_smeta_repair' => 'cns.estimate.validate',
-        'apply_smeta_repair' => 'cns.estimate.edit',
-        'approve_estimate' => 'cns.estimate.approve',
-        'submit_ks_act' => 'cns.ks_act.sign',
-        'submit_external_package' => 'cns.external.submit',
+        'list_objects' => 'construction.object.view',
+        'get_object_budget' => 'construction.estimate.view',
+        'list_work_orders' => 'construction.work_order.view',
+        'get_validation_report' => 'construction.estimate.view',
+        'get_overbilling_headroom' => 'construction.ks_act.view',
+        'search_normatives' => 'construction.estimate.view',
+        'reconcile_submission' => 'construction.external.view',
+        'create_request_draft' => 'construction.request.create',
+        'create_work_order_draft' => 'construction.work_order.create',
+        'log_work_progress' => 'construction.work.record',
+        'assemble_ks2_draft' => 'construction.ks_act.create',
+        'validate_estimate_421pr' => 'construction.estimate.validate',
+        'propose_smeta_repair' => 'construction.estimate.validate',
+        'apply_smeta_repair' => 'construction.estimate.edit',
+        'approve_estimate' => 'construction.estimate.approve',
+        'submit_ks_act' => 'construction.ks_act.sign',
+        'submit_external_package' => 'construction.external.submit',
     ];
 
     public function testSlotRevocationHidesToolsEvenWithAllPermissions(): void
@@ -100,7 +100,7 @@ final class VerticalSlotToggleAndZeroPollutionE2eTest extends TestCase
     {
         $tools = (new ConstructionMcpContributor())->publication();
         $expected = array_combine(
-            array_map(static fn (string $operation): string => 'construction.'.$operation, array_keys(self::CONSTRUCTION_PERMISSIONS)),
+            array_map(static fn (string $operation): string => 'construction_'.$operation, array_keys(self::CONSTRUCTION_PERMISSIONS)),
             array_values(self::CONSTRUCTION_PERMISSIONS),
         );
         $actual = array_column($tools, 'required_capability', 'name');
@@ -142,17 +142,16 @@ final class VerticalSlotToggleAndZeroPollutionE2eTest extends TestCase
         $frozen = self::read('contracts/api/v1/mcp-catalog.generated.json')->tools;
         $exports = array_column($frozen, null, 'name');
         $exportedWave15 = array_filter(array_keys($exports), static fn (string $tool): bool =>
-            preg_match('/\A(?:cal|att|construction)\./', $tool) === 1);
+            preg_match('/\A(?:calendar|attendance|construction)_/', $tool) === 1);
         self::assertCount(42, $tools);
         self::assertCount(count($frozen), $exports);
         self::assertEqualsCanonicalizing(array_column($tools, 'name'), array_values($exportedWave15));
 
         $validator = new Validator();
-        $schema = self::read('plan/examples/contracts/mcp-tool-descriptor.schema.json');
-        $jcs = new JcsCanonicalizer();
+        $schema = self::schema();
         foreach ($tools as $tool) {
-            self::assertMatchesRegularExpression('/\A[a-z][a-z0-9]{1,15}\.[a-z][a-z0-9_]{2,47}\z/', $tool->name);
-            self::assertSame(str_replace('.', '_', $tool->name), $tool->wire_name);
+            self::assertMatchesRegularExpression('/\A(?!mcp__)[a-z][a-z0-9_]{2,63}\z/', $tool->name);
+            self::assertSame($tool->name, $tool->wire_name);
             self::assertSame($jcs->canonicalize(json_encode($tool, JSON_THROW_ON_ERROR), true),
                 $jcs->canonicalize(json_encode($exports[$tool->name], JSON_THROW_ON_ERROR), true), $tool->name);
             $unhashed = clone $tool;
@@ -168,26 +167,26 @@ final class VerticalSlotToggleAndZeroPollutionE2eTest extends TestCase
         $calendar = (new CalendarMcpContributor())->publication();
         $attendance = (new AttendanceMcpContributor())->publication();
         self::assertEqualsCanonicalizing([
-            'cal.get_free_busy', 'cal.list_events', 'cal.list_resources', 'cal.list_calendars', 'cal.list_booking_slots',
-            'cal.create_event', 'cal.update_event', 'cal.cancel_event', 'cal.book_resource', 'cal.release_resource_booking',
-            'cal.respond_rsvp', 'cal.share_calendar',
+            'calendar_get_free_busy', 'calendar_list_events', 'calendar_list_resources', 'calendar_list_calendars', 'calendar_list_booking_slots',
+            'calendar_create_event', 'calendar_update_event', 'calendar_cancel_event', 'calendar_book_resource', 'calendar_release_resource_booking',
+            'calendar_respond_rsvp', 'calendar_share_calendar',
         ], array_column($calendar, 'name'));
         self::assertEqualsCanonicalizing([
-            'att.get_my_timesheet', 'att.get_team_availability', 'att.list_work_schedules', 'att.list_pending_confirmations',
-            'att.start_work_day', 'att.pause_work_day', 'att.stop_work_day', 'att.request_absence', 'att.request_correction',
-            'att.confirm_day_session', 'att.approve_correction', 'att.approve_absence', 'att.export_t13',
+            'attendance_get_my_timesheet', 'attendance_get_team_availability', 'attendance_list_work_schedules', 'attendance_list_pending_confirmations',
+            'attendance_start_work_day', 'attendance_pause_work_day', 'attendance_stop_work_day', 'attendance_request_absence', 'attendance_request_correction',
+            'attendance_confirm_day_session', 'attendance_approve_correction', 'attendance_approve_absence', 'attendance_export_t13',
         ], array_column($attendance, 'name'));
         $selfService = array_filter([...$calendar, ...$attendance], static fn (stdClass $tool): bool =>
             $tool->risk_class !== 'read' && !$tool->requires_confirmation);
         self::assertEqualsCanonicalizing([
-            'cal.respond_rsvp', 'att.start_work_day', 'att.pause_work_day', 'att.stop_work_day',
+            'calendar_respond_rsvp', 'attendance_start_work_day', 'attendance_pause_work_day', 'attendance_stop_work_day',
         ], array_column($selfService, 'name'));
     }
 
     public function testTeamAvailabilityOutputAcceptsOnlyAggregateCounts(): void
     {
         $tools = array_column((new AttendanceMcpContributor())->publication(), null, 'name');
-        $schema = $tools['att.get_team_availability']->output_schema;
+        $schema = $tools['attendance_get_team_availability']->output_schema;
         $validator = new Validator();
         $result = (object) ['date' => '2027-01-15', 'counts' => (object) ['available' => 3, 'unavailable' => 1, 'unknown' => 0]];
         self::assertTrue($validator->validate($result, $schema)->isValid());
@@ -199,9 +198,9 @@ final class VerticalSlotToggleAndZeroPollutionE2eTest extends TestCase
     public function testDescriptorSchemaRejectsNestedBoundaryFieldsAndFloats(string $field, string $type): void
     {
         $tools = array_column((new ConstructionMcpContributor())->publication(), null, 'name');
-        $tool = $tools['construction.assemble_ks2_draft'];
+        $tool = $tools['construction_assemble_ks2_draft'];
         $tool->input_schema->properties->lines->items->properties->{$field} = (object) ['type' => $type];
-        self::assertFalse((new Validator())->validate($tool, self::read('plan/examples/contracts/mcp-tool-descriptor.schema.json'))->isValid());
+        self::assertFalse((new Validator())->validate($tool, self::schema())->isValid());
     }
 
     public static function invalidNestedFields(): iterable
@@ -217,18 +216,18 @@ final class VerticalSlotToggleAndZeroPollutionE2eTest extends TestCase
         $construction = new ConstructionMcpContributor();
         $visible = $construction->descriptors([ConstructionMcpContributor::SLOT], self::FEATURES,
             array_values(self::CONSTRUCTION_PERMISSIONS), 'cns_subcontractor_viewer');
-        self::assertSame(['construction.list_objects', 'construction.list_work_orders'], array_column($visible, 'name'));
+        self::assertSame(['construction_list_objects', 'construction_list_work_orders'], array_column($visible, 'name'));
     }
 
     public function testEgressRequiresExactPermissionWriteAndEntitlementAndPublishesTheWireGuards(): void
     {
         $contributor = new ConstructionMcpContributor();
         $slots = [ConstructionMcpContributor::SLOT];
-        $permission = ['cns.external.submit'];
-        foreach (['vert.construction.external_submit', 'mcp.write.enabled'] as $missing) {
+        $permission = ['construction.external.submit'];
+        foreach (['construction.external_submit.enabled', 'mcp.write.enabled'] as $missing) {
             self::assertSame([], $contributor->descriptors($slots, array_diff(self::FEATURES, [$missing]), $permission, 'director'));
         }
-        self::assertSame([], $contributor->descriptors($slots, self::FEATURES, ['ai.*', 'cns.*'], 'director'));
+        self::assertSame([], $contributor->descriptors($slots, self::FEATURES, ['ai.*', 'construction.*'], 'director'));
         [$tool] = $contributor->descriptors($slots, self::FEATURES, $permission, 'director');
         self::assertSame('external_egress', $tool->risk_class);
         self::assertTrue($tool->requires_confirmation);
@@ -247,8 +246,18 @@ final class VerticalSlotToggleAndZeroPollutionE2eTest extends TestCase
         self::assertSame('unknown_reconcile', $guard->onUncertainSend);
 
         $metering = $wireOperations->{'ai.construction_ai.analyze_smeta_421pr'}->{'x-entitlement'};
-        self::assertSame('vert.construction.smeta_ai', $metering->feature);
-        self::assertSame($contributor->quotas()['construction.validate_estimate_421pr'], $metering->quotaKey);
+        self::assertSame('construction.smeta_ai.enabled', $metering->feature);
+        self::assertSame($contributor->quotas()['construction_validate_estimate_421pr'], $metering->quotaKey);
+    }
+
+    private static function schema(): stdClass
+    {
+        $schema = self::read('plan/examples/contracts/mcp-tool-descriptor.schema.json');
+        $schema->properties->name->pattern = '^(?!mcp__)[a-z][a-z0-9_]{2,63}$';
+        $schema->properties->wire_name->pattern = '^(?!mcp__)[a-z][a-z0-9_]{2,63}$';
+        $schema->properties->{'x-flexcrm-logical-tool'} = (object) ['type' => 'string', 'maxLength' => 64];
+
+        return $schema;
     }
 
     private static function read(string $path): mixed

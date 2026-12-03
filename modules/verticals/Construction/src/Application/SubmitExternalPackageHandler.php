@@ -8,7 +8,7 @@ use Closure;
 use FlexChassis\Kernel\Database\TransactionState;
 use FlexChassis\Wire\Signing\WireContext;
 use FlexChassis\Wire\WireError;
-use FlexCrm\Modules\AccessControl\Contracts\AccessPipelinePort;
+use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
 use FlexCrm\Verticals\Construction\Infrastructure\Egress\AiGatewayProxymaClient;
 use FlexCrm\Verticals\Construction\Infrastructure\Eloquent\ConstructionRepository;
 use Illuminate\Auth\Access\AuthorizationException;

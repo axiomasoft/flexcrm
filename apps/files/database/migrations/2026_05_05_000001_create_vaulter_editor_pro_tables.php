@@ -6,7 +6,7 @@ declare(strict_types=1);
 use FlexChassis\Kernel\Database\FlexTenantMigration;
 use FlexChassis\Kernel\Database\RlsPolicyBuilder;
 use Illuminate\Database\ConnectionInterface;
-use FlexCrm\Modules\OfficeCollab\Infrastructure\EditorPro\EditorProTables;
+use FlexCrm\Modules\Collab\Infrastructure\EditorPro\EditorProTables;
 use Illuminate\Database\Connection;
 use Illuminate\Support\Facades\DB;
 use Vaulter\Schema\SchemaHelpers;

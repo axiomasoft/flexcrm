@@ -11,9 +11,9 @@ use Illuminate\Database\Query\Builder;
 
 final readonly class PgChannelRepository implements ChannelRepository
 {
-    private const string SCOPES = 'comms.msg_channel_scopes';
-    private const string CHANNELS = 'comms.chatom_msg_channels';
-    private const string MEMBERS = 'comms.chatom_msg_members';
+    private const string SCOPES = 'messenger.msg_channel_scopes';
+    private const string CHANNELS = 'messenger.chatom_msg_channels';
+    private const string MEMBERS = 'messenger.chatom_msg_members';
 
     public function __construct(private DatabaseManager $database) {}
 
@@ -122,7 +122,7 @@ final readonly class PgChannelRepository implements ChannelRepository
                     ->whereColumn('member.channel_id', 'scope.chatom_channel_id')
                     ->where('member.actor_type', 'user')->where('member.actor_id', $actorId)->whereNull('member.left_at');
             })
-            ->leftJoin('comms.msg_member_watermarks as watermark', static function ($join) use ($actorId): void {
+            ->leftJoin('messenger.msg_member_watermarks as watermark', static function ($join) use ($actorId): void {
                 $join->on('watermark.chatom_channel_id', '=', 'scope.chatom_channel_id')->where('watermark.user_id', $actorId);
             })
             ->whereNull('channel.deleted_at')

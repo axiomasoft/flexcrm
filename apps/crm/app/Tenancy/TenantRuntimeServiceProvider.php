@@ -10,7 +10,7 @@ use FlexChassis\Runtime\Tenancy\QueueBoundaryFactory;
 use FlexChassis\Runtime\Tenancy\TenantBindingAdapter;
 use FlexChassis\Runtime\Tenancy\TenantTransactionRunner;
 use FlexCrm\Modules\Calendar\Contracts\CalendarCredentialRouting;
-use FlexCrm\Modules\Crm\Presentation\Http\Controllers\UnsubscribeAdmission;
+use FlexCrm\Modules\Sales\Presentation\Http\Controllers\UnsubscribeAdmission;
 use Illuminate\Console\Command;
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Foundation\Application;

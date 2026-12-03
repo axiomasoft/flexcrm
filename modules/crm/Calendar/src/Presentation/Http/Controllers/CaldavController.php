@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Calendar\Presentation\Http\Controllers;
 
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexCrm\Modules\AccessControl\Contracts\AccessPipelinePort;
+use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
 use FlexCrm\Modules\Calendar\Contracts\CaldavPasswordStore;
 use FlexCrm\Modules\Calendar\Infrastructure\FlexCrmCaldavBackend;
 use FlexCrm\Modules\Calendar\Infrastructure\ScopedCaldavPrincipalBackend;

@@ -14,8 +14,8 @@ final readonly class PgMessageIndex implements MessageIndex
 
     public function findChannel(string $messageId): ?string
     {
-        return $this->database->connection('pgsql')->table('comms.chatom_msg_messages as message')
-            ->join('comms.msg_channel_scopes as scope', 'scope.chatom_channel_id', '=', 'message.channel_id')
+        return $this->database->connection('pgsql')->table('messenger.chatom_msg_messages as message')
+            ->join('messenger.msg_channel_scopes as scope', 'scope.chatom_channel_id', '=', 'message.channel_id')
             ->where('message.id', $messageId)->whereNull('message.deleted_at')->where('message.status', '<>', 'hidden')
             ->value('message.channel_id');
     }
@@ -23,13 +23,13 @@ final readonly class PgMessageIndex implements MessageIndex
     public function record(array $channel, array $message): void
     {
         $database = $this->database->connection('pgsql');
-        $database->table('comms.msg_channel_scopes')->where('chatom_channel_id', $channel['id'])
+        $database->table('messenger.msg_channel_scopes')->where('chatom_channel_id', $channel['id'])
             ->where('last_message_seq', '<', $message['position'])->update([
                 'last_message_seq' => $message['position'],
                 'last_root_message_seq' => $message['position'],
                 'last_message_at' => $message['created_at'],
             ]);
-        $database->table('comms.msg_search_index')->insertOrIgnore([
+        $database->table('messenger.msg_search_index')->insertOrIgnore([
             'message_id' => $message['id'],
             'company_id' => $channel['company_id'],
             'space_key' => 'messenger',
@@ -45,8 +45,8 @@ final readonly class PgMessageIndex implements MessageIndex
     public function markRead(string $channelId, string $actorId, string $messageId): void
     {
         $database = $this->database->connection('pgsql');
-        $row = $database->table('comms.chatom_msg_messages as message')
-            ->join('comms.msg_channel_scopes as scope', 'scope.chatom_channel_id', '=', 'message.channel_id')
+        $row = $database->table('messenger.chatom_msg_messages as message')
+            ->join('messenger.msg_channel_scopes as scope', 'scope.chatom_channel_id', '=', 'message.channel_id')
             ->where('message.channel_id', $channelId)->where('message.id', $messageId)
             ->whereNull('message.thread_root_id')->whereNull('message.deleted_at')->where('message.status', '<>', 'hidden')
             ->whereColumn('message.position', '<=', 'scope.last_message_seq')
@@ -56,7 +56,7 @@ final readonly class PgMessageIndex implements MessageIndex
         }
 
         $database->statement(<<<'SQL'
-            INSERT INTO comms.msg_member_watermarks
+            INSERT INTO messenger.msg_member_watermarks
                 (company_id, chatom_channel_id, user_id, last_read_message_id, last_read_seq, last_read_root_seq, last_read_at)
             VALUES (?, ?, ?, ?, ?, ?, now())
             ON CONFLICT (chatom_channel_id, user_id) DO UPDATE SET

@@ -49,7 +49,7 @@ final readonly class SocKitAudience implements ContourResolver, GroupMembershipR
         }
 
         return $this->transaction->run($access->scope, fn (): bool => $this->database->connection()->scalar(
-            "SELECT social.can_read_feed_audience_v1(?::uuid, 'group.feed', NULL, ?::uuid)",
+            "SELECT feed.can_read_feed_audience_v1(?::uuid, 'group.feed', NULL, ?::uuid)",
             [$access->companyId(), $group->value],
             false,
         ) === true);

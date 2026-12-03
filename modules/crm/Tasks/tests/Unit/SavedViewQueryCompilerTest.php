@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Tasks\Tests\Unit;
 
 use FlexChassis\Wire\WireError;
-use FlexCrm\Modules\AccessControl\Application\AuthorityInOpenTransactionException;
-use FlexCrm\Modules\AccessControl\Contracts\PreparedAuthorization;
-use FlexCrm\Modules\AccessControl\Contracts\ResolvedFieldPolicy;
-use FlexCrm\Modules\AccessControl\Infrastructure\Fls\AntiOracleQueryAstGuard;
+use FlexCrm\Modules\Access\Application\AuthorityInOpenTransactionException;
+use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
+use FlexCrm\Modules\Access\Contracts\ResolvedFieldPolicy;
+use FlexCrm\Modules\Access\Infrastructure\Fls\AntiOracleQueryAstGuard;
 use FlexCrm\Modules\Tasks\Application\SavedView\SavedViewVisibilityPort;
 use FlexCrm\Modules\Tasks\Application\SavedView\Services\SavedViewQueryCompiler;
 use FlexCrm\Modules\Tasks\Application\SavedView\Services\SavedViewRowScope;

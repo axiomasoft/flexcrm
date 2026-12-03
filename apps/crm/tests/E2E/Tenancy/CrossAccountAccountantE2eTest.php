@@ -6,11 +6,11 @@ namespace FlexCrm\Tests\CrmCore\E2E\Tenancy;
 
 use FlexChassis\Outbox\Intent\UuidV7;
 use FlexChassis\Testing\TestGuardConfig;
-use FlexCrm\Modules\GlobalIdentity\Application\Ed25519AssertionIssuer;
-use FlexCrm\Modules\GlobalIdentity\Contracts\SignedIdentityTokens;
-use FlexCrm\Modules\GlobalIdentity\Infrastructure\GlobalIdentityServiceProvider;
-use FlexCrm\Modules\GlobalIdentity\Infrastructure\IdentityService;
-use FlexCrm\Modules\GlobalIdentity\Infrastructure\MembershipService;
+use FlexCrm\Modules\Identity\Application\Ed25519AssertionIssuer;
+use FlexCrm\Modules\Identity\Contracts\SignedIdentityTokens;
+use FlexCrm\Modules\Identity\Infrastructure\GlobalIdentityServiceProvider;
+use FlexCrm\Modules\Identity\Infrastructure\IdentityService;
+use FlexCrm\Modules\Identity\Infrastructure\MembershipService;
 use FlexCrm\Modules\Provisioning\Infrastructure\ProvisioningWireCodec;
 use FlexCrm\Modules\Provisioning\Infrastructure\TenantDatabaseCloner;
 use FlexCrm\Tools\ProvisionSim\PresetProjectionGenerator;
@@ -44,8 +44,8 @@ spl_autoload_register(static function (string $class): void {
         'FlexCrm\\Tools\\ProvisionSim\\' => '/tools/provision-sim/src/',
         'FlexCrm\\DbVerify\\' => '/tools/db-verify/src/',
         'FlexCrm\\Modules\\Provisioning\\' => '/modules/central/Provisioning/src/',
-        'FlexCrm\\Modules\\GlobalIdentity\\' => '/modules/central/GlobalIdentity/src/',
-        'FlexCrm\\Modules\\OrgStructure\\' => '/modules/crm/OrgStructure/src/',
+        'FlexCrm\Modules\Identity\\' => '/modules/central/Identity/src/',
+        'FlexCrm\Modules\Organization\\' => '/modules/crm/Organization/src/',
     ];
     foreach ($prefixes as $prefix => $dir) {
         if (str_starts_with($class, $prefix)) {

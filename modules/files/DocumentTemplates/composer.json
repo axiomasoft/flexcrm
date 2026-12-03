@@ -1,5 +1,5 @@
 {
-    "name": "flexcrm/document-templates",
+    "name": "flexcrm/mod-document-templates",
     "type": "library",
     "require": {
         "php": "^8.6",
@@ -7,9 +7,9 @@
         "ext-sodium": "*",
         "ext-xmlreader": "*",
         "ext-zip": "*",
-        "flexcrm/document-vault": "@dev",
         "axiomasoft/vaulter-editor-pro-exchange": "1.0.0",
-        "symfony/process": "^8.1"
+        "symfony/process": "^8.1",
+        "flexcrm/mod-document-vault": "@dev"
     },
     "autoload": {
         "psr-4": {

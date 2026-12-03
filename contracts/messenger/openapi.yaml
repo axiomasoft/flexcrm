@@ -90,7 +90,7 @@ paths:
             schema:
               type: object
       security: []
-      x-tariff-feature: comms.webhooks.enabled
+      x-tariff-feature: audit.webhooks.enabled
       x-queue: messenger-omnichannel
   /api/v1/comms/channels:
     get:

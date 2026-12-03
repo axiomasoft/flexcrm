@@ -2598,7 +2598,7 @@
             "time": "2026-11-17T00:25:19+00:00"
         },
         {
-            "name": "flexcrm/document-templates",
+            "name": "flexcrm/mod-document-templates",
             "version": "dev-flexcrm/candidate-E0.3",
             "dist": {
                 "type": "path",
@@ -2611,9 +2611,9 @@
                 "ext-sodium": "*",
                 "ext-xmlreader": "*",
                 "ext-zip": "*",
-                "flexcrm/document-vault": "@dev",
                 "php": "^8.6",
-                "symfony/process": "^8.1"
+                "symfony/process": "^8.1",
+                "flexcrm/mod-document-vault": "@dev"
             },
             "type": "library",
             "autoload": {
@@ -2627,7 +2627,7 @@
             }
         },
         {
-            "name": "flexcrm/document-vault",
+            "name": "flexcrm/mod-document-vault",
             "version": "dev-flexcrm/candidate-E0.3",
             "dist": {
                 "type": "path",
@@ -2656,11 +2656,11 @@
             }
         },
         {
-            "name": "flexcrm/office-collab",
+            "name": "flexcrm/mod-collab",
             "version": "dev-flexcrm/candidate-E0.3",
             "dist": {
                 "type": "path",
-                "url": "../../modules/files/OfficeCollab",
+                "url": "../../modules/files/Collab",
                 "reference": "ca4a98b6e093e9008ed79c74bb82b6f0e4943702"
             },
             "require": {
@@ -2672,7 +2672,7 @@
             "type": "library",
             "autoload": {
                 "psr-4": {
-                    "FlexCrm\\Modules\\OfficeCollab\\": "src/"
+                    "FlexCrm\\Modules\\Collab\\": "src/"
                 }
             },
             "license": [
@@ -2685,7 +2685,7 @@
             }
         },
         {
-            "name": "flexcrm/spreadsheets",
+            "name": "flexcrm/mod-spreadsheets",
             "version": "dev-flexcrm/candidate-E0.3",
             "dist": {
                 "type": "path",
@@ -9455,6 +9455,6 @@
     "platform": {
         "php": "^8.6"
     },
-    "platform-dev": {},
+    "platform-dev": [],
     "plugin-api-version": "2.6.0"
 }

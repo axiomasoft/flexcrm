@@ -24,19 +24,19 @@ final class ProgressiveDiscoveryTest extends TestCase
         }
         $cohort = [];
         for ($i = 1; $i <= 6; ++$i) {
-            $name = 'kb.read_item_'.$i;
+            $name = 'knowledge_read_item_'.$i;
             $registry->register((object) [
                 'name' => $name, 'description' => 'Read a catalog item available to the active role.',
-                'risk_class' => 'read', 'required_capability' => 'kb.items.read',
+                'risk_class' => 'read', 'required_capability' => 'knowledge.item.read',
                 'input_schema' => (object) [
                     'type' => 'object', 'additionalProperties' => false, 'properties' => new stdClass(),
                 ],
             ]);
-            $cohort[] = str_replace('.', '_', $name);
+            $cohort[] = $name;
         }
         $compiler = new PromptCacheCompiler(['sales' => array_slice($cohort, 0, 5)]);
         $authorized = $registry->tools();
-        $tail = $authorized['kb_read_item_6'];
+        $tail = $authorized['knowledge_read_item_6'];
         $system = [['type' => 'text', 'text' => 'Static instructions']];
         $messages = [];
 

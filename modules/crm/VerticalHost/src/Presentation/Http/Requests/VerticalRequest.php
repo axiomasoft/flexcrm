@@ -8,7 +8,7 @@ use FlexChassis\Kernel\Database\ScopedDatabasePort;
 use FlexChassis\Wire\Signing\WireContext;
 use FlexChassis\Wire\WireError;
 use FlexChassis\Wire\WireProtocol;
-use FlexCrm\Modules\OrgStructure\Contracts\AccessProofContract;
+use FlexCrm\Modules\Organization\Contracts\AccessProofContract;
 use Illuminate\Http\Request;
 
 final readonly class VerticalRequest

@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Tasks\Application\SavedView\Services;
 
-use FlexCrm\Modules\AccessControl\Application\SixStageAccessPipeline;
-use FlexCrm\Modules\AccessControl\Contracts\PreparedAuthorization;
-use FlexCrm\Modules\AccessControl\Infrastructure\Fls\AntiOracleQueryAstGuard;
+use FlexCrm\Modules\Access\Application\SixStageAccessPipeline;
+use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
+use FlexCrm\Modules\Access\Infrastructure\Fls\AntiOracleQueryAstGuard;
 use FlexCrm\Modules\Tasks\Application\SavedView\SavedViewVisibilityPort;
 use FlexCrm\Modules\Tasks\Contracts\SavedViewCompilerPort;
 use FlexCrm\Modules\Tasks\Domain\SavedView\SavedViewCursor;

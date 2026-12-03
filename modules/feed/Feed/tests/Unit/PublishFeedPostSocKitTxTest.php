@@ -184,7 +184,7 @@ final class PublishFeedPostSocKitTxTest extends TestCase
         $conn->method('statement')->willReturn(true);
         $conn->method('select')->willReturnCallback(static fn () => [$outboxRow]);
         $conn->method('affectingStatement')->willReturnCallback(static function (string $sql) use (&$metaInserted, $postId): int {
-            if (str_contains($sql, 'INSERT INTO social.feed_post_meta')) {
+            if (str_contains($sql, 'INSERT INTO feed.feed_post_meta')) {
                 if (isset($metaInserted[$postId])) {
                     return 0;
                 }
@@ -287,14 +287,14 @@ final class PublishFeedPostSocKitTxTest extends TestCase
             return [$outboxRow];
         });
         $conn->method('affectingStatement')->willReturnCallback(static function (string $sql, array $bindings) use (&$metaBindings): int {
-            if (str_contains($sql, 'INSERT INTO social.feed_post_meta')) {
+            if (str_contains($sql, 'INSERT INTO feed.feed_post_meta')) {
                 $metaBindings = $bindings;
             }
 
             return 1;
         });
         $conn->method('insert')->willReturnCallback(static function (string $sql) use (&$targetsEnrolled): bool {
-            if (str_contains($sql, 'INSERT INTO social.feed_announcement_targets')) {
+            if (str_contains($sql, 'INSERT INTO feed.feed_announcement_targets')) {
                 $targetsEnrolled = true;
             }
 
@@ -514,7 +514,7 @@ final class PublishFeedPostSocKitTxTest extends TestCase
             [$company],
             Uuid::uuid7()->toString(),
             Uuid::uuid7()->toString(),
-            SchemaSearchPath::from(['comms', 'social', 'audit', 'ext', 'pg_temp']),
+            SchemaSearchPath::from(['feed', 'audit', 'ext', 'pg_temp']),
             activeRoleSlug: 'company_owner',
             scopeGucNoun: 'company',
             binding: new TenantBindingExpectation('resource', 'v1'),

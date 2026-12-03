@@ -14,7 +14,7 @@ final readonly class PgOmnichannelMessages implements OmnichannelMessages
 
     public function findBinding(string $company, string $binding): ?object
     {
-        return $this->database->connection('pgsql')->table('comms.msg_omnichannel_bindings')->useWritePdo()
+        return $this->database->connection('pgsql')->table('messenger.msg_omnichannel_bindings')->useWritePdo()
             ->where('company_id', $company)->where('id', $binding)->lock('FOR SHARE')->first([
                 'id', 'chatom_channel_id', 'provider', 'customer_service_window_expires_at', 'status',
             ]);
@@ -22,7 +22,7 @@ final readonly class PgOmnichannelMessages implements OmnichannelMessages
 
     public function listBindings(string $company, ?string $cursor, int $limit): array
     {
-        $query = $this->database->connection('pgsql')->table('comms.msg_omnichannel_bindings')->useWritePdo()
+        $query = $this->database->connection('pgsql')->table('messenger.msg_omnichannel_bindings')->useWritePdo()
             ->where('company_id', $company);
         if ($cursor !== null) {
             $query->where('id', '>', $cursor);
@@ -36,7 +36,7 @@ final readonly class PgOmnichannelMessages implements OmnichannelMessages
     public function project(string $company, array $message, OmnichannelMessageKind $kind): void
     {
         $this->database->connection('pgsql')->statement(<<<'SQL'
-            INSERT INTO comms.msg_search_index
+            INSERT INTO messenger.msg_search_index
                 (message_id, company_id, space_key, chatom_channel_id, sender_id, visibility_scope,
                  message_kind, message_visibility, body_normalized, message_created_at)
             VALUES (?, ?, 'omnichannel', ?, ?, 'company_private', ?, ?, ?, ?)
@@ -48,7 +48,7 @@ final readonly class PgOmnichannelMessages implements OmnichannelMessages
     public function queueReply(string $company, object $binding, array $message): void
     {
         $this->database->connection('pgsql')->statement(<<<'SQL'
-            INSERT INTO comms.msg_omnichannel_delivery_log
+            INSERT INTO messenger.msg_omnichannel_delivery_log
                 (company_id, binding_id, chatom_message_id, direction, message_kind, provider, external_idempotency_key)
             VALUES (?, ?, ?, 'outbound', 'external_reply', ?, ?)
             ON CONFLICT (company_id, external_idempotency_key) DO NOTHING

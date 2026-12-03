@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use FlexCrm\Modules\OrgStructure\Presentation\Wire\OrgInternalWireController;
+use FlexCrm\Modules\Organization\Presentation\Wire\OrgInternalWireController;
 use Illuminate\Support\Facades\Route;
 
 foreach (OrgInternalWireController::ROUTES as $slug => [$name]) {

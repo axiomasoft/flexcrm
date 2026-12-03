@@ -6,7 +6,7 @@
     "FlexCrm-Context",
     "FlexCrm-Signature",
     "FlexCrm-Operation-Id",
-    "X-FlexCrm-Content-Digest",
+    "FlexCrm-Content-Digest",
     "FlexCrm-Deadline-Remaining-Ms",
     "Idempotency-Key",
     "traceparent"
@@ -52,24 +52,24 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "X-FlexCrm-Delivery-Id": {
+            "FlexCrm-Delivery-Id": {
               "type": "string",
               "format": "uuid"
             },
-            "X-FlexCrm-Webhook-Timestamp": {
+            "FlexCrm-Webhook-Timestamp": {
               "type": "string",
               "pattern": "^[0-9]{1,10}$"
             },
-            "X-FlexCrm-Signature": {
+            "FlexCrm-Signature": {
               "type": "string",
               "pattern": "^t=[0-9]{1,10}(,v1=[a-f0-9]{64}){1,2}$"
             },
-            "X-FlexCrm-Event-Type": {
+            "FlexCrm-Event-Type": {
               "type": "string",
               "minLength": 1,
               "maxLength": 128
             },
-            "X-FlexCrm-Event-Id": {
+            "FlexCrm-Event-Id": {
               "type": "string",
               "format": "uuid"
             },
@@ -80,11 +80,11 @@
             }
           },
           "required": [
-            "X-FlexCrm-Delivery-Id",
-            "X-FlexCrm-Webhook-Timestamp",
-            "X-FlexCrm-Signature",
-            "X-FlexCrm-Event-Type",
-            "X-FlexCrm-Event-Id",
+            "FlexCrm-Delivery-Id",
+            "FlexCrm-Webhook-Timestamp",
+            "FlexCrm-Signature",
+            "FlexCrm-Event-Type",
+            "FlexCrm-Event-Id",
             "traceparent"
           ]
         }

@@ -56,7 +56,7 @@ final readonly class PgWebhookControlStore implements WebhookControlStore
         return $this->transaction($scope, false, function () use ($scope, $id, $key, $digest, $values): array {
             $events = $this->eventArray($values['event_types']);
             $inserted = $this->db->affectingStatement(
-                'INSERT INTO comms.webhook_subscriptions
+                'INSERT INTO audit.webhook_subscriptions
                 (id, account_id, company_id, create_key, target_url, event_types, active_role_id,
                     signing_secret_encrypted, command_receipts, operator_id)
                 VALUES (?, ?, ?, ?, ?, ?::text[], ?, decode(?, \'hex\'), ?::jsonb, ?)
@@ -64,7 +64,7 @@ final readonly class PgWebhookControlStore implements WebhookControlStore
                 [$id, $scope->accountId, $scope->scopeId, $key, $values['target_url'], $events,
                     $values['active_role_id'] ?? null, $values['signing_secret_encrypted'], $this->encode(['create' => $digest]), $scope->actorId],
             );
-            $saved = $this->db->table('comms.webhook_subscriptions')->where('create_key', $key)->sole(['id', 'command_receipts']);
+            $saved = $this->db->table('audit.webhook_subscriptions')->where('create_key', $key)->sole(['id', 'command_receipts']);
             $ledger = json_decode($saved->command_receipts, true, flags: JSON_THROW_ON_ERROR);
             if (($ledger['create']['digest'] ?? $ledger['create'] ?? null) !== $digest) {
                 throw new DomainProblem(ProblemCategory::Conflict, 'audit.idempotency_key_conflict', 'Idempotency key conflict.');
@@ -74,7 +74,7 @@ final readonly class PgWebhookControlStore implements WebhookControlStore
                 return $ledger['create']['result'] ?? $this->read(false, $saved->id);
             }
             $result = $this->read(false, $saved->id);
-            $this->db->table('comms.webhook_subscriptions')->where('id', $saved->id)->update([
+            $this->db->table('audit.webhook_subscriptions')->where('id', $saved->id)->update([
                 'command_receipts' => $this->encode(['create' => ['digest' => $digest, 'result' => $result]]),
             ]);
             $this->event($scope, 'webhook.subscription.created', $saved->id, $result);
@@ -162,7 +162,7 @@ final readonly class PgWebhookControlStore implements WebhookControlStore
                 'previous_secret_encrypted' => $this->db->raw('signing_secret_encrypted'),
                 'previous_secret_expires_at' => $this->db->raw("statement_timestamp() + interval '24 hours'"),
             ]);
-            $this->db->update("UPDATE comms.webhook_subscriptions SET signing_secret_encrypted = decode(?, 'hex') WHERE id = ?",
+            $this->db->update("UPDATE audit.webhook_subscriptions SET signing_secret_encrypted = decode(?, 'hex') WHERE id = ?",
                 [$values['signing_secret_encrypted'], $row->id]);
             $values = [];
         }
@@ -178,7 +178,7 @@ final readonly class PgWebhookControlStore implements WebhookControlStore
                 'dead_lettered_at' => null, 'last_http_status' => null, 'last_error_code' => null];
         }
         if (array_key_exists('event_types', $values)) {
-            $this->db->update('UPDATE comms.webhook_subscriptions SET event_types = ?::text[] WHERE id = ?',
+            $this->db->update('UPDATE audit.webhook_subscriptions SET event_types = ?::text[] WHERE id = ?',
                 [$this->eventArray($values['event_types']), $row->id]);
             unset($values['event_types']);
         }
@@ -237,7 +237,7 @@ final readonly class PgWebhookControlStore implements WebhookControlStore
 
     private function table(bool $deliveries): Builder
     {
-        return $this->db->table($deliveries ? 'comms.webhook_deliveries' : 'comms.webhook_subscriptions');
+        return $this->db->table($deliveries ? 'audit.webhook_deliveries' : 'audit.webhook_subscriptions');
     }
 
     private function project(object $row): array

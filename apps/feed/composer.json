@@ -4,21 +4,21 @@
     "type": "project",
     "license": "proprietary",
     "require": {
-        "php": "^8.6",
         "axiomasoft/flex-sdk": "1.0.0",
-        "laravel/framework": "^13.44",
-        "brick/math": "^1.0",
         "axiomasoft/packman": "0.1.2",
         "axiomasoft/packman-plugins": "0.1.2",
         "axiomasoft/packman-schema": "0.1.2",
-        "axiomasoft/tenant": "^1.0",
-        "axiomasoft/tenant-laravel": "^1.0",
         "axiomasoft/sockit": "0.1.0",
         "axiomasoft/sockit-groups": "0.1.0",
         "axiomasoft/sockit-posts": "0.1.0",
         "axiomasoft/sockit-reactions": "0.1.0",
+        "axiomasoft/tenant": "^1.0",
+        "axiomasoft/tenant-laravel": "^1.0",
+        "brick/math": "^1.0",
         "flexcrm/mod-audit": "*@dev",
-        "flexcrm/mod-feed": "*@dev"
+        "flexcrm/mod-feed": "*@dev",
+        "laravel/framework": "^13.44",
+        "php": "^8.6"
     },
     "conflict": {
         "axiomasoft/corex": "*"

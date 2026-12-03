@@ -32,7 +32,7 @@ final readonly class VoiceWaveformJob
     /** @param array<string, bool|int|string|null> $payload */
     public function handle(array $payload): void
     {
-        if (PHP_SAPI !== 'cli' || !in_array(config('database.connections.pgsql.username'), ['messenger_worker', 'comms_social_worker'], true)) {
+        if (PHP_SAPI !== 'cli' || !in_array(config('database.connections.pgsql.username'), ['messenger_worker', 'messenger_worker'], true)) {
             throw new RuntimeException('Voice waveforms require the Comms worker.');
         }
         $this->hygiene->assertIdle();

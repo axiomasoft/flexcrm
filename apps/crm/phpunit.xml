@@ -6,14 +6,14 @@
             <directory>../../packages/testing/tests/Integration</directory>
         </testsuite>
         <testsuite name="SmartProcesses">
-            <file>../../modules/crm/DynamicProcesses/tests/Unit/SmartProcessFieldValidationTest.php</file>
-            <file>../../modules/crm/DynamicProcesses/tests/Unit/SmartProcessIndexWakeupTest.php</file>
-            <file>../../modules/crm/DynamicProcesses/tests/Unit/SmartProcessRouterTest.php</file>
-            <file>../../modules/crm/DynamicProcesses/tests/Integration/Safety19ZeroRuntimeDdlTest.php</file>
-            <file>../../modules/crm/DynamicProcesses/tests/Integration/StrategyCProjectionAndOrphanPurgeTest.php</file>
-            <file>../../modules/crm/DynamicProcesses/tests/Integration/Safety21StageTransitionAndDynamicAclTest.php</file>
-            <file>../../modules/crm/DynamicProcesses/tests/Integration/SmartProcessTariffAndRlsTest.php</file>
-            <file>../../modules/crm/DynamicProcesses/tests/Integration/SmartProcessProductionAccessTest.php</file>
+            <file>../../modules/crm/SmartProcesses/tests/Unit/SmartProcessFieldValidationTest.php</file>
+            <file>../../modules/crm/SmartProcesses/tests/Unit/SmartProcessIndexWakeupTest.php</file>
+            <file>../../modules/crm/SmartProcesses/tests/Unit/SmartProcessRouterTest.php</file>
+            <file>../../modules/crm/SmartProcesses/tests/Integration/Safety19ZeroRuntimeDdlTest.php</file>
+            <file>../../modules/crm/SmartProcesses/tests/Integration/StrategyCProjectionAndOrphanPurgeTest.php</file>
+            <file>../../modules/crm/SmartProcesses/tests/Integration/Safety21StageTransitionAndDynamicAclTest.php</file>
+            <file>../../modules/crm/SmartProcesses/tests/Integration/SmartProcessTariffAndRlsTest.php</file>
+            <file>../../modules/crm/SmartProcesses/tests/Integration/SmartProcessProductionAccessTest.php</file>
         </testsuite>
         <testsuite name="Calendar">
             <directory>../../modules/crm/Calendar/tests/Unit</directory>

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Tasks\Application\SavedView\Services;
 
-use FlexCrm\Modules\AccessControl\Contracts\PreparedAuthorization;
+use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
 use FlexCrm\Modules\Tasks\Domain\SavedView\SavedViewTarget;
 use FlexCrm\Modules\Tasks\Domain\SavedView\SavedViewVisibility;
 

@@ -13,7 +13,7 @@ spl_autoload_register(static function (string $class) use ($root): void {
 
         return;
     }
-    foreach (['Tasks', 'AccessControl', 'OrgStructure'] as $module) {
+    foreach (['Tasks', 'Access', 'Organization'] as $module) {
         $prefix = 'FlexCrm\\Modules\\'.$module.'\\';
         if (str_starts_with($class, $prefix)) {
             $file = $root.'/modules/crm/'.$module.'/src/'.str_replace('\\', '/', substr($class, strlen($prefix))).'.php';

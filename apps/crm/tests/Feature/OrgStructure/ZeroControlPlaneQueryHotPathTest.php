@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\CrmCore\Feature\OrgStructure;
 
-use FlexCrm\Modules\OrgStructure\Application\LocaleResolver;
-use FlexCrm\Modules\OrgStructure\Contracts\Data\OrgActorContext;
+use FlexCrm\Modules\Organization\Application\LocaleResolver;
+use FlexCrm\Modules\Organization\Contracts\Data\OrgActorContext;
 use PDO;
 use PDOStatement;
 use PHPUnit\Framework\Attributes\Group;

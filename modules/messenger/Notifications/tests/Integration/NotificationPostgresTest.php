@@ -45,7 +45,7 @@ final class NotificationPostgresTest extends NotificationDatabaseTestCase
         self::assertSame([], $repo->inbox($a, null, true)['items']);
 
         $hidden = TenantSqlTransaction::readOnly($db, $a,
-            fn () => $db->table('audit.ntf_notifications')->where('id', $bRow->id)->exists());
+            fn () => $db->table('notifications.ntf_notifications')->where('id', $bRow->id)->exists());
         self::assertFalse($hidden);
     }
 
@@ -68,7 +68,7 @@ final class NotificationPostgresTest extends NotificationDatabaseTestCase
             fn () => $dispatch->handle($scope->scopeId, $items));
         $worker = $this->workerDatabase()->connection('pgsql');
         $count = fn (): int => TenantSqlTransaction::readOnly($worker, $this->scope(null),
-            fn () => $worker->table('audit.ntf_notifications')->where('source_event_id', $event)->count());
+            fn () => $worker->table('notifications.ntf_notifications')->where('source_event_id', $event)->count());
 
         self::assertSame(250, $deliver(array_slice($batch, 0, 250)));
         self::assertSame(250, $count());

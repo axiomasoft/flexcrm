@@ -17,7 +17,7 @@ use WeakMap;
  */
 final class StateMachineSqlGuard
 {
-    public const string DEFAULT_GUC_NAME = 'app.fsm_guard_token';
+    public const string DEFAULT_GUC_NAME = 'chassis.fsm_guard_token';
 
     /** @var array<string, list<string>> */
     public const array DEFAULT_PROTECTED_TABLES = [

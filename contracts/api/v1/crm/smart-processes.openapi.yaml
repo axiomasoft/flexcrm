@@ -7,7 +7,7 @@ paths:
     get:
       operationId: listSmartProcessEntityRecords
       summary: List smart process entity records
-      x-azguard: {permissions: [sp.entity.manage], transaction_level: 0}
+      x-azguard: {permissions: [smart_process.type.manage], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       x-tariff: {exempts_super_admin: false, feature_key: attributes.entities.custom_create}
       parameters:
@@ -34,7 +34,7 @@ paths:
     post:
       operationId: createSmartProcessEntity
       summary: Create smart process entity
-      x-azguard: {permissions: [sp.entity.create], transaction_level: 0}
+      x-azguard: {permissions: [smart_process.type.create], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       x-tariff: {exempts_super_admin: false, feature_key: attributes.entities.custom_create, quota_key: attributes.entities.custom_create}
       parameters:
@@ -120,7 +120,7 @@ paths:
     get:
       operationId: getSmartProcessEntity
       summary: Get smart process entity
-      x-azguard: {permissions: [sp.entity.manage], transaction_level: 0}
+      x-azguard: {permissions: [smart_process.type.manage], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       x-tariff: {exempts_super_admin: false, feature_key: attributes.entities.custom_create}
       parameters:
@@ -144,7 +144,7 @@ paths:
     patch:
       operationId: updateSmartProcessEntity
       summary: Update smart process entity
-      x-azguard: {permissions: [sp.entity.manage], transaction_level: 0}
+      x-azguard: {permissions: [smart_process.type.manage], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       x-tariff: {exempts_super_admin: false, feature_key: attributes.entities.custom_create}
       parameters:
@@ -181,7 +181,7 @@ paths:
     delete:
       operationId: deleteSmartProcessEntity
       summary: Delete smart process entity
-      x-azguard: {permissions: [sp.entity.manage], transaction_level: 0}
+      x-azguard: {permissions: [smart_process.type.manage], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       x-tariff: {exempts_super_admin: false, feature_key: attributes.entities.custom_create}
       parameters:
@@ -200,7 +200,7 @@ paths:
     patch:
       operationId: setSmartProcessFieldIndex
       summary: Set smart process field index
-      x-azguard: {permissions: [sp.entity.manage], transaction_level: 0}
+      x-azguard: {permissions: [smart_process.type.manage], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       parameters:
       - {name: slug, in: path, required: true, schema: {type: string, minLength: 1, maxLength: 128, pattern: '^[a-z][a-z0-9_]*$'}}
@@ -239,7 +239,7 @@ paths:
     get:
       operationId: listSmartProcessRecordRecords
       summary: List smart process record records
-      x-azguard: {permissions: ['sp.{slug}.view'], transaction_level: 0}
+      x-azguard: {permissions: ['smart_process.{slug}.view'], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       parameters:
       - {name: slug, in: path, required: true, schema: {type: string, minLength: 1, maxLength: 128, pattern: '^[a-z][a-z0-9_]*$'}}
@@ -270,7 +270,7 @@ paths:
     post:
       operationId: createSmartProcessRecord
       summary: Create smart process record
-      x-azguard: {permissions: ['sp.{slug}.create'], transaction_level: 0}
+      x-azguard: {permissions: ['smart_process.{slug}.create'], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       parameters:
       - {name: slug, in: path, required: true, schema: {type: string, minLength: 1, maxLength: 128, pattern: '^[a-z][a-z0-9_]*$'}}
@@ -307,7 +307,7 @@ paths:
     get:
       operationId: getSmartProcessRecord
       summary: Get smart process record
-      x-azguard: {permissions: ['sp.{slug}.view'], transaction_level: 0}
+      x-azguard: {permissions: ['smart_process.{slug}.view'], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       parameters:
       - {name: slug, in: path, required: true, schema: {type: string, minLength: 1, maxLength: 128, pattern: '^[a-z][a-z0-9_]*$'}}
@@ -331,7 +331,7 @@ paths:
     patch:
       operationId: updateSmartProcessRecord
       summary: Update smart process record
-      x-azguard: {permissions: ['sp.{slug}.edit'], transaction_level: 0}
+      x-azguard: {permissions: ['smart_process.{slug}.edit'], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       parameters:
       - {name: slug, in: path, required: true, schema: {type: string, minLength: 1, maxLength: 128, pattern: '^[a-z][a-z0-9_]*$'}}
@@ -370,7 +370,7 @@ paths:
     delete:
       operationId: deleteSmartProcessRecord
       summary: Delete smart process record
-      x-azguard: {permissions: ['sp.{slug}.delete'], transaction_level: 0}
+      x-azguard: {permissions: ['smart_process.{slug}.delete'], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       parameters:
       - {name: slug, in: path, required: true, schema: {type: string, minLength: 1, maxLength: 128, pattern: '^[a-z][a-z0-9_]*$'}}
@@ -399,7 +399,7 @@ paths:
     post:
       operationId: moveSmartProcessRecordStage
       summary: Move smart process record stage
-      x-azguard: {permissions: ['sp.{slug}.move_stage'], transaction_level: 0}
+      x-azguard: {permissions: ['smart_process.{slug}.move_stage'], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       parameters:
       - {name: slug, in: path, required: true, schema: {type: string, minLength: 1, maxLength: 128, pattern: '^[a-z][a-z0-9_]*$'}}

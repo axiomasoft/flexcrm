@@ -14,7 +14,7 @@ final readonly class PgActivityStream implements ActivityStream
 
     public function candidates(?string $cursor, int $limit): array
     {
-        $query = $this->database->connection()->table('social.activity_stream_entries')
+        $query = $this->database->connection()->table('feed.activity_stream_entries')
             ->select(['id', 'occurred_at', 'company_id', 'source_domain', 'entity_type', 'entity_id', 'summary_json'])
             ->whereNull('revoked_at')->orderByDesc('occurred_at')->orderByDesc('id')->limit($limit);
         if ($cursor !== null) {
@@ -35,7 +35,7 @@ final readonly class PgActivityStream implements ActivityStream
         string $entityId, string $eventType): void
     {
         $this->database->connection()->insert(<<<'SQL'
-            INSERT INTO social.activity_stream_entries
+            INSERT INTO feed.activity_stream_entries
                 (occurred_at, company_id, source_domain, source_event_id, entity_type, entity_id, visibility_scope, summary_json)
             VALUES (?, ?, ?, ?, ?, ?, 'company', jsonb_build_object('event_type', ?::text))
             ON CONFLICT (occurred_at, source_event_id, visibility_scope, recipient_user_id) DO NOTHING

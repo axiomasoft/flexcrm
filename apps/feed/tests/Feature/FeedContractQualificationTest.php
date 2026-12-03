@@ -20,17 +20,17 @@ final class FeedContractQualificationTest extends TestCase
     {
         $root = dirname(__DIR__, 4);
         $schema = json_decode(file_get_contents($root.'/contracts/_shared/mcp-tool-descriptor.schema.json'), flags: JSON_THROW_ON_ERROR);
-        $catalog = json_decode(file_get_contents($root.'/contracts/comms/mcp-tools.json'), flags: JSON_THROW_ON_ERROR);
+        $catalog = json_decode(file_get_contents($root.'/contracts/feed/mcp-tools.json'), flags: JSON_THROW_ON_ERROR);
         $catalog = array_values(array_filter($catalog, static fn (object $tool): bool => $tool->owner_cell === 'feed'));
         self::assertCount(16, $catalog);
         $names = array_column($catalog, 'name');
         self::assertCount(16, array_unique($names));
-        self::assertContains('soc.acknowledge_announcement', $names);
+        self::assertContains('feed_acknowledge_announcement', $names);
 
         $validator = new Validator();
         $jcs = new JcsCanonicalizer();
         foreach ($catalog as $descriptor) {
-            self::assertSame(str_replace('.', '_', $descriptor->name), $descriptor->wire_name);
+            self::assertSame($descriptor->name, $descriptor->wire_name);
             $unsigned = clone $descriptor;
             unset($unsigned->contract_hash);
             self::assertSame($descriptor->contract_hash,
@@ -45,7 +45,7 @@ final class FeedContractQualificationTest extends TestCase
     {
         $root = dirname(__DIR__, 4);
         $service = json_decode(file_get_contents($root.'/apps/feed/service.json'), true, flags: JSON_THROW_ON_ERROR);
-        $wire = json_decode(file_get_contents($root.'/contracts/comms/wire.json'), true, flags: JSON_THROW_ON_ERROR);
+        $wire = json_decode(file_get_contents($root.'/contracts/feed/wire.json'), true, flags: JSON_THROW_ON_ERROR);
         $inbound = array_filter($wire['operations'], static fn (array $op): bool => ($op['owner_cell'] ?? null) === 'feed');
         self::assertEqualsCanonicalizing($service['provides']['http'], array_column($inbound, 'name'));
         $outbound = array_filter($wire['operations'], static fn (array $op): bool =>

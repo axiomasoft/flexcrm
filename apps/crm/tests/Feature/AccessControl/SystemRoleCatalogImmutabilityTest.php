@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace FlexCrm\Tests\CrmCore\Feature\AccessControl;
 
 use FlexChassis\Outbox\Intent\UuidV7;
-use FlexCrm\Modules\AccessControl\Contracts\FieldPolicyMode;
-use FlexCrm\Modules\AccessControl\Domain\PermissionKeyValidator;
-use FlexCrm\Modules\AccessControl\Domain\SystemRoleCode;
-use FlexCrm\Modules\AccessControl\Infrastructure\Seeders\SystemRoleCatalogSeeder;
+use FlexCrm\Modules\Access\Contracts\FieldPolicyMode;
+use FlexCrm\Modules\Access\Domain\PermissionKeyValidator;
+use FlexCrm\Modules\Access\Domain\SystemRoleCode;
+use FlexCrm\Modules\Access\Infrastructure\Seeders\SystemRoleCatalogSeeder;
 use InvalidArgumentException;
 use PDO;
 use PHPUnit\Framework\Attributes\DataProvider;

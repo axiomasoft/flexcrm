@@ -22,12 +22,12 @@ final readonly class PgWebhookFanoutStore implements WebhookFanoutStore
         if ($scope->accountId !== $event->accountId || $scope->scopeId === null || $scope->scopeId !== $event->scopeId) {
             throw new \InvalidArgumentException('Outbox event is outside the verified company scope.');
         }
-        if (!$this->tariffs->hasFeature($scope->accountId, 'comms.webhooks.enabled')) {
+        if (!$this->tariffs->hasFeature($scope->accountId, 'audit.webhooks.enabled')) {
             return [];
         }
 
         $subscriptions = TenantSqlTransaction::readOnly($this->db, $scope, fn () => $this->db
-            ->table('comms.webhook_subscriptions')->where('is_active', true)->whereNull('deleted_at')
+            ->table('audit.webhook_subscriptions')->where('is_active', true)->whereNull('deleted_at')
             ->whereRaw('? = ANY(event_types)', [$event->eventType])->get(['id', 'target_url', 'active_role_id', 'revision']));
         $ids = [];
         foreach ($subscriptions as $subscription) {
@@ -50,15 +50,15 @@ final readonly class PgWebhookFanoutStore implements WebhookFanoutStore
     {
         return TenantSqlTransaction::run($this->db, $scope, function () use ($event, $subscription, $body, $trace): ?string {
             $this->db->insert(<<<'SQL'
-                INSERT INTO comms.webhook_deliveries (account_id, company_id, subscription_id, outbox_event_id,
+                INSERT INTO audit.webhook_deliveries (account_id, company_id, subscription_id, outbox_event_id,
                     event_type, traceparent, raw_body, payload_jcs_sha256, destination_url, projection_role_id)
                 SELECT account_id, company_id, id, ?, ?, ?, ?, ?, target_url, active_role_id
-                  FROM comms.webhook_subscriptions WHERE id = ? AND revision = ? AND is_active AND deleted_at IS NULL
+                  FROM audit.webhook_subscriptions WHERE id = ? AND revision = ? AND is_active AND deleted_at IS NULL
                 ON CONFLICT (subscription_id, outbox_event_id) DO NOTHING
                 SQL, [$event->eventId, $event->eventType, $trace, $body, hash('sha256', $body),
                     $subscription->id, $subscription->revision]);
 
-            return $this->db->table('comms.webhook_deliveries')->where('subscription_id', $subscription->id)
+            return $this->db->table('audit.webhook_deliveries')->where('subscription_id', $subscription->id)
                 ->where('outbox_event_id', $event->eventId)->whereIn('status', ['pending', 'retrying'])->value('id');
         });
     }

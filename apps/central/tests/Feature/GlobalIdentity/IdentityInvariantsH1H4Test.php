@@ -15,14 +15,14 @@ use FlexChassis\Testing\GuardedPostgresProvisioner;
 use FlexChassis\Testing\PostgresAdmin;
 use FlexChassis\Testing\TestGuardConfig;
 use FlexChassis\Testing\TestRunJournal;
-use FlexCrm\Modules\GlobalIdentity\Application\Ed25519AssertionIssuer;
-use FlexCrm\Modules\GlobalIdentity\Contracts\TenantInvitationAcceptor;
-use FlexCrm\Modules\GlobalIdentity\Domain\Identifier;
-use FlexCrm\Modules\GlobalIdentity\Domain\IdentityProblem;
-use FlexCrm\Modules\GlobalIdentity\Infrastructure\GlobalIdentityServiceProvider;
-use FlexCrm\Modules\GlobalIdentity\Infrastructure\IdentityService;
-use FlexCrm\Modules\GlobalIdentity\Infrastructure\InvitationService;
-use FlexCrm\Modules\GlobalIdentity\Infrastructure\MountedWireKeys;
+use FlexCrm\Modules\Identity\Application\Ed25519AssertionIssuer;
+use FlexCrm\Modules\Identity\Contracts\TenantInvitationAcceptor;
+use FlexCrm\Modules\Identity\Domain\Identifier;
+use FlexCrm\Modules\Identity\Domain\IdentityProblem;
+use FlexCrm\Modules\Identity\Infrastructure\GlobalIdentityServiceProvider;
+use FlexCrm\Modules\Identity\Infrastructure\IdentityService;
+use FlexCrm\Modules\Identity\Infrastructure\InvitationService;
+use FlexCrm\Modules\Identity\Infrastructure\MountedWireKeys;
 use Illuminate\Contracts\Console\Kernel as ConsoleKernel;
 use Illuminate\Contracts\Http\Kernel as HttpKernel;
 use Illuminate\Database\Connection;
@@ -37,9 +37,9 @@ use Symfony\Component\HttpFoundation\Response;
 
 require_once dirname(__DIR__, 5).'/packages/runtime/src/bootstrap.php';
 spl_autoload_register(static function (string $class): void {
-    $prefix = 'FlexCrm\\Modules\\GlobalIdentity\\';
+    $prefix = 'FlexCrm\Modules\Identity\\';
     if (str_starts_with($class, $prefix)) {
-        $file = dirname(__DIR__, 5).'/modules/central/GlobalIdentity/src/'
+        $file = dirname(__DIR__, 5).'/modules/central/Identity/src/'
             .str_replace('\\', '/', substr($class, strlen($prefix))).'.php';
         if (is_file($file)) {
             require_once $file;
@@ -117,7 +117,7 @@ final class IdentityInvariantsH1H4Test extends TestCase
             self::assertSame(200, $reply->getStatusCode());
             self::assertSame(2, $fixture->body($reply)['profile_version']);
             $repeat = $fixture->call('PATCH', $url, $change, $key);
-            self::assertSame('true', $repeat->headers->get('X-FlexCrm-Idempotency-Replayed'));
+            self::assertSame('true', $repeat->headers->get('FlexCrm-Idempotency-Replayed'));
             self::assertSame($fixture->body($reply), $fixture->body($repeat));
             $collision = $fixture->call('PATCH', $url, ['full_name' => 'Different name'], $key);
             self::assertSame(409, $collision->getStatusCode());
@@ -372,7 +372,7 @@ final class IdentityFeatureHarness
             throw new RuntimeException('Install the central Composer dependencies before running identity acceptance.');
         }
         require_once $cell.'/vendor/autoload.php';
-        require_once dirname($cell, 2).'/modules/central/GlobalIdentity/src/Infrastructure/GlobalIdentityServiceProvider.php';
+        require_once dirname($cell, 2).'/modules/central/Identity/src/Infrastructure/GlobalIdentityServiceProvider.php';
         $this->put('APP_CONFIG_CACHE', $this->directory.'/config.php');
         $this->put('APP_PACKAGES_CACHE', $this->directory.'/packages.php');
         $this->put('APP_SERVICES_CACHE', $this->directory.'/services.php');

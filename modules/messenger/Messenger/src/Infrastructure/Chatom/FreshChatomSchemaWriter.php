@@ -103,7 +103,7 @@ final class FreshChatomSchemaWriter implements SchemaWriter
     public function uninstall(): void
     {
         foreach (array_reverse(array_keys($this->tables)) as $table) {
-            $this->database->getSchemaBuilder()->drop('comms.'.$table);
+            $this->database->getSchemaBuilder()->drop('messenger.'.$table);
         }
     }
 

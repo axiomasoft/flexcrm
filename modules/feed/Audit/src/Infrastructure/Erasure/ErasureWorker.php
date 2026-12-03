@@ -33,7 +33,7 @@ final readonly class ErasureWorker
         }
 
         $db = $this->database->connection('pgsql');
-        if (!in_array($db->getConfig('username'), ['feed_worker', 'comms_social_worker'], true)) {
+        if (!in_array($db->getConfig('username'), ['feed_worker', 'feed_worker'], true)) {
             throw new LogicException('Erasure receipt consumption requires the Feed worker role.');
         }
 

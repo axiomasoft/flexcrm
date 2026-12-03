@@ -12,11 +12,11 @@ return [
     'allowed_origins_patterns' => [],
     'allowed_headers' => [
         'Accept', 'Authorization', 'Content-Type', 'X-XSRF-TOKEN', 'X-Requested-With', 'X-Active-Role-Id',
-        'X-Company-Id', 'Idempotency-Key', 'If-Match', 'traceparent', 'tracestate', 'Mcp-Method', 'Mcp-Name',
+        'X-Company-Id', 'FlexCrm-Active-Role', 'FlexCrm-Company-Id', 'Idempotency-Key', 'If-Match', 'traceparent', 'tracestate', 'Mcp-Method', 'Mcp-Name',
         'MCP-Protocol-Version',
     ],
     'exposed_headers' => [
-        'ETag', 'Retry-After', 'X-FlexCrm-Idempotency-Replayed', 'X-RateLimit-Limit', 'X-RateLimit-Remaining',
+        'ETag', 'Retry-After', 'FlexCrm-Idempotency-Replayed', 'X-RateLimit-Limit', 'X-RateLimit-Remaining',
         'X-RateLimit-Reset', 'traceparent',
     ],
     'max_age' => 600,

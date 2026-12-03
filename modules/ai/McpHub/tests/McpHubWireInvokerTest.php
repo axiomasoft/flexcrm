@@ -43,12 +43,12 @@ final class McpHubWireInvokerTest extends TestCase
         $invoker = $app->make(OperationInvoker::class);
         $bound = array_filter($catalog, $invoker->supports(...));
         self::assertSame([
-            'crm_append_timeline_note', 'crm_attach_quote_items', 'crm_check_duplicates', 'crm_claim_conversation',
-            'crm_convert_lead', 'crm_convert_request', 'crm_create_activity', 'crm_create_request',
-            'crm_get_analytics', 'crm_get_entity_summary', 'crm_get_timeline', 'crm_merge_entities',
-            'crm_move_deal_stage', 'crm_search_entities', 'crm_update_deal_items', 'tasks_create_from_template',
+            'sales_append_timeline_note', 'sales_attach_quote_items', 'sales_check_duplicates', 'sales_claim_conversation',
+            'sales_convert_lead', 'sales_convert_request', 'sales_create_activity', 'sales_create_request',
+            'sales_get_analytics', 'sales_get_entity_summary', 'sales_get_timeline', 'sales_merge_entities',
+            'sales_move_deal_stage', 'sales_search_entities', 'sales_update_deal_items', 'tasks_create_from_template',
         ], array_keys($bound));
-        $result = $invoker->invoke($this->context(), $catalog['crm_get_entity_summary'], (object) [
+        $result = $invoker->invoke($this->context(), $catalog['sales_get_entity_summary'], (object) [
             'entity_type' => 'deal', 'entity_id' => self::ID,
         ]);
         self::assertFalse($result->isError);

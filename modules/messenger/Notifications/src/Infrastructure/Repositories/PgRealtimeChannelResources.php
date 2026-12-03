@@ -16,7 +16,7 @@ final readonly class PgRealtimeChannelResources implements RealtimeChannelResour
     public function entity(string $company, string $channel, int $version): ?array
     {
         $row = $this->database->connection('pgsql')->selectOne(
-            "SELECT entity_type, entity_id FROM comms.msg_entity_channels
+            "SELECT entity_type, entity_id FROM messenger.msg_entity_channels
              WHERE company_id = ? AND chatom_channel_id = ? AND acl_version = ? AND status = 'active' LIMIT 1",
             [$company, $channel, $version],
             false,
@@ -32,9 +32,9 @@ final readonly class PgRealtimeChannelResources implements RealtimeChannelResour
             throw new LogicException('Message sync requires a bound ACL transaction.');
         }
         $table = match ($space) {
-            'msg' => 'comms.chatom_msg_messages',
-            'ent' => 'comms.chatom_ent_messages',
-            'omni' => 'comms.chatom_omni_messages',
+            'msg' => 'messenger.chatom_msg_messages',
+            'ent' => 'messenger.chatom_ent_messages',
+            'omni' => 'messenger.chatom_omni_messages',
         };
         if ($after !== null) {
             $cursor = $db->selectOne(

@@ -8,7 +8,7 @@ use FlexChassis\Kernel\Database\RlsPolicyBuilder;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Support\Facades\DB;
 
-$directory = dirname(__DIR__, 4).'/modules/crm/DynamicProcesses/src/Infrastructure/Persistence/Migrations/';
+$directory = dirname(__DIR__, 4).'/modules/crm/SmartProcesses/src/Infrastructure/Persistence/Migrations/';
 $statements = array_map(static fn (string $file): string =>
     file_get_contents($directory.$file) ?: throw new RuntimeException('Missing Strategy C migration SQL.'),
     ['smart-process-tables.sql', 'projection-tables.sql', 'projection-triggers.sql', 'smart-process-quota.sql'],

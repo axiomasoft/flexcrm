@@ -25,7 +25,7 @@ final readonly class NotificationOutboxWorker
     public function handle(string $worker): int
     {
         $db = $this->database->connection('pgsql');
-        if (!in_array($db->getConfig('username'), ['messenger_worker', 'comms_social_worker'], true)) {
+        if (!in_array($db->getConfig('username'), ['messenger_worker', 'messenger_worker'], true)) {
             throw new LogicException('Notification consumption requires the Messenger worker role.');
         }
 

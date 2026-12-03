@@ -28,7 +28,8 @@ final class ExportFrozenMcpCatalogCommand extends Command
     private const array PUBLICATIONS = [
         'crm/mcp-tools.json' => null,
         'files/mcp-tools.json' => null,
-        'comms/mcp-tools.json' => null,
+        'messenger/mcp-tools.json' => null,
+        'feed/mcp-tools.json' => null,
         'ai/knowledge-mcp-tools.json' => null,
         'crm/tenant-commerce-mcp.json' => 'tools',
         'central/wire.json' => 'mcp_tools',
@@ -164,7 +165,7 @@ final class ExportFrozenMcpCatalogCommand extends Command
             'pinned' => in_array($tool->name, $rules->meta_tools, true) || in_array($wire, $pinned, true),
             'input_schema' => $tool->input_schema,
         ];
-        foreach (['title', 'protocol_versions', 'cache_scope', 'mrtr_result_types', 'pii_redaction_mode', 'annotations', 'output_schema'] as $key) {
+        foreach (['title', 'protocol_versions', 'cache_scope', 'mrtr_result_types', 'pii_redaction_mode', 'annotations', 'output_schema', 'x-flexcrm-logical-tool'] as $key) {
             if (property_exists($tool, $key)) {
                 $descriptor->{$key} = $tool->{$key};
             }
@@ -220,6 +221,9 @@ final class ExportFrozenMcpCatalogCommand extends Command
     public static function lint(string $root, array $tools, array $cohorts, stdClass $rules, CanonicalJson $jcs): array
     {
         $schema = self::readJson($root.'/plan/examples/contracts/mcp-tool-descriptor.schema.json');
+        $schema->properties->name->pattern = '^(?!mcp__)[a-z][a-z0-9_]{2,63}$';
+        $schema->properties->wire_name->pattern = '^(?!mcp__)[a-z][a-z0-9_]{2,63}$';
+        $schema->properties->{'x-flexcrm-logical-tool'} = (object) ['type' => 'string', 'maxLength' => 64];
         $validator = new Validator();
         $hostValidator = new ToolSchemaValidator();
         $registry = new CanonicalToolRegistry($hostValidator, $jcs);
@@ -228,9 +232,10 @@ final class ExportFrozenMcpCatalogCommand extends Command
         $canonicalizer = new JcsCanonicalizer();
         foreach ($tools as $tool) {
             $name = $tool->name ?? '';
-            [$namespace, $operation] = array_pad(explode('.', $name, 2), 2, '');
+            $namespace = str_starts_with($name, 'smart_process_') ? 'smart_process'
+                : (str_contains($name, '.') ? explode('.', $name, 2)[0] : explode('_', $name, 2)[0]);
             $namespaces[$namespace] = true;
-            if (in_array($namespace, $rules->blocked_namespaces, true) || self::blocked($operation, $rules)
+            if (in_array($namespace, $rules->blocked_namespaces, true) || self::blocked($name, $rules)
                 || preg_match('/\bai\.\*/', $tool->required_capability ?? '') === 1
                 || self::blocked($tool->required_capability ?? '', $rules)
                 || ($namespace === 'entitlements' && $tool->risk_class !== 'read')) {
@@ -262,7 +267,7 @@ final class ExportFrozenMcpCatalogCommand extends Command
             if (($tool->requires_confirmation && $tool->confirmation_ttl_seconds < $rules->minimum_confirmation_ttl_seconds)
                 || (!$tool->requires_confirmation && $tool->confirmation_ttl_seconds !== null)
                 || ($tool->pinned !== in_array($name, $rules->meta_tools, true) && $tool->risk_class !== 'read')
-                || ($name === 'crm.move_deal_stage' && ($tool->required_capability !== 'crm.deal.move_stage' || $tool->pinned))) {
+                || ($name === 'sales_move_deal_stage' && ($tool->required_capability !== 'sales.deal.move_stage' || $tool->pinned))) {
                 $violations[] = ['name' => $name, 'code' => 'invalid_security_metadata'];
             }
             if (preg_match('/[\x{061C}\x{2066}-\x{2069}]/u', $tool->description) !== 0) {

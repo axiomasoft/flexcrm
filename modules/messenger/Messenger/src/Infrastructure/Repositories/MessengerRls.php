@@ -26,13 +26,13 @@ final class MessengerRls
     private const string VISIBLE = "(SELECT NULLIF(pg_catalog.current_setting('flexcrm.visible_company_ids', true), ''))::uuid[]";
     private const string ACTOR = "(SELECT NULLIF(pg_catalog.current_setting('flexcrm.actor_id', true), '')::uuid)";
     private const string ROLE = "(SELECT NULLIF(pg_catalog.current_setting('flexcrm.active_role_id', true), '')::uuid)";
-    private const string SERVICE_ROLES = 'comms_social_runtime, comms_social_worker';
-    private const string MAINTENANCE_ROLES = 'comms_social_worker, comms_social_maintenance';
+    private const string SERVICE_ROLES = 'messenger_runtime, messenger_worker';
+    private const string MAINTENANCE_ROLES = 'messenger_worker, messenger_maintenance';
 
     public function install(): void
     {
         foreach (self::TABLES as $table) {
-            $qualified = 'comms.'.$table;
+            $qualified = 'messenger.'.$table;
             DB::unprepared("ALTER TABLE {$qualified} ENABLE ROW LEVEL SECURITY;
                 ALTER TABLE {$qualified} FORCE ROW LEVEL SECURITY;
                 REVOKE ALL ON {$qualified} FROM PUBLIC, ".self::SERVICE_ROLES);
@@ -42,7 +42,7 @@ final class MessengerRls
 
             $delivery = $table === 'msg_omnichannel_delivery_log';
             $attachment = $table === 'msg_attachment_intents';
-            $this->policy($qualified, 'update', 'UPDATE', $delivery ? 'comms_social_worker' : self::SERVICE_ROLES, $write);
+            $this->policy($qualified, 'update', 'UPDATE', $delivery ? 'messenger_worker' : self::SERVICE_ROLES, $write);
             if (!$delivery && !$attachment) {
                 $this->policy($qualified, 'delete', 'DELETE', self::SERVICE_ROLES, $delete ?? $write);
             }
@@ -53,11 +53,11 @@ final class MessengerRls
             }
 
             DB::unprepared("GRANT SELECT, INSERT ON {$qualified} TO ".self::SERVICE_ROLES);
-            DB::unprepared("GRANT UPDATE ON {$qualified} TO ".($delivery ? 'comms_social_worker' : self::SERVICE_ROLES));
+            DB::unprepared("GRANT UPDATE ON {$qualified} TO ".($delivery ? 'messenger_worker' : self::SERVICE_ROLES));
             if (!$attachment) {
-                DB::unprepared("GRANT DELETE ON {$qualified} TO ".($delivery ? 'comms_social_worker' : self::SERVICE_ROLES));
+                DB::unprepared("GRANT DELETE ON {$qualified} TO ".($delivery ? 'messenger_worker' : self::SERVICE_ROLES));
             }
-            DB::unprepared("GRANT SELECT, INSERT, UPDATE, DELETE ON {$qualified} TO comms_social_maintenance");
+            DB::unprepared("GRANT SELECT, INSERT, UPDATE, DELETE ON {$qualified} TO messenger_maintenance");
         }
     }
 
@@ -70,13 +70,13 @@ final class MessengerRls
             AND ".self::COMPANY." = ANY (".self::VISIBLE.')';
         $holdingAdmin = "{$table}.company_id IS NULL AND ".self::MODE." = 'holding_all'";
         $channelColumn = $table === 'msg_attachment_intents' ? 'channel_id' : 'chatom_channel_id';
-        $member = 'EXISTS (SELECT 1 FROM comms.chatom_msg_members AS member
+        $member = 'EXISTS (SELECT 1 FROM messenger.chatom_msg_members AS member
             WHERE member.channel_id = '.$table.'.'.$channelColumn.'
               AND member.actor_type = \'user\' AND member.actor_id = '.self::ACTOR.'::text AND member.left_at IS NULL)';
 
         if ($table === 'msg_channel_scopes') {
             $visibility = "(visibility_scope = 'holding_dm' OR (visibility_scope = 'holding_shared' AND EXISTS (
-                SELECT 1 FROM comms.msg_channel_company_grants AS grant_scope
+                SELECT 1 FROM messenger.msg_channel_company_grants AS grant_scope
                 WHERE grant_scope.chatom_channel_id = {$table}.{$channelColumn})))";
 
             return [
@@ -116,7 +116,7 @@ final class MessengerRls
 
     private function matchingScope(string $table, string $channelColumn = 'chatom_channel_id'): string
     {
-        return "EXISTS (SELECT 1 FROM comms.msg_channel_scopes AS scope
+        return "EXISTS (SELECT 1 FROM messenger.msg_channel_scopes AS scope
             WHERE scope.chatom_channel_id = {$table}.{$channelColumn}
               AND scope.company_id IS NOT DISTINCT FROM {$table}.company_id)";
     }

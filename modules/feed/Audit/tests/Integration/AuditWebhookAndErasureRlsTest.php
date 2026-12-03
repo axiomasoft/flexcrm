@@ -43,7 +43,7 @@ final class AuditWebhookAndErasureRlsTest extends ServiceComponentTestCase
     public function testRuntimeRoleCannotReadForeignWebhookRowsOrModifyErasureReceipts(): void
     {
         $db = $this->runtimeConnection();
-        self::assertSame('comms_social_runtime', $db->scalar('SELECT current_user', [], false));
+        self::assertSame('feed_runtime', $db->scalar('SELECT current_user', [], false));
         $row = $db->selectOne('SELECT protocol, owner_id, resource_ref, incarnation, recovery_generation FROM public.tenant_binding WHERE singleton');
         self::assertNotNull($row);
         $binding = new TenantBindingExpectation($row->resource_ref, $row->incarnation, $row->recovery_generation, $row->protocol, $row->owner_id);
@@ -53,26 +53,26 @@ final class AuditWebhookAndErasureRlsTest extends ServiceComponentTestCase
         $digest = hash('sha256', '{}');
         TenantSqlTransaction::run($db, $foreign, function () use ($db, $foreign, $id, $digest): void {
             $db->insert(
-                "INSERT INTO comms.webhook_subscriptions (id, account_id, company_id, target_url, event_types,
+                "INSERT INTO audit.webhook_subscriptions (id, account_id, company_id, target_url, event_types,
                     signing_secret_encrypted, create_key) VALUES (?, ?, ?, 'https://example.org/hook',
                     ARRAY['comms.message.posted'], decode('00', 'hex'), ?)",
                 [$id, $foreign->accountId, $foreign->scopeId, $id],
             );
             $db->insert(
-                "INSERT INTO comms.webhook_deliveries (id, account_id, company_id, subscription_id, outbox_event_id,
+                "INSERT INTO audit.webhook_deliveries (id, account_id, company_id, subscription_id, outbox_event_id,
                     event_type, traceparent, raw_body, payload_jcs_sha256, destination_url, status)
                  VALUES (?, ?, ?, ?, ?, 'comms.message.posted', '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01',
                     '{}', ?, 'https://example.org/hook', 'dead_lettered')",
                 [$id, $foreign->accountId, $foreign->scopeId, $id, $id, $digest],
             );
             $db->insert(
-                'INSERT INTO comms.webhook_dlq (id, account_id, company_id, delivery_id, delivery_revision, subscription_id,
+                'INSERT INTO audit.webhook_dlq (id, account_id, company_id, delivery_id, delivery_revision, subscription_id,
                     outbox_event_id, payload_jcs_sha256, attempt_count, dead_lettered_at)
                  VALUES (?, ?, ?, ?, 1, ?, ?, ?, 10, statement_timestamp())',
                 [$id, $foreign->accountId, $foreign->scopeId, $id, $id, $id, $digest],
             );
             $db->insert(
-                "INSERT INTO comms.msg_erasure_jobs (id, account_id, company_id, idempotency_key, subject_id, subject_type,
+                "INSERT INTO audit.sys_erasure_jobs (id, account_id, company_id, idempotency_key, subject_id, subject_type,
                     erasure_mode, status, phase)
                  VALUES (?, ?, ?, ?, ?, 'user', 'anonymize_business_context', 'completed', 6)",
                 [$id, $foreign->accountId, $foreign->scopeId, $id, AuditFixture::ACTOR],
@@ -83,7 +83,7 @@ final class AuditWebhookAndErasureRlsTest extends ServiceComponentTestCase
                 [$id, $foreign->accountId, $foreign->scopeId, $id, $digest],
             );
         });
-        foreach (['comms.webhook_subscriptions', 'comms.webhook_deliveries', 'comms.webhook_dlq', 'comms.msg_erasure_jobs', 'audit.sys_erasure_receipts'] as $table) {
+        foreach (['audit.webhook_subscriptions', 'audit.webhook_deliveries', 'audit.webhook_dlq', 'audit.sys_erasure_jobs', 'audit.sys_erasure_receipts'] as $table) {
             $count = fn (): int => $db->table($table)->where('id', $id)->count();
             self::assertSame(1, TenantSqlTransaction::readOnly($db, $foreign, $count), $table);
             self::assertSame(0, TenantSqlTransaction::readOnly($db, $original, $count), $table);
@@ -115,7 +115,7 @@ final class AuditWebhookAndErasureRlsTest extends ServiceComponentTestCase
         $runtime = $this->runtimeConnection();
         TenantSqlTransaction::run($runtime, $scope, function () use ($runtime, $scope, $secret, $subscription, $eventId, $writer): void {
             $runtime->insert(<<<'SQL'
-                INSERT INTO comms.webhook_subscriptions (id, account_id, company_id, target_url, event_types,
+                INSERT INTO audit.webhook_subscriptions (id, account_id, company_id, target_url, event_types,
                     signing_secret_encrypted, create_key, operator_id)
                 VALUES (?, ?, ?, 'https://example.org/hook', ARRAY['comms.entity_discussion.created'],
                     decode(?, 'hex'), ?, ?)
@@ -153,8 +153,8 @@ final class AuditWebhookAndErasureRlsTest extends ServiceComponentTestCase
                 self::assertIsString($body);
                 self::assertSame($eventId, json_decode($body, true, flags: JSON_THROW_ON_ERROR)['event_id']);
                 self::assertStringNotContainsString('internal_note', $body);
-                self::assertTrue(WebhookSignature::verify(time(), $headers['X-FlexCrm-Webhook-Timestamp'],
-                    $headers['X-FlexCrm-Delivery-Id'], $body, $headers['X-FlexCrm-Signature'], $secret));
+                self::assertTrue(WebhookSignature::verify(time(), $headers['FlexCrm-Webhook-Timestamp'],
+                    $headers['FlexCrm-Delivery-Id'], $body, $headers['FlexCrm-Signature'], $secret));
                 $observed = true;
 
                 return WireResult::applied((object) ['http_status' => 204]);
@@ -189,7 +189,7 @@ final class AuditWebhookAndErasureRlsTest extends ServiceComponentTestCase
             self::assertGreaterThanOrEqual(1, $result->ackedCount);
             self::assertTrue($observed);
             self::assertSame('succeeded', TenantSqlTransaction::readOnly($db, $system, fn () => $db
-                ->table('comms.webhook_deliveries')->where('outbox_event_id', $eventId)->value('status')));
+                ->table('audit.webhook_deliveries')->where('outbox_event_id', $eventId)->value('status')));
         } finally {
             unlink($keyPath);
             rmdir($dir);
@@ -202,7 +202,7 @@ final class AuditWebhookAndErasureRlsTest extends ServiceComponentTestCase
         $db = $this->runtimeConnection();
         $postId = Uuid::uuid7()->toString();
         TenantSqlTransaction::run($db, $scope, function () use ($db, $scope, $postId): void {
-            $db->table('social.feed_post_meta')->insert([
+            $db->table('feed.feed_post_meta')->insert([
                 'post_id' => $postId,
                 'company_id' => $scope->scopeId,
                 'surface_kind' => 'company.feed',
@@ -211,7 +211,7 @@ final class AuditWebhookAndErasureRlsTest extends ServiceComponentTestCase
                 'requires_ack' => true,
                 'author_id' => $scope->actorId,
             ]);
-            $db->table('social.feed_announcement_targets')->insert([
+            $db->table('feed.feed_announcement_targets')->insert([
                 'post_id' => $postId,
                 'company_id' => $scope->scopeId,
                 'user_id' => $scope->actorId,
@@ -248,7 +248,7 @@ final class AuditWebhookAndErasureRlsTest extends ServiceComponentTestCase
         } while ($checkpoint !== null);
 
         TenantSqlTransaction::readOnly($db, $scope, function () use ($db, $scope, $postId): void {
-            self::assertFalse($db->table('social.feed_announcement_targets')
+            self::assertFalse($db->table('feed.feed_announcement_targets')
                 ->where('post_id', $postId)
                 ->where('user_id', $scope->actorId)
                 ->exists());
@@ -277,7 +277,7 @@ final class AuditWebhookAndErasureRlsTest extends ServiceComponentTestCase
         $password = getenv('FLEXCRM_DB_PASSWORD_COMMS_SOCIAL_WORKER');
         self::assertIsString($password, 'Set the Comms worker password for the isolated test database.');
         $config = array_replace($this->runtimeConnection()->getConfig(), [
-            'url' => null, 'username' => 'comms_social_worker', 'password' => $password,
+            'url' => null, 'username' => 'feed_worker', 'password' => $password,
         ]);
         $container = new Container();
         $container->instance('config', new Repository(['database' => ['connections' => ['pgsql' => $config]]]));

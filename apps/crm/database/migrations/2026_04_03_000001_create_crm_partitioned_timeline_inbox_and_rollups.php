@@ -63,7 +63,7 @@ return new class extends FlexTenantMigration
     protected function upTenant(ConnectionInterface $db, RlsPolicyBuilder $rls): void
     {
         $db = $this->connection();
-        $directory = dirname(__DIR__, 4).'/modules/crm/Crm/src/Infrastructure/Persistence/Sql';
+        $directory = dirname(__DIR__, 4).'/modules/crm/Sales/src/Infrastructure/Persistence/Sql';
         foreach (['timeline-inbox', 'timeline-rollups', 'timeline-partitions', 'timeline-quota'] as $name) {
             $sql = file_get_contents($directory.'/'.$name.'.sql');
             if ($sql === false || trim($sql) === '') {

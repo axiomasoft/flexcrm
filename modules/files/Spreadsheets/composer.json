@@ -1,5 +1,5 @@
 {
-    "name": "flexcrm/spreadsheets",
+    "name": "flexcrm/mod-spreadsheets",
     "description": "Files workbook commands, cell projections and exchange safeguards",
     "type": "library",
     "license": "proprietary",

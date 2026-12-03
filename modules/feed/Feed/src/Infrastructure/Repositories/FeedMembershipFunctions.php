@@ -11,11 +11,11 @@ final class FeedMembershipFunctions
     public function create(Connection $db): void
     {
         $db->unprepared(<<<'SQL'
-            GRANT CREATE ON SCHEMA social TO org_tree_reader;
-            GRANT SELECT, INSERT, UPDATE ON social.feed_announcement_targets TO org_tree_reader;
-            CREATE FUNCTION social.sync_feed_announcement_membership_v1(p_user uuid, p_event text)
+            GRANT CREATE ON SCHEMA feed TO org_tree_reader;
+            GRANT SELECT, INSERT, UPDATE ON feed.feed_announcement_targets TO org_tree_reader;
+            CREATE FUNCTION feed.sync_feed_announcement_membership_v1(p_user uuid, p_event text)
                 RETURNS void LANGUAGE plpgsql SECURITY DEFINER
-                SET search_path = pg_catalog, social, ext, pg_temp AS $$
+                SET search_path = pg_catalog, feed, ext, pg_temp AS $$
             DECLARE
                 company uuid := NULLIF(current_setting('flexcrm.company_id', true),'')::uuid;
                 companies uuid[] := NULLIF(current_setting('flexcrm.visible_company_ids', true),'')::uuid[];
@@ -28,7 +28,7 @@ final class FeedMembershipFunctions
 
                 WITH eligible AS MATERIALIZED (
                     SELECT p.post_id, p.published_at
-                    FROM social.feed_post_meta p
+                    FROM feed.feed_post_meta p
                     WHERE p.company_id = company AND p.requires_ack AND p.surface_kind IN ('company.feed','dept.feed')
                       AND (p.ack_valid_until IS NULL OR p.ack_valid_until > statement_timestamp())
                       AND EXISTS (
@@ -43,30 +43,30 @@ final class FeedMembershipFunctions
                             AND (p.dept_path OPERATOR(ext.<@) d.path OR d.path OPERATOR(ext.<@) p.dept_path)
                       ))
                 ), removed AS (
-                    UPDATE social.feed_announcement_targets t SET status = 'exempt_transferred',
+                    UPDATE feed.feed_announcement_targets t SET status = 'exempt_transferred',
                         exempted_at = statement_timestamp(), next_reminder_at = NULL
-                    FROM social.feed_post_meta p
+                    FROM feed.feed_post_meta p
                     WHERE t.user_id = p_user AND t.company_id = company AND t.status = 'pending'
                       AND p.post_id = t.post_id AND p.surface_kind IN ('company.feed','dept.feed')
                       AND NOT EXISTS (SELECT 1 FROM eligible e WHERE e.post_id = t.post_id)
                 )
-                INSERT INTO social.feed_announcement_targets
+                INSERT INTO feed.feed_announcement_targets
                     (post_id, company_id, user_id, applicable_to_new_hires, next_reminder_at)
                 SELECT p.post_id, company, p_user, p.applicable_to_new_hires, (
                     SELECT min(p.published_at + make_interval(hours => slot))
                     FROM unnest(p.reminder_schedule_hours) AS slot
                     WHERE p.published_at + make_interval(hours => slot) > statement_timestamp()
                 )
-                FROM social.feed_post_meta p JOIN eligible e ON e.post_id = p.post_id
+                FROM feed.feed_post_meta p JOIN eligible e ON e.post_id = p.post_id
                 WHERE p.applicable_to_new_hires AND p_event = 'org.department_member.added'
                 ON CONFLICT (post_id, user_id) DO UPDATE SET status = 'pending',
                     exempted_at = NULL, next_reminder_at = excluded.next_reminder_at
                 WHERE feed_announcement_targets.status = 'exempt_transferred';
             END $$;
-            REVOKE ALL ON FUNCTION social.sync_feed_announcement_membership_v1(uuid, text) FROM PUBLIC;
-            GRANT EXECUTE ON FUNCTION social.sync_feed_announcement_membership_v1(uuid, text) TO comms_social_worker;
-            ALTER FUNCTION social.sync_feed_announcement_membership_v1(uuid, text) OWNER TO org_tree_reader;
-            REVOKE CREATE ON SCHEMA social FROM org_tree_reader;
+            REVOKE ALL ON FUNCTION feed.sync_feed_announcement_membership_v1(uuid, text) FROM PUBLIC;
+            GRANT EXECUTE ON FUNCTION feed.sync_feed_announcement_membership_v1(uuid, text) TO feed_worker;
+            ALTER FUNCTION feed.sync_feed_announcement_membership_v1(uuid, text) OWNER TO org_tree_reader;
+            REVOKE CREATE ON SCHEMA feed FROM org_tree_reader;
             SQL);
     }
 }

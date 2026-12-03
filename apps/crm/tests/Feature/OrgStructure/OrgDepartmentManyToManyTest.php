@@ -13,22 +13,22 @@ use FlexChassis\Testing\GuardedPostgresProvisioner;
 use FlexChassis\Testing\PostgresAdmin;
 use FlexChassis\Testing\TestGuardConfig;
 use FlexChassis\Testing\TestRunJournal;
-use FlexCrm\Modules\OrgStructure\Application\DepartmentTreeService;
-use FlexCrm\Modules\OrgStructure\Application\Ports\DepartmentMemberRepositoryPort;
-use FlexCrm\Modules\OrgStructure\Application\Ports\DepartmentRepositoryPort;
-use FlexCrm\Modules\OrgStructure\Application\Ports\OrgOutboxPort;
-use FlexCrm\Modules\OrgStructure\Application\Ports\OrgTransactionPort;
-use FlexCrm\Modules\OrgStructure\Contracts\Data\DepartmentMemberRecord;
-use FlexCrm\Modules\OrgStructure\Contracts\Data\OrgActorContext;
-use FlexCrm\Modules\OrgStructure\Contracts\Exceptions\OrgValidationException;
-use FlexCrm\Modules\OrgStructure\Domain\OrgDomainEvent;
-use FlexCrm\Modules\OrgStructure\Domain\OrgIdentifier;
-use FlexCrm\Modules\OrgStructure\Infrastructure\Outbox\OutboxOrgEventPublisher;
-use FlexCrm\Modules\OrgStructure\Infrastructure\Persistence\PgConnectionResolver;
-use FlexCrm\Modules\OrgStructure\Infrastructure\Persistence\PgDepartmentMemberRepository;
-use FlexCrm\Modules\OrgStructure\Infrastructure\Persistence\PgDepartmentRepository;
-use FlexCrm\Modules\OrgStructure\Infrastructure\Persistence\PgOrgTransactionManager;
-use FlexCrm\Modules\OrgStructure\Infrastructure\UuidV7Generator;
+use FlexCrm\Modules\Organization\Application\DepartmentTreeService;
+use FlexCrm\Modules\Organization\Application\Ports\DepartmentMemberRepositoryPort;
+use FlexCrm\Modules\Organization\Application\Ports\DepartmentRepositoryPort;
+use FlexCrm\Modules\Organization\Application\Ports\OrgOutboxPort;
+use FlexCrm\Modules\Organization\Application\Ports\OrgTransactionPort;
+use FlexCrm\Modules\Organization\Contracts\Data\DepartmentMemberRecord;
+use FlexCrm\Modules\Organization\Contracts\Data\OrgActorContext;
+use FlexCrm\Modules\Organization\Contracts\Exceptions\OrgValidationException;
+use FlexCrm\Modules\Organization\Domain\OrgDomainEvent;
+use FlexCrm\Modules\Organization\Domain\OrgIdentifier;
+use FlexCrm\Modules\Organization\Infrastructure\Outbox\OutboxOrgEventPublisher;
+use FlexCrm\Modules\Organization\Infrastructure\Persistence\PgConnectionResolver;
+use FlexCrm\Modules\Organization\Infrastructure\Persistence\PgDepartmentMemberRepository;
+use FlexCrm\Modules\Organization\Infrastructure\Persistence\PgDepartmentRepository;
+use FlexCrm\Modules\Organization\Infrastructure\Persistence\PgOrgTransactionManager;
+use FlexCrm\Modules\Organization\Infrastructure\UuidV7Generator;
 use FlexCrm\Modules\Provisioning\Infrastructure\Postgres\ClusterRoleBootstrapper;
 use Illuminate\Database\Connection;
 use Illuminate\Database\QueryException;
@@ -43,7 +43,7 @@ require_once dirname(__DIR__, 5).'/packages/runtime/src/bootstrap.php';
 
 spl_autoload_register(static function (string $class): void {
     $roots = [
-        'FlexCrm\\Modules\\OrgStructure\\' => dirname(__DIR__, 5).'/modules/crm/OrgStructure/src/',
+        'FlexCrm\Modules\Organization\\' => dirname(__DIR__, 5).'/modules/crm/Organization/src/',
         'FlexCrm\\Modules\\Provisioning\\' => dirname(__DIR__, 5).'/modules/central/Provisioning/src/',
         'FlexCrm\\DbVerify\\' => dirname(__DIR__, 5).'/tools/db-verify/src/',
     ];

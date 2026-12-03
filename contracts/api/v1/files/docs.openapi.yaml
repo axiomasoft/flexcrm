@@ -21,9 +21,9 @@ paths:
         schema: files
       x-tariff:
         slots:
-        - base:plan
+        - plan:base
         exempts_super_admin: false
-        feature_key: vaulter.collab
+        feature_key: files.collab.enabled
       description: Issues an HS256 JWT valid for at most 300 seconds with a four-vector permission version.
       responses:
         '201':
@@ -83,9 +83,9 @@ paths:
         schema: files
       x-tariff:
         slots:
-        - base:plan
+        - plan:base
         exempts_super_admin: false
-        feature_key: vaulter.collab
+        feature_key: files.collab.enabled
       parameters:
       - name: Idempotency-Key
         in: header
@@ -137,9 +137,9 @@ paths:
         schema: files
       x-tariff:
         slots:
-        - base:plan
+        - plan:base
         exempts_super_admin: false
-        feature_key: vaulter.collab
+        feature_key: files.collab.enabled
       parameters:
       - name: Idempotency-Key
         in: header
@@ -180,7 +180,7 @@ paths:
         schema: files
       x-tariff:
         slots:
-        - base:plan
+        - plan:base
         exempts_super_admin: false
       parameters:
       - name: after
@@ -211,7 +211,7 @@ paths:
         schema: files
       x-tariff:
         slots:
-        - base:plan
+        - plan:base
         exempts_super_admin: false
       requestBody:
         required: true
@@ -274,9 +274,9 @@ paths:
         schema: files
       x-tariff:
         slots:
-        - base:plan
+        - plan:base
         exempts_super_admin: false
-        feature_key: vaulter.collab
+        feature_key: files.collab.enabled
       responses:
         '200':
           description: Success
@@ -307,9 +307,9 @@ paths:
         schema: files
       x-tariff:
         slots:
-        - base:plan
+        - plan:base
         exempts_super_admin: false
-        feature_key: vaulter.collab
+        feature_key: files.collab.enabled
       responses:
         '200':
           description: DOCX artifact
@@ -395,7 +395,7 @@ components:
           pattern: ^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]+)+$
           maxLength: 120
           description: Optional Tariffler Class A feature key evaluated on 402/403 entitlement rejections (e.g. vert.construction.enabled,
-            vaulter.collab).
+            files.collab.enabled).
         quota_key:
           type: string
           pattern: ^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]+)+$

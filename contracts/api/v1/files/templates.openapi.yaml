@@ -10,15 +10,15 @@ paths:
       operationId: listTemplates
       x-acl:
         permissions:
-        - office_files.templates.manage
+        - files.template.manage
         active_role_required: true
         scope: company
         schema: files
       x-tariff:
         slots:
-        - base:plan
+        - plan:base
         exempts_super_admin: false
-        feature_key: vaulter.doc_templates_pdf
+        feature_key: files.templates.enabled
       parameters:
       - name: after
         in: query
@@ -37,15 +37,15 @@ paths:
       operationId: createTemplate
       x-acl:
         permissions:
-        - office_files.templates.manage
+        - files.template.manage
         active_role_required: true
         scope: company
         schema: files
       x-tariff:
         slots:
-        - base:plan
+        - plan:base
         exempts_super_admin: false
-        feature_key: vaulter.doc_templates_pdf
+        feature_key: files.templates.enabled
       requestBody:
         required: true
         content:
@@ -94,15 +94,15 @@ paths:
       operationId: showTemplate
       x-acl:
         permissions:
-        - office_files.templates.manage
+        - files.template.manage
         active_role_required: true
         scope: company
         schema: files
       x-tariff:
         slots:
-        - base:plan
+        - plan:base
         exempts_super_admin: false
-        feature_key: vaulter.doc_templates_pdf
+        feature_key: files.templates.enabled
       responses:
         '200':
           description: Success
@@ -117,15 +117,15 @@ paths:
       operationId: updateTemplate
       x-acl:
         permissions:
-        - office_files.templates.manage
+        - files.template.manage
         active_role_required: true
         scope: company
         schema: files
       x-tariff:
         slots:
-        - base:plan
+        - plan:base
         exempts_super_admin: false
-        feature_key: vaulter.doc_templates_pdf
+        feature_key: files.templates.enabled
       requestBody:
         required: true
         content:
@@ -166,15 +166,15 @@ paths:
       operationId: deactivateTemplate
       x-acl:
         permissions:
-        - office_files.templates.manage
+        - files.template.manage
         active_role_required: true
         scope: company
         schema: files
       x-tariff:
         slots:
-        - base:plan
+        - plan:base
         exempts_super_admin: false
-        feature_key: vaulter.doc_templates_pdf
+        feature_key: files.templates.enabled
       responses:
         '204':
           description: No content
@@ -196,15 +196,15 @@ paths:
       operationId: renderTemplate
       x-acl:
         permissions:
-        - office_files.templates.render
+        - files.template.render
         active_role_required: true
         scope: company
         schema: files
       x-tariff:
         slots:
-        - base:plan
+        - plan:base
         exempts_super_admin: false
-        feature_key: vaulter.doc_templates_pdf
+        feature_key: files.templates.enabled
         quota_key: storage.active_bytes
       parameters:
       - name: Idempotency-Key
@@ -356,15 +356,15 @@ paths:
       operationId: showTemplateRenderJob
       x-acl:
         permissions:
-        - office_files.templates.render
+        - files.template.render
         active_role_required: true
         scope: company
         schema: files
       x-tariff:
         slots:
-        - base:plan
+        - plan:base
         exempts_super_admin: false
-        feature_key: vaulter.doc_templates_pdf
+        feature_key: files.templates.enabled
       responses:
         '200':
           description: Render receipt
@@ -489,7 +489,7 @@ components:
           pattern: ^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]+)+$
           maxLength: 120
           description: Optional Tariffler Class A feature key evaluated on 402/403 entitlement rejections (e.g. vert.construction.enabled,
-            vaulter.collab).
+            files.collab.enabled).
         quota_key:
           type: string
           pattern: ^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]+)+$

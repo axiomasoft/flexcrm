@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Tasks\Contracts;
 
-use FlexCrm\Modules\AccessControl\Contracts\PreparedAuthorization;
+use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
 use FlexCrm\Modules\Tasks\Domain\SavedView\SavedViewCursor;
 use FlexCrm\Modules\Tasks\Domain\SavedView\SavedViewQuery;
 use FlexCrm\Modules\Tasks\Domain\SavedView\SavedViewTarget;

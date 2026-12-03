@@ -2106,7 +2106,7 @@
             "time": "2026-11-22T16:52:20+00:00"
         },
         {
-            "name": "flexcrm/agent-runtime",
+            "name": "flexcrm/mod-agent-runtime",
             "version": "dev-flexcrm/candidate-E0.3",
             "dist": {
                 "type": "path",
@@ -2144,7 +2144,7 @@
             }
         },
         {
-            "name": "flexcrm/external-egress",
+            "name": "flexcrm/mod-external-egress",
             "version": "dev-flexcrm/candidate-E0.3",
             "dist": {
                 "type": "path",
@@ -2174,7 +2174,7 @@
             }
         },
         {
-            "name": "flexcrm/knowledge-rag",
+            "name": "flexcrm/mod-knowledge-rag",
             "version": "dev-flexcrm/candidate-E0.3",
             "dist": {
                 "type": "path",
@@ -2182,9 +2182,9 @@
                 "reference": "d4399c7ae0c4a4841d73f66d39e8fcb53b651e0d"
             },
             "require": {
-                "flexcrm/mcp-hub": "^1.0",
                 "knowkit/core": "0.1.0",
-                "php": "^8.6"
+                "php": "^8.6",
+                "flexcrm/mod-mcp-hub": "^1.0"
             },
             "type": "library",
             "autoload": {
@@ -2202,7 +2202,7 @@
             }
         },
         {
-            "name": "flexcrm/mcp-hub",
+            "name": "flexcrm/mod-mcp-hub",
             "version": "1.0.0",
             "dist": {
                 "type": "path",
@@ -8600,6 +8600,6 @@
         "ext-openssl": "*",
         "ext-sodium": "*"
     },
-    "platform-dev": {},
+    "platform-dev": [],
     "plugin-api-version": "2.6.0"
 }

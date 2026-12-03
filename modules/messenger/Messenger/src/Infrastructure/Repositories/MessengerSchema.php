@@ -23,14 +23,14 @@ final class MessengerSchema
     public function drop(): void
     {
         foreach (array_reverse(MessengerRls::TABLES) as $table) {
-            Schema::drop('comms.'.$table);
+            Schema::drop('messenger.'.$table);
         }
-        DB::unprepared('DROP FUNCTION IF EXISTS comms.guard_holding_channel_scope_update()');
+        DB::unprepared('DROP FUNCTION IF EXISTS messenger.guard_holding_channel_scope_update()');
     }
 
     private function createChannelScopes(): void
     {
-        Schema::create('comms.msg_channel_scopes', static function (Blueprint $table): void {
+        Schema::create('messenger.msg_channel_scopes', static function (Blueprint $table): void {
             $table->uuid('chatom_channel_id')->primary();
             $table->text('space_key')->default('messenger');
             $table->uuid('company_id')->nullable()->index();
@@ -43,23 +43,23 @@ final class MessengerSchema
             $table->bigInteger('last_root_message_seq')->default(0);
             $table->timestampTz('last_message_at', 6)->nullable();
             $table->uuid('created_by');
-            $table->foreign('chatom_channel_id')->references('id')->on('comms.chatom_msg_channels')->cascadeOnDelete();
+            $table->foreign('chatom_channel_id')->references('id')->on('messenger.chatom_msg_channels')->cascadeOnDelete();
         });
 
-        Schema::create('comms.msg_channel_company_grants', static function (Blueprint $table): void {
+        Schema::create('messenger.msg_channel_company_grants', static function (Blueprint $table): void {
             $table->uuid('id')->primary()->default(DB::raw('pg_catalog.uuidv7()'));
             $table->uuid('chatom_channel_id');
             $table->uuid('company_id');
             $table->boolean('can_invite')->default(false);
             $table->uuid('granted_by');
             $table->timestampTz('created_at', 6)->useCurrent();
-            $table->foreign('chatom_channel_id')->references('chatom_channel_id')->on('comms.msg_channel_scopes')->cascadeOnDelete();
+            $table->foreign('chatom_channel_id')->references('chatom_channel_id')->on('messenger.msg_channel_scopes')->cascadeOnDelete();
             $table->unique(['chatom_channel_id', 'company_id']);
             $table->index(['company_id', 'chatom_channel_id']);
         });
 
         DB::unprepared(<<<'SQL'
-            ALTER TABLE comms.msg_channel_scopes
+            ALTER TABLE messenger.msg_channel_scopes
                 ADD CHECK (space_key = 'messenger'),
                 ADD CHECK (visibility_scope IN ('company_dm','company_public','company_private','holding_dm','holding_shared')),
                 ADD CHECK (channel_kind IN ('direct','company_direct','group_dm','team_public','team_private','announcement')),
@@ -69,10 +69,10 @@ final class MessengerSchema
             SQL);
 
         DB::unprepared(<<<'SQL'
-            CREATE FUNCTION comms.guard_holding_channel_scope_update() RETURNS trigger
+            CREATE FUNCTION messenger.guard_holding_channel_scope_update() RETURNS trigger
                 LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $guard$
             BEGIN
-                IF current_user IN ('comms_social_runtime', 'comms_social_worker')
+                IF current_user IN ('messenger_runtime', 'messenger_worker')
                     AND pg_catalog.current_setting('flexcrm.company_mode', true) IN ('scoped', 'holding_subtree')
                     AND (OLD.company_id IS NULL OR NEW.company_id IS NULL)
                     AND ROW(OLD.chatom_channel_id, OLD.company_id, OLD.visibility_scope, OLD.channel_kind,
@@ -88,14 +88,14 @@ final class MessengerSchema
             $guard$;
             CREATE TRIGGER msg_holding_channel_scope_guard
                 BEFORE UPDATE OF chatom_channel_id, company_id, visibility_scope, channel_kind,
-                    is_cross_company, is_frozen, acl_version, created_by ON comms.msg_channel_scopes
-                FOR EACH ROW EXECUTE FUNCTION comms.guard_holding_channel_scope_update()
+                    is_cross_company, is_frozen, acl_version, created_by ON messenger.msg_channel_scopes
+                FOR EACH ROW EXECUTE FUNCTION messenger.guard_holding_channel_scope_update()
             SQL);
     }
 
     private function createReadState(): void
     {
-        Schema::create('comms.msg_member_watermarks', static function (Blueprint $table): void {
+        Schema::create('messenger.msg_member_watermarks', static function (Blueprint $table): void {
             $table->uuid('id')->primary()->default(DB::raw('pg_catalog.uuidv7()'));
             $table->uuid('company_id')->nullable();
             $table->uuid('chatom_channel_id');
@@ -107,10 +107,10 @@ final class MessengerSchema
             $table->integer('unread_mentions_count')->default(0);
             $table->text('notification_level')->default('all');
             $table->unique(['chatom_channel_id', 'user_id']);
-            $table->foreign('chatom_channel_id')->references('chatom_channel_id')->on('comms.msg_channel_scopes')->cascadeOnDelete();
+            $table->foreign('chatom_channel_id')->references('chatom_channel_id')->on('messenger.msg_channel_scopes')->cascadeOnDelete();
         });
 
-        Schema::create('comms.msg_thread_subscriptions', static function (Blueprint $table): void {
+        Schema::create('messenger.msg_thread_subscriptions', static function (Blueprint $table): void {
             $table->uuid('id')->primary()->default(DB::raw('pg_catalog.uuidv7()'));
             $table->uuid('company_id')->nullable();
             $table->text('space_key');
@@ -124,22 +124,22 @@ final class MessengerSchema
         });
 
         DB::unprepared(<<<'SQL'
-            ALTER TABLE comms.msg_member_watermarks
+            ALTER TABLE messenger.msg_member_watermarks
                 ADD CHECK (notification_level IN ('all','mentions_only','muted')),
                 ADD CHECK (last_read_root_seq BETWEEN 0 AND last_read_seq AND unread_mentions_count >= 0);
-            CREATE INDEX msg_member_watermarks_user_company_idx ON comms.msg_member_watermarks (user_id, company_id)
+            CREATE INDEX msg_member_watermarks_user_company_idx ON messenger.msg_member_watermarks (user_id, company_id)
                 INCLUDE (chatom_channel_id, last_read_seq, last_read_root_seq, unread_mentions_count, notification_level);
-            ALTER TABLE comms.msg_thread_subscriptions
+            ALTER TABLE messenger.msg_thread_subscriptions
                 ADD CHECK (space_key IN ('messenger','entity_discussions','omnichannel')),
                 ADD CHECK (last_read_reply_seq >= 0 AND unread_mentions_count >= 0);
-            CREATE INDEX msg_thread_subscriptions_user_company_idx ON comms.msg_thread_subscriptions (user_id, company_id)
+            CREATE INDEX msg_thread_subscriptions_user_company_idx ON messenger.msg_thread_subscriptions (user_id, company_id)
                 WHERE NOT is_muted
             SQL);
     }
 
     private function createOmnichannelTables(): void
     {
-        Schema::create('comms.msg_omnichannel_bindings', static function (Blueprint $table): void {
+        Schema::create('messenger.msg_omnichannel_bindings', static function (Blueprint $table): void {
             $table->uuid('id')->primary()->default(DB::raw('pg_catalog.uuidv7()'));
             $table->uuid('company_id');
             $table->text('space_key')->default('omnichannel');
@@ -155,10 +155,10 @@ final class MessengerSchema
             $table->bigInteger('acl_version')->default(1);
             $table->text('status')->default('open');
             $table->unique(['company_id', 'id']);
-            $table->foreign('chatom_channel_id')->references('id')->on('comms.chatom_omni_channels')->restrictOnDelete();
+            $table->foreign('chatom_channel_id')->references('id')->on('messenger.chatom_omni_channels')->restrictOnDelete();
         });
 
-        Schema::create('comms.msg_omnichannel_delivery_log', static function (Blueprint $table): void {
+        Schema::create('messenger.msg_omnichannel_delivery_log', static function (Blueprint $table): void {
             $table->uuid('id')->primary()->default(DB::raw('pg_catalog.uuidv7()'));
             $table->uuid('company_id');
             $table->uuid('binding_id');
@@ -179,29 +179,29 @@ final class MessengerSchema
             $table->unique(['company_id', 'external_idempotency_key'], 'msg_omni_delivery_company_idempotency_unique');
             $table->index(['company_id', 'binding_id'], 'msg_omni_delivery_company_binding_idx');
             $table->foreign(['company_id', 'binding_id'], 'msg_omni_delivery_binding_fk')
-                ->references(['company_id', 'id'])->on('comms.msg_omnichannel_bindings')->restrictOnDelete();
+                ->references(['company_id', 'id'])->on('messenger.msg_omnichannel_bindings')->restrictOnDelete();
         });
 
         DB::unprepared(<<<'SQL'
-            ALTER TABLE comms.msg_omnichannel_bindings
+            ALTER TABLE messenger.msg_omnichannel_bindings
                 ADD CHECK (space_key = 'omnichannel' AND acl_version >= 1),
                 ADD CHECK (provider IN ('telegram','whatsapp','email','telephony','webchat')),
                 ADD CHECK (match_confidence IN ('exact','fuzzy','none')),
                 ADD CHECK (status IN ('open','pending','resolved','archived'));
-            CREATE UNIQUE INDEX msg_omni_active_thread_unique ON comms.msg_omnichannel_bindings
+            CREATE UNIQUE INDEX msg_omni_active_thread_unique ON messenger.msg_omnichannel_bindings
                 (company_id, provider, connector_account_id, external_thread_id) WHERE status IN ('open','pending');
-            ALTER TABLE comms.msg_omnichannel_delivery_log
+            ALTER TABLE messenger.msg_omnichannel_delivery_log
                 ADD CHECK (direction IN ('inbound','outbound')),
                 ADD CHECK (message_kind IN ('external_inbound','external_reply','template_reply')),
                 ADD CHECK (attempts >= 0);
-            CREATE UNIQUE INDEX msg_omni_delivery_external_message_unique ON comms.msg_omnichannel_delivery_log
+            CREATE UNIQUE INDEX msg_omni_delivery_external_message_unique ON messenger.msg_omnichannel_delivery_log
                 (company_id, provider, external_message_id) WHERE external_message_id IS NOT NULL
             SQL);
     }
 
     private function createSearchAndRetention(): void
     {
-        Schema::create('comms.msg_search_index', static function (Blueprint $table): void {
+        Schema::create('messenger.msg_search_index', static function (Blueprint $table): void {
             $table->uuid('message_id')->primary();
             $table->uuid('company_id')->nullable();
             $table->text('space_key');
@@ -217,7 +217,7 @@ final class MessengerSchema
             $table->index(['company_id', 'space_key', 'message_created_at']);
         });
 
-        Schema::create('comms.msg_retention_policies', static function (Blueprint $table): void {
+        Schema::create('messenger.msg_retention_policies', static function (Blueprint $table): void {
             $table->uuid('id')->primary()->default(DB::raw('pg_catalog.uuidv7()'));
             $table->uuid('company_id');
             $table->text('space_key');
@@ -229,20 +229,20 @@ final class MessengerSchema
         });
 
         DB::unprepared(<<<'SQL'
-            ALTER TABLE comms.msg_search_index
+            ALTER TABLE messenger.msg_search_index
                 ADD CHECK (message_visibility IN ('internal_team','external_visible','internal_whisper')),
                 ADD CHECK (space_key IN ('messenger','entity_discussions','omnichannel')),
                 ADD COLUMN tsv_ru_en tsvector GENERATED ALWAYS AS
                     (pg_catalog.to_tsvector('pg_catalog.russian'::regconfig, body_normalized) ||
                      pg_catalog.to_tsvector('pg_catalog.english'::regconfig, body_normalized)) STORED;
-            CREATE INDEX msg_search_tsv_ru_en_idx ON comms.msg_search_index USING gin (tsv_ru_en);
-            CREATE INDEX msg_search_body_trgm_idx ON comms.msg_search_index USING gin (body_normalized ext.gin_trgm_ops);
-            ALTER TABLE comms.msg_retention_policies
+            CREATE INDEX msg_search_tsv_ru_en_idx ON messenger.msg_search_index USING gin (tsv_ru_en);
+            CREATE INDEX msg_search_body_trgm_idx ON messenger.msg_search_index USING gin (body_normalized ext.gin_trgm_ops);
+            ALTER TABLE messenger.msg_retention_policies
                 ADD CHECK (retain_days >= 1),
                 ADD CHECK (space_key IN ('messenger','entity_discussions','omnichannel'));
-            CREATE UNIQUE INDEX msg_retention_company_space_unique ON comms.msg_retention_policies
+            CREATE UNIQUE INDEX msg_retention_company_space_unique ON messenger.msg_retention_policies
                 (company_id, space_key) WHERE chatom_channel_id IS NULL;
-            CREATE UNIQUE INDEX msg_retention_company_channel_unique ON comms.msg_retention_policies
+            CREATE UNIQUE INDEX msg_retention_company_channel_unique ON messenger.msg_retention_policies
                 (company_id, chatom_channel_id) WHERE chatom_channel_id IS NOT NULL
             SQL);
     }

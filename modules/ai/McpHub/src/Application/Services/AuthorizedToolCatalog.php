@@ -23,7 +23,7 @@ final readonly class AuthorizedToolCatalog
         foreach ($this->registry->tools() as $wireName => $tool) {
             $meta = $this->isMeta($wireName);
             if (($readOnly && $tool->risk !== ToolRiskClass::Read)
-                || ($modules !== [] && !in_array(explode('.', $tool->name, 2)[0], $modules, true))
+                || ($modules !== [] && !$this->matchesModule($tool->name, $modules))
                 || ($tool->feature !== null && !in_array($tool->feature, $principal->features, true))
                 || $tool->capabilities === []
                 || !in_array($tool->name, $principal->allowedTools, true)
@@ -44,5 +44,17 @@ final readonly class AuthorizedToolCatalog
         return in_array($wireName, [
             ProgressiveToolContributor::DISCOVER, ProgressiveToolContributor::DESCRIBE, ProgressiveToolContributor::INVOKE,
         ], true);
+    }
+
+    /** @param list<string> $modules */
+    private function matchesModule(string $toolName, array $modules): bool
+    {
+        foreach ($modules as $module) {
+            if (str_starts_with($toolName, $module.'_') || str_starts_with($toolName, $module.'.')) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

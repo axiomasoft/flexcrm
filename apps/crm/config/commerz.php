@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use FlexCrm\Modules\Crm\Domain\Deal\SyncedQuote;
+use FlexCrm\Modules\Sales\Domain\Deal\SyncedQuote;
 
 return [
     'schema_scope' => 'tenant',

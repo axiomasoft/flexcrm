@@ -1,126 +1,128 @@
 {
-  "schema_version": 1,
-  "audience": "central",
-  "operations": {
-    "cp.billing.issue_closing_document": {
-      "method": "POST",
-      "path": "/internal/v1/billing/issue-closing-document",
-      "callers": [
-        "crm"
-      ],
-      "mutation": true,
-      "idempotency": "jcs-sha256-v1",
-      "request": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "invoice_id": {
-            "type": "string",
-            "format": "uuid"
-          }
+    "audience": "central",
+    "mcp_tools": [
+        {
+            "confirmation_ttl_seconds": null,
+            "contract_hash": "jcs-sha256-v1:8621ccb39978828c323eca2f6ea64d28dc51f3919ea27a2c1a5aeb32ce4272cf",
+            "description": "Read the authenticated billing balance.",
+            "idempotency_required": false,
+            "input_schema": {
+                "additionalProperties": false,
+                "properties": {},
+                "required": [],
+                "type": "object"
+            },
+            "name": "billing_get_account_balance",
+            "required_capability": "billing.portal.view",
+            "requires_confirmation": false,
+            "risk_class": "read",
+            "tariff_feature": "plan:base",
+            "wire_name": "billing_get_account_balance",
+            "x-flexcrm-logical-tool": "billing.get_account_balance"
         },
-        "required": [
-          "invoice_id"
-        ]
-      },
-      "response": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "document_id": {
-            "type": "string",
-            "format": "uuid"
-          }
+        {
+            "confirmation_ttl_seconds": null,
+            "contract_hash": "jcs-sha256-v1:d6eaf446117e2d0910cbd6b9558573b691f3160a3f0a9e21ae851f4ec1be1d80",
+            "description": "List invoices for the authenticated billing scope.",
+            "idempotency_required": false,
+            "input_schema": {
+                "additionalProperties": false,
+                "properties": {
+                    "after": {
+                        "format": "uuid",
+                        "type": "string"
+                    },
+                    "limit": {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer"
+                    }
+                },
+                "required": [],
+                "type": "object"
+            },
+            "name": "billing_list_invoices",
+            "required_capability": "billing.portal.view",
+            "requires_confirmation": false,
+            "risk_class": "read",
+            "tariff_feature": "plan:base",
+            "wire_name": "billing_list_invoices",
+            "x-flexcrm-logical-tool": "billing.list_invoices"
+        }
+    ],
+    "operations": {
+        "cp.billing.get_account_summary": {
+            "callers": [
+                "crm"
+            ],
+            "method": "POST",
+            "mutation": false,
+            "path": "/internal/v1/billing/get-account-summary",
+            "request": {
+                "additionalProperties": false,
+                "properties": {},
+                "required": [],
+                "type": "object"
+            },
+            "response": {
+                "additionalProperties": false,
+                "properties": {
+                    "currency": {
+                        "pattern": "^[A-Z]{3}$",
+                        "type": "string"
+                    },
+                    "open_receivables_minor": {
+                        "pattern": "^(0|[1-9][0-9]{0,18})$",
+                        "type": "string"
+                    },
+                    "unallocated_advances_minor": {
+                        "pattern": "^(0|[1-9][0-9]{0,18})$",
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "currency",
+                    "open_receivables_minor",
+                    "unallocated_advances_minor"
+                ],
+                "type": "object"
+            }
         },
-        "required": [
-          "document_id"
-        ]
-      }
+        "cp.billing.issue_closing_document": {
+            "callers": [
+                "crm"
+            ],
+            "idempotency": "jcs-sha256-v1",
+            "method": "POST",
+            "mutation": true,
+            "path": "/internal/v1/billing/issue-closing-document",
+            "request": {
+                "additionalProperties": false,
+                "properties": {
+                    "invoice_id": {
+                        "format": "uuid",
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "invoice_id"
+                ],
+                "type": "object"
+            },
+            "response": {
+                "additionalProperties": false,
+                "properties": {
+                    "document_id": {
+                        "format": "uuid",
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "document_id"
+                ],
+                "type": "object"
+            }
+        }
     },
-    "cp.billing.get_account_summary": {
-      "method": "POST",
-      "path": "/internal/v1/billing/get-account-summary",
-      "callers": [
-        "crm"
-      ],
-      "mutation": false,
-      "request": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {},
-        "required": []
-      },
-      "response": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "currency": {
-            "type": "string",
-            "pattern": "^[A-Z]{3}$"
-          },
-          "open_receivables_minor": {
-            "type": "string",
-            "pattern": "^(0|[1-9][0-9]{0,18})$"
-          },
-          "unallocated_advances_minor": {
-            "type": "string",
-            "pattern": "^(0|[1-9][0-9]{0,18})$"
-          }
-        },
-        "required": [
-          "currency",
-          "open_receivables_minor",
-          "unallocated_advances_minor"
-        ]
-      }
-    }
-  },
-  "mcp_tools": [
-    {
-      "name": "billing.get_account_balance",
-      "wire_name": "billing_get_account_balance",
-      "description": "Read the authenticated billing balance.",
-      "risk_class": "read",
-      "tariff_feature": "base:plan",
-      "required_capability": "billing.portal.view",
-      "requires_confirmation": false,
-      "confirmation_ttl_seconds": null,
-      "idempotency_required": false,
-      "input_schema": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {},
-        "required": []
-      },
-      "contract_hash": "jcs-sha256-v1:22bf96c07855d98e8ee9b98fee0f89fe7ece0b71716302afebdbe5d068dfa1dc"
-    },
-    {
-      "name": "billing.list_invoices",
-      "wire_name": "billing_list_invoices",
-      "description": "List invoices for the authenticated billing scope.",
-      "risk_class": "read",
-      "tariff_feature": "base:plan",
-      "required_capability": "billing.portal.view",
-      "requires_confirmation": false,
-      "confirmation_ttl_seconds": null,
-      "idempotency_required": false,
-      "input_schema": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "after": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "limit": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 100
-          }
-        },
-        "required": []
-      },
-      "contract_hash": "jcs-sha256-v1:0a84fdefeec515bab9fedf6d4b2f4256151cc40475916eefe75cd8ffea6ca273"
-    }
-  ]
+    "schema_version": 1
 }

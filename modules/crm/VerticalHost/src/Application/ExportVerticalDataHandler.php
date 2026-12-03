@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\VerticalHost\Application;
 
 use FlexChassis\Wire\WireError;
-use FlexCrm\Modules\OrgStructure\Contracts\AccessProofContract;
+use FlexCrm\Modules\Organization\Contracts\AccessProofContract;
 use FlexCrm\Modules\VerticalHost\Contracts\VerticalDescriptor;
 use FlexCrm\Modules\VerticalHost\Contracts\VerticalExportPort;
 use FlexCrm\Modules\VerticalHost\Domain\VerticalLifecyclePhase as Phase;

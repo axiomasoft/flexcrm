@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use FlexCrm\Modules\AccessControl\Presentation\Wire\AccessInternalWireController;
+use FlexCrm\Modules\Access\Presentation\Wire\AccessInternalWireController;
 use Illuminate\Support\Facades\Route;
 
 foreach (AccessInternalWireController::ROUTES as $path => $operation) {

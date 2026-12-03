@@ -15,14 +15,14 @@ final readonly class PgFeedStream implements FeedStreamQueryPort
     private const string STICKIES = <<<'SQL'
         WITH mandatory AS MATERIALIZED (
             SELECT e.post_id, e.published_at
-            FROM social.feed_stream_entries e
-            JOIN social.feed_announcement_targets t ON t.post_id = e.post_id
+            FROM feed.feed_stream_entries e
+            JOIN feed.feed_announcement_targets t ON t.post_id = e.post_id
                 AND t.company_id IS NOT DISTINCT FROM e.company_id
             WHERE e.requires_ack AND NOT e.is_erased AND t.status = 'pending' AND t.user_id = ?
             ORDER BY e.published_at DESC, e.post_id DESC LIMIT 20
         ), pinned AS MATERIALIZED (
             SELECT e.post_id, e.published_at
-            FROM social.feed_stream_entries e
+            FROM feed.feed_stream_entries e
             WHERE NOT e.is_erased AND e.pinned_until > statement_timestamp()
               AND NOT EXISTS (SELECT 1 FROM mandatory m WHERE m.post_id = e.post_id)
             ORDER BY e.pinned_until DESC, e.published_at DESC, e.post_id DESC LIMIT 10
@@ -46,11 +46,11 @@ final readonly class PgFeedStream implements FeedStreamQueryPort
         $bindings[] = $limit + 1;
         $sticky = $after === null ? "
             UNION ALL SELECT 'sticky_mandatory_ack', ".self::COLUMNS." FROM mandatory m
-                JOIN social.feed_stream_entries e ON e.post_id = m.post_id
+                JOIN feed.feed_stream_entries e ON e.post_id = m.post_id
             UNION ALL SELECT 'sticky_pinned', ".self::COLUMNS." FROM pinned p
-                JOIN social.feed_stream_entries e ON e.post_id = p.post_id" : '';
+                JOIN feed.feed_stream_entries e ON e.post_id = p.post_id" : '';
         $rows = $db->select(self::STICKIES.', page_items AS (
-                SELECT '.self::COLUMNS.' FROM social.feed_stream_entries e
+                SELECT '.self::COLUMNS.' FROM feed.feed_stream_entries e
                 WHERE NOT e.is_erased AND NOT EXISTS (SELECT 1 FROM mandatory m WHERE m.post_id = e.post_id)
                     AND NOT EXISTS (SELECT 1 FROM pinned p WHERE p.post_id = e.post_id)
                 '.$cursorFilter."
@@ -82,12 +82,12 @@ final readonly class PgFeedStream implements FeedStreamQueryPort
         }
         $rows = $this->database->connection()->select(<<<'SQL'
             WITH matches AS MATERIALIZED (
-                SELECT post_id, rank FROM social.search_feed_ids_v1(?, ?)
+                SELECT post_id, rank FROM feed.search_feed_ids_v1(?, ?)
             )
             SELECT e.post_id, e.company_id, e.title, e.kind, e.published_at, m.rank::text AS rank,
                 ts_headline('russian', left(coalesce(e.body_plain, ''), 65536), websearch_to_tsquery('russian', ?),
                     'StartSel=[[, StopSel=]], MaxFragments=2, MaxWords=16, MinWords=5') AS headline
-            FROM matches m JOIN social.feed_stream_entries e ON e.post_id = m.post_id
+            FROM matches m JOIN feed.feed_stream_entries e ON e.post_id = m.post_id
             WHERE NOT e.is_erased ORDER BY m.rank DESC, e.published_at DESC, e.post_id DESC
             SQL, [$query, $limit, $query], false);
 
@@ -98,7 +98,7 @@ final readonly class PgFeedStream implements FeedStreamQueryPort
     {
         $row = $this->database->connection()->selectOne(<<<'SQL'
             SELECT post_id, company_id, group_id, kind, title, body_plain, author_id, published_at, requires_ack
-            FROM social.feed_stream_entries
+            FROM feed.feed_stream_entries
             WHERE post_id = ? AND NOT is_erased
             LIMIT 1
             SQL, [$postId], false);
@@ -111,7 +111,7 @@ final readonly class PgFeedStream implements FeedStreamQueryPort
         if ($postIds === []) {
             return [];
         }
-        $rows = $this->database->connection()->table('social.feed_stream_entries')
+        $rows = $this->database->connection()->table('feed.feed_stream_entries')
             ->select(['post_id', 'kind', 'title', 'body_plain', 'published_at'])
             ->where('is_erased', false)
             ->whereIn('post_id', $postIds)

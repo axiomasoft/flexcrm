@@ -81,7 +81,7 @@ final readonly class SocKitGate
             [$schema, $physical] = SocKitPanelMigration::compile($db);
             $db->unprepared('SET LOCAL search_path = pg_catalog');
             $problems = (new ReadinessCatalog())->inspect($db->getPdo(), $physical->toArray(), $schema->digest,
-                'enforced', 'comms_social_runtime');
+                'enforced', 'feed_runtime');
             $tables = FeedSchema::TABLES;
             $placeholders = implode(', ', array_fill(0, count($tables), '?'));
             $protected = $db->scalar(

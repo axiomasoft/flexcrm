@@ -45,11 +45,11 @@ final class MessengerFeaturesServiceProvider extends ServiceProvider
             ),
             entitlementSignaturePrefix: 'flexcrm:entitlement_snapshot:v1:',
             allowedEntitlementKeys: [
-                'comms.messenger.enabled', 'comms.voice_messages.enabled', 'comms.webhooks.enabled',
+                'comms.messenger.enabled', 'comms.voice_messages.enabled', 'audit.webhooks.enabled',
                 'soc.feed.enabled', 'soc.announcements.requires_ack', 'soc.groups_max', 'soc.post_attachments_max',
                 'soc.poll_options_max', 'soc.fanout_batch_size', 'audit.retention_days',
             ],
-            uncachedEntitlementKeys: ['comms.webhooks.enabled'],
+            uncachedEntitlementKeys: ['audit.webhooks.enabled'],
             entitlementSecretsDir: (string) (getenv('COMMS_ENTITLEMENT_KEY_DIR') ?: '/run/secrets/comms/entitlements'),
             wireSecretsDir: (string) (getenv('COMMS_WIRE_KEY_DIR') ?: '/run/secrets/comms/wire'),
         );

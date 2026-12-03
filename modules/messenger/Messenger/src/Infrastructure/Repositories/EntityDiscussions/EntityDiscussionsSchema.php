@@ -11,7 +11,7 @@ final class EntityDiscussionsSchema
     public function install(): void
     {
         DB::unprepared(<<<'SQL'
-            CREATE TABLE comms.msg_entity_channels (
+            CREATE TABLE messenger.msg_entity_channels (
                 id uuid PRIMARY KEY DEFAULT pg_catalog.uuidv7(),
                 company_id uuid NOT NULL,
                 space_key text NOT NULL DEFAULT 'entity_discussions' CHECK (space_key = 'entity_discussions'),
@@ -19,7 +19,7 @@ final class EntityDiscussionsSchema
                     'task','deal','request','lead','company','contact','document','post','ticket','vertical_record'
                 )),
                 entity_id uuid NOT NULL,
-                chatom_channel_id uuid NOT NULL UNIQUE REFERENCES comms.chatom_ent_channels(id) ON DELETE RESTRICT,
+                chatom_channel_id uuid NOT NULL UNIQUE REFERENCES messenger.chatom_ent_channels(id) ON DELETE RESTRICT,
                 acl_version bigint NOT NULL DEFAULT 1 CHECK (acl_version >= 1),
                 status text NOT NULL DEFAULT 'active' CHECK (status IN ('active','archived','erased')),
                 last_message_seq bigint NOT NULL DEFAULT 0 CHECK (last_message_seq >= 0),
@@ -28,9 +28,9 @@ final class EntityDiscussionsSchema
                 UNIQUE (company_id, space_key, entity_type, entity_id),
                 UNIQUE (company_id, chatom_channel_id)
             );
-            CREATE INDEX idx_msg_entity_channels_lookup ON comms.msg_entity_channels (company_id, entity_type, entity_id)
+            CREATE INDEX idx_msg_entity_channels_lookup ON messenger.msg_entity_channels (company_id, entity_type, entity_id)
                 INCLUDE (chatom_channel_id, acl_version, status, last_message_seq);
-            CREATE TABLE comms.msg_entity_subscriptions (
+            CREATE TABLE messenger.msg_entity_subscriptions (
                 id uuid PRIMARY KEY DEFAULT pg_catalog.uuidv7(),
                 company_id uuid NOT NULL,
                 chatom_channel_id uuid NOT NULL,
@@ -45,21 +45,21 @@ final class EntityDiscussionsSchema
                 last_read_seq bigint NOT NULL DEFAULT 0 CHECK (last_read_seq >= 0),
                 unread_mentions_count integer NOT NULL DEFAULT 0 CHECK (unread_mentions_count >= 0),
                 FOREIGN KEY (company_id, chatom_channel_id)
-                    REFERENCES comms.msg_entity_channels(company_id, chatom_channel_id) ON DELETE CASCADE,
+                    REFERENCES messenger.msg_entity_channels(company_id, chatom_channel_id) ON DELETE CASCADE,
                 UNIQUE (company_id, chatom_channel_id, user_id)
             );
-            CREATE INDEX idx_msg_entity_subs_unread_badge ON comms.msg_entity_subscriptions (company_id, user_id)
+            CREATE INDEX idx_msg_entity_subs_unread_badge ON messenger.msg_entity_subscriptions (company_id, user_id)
                 INCLUDE (chatom_channel_id, last_read_seq, unread_mentions_count, notification_level)
                 WHERE is_following = true AND is_revoked = false;
             SQL);
 
         foreach (['msg_entity_channels', 'msg_entity_subscriptions'] as $table) {
-            $this->installPolicies('comms.'.$table);
+            $this->installPolicies('messenger.'.$table);
         }
 
         DB::unprepared(<<<'SQL'
-            ALTER TABLE comms.msg_search_index ADD COLUMN message_kind text;
-            ALTER TABLE comms.msg_search_index ADD CONSTRAINT msg_search_omni_kind_visibility CHECK (
+            ALTER TABLE messenger.msg_search_index ADD COLUMN message_kind text;
+            ALTER TABLE messenger.msg_search_index ADD CONSTRAINT msg_search_omni_kind_visibility CHECK (
                 (space_key <> 'omnichannel' AND message_kind IS NULL AND message_visibility = 'internal_team')
                 OR (space_key = 'omnichannel' AND message_kind IS NOT NULL AND (
                     (message_kind = 'internal_whisper' AND message_visibility = 'internal_whisper')
@@ -74,19 +74,19 @@ final class EntityDiscussionsSchema
     public function uninstall(): void
     {
         DB::unprepared(<<<'SQL'
-            DROP POLICY entity_discussions_search_read ON comms.msg_search_index;
-            DROP POLICY entity_discussions_search_insert ON comms.msg_search_index;
-            DROP POLICY omnichannel_search_insert ON comms.msg_search_index;
-            ALTER TABLE comms.msg_search_index DROP COLUMN message_kind;
-            DROP TABLE comms.msg_entity_subscriptions;
-            DROP TABLE comms.msg_entity_channels;
+            DROP POLICY entity_discussions_search_read ON messenger.msg_search_index;
+            DROP POLICY entity_discussions_search_insert ON messenger.msg_search_index;
+            DROP POLICY omnichannel_search_insert ON messenger.msg_search_index;
+            ALTER TABLE messenger.msg_search_index DROP COLUMN message_kind;
+            DROP TABLE messenger.msg_entity_subscriptions;
+            DROP TABLE messenger.msg_entity_channels;
             SQL);
     }
 
     private function installPolicies(string $table): void
     {
-        $roles = 'comms_social_runtime, comms_social_worker';
-        $maintenance = 'comms_social_maintenance, comms_social_migrator';
+        $roles = 'messenger_runtime, messenger_worker';
+        $maintenance = 'messenger_maintenance, messenger_migrator';
         $visible = self::visibleCompany();
         $active = self::activeCompany();
         $system = "(SELECT NULLIF(pg_catalog.current_setting('flexcrm.account_id', true), '')::uuid) IS NOT NULL
@@ -108,20 +108,20 @@ final class EntityDiscussionsSchema
 
     private function installSearchPolicies(): void
     {
-        $roles = 'comms_social_runtime, comms_social_worker';
+        $roles = 'messenger_runtime, messenger_worker';
         $entity = self::activeCompany()." AND space_key = 'entity_discussions'
-            AND EXISTS (SELECT 1 FROM comms.msg_entity_channels AS channel
+            AND EXISTS (SELECT 1 FROM messenger.msg_entity_channels AS channel
                 WHERE channel.company_id = msg_search_index.company_id
                   AND channel.chatom_channel_id = msg_search_index.chatom_channel_id
                   AND channel.entity_type = msg_search_index.entity_type
                   AND channel.entity_id = msg_search_index.entity_id AND channel.status = 'active')";
         $omni = self::activeCompany()." AND space_key = 'omnichannel'
-            AND EXISTS (SELECT 1 FROM comms.msg_omnichannel_bindings AS binding
+            AND EXISTS (SELECT 1 FROM messenger.msg_omnichannel_bindings AS binding
                 WHERE binding.company_id = msg_search_index.company_id
                   AND binding.chatom_channel_id = msg_search_index.chatom_channel_id)";
-        DB::unprepared("CREATE POLICY entity_discussions_search_read ON comms.msg_search_index FOR SELECT TO {$roles} USING ({$entity});
-            CREATE POLICY entity_discussions_search_insert ON comms.msg_search_index FOR INSERT TO {$roles} WITH CHECK ({$entity});
-            CREATE POLICY omnichannel_search_insert ON comms.msg_search_index FOR INSERT TO {$roles} WITH CHECK ({$omni});");
+        DB::unprepared("CREATE POLICY entity_discussions_search_read ON messenger.msg_search_index FOR SELECT TO {$roles} USING ({$entity});
+            CREATE POLICY entity_discussions_search_insert ON messenger.msg_search_index FOR INSERT TO {$roles} WITH CHECK ({$entity});
+            CREATE POLICY omnichannel_search_insert ON messenger.msg_search_index FOR INSERT TO {$roles} WITH CHECK ({$omni});");
     }
 
     private static function activeCompany(): string

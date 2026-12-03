@@ -44,7 +44,7 @@ final class RealtimeAudienceFunction
                 )
             $$;
             REVOKE ALL ON FUNCTION audit.can_subscribe_realtime_scope_v1(text, uuid) FROM PUBLIC;
-            GRANT EXECUTE ON FUNCTION audit.can_subscribe_realtime_scope_v1(text, uuid) TO comms_social_runtime;
+            GRANT EXECUTE ON FUNCTION audit.can_subscribe_realtime_scope_v1(text, uuid) TO messenger_runtime;
             ALTER FUNCTION audit.can_subscribe_realtime_scope_v1(text, uuid) OWNER TO org_tree_reader;
             REVOKE CREATE ON SCHEMA audit FROM org_tree_reader;
             SQL);

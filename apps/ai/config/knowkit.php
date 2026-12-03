@@ -65,8 +65,8 @@ return [
         ],
         'role_cohorts' => [
             'default' => [
-                'crm_get_entity_summary', 'crm_get_timeline', 'crm_search_entities',
-                'crm_check_duplicates', 'crm_get_analytics',
+                'sales_get_entity_summary', 'sales_get_timeline', 'sales_search_entities',
+                'sales_check_duplicates', 'sales_get_analytics',
             ],
         ],
     ],

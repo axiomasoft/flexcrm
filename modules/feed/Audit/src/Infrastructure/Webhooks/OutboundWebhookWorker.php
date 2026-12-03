@@ -19,7 +19,7 @@ final readonly class OutboundWebhookWorker
     public function consume(string $worker, int $limit = 10): int
     {
         $db = $this->database->connection('pgsql');
-        if (!in_array($db->getConfig('username'), ['feed_worker', 'comms_social_worker'], true)) {
+        if (!in_array($db->getConfig('username'), ['feed_worker', 'feed_worker'], true)) {
             throw new LogicException('Webhook consumption requires the Feed worker role.');
         }
 

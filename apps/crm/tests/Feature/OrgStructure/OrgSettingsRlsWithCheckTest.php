@@ -14,16 +14,16 @@ use FlexChassis\Testing\GuardedPostgresProvisioner;
 use FlexChassis\Testing\PostgresAdmin;
 use FlexChassis\Testing\TestGuardConfig;
 use FlexChassis\Testing\TestRunJournal;
-use FlexCrm\Modules\OrgStructure\Application\OrgSettingsCascadeService;
-use FlexCrm\Modules\OrgStructure\Application\Ports\OrgSettingsRepositoryPort;
-use FlexCrm\Modules\OrgStructure\Application\Ports\OrgTransactionPort;
-use FlexCrm\Modules\OrgStructure\Contracts\Data\OrgActorContext;
-use FlexCrm\Modules\OrgStructure\Contracts\Exceptions\OrgValidationException;
-use FlexCrm\Modules\OrgStructure\Domain\OrgIdentifier;
-use FlexCrm\Modules\OrgStructure\Infrastructure\Cache\TenantRedisSettingsCache;
-use FlexCrm\Modules\OrgStructure\Infrastructure\Security\SodiumSettingsCipher;
-use FlexCrm\Modules\OrgStructure\Infrastructure\Settings\ConfigSettingManifestDefaults;
-use FlexCrm\Modules\OrgStructure\Infrastructure\UuidV7Generator;
+use FlexCrm\Modules\Organization\Application\OrgSettingsCascadeService;
+use FlexCrm\Modules\Organization\Application\Ports\OrgSettingsRepositoryPort;
+use FlexCrm\Modules\Organization\Application\Ports\OrgTransactionPort;
+use FlexCrm\Modules\Organization\Contracts\Data\OrgActorContext;
+use FlexCrm\Modules\Organization\Contracts\Exceptions\OrgValidationException;
+use FlexCrm\Modules\Organization\Domain\OrgIdentifier;
+use FlexCrm\Modules\Organization\Infrastructure\Cache\TenantRedisSettingsCache;
+use FlexCrm\Modules\Organization\Infrastructure\Security\SodiumSettingsCipher;
+use FlexCrm\Modules\Organization\Infrastructure\Settings\ConfigSettingManifestDefaults;
+use FlexCrm\Modules\Organization\Infrastructure\UuidV7Generator;
 use FlexCrm\Modules\Provisioning\Infrastructure\Postgres\ClusterRoleBootstrapper;
 use Illuminate\Contracts\Cache\Repository as CacheRepository;
 use Illuminate\Contracts\Cache\Store;
@@ -40,7 +40,7 @@ require_once dirname(__DIR__, 5).'/packages/runtime/src/bootstrap.php';
 
 spl_autoload_register(static function (string $class): void {
     $roots = [
-        'FlexCrm\\Modules\\OrgStructure\\' => dirname(__DIR__, 5).'/modules/crm/OrgStructure/src/',
+        'FlexCrm\Modules\Organization\\' => dirname(__DIR__, 5).'/modules/crm/Organization/src/',
         'FlexCrm\\Modules\\Provisioning\\' => dirname(__DIR__, 5).'/modules/central/Provisioning/src/',
         'FlexCrm\\DbVerify\\' => dirname(__DIR__, 5).'/tools/db-verify/src/',
     ];
@@ -309,7 +309,7 @@ final class OrgSettingsRlsWithCheckTest extends TestCase
     #[Group('unit')]
     public function test_service_provider_is_at_most_80_lines_and_performs_zero_io(): void
     {
-        $providerPath = dirname(__DIR__, 5).'/modules/crm/OrgStructure/src/Infrastructure/OrgStructureServiceProvider.php';
+        $providerPath = dirname(__DIR__, 5).'/modules/crm/Organization/src/Infrastructure/OrgStructureServiceProvider.php';
         $lines = file($providerPath, FILE_IGNORE_NEW_LINES);
         self::assertIsArray($lines);
         self::assertLessThanOrEqual(80, count($lines));

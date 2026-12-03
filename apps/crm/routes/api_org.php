@@ -3,15 +3,15 @@
 declare(strict_types=1);
 
 use App\Http\Middleware\EnsureFeatureLicensed;
-use FlexCrm\Modules\OrgStructure\Presentation\Http\Controllers\AuthContextController;
-use FlexCrm\Modules\OrgStructure\Presentation\Http\Controllers\AuthTokenController;
-use FlexCrm\Modules\OrgStructure\Presentation\Http\Controllers\CompanyController;
-use FlexCrm\Modules\OrgStructure\Presentation\Http\Controllers\DepartmentController;
-use FlexCrm\Modules\OrgStructure\Presentation\Http\Controllers\GlobalSearchController;
-use FlexCrm\Modules\OrgStructure\Presentation\Http\Controllers\InvitationController;
-use FlexCrm\Modules\OrgStructure\Presentation\Http\Controllers\MemberController;
-use FlexCrm\Modules\OrgStructure\Presentation\Http\Controllers\OrgSettingsController;
-use FlexCrm\Modules\OrgStructure\Presentation\Http\Requests\OrgHttpBoundary;
+use FlexCrm\Modules\Organization\Presentation\Http\Controllers\AuthContextController;
+use FlexCrm\Modules\Organization\Presentation\Http\Controllers\AuthTokenController;
+use FlexCrm\Modules\Organization\Presentation\Http\Controllers\CompanyController;
+use FlexCrm\Modules\Organization\Presentation\Http\Controllers\DepartmentController;
+use FlexCrm\Modules\Organization\Presentation\Http\Controllers\GlobalSearchController;
+use FlexCrm\Modules\Organization\Presentation\Http\Controllers\InvitationController;
+use FlexCrm\Modules\Organization\Presentation\Http\Controllers\MemberController;
+use FlexCrm\Modules\Organization\Presentation\Http\Controllers\OrgSettingsController;
+use FlexCrm\Modules\Organization\Presentation\Http\Requests\OrgHttpBoundary;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('api/v1')->name('org.')->middleware(['api', OrgHttpBoundary::class])->group(static function (): void {

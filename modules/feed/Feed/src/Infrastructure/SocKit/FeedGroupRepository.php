@@ -55,13 +55,13 @@ final readonly class FeedGroupRepository implements FeedGroupStoragePort
         );
         $group = new GroupIdentity(new InstallationRef($access->accountId()), $surface);
         $now = $db->raw('statement_timestamp()');
-        $db->table('social.sck_groups')->insert($group->columns() + [
+        $db->table('feed.sck_groups')->insert($group->columns() + [
             'id' => $groupId, 'surface_digest' => $group->digest(), 'name' => $name, 'visibility' => 'private',
             'join_policy' => 'invite', 'revision' => 1, 'membership_generation' => 1, 'created_at' => $now, 'updated_at' => $now,
         ]);
 
         $member = new MemberIdentity($groupId, new ActorRef('user', $access->actorId()));
-        $db->table('social.sck_group_members')->insert($member->columns() + [
+        $db->table('feed.sck_group_members')->insert($member->columns() + [
             'id' => Uuid::uuid7()->toString(), 'actor_digest' => $member->digest(), 'state' => 'active',
             'role' => 'owner', 'revision' => 1, 'created_at' => $now, 'updated_at' => $now,
         ]);
@@ -80,8 +80,8 @@ final readonly class FeedGroupRepository implements FeedGroupStoragePort
 
         $rows = $db->select(<<<SQL
             SELECT g.id::text AS group_id, g.name, count(m.id)::int AS member_count
-            FROM social.sck_groups g
-            LEFT JOIN social.sck_group_members m ON m.group_id = g.id AND m.state = 'active'
+            FROM feed.sck_groups g
+            LEFT JOIN feed.sck_group_members m ON m.group_id = g.id AND m.state = 'active'
             WHERE g.installation = ?::uuid {$cursorSql}
             GROUP BY g.id, g.name
             ORDER BY g.id ASC
@@ -100,7 +100,7 @@ final readonly class FeedGroupRepository implements FeedGroupStoragePort
         $db = $this->database->connection();
         $now = $db->raw('statement_timestamp()');
         if ($action === 'remove') {
-            $db->table('social.sck_group_members')
+            $db->table('feed.sck_group_members')
                 ->where('group_id', $groupId)
                 ->where('actor_id', $memberUserId)
                 ->update(['state' => 'removed', 'updated_at' => $now]);
@@ -109,7 +109,7 @@ final readonly class FeedGroupRepository implements FeedGroupStoragePort
         }
 
         $member = new MemberIdentity($groupId, new ActorRef('user', $memberUserId));
-        $db->table('social.sck_group_members')->upsert(
+        $db->table('feed.sck_group_members')->upsert(
             $member->columns() + [
                 'id' => Uuid::uuid7()->toString(),
                 'actor_digest' => $member->digest(),

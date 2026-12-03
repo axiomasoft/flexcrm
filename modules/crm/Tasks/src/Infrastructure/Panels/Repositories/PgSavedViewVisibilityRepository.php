@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Tasks\Infrastructure\Panels\Repositories;
 
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexCrm\Modules\AccessControl\Application\Ports\ResourceAclRepositoryPort;
-use FlexCrm\Modules\AccessControl\Application\SixStageAccessPipeline;
-use FlexCrm\Modules\AccessControl\Contracts\PreparedAuthorization;
-use FlexCrm\Modules\OrgStructure\Application\Ports\DepartmentRepositoryPort;
+use FlexCrm\Modules\Access\Application\Ports\ResourceAclRepositoryPort;
+use FlexCrm\Modules\Access\Application\SixStageAccessPipeline;
+use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
+use FlexCrm\Modules\Organization\Application\Ports\DepartmentRepositoryPort;
 use FlexCrm\Modules\Tasks\Application\SavedView\SavedViewVisibilityPort;
 use FlexCrm\Modules\Tasks\Domain\SavedView\SavedViewTarget;
 use FlexCrm\Modules\Tasks\Domain\SavedView\SavedViewVisibility;

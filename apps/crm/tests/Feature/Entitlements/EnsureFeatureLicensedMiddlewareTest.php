@@ -9,9 +9,9 @@ use FlexChassis\Kernel\Entitlements\RequiresEntitlement;
 use FlexCrm\ControlPlane\Tests\Feature\Entitlements\DownSnapshotWire;
 use FlexCrm\ControlPlane\Tests\Feature\Entitlements\SnapshotRedisDouble;
 use FlexCrm\ControlPlane\Tests\Feature\Entitlements\SnapshotTestKeys;
-use FlexCrm\Modules\OrgStructure\Infrastructure\Entitlements\TenantEntitlementCacheRepository;
-use FlexCrm\Modules\OrgStructure\Infrastructure\Entitlements\ThreeTierEntitlementResolver;
-use FlexCrm\Modules\OrgStructure\Presentation\Http\Requests\OrgAccessProof;
+use FlexCrm\Modules\Organization\Infrastructure\Entitlements\TenantEntitlementCacheRepository;
+use FlexCrm\Modules\Organization\Infrastructure\Entitlements\ThreeTierEntitlementResolver;
+use FlexCrm\Modules\Organization\Presentation\Http\Requests\OrgAccessProof;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Route;
 use PHPUnit\Framework\TestCase;
@@ -20,8 +20,8 @@ use Symfony\Component\HttpFoundation\Response;
 $root = dirname(__DIR__, 5);
 require_once $root.'/apps/central/tests/Feature/Entitlements/Ed25519SnapshotCryptoAndStalenessTest.php';
 require_once $root.'/apps/crm/app/Http/Middleware/EnsureFeatureLicensed.php';
-require_once $root.'/modules/crm/OrgStructure/src/Presentation/Http/Requests/OrgAccessProof.php';
-require_once $root.'/modules/crm/OrgStructure/src/Presentation/Http/Requests/OrgProblem.php';
+require_once $root.'/modules/crm/Organization/src/Presentation/Http/Requests/OrgAccessProof.php';
+require_once $root.'/modules/crm/Organization/src/Presentation/Http/Requests/OrgProblem.php';
 
 final class EnsureFeatureLicensedMiddlewareTest extends TestCase
 {

@@ -7,7 +7,7 @@ paths:
     get:
       operationId: listProjectRecords
       summary: List project records
-      x-azguard: {permissions: [tsk.project.manage], transaction_level: 0}
+      x-azguard: {permissions: [projects.project.manage], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       parameters:
       - {name: after, in: query, required: false, schema: {type: string, format: uuid}}
@@ -34,7 +34,7 @@ paths:
     post:
       operationId: createProject
       summary: Create project
-      x-azguard: {permissions: [tsk.project.manage], transaction_level: 0}
+      x-azguard: {permissions: [projects.project.manage], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       parameters:
       - {$ref: '#/components/parameters/IdempotencyKey'}
@@ -87,7 +87,7 @@ paths:
     get:
       operationId: getProject
       summary: Get project
-      x-azguard: {permissions: [tsk.project.manage], transaction_level: 0}
+      x-azguard: {permissions: [projects.project.manage], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -111,7 +111,7 @@ paths:
     patch:
       operationId: updateProject
       summary: Update project
-      x-azguard: {permissions: [tsk.project.manage], transaction_level: 0}
+      x-azguard: {permissions: [projects.project.manage], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -156,7 +156,7 @@ paths:
     delete:
       operationId: deleteProject
       summary: Delete project
-      x-azguard: {permissions: [tsk.project.manage], transaction_level: 0}
+      x-azguard: {permissions: [projects.project.manage], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -175,7 +175,7 @@ paths:
     get:
       operationId: listTaskStageRecords
       summary: List task stage records
-      x-azguard: {permissions: [tsk.project.manage], transaction_level: 0}
+      x-azguard: {permissions: [projects.project.manage], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       parameters:
       - {name: after, in: query, required: false, schema: {type: string, format: uuid}}
@@ -202,7 +202,7 @@ paths:
     post:
       operationId: createTaskStage
       summary: Create task stage
-      x-azguard: {permissions: [tsk.project.manage], transaction_level: 0}
+      x-azguard: {permissions: [projects.project.manage], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       parameters:
       - {$ref: '#/components/parameters/IdempotencyKey'}
@@ -257,7 +257,7 @@ paths:
     get:
       operationId: getTaskStage
       summary: Get task stage
-      x-azguard: {permissions: [tsk.project.manage], transaction_level: 0}
+      x-azguard: {permissions: [projects.project.manage], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -281,7 +281,7 @@ paths:
     patch:
       operationId: updateTaskStage
       summary: Update task stage
-      x-azguard: {permissions: [tsk.project.manage], transaction_level: 0}
+      x-azguard: {permissions: [projects.project.manage], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -328,7 +328,7 @@ paths:
     delete:
       operationId: deleteTaskStage
       summary: Delete task stage
-      x-azguard: {permissions: [tsk.project.manage], transaction_level: 0}
+      x-azguard: {permissions: [projects.project.manage], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -347,7 +347,7 @@ paths:
     get:
       operationId: listSprintRecords
       summary: List sprint records
-      x-azguard: {permissions: [tsk.project.manage], transaction_level: 0}
+      x-azguard: {permissions: [projects.project.manage], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       parameters:
       - {name: after, in: query, required: false, schema: {type: string, format: uuid}}
@@ -374,7 +374,7 @@ paths:
     post:
       operationId: createSprint
       summary: Create sprint
-      x-azguard: {permissions: [tsk.project.manage], transaction_level: 0}
+      x-azguard: {permissions: [projects.project.manage], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       parameters:
       - {$ref: '#/components/parameters/IdempotencyKey'}
@@ -420,7 +420,7 @@ paths:
     get:
       operationId: getSprint
       summary: Get sprint
-      x-azguard: {permissions: [tsk.project.manage], transaction_level: 0}
+      x-azguard: {permissions: [projects.project.manage], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -444,7 +444,7 @@ paths:
     patch:
       operationId: updateSprint
       summary: Update sprint
-      x-azguard: {permissions: [tsk.project.manage], transaction_level: 0}
+      x-azguard: {permissions: [projects.project.manage], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -482,7 +482,7 @@ paths:
     delete:
       operationId: deleteSprint
       summary: Delete sprint
-      x-azguard: {permissions: [tsk.project.manage], transaction_level: 0}
+      x-azguard: {permissions: [projects.project.manage], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -501,7 +501,7 @@ paths:
     get:
       operationId: listTaskTypeRecords
       summary: List task type records
-      x-azguard: {permissions: [tsk.project.manage], transaction_level: 0}
+      x-azguard: {permissions: [projects.project.manage], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       parameters:
       - {name: after, in: query, required: false, schema: {type: string, format: uuid}}
@@ -528,7 +528,7 @@ paths:
     post:
       operationId: createTaskType
       summary: Create task type
-      x-azguard: {permissions: [tsk.project.manage], transaction_level: 0}
+      x-azguard: {permissions: [projects.project.manage], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       parameters:
       - {$ref: '#/components/parameters/IdempotencyKey'}
@@ -574,7 +574,7 @@ paths:
     get:
       operationId: getTaskType
       summary: Get task type
-      x-azguard: {permissions: [tsk.project.manage], transaction_level: 0}
+      x-azguard: {permissions: [projects.project.manage], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -598,7 +598,7 @@ paths:
     patch:
       operationId: updateTaskType
       summary: Update task type
-      x-azguard: {permissions: [tsk.project.manage], transaction_level: 0}
+      x-azguard: {permissions: [projects.project.manage], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -636,7 +636,7 @@ paths:
     delete:
       operationId: deleteTaskType
       summary: Delete task type
-      x-azguard: {permissions: [tsk.project.manage], transaction_level: 0}
+      x-azguard: {permissions: [projects.project.manage], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -655,7 +655,7 @@ paths:
     get:
       operationId: listTaskRecords
       summary: List task records
-      x-azguard: {permissions: [tsk.task.view], transaction_level: 0}
+      x-azguard: {permissions: [tasks.task.view], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       parameters:
       - {name: after, in: query, required: false, schema: {type: string, format: uuid}}
@@ -682,7 +682,7 @@ paths:
     post:
       operationId: createTask
       summary: Create task
-      x-azguard: {permissions: [tsk.task.create], transaction_level: 0}
+      x-azguard: {permissions: [tasks.task.create], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       parameters:
       - {$ref: '#/components/parameters/IdempotencyKey'}
@@ -753,7 +753,7 @@ paths:
     get:
       operationId: getTask
       summary: Get task
-      x-azguard: {permissions: [tsk.task.view], transaction_level: 0}
+      x-azguard: {permissions: [tasks.task.view], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -777,7 +777,7 @@ paths:
     patch:
       operationId: updateTask
       summary: Update task
-      x-azguard: {permissions: [tsk.task.edit], transaction_level: 0}
+      x-azguard: {permissions: [tasks.task.edit], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -849,7 +849,7 @@ paths:
     delete:
       operationId: deleteTask
       summary: Delete task
-      x-azguard: {permissions: [tsk.task.delete], transaction_level: 0}
+      x-azguard: {permissions: [tasks.task.delete], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -878,7 +878,7 @@ paths:
     post:
       operationId: startTask
       summary: Start task
-      x-azguard: {permissions: [tsk.task.edit], transaction_level: 0}
+      x-azguard: {permissions: [tasks.task.edit], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -914,7 +914,7 @@ paths:
     post:
       operationId: pauseTask
       summary: Pause task
-      x-azguard: {permissions: [tsk.task.edit], transaction_level: 0}
+      x-azguard: {permissions: [tasks.task.edit], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -950,7 +950,7 @@ paths:
     post:
       operationId: resumeTask
       summary: Resume task
-      x-azguard: {permissions: [tsk.task.edit], transaction_level: 0}
+      x-azguard: {permissions: [tasks.task.edit], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -987,7 +987,7 @@ paths:
       operationId: submitTask
       summary: Submit task
       description: Only the assignee may perform this transition.
-      x-azguard: {permissions: [tsk.task.submit], transaction_level: 0}
+      x-azguard: {permissions: [tasks.task.submit], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -1023,7 +1023,7 @@ paths:
     post:
       operationId: acceptTask
       summary: Accept task
-      x-azguard: {permissions: [tsk.task.accept], transaction_level: 0}
+      x-azguard: {permissions: [tasks.task.accept], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -1059,7 +1059,7 @@ paths:
     post:
       operationId: rejectTask
       summary: Reject task
-      x-azguard: {permissions: [tsk.task.accept], transaction_level: 0}
+      x-azguard: {permissions: [tasks.task.accept], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -1098,7 +1098,7 @@ paths:
       operationId: completeTask
       summary: Complete task
       description: Only the assignee may perform this transition.
-      x-azguard: {permissions: [tsk.task.complete], transaction_level: 0}
+      x-azguard: {permissions: [tasks.task.complete], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -1134,7 +1134,7 @@ paths:
     post:
       operationId: cancelTask
       summary: Cancel task
-      x-azguard: {permissions: [tsk.task.edit], transaction_level: 0}
+      x-azguard: {permissions: [tasks.task.edit], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -1170,7 +1170,7 @@ paths:
     post:
       operationId: addTaskCoassignees
       summary: Add task coassignees
-      x-azguard: {permissions: [tsk.task.edit], transaction_level: 0}
+      x-azguard: {permissions: [tasks.task.edit], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -1207,7 +1207,7 @@ paths:
     delete:
       operationId: removeTaskCoassignees
       summary: Remove task coassignees
-      x-azguard: {permissions: [tsk.task.edit], transaction_level: 0}
+      x-azguard: {permissions: [tasks.task.edit], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -1227,7 +1227,7 @@ paths:
     post:
       operationId: addTaskWatchers
       summary: Add task watchers
-      x-azguard: {permissions: [tsk.task.edit], transaction_level: 0}
+      x-azguard: {permissions: [tasks.task.edit], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -1264,7 +1264,7 @@ paths:
     delete:
       operationId: removeTaskWatchers
       summary: Remove task watchers
-      x-azguard: {permissions: [tsk.task.edit], transaction_level: 0}
+      x-azguard: {permissions: [tasks.task.edit], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -1284,7 +1284,7 @@ paths:
     post:
       operationId: addTaskChecklist
       summary: Add task checklist
-      x-azguard: {permissions: [tsk.task.edit], transaction_level: 0}
+      x-azguard: {permissions: [tasks.task.edit], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -1322,7 +1322,7 @@ paths:
     delete:
       operationId: removeTaskChecklist
       summary: Remove task checklist
-      x-azguard: {permissions: [tsk.task.edit], transaction_level: 0}
+      x-azguard: {permissions: [tasks.task.edit], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -1342,7 +1342,7 @@ paths:
     post:
       operationId: addTaskDependencies
       summary: Add task dependencies
-      x-azguard: {permissions: [tsk.task.edit], transaction_level: 0}
+      x-azguard: {permissions: [tasks.task.edit], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       x-tariff: {exempts_super_admin: false, feature_key: tasks.recurrence_dependencies_kpi}
       parameters:
@@ -1383,7 +1383,7 @@ paths:
     delete:
       operationId: removeTaskDependencies
       summary: Remove task dependencies
-      x-azguard: {permissions: [tsk.task.edit], transaction_level: 0}
+      x-azguard: {permissions: [tasks.task.edit], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       x-tariff: {exempts_super_admin: false, feature_key: tasks.recurrence_dependencies_kpi}
       parameters:
@@ -1403,7 +1403,7 @@ paths:
     post:
       operationId: toggleTaskChecklistItem
       summary: Toggle task checklist item
-      x-azguard: {permissions: [tsk.task.edit], transaction_level: 0}
+      x-azguard: {permissions: [tasks.task.edit], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -1441,7 +1441,7 @@ paths:
     post:
       operationId: startTaskTimer
       summary: Start task timer
-      x-azguard: {permissions: [tsk.task.edit], transaction_level: 0}
+      x-azguard: {permissions: [tasks.task.edit], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -1477,7 +1477,7 @@ paths:
     post:
       operationId: stopTaskTimer
       summary: Stop task timer
-      x-azguard: {permissions: [tsk.task.edit], transaction_level: 0}
+      x-azguard: {permissions: [tasks.task.edit], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -1504,7 +1504,7 @@ paths:
     get:
       operationId: getTaskPerformance
       summary: Get task performance
-      x-azguard: {permissions: [tsk.task.view], transaction_level: 0}
+      x-azguard: {permissions: [tasks.task.view], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       x-tariff: {exempts_super_admin: false, feature_key: tasks.recurrence_dependencies_kpi}
       parameters:
@@ -1530,7 +1530,7 @@ paths:
     get:
       operationId: listTaskTemplateRecords
       summary: List task template records
-      x-azguard: {permissions: [tsk.project.manage], transaction_level: 0}
+      x-azguard: {permissions: [projects.project.manage], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       parameters:
       - {name: after, in: query, required: false, schema: {type: string, format: uuid}}
@@ -1557,7 +1557,7 @@ paths:
     post:
       operationId: createTaskTemplate
       summary: Create task template
-      x-azguard: {permissions: [tsk.project.manage], transaction_level: 0}
+      x-azguard: {permissions: [projects.project.manage], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       x-tariff: {exempts_super_admin: false, quota_key: tasks.templates.max, feature_key: tasks.processes.enabled}
       parameters:
@@ -1627,7 +1627,7 @@ paths:
     get:
       operationId: getTaskTemplate
       summary: Get task template
-      x-azguard: {permissions: [tsk.project.manage], transaction_level: 0}
+      x-azguard: {permissions: [projects.project.manage], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -1651,7 +1651,7 @@ paths:
     patch:
       operationId: updateTaskTemplate
       summary: Update task template
-      x-azguard: {permissions: [tsk.project.manage], transaction_level: 0}
+      x-azguard: {permissions: [projects.project.manage], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -1713,7 +1713,7 @@ paths:
     delete:
       operationId: deleteTaskTemplate
       summary: Delete task template
-      x-azguard: {permissions: [tsk.project.manage], transaction_level: 0}
+      x-azguard: {permissions: [projects.project.manage], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -1742,7 +1742,7 @@ paths:
     post:
       operationId: instantiateTaskTemplate
       summary: Instantiate task template
-      x-azguard: {permissions: [tsk.project.manage, tsk.task.create], transaction_level: 0}
+      x-azguard: {permissions: [projects.project.manage, tasks.task.create], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -1780,7 +1780,7 @@ paths:
     get:
       operationId: listRecurrenceRuleRecords
       summary: List recurrence rule records
-      x-azguard: {permissions: [tsk.task.view], transaction_level: 0}
+      x-azguard: {permissions: [tasks.task.view], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       x-tariff: {exempts_super_admin: false, feature_key: tasks.recurrence_dependencies_kpi}
       parameters:
@@ -1807,7 +1807,7 @@ paths:
     post:
       operationId: createRecurrenceRule
       summary: Create recurrence rule
-      x-azguard: {permissions: [tsk.task.create], transaction_level: 0}
+      x-azguard: {permissions: [tasks.task.create], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       x-tariff: {exempts_super_admin: false, feature_key: tasks.recurrence_dependencies_kpi}
       parameters:
@@ -1866,7 +1866,7 @@ paths:
     get:
       operationId: getRecurrenceRule
       summary: Get recurrence rule
-      x-azguard: {permissions: [tsk.task.view], transaction_level: 0}
+      x-azguard: {permissions: [tasks.task.view], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       x-tariff: {exempts_super_admin: false, feature_key: tasks.recurrence_dependencies_kpi}
       parameters:
@@ -1890,7 +1890,7 @@ paths:
     patch:
       operationId: updateRecurrenceRule
       summary: Update recurrence rule
-      x-azguard: {permissions: [tsk.task.edit], transaction_level: 0}
+      x-azguard: {permissions: [tasks.task.edit], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       x-tariff: {exempts_super_admin: false, feature_key: tasks.recurrence_dependencies_kpi}
       parameters:
@@ -1939,7 +1939,7 @@ paths:
     delete:
       operationId: deleteRecurrenceRule
       summary: Delete recurrence rule
-      x-azguard: {permissions: [tsk.task.delete], transaction_level: 0}
+      x-azguard: {permissions: [tasks.task.delete], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       x-tariff: {exempts_super_admin: false, feature_key: tasks.recurrence_dependencies_kpi}
       parameters:

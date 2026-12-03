@@ -6,9 +6,9 @@ namespace FlexCrm\Verticals\Construction\Infrastructure\Eloquent;
 
 use Closure;
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexCrm\Modules\AccessControl\Contracts\AccessPipelinePort;
-use FlexCrm\Modules\AccessControl\Contracts\FieldPolicyEnforcerPort;
-use FlexCrm\Modules\AccessControl\Contracts\PreparedAuthorization;
+use FlexCrm\Modules\Access\Contracts\AccessPipelinePort;
+use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcerPort;
+use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
 use FlexCrm\Modules\VerticalHost\Contracts\VerticalTombstoneResolverPort;
 use FlexCrm\Verticals\Construction\Contracts\ConstructionQueryPort;
 use FlexCrm\Verticals\Construction\Domain\SubcontractorDtoStripper;

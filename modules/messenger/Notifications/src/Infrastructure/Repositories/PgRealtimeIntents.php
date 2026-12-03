@@ -122,7 +122,7 @@ final readonly class PgRealtimeIntents implements RealtimeIntents
         $db = $this->database->connection('pgsql');
         if (!$scope->verifyBinding || $scope->binding === null || $scope->gucPrefix !== 'flexcrm'
             || $scope->scopeGucNoun !== 'company' || !$scope->scopeMode->isSystem()
-            || $db->getConfig('username') !== 'comms_social_worker') {
+            || $db->getConfig('username') !== 'messenger_worker') {
             throw new LogicException('Realtime intents require the bound Comms worker.');
         }
 
@@ -132,6 +132,6 @@ final readonly class PgRealtimeIntents implements RealtimeIntents
     /** @return array{string, string} */
     private static function table(bool $notification): array
     {
-        return $notification ? ['audit.ntf_realtime_delivery_intents', 'state'] : ['comms.msg_realtime_publish_intents', 'status'];
+        return $notification ? ['notifications.ntf_realtime_delivery_intents', 'state'] : ['messenger.msg_realtime_publish_intents', 'status'];
     }
 }

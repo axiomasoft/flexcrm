@@ -1,12 +1,12 @@
 {
-    "name": "flexcrm/knowledge-rag",
+    "name": "flexcrm/mod-knowledge-rag",
     "description": "Tenant-isolated knowledge retrieval for FlexCRM AI",
     "type": "library",
     "license": "proprietary",
     "require": {
         "php": "^8.6",
-        "flexcrm/mcp-hub": "^1.0",
-        "knowkit/core": "0.1.0"
+        "knowkit/core": "0.1.0",
+        "flexcrm/mod-mcp-hub": "^1.0"
     },
     "autoload": {
         "psr-4": {

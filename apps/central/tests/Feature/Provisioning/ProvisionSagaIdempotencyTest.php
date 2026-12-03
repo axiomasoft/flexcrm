@@ -91,7 +91,7 @@ final class ProvisionSagaIdempotencyTest extends TestCase
             $float = str_replace('"org.seats.max":1', '"org.seats.max":1.5', $invalidInteger->getContent());
             $duplicate = str_replace('"name":"Example"', '"name":"Example","na\\u006de":"Duplicate"', $json);
             $badDigest = clone $request;
-            $badDigest->headers->set('X-FlexCrm-Content-Digest', 'jcs-sha256-v1:'.str_repeat('0', 64));
+            $badDigest->headers->set('FlexCrm-Content-Digest', 'jcs-sha256-v1:'.str_repeat('0', 64));
             $noMtls = clone $request;
             $noMtls->server->remove('SSL_CLIENT_VERIFY');
             $noMtls->headers->set('SSL_CLIENT_VERIFY', 'SUCCESS');

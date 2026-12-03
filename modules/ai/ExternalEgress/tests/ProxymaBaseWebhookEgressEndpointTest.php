@@ -124,7 +124,7 @@ final class ProxymaBaseWebhookEgressEndpointTest extends ServiceComponentTestCas
         self::assertSame(200, $first->status);
         self::assertFalse($first->replayed);
         $receipt = (array) $first->data;
-        self::assertSame($payload['headers']['X-FlexCrm-Delivery-Id'], $receipt['delivery_id']);
+        self::assertSame($payload['headers']['FlexCrm-Delivery-Id'], $receipt['delivery_id']);
         self::assertSame(204, $receipt['http_status']);
         self::assertSame(self::PIN, $receipt['pinned_ip']);
         self::assertFalse($receipt['replayed']);
@@ -190,7 +190,7 @@ final class ProxymaBaseWebhookEgressEndpointTest extends ServiceComponentTestCas
                     self::assertSame(0, $options[CURLOPT_MAXREDIRS]);
                     self::assertTrue($options[CURLOPT_SSL_VERIFYPEER]);
                     self::assertSame(2, $options[CURLOPT_SSL_VERIFYHOST]);
-                    foreach (['X-FlexCrm-Delivery-Id', 'X-FlexCrm-Webhook-Timestamp', 'X-FlexCrm-Signature'] as $header) {
+                    foreach (['FlexCrm-Delivery-Id', 'FlexCrm-Webhook-Timestamp', 'FlexCrm-Signature'] as $header) {
                         self::assertContains(strtolower($header).': '.$sentHeaders[$header], $options[CURLOPT_HTTPHEADER]);
                     }
                     return AttemptResult::delivered(new ResponseDescriptor($status, $responseHeaders, new RawResponseBody(''), 0, 0));
@@ -248,9 +248,9 @@ final class ProxymaBaseWebhookEgressEndpointTest extends ServiceComponentTestCas
         return [
             'subscription_id' => (string) Str::uuid7(), 'target_url' => $url, 'body_base64' => base64_encode('{}'),
             'headers' => [
-                'X-FlexCrm-Delivery-Id' => (string) Str::uuid7(), 'X-FlexCrm-Webhook-Timestamp' => $timestamp,
-                'X-FlexCrm-Signature' => 't='.$timestamp.',v1='.str_repeat('a', 64),
-                'X-FlexCrm-Event-Type' => 'test.event', 'X-FlexCrm-Event-Id' => (string) Str::uuid7(), 'traceparent' => self::TRACE,
+                'FlexCrm-Delivery-Id' => (string) Str::uuid7(), 'FlexCrm-Webhook-Timestamp' => $timestamp,
+                'FlexCrm-Signature' => 't='.$timestamp.',v1='.str_repeat('a', 64),
+                'FlexCrm-Event-Type' => 'test.event', 'FlexCrm-Event-Id' => (string) Str::uuid7(), 'traceparent' => self::TRACE,
             ],
         ];
     }

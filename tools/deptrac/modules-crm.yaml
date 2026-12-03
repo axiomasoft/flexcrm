@@ -2,45 +2,49 @@ deptrac:
   paths:
     - ../../modules/crm
     - ../../modules/verticals
-  exclude_files:
-    - '#/(?:tests|vendor)/#'
   layers:
-    - name: OrgStructure_Contracts
+    - name: Organization_Contracts
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\OrgStructure\\Contracts\\' }
-    - name: OrgStructure_Internal
+        - { type: classLike, value: '^FlexCrm\\Modules\\Organization\\Contracts\\' }
+    - name: Organization_Internal
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\OrgStructure\\(?!Contracts\\)' }
-    - name: AccessControl_Contracts
+        - { type: classLike, value: '^FlexCrm\\Modules\\Organization\\(?!Contracts\\)' }
+    - name: Access_Contracts
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\AccessControl\\Contracts\\' }
-    - name: AccessControl_Internal
+        - { type: classLike, value: '^FlexCrm\\Modules\\Access\\Contracts\\' }
+    - name: Access_Internal
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\AccessControl\\(?!Contracts\\)' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\Access\\(?!Contracts\\)' }
     - name: VerticalHost_Contracts
       collectors:
         - { type: classLike, value: '^FlexCrm\\Modules\\VerticalHost\\Contracts\\' }
     - name: VerticalHost_Internal
       collectors:
         - { type: classLike, value: '^FlexCrm\\Modules\\VerticalHost\\(?!Contracts\\)' }
-    - name: Crm_Contracts
+    - name: Sales_Contracts
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\Crm\\Contracts\\' }
-    - name: Crm_Internal
+        - { type: classLike, value: '^FlexCrm\\Modules\\Sales\\Contracts\\' }
+    - name: Sales_Internal
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\Crm\\(?!Contracts\\)' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\Sales\\(?!Contracts\\)' }
     - name: Tasks_Contracts
       collectors:
         - { type: classLike, value: '^FlexCrm\\Modules\\Tasks\\Contracts\\' }
     - name: Tasks_Internal
       collectors:
         - { type: classLike, value: '^FlexCrm\\Modules\\Tasks\\(?!Contracts\\)' }
-    - name: DynamicProcesses_Contracts
+    - name: SmartProcesses_Contracts
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\DynamicProcesses\\Contracts\\' }
-    - name: DynamicProcesses_Internal
+        - { type: classLike, value: '^FlexCrm\\Modules\\SmartProcesses\\Contracts\\' }
+    - name: SmartProcesses_Internal
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\DynamicProcesses\\(?!Contracts\\)' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\SmartProcesses\\(?!Contracts\\)' }
+    - name: Workflows_Contracts
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Modules\\Workflows\\Contracts\\' }
+    - name: Workflows_Internal
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Modules\\Workflows\\(?!Contracts\\)' }
     - name: Calendar_Contracts
       collectors:
         - { type: classLike, value: '^FlexCrm\\Modules\\Calendar\\Contracts\\' }
@@ -53,12 +57,12 @@ deptrac:
     - name: Attendance_Internal
       collectors:
         - { type: classLike, value: '^FlexCrm\\Modules\\Attendance\\(?!Contracts\\)' }
-    - name: TenantCommerce_Contracts
+    - name: Commerce_Contracts
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\TenantCommerce\\Contracts\\' }
-    - name: TenantCommerce_Internal
+        - { type: classLike, value: '^FlexCrm\\Modules\\Commerce\\Contracts\\' }
+    - name: Commerce_Internal
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\TenantCommerce\\(?!Contracts\\)' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\Commerce\\(?!Contracts\\)' }
     - name: Vertical_Construction_Contracts
       collectors:
         - { type: classLike, value: '^FlexCrm\\Verticals\\Construction\\Contracts\\' }
@@ -66,24 +70,25 @@ deptrac:
       collectors:
         - { type: classLike, value: '^FlexCrm\\Verticals\\Construction\\(?!Contracts\\)' }
   ruleset:
-    OrgStructure_Contracts: []
-    OrgStructure_Internal: [OrgStructure_Contracts]
-    AccessControl_Contracts: []
-    AccessControl_Internal: [AccessControl_Contracts, OrgStructure_Contracts]
+    Organization_Contracts: []
+    Organization_Internal: [Organization_Contracts]
+    Access_Contracts: []
+    Access_Internal: [Access_Contracts, Organization_Contracts]
     VerticalHost_Contracts: []
-    VerticalHost_Internal: [VerticalHost_Contracts, OrgStructure_Contracts, AccessControl_Contracts]
-    Crm_Contracts: []
-    Crm_Internal: [Crm_Contracts, OrgStructure_Contracts, AccessControl_Contracts]
+    VerticalHost_Internal: [VerticalHost_Contracts, Organization_Contracts, Access_Contracts]
+    Sales_Contracts: []
+    Sales_Internal: [Sales_Contracts, Organization_Contracts, Access_Contracts]
     Tasks_Contracts: []
-    Tasks_Internal: [Tasks_Contracts, OrgStructure_Contracts, AccessControl_Contracts, Crm_Contracts]
-    DynamicProcesses_Contracts: []
-    DynamicProcesses_Internal: [DynamicProcesses_Contracts, OrgStructure_Contracts, AccessControl_Contracts, Tasks_Contracts]
+    Tasks_Internal: [Tasks_Contracts, Organization_Contracts, Access_Contracts, Sales_Contracts]
+    SmartProcesses_Contracts: []
+    SmartProcesses_Internal: [SmartProcesses_Contracts, Organization_Contracts, Access_Contracts, Tasks_Contracts, Workflows_Contracts]
+    Workflows_Contracts: []
+    Workflows_Internal: [Workflows_Contracts, Organization_Contracts, Access_Contracts, Tasks_Contracts]
     Calendar_Contracts: []
-    Calendar_Internal: [Calendar_Contracts, OrgStructure_Contracts, AccessControl_Contracts, Crm_Contracts, Tasks_Contracts]
+    Calendar_Internal: [Calendar_Contracts, Organization_Contracts, Access_Contracts, Sales_Contracts, Tasks_Contracts]
     Attendance_Contracts: []
-    Attendance_Internal: [Attendance_Contracts, OrgStructure_Contracts, AccessControl_Contracts, Calendar_Contracts, Tasks_Contracts]
-    TenantCommerce_Contracts: []
-    TenantCommerce_Internal: [TenantCommerce_Contracts, OrgStructure_Contracts, AccessControl_Contracts, Crm_Contracts]
+    Attendance_Internal: [Attendance_Contracts, Organization_Contracts, Access_Contracts, Calendar_Contracts, Tasks_Contracts]
+    Commerce_Contracts: []
+    Commerce_Internal: [Commerce_Contracts, Organization_Contracts, Access_Contracts, Sales_Contracts]
     Vertical_Construction_Contracts: []
-    Vertical_Construction_Internal: [Vertical_Construction_Contracts, OrgStructure_Contracts, AccessControl_Contracts, VerticalHost_Contracts, Crm_Contracts, Tasks_Contracts, DynamicProcesses_Contracts]
-  skip_violations: {}
+    Vertical_Construction_Internal: [Vertical_Construction_Contracts, Organization_Contracts, Access_Contracts, VerticalHost_Contracts, Sales_Contracts, Tasks_Contracts, SmartProcesses_Contracts, Workflows_Contracts]

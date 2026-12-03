@@ -1,5 +1,5 @@
 {
-    "name": "flexcrm/calendar-module",
+    "name": "flexcrm/mod-calendar",
     "description": "FlexCRM calendar, resource booking and CalDAV module",
     "type": "library",
     "license": "proprietary",

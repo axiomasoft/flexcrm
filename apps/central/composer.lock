@@ -2007,7 +2007,7 @@
             "time": "2026-11-22T16:52:20+00:00"
         },
         {
-            "name": "flexcrm/ai-metering",
+            "name": "flexcrm/mod-ai-metering",
             "version": "dev-flexcrm/candidate-E0.3",
             "dist": {
                 "type": "path",
@@ -2081,11 +2081,11 @@
             }
         },
         {
-            "name": "flexcrm/mod-global-identity",
+            "name": "flexcrm/mod-identity",
             "version": "dev-flexcrm/candidate-E0.3",
             "dist": {
                 "type": "path",
-                "url": "../../modules/central/GlobalIdentity",
+                "url": "../../modules/central/Identity",
                 "reference": "17841f73804003b550b0dc36ea85887a3d2abcbf"
             },
             "require": {
@@ -2100,7 +2100,7 @@
             "type": "library",
             "autoload": {
                 "psr-4": {
-                    "FlexCrm\\Modules\\GlobalIdentity\\": "src/"
+                    "FlexCrm\\Modules\\Identity\\": "src/"
                 }
             },
             "license": [
@@ -2144,11 +2144,11 @@
             }
         },
         {
-            "name": "flexcrm/saas-billing",
+            "name": "flexcrm/mod-billing",
             "version": "dev-flexcrm/candidate-E0.3",
             "dist": {
                 "type": "path",
-                "url": "../../modules/central/SaasBilling",
+                "url": "../../modules/central/Billing",
                 "reference": "125c706961cd9c010338d4ed89303ab5a2271b25"
             },
             "require": {
@@ -2163,7 +2163,7 @@
             "type": "library",
             "autoload": {
                 "psr-4": {
-                    "FlexCrm\\Modules\\SaasBilling\\": "src/"
+                    "FlexCrm\\Modules\\Billing\\": "src/"
                 }
             },
             "license": [
@@ -9657,6 +9657,6 @@
         "ext-bcmath": "*",
         "ext-sodium": "*"
     },
-    "platform-dev": {},
+    "platform-dev": [],
     "plugin-api-version": "2.6.0"
 }

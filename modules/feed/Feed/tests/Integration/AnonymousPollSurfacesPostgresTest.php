@@ -56,7 +56,7 @@ final class AnonymousPollSurfacesPostgresTest extends ServiceComponentTestCase
         $post = new FeedPost(FeedPostgresFixture::id(), 'poll', 'Anonymous poll', null, 'company.feed', $company, null, false);
         $poll = $this->poll(50);
         self::assertSame($poll->id, $service->create($author, $post, $poll));
-        $options = $tx->run($author->scope, fn () => $db->table('social.feed_poll_options')
+        $options = $tx->run($author->scope, fn () => $db->table('feed.feed_poll_options')
             ->where('poll_id', $poll->id)->orderBy('position')->get());
         self::assertSame(range(1, 50), $options->pluck('position')->all());
         $overCap = new FeedPost(FeedPostgresFixture::id(), 'poll', 'Capped poll', null, 'company.feed', $company, null, false);
@@ -66,7 +66,7 @@ final class AnonymousPollSurfacesPostgresTest extends ServiceComponentTestCase
         } catch (DomainProblem $error) {
             self::assertSame('feed.poll_options_quota_exceeded', $error->errorCode);
         }
-        self::assertFalse($tx->run($author->scope, fn (): bool => $db->table('social.feed_post_meta')
+        self::assertFalse($tx->run($author->scope, fn (): bool => $db->table('feed.feed_post_meta')
             ->where('post_id', $overCap->id)->exists()));
 
         $option = $options[0]->option_id;
@@ -106,28 +106,28 @@ final class AnonymousPollSurfacesPostgresTest extends ServiceComponentTestCase
             }
         }
 
-        $ballots = $admin->table('social.feed_poll_ballots')->where('poll_id', $poll->id);
+        $ballots = $admin->table('feed.feed_poll_ballots')->where('poll_id', $poll->id);
         self::assertSame(5, $ballots->whereNotNull('ballot_token_hash')->count());
-        $key = $admin->table('social.feed_poll_ephemeral_keys')->where('poll_id', $poll->id);
+        $key = $admin->table('feed.feed_poll_ephemeral_keys')->where('poll_id', $poll->id);
         self::assertNotNull($key->selectRaw("encode(ciphertext, 'hex') AS ciphertext")->first()->ciphertext);
-        $admin->table('social.feed_polls')->where('poll_id', $poll->id)->update(['closes_at' => $admin->raw('statement_timestamp()')]);
+        $admin->table('feed.feed_polls')->where('poll_id', $poll->id)->update(['closes_at' => $admin->raw('statement_timestamp()')]);
 
         $manager = $this->app->make(DatabaseManager::class);
         $config = $this->app->make('config');
         $initial = $config->get('database.connections.pgsql');
         try {
             $manager->purge('pgsql');
-            $config->set('database.connections.pgsql', array_replace($initial, ['username' => 'comms_social_worker',
+            $config->set('database.connections.pgsql', array_replace($initial, ['username' => 'feed_worker',
                 'password' => getenv('FLEXCRM_DB_PASSWORD_COMMS_SOCIAL_WORKER')]));
             $worker = $manager->connection('pgsql');
-            self::assertSame('comms_social_worker', $worker->scalar('SELECT current_user'));
+            self::assertSame('feed_worker', $worker->scalar('SELECT current_user'));
             self::assertGreaterThanOrEqual(1, $tx->run($author->scope, fn (): int => $this->app->make(Polls::class)->closeDue(100)));
         } finally {
             $manager->purge('pgsql');
             $config->set('database.connections.pgsql', $initial);
         }
         self::assertSame(0, $ballots->count());
-        self::assertSame(5, $admin->table('social.feed_poll_ballots')->where('poll_id', $poll->id)->count());
+        self::assertSame(5, $admin->table('feed.feed_poll_ballots')->where('poll_id', $poll->id)->count());
         $destroyed = $key->addSelect('destroyed_at')->first();
         self::assertNull($destroyed->ciphertext);
         self::assertNotNull($destroyed->destroyed_at);

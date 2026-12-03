@@ -1,530 +1,538 @@
 {
-  "schema_version": 1,
-  "tools": [
-    {
-      "name": "commerce.search_catalog",
-      "wire_name": "commerce_search_catalog",
-      "description": "Search the licensed store catalog.",
-      "risk_class": "read",
-      "tariff_feature": "app:tenant_commerce",
-      "required_capability": "commerce.catalog.manage",
-      "requires_confirmation": false,
-      "confirmation_ttl_seconds": null,
-      "idempotency_required": false,
-      "input_schema": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "store_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "channel_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "query": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 255
-          },
-          "after": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "limit": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 100
-          }
-        },
-        "required": [
-          "store_id",
-          "channel_id"
-        ]
-      },
-      "contract_hash": "jcs-sha256-v1:25cf1418b8eafb0cc3e28c741ecef77a66e37454ba25c1dc7e2d7dabd204df54"
-    },
-    {
-      "name": "commerce.get_quote",
-      "wire_name": "commerce_get_quote",
-      "description": "Read a quote in the selected store.",
-      "risk_class": "read",
-      "tariff_feature": "app:tenant_commerce",
-      "required_capability": "commerce.quote.view",
-      "requires_confirmation": false,
-      "confirmation_ttl_seconds": null,
-      "idempotency_required": false,
-      "input_schema": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "store_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "channel_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "quote_id": {
-            "type": "string",
-            "format": "uuid"
-          }
-        },
-        "required": [
-          "store_id",
-          "channel_id",
-          "quote_id"
-        ]
-      },
-      "contract_hash": "jcs-sha256-v1:f7ea3e3087db3b299701b8cc0d473bf4cb7efcdab166586d5ac288000b0cdd8d"
-    },
-    {
-      "name": "commerce.list_orders",
-      "wire_name": "commerce_list_orders",
-      "description": "List orders in the selected store.",
-      "risk_class": "read",
-      "tariff_feature": "app:tenant_commerce",
-      "required_capability": "commerce.order.view",
-      "requires_confirmation": false,
-      "confirmation_ttl_seconds": null,
-      "idempotency_required": false,
-      "input_schema": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "store_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "channel_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "after": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "limit": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 100
-          }
-        },
-        "required": [
-          "store_id",
-          "channel_id"
-        ]
-      },
-      "contract_hash": "jcs-sha256-v1:f39ec0c062db56acf41561289d905e8a5ed3d8c5028edf7921459dbda34bdbeb"
-    },
-    {
-      "name": "commerce.create_quote_request",
-      "wire_name": "commerce_create_quote_request",
-      "description": "Create a quote request for a deal after confirmation.",
-      "risk_class": "mutate_reversible",
-      "tariff_feature": "app:tenant_commerce",
-      "required_capability": "commerce.quote.create",
-      "requires_confirmation": true,
-      "confirmation_ttl_seconds": 300,
-      "idempotency_required": true,
-      "input_schema": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "store_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "channel_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "deal_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "business_unit_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "buyer_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "currency": {
-            "type": "string",
-            "pattern": "^[A-Z]{3}$"
-          },
-          "note": {
-            "type": "string",
-            "maxLength": 2000
-          },
-          "lines": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "additionalProperties": false,
-              "properties": {
-                "line_id": {
-                  "type": "string",
-                  "pattern": "^[A-Za-z0-9_.:\\-]{1,64}$"
-                },
-                "variant_id": {
-                  "type": "string",
-                  "format": "uuid"
-                },
-                "quantity": {
-                  "type": "integer",
-                  "minimum": 1,
-                  "maximum": 1000000
-                },
-                "unit_price_minor": {
-                  "oneOf": [
-                    {
-                      "type": "integer",
-                      "minimum": 0,
-                      "maximum": 9007199254740991
+    "schema_version": 1,
+    "tools": [
+        {
+            "confirmation_ttl_seconds": null,
+            "contract_hash": "jcs-sha256-v1:d344e9e8bae791e8b29d17001f372dd3750f7d94f8bbc91933e8a183487766d7",
+            "description": "Search the licensed store catalog.",
+            "idempotency_required": false,
+            "input_schema": {
+                "additionalProperties": false,
+                "properties": {
+                    "after": {
+                        "format": "uuid",
+                        "type": "string"
                     },
-                    {
-                      "type": "string",
-                      "pattern": "^(0|[1-9][0-9]{0,18})$"
-                    }
-                  ]
-                }
-              },
-              "required": [
-                "line_id",
-                "variant_id",
-                "quantity"
-              ]
-            },
-            "minItems": 1,
-            "maxItems": 100
-          },
-          "shipping_address": {
-            "type": "object",
-            "additionalProperties": false,
-            "properties": {
-              "country": {
-                "type": "string",
-                "pattern": "^[A-Z]{2}$"
-              },
-              "region": {
-                "type": "string",
-                "pattern": "^[A-Z]{2}-[A-Z0-9]{1,3}$"
-              },
-              "city": {
-                "type": "string",
-                "maxLength": 126
-              },
-              "postal_code": {
-                "type": "string",
-                "maxLength": 24
-              },
-              "lines": {
-                "type": "array",
-                "items": {
-                  "type": "string",
-                  "maxLength": 191
-                },
-                "minItems": 1,
-                "maxItems": 4
-              },
-              "recipient": {
-                "type": "string",
-                "maxLength": 191
-              },
-              "phone": {
-                "type": "string",
-                "maxLength": 32
-              }
-            },
-            "required": [
-              "country",
-              "city",
-              "lines"
-            ]
-          },
-          "billing_address": {
-            "type": "object",
-            "additionalProperties": false,
-            "properties": {
-              "country": {
-                "type": "string",
-                "pattern": "^[A-Z]{2}$"
-              },
-              "region": {
-                "type": "string",
-                "pattern": "^[A-Z]{2}-[A-Z0-9]{1,3}$"
-              },
-              "city": {
-                "type": "string",
-                "maxLength": 126
-              },
-              "postal_code": {
-                "type": "string",
-                "maxLength": 24
-              },
-              "lines": {
-                "type": "array",
-                "items": {
-                  "type": "string",
-                  "maxLength": 191
-                },
-                "minItems": 1,
-                "maxItems": 4
-              },
-              "recipient": {
-                "type": "string",
-                "maxLength": 191
-              },
-              "phone": {
-                "type": "string",
-                "maxLength": 32
-              }
-            },
-            "required": [
-              "country",
-              "city",
-              "lines"
-            ]
-          }
-        },
-        "required": [
-          "store_id",
-          "channel_id",
-          "deal_id",
-          "business_unit_id",
-          "buyer_id",
-          "lines"
-        ]
-      },
-      "contract_hash": "jcs-sha256-v1:ca5d863975dcf2ab66217abec87d7e77cc997476970e12b49afc6c58ae244b35"
-    },
-    {
-      "name": "commerce.stage_quote",
-      "wire_name": "commerce_stage_quote",
-      "description": "Stage the selected quote after confirmation.",
-      "risk_class": "mutate_reversible",
-      "tariff_feature": "app:tenant_commerce",
-      "required_capability": "commerce.quote.edit",
-      "requires_confirmation": true,
-      "confirmation_ttl_seconds": 300,
-      "idempotency_required": true,
-      "input_schema": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "store_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "channel_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "quote_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "valid_until": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "note": {
-            "type": "string",
-            "maxLength": 2000
-          },
-          "lines": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "additionalProperties": false,
-              "properties": {
-                "line_id": {
-                  "type": "string",
-                  "pattern": "^[A-Za-z0-9_.:\\-]{1,64}$"
-                },
-                "quantity": {
-                  "type": "integer",
-                  "minimum": 1,
-                  "maximum": 1000000
-                },
-                "unit_price_minor": {
-                  "oneOf": [
-                    {
-                      "type": "integer",
-                      "minimum": 0,
-                      "maximum": 9007199254740991
+                    "channel_id": {
+                        "format": "uuid",
+                        "type": "string"
                     },
-                    {
-                      "type": "string",
-                      "pattern": "^(0|[1-9][0-9]{0,18})$"
-                    }
-                  ]
-                }
-              },
-              "required": [
-                "line_id"
-              ]
-            },
-            "maxItems": 100
-          }
-        },
-        "required": [
-          "store_id",
-          "channel_id",
-          "quote_id"
-        ]
-      },
-      "contract_hash": "jcs-sha256-v1:bb96698c7fd897bcf0e1799cd1e983cbe4e1701a527108c7f08f6eb259afc316"
-    },
-    {
-      "name": "commerce.submit_quote_for_approval",
-      "wire_name": "commerce_submit_quote_for_approval",
-      "description": "Submit a staged quote for approval after confirmation.",
-      "risk_class": "mutate_reversible",
-      "tariff_feature": "app:tenant_commerce",
-      "required_capability": "commerce.quote.edit",
-      "requires_confirmation": true,
-      "confirmation_ttl_seconds": 300,
-      "idempotency_required": true,
-      "input_schema": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "store_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "channel_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "quote_id": {
-            "type": "string",
-            "format": "uuid"
-          }
-        },
-        "required": [
-          "store_id",
-          "channel_id",
-          "quote_id"
-        ]
-      },
-      "contract_hash": "jcs-sha256-v1:111df63f3fd45b8a0f99afbdba22480763f552ee6c0d241165e6d49fe5b01044"
-    },
-    {
-      "name": "commerce.convert_quote_to_order",
-      "wire_name": "commerce_convert_quote_to_order",
-      "description": "Convert an approved quote to an order after confirmation using at1: JCS deduplication.",
-      "risk_class": "mutate_irreversible",
-      "tariff_feature": "app:tenant_commerce",
-      "required_capability": "commerce.quote.convert",
-      "requires_confirmation": true,
-      "confirmation_ttl_seconds": 300,
-      "idempotency_required": true,
-      "input_schema": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "store_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "channel_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "quote_id": {
-            "type": "string",
-            "format": "uuid"
-          }
-        },
-        "required": [
-          "store_id",
-          "channel_id",
-          "quote_id"
-        ]
-      },
-      "idempotency_key_prefix": "at1:",
-      "idempotency_algorithm": "jcs-sha256-v1",
-      "contract_hash": "jcs-sha256-v1:80422f4244765489da27bc533b9a9c3a10723c05c7f2ec61af2936fb9e5acbc4"
-    },
-    {
-      "name": "commerce.create_draft_order",
-      "wire_name": "commerce_create_draft_order",
-      "description": "Create a draft order after confirmation.",
-      "risk_class": "mutate_reversible",
-      "tariff_feature": "app:tenant_commerce",
-      "required_capability": "commerce.order.create",
-      "requires_confirmation": true,
-      "confirmation_ttl_seconds": 300,
-      "idempotency_required": true,
-      "input_schema": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "store_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "channel_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "lines": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "additionalProperties": false,
-              "properties": {
-                "line_id": {
-                  "type": "string",
-                  "pattern": "^[A-Za-z0-9_.:\\-]{1,64}$"
-                },
-                "variant_id": {
-                  "type": "string",
-                  "format": "uuid"
-                },
-                "quantity": {
-                  "type": "integer",
-                  "minimum": 1,
-                  "maximum": 1000000
-                },
-                "unit_price_minor": {
-                  "oneOf": [
-                    {
-                      "type": "integer",
-                      "minimum": 0,
-                      "maximum": 9007199254740991
+                    "limit": {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer"
                     },
-                    {
-                      "type": "string",
-                      "pattern": "^(0|[1-9][0-9]{0,18})$"
+                    "query": {
+                        "maxLength": 255,
+                        "minLength": 1,
+                        "type": "string"
+                    },
+                    "store_id": {
+                        "format": "uuid",
+                        "type": "string"
                     }
-                  ]
-                }
-              },
-              "required": [
-                "line_id",
-                "variant_id",
-                "quantity"
-              ]
+                },
+                "required": [
+                    "store_id",
+                    "channel_id"
+                ],
+                "type": "object"
             },
-            "minItems": 1,
-            "maxItems": 100
-          }
+            "name": "commerce_search_catalog",
+            "required_capability": "commerce.catalog.manage",
+            "requires_confirmation": false,
+            "risk_class": "read",
+            "tariff_feature": "app:commerce",
+            "wire_name": "commerce_search_catalog",
+            "x-flexcrm-logical-tool": "commerce.search_catalog"
         },
-        "required": [
-          "store_id",
-          "channel_id",
-          "lines"
-        ]
-      },
-      "contract_hash": "jcs-sha256-v1:0960d9709617641db4e72d485f378a94f0d412d25288804c2bcc3d4413865100"
-    }
-  ]
+        {
+            "confirmation_ttl_seconds": null,
+            "contract_hash": "jcs-sha256-v1:17ff3b7467877ba11616ffb160024ba05d6643febed035f98c2f1a9fca10cd3d",
+            "description": "Read a quote in the selected store.",
+            "idempotency_required": false,
+            "input_schema": {
+                "additionalProperties": false,
+                "properties": {
+                    "channel_id": {
+                        "format": "uuid",
+                        "type": "string"
+                    },
+                    "quote_id": {
+                        "format": "uuid",
+                        "type": "string"
+                    },
+                    "store_id": {
+                        "format": "uuid",
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "store_id",
+                    "channel_id",
+                    "quote_id"
+                ],
+                "type": "object"
+            },
+            "name": "commerce_get_quote",
+            "required_capability": "commerce.quote.view",
+            "requires_confirmation": false,
+            "risk_class": "read",
+            "tariff_feature": "app:commerce",
+            "wire_name": "commerce_get_quote",
+            "x-flexcrm-logical-tool": "commerce.get_quote"
+        },
+        {
+            "confirmation_ttl_seconds": null,
+            "contract_hash": "jcs-sha256-v1:97ac467fba783af399ec700d642e7220daf29427cda608b3a331b9c93ff4fb37",
+            "description": "List orders in the selected store.",
+            "idempotency_required": false,
+            "input_schema": {
+                "additionalProperties": false,
+                "properties": {
+                    "after": {
+                        "format": "uuid",
+                        "type": "string"
+                    },
+                    "channel_id": {
+                        "format": "uuid",
+                        "type": "string"
+                    },
+                    "limit": {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer"
+                    },
+                    "store_id": {
+                        "format": "uuid",
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "store_id",
+                    "channel_id"
+                ],
+                "type": "object"
+            },
+            "name": "commerce_list_orders",
+            "required_capability": "commerce.order.view",
+            "requires_confirmation": false,
+            "risk_class": "read",
+            "tariff_feature": "app:commerce",
+            "wire_name": "commerce_list_orders",
+            "x-flexcrm-logical-tool": "commerce.list_orders"
+        },
+        {
+            "confirmation_ttl_seconds": 300,
+            "contract_hash": "jcs-sha256-v1:8230351ded6d177498f3b9ccad0019b15ea839c2607535f014d024600cac13c1",
+            "description": "Create a quote request for a deal after confirmation.",
+            "idempotency_required": true,
+            "input_schema": {
+                "additionalProperties": false,
+                "properties": {
+                    "billing_address": {
+                        "additionalProperties": false,
+                        "properties": {
+                            "city": {
+                                "maxLength": 126,
+                                "type": "string"
+                            },
+                            "country": {
+                                "pattern": "^[A-Z]{2}$",
+                                "type": "string"
+                            },
+                            "lines": {
+                                "items": {
+                                    "maxLength": 191,
+                                    "type": "string"
+                                },
+                                "maxItems": 4,
+                                "minItems": 1,
+                                "type": "array"
+                            },
+                            "phone": {
+                                "maxLength": 32,
+                                "type": "string"
+                            },
+                            "postal_code": {
+                                "maxLength": 24,
+                                "type": "string"
+                            },
+                            "recipient": {
+                                "maxLength": 191,
+                                "type": "string"
+                            },
+                            "region": {
+                                "pattern": "^[A-Z]{2}-[A-Z0-9]{1,3}$",
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "country",
+                            "city",
+                            "lines"
+                        ],
+                        "type": "object"
+                    },
+                    "business_unit_id": {
+                        "format": "uuid",
+                        "type": "string"
+                    },
+                    "buyer_id": {
+                        "format": "uuid",
+                        "type": "string"
+                    },
+                    "channel_id": {
+                        "format": "uuid",
+                        "type": "string"
+                    },
+                    "currency": {
+                        "pattern": "^[A-Z]{3}$",
+                        "type": "string"
+                    },
+                    "deal_id": {
+                        "format": "uuid",
+                        "type": "string"
+                    },
+                    "lines": {
+                        "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                                "line_id": {
+                                    "pattern": "^[A-Za-z0-9_.:\\-]{1,64}$",
+                                    "type": "string"
+                                },
+                                "quantity": {
+                                    "maximum": 1000000,
+                                    "minimum": 1,
+                                    "type": "integer"
+                                },
+                                "unit_price_minor": {
+                                    "oneOf": [
+                                        {
+                                            "maximum": 9007199254740991,
+                                            "minimum": 0,
+                                            "type": "integer"
+                                        },
+                                        {
+                                            "pattern": "^(0|[1-9][0-9]{0,18})$",
+                                            "type": "string"
+                                        }
+                                    ]
+                                },
+                                "variant_id": {
+                                    "format": "uuid",
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "line_id",
+                                "variant_id",
+                                "quantity"
+                            ],
+                            "type": "object"
+                        },
+                        "maxItems": 100,
+                        "minItems": 1,
+                        "type": "array"
+                    },
+                    "note": {
+                        "maxLength": 2000,
+                        "type": "string"
+                    },
+                    "shipping_address": {
+                        "additionalProperties": false,
+                        "properties": {
+                            "city": {
+                                "maxLength": 126,
+                                "type": "string"
+                            },
+                            "country": {
+                                "pattern": "^[A-Z]{2}$",
+                                "type": "string"
+                            },
+                            "lines": {
+                                "items": {
+                                    "maxLength": 191,
+                                    "type": "string"
+                                },
+                                "maxItems": 4,
+                                "minItems": 1,
+                                "type": "array"
+                            },
+                            "phone": {
+                                "maxLength": 32,
+                                "type": "string"
+                            },
+                            "postal_code": {
+                                "maxLength": 24,
+                                "type": "string"
+                            },
+                            "recipient": {
+                                "maxLength": 191,
+                                "type": "string"
+                            },
+                            "region": {
+                                "pattern": "^[A-Z]{2}-[A-Z0-9]{1,3}$",
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "country",
+                            "city",
+                            "lines"
+                        ],
+                        "type": "object"
+                    },
+                    "store_id": {
+                        "format": "uuid",
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "store_id",
+                    "channel_id",
+                    "deal_id",
+                    "business_unit_id",
+                    "buyer_id",
+                    "lines"
+                ],
+                "type": "object"
+            },
+            "name": "commerce_create_quote_request",
+            "required_capability": "commerce.quote.create",
+            "requires_confirmation": true,
+            "risk_class": "mutate_reversible",
+            "tariff_feature": "app:commerce",
+            "wire_name": "commerce_create_quote_request",
+            "x-flexcrm-logical-tool": "commerce.create_quote_request"
+        },
+        {
+            "confirmation_ttl_seconds": 300,
+            "contract_hash": "jcs-sha256-v1:2d11db86485b201151571b9c27b9223ef806e94ed3ea93c1dbd1e1ded404c0fe",
+            "description": "Stage the selected quote after confirmation.",
+            "idempotency_required": true,
+            "input_schema": {
+                "additionalProperties": false,
+                "properties": {
+                    "channel_id": {
+                        "format": "uuid",
+                        "type": "string"
+                    },
+                    "lines": {
+                        "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                                "line_id": {
+                                    "pattern": "^[A-Za-z0-9_.:\\-]{1,64}$",
+                                    "type": "string"
+                                },
+                                "quantity": {
+                                    "maximum": 1000000,
+                                    "minimum": 1,
+                                    "type": "integer"
+                                },
+                                "unit_price_minor": {
+                                    "oneOf": [
+                                        {
+                                            "maximum": 9007199254740991,
+                                            "minimum": 0,
+                                            "type": "integer"
+                                        },
+                                        {
+                                            "pattern": "^(0|[1-9][0-9]{0,18})$",
+                                            "type": "string"
+                                        }
+                                    ]
+                                }
+                            },
+                            "required": [
+                                "line_id"
+                            ],
+                            "type": "object"
+                        },
+                        "maxItems": 100,
+                        "type": "array"
+                    },
+                    "note": {
+                        "maxLength": 2000,
+                        "type": "string"
+                    },
+                    "quote_id": {
+                        "format": "uuid",
+                        "type": "string"
+                    },
+                    "store_id": {
+                        "format": "uuid",
+                        "type": "string"
+                    },
+                    "valid_until": {
+                        "format": "date-time",
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "store_id",
+                    "channel_id",
+                    "quote_id"
+                ],
+                "type": "object"
+            },
+            "name": "commerce_stage_quote",
+            "required_capability": "commerce.quote.edit",
+            "requires_confirmation": true,
+            "risk_class": "mutate_reversible",
+            "tariff_feature": "app:commerce",
+            "wire_name": "commerce_stage_quote",
+            "x-flexcrm-logical-tool": "commerce.stage_quote"
+        },
+        {
+            "confirmation_ttl_seconds": 300,
+            "contract_hash": "jcs-sha256-v1:d4ae1fcb3cdb3a60468378069fa1d06f6752b1a74a5edc011429b38c9842f081",
+            "description": "Submit a staged quote for approval after confirmation.",
+            "idempotency_required": true,
+            "input_schema": {
+                "additionalProperties": false,
+                "properties": {
+                    "channel_id": {
+                        "format": "uuid",
+                        "type": "string"
+                    },
+                    "quote_id": {
+                        "format": "uuid",
+                        "type": "string"
+                    },
+                    "store_id": {
+                        "format": "uuid",
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "store_id",
+                    "channel_id",
+                    "quote_id"
+                ],
+                "type": "object"
+            },
+            "name": "commerce_submit_quote_for_approval",
+            "required_capability": "commerce.quote.edit",
+            "requires_confirmation": true,
+            "risk_class": "mutate_reversible",
+            "tariff_feature": "app:commerce",
+            "wire_name": "commerce_submit_quote_for_approval",
+            "x-flexcrm-logical-tool": "commerce.submit_quote_for_approval"
+        },
+        {
+            "confirmation_ttl_seconds": 300,
+            "contract_hash": "jcs-sha256-v1:b740a819b304721e32476d10c0d9cba84f1337f6d0f2a1787a527cfc34556fec",
+            "description": "Convert an approved quote to an order after confirmation using at1: JCS deduplication.",
+            "idempotency_algorithm": "jcs-sha256-v1",
+            "idempotency_key_prefix": "at1:",
+            "idempotency_required": true,
+            "input_schema": {
+                "additionalProperties": false,
+                "properties": {
+                    "channel_id": {
+                        "format": "uuid",
+                        "type": "string"
+                    },
+                    "quote_id": {
+                        "format": "uuid",
+                        "type": "string"
+                    },
+                    "store_id": {
+                        "format": "uuid",
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "store_id",
+                    "channel_id",
+                    "quote_id"
+                ],
+                "type": "object"
+            },
+            "name": "commerce_convert_quote_to_order",
+            "required_capability": "commerce.quote.convert",
+            "requires_confirmation": true,
+            "risk_class": "mutate_irreversible",
+            "tariff_feature": "app:commerce",
+            "wire_name": "commerce_convert_quote_to_order",
+            "x-flexcrm-logical-tool": "commerce.convert_quote_to_order"
+        },
+        {
+            "confirmation_ttl_seconds": 300,
+            "contract_hash": "jcs-sha256-v1:7767265c73ef5f00e0fcca84145227f7847b52b3397a595f07fd7ca0ddd322ec",
+            "description": "Create a draft order after confirmation.",
+            "idempotency_required": true,
+            "input_schema": {
+                "additionalProperties": false,
+                "properties": {
+                    "channel_id": {
+                        "format": "uuid",
+                        "type": "string"
+                    },
+                    "lines": {
+                        "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                                "line_id": {
+                                    "pattern": "^[A-Za-z0-9_.:\\-]{1,64}$",
+                                    "type": "string"
+                                },
+                                "quantity": {
+                                    "maximum": 1000000,
+                                    "minimum": 1,
+                                    "type": "integer"
+                                },
+                                "unit_price_minor": {
+                                    "oneOf": [
+                                        {
+                                            "maximum": 9007199254740991,
+                                            "minimum": 0,
+                                            "type": "integer"
+                                        },
+                                        {
+                                            "pattern": "^(0|[1-9][0-9]{0,18})$",
+                                            "type": "string"
+                                        }
+                                    ]
+                                },
+                                "variant_id": {
+                                    "format": "uuid",
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "line_id",
+                                "variant_id",
+                                "quantity"
+                            ],
+                            "type": "object"
+                        },
+                        "maxItems": 100,
+                        "minItems": 1,
+                        "type": "array"
+                    },
+                    "store_id": {
+                        "format": "uuid",
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "store_id",
+                    "channel_id",
+                    "lines"
+                ],
+                "type": "object"
+            },
+            "name": "commerce_create_draft_order",
+            "required_capability": "commerce.order.create",
+            "requires_confirmation": true,
+            "risk_class": "mutate_reversible",
+            "tariff_feature": "app:commerce",
+            "wire_name": "commerce_create_draft_order",
+            "x-flexcrm-logical-tool": "commerce.create_draft_order"
+        }
+    ]
 }

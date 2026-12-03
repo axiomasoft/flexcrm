@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\CrmCore\Feature\AccessControl;
 
-use FlexCrm\Modules\AccessControl\Application\AccessExplainService;
+use FlexCrm\Modules\Access\Application\AccessExplainService;
 use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\Group;
 
@@ -26,7 +26,7 @@ final class AccessExplainAndAuditTest extends AccessHttpPostgresTestCase
         $this->assertStage(self::json($this->accessRequest('GET', self::EXPLAIN.'?capability=ai.agent.view'), 200),
             'Tariff', 'tariff_feature_disabled');
         $this->assertStage(self::json($this->accessRequest('GET', self::EXPLAIN.'?capability=org.member.view',
-            headers: ['X-FlexCrm-Active-Role' => $this->foreignCompany]), 409), 'ActiveRole', 'active_role_mismatch');
+            headers: ['FlexCrm-Active-Role' => $this->foreignCompany]), 409), 'ActiveRole', 'active_role_mismatch');
         $this->assertStage(self::json($this->accessRequest('GET', self::EXPLAIN.'?capability=org.company.edit',
             extraPermissions: ['org.company.edit']), 200), 'RBAC', 'rbac_denied');
         $this->assertStage(self::json($this->accessRequest('GET', self::EXPLAIN.'?capability=org.member.view&field=employee.salary'), 200),

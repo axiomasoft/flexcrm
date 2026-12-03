@@ -7,7 +7,7 @@ paths:
     get:
       operationId: listProcessDefinitionRecords
       summary: List process definition records
-      x-azguard: {permissions: [proc.definition.view], transaction_level: 0}
+      x-azguard: {permissions: [workflows.definition.view], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
       parameters:
@@ -34,7 +34,7 @@ paths:
     post:
       operationId: createProcessDefinition
       summary: Create process definition
-      x-azguard: {permissions: [proc.definition.edit], transaction_level: 0}
+      x-azguard: {permissions: [workflows.definition.edit], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
       parameters:
@@ -74,7 +74,7 @@ paths:
     get:
       operationId: getProcessDefinition
       summary: Get process definition
-      x-azguard: {permissions: [proc.definition.view], transaction_level: 0}
+      x-azguard: {permissions: [workflows.definition.view], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
       parameters:
@@ -98,7 +98,7 @@ paths:
     patch:
       operationId: updateProcessDefinition
       summary: Update process definition
-      x-azguard: {permissions: [proc.definition.edit], transaction_level: 0}
+      x-azguard: {permissions: [workflows.definition.edit], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
       parameters:
@@ -138,7 +138,7 @@ paths:
     delete:
       operationId: deleteProcessDefinition
       summary: Delete process definition
-      x-azguard: {permissions: [proc.definition.edit], transaction_level: 0}
+      x-azguard: {permissions: [workflows.definition.edit], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
       parameters:
@@ -157,7 +157,7 @@ paths:
     get:
       operationId: listProcessTemplateRecords
       summary: List process template records
-      x-azguard: {permissions: [proc.definition.view], transaction_level: 0}
+      x-azguard: {permissions: [workflows.definition.view], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
       parameters:
@@ -184,7 +184,7 @@ paths:
     post:
       operationId: createProcessTemplate
       summary: Create process template
-      x-azguard: {permissions: [proc.definition.edit], transaction_level: 0}
+      x-azguard: {permissions: [workflows.definition.edit], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
       parameters:
@@ -224,7 +224,7 @@ paths:
     get:
       operationId: getProcessTemplate
       summary: Get process template
-      x-azguard: {permissions: [proc.definition.view], transaction_level: 0}
+      x-azguard: {permissions: [workflows.definition.view], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
       parameters:
@@ -248,7 +248,7 @@ paths:
     patch:
       operationId: updateProcessTemplate
       summary: Update process template
-      x-azguard: {permissions: [proc.definition.edit], transaction_level: 0}
+      x-azguard: {permissions: [workflows.definition.edit], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
       parameters:
@@ -288,7 +288,7 @@ paths:
     delete:
       operationId: deleteProcessTemplate
       summary: Delete process template
-      x-azguard: {permissions: [proc.definition.edit], transaction_level: 0}
+      x-azguard: {permissions: [workflows.definition.edit], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
       parameters:
@@ -307,7 +307,7 @@ paths:
     get:
       operationId: listProcessDraftRecords
       summary: List process draft records
-      x-azguard: {permissions: [proc.definition.view], transaction_level: 0}
+      x-azguard: {permissions: [workflows.definition.view], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
       parameters:
@@ -335,7 +335,7 @@ paths:
     get:
       operationId: getProcessDraft
       summary: Get process draft
-      x-azguard: {permissions: [proc.definition.view], transaction_level: 0}
+      x-azguard: {permissions: [workflows.definition.view], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
       parameters:
@@ -359,7 +359,7 @@ paths:
     delete:
       operationId: deleteProcessDraft
       summary: Delete process draft
-      x-azguard: {permissions: [proc.definition.edit], transaction_level: 0}
+      x-azguard: {permissions: [workflows.definition.edit], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
       parameters:
@@ -377,7 +377,7 @@ paths:
     put:
       operationId: saveProcessDraft
       summary: Save process draft
-      x-azguard: {permissions: [proc.definition.edit], transaction_level: 0}
+      x-azguard: {permissions: [workflows.definition.edit], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
       parameters:
@@ -417,7 +417,7 @@ paths:
       operationId: installProcessTemplate
       summary: Install process template
       description: Installs an editable draft.
-      x-azguard: {permissions: [proc.definition.edit], transaction_level: 0}
+      x-azguard: {permissions: [workflows.definition.edit], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
       parameters:
@@ -456,7 +456,7 @@ paths:
       operationId: publishProcessDefinition
       summary: Publish process definition
       description: The publisher must differ from the last editor. Publishing preserves the version pinned by running instances.
-      x-azguard: {permissions: [proc.definition.publish], transaction_level: 0}
+      x-azguard: {permissions: [workflows.definition.publish], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
       parameters:
@@ -493,7 +493,7 @@ paths:
     post:
       operationId: startProcessInstance
       summary: Start process instance
-      x-azguard: {permissions: [proc.definition.edit], transaction_level: 0}
+      x-azguard: {permissions: [workflows.definition.edit], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
       parameters:
@@ -532,7 +532,7 @@ paths:
     get:
       operationId: getProcessInstance
       summary: Get process instance
-      x-azguard: {permissions: [proc.definition.view], transaction_level: 0}
+      x-azguard: {permissions: [workflows.definition.view], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
       parameters:
@@ -557,7 +557,7 @@ paths:
     post:
       operationId: cancelProcessInstance
       summary: Cancel process instance
-      x-azguard: {permissions: [proc.definition.edit], transaction_level: 0}
+      x-azguard: {permissions: [workflows.definition.edit], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
       parameters:
@@ -584,7 +584,7 @@ paths:
     get:
       operationId: listPendingApprovals
       summary: List pending approvals
-      x-azguard: {permissions: [proc.approval.view], transaction_level: 0}
+      x-azguard: {permissions: [workflows.approval.view], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       x-tariff: {exempts_super_admin: false, feature_key: tasks.approvals}
       responses:
@@ -610,7 +610,7 @@ paths:
     post:
       operationId: approveApproval
       summary: Approve approval
-      x-azguard: {permissions: [proc.approval.decide], transaction_level: 0}
+      x-azguard: {permissions: [workflows.approval.decide], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       x-tariff: {exempts_super_admin: false, feature_key: tasks.approvals}
       parameters:
@@ -647,7 +647,7 @@ paths:
     post:
       operationId: rejectApproval
       summary: Reject approval
-      x-azguard: {permissions: [proc.approval.decide], transaction_level: 0}
+      x-azguard: {permissions: [workflows.approval.decide], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       x-tariff: {exempts_super_admin: false, feature_key: tasks.approvals}
       parameters:
@@ -684,7 +684,7 @@ paths:
     post:
       operationId: delegateApproval
       summary: Delegate approval
-      x-azguard: {permissions: [proc.approval.delegate], transaction_level: 0}
+      x-azguard: {permissions: [workflows.approval.delegate], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       x-tariff: {exempts_super_admin: false, feature_key: tasks.approvals}
       parameters:
@@ -723,7 +723,7 @@ paths:
     get:
       operationId: listProcessIncidents
       summary: List process incidents
-      x-azguard: {permissions: [proc.definition.edit], transaction_level: 0}
+      x-azguard: {permissions: [workflows.definition.edit], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
       responses:
@@ -749,7 +749,7 @@ paths:
     post:
       operationId: retryProcessIncident
       summary: Retry process incident
-      x-azguard: {permissions: [proc.definition.edit], transaction_level: 0}
+      x-azguard: {permissions: [workflows.definition.edit], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
       parameters:
@@ -776,7 +776,7 @@ paths:
     post:
       operationId: skipProcessIncident
       summary: Skip process incident
-      x-azguard: {permissions: [proc.definition.edit], transaction_level: 0}
+      x-azguard: {permissions: [workflows.definition.edit], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
       parameters:
@@ -803,7 +803,7 @@ paths:
     post:
       operationId: cancelProcessIncident
       summary: Cancel process incident
-      x-azguard: {permissions: [proc.definition.edit], transaction_level: 0}
+      x-azguard: {permissions: [workflows.definition.edit], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
       parameters:
