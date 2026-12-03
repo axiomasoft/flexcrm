@@ -86,6 +86,7 @@ final readonly class SetSettingOverrideAction
         if (
             $input->scopeLevel->value < $definition->minEditableLevel->value
             || $input->scopeLevel->value > $definition->maxOverrideLevel->value
+            || ($definition->secret && $input->scopeLevel === SettingsScopeLevel::SYSTEM)
         ) {
             throw new DomainProblem(
                 category: ProblemCategory::Validation,
@@ -166,8 +167,8 @@ final readonly class SetSettingOverrideAction
 
         $saved = $this->overrides->upsertWithOcc($overrideEntity->toRecord(), $input->expectedVersion);
 
-        // Tx0-post (strictly outside DB transaction per S04): bump Redis account epoch `{cfg:<accountId>}:epoch`
-        $newEpoch = $this->warmupService->bumpAccountEpoch($ctx->accountId->value);
+        // Tx0-post (strictly outside DB transaction per S04): defer Redis account epoch bump until after COMMIT
+        $newEpoch = $this->warmupService->bumpAccountEpochAfterCommit($ctx->accountId->value);
 
         return new SetSettingOverrideOutput(
             overrideId: $saved['id'],
@@ -233,24 +234,24 @@ final readonly class SetSettingOverrideAction
             SettingsScopeLevel::SYSTEM => [null, null, null, 'system', null],
             SettingsScopeLevel::PLAN_APP => (function () use ($input, $ctx): array {
                 $slot = $input->scopeRef ?? ($ctx->licensedAppSlots[0] ?? 'plan:base');
-                $refUuid = preg_match(self::UUID_PATTERN, $slot) === 1 ? $slot : self::deterministicSlotUuid($slot);
+                $refUuid = preg_match(self::UUID_PATTERN, $slot) === 1 ? strtolower($slot) : self::deterministicSlotUuid($slot);
 
-                return [$ctx->accountId->value, null, $refUuid, $slot, null];
+                return [strtolower($ctx->accountId->value), null, $refUuid, $slot, null];
             })(),
             SettingsScopeLevel::ACCOUNT => [
-                $ctx->accountId->value,
+                strtolower($ctx->accountId->value),
                 null,
-                $ctx->accountId->value,
-                $ctx->accountId->value,
+                strtolower($ctx->accountId->value),
+                strtolower($ctx->accountId->value),
                 null,
             ],
             SettingsScopeLevel::COMPANY => (function () use ($ctx, $settingKey): array {
-                $companyId = $this->requireActiveCompany($ctx, $settingKey, 'company');
+                $companyId = strtolower($this->requireActiveCompany($ctx, $settingKey, 'company'));
 
-                return [$ctx->accountId->value, $companyId, $companyId, $companyId, null];
+                return [strtolower($ctx->accountId->value), $companyId, $companyId, $companyId, null];
             })(),
             SettingsScopeLevel::DEPARTMENT => (function () use ($input, $ctx, $settingKey): array {
-                $companyId = $this->requireActiveCompany($ctx, $settingKey, 'department');
+                $companyId = strtolower($this->requireActiveCompany($ctx, $settingKey, 'department'));
                 $deptId = $input->departmentId ?? $input->scopeRef;
                 $resolvedPath = $input->deptPath;
 
@@ -271,14 +272,13 @@ final readonly class SetSettingOverrideAction
                 }
 
                 $scopeUuid = ($deptId !== null && preg_match(self::UUID_PATTERN, $deptId) === 1)
-                    ? $deptId
+                    ? strtolower($deptId)
                     : self::deterministicSlotUuid('dept:'.$companyId.':'.$resolvedPath);
-                $scopeRef = $deptId !== null && $deptId !== '' ? $deptId : $resolvedPath;
 
-                return [$ctx->accountId->value, $companyId, $scopeUuid, $scopeRef, $resolvedPath];
+                return [strtolower($ctx->accountId->value), $companyId, $scopeUuid, $scopeUuid, $resolvedPath];
             })(),
             SettingsScopeLevel::ACTIVE_ROLE => (function () use ($input, $ctx, $settingKey): array {
-                $companyId = $this->requireActiveCompany($ctx, $settingKey, 'active_role');
+                $companyId = strtolower($this->requireActiveCompany($ctx, $settingKey, 'active_role'));
                 $roleId = $input->targetRoleId ?? $input->scopeRef ?? $ctx->activeRoleId?->value;
                 if ($roleId === null || preg_match(self::UUID_PATTERN, $roleId) !== 1) {
                     throw new DomainProblem(
@@ -288,11 +288,12 @@ final readonly class SetSettingOverrideAction
                         context: ['setting_key' => $settingKey, 'requested_scope' => 'active_role'],
                     );
                 }
+                $normalizedRoleId = strtolower($roleId);
 
-                return [$ctx->accountId->value, $companyId, $roleId, $roleId, null];
+                return [strtolower($ctx->accountId->value), $companyId, $normalizedRoleId, $normalizedRoleId, null];
             })(),
             SettingsScopeLevel::USER => (function () use ($input, $ctx, $settingKey): array {
-                $companyId = $this->requireActiveCompany($ctx, $settingKey, 'user');
+                $companyId = strtolower($this->requireActiveCompany($ctx, $settingKey, 'user'));
                 $userId = $input->targetUserId ?? $input->scopeRef ?? $ctx->actorUserId->value;
                 if (preg_match(self::UUID_PATTERN, $userId) !== 1) {
                     throw new DomainProblem(
@@ -302,8 +303,9 @@ final readonly class SetSettingOverrideAction
                         context: ['setting_key' => $settingKey, 'requested_scope' => 'user'],
                     );
                 }
+                $normalizedUserId = strtolower($userId);
 
-                return [$ctx->accountId->value, $companyId, $userId, $userId, null];
+                return [strtolower($ctx->accountId->value), $companyId, $normalizedUserId, $normalizedUserId, null];
             })(),
         };
     }

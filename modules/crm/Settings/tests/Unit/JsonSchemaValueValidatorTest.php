@@ -174,6 +174,7 @@ final class JsonSchemaValueValidatorTest extends TestCase
                 ?string $scopeRefId,
                 ?string $deptPath = null,
                 ?string $accountId = null,
+                ?string $companyId = null,
             ): ?array {
                 return $this->rows[$key.':'.$scopeLevel->value] ?? null;
             }
@@ -207,6 +208,7 @@ final class JsonSchemaValueValidatorTest extends TestCase
                 ?string $deptPath,
                 int $expectedVersion,
                 ?string $accountId = null,
+                ?string $companyId = null,
             ): bool {
                 return true;
             }
@@ -220,7 +222,7 @@ final class JsonSchemaValueValidatorTest extends TestCase
                 return null;
             }
 
-            public function put(string $accountId, string $cacheKey, array $setting, int $ttlSeconds = 300): void {}
+            public function put(string $accountId, string $cacheKey, array $setting, int $ttlSeconds = 300, ?int $epoch = null): void {}
 
             public function invalidateAccount(string $accountId): int
             {

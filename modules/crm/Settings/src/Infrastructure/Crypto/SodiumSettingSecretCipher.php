@@ -15,6 +15,8 @@ use SodiumException;
  * XChaCha20-Poly1305 IETF AEAD cipher for secret settings (`ADR-N13`),
  * binding ciphertext via Pre-Authentication Encoding (PAE) to
  * `["flexcrm-setting-v1", $accountId, $settingKey, $scopeLevel, $scopeRef]`.
+ *
+ * @phpstan-import-type EncryptedSecretPayload from SettingSecretCipher
  */
 final readonly class SodiumSettingSecretCipher implements SettingSecretCipher
 {
@@ -63,6 +65,9 @@ final readonly class SodiumSettingSecretCipher implements SettingSecretCipher
         $this->normalizedKeys = $normalized;
     }
 
+    /**
+     * @return EncryptedSecretPayload
+     */
     #[\NoDiscard]
     public function encrypt(
         #[\SensitiveParameter]
@@ -103,6 +108,9 @@ final readonly class SodiumSettingSecretCipher implements SettingSecretCipher
         ];
     }
 
+    /**
+     * @param array<string, mixed> $payload
+     */
     #[\NoDiscard]
     public function decrypt(
         array $payload,

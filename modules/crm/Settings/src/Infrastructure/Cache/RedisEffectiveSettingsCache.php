@@ -86,15 +86,25 @@ final readonly class RedisEffectiveSettingsCache implements EffectiveSettingsCac
         ];
     }
 
-    public function put(string $accountId, string $cacheKey, array $setting, int $ttlSeconds = 300): void
+    public function put(string $accountId, string $cacheKey, array $setting, int $ttlSeconds = 300, ?int $epoch = null): void
     {
         self::assertNonEmpty($accountId, 'accountId');
         self::assertNonEmpty($cacheKey, 'cacheKey');
         $this->assertOutsideTransaction();
 
         $ttl = max(1, $ttlSeconds);
-        $epoch = $this->currentEpoch($accountId);
-        $entryKey = self::entryKey($accountId, $epoch, $cacheKey);
+        $liveEpoch = $this->currentEpoch($accountId);
+        if ($epoch !== null) {
+            if ($epoch < 1 || $liveEpoch !== $epoch) {
+                // Concurrent commit already bumped the account epoch; drop stale cache population.
+                return;
+            }
+            $targetEpoch = $epoch;
+        } else {
+            $targetEpoch = $liveEpoch;
+        }
+
+        $entryKey = self::entryKey($accountId, $targetEpoch, $cacheKey);
 
         $safeValueJson = $setting['is_secret']
             ? json_encode('[REDACTED]', JSON_THROW_ON_ERROR)

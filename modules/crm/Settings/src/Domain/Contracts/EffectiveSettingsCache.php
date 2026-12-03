@@ -26,7 +26,7 @@ interface EffectiveSettingsCache
     /**
      * @param CachedResolvedSetting $setting
      */
-    public function put(string $accountId, string $cacheKey, array $setting, int $ttlSeconds = 300): void;
+    public function put(string $accountId, string $cacheKey, array $setting, int $ttlSeconds = 300, ?int $epoch = null): void;
 
     public function invalidateAccount(string $accountId): int;
 

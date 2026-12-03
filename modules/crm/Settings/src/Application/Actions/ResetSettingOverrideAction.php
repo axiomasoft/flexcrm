@@ -100,9 +100,10 @@ final readonly class ResetSettingOverrideAction
             deptPath: $deptPath,
             expectedVersion: $input->expectedVersion,
             accountId: $accountId,
+            companyId: $companyId,
         );
 
-        $newEpoch = $this->warmupService->bumpAccountEpoch($ctx->accountId->value);
+        $newEpoch = $this->warmupService->bumpAccountEpochAfterCommit($ctx->accountId->value);
 
         return new ResetSettingOverrideOutput(
             settingKey: $definition->key,
@@ -125,12 +126,12 @@ final readonly class ResetSettingOverrideAction
             SettingsScopeLevel::PLAN_APP => (static function () use ($input, $ctx): array {
                 $slot = $input->scopeRef ?? ($ctx->licensedAppSlots[0] ?? 'plan:base');
                 $refId = preg_match(self::UUID_PATTERN, $slot) === 1
-                    ? $slot
+                    ? strtolower($slot)
                     : SetSettingOverrideAction::deterministicSlotUuid($slot);
 
-                return [$ctx->accountId->value, null, $refId, null];
+                return [strtolower($ctx->accountId->value), null, $refId, null];
             })(),
-            SettingsScopeLevel::ACCOUNT => [$ctx->accountId->value, null, $ctx->accountId->value, null],
+            SettingsScopeLevel::ACCOUNT => [strtolower($ctx->accountId->value), null, strtolower($ctx->accountId->value), null],
             SettingsScopeLevel::COMPANY => (static function () use ($ctx, $settingKey): array {
                 if ($ctx->activeCompanyId === null) {
                     throw new DomainProblem(
@@ -140,8 +141,9 @@ final readonly class ResetSettingOverrideAction
                         context: ['setting_key' => $settingKey],
                     );
                 }
+                $companyId = strtolower($ctx->activeCompanyId->value);
 
-                return [$ctx->accountId->value, $ctx->activeCompanyId->value, $ctx->activeCompanyId->value, null];
+                return [strtolower($ctx->accountId->value), $companyId, $companyId, null];
             })(),
             SettingsScopeLevel::DEPARTMENT => (function () use ($input, $ctx, $settingKey): array {
                 if ($ctx->activeCompanyId === null) {
@@ -152,7 +154,7 @@ final readonly class ResetSettingOverrideAction
                         context: ['setting_key' => $settingKey],
                     );
                 }
-                $companyId = $ctx->activeCompanyId->value;
+                $companyId = strtolower($ctx->activeCompanyId->value);
                 $deptId = $input->departmentId ?? $input->scopeRef;
                 $path = $input->deptPath;
                 if ($path === null && $deptId !== null && preg_match(self::UUID_PATTERN, $deptId) === 1) {
@@ -167,13 +169,13 @@ final readonly class ResetSettingOverrideAction
                     );
                 }
                 $refId = ($deptId !== null && preg_match(self::UUID_PATTERN, $deptId) === 1)
-                    ? $deptId
+                    ? strtolower($deptId)
                     : SetSettingOverrideAction::deterministicSlotUuid('dept:'.$companyId.':'.$path);
 
-                return [$ctx->accountId->value, $companyId, $refId, $path];
+                return [strtolower($ctx->accountId->value), $companyId, $refId, $path];
             })(),
             SettingsScopeLevel::ACTIVE_ROLE => (static function () use ($input, $ctx, $settingKey): array {
-                $companyId = $ctx->activeCompanyId?->value;
+                $companyId = $ctx->activeCompanyId !== null ? strtolower($ctx->activeCompanyId->value) : null;
                 $roleId = $input->targetRoleId ?? $input->scopeRef ?? $ctx->activeRoleId?->value;
                 if ($companyId === null || $roleId === null || preg_match(self::UUID_PATTERN, $roleId) !== 1) {
                     throw new DomainProblem(
@@ -184,10 +186,10 @@ final readonly class ResetSettingOverrideAction
                     );
                 }
 
-                return [$ctx->accountId->value, $companyId, $roleId, null];
+                return [strtolower($ctx->accountId->value), $companyId, strtolower($roleId), null];
             })(),
             SettingsScopeLevel::USER => (static function () use ($input, $ctx, $settingKey): array {
-                $companyId = $ctx->activeCompanyId?->value;
+                $companyId = $ctx->activeCompanyId !== null ? strtolower($ctx->activeCompanyId->value) : null;
                 $userId = $input->targetUserId ?? $input->scopeRef ?? $ctx->actorUserId->value;
                 if ($companyId === null || preg_match(self::UUID_PATTERN, $userId) !== 1) {
                     throw new DomainProblem(
@@ -198,7 +200,7 @@ final readonly class ResetSettingOverrideAction
                     );
                 }
 
-                return [$ctx->accountId->value, $companyId, $userId, null];
+                return [strtolower($ctx->accountId->value), $companyId, strtolower($userId), null];
             })(),
         };
     }

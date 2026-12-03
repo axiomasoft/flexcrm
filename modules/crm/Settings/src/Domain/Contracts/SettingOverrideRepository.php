@@ -50,6 +50,7 @@ interface SettingOverrideRepository
         ?string $scopeRefId,
         ?string $deptPath = null,
         ?string $accountId = null,
+        ?string $companyId = null,
     ): ?array;
 
     /**
@@ -65,5 +66,6 @@ interface SettingOverrideRepository
         ?string $deptPath,
         int $expectedVersion,
         ?string $accountId = null,
+        ?string $companyId = null,
     ): bool;
 }

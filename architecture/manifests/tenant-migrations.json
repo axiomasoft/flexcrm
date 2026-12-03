@@ -1109,7 +1109,7 @@
             "cell": "crm",
             "phase": "core_cells",
             "path": "apps/crm/database/migrations/2026_12_03_000001_create_settings_schema.php",
-            "checksum_sha256": "38ff3e934331269ba7e7f1bdfbce84d10b183fa2c822404483a2e60a8c66becc",
+            "checksum_sha256": "5fb3a03a698d497611d06498de6e0190d512b73ca48cca0be81ff6e3f98b5a70",
             "target_schemas": [
                 "settings"
             ],

@@ -72,6 +72,10 @@ return new class extends FlexTenantMigration
                 version integer NOT NULL DEFAULT 1 CHECK (version >= 1),
                 updated_by uuid NOT NULL,
                 updated_at timestamptz NOT NULL DEFAULT now(),
+                CONSTRAINT chk_setting_overrides_account_presence CHECK (
+                    (scope_level = 'system' AND account_id IS NULL)
+                    OR (scope_level <> 'system' AND account_id IS NOT NULL)
+                ),
                 CONSTRAINT chk_setting_overrides_company_presence CHECK (
                     (scope_level IN ('system', 'plan_app', 'account') AND company_id IS NULL)
                     OR (scope_level IN ('company', 'department', 'active_role', 'user') AND company_id IS NOT NULL)
@@ -83,7 +87,7 @@ return new class extends FlexTenantMigration
             );
 
             CREATE UNIQUE INDEX IF NOT EXISTS uq_setting_overrides_scope
-                ON settings.setting_overrides (setting_key, scope_level, scope_ref_id, dept_path)
+                ON settings.setting_overrides (account_id, company_id, setting_key, scope_level, scope_ref_id, dept_path)
                 NULLS NOT DISTINCT;
 
             CREATE INDEX IF NOT EXISTS idx_setting_overrides_dept_path_gist
@@ -132,7 +136,7 @@ return new class extends FlexTenantMigration
             ->applyToTable();
 
         $overridesSelectPredicate = sprintf(
-            '(%s IS NOT NULL AND ("account_id" IS NULL OR "account_id" = %s) AND ("scope_level" <> \'account\' OR "scope_ref_id" = %s) AND ("company_id" IS NULL OR "company_id" = %s OR "company_id" = ANY(%s::uuid[])))',
+            '(%s IS NOT NULL AND (("scope_level" = \'system\' AND "account_id" IS NULL) OR ("scope_level" <> \'system\' AND "account_id" = %s)) AND ("scope_level" <> \'account\' OR "scope_ref_id" = %s) AND ("company_id" IS NULL OR "company_id" = %s OR "company_id" = ANY(%s::uuid[])))',
             $accountBoundExpr,
             $accountBoundExpr,
             $accountBoundExpr,
@@ -141,7 +145,7 @@ return new class extends FlexTenantMigration
         );
 
         $overridesWritePredicate = sprintf(
-            '(%s IS NOT NULL AND ("account_id" IS NULL OR "account_id" = %s) AND ("scope_level" <> \'account\' OR "scope_ref_id" = %s) AND (("scope_level" IN (\'system\', \'plan_app\', \'account\') AND "company_id" IS NULL) OR ("scope_level" IN (\'company\', \'department\', \'active_role\', \'user\') AND "company_id" = %s)))',
+            '(%s IS NOT NULL AND "account_id" = %s AND "scope_level" <> \'system\' AND ("scope_level" <> \'account\' OR "scope_ref_id" = %s) AND (("scope_level" IN (\'plan_app\', \'account\') AND "company_id" IS NULL) OR ("scope_level" IN (\'company\', \'department\', \'active_role\', \'user\') AND "company_id" = %s)))',
             $accountBoundExpr,
             $accountBoundExpr,
             $accountBoundExpr,

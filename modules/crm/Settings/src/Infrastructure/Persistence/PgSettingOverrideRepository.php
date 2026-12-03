@@ -6,6 +6,7 @@ namespace FlexCrm\Modules\Settings\Infrastructure\Persistence;
 
 use Closure;
 use FlexChassis\Kernel\Database\TenantSqlTransaction;
+use FlexChassis\Kernel\Database\TransactionState;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\ProblemCategory;
 use FlexChassis\Kernel\Scope\ScopeContext;
@@ -61,19 +62,6 @@ final readonly class PgSettingOverrideRepository implements SettingOverrideRepos
         }
         $planUuidsPgArray = '{'.implode(',', array_keys($slotUuidToRef)).'}';
 
-        $bindings = [
-            $key,
-            $planUuidsPgArray,
-            $accountId,
-            $companyId,
-            $companyId,
-            $deptPath,
-            $roleId,
-            $companyId,
-            $userId,
-            $companyId,
-        ];
-
         $sql = <<<'SQL'
             SELECT o.id,
                    o.account_id,
@@ -94,13 +82,13 @@ final readonly class PgSettingOverrideRepository implements SettingOverrideRepos
                 ON s.override_id = o.id
              WHERE o.setting_key = ?
                AND (
-                   o.scope_level = 'system'
-                   OR (o.scope_level = 'plan_app' AND o.scope_ref_id = ANY(?::uuid[]))
-                   OR (o.scope_level = 'account' AND o.scope_ref_id = ?::uuid)
-                   OR (o.scope_level = 'company' AND o.scope_ref_id = ?::uuid)
-                   OR (o.scope_level = 'department' AND o.company_id = ?::uuid AND ?::ext.ltree IS NOT NULL AND o.dept_path @> ?::ext.ltree)
-                   OR (o.scope_level = 'active_role' AND o.scope_ref_id = ?::uuid AND o.company_id = ?::uuid)
-                   OR (o.scope_level = 'user' AND o.scope_ref_id = ?::uuid AND o.company_id = ?::uuid)
+                   (o.scope_level = 'system' AND o.account_id IS NULL)
+                   OR (o.scope_level = 'plan_app' AND o.account_id = ?::uuid AND o.scope_ref_id = ANY(?::uuid[]))
+                   OR (o.scope_level = 'account' AND o.account_id = ?::uuid AND o.scope_ref_id = ?::uuid)
+                   OR (o.scope_level = 'company' AND o.account_id = ?::uuid AND o.company_id = ?::uuid AND o.scope_ref_id = ?::uuid)
+                   OR (o.scope_level = 'department' AND o.account_id = ?::uuid AND o.company_id = ?::uuid AND ?::ext.ltree IS NOT NULL AND o.dept_path OPERATOR(ext.@>) ?::ext.ltree)
+                   OR (o.scope_level = 'active_role' AND o.account_id = ?::uuid AND o.scope_ref_id = ?::uuid AND o.company_id = ?::uuid)
+                   OR (o.scope_level = 'user' AND o.account_id = ?::uuid AND o.scope_ref_id = ?::uuid AND o.company_id = ?::uuid)
                )
              ORDER BY CASE o.scope_level
                           WHEN 'system' THEN 1
@@ -116,20 +104,27 @@ final readonly class PgSettingOverrideRepository implements SettingOverrideRepos
             SQL;
 
         $fullBindings = [
-            $bindings[0],
-            $bindings[1],
-            $bindings[2],
-            $bindings[3],
-            $bindings[4],
+            $key,
+            $accountId,
+            $planUuidsPgArray,
+            $accountId,
+            $accountId,
+            $accountId,
+            $companyId,
+            $companyId,
+            $accountId,
+            $companyId,
             $deptPath,
-            $bindings[5],
-            $bindings[6],
-            $bindings[7],
-            $bindings[8],
-            $bindings[9],
+            $deptPath,
+            $accountId,
+            $roleId,
+            $companyId,
+            $accountId,
+            $userId,
+            $companyId,
         ];
 
-        $rows = $scopeCtx instanceof ScopeContext
+        $rows = ($scopeCtx instanceof ScopeContext && ! TransactionState::isOpen($conn))
             ? TenantSqlTransaction::readOnly(
                 $conn,
                 $scopeCtx,
@@ -154,11 +149,14 @@ final readonly class PgSettingOverrideRepository implements SettingOverrideRepos
         ?string $scopeRefId,
         ?string $deptPath = null,
         ?string $accountId = null,
+        ?string $companyId = null,
     ): ?array {
         $this->assertWireDeadlineBudget();
         $conn = $this->resolveConnection();
         $scopeCtx = $this->scopeResolver !== null ? ($this->scopeResolver)() : null;
         $levelStr = strtolower($scopeLevel->name);
+        $resolvedAccountId = $accountId ?? ($scopeLevel !== SettingsScopeLevel::SYSTEM ? $scopeCtx?->accountId : null);
+        $resolvedCompanyId = $companyId ?? (self::isCompanyBoundScope($scopeLevel) ? $scopeCtx?->scopeId : null);
 
         $sql = <<<'SQL'
             SELECT o.id,
@@ -178,15 +176,17 @@ final readonly class PgSettingOverrideRepository implements SettingOverrideRepos
               FROM settings.setting_overrides o
               LEFT JOIN settings.encrypted_secret_values s
                 ON s.override_id = o.id
-             WHERE o.setting_key = ?
+             WHERE o.account_id IS NOT DISTINCT FROM ?::uuid
+               AND o.company_id IS NOT DISTINCT FROM ?::uuid
+               AND o.setting_key = ?
                AND o.scope_level = ?
                AND o.scope_ref_id IS NOT DISTINCT FROM ?::uuid
                AND o.dept_path IS NOT DISTINCT FROM ?::ext.ltree
             SQL;
 
-        $bindings = [$key, $levelStr, $scopeRefId, $deptPath];
+        $bindings = [$resolvedAccountId, $resolvedCompanyId, $key, $levelStr, $scopeRefId, $deptPath];
 
-        $row = $scopeCtx instanceof ScopeContext
+        $row = ($scopeCtx instanceof ScopeContext && ! TransactionState::isOpen($conn))
             ? TenantSqlTransaction::readOnly(
                 $conn,
                 $scopeCtx,
@@ -204,7 +204,7 @@ final readonly class PgSettingOverrideRepository implements SettingOverrideRepos
         $scopeCtx = $this->scopeResolver !== null ? ($this->scopeResolver)() : null;
 
         try {
-            if ($scopeCtx instanceof ScopeContext) {
+            if ($scopeCtx instanceof ScopeContext && ! TransactionState::isOpen($conn)) {
                 return TenantSqlTransaction::run(
                     $conn,
                     $scopeCtx,
@@ -234,13 +234,16 @@ final readonly class PgSettingOverrideRepository implements SettingOverrideRepos
         ?string $deptPath,
         int $expectedVersion,
         ?string $accountId = null,
+        ?string $companyId = null,
     ): bool {
         $this->assertWireDeadlineBudget();
         $conn = $this->resolveConnection();
         $scopeCtx = $this->scopeResolver !== null ? ($this->scopeResolver)() : null;
+        $resolvedAccountId = $accountId ?? ($scopeLevel !== SettingsScopeLevel::SYSTEM ? $scopeCtx?->accountId : null);
+        $resolvedCompanyId = $companyId ?? (self::isCompanyBoundScope($scopeLevel) ? $scopeCtx?->scopeId : null);
 
         try {
-            if ($scopeCtx instanceof ScopeContext) {
+            if ($scopeCtx instanceof ScopeContext && ! TransactionState::isOpen($conn)) {
                 return TenantSqlTransaction::run(
                     $conn,
                     $scopeCtx,
@@ -251,11 +254,22 @@ final readonly class PgSettingOverrideRepository implements SettingOverrideRepos
                         $scopeRefId,
                         $deptPath,
                         $expectedVersion,
+                        $resolvedAccountId,
+                        $resolvedCompanyId,
                     ),
                 );
             }
 
-            return self::executeDeleteWithOcc($conn, $key, $scopeLevel, $scopeRefId, $deptPath, $expectedVersion);
+            return self::executeDeleteWithOcc(
+                $conn,
+                $key,
+                $scopeLevel,
+                $scopeRefId,
+                $deptPath,
+                $expectedVersion,
+                $resolvedAccountId,
+                $resolvedCompanyId,
+            );
         } catch (QueryException $e) {
             if ((string) $e->getCode() === '55P03') {
                 throw new DomainProblem(
@@ -286,13 +300,17 @@ final readonly class PgSettingOverrideRepository implements SettingOverrideRepos
             <<<'SQL'
             SELECT id, version
               FROM settings.setting_overrides
-             WHERE setting_key = ?
+             WHERE account_id IS NOT DISTINCT FROM ?::uuid
+               AND company_id IS NOT DISTINCT FROM ?::uuid
+               AND setting_key = ?
                AND scope_level = ?
                AND scope_ref_id IS NOT DISTINCT FROM ?::uuid
                AND dept_path IS NOT DISTINCT FROM ?::ext.ltree
                FOR UPDATE NOWAIT
             SQL,
             [
+                $override['account_id'],
+                $override['company_id'],
                 $override['setting_key'],
                 $levelStr,
                 $override['scope_ref_id'],
@@ -403,7 +421,16 @@ final readonly class PgSettingOverrideRepository implements SettingOverrideRepos
         $nonce = $override['secret_nonce'] ?? null;
         $keyVersion = $override['secret_key_version'] ?? null;
 
-        if ($ciphertext !== null && $nonce !== null && $keyVersion !== null && $override['account_id'] !== null) {
+        if ($ciphertext !== null && $nonce !== null && $keyVersion !== null) {
+            if ($override['account_id'] === null) {
+                throw new DomainProblem(
+                    category: ProblemCategory::Validation,
+                    errorCode: 'settings.scope_not_allowed',
+                    detail: sprintf('Encrypted secret setting "%s" requires a tenant account_id.', $override['setting_key']),
+                    context: ['setting_key' => $override['setting_key']],
+                );
+            }
+
             $db->statement(
                 <<<'SQL'
                 INSERT INTO settings.encrypted_secret_values (
@@ -446,19 +473,23 @@ final readonly class PgSettingOverrideRepository implements SettingOverrideRepos
         ?string $scopeRefId,
         ?string $deptPath,
         int $expectedVersion,
+        ?string $accountId,
+        ?string $companyId,
     ): bool {
         $levelStr = strtolower($scopeLevel->name);
         $existing = $db->selectOne(
             <<<'SQL'
             SELECT id, version
               FROM settings.setting_overrides
-             WHERE setting_key = ?
+             WHERE account_id IS NOT DISTINCT FROM ?::uuid
+               AND company_id IS NOT DISTINCT FROM ?::uuid
+               AND setting_key = ?
                AND scope_level = ?
                AND scope_ref_id IS NOT DISTINCT FROM ?::uuid
                AND dept_path IS NOT DISTINCT FROM ?::ext.ltree
                FOR UPDATE NOWAIT
             SQL,
-            [$key, $levelStr, $scopeRefId, $deptPath],
+            [$accountId, $companyId, $key, $levelStr, $scopeRefId, $deptPath],
             false,
         );
 
@@ -577,6 +608,17 @@ final readonly class PgSettingOverrideRepository implements SettingOverrideRepos
         }
 
         return $record;
+    }
+
+    private static function isCompanyBoundScope(SettingsScopeLevel $scopeLevel): bool
+    {
+        return match ($scopeLevel) {
+            SettingsScopeLevel::COMPANY,
+            SettingsScopeLevel::DEPARTMENT,
+            SettingsScopeLevel::ACTIVE_ROLE,
+            SettingsScopeLevel::USER => true,
+            default => false,
+        };
     }
 
     private function resolveConnection(): ConnectionInterface

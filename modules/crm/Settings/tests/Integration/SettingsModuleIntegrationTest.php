@@ -6,7 +6,12 @@ namespace FlexCrm\Modules\Settings\Tests\Integration;
 
 use Closure;
 use FlexChassis\Kernel\Database\RlsPolicyBuilder;
+use FlexChassis\Kernel\Database\TransactionState;
 use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexChassis\Kernel\Scope\SchemaSearchPath;
+use FlexChassis\Kernel\Scope\ScopeContext;
+use FlexChassis\Kernel\Scope\ScopeMode;
+use FlexChassis\Kernel\Scope\TenantBindingExpectation;
 use FlexChassis\Runtime\Operations\ManifestCompiler;
 use FlexCrm\Modules\Organization\Infrastructure\OrganizationModuleManifest;
 use FlexCrm\Modules\Settings\Application\Actions\ResetSettingOverrideAction;
@@ -30,6 +35,8 @@ use FlexCrm\Modules\Settings\Infrastructure\Persistence\PgSettingDefinitionRepos
 use FlexCrm\Modules\Settings\Infrastructure\Persistence\PgSettingOverrideRepository;
 use FlexCrm\Modules\Settings\Infrastructure\SettingsModuleManifest;
 use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCrm\Sdk\Settings\ModuleSettingsContributor;
+use FlexCrm\Sdk\Settings\SettingDefinition;
 use FlexCrm\Sdk\Settings\SettingsScopeLevel;
 use FlexCrm\Sdk\ValueObjects\UuidV7;
 use FlexCrm\Tools\Manifest\SdkManifestBridge;
@@ -187,6 +194,10 @@ final class SettingsModuleIntegrationTest extends TestCase
         self::assertStringNotContainsString('app.', $joinedSql);
         self::assertStringContainsString("pg_catalog.current_setting('flexcrm.account_id', true)", $joinedSql);
         self::assertStringContainsString("pg_catalog.current_setting('flexcrm.visible_company_ids', true)", $joinedSql);
+        self::assertStringContainsString('chk_setting_overrides_account_presence', $joinedSql);
+        self::assertStringContainsString('ON settings.setting_overrides (account_id, company_id, setting_key, scope_level, scope_ref_id, dept_path)', $joinedSql);
+        self::assertStringContainsString('"scope_level" = \'system\' AND "account_id" IS NULL', $joinedSql);
+        self::assertStringContainsString('"scope_level" <> \'system\'', $joinedSql);
 
         // If a live PG 19 fixture is provisioned in the environment, also execute live `crm_core_runtime` RLS checks!
         $livePdos = $this->tryConnectLivePg19();
@@ -439,6 +450,464 @@ final class SettingsModuleIntegrationTest extends TestCase
         }
     }
 
+    public function test_s04_epoch_bump_deferred_post_commit_inside_transaction(): void
+    {
+        $redisStore = $this->createRedisDriver();
+        $openTxDepth = 0;
+        $txConn = $this->createRecordingConnection($openTxDepth);
+        $cache = new RedisEffectiveSettingsCache($redisStore, $txConn);
+
+        /** @var list<Closure(): void> $afterCommitQueue */
+        $afterCommitQueue = [];
+        $warmup = new SettingsWarmupService(
+            cache: $cache,
+            afterCommitScheduler: static function (Closure $work, Closure $defer) use ($txConn, &$afterCommitQueue): void {
+                if (! TransactionState::isOpen($txConn)) {
+                    $work();
+
+                    return;
+                }
+                $afterCommitQueue[] = $work;
+            },
+        );
+
+        $definitions = new PgSettingDefinitionRepository([new OrganizationModuleManifest()]);
+        $overrideRepo = $this->createMemoryOverrideRepository();
+        $deptReader = new OrganizationDepartmentHierarchyAdapter();
+        $cipher = new SodiumSettingSecretCipher([1 => random_bytes(32)], 1);
+        $cascadeResolver = new SettingsCascadeResolver();
+        $validator = new JsonSchemaValueValidator();
+
+        $setAction = new SetSettingOverrideAction(
+            definitions: $definitions,
+            overrides: $overrideRepo,
+            secretCipher: $cipher,
+            departmentHierarchy: $deptReader,
+            cascadeResolver: $cascadeResolver,
+            schemaValidator: $validator,
+            warmupService: $warmup,
+        );
+        $resetAction = new ResetSettingOverrideAction(
+            definitions: $definitions,
+            overrides: $overrideRepo,
+            departmentHierarchy: $deptReader,
+            cascadeResolver: $cascadeResolver,
+            warmupService: $warmup,
+        );
+
+        $ctx = $this->makeContext(
+            accountId: '0194f3a0-3001-7000-8000-000000000001',
+            companyId: '0194f3a0-3002-7000-8000-000000000002',
+            actorId: '0194f3a0-3003-7000-8000-000000000003',
+            channel: 'rest',
+        );
+
+        // Inside Tx1: mutation MUST NOT touch Redis before commit
+        $openTxDepth = 1;
+        $setOut = $setAction->execute(
+            SetSettingOverrideInput::fromValue('org.locale.default', SettingsScopeLevel::COMPANY, 'en'),
+            $ctx,
+        );
+        self::assertSame(0, $setOut->cacheEpoch);
+        self::assertSame(1, count($afterCommitQueue));
+        self::assertNull($redisStore->get(RedisEffectiveSettingsCache::epochKey($ctx->accountId->value)));
+
+        // Simulate COMMIT -> afterCommit fires outside TX and bumps epoch to v2
+        $openTxDepth = 0;
+        foreach ($afterCommitQueue as $cb) {
+            $cb();
+        }
+        $afterCommitQueue = [];
+        self::assertSame(2, $cache->currentEpoch($ctx->accountId->value));
+
+        // Reset inside Tx1 followed by rollback -> epoch MUST NOT advance
+        $openTxDepth = 1;
+        $resetOut = $resetAction->execute(
+            new ResetSettingOverrideInput('org.locale.default', SettingsScopeLevel::COMPANY, expectedVersion: 1),
+            $ctx,
+        );
+        self::assertSame(0, $resetOut->cacheEpoch);
+        self::assertSame(1, count($afterCommitQueue));
+        // Simulate rollback
+        $afterCommitQueue = [];
+        $openTxDepth = 0;
+        self::assertSame(2, $cache->currentEpoch($ctx->accountId->value));
+    }
+
+    public function test_pg19_ltree_operator_and_readonly_scope_resolver(): void
+    {
+        $txDepth = 0;
+        /** @var list<string> $statements */
+        $statements = [];
+        $scopeCtx = new ScopeContext(
+            gucPrefix: 'flexcrm',
+            accountId: '0194f3a0-4001-7000-8000-000000000001',
+            incarnation: 'inc-1',
+            scopeId: '0194f3a0-4002-7000-8000-000000000002',
+            scopeMode: ScopeMode::Scoped,
+            visibleScopeIds: ['0194f3a0-4002-7000-8000-000000000002'],
+            actorId: '0194f3a0-4003-7000-8000-000000000003',
+            activeRoleId: '0194f3a0-4004-7000-8000-000000000004',
+            searchPath: SchemaSearchPath::from(['org', 'ext', 'pg_temp']),
+            scopeGucNoun: 'company',
+            binding: new TenantBindingExpectation('res-1', 'inc-1', 'gen-1'),
+        );
+
+        // Recording connection returns ['binding_ok' => true, 'backend_pid' => 42] for TenantSqlTransaction CTE
+        $cteConn = new class($txDepth, $statements) implements ConnectionInterface {
+            private int $depthRef;
+
+            /** @var list<string> */
+            private array $statementsRef;
+
+            /**
+             * @param list<string> $statements
+             */
+            public function __construct(int &$txDepth, array &$statements)
+            {
+                $this->depthRef = &$txDepth;
+                $this->statementsRef = &$statements;
+            }
+
+            public function table($table, $as = null)
+            {
+                throw new RuntimeException('Unused.');
+            }
+
+            public function raw($value)
+            {
+                return $value;
+            }
+
+            public function selectOne($query, $bindings = [], $useReadPdo = true): mixed
+            {
+                $this->statementsRef[] = (string) $query;
+                if (str_contains((string) $query, 'backend_pid')) {
+                    return ['binding_ok' => true, 'backend_pid' => 777];
+                }
+
+                return null;
+            }
+
+            public function scalar($query, $bindings = [], $useReadPdo = true): mixed
+            {
+                return null;
+            }
+
+            public function select($query, $bindings = [], $useReadPdo = true): array
+            {
+                $this->statementsRef[] = (string) $query;
+
+                return [];
+            }
+
+            public function cursor($query, $bindings = [], $useReadPdo = true): Generator
+            {
+                yield from [];
+            }
+
+            public function insert($query, $bindings = []): bool
+            {
+                return true;
+            }
+
+            public function update($query, $bindings = []): int
+            {
+                return 1;
+            }
+
+            public function delete($query, $bindings = []): int
+            {
+                return 1;
+            }
+
+            public function statement($query, $bindings = []): bool
+            {
+                $this->statementsRef[] = (string) $query;
+
+                return true;
+            }
+
+            public function affectingStatement($query, $bindings = []): int
+            {
+                return 1;
+            }
+
+            public function unprepared($query): bool
+            {
+                return true;
+            }
+
+            public function prepareBindings(array $bindings): array
+            {
+                return $bindings;
+            }
+
+            public function transaction(Closure $callback, $attempts = 1): mixed
+            {
+                return $callback($this);
+            }
+
+            public function beginTransaction(): void
+            {
+                ++$this->depthRef;
+            }
+
+            public function commit(): void
+            {
+                $this->depthRef = max(0, $this->depthRef - 1);
+            }
+
+            public function rollBack($toLevel = null): void
+            {
+                $this->depthRef = 0;
+            }
+
+            public function transactionLevel(): int
+            {
+                return $this->depthRef;
+            }
+
+            public function pretend(Closure $callback): array
+            {
+                return [];
+            }
+        };
+
+        $overrideRepo = new PgSettingOverrideRepository(
+            db: $cteConn,
+            scopeResolver: static fn (): ScopeContext => $scopeCtx,
+        );
+        $overrideRepo->findCascadeChain('org.locale.default', [
+            'account_id' => $scopeCtx->accountId,
+            'company_id' => $scopeCtx->scopeId,
+            'dept_path' => 'hq.sales',
+        ]);
+
+        $joined = implode("\n", $statements);
+        self::assertStringContainsString('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY', $joined);
+        self::assertStringContainsString('o.dept_path OPERATOR(ext.@>) ?::ext.ltree', $joined);
+        self::assertStringNotContainsString('o.dept_path @> ?::ext.ltree', $joined);
+
+        $statements = [];
+        $defRepo = new PgSettingDefinitionRepository(
+            contributors: [],
+            db: $cteConn,
+            scopeResolver: static fn (): ScopeContext => $scopeCtx,
+        );
+        self::assertNull($defRepo->find('custom.nonexistent.key'));
+        self::assertStringContainsString('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY', implode("\n", $statements));
+    }
+
+    public function test_department_pae_secret_roundtrip_and_system_secret_rejected(): void
+    {
+        $redisStore = $this->createRedisDriver();
+        $cache = new RedisEffectiveSettingsCache($redisStore);
+        $warmup = new SettingsWarmupService($cache);
+        $secretDef = new SettingDefinition(
+            key: 'crm.dept.api_secret',
+            jsonSchema202012: [
+                '$schema' => 'https://json-schema.org/draft/2020-12/schema',
+                'type' => 'string',
+                'minLength' => 8,
+            ],
+            defaultValue: '',
+            minEditableLevel: SettingsScopeLevel::SYSTEM,
+            maxOverrideLevel: SettingsScopeLevel::DEPARTMENT,
+            secret: true,
+            clientVisible: false,
+        );
+        $contributor = new class($secretDef) implements ModuleSettingsContributor {
+            public function __construct(private readonly SettingDefinition $def) {}
+
+            public function settings(): array
+            {
+                return [$this->def];
+            }
+        };
+        $definitions = new PgSettingDefinitionRepository([$contributor]);
+        /** @var array<string, array<string, mixed>> $stored */
+        $stored = [];
+        $overrideRepo = $this->createMemoryOverrideRepository($stored);
+        $deptReader = new OrganizationDepartmentHierarchyAdapter();
+        $cipher = new SodiumSettingSecretCipher([1 => random_bytes(32)], 1);
+        $cascadeResolver = new SettingsCascadeResolver();
+        $validator = new JsonSchemaValueValidator();
+
+        $setAction = new SetSettingOverrideAction(
+            definitions: $definitions,
+            overrides: $overrideRepo,
+            secretCipher: $cipher,
+            departmentHierarchy: $deptReader,
+            cascadeResolver: $cascadeResolver,
+            schemaValidator: $validator,
+            warmupService: $warmup,
+        );
+        $resolveQuery = new ResolveEffectiveSettingQuery(
+            definitions: $definitions,
+            overrides: $overrideRepo,
+            cache: $cache,
+            departmentHierarchy: $deptReader,
+            cascadeResolver: $cascadeResolver,
+            secretCipher: $cipher,
+        );
+
+        $inProcessCtx = $this->makeContext(
+            accountId: '0194f3a0-5001-7000-8000-000000000001',
+            companyId: '0194f3a0-5002-7000-8000-000000000002',
+            actorId: '0194f3a0-5003-7000-8000-000000000003',
+            channel: 'in_process',
+        );
+
+        // 1. DEPARTMENT secret created via deptPath only (no UUID departmentId)
+        $deptSecret = 'dept_secret_token_alpha_42';
+        $deptSetOut = $setAction->execute(
+            SetSettingOverrideInput::fromValue(
+                settingKey: 'crm.dept.api_secret',
+                scopeLevel: SettingsScopeLevel::DEPARTMENT,
+                value: $deptSecret,
+                deptPath: 'hq.sales.enterprise',
+            ),
+            $inProcessCtx,
+        );
+        $storedRow = array_values($stored)[0] ?? null;
+        self::assertIsArray($storedRow);
+        self::assertSame($storedRow['scope_ref_id'], $deptSetOut->scopeRef);
+        self::assertSame($deptSecret, $resolveQuery->resolveTrustedInternal('crm.dept.api_secret', $inProcessCtx, deptPath: 'hq.sales.enterprise'));
+
+        // 2. SYSTEM scope on secret setting is forbidden fail-closed
+        try {
+            $ignored = $setAction->execute(
+                SetSettingOverrideInput::fromValue(
+                    settingKey: 'crm.dept.api_secret',
+                    scopeLevel: SettingsScopeLevel::SYSTEM,
+                    value: 'system_secret_should_fail',
+                ),
+                $inProcessCtx,
+            );
+            unset($ignored);
+            self::fail('Expected SYSTEM scope on secret setting to fail closed.');
+        } catch (DomainProblem $problem) {
+            self::assertSame('settings.scope_not_allowed', $problem->errorCode);
+        }
+    }
+
+    public function test_redis_epoch_race_drops_stale_population(): void
+    {
+        $redisStore = $this->createRedisDriver();
+        $cache = new RedisEffectiveSettingsCache($redisStore);
+        $warmup = new SettingsWarmupService($cache);
+        $definitions = new PgSettingDefinitionRepository([new OrganizationModuleManifest()]);
+        $deptReader = new OrganizationDepartmentHierarchyAdapter();
+        $cascadeResolver = new SettingsCascadeResolver();
+
+        $accountId = '0194f3a0-6001-7000-8000-000000000001';
+        $companyId = '0194f3a0-6002-7000-8000-000000000002';
+        $actorId = '0194f3a0-6003-7000-8000-000000000003';
+        $ctx = $this->makeContext($accountId, $companyId, $actorId, 'rest');
+
+        // Simulate concurrent writer committing and bumping Redis epoch WHILE ResolveEffectiveSettingQuery is reading PG
+        $racingRepo = new class($warmup, $accountId, $companyId, $actorId) implements SettingOverrideRepository {
+            private bool $bumped = false;
+
+            public function __construct(
+                private readonly SettingsWarmupService $warmup,
+                private readonly string $accountId,
+                private readonly string $companyId,
+                private readonly string $actorId,
+            ) {}
+
+            public function findCascadeChain(string $key, array $scope): array
+            {
+                if (! $this->bumped) {
+                    $this->bumped = true;
+                    // Return stale 'ru'/'en' snapshot, then concurrent writer commits and bumps epoch to v2
+                    $this->warmup->bumpAccountEpoch($this->accountId);
+
+                    return [[
+                        'id' => \FlexChassis\Kernel\Identifiers\UuidV7::generate(),
+                        'account_id' => $this->accountId,
+                        'company_id' => $this->companyId,
+                        'setting_key' => $key,
+                        'scope_level' => SettingsScopeLevel::COMPANY,
+                        'scope_ref_id' => $this->companyId,
+                        'scope_ref' => $this->companyId,
+                        'dept_path' => null,
+                        'value' => 'en',
+                        'locked_by_parent' => false,
+                        'version' => 1,
+                        'updated_by' => $this->actorId,
+                    ]];
+                }
+
+                return [[
+                    'id' => \FlexChassis\Kernel\Identifiers\UuidV7::generate(),
+                    'account_id' => $this->accountId,
+                    'company_id' => $this->companyId,
+                    'setting_key' => $key,
+                    'scope_level' => SettingsScopeLevel::COMPANY,
+                    'scope_ref_id' => $this->companyId,
+                    'scope_ref' => $this->companyId,
+                    'dept_path' => null,
+                    'value' => 'kk',
+                    'locked_by_parent' => false,
+                    'version' => 2,
+                    'updated_by' => $this->actorId,
+                ]];
+            }
+
+            public function findExact(
+                string $key,
+                SettingsScopeLevel $scopeLevel,
+                ?string $scopeRefId,
+                ?string $deptPath = null,
+                ?string $accountId = null,
+                ?string $companyId = null,
+            ): ?array {
+                return null;
+            }
+
+            public function upsertWithOcc(array $override, ?int $expectedVersion = null): array
+            {
+                return $override;
+            }
+
+            public function deleteWithOcc(
+                string $key,
+                SettingsScopeLevel $scopeLevel,
+                ?string $scopeRefId,
+                ?string $deptPath,
+                int $expectedVersion,
+                ?string $accountId = null,
+                ?string $companyId = null,
+            ): bool {
+                return false;
+            }
+        };
+
+        $query = new ResolveEffectiveSettingQuery(
+            definitions: $definitions,
+            overrides: $racingRepo,
+            cache: $cache,
+            departmentHierarchy: $deptReader,
+            cascadeResolver: $cascadeResolver,
+        );
+
+        // First read returns the stale snapshot 'en', but MUST NOT cache it under epoch v2!
+        $first = $query->execute(new ResolveEffectiveSettingInput('org.locale.default'), $ctx);
+        self::assertSame('en', $first->value());
+
+        // Subsequent read misses v2 (was not poisoned with 'en') and fetches fresh 'kk'
+        $second = $query->execute(new ResolveEffectiveSettingInput('org.locale.default'), $ctx);
+        self::assertFalse($second->fromCache);
+        self::assertSame('kk', $second->value());
+
+        // Third read hits clean cache under v2 with 'kk'
+        $third = $query->execute(new ResolveEffectiveSettingInput('org.locale.default'), $ctx);
+        self::assertTrue($third->fromCache);
+        self::assertSame('kk', $third->value());
+    }
+
     private function makeContext(
         string $accountId,
         string $companyId,
@@ -535,8 +1004,9 @@ final class SettingsModuleIntegrationTest extends TestCase
                 ?string $scopeRefId,
                 ?string $deptPath = null,
                 ?string $accountId = null,
+                ?string $companyId = null,
             ): ?array {
-                $composite = self::compositeKey($key, $scopeLevel, $scopeRefId, $deptPath);
+                $composite = self::compositeKey($accountId, $companyId, $key, $scopeLevel, $scopeRefId, $deptPath);
 
                 return $this->rows[$composite] ?? null;
             }
@@ -544,6 +1014,8 @@ final class SettingsModuleIntegrationTest extends TestCase
             public function upsertWithOcc(array $override, ?int $expectedVersion = null): array
             {
                 $composite = self::compositeKey(
+                    $override['account_id'],
+                    $override['company_id'],
                     $override['setting_key'],
                     $override['scope_level'],
                     $override['scope_ref_id'],
@@ -578,8 +1050,9 @@ final class SettingsModuleIntegrationTest extends TestCase
                 ?string $deptPath,
                 int $expectedVersion,
                 ?string $accountId = null,
+                ?string $companyId = null,
             ): bool {
-                $composite = self::compositeKey($key, $scopeLevel, $scopeRefId, $deptPath);
+                $composite = self::compositeKey($accountId, $companyId, $key, $scopeLevel, $scopeRefId, $deptPath);
                 $existing = $this->rows[$composite] ?? null;
                 if ($existing === null) {
                     return false;
@@ -593,12 +1066,14 @@ final class SettingsModuleIntegrationTest extends TestCase
             }
 
             private static function compositeKey(
+                ?string $accountId,
+                ?string $companyId,
                 string $key,
                 SettingsScopeLevel $level,
                 ?string $refId,
                 ?string $deptPath,
             ): string {
-                return implode('|', [$key, $level->value, $refId ?? 'null', $deptPath ?? 'null']);
+                return implode('|', [$accountId ?? 'null', $companyId ?? 'null', $key, $level->value, $refId ?? 'null', $deptPath ?? 'null']);
             }
         };
     }
@@ -652,6 +1127,7 @@ final class SettingsModuleIntegrationTest extends TestCase
                 ?string $scopeRefId,
                 ?string $deptPath = null,
                 ?string $accountId = null,
+                ?string $companyId = null,
             ): ?array {
                 return null;
             }
@@ -676,6 +1152,7 @@ final class SettingsModuleIntegrationTest extends TestCase
                 ?string $deptPath,
                 int $expectedVersion,
                 ?string $accountId = null,
+                ?string $companyId = null,
             ): bool {
                 return false;
             }

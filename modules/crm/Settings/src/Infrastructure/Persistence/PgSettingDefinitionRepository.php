@@ -6,6 +6,7 @@ namespace FlexCrm\Modules\Settings\Infrastructure\Persistence;
 
 use Closure;
 use FlexChassis\Kernel\Database\TenantSqlTransaction;
+use FlexChassis\Kernel\Database\TransactionState;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\ProblemCategory;
 use FlexChassis\Kernel\Scope\ScopeContext;
@@ -50,7 +51,7 @@ final class PgSettingDefinitionRepository implements SettingDefinitionCatalog
         $conn = $this->resolveConnection();
         if ($conn !== null) {
             $scope = $this->scopeResolver !== null ? ($this->scopeResolver)() : null;
-            $rows = $scope instanceof ScopeContext
+            $rows = ($scope instanceof ScopeContext && ! TransactionState::isOpen($conn))
                 ? TenantSqlTransaction::readOnly(
                     $conn,
                     $scope,
@@ -123,7 +124,7 @@ final class PgSettingDefinitionRepository implements SettingDefinitionCatalog
         }
 
         $scope = $this->scopeResolver !== null ? ($this->scopeResolver)() : null;
-        $row = $scope instanceof ScopeContext
+        $row = ($scope instanceof ScopeContext && ! TransactionState::isOpen($conn))
             ? TenantSqlTransaction::readOnly(
                 $conn,
                 $scope,
@@ -170,7 +171,7 @@ final class PgSettingDefinitionRepository implements SettingDefinitionCatalog
         $this->assertWireDeadlineBudget();
 
         $scope = $this->scopeResolver !== null ? ($this->scopeResolver)() : null;
-        if ($scope instanceof ScopeContext) {
+        if ($scope instanceof ScopeContext && ! TransactionState::isOpen($conn)) {
             TenantSqlTransaction::run(
                 $conn,
                 $scope,

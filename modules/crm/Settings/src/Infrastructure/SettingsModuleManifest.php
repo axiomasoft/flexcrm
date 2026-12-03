@@ -5,6 +5,13 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Settings\Infrastructure;
 
 use Closure;
+use FlexChassis\Kernel\Database\TransactionState;
+use FlexChassis\Kernel\Scope\SchemaSearchPath;
+use FlexChassis\Kernel\Scope\ScopeContext;
+use FlexChassis\Kernel\Scope\ScopeMode;
+use FlexChassis\Kernel\Scope\TenantBindingExpectation;
+use FlexChassis\Runtime\Tenancy\ActiveScopeFrame;
+use FlexChassis\Runtime\TenantSqlGuard;
 use FlexCrm\Modules\Settings\Application\Actions\ResetSettingOverrideAction;
 use FlexCrm\Modules\Settings\Application\Actions\SetSettingOverrideAction;
 use FlexCrm\Modules\Settings\Application\Queries\ExplainSettingsCascadeQuery;
@@ -30,15 +37,20 @@ use FlexCrm\Sdk\Settings\ModuleSettingsContributor;
 use FlexCrm\Sdk\Settings\SettingDefinition;
 use FlexCrm\Sdk\Settings\SettingsScopeLevel;
 use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Database\Connection;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Support\ServiceProvider;
+use RuntimeException;
+use Tenant\Laravel\Configuration\TenantOptions;
 
 final class SettingsModuleManifest extends ServiceProvider implements ModuleManifest, ModuleSettingsContributor, PermissionCatalogContributor
 {
     public const string CONTRIBUTOR_TAG = 'flexcrm.settings.contributors';
 
     private const string ORG_DEPT_LOOKUP_BINDING = 'flexcrm.org.department_path_lookup';
+
+    private const string ACTIVE_ORG_SCOPE_BINDING = 'crm.tenancy.org_scope';
 
     public function __construct(mixed $app = null)
     {
@@ -58,7 +70,35 @@ final class SettingsModuleManifest extends ServiceProvider implements ModuleMani
             return new OrganizationDepartmentHierarchyAdapter($lookup instanceof Closure ? $lookup : null);
         });
 
-        $this->app->singleton(SettingDefinitionCatalog::class, static function (Application $c): SettingDefinitionCatalog {
+        $scopeResolver = static fn (Application $c): Closure => static function () use ($c): ?ScopeContext {
+            if ($c->bound(ScopeContext::class)) {
+                $bound = $c->make(ScopeContext::class);
+                if ($bound instanceof ScopeContext) {
+                    return $bound;
+                }
+            }
+
+            if ($c->bound(TenantSqlGuard::class) && $c->bound(DatabaseManager::class)) {
+                $conn = $c->make(DatabaseManager::class)->connection('tenant');
+                if ($conn instanceof Connection) {
+                    $active = $c->make(TenantSqlGuard::class)->activeContextOrNull($conn);
+                    if ($active instanceof ScopeContext) {
+                        return $active;
+                    }
+                }
+            }
+
+            if ($c->bound(self::ACTIVE_ORG_SCOPE_BINDING)) {
+                $frame = $c->make(self::ACTIVE_ORG_SCOPE_BINDING);
+                if ($frame instanceof ActiveScopeFrame) {
+                    return self::scopeFromActiveFrame($c, $frame);
+                }
+            }
+
+            return null;
+        };
+
+        $this->app->singleton(SettingDefinitionCatalog::class, static function (Application $c) use ($scopeResolver): SettingDefinitionCatalog {
             /** @var iterable<ModuleSettingsContributor> $tagged */
             $tagged = $c->tagged(self::CONTRIBUTOR_TAG);
 
@@ -67,11 +107,13 @@ final class SettingsModuleManifest extends ServiceProvider implements ModuleMani
                 db: static fn (): ?ConnectionInterface => $c->bound(DatabaseManager::class)
                     ? $c->make(DatabaseManager::class)->connection('tenant')
                     : null,
+                scopeResolver: $scopeResolver($c),
             );
         });
 
         $this->app->singleton(SettingOverrideRepository::class, static fn (Application $c): SettingOverrideRepository => new PgSettingOverrideRepository(
             db: static fn (): ConnectionInterface => $c->make(DatabaseManager::class)->connection('tenant'),
+            scopeResolver: $scopeResolver($c),
         ));
 
         $this->app->singleton(SettingSecretCipher::class, static function (Application $c): SettingSecretCipher {
@@ -79,7 +121,10 @@ final class SettingsModuleManifest extends ServiceProvider implements ModuleMani
             $rawKeys = $cfg->get('settings.secret_keys', []);
             $activeVer = (int) $cfg->get('settings.active_key_version', 1);
             if (! is_array($rawKeys) || $rawKeys === []) {
-                $appKey = (string) $cfg->get('app.key', '');
+                $appKey = trim((string) $cfg->get('app.key', ''));
+                if ($appKey === '') {
+                    throw new RuntimeException('Settings secret encryption requires non-empty settings.secret_keys or app.key configuration.');
+                }
                 $fallbackKey = str_starts_with($appKey, 'base64:') ? $appKey : 'base64:'.base64_encode(hash('sha256', $appKey, true));
                 $rawKeys = [$activeVer => $fallbackKey];
             }
@@ -99,7 +144,43 @@ final class SettingsModuleManifest extends ServiceProvider implements ModuleMani
 
         $this->app->singleton(SettingsCascadeResolver::class);
         $this->app->singleton(JsonSchemaValueValidator::class);
-        $this->app->singleton(SettingsWarmupService::class);
+        $this->app->singleton(SettingsWarmupService::class, static fn (Application $c): SettingsWarmupService => new SettingsWarmupService(
+            cache: $c->make(EffectiveSettingsCache::class),
+            afterCommitScheduler: static function (Closure $work, Closure $defer) use ($c): void {
+                $conn = $c->bound(DatabaseManager::class)
+                    ? $c->make(DatabaseManager::class)->connection('tenant')
+                    : null;
+
+                if (! ($conn instanceof ConnectionInterface) || ! TransactionState::isOpen($conn)) {
+                    $work();
+
+                    return;
+                }
+
+                if (method_exists($conn, 'afterCommit')) {
+                    $probe = new class {
+                        public bool $deferredToManager = true;
+                    };
+                    try {
+                        $conn->afterCommit(static function () use ($conn, $work, $probe): void {
+                            if (TransactionState::isOpen($conn)) {
+                                $probe->deferredToManager = false;
+
+                                return;
+                            }
+                            $work();
+                        });
+                        if ($probe->deferredToManager) {
+                            return;
+                        }
+                    } catch (RuntimeException) {
+                        // Connection lacks a TransactionsManager; fall back to deferred queue.
+                    }
+                }
+
+                $defer($work);
+            },
+        ));
         $this->app->singleton(SetSettingOverrideAction::class);
         $this->app->singleton(ResetSettingOverrideAction::class);
         $this->app->singleton(ListSettingDefinitionsQuery::class);
@@ -232,5 +313,79 @@ final class SettingsModuleManifest extends ServiceProvider implements ModuleMani
     public function rolePresetGrants(): array
     {
         return [];
+    }
+
+    private static function scopeFromActiveFrame(Application $c, ActiveScopeFrame $frame): ?ScopeContext
+    {
+        $isolation = $frame->isolation;
+        $binding = $isolation->binding;
+        $accountId = $isolation->identity->id;
+        if ($accountId === '' || $binding === null) {
+            return null;
+        }
+
+        $orgRefs = null;
+        foreach ($isolation->extensions as $ext) {
+            if ($ext->type === 'flexcrm:org_scope' && $ext->version === 1 && $ext->required) {
+                $orgRefs = $ext->refs;
+                break;
+            }
+        }
+        if (! is_array($orgRefs)) {
+            return null;
+        }
+
+        $companyId = $orgRefs['companyId'] ?? null;
+        $companyMode = $orgRefs['companyMode'] ?? null;
+        $actorId = $orgRefs['actorId'] ?? null;
+        $activeRoleId = $orgRefs['activeRoleId'] ?? null;
+        $activeRoleSlug = $orgRefs['activeRoleSlug'] ?? null;
+        if (
+            ! is_string($companyId) || $companyId === ''
+            || ! is_string($companyMode) || $companyMode === ''
+            || ! is_string($actorId) || $actorId === ''
+            || ! is_string($activeRoleId) || $activeRoleId === ''
+            || ! is_string($activeRoleSlug) || $activeRoleSlug === ''
+        ) {
+            return null;
+        }
+
+        $scopeMode = ScopeMode::tryFrom($companyMode);
+        if ($scopeMode === null) {
+            return null;
+        }
+
+        if ($c->bound(TenantOptions::class)) {
+            $searchPath = SchemaSearchPath::from($c->make(TenantOptions::class)->effectiveDatabaseSearchPath());
+        } else {
+            $rawSearchPath = $c->bound('config') ? $c->make('config')->get('tenant.database_search_path') : null;
+            $searchPathList = [];
+            if (is_array($rawSearchPath)) {
+                foreach ($rawSearchPath as $segment) {
+                    if (is_string($segment) && $segment !== '') {
+                        $searchPathList[] = $segment;
+                    }
+                }
+            }
+            if ($searchPathList === []) {
+                $searchPathList = ['org', 'access', 'crm', 'tasks', 'office_ops', 'commerce', 'integration', 'ext', 'pg_temp'];
+            }
+            $searchPath = SchemaSearchPath::from($searchPathList);
+        }
+
+        return new ScopeContext(
+            gucPrefix: 'flexcrm',
+            accountId: $accountId,
+            incarnation: $binding->incarnation,
+            scopeId: $companyId,
+            scopeMode: $scopeMode,
+            visibleScopeIds: [$companyId],
+            actorId: $actorId,
+            activeRoleId: $activeRoleId,
+            searchPath: $searchPath,
+            activeRoleSlug: $activeRoleSlug,
+            scopeGucNoun: 'company',
+            binding: new TenantBindingExpectation($binding->resourceRef, $binding->incarnation, $frame->recoveryGeneration),
+        );
     }
 }

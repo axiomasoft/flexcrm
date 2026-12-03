@@ -26,6 +26,9 @@ interface SettingSecretCipher
         string $scopeRef,
     ): array;
 
+    /**
+     * @param array<string, mixed> $payload
+     */
     #[\NoDiscard]
     public function decrypt(
         array $payload,

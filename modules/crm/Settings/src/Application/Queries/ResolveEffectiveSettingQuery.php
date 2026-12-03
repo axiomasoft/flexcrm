@@ -109,6 +109,9 @@ final readonly class ResolveEffectiveSettingQuery
             );
         }
 
+        // Capture epoch strictly BEFORE querying PostgreSQL so concurrent post-commit epoch bumps drop stale reads.
+        $pinnedEpoch = $this->cache->currentEpoch($ctx->accountId->value);
+
         // Cache miss: load sparse overrides from PG (Tx1 read-only)
         $records = $this->overrides->findCascadeChain($definition->key, [
             'account_id' => $ctx->accountId->value,
@@ -132,7 +135,7 @@ final readonly class ResolveEffectiveSettingQuery
             JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE,
         );
 
-        // Tx0-post: populate Redis `{cfg:<accountId>}:v<epoch>:<hash>` (never storing plaintext secrets)
+        // Tx0-post: populate Redis `{cfg:<accountId>}:v<epoch>:<hash>` under the pinned epoch (never storing plaintext secrets)
         $this->cache->put(
             accountId: $ctx->accountId->value,
             cacheKey: $cacheKey,
@@ -145,6 +148,7 @@ final readonly class ResolveEffectiveSettingQuery
                 'is_secret' => $definition->secret,
             ],
             ttlSeconds: $this->ttlSeconds,
+            epoch: $pinnedEpoch,
         );
 
         return new ResolveEffectiveSettingOutput(
