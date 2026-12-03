@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Tenancy\TenantRuntimeServiceProvider;
 use FlexCrm\Modules\Access\Infrastructure\AccessControlServiceProvider;
 use FlexCrm\Modules\Attendance\Infrastructure\AttendanceServiceProvider;
+use FlexCrm\Modules\Boards\Infrastructure\BoardsModuleManifest;
 use FlexCrm\Modules\Calendar\Infrastructure\CalendarServiceProvider;
 use FlexCrm\Modules\Sales\Infrastructure\Providers\CrmBaseServiceProvider;
 use FlexCrm\Modules\Sales\Infrastructure\Providers\CrmSalesServiceProvider;
@@ -14,6 +15,7 @@ use FlexCrm\Modules\Workflows\Infrastructure\Providers\WorkflowsServiceProvider;
 use FlexCrm\Modules\SmartProcesses\Infrastructure\Providers\SmartProcessesServiceProvider;
 use FlexCrm\Modules\Organization\Infrastructure\OrganizationModuleManifest;
 use FlexCrm\Modules\Organization\Infrastructure\OrgStructureServiceProvider;
+use FlexCrm\Modules\Projects\Infrastructure\ProjectsModuleManifest;
 use FlexCrm\Modules\Projects\Infrastructure\Providers\ProjectsServiceProvider;
 use FlexCrm\Modules\SavedViews\Infrastructure\SavedViewsModuleManifest;
 use FlexCrm\Modules\Settings\Infrastructure\SettingsModuleManifest;
@@ -35,6 +37,8 @@ return [
     SettingsModuleManifest::class,
     EntityDirectoryModuleManifest::class,
     SavedViewsModuleManifest::class,
+    ProjectsModuleManifest::class,
+    BoardsModuleManifest::class,
     AccessControlServiceProvider::class,
     CrmBaseServiceProvider::class,
     CrmSalesServiceProvider::class,

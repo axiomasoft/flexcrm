@@ -1,0 +1,28 @@
+{
+    "name": "flexcrm/mod-boards",
+    "description": "FlexCRM universal Boards engine with LexoRank Base-62, FS/SS/FF/SF DAG, and FLS-safe column aggregates",
+    "type": "library",
+    "license": "proprietary",
+    "require": {
+        "php": "^8.6",
+        "axiomasoft/flex-kernel": "^1.0",
+        "axiomasoft/flex-runtime": "^1.0",
+        "axiomasoft/flex-sdk": "^1.0",
+        "laravel/framework": "^13.44"
+    },
+    "autoload": {
+        "psr-4": {
+            "FlexCrm\\Modules\\Boards\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "FlexCrm\\Modules\\Boards\\Tests\\": "tests/"
+        }
+    },
+    "config": {
+        "sort-packages": true
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
+}

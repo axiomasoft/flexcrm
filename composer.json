@@ -69,6 +69,20 @@
     },
     {
       "type": "path",
+      "url": "modules/crm/Projects",
+      "options": {
+        "symlink": true
+      }
+    },
+    {
+      "type": "path",
+      "url": "modules/crm/Boards",
+      "options": {
+        "symlink": true
+      }
+    },
+    {
+      "type": "path",
       "url": "modules/crm/*",
       "options": {
         "symlink": true

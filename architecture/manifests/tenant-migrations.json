@@ -1177,6 +1177,42 @@
         },
         {
             "seq": 59,
+            "migration_id": "crm:2026_12_03_000004_create_projects_schema",
+            "cell": "crm",
+            "phase": "core_cells",
+            "path": "apps/crm/database/migrations/2026_12_03_000004_create_projects_schema.php",
+            "checksum_sha256": "06c4e47b838eca56e7c5728fc726128389936f361e1dad517c8f3d7cb45ea557",
+            "target_schemas": [
+                "projects"
+            ],
+            "ddl_phase": "expand",
+            "transactional": true,
+            "max_lock_timeout_ms": 2000,
+            "max_statement_timeout_ms": 30000,
+            "depends_on": [
+                "crm:2026_12_03_000001_create_settings_schema"
+            ]
+        },
+        {
+            "seq": 60,
+            "migration_id": "crm:2026_12_03_000005_create_boards_schema",
+            "cell": "crm",
+            "phase": "core_cells",
+            "path": "apps/crm/database/migrations/2026_12_03_000005_create_boards_schema.php",
+            "checksum_sha256": "f710b255a8d8800f5371ebfd57d5fc23e86cdcbfc52c872c2f0feb7f4e9b4a6d",
+            "target_schemas": [
+                "boards"
+            ],
+            "ddl_phase": "expand",
+            "transactional": true,
+            "max_lock_timeout_ms": 2000,
+            "max_statement_timeout_ms": 30000,
+            "depends_on": [
+                "crm:2026_12_03_000004_create_projects_schema"
+            ]
+        },
+        {
+            "seq": 61,
             "migration_id": "vertical:2026_01_01_000010_create_tenant_vert_construction_17_tables_and_triggers",
             "cell": "vertical",
             "vertical_slug": "construction",
@@ -1195,7 +1231,7 @@
             ]
         },
         {
-            "seq": 60,
+            "seq": 62,
             "migration_id": "vertical:2026_12_01_000001_add_construction_estimate_validation_intent",
             "cell": "vertical",
             "vertical_slug": "construction",

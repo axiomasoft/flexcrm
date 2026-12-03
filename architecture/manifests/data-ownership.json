@@ -1094,6 +1094,39 @@
                         "saved_view_shares",
                         "saved_view_pins"
                     ]
+                },
+                {
+                    "schema": "projects",
+                    "owner_role": "crm_core_owner",
+                    "owner_cell": "crm",
+                    "owner_modules": [
+                        "Projects"
+                    ],
+                    "migration_order": 28,
+                    "rls_mode": "enable_and_force",
+                    "key_tables": [
+                        "projects",
+                        "project_members",
+                        "project_department_bindings",
+                        "project_entity_links",
+                        "outbox_events"
+                    ]
+                },
+                {
+                    "schema": "boards",
+                    "owner_role": "crm_core_owner",
+                    "owner_cell": "crm",
+                    "owner_modules": [
+                        "Boards"
+                    ],
+                    "migration_order": 29,
+                    "rls_mode": "enable_and_force",
+                    "key_tables": [
+                        "boards",
+                        "board_columns",
+                        "board_card_positions",
+                        "entity_dependencies"
+                    ]
                 }
             ]
         },

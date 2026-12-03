@@ -29,6 +29,7 @@
         "ext-sodium": "*",
         "flexcrm/mod-access": "*@dev",
         "flexcrm/mod-attendance": "*@dev",
+        "flexcrm/mod-boards": "*@dev",
         "flexcrm/mod-calendar": "*@dev",
         "flexcrm/mod-commerce": "*@dev",
         "flexcrm/mod-entity-directory": "*@dev",

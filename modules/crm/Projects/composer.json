@@ -1,19 +1,30 @@
 {
     "name": "flexcrm/mod-projects",
+    "description": "FlexCRM Projects collaboration spaces with Principal-Group URN and Outbox Wire provisioning",
     "type": "library",
     "license": "proprietary",
     "require": {
         "php": "^8.6",
         "axiomasoft/flex-kernel": "^1.0",
+        "axiomasoft/flex-outbox": "^1.0",
         "axiomasoft/flex-runtime": "^1.0",
-        "axiomasoft/flex-sdk": "1.0.0",
+        "axiomasoft/flex-sdk": "^1.0",
         "axiomasoft/flex-wire": "^1.0",
-        "flexcrm/mod-tasks": "*@dev",
         "laravel/framework": "^13.44"
     },
     "autoload": {
         "psr-4": {
             "FlexCrm\\Modules\\Projects\\": "src/"
         }
-    }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "FlexCrm\\Modules\\Projects\\Tests\\": "tests/"
+        }
+    },
+    "config": {
+        "sort-packages": true
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
 }
