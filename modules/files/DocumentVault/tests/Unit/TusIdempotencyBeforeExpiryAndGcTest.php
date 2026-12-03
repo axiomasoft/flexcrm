@@ -184,7 +184,7 @@ final class TusIdempotencyBeforeExpiryAndGcTest extends TestCase
 
         return new CompleteVaultUploadAction(
             $this->action($uploads),
-            new FilesExecutionScope(FilesTestScope::forCompany(), $actor),
+            new FilesExecutionScope(FilesTestScope::forCompany(), $actor, vaultScope: FilesTestScope::vault()),
         );
     }
 

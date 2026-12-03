@@ -1,0 +1,65 @@
+<?php
+
+declare(strict_types=1);
+
+namespace FlexCrm\Modules\Projects\Infrastructure\Http;
+
+use Closure;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexChassis\Wire\WireError;
+use Illuminate\Database\QueryException;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
+
+final class ProjectsHttpBoundary
+{
+    public function handle(Request $request, Closure $next): Response
+    {
+        try {
+            return $next($request);
+        } catch (DomainProblem $error) {
+            $isProtocol = str_starts_with($error->errorCode, 'protocol.');
+            $code = $error->legacyV1Code() ?? ($isProtocol ? 'validation_failed' : $error->errorCode);
+            $status = $isProtocol ? 422 : $error->httpStatus();
+
+            return self::problem(new WireError($code, $status, $error->getMessage(), $error->isRetryable()));
+        } catch (WireError $error) {
+            return self::problem($error);
+        } catch (TooManyRequestsHttpException) {
+            return self::problem(new WireError('rate_limit_exceeded', 429, 'Rate limit exceeded.', retryable: true));
+        } catch (QueryException $query) {
+            return self::problem(match ($query->errorInfo[0] ?? null) {
+                '23503' => new WireError('tsk_reference_conflict', 409, 'A referenced record is missing or still in use.'),
+                '23505' => new WireError('tsk_record_conflict', 409, 'The record conflicts with an existing record.'),
+                '23514', '22001', '22007', '22P02' => new WireError('validation_failed', 422, 'Invalid task input.'),
+                '42501' => new WireError('authorization_denied', 403, 'The requested operation is unavailable.'),
+                '55P03', '40001', '40P01' => new WireError('command_in_progress', 409, 'Retry the task operation.', retryable: true),
+                '57014' => new WireError('deadline_exceeded', 504, 'The task operation timed out.', retryable: true),
+                default => new WireError('tsk_unavailable', 503, 'Task storage is temporarily unavailable.', retryable: true),
+            });
+        }
+    }
+
+    private static function problem(WireError $error): JsonResponse
+    {
+        $retryable = $error->retryable;
+        $payload = [
+            'type' => 'urn:flexcrm:error:'.$error->errorCode,
+            'title' => Response::$statusTexts[$error->status] ?? 'Project operation failed',
+            'status' => $error->status,
+            'detail' => $error->getMessage(),
+            'error_code' => $error->errorCode,
+            'retryable' => $retryable,
+            'trace_id' => bin2hex(random_bytes(16)),
+        ];
+        $headers = ['Content-Type' => 'application/problem+json', 'Cache-Control' => 'no-store'];
+        if ($retryable) {
+            $payload['retry_after'] = 1;
+            $headers['Retry-After'] = '1';
+        }
+
+        return new JsonResponse($payload, $error->status, $headers);
+    }
+}

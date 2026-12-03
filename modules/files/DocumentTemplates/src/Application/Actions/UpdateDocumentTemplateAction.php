@@ -7,11 +7,11 @@ namespace FlexCrm\Modules\DocumentTemplates\Application\Actions;
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\DocumentTemplates\Application\Dtos\DocumentTemplatesPayloadOutput;
 use FlexCrm\Modules\DocumentTemplates\Application\Dtos\UpdateDocumentTemplateInput;
+use FlexCrm\Modules\DocumentTemplates\Application\Support\OperationScopeResolver;
 use FlexCrm\Modules\DocumentTemplates\Application\Template\Actions\SaveDocumentTemplateAction;
 use FlexCrm\Modules\DocumentTemplates\Domain\Render\RenderEntitlements;
+use FlexCrm\Modules\DocumentTemplates\Domain\Template\TemplateActorGuard;
 use FlexCrm\Modules\DocumentTemplates\Domain\Template\TemplateDefinition;
-use FlexCrm\Modules\DocumentTemplates\Infrastructure\Providers\DocumentTemplatesEndpointCatalog;
-use FlexCrm\Modules\DocumentTemplates\Infrastructure\Vaulter\RenderActor;
 use FlexCrm\Sdk\Attributes\ExposeRest;
 use FlexCrm\Sdk\Attributes\FromRoute;
 use FlexCrm\Sdk\Attributes\HttpMethod;
@@ -30,14 +30,15 @@ final readonly class UpdateDocumentTemplateAction
     public function __construct(
         private SaveDocumentTemplateAction $save,
         private RenderEntitlements $entitlements,
+        private TemplateActorGuard $actors,
         private ?ScopeContext $boundScope = null,
     ) {}
 
     #[\NoDiscard]
     public function execute(#[FromRoute] UpdateDocumentTemplateInput $in, OperationContext $ctx): DocumentTemplatesPayloadOutput
     {
-        $scope = $this->boundScope ?? DocumentTemplatesEndpointCatalog::scopeFromOperation($ctx);
-        RenderActor::forScope($scope);
+        $scope = OperationScopeResolver::resolve($this->boundScope, $ctx);
+        $this->actors->assertForScope($scope);
         $this->entitlements->storageLimit($scope->accountId);
 
         $definition = TemplateDefinition::fromObject((object) [

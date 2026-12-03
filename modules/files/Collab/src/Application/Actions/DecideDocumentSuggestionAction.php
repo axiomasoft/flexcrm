@@ -4,13 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Collab\Application\Actions;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Collab\Application\Dtos\CollabExecutionScope;
 use FlexCrm\Modules\Collab\Application\Dtos\CollabPayloadOutput;
-use FlexCrm\Modules\Collab\Application\Dtos\CollabResourceFormatter;
 use FlexCrm\Modules\Collab\Application\Dtos\DecideDocumentSuggestionInput;
-use FlexCrm\Modules\Collab\Domain\Review\ReviewSuggestions;
+use FlexCrm\Modules\Collab\Domain\Problems\CollabProblems;
+use FlexCrm\Modules\Collab\Domain\Review\ReviewGateway;
 use FlexCrm\Sdk\Attributes\ExposeRest;
 use FlexCrm\Sdk\Attributes\FromRoute;
 use FlexCrm\Sdk\Attributes\HttpMethod;
@@ -29,7 +27,7 @@ final readonly class DecideDocumentSuggestionAction
     private const string LOWER_UUID = '/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/';
 
     public function __construct(
-        private ReviewSuggestions $suggestions,
+        private ReviewGateway $review,
         private ?CollabExecutionScope $executionScope = null,
     ) {}
 
@@ -39,12 +37,12 @@ final readonly class DecideDocumentSuggestionAction
         if ($in->generation < 0
             || $in->version < 1 || $in->version > 2147483647
             || preg_match(self::LOWER_UUID, $in->commandId) !== 1) {
-            throw new DomainProblem(ProblemCategory::Validation, 'validation_failed', 'Invalid suggestion decision input.', httpStatusOverride: 422);
+            throw CollabProblems::validation('Invalid suggestion decision input.');
         }
 
-        $exec = $this->executionScope ?? throw new DomainProblem(ProblemCategory::Authorization, 'files_scope_required', 'Files request scope is required.', httpStatusOverride: 403);
+        $exec = $this->executionScope ?? throw CollabProblems::fromCode('files_scope_required', 403, detail: 'Files request scope is required.');
         $accept = $in->accept ?? ($exec->routeName === 'files.editor-pro.suggestions.accept');
-        $decision = $this->suggestions->decide(
+        $decision = $this->review->decideSuggestion(
             $exec->scope,
             $exec->actor,
             $in->id,
@@ -56,9 +54,9 @@ final readonly class DecideDocumentSuggestionAction
         );
 
         return new CollabPayloadOutput(
-            payload: ['data' => CollabResourceFormatter::suggestion($decision)],
-            statusCode: $decision->isPendingJournal() ? 202 : 200,
-            headers: ['ETag' => $decision->etag()],
+            payload: ['data' => $decision['data']],
+            statusCode: $decision['status'],
+            headers: ['ETag' => $decision['etag']],
         );
     }
 }

@@ -20,7 +20,7 @@ use FlexCrm\Sdk\Operations\OperationContext;
 )]
 #[ExposeWire(
     path: '/internal/v1/sales/conversations/resolve-inbound',
-    allowedCallers: ['comms', 'ai'],
+    allowedCallers: ['messenger', 'ai'],
     mutation: true,
 )]
 final readonly class ResolveInboundConversationAction

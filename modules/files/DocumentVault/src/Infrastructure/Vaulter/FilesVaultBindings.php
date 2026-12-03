@@ -18,6 +18,7 @@ use FlexCrm\Modules\DocumentVault\Contracts\TusStaging;
 use FlexCrm\Modules\DocumentVault\Contracts\TusUploadRepository;
 use FlexCrm\Modules\DocumentVault\Contracts\UploadScanner;
 use FlexCrm\Modules\DocumentVault\Contracts\VaultKeyManagement;
+use FlexCrm\Modules\DocumentVault\Contracts\VaultScopeFactory;
 use FlexCrm\Modules\DocumentVault\Contracts\WrappedKeyRepository;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Crypto\FlexCrmKeyManagement;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Crypto\LaravelStreamGrantCodec;
@@ -71,6 +72,7 @@ final class FilesVaultBindings
         $app->bind(VaultTransaction::class, OfficeFilesTransactionContext::class);
         $app->bind(WrappedKeyRepository::class, PgWrappedKeyRepository::class);
         $app->bind(DownloadRepository::class, VaulterDownloadRepository::class);
+        $app->bind(VaultScopeFactory::class, FilesVaultScopeFactory::class);
         $app->bind(BlobReader::class, EncryptedBlobReader::class);
         $app->bind(StreamGrantCodec::class, LaravelStreamGrantCodec::class);
         $app->singleton(S3ConditionalPutProbe::class, static fn () => VaultS3Configuration::probe($settings));

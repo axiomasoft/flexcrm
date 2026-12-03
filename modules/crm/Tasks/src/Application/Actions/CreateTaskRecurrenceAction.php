@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Tasks\Application\Actions;
 
 use DateTimeImmutable;
-use FlexCrm\Modules\Tasks\Application\Dependency\Services\TaskDependencyService;
 use FlexCrm\Modules\Tasks\Application\Dtos\CreateTaskRecurrenceInput;
 use FlexCrm\Modules\Tasks\Application\Dtos\TasksPayloadOutput;
 use FlexCrm\Modules\Tasks\Application\Project\Services\PlanningInputMapper;
@@ -21,7 +20,7 @@ use FlexCrm\Sdk\Operations\OperationContext;
 #[Operation(id: 'tasks.recurrence.create', mutation: true, idempotency: IdempotencyPolicy::OPTIONAL, summary: 'Create a task recurrence rule')]
 #[ExposeRest(method: HttpMethod::POST, path: '/api/v1/tasks/recurrence', successStatus: 201)]
 #[RequiresPermission('tsk.task.create')]
-#[RequiresEntitlement(featureKey: TaskDependencyService::FEATURE)]
+#[RequiresEntitlement(featureKey: 'tasks.recurrence_dependencies_kpi.enabled')]
 final readonly class CreateTaskRecurrenceAction
 {
     public function __construct(private RecurrenceRuleService $rules) {}

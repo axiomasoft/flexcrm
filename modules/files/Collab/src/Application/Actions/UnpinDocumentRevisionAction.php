@@ -4,12 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Collab\Application\Actions;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Collab\Application\Dtos\CollabExecutionScope;
 use FlexCrm\Modules\Collab\Application\Dtos\CollabPayloadOutput;
 use FlexCrm\Modules\Collab\Application\Dtos\UnpinDocumentRevisionInput;
-use FlexCrm\Modules\Collab\Domain\Review\ReviewPins;
+use FlexCrm\Modules\Collab\Domain\Problems\CollabProblems;
+use FlexCrm\Modules\Collab\Domain\Review\ReviewGateway;
 use FlexCrm\Sdk\Attributes\ExposeRest;
 use FlexCrm\Sdk\Attributes\FromRoute;
 use FlexCrm\Sdk\Attributes\HttpMethod;
@@ -26,15 +25,15 @@ use FlexCrm\Sdk\Operations\OperationContext;
 final readonly class UnpinDocumentRevisionAction
 {
     public function __construct(
-        private ReviewPins $pins,
+        private ReviewGateway $review,
         private ?CollabExecutionScope $executionScope = null,
     ) {}
 
     #[\NoDiscard]
     public function execute(#[FromRoute] UnpinDocumentRevisionInput $in, OperationContext $ctx): CollabPayloadOutput
     {
-        $exec = $this->executionScope ?? throw new DomainProblem(ProblemCategory::Authorization, 'files_scope_required', 'Files request scope is required.', httpStatusOverride: 403);
-        $this->pins->unpin($exec->scope, $exec->actor, $in->id, $in->revision);
+        $exec = $this->executionScope ?? throw CollabProblems::fromCode('files_scope_required', 403, detail: 'Files request scope is required.');
+        $this->review->unpinRevision($exec->scope, $exec->actor, $in->id, $in->revision);
 
         return new CollabPayloadOutput(statusCode: 204);
     }

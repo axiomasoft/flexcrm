@@ -5,9 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\DocumentTemplates\Infrastructure\Providers;
 
 use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Scope\SchemaSearchPath;
 use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Kernel\Scope\ScopeMode;
 use FlexChassis\Runtime\Http\OperationRouteRegistrar;
 use FlexChassis\Runtime\Http\ProblemProjector;
 use FlexChassis\Runtime\Http\ProblemProjectorConfig;
@@ -25,6 +23,7 @@ use FlexCrm\Modules\DocumentTemplates\Application\Dtos\UpdateDocumentTemplateInp
 use FlexCrm\Modules\DocumentTemplates\Application\Queries\GetDocumentTemplateQuery;
 use FlexCrm\Modules\DocumentTemplates\Application\Queries\GetRenderJobStatusQuery;
 use FlexCrm\Modules\DocumentTemplates\Application\Queries\ListDocumentTemplatesQuery;
+use FlexCrm\Modules\DocumentTemplates\Application\Support\OperationScopeResolver;
 use FlexCrm\Modules\DocumentTemplates\Domain\Problems\DocumentTemplatesProblems;
 use FlexCrm\Modules\DocumentTemplates\Presentation\Wire\RenderSnapshotWireHandler;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Http\RequireFilesScope;
@@ -108,17 +107,6 @@ final class DocumentTemplatesEndpointCatalog
 
     public static function scopeFromOperation(OperationContext $ctx): ScopeContext
     {
-        return new ScopeContext(
-            gucPrefix: 'flexcrm',
-            accountId: (string) $ctx->accountId,
-            incarnation: 'active',
-            scopeId: (string) $ctx->activeCompanyId,
-            scopeMode: ScopeMode::Scoped,
-            visibleScopeIds: [(string) $ctx->activeCompanyId],
-            actorId: (string) $ctx->actorUserId,
-            activeRoleId: (string) ($ctx->activeRoleId ?? $ctx->actorUserId),
-            searchPath: SchemaSearchPath::from(['files', 'ext']),
-            scopeGucNoun: 'company',
-        );
+        return OperationScopeResolver::resolve(null, $ctx);
     }
 }

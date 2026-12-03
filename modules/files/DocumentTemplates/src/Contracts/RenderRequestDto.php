@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentTemplates\Contracts;
 
-use FlexChassis\Wire\Jcs\JcsCanonicalizer;
+use FlexChassis\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\DocumentTemplates\Domain\Problems\DocumentTemplatesProblems;
 use stdClass;
 

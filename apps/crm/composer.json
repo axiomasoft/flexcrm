@@ -32,6 +32,7 @@
         "flexcrm/mod-calendar": "*@dev",
         "flexcrm/mod-commerce": "*@dev",
         "flexcrm/mod-organization": "*@dev",
+        "flexcrm/mod-projects": "*@dev",
         "flexcrm/mod-sales": "*@dev",
         "flexcrm/mod-smart-processes": "*@dev",
         "flexcrm/mod-tasks": "*@dev",

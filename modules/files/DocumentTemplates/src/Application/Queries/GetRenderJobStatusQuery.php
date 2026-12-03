@@ -7,8 +7,8 @@ namespace FlexCrm\Modules\DocumentTemplates\Application\Queries;
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\DocumentTemplates\Application\Dtos\DocumentTemplatesPayloadOutput;
 use FlexCrm\Modules\DocumentTemplates\Application\Dtos\GetRenderJobStatusInput;
+use FlexCrm\Modules\DocumentTemplates\Application\Support\OperationScopeResolver;
 use FlexCrm\Modules\DocumentTemplates\Contracts\DocumentTemplateCatalog;
-use FlexCrm\Modules\DocumentTemplates\Infrastructure\Providers\DocumentTemplatesEndpointCatalog;
 use FlexCrm\Sdk\Attributes\ExposeRest;
 use FlexCrm\Sdk\Attributes\FromRoute;
 use FlexCrm\Sdk\Attributes\HttpMethod;
@@ -31,7 +31,7 @@ final readonly class GetRenderJobStatusQuery
     #[\NoDiscard]
     public function execute(#[FromRoute] GetRenderJobStatusInput $in, OperationContext $ctx): DocumentTemplatesPayloadOutput
     {
-        $scope = $this->boundScope ?? DocumentTemplatesEndpointCatalog::scopeFromOperation($ctx);
+        $scope = OperationScopeResolver::resolve($this->boundScope, $ctx);
 
         return new DocumentTemplatesPayloadOutput($this->renders->status($scope, $in->job)->fields());
     }

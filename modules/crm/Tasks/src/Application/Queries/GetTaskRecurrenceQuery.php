@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Tasks\Application\Queries;
 
-use FlexCrm\Modules\Tasks\Application\Dependency\Services\TaskDependencyService;
 use FlexCrm\Modules\Tasks\Application\Dtos\GetTaskRecurrenceInput;
 use FlexCrm\Modules\Tasks\Application\Dtos\TasksPayloadOutput;
 use FlexCrm\Modules\Tasks\Application\Recurrence\Services\RecurrenceRuleService;
@@ -19,7 +18,7 @@ use FlexCrm\Sdk\Operations\OperationContext;
 #[Operation(id: 'tasks.recurrence.get', mutation: false, summary: 'Get a task recurrence rule by ID')]
 #[ExposeRest(method: HttpMethod::GET, path: '/api/v1/tasks/recurrence/{id}')]
 #[RequiresPermission('tsk.task.view')]
-#[RequiresEntitlement(featureKey: TaskDependencyService::FEATURE)]
+#[RequiresEntitlement(featureKey: 'tasks.recurrence_dependencies_kpi.enabled')]
 final readonly class GetTaskRecurrenceQuery
 {
     public function __construct(private RecurrenceRuleService $rules) {}

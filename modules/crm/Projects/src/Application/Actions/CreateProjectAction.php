@@ -29,7 +29,7 @@ final readonly class CreateProjectAction
     public function execute(CreateProjectInput $in, OperationContext $ctx): CreatedProjectOutput
     {
         if (preg_match('/\A[A-Z0-9_-]{2,16}\z/', $in->code) !== 1 || mb_strlen($in->name) > 255) {
-            throw new DomainProblem(ProblemCategory::Validation, 'validation_failed', 'Invalid task input.', httpStatusOverride: 422);
+            throw new DomainProblem(ProblemCategory::Validation, 'protocol.validation_failed', 'Invalid task input.', httpStatusOverride: 422);
         }
         $fields = self::mapFields($in);
 

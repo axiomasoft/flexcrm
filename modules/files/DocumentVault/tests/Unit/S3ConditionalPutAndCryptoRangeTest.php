@@ -202,7 +202,7 @@ final class S3ConditionalPutAndCryptoRangeTest extends TestCase
             self::fail('TTL 301 must be rejected with 422.');
         } catch (DomainProblem $problem) {
             self::assertSame(422, $problem->httpStatus());
-            self::assertSame('invalid_stream_grant_ttl', $problem->errorCode);
+            self::assertSame('files.invalid_stream_grant_ttl', $problem->errorCode);
         }
     }
 

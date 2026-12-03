@@ -20,7 +20,7 @@ use FlexCrm\Sdk\Operations\OperationContext;
 #[Operation(id: 'tasks.dependency.delete', mutation: true, idempotency: IdempotencyPolicy::OPTIONAL, summary: 'Unlink a task dependency')]
 #[ExposeRest(method: HttpMethod::DELETE, path: '/api/v1/tasks/{id}/dependencies/{successor}', successStatus: 204)]
 #[RequiresPermission(TaskDependencyService::PERMISSION)]
-#[RequiresEntitlement(featureKey: TaskDependencyService::FEATURE)]
+#[RequiresEntitlement(featureKey: 'tasks.recurrence_dependencies_kpi.enabled')]
 final readonly class DeleteTaskDependencyAction
 {
     public function __construct(private UnlinkTaskDependencyAction $action) {}

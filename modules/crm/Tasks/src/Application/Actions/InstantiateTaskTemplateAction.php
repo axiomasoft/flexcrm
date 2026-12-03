@@ -25,7 +25,7 @@ use FlexCrm\Sdk\Operations\OperationContext;
 
 #[Operation(id: 'tasks.template.instantiate', mutation: true, idempotency: IdempotencyPolicy::OPTIONAL, summary: 'Instantiate tasks from a saved template')]
 #[ExposeRest(method: HttpMethod::POST, path: '/api/v1/tasks/templates/{id}/instantiate', successStatus: 201)]
-#[ExposeWire(path: '/internal/v1/tasks/templates/instantiate', allowedCallers: ['crm', 'workflows', 'ai'])]
+#[ExposeWire(path: '/internal/v1/tasks/templates/instantiate', allowedCallers: ['crm', 'ai'])]
 #[ExposeMcp(name: 'tasks_create_from_template', description: 'Instantiate a task hierarchy from a saved template.')]
 #[RequiresPermission(TaskTemplateService::PERMISSION)]
 #[RequiresEntitlement(featureKey: TaskAccess::FEATURE)]

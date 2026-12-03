@@ -11,8 +11,7 @@ use FlexCrm\Modules\Spreadsheets\Contracts\SheetProjectionReader;
 use FlexCrm\Modules\Spreadsheets\Contracts\SheetRangeDto;
 use FlexCrm\Modules\Spreadsheets\Domain\Problems\SpreadsheetsProblems;
 use FlexCrm\Modules\Spreadsheets\Domain\Shared\IdleTransaction;
-use FlexCrm\Modules\Spreadsheets\Infrastructure\Vaulter\FilesSheetScope;
-use FlexCrm\Modules\Spreadsheets\Infrastructure\Vaulter\FilesSheetTarget;
+use FlexCrm\Modules\Spreadsheets\Domain\Shared\SheetExecutionGateway;
 use FlexCrm\Sdk\Attributes\ExposeMcp;
 use FlexCrm\Sdk\Attributes\ExposeRest;
 use FlexCrm\Sdk\Attributes\FromQuery;
@@ -23,7 +22,6 @@ use FlexCrm\Sdk\Attributes\RequiresEntitlement;
 use FlexCrm\Sdk\Attributes\RequiresPermission;
 use FlexCrm\Sdk\Operations\OperationContext;
 use InvalidArgumentException;
-use Vaulter\Sheets\Data\WorkbookMarker;
 
 #[Operation(id: 'files.sheets.projection', mutation: false, summary: 'Read a spreadsheet range projection')]
 #[ExposeRest(method: HttpMethod::GET, path: '/api/v1/sheets/{node}/projection')]
@@ -35,6 +33,7 @@ final readonly class GetSheetProjectionQuery
     public function __construct(
         private SheetProjectionReader $projections,
         private IdleTransaction $idle,
+        private SheetExecutionGateway $gateway,
         private ?SheetExecutionScope $executionScope = null,
     ) {}
 
@@ -54,15 +53,12 @@ final readonly class GetSheetProjectionQuery
             throw SpreadsheetsProblems::fromCode('invalid_command', 422);
         }
 
-        $result = $this->projections->read(
-            new FilesSheetScope($exec->scope),
-            new FilesSheetTarget($exec->driveContext, $in->node),
-            $selection,
-        );
+        [$scope, $target] = $this->gateway->resolveTarget($exec->scope, $exec->driveContext, $in->node);
+        $result = $this->projections->read($scope, $target, $selection);
 
         return new SheetPayloadOutput([
             'data' => [
-                'marker' => new WorkbookMarker($result->generation, $result->position, $result->contentHash),
+                'marker' => $this->gateway->formatMarker($result->generation, $result->position, $result->contentHash),
                 'ranges' => $result->ranges,
             ],
         ]);

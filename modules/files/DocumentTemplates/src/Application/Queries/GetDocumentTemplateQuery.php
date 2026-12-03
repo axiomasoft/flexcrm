@@ -7,10 +7,10 @@ namespace FlexCrm\Modules\DocumentTemplates\Application\Queries;
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\DocumentTemplates\Application\Dtos\DocumentTemplatesPayloadOutput;
 use FlexCrm\Modules\DocumentTemplates\Application\Dtos\GetDocumentTemplateInput;
+use FlexCrm\Modules\DocumentTemplates\Application\Support\OperationScopeResolver;
 use FlexCrm\Modules\DocumentTemplates\Domain\Render\RenderEntitlements;
+use FlexCrm\Modules\DocumentTemplates\Domain\Template\TemplateActorGuard;
 use FlexCrm\Modules\DocumentTemplates\Domain\Template\TemplateCatalog;
-use FlexCrm\Modules\DocumentTemplates\Infrastructure\Providers\DocumentTemplatesEndpointCatalog;
-use FlexCrm\Modules\DocumentTemplates\Infrastructure\Vaulter\RenderActor;
 use FlexCrm\Sdk\Attributes\ExposeRest;
 use FlexCrm\Sdk\Attributes\FromRoute;
 use FlexCrm\Sdk\Attributes\HttpMethod;
@@ -28,14 +28,15 @@ final readonly class GetDocumentTemplateQuery
     public function __construct(
         private TemplateCatalog $templates,
         private RenderEntitlements $entitlements,
+        private TemplateActorGuard $actors,
         private ?ScopeContext $boundScope = null,
     ) {}
 
     #[\NoDiscard]
     public function execute(#[FromRoute] GetDocumentTemplateInput $in, OperationContext $ctx): DocumentTemplatesPayloadOutput
     {
-        $scope = $this->boundScope ?? DocumentTemplatesEndpointCatalog::scopeFromOperation($ctx);
-        RenderActor::forScope($scope);
+        $scope = OperationScopeResolver::resolve($this->boundScope, $ctx);
+        $this->actors->assertForScope($scope);
         $this->entitlements->storageLimit($scope->accountId);
 
         return new DocumentTemplatesPayloadOutput($this->templates->find($scope, $in->id));

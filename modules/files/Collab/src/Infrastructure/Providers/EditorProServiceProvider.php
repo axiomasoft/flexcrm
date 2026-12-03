@@ -10,9 +10,11 @@ use FlexChassis\Runtime\TenantSqlGuard;
 use FlexCrm\Modules\Collab\Contracts\DocxArchiveGuard;
 use FlexCrm\Modules\Collab\Contracts\DocxExchange;
 use FlexCrm\Modules\Collab\Domain\Exchange\DocxArtifactStore;
+use FlexCrm\Modules\Collab\Domain\Exchange\DocxExchangeDispatcher;
 use FlexCrm\Modules\Collab\Domain\Exchange\DocxExchangeJobs;
 use FlexCrm\Modules\Collab\Domain\Review\ReviewBridgeEvents;
 use FlexCrm\Modules\Collab\Domain\Review\ReviewComments;
+use FlexCrm\Modules\Collab\Domain\Review\ReviewGateway;
 use FlexCrm\Modules\Collab\Domain\Review\ReviewPins;
 use FlexCrm\Modules\Collab\Domain\Review\ReviewSuggestions;
 use FlexCrm\Modules\Collab\Infrastructure\EditorPro\DocxQueue;
@@ -28,6 +30,8 @@ use FlexCrm\Modules\Collab\Infrastructure\EditorPro\Repositories\VaultDocxArtifa
 use FlexCrm\Modules\Collab\Infrastructure\EditorPro\Repositories\VaulterReviewComments;
 use FlexCrm\Modules\Collab\Infrastructure\EditorPro\Repositories\VaulterReviewPins;
 use FlexCrm\Modules\Collab\Infrastructure\EditorPro\Repositories\VaulterReviewSuggestions;
+use FlexCrm\Modules\Collab\Infrastructure\EditorPro\VaulterDocxExchangeDispatcher;
+use FlexCrm\Modules\Collab\Infrastructure\EditorPro\VaulterReviewGateway;
 use FlexCrm\Modules\Collab\Infrastructure\Outbox\OutboxReviewBridgeEvents;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Routing\Router;
@@ -49,10 +53,12 @@ final class EditorProServiceProvider extends ServiceProvider
             new SettleReviewJournalCommands($controller, $app));
         $this->app->bind(DocxArchiveGuard::class, GuardDocxArchive::class);
         $this->app->bind(DocxArtifactStore::class, VaultDocxArtifacts::class);
+        $this->app->bind(DocxExchangeDispatcher::class, VaulterDocxExchangeDispatcher::class);
         $this->app->bind(DocxExchangeJobs::class, PgDocxExchangeJobs::class);
         $this->app->bind(ReviewComments::class, VaulterReviewComments::class);
         $this->app->bind(ReviewSuggestions::class, VaulterReviewSuggestions::class);
         $this->app->bind(ReviewPins::class, VaulterReviewPins::class);
+        $this->app->bind(ReviewGateway::class, VaulterReviewGateway::class);
         $this->app->bind(ReviewBridgeEvents::class, OutboxReviewBridgeEvents::class);
         $this->app->bind(DocxExchange::class, static fn (Application $app): EmbeddedDocxCli => new EmbeddedDocxCli(
             $app->make(DocxArchiveGuard::class),

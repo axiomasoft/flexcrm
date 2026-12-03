@@ -164,7 +164,7 @@ final class OperationRouteRegistrar
         if (array_is_list($decoded) && $decoded !== []) {
             throw new DomainProblem(
                 category: ProblemCategory::Validation,
-                errorCode: 'validation_failed',
+                errorCode: 'protocol.validation_failed',
                 detail: 'Request JSON body must be an object.',
                 retryable: false,
                 httpStatusOverride: 422,
@@ -173,11 +173,11 @@ final class OperationRouteRegistrar
 
         if (($spec['reject_floats'] ?? true) === true) {
             try {
-                $jcs->canonicalize($decoded, rejectFloats: true);
+                $jcs->canonicalize($raw, zeroFloat: true);
             } catch (Throwable $error) {
                 throw new DomainProblem(
                     category: ProblemCategory::Validation,
-                    errorCode: 'validation_failed',
+                    errorCode: 'protocol.validation_failed',
                     detail: 'Request JSON body contains invalid numeric literals.',
                     retryable: false,
                     httpStatusOverride: 422,
@@ -257,7 +257,7 @@ final class OperationRouteRegistrar
                 }
                 throw new DomainProblem(
                     category: ProblemCategory::Validation,
-                    errorCode: 'validation_failed',
+                    errorCode: 'protocol.validation_failed',
                     detail: sprintf('Missing required parameter "%s".', $snake),
                     retryable: false,
                     httpStatusOverride: 422,
@@ -279,7 +279,7 @@ final class OperationRouteRegistrar
             }
             throw new DomainProblem(
                 category: ProblemCategory::Validation,
-                errorCode: 'validation_failed',
+                errorCode: 'protocol.validation_failed',
                 detail: sprintf('Parameter "%s" cannot be null.', $parameter->getName()),
                 retryable: false,
                 httpStatusOverride: 422,
@@ -349,7 +349,7 @@ final class OperationRouteRegistrar
                 } catch (Throwable $error) {
                     throw new DomainProblem(
                         category: ProblemCategory::Validation,
-                        errorCode: 'validation_failed',
+                        errorCode: 'protocol.validation_failed',
                         detail: sprintf('Invalid value for "%s".', $parameter->getName()),
                         retryable: false,
                         httpStatusOverride: 422,
@@ -366,7 +366,7 @@ final class OperationRouteRegistrar
     {
         return new DomainProblem(
             category: ProblemCategory::Validation,
-            errorCode: 'validation_failed',
+            errorCode: 'protocol.validation_failed',
             detail: sprintf('Invalid type for parameter "%s".', $name),
             retryable: false,
             httpStatusOverride: 422,

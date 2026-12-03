@@ -18,7 +18,9 @@ use FlexCrm\Modules\Spreadsheets\Domain\Command\SheetPermissionFence;
 use FlexCrm\Modules\Spreadsheets\Domain\Projection\SheetProjectionRepository;
 use FlexCrm\Modules\Spreadsheets\Domain\Shared\CanonicalJson;
 use FlexCrm\Modules\Spreadsheets\Domain\Shared\IdleTransaction;
+use FlexCrm\Modules\Spreadsheets\Domain\Shared\SheetExecutionGateway;
 use FlexCrm\Modules\Spreadsheets\Domain\Shared\UniqueIdGenerator;
+use FlexCrm\Modules\Spreadsheets\Domain\Token\SheetRoomTokenIssuer;
 use FlexCrm\Modules\Spreadsheets\Infrastructure\Exchange\GuardCsvExport;
 use FlexCrm\Modules\Spreadsheets\Infrastructure\Exchange\GuardedWorkbookExchangeRuntime;
 use FlexCrm\Modules\Spreadsheets\Infrastructure\Persistence\Repositories\PgSheetCommandJournal;
@@ -57,6 +59,8 @@ final class SpreadsheetsBindings
 
         $app->booted(static fn () => DeferWorkbookProjection::register($app, $app->make('events')));
         $app->bind(IdleTransaction::class, OutsideDatabaseTransaction::class);
+        $app->bind(SheetExecutionGateway::class, VaulterSheetExecutionGateway::class);
+        $app->bind(SheetRoomTokenIssuer::class, VaulterSheetRoomTokenIssuer::class);
         $app->bind(CanonicalJson::class, JcsCanonicalJsonAdapter::class);
         $app->bind(UniqueIdGenerator::class, LaravelUniqueIdGenerator::class);
         $app->bind(SheetCommandParser::class, VaulterWorkbookCommandParser::class);

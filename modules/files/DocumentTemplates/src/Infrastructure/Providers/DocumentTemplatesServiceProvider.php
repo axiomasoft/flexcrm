@@ -12,6 +12,7 @@ use FlexCrm\Modules\DocumentTemplates\Domain\Render\DocumentRenderer;
 use FlexCrm\Modules\DocumentTemplates\Domain\Render\RenderArtifactStore;
 use FlexCrm\Modules\DocumentTemplates\Domain\Render\RenderEntitlements;
 use FlexCrm\Modules\DocumentTemplates\Domain\Render\RenderJobStore;
+use FlexCrm\Modules\DocumentTemplates\Domain\Template\TemplateActorGuard;
 use FlexCrm\Modules\DocumentTemplates\Domain\Template\TemplateCatalog;
 use FlexCrm\Modules\DocumentTemplates\Domain\Template\TemplateSourceReader;
 use FlexCrm\Modules\DocumentTemplates\Infrastructure\LibreOffice\DualTrackDocumentRenderer;
@@ -22,6 +23,7 @@ use FlexCrm\Modules\DocumentTemplates\Infrastructure\Persistence\Repositories\Pg
 use FlexCrm\Modules\DocumentTemplates\Infrastructure\Persistence\Repositories\RenderLegalHoldRecorder;
 use FlexCrm\Modules\DocumentTemplates\Infrastructure\Persistence\Repositories\PgTemplateCatalog;
 use FlexCrm\Modules\DocumentTemplates\Infrastructure\Persistence\Repositories\SignedRenderEntitlements;
+use FlexCrm\Modules\DocumentTemplates\Infrastructure\Vaulter\RenderActorGuard;
 use FlexCrm\Modules\DocumentTemplates\Infrastructure\Vaulter\VaultRenderArtifactStore;
 use FlexCrm\Modules\DocumentTemplates\Infrastructure\Vaulter\VaultTemplateSourceReader;
 use Illuminate\Foundation\Application;
@@ -39,6 +41,7 @@ final class DocumentTemplatesServiceProvider extends ServiceProvider
 
         $this->app->bind(DocumentTemplateCatalog::class, FilesDocumentTemplates::class);
         $this->app->bind(TemplateCatalog::class, PgTemplateCatalog::class);
+        $this->app->bind(TemplateActorGuard::class, RenderActorGuard::class);
         $this->app->bind(TemplateSourceReader::class, VaultTemplateSourceReader::class);
         $this->app->bind(RenderJobStore::class, PgRenderJobs::class);
         $this->app->bind(RenderLegalHoldRecorder::class, PgRenderLegalHoldRecorder::class);

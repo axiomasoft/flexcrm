@@ -19,7 +19,7 @@ use FlexCrm\Sdk\Attributes\RequiresEntitlement;
 use FlexCrm\Sdk\Attributes\RequiresPermission;
 use FlexCrm\Sdk\Operations\OperationContext;
 
-#[Operation(id: 'tasks.task.submit', mutation: true, idempotency: IdempotencyPolicy::OPTIONAL, hitl: HitlPolicy::OPTIONAL, summary: 'Submit a task for review')]
+#[Operation(id: 'tasks.task.submit', mutation: true, idempotency: IdempotencyPolicy::OPTIONAL, hitl: HitlPolicy::OPTIONAL_ELICITATION, summary: 'Submit a task for review')]
 #[ExposeRest(method: HttpMethod::POST, path: '/api/v1/tasks/{id}/submit')]
 #[ExposeMcp(name: 'tasks_submit_task', description: 'Submit an in-progress task for acceptance review.', destructiveHint: true)]
 #[RequiresPermission('tsk.task.submit')]

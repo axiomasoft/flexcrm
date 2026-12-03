@@ -23,12 +23,13 @@ final class WorkflowRequestTest extends TestCase
         ], content: $body);
         $response = (new WorkflowHttpBoundary())->handle($request, static function (Request $request) {
             try {
-                $decoded = (new StrictJsonLexicalGuard())->decodeStrict($request->getContent());
-                (new JcsCanonicalizer())->canonicalize($decoded, rejectFloats: true);
+                $raw = $request->getContent();
+                $decoded = (new StrictJsonLexicalGuard())->decodeStrict($raw);
+                (new JcsCanonicalizer())->canonicalize($raw, zeroFloat: true);
             } catch (\Throwable $e) {
                 throw new DomainProblem(
                     category: \FlexChassis\Kernel\Problem\ProblemCategory::Validation,
-                    errorCode: 'validation_failed',
+                    errorCode: 'protocol.validation_failed',
                     detail: $e->getMessage(),
                     httpStatusOverride: 422,
                 );
@@ -40,6 +41,29 @@ final class WorkflowRequestTest extends TestCase
         self::assertSame(422, $response->getStatusCode());
         self::assertSame('application/problem+json', $response->headers->get('Content-Type'));
         self::assertSame('validation_failed', json_decode((string) $response->getContent(), true, flags: JSON_THROW_ON_ERROR)['error_code']);
+    }
+
+    public function testValidJsonPassesCanonicalization(): void
+    {
+        $request = Request::create('/api/v1/processes/definitions', 'POST', server: [
+            'CONTENT_TYPE' => 'application/json',
+            'HTTP_IDEMPOTENCY_KEY' => 'valid-json',
+        ], content: '{"value":42,"label":"ok"}');
+        $response = (new WorkflowHttpBoundary())->handle($request, static function (Request $request) {
+            $raw = $request->getContent();
+            $decoded = (new StrictJsonLexicalGuard())->decodeStrict($raw);
+            $canonical = (new JcsCanonicalizer())->canonicalize($raw, zeroFloat: true);
+
+            return new \Illuminate\Http\JsonResponse([
+                'data' => $decoded,
+                'canonical' => $canonical,
+            ]);
+        });
+
+        self::assertSame(200, $response->getStatusCode());
+        $payload = json_decode((string) $response->getContent(), true, flags: JSON_THROW_ON_ERROR);
+        self::assertSame(['value' => 42, 'label' => 'ok'], $payload['data']);
+        self::assertSame('{"label":"ok","value":42}', $payload['canonical']);
     }
 
     public static function invalidBodies(): iterable

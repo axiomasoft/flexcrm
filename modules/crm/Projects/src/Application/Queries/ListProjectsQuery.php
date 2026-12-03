@@ -28,7 +28,7 @@ final readonly class ListProjectsQuery
     public function execute(ListProjectsInput $in, OperationContext $ctx): ProjectsPayloadOutput
     {
         if ($in->after !== null && preg_match('/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/i', $in->after) !== 1) {
-            throw new DomainProblem(ProblemCategory::Validation, 'validation_failed', 'Invalid task input.', httpStatusOverride: 422);
+            throw new DomainProblem(ProblemCategory::Validation, 'protocol.validation_failed', 'Invalid task input.', httpStatusOverride: 422);
         }
 
         return new ProjectsPayloadOutput($this->projects->pageProjects($in->after === null ? null : strtolower($in->after)));

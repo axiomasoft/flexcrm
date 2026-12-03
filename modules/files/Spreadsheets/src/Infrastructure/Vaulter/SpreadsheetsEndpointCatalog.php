@@ -41,8 +41,8 @@ final class SpreadsheetsEndpointCatalog
     {
         $specs = [
             ['method' => 'GET', 'path' => '{node}/projection', 'handler' => GetSheetProjectionQuery::class, 'input' => GetSheetProjectionInput::class, 'operation_id' => 'files.sheets.projection', 'route_name' => 'files.sheets.projection'],
-            ['method' => 'POST', 'path' => '{node}/commands', 'handler' => CommitSheetCommandsAction::class, 'input' => CommitSheetCommandsInput::class, 'operation_id' => 'files.sheets.commands', 'route_name' => 'files.sheets.commands'],
-            ['method' => 'POST', 'path' => '{node}/collab-token', 'handler' => IssueSheetCollabTokenAction::class, 'input' => IssueSheetCollabTokenInput::class, 'operation_id' => 'files.sheets.collab-token', 'success_status' => 201, 'route_name' => 'files.sheets.collab-token'],
+            ['method' => 'POST', 'path' => '{node}/commands', 'handler' => CommitSheetCommandsAction::class, 'input' => CommitSheetCommandsInput::class, 'operation_id' => 'files.sheets.commands', 'route_name' => 'files.sheets.commands', 'reject_floats' => false],
+            ['method' => 'POST', 'path' => '{node}/collab-token', 'handler' => IssueSheetCollabTokenAction::class, 'input' => IssueSheetCollabTokenInput::class, 'operation_id' => 'files.sheets.collab_token', 'success_status' => 201, 'route_name' => 'files.sheets.collab-token'],
         ];
 
         $contextFactory = static function (Request $request) use ($app): OperationContext {

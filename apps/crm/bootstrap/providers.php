@@ -13,6 +13,7 @@ use FlexCrm\Modules\Sales\Presentation\Http\Routes\CrmApiServiceProvider;
 use FlexCrm\Modules\Workflows\Infrastructure\Providers\WorkflowsServiceProvider;
 use FlexCrm\Modules\SmartProcesses\Infrastructure\Providers\SmartProcessesServiceProvider;
 use FlexCrm\Modules\Organization\Infrastructure\OrgStructureServiceProvider;
+use FlexCrm\Modules\Projects\Infrastructure\Providers\ProjectsServiceProvider;
 use FlexCrm\Modules\Tasks\Infrastructure\Providers\TasksAdvancedServiceProvider;
 use FlexCrm\Modules\Tasks\Infrastructure\Providers\TasksCoreServiceProvider;
 use FlexCrm\Modules\Tasks\Infrastructure\Providers\WakeupAndViewsServiceProvider;
@@ -31,6 +32,7 @@ return [
     CrmSalesServiceProvider::class,
     WakeupAndViewsServiceProvider::class,
     TasksCoreServiceProvider::class,
+    ProjectsServiceProvider::class,
     TasksAdvancedServiceProvider::class,
     WorkflowsServiceProvider::class,
     SmartProcessesServiceProvider::class,

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Tasks\Application\Actions;
 
-use FlexCrm\Modules\Tasks\Application\Dependency\Services\TaskDependencyService;
 use FlexCrm\Modules\Tasks\Application\Dtos\TasksPayloadOutput;
 use FlexCrm\Modules\Tasks\Application\Dtos\UpdateTaskRecurrenceInput;
 use FlexCrm\Modules\Tasks\Application\Project\Services\PlanningInputMapper;
@@ -21,7 +20,7 @@ use FlexCrm\Sdk\Operations\OperationContext;
 #[Operation(id: 'tasks.recurrence.update', mutation: true, idempotency: IdempotencyPolicy::OPTIONAL, summary: 'Update a task recurrence rule')]
 #[ExposeRest(method: HttpMethod::PATCH, path: '/api/v1/tasks/recurrence/{id}')]
 #[RequiresPermission('tsk.task.edit')]
-#[RequiresEntitlement(featureKey: TaskDependencyService::FEATURE)]
+#[RequiresEntitlement(featureKey: 'tasks.recurrence_dependencies_kpi.enabled')]
 final readonly class UpdateTaskRecurrenceAction
 {
     public function __construct(private RecurrenceRuleService $rules) {}

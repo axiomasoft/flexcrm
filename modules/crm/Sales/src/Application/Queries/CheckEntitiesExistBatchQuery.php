@@ -18,7 +18,7 @@ use FlexCrm\Sdk\Operations\OperationContext;
 )]
 #[ExposeWire(
     path: '/internal/v1/sales/entities/exists-batch',
-    allowedCallers: ['central', 'comms', 'files', 'feed', 'ai'],
+    allowedCallers: ['central', 'messenger', 'files', 'feed', 'ai'],
     mutation: false,
 )]
 final readonly class CheckEntitiesExistBatchQuery

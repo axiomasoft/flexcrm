@@ -4,13 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Collab\Application\Actions;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Collab\Application\Dtos\ArchiveDocumentCommentInput;
 use FlexCrm\Modules\Collab\Application\Dtos\CollabExecutionScope;
 use FlexCrm\Modules\Collab\Application\Dtos\CollabPayloadOutput;
-use FlexCrm\Modules\Collab\Application\Dtos\CollabResourceFormatter;
-use FlexCrm\Modules\Collab\Domain\Review\ReviewComments;
+use FlexCrm\Modules\Collab\Domain\Problems\CollabProblems;
+use FlexCrm\Modules\Collab\Domain\Review\ReviewGateway;
 use FlexCrm\Sdk\Attributes\ExposeRest;
 use FlexCrm\Sdk\Attributes\FromRoute;
 use FlexCrm\Sdk\Attributes\HttpMethod;
@@ -27,7 +25,7 @@ use FlexCrm\Sdk\Operations\OperationContext;
 final readonly class ArchiveDocumentCommentAction
 {
     public function __construct(
-        private ReviewComments $comments,
+        private ReviewGateway $review,
         private ?CollabExecutionScope $executionScope = null,
     ) {}
 
@@ -35,11 +33,11 @@ final readonly class ArchiveDocumentCommentAction
     public function execute(#[FromRoute] ArchiveDocumentCommentInput $in, OperationContext $ctx): CollabPayloadOutput
     {
         if ($in->version < 0 || $in->version > 2147483647) {
-            throw new DomainProblem(ProblemCategory::Validation, 'validation_failed', 'Invalid comment version.', httpStatusOverride: 422);
+            throw CollabProblems::validation('Invalid comment version.');
         }
-        $exec = $this->executionScope ?? throw new DomainProblem(ProblemCategory::Authorization, 'files_scope_required', 'Files request scope is required.', httpStatusOverride: 403);
-        $comment = $this->comments->setArchived($exec->scope, $exec->actor, $in->id, $in->comment, $in->version, $in->value);
+        $exec = $this->executionScope ?? throw CollabProblems::fromCode('files_scope_required', 403, detail: 'Files request scope is required.');
+        $comment = $this->review->setCommentArchived($exec->scope, $exec->actor, $in->id, $in->comment, $in->version, $in->value);
 
-        return new CollabPayloadOutput(['data' => CollabResourceFormatter::comment($comment)]);
+        return new CollabPayloadOutput(['data' => $comment]);
     }
 }

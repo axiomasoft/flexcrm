@@ -47,7 +47,7 @@ final readonly class UpdateProjectAction
             }
         }
         if ($fields === []) {
-            throw new DomainProblem(ProblemCategory::Validation, 'validation_failed', 'Invalid task input.', httpStatusOverride: 422);
+            throw new DomainProblem(ProblemCategory::Validation, 'protocol.validation_failed', 'Invalid task input.', httpStatusOverride: 422);
         }
         $this->projects->updateProject(strtolower($in->id), $fields);
 

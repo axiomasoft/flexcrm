@@ -19,7 +19,7 @@ use FlexCrm\Sdk\Attributes\RequiresEntitlement;
 use FlexCrm\Sdk\Attributes\RequiresPermission;
 use FlexCrm\Sdk\Operations\OperationContext;
 
-#[Operation(id: 'tasks.task.accept', mutation: true, idempotency: IdempotencyPolicy::OPTIONAL, hitl: HitlPolicy::OPTIONAL, summary: 'Accept a submitted task')]
+#[Operation(id: 'tasks.task.accept', mutation: true, idempotency: IdempotencyPolicy::OPTIONAL, hitl: HitlPolicy::OPTIONAL_ELICITATION, summary: 'Accept a submitted task')]
 #[ExposeRest(method: HttpMethod::POST, path: '/api/v1/tasks/{id}/accept')]
 #[ExposeMcp(name: 'tasks_accept_task', description: 'Accept and complete a submitted task.', destructiveHint: true)]
 #[RequiresPermission('tsk.task.accept')]

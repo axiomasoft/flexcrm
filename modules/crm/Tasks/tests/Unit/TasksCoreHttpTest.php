@@ -19,6 +19,7 @@ use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
 use FlexCrm\Modules\Access\Contracts\ResolvedFieldPolicy;
 use FlexCrm\Modules\Access\Infrastructure\Fls\AntiOracleQueryAstGuard;
 use FlexCrm\Modules\Access\Infrastructure\Fls\FieldPolicyEnforcer;
+use FlexCrm\Modules\Projects\Infrastructure\Providers\ProjectsEndpointCatalog;
 use FlexCrm\Modules\Tasks\Application\Kpi\Ports\PerformanceRepository;
 use FlexCrm\Modules\Tasks\Application\Project\Ports\PlanningRepository;
 use FlexCrm\Modules\Tasks\Application\Project\Services\ProjectRecordsAdapter;
@@ -145,6 +146,7 @@ final class TasksCoreHttpTest extends TestCase
         $this->router()->middlewareGroup('api', []);
         $this->router()->aliasMiddleware('throttle', TasksTestThrottle::class);
         TasksEndpointCatalog::registerCore($this->router(), $this->app);
+        ProjectsEndpointCatalog::register($this->router(), $this->app);
     }
 
     protected function tearDown(): void

@@ -14,6 +14,7 @@ use FlexCrm\Modules\DocumentVault\Application\Dtos\DocumentVaultPayloadOutput;
 use FlexCrm\Modules\DocumentVault\Application\Dtos\FilesExecutionScope;
 use FlexCrm\Modules\DocumentVault\Application\Dtos\IssueDownloadGrantInput;
 use FlexCrm\Modules\DocumentVault\Domain\Upload\UploadRefusal;
+use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\FilesScope;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Http\RequireFilesScope;
 use FlexCrm\Modules\DocumentVault\Presentation\Http\Middleware\FilesHttpBoundary;
 use FlexCrm\Modules\DocumentVault\Presentation\Streaming\FilesStreamingRoutes;
@@ -85,7 +86,12 @@ final class DocumentVaultEndpointCatalog
                     $uploadLength = (int) $rawLength;
                 }
             }
-            $app->instance(FilesExecutionScope::class, new FilesExecutionScope($scope, $actor, $uploadLength));
+            $app->instance(FilesExecutionScope::class, new FilesExecutionScope(
+                $scope,
+                $actor,
+                $uploadLength,
+                new FilesScope($scope),
+            ));
 
             $key = $request->header('Idempotency-Key');
             $zero = UuidV7::fromString('00000000-0000-7000-8000-000000000000');

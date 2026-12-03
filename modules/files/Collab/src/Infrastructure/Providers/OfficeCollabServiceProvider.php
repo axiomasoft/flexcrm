@@ -12,14 +12,18 @@ use FlexCrm\Modules\Collab\Application\Revocation\Services\FourVectorPermissionV
 use FlexCrm\Modules\Collab\Contracts\PermissionVersionBumper;
 use FlexCrm\Modules\Collab\Domain\Collaboration\DocumentDriveRepository;
 use FlexCrm\Modules\Collab\Domain\Revocation\ControlPublisher;
+use FlexCrm\Modules\Collab\Domain\Revocation\PermissionVersionRunner;
 use FlexCrm\Modules\Collab\Domain\Revocation\PermissionVersionsRepository;
+use FlexCrm\Modules\Collab\Domain\Token\CollaborationTokenIssuer;
 use FlexCrm\Modules\Collab\Infrastructure\Persistence\Repositories\PgCollaborationDocumentRepository;
+use FlexCrm\Modules\Collab\Infrastructure\Persistence\Repositories\PgPermissionVersionRunner;
 use FlexCrm\Modules\Collab\Infrastructure\Persistence\Repositories\PgPermissionVersionsRepository;
 use FlexCrm\Modules\Collab\Infrastructure\Persistence\Schema\CollaborationTables;
 use FlexCrm\Modules\Collab\Infrastructure\Redis\RedisCollaborationControl;
 use FlexCrm\Modules\Collab\Infrastructure\Vaulter\CollaborationSecretsInvariant;
 use FlexCrm\Modules\Collab\Infrastructure\Vaulter\OfficeCollabBindings;
 use FlexCrm\Modules\Collab\Infrastructure\Vaulter\ReconcileCollaborationControlCommand;
+use FlexCrm\Modules\Collab\Infrastructure\Vaulter\VaulterCollaborationTokenIssuer;
 use FlexCrm\Modules\Collab\Presentation\Wire\BumpPermissionVersionWireHandler;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Http\Request;
@@ -33,9 +37,11 @@ final class OfficeCollabServiceProvider extends ServiceProvider
     {
         OfficeCollabBindings::configure($this->app);
         $this->app->bind(PermissionVersionBumper::class, FourVectorPermissionVersionService::class);
+        $this->app->bind(PermissionVersionRunner::class, PgPermissionVersionRunner::class);
         $this->app->bind(PermissionVersionsRepository::class, PgPermissionVersionsRepository::class);
         $this->app->bind(DocumentDriveRepository::class, PgCollaborationDocumentRepository::class);
         $this->app->bind(ControlPublisher::class, RedisCollaborationControl::class);
+        $this->app->bind(CollaborationTokenIssuer::class, VaulterCollaborationTokenIssuer::class);
         $this->app->booted(fn () => OfficeCollabBindings::integrate($this->app));
     }
 

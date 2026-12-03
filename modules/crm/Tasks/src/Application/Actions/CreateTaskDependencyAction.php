@@ -24,7 +24,7 @@ use FlexCrm\Sdk\Operations\OperationContext;
 #[ExposeRest(method: HttpMethod::POST, path: '/api/v1/tasks/{id}/dependencies', successStatus: 201)]
 #[ExposeMcp(name: 'tasks_link_dependency', description: 'Link a dependency edge between predecessor and successor tasks.')]
 #[RequiresPermission(TaskDependencyService::PERMISSION)]
-#[RequiresEntitlement(featureKey: TaskDependencyService::FEATURE)]
+#[RequiresEntitlement(featureKey: 'tasks.recurrence_dependencies_kpi.enabled')]
 final readonly class CreateTaskDependencyAction
 {
     public function __construct(private LinkTaskDependencyAction $action) {}

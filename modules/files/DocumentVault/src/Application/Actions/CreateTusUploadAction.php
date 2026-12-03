@@ -4,15 +4,14 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentVault\Application\Actions;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\DocumentVault\Application\Dtos\CreateTusUploadInput;
 use FlexCrm\Modules\DocumentVault\Application\Dtos\DocumentVaultPayloadOutput;
 use FlexCrm\Modules\DocumentVault\Application\Dtos\FilesExecutionScope;
 use FlexCrm\Modules\DocumentVault\Contracts\TusUploadOptions;
 use FlexCrm\Modules\DocumentVault\Contracts\TusUploadRepository;
+use FlexCrm\Modules\DocumentVault\Contracts\VaultScopeFactory;
+use FlexCrm\Modules\DocumentVault\Domain\Problems\DocumentVaultProblems;
 use FlexCrm\Modules\DocumentVault\Domain\Upload\UploadRefusal;
-use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\FilesScope;
 use FlexCrm\Sdk\Attributes\ExposeRest;
 use FlexCrm\Sdk\Attributes\HttpMethod;
 use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
@@ -32,17 +31,16 @@ final readonly class CreateTusUploadAction
     public function __construct(
         private TusUploadRepository $sessions,
         private ?FilesExecutionScope $executionScope = null,
+        private ?VaultScopeFactory $scopes = null,
     ) {}
 
     #[\NoDiscard]
     public function execute(CreateTusUploadInput $in, OperationContext $ctx): DocumentVaultPayloadOutput
     {
-        $exec = $this->executionScope ?? throw new DomainProblem(
-            category: ProblemCategory::Authorization,
-            errorCode: 'files_scope_required',
+        $exec = $this->executionScope ?? throw DocumentVaultProblems::fromCode(
+            'files_scope_required',
+            403,
             detail: 'Files request scope is required.',
-            retryable: false,
-            httpStatusOverride: 403,
         );
 
         $length = $in->uploadLength ?? $exec->uploadLength;
@@ -60,17 +58,18 @@ final readonly class CreateTusUploadAction
             || ($in->mimeType !== null && mb_strlen($in->mimeType) > 191)
             || ($in->sha256 !== null && preg_match('/\A[a-f0-9]{64}\z/', $in->sha256) !== 1)
         ) {
-            throw new DomainProblem(
-                category: ProblemCategory::Validation,
-                errorCode: 'validation_failed',
+            throw DocumentVaultProblems::fromCode(
+                'validation_failed',
+                422,
                 detail: 'Invalid TUS upload session parameters.',
-                retryable: false,
-                httpStatusOverride: 422,
             );
         }
 
+        $vaultScope = $exec->vaultScope ?? ($this->scopes?->forContext($exec->scope)
+            ?? throw DocumentVaultProblems::fromCode('files_scope_required', 403, detail: 'Files request scope is required.'));
+
         $upload = $this->sessions->start(
-            new FilesScope($exec->scope),
+            $vaultScope,
             $exec->actor,
             $in->driveId,
             new TusUploadOptions(

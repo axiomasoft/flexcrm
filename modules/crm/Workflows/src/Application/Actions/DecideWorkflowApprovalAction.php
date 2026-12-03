@@ -23,7 +23,7 @@ use FlexCrm\Sdk\Operations\OperationContext;
     id: 'workflows.approval.decide',
     mutation: true,
     idempotency: IdempotencyPolicy::REQUIRED_JCS_24H,
-    hitl: HitlPolicy::OPTIONAL,
+    hitl: HitlPolicy::OPTIONAL_ELICITATION,
     summary: 'Approve or reject a pending workflow approval assignment',
 )]
 #[ExposeRest(method: HttpMethod::POST, path: '/api/v1/processes/approvals/{id}/{decision}')]

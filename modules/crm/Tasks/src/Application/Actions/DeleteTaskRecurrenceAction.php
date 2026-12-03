@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Tasks\Application\Actions;
 
-use FlexCrm\Modules\Tasks\Application\Dependency\Services\TaskDependencyService;
 use FlexCrm\Modules\Tasks\Application\Dtos\DeleteTaskRecurrenceInput;
 use FlexCrm\Modules\Tasks\Application\Dtos\TasksPayloadOutput;
 use FlexCrm\Modules\Tasks\Application\Project\Services\PlanningInputMapper;
@@ -21,7 +20,7 @@ use FlexCrm\Sdk\Operations\OperationContext;
 #[Operation(id: 'tasks.recurrence.delete', mutation: true, idempotency: IdempotencyPolicy::OPTIONAL, summary: 'Archive a task recurrence rule')]
 #[ExposeRest(method: HttpMethod::DELETE, path: '/api/v1/tasks/recurrence/{id}', successStatus: 204)]
 #[RequiresPermission('tsk.task.edit')]
-#[RequiresEntitlement(featureKey: TaskDependencyService::FEATURE)]
+#[RequiresEntitlement(featureKey: 'tasks.recurrence_dependencies_kpi.enabled')]
 final readonly class DeleteTaskRecurrenceAction
 {
     public function __construct(private RecurrenceRuleService $rules) {}

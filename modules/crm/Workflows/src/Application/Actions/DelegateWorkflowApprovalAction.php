@@ -22,7 +22,7 @@ use FlexCrm\Sdk\Operations\OperationContext;
     id: 'workflows.approval.delegate',
     mutation: true,
     idempotency: IdempotencyPolicy::REQUIRED_JCS_24H,
-    hitl: HitlPolicy::OPTIONAL,
+    hitl: HitlPolicy::OPTIONAL_ELICITATION,
     summary: 'Delegate a pending workflow approval assignment to another user',
 )]
 #[ExposeRest(method: HttpMethod::POST, path: '/api/v1/processes/approvals/{id}/delegate')]

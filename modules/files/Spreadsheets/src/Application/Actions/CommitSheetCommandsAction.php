@@ -13,8 +13,7 @@ use FlexCrm\Modules\Spreadsheets\Domain\Command\SheetCommandParser;
 use FlexCrm\Modules\Spreadsheets\Domain\Problems\SpreadsheetsProblems;
 use FlexCrm\Modules\Spreadsheets\Domain\Shared\CanonicalJson;
 use FlexCrm\Modules\Spreadsheets\Domain\Shared\IdleTransaction;
-use FlexCrm\Modules\Spreadsheets\Infrastructure\Vaulter\FilesSheetScope;
-use FlexCrm\Modules\Spreadsheets\Infrastructure\Vaulter\FilesSheetTarget;
+use FlexCrm\Modules\Spreadsheets\Domain\Shared\SheetExecutionGateway;
 use FlexCrm\Sdk\Attributes\ExposeRest;
 use FlexCrm\Sdk\Attributes\FromRoute;
 use FlexCrm\Sdk\Attributes\HttpMethod;
@@ -30,11 +29,14 @@ use FlexCrm\Sdk\Operations\OperationContext;
 #[RequiresEntitlement(featureKey: 'files.sheets.enabled')]
 final readonly class CommitSheetCommandsAction
 {
+    private const array ALLOWED_FIELDS = ['command_id', 'policy', 'expected_generation', 'commands', 'pv'];
+
     public function __construct(
         private CommitSheetCommandAction $commands,
         private CanonicalJson $jcs,
         private SheetCommandParser $parser,
         private IdleTransaction $idle,
+        private SheetExecutionGateway $gateway,
         private ?SheetExecutionScope $executionScope = null,
     ) {}
 
@@ -43,6 +45,10 @@ final readonly class CommitSheetCommandsAction
     {
         $this->idle->assertIdle();
         $exec = $this->executionScope ?? throw SpreadsheetsProblems::fromCode('forbidden', 403);
+
+        if (array_diff($in->providedFields, self::ALLOWED_FIELDS) !== []) {
+            throw SpreadsheetsProblems::fromCode('invalid_command', 422);
+        }
 
         $raw = json_encode(array_filter([
             'command_id' => $in->commandId,
@@ -53,11 +59,8 @@ final readonly class CommitSheetCommandsAction
         ], static fn (mixed $v): bool => $v !== null), JSON_THROW_ON_ERROR);
 
         $input = SheetCommandInput::parse($raw, $in->ifMatch ?? $exec->ifMatch, $this->jcs, $this->parser);
-        $result = $this->commands->execute(
-            new FilesSheetScope($exec->scope),
-            new FilesSheetTarget($exec->driveContext, $in->node),
-            $input,
-        );
+        [$scope, $target] = $this->gateway->resolveTarget($exec->scope, $exec->driveContext, $in->node);
+        $result = $this->commands->execute($scope, $target, $input);
 
         return new SheetPayloadOutput($result);
     }

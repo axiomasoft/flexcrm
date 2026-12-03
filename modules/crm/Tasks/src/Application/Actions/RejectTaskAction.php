@@ -20,7 +20,7 @@ use FlexCrm\Sdk\Attributes\RequiresEntitlement;
 use FlexCrm\Sdk\Attributes\RequiresPermission;
 use FlexCrm\Sdk\Operations\OperationContext;
 
-#[Operation(id: 'tasks.task.reject', mutation: true, idempotency: IdempotencyPolicy::OPTIONAL, hitl: HitlPolicy::OPTIONAL, summary: 'Reject a submitted task back to in progress')]
+#[Operation(id: 'tasks.task.reject', mutation: true, idempotency: IdempotencyPolicy::OPTIONAL, hitl: HitlPolicy::OPTIONAL_ELICITATION, summary: 'Reject a submitted task back to in progress')]
 #[ExposeRest(method: HttpMethod::POST, path: '/api/v1/tasks/{id}/reject')]
 #[ExposeMcp(name: 'tasks_reject_task', description: 'Reject a submitted task with a required reason.', destructiveHint: true)]
 #[RequiresPermission('tsk.task.accept')]

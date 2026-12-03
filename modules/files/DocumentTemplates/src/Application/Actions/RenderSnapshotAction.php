@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentTemplates\Application\Actions;
 
+use FlexChassis\Kernel\Json\JcsCanonicalizer;
 use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Wire\Jcs\JcsCanonicalizer;
 use FlexCrm\Modules\DocumentTemplates\Application\Dtos\DocumentTemplatesPayloadOutput;
 use FlexCrm\Modules\DocumentTemplates\Application\Dtos\RenderSnapshotInput;
+use FlexCrm\Modules\DocumentTemplates\Application\Support\OperationScopeResolver;
 use FlexCrm\Modules\DocumentTemplates\Contracts\DocumentTemplateCatalog;
 use FlexCrm\Modules\DocumentTemplates\Contracts\RenderRequestDto;
 use FlexCrm\Modules\DocumentTemplates\Domain\Problems\DocumentTemplatesProblems;
-use FlexCrm\Modules\DocumentTemplates\Infrastructure\Providers\DocumentTemplatesEndpointCatalog;
 use FlexCrm\Sdk\Attributes\ExposeWire;
 use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
 use FlexCrm\Sdk\Attributes\Operation;
@@ -34,7 +34,7 @@ final readonly class RenderSnapshotAction
     #[\NoDiscard]
     public function execute(RenderSnapshotInput $in, OperationContext $ctx): DocumentTemplatesPayloadOutput
     {
-        $scope = $this->boundScope ?? DocumentTemplatesEndpointCatalog::scopeFromOperation($ctx);
+        $scope = OperationScopeResolver::resolve($this->boundScope, $ctx);
         $key = $ctx->idempotencyKey ?? $in->idempotencyKey;
         if ($ctx->idempotencyKey !== null && $in->idempotencyKey !== null && $in->idempotencyKey !== $ctx->idempotencyKey) {
             throw DocumentTemplatesProblems::fromCode('invalid_render_request');

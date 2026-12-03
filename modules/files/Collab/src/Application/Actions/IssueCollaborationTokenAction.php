@@ -4,12 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Collab\Application\Actions;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Collab\Application\Dtos\CollabExecutionScope;
 use FlexCrm\Modules\Collab\Application\Dtos\CollabPayloadOutput;
 use FlexCrm\Modules\Collab\Application\Dtos\IssueCollaborationTokenInput;
-use FlexCrm\Modules\Collab\Application\Token\Actions\IssueCollaborationTokenAction as LegacyIssueCollaborationTokenAction;
+use FlexCrm\Modules\Collab\Domain\Problems\CollabProblems;
+use FlexCrm\Modules\Collab\Domain\Token\CollaborationTokenIssuer;
 use FlexCrm\Sdk\Attributes\ExposeRest;
 use FlexCrm\Sdk\Attributes\FromRoute;
 use FlexCrm\Sdk\Attributes\HttpMethod;
@@ -26,17 +25,17 @@ use FlexCrm\Sdk\Operations\OperationContext;
 final readonly class IssueCollaborationTokenAction
 {
     public function __construct(
-        private LegacyIssueCollaborationTokenAction $issue,
+        private CollaborationTokenIssuer $issuer,
         private ?CollabExecutionScope $executionScope = null,
     ) {}
 
     #[\NoDiscard]
     public function execute(#[FromRoute] IssueCollaborationTokenInput $in, OperationContext $ctx): CollabPayloadOutput
     {
-        $exec = $this->executionScope ?? throw new DomainProblem(ProblemCategory::Authorization, 'files_scope_required', 'Files request scope is required.', httpStatusOverride: 403);
+        $exec = $this->executionScope ?? throw CollabProblems::fromCode('files_scope_required', 403, detail: 'Files request scope is required.');
 
         return new CollabPayloadOutput(
-            payload: $this->issue->execute($exec->scope, $exec->actor, $in->id)->toArray(),
+            payload: $this->issuer->issue($exec->scope, $exec->actor, $in->id),
             statusCode: 201,
             headers: ['Cache-Control' => 'no-store'],
         );

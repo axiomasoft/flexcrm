@@ -5,16 +5,6 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Tasks\Infrastructure\Providers;
 
 use FlexChassis\Runtime\Http\OperationRouteRegistrar;
-use FlexCrm\Modules\Projects\Application\Actions\CreateProjectAction;
-use FlexCrm\Modules\Projects\Application\Actions\DeleteProjectAction;
-use FlexCrm\Modules\Projects\Application\Actions\UpdateProjectAction;
-use FlexCrm\Modules\Projects\Application\Dtos\CreateProjectInput;
-use FlexCrm\Modules\Projects\Application\Dtos\DeleteProjectInput;
-use FlexCrm\Modules\Projects\Application\Dtos\GetProjectInput;
-use FlexCrm\Modules\Projects\Application\Dtos\ListProjectsInput;
-use FlexCrm\Modules\Projects\Application\Dtos\UpdateProjectInput;
-use FlexCrm\Modules\Projects\Application\Queries\GetProjectQuery;
-use FlexCrm\Modules\Projects\Application\Queries\ListProjectsQuery;
 use FlexCrm\Modules\Tasks\Application\Actions\AcceptTaskAction;
 use FlexCrm\Modules\Tasks\Application\Actions\AddTaskChecklistItemAction;
 use FlexCrm\Modules\Tasks\Application\Actions\AddTaskCoassigneeAction;
@@ -110,14 +100,10 @@ final class TasksEndpointCatalog
 {
     public static function registerCore(Router $router, Application $app): void
     {
-        self::loadProjectsClasses();
-
         $readSpecs = [
             ['method' => 'GET', 'path' => 'tasks', 'handler' => ListTasksQuery::class, 'input' => ListTasksInput::class, 'operation_id' => 'tasks.task.list', 'envelope_key' => 'data'],
             ['method' => 'GET', 'path' => 'tasks/{id}', 'handler' => GetTaskQuery::class, 'input' => GetTaskInput::class, 'operation_id' => 'tasks.task.get', 'envelope_key' => 'data', 'where_uuid' => ['id']],
             ['method' => 'GET', 'path' => 'kpi/performance', 'handler' => GetTaskKpiPerformanceQuery::class, 'input' => GetTaskKpiPerformanceInput::class, 'operation_id' => 'tasks.kpi.performance', 'envelope_key' => 'data'],
-            ['method' => 'GET', 'path' => 'projects', 'handler' => ListProjectsQuery::class, 'input' => ListProjectsInput::class, 'operation_id' => 'projects.project.list', 'envelope_key' => 'data'],
-            ['method' => 'GET', 'path' => 'projects/{id}', 'handler' => GetProjectQuery::class, 'input' => GetProjectInput::class, 'operation_id' => 'projects.project.get', 'envelope_key' => 'data', 'where_uuid' => ['id']],
             ['method' => 'GET', 'path' => 'stages', 'handler' => ListStagesQuery::class, 'input' => ListPlanningRecordsInput::class, 'operation_id' => 'tasks.stage.list', 'envelope_key' => 'data'],
             ['method' => 'GET', 'path' => 'stages/{id}', 'handler' => GetStageQuery::class, 'input' => GetPlanningRecordInput::class, 'operation_id' => 'tasks.stage.get', 'envelope_key' => 'data', 'where_uuid' => ['id']],
             ['method' => 'GET', 'path' => 'sprints', 'handler' => ListSprintsQuery::class, 'input' => ListPlanningRecordsInput::class, 'operation_id' => 'tasks.sprint.list', 'envelope_key' => 'data'],
@@ -140,9 +126,6 @@ final class TasksEndpointCatalog
             ['method' => 'POST', 'path' => '{id}/cancel', 'handler' => CancelTaskAction::class, 'input' => TransitionTaskInput::class, 'operation_id' => 'tasks.task.cancel', 'envelope_key' => 'data', 'where_uuid' => ['id']],
             ['method' => 'POST', 'path' => '{id}/timers/start', 'handler' => StartTaskTimerAction::class, 'input' => StartTaskTimerInput::class, 'operation_id' => 'tasks.timer.start', 'envelope_key' => 'data', 'where_uuid' => ['id']],
             ['method' => 'POST', 'path' => '{id}/timers/stop', 'handler' => StopTaskTimerAction::class, 'input' => StopTaskTimerInput::class, 'operation_id' => 'tasks.timer.stop', 'success_status' => 201, 'envelope_key' => 'data', 'where_uuid' => ['id']],
-            ['method' => 'POST', 'path' => 'projects', 'handler' => CreateProjectAction::class, 'input' => CreateProjectInput::class, 'operation_id' => 'projects.project.create', 'success_status' => 201, 'envelope_key' => 'data'],
-            ['method' => 'PATCH', 'path' => 'projects/{id}', 'handler' => UpdateProjectAction::class, 'input' => UpdateProjectInput::class, 'operation_id' => 'projects.project.update', 'success_status' => 204, 'where_uuid' => ['id']],
-            ['method' => 'DELETE', 'path' => 'projects/{id}', 'handler' => DeleteProjectAction::class, 'input' => DeleteProjectInput::class, 'operation_id' => 'projects.project.delete', 'success_status' => 204, 'where_uuid' => ['id']],
             ['method' => 'POST', 'path' => 'stages', 'handler' => CreateStageAction::class, 'input' => CreateStageInput::class, 'operation_id' => 'tasks.stage.create', 'success_status' => 201, 'envelope_key' => 'data'],
             ['method' => 'PATCH', 'path' => 'stages/{id}', 'handler' => UpdateStageAction::class, 'input' => UpdateStageInput::class, 'operation_id' => 'tasks.stage.update', 'success_status' => 204, 'where_uuid' => ['id']],
             ['method' => 'DELETE', 'path' => 'stages/{id}', 'handler' => DeleteStageAction::class, 'input' => DeletePlanningRecordInput::class, 'operation_id' => 'tasks.stage.delete', 'success_status' => 204, 'where_uuid' => ['id']],
@@ -236,25 +219,5 @@ final class TasksEndpointCatalog
                 channel: 'rest',
             );
         };
-    }
-
-    private static function loadProjectsClasses(): void
-    {
-        if (class_exists(CreateProjectAction::class)) {
-            return;
-        }
-        $projectsSrc = dirname(__DIR__, 4).'/Projects/src/Application';
-        foreach ([
-            $projectsSrc.'/Dtos/ProjectOperationDtos.php',
-            $projectsSrc.'/Queries/ListProjectsQuery.php',
-            $projectsSrc.'/Queries/GetProjectQuery.php',
-            $projectsSrc.'/Actions/CreateProjectAction.php',
-            $projectsSrc.'/Actions/UpdateProjectAction.php',
-            $projectsSrc.'/Actions/DeleteProjectAction.php',
-        ] as $file) {
-            if (is_file($file)) {
-                require_once $file;
-            }
-        }
     }
 }

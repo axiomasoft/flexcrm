@@ -4,13 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Collab\Application\Actions;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Collab\Application\Dtos\CollabExecutionScope;
 use FlexCrm\Modules\Collab\Application\Dtos\CollabPayloadOutput;
-use FlexCrm\Modules\Collab\Application\Dtos\CollabResourceFormatter;
 use FlexCrm\Modules\Collab\Application\Dtos\ProposeDocumentEditInput;
-use FlexCrm\Modules\Collab\Application\Review\Actions\ProposeSuggestionAction;
+use FlexCrm\Modules\Collab\Domain\Problems\CollabProblems;
+use FlexCrm\Modules\Collab\Domain\Review\ReviewGateway;
 use FlexCrm\Sdk\Attributes\ExposeMcp;
 use FlexCrm\Sdk\Attributes\ExposeRest;
 use FlexCrm\Sdk\Attributes\FromRoute;
@@ -20,8 +18,6 @@ use FlexCrm\Sdk\Attributes\Operation;
 use FlexCrm\Sdk\Attributes\RequiresEntitlement;
 use FlexCrm\Sdk\Attributes\RequiresPermission;
 use FlexCrm\Sdk\Operations\OperationContext;
-use InvalidArgumentException;
-use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 
 #[Operation(id: 'collab.suggestions.store', mutation: true, idempotency: IdempotencyPolicy::OPTIONAL, summary: 'Propose a tracked edit suggestion on a document')]
 #[ExposeRest(method: HttpMethod::POST, path: '/api/v1/docs/{id}/suggestions', successStatus: 201)]
@@ -34,7 +30,7 @@ final readonly class ProposeDocumentEditAction
     private const array KINDS = ['text', 'mark_change', 'attr_change', 'block_split', 'block_join', 'list_change', 'table_change'];
 
     public function __construct(
-        private ProposeSuggestionAction $propose,
+        private ReviewGateway $review,
         private ?CollabExecutionScope $executionScope = null,
     ) {}
 
@@ -55,10 +51,10 @@ final readonly class ProposeDocumentEditAction
             || count($in->selector) > 32
             || count($in->payload) > 32
         ) {
-            throw new DomainProblem(ProblemCategory::Validation, 'validation_failed', 'Invalid suggestion payload.', httpStatusOverride: 422);
+            throw CollabProblems::validation('Invalid suggestion payload.');
         }
 
-        $exec = $this->executionScope ?? throw new DomainProblem(ProblemCategory::Authorization, 'files_scope_required', 'Files request scope is required.', httpStatusOverride: 403);
+        $exec = $this->executionScope ?? throw CollabProblems::fromCode('files_scope_required', 403, detail: 'Files request scope is required.');
         $data = array_filter([
             'id' => $in->id,
             'group_id' => $in->groupId,
@@ -75,16 +71,12 @@ final readonly class ProposeDocumentEditAction
             'payload' => $in->payload,
         ], static fn (mixed $v): bool => $v !== null);
 
-        try {
-            $proposal = $this->propose->execute($exec->scope, $exec->actor, $in->documentId, $data);
-        } catch (InvalidArgumentException $failure) {
-            throw new UnprocessableEntityHttpException($failure->getMessage());
-        }
+        $proposal = $this->review->proposeSuggestion($exec->scope, $exec->actor, $in->documentId, $data);
 
         return new CollabPayloadOutput(
-            payload: ['data' => CollabResourceFormatter::suggestion($proposal)],
+            payload: ['data' => $proposal['data']],
             statusCode: 201,
-            headers: ['ETag' => $proposal->etag()],
+            headers: ['ETag' => $proposal['etag']],
         );
     }
 }
