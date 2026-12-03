@@ -628,9 +628,9 @@
             "path": "modules/crm/Attendance",
             "tariff_slot": "app:attendance",
             "feature_namespace": "attendance.*",
-            "schema": "office_ops",
+            "schema": "attendance",
             "rest_prefix": "/api/v1/attendance",
-            "mcp_module": "att",
+            "mcp_module": "attendance",
             "mcp_tool_count": 13,
             "compliance_features": [
                 "tk_rf_144fz_zero_surveillance",

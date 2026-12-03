@@ -1037,6 +1037,13 @@
             "max_lock_timeout_ms": 2000,
             "max_statement_timeout_ms": 60000,
             "depends_on": [
+                "crm:2026_01_01_000005_wire_org_quota_custody",
+                "crm:2026_01_01_000009_create_tenant_commerce_commerz_and_host_tables",
+                "crm:2026_01_01_000091_create_tenant_office_ops_attendance_tables",
+                "crm:2026_02_01_000001_align_vertical_registry_with_packman",
+                "crm:2026_04_08_000001_create_smart_processes_strategy_c_and_projections",
+                "crm:2026_04_09_000001_create_crm_marketing_consent",
+                "crm:2026_04_09_000002_create_saved_view_commands",
                 "crm:2026_04_09_000003_create_crm_quote_snapshots"
             ]
         },

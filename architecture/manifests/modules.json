@@ -16,7 +16,7 @@
         "in_tx_port_allowlist": [
             {
                 "caller": "Calendar",
-                "callee": "Crm",
+                "callee": "Sales",
                 "port": "FlexCrm\\Modules\\Calendar\\Contracts\\MeetingPairService",
                 "rationale": "Atomic creation of cal_events + crm_activities + sync TimelineWriter eliminating bidirectional echo loops",
                 "extraction_plan": "co-locate"
@@ -166,10 +166,14 @@
                 "Access"
             ],
             "owns_schemas": [
+                "mod",
                 "org"
             ],
             "owns_prefixes": [
-                "mod_"
+                "mod_",
+                "installed_apps",
+                "records",
+                "lifecycle_log"
             ]
         },
         {
@@ -183,10 +187,47 @@
                 "Access"
             ],
             "owns_schemas": [
+                "sales",
                 "crm"
             ],
             "owns_prefixes": [
-                "crm_"
+                "crm_",
+                "marketing_",
+                "pipelines",
+                "stages",
+                "sources",
+                "lost_reasons",
+                "companies",
+                "company_",
+                "contacts",
+                "contact_",
+                "requests",
+                "leads",
+                "deals",
+                "deal_",
+                "stage_history",
+                "entity_shares",
+                "relation_defs",
+                "relations",
+                "timeline",
+                "timeline_targets",
+                "activities",
+                "activity_",
+                "conversations",
+                "routing_cursors",
+                "deal_metrics_daily",
+                "owner_pipeline_daily",
+                "conversion_funnel_daily",
+                "rotten_queue",
+                "forecast_rollup",
+                "health_overrides",
+                "account_health",
+                "inbox_wire_commands",
+                "quote_snapshots",
+                "settings",
+                "idempotency_keys",
+                "duplicate_candidates",
+                "merge_audit"
             ]
         },
         {
@@ -220,6 +261,25 @@
                 "Access",
                 "Tasks",
                 "Workflows"
+            ],
+            "owns_schemas": [
+                "smart_process",
+                "tasks"
+            ],
+            "owns_prefixes": [
+                "proc_",
+                "custom_entities",
+                "field_schemas",
+                "field_defs",
+                "entity_stages",
+                "records",
+                "entity_relations",
+                "record_links",
+                "entity_links",
+                "entity_acls",
+                "idx_",
+                "projections",
+                "quota_counters"
             ]
         },
         {
@@ -232,6 +292,23 @@
                 "Organization",
                 "Access",
                 "Tasks"
+            ],
+            "owns_schemas": [
+                "workflows",
+                "tasks"
+            ],
+            "owns_prefixes": [
+                "proc_",
+                "templates",
+                "definitions",
+                "versions",
+                "drafts",
+                "instances",
+                "tokens",
+                "steps",
+                "approval_steps",
+                "approval_assignments",
+                "incidents"
             ]
         },
         {
@@ -247,10 +324,27 @@
                 "Tasks"
             ],
             "owns_schemas": [
+                "calendar",
                 "office_ops"
             ],
             "owns_prefixes": [
-                "cal_"
+                "cal_",
+                "calendars",
+                "calendar_shares",
+                "calendar_changes",
+                "booking_types",
+                "booking_consents",
+                "booking_holds",
+                "events",
+                "event_overrides",
+                "event_instances",
+                "attendees",
+                "reminders",
+                "resources",
+                "resource_bookings",
+                "sync_connections",
+                "sync_event_map",
+                "sync_outbound_intents"
             ]
         },
         {
@@ -267,17 +361,31 @@
                 "Tasks"
             ],
             "owns_schemas": [
+                "attendance",
                 "office_ops"
             ],
             "owns_prefixes": [
-                "att_"
+                "att_",
+                "production_calendar_",
+                "work_schedules",
+                "schedule_assignments",
+                "day_sessions",
+                "day_pauses",
+                "correction_requests",
+                "absences",
+                "timesheet_",
+                "payroll_export_batches",
+                "overtime_ytd_ledger",
+                "task_timelog_summaries",
+                "tenant_compliance_settings",
+                "employee_lna_acks"
             ]
         },
         {
             "id": "Commerce",
             "cell": "crm",
             "kind": "core",
-            "tariff_slot": "app:tenant_commerce",
+            "tariff_slot": "app:commerce",
             "path": "modules/crm/Commerce",
             "namespace": "FlexCrm\\Modules\\Commerce",
             "depends_on": [
