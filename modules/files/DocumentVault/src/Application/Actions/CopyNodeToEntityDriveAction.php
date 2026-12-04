@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentVault\Application\Actions;
 
+use FlexChassis\Kernel\Json\JcsCanonicalizer;
+use FlexChassis\Kernel\Json\JcsDigest;
 use FlexCrm\Modules\DocumentVault\Domain\Contracts\DriveRepository;
 use FlexCrm\Modules\DocumentVault\Domain\Contracts\NodeRepository;
 use FlexCrm\Modules\DocumentVault\Domain\Guards\FlexCrmDrivePermissionGuard;
@@ -44,6 +46,7 @@ final readonly class CopyNodeToEntityDriveAction
         private NodeRepository $nodes,
         private DriveRepository $drives,
         private FlexCrmDrivePermissionGuard $guard = new FlexCrmDrivePermissionGuard(),
+        private JcsCanonicalizer $jcs = new JcsCanonicalizer(),
     ) {}
 
     #[\NoDiscard]
@@ -62,6 +65,9 @@ final readonly class CopyNodeToEntityDriveAction
         }
 
         $sourceDrive = isset($source['drive_id']) ? $this->drives->findById($ctx->accountId->value, $companyId, (string) $source['drive_id']) : null;
+        if ($sourceDrive === null) {
+            throw DocumentVaultProblems::fromCode('drive_not_found', 404, detail: 'Source drive not found.');
+        }
         $this->guard->assertCanReadNode($source, $ctx, $sourceDrive, 'view');
 
         $targetDrive = $this->drives->findById($ctx->accountId->value, $companyId, $input->targetDriveId);
@@ -75,6 +81,13 @@ final readonly class CopyNodeToEntityDriveAction
             throw DocumentVaultProblems::fromCode('quota_exceeded', 507, detail: 'Storage quota exceeded.');
         }
 
+        $jcsDigest = JcsDigest::ofCanonical($this->jcs->canonicalizeValue([
+            'node_id' => strtolower($input->nodeId),
+            'target_drive_id' => strtolower($input->targetDriveId),
+            'target_parent_id' => $input->targetParentId !== null ? strtolower($input->targetParentId) : null,
+            'new_name' => $input->newName,
+        ]))->value;
+
         $copied = $this->nodes->copyCowNode(
             accountId: $ctx->accountId->value,
             companyId: $companyId,
@@ -83,6 +96,8 @@ final readonly class CopyNodeToEntityDriveAction
             targetParentId: $input->targetParentId,
             actorUserId: $ctx->actorUserId->value,
             newName: $input->newName,
+            idempotencyKey: $ctx->idempotencyKey,
+            jcsDigest: $jcsDigest,
         );
 
         return new CopyNodeToEntityDriveOutput(

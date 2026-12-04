@@ -45,6 +45,7 @@ final readonly class CreateUploadSessionAction
 {
     public const int MAX_BYTES = 5_368_709_120;
     public const int CHUNK_SIZE_BYTES = 4_194_304;
+    public const int SESSION_TTL_SECONDS = 7_200;
     private const string UUID_PATTERN = '/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/i';
     private const string SHA256_PATTERN = '/\A[0-9a-f]{64}\z/';
 
@@ -128,6 +129,8 @@ final readonly class CreateUploadSessionAction
             clientUploadKey: $clientUploadKey,
             actorUserId: $ctx->actorUserId->value,
             chunkSizeBytes: self::CHUNK_SIZE_BYTES,
+            jcsDigest: $jcsKey,
+            ttlSeconds: self::SESSION_TTL_SECONDS,
         );
 
         return new CreateUploadSessionOutput(

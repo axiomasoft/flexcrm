@@ -7,7 +7,9 @@ namespace FlexCrm\Modules\DocumentVault\Application\Consumers;
 use FlexChassis\Outbox\Contracts\ConsumedDelivery;
 use FlexChassis\Outbox\Contracts\ConsumerHandlerInterface;
 use FlexCrm\Modules\DocumentVault\Domain\Contracts\DriveRepository;
+use FlexCrm\Modules\DocumentVault\Domain\Contracts\NodeRepository;
 use FlexCrm\Modules\DocumentVault\Domain\Guards\FlexCrmNodeDeletionGuard;
+use FlexCrm\Modules\DocumentVault\Domain\LegalHold\LegalHoldRepository;
 use FlexCrm\Modules\DocumentVault\Domain\Problems\DocumentVaultProblems;
 use FlexCrm\Modules\DocumentVault\Presentation\Http\Middleware\IdleTxGuard;
 
@@ -21,7 +23,9 @@ final readonly class FilesEntityCompanyTransferConsumer implements ConsumerHandl
 
     public function __construct(
         private DriveRepository $drives,
-        private FlexCrmNodeDeletionGuard $deletionGuard = new FlexCrmNodeDeletionGuard(),
+        private ?NodeRepository $nodes = null,
+        private ?LegalHoldRepository $holds = null,
+        private ?FlexCrmNodeDeletionGuard $deletionGuard = null,
     ) {}
 
     public function consumerName(): string
@@ -59,7 +63,8 @@ final readonly class FilesEntityCompanyTransferConsumer implements ConsumerHandl
         }
 
         if ($driveId !== '') {
-            $this->deletionGuard->assertCanDelete($envelope->accountId, $fromCompanyId, $driveId, []);
+            $guard = $this->deletionGuard ?? new FlexCrmNodeDeletionGuard($this->holds, $this->nodes);
+            $guard->assertCanDelete($envelope->accountId, $fromCompanyId, $driveId, []);
         }
 
         $this->drives->transferEntityCompany(

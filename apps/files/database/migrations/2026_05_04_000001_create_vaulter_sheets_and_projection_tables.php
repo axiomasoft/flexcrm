@@ -5,11 +5,10 @@ declare(strict_types=1);
 
 use FlexChassis\Kernel\Database\FlexTenantMigration;
 use FlexChassis\Kernel\Database\RlsPolicyBuilder;
-use Illuminate\Database\ConnectionInterface;
 use FlexCrm\Modules\Spreadsheets\Infrastructure\Persistence\Schema\SheetProjectionReadyTrigger;
 use FlexCrm\Modules\Spreadsheets\Infrastructure\Persistence\Schema\SheetTables;
 use Illuminate\Database\Connection;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Database\ConnectionInterface;
 use Vaulter\Schema\SchemaHelpers;
 use Vaulter\Sheets\Schema\SheetsSchema;
 
@@ -43,7 +42,7 @@ return new class extends FlexTenantMigration
 
     protected function upTenant(ConnectionInterface $db, RlsPolicyBuilder $rls): void
     {
-        $db = $this->connection();
+        $db = $this->assertPg19Connection($db);
         SheetTables::create($db, app(SheetsSchema::class));
         foreach (SheetTables::TABLES as $table) {
             $db->statement("GRANT MAINTAIN ON TABLE files.{$table} TO office_files_maintenance");
@@ -54,17 +53,16 @@ return new class extends FlexTenantMigration
 
     protected function downTenant(ConnectionInterface $db): void
     {
-        $db = $this->connection();
+        $db = $this->assertPg19Connection($db);
         SheetProjectionReadyTrigger::drop($db);
         foreach (array_reverse(SheetTables::TABLES) as $table) {
             $db->statement("DROP TABLE files.{$table}");
         }
     }
 
-    private function connection(): Connection
+    private function assertPg19Connection(ConnectionInterface $db): Connection
     {
-        $db = DB::connection($this->getConnection());
-        if (app(SchemaHelpers::class)->dbConnection() !== $db || $db->getDriverName() !== 'pgsql'
+        if (!$db instanceof Connection || app(SchemaHelpers::class)->dbConnection() !== $db || $db->getDriverName() !== 'pgsql'
             || $db->transactionLevel() < 1 || (int) $db->scalar("SELECT pg_catalog.current_setting('server_version_num')") < 190000) {
             throw new RuntimeException('Workbook schema changes require a shared PostgreSQL 19 migration transaction.');
         }

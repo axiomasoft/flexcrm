@@ -5,9 +5,8 @@ declare(strict_types=1);
 
 use FlexChassis\Kernel\Database\FlexTenantMigration;
 use FlexChassis\Kernel\Database\RlsPolicyBuilder;
-use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\Connection;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Database\ConnectionInterface;
 
 return new class extends FlexTenantMigration
 {
@@ -39,7 +38,7 @@ return new class extends FlexTenantMigration
 
     protected function upTenant(ConnectionInterface $db, RlsPolicyBuilder $rls): void
     {
-        $db = $this->connection();
+        $db = $this->assertPg19Connection($db);
         $db->unprepared(<<<'SQL'
             CREATE TABLE files.doc_templates (
                 id uuid PRIMARY KEY DEFAULT pg_catalog.uuidv7(),
@@ -127,12 +126,12 @@ return new class extends FlexTenantMigration
             CREATE INDEX doc_render_jobs_status ON files.doc_render_jobs (company_id, status, created_at);
             SQL);
 
-        $this->protect($db, 'doc_templates', [
+        $this->protect($db, $rls, 'doc_templates', [
             'INSERT' => 'office_files_runtime',
             'UPDATE (active_version_id, title, is_active, updated_at)' => 'office_files_runtime',
         ]);
-        $this->protect($db, 'doc_template_versions', ['INSERT' => 'office_files_runtime']);
-        $this->protect($db, 'doc_render_jobs', [
+        $this->protect($db, $rls, 'doc_template_versions', ['INSERT' => 'office_files_runtime']);
+        $this->protect($db, $rls, 'doc_render_jobs', [
             'INSERT (id, company_id, template_id, template_version_id, idempotency_key, request_fingerprint, target_drive_id, '
                 .'target_folder_node_id, output_format, source_entity_type, source_entity_id, legal_hold_policy_json, data_snapshot_jcs, '
                 .'data_snapshot_sha256, requested_by_user_id, requested_active_role, traceparent)' => 'office_files_runtime',
@@ -143,15 +142,14 @@ return new class extends FlexTenantMigration
 
     protected function downTenant(ConnectionInterface $db): void
     {
-        $this->connection()->unprepared(
+        $this->assertPg19Connection($db)->unprepared(
             'DROP TABLE files.doc_render_jobs; DROP TABLE files.doc_templates, files.doc_template_versions;'
         );
     }
 
-    private function connection(): Connection
+    private function assertPg19Connection(ConnectionInterface $db): Connection
     {
-        $db = DB::connection($this->getConnection());
-        if ($db->getDriverName() !== 'pgsql' || $db->transactionLevel() < 1
+        if (!$db instanceof Connection || $db->getDriverName() !== 'pgsql' || $db->transactionLevel() < 1
             || (int) $db->scalar("SELECT pg_catalog.current_setting('server_version_num')") < 190000) {
             throw new RuntimeException('Template migrations require a PostgreSQL 19 migration transaction.');
         }
@@ -162,38 +160,44 @@ return new class extends FlexTenantMigration
     }
 
     /** @param array<string,string> $grants */
-    private function protect(Connection $db, string $table, array $grants): void
+    private function protect(Connection $db, RlsPolicyBuilder $rls, string $table, array $grants): void
     {
         $relation = 'files.'.$table;
-        $online = 'office_files_runtime, office_files_worker';
-        $system = 'office_files_maintenance, office_files_migrator';
-        $company = "company_id = (SELECT COALESCE(NULLIF(pg_catalog.current_setting('flexcrm.active_company_id', true), ''), NULLIF(pg_catalog.current_setting('flexcrm.company_id', true), ''))::uuid)";
-        $deny = "false AND (SELECT NULLIF(pg_catalog.current_setting('flexcrm.account_id', true), '')::uuid) IS NOT NULL";
-        $systemMode = "(SELECT pg_catalog.current_setting('flexcrm.company_mode', true)) = 'system'";
-        $db->statement("REVOKE ALL ON {$relation} FROM PUBLIC, {$online}, {$system}");
-        $db->statement("GRANT SELECT ON {$relation} TO {$online}, flexcrm_archiver, flexcrm_replicator");
+        $company = 'company_id = '.RlsPolicyBuilder::gucUuidFallbackExpr('flexcrm.active_company_id', 'flexcrm.company_id');
+        $deny = sprintf('false AND %s IS NOT NULL', RlsPolicyBuilder::gucUuidExpr('flexcrm.account_id'));
+
+        $writerRoles = array_values(array_unique(array_values($grants)));
+        $hasInsert = false;
+        $hasUpdate = false;
+        foreach (array_keys($grants) as $grant) {
+            $command = (string) strtok($grant, ' ');
+            if ($command === 'INSERT') {
+                $hasInsert = true;
+            } elseif ($command === 'UPDATE') {
+                $hasUpdate = true;
+            }
+        }
+
+        $rls->forTable($table, 'p_'.$table)
+            ->forRuntimeRoles(['office_files_runtime', 'office_files_worker'])
+            ->withMaintenanceRole('office_files_maintenance')
+            ->withDenyGuardGuc('flexcrm.account_id')
+            ->readOnlyForRuntime($writerRoles, allowDelete: false)
+            ->withCustomPredicates(
+                select: $company,
+                insert: $hasInsert ? $company : $deny,
+                updateUsing: $hasUpdate ? $company : $deny,
+                updateCheck: $hasUpdate ? $company : $deny,
+                delete: $deny,
+            )
+            ->applyToTable();
+
+        $db->statement("GRANT SELECT ON {$relation} TO flexcrm_archiver, flexcrm_replicator");
         $db->statement("GRANT SELECT, INSERT, UPDATE, DELETE ON {$relation} TO office_files_migrator");
-        $db->statement("GRANT SELECT, INSERT, UPDATE, DELETE, MAINTAIN ON TABLE {$relation} TO office_files_maintenance");
-        $db->statement("ALTER TABLE {$relation} ENABLE ROW LEVEL SECURITY");
-        $db->statement("ALTER TABLE {$relation} FORCE ROW LEVEL SECURITY");
-        $db->statement("CREATE POLICY p_{$table}_select ON {$relation} AS PERMISSIVE FOR SELECT TO {$online} USING ({$company})");
-        $seen = ['SELECT' => true];
+        // Narrow table-wide INSERT/UPDATE from RlsPolicyBuilder down to exact column-scoped grants.
+        $db->statement("REVOKE INSERT, UPDATE ON {$relation} FROM office_files_runtime, office_files_worker");
         foreach ($grants as $grant => $role) {
             $db->statement("GRANT {$grant} ON {$relation} TO {$role}");
-            $command = (string) strtok($grant, ' ');
-            $seen[$command] = true;
-            $using = $command === 'UPDATE' ? "USING ({$company})" : '';
-            $db->statement("CREATE POLICY p_{$table}_{$command} ON {$relation} AS PERMISSIVE FOR {$command} TO {$role} {$using} WITH CHECK ({$company})");
         }
-        if (!isset($seen['INSERT'])) {
-            $db->statement("CREATE POLICY p_{$table}_insert ON {$relation} AS PERMISSIVE FOR INSERT TO {$online} WITH CHECK ({$deny})");
-        }
-        if (!isset($seen['UPDATE'])) {
-            $db->statement("CREATE POLICY p_{$table}_update ON {$relation} AS PERMISSIVE FOR UPDATE TO {$online} USING ({$deny}) WITH CHECK ({$deny})");
-        }
-        if (!isset($seen['DELETE'])) {
-            $db->statement("CREATE POLICY p_{$table}_delete ON {$relation} AS PERMISSIVE FOR DELETE TO {$online} USING ({$deny})");
-        }
-        $db->statement("CREATE POLICY p_{$table}_system ON {$relation} AS PERMISSIVE FOR ALL TO office_files_maintenance USING ({$systemMode}) WITH CHECK ({$systemMode})");
     }
 };

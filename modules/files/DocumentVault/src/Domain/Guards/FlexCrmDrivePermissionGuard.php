@@ -4,9 +4,13 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentVault\Domain\Guards;
 
+use Closure;
+use FlexChassis\Kernel\Json\JcsCanonicalizer;
+use FlexChassis\Kernel\Json\JcsDigest;
 use FlexCrm\Modules\DocumentVault\Domain\Problems\DocumentVaultProblems;
 use FlexCrm\Sdk\Entity\DriveProfile;
 use FlexCrm\Sdk\Operations\OperationContext;
+use JsonException;
 
 /**
  * Domain permission, DriveProfile (`CompanyDrive`, `PersonalDrive`, `ProjectDrive`, `EntityDrive`),
@@ -127,6 +131,7 @@ final readonly class FlexCrmDrivePermissionGuard
 
     /**
      * Rejects direct links/downloads from CRM/task entities to a PersonalDrive (`403 files.access_denied`).
+     * Non-owner reads require explicit custodian authorization AND frozen/offboarded state; non-owner writes are always forbidden.
      *
      * @param array<string, mixed> $drive
      */
@@ -135,13 +140,14 @@ final readonly class FlexCrmDrivePermissionGuard
         OperationContext $ctx,
         ?string $referrerEntityType = null,
         bool $custodianRead = false,
+        bool $isWrite = false,
     ): void {
         $profile = strtolower((string) ($drive['drive_profile'] ?? $drive['profile'] ?? self::PROFILE_ENTITY));
         if (! in_array($profile, ['personal', self::PROFILE_PERSONAL], true)) {
             return;
         }
 
-        if ($referrerEntityType !== null && ! str_starts_with($referrerEntityType, 'org.user')) {
+        if ($referrerEntityType !== null && $referrerEntityType !== 'org.user') {
             throw DocumentVaultProblems::fromCode(
                 'access_denied',
                 403,
@@ -151,13 +157,18 @@ final readonly class FlexCrmDrivePermissionGuard
 
         $ownerUserId = (string) ($drive['owner_user_id'] ?? $drive['entity_id'] ?? '');
         $isOwner = $ownerUserId !== '' && hash_equals(strtolower($ownerUserId), strtolower($ctx->actorUserId->value));
-        $isCustodian = $custodianRead || $ctx->companyMode === 'system' || $ctx->hasLicensedAppSlot('addon:compliance_archive');
+        $isFrozenOrOffboarded = ($drive['frozen'] ?? false) === true
+            || ($drive['offboarded'] ?? false) === true
+            || ($drive['status'] ?? '') === 'offboarded';
+        $hasCustodianEntitlement = $ctx->companyMode === 'system' || $ctx->hasLicensedAppSlot('addon:compliance_archive');
+        $explicitCustodianGrant = $custodianRead || (($drive['custodian_read'] ?? false) === true);
+        $isAuthorizedCustodianRead = ! $isWrite && $isFrozenOrOffboarded && $explicitCustodianGrant && $hasCustodianEntitlement;
 
-        if (! $isOwner && ! $isCustodian) {
+        if (! $isOwner && ! $isAuthorizedCustodianRead) {
             throw DocumentVaultProblems::fromCode(
                 'access_denied',
                 403,
-                detail: 'PersonalDrive is accessible only to its owner or authorized custodian.',
+                detail: 'PersonalDrive is accessible only to its owner or authorized custodian on a frozen/offboarded drive.',
             );
         }
     }
@@ -168,7 +179,7 @@ final readonly class FlexCrmDrivePermissionGuard
     public function assertCanWriteDrive(array $drive, OperationContext $ctx): void
     {
         $this->assertTenantBinding($drive, $ctx);
-        $this->assertPersonalDriveIsolation($drive, $ctx);
+        $this->assertPersonalDriveIsolation($drive, $ctx, isWrite: true);
 
         if (($drive['archived'] ?? false) === true || ($drive['status'] ?? 'active') === 'archived') {
             throw DocumentVaultProblems::fromCode('entity_archived', 409, detail: 'Target drive entity is archived.');
@@ -177,6 +188,136 @@ final readonly class FlexCrmDrivePermissionGuard
         if (($drive['frozen'] ?? false) === true) {
             throw DocumentVaultProblems::fromCode('access_denied', 403, detail: 'Frozen offboarded PersonalDrive rejects writes.');
         }
+    }
+
+    /**
+     * Verifies a two-phase HITL ConfirmationGate ticket (`at1:<payload_b64url>.<hmac_hex>`)
+     * against signature, TTL (<= 300s), account/actor identity, operation ID, and RFC 8785 JCS payload digest.
+     * Fails closed unless either a runtime `$verifier` or a non-empty `$signingSecret` validates the ticket.
+     *
+     * @param array<string, mixed> $payload
+     * @param ?Closure(OperationContext, string, string, string): bool $verifier
+     */
+    public function assertConfirmationGate(
+        OperationContext $ctx,
+        string $operationId,
+        array $payload,
+        ?string $token,
+        ?Closure $verifier = null,
+        ?string $signingSecret = null,
+        ?int $nowUnix = null,
+    ): void {
+        if ($token === null || $token === '') {
+            throw DocumentVaultProblems::fromCode(
+                'confirmation_required',
+                428,
+                detail: 'Human confirmation gate (signed at1: ticket) is required.',
+            );
+        }
+
+        $jcsDigest = JcsDigest::ofCanonical((new JcsCanonicalizer())->canonicalizeValue($payload))->value;
+
+        if ($verifier !== null) {
+            if (! $verifier($ctx, $operationId, $jcsDigest, $token)) {
+                throw DocumentVaultProblems::fromCode(
+                    'confirmation_required',
+                    428,
+                    detail: 'ConfirmationGate verifier rejected the confirmation ticket.',
+                );
+            }
+
+            return;
+        }
+
+        if ($signingSecret === null || $signingSecret === '') {
+            throw DocumentVaultProblems::fromCode(
+                'confirmation_required',
+                428,
+                detail: 'ConfirmationGate verifier or signing secret is required (fail closed).',
+            );
+        }
+
+        if (preg_match('/\Aat1:([A-Za-z0-9_-]+)\.([0-9a-f]{64})\z/', $token, $matches) !== 1) {
+            throw DocumentVaultProblems::fromCode(
+                'confirmation_required',
+                428,
+                detail: 'Malformed ConfirmationGate ticket.',
+            );
+        }
+
+        $expectedSig = hash_hmac('sha256', $matches[1], $signingSecret);
+        if (! hash_equals($expectedSig, $matches[2])) {
+            throw DocumentVaultProblems::fromCode(
+                'confirmation_required',
+                428,
+                detail: 'Invalid ConfirmationGate ticket signature.',
+            );
+        }
+
+        $decodedB64 = base64_decode(strtr($matches[1], '-_', '+/').str_repeat('=', (4 - strlen($matches[1]) % 4) % 4), true);
+        if ($decodedB64 === false) {
+            throw DocumentVaultProblems::fromCode('confirmation_required', 428, detail: 'Corrupt ConfirmationGate ticket.');
+        }
+
+        try {
+            $claims = json_decode($decodedB64, true, flags: JSON_THROW_ON_ERROR);
+        } catch (JsonException) {
+            throw DocumentVaultProblems::fromCode('confirmation_required', 428, detail: 'Invalid ConfirmationGate ticket JSON.');
+        }
+
+        if (! is_array($claims)) {
+            throw DocumentVaultProblems::fromCode('confirmation_required', 428, detail: 'Invalid ConfirmationGate claims.');
+        }
+
+        $now = $nowUnix ?? time();
+        $iat = is_int($claims['iat'] ?? null) ? $claims['iat'] : null;
+        $exp = is_int($claims['exp'] ?? null) ? $claims['exp'] : null;
+
+        if ($iat === null || $exp === null || $exp < $now || ($exp - $iat) > 300 || ($exp - $iat) <= 0) {
+            throw DocumentVaultProblems::fromCode('confirmation_required', 428, detail: 'ConfirmationGate ticket expired or invalid TTL.');
+        }
+
+        if (! hash_equals(strtolower($ctx->accountId->value), strtolower((string) ($claims['account_id'] ?? '')))
+            || ! hash_equals(strtolower($ctx->actorUserId->value), strtolower((string) ($claims['actor_id'] ?? '')))
+            || ! hash_equals($operationId, (string) ($claims['operation_id'] ?? ''))
+            || ! hash_equals($jcsDigest, (string) ($claims['jcs_digest'] ?? ''))) {
+            throw DocumentVaultProblems::fromCode(
+                'confirmation_required',
+                428,
+                detail: 'ConfirmationGate ticket actor, operation, or JCS payload binding mismatch.',
+            );
+        }
+    }
+
+    /**
+     * Issues a signed `at1:` ConfirmationGate ticket bound to actor, account, operation, JCS payload, and TTL (<= 300s).
+     *
+     * @param array<string, mixed> $payload
+     */
+    #[\NoDiscard]
+    public static function issueSignedConfirmationTicket(
+        OperationContext $ctx,
+        string $operationId,
+        array $payload,
+        string $signingSecret,
+        int $ttlSeconds = 300,
+        ?int $issuedAtUnix = null,
+    ): string {
+        $iat = $issuedAtUnix ?? time();
+        $jcsDigest = JcsDigest::ofCanonical((new JcsCanonicalizer())->canonicalizeValue($payload))->value;
+        $claimsJson = json_encode([
+            'account_id' => strtolower($ctx->accountId->value),
+            'actor_id' => strtolower($ctx->actorUserId->value),
+            'operation_id' => $operationId,
+            'jcs_digest' => $jcsDigest,
+            'iat' => $iat,
+            'exp' => $iat + min(300, max(1, $ttlSeconds)),
+        ], JSON_THROW_ON_ERROR);
+
+        $b64Url = rtrim(strtr(base64_encode($claimsJson), '+/', '-_'), '=');
+        $sig = hash_hmac('sha256', $b64Url, $signingSecret);
+
+        return 'at1:'.$b64Url.'.'.$sig;
     }
 
     /**
@@ -231,7 +372,12 @@ final readonly class FlexCrmDrivePermissionGuard
         $profile = strtolower((string) ($node['drive_profile'] ?? $node['profile'] ?? self::PROFILE_ENTITY));
         if (in_array($profile, ['personal', self::PROFILE_PERSONAL], true)) {
             $ownerId = strtolower((string) ($node['owner_user_id'] ?? $node['created_by_user_id'] ?? ''));
-            $custodian = ($node['custodian_read'] ?? false) === true && $ctx->hasLicensedAppSlot('addon:compliance_archive');
+            $isFrozenOrOffboarded = ($node['frozen'] ?? false) === true
+                || ($node['offboarded'] ?? false) === true
+                || ($node['status'] ?? '') === 'offboarded';
+            $custodian = $isFrozenOrOffboarded
+                && ($node['custodian_read'] ?? false) === true
+                && ($ctx->companyMode === 'system' || $ctx->hasLicensedAppSlot('addon:compliance_archive'));
             if ($ownerId === '' || ($ownerId !== strtolower($ctx->actorUserId->value) && ! $custodian)) {
                 return false;
             }

@@ -70,7 +70,7 @@ final readonly class GetFilesSummaryBatchQuery
             $byId[strtolower((string) ($row['id'] ?? $row['node_id']))] = $row;
         }
 
-        $hasFullFilesSlot = $ctx->hasLicensedAppSlot('addon:storage') || $ctx->hasLicensedAppSlot('app:files') || ! $input->forceRedactedBadge;
+        $hasFullFilesSlot = ($ctx->hasLicensedAppSlot('addon:storage') || $ctx->hasLicensedAppSlot('app:files')) && ! $input->forceRedactedBadge;
         $summaries = [];
 
         foreach ($input->items as $item) {

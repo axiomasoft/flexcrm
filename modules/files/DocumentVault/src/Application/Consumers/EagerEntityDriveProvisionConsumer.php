@@ -18,8 +18,6 @@ use FlexCrm\Modules\DocumentVault\Presentation\Http\Middleware\IdleTxGuard;
 final readonly class EagerEntityDriveProvisionConsumer implements ConsumerHandlerInterface
 {
     public const string CONSUMER_NAME = 'files.eager_entity_drive_provision';
-    private const string DRIVE_NS = '018f1500-0000-7000-8000-00000000d417';
-    private const string ROOT_NS = '018f1500-0000-7000-8000-00000000r007';
 
     public function __construct(
         private DriveRepository $drives,
@@ -69,8 +67,8 @@ final readonly class EagerEntityDriveProvisionConsumer implements ConsumerHandle
             profileCode: $profile->profileCode,
             entityType: $entityType,
             entityId: strtolower($entityId),
-            deterministicDriveId: EnsureEntityDriveAction::uuidV5(self::DRIVE_NS, $seedInput),
-            rootFolderId: EnsureEntityDriveAction::uuidV5(self::ROOT_NS, $seedInput),
+            deterministicDriveId: EnsureEntityDriveAction::uuidV5(EnsureEntityDriveAction::DRIVE_NS, $seedInput),
+            rootFolderId: EnsureEntityDriveAction::uuidV5(EnsureEntityDriveAction::ROOT_NS, $seedInput),
             seedFolders: $seedFolders,
             principalUrns: $principalUrns,
             aclSeq: max(1, (int) ($payload['acl_seq'] ?? 1)),

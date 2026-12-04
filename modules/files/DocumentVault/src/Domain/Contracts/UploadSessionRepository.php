@@ -26,6 +26,8 @@ interface UploadSessionRepository
         string $clientUploadKey,
         string $actorUserId,
         int $chunkSizeBytes = 4_194_304,
+        ?string $jcsDigest = null,
+        int $ttlSeconds = 7_200,
     ): array;
 
     /**
@@ -46,6 +48,7 @@ interface UploadSessionRepository
         string $uploadId,
         int $expectedOffset,
         int $nextOffset,
+        ?string $hashState = null,
     ): void;
 
     /**
@@ -78,5 +81,7 @@ interface UploadSessionRepository
         string $ownerEntityType,
         string $ownerEntityId,
         ?string $expectedSha256 = null,
+        ?string $idempotencyKey = null,
+        ?string $jcsDigest = null,
     ): array;
 }

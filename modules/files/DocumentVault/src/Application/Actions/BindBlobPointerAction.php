@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentVault\Application\Actions;
 
+use FlexChassis\Kernel\Json\JcsCanonicalizer;
+use FlexChassis\Kernel\Json\JcsDigest;
 use FlexCrm\Modules\DocumentVault\Domain\Contracts\DriveRepository;
 use FlexCrm\Modules\DocumentVault\Domain\Contracts\UploadSessionRepository;
 use FlexCrm\Modules\DocumentVault\Domain\Guards\FlexCrmDrivePermissionGuard;
@@ -44,6 +46,7 @@ final readonly class BindBlobPointerAction
         private UploadSessionRepository $sessions,
         private ?DriveRepository $drives = null,
         private FlexCrmDrivePermissionGuard $guard = new FlexCrmDrivePermissionGuard(),
+        private JcsCanonicalizer $jcs = new JcsCanonicalizer(),
     ) {}
 
     #[\NoDiscard]
@@ -65,16 +68,21 @@ final readonly class BindBlobPointerAction
             throw DocumentVaultProblems::fromCode('tenant_mismatch', 403, detail: 'Blob account binding mismatch.');
         }
 
+        if ($ctx->channel === 'wire' && $ctx->callerCell === null) {
+            throw DocumentVaultProblems::fromCode('caller_cell_forbidden', 403, detail: 'Wire bind_pointer requires a verified callerCell.');
+        }
+
         $ownerCell = (string) ($session['caller_service'] ?? $input->ownerCell);
-        if ($ctx->channel === 'wire' && $ctx->callerCell !== null && $ownerCell !== '' && $ownerCell !== $ctx->callerCell) {
+        if ($ctx->channel === 'wire' && ($ownerCell === '' || $ownerCell !== $ctx->callerCell)) {
             throw DocumentVaultProblems::fromCode('caller_cell_forbidden', 403, detail: 'Caller cell does not own this blob session.');
         }
 
         if ($this->drives !== null && isset($session['drive_id'])) {
             $drive = $this->drives->findById($ctx->accountId->value, $companyId, (string) $session['drive_id']);
-            if ($drive !== null) {
-                $this->guard->assertPersonalDriveIsolation($drive, $ctx, $input->ownerEntityType);
+            if ($drive === null) {
+                throw DocumentVaultProblems::fromCode('drive_not_found', 404, detail: 'Session drive not found.');
             }
+            $this->guard->assertPersonalDriveIsolation($drive, $ctx, $input->ownerEntityType);
         }
 
         $scanStatus = (string) ($session['scan_status'] ?? 'pending');
@@ -93,6 +101,16 @@ final readonly class BindBlobPointerAction
             throw DocumentVaultProblems::fromCode('sha256_mismatch', 422, detail: 'Declared SHA-256 does not match scanned blob SHA-256.');
         }
 
+        $jcsDigest = JcsDigest::ofCanonical($this->jcs->canonicalizeValue([
+            'upload_id' => strtolower($input->uploadId),
+            'node_id' => strtolower($input->nodeId),
+            'revision_id' => strtolower($input->revisionId),
+            'owner_cell' => $ownerCell !== '' ? $ownerCell : $input->ownerCell,
+            'owner_entity_type' => $input->ownerEntityType,
+            'owner_entity_id' => strtolower($input->ownerEntityId),
+            'expected_sha256' => $input->expectedSha256 !== null ? strtolower($input->expectedSha256) : null,
+        ]))->value;
+
         $bound = $this->sessions->bindPointer(
             accountId: $ctx->accountId->value,
             companyId: $companyId,
@@ -103,6 +121,8 @@ final readonly class BindBlobPointerAction
             ownerEntityType: $input->ownerEntityType,
             ownerEntityId: $input->ownerEntityId,
             expectedSha256: $input->expectedSha256,
+            idempotencyKey: $ctx->idempotencyKey,
+            jcsDigest: $jcsDigest,
         );
 
         $blobId = (string) ($bound['blob_id'] ?? $session['blob_id'] ?? $input->uploadId);

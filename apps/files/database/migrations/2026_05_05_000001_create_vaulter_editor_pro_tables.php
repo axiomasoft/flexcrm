@@ -5,10 +5,9 @@ declare(strict_types=1);
 
 use FlexChassis\Kernel\Database\FlexTenantMigration;
 use FlexChassis\Kernel\Database\RlsPolicyBuilder;
-use Illuminate\Database\ConnectionInterface;
 use FlexCrm\Modules\Collab\Infrastructure\EditorPro\EditorProTables;
 use Illuminate\Database\Connection;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Database\ConnectionInterface;
 use Vaulter\Schema\SchemaHelpers;
 
 return new class extends FlexTenantMigration
@@ -41,7 +40,7 @@ return new class extends FlexTenantMigration
 
     protected function upTenant(ConnectionInterface $db, RlsPolicyBuilder $rls): void
     {
-        $conn = $this->connection();
+        $conn = $this->assertPg19Connection($db);
         EditorProTables::create($conn);
         foreach (array_keys(EditorProTables::PARENTS) as $table) {
             $conn->statement("GRANT MAINTAIN ON TABLE files.{$table} TO office_files_maintenance");
@@ -51,13 +50,12 @@ return new class extends FlexTenantMigration
 
     protected function downTenant(ConnectionInterface $db): void
     {
-        EditorProTables::drop($this->connection());
+        EditorProTables::drop($this->assertPg19Connection($db));
     }
 
-    private function connection(): Connection
+    private function assertPg19Connection(ConnectionInterface $db): Connection
     {
-        $db = DB::connection($this->getConnection());
-        if (app(SchemaHelpers::class)->dbConnection() !== $db || $db->getDriverName() !== 'pgsql'
+        if (!$db instanceof Connection || app(SchemaHelpers::class)->dbConnection() !== $db || $db->getDriverName() !== 'pgsql'
             || $db->transactionLevel() < 1 || (int) $db->scalar("SELECT pg_catalog.current_setting('server_version_num')") < 190000) {
             throw new RuntimeException('Editor Pro requires a PostgreSQL 19 Files migration transaction.');
         }

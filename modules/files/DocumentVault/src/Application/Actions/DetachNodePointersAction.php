@@ -59,7 +59,14 @@ final readonly class DetachNodePointersAction
             }
         }
 
-        $callerCell = $ctx->callerCell ?? $input->ownerCell;
+        if ($ctx->callerCell === null) {
+            throw DocumentVaultProblems::fromCode(
+                'caller_cell_forbidden',
+                403,
+                detail: 'Detach pointers requires a verified callerCell.',
+            );
+        }
+        $callerCell = $ctx->callerCell;
         if ($input->ownerCell !== $callerCell) {
             throw DocumentVaultProblems::fromCode(
                 'caller_cell_forbidden',

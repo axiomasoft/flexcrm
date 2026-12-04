@@ -29,7 +29,7 @@ final class EnforceAppSeat
         $seatActive = $request->attributes->get(self::ATTR_SEAT_ACTIVE);
         $slots = $request->attributes->get(self::ATTR_LICENSED_SLOTS);
 
-        if ($seatActive === false) {
+        if ($seatActive !== true) {
             throw DocumentVaultProblems::fromCode(
                 'app_seat_required',
                 403,
@@ -37,7 +37,7 @@ final class EnforceAppSeat
             );
         }
 
-        if (is_array($slots) && ! in_array($requiredSlot, $slots, true)) {
+        if (! is_array($slots) || ! in_array($requiredSlot, $slots, true)) {
             throw DocumentVaultProblems::fromCode(
                 'entitlement_required',
                 402,

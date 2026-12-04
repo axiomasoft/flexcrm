@@ -4,9 +4,13 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentVault\Application\Services;
 
+use Closure;
+use FlexCrm\Modules\DocumentVault\Domain\Problems\DocumentVaultProblems;
+use HashContext;
 use InvalidArgumentException;
 use RuntimeException;
 use SensitiveParameter;
+use Throwable;
 
 /**
  * Single-pass 4 MiB segmented XChaCha20-Poly1305 cipher (`ext-sodium` secretstream, S04 Data-Plane).
@@ -25,6 +29,11 @@ final readonly class SegmentedSecretStreamCipher
     public const int AEAD_OVERHEAD_BYTES = SODIUM_CRYPTO_SECRETSTREAM_XCHACHA20POLY1305_ABYTES;
     public const int KEY_BYTES = SODIUM_CRYPTO_SECRETSTREAM_XCHACHA20POLY1305_KEYBYTES;
 
+    public const int CLAMAV_FRAME_BYTES = 65_536;
+    public const string CLAMAV_STREAM_PREFIX = "zINSTREAM\0";
+    public const string S3_CONDITIONAL_PUT_HEADER = 'If-None-Match';
+    public const string S3_CONDITIONAL_PUT_VALUE = '*';
+
     /**
      * Generates a fresh 256-bit XChaCha20-Poly1305 DEK.
      */
@@ -32,6 +41,336 @@ final readonly class SegmentedSecretStreamCipher
     public function generateKey(): string
     {
         return sodium_crypto_secretstream_xchacha20poly1305_keygen();
+    }
+
+    /**
+     * Executes a single-pass `O(4 MiB)` bounded-memory streaming pipeline:
+     * `read(<=4 MiB)` -> `SHA-256` -> `ClamAV (zINSTREAM\0)` -> `XChaCha20-Poly1305` -> `S3 (If-None-Match: "*")`.
+     *
+     * @param resource $sourceStream
+     * @param Closure(string, bool): ?string $clamAvTransport Incremental ClamAV frame sender (`($frameBytes, $isFinal)` -> reply on final)
+     * @param Closure(string, Closure(): ?string, array<string, string>): array<string, mixed> $s3ConditionalWriter Pull-based writer receiving `($storageKey, $nextCipherChunk, $headers)`
+     * @param ?Closure(): void $beforeChunkIo Optional S04 zero-TX guard invoked before every I/O step
+     * @param ?Closure(string): string $dekWrapper Optional KMS wrapper for the DEK
+     * @return array{
+     *     sha256_plain: ?string,
+     *     hash_state: ?string,
+     *     plaintext_bytes: int,
+     *     ciphertext_bytes: int,
+     *     chunks_processed: int,
+     *     is_final: bool,
+     *     dek_wrapped: ?string,
+     *     s3_receipt: array<string, mixed>,
+     *     s3_headers: array<string, string>,
+     * }
+     */
+    #[\NoDiscard]
+    public function streamSinglePass4MiB(
+        mixed $sourceStream,
+        string $identity,
+        string $storageKey,
+        Closure $clamAvTransport,
+        Closure $s3ConditionalWriter,
+        ?Closure $beforeChunkIo = null,
+        ?string $expectedSha256 = null,
+        ?Closure $dekWrapper = null,
+        ?int $maxChunkBytes = null,
+        ?int $totalExpectedBytes = null,
+        int $baseOffset = 0,
+        ?HashContext $initialHashContext = null,
+        array $extraS3Headers = [],
+    ): array {
+        if (! is_resource($sourceStream)) {
+            throw DocumentVaultProblems::fromCode('invalid_upload_chunk', 422, detail: 'Upload body must be a readable stream resource.');
+        }
+
+        if ($beforeChunkIo !== null) {
+            $beforeChunkIo();
+        }
+
+        $dek = $this->generateKey();
+        $shaCtx = $initialHashContext !== null ? hash_copy($initialHashContext) : hash_init('sha256');
+        $encryptor = $this->createIncrementalEncryptor($identity, $dek);
+
+        $plaintextBytes = 0;
+        $ciphertextBytes = 0;
+        $chunksProcessed = 0;
+        $clamStarted = false;
+        $streamFinished = false;
+        $finalSha256 = null;
+        $isFinalUpload = $totalExpectedBytes === null;
+
+        try {
+            $pending = self::readBoundedChunk($sourceStream, self::SEGMENT_BYTES, $maxChunkBytes, $plaintextBytes);
+            $eofReached = false;
+
+            $nextCipherChunk = function () use (
+                $sourceStream,
+                &$pending,
+                &$eofReached,
+                &$plaintextBytes,
+                &$ciphertextBytes,
+                &$chunksProcessed,
+                &$clamStarted,
+                &$streamFinished,
+                &$finalSha256,
+                &$isFinalUpload,
+                $maxChunkBytes,
+                $totalExpectedBytes,
+                $baseOffset,
+                $shaCtx,
+                $encryptor,
+                $clamAvTransport,
+                $beforeChunkIo,
+                $expectedSha256,
+            ): ?string {
+                if ($streamFinished) {
+                    return null;
+                }
+
+                if ($beforeChunkIo !== null) {
+                    $beforeChunkIo();
+                }
+
+                if ($chunksProcessed === 0 && $pending === '') {
+                    if ($totalExpectedBytes !== null && $totalExpectedBytes > 0) {
+                        throw DocumentVaultProblems::fromCode('invalid_upload_chunk', 422, detail: 'Empty PATCH chunk is invalid while upload bytes remain.');
+                    }
+                    $isFinalUpload = true;
+                    $this->sendClamHeaderAndFrames($clamAvTransport, $clamStarted, '');
+                    $this->finalizeClamScan($clamAvTransport);
+                    $finalSha256 = hash_final($shaCtx);
+                    $this->assertExpectedSha256($expectedSha256, $finalSha256);
+
+                    $sealed = $encryptor('', true);
+                    $ciphertextBytes += strlen($sealed);
+                    ++$chunksProcessed;
+                    $streamFinished = true;
+
+                    return $sealed;
+                }
+
+                if ($pending !== '') {
+                    $remainingBudget = $maxChunkBytes !== null ? max(0, $maxChunkBytes - $plaintextBytes) : null;
+                    $next = $remainingBudget === 0
+                        ? self::assertNoOverflow($sourceStream, $maxChunkBytes)
+                        : self::readBoundedChunk($sourceStream, self::SEGMENT_BYTES, $maxChunkBytes, $plaintextBytes);
+
+                    $isLastChunkInStream = $next === '';
+                    if ($isLastChunkInStream && $maxChunkBytes !== null && $plaintextBytes >= $maxChunkBytes) {
+                        self::assertNoOverflow($sourceStream, $maxChunkBytes);
+                    }
+
+                    $chunkLen = strlen($pending);
+                    $plaintextBytes += $chunkLen;
+                    hash_update($shaCtx, $pending);
+                    $this->sendClamHeaderAndFrames($clamAvTransport, $clamStarted, $pending);
+
+                    $sealed = $encryptor($pending, $isLastChunkInStream);
+                    $ciphertextBytes += strlen($sealed);
+                    $pending = $next;
+                    ++$chunksProcessed;
+
+                    if ($isLastChunkInStream) {
+                        $eofReached = true;
+                        $isFinalUpload = $totalExpectedBytes === null || ($baseOffset + $plaintextBytes) === $totalExpectedBytes;
+                        $this->finalizeClamScan($clamAvTransport);
+                        if ($isFinalUpload) {
+                            $finalSha256 = hash_final($shaCtx);
+                            $this->assertExpectedSha256($expectedSha256, $finalSha256);
+                        }
+                        $streamFinished = true;
+                    }
+
+                    return $sealed;
+                }
+
+                if (! $eofReached) {
+                    $eofReached = true;
+                    $isFinalUpload = $totalExpectedBytes === null || ($baseOffset + $plaintextBytes) === $totalExpectedBytes;
+                    if ($clamStarted) {
+                        $this->finalizeClamScan($clamAvTransport);
+                    }
+                    if ($isFinalUpload) {
+                        $finalSha256 = hash_final($shaCtx);
+                        $this->assertExpectedSha256($expectedSha256, $finalSha256);
+                    }
+                }
+                $streamFinished = true;
+
+                return null;
+            };
+
+            $headers = [
+                self::S3_CONDITIONAL_PUT_HEADER => self::S3_CONDITIONAL_PUT_VALUE,
+                'Content-Type' => 'application/octet-stream',
+                'X-Vault-Cipher' => 'XChaCha20-Poly1305',
+            ] + $extraS3Headers;
+
+            if ($beforeChunkIo !== null) {
+                $beforeChunkIo();
+            }
+
+            $s3Receipt = $s3ConditionalWriter($storageKey, $nextCipherChunk, $headers);
+            while (! $streamFinished) {
+                if ($nextCipherChunk() === null) {
+                    break;
+                }
+            }
+
+            $dekWrapped = $isFinalUpload
+                ? ($dekWrapper !== null ? $dekWrapper($dek) : base64_encode($dek))
+                : null;
+
+            return [
+                'sha256_plain' => $finalSha256,
+                'hash_state' => $isFinalUpload ? null : base64_encode(serialize($shaCtx)),
+                'plaintext_bytes' => $plaintextBytes,
+                'ciphertext_bytes' => $ciphertextBytes,
+                'chunks_processed' => $chunksProcessed,
+                'is_final' => $isFinalUpload,
+                'dek_wrapped' => $dekWrapped,
+                's3_receipt' => $s3Receipt,
+                's3_headers' => $headers,
+            ];
+        } finally {
+            sodium_memzero($dek);
+        }
+    }
+
+    public static function encodeClamFrames(string $bytes): string
+    {
+        $frames = '';
+        $offset = 0;
+        $total = strlen($bytes);
+        while ($offset < $total) {
+            $slice = substr($bytes, $offset, self::CLAMAV_FRAME_BYTES);
+            $frames .= pack('N', strlen($slice)).$slice;
+            $offset += strlen($slice);
+        }
+
+        return $frames;
+    }
+
+    private function sendClamHeaderAndFrames(Closure $clamAvTransport, bool &$clamStarted, string $plaintextChunk): void
+    {
+        $payload = '';
+        if (! $clamStarted) {
+            $payload .= self::CLAMAV_STREAM_PREFIX;
+            $clamStarted = true;
+        }
+        if ($plaintextChunk !== '') {
+            $payload .= self::encodeClamFrames($plaintextChunk);
+        }
+
+        if ($payload === '') {
+            return;
+        }
+
+        try {
+            $earlyReply = $clamAvTransport($payload, false);
+        } catch (Throwable) {
+            throw DocumentVaultProblems::fromCode(
+                'malware_scan_unavailable',
+                503,
+                retryable: true,
+                detail: 'ClamAV 1.5.5 malware scanner is unavailable.',
+            );
+        }
+
+        if (is_string($earlyReply) && str_contains($earlyReply, 'FOUND')) {
+            throw DocumentVaultProblems::fromCode(
+                'blob_infected',
+                422,
+                detail: 'ClamAV malware scanner detected an infected payload.',
+            );
+        }
+    }
+
+    private function finalizeClamScan(Closure $clamAvTransport): void
+    {
+        try {
+            $reply = $clamAvTransport(pack('N', 0), true);
+        } catch (Throwable) {
+            throw DocumentVaultProblems::fromCode(
+                'malware_scan_unavailable',
+                503,
+                retryable: true,
+                detail: 'ClamAV 1.5.5 malware scanner is unavailable.',
+            );
+        }
+
+        $trimmed = rtrim((string) $reply, "\0\r\n ");
+        if (str_contains($trimmed, 'FOUND')) {
+            throw DocumentVaultProblems::fromCode(
+                'blob_infected',
+                422,
+                detail: 'ClamAV malware scanner detected an infected payload.',
+            );
+        }
+
+        if ($trimmed !== 'stream: OK') {
+            throw DocumentVaultProblems::fromCode(
+                'malware_scan_unavailable',
+                503,
+                retryable: true,
+                detail: 'ClamAV malware scanner returned an unexpected response.',
+            );
+        }
+    }
+
+    private function assertExpectedSha256(?string $expectedSha256, string $actualSha256): void
+    {
+        if ($expectedSha256 !== null && ! hash_equals(strtolower($expectedSha256), $actualSha256)) {
+            throw DocumentVaultProblems::fromCode(
+                'sha256_mismatch',
+                422,
+                detail: 'Uploaded content SHA-256 does not match the declared digest.',
+            );
+        }
+    }
+
+    /**
+     * @param resource $stream
+     */
+    private static function readBoundedChunk(mixed $stream, int $targetBytes, ?int $maxTotalBytes, int $alreadyRead): string
+    {
+        $limit = $maxTotalBytes !== null ? min($targetBytes, max(0, $maxTotalBytes - $alreadyRead)) : $targetBytes;
+        if ($limit === 0) {
+            return '';
+        }
+
+        $buf = '';
+        while (strlen($buf) < $limit && ! feof($stream)) {
+            $part = fread($stream, $limit - strlen($buf));
+            if ($part === false || $part === '') {
+                break;
+            }
+            $buf .= $part;
+        }
+
+        return $buf;
+    }
+
+    /**
+     * @param resource $stream
+     */
+    private static function assertNoOverflow(mixed $stream, ?int $maxTotalBytes): string
+    {
+        if ($maxTotalBytes === null || feof($stream)) {
+            return '';
+        }
+
+        $extra = fread($stream, 1);
+        if (is_string($extra) && $extra !== '') {
+            throw DocumentVaultProblems::fromCode(
+                'payload_too_large',
+                413,
+                detail: 'Uploaded chunk exceeds declared upload session byte_size.',
+            );
+        }
+
+        return '';
     }
 
     /**

@@ -74,6 +74,8 @@ interface NodeRepository
         ?string $targetParentId,
         string $actorUserId,
         ?string $newName = null,
+        ?string $idempotencyKey = null,
+        ?string $jcsDigest = null,
     ): array;
 
     /**

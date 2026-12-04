@@ -50,8 +50,8 @@ use FlexCrm\Sdk\Operations\OperationContext;
 final readonly class EnsureEntityDriveAction
 {
     private const string UUID_PATTERN = '/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/i';
-    private const string DRIVE_NS = '018f1500-0000-7000-8000-00000000d417';
-    private const string ROOT_NS = '018f1500-0000-7000-8000-00000000r007';
+    public const string DRIVE_NS = '018f1500-0000-7000-8000-00000000d417';
+    public const string ROOT_NS = '018f1500-0000-7000-8000-00000000f007';
 
     public function __construct(
         private DriveRepository $drives,

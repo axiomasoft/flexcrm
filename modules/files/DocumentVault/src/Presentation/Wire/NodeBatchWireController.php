@@ -50,7 +50,7 @@ final readonly class NodeBatchWireController
 
     public function evaluate(Request $request): Response
     {
-        return $this->handle($request, self::ACL_OPERATION, self::ACL_PATH, ['messenger', 'feed', 'crm', 'ai', 'search', 'audit', 'verticals']);
+        return $this->handle($request, self::ACL_OPERATION, self::ACL_PATH, ['messenger', 'feed', 'crm', 'ai']);
     }
 
     public function exists(Request $request): Response

@@ -43,6 +43,14 @@ final readonly class FlexCrmNodeDeletionGuard
             }
         }
 
+        if ($this->holds === null && $this->nodes === null) {
+            throw DocumentVaultProblems::fromCode(
+                'legal_hold_custody_unavailable',
+                423,
+                detail: 'LegalHold custody verification requires at least one LegalHoldRepository or NodeRepository.',
+            );
+        }
+
         if ($this->holds !== null) {
             try {
                 if ($this->holds->blocksDeletion($companyId, $driveId, $nodeIds)) {
@@ -54,6 +62,31 @@ final readonly class FlexCrmNodeDeletionGuard
         }
 
         if ($this->nodes !== null) {
+            if ($nodeIds === []) {
+                if ($this->nodes->hasActiveLegalHold($accountId, $companyId, $driveId)) {
+                    throw DocumentVaultProblems::legalHoldLocked();
+                }
+                $afterId = null;
+                $seenCursors = [];
+                do {
+                    $page = $this->nodes->listChildren($accountId, $companyId, $driveId, null, $afterId, 100);
+                    foreach ($page['items'] as $child) {
+                        $childId = (string) ($child['id'] ?? $child['node_id'] ?? '');
+                        if ($childId !== '' && $this->nodes->hasActiveLegalHold($accountId, $companyId, $childId)) {
+                            throw DocumentVaultProblems::legalHoldLocked();
+                        }
+                    }
+                    $next = $page['next_cursor'] ?? null;
+                    if ($next === null || $next === '' || isset($seenCursors[$next])) {
+                        break;
+                    }
+                    $seenCursors[$next] = true;
+                    $afterId = $next;
+                } while (true);
+
+                return;
+            }
+
             foreach ($nodeIds as $nodeId) {
                 if ($this->nodes->hasActiveLegalHold($accountId, $companyId, $nodeId)) {
                     throw DocumentVaultProblems::legalHoldLocked();

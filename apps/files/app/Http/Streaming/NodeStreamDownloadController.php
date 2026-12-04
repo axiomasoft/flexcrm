@@ -10,7 +10,6 @@ use FlexCrm\Modules\DocumentVault\Domain\Problems\DocumentVaultProblems;
 use FlexCrm\Modules\DocumentVault\Presentation\Http\Middleware\EnsureScopeContext;
 use FlexCrm\Modules\DocumentVault\Presentation\Http\Middleware\IdleTxGuard;
 use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -44,7 +43,7 @@ final readonly class NodeStreamDownloadController
         $db = $this->database?->connection('pgsql');
         IdleTxGuard::assertZeroTransactions($db);
 
-        $ctx = $contextOverride ?? self::resolveOperationContext($request);
+        $ctx = $contextOverride ?? EnsureScopeContext::toOperationContext($request);
         $referrerEntityType = $request->headers->get('FlexCrm-Referrer-Entity-Type');
         if (is_string($referrerEntityType) && $referrerEntityType === '') {
             $referrerEntityType = null;
@@ -88,29 +87,6 @@ final readonly class NodeStreamDownloadController
                 'X-Content-Type-Options' => 'nosniff',
                 'Content-Security-Policy' => "default-src 'none'; sandbox",
             ],
-        );
-    }
-
-    private static function resolveOperationContext(Request $request): OperationContext
-    {
-        [$scope] = EnsureScopeContext::resolve($request);
-        $zero = '00000000-0000-7000-8000-000000000000';
-
-        return new OperationContext(
-            accountId: UuidV7::fromString($scope->accountId),
-            activeCompanyId: UuidV7::fromString($scope->scopeId ?? $zero),
-            companyMode: $scope->scopeMode->value,
-            visibleCompanyIds: $scope->visibleScopeIds !== [] ? $scope->visibleScopeIds : [($scope->scopeId ?? $zero)],
-            actorUserId: UuidV7::fromString($scope->actorId ?? $zero),
-            activeRoleId: $scope->activeRoleId !== null ? UuidV7::fromString($scope->activeRoleId) : null,
-            orgScopeLtree: null,
-            licensedAppSlots: ['plan:base'],
-            policyEpoch: 1,
-            operationId: UuidV7::fromString($zero),
-            idempotencyKey: null,
-            traceparent: '00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-01',
-            deadlineMonotonicNs: (int) hrtime(true) + 30_000_000_000,
-            channel: 'rest',
         );
     }
 }

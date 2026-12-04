@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentVault\Application\Actions;
 
+use Closure;
 use FlexCrm\Modules\DocumentVault\Domain\Contracts\DriveRepository;
 use FlexCrm\Modules\DocumentVault\Domain\Contracts\NodeRepository;
 use FlexCrm\Modules\DocumentVault\Domain\Guards\FlexCrmDrivePermissionGuard;
@@ -22,13 +23,15 @@ use FlexCrm\Sdk\Operations\OperationContext;
 /**
  * Promotes a file node from `PersonalDrive` to a `ProjectDrive` or `EntityDrive` without copying the S3 blob
  * (`files.nodes.promote_from_personal_drive`, MCP `files_promote_from_personal_drive`).
+ *
+ * Enforces `ConditionalOnTaint` HITL ConfirmationGate whenever `$input->tainted` is true.
  */
 #[Operation(
     id: 'files.nodes.promote_from_personal_drive',
     mutation: true,
     idempotency: IdempotencyPolicy::REQUIRED_JCS_24H,
     hitl: HitlPolicy::OPTIONAL_ELICITATION,
-    summary: 'Promote a node from PersonalDrive to ProjectDrive or EntityDrive without copying S3 blobs.',
+    summary: 'Promote a node from PersonalDrive to ProjectDrive or EntityDrive without copying S3 blobs (ConditionalOnTaint).',
 )]
 #[ExposeRest(method: HttpMethod::POST, path: '/api/v1/files/nodes/{nodeId}/promote')]
 #[ExposeWire(
@@ -45,12 +48,19 @@ use FlexCrm\Sdk\Operations\OperationContext;
 #[RequiresEntitlement(featureKey: 'files.core.enabled', appSlot: 'plan:base')]
 final readonly class PromotePersonalNodeAction
 {
+    public const string OPERATION_ID = 'files.nodes.promote_from_personal_drive';
+    public const string HITL_POLICY_MODE = 'conditional_on_taint';
     private const string UUID_PATTERN = '/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/i';
 
+    /**
+     * @param ?Closure(OperationContext, string, string, string): bool $confirmationVerifier
+     */
     public function __construct(
         private NodeRepository $nodes,
         private DriveRepository $drives,
         private FlexCrmDrivePermissionGuard $guard = new FlexCrmDrivePermissionGuard(),
+        private ?Closure $confirmationVerifier = null,
+        private ?string $confirmationSecret = null,
     ) {}
 
     #[\NoDiscard]
@@ -60,6 +70,22 @@ final readonly class PromotePersonalNodeAction
             || preg_match(self::UUID_PATTERN, $input->targetDriveId) !== 1
             || ($input->targetParentId !== null && preg_match(self::UUID_PATTERN, $input->targetParentId) !== 1)) {
             throw DocumentVaultProblems::fromCode('validation_failed', 422, detail: 'Valid nodeId and targetDriveId UUIDs are required.');
+        }
+
+        if ($input->tainted) {
+            $this->guard->assertConfirmationGate(
+                ctx: $ctx,
+                operationId: self::OPERATION_ID,
+                payload: [
+                    'node_id' => strtolower($input->nodeId),
+                    'target_drive_id' => strtolower($input->targetDriveId),
+                    'target_parent_id' => $input->targetParentId !== null ? strtolower($input->targetParentId) : null,
+                    'new_name' => $input->newName,
+                ],
+                token: $input->confirmationToken,
+                verifier: $this->confirmationVerifier,
+                signingSecret: $this->confirmationSecret,
+            );
         }
 
         $companyId = $ctx->activeCompanyId?->value ?? throw DocumentVaultProblems::fromCode('scope_required', 403);
@@ -128,6 +154,8 @@ final readonly class PromotePersonalNodeInput
         public string $targetDriveId,
         public ?string $targetParentId = null,
         public ?string $newName = null,
+        public bool $tainted = false,
+        public ?string $confirmationToken = null,
     ) {}
 }
 

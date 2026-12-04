@@ -151,7 +151,9 @@
         "active_role",
         "can_create_in",
         "storage.active_bytes"
-      ]
+      ],
+      "idempotency": "jcs-sha256-v1",
+      "idempotency_ttl_seconds": 7200
     },
     "files.blobs.bind_pointer": {
       "method": "POST",
@@ -263,10 +265,10 @@
       "method": "POST",
       "path": "/internal/v1/files/acl/evaluate-batch",
       "callers": [
-        "ai",
         "messenger",
         "feed",
-        "crm"
+        "crm",
+        "ai"
       ],
       "request": {
         "type": "object",
@@ -1463,6 +1465,7 @@
         "files",
         "ai"
       ],
+      "hitl": "conditional_on_taint",
       "request": {
         "type": "object",
         "additionalProperties": false,

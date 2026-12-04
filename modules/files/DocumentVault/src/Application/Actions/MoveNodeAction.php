@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentVault\Application\Actions;
 
+use Closure;
 use FlexCrm\Modules\DocumentVault\Domain\Contracts\DriveRepository;
 use FlexCrm\Modules\DocumentVault\Domain\Contracts\NodeRepository;
 use FlexCrm\Modules\DocumentVault\Domain\Guards\FlexCrmDrivePermissionGuard;
@@ -47,32 +48,43 @@ use FlexCrm\Sdk\Operations\OperationContext;
 #[RequiresEntitlement(featureKey: 'files.core.enabled', appSlot: 'plan:base')]
 final readonly class MoveNodeAction
 {
+    public const string OPERATION_ID = 'files.nodes.move';
     private const string UUID_PATTERN = '/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/i';
-    private const string AT1_PATTERN = '/\Aat1:[A-Za-z0-9_.-]{4,124}\z/';
 
+    /**
+     * @param ?Closure(OperationContext, string, string, string): bool $confirmationVerifier
+     */
     public function __construct(
         private NodeRepository $nodes,
         private DriveRepository $drives,
         private FlexCrmDrivePermissionGuard $guard = new FlexCrmDrivePermissionGuard(),
         private ?FlexCrmNodeDeletionGuard $deletionGuard = null,
+        private ?Closure $confirmationVerifier = null,
+        private ?string $confirmationSecret = null,
     ) {}
 
     #[\NoDiscard]
     public function execute(MoveNodeInput $input, OperationContext $ctx): MoveNodeOutput
     {
-        if (! self::hasValidConfirmation($ctx, $input->confirmationToken)) {
-            throw DocumentVaultProblems::fromCode(
-                'confirmation_required',
-                428,
-                detail: 'Human confirmation gate (at1: ticket) is required to move a node.',
-            );
-        }
-
         if (preg_match(self::UUID_PATTERN, $input->nodeId) !== 1
             || preg_match(self::UUID_PATTERN, $input->targetDriveId) !== 1
             || ($input->targetParentId !== null && preg_match(self::UUID_PATTERN, $input->targetParentId) !== 1)) {
             throw DocumentVaultProblems::fromCode('validation_failed', 422, detail: 'Valid nodeId and targetDriveId UUIDs are required.');
         }
+
+        $this->guard->assertConfirmationGate(
+            ctx: $ctx,
+            operationId: self::OPERATION_ID,
+            payload: [
+                'node_id' => strtolower($input->nodeId),
+                'target_drive_id' => strtolower($input->targetDriveId),
+                'target_parent_id' => $input->targetParentId !== null ? strtolower($input->targetParentId) : null,
+                'new_name' => $input->newName,
+            ],
+            token: $input->confirmationToken,
+            verifier: $this->confirmationVerifier,
+            signingSecret: $this->confirmationSecret,
+        );
 
         $companyId = $ctx->activeCompanyId?->value ?? throw DocumentVaultProblems::fromCode('scope_required', 403);
         $node = $this->nodes->findById($ctx->accountId->value, $companyId, $input->nodeId);
@@ -81,13 +93,14 @@ final readonly class MoveNodeAction
         }
 
         $sourceDrive = $this->drives->findById($ctx->accountId->value, $companyId, (string) $node['drive_id']);
-        if ($sourceDrive !== null) {
-            $this->guard->assertCanReadNode($node, $ctx, $sourceDrive, 'edit');
+        if ($sourceDrive === null) {
+            throw DocumentVaultProblems::fromCode('drive_not_found', 404, detail: 'Source drive not found.');
         }
+        $this->guard->assertCanReadNode($node, $ctx, $sourceDrive, 'edit');
 
         $targetDrive = $this->drives->findById($ctx->accountId->value, $companyId, $input->targetDriveId);
         if ($targetDrive === null) {
-            throw DocumentVaultProblems::fromCode('drive_not_found', 404);
+            throw DocumentVaultProblems::fromCode('drive_not_found', 404, detail: 'Target drive not found.');
         }
         $this->guard->assertCanWriteDrive($targetDrive, $ctx);
 
@@ -119,15 +132,6 @@ final readonly class MoveNodeAction
             targetParentId: $input->targetParentId,
             outboxEvent: 'files.node.moved.v1',
         );
-    }
-
-    private static function hasValidConfirmation(OperationContext $ctx, ?string $token): bool
-    {
-        if ($ctx->idempotencyKey !== null && preg_match(self::AT1_PATTERN, $ctx->idempotencyKey) === 1) {
-            return true;
-        }
-
-        return $token !== null && preg_match(self::AT1_PATTERN, $token) === 1;
     }
 }
 

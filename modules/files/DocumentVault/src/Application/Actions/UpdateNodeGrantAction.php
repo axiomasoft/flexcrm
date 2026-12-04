@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentVault\Application\Actions;
 
+use Closure;
 use FlexCrm\Modules\DocumentVault\Domain\Contracts\DriveRepository;
 use FlexCrm\Modules\DocumentVault\Domain\Contracts\NodeRepository;
 use FlexCrm\Modules\DocumentVault\Domain\Guards\FlexCrmDrivePermissionGuard;
@@ -46,8 +47,8 @@ use FlexCrm\Sdk\Operations\OperationContext;
 #[RequiresEntitlement(featureKey: 'files.core.enabled', appSlot: 'plan:base')]
 final readonly class UpdateNodeGrantAction
 {
+    public const string OPERATION_ID = 'files.nodes.update_grant';
     private const string UUID_PATTERN = '/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/i';
-    private const string AT1_PATTERN = '/\Aat1:[A-Za-z0-9_.-]{4,124}\z/';
 
     /** @var list<string> */
     private const array SUBJECT_KINDS = ['org_user', 'acc_role', 'org_department', 'external_link'];
@@ -55,23 +56,20 @@ final readonly class UpdateNodeGrantAction
     /** @var list<string> */
     private const array GRANT_ROLES = ['viewer', 'commenter', 'editor', 'organizer'];
 
+    /**
+     * @param ?Closure(OperationContext, string, string, string): bool $confirmationVerifier
+     */
     public function __construct(
         private NodeRepository $nodes,
         private DriveRepository $drives,
         private FlexCrmDrivePermissionGuard $guard = new FlexCrmDrivePermissionGuard(),
+        private ?Closure $confirmationVerifier = null,
+        private ?string $confirmationSecret = null,
     ) {}
 
     #[\NoDiscard]
     public function execute(UpdateNodeGrantInput $input, OperationContext $ctx): UpdateNodeGrantOutput
     {
-        if (! self::hasValidConfirmation($ctx, $input->confirmationToken)) {
-            throw DocumentVaultProblems::fromCode(
-                'confirmation_required',
-                428,
-                detail: 'AlwaysTwoPhase human confirmation gate (at1: ticket) is required to update node grants.',
-            );
-        }
-
         if (preg_match(self::UUID_PATTERN, $input->nodeId) !== 1 || preg_match(self::UUID_PATTERN, $input->subjectId) !== 1) {
             throw DocumentVaultProblems::fromCode('validation_failed', 422, detail: 'Valid nodeId and subjectId UUIDs are required.');
         }
@@ -88,6 +86,21 @@ final readonly class UpdateNodeGrantAction
             throw DocumentVaultProblems::fromCode('validation_failed', 422, detail: 'External share links require a bounded TTL.');
         }
 
+        $this->guard->assertConfirmationGate(
+            ctx: $ctx,
+            operationId: self::OPERATION_ID,
+            payload: [
+                'node_id' => strtolower($input->nodeId),
+                'subject_kind' => $input->subjectKind,
+                'subject_id' => strtolower($input->subjectId),
+                'grant_role' => $input->grantRole,
+                'external_share_ttl_iso' => $input->externalShareTtlIso,
+            ],
+            token: $input->confirmationToken,
+            verifier: $this->confirmationVerifier,
+            signingSecret: $this->confirmationSecret,
+        );
+
         $companyId = $ctx->activeCompanyId?->value ?? throw DocumentVaultProblems::fromCode('scope_required', 403);
         $node = $this->nodes->findById($ctx->accountId->value, $companyId, $input->nodeId);
         if ($node === null) {
@@ -95,13 +108,15 @@ final readonly class UpdateNodeGrantAction
         }
 
         $drive = $this->drives->findById($ctx->accountId->value, $companyId, (string) $node['drive_id']);
-        if ($drive !== null) {
-            $this->guard->assertCanReadNode($node, $ctx, $drive, 'manage_permissions');
-            if ($input->subjectKind === 'external_link') {
-                $profile = $this->guard->resolveProfile((string) ($drive['drive_profile'] ?? $drive['profile'] ?? 'entity_drive'));
-                if ($profile->profileCode === FlexCrmDrivePermissionGuard::PROFILE_PERSONAL) {
-                    throw DocumentVaultProblems::fromCode('access_denied', 403, detail: 'PersonalDrive forbids external share links.');
-                }
+        if ($drive === null) {
+            throw DocumentVaultProblems::fromCode('drive_not_found', 404, detail: 'Drive not found.');
+        }
+
+        $this->guard->assertCanReadNode($node, $ctx, $drive, 'manage_permissions');
+        if ($input->subjectKind === 'external_link') {
+            $profile = $this->guard->resolveProfile((string) ($drive['drive_profile'] ?? $drive['profile'] ?? 'entity_drive'));
+            if ($profile->profileCode === FlexCrmDrivePermissionGuard::PROFILE_PERSONAL) {
+                throw DocumentVaultProblems::fromCode('access_denied', 403, detail: 'PersonalDrive forbids external share links.');
             }
         }
 
@@ -123,15 +138,6 @@ final readonly class UpdateNodeGrantAction
             externalShareTtlIso: $updated['external_share_ttl_iso'] ?? $input->externalShareTtlIso,
             outboxEvents: ['files.acl.effective_permissions_changed.v1', 'files.inheritance.changed.v1'],
         );
-    }
-
-    private static function hasValidConfirmation(OperationContext $ctx, ?string $token): bool
-    {
-        if ($ctx->idempotencyKey !== null && preg_match(self::AT1_PATTERN, $ctx->idempotencyKey) === 1) {
-            return true;
-        }
-
-        return $token !== null && preg_match(self::AT1_PATTERN, $token) === 1;
     }
 }
 

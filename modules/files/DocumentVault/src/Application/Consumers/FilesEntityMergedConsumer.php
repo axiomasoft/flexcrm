@@ -72,18 +72,28 @@ final readonly class FilesEntityMergedConsumer implements ConsumerHandlerInterfa
         $mergeFolderId = (string) ($mergeFolder['id'] ?? $mergeFolder['node_id']);
 
         $sourceDriveId = (string) ($sourceDrive['drive_id'] ?? $sourceDrive['id']);
-        $children = $this->nodes->listChildren($envelope->accountId, $companyId, $sourceDriveId, null, null, 100);
-        foreach ($children['items'] as $child) {
-            $childId = (string) ($child['id'] ?? $child['node_id'] ?? '');
-            if ($childId !== '') {
-                $_ = $this->nodes->moveNode(
-                    accountId: $envelope->accountId,
-                    companyId: $companyId,
-                    nodeId: $childId,
-                    targetDriveId: $targetDriveId,
-                    targetParentId: $mergeFolderId,
-                );
+        $afterId = null;
+        $seenCursors = [];
+        do {
+            $children = $this->nodes->listChildren($envelope->accountId, $companyId, $sourceDriveId, null, $afterId, 100);
+            foreach ($children['items'] as $child) {
+                $childId = (string) ($child['id'] ?? $child['node_id'] ?? '');
+                if ($childId !== '') {
+                    $_ = $this->nodes->moveNode(
+                        accountId: $envelope->accountId,
+                        companyId: $companyId,
+                        nodeId: $childId,
+                        targetDriveId: $targetDriveId,
+                        targetParentId: $mergeFolderId,
+                    );
+                }
             }
-        }
+            $nextCursor = $children['next_cursor'] ?? null;
+            if ($nextCursor === null || $nextCursor === '' || isset($seenCursors[$nextCursor])) {
+                break;
+            }
+            $seenCursors[$nextCursor] = true;
+            $afterId = $nextCursor;
+        } while (true);
     }
 }
