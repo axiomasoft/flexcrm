@@ -33,6 +33,7 @@ use Illuminate\Contracts\Redis\Factory as RedisFactory;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Http\Client\Factory as HttpFactory;
+use Illuminate\Redis\Connections\PhpRedisConnection;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -530,6 +531,87 @@ final class E2eMcpDiscoveryAnd5dRevocationTest extends TestCase
             'payload' => ['text' => 'Decoded payload', 'cursor_seq' => 2],
         ]], $after);
         self::assertSame('Decoded payload', $initial[0]['payload']['text']);
+
+        // 3. PhpRedisConnection path must use ext-redis eval($script, int $numKeys, ...), xAdd(..., int 1000, true), and xRange(..., int $limit)
+        /** @var list<array{method: string, args: list<mixed>}> $phpRedisCalls */
+        $phpRedisCalls = [];
+        $phpRedisConn = new class($phpRedisCalls) extends PhpRedisConnection {
+            /** @param list<array{method: string, args: list<mixed>}> $calls */
+            public function __construct(private array &$calls) {}
+
+            public function eval($script, $numberOfKeys, ...$arguments): mixed
+            {
+                $this->calls[] = ['method' => 'eval', 'args' => [$script, $numberOfKeys, ...$arguments]];
+
+                return 'closed';
+            }
+
+            public function command($method, array $parameters = []): mixed
+            {
+                $this->calls[] = ['method' => (string) $method, 'args' => array_values($parameters)];
+                if ($method === 'xRange') {
+                    return [
+                        '1700000000002-0' => [
+                            'event' => 'office.suggestion.created',
+                            'payload' => json_encode(['text' => 'PhpRedis payload', 'cursor_seq' => 3], JSON_THROW_ON_ERROR),
+                        ],
+                    ];
+                }
+                if ($method === 'xAdd') {
+                    return '1700000000003-0';
+                }
+
+                return 'closed';
+            }
+        };
+        $phpRedisFactory = new class($phpRedisConn) implements RedisFactory {
+            public function __construct(private readonly RedisConnection $conn) {}
+
+            public function connection($name = null): RedisConnection
+            {
+                return $this->conn;
+            }
+        };
+        $httpFactory = new HttpFactory();
+
+        $bindings[RedisFactory::class] = static fn (): RedisFactory => $phpRedisFactory;
+        $bindings[HttpFactory::class] = static fn (): HttpFactory => $httpFactory;
+
+        $phpBroker = $app->make(RealtimeBroker::class);
+        self::assertInstanceOf(RedisStreamsReverbBroker::class, $phpBroker);
+
+        $sessionId = '01950000-0000-7000-8000-000000000044';
+        try {
+            $_ = $phpBroker->publish(self::ACCOUNT_ID, $sessionId, 'office.suggestion.created', ['text' => 'PhpRedis payload']);
+        } catch (DomainProblem) {
+            // Reverb :8081 is offline in unit/feature isolation; xAdd + Lua eval already ran before HTTP dispatch.
+        }
+        $phpEntries = $phpBroker->readSinceCursor(self::ACCOUNT_ID, $sessionId, '1700000000000-0', 50);
+
+        $xAddCalls = array_values(array_filter($phpRedisCalls, static fn (array $c): bool => $c['method'] === 'xAdd'));
+        $evalCalls = array_values(array_filter($phpRedisCalls, static fn (array $c): bool => $c['method'] === 'eval'));
+        $xRangeCalls = array_values(array_filter($phpRedisCalls, static fn (array $c): bool => $c['method'] === 'xRange'));
+
+        self::assertCount(1, $xAddCalls);
+        self::assertCount(5, $xAddCalls[0]['args']);
+        self::assertSame('*', $xAddCalls[0]['args'][1]);
+        self::assertIsArray($xAddCalls[0]['args'][2]);
+        self::assertSame('office.suggestion.created', $xAddCalls[0]['args'][2]['event']);
+        self::assertSame(1000, $xAddCalls[0]['args'][3]);
+        self::assertTrue($xAddCalls[0]['args'][4]);
+
+        self::assertNotEmpty($evalCalls);
+        self::assertIsString($evalCalls[0]['args'][0]);
+        self::assertSame(1, $evalCalls[0]['args'][1]);
+        self::assertIsString($evalCalls[0]['args'][2]);
+
+        self::assertCount(1, $xRangeCalls);
+        self::assertCount(4, $xRangeCalls[0]['args']);
+        self::assertSame('(1700000000000-0', $xRangeCalls[0]['args'][1]);
+        self::assertSame('+', $xRangeCalls[0]['args'][2]);
+        self::assertSame(50, $xRangeCalls[0]['args'][3]);
+
+        self::assertSame('PhpRedis payload', $phpEntries[0]['payload']['text']);
     }
 
     private function loadFull262PlusAifinaRegistry(): CanonicalToolRegistry

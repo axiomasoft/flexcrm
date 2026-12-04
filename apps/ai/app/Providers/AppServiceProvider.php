@@ -12,6 +12,7 @@ use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Contracts\Redis\Factory as RedisFactory;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Http\Client\Factory as HttpFactory;
+use Illuminate\Redis\Connections\PhpRedisConnection;
 use Illuminate\Support\ServiceProvider;
 
 /**
@@ -21,20 +22,12 @@ final class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        $this->app->bind(
-            RedisLuaThreePhaseCircuitBreaker::class,
-            static fn (Application $app): RedisLuaThreePhaseCircuitBreaker => new RedisLuaThreePhaseCircuitBreaker(
-                luaEvaluator: static fn (string $script, array $keys, array $args): mixed => $app->make(RedisFactory::class)
-                    ->connection()
-                    ->command('EVAL', [$script, count($keys), ...$keys, ...$args]),
-                clockSeconds: static fn (): int => time(),
-            ),
-        );
+        $this->app->bind(RedisLuaThreePhaseCircuitBreaker::class, fn (Application $app): RedisLuaThreePhaseCircuitBreaker => new RedisLuaThreePhaseCircuitBreaker(
+            luaEvaluator: fn (string $script, array $keys, array $args): mixed => $this->evalLua($app->make(RedisFactory::class), $script, $keys, $args),
+            clockSeconds: static fn (): int => time(),
+        ));
 
-        $this->app->bind(
-            RealtimeBroker::class,
-            fn (Application $app): RedisStreamsReverbBroker => $this->buildRealtimeBroker($app),
-        );
+        $this->app->bind(RealtimeBroker::class, fn (Application $app): RedisStreamsReverbBroker => $this->buildRealtimeBroker($app));
     }
 
     private function buildRealtimeBroker(Application $app): RedisStreamsReverbBroker
@@ -46,9 +39,7 @@ final class AppServiceProvider extends ServiceProvider
 
         return new RedisStreamsReverbBroker(
             circuitBreaker: $app->make(RedisLuaThreePhaseCircuitBreaker::class),
-            streamAppender: static fn (string $streamKey, string $eventType, array $frame): string => (string) $redis
-                ->connection()
-                ->command('XADD', [$streamKey, 'MAXLEN', '~', '1000', '*', 'event', $eventType, 'payload', json_encode($frame, JSON_THROW_ON_ERROR)]),
+            streamAppender: fn (string $streamKey, string $eventType, array $frame): string => $this->appendStream($redis, $streamKey, $eventType, $frame),
             streamReader: fn (string $streamKey, string $afterCursor, int $limit): array => $this->readStreamEntries($redis, $streamKey, $afterCursor, $limit),
             reverbEventDispatcher: static function (string $url, string $channel, string $bodyJson) use ($http): void {
                 $_ = $http->withOptions(['allow_redirects' => false])->connectTimeout(1)->timeout(2)
@@ -63,17 +54,13 @@ final class AppServiceProvider extends ServiceProvider
         );
     }
 
-    /**
-     * @return list<array{cursor: string, event_type: string, payload: array<string, mixed>}>
-     */
+    /** @return list<array{cursor: string, event_type: string, payload: array<string, mixed>}> */
     private function readStreamEntries(RedisFactory $redis, string $streamKey, string $afterCursor, int $limit): array
     {
-        $start = $this->exclusiveStartCursor($afterCursor);
-        $raw = $redis->connection()->command('XRANGE', [$streamKey, $start, '+', 'COUNT', $limit]);
+        $raw = $this->fetchStreamRange($redis, $streamKey, $this->exclusiveStartCursor($afterCursor), $limit);
         if (! is_array($raw)) {
             return [];
         }
-
         $entries = [];
         foreach ($raw as $streamId => $fields) {
             $entries[] = $this->decodeStreamEntry((string) $streamId, $fields);
@@ -87,30 +74,20 @@ final class AppServiceProvider extends ServiceProvider
         return in_array($afterCursor, ['', '0-0'], true) ? '-' : '('.$afterCursor;
     }
 
-    /**
-     * @return array{cursor: string, event_type: string, payload: array<string, mixed>}
-     */
+    /** @return array{cursor: string, event_type: string, payload: array<string, mixed>} */
     private function decodeStreamEntry(string $streamId, mixed $fields): array
     {
         if (! is_array($fields)) {
             return ['cursor' => $streamId, 'event_type' => '', 'payload' => []];
         }
 
-        return [
-            'cursor' => $streamId,
-            'event_type' => $this->stringField($fields, 'event'),
-            'payload' => $this->decodeJsonField($fields, 'payload'),
-        ];
+        return ['cursor' => $streamId, 'event_type' => $this->stringField($fields, 'event'), 'payload' => $this->decodeJsonField($fields, 'payload')];
     }
 
-    /**
-     * @param array<mixed, mixed> $fields
-     */
+    /** @param array<mixed, mixed> $fields */
     private function stringField(array $fields, string $key): string
     {
-        $value = $fields[$key] ?? null;
-
-        return is_string($value) ? $value : '';
+        return is_string($fields[$key] ?? null) ? $fields[$key] : '';
     }
 
     /**
@@ -120,22 +97,14 @@ final class AppServiceProvider extends ServiceProvider
     private function decodeJsonField(array $fields, string $key): array
     {
         $raw = $fields[$key] ?? '';
-        if (! is_string($raw)) {
-            return [];
-        }
 
-        return $this->decodeJsonString($raw);
+        return is_string($raw) ? $this->decodeJsonString($raw) : [];
     }
 
-    /**
-     * @return array<string, mixed>
-     */
+    /** @return array<string, mixed> */
     private function decodeJsonString(string $raw): array
     {
-        if ($raw === '') {
-            return [];
-        }
-        $decoded = json_decode($raw, true, 64, JSON_THROW_ON_ERROR);
+        $decoded = $raw === '' ? [] : json_decode($raw, true, 64, JSON_THROW_ON_ERROR);
 
         /** @var array<string, mixed> */
         return is_array($decoded) ? $decoded : [];
@@ -146,5 +115,38 @@ final class AppServiceProvider extends ServiceProvider
         $value = $config->get($key);
 
         return is_string($value) && $value !== '' ? $value : $default;
+    }
+
+    /**
+     * @param list<string> $keys
+     * @param list<int|string> $args
+     */
+    private function evalLua(RedisFactory $redis, string $script, array $keys, array $args): mixed
+    {
+        $conn = $redis->connection();
+
+        return $conn instanceof PhpRedisConnection
+            ? $conn->eval($script, count($keys), ...$keys, ...$args)
+            : $conn->command('EVAL', [$script, count($keys), ...$keys, ...$args]);
+    }
+
+    /** @param array<string, mixed> $frame */
+    private function appendStream(RedisFactory $redis, string $streamKey, string $eventType, array $frame): string
+    {
+        $conn = $redis->connection();
+        $payload = json_encode($frame, JSON_THROW_ON_ERROR);
+
+        return (string) ($conn instanceof PhpRedisConnection
+            ? $conn->command('xAdd', [$streamKey, '*', ['event' => $eventType, 'payload' => $payload], 1000, true])
+            : $conn->command('XADD', [$streamKey, 'MAXLEN', '~', '1000', '*', 'event', $eventType, 'payload', $payload]));
+    }
+
+    private function fetchStreamRange(RedisFactory $redis, string $streamKey, string $start, int $limit): mixed
+    {
+        $conn = $redis->connection();
+
+        return $conn instanceof PhpRedisConnection
+            ? $conn->command('xRange', [$streamKey, $start, '+', $limit])
+            : $conn->command('XRANGE', [$streamKey, $start, '+', 'COUNT', $limit]);
     }
 }

@@ -179,7 +179,6 @@ final class E2eAiSecurityQualificationTest extends TestCase
                 array $descriptor,
             ) use ($confirmationGate): array {
                 $_ = $at1Key;
-                $policy = is_array($descriptor['confirmation_policy'] ?? null) ? $descriptor['confirmation_policy'] : [];
                 /** @var list<string> $perms */
                 $perms = is_array($descriptor['required_permissions'] ?? null) ? array_values($descriptor['required_permissions']) : [];
                 /** @var array<string, mixed> $diff */
