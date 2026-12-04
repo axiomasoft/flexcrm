@@ -18,14 +18,14 @@ use FlexCrm\Sdk\Operations\OperationContext;
 use Illuminate\Database\ConnectionInterface;
 
 /**
- * Temporal SDK adapter (`temporalio/sdk-php`) enforcing `WorkflowIdReusePolicy::RejectDuplicate`
+ * Temporal SDK adapter (`temporal/sdk`) enforcing `Temporal\Common\IdReusePolicy::RejectDuplicate`
  * for long-running workflows and saga compensations.
  */
 final readonly class TemporalWorkflowRuntime implements WorkflowRuntime
 {
     public const string DEFAULT_TASK_QUEUE = 'flexcrm-workflows-crm';
 
-    /** @var string Canonical `Temporal\Client\WorkflowOptions::workflowIdReusePolicy` value */
+    /** Policy label recorded in workflow intents and bridge payloads. */
     public const string WORKFLOW_ID_REUSE_POLICY = 'WorkflowIdReusePolicy::RejectDuplicate';
 
     /** @var int Numeric enum value of `Temporal\Api\Enums\V1\WorkflowIdReusePolicy::WORKFLOW_ID_REUSE_POLICY_REJECT_DUPLICATE` */
