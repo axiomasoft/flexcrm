@@ -1394,6 +1394,24 @@
         },
         {
             "seq": 71,
+            "migration_id": "crm:2026_12_01_000703_polish_workflows_and_automation_schema",
+            "cell": "crm",
+            "phase": "core_cells",
+            "path": "modules/crm/Workflows/src/Infrastructure/Migrations/2026_12_01_000703_polish_workflows_and_automation_schema.php",
+            "checksum_sha256": "4e3f7d885fddb9344527f2fca9cd357bda3507eeaebcd49fd3fda1b430b7401a",
+            "target_schemas": [
+                "workflows"
+            ],
+            "ddl_phase": "contract",
+            "transactional": true,
+            "max_lock_timeout_ms": 2000,
+            "max_statement_timeout_ms": 60000,
+            "depends_on": [
+                "crm:2026_12_02_000001_rename_crm_tables_and_add_security_invoker_views"
+            ]
+        },
+        {
+            "seq": 72,
             "migration_id": "vertical:2026_01_01_000010_create_tenant_vert_construction_17_tables_and_triggers",
             "cell": "vertical",
             "vertical_slug": "construction",
@@ -1412,7 +1430,7 @@
             ]
         },
         {
-            "seq": 72,
+            "seq": 73,
             "migration_id": "vertical:2026_12_01_000001_add_construction_estimate_validation_intent",
             "cell": "vertical",
             "vertical_slug": "construction",

@@ -2,7 +2,7 @@
     "cell": "crm",
     "version": 1,
     "header_prefix": "FlexCrm-",
-    "manifest_hash": "jcs-sha256-v1:916c5d86b04b62a6f5bba74f52924fbcc15f9ef03aa7bcbf177afceec352cc36",
+    "manifest_hash": "jcs-sha256-v1:49857e2c6013788c4de3252ac7f84f6d641be109effb7f6ee69976b9cdb75d04",
     "operations": {
         "access.decisions.evaluate_batch": {
             "method": "POST",
@@ -1621,6 +1621,553 @@
                 "type": "object"
             },
             "contract_hash": "jcs-sha256-v1:08295a2d4665239938248b4799e7b9fe883c084dd59a475fca21dca50c43d86d"
+        },
+        "automation.rules.create": {
+            "method": "POST",
+            "path": "/internal/v1/workflows/automation/create-rule",
+            "callers": [
+                "ai",
+                "crm"
+            ],
+            "mutation": true,
+            "idempotency_policy": "required_jcs_24h",
+            "min_caller_budget_ms": 201,
+            "min_receiver_budget_ms": 151,
+            "request": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "abortOnStageExit": {
+                        "type": "boolean"
+                    },
+                    "actionsSpecJson": {
+                        "type": "string"
+                    },
+                    "boardId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "conditionsAstJson": {
+                        "type": "string"
+                    },
+                    "dailyAiCreditCap": {
+                        "type": "integer"
+                    },
+                    "delaySpecJson": {
+                        "type": "string"
+                    },
+                    "dryRunReceiptId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "entityType": {
+                        "type": "string"
+                    },
+                    "failureThreshold": {
+                        "type": "integer"
+                    },
+                    "maxAiCreditsPerRun": {
+                        "type": "integer"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "priority": {
+                        "type": "integer"
+                    },
+                    "recheckAfterDelay": {
+                        "type": "boolean"
+                    },
+                    "reentryPolicy": {
+                        "type": "string"
+                    },
+                    "ruleKind": {
+                        "type": "string"
+                    },
+                    "stageId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "triggerEvent": {
+                        "type": "string"
+                    },
+                    "watchedFields": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array"
+                    }
+                },
+                "required": [
+                    "name",
+                    "entityType",
+                    "ruleKind",
+                    "triggerEvent"
+                ],
+                "type": "object"
+            },
+            "response": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "name": {
+                        "type": "string"
+                    },
+                    "ruleId": {
+                        "type": "string"
+                    },
+                    "ruleKind": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string"
+                    },
+                    "triggerEvent": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "ruleId",
+                    "name",
+                    "ruleKind",
+                    "triggerEvent",
+                    "status"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:7582e18cae1457614fb11185f72c859999a3502dedc2a9b3c74d030ee1f3ae5c"
+        },
+        "automation.rules.dry_run": {
+            "method": "POST",
+            "path": "/internal/v1/workflows/automation/dry-run-rule",
+            "callers": [
+                "ai",
+                "crm"
+            ],
+            "mutation": false,
+            "idempotency_policy": "none",
+            "min_caller_budget_ms": 201,
+            "min_receiver_budget_ms": 151,
+            "request": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "actionsSpecJson": {
+                        "type": "string"
+                    },
+                    "conditionsAstJson": {
+                        "type": "string"
+                    },
+                    "entityType": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "ruleKind": {
+                        "type": "string"
+                    },
+                    "sampleEntityRef": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "triggerEvent": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "name",
+                    "entityType",
+                    "ruleKind",
+                    "triggerEvent"
+                ],
+                "type": "object"
+            },
+            "response": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "conditionsMatched": {
+                        "type": "boolean"
+                    },
+                    "dryRunReceiptId": {
+                        "type": "string"
+                    },
+                    "estimatedAiCredits": {
+                        "type": "integer"
+                    },
+                    "expiresAtIso": {
+                        "type": "string"
+                    },
+                    "plannedRobots": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array"
+                    },
+                    "ttlSeconds": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "dryRunReceiptId",
+                    "ttlSeconds",
+                    "conditionsMatched",
+                    "plannedRobots",
+                    "estimatedAiCredits",
+                    "expiresAtIso"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:ee65d83cd5ab728f2fbdfd9a9b7fef3e42f7129f27b6c5f4881a2d83171d1313"
+        },
+        "automation.rules.list": {
+            "method": "POST",
+            "path": "/internal/v1/workflows/automation/list-rules",
+            "callers": [
+                "ai",
+                "crm"
+            ],
+            "mutation": false,
+            "idempotency_policy": "none",
+            "min_caller_budget_ms": 201,
+            "min_receiver_budget_ms": 151,
+            "request": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "boardId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "entityType": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "limit": {
+                        "type": "integer"
+                    },
+                    "stageId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "status": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "type": "object"
+            },
+            "response": {
+                "$defs": {
+                    "AutomationRuleItemOutput": {
+                        "additionalProperties": false,
+                        "properties": {
+                            "boardId": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "consecutiveFailures": {
+                                "type": "integer"
+                            },
+                            "entityType": {
+                                "type": "string"
+                            },
+                            "name": {
+                                "type": "string"
+                            },
+                            "priority": {
+                                "type": "integer"
+                            },
+                            "ruleId": {
+                                "type": "string"
+                            },
+                            "ruleKind": {
+                                "type": "string"
+                            },
+                            "stageId": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "status": {
+                                "type": "string"
+                            },
+                            "triggerEvent": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "ruleId",
+                            "name",
+                            "entityType",
+                            "ruleKind",
+                            "triggerEvent",
+                            "status",
+                            "priority",
+                            "consecutiveFailures"
+                        ],
+                        "type": "object"
+                    }
+                },
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "rules": {
+                        "items": {
+                            "$ref": "#/$defs/AutomationRuleItemOutput"
+                        },
+                        "type": "array"
+                    },
+                    "total": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "rules",
+                    "total"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:0d4fa2a6fd8e072f9e7b53e790a2b1229b07b764d595d82c008b833d9914fb4b"
+        },
+        "automation.rules.update": {
+            "method": "POST",
+            "path": "/internal/v1/workflows/automation/update-rule",
+            "callers": [
+                "ai",
+                "crm"
+            ],
+            "mutation": true,
+            "idempotency_policy": "required_jcs_24h",
+            "min_caller_budget_ms": 201,
+            "min_receiver_budget_ms": 151,
+            "request": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "abortOnStageExit": {
+                        "type": [
+                            "boolean",
+                            "null"
+                        ]
+                    },
+                    "actionsSpecJson": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "conditionsAstJson": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "name": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "priority": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ]
+                    },
+                    "recheckAfterDelay": {
+                        "type": [
+                            "boolean",
+                            "null"
+                        ]
+                    },
+                    "ruleId": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "ruleId"
+                ],
+                "type": "object"
+            },
+            "response": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "consecutiveFailures": {
+                        "type": "integer"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "priority": {
+                        "type": "integer"
+                    },
+                    "ruleId": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "ruleId",
+                    "name",
+                    "status",
+                    "priority",
+                    "consecutiveFailures"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:72317a6dfb6d064d1fdcfa7ed516100e43a05b0365a13d805cfd9acef210352d"
+        },
+        "automation.runs.explain": {
+            "method": "POST",
+            "path": "/internal/v1/workflows/automation/explain-run",
+            "callers": [
+                "ai",
+                "crm"
+            ],
+            "mutation": false,
+            "idempotency_policy": "none",
+            "min_caller_budget_ms": 201,
+            "min_receiver_budget_ms": 151,
+            "request": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "minLsn": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "runId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "runId"
+                ],
+                "type": "object"
+            },
+            "response": {
+                "$defs": {
+                    "ExplainStepLogOutput": {
+                        "additionalProperties": false,
+                        "properties": {
+                            "durationMs": {
+                                "type": "integer"
+                            },
+                            "errorCode": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "errorDetail": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "robotCode": {
+                                "type": "string"
+                            },
+                            "status": {
+                                "type": "string"
+                            },
+                            "stepIdx": {
+                                "type": "integer"
+                            }
+                        },
+                        "required": [
+                            "stepIdx",
+                            "robotCode",
+                            "status",
+                            "durationMs"
+                        ],
+                        "type": "object"
+                    }
+                },
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "aiCreditsConsumed": {
+                        "type": "integer"
+                    },
+                    "aiCreditsReserved": {
+                        "type": "integer"
+                    },
+                    "causationDepth": {
+                        "type": "integer"
+                    },
+                    "entityRef": {
+                        "type": "string"
+                    },
+                    "lsnSynced": {
+                        "type": "boolean"
+                    },
+                    "readSource": {
+                        "type": "string"
+                    },
+                    "ruleId": {
+                        "type": "string"
+                    },
+                    "runId": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string"
+                    },
+                    "steps": {
+                        "items": {
+                            "$ref": "#/$defs/ExplainStepLogOutput"
+                        },
+                        "type": "array"
+                    }
+                },
+                "required": [
+                    "runId",
+                    "ruleId",
+                    "entityRef",
+                    "status",
+                    "causationDepth",
+                    "aiCreditsReserved",
+                    "aiCreditsConsumed",
+                    "readSource",
+                    "lsnSynced",
+                    "steps"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:fd5c8e6b7de8f03324fea13decfc96447515aecd1552822fa296e78182bcd96e"
         },
         "boards.boards.list": {
             "method": "POST",
@@ -12191,6 +12738,688 @@
                 "type": "object"
             },
             "contract_hash": "jcs-sha256-v1:3bd0017c13587ea6d2b90718c8d6a6e480ac8b940977fd652bd5dcfe78c1a5ce"
+        },
+        "workflows.approvals.configure_ooo": {
+            "method": "POST",
+            "path": "/internal/v1/workflows/approvals/configure-ooo",
+            "callers": [
+                "ai",
+                "crm"
+            ],
+            "mutation": true,
+            "idempotency_policy": "required_jcs_24h",
+            "min_caller_budget_ms": 201,
+            "min_receiver_budget_ms": 151,
+            "request": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "delegateUserId": {
+                        "type": "string"
+                    },
+                    "delegatorUserId": {
+                        "type": "string"
+                    },
+                    "endsAtIso": {
+                        "type": "string"
+                    },
+                    "reason": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "startsAtIso": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "delegatorUserId",
+                    "delegateUserId",
+                    "startsAtIso",
+                    "endsAtIso"
+                ],
+                "type": "object"
+            },
+            "response": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "delegateUserId": {
+                        "type": "string"
+                    },
+                    "delegationId": {
+                        "type": "string"
+                    },
+                    "delegatorUserId": {
+                        "type": "string"
+                    },
+                    "endsAtIso": {
+                        "type": "string"
+                    },
+                    "isActive": {
+                        "type": "boolean"
+                    },
+                    "startsAtIso": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "delegationId",
+                    "delegatorUserId",
+                    "delegateUserId",
+                    "startsAtIso",
+                    "endsAtIso",
+                    "isActive"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:6da58f94bbd4da8661212844e5cf42eb39704f05647899fd63422812b400ec95"
+        },
+        "workflows.approvals.list_pending": {
+            "method": "POST",
+            "path": "/internal/v1/workflows/approvals/list-pending",
+            "callers": [
+                "ai",
+                "crm"
+            ],
+            "mutation": false,
+            "idempotency_policy": "none",
+            "min_caller_budget_ms": 201,
+            "min_receiver_budget_ms": 151,
+            "request": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "limit": {
+                        "type": "integer"
+                    }
+                },
+                "type": "object"
+            },
+            "response": {
+                "$defs": {
+                    "PendingApprovalBallotOutput": {
+                        "additionalProperties": false,
+                        "properties": {
+                            "approverUserId": {
+                                "type": "string"
+                            },
+                            "ballotId": {
+                                "type": "string"
+                            },
+                            "delegatedFromId": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "executionId": {
+                                "type": "string"
+                            },
+                            "requesterUserId": {
+                                "type": "string"
+                            },
+                            "stepKey": {
+                                "type": "string"
+                            },
+                            "weight": {
+                                "type": "integer"
+                            }
+                        },
+                        "required": [
+                            "ballotId",
+                            "executionId",
+                            "stepKey",
+                            "requesterUserId",
+                            "approverUserId",
+                            "weight"
+                        ],
+                        "type": "object"
+                    }
+                },
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "approvals": {
+                        "items": {
+                            "$ref": "#/$defs/PendingApprovalBallotOutput"
+                        },
+                        "type": "array"
+                    },
+                    "total": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "approvals",
+                    "total"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:ef5ff9db28e63200058dca76d9ff1912c780ca3c6452e247aae328e78a07c72e"
+        },
+        "workflows.approvals.submit_decision": {
+            "method": "POST",
+            "path": "/internal/v1/workflows/approvals/submit-decision",
+            "callers": [
+                "ai",
+                "crm"
+            ],
+            "mutation": true,
+            "idempotency_policy": "required_jcs_24h",
+            "min_caller_budget_ms": 201,
+            "min_receiver_budget_ms": 151,
+            "request": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "comment": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "decision": {
+                        "type": "string"
+                    },
+                    "quorumWeight": {
+                        "type": "integer"
+                    },
+                    "tokenId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "tokenId",
+                    "decision"
+                ],
+                "type": "object"
+            },
+            "response": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "ballotId": {
+                        "type": "string"
+                    },
+                    "completedEventEmitted": {
+                        "type": "boolean"
+                    },
+                    "decision": {
+                        "type": "string"
+                    },
+                    "executionId": {
+                        "type": "string"
+                    },
+                    "executionState": {
+                        "type": "string"
+                    },
+                    "quorumOutcome": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "ballotId",
+                    "executionId",
+                    "decision",
+                    "quorumOutcome",
+                    "executionState",
+                    "completedEventEmitted"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:818533c7df47d62da83168ba81153e9bde8fde3de4a489559e5d4c79c3e57628"
+        },
+        "workflows.definitions.create_draft": {
+            "method": "POST",
+            "path": "/internal/v1/workflows/definitions/create-draft",
+            "callers": [
+                "ai",
+                "crm"
+            ],
+            "mutation": true,
+            "idempotency_policy": "required_jcs_24h",
+            "min_caller_budget_ms": 201,
+            "min_receiver_budget_ms": 151,
+            "request": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "code": {
+                        "type": "string"
+                    },
+                    "entityType": {
+                        "type": "string"
+                    },
+                    "graphJson": {
+                        "type": "string"
+                    },
+                    "maxReworkRounds": {
+                        "type": "integer"
+                    },
+                    "runtimeBackend": {
+                        "type": "string"
+                    },
+                    "title": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "code",
+                    "title",
+                    "entityType",
+                    "graphJson"
+                ],
+                "type": "object"
+            },
+            "response": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "definitionId": {
+                        "type": "string"
+                    },
+                    "graphHash": {
+                        "type": "string"
+                    },
+                    "maxDepth": {
+                        "type": "integer"
+                    },
+                    "nodeCount": {
+                        "type": "integer"
+                    },
+                    "versionId": {
+                        "type": "string"
+                    },
+                    "versionNo": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "definitionId",
+                    "versionId",
+                    "versionNo",
+                    "graphHash",
+                    "nodeCount",
+                    "maxDepth"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:e06aabe41144cbb2bf8c67b9d3990e240d849d21284e26bd3c60195c1f53cc92"
+        },
+        "workflows.definitions.list": {
+            "method": "POST",
+            "path": "/internal/v1/workflows/definitions/list",
+            "callers": [
+                "ai",
+                "crm"
+            ],
+            "mutation": false,
+            "idempotency_policy": "none",
+            "min_caller_budget_ms": 201,
+            "min_receiver_budget_ms": 151,
+            "request": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "entityType": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "limit": {
+                        "type": "integer"
+                    }
+                },
+                "type": "object"
+            },
+            "response": {
+                "$defs": {
+                    "WorkflowDefinitionItemOutput": {
+                        "additionalProperties": false,
+                        "properties": {
+                            "activeVersion": {
+                                "type": "integer"
+                            },
+                            "code": {
+                                "type": "string"
+                            },
+                            "definitionId": {
+                                "type": "string"
+                            },
+                            "entityType": {
+                                "type": "string"
+                            },
+                            "status": {
+                                "type": "string"
+                            },
+                            "title": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "definitionId",
+                            "code",
+                            "title",
+                            "entityType",
+                            "activeVersion",
+                            "status"
+                        ],
+                        "type": "object"
+                    }
+                },
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "definitions": {
+                        "items": {
+                            "$ref": "#/$defs/WorkflowDefinitionItemOutput"
+                        },
+                        "type": "array"
+                    },
+                    "total": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "definitions",
+                    "total"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:85d73fd912a791c958e320dc35ba6edd9a10fc97cccb11b7e2defb1dfcf6881d"
+        },
+        "workflows.executions.cancel": {
+            "method": "POST",
+            "path": "/internal/v1/workflows/executions/cancel",
+            "callers": [
+                "ai",
+                "crm"
+            ],
+            "mutation": true,
+            "idempotency_policy": "required_jcs_24h",
+            "min_caller_budget_ms": 201,
+            "min_receiver_budget_ms": 151,
+            "request": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "executionId": {
+                        "type": "string"
+                    },
+                    "reason": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "executionId"
+                ],
+                "type": "object"
+            },
+            "response": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "executionId": {
+                        "type": "string"
+                    },
+                    "finishedAtIso": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "state": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "executionId",
+                    "state"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:3dfa2c9ab3e15cb72c919ea3bc9cc2f54b9ac9cda1a765bfaac633b62078fc3d"
+        },
+        "workflows.executions.get_status": {
+            "method": "POST",
+            "path": "/internal/v1/workflows/executions/get-status",
+            "callers": [
+                "ai",
+                "crm"
+            ],
+            "mutation": false,
+            "idempotency_policy": "none",
+            "min_caller_budget_ms": 201,
+            "min_receiver_budget_ms": 151,
+            "request": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "executionId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "executionId"
+                ],
+                "type": "object"
+            },
+            "response": {
+                "$defs": {
+                    "StepTokenSummaryOutput": {
+                        "additionalProperties": false,
+                        "properties": {
+                            "nodeId": {
+                                "type": "string"
+                            },
+                            "nodeType": {
+                                "type": "string"
+                            },
+                            "status": {
+                                "type": "string"
+                            },
+                            "tokenId": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "tokenId",
+                            "nodeId",
+                            "nodeType",
+                            "status"
+                        ],
+                        "type": "object"
+                    }
+                },
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "definitionId": {
+                        "type": "string"
+                    },
+                    "definitionVersion": {
+                        "type": "integer"
+                    },
+                    "entityId": {
+                        "type": "string"
+                    },
+                    "entityType": {
+                        "type": "string"
+                    },
+                    "executionId": {
+                        "type": "string"
+                    },
+                    "externalRunId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "runtimeBackend": {
+                        "type": "string"
+                    },
+                    "state": {
+                        "type": "string"
+                    },
+                    "tokens": {
+                        "items": {
+                            "$ref": "#/$defs/StepTokenSummaryOutput"
+                        },
+                        "type": "array"
+                    }
+                },
+                "required": [
+                    "executionId",
+                    "definitionId",
+                    "definitionVersion",
+                    "entityType",
+                    "entityId",
+                    "runtimeBackend",
+                    "state",
+                    "tokens"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:7d1ea1aa9d4f4dc2137ea3963ac919d0a939754a1406e4baf72f371bf6745c6e"
+        },
+        "workflows.executions.signal": {
+            "method": "POST",
+            "path": "/internal/v1/workflows/executions/signal",
+            "callers": [
+                "crm",
+                "files",
+                "messenger"
+            ],
+            "mutation": true,
+            "idempotency_policy": "required_jcs_24h",
+            "min_caller_budget_ms": 201,
+            "min_receiver_budget_ms": 151,
+            "request": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "executionId": {
+                        "type": "string"
+                    },
+                    "payloadJson": {
+                        "type": "string"
+                    },
+                    "signalName": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "executionId",
+                    "signalName"
+                ],
+                "type": "object"
+            },
+            "response": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "executionId": {
+                        "type": "string"
+                    },
+                    "signalName": {
+                        "type": "string"
+                    },
+                    "state": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "executionId",
+                    "signalName",
+                    "state"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:58811bd47fa24a35e1280d34f4e6352164b97b63a2fdf6c2ca2b38e9fb6afaf9"
+        },
+        "workflows.executions.start": {
+            "method": "POST",
+            "path": "/internal/v1/workflows/executions/start",
+            "callers": [
+                "ai",
+                "crm"
+            ],
+            "mutation": true,
+            "idempotency_policy": "required_jcs_24h",
+            "min_caller_budget_ms": 201,
+            "min_receiver_budget_ms": 151,
+            "request": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "causationDepth": {
+                        "type": "integer"
+                    },
+                    "contextJson": {
+                        "type": "string"
+                    },
+                    "correlationId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "definitionId": {
+                        "type": "string"
+                    },
+                    "entityId": {
+                        "type": "string"
+                    },
+                    "entityType": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "definitionId",
+                    "entityType",
+                    "entityId"
+                ],
+                "type": "object"
+            },
+            "response": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "definitionId": {
+                        "type": "string"
+                    },
+                    "definitionVersion": {
+                        "type": "integer"
+                    },
+                    "executionId": {
+                        "type": "string"
+                    },
+                    "externalRunId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "runtimeBackend": {
+                        "type": "string"
+                    },
+                    "state": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "executionId",
+                    "definitionId",
+                    "definitionVersion",
+                    "runtimeBackend",
+                    "state"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:ec9bb0dec38af2ac7a053f867d4bb44ed230dc689c68ee9cd4251a2928a692da"
         }
     }
 }

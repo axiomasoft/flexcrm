@@ -166,7 +166,8 @@
         "/api/v1/verticals",
         "/api/v1/exports",
         "/api/v1/apps/construction",
-        "/api/v1/sales"
+        "/api/v1/sales",
+        "/api/v1/workflows"
     ],
     "wire_prefixes": [
         "/internal/v1/org",
@@ -176,7 +177,8 @@
         "/internal/v1/processes",
         "/internal/v1/entities",
         "/internal/v1/sales",
-        "/internal/v1/commerce"
+        "/internal/v1/commerce",
+        "/internal/v1/workflows"
     ],
     "provides": {
         "http": [
@@ -302,7 +304,21 @@
             "commerce.quotes.submit_for_approval",
             "commerce.quotes.sync_deal_items",
             "commerce.stock.check",
-            "commerce.subscriptions.update"
+            "commerce.subscriptions.update",
+            "automation.rules.create",
+            "automation.rules.dry_run",
+            "automation.rules.list",
+            "automation.rules.update",
+            "automation.runs.explain",
+            "workflows.approvals.configure_ooo",
+            "workflows.approvals.list_pending",
+            "workflows.approvals.submit_decision",
+            "workflows.definitions.create_draft",
+            "workflows.definitions.list",
+            "workflows.executions.cancel",
+            "workflows.executions.get_status",
+            "workflows.executions.signal",
+            "workflows.executions.start"
         ],
         "events": [
             "org.company.created",
@@ -534,9 +550,9 @@
         "fls_anti_oracle_status": 400
     },
     "compiled_manifest": {
-        "manifest_hash": "jcs-sha256-v1:916c5d86b04b62a6f5bba74f52924fbcc15f9ef03aa7bcbf177afceec352cc36",
-        "operations_count": 144,
-        "mcp_tools_count": 127,
+        "manifest_hash": "jcs-sha256-v1:49857e2c6013788c4de3252ac7f84f6d641be109effb7f6ee69976b9cdb75d04",
+        "operations_count": 158,
+        "mcp_tools_count": 140,
         "modules": {
             "sales": {
                 "module_slug": "sales",
@@ -928,30 +944,92 @@
                     }
                 ],
                 "placements": []
+            },
+            "workflows": {
+                "module_slug": "workflows",
+                "cell_id": "crm",
+                "composer_package": "flexcrm/mod-workflows",
+                "owned_schemas": [
+                    "workflows"
+                ],
+                "operation_ids": [
+                    "automation.rules.create",
+                    "automation.rules.dry_run",
+                    "automation.rules.list",
+                    "automation.rules.update",
+                    "automation.runs.explain",
+                    "workflows.approvals.configure_ooo",
+                    "workflows.approvals.list_pending",
+                    "workflows.approvals.submit_decision",
+                    "workflows.definitions.create_draft",
+                    "workflows.definitions.list",
+                    "workflows.executions.cancel",
+                    "workflows.executions.get_status",
+                    "workflows.executions.signal",
+                    "workflows.executions.start"
+                ],
+                "permission_keys": [
+                    "workflows.approval.decide",
+                    "workflows.approval.delegate",
+                    "workflows.approval.view",
+                    "workflows.automation.manage",
+                    "workflows.automation.view",
+                    "workflows.definition.edit",
+                    "workflows.definition.view",
+                    "workflows.execution.cancel",
+                    "workflows.execution.signal",
+                    "workflows.execution.start",
+                    "workflows.execution.view"
+                ],
+                "event_consumers": [
+                    {
+                        "consumerName": "workflows.auto_aifina_payment",
+                        "eventType": "aifina.payment.reconciled.v1",
+                        "handlerClass": "FlexCrm\\Modules\\Workflows\\Application\\Actions\\DispatchAutomationEventAction",
+                        "maxBatchSize": 50,
+                        "orderedByAggregate": true
+                    },
+                    {
+                        "consumerName": "workflows.auto_core_created",
+                        "eventType": "core.entity.created.v1",
+                        "handlerClass": "FlexCrm\\Modules\\Workflows\\Application\\Actions\\DispatchAutomationEventAction",
+                        "maxBatchSize": 50,
+                        "orderedByAggregate": true
+                    },
+                    {
+                        "consumerName": "workflows.auto_core_updated",
+                        "eventType": "core.entity.updated.v1",
+                        "handlerClass": "FlexCrm\\Modules\\Workflows\\Application\\Actions\\DispatchAutomationEventAction",
+                        "maxBatchSize": 50,
+                        "orderedByAggregate": true
+                    },
+                    {
+                        "consumerName": "workflows.auto_sales_stage",
+                        "eventType": "sales.deal.stage_changed.v1",
+                        "handlerClass": "FlexCrm\\Modules\\Workflows\\Application\\Actions\\DispatchAutomationEventAction",
+                        "maxBatchSize": 50,
+                        "orderedByAggregate": true
+                    },
+                    {
+                        "consumerName": "workflows.auto_tasks_created",
+                        "eventType": "tasks.task.created.v1",
+                        "handlerClass": "FlexCrm\\Modules\\Workflows\\Application\\Actions\\DispatchAutomationEventAction",
+                        "maxBatchSize": 50,
+                        "orderedByAggregate": true
+                    },
+                    {
+                        "consumerName": "workflows.auto_wf_completed",
+                        "eventType": "workflows.execution.completed.v1",
+                        "handlerClass": "FlexCrm\\Modules\\Workflows\\Application\\Actions\\DispatchAutomationEventAction",
+                        "maxBatchSize": 50,
+                        "orderedByAggregate": true
+                    }
+                ],
+                "placements": []
             }
         },
         "routes": {
             "rest": {
-                "GET /api/v1/commerce/catalog": {
-                    "operation_id": "commerce.catalog.search",
-                    "method": "GET",
-                    "path": "/api/v1/commerce/catalog"
-                },
-                "GET /api/v1/commerce/orders": {
-                    "operation_id": "commerce.orders.list",
-                    "method": "GET",
-                    "path": "/api/v1/commerce/orders"
-                },
-                "GET /api/v1/commerce/quotes/{quoteId}": {
-                    "operation_id": "commerce.quotes.get",
-                    "method": "GET",
-                    "path": "/api/v1/commerce/quotes/{quoteId}"
-                },
-                "GET /api/v1/commerce/stock": {
-                    "operation_id": "commerce.stock.check",
-                    "method": "GET",
-                    "path": "/api/v1/commerce/stock"
-                },
                 "GET /api/v1/sales/analytics/pipelines": {
                     "operation_id": "sales.analytics.get_pipeline",
                     "method": "GET",
@@ -992,45 +1070,40 @@
                     "method": "GET",
                     "path": "/api/v1/sales/requests"
                 },
-                "PATCH /api/v1/commerce/subscriptions/{subscriptionId}": {
-                    "operation_id": "commerce.subscriptions.update",
-                    "method": "PATCH",
-                    "path": "/api/v1/commerce/subscriptions/{subscriptionId}"
+                "GET /api/v1/workflows/approvals/pending": {
+                    "operation_id": "workflows.approvals.list_pending",
+                    "method": "GET",
+                    "path": "/api/v1/workflows/approvals/pending"
+                },
+                "GET /api/v1/workflows/automation/rules": {
+                    "operation_id": "automation.rules.list",
+                    "method": "GET",
+                    "path": "/api/v1/workflows/automation/rules"
+                },
+                "GET /api/v1/workflows/automation/runs/{runId}/explain": {
+                    "operation_id": "automation.runs.explain",
+                    "method": "GET",
+                    "path": "/api/v1/workflows/automation/runs/{runId}/explain"
+                },
+                "GET /api/v1/workflows/definitions": {
+                    "operation_id": "workflows.definitions.list",
+                    "method": "GET",
+                    "path": "/api/v1/workflows/definitions"
+                },
+                "GET /api/v1/workflows/executions/{executionId}": {
+                    "operation_id": "workflows.executions.get_status",
+                    "method": "GET",
+                    "path": "/api/v1/workflows/executions/{executionId}"
                 },
                 "PATCH /api/v1/sales/deals/{dealId}": {
                     "operation_id": "sales.deals.update",
                     "method": "PATCH",
                     "path": "/api/v1/sales/deals/{dealId}"
                 },
-                "POST /api/v1/commerce/invoices/{invoiceId}/generate-pdf": {
-                    "operation_id": "commerce.invoices.generate_pdf",
-                    "method": "POST",
-                    "path": "/api/v1/commerce/invoices/{invoiceId}/generate-pdf"
-                },
-                "POST /api/v1/commerce/orders/from-quote": {
-                    "operation_id": "commerce.orders.issue_from_quote",
-                    "method": "POST",
-                    "path": "/api/v1/commerce/orders/from-quote"
-                },
-                "POST /api/v1/commerce/prices/resolve": {
-                    "operation_id": "commerce.prices.resolve",
-                    "method": "POST",
-                    "path": "/api/v1/commerce/prices/resolve"
-                },
-                "POST /api/v1/commerce/quotes/from-deal": {
-                    "operation_id": "commerce.quotes.create_from_deal",
-                    "method": "POST",
-                    "path": "/api/v1/commerce/quotes/from-deal"
-                },
-                "POST /api/v1/commerce/quotes/{quoteId}/submit-approval": {
-                    "operation_id": "commerce.quotes.submit_for_approval",
-                    "method": "POST",
-                    "path": "/api/v1/commerce/quotes/{quoteId}/submit-approval"
-                },
-                "POST /api/v1/commerce/quotes/{quoteId}/sync-deal-items": {
-                    "operation_id": "commerce.quotes.sync_deal_items",
-                    "method": "POST",
-                    "path": "/api/v1/commerce/quotes/{quoteId}/sync-deal-items"
+                "PATCH /api/v1/workflows/automation/rules/{ruleId}": {
+                    "operation_id": "automation.rules.update",
+                    "method": "PATCH",
+                    "path": "/api/v1/workflows/automation/rules/{ruleId}"
                 },
                 "POST /api/v1/sales/activities": {
                     "operation_id": "sales.activities.log",
@@ -1096,64 +1169,49 @@
                     "operation_id": "sales.requests.qualify",
                     "method": "POST",
                     "path": "/api/v1/sales/requests/{requestId}/qualify"
+                },
+                "POST /api/v1/workflows/approvals/{tokenId}/decide": {
+                    "operation_id": "workflows.approvals.submit_decision",
+                    "method": "POST",
+                    "path": "/api/v1/workflows/approvals/{tokenId}/decide"
+                },
+                "POST /api/v1/workflows/automation/rules": {
+                    "operation_id": "automation.rules.create",
+                    "method": "POST",
+                    "path": "/api/v1/workflows/automation/rules"
+                },
+                "POST /api/v1/workflows/automation/rules/dry-run": {
+                    "operation_id": "automation.rules.dry_run",
+                    "method": "POST",
+                    "path": "/api/v1/workflows/automation/rules/dry-run"
+                },
+                "POST /api/v1/workflows/definitions/drafts": {
+                    "operation_id": "workflows.definitions.create_draft",
+                    "method": "POST",
+                    "path": "/api/v1/workflows/definitions/drafts"
+                },
+                "POST /api/v1/workflows/executions": {
+                    "operation_id": "workflows.executions.start",
+                    "method": "POST",
+                    "path": "/api/v1/workflows/executions"
+                },
+                "POST /api/v1/workflows/executions/{executionId}/cancel": {
+                    "operation_id": "workflows.executions.cancel",
+                    "method": "POST",
+                    "path": "/api/v1/workflows/executions/{executionId}/cancel"
+                },
+                "POST /api/v1/workflows/executions/{executionId}/signal": {
+                    "operation_id": "workflows.executions.signal",
+                    "method": "POST",
+                    "path": "/api/v1/workflows/executions/{executionId}/signal"
+                },
+                "POST /api/v1/workflows/ooo-delegations": {
+                    "operation_id": "workflows.approvals.configure_ooo",
+                    "method": "POST",
+                    "path": "/api/v1/workflows/ooo-delegations"
                 }
             },
             "wire": {
-                "POST /internal/v1/commerce/catalog/search": {
-                    "operation_id": "commerce.catalog.search",
-                    "method": "POST",
-                    "path": "/internal/v1/commerce/catalog/search"
-                },
-                "POST /internal/v1/commerce/invoices/generate-pdf": {
-                    "operation_id": "commerce.invoices.generate_pdf",
-                    "method": "POST",
-                    "path": "/internal/v1/commerce/invoices/generate-pdf"
-                },
-                "POST /internal/v1/commerce/orders/issue-from-quote": {
-                    "operation_id": "commerce.orders.issue_from_quote",
-                    "method": "POST",
-                    "path": "/internal/v1/commerce/orders/issue-from-quote"
-                },
-                "POST /internal/v1/commerce/orders/list": {
-                    "operation_id": "commerce.orders.list",
-                    "method": "POST",
-                    "path": "/internal/v1/commerce/orders/list"
-                },
-                "POST /internal/v1/commerce/prices/resolve": {
-                    "operation_id": "commerce.prices.resolve",
-                    "method": "POST",
-                    "path": "/internal/v1/commerce/prices/resolve"
-                },
-                "POST /internal/v1/commerce/quotes/create-from-deal": {
-                    "operation_id": "commerce.quotes.create_from_deal",
-                    "method": "POST",
-                    "path": "/internal/v1/commerce/quotes/create-from-deal"
-                },
-                "POST /internal/v1/commerce/quotes/get": {
-                    "operation_id": "commerce.quotes.get",
-                    "method": "POST",
-                    "path": "/internal/v1/commerce/quotes/get"
-                },
-                "POST /internal/v1/commerce/quotes/submit-for-approval": {
-                    "operation_id": "commerce.quotes.submit_for_approval",
-                    "method": "POST",
-                    "path": "/internal/v1/commerce/quotes/submit-for-approval"
-                },
-                "POST /internal/v1/commerce/quotes/sync-deal-items": {
-                    "operation_id": "commerce.quotes.sync_deal_items",
-                    "method": "POST",
-                    "path": "/internal/v1/commerce/quotes/sync-deal-items"
-                },
-                "POST /internal/v1/commerce/stock/check": {
-                    "operation_id": "commerce.stock.check",
-                    "method": "POST",
-                    "path": "/internal/v1/commerce/stock/check"
-                },
-                "POST /internal/v1/commerce/subscriptions/update": {
-                    "operation_id": "commerce.subscriptions.update",
-                    "method": "POST",
-                    "path": "/internal/v1/commerce/subscriptions/update"
-                },
                 "POST /internal/v1/sales/activities/log": {
                     "operation_id": "sales.activities.log",
                     "method": "POST",
@@ -1268,52 +1326,98 @@
                     "operation_id": "sales.timeline.list",
                     "method": "POST",
                     "path": "/internal/v1/sales/timeline/list"
+                },
+                "POST /internal/v1/workflows/approvals/configure-ooo": {
+                    "operation_id": "workflows.approvals.configure_ooo",
+                    "method": "POST",
+                    "path": "/internal/v1/workflows/approvals/configure-ooo"
+                },
+                "POST /internal/v1/workflows/approvals/list-pending": {
+                    "operation_id": "workflows.approvals.list_pending",
+                    "method": "POST",
+                    "path": "/internal/v1/workflows/approvals/list-pending"
+                },
+                "POST /internal/v1/workflows/approvals/submit-decision": {
+                    "operation_id": "workflows.approvals.submit_decision",
+                    "method": "POST",
+                    "path": "/internal/v1/workflows/approvals/submit-decision"
+                },
+                "POST /internal/v1/workflows/automation/create-rule": {
+                    "operation_id": "automation.rules.create",
+                    "method": "POST",
+                    "path": "/internal/v1/workflows/automation/create-rule"
+                },
+                "POST /internal/v1/workflows/automation/dry-run-rule": {
+                    "operation_id": "automation.rules.dry_run",
+                    "method": "POST",
+                    "path": "/internal/v1/workflows/automation/dry-run-rule"
+                },
+                "POST /internal/v1/workflows/automation/explain-run": {
+                    "operation_id": "automation.runs.explain",
+                    "method": "POST",
+                    "path": "/internal/v1/workflows/automation/explain-run"
+                },
+                "POST /internal/v1/workflows/automation/list-rules": {
+                    "operation_id": "automation.rules.list",
+                    "method": "POST",
+                    "path": "/internal/v1/workflows/automation/list-rules"
+                },
+                "POST /internal/v1/workflows/automation/update-rule": {
+                    "operation_id": "automation.rules.update",
+                    "method": "POST",
+                    "path": "/internal/v1/workflows/automation/update-rule"
+                },
+                "POST /internal/v1/workflows/definitions/create-draft": {
+                    "operation_id": "workflows.definitions.create_draft",
+                    "method": "POST",
+                    "path": "/internal/v1/workflows/definitions/create-draft"
+                },
+                "POST /internal/v1/workflows/definitions/list": {
+                    "operation_id": "workflows.definitions.list",
+                    "method": "POST",
+                    "path": "/internal/v1/workflows/definitions/list"
+                },
+                "POST /internal/v1/workflows/executions/cancel": {
+                    "operation_id": "workflows.executions.cancel",
+                    "method": "POST",
+                    "path": "/internal/v1/workflows/executions/cancel"
+                },
+                "POST /internal/v1/workflows/executions/get-status": {
+                    "operation_id": "workflows.executions.get_status",
+                    "method": "POST",
+                    "path": "/internal/v1/workflows/executions/get-status"
+                },
+                "POST /internal/v1/workflows/executions/signal": {
+                    "operation_id": "workflows.executions.signal",
+                    "method": "POST",
+                    "path": "/internal/v1/workflows/executions/signal"
+                },
+                "POST /internal/v1/workflows/executions/start": {
+                    "operation_id": "workflows.executions.start",
+                    "method": "POST",
+                    "path": "/internal/v1/workflows/executions/start"
                 }
             },
             "mcp": {
-                "commerce_check_stock": {
-                    "operation_id": "commerce.stock.check",
-                    "name": "commerce_check_stock"
+                "automation_create_rule": {
+                    "operation_id": "automation.rules.create",
+                    "name": "automation_create_rule"
                 },
-                "commerce_create_quote_from_deal": {
-                    "operation_id": "commerce.quotes.create_from_deal",
-                    "name": "commerce_create_quote_from_deal"
+                "automation_dry_run_rule": {
+                    "operation_id": "automation.rules.dry_run",
+                    "name": "automation_dry_run_rule"
                 },
-                "commerce_generate_invoice_pdf": {
-                    "operation_id": "commerce.invoices.generate_pdf",
-                    "name": "commerce_generate_invoice_pdf"
+                "automation_explain_run": {
+                    "operation_id": "automation.runs.explain",
+                    "name": "automation_explain_run"
                 },
-                "commerce_get_quote": {
-                    "operation_id": "commerce.quotes.get",
-                    "name": "commerce_get_quote"
+                "automation_list_rules": {
+                    "operation_id": "automation.rules.list",
+                    "name": "automation_list_rules"
                 },
-                "commerce_issue_order_from_quote": {
-                    "operation_id": "commerce.orders.issue_from_quote",
-                    "name": "commerce_issue_order_from_quote"
-                },
-                "commerce_list_orders": {
-                    "operation_id": "commerce.orders.list",
-                    "name": "commerce_list_orders"
-                },
-                "commerce_manage_subscription": {
-                    "operation_id": "commerce.subscriptions.update",
-                    "name": "commerce_manage_subscription"
-                },
-                "commerce_resolve_price": {
-                    "operation_id": "commerce.prices.resolve",
-                    "name": "commerce_resolve_price"
-                },
-                "commerce_search_catalog": {
-                    "operation_id": "commerce.catalog.search",
-                    "name": "commerce_search_catalog"
-                },
-                "commerce_submit_quote_for_approval": {
-                    "operation_id": "commerce.quotes.submit_for_approval",
-                    "name": "commerce_submit_quote_for_approval"
-                },
-                "commerce_sync_deal_items": {
-                    "operation_id": "commerce.quotes.sync_deal_items",
-                    "name": "commerce_sync_deal_items"
+                "automation_update_rule": {
+                    "operation_id": "automation.rules.update",
+                    "name": "automation_update_rule"
                 },
                 "sales_convert_lead": {
                     "operation_id": "sales.leads.convert",
@@ -1402,6 +1506,38 @@
                 "sales_upsert_contact": {
                     "operation_id": "sales.contacts.upsert",
                     "name": "sales_upsert_contact"
+                },
+                "workflows_cancel_execution": {
+                    "operation_id": "workflows.executions.cancel",
+                    "name": "workflows_cancel_execution"
+                },
+                "workflows_configure_ooo_delegation": {
+                    "operation_id": "workflows.approvals.configure_ooo",
+                    "name": "workflows_configure_ooo_delegation"
+                },
+                "workflows_create_draft_from_prompt": {
+                    "operation_id": "workflows.definitions.create_draft",
+                    "name": "workflows_create_draft_from_prompt"
+                },
+                "workflows_get_execution_status": {
+                    "operation_id": "workflows.executions.get_status",
+                    "name": "workflows_get_execution_status"
+                },
+                "workflows_list_definitions": {
+                    "operation_id": "workflows.definitions.list",
+                    "name": "workflows_list_definitions"
+                },
+                "workflows_list_pending_approvals": {
+                    "operation_id": "workflows.approvals.list_pending",
+                    "name": "workflows_list_pending_approvals"
+                },
+                "workflows_start_workflow": {
+                    "operation_id": "workflows.executions.start",
+                    "name": "workflows_start_workflow"
+                },
+                "workflows_submit_approval_decision": {
+                    "operation_id": "workflows.approvals.submit_decision",
+                    "name": "workflows_submit_approval_decision"
                 }
             }
         },
@@ -1513,7 +1649,18 @@
             "commerce.quote.submit",
             "commerce.quote.view",
             "commerce.stock.view",
-            "commerce.subscription.manage"
+            "commerce.subscription.manage",
+            "workflows.approval.decide",
+            "workflows.approval.delegate",
+            "workflows.approval.view",
+            "workflows.automation.manage",
+            "workflows.automation.view",
+            "workflows.definition.edit",
+            "workflows.definition.view",
+            "workflows.execution.cancel",
+            "workflows.execution.signal",
+            "workflows.execution.start",
+            "workflows.execution.view"
         ]
     }
 }

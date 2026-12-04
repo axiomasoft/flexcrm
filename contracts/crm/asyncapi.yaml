@@ -3,8 +3,17 @@ info:
   title: "Cell crm Event Contracts"
   version: "1.0.0"
   x-cell: "crm"
-  x-manifest-hash: "jcs-sha256-v1:916c5d86b04b62a6f5bba74f52924fbcc15f9ef03aa7bcbf177afceec352cc36"
+  x-manifest-hash: "jcs-sha256-v1:49857e2c6013788c4de3252ac7f84f6d641be109effb7f6ee69976b9cdb75d04"
 channels:
+  "aifina.payment.reconciled.v1":
+    subscribe:
+      operationId: "consume_aifina_payment_reconciled_v1"
+      x-consumers:
+        - consumer_name: "workflows.auto_aifina_payment"
+          module_slug: "workflows"
+          handler_class: "FlexCrm\\Modules\\Workflows\\Application\\Actions\\DispatchAutomationEventAction"
+          max_batch_size: 50
+          ordered_by_aggregate: true
   "commerce.quote.synced.v1":
     subscribe:
       operationId: "consume_commerce_quote_synced_v1"
@@ -12,6 +21,33 @@ channels:
         - consumer_name: "sales.quote_snapshot_sync"
           module_slug: "sales"
           handler_class: "FlexCrm\\Modules\\Sales\\Application\\Actions\\SyncDealQuoteSnapshotAction"
+          max_batch_size: 50
+          ordered_by_aggregate: true
+  "core.entity.created.v1":
+    subscribe:
+      operationId: "consume_core_entity_created_v1"
+      x-consumers:
+        - consumer_name: "workflows.auto_core_created"
+          module_slug: "workflows"
+          handler_class: "FlexCrm\\Modules\\Workflows\\Application\\Actions\\DispatchAutomationEventAction"
+          max_batch_size: 50
+          ordered_by_aggregate: true
+  "core.entity.updated.v1":
+    subscribe:
+      operationId: "consume_core_entity_updated_v1"
+      x-consumers:
+        - consumer_name: "workflows.auto_core_updated"
+          module_slug: "workflows"
+          handler_class: "FlexCrm\\Modules\\Workflows\\Application\\Actions\\DispatchAutomationEventAction"
+          max_batch_size: 50
+          ordered_by_aggregate: true
+  "sales.deal.stage_changed.v1":
+    subscribe:
+      operationId: "consume_sales_deal_stage_changed_v1"
+      x-consumers:
+        - consumer_name: "workflows.auto_sales_stage"
+          module_slug: "workflows"
+          handler_class: "FlexCrm\\Modules\\Workflows\\Application\\Actions\\DispatchAutomationEventAction"
           max_batch_size: 50
           ordered_by_aggregate: true
   "sales.deal.won.v1":
@@ -37,6 +73,15 @@ channels:
           handler_class: "FlexCrm\\Modules\\Tasks\\Application\\Actions\\SpawnTasksFromEventAction"
           max_batch_size: 50
           ordered_by_aggregate: true
+  "tasks.task.created.v1":
+    subscribe:
+      operationId: "consume_tasks_task_created_v1"
+      x-consumers:
+        - consumer_name: "workflows.auto_tasks_created"
+          module_slug: "workflows"
+          handler_class: "FlexCrm\\Modules\\Workflows\\Application\\Actions\\DispatchAutomationEventAction"
+          max_batch_size: 50
+          ordered_by_aggregate: true
   "workflows.execution.completed.v1":
     subscribe:
       operationId: "consume_workflows_execution_completed_v1"
@@ -44,5 +89,10 @@ channels:
         - consumer_name: "sales.deal_won_finalize"
           module_slug: "sales"
           handler_class: "FlexCrm\\Modules\\Sales\\Application\\Actions\\FinalizeDealWonAction"
+          max_batch_size: 50
+          ordered_by_aggregate: true
+        - consumer_name: "workflows.auto_wf_completed"
+          module_slug: "workflows"
+          handler_class: "FlexCrm\\Modules\\Workflows\\Application\\Actions\\DispatchAutomationEventAction"
           max_batch_size: 50
           ordered_by_aggregate: true

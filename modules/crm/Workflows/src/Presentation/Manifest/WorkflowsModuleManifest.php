@@ -1,0 +1,81 @@
+<?php
+
+declare(strict_types=1);
+
+namespace FlexCrm\Modules\Workflows\Presentation\Manifest;
+
+use FlexCrm\Modules\Workflows\Application\Actions\{CancelWorkflowExecutionAction, ConfigureOooDelegationAction, CreateAutomationRuleAction, CreateWorkflowDraftAction, DispatchAutomationEventAction, SignalWorkflowExecutionAction, StartWorkflowAction, SubmitApprovalDecisionAction, UpdateAutomationRuleAction};
+use FlexCrm\Modules\Workflows\Application\Queries\{DryRunAutomationRuleQuery, ExplainAutomationRunQuery, GetWorkflowExecutionStatusQuery, ListAutomationRulesQuery, ListPendingApprovalsQuery, ListWorkflowDefinitionsQuery};
+use FlexCrm\Sdk\Access\{PermissionCatalogContributor, PermissionDefinition};
+use FlexCrm\Sdk\Events\ConsumerRegistration;
+use FlexCrm\Sdk\ModuleManifest;
+
+/**
+ * Declarative module manifest for `Workflows` (`flexcrm/mod-workflows`, schema `workflows.*`),
+ * registering all 14 public operations (13 MCP tools) and 6 Outbox automation consumers.
+ */
+final readonly class WorkflowsModuleManifest implements ModuleManifest, PermissionCatalogContributor
+{
+    public function moduleSlug(): string { return 'workflows'; }
+    public function cellId(): string { return 'crm'; }
+    public function composerPackage(): string { return 'flexcrm/mod-workflows'; }
+    public function ownedSchemas(): array { return ['workflows']; }
+    public function serviceProviderClass(): ?string { return null; }
+    public function entityTypeContributors(): array { return []; }
+    public function permissionCatalogContributors(): array { return [self::class]; }
+    public function settingsContributors(): array { return []; }
+    public function placements(): array { return []; }
+    public function rolePresetGrants(): array { return []; }
+
+    public function operationClasses(): array
+    {
+        return [
+            ListWorkflowDefinitionsQuery::class,
+            GetWorkflowExecutionStatusQuery::class,
+            ListPendingApprovalsQuery::class,
+            StartWorkflowAction::class,
+            SignalWorkflowExecutionAction::class,
+            CreateWorkflowDraftAction::class,
+            SubmitApprovalDecisionAction::class,
+            ConfigureOooDelegationAction::class,
+            CancelWorkflowExecutionAction::class,
+            ListAutomationRulesQuery::class,
+            DryRunAutomationRuleQuery::class,
+            ExplainAutomationRunQuery::class,
+            CreateAutomationRuleAction::class,
+            UpdateAutomationRuleAction::class,
+        ];
+    }
+
+    public function eventConsumers(): array
+    {
+        return [
+            new ConsumerRegistration('workflows.auto_core_created', 'core.entity.created.v1', DispatchAutomationEventAction::class, 50, true),
+            new ConsumerRegistration('workflows.auto_core_updated', 'core.entity.updated.v1', DispatchAutomationEventAction::class, 50, true),
+            new ConsumerRegistration('workflows.auto_sales_stage', 'sales.deal.stage_changed.v1', DispatchAutomationEventAction::class, 50, true),
+            new ConsumerRegistration('workflows.auto_tasks_created', 'tasks.task.created.v1', DispatchAutomationEventAction::class, 50, true),
+            new ConsumerRegistration('workflows.auto_aifina_payment', 'aifina.payment.reconciled.v1', DispatchAutomationEventAction::class, 50, true),
+            new ConsumerRegistration('workflows.auto_wf_completed', 'workflows.execution.completed.v1', DispatchAutomationEventAction::class, 50, true),
+        ];
+    }
+
+    public function permissions(): array
+    {
+        return array_map(
+            static fn (array $p): PermissionDefinition => new PermissionDefinition($p[0], 'workflows', $p[1], $p[1], sensitive: $p[2]),
+            [
+                ['workflows.definition.view', 'View workflow definitions', false],
+                ['workflows.definition.edit', 'Create and edit workflow drafts', false],
+                ['workflows.execution.view', 'View workflow execution status', false],
+                ['workflows.execution.start', 'Start workflow executions', false],
+                ['workflows.execution.signal', 'Signal workflow executions', false],
+                ['workflows.execution.cancel', 'Cancel workflow executions', true],
+                ['workflows.approval.view', 'View pending workflow approvals', false],
+                ['workflows.approval.decide', 'Submit approval decisions', true],
+                ['workflows.approval.delegate', 'Configure OOO approval delegations', true],
+                ['workflows.automation.view', 'View and dry-run automation rules', false],
+                ['workflows.automation.manage', 'Create and update automation rules', true],
+            ],
+        );
+    }
+}

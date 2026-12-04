@@ -1,7 +1,7 @@
 {
     "cell": "crm",
     "protocol_version": "2026-03-26",
-    "manifest_hash": "jcs-sha256-v1:916c5d86b04b62a6f5bba74f52924fbcc15f9ef03aa7bcbf177afceec352cc36",
+    "manifest_hash": "jcs-sha256-v1:49857e2c6013788c4de3252ac7f84f6d641be109effb7f6ee69976b9cdb75d04",
     "tools": [
         {
             "name": "access_assign_role",
@@ -2689,6 +2689,623 @@
                 }
             ],
             "contract_hash": "jcs-sha256-v1:b11b053ac9bda2adf0feff0498edc85f5f1d141b4fb94032e350199969473cfa"
+        },
+        {
+            "name": "automation_create_rule",
+            "operation_id": "automation.rules.create",
+            "description": "Create an automation rule (requires HITL ConfirmationGate and valid 15-min dry_run_receipt_id).",
+            "inputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "abortOnStageExit": {
+                        "type": "boolean"
+                    },
+                    "actionsSpecJson": {
+                        "type": "string"
+                    },
+                    "boardId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "conditionsAstJson": {
+                        "type": "string"
+                    },
+                    "dailyAiCreditCap": {
+                        "type": "integer"
+                    },
+                    "delaySpecJson": {
+                        "type": "string"
+                    },
+                    "dryRunReceiptId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "entityType": {
+                        "type": "string"
+                    },
+                    "failureThreshold": {
+                        "type": "integer"
+                    },
+                    "maxAiCreditsPerRun": {
+                        "type": "integer"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "priority": {
+                        "type": "integer"
+                    },
+                    "recheckAfterDelay": {
+                        "type": "boolean"
+                    },
+                    "reentryPolicy": {
+                        "type": "string"
+                    },
+                    "ruleKind": {
+                        "type": "string"
+                    },
+                    "stageId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "triggerEvent": {
+                        "type": "string"
+                    },
+                    "watchedFields": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array"
+                    }
+                },
+                "required": [
+                    "name",
+                    "entityType",
+                    "ruleKind",
+                    "triggerEvent"
+                ],
+                "type": "object"
+            },
+            "outputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "name": {
+                        "type": "string"
+                    },
+                    "ruleId": {
+                        "type": "string"
+                    },
+                    "ruleKind": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string"
+                    },
+                    "triggerEvent": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "ruleId",
+                    "name",
+                    "ruleKind",
+                    "triggerEvent",
+                    "status"
+                ],
+                "type": "object"
+            },
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false
+            },
+            "pinned_discovery": false,
+            "hitl_policy": "required_confirmation_gate",
+            "idempotency_policy": "required_jcs_24h",
+            "permissions": [
+                "workflows.automation.manage"
+            ],
+            "entitlements": [
+                {
+                    "appSlot": "plan:base",
+                    "featureKey": "workflows.automation.enabled",
+                    "minRemaining": 1,
+                    "quotaKey": null,
+                    "requiresUserSeat": false
+                }
+            ],
+            "contract_hash": "jcs-sha256-v1:7582e18cae1457614fb11185f72c859999a3502dedc2a9b3c74d030ee1f3ae5c"
+        },
+        {
+            "name": "automation_dry_run_rule",
+            "operation_id": "automation.rules.dry_run",
+            "description": "Simulate a stage automation rule before creation and obtain a 15-minute dry_run_receipt_id.",
+            "inputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "actionsSpecJson": {
+                        "type": "string"
+                    },
+                    "conditionsAstJson": {
+                        "type": "string"
+                    },
+                    "entityType": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "ruleKind": {
+                        "type": "string"
+                    },
+                    "sampleEntityRef": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "triggerEvent": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "name",
+                    "entityType",
+                    "ruleKind",
+                    "triggerEvent"
+                ],
+                "type": "object"
+            },
+            "outputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "conditionsMatched": {
+                        "type": "boolean"
+                    },
+                    "dryRunReceiptId": {
+                        "type": "string"
+                    },
+                    "estimatedAiCredits": {
+                        "type": "integer"
+                    },
+                    "expiresAtIso": {
+                        "type": "string"
+                    },
+                    "plannedRobots": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array"
+                    },
+                    "ttlSeconds": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "dryRunReceiptId",
+                    "ttlSeconds",
+                    "conditionsMatched",
+                    "plannedRobots",
+                    "estimatedAiCredits",
+                    "expiresAtIso"
+                ],
+                "type": "object"
+            },
+            "annotations": {
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "pinned_discovery": false,
+            "hitl_policy": "none",
+            "idempotency_policy": "none",
+            "permissions": [
+                "workflows.automation.view"
+            ],
+            "entitlements": [
+                {
+                    "appSlot": "plan:base",
+                    "featureKey": "workflows.automation.enabled",
+                    "minRemaining": 1,
+                    "quotaKey": null,
+                    "requiresUserSeat": false
+                }
+            ],
+            "contract_hash": "jcs-sha256-v1:ee65d83cd5ab728f2fbdfd9a9b7fef3e42f7129f27b6c5f4881a2d83171d1313"
+        },
+        {
+            "name": "automation_explain_run",
+            "operation_id": "automation.runs.explain",
+            "description": "Explain step-by-step execution trace and anti-loop status for an automation run.",
+            "inputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "minLsn": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "runId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "runId"
+                ],
+                "type": "object"
+            },
+            "outputSchema": {
+                "$defs": {
+                    "ExplainStepLogOutput": {
+                        "additionalProperties": false,
+                        "properties": {
+                            "durationMs": {
+                                "type": "integer"
+                            },
+                            "errorCode": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "errorDetail": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "robotCode": {
+                                "type": "string"
+                            },
+                            "status": {
+                                "type": "string"
+                            },
+                            "stepIdx": {
+                                "type": "integer"
+                            }
+                        },
+                        "required": [
+                            "stepIdx",
+                            "robotCode",
+                            "status",
+                            "durationMs"
+                        ],
+                        "type": "object"
+                    }
+                },
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "aiCreditsConsumed": {
+                        "type": "integer"
+                    },
+                    "aiCreditsReserved": {
+                        "type": "integer"
+                    },
+                    "causationDepth": {
+                        "type": "integer"
+                    },
+                    "entityRef": {
+                        "type": "string"
+                    },
+                    "lsnSynced": {
+                        "type": "boolean"
+                    },
+                    "readSource": {
+                        "type": "string"
+                    },
+                    "ruleId": {
+                        "type": "string"
+                    },
+                    "runId": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string"
+                    },
+                    "steps": {
+                        "items": {
+                            "$ref": "#/$defs/ExplainStepLogOutput"
+                        },
+                        "type": "array"
+                    }
+                },
+                "required": [
+                    "runId",
+                    "ruleId",
+                    "entityRef",
+                    "status",
+                    "causationDepth",
+                    "aiCreditsReserved",
+                    "aiCreditsConsumed",
+                    "readSource",
+                    "lsnSynced",
+                    "steps"
+                ],
+                "type": "object"
+            },
+            "annotations": {
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "pinned_discovery": false,
+            "hitl_policy": "none",
+            "idempotency_policy": "none",
+            "permissions": [
+                "workflows.automation.view"
+            ],
+            "entitlements": [
+                {
+                    "appSlot": "plan:base",
+                    "featureKey": "workflows.automation.enabled",
+                    "minRemaining": 1,
+                    "quotaKey": null,
+                    "requiresUserSeat": false
+                }
+            ],
+            "contract_hash": "jcs-sha256-v1:fd5c8e6b7de8f03324fea13decfc96447515aecd1552822fa296e78182bcd96e"
+        },
+        {
+            "name": "automation_list_rules",
+            "operation_id": "automation.rules.list",
+            "description": "List configured stage triggers and stage robots automation rules.",
+            "inputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "boardId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "entityType": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "limit": {
+                        "type": "integer"
+                    },
+                    "stageId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "status": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "type": "object"
+            },
+            "outputSchema": {
+                "$defs": {
+                    "AutomationRuleItemOutput": {
+                        "additionalProperties": false,
+                        "properties": {
+                            "boardId": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "consecutiveFailures": {
+                                "type": "integer"
+                            },
+                            "entityType": {
+                                "type": "string"
+                            },
+                            "name": {
+                                "type": "string"
+                            },
+                            "priority": {
+                                "type": "integer"
+                            },
+                            "ruleId": {
+                                "type": "string"
+                            },
+                            "ruleKind": {
+                                "type": "string"
+                            },
+                            "stageId": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "status": {
+                                "type": "string"
+                            },
+                            "triggerEvent": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "ruleId",
+                            "name",
+                            "entityType",
+                            "ruleKind",
+                            "triggerEvent",
+                            "status",
+                            "priority",
+                            "consecutiveFailures"
+                        ],
+                        "type": "object"
+                    }
+                },
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "rules": {
+                        "items": {
+                            "$ref": "#/$defs/AutomationRuleItemOutput"
+                        },
+                        "type": "array"
+                    },
+                    "total": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "rules",
+                    "total"
+                ],
+                "type": "object"
+            },
+            "annotations": {
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "pinned_discovery": false,
+            "hitl_policy": "none",
+            "idempotency_policy": "none",
+            "permissions": [
+                "workflows.automation.view"
+            ],
+            "entitlements": [
+                {
+                    "appSlot": "plan:base",
+                    "featureKey": "workflows.automation.enabled",
+                    "minRemaining": 1,
+                    "quotaKey": null,
+                    "requiresUserSeat": false
+                }
+            ],
+            "contract_hash": "jcs-sha256-v1:0d4fa2a6fd8e072f9e7b53e790a2b1229b07b764d595d82c008b833d9914fb4b"
+        },
+        {
+            "name": "automation_update_rule",
+            "operation_id": "automation.rules.update",
+            "description": "Update, pause, re-enable, or modify an automation rule (HITL destructive ConfirmationGate).",
+            "inputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "abortOnStageExit": {
+                        "type": [
+                            "boolean",
+                            "null"
+                        ]
+                    },
+                    "actionsSpecJson": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "conditionsAstJson": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "name": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "priority": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ]
+                    },
+                    "recheckAfterDelay": {
+                        "type": [
+                            "boolean",
+                            "null"
+                        ]
+                    },
+                    "ruleId": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "ruleId"
+                ],
+                "type": "object"
+            },
+            "outputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "consecutiveFailures": {
+                        "type": "integer"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "priority": {
+                        "type": "integer"
+                    },
+                    "ruleId": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "ruleId",
+                    "name",
+                    "status",
+                    "priority",
+                    "consecutiveFailures"
+                ],
+                "type": "object"
+            },
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": true,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "pinned_discovery": false,
+            "hitl_policy": "required_confirmation_gate",
+            "idempotency_policy": "required_jcs_24h",
+            "permissions": [
+                "workflows.automation.manage"
+            ],
+            "entitlements": [
+                {
+                    "appSlot": "plan:base",
+                    "featureKey": "workflows.automation.enabled",
+                    "minRemaining": 1,
+                    "quotaKey": null,
+                    "requiresUserSeat": false
+                }
+            ],
+            "contract_hash": "jcs-sha256-v1:72317a6dfb6d064d1fdcfa7ed516100e43a05b0365a13d805cfd9acef210352d"
         },
         {
             "name": "boards_configure_columns",
@@ -13642,6 +14259,745 @@
                 }
             ],
             "contract_hash": "jcs-sha256-v1:3bd0017c13587ea6d2b90718c8d6a6e480ac8b940977fd652bd5dcfe78c1a5ce"
+        },
+        {
+            "name": "workflows_cancel_execution",
+            "operation_id": "workflows.executions.cancel",
+            "description": "Cancel a running or waiting workflow execution.",
+            "inputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "executionId": {
+                        "type": "string"
+                    },
+                    "reason": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "executionId"
+                ],
+                "type": "object"
+            },
+            "outputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "executionId": {
+                        "type": "string"
+                    },
+                    "finishedAtIso": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "state": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "executionId",
+                    "state"
+                ],
+                "type": "object"
+            },
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": true,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "pinned_discovery": false,
+            "hitl_policy": "required_confirmation_gate",
+            "idempotency_policy": "required_jcs_24h",
+            "permissions": [
+                "workflows.execution.cancel"
+            ],
+            "entitlements": [
+                {
+                    "appSlot": "plan:base",
+                    "featureKey": "workflows.core.enabled",
+                    "minRemaining": 1,
+                    "quotaKey": null,
+                    "requiresUserSeat": false
+                }
+            ],
+            "contract_hash": "jcs-sha256-v1:3dfa2c9ab3e15cb72c919ea3bc9cc2f54b9ac9cda1a765bfaac633b62078fc3d"
+        },
+        {
+            "name": "workflows_configure_ooo_delegation",
+            "operation_id": "workflows.approvals.configure_ooo",
+            "description": "Configure an out-of-office approval delegation from one user to a deputy.",
+            "inputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "delegateUserId": {
+                        "type": "string"
+                    },
+                    "delegatorUserId": {
+                        "type": "string"
+                    },
+                    "endsAtIso": {
+                        "type": "string"
+                    },
+                    "reason": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "startsAtIso": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "delegatorUserId",
+                    "delegateUserId",
+                    "startsAtIso",
+                    "endsAtIso"
+                ],
+                "type": "object"
+            },
+            "outputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "delegateUserId": {
+                        "type": "string"
+                    },
+                    "delegationId": {
+                        "type": "string"
+                    },
+                    "delegatorUserId": {
+                        "type": "string"
+                    },
+                    "endsAtIso": {
+                        "type": "string"
+                    },
+                    "isActive": {
+                        "type": "boolean"
+                    },
+                    "startsAtIso": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "delegationId",
+                    "delegatorUserId",
+                    "delegateUserId",
+                    "startsAtIso",
+                    "endsAtIso",
+                    "isActive"
+                ],
+                "type": "object"
+            },
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false
+            },
+            "pinned_discovery": false,
+            "hitl_policy": "required_confirmation_gate",
+            "idempotency_policy": "required_jcs_24h",
+            "permissions": [
+                "workflows.approval.delegate"
+            ],
+            "entitlements": [
+                {
+                    "appSlot": "plan:base",
+                    "featureKey": "workflows.core.enabled",
+                    "minRemaining": 1,
+                    "quotaKey": null,
+                    "requiresUserSeat": false
+                }
+            ],
+            "contract_hash": "jcs-sha256-v1:6da58f94bbd4da8661212844e5cf42eb39704f05647899fd63422812b400ec95"
+        },
+        {
+            "name": "workflows_create_draft_from_prompt",
+            "operation_id": "workflows.definitions.create_draft",
+            "description": "Create a workflow DAG draft validated for acyclicity (WITH RECURSIVE CYCLE, depth<=64, nodes<=200).",
+            "inputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "code": {
+                        "type": "string"
+                    },
+                    "entityType": {
+                        "type": "string"
+                    },
+                    "graphJson": {
+                        "type": "string"
+                    },
+                    "maxReworkRounds": {
+                        "type": "integer"
+                    },
+                    "runtimeBackend": {
+                        "type": "string"
+                    },
+                    "title": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "code",
+                    "title",
+                    "entityType",
+                    "graphJson"
+                ],
+                "type": "object"
+            },
+            "outputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "definitionId": {
+                        "type": "string"
+                    },
+                    "graphHash": {
+                        "type": "string"
+                    },
+                    "maxDepth": {
+                        "type": "integer"
+                    },
+                    "nodeCount": {
+                        "type": "integer"
+                    },
+                    "versionId": {
+                        "type": "string"
+                    },
+                    "versionNo": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "definitionId",
+                    "versionId",
+                    "versionNo",
+                    "graphHash",
+                    "nodeCount",
+                    "maxDepth"
+                ],
+                "type": "object"
+            },
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false
+            },
+            "pinned_discovery": false,
+            "hitl_policy": "optional_elicitation",
+            "idempotency_policy": "required_jcs_24h",
+            "permissions": [
+                "workflows.definition.edit"
+            ],
+            "entitlements": [
+                {
+                    "appSlot": "plan:base",
+                    "featureKey": "workflows.dynamic.enabled",
+                    "minRemaining": 1,
+                    "quotaKey": null,
+                    "requiresUserSeat": false
+                }
+            ],
+            "contract_hash": "jcs-sha256-v1:e06aabe41144cbb2bf8c67b9d3990e240d849d21284e26bd3c60195c1f53cc92"
+        },
+        {
+            "name": "workflows_get_execution_status",
+            "operation_id": "workflows.executions.get_status",
+            "description": "Read workflow execution status, runtime backend, and step token states.",
+            "inputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "executionId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "executionId"
+                ],
+                "type": "object"
+            },
+            "outputSchema": {
+                "$defs": {
+                    "StepTokenSummaryOutput": {
+                        "additionalProperties": false,
+                        "properties": {
+                            "nodeId": {
+                                "type": "string"
+                            },
+                            "nodeType": {
+                                "type": "string"
+                            },
+                            "status": {
+                                "type": "string"
+                            },
+                            "tokenId": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "tokenId",
+                            "nodeId",
+                            "nodeType",
+                            "status"
+                        ],
+                        "type": "object"
+                    }
+                },
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "definitionId": {
+                        "type": "string"
+                    },
+                    "definitionVersion": {
+                        "type": "integer"
+                    },
+                    "entityId": {
+                        "type": "string"
+                    },
+                    "entityType": {
+                        "type": "string"
+                    },
+                    "executionId": {
+                        "type": "string"
+                    },
+                    "externalRunId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "runtimeBackend": {
+                        "type": "string"
+                    },
+                    "state": {
+                        "type": "string"
+                    },
+                    "tokens": {
+                        "items": {
+                            "$ref": "#/$defs/StepTokenSummaryOutput"
+                        },
+                        "type": "array"
+                    }
+                },
+                "required": [
+                    "executionId",
+                    "definitionId",
+                    "definitionVersion",
+                    "entityType",
+                    "entityId",
+                    "runtimeBackend",
+                    "state",
+                    "tokens"
+                ],
+                "type": "object"
+            },
+            "annotations": {
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "pinned_discovery": false,
+            "hitl_policy": "none",
+            "idempotency_policy": "none",
+            "permissions": [
+                "workflows.execution.view"
+            ],
+            "entitlements": [
+                {
+                    "appSlot": "plan:base",
+                    "featureKey": "workflows.core.enabled",
+                    "minRemaining": 1,
+                    "quotaKey": null,
+                    "requiresUserSeat": false
+                }
+            ],
+            "contract_hash": "jcs-sha256-v1:7d1ea1aa9d4f4dc2137ea3963ac919d0a939754a1406e4baf72f371bf6745c6e"
+        },
+        {
+            "name": "workflows_list_definitions",
+            "operation_id": "workflows.definitions.list",
+            "description": "List workflow approval and orchestration definitions for the active company.",
+            "inputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "entityType": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "limit": {
+                        "type": "integer"
+                    }
+                },
+                "type": "object"
+            },
+            "outputSchema": {
+                "$defs": {
+                    "WorkflowDefinitionItemOutput": {
+                        "additionalProperties": false,
+                        "properties": {
+                            "activeVersion": {
+                                "type": "integer"
+                            },
+                            "code": {
+                                "type": "string"
+                            },
+                            "definitionId": {
+                                "type": "string"
+                            },
+                            "entityType": {
+                                "type": "string"
+                            },
+                            "status": {
+                                "type": "string"
+                            },
+                            "title": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "definitionId",
+                            "code",
+                            "title",
+                            "entityType",
+                            "activeVersion",
+                            "status"
+                        ],
+                        "type": "object"
+                    }
+                },
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "definitions": {
+                        "items": {
+                            "$ref": "#/$defs/WorkflowDefinitionItemOutput"
+                        },
+                        "type": "array"
+                    },
+                    "total": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "definitions",
+                    "total"
+                ],
+                "type": "object"
+            },
+            "annotations": {
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "pinned_discovery": false,
+            "hitl_policy": "none",
+            "idempotency_policy": "none",
+            "permissions": [
+                "workflows.definition.view"
+            ],
+            "entitlements": [
+                {
+                    "appSlot": "plan:base",
+                    "featureKey": "workflows.core.enabled",
+                    "minRemaining": 1,
+                    "quotaKey": null,
+                    "requiresUserSeat": false
+                }
+            ],
+            "contract_hash": "jcs-sha256-v1:85d73fd912a791c958e320dc35ba6edd9a10fc97cccb11b7e2defb1dfcf6881d"
+        },
+        {
+            "name": "workflows_list_pending_approvals",
+            "operation_id": "workflows.approvals.list_pending",
+            "description": "List pending workflow approval ballots awaiting decision from the current user.",
+            "inputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "limit": {
+                        "type": "integer"
+                    }
+                },
+                "type": "object"
+            },
+            "outputSchema": {
+                "$defs": {
+                    "PendingApprovalBallotOutput": {
+                        "additionalProperties": false,
+                        "properties": {
+                            "approverUserId": {
+                                "type": "string"
+                            },
+                            "ballotId": {
+                                "type": "string"
+                            },
+                            "delegatedFromId": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "executionId": {
+                                "type": "string"
+                            },
+                            "requesterUserId": {
+                                "type": "string"
+                            },
+                            "stepKey": {
+                                "type": "string"
+                            },
+                            "weight": {
+                                "type": "integer"
+                            }
+                        },
+                        "required": [
+                            "ballotId",
+                            "executionId",
+                            "stepKey",
+                            "requesterUserId",
+                            "approverUserId",
+                            "weight"
+                        ],
+                        "type": "object"
+                    }
+                },
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "approvals": {
+                        "items": {
+                            "$ref": "#/$defs/PendingApprovalBallotOutput"
+                        },
+                        "type": "array"
+                    },
+                    "total": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "approvals",
+                    "total"
+                ],
+                "type": "object"
+            },
+            "annotations": {
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "pinned_discovery": false,
+            "hitl_policy": "none",
+            "idempotency_policy": "none",
+            "permissions": [
+                "workflows.approval.view"
+            ],
+            "entitlements": [
+                {
+                    "appSlot": "plan:base",
+                    "featureKey": "workflows.core.enabled",
+                    "minRemaining": 1,
+                    "quotaKey": null,
+                    "requiresUserSeat": false
+                }
+            ],
+            "contract_hash": "jcs-sha256-v1:ef5ff9db28e63200058dca76d9ff1912c780ca3c6452e247aae328e78a07c72e"
+        },
+        {
+            "name": "workflows_start_workflow",
+            "operation_id": "workflows.executions.start",
+            "description": "Start a workflow execution for a CRM entity under causation_depth <= 8.",
+            "inputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "causationDepth": {
+                        "type": "integer"
+                    },
+                    "contextJson": {
+                        "type": "string"
+                    },
+                    "correlationId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "definitionId": {
+                        "type": "string"
+                    },
+                    "entityId": {
+                        "type": "string"
+                    },
+                    "entityType": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "definitionId",
+                    "entityType",
+                    "entityId"
+                ],
+                "type": "object"
+            },
+            "outputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "definitionId": {
+                        "type": "string"
+                    },
+                    "definitionVersion": {
+                        "type": "integer"
+                    },
+                    "executionId": {
+                        "type": "string"
+                    },
+                    "externalRunId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "runtimeBackend": {
+                        "type": "string"
+                    },
+                    "state": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "executionId",
+                    "definitionId",
+                    "definitionVersion",
+                    "runtimeBackend",
+                    "state"
+                ],
+                "type": "object"
+            },
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "pinned_discovery": false,
+            "hitl_policy": "optional_elicitation",
+            "idempotency_policy": "required_jcs_24h",
+            "permissions": [
+                "workflows.execution.start"
+            ],
+            "entitlements": [
+                {
+                    "appSlot": "plan:base",
+                    "featureKey": "workflows.core.enabled",
+                    "minRemaining": 1,
+                    "quotaKey": null,
+                    "requiresUserSeat": false
+                }
+            ],
+            "contract_hash": "jcs-sha256-v1:ec9bb0dec38af2ac7a053f867d4bb44ed230dc689c68ee9cd4251a2928a692da"
+        },
+        {
+            "name": "workflows_submit_approval_decision",
+            "operation_id": "workflows.approvals.submit_decision",
+            "description": "Approve, reject, or abstain on a workflow approval ballot (HITL + SoD + weighted quorum).",
+            "inputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "comment": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "decision": {
+                        "type": "string"
+                    },
+                    "quorumWeight": {
+                        "type": "integer"
+                    },
+                    "tokenId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "tokenId",
+                    "decision"
+                ],
+                "type": "object"
+            },
+            "outputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "ballotId": {
+                        "type": "string"
+                    },
+                    "completedEventEmitted": {
+                        "type": "boolean"
+                    },
+                    "decision": {
+                        "type": "string"
+                    },
+                    "executionId": {
+                        "type": "string"
+                    },
+                    "executionState": {
+                        "type": "string"
+                    },
+                    "quorumOutcome": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "ballotId",
+                    "executionId",
+                    "decision",
+                    "quorumOutcome",
+                    "executionState",
+                    "completedEventEmitted"
+                ],
+                "type": "object"
+            },
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "pinned_discovery": false,
+            "hitl_policy": "required_confirmation_gate",
+            "idempotency_policy": "required_jcs_24h",
+            "permissions": [
+                "workflows.approval.decide"
+            ],
+            "entitlements": [
+                {
+                    "appSlot": "plan:base",
+                    "featureKey": "workflows.core.enabled",
+                    "minRemaining": 1,
+                    "quotaKey": null,
+                    "requiresUserSeat": false
+                }
+            ],
+            "contract_hash": "jcs-sha256-v1:818533c7df47d62da83168ba81153e9bde8fde3de4a489559e5d4c79c3e57628"
         }
     ]
 }

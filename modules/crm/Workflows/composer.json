@@ -1,5 +1,6 @@
 {
     "name": "flexcrm/mod-workflows",
+    "description": "FlexCRM Workflows DAG approvals engine (PgDag + Temporal seam), Automation stage robots & triggers, and 13 MCP tools",
     "type": "library",
     "license": "proprietary",
     "require": {
@@ -8,13 +9,25 @@
         "axiomasoft/flex-kernel": "^1.0",
         "axiomasoft/flex-outbox": "^1.0",
         "axiomasoft/flex-runtime": "^1.0",
+        "axiomasoft/flex-sdk": "^1.0",
         "axiomasoft/flex-wire": "^1.0",
         "brick/math": "^1.0",
-        "laravel/framework": "^13.44"
+        "laravel/framework": "^13.44",
+        "temporalio/sdk-php": "^2.12"
     },
     "autoload": {
         "psr-4": {
             "FlexCrm\\Modules\\Workflows\\": "src/"
         }
-    }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "FlexCrm\\Modules\\Workflows\\Tests\\": "tests/"
+        }
+    },
+    "config": {
+        "sort-packages": true
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
 }

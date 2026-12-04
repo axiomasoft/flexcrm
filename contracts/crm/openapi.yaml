@@ -4,7 +4,7 @@ info:
   version: "1.0.0"
   x-cell: "crm"
   x-header-prefix: "FlexCrm-"
-  x-manifest-hash: "jcs-sha256-v1:916c5d86b04b62a6f5bba74f52924fbcc15f9ef03aa7bcbf177afceec352cc36"
+  x-manifest-hash: "jcs-sha256-v1:49857e2c6013788c4de3252ac7f84f6d641be109effb7f6ee69976b9cdb75d04"
 paths:
   "/api/v1/access/assignments":
     get:
@@ -8248,6 +8248,820 @@ paths:
                   - "version"
                   - "shares"
                 type: "object"
+  "/api/v1/workflows/approvals/pending":
+    get:
+      operationId: "workflows.approvals.list_pending"
+      summary: "List pending approval ballots assigned to the current actor."
+      x-idempotency-policy: "none"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:ef5ff9db28e63200058dca76d9ff1912c780ca3c6452e247aae328e78a07c72e"
+      parameters:
+        - name: "limit"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  approvals:
+                    items:
+                      "$ref": "#/components/schemas/PendingApprovalBallotOutput"
+                    type: "array"
+                  total:
+                    type: "integer"
+                required:
+                  - "approvals"
+                  - "total"
+                type: "object"
+  "/api/v1/workflows/approvals/{tokenId}/decide":
+    post:
+      operationId: "workflows.approvals.submit_decision"
+      summary: "Submit an approval ballot decision under SoD OOO expansion and weighted quorum evaluation."
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "required_confirmation_gate"
+      x-contract-hash: "jcs-sha256-v1:818533c7df47d62da83168ba81153e9bde8fde3de4a489559e5d4c79c3e57628"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                comment:
+                  type:
+                    - "string"
+                    - "null"
+                decision:
+                  type: "string"
+                quorumWeight:
+                  type: "integer"
+                tokenId:
+                  type: "string"
+              required:
+                - "tokenId"
+                - "decision"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  ballotId:
+                    type: "string"
+                  completedEventEmitted:
+                    type: "boolean"
+                  decision:
+                    type: "string"
+                  executionId:
+                    type: "string"
+                  executionState:
+                    type: "string"
+                  quorumOutcome:
+                    type: "string"
+                required:
+                  - "ballotId"
+                  - "executionId"
+                  - "decision"
+                  - "quorumOutcome"
+                  - "executionState"
+                  - "completedEventEmitted"
+                type: "object"
+  "/api/v1/workflows/automation/rules":
+    get:
+      operationId: "automation.rules.list"
+      summary: "List stage automation rules (stage_trigger and stage_robots) for the active company."
+      x-idempotency-policy: "none"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:0d4fa2a6fd8e072f9e7b53e790a2b1229b07b764d595d82c008b833d9914fb4b"
+      parameters:
+        - name: "boardId"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+        - name: "entityType"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+        - name: "limit"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+        - name: "stageId"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+        - name: "status"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  rules:
+                    items:
+                      "$ref": "#/components/schemas/AutomationRuleItemOutput"
+                    type: "array"
+                  total:
+                    type: "integer"
+                required:
+                  - "rules"
+                  - "total"
+                type: "object"
+    post:
+      operationId: "automation.rules.create"
+      summary: "Create a stage automation rule after dry-run receipt validation and HITL ConfirmationGate."
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "required_confirmation_gate"
+      x-contract-hash: "jcs-sha256-v1:7582e18cae1457614fb11185f72c859999a3502dedc2a9b3c74d030ee1f3ae5c"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                abortOnStageExit:
+                  type: "boolean"
+                actionsSpecJson:
+                  type: "string"
+                boardId:
+                  type:
+                    - "string"
+                    - "null"
+                conditionsAstJson:
+                  type: "string"
+                dailyAiCreditCap:
+                  type: "integer"
+                delaySpecJson:
+                  type: "string"
+                dryRunReceiptId:
+                  type:
+                    - "string"
+                    - "null"
+                entityType:
+                  type: "string"
+                failureThreshold:
+                  type: "integer"
+                maxAiCreditsPerRun:
+                  type: "integer"
+                name:
+                  type: "string"
+                priority:
+                  type: "integer"
+                recheckAfterDelay:
+                  type: "boolean"
+                reentryPolicy:
+                  type: "string"
+                ruleKind:
+                  type: "string"
+                stageId:
+                  type:
+                    - "string"
+                    - "null"
+                triggerEvent:
+                  type: "string"
+                watchedFields:
+                  items:
+                    type: "string"
+                  type: "array"
+              required:
+                - "name"
+                - "entityType"
+                - "ruleKind"
+                - "triggerEvent"
+              type: "object"
+      responses:
+        "201":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  name:
+                    type: "string"
+                  ruleId:
+                    type: "string"
+                  ruleKind:
+                    type: "string"
+                  status:
+                    type: "string"
+                  triggerEvent:
+                    type: "string"
+                required:
+                  - "ruleId"
+                  - "name"
+                  - "ruleKind"
+                  - "triggerEvent"
+                  - "status"
+                type: "object"
+  "/api/v1/workflows/automation/rules/dry-run":
+    post:
+      operationId: "automation.rules.dry_run"
+      summary: "Dry-run an automation rule AST & robot actions and issue a 15-minute dry_run_receipt_id."
+      x-idempotency-policy: "none"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:ee65d83cd5ab728f2fbdfd9a9b7fef3e42f7129f27b6c5f4881a2d83171d1313"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                actionsSpecJson:
+                  type: "string"
+                conditionsAstJson:
+                  type: "string"
+                entityType:
+                  type: "string"
+                name:
+                  type: "string"
+                ruleKind:
+                  type: "string"
+                sampleEntityRef:
+                  type:
+                    - "string"
+                    - "null"
+                triggerEvent:
+                  type: "string"
+              required:
+                - "name"
+                - "entityType"
+                - "ruleKind"
+                - "triggerEvent"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  conditionsMatched:
+                    type: "boolean"
+                  dryRunReceiptId:
+                    type: "string"
+                  estimatedAiCredits:
+                    type: "integer"
+                  expiresAtIso:
+                    type: "string"
+                  plannedRobots:
+                    items:
+                      type: "string"
+                    type: "array"
+                  ttlSeconds:
+                    type: "integer"
+                required:
+                  - "dryRunReceiptId"
+                  - "ttlSeconds"
+                  - "conditionsMatched"
+                  - "plannedRobots"
+                  - "estimatedAiCredits"
+                  - "expiresAtIso"
+                type: "object"
+  "/api/v1/workflows/automation/rules/{ruleId}":
+    patch:
+      operationId: "automation.rules.update"
+      summary: "Update or pause/reset an existing stage automation rule (HITL destructive ConfirmationGate)."
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "required_confirmation_gate"
+      x-contract-hash: "jcs-sha256-v1:72317a6dfb6d064d1fdcfa7ed516100e43a05b0365a13d805cfd9acef210352d"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                abortOnStageExit:
+                  type:
+                    - "boolean"
+                    - "null"
+                actionsSpecJson:
+                  type:
+                    - "string"
+                    - "null"
+                conditionsAstJson:
+                  type:
+                    - "string"
+                    - "null"
+                name:
+                  type:
+                    - "string"
+                    - "null"
+                priority:
+                  type:
+                    - "integer"
+                    - "null"
+                recheckAfterDelay:
+                  type:
+                    - "boolean"
+                    - "null"
+                ruleId:
+                  type: "string"
+                status:
+                  type:
+                    - "string"
+                    - "null"
+              required:
+                - "ruleId"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  consecutiveFailures:
+                    type: "integer"
+                  name:
+                    type: "string"
+                  priority:
+                    type: "integer"
+                  ruleId:
+                    type: "string"
+                  status:
+                    type: "string"
+                required:
+                  - "ruleId"
+                  - "name"
+                  - "status"
+                  - "priority"
+                  - "consecutiveFailures"
+                type: "object"
+  "/api/v1/workflows/automation/runs/{runId}/explain":
+    get:
+      operationId: "automation.runs.explain"
+      summary: "Explain an automation run trace using PG 19 WAIT FOR LSN on replica with primary fallback."
+      x-idempotency-policy: "none"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:fd5c8e6b7de8f03324fea13decfc96447515aecd1552822fa296e78182bcd96e"
+      parameters:
+        - name: "minLsn"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+        - name: "runId"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  aiCreditsConsumed:
+                    type: "integer"
+                  aiCreditsReserved:
+                    type: "integer"
+                  causationDepth:
+                    type: "integer"
+                  entityRef:
+                    type: "string"
+                  lsnSynced:
+                    type: "boolean"
+                  readSource:
+                    type: "string"
+                  ruleId:
+                    type: "string"
+                  runId:
+                    type: "string"
+                  status:
+                    type: "string"
+                  steps:
+                    items:
+                      "$ref": "#/components/schemas/ExplainStepLogOutput"
+                    type: "array"
+                required:
+                  - "runId"
+                  - "ruleId"
+                  - "entityRef"
+                  - "status"
+                  - "causationDepth"
+                  - "aiCreditsReserved"
+                  - "aiCreditsConsumed"
+                  - "readSource"
+                  - "lsnSynced"
+                  - "steps"
+                type: "object"
+  "/api/v1/workflows/definitions":
+    get:
+      operationId: "workflows.definitions.list"
+      summary: "List active workflow definitions visible in the active company."
+      x-idempotency-policy: "none"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:85d73fd912a791c958e320dc35ba6edd9a10fc97cccb11b7e2defb1dfcf6881d"
+      parameters:
+        - name: "entityType"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+        - name: "limit"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  definitions:
+                    items:
+                      "$ref": "#/components/schemas/WorkflowDefinitionItemOutput"
+                    type: "array"
+                  total:
+                    type: "integer"
+                required:
+                  - "definitions"
+                  - "total"
+                type: "object"
+  "/api/v1/workflows/definitions/drafts":
+    post:
+      operationId: "workflows.definitions.create_draft"
+      summary: "Create a validated DAG workflow draft definition (depth <= 64, nodes <= 200, acyclic)."
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "optional_elicitation"
+      x-contract-hash: "jcs-sha256-v1:e06aabe41144cbb2bf8c67b9d3990e240d849d21284e26bd3c60195c1f53cc92"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                code:
+                  type: "string"
+                entityType:
+                  type: "string"
+                graphJson:
+                  type: "string"
+                maxReworkRounds:
+                  type: "integer"
+                runtimeBackend:
+                  type: "string"
+                title:
+                  type: "string"
+              required:
+                - "code"
+                - "title"
+                - "entityType"
+                - "graphJson"
+              type: "object"
+      responses:
+        "201":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  definitionId:
+                    type: "string"
+                  graphHash:
+                    type: "string"
+                  maxDepth:
+                    type: "integer"
+                  nodeCount:
+                    type: "integer"
+                  versionId:
+                    type: "string"
+                  versionNo:
+                    type: "integer"
+                required:
+                  - "definitionId"
+                  - "versionId"
+                  - "versionNo"
+                  - "graphHash"
+                  - "nodeCount"
+                  - "maxDepth"
+                type: "object"
+  "/api/v1/workflows/executions":
+    post:
+      operationId: "workflows.executions.start"
+      summary: "Start a DAG approval/orchestration workflow execution."
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "optional_elicitation"
+      x-contract-hash: "jcs-sha256-v1:ec9bb0dec38af2ac7a053f867d4bb44ed230dc689c68ee9cd4251a2928a692da"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                causationDepth:
+                  type: "integer"
+                contextJson:
+                  type: "string"
+                correlationId:
+                  type:
+                    - "string"
+                    - "null"
+                definitionId:
+                  type: "string"
+                entityId:
+                  type: "string"
+                entityType:
+                  type: "string"
+              required:
+                - "definitionId"
+                - "entityType"
+                - "entityId"
+              type: "object"
+      responses:
+        "201":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  definitionId:
+                    type: "string"
+                  definitionVersion:
+                    type: "integer"
+                  executionId:
+                    type: "string"
+                  externalRunId:
+                    type:
+                      - "string"
+                      - "null"
+                  runtimeBackend:
+                    type: "string"
+                  state:
+                    type: "string"
+                required:
+                  - "executionId"
+                  - "definitionId"
+                  - "definitionVersion"
+                  - "runtimeBackend"
+                  - "state"
+                type: "object"
+  "/api/v1/workflows/executions/{executionId}":
+    get:
+      operationId: "workflows.executions.get_status"
+      summary: "Get current workflow execution state and active DAG step tokens."
+      x-idempotency-policy: "none"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:7d1ea1aa9d4f4dc2137ea3963ac919d0a939754a1406e4baf72f371bf6745c6e"
+      parameters:
+        - name: "executionId"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  definitionId:
+                    type: "string"
+                  definitionVersion:
+                    type: "integer"
+                  entityId:
+                    type: "string"
+                  entityType:
+                    type: "string"
+                  executionId:
+                    type: "string"
+                  externalRunId:
+                    type:
+                      - "string"
+                      - "null"
+                  runtimeBackend:
+                    type: "string"
+                  state:
+                    type: "string"
+                  tokens:
+                    items:
+                      "$ref": "#/components/schemas/StepTokenSummaryOutput"
+                    type: "array"
+                required:
+                  - "executionId"
+                  - "definitionId"
+                  - "definitionVersion"
+                  - "entityType"
+                  - "entityId"
+                  - "runtimeBackend"
+                  - "state"
+                  - "tokens"
+                type: "object"
+  "/api/v1/workflows/executions/{executionId}/cancel":
+    post:
+      operationId: "workflows.executions.cancel"
+      summary: "Cancel an active workflow execution (HITL destructive ConfirmationGate)."
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "required_confirmation_gate"
+      x-contract-hash: "jcs-sha256-v1:3dfa2c9ab3e15cb72c919ea3bc9cc2f54b9ac9cda1a765bfaac633b62078fc3d"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                executionId:
+                  type: "string"
+                reason:
+                  type: "string"
+              required:
+                - "executionId"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  executionId:
+                    type: "string"
+                  finishedAtIso:
+                    type:
+                      - "string"
+                      - "null"
+                  state:
+                    type: "string"
+                required:
+                  - "executionId"
+                  - "state"
+                type: "object"
+  "/api/v1/workflows/executions/{executionId}/signal":
+    post:
+      operationId: "workflows.executions.signal"
+      summary: "Send an external signal to a running workflow execution (REST/Wire only)."
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:58811bd47fa24a35e1280d34f4e6352164b97b63a2fdf6c2ca2b38e9fb6afaf9"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                executionId:
+                  type: "string"
+                payloadJson:
+                  type: "string"
+                signalName:
+                  type: "string"
+              required:
+                - "executionId"
+                - "signalName"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  executionId:
+                    type: "string"
+                  signalName:
+                    type: "string"
+                  state:
+                    type: "string"
+                required:
+                  - "executionId"
+                  - "signalName"
+                  - "state"
+                type: "object"
+  "/api/v1/workflows/ooo-delegations":
+    post:
+      operationId: "workflows.approvals.configure_ooo"
+      summary: "Configure an Out-of-Office approval delegation window (HITL ConfirmationGate)."
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "required_confirmation_gate"
+      x-contract-hash: "jcs-sha256-v1:6da58f94bbd4da8661212844e5cf42eb39704f05647899fd63422812b400ec95"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                delegateUserId:
+                  type: "string"
+                delegatorUserId:
+                  type: "string"
+                endsAtIso:
+                  type: "string"
+                reason:
+                  type:
+                    - "string"
+                    - "null"
+                startsAtIso:
+                  type: "string"
+              required:
+                - "delegatorUserId"
+                - "delegateUserId"
+                - "startsAtIso"
+                - "endsAtIso"
+              type: "object"
+      responses:
+        "201":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  delegateUserId:
+                    type: "string"
+                  delegationId:
+                    type: "string"
+                  delegatorUserId:
+                    type: "string"
+                  endsAtIso:
+                    type: "string"
+                  isActive:
+                    type: "boolean"
+                  startsAtIso:
+                    type: "string"
+                required:
+                  - "delegationId"
+                  - "delegatorUserId"
+                  - "delegateUserId"
+                  - "startsAtIso"
+                  - "endsAtIso"
+                  - "isActive"
+                type: "object"
 components:
   schemas:
     AbsenceCodeEntryItem:
@@ -8263,6 +9077,43 @@ components:
         - "dateYmd"
         - "code"
         - "minutes"
+      type: "object"
+    AutomationRuleItemOutput:
+      additionalProperties: false
+      properties:
+        boardId:
+          type:
+            - "string"
+            - "null"
+        consecutiveFailures:
+          type: "integer"
+        entityType:
+          type: "string"
+        name:
+          type: "string"
+        priority:
+          type: "integer"
+        ruleId:
+          type: "string"
+        ruleKind:
+          type: "string"
+        stageId:
+          type:
+            - "string"
+            - "null"
+        status:
+          type: "string"
+        triggerEvent:
+          type: "string"
+      required:
+        - "ruleId"
+        - "name"
+        - "entityType"
+        - "ruleKind"
+        - "triggerEvent"
+        - "status"
+        - "priority"
+        - "consecutiveFailures"
       type: "object"
     BoardPositionItemOutput:
       additionalProperties: false
@@ -8648,6 +9499,31 @@ components:
         - "status"
         - "detail"
       type: "object"
+    ExplainStepLogOutput:
+      additionalProperties: false
+      properties:
+        durationMs:
+          type: "integer"
+        errorCode:
+          type:
+            - "string"
+            - "null"
+        errorDetail:
+          type:
+            - "string"
+            - "null"
+        robotCode:
+          type: "string"
+        status:
+          type: "string"
+        stepIdx:
+          type: "integer"
+      required:
+        - "stepIdx"
+        - "robotCode"
+        - "status"
+        - "durationMs"
+      type: "object"
     FreeBusyIntervalItem:
       additionalProperties: false
       properties:
@@ -8787,6 +9663,33 @@ components:
         - "totalNetMinor"
         - "totalVatMinor"
         - "totalGrossMinor"
+      type: "object"
+    PendingApprovalBallotOutput:
+      additionalProperties: false
+      properties:
+        approverUserId:
+          type: "string"
+        ballotId:
+          type: "string"
+        delegatedFromId:
+          type:
+            - "string"
+            - "null"
+        executionId:
+          type: "string"
+        requesterUserId:
+          type: "string"
+        stepKey:
+          type: "string"
+        weight:
+          type: "integer"
+      required:
+        - "ballotId"
+        - "executionId"
+        - "stepKey"
+        - "requesterUserId"
+        - "approverUserId"
+        - "weight"
       type: "object"
     PendingDayConfirmationItem:
       additionalProperties: false
@@ -9170,6 +10073,23 @@ components:
         - "totalAmountMinor"
         - "currency"
       type: "object"
+    StepTokenSummaryOutput:
+      additionalProperties: false
+      properties:
+        nodeId:
+          type: "string"
+        nodeType:
+          type: "string"
+        status:
+          type: "string"
+        tokenId:
+          type: "string"
+      required:
+        - "tokenId"
+        - "nodeId"
+        - "nodeType"
+        - "status"
+      type: "object"
     SyncQuoteLineInput:
       additionalProperties: false
       properties:
@@ -9488,4 +10408,27 @@ components:
         - "title"
         - "weeklyMinutes"
         - "dailyDefaultMinutes"
+      type: "object"
+    WorkflowDefinitionItemOutput:
+      additionalProperties: false
+      properties:
+        activeVersion:
+          type: "integer"
+        code:
+          type: "string"
+        definitionId:
+          type: "string"
+        entityType:
+          type: "string"
+        status:
+          type: "string"
+        title:
+          type: "string"
+      required:
+        - "definitionId"
+        - "code"
+        - "title"
+        - "entityType"
+        - "activeVersion"
+        - "status"
       type: "object"
