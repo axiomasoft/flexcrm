@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Tasks\Application\Services;
 
+use Closure;
 use DateTimeImmutable;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexChassis\Runtime\Operations\OperationPipeline;
 use FlexCrm\Modules\Tasks\Domain\Contracts\WorkCalendarReader;
 use FlexCrm\Modules\Tasks\Domain\Enums\DependencyType;
 use FlexCrm\Modules\Tasks\Domain\ValueObjects\LagWorkMinutes;
@@ -22,8 +24,14 @@ final readonly class WorkdayScheduleMathService
 
     private const int MAX_SCAN_DAYS = 3660;
 
+    private const int RANGE_DAYS = 90;
+
+    private const int DEFAULT_BUDGET_NS = 5_000_000_000;
+
+    /** @param (Closure(string, DateTimeImmutable, DateTimeImmutable): array<string, int>)|null $minutesInRange */
     public function __construct(
         private WorkCalendarReader $calendar,
+        private ?Closure $minutesInRange = null,
     ) {}
 
     /**
@@ -69,8 +77,12 @@ final readonly class WorkdayScheduleMathService
      * Advances a date by `$workDaysOffset` working days using `WorkCalendarReader`.
      */
     #[\NoDiscard]
-    public function addWorkDays(string $companyId, DateTimeImmutable $anchor, int $workDaysOffset): DateTimeImmutable
-    {
+    public function addWorkDays(
+        string $companyId,
+        DateTimeImmutable $anchor,
+        int $workDaysOffset,
+        ?int $deadlineMonotonicNs = null,
+    ): DateTimeImmutable {
         if ($workDaysOffset < 0) {
             throw new DomainProblem(
                 category: ProblemCategory::Validation,
@@ -79,28 +91,46 @@ final readonly class WorkdayScheduleMathService
             );
         }
 
-        $cursor = $anchor;
-        $steps = 0;
+        $deadlineMonotonicNs ??= hrtime(true) + self::DEFAULT_BUDGET_NS;
+        $remaining = max(1, $workDaysOffset);
+        $cursor = $workDaysOffset === 0 ? $anchor : $anchor->modify('+1 day');
+        $closedDays = 0;
+        while ($closedDays < self::MAX_SCAN_DAYS) {
+            self::checkDeadline($deadlineMonotonicNs);
+            // Widen the search for the next working day across consecutive closures.
+            $span = min(self::RANGE_DAYS, max($remaining, $closedDays + 1), self::MAX_SCAN_DAYS - $closedDays);
+            $through = $cursor->modify('+'.($span - 1).' days');
+            $minutes = $this->minutesInRange !== null ? ($this->minutesInRange)($companyId, $cursor, $through) : [];
+            for ($day = 0; $day < $span; ++$day) {
+                self::checkDeadline($deadlineMonotonicNs);
+                $ymd = $cursor->format('Y-m-d');
+                $working = isset($minutes[$ymd]) ? $minutes[$ymd] > 0 : $this->calendar->isWorkingDay($companyId, $cursor);
+                if ($working) {
+                    if (--$remaining === 0) {
+                        self::checkDeadline($deadlineMonotonicNs);
 
-        if ($workDaysOffset === 0) {
-            while (! $this->calendar->isWorkingDay($companyId, $cursor) && $steps < self::MAX_SCAN_DAYS) {
+                        return $cursor;
+                    }
+                    $closedDays = 0;
+                } else {
+                    ++$closedDays;
+                }
                 $cursor = $cursor->modify('+1 day');
-                ++$steps;
-            }
-
-            return $cursor;
-        }
-
-        $remaining = $workDaysOffset;
-        while ($remaining > 0 && $steps < self::MAX_SCAN_DAYS) {
-            $cursor = $cursor->modify('+1 day');
-            ++$steps;
-            if ($this->calendar->isWorkingDay($companyId, $cursor)) {
-                --$remaining;
             }
         }
 
-        return $cursor;
+        throw new DomainProblem(
+            category: ProblemCategory::Validation,
+            errorCode: 'tasks.calendar_horizon_exceeded',
+            detail: 'No working date within the calendar scan horizon.',
+        );
+    }
+
+    private static function checkDeadline(int $deadlineMonotonicNs): void
+    {
+        if (hrtime(true) >= $deadlineMonotonicNs) {
+            throw OperationPipeline::deadlineExceeded(0);
+        }
     }
 
     private function advanceForwardMinutes(string $companyId, DateTimeImmutable $anchor, int $minutes): DateTimeImmutable

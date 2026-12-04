@@ -160,7 +160,7 @@ final readonly class InstantiateTaskTemplateAction
         foreach ($template->nodesParentFirst() as $node) {
             $nodeKey = $node['node_key'];
             $offsetWorkdays = max(0, (int) ($node['relative_offset_workdays'] ?? 0));
-            $dueAt = $this->scheduleMath->addWorkDays($companyId, $anchor, $offsetWorkdays);
+            $dueAt = $this->scheduleMath->addWorkDays($companyId, $anchor, $offsetWorkdays, $ctx->deadlineMonotonicNs);
 
             $roleSlot = $node['role_slot'] ?? null;
             $assigneeId = $roleSlot !== null ? ($effectiveBindings[$roleSlot] ?? $ctx->actorUserId->value) : $ctx->actorUserId->value;

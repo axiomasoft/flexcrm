@@ -74,11 +74,11 @@ final readonly class SpawnTasksFromEventAction
     #[\NoDiscard]
     public function execute(SpawnTasksFromEventInput $in, OperationContext $ctx): SpawnTasksFromEventOutput
     {
-        $companyId = $ctx->activeCompanyId?->value ?? throw new DomainProblem(
+        $companyId = ($ctx->activeCompanyId ?? throw new DomainProblem(
             category: ProblemCategory::Authorization,
             errorCode: 'tasks.active_company_required',
             detail: 'Spawning tasks from event requires an active company.',
-        );
+        ))->value;
 
         if (! in_array($in->eventType, self::SUPPORTED_EVENTS, true)) {
             throw new DomainProblem(
@@ -115,7 +115,7 @@ final readonly class SpawnTasksFromEventAction
 
         $toCreate = [];
         foreach ($specs as $spec) {
-            $dueAt = $this->scheduleMath->addWorkDays($companyId, $anchor, max(0, $spec->relativeOffsetWorkdays));
+            $dueAt = $this->scheduleMath->addWorkDays($companyId, $anchor, max(0, $spec->relativeOffsetWorkdays), $ctx->deadlineMonotonicNs);
             $toCreate[] = new Task(
                 id: UuidV7::generate(),
                 companyId: $companyId,

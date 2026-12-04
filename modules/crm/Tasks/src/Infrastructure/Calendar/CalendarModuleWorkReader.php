@@ -62,7 +62,7 @@ final readonly class CalendarModuleWorkReader implements WorkCalendarReader
 
         $isoDayOfWeek = (int) $date->format('N');
 
-        return $isoDayOfWeek >= 1 && $isoDayOfWeek <= 5
+        return $isoDayOfWeek <= 5
             ? self::DEFAULT_WORKDAY_MINUTES
             : 0;
     }
@@ -72,25 +72,26 @@ final readonly class CalendarModuleWorkReader implements WorkCalendarReader
         return $this->workMinutesOnDate($companyId, $date) > 0;
     }
 
-    private function resolveFromCalendarQuery(string $companyId, DateTimeImmutable $date, string $ymd): ?int
+    /** @return array<string, int> Working minutes by local date, for dates supplied by the Calendar range query. */
+    public function workMinutesInRange(string $companyId, DateTimeImmutable $from, DateTimeImmutable $through): array
     {
         if ($this->calendarRangeQuery instanceof Closure) {
-            $range = ($this->calendarRangeQuery)($companyId, $date, $date);
-            if (is_array($range) && isset($range[$ymd]) && (is_int($range[$ymd]) || is_numeric($range[$ymd]))) {
-                return (int) $range[$ymd];
-            }
+            $output = ($this->calendarRangeQuery)($companyId, $from, $through);
 
-            return null;
+            return self::minutesByDate($output);
+        }
+
+        return $this->invokeExecuteRangeQuery($companyId, $from->format('Y-m-d'), $through->format('Y-m-d'));
+    }
+
+    private function resolveFromCalendarQuery(string $companyId, DateTimeImmutable $date, string $ymd): ?int
+    {
+        $minutes = $this->workMinutesInRange($companyId, $date, $date);
+        if (isset($minutes[$ymd])) {
+            return $minutes[$ymd];
         }
 
         if (is_object($this->calendarRangeQuery)) {
-            if (method_exists($this->calendarRangeQuery, 'execute')) {
-                $minutes = $this->invokeExecuteRangeQuery($companyId, $ymd);
-                if ($minutes !== null) {
-                    return $minutes;
-                }
-            }
-
             if (method_exists($this->calendarRangeQuery, 'workMinutesOnDate')) {
                 $val = $this->calendarRangeQuery->workMinutesOnDate($companyId, $date);
                 if (is_int($val) || is_numeric($val)) {
@@ -109,50 +110,64 @@ final readonly class CalendarModuleWorkReader implements WorkCalendarReader
         return null;
     }
 
-    private function invokeExecuteRangeQuery(string $companyId, string $ymd): ?int
+    /** @return array<string, int> */
+    private function invokeExecuteRangeQuery(string $companyId, string $from, string $through): array
     {
-        if (! is_object($this->calendarRangeQuery)) {
-            return null;
+        if (! is_object($this->calendarRangeQuery) || ! method_exists($this->calendarRangeQuery, 'execute')) {
+            return [];
         }
 
         $ctx = $this->resolveOperationContext($companyId);
         if ($ctx === null) {
-            return null;
+            return [];
         }
 
-        $input = $this->buildRangeQueryInput($ymd);
+        $input = $this->buildRangeQueryInput($from, $through);
         if ($input === null) {
-            return null;
+            return [];
         }
 
         $output = $this->calendarRangeQuery->execute($input, $ctx);
-        if (is_object($output)) {
-            if (isset($output->days) && is_iterable($output->days)) {
-                foreach ($output->days as $day) {
-                    if (is_object($day) && ($day->dateYmd ?? null) === $ymd && isset($day->workMinutes) && is_int($day->workMinutes)) {
-                        return $day->workMinutes;
-                    }
+        if (! is_object($output)) {
+            return self::minutesByDate($output);
+        }
+
+        $minutes = [];
+        if (isset($output->days) && is_iterable($output->days)) {
+            foreach ($output->days as $day) {
+                if (is_object($day) && is_string($day->dateYmd ?? null) && is_int($day->workMinutes ?? null)) {
+                    $minutes[$day->dateYmd] = $day->workMinutes;
                 }
             }
+        }
+        if ($from === $through && ! isset($minutes[$from]) && is_int($output->totalWorkMinutes ?? null)) {
+            $minutes[$from] = $output->totalWorkMinutes;
+        }
 
-            if (isset($output->totalWorkMinutes) && is_int($output->totalWorkMinutes)) {
-                return $output->totalWorkMinutes;
+        return $minutes;
+    }
+
+    /** @return array<string, int> */
+    private static function minutesByDate(mixed $range): array
+    {
+        $minutes = [];
+        if (is_array($range)) {
+            foreach ($range as $day => $value) {
+                if (is_string($day) && is_numeric($value)) {
+                    $minutes[$day] = (int) $value;
+                }
             }
         }
 
-        if (is_array($output) && isset($output[$ymd]) && (is_int($output[$ymd]) || is_numeric($output[$ymd]))) {
-            return (int) $output[$ymd];
-        }
-
-        return null;
+        return $minutes;
     }
 
-    private function buildRangeQueryInput(string $ymd): mixed
+    private function buildRangeQueryInput(string $from, string $through): mixed
     {
         if (class_exists(self::CALENDAR_RANGE_INPUT_CLASS)) {
             $inputClass = self::CALENDAR_RANGE_INPUT_CLASS;
 
-            return new $inputClass($ymd, $ymd);
+            return new $inputClass($from, $through);
         }
 
         if (! is_object($this->calendarRangeQuery)) {
@@ -162,11 +177,11 @@ final readonly class CalendarModuleWorkReader implements WorkCalendarReader
         $params = (new ReflectionMethod($this->calendarRangeQuery, 'execute'))->getParameters();
         $firstType = $params !== [] ? $params[0]->getType() : null;
         if ($firstType instanceof ReflectionNamedType && $firstType->getName() === 'array') {
-            return ['fromDate' => $ymd, 'toDate' => $ymd, 'calendarCode' => 'RU_FEDERAL'];
+            return ['fromDate' => $from, 'toDate' => $through, 'calendarCode' => 'RU_FEDERAL'];
         }
 
         if (! $firstType instanceof ReflectionNamedType || in_array($firstType->getName(), ['object', 'stdClass', 'mixed'], true)) {
-            return (object) ['fromDate' => $ymd, 'toDate' => $ymd, 'calendarCode' => 'RU_FEDERAL'];
+            return (object) ['fromDate' => $from, 'toDate' => $through, 'calendarCode' => 'RU_FEDERAL'];
         }
 
         return null;

@@ -509,7 +509,14 @@ final readonly class PgTaskRepository implements TaskRepository
 
         $app->singleton(RlanvinRruleEvaluator::class);
         $app->singleton(TaskDagCycleGuardService::class);
-        $app->singleton(WorkdayScheduleMathService::class);
+        $app->singleton(WorkdayScheduleMathService::class, static function (Application $c): WorkdayScheduleMathService {
+            $calendar = $c->make(WorkCalendarReader::class);
+
+            return new WorkdayScheduleMathService(
+                $calendar,
+                $calendar instanceof CalendarModuleWorkReader ? $calendar->workMinutesInRange(...) : null,
+            );
+        });
         $app->singleton(RecurrenceMaterializerService::class, static function (Application $c): RecurrenceMaterializerService {
             $eval = $c->make(RlanvinRruleEvaluator::class);
 
