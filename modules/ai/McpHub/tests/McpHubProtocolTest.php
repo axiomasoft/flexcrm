@@ -95,6 +95,7 @@ final class McpHubProtocolTest extends TestCase
             {
                 return in_array($tool->name, ['sales_get_entity_card', 'sales_list_timeline', 'sales_get_pipeline_analytics',
                     'sales_search_deals', 'sales_find_duplicates', 'sales_move_deal_stage'], true)
+                    || str_starts_with($tool->name, 'kb_')
                     || str_starts_with($tool->name, 'knowledge_');
             }
             public function invoke(McpCallContext $context, ToolDescriptor $tool, stdClass $arguments): ToolResult
@@ -114,7 +115,7 @@ final class McpHubProtocolTest extends TestCase
             public function descriptors(): iterable
             {
                 yield (object) [
-                    'name' => 'kb.search_chunks', 'description' => 'Find available knowledge chunks in the active company.',
+                    'name' => 'kb_search_chunks', 'description' => 'Find available knowledge chunks in the active company.',
                     'risk_class' => 'read', 'required_capability' => 'kb.chunks.view',
                     'input_schema' => (object) [
                         'type' => 'object', 'additionalProperties' => false,
@@ -208,7 +209,7 @@ final class McpHubProtocolTest extends TestCase
         $this->app->forgetInstance(McpQuotaRepository::class);
         $quota = $this->app->make(McpQuotaRepository::class);
         $transport = $this->useProductionWire(new WireOperation(
-            'crm.crm.get_entity_summary', 'POST', '/internal/v1/crm/get-entity-summary', mutation: false,
+            'sales.entities.get_card', 'POST', '/internal/v1/crm/get-entity-summary', mutation: false,
         ));
 
         $account = (string) Str::uuid7();
@@ -268,7 +269,7 @@ final class McpHubProtocolTest extends TestCase
     #[DataProvider('unsafeArguments')]
     public function testRejectsUnsafeArgumentsBeforeInvocation(array $arguments, int $status, string $reason): void
     {
-        $response = $this->call('knowledge_search_chunks', $arguments);
+        $response = $this->call('kb_search_chunks', $arguments);
         self::assertSame($status, $response->getStatusCode());
         self::assertSame(-32602, $this->json($response)['error']['code']);
         self::assertSame($reason, $this->json($response)['error']['message']);
@@ -300,25 +301,25 @@ final class McpHubProtocolTest extends TestCase
         $sorted = $names;
         sort($sorted);
         self::assertSame($sorted, $names);
-        self::assertStringNotContainsString('knowledge_search_chunks', (string) $list->getContent());
+        self::assertStringNotContainsString('kb_search_chunks', (string) $list->getContent());
         $deferred = $this->json($this->post('tools/list', path: '/mcp/v1?mode=full_deferred'))['result']['tools'];
         self::assertSame($pinned['tools'], array_slice($deferred, 0, 8));
-        self::assertSame('knowledge_search_chunks', $deferred[8]['name']);
+        self::assertSame('kb_search_chunks', $deferred[8]['name']);
         self::assertTrue($deferred[8]['defer_loading']);
         self::assertArrayNotHasKey('cache_control', $deferred[8]);
 
         $search = $this->call('flex_discover_tools', ['query' => 'move deal']);
         self::assertSame([], $this->json($search)['result']['structuredContent']['tools']);
-        $allowedSearch = $this->call('flex_discover_tools', ['query' => 'move deal'], ['tariff_features' => ['ai.mcp.enabled', 'mcp.write.enabled']]);
+        $allowedSearch = $this->call('flex_discover_tools', ['query' => 'move deal'], ['tariff_features' => ['ai.mcp.enabled', 'sales.core.enabled', 'sales.analytics.enabled', 'sales.pipelines.enabled']]);
         self::assertSame('sales_move_deal_stage', $this->json($allowedSearch)['result']['structuredContent']['tools'][0]['name']);
         $restricted = $this->call('flex_discover_tools', ['query' => 'move deal'], [
-            'tariff_features' => ['ai.mcp.enabled', 'mcp.write.enabled'], 'active_role_slug' => 'accountant',
+            'tariff_features' => ['ai.mcp.enabled', 'sales.core.enabled', 'sales.analytics.enabled', 'sales.pipelines.enabled'], 'active_role_slug' => 'accountant',
             'active_role_capabilities' => ['ai.mcp.discover'],
         ]);
         self::assertSame([], $this->json($restricted)['result']['structuredContent']['tools']);
 
-        $descriptor = $this->json($this->call('flex_describe_tool', ['wire_name' => 'knowledge_search_chunks']))['result']['structuredContent'];
-        $input = ['wire_name' => 'knowledge_search_chunks', 'contract_hash' => 'sha-256:'.str_repeat('0', 64), 'arguments' => '{"filter":{}}'];
+        $descriptor = $this->json($this->call('flex_describe_tool', ['wire_name' => 'kb_search_chunks']))['result']['structuredContent'];
+        $input = ['wire_name' => 'kb_search_chunks', 'contract_hash' => 'sha-256:'.str_repeat('0', 64), 'arguments' => '{"filter":{}}'];
         $stale = $this->call('flex_invoke_deferred', $input);
         self::assertSame(400, $stale->getStatusCode());
         self::assertSame('stale_contract_hash', $this->json($stale)['error']['message']);
@@ -335,14 +336,14 @@ final class McpHubProtocolTest extends TestCase
 
     public function testReadOnlyToolsetAndMultiRoundToolResult(): void
     {
-        $claims = ['tariff_features' => ['ai.mcp.enabled', 'mcp.write.enabled']];
+        $claims = ['tariff_features' => ['ai.mcp.enabled', 'sales.core.enabled', 'sales.analytics.enabled', 'sales.pipelines.enabled']];
         $readonly = $this->post('tools/list', path: '/mcp/v1/readonly', claims: $claims);
         self::assertSame(200, $readonly->getStatusCode());
         self::assertSame(['read'], array_values(array_unique(array_column($this->json($readonly)['result']['tools'], 'riskClass'))));
-        $toolset = $this->post('tools/list', path: '/mcp/v1/toolset/knowledge');
-        self::assertSame(['knowledge_search_chunks'], array_column($this->json($toolset)['result']['tools'], 'name'));
+        $toolset = $this->post('tools/list', path: '/mcp/v1/toolset/kb');
+        self::assertSame(['kb_search_chunks'], array_column($this->json($toolset)['result']['tools'], 'name'));
 
-        $arguments = ['deal_id' => self::ID, 'stage_id' => self::ID, 'version' => 1];
+        $arguments = ['dealId' => self::ID, 'targetStageId' => self::ID, 'expectedVersion' => 1];
         $denied = $this->call('sales_move_deal_stage', $arguments);
         $unknown = $this->call('sales_invented_tool', $arguments);
         self::assertSame($denied->getContent(), $unknown->getContent());
@@ -379,7 +380,7 @@ final class McpHubProtocolTest extends TestCase
     {
         $names = [];
         for ($i = 1; $i <= 27; ++$i) {
-            $names[] = 'kb.find_item_'.$i;
+            $names[] = 'kb_find_item_'.$i;
         }
         $this->app->bind('test.more-schemas', static fn () => new class($names) implements McpToolContributor {
             public function __construct(private readonly array $names) {}
@@ -408,7 +409,7 @@ final class McpHubProtocolTest extends TestCase
         $transport = $this->useProductionWire(new WireOperation(
             'crm.crm.move_deal_stage', 'POST', '/internal/v1/crm/move-deal-stage',
         ));
-        $claims = ['tariff_features' => ['ai.mcp.enabled', 'mcp.write.enabled']];
+        $claims = ['tariff_features' => ['ai.mcp.enabled', 'sales.core.enabled', 'sales.analytics.enabled', 'sales.pipelines.enabled']];
         $list = $this->json($this->post('tools/list', path: '/mcp/v1?mode=full_deferred', claims: $claims));
         $tools = array_column($list['result']['tools'], null, 'name');
         $tool = $tools['sales_move_deal_stage'];
@@ -416,7 +417,7 @@ final class McpHubProtocolTest extends TestCase
         $search = $this->json($this->call('flex_discover_tools', ['query' => 'move deal'], $claims));
         self::assertSame(['sales_move_deal_stage'], array_column($search['result']['structuredContent']['tools'], 'name'));
 
-        $arguments = ['deal_id' => self::ID, 'stage_id' => self::ID, 'version' => 1];
+        $arguments = ['dealId' => self::ID, 'targetStageId' => self::ID, 'expectedVersion' => 1];
         $input = [
             'wire_name' => 'sales_move_deal_stage',
             'contract_hash' => $tool['_meta']['ru.axioma.flexcrm/contractHash'],
@@ -433,7 +434,7 @@ final class McpHubProtocolTest extends TestCase
             'arguments_fingerprint' => $preview['structuredContent']['arguments_fingerprint'],
             'idempotency_key' => 'at1:test-approval',
         ];
-        $changed = $this->json($this->call('sales_move_deal_stage', array_replace($arguments, ['version' => 2]), $claims));
+        $changed = $this->json($this->call('sales_move_deal_stage', array_replace($arguments, ['expectedVersion' => 2]), $claims));
         self::assertTrue($changed['result']['isError'], json_encode($changed, JSON_THROW_ON_ERROR));
         self::assertSame('invalid_confirmation', $changed['result']['structuredContent']['code']);
         $unauthorized = $this->json($this->call('flex_invoke_deferred', $input, array_replace($claims, [
@@ -517,11 +518,11 @@ final class McpHubProtocolTest extends TestCase
             'actor_kind' => 'user', 'account_id' => self::ID, 'incarnation' => 'one', 'company_id' => self::ID,
             'company_mode' => 'scoped', 'active_role_id' => self::ID, 'active_role_slug' => 'sales',
             'role_revision' => 1, 'policy_epoch' => 1, 'access_epoch' => 1, 'org_epoch' => 1,
-            'tariff_features' => ['ai.mcp.enabled'],
-            'agent_capabilities' => ['ai.mcp.discover', 'sales.entity.view', 'sales.deal.view', 'sales.analytics.view', 'sales.deal.move_stage', 'knowledge.chunk.view'],
-            'active_role_capabilities' => ['ai.mcp.discover', 'sales.entity.view', 'sales.deal.view', 'sales.analytics.view', 'sales.deal.move_stage', 'knowledge.chunk.view'],
+            'tariff_features' => ['ai.mcp.enabled', 'sales.core.enabled', 'sales.analytics.enabled'],
+            'agent_capabilities' => ['ai.mcp.discover', 'sales.entity.view', 'sales.deal.view', 'sales.analytics.view', 'sales.deal.move_stage', 'kb.chunks.view'],
+            'active_role_capabilities' => ['ai.mcp.discover', 'sales.entity.view', 'sales.deal.view', 'sales.analytics.view', 'sales.deal.move_stage', 'kb.chunks.view'],
             'tool_allowlist' => [...self::CRM_READS, 'flex_discover_tools', 'flex_describe_tool', 'flex_invoke_deferred',
-                'sales_move_deal_stage', 'knowledge_search_chunks'],
+                'sales_move_deal_stage', 'kb_search_chunks'],
         ];
         $unsigned = self::base64(json_encode(['alg' => 'EdDSA', 'typ' => 'at+jwt', 'kid' => 'test'], JSON_THROW_ON_ERROR))
             .'.'.self::base64(json_encode($claims, JSON_THROW_ON_ERROR));

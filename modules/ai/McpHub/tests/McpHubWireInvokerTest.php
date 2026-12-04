@@ -43,13 +43,13 @@ final class McpHubWireInvokerTest extends TestCase
         $invoker = $app->make(OperationInvoker::class);
         $bound = array_filter($catalog, $invoker->supports(...));
         self::assertSame([
-            'sales_append_timeline_note', 'sales_attach_quote_items', 'sales_check_duplicates', 'sales_claim_conversation',
-            'sales_convert_lead', 'sales_convert_request', 'sales_create_activity', 'sales_create_request',
-            'sales_get_analytics', 'sales_get_entity_summary', 'sales_get_timeline', 'sales_merge_entities',
-            'sales_move_deal_stage', 'sales_search_entities', 'sales_update_deal_items', 'tasks_create_from_template',
+            'sales_append_timeline_note', 'sales_attach_quote_items', 'sales_claim_conversation', 'sales_convert_lead',
+            'sales_convert_request', 'sales_create_activity', 'sales_create_request', 'sales_find_duplicates',
+            'sales_get_entity_card', 'sales_get_pipeline_analytics', 'sales_list_timeline', 'sales_merge_entities',
+            'sales_move_deal_stage', 'sales_search_deals', 'sales_update_deal_items', 'tasks_create_from_template',
         ], array_keys($bound));
-        $result = $invoker->invoke($this->context(), $catalog['sales_get_entity_summary'], (object) [
-            'entity_type' => 'deal', 'entity_id' => self::ID,
+        $result = $invoker->invoke($this->context(), $catalog['sales_get_entity_card'], (object) [
+            'entityType' => 'deal', 'entityId' => self::ID,
         ]);
         self::assertFalse($result->isError);
         self::assertSame(self::ID, $result->content->entity_id);
@@ -93,8 +93,8 @@ final class McpHubWireInvokerTest extends TestCase
                 return $kid === 'test' ? $this->signingKey($issuerCell) : null;
             }
         };
-        $headers = new WireHeaderConfig('FlexCrm', 'ai');
-        $transport = new ContractDouble(new DoubleServer(new WireProtocol(new WireHeaderConfig('FlexCrm', 'crm'), $keys), $operation, $handler));
+        $headers = new WireHeaderConfig('FlexCrm', 'ai', ['ai', 'crm', 'central'], 'central');
+        $transport = new ContractDouble(new DoubleServer(new WireProtocol(new WireHeaderConfig('FlexCrm', 'crm', ['ai', 'crm', 'central'], 'central'), $keys), $operation, $handler));
 
         return [new McpWireClient(new WireClient(new WireProtocol($headers, $keys), $transport, static fn (): array => []), $headers), $transport];
     }

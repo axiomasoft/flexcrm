@@ -626,7 +626,13 @@ final class StatelessMcpHubProtocolAndAuthTest extends TestCase
         self::assertCount(12, $descriptors);
 
         $legacyCatalog = new PublishedToolCatalog($root.'/contracts/ai/knowledge-mcp-tools.json', $jcs);
-        self::assertCount(3, iterator_to_array($legacyCatalog->descriptors()));
+        $caughtLegacyArray = false;
+        try {
+            $legacyCatalog->descriptors();
+        } catch (RuntimeException) {
+            $caughtLegacyArray = true;
+        }
+        self::assertTrue($caughtLegacyArray, 'Expected unsigned bare JSON array catalog to fail closed.');
 
         $tmpDir = sys_get_temp_dir().'/published_catalog_test_'.bin2hex(random_bytes(4));
         mkdir($tmpDir, 0700, true);
@@ -661,7 +667,7 @@ final class StatelessMcpHubProtocolAndAuthTest extends TestCase
             }
             self::assertTrue($caughtSig, 'Expected tampered v2 catalog signature to fail closed.');
 
-            // 3. Untrusted key_id or wrong schema_version must throw RuntimeException
+            // 3. Untrusted key_id must throw RuntimeException
             $untrustedKey = json_decode((string) json_encode($base, JSON_THROW_ON_ERROR), false, 512, JSON_THROW_ON_ERROR);
             $untrustedKey->ed25519_key_id = 'rogue-key-v99';
             $untrustedKeyPath = $tmpDir.'/untrusted-key.json';
@@ -673,6 +679,19 @@ final class StatelessMcpHubProtocolAndAuthTest extends TestCase
                 $caughtKey = true;
             }
             self::assertTrue($caughtKey, 'Expected untrusted v2 catalog key_id to fail closed.');
+
+            // 4. Non-v2 schema_version must throw RuntimeException
+            $wrongVersion = json_decode((string) json_encode($base, JSON_THROW_ON_ERROR), false, 512, JSON_THROW_ON_ERROR);
+            $wrongVersion->schema_version = 1;
+            $wrongVersionPath = $tmpDir.'/wrong-version.json';
+            file_put_contents($wrongVersionPath, json_encode($wrongVersion, JSON_THROW_ON_ERROR));
+            $caughtVersion = false;
+            try {
+                (new PublishedToolCatalog($wrongVersionPath, $jcs))->descriptors();
+            } catch (RuntimeException) {
+                $caughtVersion = true;
+            }
+            self::assertTrue($caughtVersion, 'Expected schema_version !== 2 catalog to fail closed.');
         } finally {
             foreach (glob($tmpDir.'/*.json') ?: [] as $f) {
                 @unlink($f);

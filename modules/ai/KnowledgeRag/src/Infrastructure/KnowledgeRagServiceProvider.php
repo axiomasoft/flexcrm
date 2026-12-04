@@ -25,7 +25,7 @@ final class KnowledgeRagServiceProvider extends ServiceProvider
         $this->app->bind(Snippets::class, PrivateSnippets::class);
         $contributor = PublishedToolCatalog::class.'.knowledge_rag';
         $this->app->bind($contributor, static fn (Application $app) => new PublishedToolCatalog(
-            $app->basePath('../../contracts/ai/knowledge-mcp-tools.json'), $app->make(JcsCanonicalizer::class),
+            $app->basePath('../../contracts/ai/mcp-tools.json'), $app->make(JcsCanonicalizer::class),
         ));
         $this->app->tag($contributor, 'knowkit.mcp.tools');
         $this->app->extend(OperationInvoker::class, static fn (OperationInvoker $base, Application $app) =>

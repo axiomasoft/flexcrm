@@ -38,12 +38,11 @@ final readonly class PublishedToolCatalog implements McpToolContributor
         }
         $this->jcs->canonicalize($source, zeroFloat: true);
         $decoded = json_decode($source, flags: JSON_THROW_ON_ERROR);
-        if ($decoded instanceof stdClass) {
-            $this->verifyV2CatalogEnvelope($decoded);
-            $tools = $decoded->tools ?? null;
-        } else {
-            $tools = $decoded;
+        if (!$decoded instanceof stdClass) {
+            throw new RuntimeException('Published MCP catalog must be a signed v2 JSON object.');
         }
+        $this->verifyV2CatalogEnvelope($decoded);
+        $tools = $decoded->tools ?? null;
 
         if (!is_array($tools) || $tools === []) {
             throw new RuntimeException('Published MCP catalog is empty or invalid.');
