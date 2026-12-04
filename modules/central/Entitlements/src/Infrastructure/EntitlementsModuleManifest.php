@@ -7,6 +7,18 @@ namespace FlexCrm\Modules\Entitlements\Infrastructure;
 use Closure;
 use FlexChassis\Kernel\Json\JcsCanonicalizer;
 use FlexChassis\Wire\Client\WireClient;
+use FlexCrm\Modules\Entitlements\Application\Actions\AssignAppSeatAction;
+use FlexCrm\Modules\Entitlements\Application\Actions\AssignBaseSeatAction;
+use FlexCrm\Modules\Entitlements\Application\Actions\ConfirmSeatLeaseAction;
+use FlexCrm\Modules\Entitlements\Application\Actions\ReleaseAllUserSeatsAction;
+use FlexCrm\Modules\Entitlements\Application\Actions\ReleaseBaseSeatAction;
+use FlexCrm\Modules\Entitlements\Application\Actions\ResolveOverQuotaSeatsAction;
+use FlexCrm\Modules\Entitlements\Application\Actions\RevokeAppSeatAction;
+use FlexCrm\Modules\Entitlements\Application\Actions\TransferAppSeatAction;
+use FlexCrm\Modules\Entitlements\Application\Queries\GetCatalogQuery;
+use FlexCrm\Modules\Entitlements\Application\Queries\GetEntitlementSnapshotQuery;
+use FlexCrm\Modules\Entitlements\Application\Queries\GetSubscriptionUsageQuery;
+use FlexCrm\Modules\Entitlements\Application\Queries\ListAppSeatAssignmentsQuery;
 use FlexCrm\Modules\Entitlements\Application\Services\ControlPlaneSeatAllocator;
 use FlexCrm\Modules\Entitlements\Application\Services\Ed25519SnapshotSigner;
 use FlexCrm\Modules\Entitlements\Application\Services\OverQuotaGraceTransitionService;
@@ -152,7 +164,20 @@ final class EntitlementsModuleManifest extends ServiceProvider implements Module
 
     public function operationClasses(): array
     {
-        return [];
+        return [
+            GetCatalogQuery::class,
+            GetSubscriptionUsageQuery::class,
+            ListAppSeatAssignmentsQuery::class,
+            GetEntitlementSnapshotQuery::class,
+            AssignBaseSeatAction::class,
+            ReleaseBaseSeatAction::class,
+            AssignAppSeatAction::class,
+            RevokeAppSeatAction::class,
+            TransferAppSeatAction::class,
+            ReleaseAllUserSeatsAction::class,
+            ConfirmSeatLeaseAction::class,
+            ResolveOverQuotaSeatsAction::class,
+        ];
     }
 
     public function eventConsumers(): array

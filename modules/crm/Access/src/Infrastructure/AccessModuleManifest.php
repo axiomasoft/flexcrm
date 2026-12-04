@@ -7,10 +7,24 @@ namespace FlexCrm\Modules\Access\Infrastructure;
 use FlexChassis\Kernel\Entitlements\TariffGatePort;
 use FlexChassis\Runtime\Operations\CompiledOperationSpec;
 use FlexChassis\Runtime\Operations\FieldProjectionHook;
+use FlexCrm\Modules\Access\Application\Actions\AssignRoleAction;
+use FlexCrm\Modules\Access\Application\Actions\CreateRoleAction;
+use FlexCrm\Modules\Access\Application\Actions\ReleaseAppSeatAction;
+use FlexCrm\Modules\Access\Application\Actions\RevokeRoleAction;
+use FlexCrm\Modules\Access\Application\Actions\SwitchActiveRoleAction;
+use FlexCrm\Modules\Access\Application\Actions\UpdateRoleAction;
+use FlexCrm\Modules\Access\Application\Queries\EvaluateAccessBatchQuery;
+use FlexCrm\Modules\Access\Application\Queries\ExplainDecisionQuery;
+use FlexCrm\Modules\Access\Application\Queries\GetRolePermissionsQuery;
+use FlexCrm\Modules\Access\Application\Queries\ListPermissionCatalogQuery;
+use FlexCrm\Modules\Access\Application\Queries\ListRolesQuery;
+use FlexCrm\Modules\Access\Application\Queries\ListUserAssignmentsQuery;
+use FlexCrm\Modules\Access\Application\Queries\ResolveUiPlacementsQuery;
 use FlexCrm\Modules\Access\Application\Services\ExportEpochFencedCursor;
 use FlexCrm\Modules\Access\Application\Services\FieldPolicyEnforcer;
 use FlexCrm\Modules\Access\Application\Services\LeakproofQueryCompiler;
 use FlexCrm\Modules\Access\Application\Services\PermissionCatalogCompilationPass;
+use FlexCrm\Modules\Access\Application\Services\PlacementResolver;
 use FlexCrm\Modules\Access\Application\Services\SignedTariffGate;
 use FlexCrm\Modules\Access\Application\Services\TenantPermissionCatalogSynchronizer;
 use FlexCrm\Modules\Access\Application\Services\TenantSeatCustodyCoordinator;
@@ -332,6 +346,20 @@ final class AccessModuleManifest extends ServiceProvider implements ModuleManife
             FieldProjectionHook::class,
             static fn (Application $c): FieldProjectionHook => $c->make(AccessControlFieldProjectionHook::class),
         );
+
+        // E6.6: PlacementResolver (5-factor intersection + Redis cluster hash-tag cache)
+        $this->app->singleton(
+            PlacementResolver::class,
+            static fn (Application $c): PlacementResolver => new PlacementResolver(
+                registeredPlacements: [],
+                tariffGate: $c->make(SignedTariffGate::class),
+                signedTariffGate: $c->make(SignedTariffGate::class),
+                seatProjections: $c->make(AppSeatProjectionRepository::class),
+                roles: $c->make(RoleRepository::class),
+                epochFence: $c->make(EpochFenceRepository::class),
+                transactionGuard: $txGuard($c),
+            ),
+        );
     }
 
     public function boot(): void
@@ -363,7 +391,21 @@ final class AccessModuleManifest extends ServiceProvider implements ModuleManife
 
     public function operationClasses(): array
     {
-        return [];
+        return [
+            ListPermissionCatalogQuery::class,
+            ListRolesQuery::class,
+            GetRolePermissionsQuery::class,
+            ListUserAssignmentsQuery::class,
+            ExplainDecisionQuery::class,
+            EvaluateAccessBatchQuery::class,
+            ResolveUiPlacementsQuery::class,
+            CreateRoleAction::class,
+            UpdateRoleAction::class,
+            AssignRoleAction::class,
+            RevokeRoleAction::class,
+            SwitchActiveRoleAction::class,
+            ReleaseAppSeatAction::class,
+        ];
     }
 
     public function eventConsumers(): array

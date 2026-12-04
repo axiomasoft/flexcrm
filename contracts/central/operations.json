@@ -1,0 +1,3001 @@
+{
+    "schema_version": 1,
+    "cell": "central",
+    "manifest_hash": "jcs-sha256-v1:e6d62a7b5097cdc45e38b5c41a4d069afb7b86faeccd7b8f8650fb7e30936c4f",
+    "header_prefix": "FlexCrm-",
+    "mcp_protocol_version": "2026-03-26",
+    "modules": {
+        "ai-metering": {
+            "module_slug": "ai-metering",
+            "cell_id": "central",
+            "composer_package": "flexcrm/mod-ai-metering",
+            "owned_schemas": [
+                "ai_metering"
+            ],
+            "operation_ids": [
+                "ai_metering.credits.grant_pack",
+                "ai_metering.rate_cards.list",
+                "ai_metering.reservations.release",
+                "ai_metering.reservations.reserve",
+                "ai_metering.reservations.settle",
+                "ai_metering.usage.get_balance"
+            ],
+            "permission_keys": [
+                "ai_metering.credits.grant",
+                "ai_metering.usage.read"
+            ],
+            "event_consumers": [],
+            "placements": []
+        },
+        "billing": {
+            "module_slug": "billing",
+            "cell_id": "central",
+            "composer_package": "flexcrm/mod-billing",
+            "owned_schemas": [
+                "billing"
+            ],
+            "operation_ids": [
+                "billing.amendment.create_draft",
+                "billing.dunning.handle_past_due_rollback",
+                "billing.invoices.list",
+                "billing.quote.calculate",
+                "billing.refunds.issue_with_freeze",
+                "billing.settlement.finalize_payment"
+            ],
+            "permission_keys": [
+                "billing.amendment.create_draft",
+                "billing.invoices.read",
+                "billing.quote.calculate",
+                "billing.settlement.manage"
+            ],
+            "event_consumers": [],
+            "placements": []
+        },
+        "entitlements": {
+            "module_slug": "entitlements",
+            "cell_id": "central",
+            "composer_package": "flexcrm/mod-entitlements",
+            "owned_schemas": [
+                "entitlements"
+            ],
+            "operation_ids": [
+                "entitlements.catalog.get",
+                "entitlements.seats.assign_app",
+                "entitlements.seats.assign_base",
+                "entitlements.seats.confirm_lease",
+                "entitlements.seats.list_assignments",
+                "entitlements.seats.release_all_user",
+                "entitlements.seats.release_base",
+                "entitlements.seats.resolve_over_quota",
+                "entitlements.seats.revoke_app",
+                "entitlements.seats.transfer_app",
+                "entitlements.snapshot.get",
+                "entitlements.subscription.get_usage"
+            ],
+            "permission_keys": [
+                "entitlements.apps.manage",
+                "entitlements.catalog.view",
+                "entitlements.snapshot.sync",
+                "entitlements.subscription.read"
+            ],
+            "event_consumers": [],
+            "placements": []
+        }
+    },
+    "operations": {
+        "ai_metering.credits.grant_pack": {
+            "operation_id": "ai_metering.credits.grant_pack",
+            "module_slug": "ai-metering",
+            "handler_class": "FlexCrm\\Modules\\AiMetering\\Application\\Actions\\GrantCreditPackAction",
+            "input_class": "FlexCrm\\Modules\\AiMetering\\Application\\Actions\\GrantCreditPackInput",
+            "output_class": "FlexCrm\\Modules\\AiMetering\\Application\\Actions\\GrantCreditPackOutput",
+            "mutation": true,
+            "idempotency_policy": "required_jcs_24h",
+            "hitl_policy": "none",
+            "transactional": true,
+            "default_timeout_ms": 5000,
+            "summary": "Grant purchased AI credit packs into the account ControLLM quota balance.",
+            "rest": null,
+            "wire": null,
+            "mcp": null,
+            "entitlements": [],
+            "permissions": [
+                {
+                    "entityType": null,
+                    "permissionKey": "ai_metering.credits.grant",
+                    "resourceParam": null
+                }
+            ],
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "invoiceId": {
+                        "type": "string"
+                    },
+                    "packQuantity": {
+                        "type": "integer"
+                    },
+                    "packSlotKey": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "packQuantity",
+                    "invoiceId"
+                ],
+                "type": "object"
+            },
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "availableMinor": {
+                        "type": "integer"
+                    },
+                    "capturedMinor": {
+                        "type": "integer"
+                    },
+                    "grantedMinor": {
+                        "type": "integer"
+                    },
+                    "packQuantity": {
+                        "type": "integer"
+                    },
+                    "packSlotKey": {
+                        "type": "string"
+                    },
+                    "reservedMinor": {
+                        "type": "integer"
+                    },
+                    "updatedAt": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "packSlotKey",
+                    "packQuantity",
+                    "grantedMinor",
+                    "reservedMinor",
+                    "capturedMinor",
+                    "availableMinor",
+                    "updatedAt"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:c3e50e0d23157b987e4683f1a802acff71d6cbfa26d6bd89c0163943e5614497"
+        },
+        "ai_metering.rate_cards.list": {
+            "operation_id": "ai_metering.rate_cards.list",
+            "module_slug": "ai-metering",
+            "handler_class": "FlexCrm\\Modules\\AiMetering\\Application\\Queries\\ListRateCardsQuery",
+            "input_class": "FlexCrm\\Modules\\AiMetering\\Application\\Queries\\ListRateCardsInput",
+            "output_class": "FlexCrm\\Modules\\AiMetering\\Application\\Queries\\ListRateCardsOutput",
+            "mutation": false,
+            "idempotency_policy": "none",
+            "hitl_policy": "none",
+            "transactional": false,
+            "default_timeout_ms": 5000,
+            "summary": "List active ControLLM model rate cards and integer minor-unit credit pricing per 1k tokens.",
+            "rest": {
+                "method": "GET",
+                "path": "/api/v1/ai-metering/rate-cards",
+                "version": "v1",
+                "successStatus": 200,
+                "middleware": []
+            },
+            "wire": null,
+            "mcp": null,
+            "entitlements": [],
+            "permissions": [
+                {
+                    "entityType": null,
+                    "permissionKey": "ai_metering.usage.read",
+                    "resourceParam": null
+                }
+            ],
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "providerFilter": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "type": "object"
+            },
+            "output_schema": {
+                "$defs": {
+                    "AiModelRateCardItem": {
+                        "additionalProperties": false,
+                        "properties": {
+                            "cachedInputCreditsPer1kTokensMinor": {
+                                "type": "integer"
+                            },
+                            "effectiveVersion": {
+                                "type": "string"
+                            },
+                            "inputCreditsPer1kTokensMinor": {
+                                "type": "integer"
+                            },
+                            "modelId": {
+                                "type": "string"
+                            },
+                            "outputCreditsPer1kTokensMinor": {
+                                "type": "integer"
+                            },
+                            "provider": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "modelId",
+                            "provider",
+                            "inputCreditsPer1kTokensMinor",
+                            "outputCreditsPer1kTokensMinor",
+                            "cachedInputCreditsPer1kTokensMinor",
+                            "effectiveVersion"
+                        ],
+                        "type": "object"
+                    }
+                },
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "rateCards": {
+                        "items": {
+                            "$ref": "#/$defs/AiModelRateCardItem"
+                        },
+                        "type": "array"
+                    },
+                    "totalCount": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "rateCards",
+                    "totalCount"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:b85a907e9278dd6f32816d12dd0e8e35dfae0270dee54fe5319887c58cca8927"
+        },
+        "ai_metering.reservations.release": {
+            "operation_id": "ai_metering.reservations.release",
+            "module_slug": "ai-metering",
+            "handler_class": "FlexCrm\\Modules\\AiMetering\\Application\\Actions\\ReleaseAiReservationAction",
+            "input_class": "FlexCrm\\Modules\\AiMetering\\Application\\Actions\\ReleaseAiReservationInput",
+            "output_class": "FlexCrm\\Modules\\AiMetering\\Application\\Actions\\ReleaseAiReservationOutput",
+            "mutation": true,
+            "idempotency_policy": "required_jcs_24h",
+            "hitl_policy": "none",
+            "transactional": true,
+            "default_timeout_ms": 5000,
+            "summary": "Release a held AI credit reservation back to available pool on no-effect cancellation.",
+            "rest": null,
+            "wire": {
+                "method": "POST",
+                "path": "/internal/v1/central/ai-metering/release",
+                "allowedCallers": [
+                    "ai",
+                    "central"
+                ],
+                "mutation": true,
+                "minCallerBudgetMs": 201,
+                "minReceiverBudgetMs": 151
+            },
+            "mcp": null,
+            "entitlements": [],
+            "permissions": [
+                {
+                    "entityType": null,
+                    "permissionKey": "wire.central.ai_metering",
+                    "resourceParam": null
+                }
+            ],
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "reason": {
+                        "type": "string"
+                    },
+                    "reservationId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "reservationId"
+                ],
+                "type": "object"
+            },
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "releasedMinor": {
+                        "type": "integer"
+                    },
+                    "reservationId": {
+                        "type": "string"
+                    },
+                    "state": {
+                        "type": "string"
+                    },
+                    "updatedAt": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "reservationId",
+                    "state",
+                    "releasedMinor",
+                    "updatedAt"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:6d74a397f667cdfbc72d1b46a074a4b8fc593915cc06b2d5767edaf754fa18f3"
+        },
+        "ai_metering.reservations.reserve": {
+            "operation_id": "ai_metering.reservations.reserve",
+            "module_slug": "ai-metering",
+            "handler_class": "FlexCrm\\Modules\\AiMetering\\Application\\Actions\\ReserveAiCreditsAction",
+            "input_class": "FlexCrm\\Modules\\AiMetering\\Application\\Actions\\ReserveAiCreditsInput",
+            "output_class": "FlexCrm\\Modules\\AiMetering\\Application\\Actions\\ReserveAiCreditsOutput",
+            "mutation": true,
+            "idempotency_policy": "required_jcs_24h",
+            "hitl_policy": "none",
+            "transactional": true,
+            "default_timeout_ms": 5000,
+            "summary": "Reserve AI credits prior to LLM dispatch with 402 insufficient_credits enforcement.",
+            "rest": null,
+            "wire": {
+                "method": "POST",
+                "path": "/internal/v1/central/ai-metering/reserve",
+                "allowedCallers": [
+                    "ai",
+                    "central"
+                ],
+                "mutation": true,
+                "minCallerBudgetMs": 201,
+                "minReceiverBudgetMs": 151
+            },
+            "mcp": null,
+            "entitlements": [],
+            "permissions": [
+                {
+                    "entityType": null,
+                    "permissionKey": "wire.central.ai_metering",
+                    "resourceParam": null
+                }
+            ],
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "modelId": {
+                        "type": "string"
+                    },
+                    "requestedCreditsMinor": {
+                        "type": "integer"
+                    },
+                    "reservationId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "modelId",
+                    "requestedCreditsMinor"
+                ],
+                "type": "object"
+            },
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "leaseExpiresAt": {
+                        "type": "string"
+                    },
+                    "modelId": {
+                        "type": "string"
+                    },
+                    "reservationId": {
+                        "type": "string"
+                    },
+                    "reservedMinor": {
+                        "type": "integer"
+                    },
+                    "state": {
+                        "type": "string"
+                    },
+                    "updatedAt": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "reservationId",
+                    "modelId",
+                    "state",
+                    "reservedMinor",
+                    "leaseExpiresAt",
+                    "updatedAt"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:fcb72d02c1166cdaef2728e089c8d47d8e0473faf7b4c67291ecb512ee6486ce"
+        },
+        "ai_metering.reservations.settle": {
+            "operation_id": "ai_metering.reservations.settle",
+            "module_slug": "ai-metering",
+            "handler_class": "FlexCrm\\Modules\\AiMetering\\Application\\Actions\\SettleAiUsageAction",
+            "input_class": "FlexCrm\\Modules\\AiMetering\\Application\\Actions\\SettleAiUsageInput",
+            "output_class": "FlexCrm\\Modules\\AiMetering\\Application\\Actions\\SettleAiUsageOutput",
+            "mutation": true,
+            "idempotency_policy": "required_jcs_24h",
+            "hitl_policy": "none",
+            "transactional": true,
+            "default_timeout_ms": 5000,
+            "summary": "Capture actual AI token usage credits and release unused reservation remainder.",
+            "rest": null,
+            "wire": {
+                "method": "POST",
+                "path": "/internal/v1/central/ai-metering/settle",
+                "allowedCallers": [
+                    "ai",
+                    "central"
+                ],
+                "mutation": true,
+                "minCallerBudgetMs": 201,
+                "minReceiverBudgetMs": 151
+            },
+            "mcp": null,
+            "entitlements": [],
+            "permissions": [
+                {
+                    "entityType": null,
+                    "permissionKey": "wire.central.ai_metering",
+                    "resourceParam": null
+                }
+            ],
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "capturedCreditsMinor": {
+                        "type": "integer"
+                    },
+                    "inputTokens": {
+                        "type": "integer"
+                    },
+                    "outputTokens": {
+                        "type": "integer"
+                    },
+                    "receiptSha256": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "reservationId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "reservationId",
+                    "capturedCreditsMinor"
+                ],
+                "type": "object"
+            },
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "capturedMinor": {
+                        "type": "integer"
+                    },
+                    "inputTokens": {
+                        "type": "integer"
+                    },
+                    "outputTokens": {
+                        "type": "integer"
+                    },
+                    "receiptSha256": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "reservationId": {
+                        "type": "string"
+                    },
+                    "reservedMinor": {
+                        "type": "integer"
+                    },
+                    "state": {
+                        "type": "string"
+                    },
+                    "updatedAt": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "reservationId",
+                    "state",
+                    "reservedMinor",
+                    "capturedMinor",
+                    "inputTokens",
+                    "outputTokens",
+                    "updatedAt"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:7b6999da8090a8691b04e4991a4f8d9c57fba8d04fc0f4531bdce7da68483fd6"
+        },
+        "ai_metering.usage.get_balance": {
+            "operation_id": "ai_metering.usage.get_balance",
+            "module_slug": "ai-metering",
+            "handler_class": "FlexCrm\\Modules\\AiMetering\\Application\\Queries\\GetAiCreditBalanceQuery",
+            "input_class": "FlexCrm\\Modules\\AiMetering\\Application\\Queries\\GetAiCreditBalanceInput",
+            "output_class": "FlexCrm\\Modules\\AiMetering\\Application\\Queries\\GetAiCreditBalanceOutput",
+            "mutation": false,
+            "idempotency_policy": "none",
+            "hitl_policy": "none",
+            "transactional": false,
+            "default_timeout_ms": 5000,
+            "summary": "Read current granted, reserved, captured, and available AI credits for the account.",
+            "rest": {
+                "method": "GET",
+                "path": "/api/v1/ai-metering/balance",
+                "version": "v1",
+                "successStatus": 200,
+                "middleware": []
+            },
+            "wire": null,
+            "mcp": null,
+            "entitlements": [],
+            "permissions": [
+                {
+                    "entityType": null,
+                    "permissionKey": "ai_metering.usage.read",
+                    "resourceParam": null
+                }
+            ],
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "includePackMetadata": {
+                        "type": "boolean"
+                    }
+                },
+                "type": "object"
+            },
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "availableMinor": {
+                        "type": "integer"
+                    },
+                    "capturedMinor": {
+                        "type": "integer"
+                    },
+                    "grantedMinor": {
+                        "type": "integer"
+                    },
+                    "reservedMinor": {
+                        "type": "integer"
+                    },
+                    "updatedAt": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "grantedMinor",
+                    "reservedMinor",
+                    "capturedMinor",
+                    "availableMinor",
+                    "updatedAt"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:ec5ea52b003f5be9478ce0c3bdb4a697502eab1d5df073b5a3152c8aac547d2e"
+        },
+        "billing.amendment.create_draft": {
+            "operation_id": "billing.amendment.create_draft",
+            "module_slug": "billing",
+            "handler_class": "FlexCrm\\Modules\\Billing\\Application\\Actions\\CreateAmendmentDraftAction",
+            "input_class": "FlexCrm\\Modules\\Billing\\Application\\Actions\\CreateAmendmentDraftInput",
+            "output_class": "FlexCrm\\Modules\\Billing\\Application\\Actions\\CreateAmendmentDraftOutput",
+            "mutation": true,
+            "idempotency_policy": "required_jcs_24h",
+            "hitl_policy": "required_confirmation_gate",
+            "transactional": true,
+            "default_timeout_ms": 5000,
+            "summary": "Lock a 15-minute pricing quote, create a draft amendment invoice, and return checkout_url (strictly No Auto-Charge).",
+            "rest": {
+                "method": "POST",
+                "path": "/api/v1/billing/subscriptions/amendment-drafts",
+                "version": "v1",
+                "successStatus": 201,
+                "middleware": []
+            },
+            "wire": null,
+            "mcp": {
+                "name": "billing_create_amendment_draft",
+                "description": "Create a subscription amendment draft with a 15-minute locked quote and hosted checkout_url (strictly No Auto-Charge).",
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false,
+                "pinnedDiscovery": false
+            },
+            "entitlements": [],
+            "permissions": [
+                {
+                    "entityType": null,
+                    "permissionKey": "billing.amendment.create_draft",
+                    "resourceParam": null
+                }
+            ],
+            "input_schema": {
+                "$defs": {
+                    "AmendmentQuoteItemSpec": {
+                        "additionalProperties": false,
+                        "properties": {
+                            "flatFeeMinor": {
+                                "type": "integer"
+                            },
+                            "quantity": {
+                                "type": "integer"
+                            },
+                            "revenueRecognition": {
+                                "type": "string"
+                            },
+                            "revenueShareBps": {
+                                "type": "integer"
+                            },
+                            "sellerRef": {
+                                "type": "string"
+                            },
+                            "slotKey": {
+                                "type": "string"
+                            },
+                            "taxCategory": {
+                                "type": "string"
+                            },
+                            "tierMode": {
+                                "type": "string"
+                            },
+                            "trustTier": {
+                                "type": "string"
+                            },
+                            "unitPriceMinor": {
+                                "type": "integer"
+                            }
+                        },
+                        "required": [
+                            "slotKey",
+                            "quantity",
+                            "unitPriceMinor"
+                        ],
+                        "type": "object"
+                    }
+                },
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "baseRevisionId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "billingCycle": {
+                        "type": "string"
+                    },
+                    "buyerKind": {
+                        "type": "string"
+                    },
+                    "catalogVersionId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "currency": {
+                        "type": "string"
+                    },
+                    "items": {
+                        "items": {
+                            "$ref": "#/$defs/AmendmentQuoteItemSpec"
+                        },
+                        "type": "array"
+                    },
+                    "paymentMethod": {
+                        "type": "string"
+                    },
+                    "sellerRef": {
+                        "type": "string"
+                    },
+                    "sellerTaxRegime": {
+                        "type": "string"
+                    },
+                    "softwareRegistryExempt": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "items"
+                ],
+                "type": "object"
+            },
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "autoCharged": {
+                        "type": "boolean"
+                    },
+                    "checkoutUrl": {
+                        "type": "string"
+                    },
+                    "currency": {
+                        "type": "string"
+                    },
+                    "invoiceId": {
+                        "type": "string"
+                    },
+                    "quoteExpiresAt": {
+                        "type": "string"
+                    },
+                    "quoteId": {
+                        "type": "string"
+                    },
+                    "quoteJcsHash": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string"
+                    },
+                    "totalGrossMinor": {
+                        "type": "integer"
+                    },
+                    "totalNetMinor": {
+                        "type": "integer"
+                    },
+                    "totalVatMinor": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "invoiceId",
+                    "quoteId",
+                    "quoteJcsHash",
+                    "status",
+                    "autoCharged",
+                    "checkoutUrl",
+                    "currency",
+                    "totalNetMinor",
+                    "totalVatMinor",
+                    "totalGrossMinor",
+                    "quoteExpiresAt"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:b7eae4a0dc666cf8e41b883b251c9c9fe21f1d497e4ee12c7272c35b1abe0288"
+        },
+        "billing.dunning.handle_past_due_rollback": {
+            "operation_id": "billing.dunning.handle_past_due_rollback",
+            "module_slug": "billing",
+            "handler_class": "FlexCrm\\Modules\\Billing\\Application\\Actions\\HandlePastDueRollbackAction",
+            "input_class": "FlexCrm\\Modules\\Billing\\Application\\Actions\\HandlePastDueRollbackInput",
+            "output_class": "FlexCrm\\Modules\\Billing\\Application\\Actions\\HandlePastDueRollbackOutput",
+            "mutation": true,
+            "idempotency_policy": "required_jcs_24h",
+            "hitl_policy": "none",
+            "transactional": true,
+            "default_timeout_ms": 5000,
+            "summary": "Internal Billium orchestrator action marking a mid-cycle addon invoice overdue and rolling back only that addon revision.",
+            "rest": null,
+            "wire": null,
+            "mcp": null,
+            "entitlements": [],
+            "permissions": [
+                {
+                    "entityType": null,
+                    "permissionKey": "billing.settlement.manage",
+                    "resourceParam": null
+                }
+            ],
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "addonRevisionId": {
+                        "type": "string"
+                    },
+                    "addonSlotKey": {
+                        "type": "string"
+                    },
+                    "invoiceId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "invoiceId",
+                    "addonSlotKey",
+                    "addonRevisionId"
+                ],
+                "type": "object"
+            },
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "addonSlotKey": {
+                        "type": "string"
+                    },
+                    "invoiceId": {
+                        "type": "string"
+                    },
+                    "invoiceStatus": {
+                        "type": "string"
+                    },
+                    "rolledBack": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "invoiceId",
+                    "invoiceStatus",
+                    "addonSlotKey",
+                    "rolledBack"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:e5c3cfb4c205f7592d753e344d26dd917452b2bcd567d6a6d7a18aecefbe0d5a"
+        },
+        "billing.invoices.list": {
+            "operation_id": "billing.invoices.list",
+            "module_slug": "billing",
+            "handler_class": "FlexCrm\\Modules\\Billing\\Application\\Queries\\ListInvoicesQuery",
+            "input_class": "FlexCrm\\Modules\\Billing\\Application\\Queries\\ListInvoicesInput",
+            "output_class": "FlexCrm\\Modules\\Billing\\Application\\Queries\\ListInvoicesOutput",
+            "mutation": false,
+            "idempotency_policy": "none",
+            "hitl_policy": "none",
+            "transactional": false,
+            "default_timeout_ms": 5000,
+            "summary": "List billing invoices and settlement status summaries for the current account.",
+            "rest": {
+                "method": "GET",
+                "path": "/api/v1/billing/invoices",
+                "version": "v1",
+                "successStatus": 200,
+                "middleware": []
+            },
+            "wire": null,
+            "mcp": {
+                "name": "billing_list_invoices",
+                "description": "List account billing invoices, minor-unit net/VAT/gross totals, and settlement status.",
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false,
+                "pinnedDiscovery": false
+            },
+            "entitlements": [],
+            "permissions": [
+                {
+                    "entityType": null,
+                    "permissionKey": "billing.invoices.read",
+                    "resourceParam": null
+                }
+            ],
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "invoiceId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "limit": {
+                        "type": "integer"
+                    },
+                    "statusFilter": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "type": "object"
+            },
+            "output_schema": {
+                "$defs": {
+                    "InvoiceSummaryItem": {
+                        "additionalProperties": false,
+                        "properties": {
+                            "buyerKind": {
+                                "type": "string"
+                            },
+                            "createdAt": {
+                                "type": "string"
+                            },
+                            "currency": {
+                                "type": "string"
+                            },
+                            "dueAt": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "invoiceId": {
+                                "type": "string"
+                            },
+                            "paymentMethod": {
+                                "type": "string"
+                            },
+                            "quoteId": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "sellerRef": {
+                                "type": "string"
+                            },
+                            "settledAt": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "slotKey": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "status": {
+                                "type": "string"
+                            },
+                            "totalGrossMinor": {
+                                "type": "integer"
+                            },
+                            "totalNetMinor": {
+                                "type": "integer"
+                            },
+                            "totalVatMinor": {
+                                "type": "integer"
+                            }
+                        },
+                        "required": [
+                            "invoiceId",
+                            "sellerRef",
+                            "currency",
+                            "status",
+                            "buyerKind",
+                            "paymentMethod",
+                            "totalNetMinor",
+                            "totalVatMinor",
+                            "totalGrossMinor",
+                            "createdAt"
+                        ],
+                        "type": "object"
+                    }
+                },
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "invoices": {
+                        "items": {
+                            "$ref": "#/$defs/InvoiceSummaryItem"
+                        },
+                        "type": "array"
+                    },
+                    "totalCount": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "invoices",
+                    "totalCount"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:229434e798a588b9a12c7f7b5b8279756c74438b03a51857fc55e63907898d8a"
+        },
+        "billing.quote.calculate": {
+            "operation_id": "billing.quote.calculate",
+            "module_slug": "billing",
+            "handler_class": "FlexCrm\\Modules\\Billing\\Application\\Queries\\CalculateQuoteQuery",
+            "input_class": "FlexCrm\\Modules\\Billing\\Application\\Queries\\CalculateQuoteInput",
+            "output_class": "FlexCrm\\Modules\\Billing\\Application\\Queries\\CalculateQuoteOutput",
+            "mutation": false,
+            "idempotency_policy": "none",
+            "hitl_policy": "none",
+            "transactional": false,
+            "default_timeout_ms": 5000,
+            "summary": "Calculate an exact rational Modular Tariff v2 quote with optional 15-minute JCS lock.",
+            "rest": {
+                "method": "POST",
+                "path": "/api/v1/billing/quotes/calculate",
+                "version": "v1",
+                "successStatus": 200,
+                "middleware": []
+            },
+            "wire": null,
+            "mcp": {
+                "name": "tariffs_calculate_quote",
+                "description": "Calculate an exact minor-unit tariff quote across base plans, app slots, discounts, proration, and VAT.",
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false,
+                "pinnedDiscovery": false
+            },
+            "entitlements": [],
+            "permissions": [
+                {
+                    "entityType": null,
+                    "permissionKey": "billing.quote.calculate",
+                    "resourceParam": null
+                }
+            ],
+            "input_schema": {
+                "$defs": {
+                    "QuoteItemSpec": {
+                        "additionalProperties": false,
+                        "properties": {
+                            "flatFeeMinor": {
+                                "type": "integer"
+                            },
+                            "quantity": {
+                                "type": "integer"
+                            },
+                            "revenueRecognition": {
+                                "type": "string"
+                            },
+                            "revenueShareBps": {
+                                "type": "integer"
+                            },
+                            "sellerRef": {
+                                "type": "string"
+                            },
+                            "slotKey": {
+                                "type": "string"
+                            },
+                            "taxCategory": {
+                                "type": "string"
+                            },
+                            "tierMode": {
+                                "type": "string"
+                            },
+                            "trustTier": {
+                                "type": "string"
+                            },
+                            "unitPriceMinor": {
+                                "type": "integer"
+                            }
+                        },
+                        "required": [
+                            "slotKey",
+                            "quantity",
+                            "unitPriceMinor"
+                        ],
+                        "type": "object"
+                    }
+                },
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "baseRevisionId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "billingCycle": {
+                        "type": "string"
+                    },
+                    "catalogVersionId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "currency": {
+                        "type": "string"
+                    },
+                    "items": {
+                        "items": {
+                            "$ref": "#/$defs/QuoteItemSpec"
+                        },
+                        "type": "array"
+                    },
+                    "lockQuote": {
+                        "type": "boolean"
+                    },
+                    "sellerTaxRegime": {
+                        "type": "string"
+                    },
+                    "softwareRegistryExempt": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "items"
+                ],
+                "type": "object"
+            },
+            "output_schema": {
+                "$defs": {
+                    "QuoteLineOutputItem": {
+                        "additionalProperties": false,
+                        "properties": {
+                            "grossMinor": {
+                                "type": "integer"
+                            },
+                            "lineKey": {
+                                "type": "string"
+                            },
+                            "lineKind": {
+                                "type": "string"
+                            },
+                            "netMinor": {
+                                "type": "integer"
+                            },
+                            "quantity": {
+                                "type": "integer"
+                            },
+                            "revenueRecognition": {
+                                "type": "string"
+                            },
+                            "sellerRef": {
+                                "type": "string"
+                            },
+                            "slotKey": {
+                                "type": "string"
+                            },
+                            "taxRegime": {
+                                "type": "string"
+                            },
+                            "vatMinor": {
+                                "type": "integer"
+                            }
+                        },
+                        "required": [
+                            "lineKey",
+                            "slotKey",
+                            "lineKind",
+                            "quantity",
+                            "netMinor",
+                            "vatMinor",
+                            "grossMinor",
+                            "taxRegime",
+                            "revenueRecognition",
+                            "sellerRef"
+                        ],
+                        "type": "object"
+                    }
+                },
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "billingCycle": {
+                        "type": "string"
+                    },
+                    "closingDocumentKind": {
+                        "type": "string"
+                    },
+                    "currency": {
+                        "type": "string"
+                    },
+                    "discountMinor": {
+                        "type": "integer"
+                    },
+                    "expiresAt": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "lines": {
+                        "items": {
+                            "$ref": "#/$defs/QuoteLineOutputItem"
+                        },
+                        "type": "array"
+                    },
+                    "prorationNetMinor": {
+                        "type": "integer"
+                    },
+                    "quoteId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "quoteJcsHash": {
+                        "type": "string"
+                    },
+                    "subtotalNetMinor": {
+                        "type": "integer"
+                    },
+                    "totalGrossMinor": {
+                        "type": "integer"
+                    },
+                    "totalNetMinor": {
+                        "type": "integer"
+                    },
+                    "totalVatMinor": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "quoteJcsHash",
+                    "currency",
+                    "billingCycle",
+                    "closingDocumentKind",
+                    "subtotalNetMinor",
+                    "discountMinor",
+                    "prorationNetMinor",
+                    "totalNetMinor",
+                    "totalVatMinor",
+                    "totalGrossMinor",
+                    "lines"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:1a6545d3e1401ac51fd60943a6abd0763dd4fedac6fa12f5012d6c3d18c907a8"
+        },
+        "billing.refunds.issue_with_freeze": {
+            "operation_id": "billing.refunds.issue_with_freeze",
+            "module_slug": "billing",
+            "handler_class": "FlexCrm\\Modules\\Billing\\Application\\Actions\\IssueRefundWithFreezeAction",
+            "input_class": "FlexCrm\\Modules\\Billing\\Application\\Actions\\IssueRefundWithFreezeInput",
+            "output_class": "FlexCrm\\Modules\\Billing\\Application\\Actions\\IssueRefundWithFreezeOutput",
+            "mutation": true,
+            "idempotency_policy": "required_jcs_24h",
+            "hitl_policy": "none",
+            "transactional": true,
+            "default_timeout_ms": 5000,
+            "summary": "Internal Billium orchestrator action issuing a fiscal refund strictly after verifying grant freeze and AI credit balance.",
+            "rest": null,
+            "wire": null,
+            "mcp": null,
+            "entitlements": [],
+            "permissions": [
+                {
+                    "entityType": null,
+                    "permissionKey": "billing.settlement.manage",
+                    "resourceParam": null
+                }
+            ],
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "grantId": {
+                        "type": "string"
+                    },
+                    "invoiceId": {
+                        "type": "string"
+                    },
+                    "refundAiCreditsMinor": {
+                        "type": "integer"
+                    },
+                    "refundCommandId": {
+                        "type": "string"
+                    },
+                    "refundGrossMinor": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "invoiceId",
+                    "grantId",
+                    "refundCommandId",
+                    "refundGrossMinor"
+                ],
+                "type": "object"
+            },
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "edoDocument": {
+                        "type": "string"
+                    },
+                    "invoiceId": {
+                        "type": "string"
+                    },
+                    "receiptStage": {
+                        "type": "string"
+                    },
+                    "refundCommandId": {
+                        "type": "string"
+                    },
+                    "refundGrossMinor": {
+                        "type": "integer"
+                    },
+                    "status": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "invoiceId",
+                    "refundCommandId",
+                    "refundGrossMinor",
+                    "receiptStage",
+                    "edoDocument",
+                    "status"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:cb9e73c066bd0fdc475802ff822c852257e806cc6740a415a11104e8b63ee139"
+        },
+        "billing.settlement.finalize_payment": {
+            "operation_id": "billing.settlement.finalize_payment",
+            "module_slug": "billing",
+            "handler_class": "FlexCrm\\Modules\\Billing\\Application\\Actions\\FinalizePaymentSettlementAction",
+            "input_class": "FlexCrm\\Modules\\Billing\\Application\\Actions\\FinalizePaymentSettlementInput",
+            "output_class": "FlexCrm\\Modules\\Billing\\Application\\Actions\\FinalizePaymentSettlementOutput",
+            "mutation": true,
+            "idempotency_policy": "required_jcs_24h",
+            "hitl_policy": "none",
+            "transactional": true,
+            "default_timeout_ms": 5000,
+            "summary": "Internal Billium orchestrator action to consume a locked quote, settle AR invoice, and emit SubledgerJournalReadyV1.",
+            "rest": null,
+            "wire": null,
+            "mcp": null,
+            "entitlements": [],
+            "permissions": [
+                {
+                    "entityType": null,
+                    "permissionKey": "billing.settlement.manage",
+                    "resourceParam": null
+                }
+            ],
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "assignmentRevisionId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "buyerKind": {
+                        "type": "string"
+                    },
+                    "currentBaseRevisionId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "environment": {
+                        "type": "string"
+                    },
+                    "expectedJcsHash": {
+                        "type": "string"
+                    },
+                    "paymentMethod": {
+                        "type": "string"
+                    },
+                    "quoteId": {
+                        "type": "string"
+                    },
+                    "sellerRef": {
+                        "type": "string"
+                    },
+                    "slotKey": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "quoteId",
+                    "expectedJcsHash"
+                ],
+                "type": "object"
+            },
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "invoiceId": {
+                        "type": "string"
+                    },
+                    "orderGroupCount": {
+                        "type": "integer"
+                    },
+                    "quoteId": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string"
+                    },
+                    "subledgerEventType": {
+                        "type": "string"
+                    },
+                    "totalGrossMinor": {
+                        "type": "integer"
+                    },
+                    "totalNetMinor": {
+                        "type": "integer"
+                    },
+                    "totalVatMinor": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "invoiceId",
+                    "quoteId",
+                    "status",
+                    "totalNetMinor",
+                    "totalVatMinor",
+                    "totalGrossMinor",
+                    "orderGroupCount",
+                    "subledgerEventType"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:49cca3f11027c789c830c716438b39ed85a75f4ec5531393f775dfd675cd30c7"
+        },
+        "entitlements.catalog.get": {
+            "operation_id": "entitlements.catalog.get",
+            "module_slug": "entitlements",
+            "handler_class": "FlexCrm\\Modules\\Entitlements\\Application\\Queries\\GetCatalogQuery",
+            "input_class": "FlexCrm\\Modules\\Entitlements\\Application\\Queries\\GetCatalogInput",
+            "output_class": "FlexCrm\\Modules\\Entitlements\\Application\\Queries\\GetCatalogOutput",
+            "mutation": false,
+            "idempotency_policy": "none",
+            "hitl_policy": "none",
+            "transactional": false,
+            "default_timeout_ms": 5000,
+            "summary": "Get the published Modular Tariff v2 catalog of base plans, app slots, editions, and price bands.",
+            "rest": {
+                "method": "GET",
+                "path": "/api/v1/entitlements/catalog",
+                "version": "v1",
+                "successStatus": 200,
+                "middleware": []
+            },
+            "wire": null,
+            "mcp": {
+                "name": "tariffs_get_catalog",
+                "description": "Read the published modular tariff catalog including base plans, app slots, addons, and price tiers.",
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false,
+                "pinnedDiscovery": false
+            },
+            "entitlements": [],
+            "permissions": [
+                {
+                    "entityType": null,
+                    "permissionKey": "entitlements.catalog.view",
+                    "resourceParam": null
+                }
+            ],
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "slotKey": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "versionNumber": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ]
+                    }
+                },
+                "type": "object"
+            },
+            "output_schema": {
+                "$defs": {
+                    "CatalogComponentItem": {
+                        "additionalProperties": false,
+                        "properties": {
+                            "availabilityStatus": {
+                                "type": "string"
+                            },
+                            "componentKind": {
+                                "type": "string"
+                            },
+                            "editions": {
+                                "items": {
+                                    "$ref": "#/$defs/CatalogEditionItem"
+                                },
+                                "type": "array"
+                            },
+                            "licensingMode": {
+                                "type": "string"
+                            },
+                            "revenueRecognition": {
+                                "type": "string"
+                            },
+                            "seatDependency": {
+                                "type": "string"
+                            },
+                            "slotKey": {
+                                "type": "string"
+                            },
+                            "taxCategory": {
+                                "type": "string"
+                            },
+                            "titleRu": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "slotKey",
+                            "componentKind",
+                            "titleRu",
+                            "licensingMode",
+                            "seatDependency",
+                            "taxCategory",
+                            "revenueRecognition",
+                            "availabilityStatus",
+                            "editions"
+                        ],
+                        "type": "object"
+                    },
+                    "CatalogEditionItem": {
+                        "additionalProperties": false,
+                        "properties": {
+                            "billingCycles": {
+                                "items": {
+                                    "type": "string"
+                                },
+                                "type": "array"
+                            },
+                            "currency": {
+                                "type": "string"
+                            },
+                            "editionCode": {
+                                "type": "string"
+                            },
+                            "features": {
+                                "additionalProperties": {
+                                    "type": "boolean"
+                                },
+                                "type": "object"
+                            },
+                            "flatFeeMinor": {
+                                "type": "integer"
+                            },
+                            "maxQty": {
+                                "type": [
+                                    "integer",
+                                    "null"
+                                ]
+                            },
+                            "minQty": {
+                                "type": "integer"
+                            },
+                            "priceBands": {
+                                "items": {
+                                    "$ref": "#/$defs/CatalogPriceBandItem"
+                                },
+                                "type": "array"
+                            },
+                            "tierMode": {
+                                "type": "string"
+                            },
+                            "unitStep": {
+                                "type": "integer"
+                            }
+                        },
+                        "required": [
+                            "editionCode",
+                            "currency",
+                            "billingCycles",
+                            "flatFeeMinor",
+                            "tierMode",
+                            "minQty",
+                            "unitStep",
+                            "features",
+                            "priceBands"
+                        ],
+                        "type": "object"
+                    },
+                    "CatalogPriceBandItem": {
+                        "additionalProperties": false,
+                        "properties": {
+                            "bandRange": {
+                                "type": "string"
+                            },
+                            "maxQty": {
+                                "type": [
+                                    "integer",
+                                    "null"
+                                ]
+                            },
+                            "minQty": {
+                                "type": "integer"
+                            },
+                            "unitPriceMinor": {
+                                "type": "integer"
+                            }
+                        },
+                        "required": [
+                            "bandRange",
+                            "minQty",
+                            "unitPriceMinor"
+                        ],
+                        "type": "object"
+                    }
+                },
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "components": {
+                        "items": {
+                            "$ref": "#/$defs/CatalogComponentItem"
+                        },
+                        "type": "array"
+                    },
+                    "manifestSha256": {
+                        "type": "string"
+                    },
+                    "schemaVersion": {
+                        "type": "string"
+                    },
+                    "versionNumber": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "versionNumber",
+                    "schemaVersion",
+                    "manifestSha256",
+                    "components"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:05752fa6defbb34b0ed0b4422ca257371350c1ef5d84b46adcede4439685f246"
+        },
+        "entitlements.seats.assign_app": {
+            "operation_id": "entitlements.seats.assign_app",
+            "module_slug": "entitlements",
+            "handler_class": "FlexCrm\\Modules\\Entitlements\\Application\\Actions\\AssignAppSeatAction",
+            "input_class": "FlexCrm\\Modules\\Entitlements\\Application\\Actions\\AssignAppSeatInput",
+            "output_class": "FlexCrm\\Modules\\Entitlements\\Application\\Actions\\AssignAppSeatOutput",
+            "mutation": true,
+            "idempotency_policy": "required_jcs_24h",
+            "hitl_policy": "required_confirmation_gate",
+            "transactional": true,
+            "default_timeout_ms": 5000,
+            "summary": "Assign a personal AppSeat to a user with serialized custody lock and Ed25519 proof.",
+            "rest": {
+                "method": "POST",
+                "path": "/api/v1/entitlements/seats/assign",
+                "version": "v1",
+                "successStatus": 200,
+                "middleware": []
+            },
+            "wire": {
+                "method": "POST",
+                "path": "/internal/v1/central/seats/assign",
+                "allowedCallers": [
+                    "ai",
+                    "crm"
+                ],
+                "mutation": true,
+                "minCallerBudgetMs": 201,
+                "minReceiverBudgetMs": 151
+            },
+            "mcp": {
+                "name": "tariffs_assign_app_seat",
+                "description": "Assign an application seat slot to a user under serialized custody and ConfirmationGate protection.",
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false,
+                "pinnedDiscovery": false
+            },
+            "entitlements": [],
+            "permissions": [
+                {
+                    "entityType": null,
+                    "permissionKey": "org.seats.manage",
+                    "resourceParam": null
+                }
+            ],
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "reservationKey": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "slotKey": {
+                        "type": "string"
+                    },
+                    "targetUserId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "targetUserId",
+                    "slotKey"
+                ],
+                "type": "object"
+            },
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "allocationId": {
+                        "type": "string"
+                    },
+                    "custodyProofBase64": {
+                        "type": "string"
+                    },
+                    "idempotentReplay": {
+                        "type": "boolean"
+                    },
+                    "leaseTtlSeconds": {
+                        "type": "integer"
+                    },
+                    "poolEpoch": {
+                        "type": "integer"
+                    },
+                    "seatOrdinal": {
+                        "type": "integer"
+                    },
+                    "signingKid": {
+                        "type": "string"
+                    },
+                    "slotKey": {
+                        "type": "string"
+                    },
+                    "state": {
+                        "type": "string"
+                    },
+                    "userId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "allocationId",
+                    "slotKey",
+                    "userId",
+                    "seatOrdinal",
+                    "state",
+                    "poolEpoch",
+                    "custodyProofBase64",
+                    "signingKid",
+                    "leaseTtlSeconds",
+                    "idempotentReplay"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:757aa68add4545ea74216299c10d0a9a60e2c08176e59b7ebf2aa0e3b490e261"
+        },
+        "entitlements.seats.assign_base": {
+            "operation_id": "entitlements.seats.assign_base",
+            "module_slug": "entitlements",
+            "handler_class": "FlexCrm\\Modules\\Entitlements\\Application\\Actions\\AssignBaseSeatAction",
+            "input_class": "FlexCrm\\Modules\\Entitlements\\Application\\Actions\\AssignBaseSeatInput",
+            "output_class": "FlexCrm\\Modules\\Entitlements\\Application\\Actions\\AssignBaseSeatOutput",
+            "mutation": true,
+            "idempotency_policy": "required_jcs_24h",
+            "hitl_policy": "none",
+            "transactional": true,
+            "default_timeout_ms": 5000,
+            "summary": "Assign a plan:base seat with a 30s reserved lease and signed custody proof.",
+            "rest": null,
+            "wire": {
+                "method": "POST",
+                "path": "/internal/v1/central/seats/assign-base",
+                "allowedCallers": [
+                    "central",
+                    "crm"
+                ],
+                "mutation": true,
+                "minCallerBudgetMs": 201,
+                "minReceiverBudgetMs": 151
+            },
+            "mcp": null,
+            "entitlements": [],
+            "permissions": [
+                {
+                    "entityType": null,
+                    "permissionKey": "wire.central.seats_allocate",
+                    "resourceParam": null
+                }
+            ],
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "reservationKey": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "targetUserId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "targetUserId"
+                ],
+                "type": "object"
+            },
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "allocationId": {
+                        "type": "string"
+                    },
+                    "custodyProofBase64": {
+                        "type": "string"
+                    },
+                    "idempotentReplay": {
+                        "type": "boolean"
+                    },
+                    "leaseTtlSeconds": {
+                        "type": "integer"
+                    },
+                    "poolEpoch": {
+                        "type": "integer"
+                    },
+                    "seatOrdinal": {
+                        "type": "integer"
+                    },
+                    "signingKid": {
+                        "type": "string"
+                    },
+                    "slotKey": {
+                        "type": "string"
+                    },
+                    "state": {
+                        "type": "string"
+                    },
+                    "userId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "allocationId",
+                    "slotKey",
+                    "userId",
+                    "seatOrdinal",
+                    "state",
+                    "poolEpoch",
+                    "custodyProofBase64",
+                    "signingKid",
+                    "leaseTtlSeconds",
+                    "idempotentReplay"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:07aa5e7c2c2a7fa6cb9153b365b7e8475f1c0246dc70e903cc635a3516025771"
+        },
+        "entitlements.seats.confirm_lease": {
+            "operation_id": "entitlements.seats.confirm_lease",
+            "module_slug": "entitlements",
+            "handler_class": "FlexCrm\\Modules\\Entitlements\\Application\\Actions\\ConfirmSeatLeaseAction",
+            "input_class": "FlexCrm\\Modules\\Entitlements\\Application\\Actions\\ConfirmSeatLeaseInput",
+            "output_class": "FlexCrm\\Modules\\Entitlements\\Application\\Actions\\ConfirmSeatLeaseOutput",
+            "mutation": true,
+            "idempotency_policy": "required_jcs_24h",
+            "hitl_policy": "none",
+            "transactional": true,
+            "default_timeout_ms": 5000,
+            "summary": "Confirm a 30s reserved_lease seat allocation after Tenant Plane Tx1 commit.",
+            "rest": null,
+            "wire": {
+                "method": "POST",
+                "path": "/internal/v1/central/seats/confirm-lease",
+                "allowedCallers": [
+                    "central",
+                    "crm"
+                ],
+                "mutation": true,
+                "minCallerBudgetMs": 201,
+                "minReceiverBudgetMs": 151
+            },
+            "mcp": null,
+            "entitlements": [],
+            "permissions": [
+                {
+                    "entityType": null,
+                    "permissionKey": "wire.central.seats_allocate",
+                    "resourceParam": null
+                }
+            ],
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "allocationId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "allocationId"
+                ],
+                "type": "object"
+            },
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "allocationId": {
+                        "type": "string"
+                    },
+                    "poolEpoch": {
+                        "type": "integer"
+                    },
+                    "slotKey": {
+                        "type": "string"
+                    },
+                    "state": {
+                        "type": "string"
+                    },
+                    "userId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "allocationId",
+                    "slotKey",
+                    "userId",
+                    "state",
+                    "poolEpoch"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:8ada26bca3ab32a8b08281ec966f0590f62ea87ba63c5985785dbe08b21b4376"
+        },
+        "entitlements.seats.list_assignments": {
+            "operation_id": "entitlements.seats.list_assignments",
+            "module_slug": "entitlements",
+            "handler_class": "FlexCrm\\Modules\\Entitlements\\Application\\Queries\\ListAppSeatAssignmentsQuery",
+            "input_class": "FlexCrm\\Modules\\Entitlements\\Application\\Queries\\ListAppSeatAssignmentsInput",
+            "output_class": "FlexCrm\\Modules\\Entitlements\\Application\\Queries\\ListAppSeatAssignmentsOutput",
+            "mutation": false,
+            "idempotency_policy": "none",
+            "hitl_policy": "none",
+            "transactional": false,
+            "default_timeout_ms": 5000,
+            "summary": "List live AppSeat assignments across seat pools for the account.",
+            "rest": {
+                "method": "GET",
+                "path": "/api/v1/entitlements/seats",
+                "version": "v1",
+                "successStatus": 200,
+                "middleware": []
+            },
+            "wire": null,
+            "mcp": {
+                "name": "tariffs_list_app_seat_assignments",
+                "description": "List live per-user AppSeat assignments, seat ordinals, pin flags, and pool epochs.",
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false,
+                "pinnedDiscovery": false
+            },
+            "entitlements": [],
+            "permissions": [
+                {
+                    "entityType": null,
+                    "permissionKey": "org.seats.read",
+                    "resourceParam": null
+                }
+            ],
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "slotKey": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "targetUserId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "type": "object"
+            },
+            "output_schema": {
+                "$defs": {
+                    "AppSeatAssignmentItem": {
+                        "additionalProperties": false,
+                        "properties": {
+                            "allocationId": {
+                                "type": "string"
+                            },
+                            "assignedBy": {
+                                "type": "string"
+                            },
+                            "isPinned": {
+                                "type": "boolean"
+                            },
+                            "poolEpoch": {
+                                "type": "integer"
+                            },
+                            "seatOrdinal": {
+                                "type": "integer"
+                            },
+                            "slotKey": {
+                                "type": "string"
+                            },
+                            "state": {
+                                "type": "string"
+                            },
+                            "userId": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "allocationId",
+                            "slotKey",
+                            "userId",
+                            "seatOrdinal",
+                            "state",
+                            "isPinned",
+                            "poolEpoch",
+                            "assignedBy"
+                        ],
+                        "type": "object"
+                    }
+                },
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "assignments": {
+                        "items": {
+                            "$ref": "#/$defs/AppSeatAssignmentItem"
+                        },
+                        "type": "array"
+                    },
+                    "totalCount": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "assignments",
+                    "totalCount"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:9f1d3ec02202eedda5ddbd76ca2d549a864150f19f02b131ee7d4ad055c9f8af"
+        },
+        "entitlements.seats.release_all_user": {
+            "operation_id": "entitlements.seats.release_all_user",
+            "module_slug": "entitlements",
+            "handler_class": "FlexCrm\\Modules\\Entitlements\\Application\\Actions\\ReleaseAllUserSeatsAction",
+            "input_class": "FlexCrm\\Modules\\Entitlements\\Application\\Actions\\ReleaseAllUserSeatsInput",
+            "output_class": "FlexCrm\\Modules\\Entitlements\\Application\\Actions\\ReleaseAllUserSeatsOutput",
+            "mutation": true,
+            "idempotency_policy": "required_jcs_24h",
+            "hitl_policy": "none",
+            "transactional": true,
+            "default_timeout_ms": 5000,
+            "summary": "Atomically release all app seats and plan:base seat held by a terminated or revoked user.",
+            "rest": null,
+            "wire": {
+                "method": "POST",
+                "path": "/internal/v1/central/seats/release-all",
+                "allowedCallers": [
+                    "central",
+                    "crm"
+                ],
+                "mutation": true,
+                "minCallerBudgetMs": 201,
+                "minReceiverBudgetMs": 151
+            },
+            "mcp": null,
+            "entitlements": [],
+            "permissions": [
+                {
+                    "entityType": null,
+                    "permissionKey": "wire.central.seats_allocate",
+                    "resourceParam": null
+                }
+            ],
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "reason": {
+                        "type": "string"
+                    },
+                    "targetUserId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "targetUserId"
+                ],
+                "type": "object"
+            },
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "promotedCount": {
+                        "type": "integer"
+                    },
+                    "releasedCount": {
+                        "type": "integer"
+                    },
+                    "releasedSlotKeys": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array"
+                    },
+                    "userId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "userId",
+                    "releasedCount",
+                    "promotedCount",
+                    "releasedSlotKeys"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:7982d56c194d79ca8d96eb07ce931cca1da7ea203efa49f86b9732b3bb940aa7"
+        },
+        "entitlements.seats.release_base": {
+            "operation_id": "entitlements.seats.release_base",
+            "module_slug": "entitlements",
+            "handler_class": "FlexCrm\\Modules\\Entitlements\\Application\\Actions\\ReleaseBaseSeatAction",
+            "input_class": "FlexCrm\\Modules\\Entitlements\\Application\\Actions\\ReleaseBaseSeatInput",
+            "output_class": "FlexCrm\\Modules\\Entitlements\\Application\\Actions\\ReleaseBaseSeatOutput",
+            "mutation": true,
+            "idempotency_policy": "required_jcs_24h",
+            "hitl_policy": "none",
+            "transactional": true,
+            "default_timeout_ms": 5000,
+            "summary": "Release a plan:base seat when no dependent app seats remain attached.",
+            "rest": null,
+            "wire": {
+                "method": "POST",
+                "path": "/internal/v1/central/seats/release-base",
+                "allowedCallers": [
+                    "central",
+                    "crm"
+                ],
+                "mutation": true,
+                "minCallerBudgetMs": 201,
+                "minReceiverBudgetMs": 151
+            },
+            "mcp": null,
+            "entitlements": [],
+            "permissions": [
+                {
+                    "entityType": null,
+                    "permissionKey": "wire.central.seats_allocate",
+                    "resourceParam": null
+                }
+            ],
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "reason": {
+                        "type": "string"
+                    },
+                    "targetUserId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "targetUserId"
+                ],
+                "type": "object"
+            },
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "assignedSeats": {
+                        "type": "integer"
+                    },
+                    "poolEpoch": {
+                        "type": "integer"
+                    },
+                    "promotedCount": {
+                        "type": "integer"
+                    },
+                    "releasedAllocationId": {
+                        "type": "string"
+                    },
+                    "slotKey": {
+                        "type": "string"
+                    },
+                    "userId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "releasedAllocationId",
+                    "slotKey",
+                    "userId",
+                    "poolEpoch",
+                    "assignedSeats",
+                    "promotedCount"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:e909063efaaf930ab3899701bb18a10aa49ee18f458c1e33eabdbbf4a44e9529"
+        },
+        "entitlements.seats.resolve_over_quota": {
+            "operation_id": "entitlements.seats.resolve_over_quota",
+            "module_slug": "entitlements",
+            "handler_class": "FlexCrm\\Modules\\Entitlements\\Application\\Actions\\ResolveOverQuotaSeatsAction",
+            "input_class": "FlexCrm\\Modules\\Entitlements\\Application\\Actions\\ResolveOverQuotaSeatsInput",
+            "output_class": "FlexCrm\\Modules\\Entitlements\\Application\\Actions\\ResolveOverQuotaSeatsOutput",
+            "mutation": true,
+            "idempotency_policy": "required_jcs_24h",
+            "hitl_policy": "required_confirmation_gate",
+            "transactional": true,
+            "default_timeout_ms": 5000,
+            "summary": "Resolve over-quota seats by pinning priority holders and/or releasing excess assignments.",
+            "rest": {
+                "method": "POST",
+                "path": "/api/v1/entitlements/seats/resolve-over-quota",
+                "version": "v1",
+                "successStatus": 200,
+                "middleware": []
+            },
+            "wire": null,
+            "mcp": {
+                "name": "tariffs_resolve_over_quota_seats",
+                "description": "Resolve over-quota seat pools by pinning retained users or releasing excess seats.",
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false,
+                "pinnedDiscovery": false
+            },
+            "entitlements": [],
+            "permissions": [
+                {
+                    "entityType": null,
+                    "permissionKey": "org.seats.manage",
+                    "resourceParam": null
+                }
+            ],
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "enforceGraceNow": {
+                        "type": "boolean"
+                    },
+                    "pinAllocationIds": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array"
+                    },
+                    "releaseUserIds": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array"
+                    },
+                    "slotKey": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "slotKey"
+                ],
+                "type": "object"
+            },
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "assignedSeats": {
+                        "type": "integer"
+                    },
+                    "graceExcessSeats": {
+                        "type": "integer"
+                    },
+                    "pinnedCount": {
+                        "type": "integer"
+                    },
+                    "poolEpoch": {
+                        "type": "integer"
+                    },
+                    "poolState": {
+                        "type": "string"
+                    },
+                    "purchasedSeats": {
+                        "type": "integer"
+                    },
+                    "releasedCount": {
+                        "type": "integer"
+                    },
+                    "slotKey": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "slotKey",
+                    "pinnedCount",
+                    "releasedCount",
+                    "poolState",
+                    "purchasedSeats",
+                    "assignedSeats",
+                    "graceExcessSeats",
+                    "poolEpoch"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:6f19578703f3222916db979c1892d2d318fa647145e4b1ed6ccbd7da6de0f1f8"
+        },
+        "entitlements.seats.revoke_app": {
+            "operation_id": "entitlements.seats.revoke_app",
+            "module_slug": "entitlements",
+            "handler_class": "FlexCrm\\Modules\\Entitlements\\Application\\Actions\\RevokeAppSeatAction",
+            "input_class": "FlexCrm\\Modules\\Entitlements\\Application\\Actions\\RevokeAppSeatInput",
+            "output_class": "FlexCrm\\Modules\\Entitlements\\Application\\Actions\\RevokeAppSeatOutput",
+            "mutation": true,
+            "idempotency_policy": "required_jcs_24h",
+            "hitl_policy": "required_confirmation_gate",
+            "transactional": true,
+            "default_timeout_ms": 5000,
+            "summary": "Revoke a user AppSeat, bump pool_epoch, and re-sign live custody proofs.",
+            "rest": {
+                "method": "POST",
+                "path": "/api/v1/entitlements/seats/revoke",
+                "version": "v1",
+                "successStatus": 200,
+                "middleware": []
+            },
+            "wire": {
+                "method": "POST",
+                "path": "/internal/v1/central/seats/revoke",
+                "allowedCallers": [
+                    "ai",
+                    "crm"
+                ],
+                "mutation": true,
+                "minCallerBudgetMs": 201,
+                "minReceiverBudgetMs": 151
+            },
+            "mcp": {
+                "name": "tariffs_revoke_app_seat",
+                "description": "Revoke a user application seat, increment pool_epoch, and re-sign remaining custody proofs.",
+                "readOnlyHint": false,
+                "destructiveHint": true,
+                "idempotentHint": false,
+                "openWorldHint": false,
+                "pinnedDiscovery": false
+            },
+            "entitlements": [],
+            "permissions": [
+                {
+                    "entityType": null,
+                    "permissionKey": "org.seats.manage",
+                    "resourceParam": null
+                }
+            ],
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "reason": {
+                        "type": "string"
+                    },
+                    "slotKey": {
+                        "type": "string"
+                    },
+                    "targetUserId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "targetUserId",
+                    "slotKey"
+                ],
+                "type": "object"
+            },
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "assignedSeats": {
+                        "type": "integer"
+                    },
+                    "poolEpoch": {
+                        "type": "integer"
+                    },
+                    "promotedCount": {
+                        "type": "integer"
+                    },
+                    "releasedAllocationId": {
+                        "type": "string"
+                    },
+                    "slotKey": {
+                        "type": "string"
+                    },
+                    "userId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "releasedAllocationId",
+                    "slotKey",
+                    "userId",
+                    "poolEpoch",
+                    "assignedSeats",
+                    "promotedCount"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:45c57ddce04197f4e64adfde63ba09f121374668fd17ccf7c6dd005e8d8e12ce"
+        },
+        "entitlements.seats.transfer_app": {
+            "operation_id": "entitlements.seats.transfer_app",
+            "module_slug": "entitlements",
+            "handler_class": "FlexCrm\\Modules\\Entitlements\\Application\\Actions\\TransferAppSeatAction",
+            "input_class": "FlexCrm\\Modules\\Entitlements\\Application\\Actions\\TransferAppSeatInput",
+            "output_class": "FlexCrm\\Modules\\Entitlements\\Application\\Actions\\TransferAppSeatOutput",
+            "mutation": true,
+            "idempotency_policy": "required_jcs_24h",
+            "hitl_policy": "required_confirmation_gate",
+            "transactional": true,
+            "default_timeout_ms": 5000,
+            "summary": "Atomically transfer an AppSeat between two users at full pool capacity preserving seat_ordinal.",
+            "rest": {
+                "method": "POST",
+                "path": "/api/v1/entitlements/seats/transfer",
+                "version": "v1",
+                "successStatus": 200,
+                "middleware": []
+            },
+            "wire": {
+                "method": "POST",
+                "path": "/internal/v1/central/seats/transfer",
+                "allowedCallers": [
+                    "ai",
+                    "crm"
+                ],
+                "mutation": true,
+                "minCallerBudgetMs": 201,
+                "minReceiverBudgetMs": 151
+            },
+            "mcp": {
+                "name": "tariffs_transfer_app_seat",
+                "description": "Atomically transfer an application seat from one user to another preserving seat_ordinal with zero gap.",
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false,
+                "pinnedDiscovery": false
+            },
+            "entitlements": [],
+            "permissions": [
+                {
+                    "entityType": null,
+                    "permissionKey": "org.seats.manage",
+                    "resourceParam": null
+                }
+            ],
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "fromUserId": {
+                        "type": "string"
+                    },
+                    "reservationKey": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "slotKey": {
+                        "type": "string"
+                    },
+                    "toUserId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "fromUserId",
+                    "toUserId",
+                    "slotKey"
+                ],
+                "type": "object"
+            },
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "custodyProofBase64": {
+                        "type": "string"
+                    },
+                    "fromUserId": {
+                        "type": "string"
+                    },
+                    "idempotentReplay": {
+                        "type": "boolean"
+                    },
+                    "leaseTtlSeconds": {
+                        "type": "integer"
+                    },
+                    "newAllocationId": {
+                        "type": "string"
+                    },
+                    "poolEpoch": {
+                        "type": "integer"
+                    },
+                    "releasedAllocationId": {
+                        "type": "string"
+                    },
+                    "slotKey": {
+                        "type": "string"
+                    },
+                    "toUserId": {
+                        "type": "string"
+                    },
+                    "transferredOrdinal": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "newAllocationId",
+                    "releasedAllocationId",
+                    "slotKey",
+                    "fromUserId",
+                    "toUserId",
+                    "transferredOrdinal",
+                    "poolEpoch",
+                    "custodyProofBase64",
+                    "leaseTtlSeconds",
+                    "idempotentReplay"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:e95481e1acd76fd75815d3a19de19545f493d9c74f3fef98cfd5044c85a3841e"
+        },
+        "entitlements.snapshot.get": {
+            "operation_id": "entitlements.snapshot.get",
+            "module_slug": "entitlements",
+            "handler_class": "FlexCrm\\Modules\\Entitlements\\Application\\Queries\\GetEntitlementSnapshotQuery",
+            "input_class": "FlexCrm\\Modules\\Entitlements\\Application\\Queries\\GetEntitlementSnapshotInput",
+            "output_class": "FlexCrm\\Modules\\Entitlements\\Application\\Queries\\GetEntitlementSnapshotOutput",
+            "mutation": false,
+            "idempotency_policy": "none",
+            "hitl_policy": "none",
+            "transactional": false,
+            "default_timeout_ms": 5000,
+            "summary": "Fetch the signed Ed25519 EntitlementSnapshot v2 for an account over Wire.",
+            "rest": null,
+            "wire": {
+                "method": "POST",
+                "path": "/internal/v1/central/entitlements/snapshot",
+                "allowedCallers": [
+                    "ai",
+                    "crm",
+                    "feed",
+                    "files",
+                    "messenger"
+                ],
+                "mutation": false,
+                "minCallerBudgetMs": 201,
+                "minReceiverBudgetMs": 151
+            },
+            "mcp": null,
+            "entitlements": [],
+            "permissions": [
+                {
+                    "entityType": null,
+                    "permissionKey": "wire.central.entitlements_sync",
+                    "resourceParam": null
+                }
+            ],
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "minimumEpoch": {
+                        "type": "integer"
+                    },
+                    "spaceId": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "expiresAt": {
+                        "type": "string"
+                    },
+                    "issuedAt": {
+                        "type": "string"
+                    },
+                    "keyId": {
+                        "type": "string"
+                    },
+                    "payloadJcs": {
+                        "type": "string"
+                    },
+                    "remainingBudgetMs": {
+                        "type": "integer"
+                    },
+                    "signatureEd25519": {
+                        "type": "string"
+                    },
+                    "staleUntil": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "payloadJcs",
+                    "signatureEd25519",
+                    "keyId",
+                    "issuedAt",
+                    "expiresAt",
+                    "staleUntil",
+                    "remainingBudgetMs"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:99881a10cbbed281ca1e5651a2203dcade6fd3e04b0a7d8e12a0ab96e01048f4"
+        },
+        "entitlements.subscription.get_usage": {
+            "operation_id": "entitlements.subscription.get_usage",
+            "module_slug": "entitlements",
+            "handler_class": "FlexCrm\\Modules\\Entitlements\\Application\\Queries\\GetSubscriptionUsageQuery",
+            "input_class": "FlexCrm\\Modules\\Entitlements\\Application\\Queries\\GetSubscriptionUsageInput",
+            "output_class": "FlexCrm\\Modules\\Entitlements\\Application\\Queries\\GetSubscriptionUsageOutput",
+            "mutation": false,
+            "idempotency_policy": "none",
+            "hitl_policy": "none",
+            "transactional": false,
+            "default_timeout_ms": 5000,
+            "summary": "Read active subscription seat pools, purchased vs assigned seats, grace state, and epochs.",
+            "rest": {
+                "method": "GET",
+                "path": "/api/v1/entitlements/subscription/usage",
+                "version": "v1",
+                "successStatus": 200,
+                "middleware": []
+            },
+            "wire": null,
+            "mcp": {
+                "name": "tariffs_get_subscription_usage",
+                "description": "Read current account subscription seat pool usage, purchased quotas, and over-quota grace status.",
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false,
+                "pinnedDiscovery": false
+            },
+            "entitlements": [],
+            "permissions": [
+                {
+                    "entityType": null,
+                    "permissionKey": "entitlements.subscription.read",
+                    "resourceParam": null
+                }
+            ],
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "slotKey": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "type": "object"
+            },
+            "output_schema": {
+                "$defs": {
+                    "SeatPoolUsageItem": {
+                        "additionalProperties": false,
+                        "properties": {
+                            "assignedSeats": {
+                                "type": "integer"
+                            },
+                            "availableSeats": {
+                                "type": "integer"
+                            },
+                            "editionCode": {
+                                "type": "string"
+                            },
+                            "graceEndsAt": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "graceExcessSeats": {
+                                "type": "integer"
+                            },
+                            "licensingMode": {
+                                "type": "string"
+                            },
+                            "poolEpoch": {
+                                "type": "integer"
+                            },
+                            "poolState": {
+                                "type": "string"
+                            },
+                            "purchasedSeats": {
+                                "type": "integer"
+                            },
+                            "seatDependency": {
+                                "type": "string"
+                            },
+                            "slotKey": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "slotKey",
+                            "editionCode",
+                            "licensingMode",
+                            "seatDependency",
+                            "purchasedSeats",
+                            "assignedSeats",
+                            "availableSeats",
+                            "graceExcessSeats",
+                            "poolState",
+                            "poolEpoch"
+                        ],
+                        "type": "object"
+                    }
+                },
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "hasOverQuotaPools": {
+                        "type": "boolean"
+                    },
+                    "pools": {
+                        "items": {
+                            "$ref": "#/$defs/SeatPoolUsageItem"
+                        },
+                        "type": "array"
+                    },
+                    "totalAssignedSeats": {
+                        "type": "integer"
+                    },
+                    "totalPurchasedSeats": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "pools",
+                    "totalPurchasedSeats",
+                    "totalAssignedSeats",
+                    "hasOverQuotaPools"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:f6ff4421bb0c6a2281a0108f12a67c5896b4ce7a69d6b14b9c8d1dac7ee0054f"
+        }
+    },
+    "routes": {
+        "rest": {
+            "GET /api/v1/ai-metering/balance": {
+                "operation_id": "ai_metering.usage.get_balance",
+                "method": "GET",
+                "path": "/api/v1/ai-metering/balance"
+            },
+            "GET /api/v1/ai-metering/rate-cards": {
+                "operation_id": "ai_metering.rate_cards.list",
+                "method": "GET",
+                "path": "/api/v1/ai-metering/rate-cards"
+            },
+            "GET /api/v1/billing/invoices": {
+                "operation_id": "billing.invoices.list",
+                "method": "GET",
+                "path": "/api/v1/billing/invoices"
+            },
+            "GET /api/v1/entitlements/catalog": {
+                "operation_id": "entitlements.catalog.get",
+                "method": "GET",
+                "path": "/api/v1/entitlements/catalog"
+            },
+            "GET /api/v1/entitlements/seats": {
+                "operation_id": "entitlements.seats.list_assignments",
+                "method": "GET",
+                "path": "/api/v1/entitlements/seats"
+            },
+            "GET /api/v1/entitlements/subscription/usage": {
+                "operation_id": "entitlements.subscription.get_usage",
+                "method": "GET",
+                "path": "/api/v1/entitlements/subscription/usage"
+            },
+            "POST /api/v1/billing/quotes/calculate": {
+                "operation_id": "billing.quote.calculate",
+                "method": "POST",
+                "path": "/api/v1/billing/quotes/calculate"
+            },
+            "POST /api/v1/billing/subscriptions/amendment-drafts": {
+                "operation_id": "billing.amendment.create_draft",
+                "method": "POST",
+                "path": "/api/v1/billing/subscriptions/amendment-drafts"
+            },
+            "POST /api/v1/entitlements/seats/assign": {
+                "operation_id": "entitlements.seats.assign_app",
+                "method": "POST",
+                "path": "/api/v1/entitlements/seats/assign"
+            },
+            "POST /api/v1/entitlements/seats/resolve-over-quota": {
+                "operation_id": "entitlements.seats.resolve_over_quota",
+                "method": "POST",
+                "path": "/api/v1/entitlements/seats/resolve-over-quota"
+            },
+            "POST /api/v1/entitlements/seats/revoke": {
+                "operation_id": "entitlements.seats.revoke_app",
+                "method": "POST",
+                "path": "/api/v1/entitlements/seats/revoke"
+            },
+            "POST /api/v1/entitlements/seats/transfer": {
+                "operation_id": "entitlements.seats.transfer_app",
+                "method": "POST",
+                "path": "/api/v1/entitlements/seats/transfer"
+            }
+        },
+        "wire": {
+            "POST /internal/v1/central/ai-metering/release": {
+                "operation_id": "ai_metering.reservations.release",
+                "method": "POST",
+                "path": "/internal/v1/central/ai-metering/release"
+            },
+            "POST /internal/v1/central/ai-metering/reserve": {
+                "operation_id": "ai_metering.reservations.reserve",
+                "method": "POST",
+                "path": "/internal/v1/central/ai-metering/reserve"
+            },
+            "POST /internal/v1/central/ai-metering/settle": {
+                "operation_id": "ai_metering.reservations.settle",
+                "method": "POST",
+                "path": "/internal/v1/central/ai-metering/settle"
+            },
+            "POST /internal/v1/central/entitlements/snapshot": {
+                "operation_id": "entitlements.snapshot.get",
+                "method": "POST",
+                "path": "/internal/v1/central/entitlements/snapshot"
+            },
+            "POST /internal/v1/central/seats/assign": {
+                "operation_id": "entitlements.seats.assign_app",
+                "method": "POST",
+                "path": "/internal/v1/central/seats/assign"
+            },
+            "POST /internal/v1/central/seats/assign-base": {
+                "operation_id": "entitlements.seats.assign_base",
+                "method": "POST",
+                "path": "/internal/v1/central/seats/assign-base"
+            },
+            "POST /internal/v1/central/seats/confirm-lease": {
+                "operation_id": "entitlements.seats.confirm_lease",
+                "method": "POST",
+                "path": "/internal/v1/central/seats/confirm-lease"
+            },
+            "POST /internal/v1/central/seats/release-all": {
+                "operation_id": "entitlements.seats.release_all_user",
+                "method": "POST",
+                "path": "/internal/v1/central/seats/release-all"
+            },
+            "POST /internal/v1/central/seats/release-base": {
+                "operation_id": "entitlements.seats.release_base",
+                "method": "POST",
+                "path": "/internal/v1/central/seats/release-base"
+            },
+            "POST /internal/v1/central/seats/revoke": {
+                "operation_id": "entitlements.seats.revoke_app",
+                "method": "POST",
+                "path": "/internal/v1/central/seats/revoke"
+            },
+            "POST /internal/v1/central/seats/transfer": {
+                "operation_id": "entitlements.seats.transfer_app",
+                "method": "POST",
+                "path": "/internal/v1/central/seats/transfer"
+            }
+        },
+        "mcp": {
+            "billing_create_amendment_draft": {
+                "operation_id": "billing.amendment.create_draft",
+                "name": "billing_create_amendment_draft"
+            },
+            "billing_list_invoices": {
+                "operation_id": "billing.invoices.list",
+                "name": "billing_list_invoices"
+            },
+            "tariffs_assign_app_seat": {
+                "operation_id": "entitlements.seats.assign_app",
+                "name": "tariffs_assign_app_seat"
+            },
+            "tariffs_calculate_quote": {
+                "operation_id": "billing.quote.calculate",
+                "name": "tariffs_calculate_quote"
+            },
+            "tariffs_get_catalog": {
+                "operation_id": "entitlements.catalog.get",
+                "name": "tariffs_get_catalog"
+            },
+            "tariffs_get_subscription_usage": {
+                "operation_id": "entitlements.subscription.get_usage",
+                "name": "tariffs_get_subscription_usage"
+            },
+            "tariffs_list_app_seat_assignments": {
+                "operation_id": "entitlements.seats.list_assignments",
+                "name": "tariffs_list_app_seat_assignments"
+            },
+            "tariffs_resolve_over_quota_seats": {
+                "operation_id": "entitlements.seats.resolve_over_quota",
+                "name": "tariffs_resolve_over_quota_seats"
+            },
+            "tariffs_revoke_app_seat": {
+                "operation_id": "entitlements.seats.revoke_app",
+                "name": "tariffs_revoke_app_seat"
+            },
+            "tariffs_transfer_app_seat": {
+                "operation_id": "entitlements.seats.transfer_app",
+                "name": "tariffs_transfer_app_seat"
+            }
+        }
+    },
+    "permissions": [
+        "ai_metering.credits.grant",
+        "ai_metering.usage.read",
+        "billing.amendment.create_draft",
+        "billing.invoices.read",
+        "billing.quote.calculate",
+        "billing.settlement.manage",
+        "entitlements.apps.manage",
+        "entitlements.catalog.view",
+        "entitlements.snapshot.sync",
+        "entitlements.subscription.read"
+    ]
+}

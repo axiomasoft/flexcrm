@@ -1,0 +1,1920 @@
+{
+    "schema_version": 1,
+    "cell": "crm",
+    "manifest_hash": "jcs-sha256-v1:cdcb7e584297c8820382877b35a248aad9ec465edd1582b029fed99913f36aab",
+    "header_prefix": "FlexCrm-",
+    "mcp_protocol_version": "2026-03-26",
+    "modules": {
+        "access": {
+            "module_slug": "access",
+            "cell_id": "crm",
+            "composer_package": "flexcrm/mod-access",
+            "owned_schemas": [
+                "access"
+            ],
+            "operation_ids": [
+                "access.assignments.assign_role",
+                "access.assignments.list",
+                "access.assignments.revoke_role",
+                "access.catalog.list_permissions",
+                "access.decisions.evaluate_batch",
+                "access.decisions.explain",
+                "access.placements.resolve_ui",
+                "access.roles.create",
+                "access.roles.get_permissions",
+                "access.roles.list",
+                "access.roles.update",
+                "access.seats.release_app_seat",
+                "access.session.switch_active_role"
+            ],
+            "permission_keys": [
+                "access.assignments.manage",
+                "access.assignments.view",
+                "access.audit.explain",
+                "access.catalog.view",
+                "access.roles.manage",
+                "access.roles.view",
+                "access.session.switch_role",
+                "access.share.manage",
+                "webhooks.audit.outbound",
+                "webhooks.billing.inbound",
+                "webhooks.messenger.inbound",
+                "wire.ai.egress_proxy",
+                "wire.ai.mcp_dispatch",
+                "wire.ai.rag_retrieve",
+                "wire.central.ai_metering",
+                "wire.central.entitlements_sync",
+                "wire.central.identity_assert",
+                "wire.central.seats_allocate",
+                "wire.crm.access_evaluate",
+                "wire.crm.entities_authority",
+                "wire.crm.sales_ingest",
+                "wire.crm.settings_snapshot",
+                "wire.feed.activity_publish",
+                "wire.feed.audit_append",
+                "wire.files.acl_sync",
+                "wire.files.collab_bump_pv",
+                "wire.files.render_snapshot",
+                "wire.messenger.discussion_sync",
+                "wire.messenger.notify_dispatch"
+            ],
+            "event_consumers": [],
+            "placements": []
+        }
+    },
+    "operations": {
+        "access.assignments.assign_role": {
+            "operation_id": "access.assignments.assign_role",
+            "module_slug": "access",
+            "handler_class": "FlexCrm\\Modules\\Access\\Application\\Actions\\AssignRoleAction",
+            "input_class": "FlexCrm\\Modules\\Access\\Application\\Actions\\AssignRoleInput",
+            "output_class": "FlexCrm\\Modules\\Access\\Application\\Actions\\AssignRoleOutput",
+            "mutation": true,
+            "idempotency_policy": "required_jcs_24h",
+            "hitl_policy": "required_confirmation_gate",
+            "transactional": true,
+            "default_timeout_ms": 5000,
+            "summary": "Assign a role to a user within an org or resource scope under Poset anti-escalation checks.",
+            "rest": {
+                "method": "POST",
+                "path": "/api/v1/access/assignments",
+                "version": "v1",
+                "successStatus": 201,
+                "middleware": []
+            },
+            "wire": null,
+            "mcp": {
+                "name": "access_assign_role",
+                "description": "Assign a role to a target user within a company, department subtree, or resource scope.",
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false,
+                "pinnedDiscovery": false
+            },
+            "entitlements": [],
+            "permissions": [
+                {
+                    "entityType": null,
+                    "permissionKey": "access.assignments.manage",
+                    "resourceParam": null
+                }
+            ],
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "allowedStageIds": {
+                        "anyOf": [
+                            {
+                                "items": {
+                                    "type": "string"
+                                },
+                                "type": [
+                                    "array",
+                                    "null"
+                                ]
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ]
+                    },
+                    "resourceRef": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "roleId": {
+                        "type": "string"
+                    },
+                    "scopeKind": {
+                        "type": "string"
+                    },
+                    "scopeLtree": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "targetCompanyId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "targetUserId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "targetUserId",
+                    "roleId"
+                ],
+                "type": "object"
+            },
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "assignmentId": {
+                        "type": "string"
+                    },
+                    "newRoleEpoch": {
+                        "type": "integer"
+                    },
+                    "roleId": {
+                        "type": "string"
+                    },
+                    "scopeKind": {
+                        "type": "string"
+                    },
+                    "targetUserId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "assignmentId",
+                    "targetUserId",
+                    "roleId",
+                    "scopeKind",
+                    "newRoleEpoch"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:ceca616356db268f4694149a697fb7099105e514ef5c63476b8472b73fcc56bd"
+        },
+        "access.assignments.list": {
+            "operation_id": "access.assignments.list",
+            "module_slug": "access",
+            "handler_class": "FlexCrm\\Modules\\Access\\Application\\Queries\\ListUserAssignmentsQuery",
+            "input_class": "FlexCrm\\Modules\\Access\\Application\\Queries\\ListUserAssignmentsInput",
+            "output_class": "FlexCrm\\Modules\\Access\\Application\\Queries\\ListUserAssignmentsOutput",
+            "mutation": false,
+            "idempotency_policy": "none",
+            "hitl_policy": "none",
+            "transactional": true,
+            "default_timeout_ms": 5000,
+            "summary": "List active role assignments for a target user across org nodes and resources.",
+            "rest": {
+                "method": "GET",
+                "path": "/api/v1/access/assignments",
+                "version": "v1",
+                "successStatus": 200,
+                "middleware": []
+            },
+            "wire": null,
+            "mcp": {
+                "name": "access_list_user_assignments",
+                "description": "List active role assignments for a user across companies, departments, and resources.",
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false,
+                "pinnedDiscovery": false
+            },
+            "entitlements": [],
+            "permissions": [
+                {
+                    "entityType": null,
+                    "permissionKey": "access.assignments.view",
+                    "resourceParam": null
+                }
+            ],
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "roleId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "targetUserId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "type": "object"
+            },
+            "output_schema": {
+                "$defs": {
+                    "UserRoleAssignmentItem": {
+                        "additionalProperties": false,
+                        "properties": {
+                            "allowedStageIds": {
+                                "items": {
+                                    "type": "string"
+                                },
+                                "type": "array"
+                            },
+                            "assignmentId": {
+                                "type": "string"
+                            },
+                            "isActive": {
+                                "type": "boolean"
+                            },
+                            "resourceRef": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "roleId": {
+                                "type": "string"
+                            },
+                            "scopeKind": {
+                                "type": "string"
+                            },
+                            "scopeLtree": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "targetCompanyId": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "userId": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "assignmentId",
+                            "userId",
+                            "roleId",
+                            "scopeKind",
+                            "allowedStageIds",
+                            "isActive"
+                        ],
+                        "type": "object"
+                    }
+                },
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "assignments": {
+                        "items": {
+                            "$ref": "#/$defs/UserRoleAssignmentItem"
+                        },
+                        "type": "array"
+                    },
+                    "totalCount": {
+                        "type": "integer"
+                    },
+                    "userId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "userId",
+                    "assignments",
+                    "totalCount"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:24791cbd7c1bd35ac3b9b7a130f7b082f6dcb45744a78ce85406e00b2a411759"
+        },
+        "access.assignments.revoke_role": {
+            "operation_id": "access.assignments.revoke_role",
+            "module_slug": "access",
+            "handler_class": "FlexCrm\\Modules\\Access\\Application\\Actions\\RevokeRoleAction",
+            "input_class": "FlexCrm\\Modules\\Access\\Application\\Actions\\RevokeRoleInput",
+            "output_class": "FlexCrm\\Modules\\Access\\Application\\Actions\\RevokeRoleOutput",
+            "mutation": true,
+            "idempotency_policy": "required_jcs_24h",
+            "hitl_policy": "required_confirmation_gate",
+            "transactional": true,
+            "default_timeout_ms": 5000,
+            "summary": "Revoke a user role assignment with anti-lockout enforcement and session invalidation.",
+            "rest": {
+                "method": "POST",
+                "path": "/api/v1/access/assignments/{assignmentId}/revoke",
+                "version": "v1",
+                "successStatus": 200,
+                "middleware": []
+            },
+            "wire": null,
+            "mcp": {
+                "name": "access_revoke_role",
+                "description": "Revoke a role assignment from a user while protecting against last-owner lockout.",
+                "readOnlyHint": false,
+                "destructiveHint": true,
+                "idempotentHint": false,
+                "openWorldHint": false,
+                "pinnedDiscovery": false
+            },
+            "entitlements": [],
+            "permissions": [
+                {
+                    "entityType": null,
+                    "permissionKey": "access.assignments.manage",
+                    "resourceParam": null
+                }
+            ],
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "assignmentId": {
+                        "type": "string"
+                    },
+                    "reason": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "assignmentId"
+                ],
+                "type": "object"
+            },
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "assignmentId": {
+                        "type": "string"
+                    },
+                    "invalidatedSessions": {
+                        "type": "integer"
+                    },
+                    "newRoleEpoch": {
+                        "type": "integer"
+                    },
+                    "roleId": {
+                        "type": "string"
+                    },
+                    "targetUserId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "assignmentId",
+                    "targetUserId",
+                    "roleId",
+                    "invalidatedSessions",
+                    "newRoleEpoch"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:57e0aaa4b177c6cd951276e5bcf1b7dfe68b1a301f49120bbe5c28abb91fa128"
+        },
+        "access.catalog.list_permissions": {
+            "operation_id": "access.catalog.list_permissions",
+            "module_slug": "access",
+            "handler_class": "FlexCrm\\Modules\\Access\\Application\\Queries\\ListPermissionCatalogQuery",
+            "input_class": "FlexCrm\\Modules\\Access\\Application\\Queries\\ListPermissionCatalogInput",
+            "output_class": "FlexCrm\\Modules\\Access\\Application\\Queries\\ListPermissionCatalogOutput",
+            "mutation": false,
+            "idempotency_policy": "none",
+            "hitl_policy": "none",
+            "transactional": false,
+            "default_timeout_ms": 5000,
+            "summary": "List compiled permission catalog entries, scopes, risk classes, and FLS metadata.",
+            "rest": {
+                "method": "GET",
+                "path": "/api/v1/access/permissions",
+                "version": "v1",
+                "successStatus": 200,
+                "middleware": []
+            },
+            "wire": null,
+            "mcp": {
+                "name": "access_list_permission_catalog",
+                "description": "List compiled permission definitions, supported scopes, tariff slots, and risk classes.",
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false,
+                "pinnedDiscovery": false
+            },
+            "entitlements": [],
+            "permissions": [
+                {
+                    "entityType": null,
+                    "permissionKey": "access.catalog.view",
+                    "resourceParam": null
+                }
+            ],
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "domain": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "grantableOnly": {
+                        "type": "boolean"
+                    },
+                    "tariffSlot": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "type": "object"
+            },
+            "output_schema": {
+                "$defs": {
+                    "PermissionCatalogItem": {
+                        "additionalProperties": false,
+                        "properties": {
+                            "description": {
+                                "type": "string"
+                            },
+                            "domain": {
+                                "type": "string"
+                            },
+                            "grantableToCustomRoles": {
+                                "type": "boolean"
+                            },
+                            "isSystemCapability": {
+                                "type": "boolean"
+                            },
+                            "key": {
+                                "type": "string"
+                            },
+                            "ownerModule": {
+                                "type": "string"
+                            },
+                            "requiresAppSeat": {
+                                "type": "boolean"
+                            },
+                            "riskClass": {
+                                "type": "string"
+                            },
+                            "supportedScopes": {
+                                "items": {
+                                    "type": "string"
+                                },
+                                "type": "array"
+                            },
+                            "tariffSlot": {
+                                "type": "string"
+                            },
+                            "title": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "key",
+                            "domain",
+                            "title",
+                            "description",
+                            "supportedScopes",
+                            "tariffSlot",
+                            "requiresAppSeat",
+                            "riskClass",
+                            "grantableToCustomRoles",
+                            "isSystemCapability",
+                            "ownerModule"
+                        ],
+                        "type": "object"
+                    }
+                },
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "catalogSha256": {
+                        "type": "string"
+                    },
+                    "epochTag": {
+                        "type": "string"
+                    },
+                    "permissions": {
+                        "items": {
+                            "$ref": "#/$defs/PermissionCatalogItem"
+                        },
+                        "type": "array"
+                    }
+                },
+                "required": [
+                    "catalogSha256",
+                    "epochTag",
+                    "permissions"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:31225d76515bd8c7a9ce08ebad20b8ce5da2d12de28b899835d246e0ceb795bb"
+        },
+        "access.decisions.evaluate_batch": {
+            "operation_id": "access.decisions.evaluate_batch",
+            "module_slug": "access",
+            "handler_class": "FlexCrm\\Modules\\Access\\Application\\Queries\\EvaluateAccessBatchQuery",
+            "input_class": "FlexCrm\\Modules\\Access\\Application\\Queries\\EvaluateAccessBatchInput",
+            "output_class": "FlexCrm\\Modules\\Access\\Application\\Queries\\EvaluateAccessBatchOutput",
+            "mutation": false,
+            "idempotency_policy": "none",
+            "hitl_policy": "none",
+            "transactional": false,
+            "default_timeout_ms": 5000,
+            "summary": "Evaluate up to 100 authorization checks in a single signed Wire batch call.",
+            "rest": null,
+            "wire": {
+                "method": "POST",
+                "path": "/internal/v1/crm/access/evaluate-batch",
+                "allowedCallers": [
+                    "ai",
+                    "central",
+                    "feed",
+                    "files",
+                    "messenger"
+                ],
+                "mutation": false,
+                "minCallerBudgetMs": 201,
+                "minReceiverBudgetMs": 151
+            },
+            "mcp": null,
+            "entitlements": [],
+            "permissions": [
+                {
+                    "entityType": null,
+                    "permissionKey": "wire.crm.access_evaluate",
+                    "resourceParam": null
+                }
+            ],
+            "input_schema": {
+                "$defs": {
+                    "EvaluateAccessCheckItem": {
+                        "additionalProperties": false,
+                        "properties": {
+                            "fieldName": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "intent": {
+                                "type": "string"
+                            },
+                            "permissionKey": {
+                                "type": "string"
+                            },
+                            "resourceRef": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "stageId": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "targetCompanyId": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "targetDeptLtree": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            }
+                        },
+                        "required": [
+                            "permissionKey"
+                        ],
+                        "type": "object"
+                    }
+                },
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "checks": {
+                        "items": {
+                            "$ref": "#/$defs/EvaluateAccessCheckItem"
+                        },
+                        "type": "array"
+                    },
+                    "expectedRevEpoch": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "checks"
+                ],
+                "type": "object"
+            },
+            "output_schema": {
+                "$defs": {
+                    "EvaluateAccessCheckDecision": {
+                        "additionalProperties": false,
+                        "properties": {
+                            "allowed": {
+                                "type": "boolean"
+                            },
+                            "deniedAtContour": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "denyReason": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "index": {
+                                "type": "integer"
+                            },
+                            "isReadOnlyDegraded": {
+                                "type": "boolean"
+                            },
+                            "permissionKey": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "index",
+                            "permissionKey",
+                            "allowed",
+                            "isReadOnlyDegraded"
+                        ],
+                        "type": "object"
+                    }
+                },
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "checkedCount": {
+                        "type": "integer"
+                    },
+                    "decisions": {
+                        "items": {
+                            "$ref": "#/$defs/EvaluateAccessCheckDecision"
+                        },
+                        "type": "array"
+                    },
+                    "remainingBudgetMs": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "decisions",
+                    "checkedCount",
+                    "remainingBudgetMs"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:38d9fd6d6a01e070112c4b875e6f20e3bdb761b1f3de4689358ca79fcfc9579d"
+        },
+        "access.decisions.explain": {
+            "operation_id": "access.decisions.explain",
+            "module_slug": "access",
+            "handler_class": "FlexCrm\\Modules\\Access\\Application\\Queries\\ExplainDecisionQuery",
+            "input_class": "FlexCrm\\Modules\\Access\\Application\\Queries\\ExplainDecisionInput",
+            "output_class": "FlexCrm\\Modules\\Access\\Application\\Queries\\ExplainDecisionOutput",
+            "mutation": false,
+            "idempotency_policy": "none",
+            "hitl_policy": "none",
+            "transactional": false,
+            "default_timeout_ms": 5000,
+            "summary": "Explain an authorization decision across all 7 security contours.",
+            "rest": {
+                "method": "POST",
+                "path": "/api/v1/access/explain",
+                "version": "v1",
+                "successStatus": 200,
+                "middleware": []
+            },
+            "wire": null,
+            "mcp": {
+                "name": "access_explain_decision",
+                "description": "Return a full 7-contour authorization trace (Identity, AccountTariff, UserAppSeat, OrgMembership, SingleActiveRole, ResourceACL, FLS).",
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false,
+                "pinnedDiscovery": false
+            },
+            "entitlements": [],
+            "permissions": [
+                {
+                    "entityType": null,
+                    "permissionKey": "access.audit.explain",
+                    "resourceParam": null
+                }
+            ],
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "expectedRevEpoch": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ]
+                    },
+                    "fieldName": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "intent": {
+                        "type": "string"
+                    },
+                    "permissionKey": {
+                        "type": "string"
+                    },
+                    "resourceRef": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "stageId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "targetCompanyId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "targetDeptLtree": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "permissionKey"
+                ],
+                "type": "object"
+            },
+            "output_schema": {
+                "$defs": {
+                    "ExplainContourStep": {
+                        "additionalProperties": false,
+                        "properties": {
+                            "contour": {
+                                "type": "string"
+                            },
+                            "denyReason": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "detail": {
+                                "type": "string"
+                            },
+                            "status": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "contour",
+                            "status",
+                            "detail"
+                        ],
+                        "type": "object"
+                    }
+                },
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "afterHookEffect": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "allowed": {
+                        "type": "boolean"
+                    },
+                    "contours": {
+                        "items": {
+                            "$ref": "#/$defs/ExplainContourStep"
+                        },
+                        "type": "array"
+                    },
+                    "deniedAtContour": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "denyReason": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "isReadOnlyDegraded": {
+                        "type": "boolean"
+                    },
+                    "permissionKey": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "permissionKey",
+                    "allowed",
+                    "isReadOnlyDegraded",
+                    "contours"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:3f1c37a687a34c22a8daf6eb95ef8ea0760688804ed3ae0256383ee0e3fe61d4"
+        },
+        "access.placements.resolve_ui": {
+            "operation_id": "access.placements.resolve_ui",
+            "module_slug": "access",
+            "handler_class": "FlexCrm\\Modules\\Access\\Application\\Queries\\ResolveUiPlacementsQuery",
+            "input_class": "FlexCrm\\Modules\\Access\\Application\\Queries\\ResolveUiPlacementsInput",
+            "output_class": "FlexCrm\\Modules\\Access\\Application\\Queries\\ResolveUiPlacementsOutput",
+            "mutation": false,
+            "idempotency_policy": "none",
+            "hitl_policy": "none",
+            "transactional": false,
+            "default_timeout_ms": 5000,
+            "summary": "Resolve visible UI placements via 5-factor intersection and Redis epoch cache.",
+            "rest": {
+                "method": "GET",
+                "path": "/api/v1/ui/placements",
+                "version": "v1",
+                "successStatus": 200,
+                "middleware": []
+            },
+            "wire": null,
+            "mcp": null,
+            "entitlements": [],
+            "permissions": [
+                {
+                    "entityType": null,
+                    "permissionKey": "vertical_host.placement.read",
+                    "resourceParam": null
+                }
+            ],
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "slot": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "targetEntityType": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "type": "object"
+            },
+            "output_schema": {
+                "$defs": {
+                    "ResolvedUiPlacementItem": {
+                        "additionalProperties": false,
+                        "properties": {
+                            "appSlug": {
+                                "type": "string"
+                            },
+                            "entrypoint": {
+                                "type": "string"
+                            },
+                            "placementId": {
+                                "type": "string"
+                            },
+                            "requiredAppSlot": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "requiredPermission": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "slot": {
+                                "type": "string"
+                            },
+                            "sortOrder": {
+                                "type": "integer"
+                            },
+                            "surfaceMode": {
+                                "type": "string"
+                            },
+                            "targetEntityTypes": {
+                                "items": {
+                                    "type": "string"
+                                },
+                                "type": "array"
+                            },
+                            "title": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "placementId",
+                            "appSlug",
+                            "slot",
+                            "surfaceMode",
+                            "title",
+                            "entrypoint",
+                            "targetEntityTypes",
+                            "sortOrder"
+                        ],
+                        "type": "object"
+                    }
+                },
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "appSeatEpoch": {
+                        "type": "integer"
+                    },
+                    "cacheKey": {
+                        "type": "string"
+                    },
+                    "fromCache": {
+                        "type": "boolean"
+                    },
+                    "placements": {
+                        "items": {
+                            "$ref": "#/$defs/ResolvedUiPlacementItem"
+                        },
+                        "type": "array"
+                    },
+                    "roleEpoch": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "cacheKey",
+                    "fromCache",
+                    "roleEpoch",
+                    "appSeatEpoch",
+                    "placements"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:1736128f1f75ca434fbd83bdcb2e1a3a3b014fe5a674fc25807f47a0a68d4e6e"
+        },
+        "access.roles.create": {
+            "operation_id": "access.roles.create",
+            "module_slug": "access",
+            "handler_class": "FlexCrm\\Modules\\Access\\Application\\Actions\\CreateRoleAction",
+            "input_class": "FlexCrm\\Modules\\Access\\Application\\Actions\\CreateRoleInput",
+            "output_class": "FlexCrm\\Modules\\Access\\Application\\Actions\\CreateRoleOutput",
+            "mutation": true,
+            "idempotency_policy": "required_jcs_24h",
+            "hitl_policy": "required_confirmation_gate",
+            "transactional": true,
+            "default_timeout_ms": 5000,
+            "summary": "Create a custom tenant role with AntiEscalationPolicyGuard and FLS mandatory-field checks.",
+            "rest": {
+                "method": "POST",
+                "path": "/api/v1/access/roles",
+                "version": "v1",
+                "successStatus": 201,
+                "middleware": []
+            },
+            "wire": null,
+            "mcp": {
+                "name": "access_create_role",
+                "description": "Create a custom tenant role with permission scopes and FLS overrides under anti-escalation checks.",
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false,
+                "pinnedDiscovery": false
+            },
+            "entitlements": [],
+            "permissions": [
+                {
+                    "entityType": null,
+                    "permissionKey": "access.roles.manage",
+                    "resourceParam": null
+                }
+            ],
+            "input_schema": {
+                "$defs": {
+                    "CreateRoleFlsOverrideItem": {
+                        "additionalProperties": false,
+                        "properties": {
+                            "field": {
+                                "type": "string"
+                            },
+                            "mode": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "field",
+                            "mode"
+                        ],
+                        "type": "object"
+                    },
+                    "CreateRolePermissionItem": {
+                        "additionalProperties": false,
+                        "properties": {
+                            "allowedStageIds": {
+                                "anyOf": [
+                                    {
+                                        "items": {
+                                            "type": "string"
+                                        },
+                                        "type": [
+                                            "array",
+                                            "null"
+                                        ]
+                                    },
+                                    {
+                                        "type": "null"
+                                    }
+                                ]
+                            },
+                            "dataScope": {
+                                "type": "string"
+                            },
+                            "flsOverrides": {
+                                "items": {
+                                    "$ref": "#/$defs/CreateRoleFlsOverrideItem"
+                                },
+                                "type": "array"
+                            },
+                            "permissionKey": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "permissionKey"
+                        ],
+                        "type": "object"
+                    }
+                },
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "name": {
+                        "type": "string"
+                    },
+                    "permissionItems": {
+                        "items": {
+                            "$ref": "#/$defs/CreateRolePermissionItem"
+                        },
+                        "type": "array"
+                    },
+                    "requiredAppSlot": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "slug": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "slug",
+                    "name",
+                    "permissionItems"
+                ],
+                "type": "object"
+            },
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "name": {
+                        "type": "string"
+                    },
+                    "newCatalogEpoch": {
+                        "type": "integer"
+                    },
+                    "permissionCount": {
+                        "type": "integer"
+                    },
+                    "requiredAppSlot": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "roleId": {
+                        "type": "string"
+                    },
+                    "slug": {
+                        "type": "string"
+                    },
+                    "version": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "roleId",
+                    "slug",
+                    "name",
+                    "version",
+                    "permissionCount",
+                    "newCatalogEpoch"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:9d1e493ac9adacbd3a7aaf5422c0619836f6e5fe31dff527df85c1f4fe90726c"
+        },
+        "access.roles.get_permissions": {
+            "operation_id": "access.roles.get_permissions",
+            "module_slug": "access",
+            "handler_class": "FlexCrm\\Modules\\Access\\Application\\Queries\\GetRolePermissionsQuery",
+            "input_class": "FlexCrm\\Modules\\Access\\Application\\Queries\\GetRolePermissionsInput",
+            "output_class": "FlexCrm\\Modules\\Access\\Application\\Queries\\GetRolePermissionsOutput",
+            "mutation": false,
+            "idempotency_policy": "none",
+            "hitl_policy": "none",
+            "transactional": true,
+            "default_timeout_ms": 5000,
+            "summary": "Get the permission matrix, data scopes, and FLS overrides for a specific role.",
+            "rest": {
+                "method": "GET",
+                "path": "/api/v1/access/roles/{roleId}/permissions",
+                "version": "v1",
+                "successStatus": 200,
+                "middleware": []
+            },
+            "wire": null,
+            "mcp": {
+                "name": "access_get_role_permissions",
+                "description": "Inspect permissions, data scopes, allowed stages, and FLS overrides configured for a role.",
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false,
+                "pinnedDiscovery": false
+            },
+            "entitlements": [],
+            "permissions": [
+                {
+                    "entityType": null,
+                    "permissionKey": "access.roles.view",
+                    "resourceParam": null
+                }
+            ],
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "roleId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "roleId"
+                ],
+                "type": "object"
+            },
+            "output_schema": {
+                "$defs": {
+                    "RolePermissionMatrixItem": {
+                        "additionalProperties": false,
+                        "properties": {
+                            "allowedStageIds": {
+                                "items": {
+                                    "type": "string"
+                                },
+                                "type": "array"
+                            },
+                            "dataScope": {
+                                "type": "string"
+                            },
+                            "flsOverrides": {
+                                "additionalProperties": {
+                                    "type": "string"
+                                },
+                                "type": "object"
+                            },
+                            "permissionKey": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "permissionKey",
+                            "dataScope",
+                            "flsOverrides",
+                            "allowedStageIds"
+                        ],
+                        "type": "object"
+                    }
+                },
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "isSystem": {
+                        "type": "boolean"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "permissions": {
+                        "items": {
+                            "$ref": "#/$defs/RolePermissionMatrixItem"
+                        },
+                        "type": "array"
+                    },
+                    "requiredAppSlot": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "roleId": {
+                        "type": "string"
+                    },
+                    "slug": {
+                        "type": "string"
+                    },
+                    "version": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "roleId",
+                    "slug",
+                    "name",
+                    "isSystem",
+                    "version",
+                    "permissions"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:92690ec72d012426284778f261fab99aa54a8cf1905890ea8365161cf7fe5791"
+        },
+        "access.roles.list": {
+            "operation_id": "access.roles.list",
+            "module_slug": "access",
+            "handler_class": "FlexCrm\\Modules\\Access\\Application\\Queries\\ListRolesQuery",
+            "input_class": "FlexCrm\\Modules\\Access\\Application\\Queries\\ListRolesInput",
+            "output_class": "FlexCrm\\Modules\\Access\\Application\\Queries\\ListRolesOutput",
+            "mutation": false,
+            "idempotency_policy": "none",
+            "hitl_policy": "none",
+            "transactional": true,
+            "default_timeout_ms": 5000,
+            "summary": "List neutral system archetype roles and custom tenant roles.",
+            "rest": {
+                "method": "GET",
+                "path": "/api/v1/access/roles",
+                "version": "v1",
+                "successStatus": 200,
+                "middleware": []
+            },
+            "wire": null,
+            "mcp": {
+                "name": "access_list_roles",
+                "description": "List neutral system archetype roles and custom tenant roles for the account.",
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false,
+                "pinnedDiscovery": false
+            },
+            "entitlements": [],
+            "permissions": [
+                {
+                    "entityType": null,
+                    "permissionKey": "access.roles.view",
+                    "resourceParam": null
+                }
+            ],
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "includeArchived": {
+                        "type": "boolean"
+                    },
+                    "requiredAppSlot": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "type": "object"
+            },
+            "output_schema": {
+                "$defs": {
+                    "RoleSummaryItem": {
+                        "additionalProperties": false,
+                        "properties": {
+                            "archetype": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "isArchived": {
+                                "type": "boolean"
+                            },
+                            "isSystem": {
+                                "type": "boolean"
+                            },
+                            "name": {
+                                "type": "string"
+                            },
+                            "requiredAppSlot": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "roleId": {
+                                "type": "string"
+                            },
+                            "slug": {
+                                "type": "string"
+                            },
+                            "version": {
+                                "type": "integer"
+                            }
+                        },
+                        "required": [
+                            "roleId",
+                            "slug",
+                            "name",
+                            "isSystem",
+                            "isArchived",
+                            "version"
+                        ],
+                        "type": "object"
+                    }
+                },
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "roles": {
+                        "items": {
+                            "$ref": "#/$defs/RoleSummaryItem"
+                        },
+                        "type": "array"
+                    },
+                    "totalCount": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "roles",
+                    "totalCount"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:de856631d6f88ec04ba6c0dbb64518b1a64c08a2d800297c95463f37f927a07f"
+        },
+        "access.roles.update": {
+            "operation_id": "access.roles.update",
+            "module_slug": "access",
+            "handler_class": "FlexCrm\\Modules\\Access\\Application\\Actions\\UpdateRoleAction",
+            "input_class": "FlexCrm\\Modules\\Access\\Application\\Actions\\UpdateRoleInput",
+            "output_class": "FlexCrm\\Modules\\Access\\Application\\Actions\\UpdateRoleOutput",
+            "mutation": true,
+            "idempotency_policy": "required_jcs_24h",
+            "hitl_policy": "required_confirmation_gate",
+            "transactional": true,
+            "default_timeout_ms": 5000,
+            "summary": "Update a custom tenant role permissions and FLS policy under anti-escalation and OCC checks.",
+            "rest": {
+                "method": "PATCH",
+                "path": "/api/v1/access/roles/{roleId}",
+                "version": "v1",
+                "successStatus": 200,
+                "middleware": []
+            },
+            "wire": null,
+            "mcp": {
+                "name": "access_update_role",
+                "description": "Update permissions, data scopes, or FLS overrides on a custom tenant role.",
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false,
+                "pinnedDiscovery": false
+            },
+            "entitlements": [],
+            "permissions": [
+                {
+                    "entityType": null,
+                    "permissionKey": "access.roles.manage",
+                    "resourceParam": null
+                }
+            ],
+            "input_schema": {
+                "$defs": {
+                    "UpdateRoleFlsOverrideItem": {
+                        "additionalProperties": false,
+                        "properties": {
+                            "field": {
+                                "type": "string"
+                            },
+                            "mode": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "field",
+                            "mode"
+                        ],
+                        "type": "object"
+                    },
+                    "UpdateRolePermissionItem": {
+                        "additionalProperties": false,
+                        "properties": {
+                            "allowedStageIds": {
+                                "anyOf": [
+                                    {
+                                        "items": {
+                                            "type": "string"
+                                        },
+                                        "type": [
+                                            "array",
+                                            "null"
+                                        ]
+                                    },
+                                    {
+                                        "type": "null"
+                                    }
+                                ]
+                            },
+                            "dataScope": {
+                                "type": "string"
+                            },
+                            "flsOverrides": {
+                                "items": {
+                                    "$ref": "#/$defs/UpdateRoleFlsOverrideItem"
+                                },
+                                "type": "array"
+                            },
+                            "permissionKey": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "permissionKey"
+                        ],
+                        "type": "object"
+                    }
+                },
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "expectedVersion": {
+                        "type": "integer"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "permissionItems": {
+                        "items": {
+                            "$ref": "#/$defs/UpdateRolePermissionItem"
+                        },
+                        "type": "array"
+                    },
+                    "requiredAppSlot": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "roleId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "roleId",
+                    "name",
+                    "permissionItems",
+                    "expectedVersion"
+                ],
+                "type": "object"
+            },
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "name": {
+                        "type": "string"
+                    },
+                    "newCatalogEpoch": {
+                        "type": "integer"
+                    },
+                    "permissionCount": {
+                        "type": "integer"
+                    },
+                    "roleId": {
+                        "type": "string"
+                    },
+                    "slug": {
+                        "type": "string"
+                    },
+                    "version": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "roleId",
+                    "slug",
+                    "name",
+                    "version",
+                    "permissionCount",
+                    "newCatalogEpoch"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:6734d57085e5bd138d9c293b2174a73e10ff4ac75838a736cb34c3c2edf55792"
+        },
+        "access.seats.release_app_seat": {
+            "operation_id": "access.seats.release_app_seat",
+            "module_slug": "access",
+            "handler_class": "FlexCrm\\Modules\\Access\\Application\\Actions\\ReleaseAppSeatAction",
+            "input_class": "FlexCrm\\Modules\\Access\\Application\\Actions\\ReleaseAppSeatInput",
+            "output_class": "FlexCrm\\Modules\\Access\\Application\\Actions\\ReleaseAppSeatOutput",
+            "mutation": true,
+            "idempotency_policy": "optional",
+            "hitl_policy": "none",
+            "transactional": false,
+            "default_timeout_ms": 5000,
+            "summary": "Synchronize AppSeat revocation in Tenant Plane, fallback active role sessions, and evict Redis app grant epoch.",
+            "rest": null,
+            "wire": {
+                "method": "POST",
+                "path": "/internal/v1/crm/access/release-app-seat",
+                "allowedCallers": [
+                    "central",
+                    "crm"
+                ],
+                "mutation": true,
+                "minCallerBudgetMs": 201,
+                "minReceiverBudgetMs": 151
+            },
+            "mcp": null,
+            "entitlements": [],
+            "permissions": [
+                {
+                    "entityType": null,
+                    "permissionKey": "org.seats.manage",
+                    "resourceParam": null
+                }
+            ],
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "installedAppId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "localSyncOnly": {
+                        "type": "boolean"
+                    },
+                    "reason": {
+                        "type": "string"
+                    },
+                    "slotKey": {
+                        "type": "string"
+                    },
+                    "targetUserId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "targetUserId",
+                    "slotKey"
+                ],
+                "type": "object"
+            },
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "evictedCacheKey": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "fallbackSessionsUpdated": {
+                        "type": "integer"
+                    },
+                    "nullifiedSessionsCount": {
+                        "type": "integer"
+                    },
+                    "poolEpoch": {
+                        "type": "integer"
+                    },
+                    "releasedUserId": {
+                        "type": "string"
+                    },
+                    "slotKey": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "slotKey",
+                    "releasedUserId",
+                    "poolEpoch",
+                    "fallbackSessionsUpdated",
+                    "nullifiedSessionsCount"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:890281fe6a76731206295034ade3bb3a2e4815b7a9d606ce9ab924e3170c3fac"
+        },
+        "access.session.switch_active_role": {
+            "operation_id": "access.session.switch_active_role",
+            "module_slug": "access",
+            "handler_class": "FlexCrm\\Modules\\Access\\Application\\Actions\\SwitchActiveRoleAction",
+            "input_class": "FlexCrm\\Modules\\Access\\Application\\Actions\\SwitchActiveRoleInput",
+            "output_class": "FlexCrm\\Modules\\Access\\Application\\Actions\\SwitchActiveRoleOutput",
+            "mutation": true,
+            "idempotency_policy": "required_jcs_24h",
+            "hitl_policy": "none",
+            "transactional": true,
+            "default_timeout_ms": 5000,
+            "summary": "Switch the actor single active role in the current session after verifying AppSeat ownership.",
+            "rest": {
+                "method": "POST",
+                "path": "/api/v1/access/session/switch-role",
+                "version": "v1",
+                "successStatus": 200,
+                "middleware": []
+            },
+            "wire": null,
+            "mcp": null,
+            "entitlements": [],
+            "permissions": [
+                {
+                    "entityType": null,
+                    "permissionKey": "access.session.switch_role",
+                    "resourceParam": null
+                }
+            ],
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "boundCompanyId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "sessionId": {
+                        "type": "string"
+                    },
+                    "targetRoleId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "sessionId",
+                    "targetRoleId"
+                ],
+                "type": "object"
+            },
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "emittedEventType": {
+                        "type": "string"
+                    },
+                    "previousRoleId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "roleEpoch": {
+                        "type": "integer"
+                    },
+                    "selectedRoleId": {
+                        "type": "string"
+                    },
+                    "sessionId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "sessionId",
+                    "selectedRoleId",
+                    "roleEpoch",
+                    "emittedEventType"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:36cd6493974c76887507b5972ab7c2ec2a3d11f51bc6a78fc4e4c3751dc07539"
+        }
+    },
+    "routes": {
+        "rest": {
+            "GET /api/v1/access/assignments": {
+                "operation_id": "access.assignments.list",
+                "method": "GET",
+                "path": "/api/v1/access/assignments"
+            },
+            "GET /api/v1/access/permissions": {
+                "operation_id": "access.catalog.list_permissions",
+                "method": "GET",
+                "path": "/api/v1/access/permissions"
+            },
+            "GET /api/v1/access/roles": {
+                "operation_id": "access.roles.list",
+                "method": "GET",
+                "path": "/api/v1/access/roles"
+            },
+            "GET /api/v1/access/roles/{roleId}/permissions": {
+                "operation_id": "access.roles.get_permissions",
+                "method": "GET",
+                "path": "/api/v1/access/roles/{roleId}/permissions"
+            },
+            "GET /api/v1/ui/placements": {
+                "operation_id": "access.placements.resolve_ui",
+                "method": "GET",
+                "path": "/api/v1/ui/placements"
+            },
+            "PATCH /api/v1/access/roles/{roleId}": {
+                "operation_id": "access.roles.update",
+                "method": "PATCH",
+                "path": "/api/v1/access/roles/{roleId}"
+            },
+            "POST /api/v1/access/assignments": {
+                "operation_id": "access.assignments.assign_role",
+                "method": "POST",
+                "path": "/api/v1/access/assignments"
+            },
+            "POST /api/v1/access/assignments/{assignmentId}/revoke": {
+                "operation_id": "access.assignments.revoke_role",
+                "method": "POST",
+                "path": "/api/v1/access/assignments/{assignmentId}/revoke"
+            },
+            "POST /api/v1/access/explain": {
+                "operation_id": "access.decisions.explain",
+                "method": "POST",
+                "path": "/api/v1/access/explain"
+            },
+            "POST /api/v1/access/roles": {
+                "operation_id": "access.roles.create",
+                "method": "POST",
+                "path": "/api/v1/access/roles"
+            },
+            "POST /api/v1/access/session/switch-role": {
+                "operation_id": "access.session.switch_active_role",
+                "method": "POST",
+                "path": "/api/v1/access/session/switch-role"
+            }
+        },
+        "wire": {
+            "POST /internal/v1/crm/access/evaluate-batch": {
+                "operation_id": "access.decisions.evaluate_batch",
+                "method": "POST",
+                "path": "/internal/v1/crm/access/evaluate-batch"
+            },
+            "POST /internal/v1/crm/access/release-app-seat": {
+                "operation_id": "access.seats.release_app_seat",
+                "method": "POST",
+                "path": "/internal/v1/crm/access/release-app-seat"
+            }
+        },
+        "mcp": {
+            "access_assign_role": {
+                "operation_id": "access.assignments.assign_role",
+                "name": "access_assign_role"
+            },
+            "access_create_role": {
+                "operation_id": "access.roles.create",
+                "name": "access_create_role"
+            },
+            "access_explain_decision": {
+                "operation_id": "access.decisions.explain",
+                "name": "access_explain_decision"
+            },
+            "access_get_role_permissions": {
+                "operation_id": "access.roles.get_permissions",
+                "name": "access_get_role_permissions"
+            },
+            "access_list_permission_catalog": {
+                "operation_id": "access.catalog.list_permissions",
+                "name": "access_list_permission_catalog"
+            },
+            "access_list_roles": {
+                "operation_id": "access.roles.list",
+                "name": "access_list_roles"
+            },
+            "access_list_user_assignments": {
+                "operation_id": "access.assignments.list",
+                "name": "access_list_user_assignments"
+            },
+            "access_revoke_role": {
+                "operation_id": "access.assignments.revoke_role",
+                "name": "access_revoke_role"
+            },
+            "access_update_role": {
+                "operation_id": "access.roles.update",
+                "name": "access_update_role"
+            }
+        }
+    },
+    "permissions": [
+        "access.assignments.manage",
+        "access.assignments.view",
+        "access.audit.explain",
+        "access.catalog.view",
+        "access.roles.manage",
+        "access.roles.view",
+        "access.session.switch_role",
+        "access.share.manage",
+        "webhooks.audit.outbound",
+        "webhooks.billing.inbound",
+        "webhooks.messenger.inbound",
+        "wire.ai.egress_proxy",
+        "wire.ai.mcp_dispatch",
+        "wire.ai.rag_retrieve",
+        "wire.central.ai_metering",
+        "wire.central.entitlements_sync",
+        "wire.central.identity_assert",
+        "wire.central.seats_allocate",
+        "wire.crm.access_evaluate",
+        "wire.crm.entities_authority",
+        "wire.crm.sales_ingest",
+        "wire.crm.settings_snapshot",
+        "wire.feed.activity_publish",
+        "wire.feed.audit_append",
+        "wire.files.acl_sync",
+        "wire.files.collab_bump_pv",
+        "wire.files.render_snapshot",
+        "wire.messenger.discussion_sync",
+        "wire.messenger.notify_dispatch"
+    ]
+}

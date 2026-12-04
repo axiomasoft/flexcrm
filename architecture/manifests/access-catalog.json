@@ -1,6 +1,6 @@
 {
-    "catalog_sha256": "1345f31c31d2066d9c2449325a696e333f15a002e5bf65940711f3708eaddefc",
-    "epoch_tag": "1345f31c31d2066d",
+    "catalog_sha256": "a1cf9f412084bce383c8640c74f83989af646e91ddd9dfa85a7e46c89d1ae07c",
+    "epoch_tag": "a1cf9f412084bce3",
     "legacy_aliases": {
         "access.assignment.manage": "access.assignments.manage",
         "access.role.edit": "access.roles.manage",
@@ -169,6 +169,42 @@
             "tariff_slot": "plan:base",
             "title": "Manage entity shares"
         },
+        "ai_metering.credits.grant": {
+            "description": "Credit purchased AI credit packs to an account ControLLM quota pool upon settlement.",
+            "domain": "ai_metering",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": true,
+            "key": "ai_metering.credits.grant",
+            "legacy_aliases": [],
+            "owner_module": "AiMetering",
+            "requires_app_seat": false,
+            "risk_class": "critical",
+            "sensitive": true,
+            "supported_scopes": [
+                "account"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Grant AI credit packs"
+        },
+        "ai_metering.usage.read": {
+            "description": "View account ControLLM AI credit balance, reservations, and model rate cards.",
+            "domain": "ai_metering",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "ai_metering.usage.read",
+            "legacy_aliases": [],
+            "owner_module": "AiMetering",
+            "requires_app_seat": false,
+            "risk_class": "low",
+            "sensitive": false,
+            "supported_scopes": [
+                "account"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Read AI credit balance and rate cards"
+        },
         "audit.log.export": {
             "description": "Generate signed compliance exports of audit records.",
             "domain": "audit",
@@ -206,6 +242,78 @@
             ],
             "tariff_slot": "plan:base",
             "title": "View audit log and proofs"
+        },
+        "billing.amendment.create_draft": {
+            "description": "Lock a 15-minute pricing quote and create a draft amendment invoice with checkout URL (No Auto-Charge).",
+            "domain": "billing",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": true,
+            "key": "billing.amendment.create_draft",
+            "legacy_aliases": [],
+            "owner_module": "Billing",
+            "requires_app_seat": false,
+            "risk_class": "critical",
+            "sensitive": true,
+            "supported_scopes": [
+                "account"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Create subscription amendment draft"
+        },
+        "billing.invoices.read": {
+            "description": "View account AR invoices, tax breakdowns, and payment settlement status.",
+            "domain": "billing",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "billing.invoices.read",
+            "legacy_aliases": [],
+            "owner_module": "Billing",
+            "requires_app_seat": false,
+            "risk_class": "low",
+            "sensitive": false,
+            "supported_scopes": [
+                "account"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Read billing invoices"
+        },
+        "billing.quote.calculate": {
+            "description": "Calculate exact kopek modular tariff quotes across plans, app slots, discounts, and VAT.",
+            "domain": "billing",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "billing.quote.calculate",
+            "legacy_aliases": [],
+            "owner_module": "Billing",
+            "requires_app_seat": false,
+            "risk_class": "low",
+            "sensitive": false,
+            "supported_scopes": [
+                "account"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Calculate tariff quote"
+        },
+        "billing.settlement.manage": {
+            "description": "Execute internal payment settlement, mid-cycle addon dunning rollback, and pre-frozen refunds.",
+            "domain": "billing",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": true,
+            "key": "billing.settlement.manage",
+            "legacy_aliases": [],
+            "owner_module": "Billing",
+            "requires_app_seat": false,
+            "risk_class": "critical",
+            "sensitive": true,
+            "supported_scopes": [
+                "account"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Manage billing settlements and refunds"
         },
         "boards.board.configure": {
             "description": "Allows configuring board columns, WIP limits, stage bindings, and auto_mutations.",
@@ -927,6 +1035,25 @@
             "tariff_slot": "plan:base",
             "title": "Manage organization seats"
         },
+        "org.seats.read": {
+            "description": "List live per-user AppSeat assignments, seat ordinals, pin flags, and pool epochs.",
+            "domain": "org",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "org.seats.read",
+            "legacy_aliases": [],
+            "owner_module": "Organization",
+            "requires_app_seat": false,
+            "risk_class": "low",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Read organization seat assignments"
+        },
         "projects.member.manage": {
             "description": "Allows adding/removing members and binding departments with Principal-Group URN sync.",
             "domain": "projects",
@@ -1304,6 +1431,26 @@
             ],
             "tariff_slot": "plan:base",
             "title": "View smart-process types and schemas"
+        },
+        "vertical_host.placement.read": {
+            "description": "Resolve visible UI placements across native modules, verticals, and federated sibling apps.",
+            "domain": "vertical_host",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "vertical_host.placement.read",
+            "legacy_aliases": [],
+            "owner_module": "VerticalHost",
+            "requires_app_seat": false,
+            "risk_class": "low",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "own"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Read UI placements"
         },
         "views.view.create": {
             "description": "Allows creating private or shared saved views.",
@@ -1905,6 +2052,30 @@
                     "data_scope": "holding_all",
                     "field_policy": []
                 },
+                "ai_metering.credits.grant": {
+                    "data_scope": "holding_all",
+                    "field_policy": []
+                },
+                "ai_metering.usage.read": {
+                    "data_scope": "holding_all",
+                    "field_policy": []
+                },
+                "billing.amendment.create_draft": {
+                    "data_scope": "holding_all",
+                    "field_policy": []
+                },
+                "billing.invoices.read": {
+                    "data_scope": "holding_all",
+                    "field_policy": []
+                },
+                "billing.quote.calculate": {
+                    "data_scope": "holding_all",
+                    "field_policy": []
+                },
+                "billing.settlement.manage": {
+                    "data_scope": "holding_all",
+                    "field_policy": []
+                },
                 "entitlements.apps.manage": {
                     "data_scope": "holding_all",
                     "field_policy": []
@@ -1928,6 +2099,14 @@
                 "org.seats.manage": {
                     "data_scope": "holding_all",
                     "field_policy": []
+                },
+                "org.seats.read": {
+                    "data_scope": "holding_all",
+                    "field_policy": []
+                },
+                "vertical_host.placement.read": {
+                    "data_scope": "holding_all",
+                    "field_policy": []
                 }
             },
             "hierarchy_rank": 10,
@@ -1941,14 +2120,22 @@
                 "access.roles.view",
                 "access.session.switch_role",
                 "access.share.manage",
+                "ai_metering.credits.grant",
+                "ai_metering.usage.read",
+                "billing.amendment.create_draft",
+                "billing.invoices.read",
+                "billing.quote.calculate",
+                "billing.settlement.manage",
                 "entitlements.apps.manage",
                 "entitlements.catalog.view",
                 "entitlements.snapshot.sync",
                 "entitlements.subscription.read",
                 "org.account.manage_ownership",
-                "org.seats.manage"
+                "org.seats.manage",
+                "org.seats.read",
+                "vertical_host.placement.read"
             ],
-            "preset_hash": "7d124cd4fc5c9be62a19e5b0a41421dcb992aeed346de07a79940d92af104f6b",
+            "preset_hash": "614918db48323937d8495752d09409ee3c5826e858ed3ae0276d6003d7606a0e",
             "preset_key": "system.account_owner",
             "required_app_slot": null,
             "requires_app_seat": false,
@@ -1991,6 +2178,18 @@
                     "data_scope": "company",
                     "field_policy": []
                 },
+                "ai_metering.usage.read": {
+                    "data_scope": "company",
+                    "field_policy": []
+                },
+                "billing.invoices.read": {
+                    "data_scope": "company",
+                    "field_policy": []
+                },
+                "billing.quote.calculate": {
+                    "data_scope": "company",
+                    "field_policy": []
+                },
                 "entitlements.catalog.view": {
                     "data_scope": "company",
                     "field_policy": []
@@ -2000,6 +2199,14 @@
                     "field_policy": []
                 },
                 "org.seats.manage": {
+                    "data_scope": "company",
+                    "field_policy": []
+                },
+                "org.seats.read": {
+                    "data_scope": "company",
+                    "field_policy": []
+                },
+                "vertical_host.placement.read": {
                     "data_scope": "company",
                     "field_policy": []
                 }
@@ -2015,11 +2222,16 @@
                 "access.roles.view",
                 "access.session.switch_role",
                 "access.share.manage",
+                "ai_metering.usage.read",
+                "billing.invoices.read",
+                "billing.quote.calculate",
                 "entitlements.catalog.view",
                 "entitlements.subscription.read",
-                "org.seats.manage"
+                "org.seats.manage",
+                "org.seats.read",
+                "vertical_host.placement.read"
             ],
-            "preset_hash": "11c0a63dffbffe0da7c19faeeba8a87f52ffaa007af7cf230c131072b2b52507",
+            "preset_hash": "e8e16b5cbe5d94be400dfc0e7ffcece606a20dd7a1a0a493e886ef02c4c51b4a",
             "preset_key": "system.company_admin",
             "required_app_slot": null,
             "requires_app_seat": false,
@@ -2109,6 +2321,10 @@
                 "messenger.omnichannel.reply_external": {
                     "data_scope": "department",
                     "field_policy": []
+                },
+                "vertical_host.placement.read": {
+                    "data_scope": "own",
+                    "field_policy": []
                 }
             },
             "hierarchy_rank": 40,
@@ -2133,9 +2349,10 @@
                 "messenger.message.post_internal",
                 "messenger.message.react",
                 "messenger.message.whisper",
-                "messenger.omnichannel.reply_external"
+                "messenger.omnichannel.reply_external",
+                "vertical_host.placement.read"
             ],
-            "preset_hash": "ece3b2ccceb4b86513249579766d3f767363d9db79c18a9e3e71144a3fc466f5",
+            "preset_hash": "da71f2fa71376ac71b031020e093c2232690dc40452f481466a317510803c112",
             "preset_key": "system.department_head",
             "required_app_slot": null,
             "requires_app_seat": false,
@@ -2225,6 +2442,10 @@
                 "notifications.subscription.view": {
                     "data_scope": "coassignee",
                     "field_policy": []
+                },
+                "vertical_host.placement.read": {
+                    "data_scope": "own",
+                    "field_policy": []
                 }
             },
             "hierarchy_rank": 80,
@@ -2249,9 +2470,10 @@
                 "notifications.inbox.view",
                 "notifications.preferences.manage",
                 "notifications.subscription.manage",
-                "notifications.subscription.view"
+                "notifications.subscription.view",
+                "vertical_host.placement.read"
             ],
-            "preset_hash": "618ff4abc078c35df33cc6d7b3ae9a28bf61c5fc60f10dfa4c35f060abccc3a8",
+            "preset_hash": "46a8d7ac631e7544b42663695a7b432c958d6bad218fd8b0fa3a0b07d3d5c9d9",
             "preset_key": "system.employee",
             "required_app_slot": null,
             "requires_app_seat": false,
@@ -2265,14 +2487,19 @@
                 "access.session.switch_role": {
                     "data_scope": "own",
                     "field_policy": []
+                },
+                "vertical_host.placement.read": {
+                    "data_scope": "own",
+                    "field_policy": []
                 }
             },
             "hierarchy_rank": 95,
             "name": "External Collaborator",
             "permission_keys": [
-                "access.session.switch_role"
+                "access.session.switch_role",
+                "vertical_host.placement.read"
             ],
-            "preset_hash": "10f95a51912f048163f6f6bc69f03c535fe8d00b7326311dd18134eedf62a63e",
+            "preset_hash": "10ccd48fad2321c09382fb493d2e4de6d7843e5b8e8118282370761f02f41dfa",
             "preset_key": "system.external_collaborator",
             "required_app_slot": null,
             "requires_app_seat": false,
