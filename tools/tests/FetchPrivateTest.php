@@ -225,6 +225,36 @@ final class FetchPrivateTest extends TestCase
         $this->assertStringContainsString('HEAD mismatch', $headCheck['stderr']);
     }
 
+    public function testVerifiesRecordedGitTreeForPinnedCommit(): void
+    {
+        $source = $this->createFixtureGitRepo('pkg-tree', 'axiomasoft/pkg-tree');
+        $tree = $this->runCmd(['git', '-C', $source['dir'], 'rev-parse', 'HEAD^{tree}']);
+        self::assertSame(0, $tree['code'], $tree['stderr']);
+        $repo = [
+            'id' => 'pkg-tree',
+            'local_path' => $source['dir'],
+            'commit' => $source['commit'],
+            'tree_sha256' => trim($tree['stdout']),
+            'consumers' => ['crm'],
+            'packages' => [['name' => 'axiomasoft/pkg-tree', 'subdir' => 'packages/core']],
+        ];
+        $target = '--target=' . $this->tmpDir . '/vendor-tree';
+        $manifest = '--manifest=' . $this->writeFixtureManifest([$repo]);
+        $materialized = $this->runFetchPrivate([$manifest, $target]);
+        self::assertSame(0, $materialized['code'], $materialized['stderr']);
+        $verified = $this->runFetchPrivate([$manifest, $target, '--check']);
+        self::assertSame(0, $verified['code'], $verified['stderr']);
+
+        foreach ([$source['commit'], 'invalid-tree', null] as $wrongTree) {
+            $repo['tree_sha256'] = $wrongTree;
+            $result = $this->runFetchPrivate([
+                '--manifest=' . $this->writeFixtureManifest([$repo]), $target, '--check',
+            ]);
+            self::assertNotSame(0, $result['code']);
+            self::assertStringContainsString('tree_sha256', $result['stderr']);
+        }
+    }
+
     public function testFailsOnSubdirPackageNameMismatch(): void
     {
         $source = $this->createFixtureGitRepo('pkg-mismatch', 'axiomasoft/actual-name');

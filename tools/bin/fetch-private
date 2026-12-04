@@ -11,7 +11,7 @@ declare(strict_types=1);
  *   1. Reject path-traversal (..) or symlink escape outside target vendor dir.
  *   2. Abort on missing commit SHA unless --allow-remote-fallback is passed.
  *   3. Enforce --strict-clean-source rejecting dirty local upstream repos.
- *   4. In --check mode, verify exact 40-hex HEAD parity AND clean working tree.
+ *   4. Verify the pinned commit, any recorded Git tree, and a clean checkout.
  *   5. Verify (subdir, package_name) parity between manifest and composer.json.
  */
 
@@ -186,13 +186,16 @@ function verifyCheckout(string $checkoutDir, string $targetRoot, array $repo): v
     assertNoSymlinkEscape($checkoutDir . '/.git', $checkoutDir, "Git metadata for {$id}");
     scanTreeForSymlinkEscapes($checkoutDir, $checkoutDir);
 
-    $headRes = runCmd(['git', '-C', $checkoutDir, 'rev-parse', 'HEAD']);
+    $headRes = runCmd(['git', '-C', $checkoutDir, 'rev-parse', 'HEAD', 'HEAD^{tree}']);
     if ($headRes['code'] !== 0) {
         fail("Failed to read HEAD for '{$id}': {$headRes['stderr']}");
     }
-    $actualHead = trim($headRes['stdout']);
+    [$actualHead, $actualTree] = explode("\n", trim($headRes['stdout']));
     if (!preg_match('/^[0-9a-f]{40}$/', $actualHead) || $actualHead !== $expectedCommit) {
         fail("HEAD mismatch for '{$id}': expected {$expectedCommit}, got {$actualHead}");
+    }
+    if (array_key_exists('tree_sha256', $repo) && $repo['tree_sha256'] !== $actualTree) {
+        fail("tree_sha256 for '{$id}' must match Git tree {$actualTree} at commit {$actualHead}.");
     }
 
     $statusRes = runCmd(['git', '-C', $checkoutDir, 'status', '--porcelain']);

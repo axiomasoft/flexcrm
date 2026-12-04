@@ -219,7 +219,7 @@
         }
       ],
       "artifact_kind": "composer",
-      "tree_sha256": "e2fdc039c78aec99045f64be7ac972ad9a543218",
+      "tree_sha256": "fe3e85ea33e92349984c210fd24152a8b6f949e8",
       "branch": "main",
       "worktree_clean": true
     },
@@ -272,7 +272,7 @@
         }
       ],
       "artifact_kind": "composer",
-      "tree_sha256": "f161ea02d59715d71c605e696b9512b3f98ede0f",
+      "tree_sha256": "7e5b96884e960a9a04ac38196863eea3baa036c5",
       "branch": "main",
       "worktree_clean": true
     },
@@ -385,7 +385,7 @@
         }
       ],
       "artifact_kind": "composer",
-      "tree_sha256": "09a706b28eabefe79090b4581cad688723bd899a",
+      "tree_sha256": "a84a21724fe6d9c5471fac76611fc5d396495b90",
       "branch": "main",
       "worktree_clean": false
     },
@@ -584,7 +584,7 @@
         }
       ],
       "artifact_kind": "composer",
-      "tree_sha256": "91e00736958e1790d82ff0b17ce482e951059e41",
+      "tree_sha256": "463f4aefffc0b53fce5c98803f617a44b1941730",
       "branch": "main",
       "worktree_clean": false
     },
@@ -1113,7 +1113,7 @@
         }
       ],
       "artifact_kind": "composer",
-      "tree_sha256": "549ecb4a28702ea1511319b9a8786d2a86c07cd6",
+      "tree_sha256": "3c582997ba1fe988d4b46464144bb91b2dd93cf8",
       "branch": "main",
       "worktree_clean": true
     },
@@ -1203,7 +1203,7 @@
         }
       ],
       "artifact_kind": "composer",
-      "tree_sha256": "8653e483a8b07cca1b3069a24e195bbfab921f81",
+      "tree_sha256": "6085cc915364b44cde18c9d94beb37ccb8eb913d",
       "branch": "main",
       "worktree_clean": true
     },
@@ -1237,7 +1237,7 @@
           ]
         }
       ],
-      "tree_sha256": "403452a2c313f1324a8b6cff327b707f3d10c033",
+      "tree_sha256": "31e3058bb7718069d5ef6b6e5e07c6b0fbd6497e",
       "branch": "main",
       "worktree_clean": true
     },
@@ -1270,7 +1270,7 @@
         }
       ],
       "artifact_kind": "composer",
-      "tree_sha256": "f98d6192744aca9caff60ebf5c9cdbb72340b866",
+      "tree_sha256": "c2999abda4e9f758dce27fd25d3f0a379dea8ce3",
       "branch": "flexcrm/candidate-P0.8",
       "worktree_clean": true
     },
@@ -1301,7 +1301,7 @@
         }
       ],
       "artifact_kind": "composer",
-      "tree_sha256": "8ce3678192646ef88be0e7cdbaa783187378d07b",
+      "tree_sha256": "f89265c148143b2a5608e7fd97a0e73755224a50",
       "branch": "flexcrm/candidate-P0.8",
       "worktree_clean": true
     }
