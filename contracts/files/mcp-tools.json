@@ -46,153 +46,7 @@
     {
         "cache_scope": "principal",
         "confirmation_ttl_seconds": null,
-        "contract_hash": "sha-256:d580b33174b5c45c2537bfc983e22013cc734144fc7960d035822d13df816348",
-        "description": "Read a masked document excerpt of up to 20 rows and 16 KiB after a live ACL check.",
-        "idempotency_required": false,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "cursor": {
-                    "maxLength": 512,
-                    "minLength": 1,
-                    "type": "string"
-                },
-                "limit": {
-                    "maximum": 20,
-                    "minimum": 1,
-                    "type": "integer"
-                },
-                "node_id": {
-                    "format": "uuid",
-                    "type": "string"
-                }
-            },
-            "required": [
-                "node_id"
-            ],
-            "type": "object"
-        },
-        "name": "files_read_document_excerpt",
-        "pii_redaction_mode": "mask_152fz",
-        "pinned": false,
-        "required_capability": "files.node.view",
-        "requires_confirmation": false,
-        "risk_class": "read",
-        "tariff_feature": null,
-        "wire_name": "files_read_document_excerpt",
-        "x-flexcrm-logical-tool": "vaulter.read_document_excerpt"
-    },
-    {
-        "cache_scope": "principal",
-        "confirmation_ttl_seconds": null,
-        "contract_hash": "sha-256:3cd83d0ff56b9b1701d1be2a96989a3e25310dd52f4cb88c421cfa5a5751cca0",
-        "description": "Read an authorized range from the published spreadsheet projection.",
-        "idempotency_required": false,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "limit": {
-                    "maximum": 1000,
-                    "minimum": 1,
-                    "type": "integer"
-                },
-                "node_id": {
-                    "format": "uuid",
-                    "type": "string"
-                },
-                "range": {
-                    "maxLength": 63,
-                    "minLength": 1,
-                    "type": "string"
-                },
-                "sheet_id": {
-                    "maxLength": 512,
-                    "minLength": 1,
-                    "type": "string"
-                }
-            },
-            "required": [
-                "node_id",
-                "sheet_id",
-                "range"
-            ],
-            "type": "object"
-        },
-        "name": "files_read_sheet_range",
-        "pii_redaction_mode": "mask_152fz",
-        "pinned": false,
-        "required_capability": "files.node.view",
-        "requires_confirmation": false,
-        "risk_class": "read",
-        "tariff_feature": "files.sheets.enabled",
-        "wire_name": "files_read_sheet_range",
-        "x-flexcrm-logical-tool": "vaulter.read_sheet_range"
-    },
-    {
-        "cache_scope": "principal",
-        "confirmation_ttl_seconds": null,
-        "contract_hash": "sha-256:49a84033577f9c6b4822596088449660ccafa77edcf62078f599e62ad22976a5",
-        "description": "Draft an unapplied text replacement for human review.",
-        "idempotency_required": false,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "arguments": {
-                    "additionalProperties": false,
-                    "properties": {
-                        "block_id": {
-                            "maxLength": 128,
-                            "minLength": 1,
-                            "type": "string"
-                        },
-                        "expected": {
-                            "maxLength": 16384,
-                            "minLength": 1,
-                            "type": "string"
-                        },
-                        "replacement": {
-                            "maxLength": 16384,
-                            "type": "string"
-                        }
-                    },
-                    "required": [
-                        "block_id",
-                        "expected",
-                        "replacement"
-                    ],
-                    "type": "object"
-                },
-                "node_id": {
-                    "format": "uuid",
-                    "type": "string"
-                },
-                "read_token": {
-                    "maxLength": 512,
-                    "minLength": 1,
-                    "type": "string"
-                }
-            },
-            "required": [
-                "node_id",
-                "read_token",
-                "arguments"
-            ],
-            "type": "object"
-        },
-        "name": "files_propose_document_edit",
-        "pii_redaction_mode": "mask_152fz",
-        "pinned": false,
-        "required_capability": "files.document.propose",
-        "requires_confirmation": false,
-        "risk_class": "mutate_reversible",
-        "tariff_feature": null,
-        "wire_name": "files_propose_document_edit",
-        "x-flexcrm-logical-tool": "vaulter.propose_document_edit"
-    },
-    {
-        "cache_scope": "principal",
-        "confirmation_ttl_seconds": 300,
-        "contract_hash": "sha-256:d9097fe56cb714ac5d31e2274d11d5d9350e4efd18bfa31504e437f09b81e979",
+        "contract_hash": "sha-256:f066501b8143a18f9c93d2f3bac373fa8cb84bbf738d2080a092af99a9dafdba",
         "description": "Create a folder in an authorized destination following human confirmation.",
         "idempotency_required": true,
         "input_schema": {
@@ -223,7 +77,7 @@
         "pii_redaction_mode": "mask_152fz",
         "pinned": false,
         "required_capability": "files.node.create",
-        "requires_confirmation": true,
+        "requires_confirmation": false,
         "risk_class": "mutate_reversible",
         "tariff_feature": "mcp.write.enabled",
         "wire_name": "files_create_folder",
@@ -284,84 +138,6 @@
     },
     {
         "cache_scope": "principal",
-        "confirmation_ttl_seconds": 300,
-        "contract_hash": "sha-256:63b22144131339d306099fb7bc1da924c5b4c2d6ac17e9c59017ff15a07fe015",
-        "description": "Request a saved render in an authorized folder following human confirmation. Monetary values use decimal strings.",
-        "idempotency_required": true,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "output_format": {
-                    "enum": [
-                        "docx",
-                        "pdf",
-                        "pdf_a2b"
-                    ],
-                    "type": "string"
-                },
-                "target_drive_id": {
-                    "format": "uuid",
-                    "type": "string"
-                },
-                "target_folder_node_id": {
-                    "format": "uuid",
-                    "type": "string"
-                },
-                "template_id": {
-                    "format": "uuid",
-                    "type": "string"
-                },
-                "variables": {
-                    "items": {
-                        "additionalProperties": false,
-                        "properties": {
-                            "name": {
-                                "maxLength": 96,
-                                "minLength": 1,
-                                "pattern": "^[A-Za-z0-9_]+(?:\\.[A-Za-z0-9_]+)*$",
-                                "type": "string"
-                            },
-                            "value": {
-                                "type": [
-                                    "string",
-                                    "integer",
-                                    "boolean",
-                                    "null"
-                                ]
-                            }
-                        },
-                        "required": [
-                            "name",
-                            "value"
-                        ],
-                        "type": "object"
-                    },
-                    "maxItems": 200,
-                    "minItems": 1,
-                    "type": "array"
-                }
-            },
-            "required": [
-                "template_id",
-                "target_drive_id",
-                "target_folder_node_id",
-                "output_format",
-                "variables"
-            ],
-            "type": "object"
-        },
-        "name": "files_render_template",
-        "pii_redaction_mode": "mask_152fz",
-        "pinned": false,
-        "required_capability": "files.template.render",
-        "requires_confirmation": true,
-        "risk_class": "mutate_reversible",
-        "tariff_feature": "files.templates.enabled",
-        "wire_name": "files_render_template",
-        "x-flexcrm-logical-tool": "vaulter.render_template"
-    },
-    {
-        "cache_scope": "principal",
         "confirmation_ttl_seconds": null,
         "contract_hash": "sha-256:33840ac047938873eaf50f8c24a21605523463e59d43624fca835134dcef745a",
         "description": "Search text or sheets visible to the requesting active role.",
@@ -410,119 +186,6 @@
     {
         "cache_scope": "principal",
         "confirmation_ttl_seconds": null,
-        "contract_hash": "sha-256:9671e37ffcd062f7fad82f443bb88799c00a65775979b7227c3ba9c0a17b0f79",
-        "description": "Read up to 20 authorized rows and 16 KiB and issue a read token valid for at most 900 seconds.",
-        "idempotency_required": false,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "after_receipt": {
-                    "maxLength": 512,
-                    "minLength": 1,
-                    "type": "string"
-                },
-                "cursor": {
-                    "maxLength": 512,
-                    "minLength": 1,
-                    "type": "string"
-                },
-                "limit": {
-                    "maximum": 20,
-                    "minimum": 1,
-                    "type": "integer"
-                },
-                "resource_id": {
-                    "maxLength": 512,
-                    "minLength": 1,
-                    "type": "string"
-                },
-                "selector": {
-                    "oneOf": [
-                        {
-                            "additionalProperties": false,
-                            "properties": {
-                                "kind": {
-                                    "enum": [
-                                        "text_outline"
-                                    ],
-                                    "type": "string"
-                                }
-                            },
-                            "required": [
-                                "kind"
-                            ],
-                            "type": "object"
-                        },
-                        {
-                            "additionalProperties": false,
-                            "properties": {
-                                "block_id": {
-                                    "maxLength": 128,
-                                    "minLength": 1,
-                                    "type": "string"
-                                },
-                                "kind": {
-                                    "enum": [
-                                        "text_block"
-                                    ],
-                                    "type": "string"
-                                }
-                            },
-                            "required": [
-                                "kind",
-                                "block_id"
-                            ],
-                            "type": "object"
-                        },
-                        {
-                            "additionalProperties": false,
-                            "properties": {
-                                "kind": {
-                                    "enum": [
-                                        "sheet_range"
-                                    ],
-                                    "type": "string"
-                                },
-                                "range": {
-                                    "maxLength": 63,
-                                    "minLength": 1,
-                                    "type": "string"
-                                },
-                                "sheet_id": {
-                                    "maxLength": 512,
-                                    "minLength": 1,
-                                    "type": "string"
-                                }
-                            },
-                            "required": [
-                                "kind",
-                                "sheet_id",
-                                "range"
-                            ],
-                            "type": "object"
-                        }
-                    ]
-                }
-            },
-            "required": [
-                "resource_id",
-                "selector"
-            ],
-            "type": "object"
-        },
-        "name": "office_read_blocks",
-        "pii_redaction_mode": "mask_152fz",
-        "pinned": false,
-        "required_capability": "files.node.view",
-        "requires_confirmation": false,
-        "risk_class": "read",
-        "tariff_feature": null,
-        "wire_name": "office_read_blocks",
-        "x-flexcrm-logical-tool": "office.read_blocks"
-    },
-    {
-        "cache_scope": "principal",
-        "confirmation_ttl_seconds": null,
         "contract_hash": "sha-256:5eee5645bf5fdcc602b298d1bd2fd6aa21ace6072cd7540dbb47a7eb86ee9e0e",
         "description": "Describe a visible Office document or a supported command on that resource.",
         "idempotency_required": false,
@@ -562,193 +225,6 @@
     {
         "cache_scope": "principal",
         "confirmation_ttl_seconds": null,
-        "contract_hash": "sha-256:ad7daa21e85419534c5fa6afcc2de5a8c1a13bed556f06fae53942180f41782d",
-        "description": "Prepare an isolated proposal. Live journals allow exact text replacement and live sheets allow no AI writes.",
-        "idempotency_required": false,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "arguments": {
-                    "oneOf": [
-                        {
-                            "additionalProperties": false,
-                            "properties": {
-                                "block_id": {
-                                    "maxLength": 128,
-                                    "minLength": 1,
-                                    "type": "string"
-                                },
-                                "expected": {
-                                    "maxLength": 16384,
-                                    "minLength": 1,
-                                    "type": "string"
-                                },
-                                "replacement": {
-                                    "maxLength": 16384,
-                                    "type": "string"
-                                }
-                            },
-                            "required": [
-                                "block_id",
-                                "expected",
-                                "replacement"
-                            ],
-                            "type": "object"
-                        },
-                        {
-                            "additionalProperties": false,
-                            "properties": {
-                                "after_block_id": {
-                                    "maxLength": 128,
-                                    "minLength": 1,
-                                    "type": "string"
-                                },
-                                "text": {
-                                    "maxLength": 16384,
-                                    "minLength": 1,
-                                    "type": "string"
-                                }
-                            },
-                            "required": [
-                                "after_block_id",
-                                "text"
-                            ],
-                            "type": "object"
-                        },
-                        {
-                            "additionalProperties": false,
-                            "properties": {
-                                "block_id": {
-                                    "maxLength": 128,
-                                    "minLength": 1,
-                                    "type": "string"
-                                },
-                                "expected": {
-                                    "maxLength": 16384,
-                                    "minLength": 1,
-                                    "type": "string"
-                                }
-                            },
-                            "required": [
-                                "block_id",
-                                "expected"
-                            ],
-                            "type": "object"
-                        },
-                        {
-                            "additionalProperties": false,
-                            "properties": {
-                                "formula": {
-                                    "maxLength": 4096,
-                                    "minLength": 1,
-                                    "type": "string"
-                                },
-                                "range": {
-                                    "maxLength": 63,
-                                    "minLength": 1,
-                                    "type": "string"
-                                },
-                                "sheet_id": {
-                                    "maxLength": 512,
-                                    "minLength": 1,
-                                    "type": "string"
-                                }
-                            },
-                            "required": [
-                                "sheet_id",
-                                "range",
-                                "formula"
-                            ],
-                            "type": "object"
-                        }
-                    ]
-                },
-                "command": {
-                    "enum": [
-                        "text.replace_exact@1",
-                        "text.insert_block@1",
-                        "text.delete_block@1",
-                        "sheet.fill_formula@1"
-                    ],
-                    "type": "string"
-                },
-                "read_token": {
-                    "maxLength": 512,
-                    "minLength": 1,
-                    "type": "string"
-                },
-                "resource_id": {
-                    "maxLength": 512,
-                    "minLength": 1,
-                    "type": "string"
-                }
-            },
-            "required": [
-                "resource_id",
-                "command",
-                "read_token",
-                "arguments"
-            ],
-            "type": "object"
-        },
-        "name": "office_prepare_patch",
-        "pii_redaction_mode": "mask_152fz",
-        "pinned": false,
-        "required_capability": "files.document.propose",
-        "requires_confirmation": false,
-        "risk_class": "mutate_reversible",
-        "tariff_feature": "mcp.write.enabled",
-        "wire_name": "office_prepare_patch",
-        "x-flexcrm-logical-tool": "office.prepare_patch"
-    },
-    {
-        "cache_scope": "principal",
-        "confirmation_ttl_seconds": 300,
-        "contract_hash": "sha-256:a9003bbb95d9eed2831317f4a7636690852c172eba5376a4623899b03df5db85",
-        "description": "Commit a confirmed proposal against its recorded digest and the intersection of initiator and approver permissions.",
-        "idempotency_required": true,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "command_id": {
-                    "maxLength": 512,
-                    "minLength": 1,
-                    "type": "string"
-                },
-                "digest": {
-                    "pattern": "^[0-9a-f]{64}$",
-                    "type": "string"
-                },
-                "proposal_id": {
-                    "format": "uuid",
-                    "type": "string"
-                },
-                "resource_id": {
-                    "maxLength": 512,
-                    "minLength": 1,
-                    "type": "string"
-                }
-            },
-            "required": [
-                "resource_id",
-                "proposal_id",
-                "digest"
-            ],
-            "type": "object"
-        },
-        "name": "office_commit_patch",
-        "pii_redaction_mode": "mask_152fz",
-        "pinned": false,
-        "required_capability": "files.document.apply_proposal",
-        "requires_confirmation": true,
-        "risk_class": "mutate_irreversible",
-        "tariff_feature": "mcp.write.enabled",
-        "wire_name": "office_commit_patch",
-        "x-flexcrm-logical-tool": "office.commit_patch"
-    },
-    {
-        "cache_scope": "principal",
-        "confirmation_ttl_seconds": null,
         "contract_hash": "sha-256:f6a212a813136179d95b3fb6fa3b167784d8b81fc833fa2e854ad094bf6d7344",
         "description": "Read the state of an authorized proposal and its optimistic concurrency marker.",
         "idempotency_required": false,
@@ -780,41 +256,6 @@
         "tariff_feature": null,
         "wire_name": "office_get_proposal_status",
         "x-flexcrm-logical-tool": "office.get_proposal_status"
-    },
-    {
-        "cache_scope": "principal",
-        "confirmation_ttl_seconds": null,
-        "contract_hash": "sha-256:3386c2c23a4c30ee04f556bdc9f551922bf2494698530568b79986b3987d97f0",
-        "description": "Check target markers and conflicts without applying the proposal.",
-        "idempotency_required": false,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "proposal_id": {
-                    "format": "uuid",
-                    "type": "string"
-                },
-                "resource_id": {
-                    "maxLength": 512,
-                    "minLength": 1,
-                    "type": "string"
-                }
-            },
-            "required": [
-                "resource_id",
-                "proposal_id"
-            ],
-            "type": "object"
-        },
-        "name": "office_verify_proposal",
-        "pii_redaction_mode": "mask_152fz",
-        "pinned": false,
-        "required_capability": "files.node.view",
-        "requires_confirmation": false,
-        "risk_class": "read",
-        "tariff_feature": null,
-        "wire_name": "office_verify_proposal",
-        "x-flexcrm-logical-tool": "office.verify_proposal"
     },
     {
         "cache_scope": "principal",
@@ -1031,7 +472,7 @@
     {
         "cache_scope": "principal",
         "confirmation_ttl_seconds": null,
-        "contract_hash": "sha-256:8c74a29b412e3d0a7813f3c4c4f4ab0f61f618824d349a4e73df38d4eb1cd320",
+        "contract_hash": "sha-256:01ec571f4bf357aa2a825ed2894a9ed77252555269330cbeae382eec93e97b33",
         "description": "Read a collaborative document excerpt (max 4000 tokens) with a 900s AEAD read_token.",
         "idempotency_required": false,
         "input_schema": {
@@ -1065,7 +506,7 @@
     {
         "cache_scope": "principal",
         "confirmation_ttl_seconds": null,
-        "contract_hash": "sha-256:6b21552f59008946e75b9bc37cf8b467a8a3e13bf5e06b5c341d46e837cd0ab2",
+        "contract_hash": "sha-256:309394763d5a08e31a4ef514645890d0522bd4c88187657fb24f10903988ee60",
         "description": "Draft an unapplied edit proposal in files.v_document_suggestions with Y.encodeRelativePosition anchors without mutating live Y.Doc.",
         "idempotency_required": true,
         "input_schema": {
@@ -1130,7 +571,7 @@
     {
         "cache_scope": "principal",
         "confirmation_ttl_seconds": 300,
-        "contract_hash": "sha-256:58b8b651153a4aa76042006b7f4cf4a5f26b3688894fd3702446a293a1be08f3",
+        "contract_hash": "sha-256:1bdbb7f145afb29383d4fe980bcf0b86709cc1fe6fd2f7cb940fb9eb1353b015",
         "description": "Commit an approved document proposal using a one-time server clientID after human confirmation.",
         "idempotency_required": true,
         "input_schema": {
@@ -1163,7 +604,7 @@
     {
         "cache_scope": "principal",
         "confirmation_ttl_seconds": null,
-        "contract_hash": "sha-256:1fa847607b2efbb0fd2694f3d673c469a4734d76c80e7f3a0895062538748aa1",
+        "contract_hash": "sha-256:2f4a53bf7def8fe359ddde8f971a8c1c0d6eccbe639d0ee019eb00cd2d77bbdb",
         "description": "List up to 50 comment threads on a collaborative document with active or orphaned anchor status.",
         "idempotency_required": false,
         "input_schema": {
@@ -1202,7 +643,7 @@
     {
         "cache_scope": "principal",
         "confirmation_ttl_seconds": null,
-        "contract_hash": "sha-256:3d179928f53f4389c7822e4f16060b2dc1c264a064804eb245fc2b150e233a62",
+        "contract_hash": "sha-256:95796d9d62490a4669777f90ab96f5b39ebeb08c77eb13616018abee6978dbd7",
         "description": "Add an anchored review comment referencing target_block_id and quoted_text via RelativePosition.",
         "idempotency_required": true,
         "input_schema": {
@@ -1254,7 +695,7 @@
     {
         "cache_scope": "principal",
         "confirmation_ttl_seconds": null,
-        "contract_hash": "sha-256:e49f03ec09e543a7490339b9e9c40804f36e3b17e940dc59f2c90e4b906c0866",
+        "contract_hash": "sha-256:151e442b39c4e04d5d03b38debccd79d4f318cfcce1f6479e74ab0d78ab44991",
         "description": "Describe a spreadsheet workbook: sheets, dimensions, and protected ranges.",
         "idempotency_required": false,
         "input_schema": {
@@ -1283,7 +724,7 @@
     {
         "cache_scope": "principal",
         "confirmation_ttl_seconds": null,
-        "contract_hash": "sha-256:2f49dc6f7a8b1ef4e9f5d7c77510f4c09e594053a6e6b057f8ab5d213d950174",
+        "contract_hash": "sha-256:b815ffb00fa2c2d2f2aedefb883b0743ba62b0bab68c73ae584852d0a38b3b3e",
         "description": "Read up to 500 cells from an authorized spreadsheet range with workbook_rev and a 900s AEAD read_token.",
         "idempotency_required": false,
         "input_schema": {
@@ -1324,7 +765,7 @@
     {
         "cache_scope": "principal",
         "confirmation_ttl_seconds": 300,
-        "contract_hash": "sha-256:6b89ef1e74f4c85d7dc2cccb86a651092cd83fc58d6cf72cf0e04c47f4ebfd98",
+        "contract_hash": "sha-256:f97b2117b0a9407681c9df9a40de94a508c8bc57254a6c17b812c2652c41b4f6",
         "description": "Apply proposed formulas or values through GuardedWorkbookRuntime after human confirmation.",
         "idempotency_required": true,
         "input_schema": {
@@ -1374,7 +815,7 @@
     {
         "cache_scope": "principal",
         "confirmation_ttl_seconds": null,
-        "contract_hash": "sha-256:c5b7d2655fd8c4f1d3a8e94b89ec02e3a421f7b0f6b36f2b305c9f1f72b1b299",
+        "contract_hash": "sha-256:f3c635fa4438fdc4a86b91dd7266a9c963a0555e6e866710607648be483df484",
         "description": "Export up to 2000 rows from a spreadsheet range to CSV with mandatory CWE-1236 neutralization.",
         "idempotency_required": true,
         "input_schema": {
@@ -1525,5 +966,135 @@
         "tariff_feature": "compliance.legal_hold.enabled",
         "wire_name": "files_release_legal_hold",
         "x-flexcrm-logical-tool": "vaulter.release_legal_hold"
+    },
+    {
+        "cache_scope": "principal",
+        "confirmation_ttl_seconds": null,
+        "contract_hash": "sha-256:e758154432956341c9e769b788af67c4300eb0fb85f397ec50513e57c561bcfc",
+        "description": "List system (KS-2, KS-3, T-13, UPD, Invoice) and company document templates.",
+        "idempotency_required": false,
+        "input_schema": {
+            "additionalProperties": false,
+            "properties": {
+                "after": {
+                    "format": "uuid",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "engine": {
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "entity_type": {
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "include_system": {
+                    "type": "boolean"
+                },
+                "limit": {
+                    "maximum": 50,
+                    "minimum": 1,
+                    "type": "integer"
+                }
+            },
+            "type": "object"
+        },
+        "name": "templates_list_templates",
+        "pii_redaction_mode": "mask_152fz",
+        "pinned": false,
+        "required_capability": "templates.template.view",
+        "requires_confirmation": false,
+        "risk_class": "read",
+        "tariff_feature": "templates.core.enabled",
+        "wire_name": "templates_list_templates",
+        "x-flexcrm-logical-tool": "templates.list_templates"
+    },
+    {
+        "cache_scope": "principal",
+        "confirmation_ttl_seconds": null,
+        "contract_hash": "sha-256:2a2fa2e5cfebe287b7511e399f20a50cd3efa328b6911467494912d185d05cb3",
+        "description": "Return JSON Schema of template variables and EntityRegistry auto-mapping.",
+        "idempotency_required": false,
+        "input_schema": {
+            "additionalProperties": false,
+            "properties": {
+                "template_id": {
+                    "minLength": 1,
+                    "maxLength": 128,
+                    "type": "string"
+                }
+            },
+            "required": [
+                "template_id"
+            ],
+            "type": "object"
+        },
+        "name": "templates_describe_template_variables",
+        "pii_redaction_mode": "mask_152fz",
+        "pinned": false,
+        "required_capability": "templates.template.view",
+        "requires_confirmation": false,
+        "risk_class": "read",
+        "tariff_feature": "templates.core.enabled",
+        "wire_name": "templates_describe_template_variables",
+        "x-flexcrm-logical-tool": "templates.describe_template_variables"
+    },
+    {
+        "cache_scope": "principal",
+        "confirmation_ttl_seconds": 300,
+        "contract_hash": "sha-256:e03d0ebd8ad9620f761059623783fb768eefc665b5c8150d8e1546031f12d1b9",
+        "description": "Render a document template from a CRM entity into EntityDrive as pdf_a2b or docx after confirmation.",
+        "idempotency_required": true,
+        "input_schema": {
+            "additionalProperties": false,
+            "properties": {
+                "entity_id": {
+                    "format": "uuid",
+                    "type": "string"
+                },
+                "entity_type": {
+                    "minLength": 1,
+                    "maxLength": 64,
+                    "type": "string"
+                },
+                "output_format": {
+                    "enum": [
+                        "pdf_a2b",
+                        "docx"
+                    ],
+                    "type": "string"
+                },
+                "payload": {
+                    "type": "object"
+                },
+                "template_id": {
+                    "minLength": 1,
+                    "maxLength": 128,
+                    "type": "string"
+                }
+            },
+            "required": [
+                "template_id",
+                "entity_type",
+                "entity_id"
+            ],
+            "type": "object"
+        },
+        "name": "templates_render_template_from_entity",
+        "pii_redaction_mode": "mask_152fz",
+        "pinned": false,
+        "required_capability": "templates.template.render",
+        "requires_confirmation": true,
+        "risk_class": "mutate_reversible",
+        "tariff_feature": "templates.pdf.enabled",
+        "wire_name": "templates_render_template_from_entity",
+        "x-flexcrm-logical-tool": "templates.render_template_from_entity"
     }
 ]

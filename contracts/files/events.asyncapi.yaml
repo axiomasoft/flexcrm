@@ -166,7 +166,8 @@ components:
       x-ordering-key: vaulter:node:{node_id}
       x-consumer-cells:
       - ai
-      - comms
+      - messenger
+      - feed
       x-schema-version: 1
     vaulter.node.moved:
       name: vaulter.node.moved
@@ -189,7 +190,8 @@ components:
       x-ordering-key: vaulter:node:{node_id}
       x-consumer-cells:
       - ai
-      - comms
+      - messenger
+      - feed
       x-schema-version: 1
     vaulter.node.trashed:
       name: vaulter.node.trashed
@@ -206,7 +208,8 @@ components:
       x-ordering-key: vaulter:node:{node_id}
       x-consumer-cells:
       - ai
-      - comms
+      - messenger
+      - feed
       x-schema-version: 1
     vaulter.node.purged:
       name: vaulter.node.purged
@@ -223,7 +226,8 @@ components:
       x-ordering-key: vaulter:node:{node_id}
       x-consumer-cells:
       - ai
-      - comms
+      - messenger
+      - feed
       x-schema-version: 1
     vaulter.revision.committed:
       name: vaulter.revision.committed
@@ -248,7 +252,8 @@ components:
       x-ordering-key: vaulter:node:{node_id}
       x-consumer-cells:
       - ai
-      - comms
+      - messenger
+      - feed
       x-schema-version: 1
     vaulter.acl.effective_permissions_changed:
       name: vaulter.acl.effective_permissions_changed
@@ -265,7 +270,8 @@ components:
       x-ordering-key: vaulter:node:{node_id}
       x-consumer-cells:
       - ai
-      - comms
+      - messenger
+      - feed
       x-schema-version: 1
     vaulter.inheritance.changed:
       name: vaulter.inheritance.changed
@@ -285,7 +291,8 @@ components:
       x-ordering-key: vaulter:node:{node_id}
       x-consumer-cells:
       - ai
-      - comms
+      - messenger
+      - feed
       x-schema-version: 1
     vaulter.sheets.projection_ready:
       name: vaulter.sheets.projection_ready
@@ -332,7 +339,8 @@ components:
         - purged_at
       x-ordering-key: vaulter:node:{node_id}
       x-consumer-cells:
-      - comms
+      - messenger
+      - feed
       x-schema-version: 1
     files.legal_hold.placed:
       name: files.legal_hold.placed
@@ -356,7 +364,8 @@ components:
       x-ordering-key: files:node:{node_id}
       x-consumer-cells:
       - crm
-      - comms
+      - messenger
+      - feed
       x-schema-version: 1
     files.legal_hold.released:
       name: files.legal_hold.released
@@ -376,7 +385,8 @@ components:
       x-ordering-key: files:node:{node_id}
       x-consumer-cells:
       - crm
-      - comms
+      - messenger
+      - feed
       x-schema-version: 1
     files.render.completed:
       name: files.render.completed
@@ -410,7 +420,8 @@ components:
       x-ordering-key: files:node:{node_id}
       x-consumer-cells:
       - crm
-      - comms
+      - messenger
+      - feed
       x-schema-version: 1
     files.render.failed:
       name: files.render.failed
@@ -429,5 +440,6 @@ components:
       x-ordering-key: files:node:{node_id}
       x-consumer-cells:
       - crm
-      - comms
+      - messenger
+      - feed
       x-schema-version: 1

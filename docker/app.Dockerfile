@@ -274,31 +274,40 @@ cc -O2 -Wall -Wextra -Werror /tmp/render-offline.c -o /usr/local/libexec/flexcrm
 rm /tmp/render-offline.c
 BUILD
 
-# ── 6. Files Embedded Renderer Worker (Node >= 26.13.1 + libatomic1 + Typst + LO >= 26.2.7) ─
+# ── 6. Files Embedded Renderer Worker / cell-files-heavy (Node >= 26.13.1 + libatomic1 + Typst + LO >= 26.2.7) ─
 FROM php-base AS files-worker
 ARG NODE_VERSION=26.13.1
 ARG TYPST_VERSION=0.13.1
+ARG TYPST_SHA256_AMD64=7d214bfeffc2e585dc422d1a09d2b144969421281e8c7f5d784b65fc69b5673f
+ARG TYPST_SHA256_ARM64=5aa8d74a3d906e60ea12a66ac2f37f8eef1b14cbad7182a745e393a10c23dcee
 ARG LIBREOFFICE_VERSION=26.2.7.2
+ARG LIBREOFFICE_SHA256_AMD64=
+ARG LIBREOFFICE_SHA256_ARM64=
 ENV FLEXCRM_CELL=files \
     FLEXCRM_PHP_MEMORY_LIMIT=256M \
     FLEXCRM_MAX_CONCURRENT_RENDERERS=2
 
 COPY --from=renderer-sandbox /usr/local/libexec/flexcrm-render-offline /usr/local/libexec/
 
-# Node.js >= 26.13.1 + libatomic1 (FM-22) + hardened LibreOffice >= 26.2.7 + Typst (Apache-2.0)
+# Node.js >= 26.13.1 + libatomic1 (FM-22) + bubblewrap + pinned LibreOffice 26.2.7 + Typst 0.13.1 (SHA-256 verified)
 RUN apt-get update && apt-get install -y --no-install-recommends \
+        bubblewrap \
         libatomic1 \
-        libreoffice-core-nogui \
-        libreoffice-writer-nogui \
-        libreoffice-calc-nogui \
         fonts-dejavu-core \
         fonts-liberation \
         xz-utils \
     && ARCH="$(dpkg --print-architecture)" \
-    && case "$ARCH" in amd64) LO_ARCH=x86_64; LO_PLATFORM=x86-64 ;; arm64) LO_ARCH=aarch64; LO_PLATFORM=aarch64 ;; *) exit 1 ;; esac \
+    && case "$ARCH" in \
+         amd64) LO_ARCH=x86_64; LO_PLATFORM=x86-64; LO_SHA256="${LIBREOFFICE_SHA256_AMD64}"; TYPST_ARCH=x86_64-unknown-linux-musl; TYPST_SHA256="${TYPST_SHA256_AMD64}"; NODE_ARCH=x64 ;; \
+         arm64) LO_ARCH=aarch64; LO_PLATFORM=aarch64; LO_SHA256="${LIBREOFFICE_SHA256_ARM64}"; TYPST_ARCH=aarch64-unknown-linux-musl; TYPST_SHA256="${TYPST_SHA256_ARM64}"; NODE_ARCH=arm64 ;; \
+         *) exit 1 ;; \
+       esac \
     && LO_TAR="LibreOffice_${LIBREOFFICE_VERSION}_Linux_${LO_PLATFORM}_deb.tar.gz" \
     && LO_URL="https://downloadarchive.documentfoundation.org/libreoffice/old/${LIBREOFFICE_VERSION}/deb/${LO_ARCH}/${LO_TAR}" \
     && curl -fsSL --retry 3 "$LO_URL" -o /tmp/libreoffice.tar.gz \
+    && if [ -z "$LO_SHA256" ]; then LO_SHA256="$(curl -fsSL --retry 3 "${LO_URL}.sha256" | awk 'NR==1 {print $1}')"; fi \
+    && test -n "$LO_SHA256" \
+    && printf '%s  /tmp/libreoffice.tar.gz\n' "$LO_SHA256" | sha256sum --check --strict \
     && mkdir /tmp/libreoffice \
     && tar -xzf /tmp/libreoffice.tar.gz --strip-components=1 -C /tmp/libreoffice \
     && apt-get install -y --no-install-recommends /tmp/libreoffice/DEBS/*.deb \
@@ -306,13 +315,17 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && INSTALLED_LO="$(/usr/local/libexec/libreoffice --version | awk '/^LibreOffice / {print $2}')" \
     && test -n "$INSTALLED_LO" && dpkg --compare-versions "$INSTALLED_LO" ge 26.2.7 \
     && rm -rf /tmp/libreoffice /tmp/libreoffice.tar.gz \
-    && NODE_ARCH="$( [ "$ARCH" = "arm64" ] && echo arm64 || echo x64 )" \
     && curl -fsSL "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-${NODE_ARCH}.tar.xz" -o /tmp/node.tar.xz \
+    && NODE_SHA256="$(curl -fsSL --retry 3 "https://nodejs.org/dist/v${NODE_VERSION}/SHASUMS256.txt" | awk -v f="node-v${NODE_VERSION}-linux-${NODE_ARCH}.tar.xz" '$2 == f {print $1; exit}')" \
+    && test -n "$NODE_SHA256" \
+    && printf '%s  /tmp/node.tar.xz\n' "$NODE_SHA256" | sha256sum --check --strict \
     && tar -xJf /tmp/node.tar.xz -C /usr/local --strip-components=1 \
     && rm -f /tmp/node.tar.xz \
     && node -e "const v=process.versions.node.split('.').map(Number); if(v[0]<26||(v[0]===26&&v[1]<13)||(v[0]===26&&v[1]===13&&v[2]<1)) process.exit(1);" \
-    && TYPST_ARCH="$( [ "$ARCH" = "arm64" ] && echo aarch64-unknown-linux-musl || echo x86_64-unknown-linux-musl )" \
-    && curl -fsSL "https://github.com/typst/typst/releases/download/v${TYPST_VERSION}/typst-${TYPST_ARCH}.tar.xz" -o /tmp/typst.tar.xz \
+    && TYPST_TAR="typst-${TYPST_ARCH}.tar.xz" \
+    && TYPST_URL="https://github.com/typst/typst/releases/download/v${TYPST_VERSION}/${TYPST_TAR}" \
+    && curl -fsSL --retry 3 "$TYPST_URL" -o /tmp/typst.tar.xz \
+    && printf '%s  /tmp/typst.tar.xz\n' "$TYPST_SHA256" | sha256sum --check --strict \
     && tar -xJf /tmp/typst.tar.xz -C /tmp \
     && install -m 0755 "/tmp/typst-${TYPST_ARCH}/typst" /usr/local/bin/typst \
     && rm -rf /tmp/typst* /var/lib/apt/lists/*

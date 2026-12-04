@@ -6,7 +6,11 @@
     "require": {
         "agentools/sdk": "1.0.0",
         "axiomasoft/azguard": "2.0.0",
+        "axiomasoft/flex-kernel": "1.0.0",
+        "axiomasoft/flex-outbox": "1.0.0",
+        "axiomasoft/flex-runtime": "1.0.0",
         "axiomasoft/flex-sdk": "1.0.0",
+        "axiomasoft/flex-wire": "1.0.0",
         "axiomasoft/packman": "0.1.2",
         "axiomasoft/packman-plugins": "0.1.2",
         "axiomasoft/packman-schema": "0.1.2",

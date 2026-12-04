@@ -2153,6 +2153,427 @@
         "sod_4_eyes",
         "hitl_at1"
       ]
+    },
+    "files.revisions.commit_rendered": {
+      "method": "POST",
+      "path": "/internal/v1/files/revisions/commit-rendered",
+      "callers": [
+        "templates",
+        "files",
+        "messenger",
+        "feed",
+        "crm",
+        "verticals"
+      ],
+      "request": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "render_job_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "target_node_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "target_drive_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "blob_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expected_version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "expected_sha256": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "approved_proposal_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "render_job_id",
+          "target_node_id",
+          "blob_id"
+        ]
+      },
+      "responses": {
+        "200": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "render_job_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "target_node_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "revision_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "vaulter_ref": {
+              "type": "string",
+              "minLength": 1
+            },
+            "status": {
+              "const": "committed"
+            }
+          },
+          "required": [
+            "render_job_id",
+            "target_node_id",
+            "revision_id",
+            "vaulter_ref",
+            "status"
+          ]
+        },
+        "409": {
+          "$ref": "#/components/responses/Problem"
+        },
+        "422": {
+          "$ref": "#/components/responses/Problem"
+        },
+        "423": {
+          "$ref": "#/components/responses/Problem"
+        }
+      },
+      "authorization": [
+        "active_role",
+        "wire.files.commit_rendered"
+      ]
+    },
+    "files.templates.render_to_folder": {
+      "method": "POST",
+      "path": "/internal/v1/files/templates/render-to-folder",
+      "callers": [
+        "crm",
+        "verticals"
+      ],
+      "request": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "template_code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "target_drive_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "target_folder_node_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "output_format": {
+            "type": "string",
+            "enum": [
+              "pdf_a2b",
+              "docx",
+              "pdf"
+            ]
+          },
+          "payload": {
+            "type": "object"
+          },
+          "source_entity_type": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source_entity_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "template_code",
+          "target_drive_id",
+          "target_folder_node_id"
+        ]
+      },
+      "responses": {
+        "200": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "render_job_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "completed",
+                "queued_async"
+              ]
+            },
+            "vaulter_ref": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "sha256": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          },
+          "required": [
+            "render_job_id",
+            "status"
+          ]
+        },
+        "202": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "render_job_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "status": {
+              "const": "queued_async"
+            }
+          },
+          "required": [
+            "render_job_id",
+            "status"
+          ]
+        }
+      },
+      "authorization": [
+        "active_role",
+        "templates.template.render"
+      ]
+    },
+    "templates.templates.list": {
+      "method": "POST",
+      "path": "/internal/v1/templates/templates/list",
+      "callers": [
+        "files",
+        "crm",
+        "ai"
+      ],
+      "request": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "entity_type": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "engine": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "include_system": {
+            "type": "boolean"
+          },
+          "after": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          }
+        }
+      },
+      "responses": {
+        "200": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "templates": {
+              "type": "array",
+              "items": {
+                "type": "object"
+              }
+            },
+            "total_returned": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "templates",
+            "total_returned"
+          ]
+        }
+      },
+      "authorization": [
+        "active_role",
+        "templates.template.view"
+      ]
+    },
+    "templates.templates.describe_variables": {
+      "method": "POST",
+      "path": "/internal/v1/templates/templates/describe-variables",
+      "callers": [
+        "files",
+        "crm",
+        "ai"
+      ],
+      "request": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "template_id": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "template_id"
+        ]
+      },
+      "responses": {
+        "200": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "template_id": {
+              "type": "string"
+            },
+            "code": {
+              "type": "string"
+            },
+            "variables_schema": {
+              "type": "object"
+            },
+            "entity_mapping": {
+              "type": "object"
+            }
+          },
+          "required": [
+            "template_id",
+            "code",
+            "variables_schema",
+            "entity_mapping"
+          ]
+        }
+      },
+      "authorization": [
+        "active_role",
+        "templates.template.view"
+      ]
+    },
+    "templates.templates.render_from_entity": {
+      "method": "POST",
+      "path": "/internal/v1/templates/templates/render-from-entity",
+      "callers": [
+        "files",
+        "crm",
+        "ai"
+      ],
+      "request": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "template_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "entity_type": {
+            "type": "string",
+            "minLength": 1
+          },
+          "entity_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "output_format": {
+            "type": "string",
+            "enum": [
+              "pdf_a2b",
+              "docx"
+            ]
+          },
+          "payload": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "template_id",
+          "entity_type",
+          "entity_id"
+        ]
+      },
+      "responses": {
+        "200": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "render_job_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "completed",
+                "queued_async"
+              ]
+            },
+            "output_format": {
+              "type": "string",
+              "enum": [
+                "pdf_a2b",
+                "docx"
+              ]
+            },
+            "vaulter_ref": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "render_job_id",
+            "status",
+            "output_format"
+          ]
+        }
+      },
+      "authorization": [
+        "active_role",
+        "templates.template.render",
+        "hitl_at1"
+      ]
     }
   }
 }
