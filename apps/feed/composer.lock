@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "52634e157a8d8eda9455a128d374f2b1",
+    "content-hash": "3d674fc04a0a5344d22aeda131d5f036",
     "packages": [
         {
             "name": "axiomasoft/flex-kernel",
@@ -213,10 +213,10 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/packman/packages/core",
-                "reference": "39e5726cdc3db0cf0e1a689b346bbdb0bb063724"
+                "reference": "16f888926e139e4d75d0191729e388d11d191aad"
             },
             "require": {
-                "php": ">=8.4 <8.7",
+                "php": "^8.4",
                 "psr/clock": "^1.0"
             },
             "suggest": {
@@ -301,7 +301,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/packman/packages/plugins",
-                "reference": "b944e5dfd0925f94117737c69d0f36e5e0e59349"
+                "reference": "dff24192326861ef6e827eb8771087a575ea3e7e"
             },
             "require": {
                 "axiomasoft/packman": "^0.1.1",
@@ -309,7 +309,7 @@
                 "illuminate/container": "^12.0|^13.0",
                 "illuminate/contracts": "^12.0|^13.0",
                 "illuminate/support": "^12.0|^13.0",
-                "php": ">=8.4 <8.7"
+                "php": "^8.4"
             },
             "conflict": {
                 "axiomasoft/packman-schema": "<0.1.1"
@@ -368,7 +368,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/packman/packages/schema",
-                "reference": "eac530cc3ac1996625b0ea818ff77ab8fea53b5f"
+                "reference": "ae255a8794d154fc85ed8701fcd249bf5507a74e"
             },
             "require": {
                 "axiomasoft/packman": "^0.1",
@@ -376,7 +376,7 @@
                 "illuminate/contracts": "^12.0|^13.0",
                 "illuminate/database": "^12.0|^13.0",
                 "illuminate/support": "^12.0|^13.0",
-                "php": ">=8.4 <8.7",
+                "php": "^8.4",
                 "psr/clock": "^1.0"
             },
             "type": "library",
@@ -430,7 +430,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/sockit/packages/core",
-                "reference": "bb7be30739929c36325b0ff46dca9f90f1268635"
+                "reference": "3e0801186dafc45c94c6b795b12599295a2b4fc7"
             },
             "require": {
                 "axiomasoft/packman": "^0.1",
@@ -441,7 +441,7 @@
                 "illuminate/contracts": "^13.0",
                 "illuminate/database": "^13.0",
                 "illuminate/support": "^13.0",
-                "php": ">=8.4 <8.7",
+                "php": "^8.4",
                 "ramsey/uuid": "^4.9"
             },
             "type": "library",
@@ -534,7 +534,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/sockit/packages/groups",
-                "reference": "6adf39774a14d294885d3e265be26bdeca45a5b2"
+                "reference": "d8d2a41d51b48ac779fa14a71b2db9bd08253889"
             },
             "require": {
                 "axiomasoft/packman": "^0.1",
@@ -542,7 +542,7 @@
                 "axiomasoft/sockit": "^0.1@dev",
                 "illuminate/database": "^13.0",
                 "illuminate/support": "^13.0",
-                "php": ">=8.4 <8.7"
+                "php": "^8.4"
             },
             "type": "library",
             "extra": {
@@ -601,7 +601,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/sockit/packages/posts",
-                "reference": "21129186234035132e5ec3417990be99b2cf338c"
+                "reference": "f19f7872e83a2dc312992063e93327fe784f4fd1"
             },
             "require": {
                 "axiomasoft/packman": "^0.1",
@@ -609,7 +609,7 @@
                 "axiomasoft/sockit": "^0.1@dev",
                 "illuminate/database": "^13.0",
                 "illuminate/support": "^13.0",
-                "php": ">=8.4 <8.7"
+                "php": "^8.4"
             },
             "type": "library",
             "extra": {
@@ -668,7 +668,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/sockit/packages/reactions",
-                "reference": "91615d0d5e2353ac3959600fdcb18fadc2265342"
+                "reference": "20a948257d9083888b959d9779a52c04496f9d4d"
             },
             "require": {
                 "axiomasoft/packman": "^0.1",
@@ -676,7 +676,7 @@
                 "axiomasoft/sockit": "^0.1@dev",
                 "illuminate/database": "^13.0",
                 "illuminate/support": "^13.0",
-                "php": ">=8.4 <8.7"
+                "php": "^8.4"
             },
             "type": "library",
             "extra": {
@@ -6912,6 +6912,6 @@
     "platform": {
         "php": "^8.6"
     },
-    "platform-dev": [],
-    "plugin-api-version": "2.6.0"
+    "platform-dev": {},
+    "plugin-api-version": "2.11.0"
 }
