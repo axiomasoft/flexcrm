@@ -981,7 +981,7 @@
             "cell": "ai",
             "phase": "core_cells",
             "path": "apps/ai/database/migrations/2026_07_06_000002_create_tenant_ai_rag_bindings_and_catalog_mounts.php",
-            "checksum_sha256": "488efe9d2b36ddcc64f1d0c27e493592bf55b00a8fecba4a59af715e44e85f5e",
+            "checksum_sha256": "4b53397e458ca3d37c8a6f7cc166e6ec83f1ec36b139d7e31472373a6d9220c6",
             "target_schemas": [
                 "ai"
             ],
@@ -1598,6 +1598,63 @@
             "max_statement_timeout_ms": 60000,
             "depends_on": [
                 "vertical:2026_01_01_000100_create_vert_hospitality_schema"
+            ]
+        },
+        {
+            "seq": 82,
+            "migration_id": "ai:2026_12_12_000100_create_ai_knk_halfvec_and_rag_bindings",
+            "cell": "ai",
+            "phase": "core_cells",
+            "path": "apps/ai/database/migrations/2026_12_12_000100_create_ai_knk_halfvec_and_rag_bindings.php",
+            "checksum_sha256": "332e249c31e47682ee370ee927f04d056c2d60b9af87b746f68b3f7555815449",
+            "target_schemas": [
+                "ai_knk",
+                "ai"
+            ],
+            "ddl_phase": "expand",
+            "transactional": true,
+            "max_lock_timeout_ms": 2000,
+            "max_statement_timeout_ms": 60000,
+            "depends_on": [
+                "ai:2026_07_06_000001_create_tenant_ai_knk_and_persistent_hnsw_tables",
+                "ai:2026_07_06_000002_create_tenant_ai_rag_bindings_and_catalog_mounts",
+                "ai:2026_12_10_000100_create_ai_agt_schema_and_tables"
+            ]
+        },
+        {
+            "seq": 83,
+            "migration_id": "ai:2026_12_12_000200_create_ai_knk_hnsw_index_concurrently",
+            "cell": "ai",
+            "phase": "core_cells",
+            "path": "apps/ai/database/migrations/2026_12_12_000200_create_ai_knk_hnsw_index_concurrently.php",
+            "checksum_sha256": "44b17c06b2c0bb4022ce7a2f11fd3ea282d83180c1be0ceac7f1bfaac9fc4d6a",
+            "target_schemas": [
+                "ai_knk"
+            ],
+            "ddl_phase": "expand",
+            "transactional": false,
+            "max_lock_timeout_ms": 2000,
+            "max_statement_timeout_ms": 180000,
+            "depends_on": [
+                "ai:2026_12_12_000100_create_ai_knk_halfvec_and_rag_bindings"
+            ]
+        },
+        {
+            "seq": 84,
+            "migration_id": "ai:2026_12_12_000300_create_ai_run_delegations_table",
+            "cell": "ai",
+            "phase": "core_cells",
+            "path": "apps/ai/database/migrations/2026_12_12_000300_create_ai_run_delegations_table.php",
+            "checksum_sha256": "83e9033ea3dc78f128212f1dfcc93cebcc1428df29a5441502ec01fe92a3825f",
+            "target_schemas": [
+                "ai"
+            ],
+            "ddl_phase": "expand",
+            "transactional": true,
+            "max_lock_timeout_ms": 2000,
+            "max_statement_timeout_ms": 60000,
+            "depends_on": [
+                "ai:2026_07_05_000001_create_tenant_ai_run_delegations_table"
             ]
         }
     ]
