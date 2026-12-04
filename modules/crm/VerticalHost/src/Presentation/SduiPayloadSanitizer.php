@@ -9,6 +9,7 @@ use FlexChassis\Kernel\Json\JcsCanonicalizer;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer;
+use FlexCrm\Modules\Access\Contracts\FieldPolicyMode;
 use FlexCrm\Modules\Access\Contracts\ResolvedFieldPolicy;
 use FlexCrm\Modules\VerticalHost\Application\Services\ExternalPayloadFlsProjector;
 use JsonException;
@@ -177,31 +178,45 @@ final readonly class SduiPayloadSanitizer
      */
     private function applyFlsProjection(array $node, ResolvedFieldPolicy $fieldPolicy): array
     {
-        if (isset($node['data']) && is_array($node['data']) && ! array_is_list($node['data'])) {
-            /** @var array<string, mixed> $dataMap */
-            $dataMap = $node['data'];
-            $node['data'] = $this->fieldPolicyEnforcer->projectRead($fieldPolicy, $dataMap);
-        } elseif (! array_is_list($node)) {
-            /** @var array<string, mixed> $rootMap */
-            $rootMap = $node;
-            $node = $this->fieldPolicyEnforcer->projectRead($fieldPolicy, $rootMap);
+        if (array_is_list($node)) {
+            $projectedList = [];
+            foreach ($node as $item) {
+                $projectedList[] = is_array($item)
+                    ? $this->applyFlsProjection($item, $fieldPolicy)
+                    : $item;
+            }
+
+            return $projectedList;
         }
 
-        foreach (['components', 'children', 'items'] as $nestedListKey) {
-            if (isset($node[$nestedListKey]) && is_array($node[$nestedListKey])) {
-                $projectedList = [];
-                foreach ($node[$nestedListKey] as $item) {
-                    if (is_array($item)) {
-                        $projectedList[] = $this->applyFlsProjection($item, $fieldPolicy);
-                    } else {
-                        $projectedList[] = $item;
-                    }
-                }
-                $node[$nestedListKey] = array_is_list($node[$nestedListKey]) ? array_values($projectedList) : $projectedList;
+        /** @var array<string, mixed> $assocNode */
+        $assocNode = $node;
+        $projected = $this->fieldPolicyEnforcer->projectRead($fieldPolicy, $assocNode);
+
+        foreach ($assocNode as $key => $value) {
+            $strKey = (string) $key;
+            if (! is_array($value)) {
+                continue;
+            }
+
+            if (($fieldPolicy->rules[$strKey]['mode'] ?? null) === FieldPolicyMode::Hidden) {
+                unset($projected[$strKey]);
+                continue;
+            }
+
+            if ($fieldPolicy->hasChildren($strKey)) {
+                continue;
+            }
+
+            $projectedChild = $this->applyFlsProjection($value, $fieldPolicy);
+            if ($projectedChild !== [] || $value === [] || isset($fieldPolicy->rules[$strKey])) {
+                $projected[$strKey] = $projectedChild;
+            } else {
+                unset($projected[$strKey]);
             }
         }
 
-        return $node;
+        return $projected;
     }
 
     private function scrubNode(mixed $node, bool $stripUnsafeUris): mixed
@@ -212,10 +227,23 @@ final readonly class SduiPayloadSanitizer
 
         if (array_is_list($node)) {
             $items = [];
-            foreach ($node as $item) {
+            foreach ($node as $index => $item) {
+                if (is_string($item) && $this->isDangerousUri($item)) {
+                    if ($stripUnsafeUris) {
+                        continue;
+                    }
+
+                    throw new DomainProblem(
+                        category: ProblemCategory::Validation,
+                        errorCode: 'vertical_host.unsafe_sdui_uri',
+                        detail: sprintf('Unsafe URI scheme in SDUI list item [%d].', $index),
+                    );
+                }
+
                 if (is_array($item) && $this->isDisallowedSduiComponent($item)) {
                     continue;
                 }
+
                 $items[] = $this->scrubNode($item, $stripUnsafeUris);
             }
 
@@ -236,7 +264,7 @@ final readonly class SduiPayloadSanitizer
                 continue;
             }
 
-            if (is_string($val) && preg_match('/\A\s*(?:javascript|vbscript|data):/i', $val) === 1) {
+            if (is_string($val) && $this->isDangerousUri($val)) {
                 if ($stripUnsafeUris) {
                     continue;
                 }
@@ -256,6 +284,13 @@ final readonly class SduiPayloadSanitizer
         }
 
         return $out;
+    }
+
+    private function isDangerousUri(string $value): bool
+    {
+        $normalized = preg_replace('/[\x00-\x1f]+/', '', $value) ?? $value;
+
+        return preg_match('/\A\s*(?:javascript|vbscript|data):/i', $normalized) === 1;
     }
 
     /**

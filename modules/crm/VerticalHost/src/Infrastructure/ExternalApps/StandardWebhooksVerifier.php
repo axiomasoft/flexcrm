@@ -21,10 +21,10 @@ final readonly class StandardWebhooksVerifier
     public const int REPLAY_FENCE_TTL_SECONDS = 360;
 
     /**
-     * @param ?Closure(string, int): bool $replayFenceClaimer `(string $redisKey, int $ttlSeconds): bool` (true if newly claimed, false on replay)
+     * @param Closure(string, int): bool $replayFenceClaimer `(string $redisKey, int $ttlSeconds): bool` (true if newly claimed, false on replay)
      */
     public function __construct(
-        private ?Closure $replayFenceClaimer = null,
+        private Closure $replayFenceClaimer,
     ) {}
 
     /**
@@ -68,15 +68,17 @@ final readonly class StandardWebhooksVerifier
         $prevPlain = null;
         $prevWindowOpen = $webhookPrevSecretEnc !== null
             && $webhookPrevSecretEnc !== ''
+            && $webhookPrevSecretKid !== null
+            && $webhookPrevSecretKid !== ''
             && ($rotationWindowExpiresAtUnix === null || $currentUnix <= $rotationWindowExpiresAtUnix);
 
-        if ($prevWindowOpen && $webhookPrevSecretEnc !== null) {
+        if ($prevWindowOpen && $webhookPrevSecretEnc !== null && $webhookPrevSecretKid !== null) {
             $prevPlain = $this->decryptSecret(
                 encryptedBytes: $webhookPrevSecretEnc,
                 masterKey: $masterKey,
                 accountId: $accountId,
                 installedAppId: $installedAppId,
-                webhookSecretKid: $webhookPrevSecretKid ?? $webhookSecretKid,
+                webhookSecretKid: $webhookPrevSecretKid,
             );
         }
 
@@ -87,7 +89,7 @@ final readonly class StandardWebhooksVerifier
             currentRawSecret: $currentPlain,
             currentKid: $webhookSecretKid,
             previousRawSecret: $prevPlain,
-            previousKid: $webhookPrevSecretKid ?? $webhookSecretKid,
+            previousKid: $webhookPrevSecretKid,
             rotationWindowOpen: $prevWindowOpen,
             nowUnix: $currentUnix,
         );
@@ -199,18 +201,16 @@ final readonly class StandardWebhooksVerifier
             );
         }
 
-        if ($this->replayFenceClaimer !== null) {
-            $redisKey = self::replayFenceRedisKey($installedAppId, $webhookId);
-            $claimed = ($this->replayFenceClaimer)($redisKey, self::REPLAY_FENCE_TTL_SECONDS);
-            if (! $claimed) {
-                throw new DomainProblem(
-                    category: ProblemCategory::Conflict,
-                    errorCode: 'webhook.replay_detected',
-                    detail: sprintf('Duplicate webhook-id "%s" rejected by S01 replay fence.', $webhookId),
-                    context: ['installed_app_id' => $installedAppId, 'webhook_id' => $webhookId],
-                    httpStatusOverride: 409,
-                );
-            }
+        $redisKey = self::replayFenceRedisKey($installedAppId, $webhookId);
+        $claimed = ($this->replayFenceClaimer)($redisKey, self::REPLAY_FENCE_TTL_SECONDS);
+        if (! $claimed) {
+            throw new DomainProblem(
+                category: ProblemCategory::Conflict,
+                errorCode: 'webhook.replay_detected',
+                detail: sprintf('Duplicate webhook-id "%s" rejected by S01 replay fence.', $webhookId),
+                context: ['installed_app_id' => $installedAppId, 'webhook_id' => $webhookId],
+                httpStatusOverride: 409,
+            );
         }
 
         return [

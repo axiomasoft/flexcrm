@@ -6,6 +6,7 @@ namespace FlexCrm\Modules\ExternalEgress\Tests\Integration;
 
 use BadMethodCallException;
 use Closure;
+use FlexChassis\Kernel\Json\JcsCanonicalizer;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Access\Infrastructure\Fls\AntiOracleQueryAstGuard;
 use FlexCrm\Modules\Access\Infrastructure\Fls\FieldPolicyEnforcer;
@@ -75,6 +76,7 @@ final class ExternalPartnerPerimeterSecurityTest extends TestCase
         yield 'ipv6_link_local' => ['https://[fe80::1]/mcp', ['fe80::1']];
         yield 'ipv6_mapped_v4_loopback' => ['https://[::ffff:127.0.0.1]/mcp', ['::ffff:127.0.0.1']];
         yield 'dns_rebinding_to_private' => ['https://mcp.partner-diadoc.ru/mcp', ['10.0.0.5']];
+        yield 'empty_resolved_ips_no_dns' => ['https://mcp.partner-diadoc.ru/mcp', []];
         yield 'non_allowlisted_host' => ['https://evil.attacker.example/mcp', ['1.1.1.1']];
         yield 'plain_http_rejected' => ['http://mcp.partner-diadoc.ru/mcp', ['1.1.1.1']];
         yield 'non_443_port_rejected' => ['https://mcp.partner-diadoc.ru:8443/mcp', ['1.1.1.1']];
@@ -117,6 +119,51 @@ final class ExternalPartnerPerimeterSecurityTest extends TestCase
         } catch (DomainProblem $e) {
             self::assertSame(403, $e->httpStatus());
         }
+    }
+
+    #[Test]
+    public function failsClosedOnEmptyDnsResolutionAndPinsPublicDnsResult(): void
+    {
+        $emptyValidator = new AntiSsrfProfileValidator(
+            profileHostAllowlists: [self::PROFILE => ['mcp.partner-diadoc.ru']],
+            dnsResolver: static fn (): array => [],
+        );
+        try {
+            $_ = $emptyValidator->validate('https://mcp.partner-diadoc.ru/mcp', self::PROFILE);
+            self::fail('Expected 403 egress.ssrf_blocked on empty DNS resolution.');
+        } catch (DomainProblem $e) {
+            self::assertSame(403, $e->httpStatus());
+            self::assertSame('egress.ssrf_blocked', $e->errorCode);
+        }
+
+        $enforcer = new FieldPolicyEnforcer(new AntiOracleQueryAstGuard());
+        $emptyDispatcher = new ProxymaPartnerWebhookDispatcher(
+            proxymaTransport: static fn (): array => ['status' => 200],
+            flsProjector: new ExternalPayloadFlsProjector($enforcer),
+            dnsResolver: static fn (): array => [],
+        );
+        try {
+            $_ = $emptyDispatcher->validateDestination('https://webhooks.partner-diadoc.ru/crm', ['webhooks.partner-diadoc.ru']);
+            self::fail('Expected 403 webhook.ssrf_blocked on empty DNS resolution.');
+        } catch (DomainProblem $e) {
+            self::assertSame(403, $e->httpStatus());
+            self::assertSame('webhook.ssrf_blocked', $e->errorCode);
+        }
+
+        $publicValidator = new AntiSsrfProfileValidator(
+            profileHostAllowlists: [self::PROFILE => ['mcp.partner-diadoc.ru']],
+            dnsResolver: static fn (): array => ['185.71.76.25'],
+        );
+        $validated = $publicValidator->validate('https://mcp.partner-diadoc.ru/mcp', self::PROFILE);
+        self::assertSame('185.71.76.25', $validated['pinned_ip']);
+
+        $publicDispatcher = new ProxymaPartnerWebhookDispatcher(
+            proxymaTransport: static fn (): array => ['status' => 200],
+            flsProjector: new ExternalPayloadFlsProjector($enforcer),
+            dnsResolver: static fn (): array => ['185.71.76.10'],
+        );
+        $webhookValidated = $publicDispatcher->validateDestination('https://webhooks.partner-diadoc.ru/crm', ['webhooks.partner-diadoc.ru']);
+        self::assertSame('185.71.76.10', $webhookValidated['pinned_ip']);
     }
 
     #[Test]
@@ -262,7 +309,35 @@ final class ExternalPartnerPerimeterSecurityTest extends TestCase
             ],
             ssrfValidator: $validator,
         );
-        $gateway = new PinnedExternalMcpGateway($cleanClient);
+        $ticketSecret = random_bytes(32);
+        $canonicalizer = new JcsCanonicalizer();
+        $gateway = new PinnedExternalMcpGateway(
+            transport: $cleanClient,
+            confirmationTicketVerifier: static function (string $ticket, string $toolName, array $arguments) use ($ticketSecret, $canonicalizer): bool {
+                if (! str_starts_with($ticket, 'at1:')) {
+                    return false;
+                }
+                $parts = explode('.', substr($ticket, 4), 2);
+                if (count($parts) !== 2) {
+                    return false;
+                }
+                $claimsJson = base64_decode(strtr($parts[0], '-_', '+/'), true);
+                $sig = base64_decode(strtr($parts[1], '-_', '+/'), true);
+                if (! is_string($claimsJson) || ! is_string($sig)) {
+                    return false;
+                }
+                if (! hash_equals(hash_hmac('sha256', $claimsJson, $ticketSecret, true), $sig)) {
+                    return false;
+                }
+                /** @var mixed $claims */
+                $claims = json_decode($claimsJson, true);
+
+                return is_array($claims)
+                    && ($claims['tool'] ?? null) === $toolName
+                    && is_string($claims['args_sha256'] ?? null)
+                    && hash_equals(hash('sha256', $canonicalizer->canonicalizeValue($arguments, true)), $claims['args_sha256']);
+            },
+        );
         $descriptor = [
             'name' => 'diadoc_get_document_status',
             'description' => 'Read status',
@@ -277,6 +352,14 @@ final class ExternalPartnerPerimeterSecurityTest extends TestCase
             ),
             effectiveHitlPolicy: 'always_confirm',
         );
+        $claimsJson = $canonicalizer->canonicalizeValue([
+            'tool' => $pinnedTool->name,
+            'args_sha256' => hash('sha256', $canonicalizer->canonicalizeValue([], true)),
+        ], true);
+        $sig = hash_hmac('sha256', $claimsJson, $ticketSecret, true);
+        $signedTicket = 'at1:'.rtrim(strtr(base64_encode($claimsJson), '+/', '-_'), '=')
+            .'.'.rtrim(strtr(base64_encode($sig), '+/', '-_'), '=');
+
         $nowNs = hrtime(true);
         $res = $gateway->invokeTool(
             appSlug: 'partner_diadoc',
@@ -290,7 +373,7 @@ final class ExternalPartnerPerimeterSecurityTest extends TestCase
             arguments: [],
             deadlineMonotonicNs: $nowNs + 3_000_000_000,
             nowMonotonicNs: $nowNs,
-            approvalTicket: 'at1:approved_human_ticket_0196',
+            approvalTicket: $signedTicket,
             resolvedIps: ['185.71.76.25'],
         );
 

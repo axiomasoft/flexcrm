@@ -83,7 +83,7 @@ final readonly class ProxymaPartnerWebhookDispatcher
      *   delivered: bool,
      *   status: int,
      *   webhook_id: string,
-     *   pinned_ip: ?string,
+     *   pinned_ip: string,
      *   headers: array<string, string>,
      *   canonical_body: string
      * }
@@ -151,10 +151,8 @@ final readonly class ProxymaPartnerWebhookDispatcher
             'X-Proxyma-Profile' => $profile,
             'X-Proxyma-Trust-Tier' => $app->trustTier,
             'X-Proxyma-App-Slug' => $app->slug,
+            'X-Proxyma-Pinned-Ip' => $validated['pinned_ip'],
         ]);
-        if ($validated['pinned_ip'] !== null) {
-            $headers['X-Proxyma-Pinned-Ip'] = $validated['pinned_ip'];
-        }
 
         $response = ($this->proxymaTransport)([
             'method' => 'POST',
@@ -182,7 +180,7 @@ final readonly class ProxymaPartnerWebhookDispatcher
     /**
      * @param list<string> $allowlistedHosts
      * @param list<string> $resolvedIps
-     * @return array{host: string, pinned_ip: ?string}
+     * @return array{host: string, pinned_ip: string}
      */
     #[\NoDiscard]
     public function validateDestination(string $url, array $allowlistedHosts, array $resolvedIps = []): array
@@ -232,6 +230,13 @@ final readonly class ProxymaPartnerWebhookDispatcher
             $ips = [$host];
         } elseif ($ips === [] && $this->dnsResolver !== null) {
             $ips = ($this->dnsResolver)($host);
+        }
+
+        if ($ips === []) {
+            throw $this->ssrfBlocked(
+                'webhook.ssrf_blocked',
+                sprintf('SSRF guard requires at least one verified public resolved IP for webhook host "%s".', $host),
+            );
         }
 
         $pinnedIp = null;

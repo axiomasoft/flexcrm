@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\ExternalEgress\Tests\Unit;
 
+use FlexChassis\Kernel\Json\JcsCanonicalizer;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\ExternalEgress\Application\Services\PinnedExternalMcpGateway;
 use FlexCrm\Modules\ExternalEgress\Domain\ValueObjects\ExternalMcpPinnedTool;
@@ -87,7 +88,14 @@ final class PinnedExternalMcpGatewayTest extends TestCase
             },
             ssrfValidator: $validator,
         );
-        $gateway = new PinnedExternalMcpGateway($client);
+        $ticketSecret = random_bytes(32);
+        $gateway = new PinnedExternalMcpGateway(
+            transport: $client,
+            confirmationTicketVerifier: $this->makeConfirmationTicketVerifier($ticketSecret),
+        );
+
+        $arguments = ['document_id' => 'doc-42'];
+        $approvalTicket = $this->issueConfirmationTicket($ticketSecret, $pinnedTool->name, $arguments);
 
         $nowNs = hrtime(true);
         $out = $gateway->invokeTool(
@@ -99,10 +107,10 @@ final class PinnedExternalMcpGatewayTest extends TestCase
             bearerToken: 'eyJ0eXAiOiJhdCtqd3QifQ.partner.scoped',
             pinnedTool: $pinnedTool,
             liveRemoteDescriptor: $descriptor,
-            arguments: ['document_id' => 'doc-42'],
+            arguments: $arguments,
             deadlineMonotonicNs: $nowNs + 4_000_000_000,
             nowMonotonicNs: $nowNs,
-            approvalTicket: 'at1:approved_human_ticket_0196',
+            approvalTicket: $approvalTicket,
             approverHasPersonalAppSeat: true,
             resolvedIps: ['185.71.76.25'],
         );
@@ -161,18 +169,22 @@ final class PinnedExternalMcpGatewayTest extends TestCase
             ],
             ssrfValidator: $validator,
         );
+        $ticketSecret = random_bytes(32);
         $gateway = new PinnedExternalMcpGateway(
             transport: $client,
             auditLogger: static function (string $event, array $ctx) use (&$auditLog): void {
                 $auditLog[] = ['event' => $event, 'ctx' => $ctx];
             },
+            confirmationTicketVerifier: $this->makeConfirmationTicketVerifier($ticketSecret),
         );
 
+        $arguments = ['document_id' => 'doc-42'];
+        $validTicket = $this->issueConfirmationTicket($ticketSecret, $pinnedTool->name, $arguments);
         $nowNs = hrtime(true);
 
         // 1. 1-byte inputSchema drift -> 403 ai.federated_tool_schema_tampered
         $tamperedDescriptor = $descriptor;
-        $tamperedDescriptor['description'] = 'Read document delivery status from Diadoc!';
+        $tamperedDescriptor['inputSchema']['required'] = ['document_iD'];
         try {
             $_ = $gateway->invokeTool(
                 appSlug: 'partner_diadoc',
@@ -183,10 +195,10 @@ final class PinnedExternalMcpGatewayTest extends TestCase
                 bearerToken: 'scoped-token',
                 pinnedTool: $pinnedTool,
                 liveRemoteDescriptor: $tamperedDescriptor,
-                arguments: ['document_id' => 'doc-42'],
+                arguments: $arguments,
                 deadlineMonotonicNs: $nowNs + 5_000_000_000,
                 nowMonotonicNs: $nowNs,
-                approvalTicket: 'at1:approved_human_ticket_0196',
+                approvalTicket: $validTicket,
                 resolvedIps: ['185.71.76.25'],
             );
             self::fail('Expected 403 ai.federated_tool_schema_tampered.');
@@ -208,7 +220,7 @@ final class PinnedExternalMcpGatewayTest extends TestCase
                 bearerToken: 'scoped-token',
                 pinnedTool: $pinnedTool,
                 liveRemoteDescriptor: $descriptor,
-                arguments: ['document_id' => 'doc-42'],
+                arguments: $arguments,
                 deadlineMonotonicNs: $nowNs + 5_000_000_000,
                 nowMonotonicNs: $nowNs,
                 approvalTicket: null,
@@ -218,6 +230,52 @@ final class PinnedExternalMcpGatewayTest extends TestCase
         } catch (DomainProblem $e) {
             self::assertSame(403, $e->httpStatus());
             self::assertSame('ai.confirmation_gate_required', $e->errorCode);
+        }
+
+        // 2b. Forged at1: ticket or missing verifier MUST fail closed with 403
+        try {
+            $_ = $gateway->invokeTool(
+                appSlug: 'partner_diadoc',
+                trustTier: 'verified_partner',
+                endpointUrl: self::ENDPOINT_URL,
+                endpointProfile: self::PROFILE,
+                resourceIndicator: self::RESOURCE,
+                bearerToken: 'scoped-token',
+                pinnedTool: $pinnedTool,
+                liveRemoteDescriptor: $descriptor,
+                arguments: $arguments,
+                deadlineMonotonicNs: $nowNs + 5_000_000_000,
+                nowMonotonicNs: $nowNs,
+                approvalTicket: 'at1:forged123456',
+                resolvedIps: ['185.71.76.25'],
+            );
+            self::fail('Expected 403 ai.confirmation_gate_invalid for forged at1: ticket.');
+        } catch (DomainProblem $e) {
+            self::assertSame(403, $e->httpStatus());
+            self::assertSame('ai.confirmation_gate_invalid', $e->errorCode);
+        }
+
+        $unconfiguredGateway = new PinnedExternalMcpGateway($client);
+        try {
+            $_ = $unconfiguredGateway->invokeTool(
+                appSlug: 'partner_diadoc',
+                trustTier: 'verified_partner',
+                endpointUrl: self::ENDPOINT_URL,
+                endpointProfile: self::PROFILE,
+                resourceIndicator: self::RESOURCE,
+                bearerToken: 'scoped-token',
+                pinnedTool: $pinnedTool,
+                liveRemoteDescriptor: $descriptor,
+                arguments: $arguments,
+                deadlineMonotonicNs: $nowNs + 5_000_000_000,
+                nowMonotonicNs: $nowNs,
+                approvalTicket: 'at1:forged123456',
+                resolvedIps: ['185.71.76.25'],
+            );
+            self::fail('Expected 403 when confirmationTicketVerifier is not configured.');
+        } catch (DomainProblem $e) {
+            self::assertSame(403, $e->httpStatus());
+            self::assertSame('ai.confirmation_gate_verifier_required', $e->errorCode);
         }
 
         // 3. Reverse MCP sampling -> 403 ai.external_sampling_forbidden (both inbound and response)
@@ -239,10 +297,10 @@ final class PinnedExternalMcpGatewayTest extends TestCase
                 bearerToken: 'scoped-token',
                 pinnedTool: $pinnedTool,
                 liveRemoteDescriptor: $descriptor,
-                arguments: ['document_id' => 'doc-42'],
+                arguments: $arguments,
                 deadlineMonotonicNs: $nowNs + 5_000_000_000,
                 nowMonotonicNs: $nowNs,
-                approvalTicket: 'at1:approved_human_ticket_0196',
+                approvalTicket: $validTicket,
                 resolvedIps: ['185.71.76.25'],
             );
             self::fail('Expected 403 ai.external_sampling_forbidden when server responds with sampling/createMessage.');
@@ -262,10 +320,10 @@ final class PinnedExternalMcpGatewayTest extends TestCase
                 bearerToken: 'scoped-token',
                 pinnedTool: $pinnedTool,
                 liveRemoteDescriptor: $descriptor,
-                arguments: ['document_id' => 'doc-42'],
+                arguments: $arguments,
                 deadlineMonotonicNs: $nowNs + 50_000_000,
                 nowMonotonicNs: $nowNs,
-                approvalTicket: 'at1:approved_human_ticket_0196',
+                approvalTicket: $validTicket,
                 resolvedIps: ['185.71.76.25'],
             );
             self::fail('Expected 504 wire.deadline_exceeded.');
@@ -273,5 +331,59 @@ final class PinnedExternalMcpGatewayTest extends TestCase
             self::assertSame(504, $e->httpStatus());
             self::assertSame('wire.deadline_exceeded', $e->errorCode);
         }
+    }
+
+    /**
+     * @param array<string, mixed> $arguments
+     */
+    private function issueConfirmationTicket(string $secret, string $toolName, array $arguments): string
+    {
+        $canonicalizer = new JcsCanonicalizer();
+        $claimsJson = $canonicalizer->canonicalizeValue([
+            'tool' => $toolName,
+            'args_sha256' => hash('sha256', $canonicalizer->canonicalizeValue($arguments, true)),
+        ], true);
+        $sig = hash_hmac('sha256', $claimsJson, $secret, true);
+
+        return 'at1:'.rtrim(strtr(base64_encode($claimsJson), '+/', '-_'), '=')
+            .'.'.rtrim(strtr(base64_encode($sig), '+/', '-_'), '=');
+    }
+
+    /**
+     * @return \Closure(string, string, array<string, mixed>): bool
+     */
+    private function makeConfirmationTicketVerifier(string $secret): \Closure
+    {
+        $canonicalizer = new JcsCanonicalizer();
+
+        return static function (string $ticket, string $toolName, array $arguments) use ($secret, $canonicalizer): bool {
+            if (! str_starts_with($ticket, 'at1:')) {
+                return false;
+            }
+            $parts = explode('.', substr($ticket, 4), 2);
+            if (count($parts) !== 2) {
+                return false;
+            }
+            $claimsJson = base64_decode(strtr($parts[0], '-_', '+/'), true);
+            $sig = base64_decode(strtr($parts[1], '-_', '+/'), true);
+            if (! is_string($claimsJson) || ! is_string($sig)) {
+                return false;
+            }
+
+            $expectedSig = hash_hmac('sha256', $claimsJson, $secret, true);
+            if (! hash_equals($expectedSig, $sig)) {
+                return false;
+            }
+
+            /** @var mixed $claims */
+            $claims = json_decode($claimsJson, true);
+            if (! is_array($claims) || ($claims['tool'] ?? null) !== $toolName || ! is_string($claims['args_sha256'] ?? null)) {
+                return false;
+            }
+
+            $expectedArgsSha = hash('sha256', $canonicalizer->canonicalizeValue($arguments, true));
+
+            return hash_equals($expectedArgsSha, $claims['args_sha256']);
+        };
     }
 }

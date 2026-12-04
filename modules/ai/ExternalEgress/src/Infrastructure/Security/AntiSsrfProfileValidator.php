@@ -68,7 +68,7 @@ final readonly class AntiSsrfProfileValidator
      *
      * @param list<string> $resolvedIps
      * @param ?list<string> $overrideAllowedHosts
-     * @return array{host: string, pinned_ip: ?string}
+     * @return array{host: string, pinned_ip: string}
      */
     #[\NoDiscard]
     public function validate(
@@ -120,6 +120,13 @@ final readonly class AntiSsrfProfileValidator
             $ips = [$host];
         } elseif ($ips === [] && $this->dnsResolver !== null) {
             $ips = ($this->dnsResolver)($host);
+        }
+
+        if ($ips === []) {
+            throw $this->blocked(
+                'egress.ssrf_blocked',
+                sprintf('SSRF guard requires at least one verified public resolved IP for host "%s".', $host),
+            );
         }
 
         $pinnedIp = null;

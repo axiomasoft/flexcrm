@@ -92,7 +92,20 @@ final readonly class PinnedExternalMcpGateway
             || ($effectiveHitlPolicy === 'confirm_on_write' && ! $pinnedTool->declaredReadOnly);
 
         if ($requiresConfirmation) {
-            if ($approvalTicket === null || ! str_starts_with($approvalTicket, 'at1:') || strlen($approvalTicket) < 12) {
+            if ($this->confirmationTicketVerifier === null) {
+                throw new DomainProblem(
+                    category: ProblemCategory::Authorization,
+                    errorCode: 'ai.confirmation_gate_verifier_required',
+                    detail: sprintf(
+                        'External MCP tool "%s" requires a configured 2-phase ConfirmationGate ticket verifier.',
+                        $pinnedTool->name,
+                    ),
+                    context: ['app_slug' => $appSlug, 'tool_name' => $pinnedTool->name, 'effective_hitl_policy' => $effectiveHitlPolicy],
+                    httpStatusOverride: 403,
+                );
+            }
+
+            if ($approvalTicket === null || ! str_starts_with($approvalTicket, 'at1:')) {
                 throw new DomainProblem(
                     category: ProblemCategory::PreconditionFailed,
                     errorCode: 'ai.confirmation_gate_required',
@@ -105,7 +118,7 @@ final readonly class PinnedExternalMcpGateway
                 );
             }
 
-            if ($this->confirmationTicketVerifier !== null && ! ($this->confirmationTicketVerifier)($approvalTicket, $pinnedTool->name, $arguments)) {
+            if (! ($this->confirmationTicketVerifier)($approvalTicket, $pinnedTool->name, $arguments)) {
                 throw new DomainProblem(
                     category: ProblemCategory::Authorization,
                     errorCode: 'ai.confirmation_gate_invalid',

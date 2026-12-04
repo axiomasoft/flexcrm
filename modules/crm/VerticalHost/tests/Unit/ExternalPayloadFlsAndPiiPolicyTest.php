@@ -6,6 +6,7 @@ namespace FlexCrm\Modules\VerticalHost\Tests\Unit;
 
 use DateTimeImmutable;
 use DateTimeZone;
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Access\Contracts\FieldPolicyMode;
 use FlexCrm\Modules\Access\Contracts\ResolvedFieldPolicy;
 use FlexCrm\Modules\Access\Infrastructure\Fls\AntiOracleQueryAstGuard;
@@ -74,6 +75,11 @@ final class ExternalPayloadFlsAndPiiPolicyTest extends TestCase
 
         $rawPayload = [
             'event_type' => 'deal.updated',
+            'internal_margin_minor' => 980000,
+            'meta' => [
+                'internal_margin_minor' => 777000,
+                'phone' => '+79990001122',
+            ],
             'data' => [
                 'deal_id' => '01960000-0000-7000-8000-000000005555',
                 'company_inn' => '7707083893',
@@ -84,20 +90,29 @@ final class ExternalPayloadFlsAndPiiPolicyTest extends TestCase
                 'inn_12' => '770712345678',
                 'snils' => '112-233-445 95',
                 'custom_contact_note' => 'Паспорт 4510 123456',
+                'nested_details' => [
+                    'internal_margin_minor' => 333000,
+                    'phone' => '+79998887766',
+                ],
             ],
         ];
 
         $siblingApp = $this->makeApp('aifina', 'first_party_sibling', 'certified_ru_processor_dpa', $now);
         $partnerApp = $this->makeApp('partner_diadoc', 'verified_partner', 'mask_strict_152fz', $now);
 
-        // 1. 1st-party sibling (certified_ru_processor_dpa): FLS Hidden stripped, Masked masked, 152-FZ PII allowed
+        // 1. 1st-party sibling (certified_ru_processor_dpa): FLS Hidden stripped recursively, Masked masked, 152-FZ PII allowed
         $siblingOut = $projector->projectForExternalApp(
             app: $siblingApp,
             payload: $rawPayload,
             fieldPolicy: $fieldPolicy,
             piiAnnotatedFields: ['custom_contact_note'],
         );
+        self::assertArrayNotHasKey('internal_margin_minor', $siblingOut);
+        self::assertArrayNotHasKey('internal_margin_minor', $siblingOut['meta']);
+        self::assertSame('***1122', $siblingOut['meta']['phone']);
         self::assertArrayNotHasKey('internal_margin_minor', $siblingOut['data']);
+        self::assertArrayNotHasKey('internal_margin_minor', $siblingOut['data']['nested_details']);
+        self::assertSame('***7766', $siblingOut['data']['nested_details']['phone']);
         self::assertSame('***4567', $siblingOut['data']['phone']);
         self::assertSame('Иванов Пётр Сергеевич', $siblingOut['data']['fio']);
         self::assertSame('7707083893', $siblingOut['data']['company_inn']);
@@ -162,24 +177,49 @@ final class ExternalPayloadFlsAndPiiPolicyTest extends TestCase
             'label' => ['mode' => FieldPolicyMode::ReadOnly],
             'href' => ['mode' => FieldPolicyMode::ReadOnly],
             'title' => ['mode' => FieldPolicyMode::ReadOnly],
+            'links' => ['mode' => FieldPolicyMode::ReadOnly],
         ]);
 
         $partnerSdui = [
             'widget' => 'balance_card',
+            'secret_margin_minor' => 88888,
             'onClick' => 'stealCookies()',
             'dangerouslySetInnerHTML' => '<img src=x onerror=alert(1)>',
+            'props' => [
+                'label' => 'Панель партнёра',
+                'secret_margin_minor' => 77777,
+                'company_inn' => '7707083893',
+            ],
+            'rows' => [
+                [
+                    'title' => 'Строка 1',
+                    'secret_margin_minor' => 66666,
+                ],
+            ],
+            'links' => [
+                'https://partner.example.ru/safe',
+                'javascript:alert(1)',
+                "java\x00script:alert(2)",
+                "java\tscript:alert(3)",
+                'vbscript:msgbox(1)',
+                'data:text/html,<script>alert(1)</script>',
+            ],
             'data' => [
                 'balance_minor' => 250000,
                 'company_inn' => '7707083893',
                 'secret_margin_minor' => 99999,
                 'phone' => '+79995551234',
                 'fio' => 'Смирнов Алексей',
+                'meta' => [
+                    'secret_margin_minor' => 55555,
+                    'company_inn' => '7707083893',
+                ],
             ],
             'components' => [
                 [
                     'type' => 'button',
                     'label' => 'Открыть акт',
-                    'href' => 'javascript:alert(document.cookie)',
+                    'href' => "java\x00script:alert(document.cookie)",
                     'secret_margin_minor' => 11111,
                 ],
                 [
@@ -204,8 +244,14 @@ final class ExternalPayloadFlsAndPiiPolicyTest extends TestCase
 
         self::assertStringNotContainsString('secret_margin_minor', $sanitizedJson);
         self::assertStringNotContainsString('99999', $sanitizedJson);
+        self::assertStringNotContainsString('88888', $sanitizedJson);
+        self::assertStringNotContainsString('77777', $sanitizedJson);
+        self::assertStringNotContainsString('66666', $sanitizedJson);
+        self::assertStringNotContainsString('55555', $sanitizedJson);
         self::assertStringNotContainsString('11111', $sanitizedJson);
         self::assertStringNotContainsString('javascript:', $sanitizedJson);
+        self::assertStringNotContainsString('vbscript:', $sanitizedJson);
+        self::assertStringNotContainsString('data:text/html', $sanitizedJson);
         self::assertStringNotContainsString('onClick', $sanitizedJson);
         self::assertStringNotContainsString('dangerouslySetInnerHTML', $sanitizedJson);
         self::assertStringNotContainsString('iframe', $sanitizedJson);
@@ -215,11 +261,26 @@ final class ExternalPayloadFlsAndPiiPolicyTest extends TestCase
         $decoded = json_decode($sanitizedJson, true, 32, JSON_THROW_ON_ERROR);
         self::assertSame(250000, $decoded['data']['balance_minor']);
         self::assertSame('***893', $decoded['data']['company_inn']);
+        self::assertSame('***893', $decoded['data']['meta']['company_inn']);
+        self::assertSame('***893', $decoded['props']['company_inn']);
+        self::assertSame('Строка 1', $decoded['rows'][0]['title']);
+        self::assertSame(['https://partner.example.ru/safe'], $decoded['links']);
         self::assertSame(ExternalPayloadFlsProjector::REDACTED_152FZ_MARKER, $decoded['data']['phone']);
         self::assertSame(ExternalPayloadFlsProjector::REDACTED_152FZ_MARKER, $decoded['data']['fio']);
         self::assertCount(2, $decoded['components']);
         self::assertArrayNotHasKey('href', $decoded['components'][0]);
         self::assertSame('https://partner.example.ru/docs/1', $decoded['components'][1]['href']);
+
+        // Strict mode sanitize() must reject dangerous URI schemes inside list elements
+        try {
+            $_ = $sanitizer->sanitize([
+                'widget' => 'balance_card',
+                'links' => ['https://partner.example.ru/safe', 'javascript:alert(1)'],
+            ]);
+            self::fail('Expected vertical_host.unsafe_sdui_uri for list-element javascript: URI.');
+        } catch (DomainProblem $e) {
+            self::assertSame('vertical_host.unsafe_sdui_uri', $e->errorCode);
+        }
     }
 
     private function makeApp(string $slug, string $trustTier, string $piiPolicy, DateTimeImmutable $now): InstalledApp

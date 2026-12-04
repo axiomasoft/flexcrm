@@ -39,6 +39,7 @@ foreach ([
     '/packages/sdk/src/Attributes/Operation.php',
     '/packages/sdk/src/Attributes/ExposeRest.php',
     '/packages/sdk/src/Attributes/ExposeWire.php',
+    '/packages/sdk/src/Attributes/RequiresEntitlement.php',
     '/packages/sdk/src/Attributes/RequiresPermission.php',
     '/packages/sdk/src/Operations/OperationContext.php',
     '/modules/crm/VerticalHost/src/Domain/ValueObjects/AppCode.php',
@@ -161,6 +162,24 @@ final class StandardWebhooksDualWindowTest extends TestCase
         self::assertTrue($resNew['verified']);
         self::assertSame('current', $resNew['matched_key_slot']);
         self::assertSame($rotated->newSecretKid, $resNew['matched_kid']);
+
+        // 1b. If webhookPrevSecretKid is null while webhookPrevSecretEnc is present, current key MUST still verify cleanly
+        $signedNullPrevKid = $signer->sign('msg_new_null_prev_kid', $nowUnix + 16, $payload, $newRawSecret);
+        $resNullPrevKid = $verifier->verifyWithEncryptedSecrets(
+            headers: $signedNullPrevKid['headers'],
+            rawBody: $signedNullPrevKid['canonical_body'],
+            accountId: self::ACCOUNT_ID,
+            installedAppId: self::APP_ID,
+            masterKey: $masterKey,
+            webhookSecretEnc: $secretRow['webhook_secret_enc'],
+            webhookSecretKid: $secretRow['webhook_secret_kid'],
+            webhookPrevSecretEnc: $secretRow['webhook_prev_secret_enc'],
+            webhookPrevSecretKid: null,
+            rotationWindowExpiresAtUnix: $windowExpiresUnix,
+            nowUnix: $nowUnix + 17,
+        );
+        self::assertTrue($resNullPrevKid['verified']);
+        self::assertSame('current', $resNullPrevKid['matched_key_slot']);
 
         // 2. Signature under PREVIOUS key also passes within rotation window
         $signedWithOld = $signer->sign('msg_old_1', $nowUnix + 20, $payload, $oldRawSecret);

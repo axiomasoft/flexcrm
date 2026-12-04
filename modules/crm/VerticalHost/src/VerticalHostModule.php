@@ -57,6 +57,8 @@ final readonly class VerticalHostModule implements ModuleManifest
             IssueSiblingLaunchTokenAction::class,
             RedeemSiblingLaunchTokenAction::class,
             RevokeSiblingSessionsAction::class,
+            IssuePartnerOAuthTokenAction::class,
+            RotateExternalWebhookSecretAction::class,
             ListInstalledAppsQuery::class,
             ResolvePlacementsQuery::class,
             ResolveExternalEntityLinksQuery::class,
@@ -148,18 +150,5 @@ final readonly class VerticalHostModule implements ModuleManifest
     public function rolePresetGrants(): array
     {
         return [];
-    }
-
-    /**
-     * External app Tier 3B operations (`E9.5`).
-     *
-     * @return list<class-string>
-     */
-    public function externalAppOperations(): array
-    {
-        return [
-            IssuePartnerOAuthTokenAction::class,
-            RotateExternalWebhookSecretAction::class,
-        ];
     }
 }

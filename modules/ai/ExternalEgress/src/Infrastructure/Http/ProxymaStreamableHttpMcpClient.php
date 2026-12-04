@@ -155,10 +155,8 @@ final readonly class ProxymaStreamableHttpMcpClient implements ExternalMcpTransp
             'Authorization' => 'Bearer '.$bearerToken,
             'X-Proxyma-Profile' => $endpointProfile,
             'X-Proxyma-Resource-Indicator' => $resourceIndicator,
+            'X-Proxyma-Pinned-Ip' => $validated['pinned_ip'],
         ];
-        if ($validated['pinned_ip'] !== null) {
-            $headers['X-Proxyma-Pinned-Ip'] = $validated['pinned_ip'];
-        }
 
         $rawResponse = ($this->proxymaHttpTransport)([
             'method' => 'POST',

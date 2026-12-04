@@ -37,7 +37,7 @@ use SensitiveParameter;
 final readonly class RotateExternalWebhookSecretAction
 {
     /**
-     * @param ?Closure(string, string, string, string): array{previous_secret_enc: ?string, previous_kid: ?string} $secretRotationStore
+     * @param Closure(string, string, string, string): array{previous_secret_enc: ?string, previous_kid: ?string} $secretRotationStore
      *        `(accountId, installedAppId, newSecretEnc, newKid): array{previous_secret_enc: ?string, previous_kid: ?string}`
      *        Atomically moves `webhook_secret_enc` -> `webhook_prev_secret_enc` and stores new `webhook_secret_enc` + `webhook_secret_kid` in `mod.installed_apps`.
      * @param ?Closure(Closure(): RotateExternalWebhookSecretOutput): RotateExternalWebhookSecretOutput $txRunner
@@ -47,7 +47,7 @@ final readonly class RotateExternalWebhookSecretAction
         private InstalledAppRepository $installedApps,
         #[SensitiveParameter]
         private string $encryptionMasterKey,
-        private ?Closure $secretRotationStore = null,
+        private Closure $secretRotationStore,
         private ?Closure $txRunner = null,
         private ?Closure $clock = null,
     ) {
@@ -108,14 +108,10 @@ final readonly class RotateExternalWebhookSecretAction
                 $this->encryptionMasterKey,
             );
 
-            $prevKid = null;
-            $hasPreviousSecret = false;
-            if ($this->secretRotationStore !== null) {
-                $rotated = ($this->secretRotationStore)($accountId, $app->id, $newSecretEnc, $newKid);
-                $prevKid = $rotated['previous_kid'] ?? null;
-                $hasPreviousSecret = is_string($rotated['previous_secret_enc'] ?? null)
-                    && $rotated['previous_secret_enc'] !== '';
-            }
+            $rotated = ($this->secretRotationStore)($accountId, $app->id, $newSecretEnc, $newKid);
+            $prevKid = $rotated['previous_kid'] ?? null;
+            $hasPreviousSecret = is_string($rotated['previous_secret_enc'] ?? null)
+                && $rotated['previous_secret_enc'] !== '';
 
             $eventId = UuidV7::generate();
             $idempotencyKey = $ctx->idempotencyKey ?? ('rotate_whk:'.$app->slug.':'.$ctx->operationId->value);

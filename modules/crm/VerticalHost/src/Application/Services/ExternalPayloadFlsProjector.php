@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\VerticalHost\Application\Services;
 
 use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer;
+use FlexCrm\Modules\Access\Contracts\FieldPolicyMode;
 use FlexCrm\Modules\Access\Contracts\ResolvedFieldPolicy;
 use FlexCrm\Modules\VerticalHost\Domain\Entities\InstalledApp;
 
@@ -90,6 +91,7 @@ final readonly class ExternalPayloadFlsProjector
     ): array {
         $projected = $payload;
         if ($fieldPolicy !== null) {
+            /** @var array<string, mixed> $projected */
             $projected = $this->applyFlsRecursively($projected, $fieldPolicy);
         }
 
@@ -110,31 +112,50 @@ final readonly class ExternalPayloadFlsProjector
     }
 
     /**
-     * @param array<string, mixed> $payload
-     * @return array<string, mixed>
+     * @param array<array-key, mixed> $node
+     * @return array<array-key, mixed>
      */
-    private function applyFlsRecursively(array $payload, ResolvedFieldPolicy $policy): array
+    private function applyFlsRecursively(array $node, ResolvedFieldPolicy $policy): array
     {
-        if (
-            isset($payload['data'])
-            && is_array($payload['data'])
-            && ! isset($policy->rules['data'])
-            && ! $policy->hasChildren('data')
-        ) {
-            $data = $payload['data'];
-            $payload['data'] = array_is_list($data)
-                ? array_map(
-                    fn (mixed $item): mixed => is_array($item) && ! array_is_list($item)
-                        ? $this->fieldPolicyEnforcer->projectRead($policy, $item)
-                        : $item,
-                    $data,
-                )
-                : $this->fieldPolicyEnforcer->projectRead($policy, $data);
+        if (array_is_list($node)) {
+            $projectedList = [];
+            foreach ($node as $item) {
+                $projectedList[] = is_array($item)
+                    ? $this->applyFlsRecursively($item, $policy)
+                    : $item;
+            }
 
-            return $payload;
+            return $projectedList;
         }
 
-        return $this->fieldPolicyEnforcer->projectRead($policy, $payload);
+        /** @var array<string, mixed> $assocNode */
+        $assocNode = $node;
+        $projected = $this->fieldPolicyEnforcer->projectRead($policy, $assocNode);
+
+        foreach ($assocNode as $key => $value) {
+            $strKey = (string) $key;
+            if (! is_array($value)) {
+                continue;
+            }
+
+            if (($policy->rules[$strKey]['mode'] ?? null) === FieldPolicyMode::Hidden) {
+                unset($projected[$strKey]);
+                continue;
+            }
+
+            if ($policy->hasChildren($strKey)) {
+                continue;
+            }
+
+            $projectedChild = $this->applyFlsRecursively($value, $policy);
+            if ($projectedChild !== [] || $value === [] || isset($policy->rules[$strKey])) {
+                $projected[$strKey] = $projectedChild;
+            } else {
+                unset($projected[$strKey]);
+            }
+        }
+
+        return $projected;
     }
 
     /**
