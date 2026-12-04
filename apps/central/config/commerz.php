@@ -5,7 +5,8 @@ declare(strict_types=1);
 return [
     'schema_scope' => 'central',
     'schema' => 'billing',
-    'connection' => 'central',
+    'connection' => 'control_plane',
+    'auto_load_migrations' => false,
     'table_prefix' => 'cmz_',
     'stock' => 'unlimited',
     'modules' => ['core', 'pricing', 'promotions', 'sales'],

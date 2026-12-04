@@ -3,6 +3,7 @@ includes:
     - ../vendor/phpstan/phpstan-strict-rules/rules.neon
     - ast-facts.neon
     - phase-debt-ratchet.neon
+    - src/Rules/NoFloatInBillingRule.php
 
 parameters:
     level: 8
@@ -69,4 +70,7 @@ services:
         tags: [phpstan.rules.rule]
     -
         class: FlexCrm\Analysis\BanMarkTestSkippedAndSqliteRule
+        tags: [phpstan.rules.rule]
+    -
+        class: FlexCrm\Analysis\NoFloatInBillingRule
         tags: [phpstan.rules.rule]

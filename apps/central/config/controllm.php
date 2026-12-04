@@ -3,8 +3,9 @@
 declare(strict_types=1);
 
 return [
-    'connection' => 'central',
+    'connection' => 'control_plane',
     'schema' => 'ai_metering',
+    'auto_load_migrations' => false,
     // Maps signing key IDs to base64-encoded Ed25519 public keys. Retain keys for unsettled calls.
     'rate_card_keys' => json_decode((string) env('CONTROLLM_ED25519_PUBLIC_KEYS', '{}'), true, flags: JSON_THROW_ON_ERROR),
     // Each provider:model entry needs max_context_tokens and hard_max_output_tokens.
