@@ -283,7 +283,7 @@
       "local_path": "~/projects/packages/tariffler",
       "url": "https://github.com/axiomasoft/tariffler.git",
       "base_sha": "18b6044103f86be9178147e533b6e89079f47ccd",
-      "commit": "18b6044103f86be9178147e533b6e89079f47ccd",
+      "commit": "6cedbc6cae105875cf68e4f64a029d99acea68b3",
       "token_env": "TARIFFLER_TOKEN",
       "consumers": [
         "central"
@@ -333,7 +333,7 @@
         }
       ],
       "artifact_kind": "composer",
-      "tree_sha256": "57de37a48ba7270648c1fc0e5ac6d4542d249bc6",
+      "tree_sha256": "f1d0707856c898c8785482de1f974656cc61c1c9",
       "branch": "main",
       "worktree_clean": true
     },
@@ -595,7 +595,7 @@
       "local_path": "~/projects/packages/vaulter",
       "url": "https://github.com/axiomasoft/vaulter.git",
       "base_sha": "6fe0edfa303c7b3d690b5e86df111dac2b815752",
-      "commit": "6fe0edfa303c7b3d690b5e86df111dac2b815752",
+      "commit": "0b065ea0981b5e3812f0b7894b443702ad816ecb",
       "token_env": "VAULTER_TOKEN",
       "consumers": [
         "files"
@@ -653,8 +653,8 @@
         }
       ],
       "artifact_kind": "composer",
-      "tree_sha256": "53dd6d1d1b49fc85617b8252c20107980fcbeefb",
-      "branch": "main",
+      "tree_sha256": "bda5467751db266b434171eea88fd897158986ea",
+      "branch": "chore/php86-s21-hygiene",
       "worktree_clean": true
     },
     {

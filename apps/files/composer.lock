@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "4e0b618505547ccb104586f46970a04a",
+    "content-hash": "2c0096b548347ae52becc4c0b0530a60",
     "packages": [
         {
             "name": "agentools/sdk",
@@ -12,13 +12,13 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/agentools-platform/php",
-                "reference": "c7a94037eafda7e33d5ae8a7a2be1be94cec9c46"
+                "reference": "78c0199a9cf8454acd6964dfb3a5d98201a16940"
             },
             "require": {
                 "ext-mbstring": "*",
                 "mmccook/php-json-canonicalization-scheme": "^1.0",
                 "opis/json-schema": "^2.6",
-                "php": ">=8.3",
+                "php": ">=8.4",
                 "symfony/uid": "^7.4"
             },
             "require-dev": {
@@ -32,7 +32,7 @@
             "type": "library",
             "extra": {
                 "agentools": {
-                    "spec_rev": "2026-09",
+                    "spec_rev": "v1",
                     "declared_level": "L3"
                 }
             },
@@ -237,7 +237,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/azguard/packages/core",
-                "reference": "7747acd5d6609f2512a2703fa2ac7d789517ed75"
+                "reference": "7c1adcc81a3577e747c29b7d9f48f34329d75d72"
             },
             "require": {
                 "axiomasoft/packman": "^0.1",
@@ -254,7 +254,7 @@
                 "illuminate/queue": "^13.0",
                 "illuminate/routing": "^13.0",
                 "illuminate/support": "^13.0",
-                "php": ">=8.4 <8.7"
+                "php": "^8.4"
             },
             "suggest": {
                 "dragonmantank/cron-expression": "Required to validate cron expressions and run Laravel scheduled maintenance without laravel/framework."
@@ -344,15 +344,216 @@
             }
         },
         {
+            "name": "axiomasoft/flex-kernel",
+            "version": "1.0.0",
+            "dist": {
+                "type": "path",
+                "url": "../../packages/kernel",
+                "reference": "2af60dd2e5346e4361c16f6770c04927dac4ab1f"
+            },
+            "require": {
+                "brick/math": "^1.0",
+                "ext-hash": "*",
+                "ext-json": "*",
+                "ext-mbstring": "*",
+                "ext-pdo": "*",
+                "illuminate/database": "^13.0",
+                "php": "^8.6"
+            },
+            "require-dev": {
+                "phpunit/phpunit": "^11.5"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "FlexChassis\\Kernel\\": "src/"
+                }
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "FlexChassis\\Kernel\\Tests\\": "tests/"
+                }
+            },
+            "license": [
+                "MIT"
+            ],
+            "description": "Product-neutral chassis kernel providing scope descriptors, single-RTT tenant SQL transactions, migration and local port guards, declarative state machines, event/port contracts, ltree codec, and zero-float money arithmetic.",
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
+        },
+        {
+            "name": "axiomasoft/flex-outbox",
+            "version": "1.0.0",
+            "dist": {
+                "type": "path",
+                "url": "../../packages/outbox",
+                "reference": "4b63aa7bddab3c24b01dc925520299fe66d9a86f"
+            },
+            "require": {
+                "axiomasoft/flex-kernel": "^1.0",
+                "axiomasoft/flex-wire": "^1.0",
+                "ext-hash": "*",
+                "ext-json": "*",
+                "ext-pdo": "*",
+                "ext-redis": "*",
+                "illuminate/database": "^13.0",
+                "php": "^8.6"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "FlexChassis\\Outbox\\": "src/"
+                }
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "FlexChassis\\Outbox\\Tests\\": "tests/"
+                }
+            },
+            "license": [
+                "MIT"
+            ],
+            "description": "Product-neutral dual-contour transactional outbox, sharded Redis 7 dirty-set coordinator, fenced consumer, 3-phase remote custody intent worker, and 64-shard NATS JetStream trigger seam.",
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
+        },
+        {
+            "name": "axiomasoft/flex-runtime",
+            "version": "1.0.0",
+            "dist": {
+                "type": "path",
+                "url": "../../packages/runtime",
+                "reference": "a3b700338491b87c9c1d9f3119542615657aad45"
+            },
+            "require": {
+                "axiomasoft/flex-kernel": "^1.0",
+                "axiomasoft/flex-outbox": "^1.0",
+                "axiomasoft/flex-wire": "^1.0",
+                "axiomasoft/tenant": "^1.0",
+                "axiomasoft/tenant-laravel": "^1.0",
+                "ext-hash": "*",
+                "ext-json": "*",
+                "ext-mbstring": "*",
+                "ext-pdo": "*",
+                "ext-pdo_pgsql": "*",
+                "ext-sodium": "*",
+                "laravel/framework": "^13.44",
+                "php": "^8.6"
+            },
+            "require-dev": {
+                "phpunit/phpunit": "^11.5 || ^12.0 || ^13.0"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "FlexChassis\\Runtime\\": "src/"
+                }
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "FlexChassis\\Runtime\\Tests\\": [
+                        "tests/Unit/",
+                        "tests/Integration/"
+                    ]
+                }
+            },
+            "license": [
+                "MIT"
+            ],
+            "description": "Product-neutral Laravel service boot, connection and queue boundaries.",
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
+        },
+        {
+            "name": "axiomasoft/flex-sdk",
+            "version": "1.0.0",
+            "dist": {
+                "type": "path",
+                "url": "../../packages/sdk",
+                "reference": "aa6704fea8f46aa7a02912ecd50cf54c94da9bf1"
+            },
+            "require": {
+                "axiomasoft/flex-kernel": "@dev",
+                "ext-json": "*",
+                "php": "^8.4 || ^8.5 || ^8.6"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "FlexCrm\\Sdk\\": "src/"
+                }
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "FlexCrm\\Sdk\\Tests\\": "tests/"
+                }
+            },
+            "license": [
+                "proprietary"
+            ],
+            "description": "FlexCRM Ring 1 zero-I/O product SDK: module manifests, PHP 8.6 operation attributes, operation and event contracts, pure value objects.",
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
+        },
+        {
+            "name": "axiomasoft/flex-wire",
+            "version": "1.0.0",
+            "dist": {
+                "type": "path",
+                "url": "../../packages/wire",
+                "reference": "fb4e3351970462001ebf04ea43c63ca142b732ea"
+            },
+            "require": {
+                "axiomasoft/flex-kernel": "^1.0",
+                "ext-curl": "*",
+                "ext-hash": "*",
+                "ext-json": "*",
+                "ext-mbstring": "*",
+                "ext-pdo": "*",
+                "illuminate/database": "^13.0",
+                "php": "^8.6"
+            },
+            "require-dev": {
+                "phpunit/phpunit": "^11.5 || ^12.0 || ^13.0"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "FlexChassis\\Wire\\": "src/"
+                }
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "FlexChassis\\Wire\\Tests\\": "tests/"
+                }
+            },
+            "license": [
+                "MIT"
+            ],
+            "description": "Signed cross-cell RPC, canonical JSON and PostgreSQL command idempotency.",
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
+        },
+        {
             "name": "axiomasoft/packman",
             "version": "0.1.2",
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/packman/packages/core",
-                "reference": "39e5726cdc3db0cf0e1a689b346bbdb0bb063724"
+                "reference": "16f888926e139e4d75d0191729e388d11d191aad"
             },
             "require": {
-                "php": ">=8.4 <8.7",
+                "php": "^8.4",
                 "psr/clock": "^1.0"
             },
             "suggest": {
@@ -437,7 +638,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/packman/packages/panels",
-                "reference": "e0fd59254ab7a56f49b0f42ca149567a62c3f9b7"
+                "reference": "2b4f9ed5ca9da165601f9127c4322cad9cb5d94d"
             },
             "require": {
                 "axiomasoft/packman": "^0.1",
@@ -445,7 +646,7 @@
                 "illuminate/contracts": "^12.0|^13.0",
                 "illuminate/database": "^12.0|^13.0",
                 "illuminate/support": "^12.0|^13.0",
-                "php": ">=8.4 <8.7",
+                "php": "^8.4",
                 "psr/clock": "^1.0"
             },
             "suggest": {
@@ -503,7 +704,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/packman/packages/plugins",
-                "reference": "b944e5dfd0925f94117737c69d0f36e5e0e59349"
+                "reference": "dff24192326861ef6e827eb8771087a575ea3e7e"
             },
             "require": {
                 "axiomasoft/packman": "^0.1.1",
@@ -511,7 +712,7 @@
                 "illuminate/container": "^12.0|^13.0",
                 "illuminate/contracts": "^12.0|^13.0",
                 "illuminate/support": "^12.0|^13.0",
-                "php": ">=8.4 <8.7"
+                "php": "^8.4"
             },
             "conflict": {
                 "axiomasoft/packman-schema": "<0.1.1"
@@ -570,7 +771,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/packman/packages/schema",
-                "reference": "eac530cc3ac1996625b0ea818ff77ab8fea53b5f"
+                "reference": "ae255a8794d154fc85ed8701fcd249bf5507a74e"
             },
             "require": {
                 "axiomasoft/packman": "^0.1",
@@ -578,7 +779,7 @@
                 "illuminate/contracts": "^12.0|^13.0",
                 "illuminate/database": "^12.0|^13.0",
                 "illuminate/support": "^12.0|^13.0",
-                "php": ">=8.4 <8.7",
+                "php": "^8.4",
                 "psr/clock": "^1.0"
             },
             "type": "library",
@@ -2598,70 +2799,12 @@
             "time": "2026-11-17T00:25:19+00:00"
         },
         {
-            "name": "flexcrm/mod-document-templates",
-            "version": "dev-flexcrm/candidate-E0.3",
-            "dist": {
-                "type": "path",
-                "url": "../../modules/files/DocumentTemplates",
-                "reference": "a0c6c4577810a2ee6ec1c74aa2e0348c713a6a36"
-            },
-            "require": {
-                "axiomasoft/vaulter-editor-pro-exchange": "1.0.0",
-                "ext-dom": "*",
-                "ext-sodium": "*",
-                "ext-xmlreader": "*",
-                "ext-zip": "*",
-                "php": "^8.6",
-                "symfony/process": "^8.1",
-                "flexcrm/mod-document-vault": "@dev"
-            },
-            "type": "library",
-            "autoload": {
-                "psr-4": {
-                    "FlexCrm\\Modules\\DocumentTemplates\\": "src/"
-                }
-            },
-            "transport-options": {
-                "symlink": true,
-                "relative": true
-            }
-        },
-        {
-            "name": "flexcrm/mod-document-vault",
-            "version": "dev-flexcrm/candidate-E0.3",
-            "dist": {
-                "type": "path",
-                "url": "../../modules/files/DocumentVault",
-                "reference": "12f2c9d3008971d437c4c6de6be48fe1537c233e"
-            },
-            "require": {
-                "aws/aws-sdk-php": "^3.322.9",
-                "axiomasoft/vaulter-core": "1.0.0",
-                "axiomasoft/vaulter-documents": "1.0.0",
-                "axiomasoft/vaulter-drive": "1.0.0",
-                "axiomasoft/vaulter-media": "1.0.0",
-                "ext-sodium": "*",
-                "league/flysystem-aws-s3-v3": "^3.25.1",
-                "php": "^8.6"
-            },
-            "type": "library",
-            "autoload": {
-                "psr-4": {
-                    "FlexCrm\\Modules\\DocumentVault\\": "src/"
-                }
-            },
-            "transport-options": {
-                "symlink": true,
-                "relative": true
-            }
-        },
-        {
             "name": "flexcrm/mod-collab",
-            "version": "dev-flexcrm/candidate-E0.3",
+            "version": "dev-main",
             "dist": {
                 "type": "path",
                 "url": "../../modules/files/Collab",
-                "reference": "ca4a98b6e093e9008ed79c74bb82b6f0e4943702"
+                "reference": "88ff3d3f2649fa2f385bf4efa8220a6b780f5102"
             },
             "require": {
                 "axiomasoft/vaulter-collaboration": "1.0.0",
@@ -2685,12 +2828,70 @@
             }
         },
         {
+            "name": "flexcrm/mod-document-templates",
+            "version": "dev-main",
+            "dist": {
+                "type": "path",
+                "url": "../../modules/files/DocumentTemplates",
+                "reference": "cc27aa691ec1607b4781404fff2ca4145641edaf"
+            },
+            "require": {
+                "axiomasoft/vaulter-editor-pro-exchange": "1.0.0",
+                "ext-dom": "*",
+                "ext-sodium": "*",
+                "ext-xmlreader": "*",
+                "ext-zip": "*",
+                "flexcrm/mod-document-vault": "@dev",
+                "php": "^8.6",
+                "symfony/process": "^8.1"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "FlexCrm\\Modules\\DocumentTemplates\\": "src/"
+                }
+            },
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
+        },
+        {
+            "name": "flexcrm/mod-document-vault",
+            "version": "dev-main",
+            "dist": {
+                "type": "path",
+                "url": "../../modules/files/DocumentVault",
+                "reference": "a003e14eed98f3302f1b4ddedab707e07462de8a"
+            },
+            "require": {
+                "aws/aws-sdk-php": "^3.322.9",
+                "axiomasoft/vaulter-core": "1.0.0",
+                "axiomasoft/vaulter-documents": "1.0.0",
+                "axiomasoft/vaulter-drive": "1.0.0",
+                "axiomasoft/vaulter-media": "1.0.0",
+                "ext-sodium": "*",
+                "league/flysystem-aws-s3-v3": "^3.25.1",
+                "php": "^8.6"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "FlexCrm\\Modules\\DocumentVault\\": "src/"
+                }
+            },
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
+        },
+        {
             "name": "flexcrm/mod-spreadsheets",
-            "version": "dev-flexcrm/candidate-E0.3",
+            "version": "dev-main",
             "dist": {
                 "type": "path",
                 "url": "../../modules/files/Spreadsheets",
-                "reference": "37c110fef334519d25d8d2ad0caf39156de55757"
+                "reference": "4b5bbb032654c03ee69da4762d5b39367b16c9bb"
             },
             "require": {
                 "axiomasoft/vaulter-sheets": "1.0.0",
@@ -9445,16 +9646,16 @@
     "aliases": [],
     "minimum-stability": "stable",
     "stability-flags": {
-        "flexcrm/document-templates": 20,
-        "flexcrm/document-vault": 20,
-        "flexcrm/office-collab": 20,
-        "flexcrm/spreadsheets": 20
+        "flexcrm/mod-collab": 20,
+        "flexcrm/mod-document-templates": 20,
+        "flexcrm/mod-document-vault": 20,
+        "flexcrm/mod-spreadsheets": 20
     },
     "prefer-stable": true,
     "prefer-lowest": false,
     "platform": {
         "php": "^8.6"
     },
-    "platform-dev": [],
-    "plugin-api-version": "2.6.0"
+    "platform-dev": {},
+    "plugin-api-version": "2.11.0"
 }

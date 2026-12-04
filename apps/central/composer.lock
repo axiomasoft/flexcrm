@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "b3593a43bdc287553674b11bbb96e833",
+    "content-hash": "a6079ec268ee131b45e04fff47b76ffa",
     "packages": [
         {
             "name": "axiomasoft/billium-contracts",
@@ -12,14 +12,14 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/billium/packages/contracts",
-                "reference": "a06ef797900c924519bc3304d255b4c9a9fe8776"
+                "reference": "ab88f480732bb7dfb9580671b244b7b72ab6bee8"
             },
             "require": {
-                "axiomasoft/packman": "^0.1.2",
+                "axiomasoft/packman": "^0.1",
                 "brick/math": "~0.15.0 || ~0.16.0 || ~0.17.0 || ~0.18.0 || ~0.19.0 || ~0.20.0 || ^1.0",
                 "brick/money": "^0.15",
                 "ext-mbstring": "*",
-                "php": ">=8.4 <8.7"
+                "php": "^8.6"
             },
             "type": "library",
             "extra": {
@@ -62,16 +62,16 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/billium/packages/core",
-                "reference": "2f27ab0e343fe95719b8ebf3a72220624ed9a8a6"
+                "reference": "242adb85e69b0b90137f868a88e5e88664b4e54a"
             },
             "require": {
                 "axiomasoft/billium-contracts": "^0.1",
-                "axiomasoft/packman": "^0.1.2",
-                "axiomasoft/packman-plugins": "^0.1.2",
-                "axiomasoft/packman-schema": "^0.1.2",
+                "axiomasoft/packman": "^0.1.1",
+                "axiomasoft/packman-plugins": "^0.1.1",
+                "axiomasoft/packman-schema": "^0.1.1",
                 "ext-pdo_pgsql": "*",
                 "laravel/framework": "^13.0",
-                "php": ">=8.4 <8.7"
+                "php": "^8.6"
             },
             "replace": {
                 "axiomasoft/billium-collection": "self.version",
@@ -142,15 +142,15 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/billium/packages/server",
-                "reference": "14272cc2f0860ac1f0924fbf1b7c5040f80d88f6"
+                "reference": "2c5cf3218e87d69ebaaae78d8246717ff47c7055"
             },
             "require": {
                 "axiomasoft/billium-contracts": "^0.1",
                 "axiomasoft/billium-core": "^0.1",
                 "axiomasoft/billium-ledger": "^0.1",
-                "axiomasoft/packman": "^0.1.2",
+                "axiomasoft/packman": "^0.1.1",
                 "laravel/framework": "^13.0",
-                "php": ">=8.4 <8.7"
+                "php": "^8.6"
             },
             "suggest": {
                 "axiomasoft/billium-collection": "Core module for collection commands when enabled.",
@@ -538,7 +538,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/controllm/packages/core",
-                "reference": "34e530b682079d2d825226bfc8982937cb87c234"
+                "reference": "f2b52eb61e3215e7b5cc9117f8681e92eea32814"
             },
             "require": {
                 "axiomasoft/controllm-contracts": "^0.1.0",
@@ -578,7 +578,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/controllm/packages/contracts",
-                "reference": "973f7d4068152682e4d4480d41bc19b616d34cd9"
+                "reference": "0409609b33637351144926d2d6466212b419cf4b"
             },
             "require": {
                 "axiomasoft/packman": "0.1.2",
@@ -612,7 +612,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/controllm/packages/laravel",
-                "reference": "190fa53b8fea1583c134c3c7acf7f22b3a4eb618"
+                "reference": "7381255047a47bed988dac051673acd679be1c52"
             },
             "require": {
                 "axiomasoft/controllm": "^0.1.0",
@@ -657,7 +657,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/controllm/packages/tariffler",
-                "reference": "70f44396db83d820e204e8d3274afecc0836b45e"
+                "reference": "93b134f2765ce391fd88290d2ed7bba2c2e23196"
             },
             "require": {
                 "axiomasoft/controllm": "^0.1.0",
@@ -705,13 +705,16 @@
             "dist": {
                 "type": "path",
                 "url": "../../packages/kernel",
-                "reference": "4a535404ef59301ddadddb91062e849d2e04e102"
+                "reference": "2af60dd2e5346e4361c16f6770c04927dac4ab1f"
             },
             "require": {
                 "brick/math": "^1.0",
+                "ext-hash": "*",
+                "ext-json": "*",
+                "ext-mbstring": "*",
                 "ext-pdo": "*",
                 "illuminate/database": "^13.0",
-                "php": ">=8.4 <8.7"
+                "php": "^8.6"
             },
             "require-dev": {
                 "phpunit/phpunit": "^11.5"
@@ -742,7 +745,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../packages/outbox",
-                "reference": "d3ba7e6f79b796ff49cae12cb02b08e8a56f4b2a"
+                "reference": "4b63aa7bddab3c24b01dc925520299fe66d9a86f"
             },
             "require": {
                 "axiomasoft/flex-kernel": "^1.0",
@@ -752,8 +755,7 @@
                 "ext-pdo": "*",
                 "ext-redis": "*",
                 "illuminate/database": "^13.0",
-                "php": "^8.6",
-                "psr/clock": "^1.0"
+                "php": "^8.6"
             },
             "type": "library",
             "autoload": {
@@ -781,22 +783,25 @@
             "dist": {
                 "type": "path",
                 "url": "../../packages/runtime",
-                "reference": "35128e42a974fa8440d5b77013e37d83b781bc18"
+                "reference": "a3b700338491b87c9c1d9f3119542615657aad45"
             },
             "require": {
                 "axiomasoft/flex-kernel": "^1.0",
                 "axiomasoft/flex-outbox": "^1.0",
                 "axiomasoft/flex-wire": "^1.0",
+                "axiomasoft/tenant": "^1.0",
+                "axiomasoft/tenant-laravel": "^1.0",
                 "ext-hash": "*",
                 "ext-json": "*",
+                "ext-mbstring": "*",
                 "ext-pdo": "*",
                 "ext-pdo_pgsql": "*",
                 "ext-sodium": "*",
                 "laravel/framework": "^13.44",
-                "php": ">=8.4 <8.7"
+                "php": "^8.6"
             },
             "require-dev": {
-                "phpunit/phpunit": "^11.5 || ^12.0"
+                "phpunit/phpunit": "^11.5 || ^12.0 || ^13.0"
             },
             "type": "library",
             "autoload": {
@@ -822,24 +827,68 @@
             }
         },
         {
+            "name": "axiomasoft/flex-sdk",
+            "version": "1.0.0",
+            "dist": {
+                "type": "path",
+                "url": "../../packages/sdk",
+                "reference": "aa6704fea8f46aa7a02912ecd50cf54c94da9bf1"
+            },
+            "require": {
+                "axiomasoft/flex-kernel": "@dev",
+                "ext-json": "*",
+                "php": "^8.4 || ^8.5 || ^8.6"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "FlexCrm\\Sdk\\": "src/"
+                }
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "FlexCrm\\Sdk\\Tests\\": "tests/"
+                }
+            },
+            "license": [
+                "proprietary"
+            ],
+            "description": "FlexCRM Ring 1 zero-I/O product SDK: module manifests, PHP 8.6 operation attributes, operation and event contracts, pure value objects.",
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
+        },
+        {
             "name": "axiomasoft/flex-wire",
             "version": "1.0.0",
             "dist": {
                 "type": "path",
                 "url": "../../packages/wire",
-                "reference": "c5f72c5deba9675d82d31d9f21b5c483b087e845"
+                "reference": "fb4e3351970462001ebf04ea43c63ca142b732ea"
             },
             "require": {
                 "axiomasoft/flex-kernel": "^1.0",
                 "ext-curl": "*",
                 "ext-hash": "*",
+                "ext-json": "*",
                 "ext-mbstring": "*",
+                "ext-pdo": "*",
+                "illuminate/database": "^13.0",
                 "php": "^8.6"
+            },
+            "require-dev": {
+                "phpunit/phpunit": "^11.5 || ^12.0 || ^13.0"
             },
             "type": "library",
             "autoload": {
                 "psr-4": {
                     "FlexChassis\\Wire\\": "src/"
+                }
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "FlexChassis\\Wire\\Tests\\": "tests/"
                 }
             },
             "license": [
@@ -857,10 +906,10 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/packman/packages/core",
-                "reference": "39e5726cdc3db0cf0e1a689b346bbdb0bb063724"
+                "reference": "16f888926e139e4d75d0191729e388d11d191aad"
             },
             "require": {
-                "php": ">=8.4 <8.7",
+                "php": "^8.4",
                 "psr/clock": "^1.0"
             },
             "suggest": {
@@ -945,7 +994,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/packman/packages/panels",
-                "reference": "e0fd59254ab7a56f49b0f42ca149567a62c3f9b7"
+                "reference": "2b4f9ed5ca9da165601f9127c4322cad9cb5d94d"
             },
             "require": {
                 "axiomasoft/packman": "^0.1",
@@ -953,7 +1002,7 @@
                 "illuminate/contracts": "^12.0|^13.0",
                 "illuminate/database": "^12.0|^13.0",
                 "illuminate/support": "^12.0|^13.0",
-                "php": ">=8.4 <8.7",
+                "php": "^8.4",
                 "psr/clock": "^1.0"
             },
             "suggest": {
@@ -1011,7 +1060,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/packman/packages/plugins",
-                "reference": "b944e5dfd0925f94117737c69d0f36e5e0e59349"
+                "reference": "dff24192326861ef6e827eb8771087a575ea3e7e"
             },
             "require": {
                 "axiomasoft/packman": "^0.1.1",
@@ -1019,7 +1068,7 @@
                 "illuminate/container": "^12.0|^13.0",
                 "illuminate/contracts": "^12.0|^13.0",
                 "illuminate/support": "^12.0|^13.0",
-                "php": ">=8.4 <8.7"
+                "php": "^8.4"
             },
             "conflict": {
                 "axiomasoft/packman-schema": "<0.1.1"
@@ -1078,7 +1127,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/packman/packages/schema",
-                "reference": "eac530cc3ac1996625b0ea818ff77ab8fea53b5f"
+                "reference": "ae255a8794d154fc85ed8701fcd249bf5507a74e"
             },
             "require": {
                 "axiomasoft/packman": "^0.1",
@@ -1086,7 +1135,7 @@
                 "illuminate/contracts": "^12.0|^13.0",
                 "illuminate/database": "^12.0|^13.0",
                 "illuminate/support": "^12.0|^13.0",
-                "php": ">=8.4 <8.7",
+                "php": "^8.4",
                 "psr/clock": "^1.0"
             },
             "type": "library",
@@ -1140,21 +1189,17 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/tariffler/packages/core",
-                "reference": "cbe40dc8723bacc473777cd3070b2eab69d0c08b"
+                "reference": "bdf49d4c42d13c9ee6efb939688721ba5b4faaa5"
             },
             "require": {
                 "axiomasoft/packman": "^0.1.2",
                 "axiomasoft/packman-plugins": "^0.1.2",
                 "ext-pdo": "*",
                 "ext-pdo_pgsql": "*",
-                "illuminate/contracts": "^12.0 || ^13.0",
-                "illuminate/database": "^12.0 || ^13.0",
-                "illuminate/support": "^12.0 || ^13.0",
+                "illuminate/contracts": "^13.0",
+                "illuminate/database": "^13.0",
+                "illuminate/support": "^13.0",
                 "php": ">=8.4 <8.7"
-            },
-            "suggest": {
-                "axiomasoft/packman-schema": "Optional Packman schema set governance (^0.1.2).",
-                "ext-sodium": "Required for Ed25519 snapshot signing in SignedSnapshotExporter."
             },
             "type": "library",
             "extra": {
@@ -1184,19 +1229,16 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/tariffler/packages/quotas",
-                "reference": "01cc21e2315727a09895ed39c5881b57813ae33b"
+                "reference": "a052f02a126a9d9a67a3c84ef5f76739af73b511"
             },
             "require": {
                 "axiomasoft/packman": "^0.1.2",
                 "axiomasoft/packman-plugins": "^0.1.2",
                 "axiomasoft/tariffler": "^0.1.0 || dev-main",
                 "ext-bcmath": "*",
-                "illuminate/database": "^12.0 || ^13.0",
-                "illuminate/support": "^12.0 || ^13.0",
+                "illuminate/database": "^13.0",
+                "illuminate/support": "^13.0",
                 "php": ">=8.4 <8.7"
-            },
-            "suggest": {
-                "axiomasoft/packman-schema": "Optional Packman schema set governance (^0.1.2)."
             },
             "type": "library",
             "extra": {
@@ -1226,18 +1268,15 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/tariffler/packages/sponsorship",
-                "reference": "1eacbd81e3c3f86e22b139d8275f0ac7e0a5d816"
+                "reference": "481e0bdab81e10a59660a292dbabe5b513076559"
             },
             "require": {
                 "axiomasoft/packman": "^0.1.2",
                 "axiomasoft/packman-plugins": "^0.1.2",
                 "axiomasoft/tariffler": "^0.1.0",
-                "illuminate/database": "^12.0 || ^13.0",
-                "illuminate/support": "^12.0 || ^13.0",
+                "illuminate/database": "^13.0",
+                "illuminate/support": "^13.0",
                 "php": ">=8.4 <8.7"
-            },
-            "suggest": {
-                "axiomasoft/packman-schema": "Optional Packman schema set governance (^0.1.2)."
             },
             "type": "library",
             "extra": {
@@ -2008,11 +2047,11 @@
         },
         {
             "name": "flexcrm/mod-ai-metering",
-            "version": "dev-flexcrm/candidate-E0.3",
+            "version": "dev-main",
             "dist": {
                 "type": "path",
                 "url": "../../modules/central/AiMetering",
-                "reference": "d61218b98b2435337b78a9fdc0a077acafe7d6eb"
+                "reference": "a2a7b036602f10d75df3e2d085119383bf3f91bf"
             },
             "require": {
                 "axiomasoft/controllm": "0.1.0",
@@ -2047,8 +2086,54 @@
             }
         },
         {
+            "name": "flexcrm/mod-billing",
+            "version": "dev-main",
+            "dist": {
+                "type": "path",
+                "url": "../../modules/central/Billing",
+                "reference": "bb8c57b81aa36b973a4eaaefb9abd848163745b2"
+            },
+            "require": {
+                "axiomasoft/billium-contracts": "0.1.0",
+                "axiomasoft/billium-core": "0.1.0",
+                "axiomasoft/commerz": "0.1.0",
+                "axiomasoft/commerz-pricing": "0.1.0",
+                "axiomasoft/commerz-promotions": "0.1.0",
+                "axiomasoft/commerz-sales": "0.1.0",
+                "axiomasoft/flex-kernel": "^1.0",
+                "axiomasoft/flex-outbox": "^1.0",
+                "axiomasoft/flex-runtime": "^1.0",
+                "axiomasoft/flex-sdk": "^1.0",
+                "axiomasoft/flex-wire": "^1.0",
+                "axiomasoft/tariffler": "0.1.0",
+                "axiomasoft/tariffler-quotas": "0.1.0",
+                "brick/math": "^1.0",
+                "laravel/framework": "^13.44",
+                "php": "^8.6",
+                "psr/clock": "^1.0",
+                "symfony/clock": "^8.0"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "FlexCrm\\Modules\\Billing\\": "src/"
+                },
+                "files": [
+                    "src/Contracts/AiFinaExporter.php"
+                ]
+            },
+            "license": [
+                "proprietary"
+            ],
+            "description": "Control Plane SaaS billing and financial admission",
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
+        },
+        {
             "name": "flexcrm/mod-entitlements",
-            "version": "dev-flexcrm/candidate-E0.3",
+            "version": "dev-main",
             "dist": {
                 "type": "path",
                 "url": "../../modules/central/Entitlements",
@@ -2082,11 +2167,11 @@
         },
         {
             "name": "flexcrm/mod-identity",
-            "version": "dev-flexcrm/candidate-E0.3",
+            "version": "dev-main",
             "dist": {
                 "type": "path",
                 "url": "../../modules/central/Identity",
-                "reference": "17841f73804003b550b0dc36ea85887a3d2abcbf"
+                "reference": "2c809e8f6e1b9b156881538b9dd42220b8211bc1"
             },
             "require": {
                 "axiomasoft/flex-kernel": "^1.0",
@@ -2113,7 +2198,7 @@
         },
         {
             "name": "flexcrm/mod-provisioning",
-            "version": "dev-flexcrm/candidate-E0.3",
+            "version": "dev-main",
             "dist": {
                 "type": "path",
                 "url": "../../modules/central/Provisioning",
@@ -2138,38 +2223,6 @@
             "license": [
                 "proprietary"
             ],
-            "transport-options": {
-                "symlink": true,
-                "relative": true
-            }
-        },
-        {
-            "name": "flexcrm/mod-billing",
-            "version": "dev-flexcrm/candidate-E0.3",
-            "dist": {
-                "type": "path",
-                "url": "../../modules/central/Billing",
-                "reference": "125c706961cd9c010338d4ed89303ab5a2271b25"
-            },
-            "require": {
-                "axiomasoft/billium-contracts": "0.1.0",
-                "axiomasoft/billium-core": "0.1.0",
-                "axiomasoft/flex-runtime": "^1.0",
-                "axiomasoft/flex-wire": "^1.0",
-                "php": "^8.6",
-                "psr/clock": "^1.0",
-                "symfony/clock": "^8.0"
-            },
-            "type": "library",
-            "autoload": {
-                "psr-4": {
-                    "FlexCrm\\Modules\\Billing\\": "src/"
-                }
-            },
-            "license": [
-                "proprietary"
-            ],
-            "description": "Control Plane SaaS billing and financial admission",
             "transport-options": {
                 "symlink": true,
                 "relative": true
@@ -7726,7 +7779,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/billium/packages/testkit",
-                "reference": "ae33b7c72bebc6b17d3dbc02e89635036acf53f3"
+                "reference": "c3ea660a32a93b8914e45f6dc5b10bfba4ca0743"
             },
             "require": {
                 "axiomasoft/billium-collection": "^0.1",
@@ -7735,9 +7788,9 @@
                 "axiomasoft/billium-documents": "^0.1",
                 "axiomasoft/billium-execution": "^0.1",
                 "axiomasoft/billium-platform": "^0.1",
-                "axiomasoft/packman": "^0.1.2",
+                "axiomasoft/packman": "^0.1",
                 "laravel/framework": "^13.0",
-                "php": ">=8.4 <8.7"
+                "php": "^8.6"
             },
             "type": "library",
             "extra": {
@@ -9644,19 +9697,19 @@
     "aliases": [],
     "minimum-stability": "stable",
     "stability-flags": {
-        "flexcrm/ai-metering": 20,
+        "flexcrm/mod-ai-metering": 20,
+        "flexcrm/mod-billing": 20,
         "flexcrm/mod-entitlements": 20,
-        "flexcrm/mod-global-identity": 20,
-        "flexcrm/mod-provisioning": 20,
-        "flexcrm/saas-billing": 20
+        "flexcrm/mod-identity": 20,
+        "flexcrm/mod-provisioning": 20
     },
     "prefer-stable": true,
     "prefer-lowest": false,
     "platform": {
-        "php": "^8.6",
         "ext-bcmath": "*",
-        "ext-sodium": "*"
+        "ext-sodium": "*",
+        "php": "^8.6"
     },
-    "platform-dev": [],
-    "plugin-api-version": "2.6.0"
+    "platform-dev": {},
+    "plugin-api-version": "2.11.0"
 }
