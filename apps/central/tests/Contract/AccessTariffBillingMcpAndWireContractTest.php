@@ -4,27 +4,36 @@ declare(strict_types=1);
 
 namespace FlexCrm\Apps\Central\Tests\Contract;
 
+use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
 use FlexChassis\Kernel\Identifiers\UuidV7 as KernelUuidV7;
 use FlexChassis\Kernel\Json\JcsCanonicalizer;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexChassis\Kernel\Scope\SchemaSearchPath;
+use FlexChassis\Kernel\Scope\ScopeContext;
+use FlexChassis\Kernel\Scope\ScopeMode;
 use FlexChassis\Runtime\Http\ProblemProjector;
+use FlexChassis\Runtime\Operations\CompiledOperationSpec;
 use FlexChassis\Runtime\Operations\ManifestCompiler;
+use FlexChassis\Runtime\Operations\OperationChannel;
+use FlexChassis\Runtime\Operations\OperationPipeline;
+use FlexChassis\Runtime\Operations\OperationRequestEnvelope;
+use FlexChassis\Runtime\Operations\OperationResultEnvelope;
+use FlexChassis\Runtime\Operations\PipelineHooks;
+use FlexChassis\Wire\Signing\InMemoryRingNonceStore;
 use FlexChassis\Wire\Signing\KeyRingInterface;
+use FlexChassis\Wire\Signing\WireContext;
 use FlexChassis\Wire\Signing\WireHeaderConfig;
 use FlexChassis\Wire\Signing\WireKey;
+use FlexChassis\Wire\WireError;
+use FlexChassis\Wire\WireOperation;
+use FlexChassis\Wire\WireOutcome;
 use FlexChassis\Wire\WireProtocol;
 use FlexChassis\Wire\WireRequest;
 use FlexCrm\Modules\Access\Application\Actions\CreateRoleAction;
-use FlexCrm\Modules\Access\Application\Queries\EvaluateAccessBatchInput;
 use FlexCrm\Modules\Access\Application\Queries\EvaluateAccessBatchQuery;
-use FlexCrm\Modules\Access\Application\Queries\EvaluateAccessCheckItem;
-use FlexCrm\Modules\Access\Application\Queries\ExplainDecisionQuery;
-use FlexCrm\Modules\Access\Domain\Contracts\RoleAssignmentRepository;
-use FlexCrm\Modules\Access\Domain\Contracts\RoleRepository;
-use FlexCrm\Modules\Access\Domain\ValueObjects\CompiledPermissionCatalog;
 use FlexCrm\Modules\Access\Infrastructure\AccessModuleManifest;
 use FlexCrm\Modules\AiMetering\AiMeteringModuleManifest;
 use FlexCrm\Modules\Billing\Application\Actions\AmendmentQuoteItemSpec;
@@ -39,7 +48,9 @@ use FlexCrm\Modules\Entitlements\Infrastructure\EntitlementsModuleManifest;
 use FlexCrm\Sdk\Operations\OperationContext;
 use FlexCrm\Sdk\ValueObjects\UuidV7;
 use FlexCrm\Tools\Manifest\SdkManifestBridge;
+use Illuminate\Database\ConnectionInterface;
 use PHPUnit\Framework\TestCase;
+use RuntimeException;
 
 /**
  * Contract test suite for E6.6 (`CF-09`, `CF-10`, `ADR-N03`, `ADR-N04`, `ADR-N22`, `S02`, `S13`):
@@ -207,82 +218,148 @@ final class AccessTariffBillingMcpAndWireContractTest extends TestCase
 
     public function test_negative_1_low_deadline_or_invalid_wire_signature_returns_hmac_signed_4xx_5xx(): void
     {
-        $catalog = new CompiledPermissionCatalog('sha256-test', 'sha256-test', [], [], []);
-        $emptyRoles = new class implements RoleRepository {
-            public function findById(string $accountId, string $roleId): ?array { return null; }
-            public function findBySlug(string $accountId, string $slug): ?array { return null; }
-            public function findAllForAccount(string $accountId, bool $includeArchived = false): array { return []; }
-            public function permissionsForRole(string $accountId, string $roleId): array { return []; }
-            public function saveRole(array $role): void {}
-            public function replacePermissions(string $accountId, string $roleId, array $permissions): void {}
-            public function archiveRole(string $accountId, string $roleId): void {}
-        };
-        $emptyAssignments = new class implements RoleAssignmentRepository {
-            public function findById(string $accountId, string $assignmentId): ?array { return null; }
-            public function findActiveForUser(string $accountId, string $userId): array { return []; }
-            public function findActiveForUserAndRole(string $accountId, string $userId, string $roleId): array { return []; }
-            public function findActiveSharesForSubject(string $accountId, string $companyId, string $userId, array $departmentPaths = [], array $projectGroupIds = []): array { return []; }
-            public function saveAssignment(array $assignment): void {}
-            public function deactivateAssignment(string $accountId, string $assignmentId): void {}
-            public function saveEntityShare(array $share): void {}
-            public function revokeEntityShare(string $accountId, string $shareId): void {}
-            public function countActiveOwnershipHolders(string $accountId): int { return 1; }
-        };
+        $bridge = new SdkManifestBridge();
+        $batchSpec = $bridge->reflectOperationClass(EvaluateAccessBatchQuery::class);
 
-        $batchQuery = new EvaluateAccessBatchQuery(
-            new ExplainDecisionQuery($catalog, $emptyRoles, $emptyAssignments),
-        );
-
-        // Simulate caller arriving with only 100ms remaining (< 151ms receiver floor)
-        $lowDeadlineCtx = $this->makeContext(channel: 'wire', remainingMs: 100);
-        $deadlineProblem = null;
-        try {
-            $_ = $batchQuery->execute(
-                new EvaluateAccessBatchInput([new EvaluateAccessCheckItem('access.roles.view')]),
-                $lowDeadlineCtx,
-            );
-            self::fail('Expected DomainProblem(protocol.deadline_exceeded) for 100ms < 151ms budget.');
-        } catch (DomainProblem $e) {
-            $deadlineProblem = $e;
-        }
-
-        self::assertSame('protocol.deadline_exceeded', $deadlineProblem->errorCode);
-        self::assertSame(504, $deadlineProblem->httpStatus());
-
-        // Project both 504 deadline_exceeded AND 401 invalid_signature through ProblemProjector::toSignedWireRejection
-        $wireConfig = new WireHeaderConfig(
-            prefix: 'FlexCrm',
-            localCell: 'crm',
-            cells: ['central', 'crm', 'files', 'messenger', 'feed', 'ai'],
-            controlPlaneCell: 'central',
-        );
         $keyRing = new class implements KeyRingInterface {
             private readonly WireKey $key;
+
             public function __construct()
             {
                 $this->key = new WireKey('k-e66-test-1', str_repeat('a', 64));
             }
-            public function signingKey(string $issuerCell): WireKey { return $this->key; }
+
+            public function signingKey(string $issuerCell): WireKey
+            {
+                return $this->key;
+            }
+
             public function verificationKey(string $issuerCell, string $kid): ?WireKey
             {
                 return $kid === $this->key->id ? $this->key : null;
             }
         };
-        $wire = new WireProtocol($wireConfig, $keyRing);
+
+        $fixedUnixMs = 1_764_828_000_000;
+        $nonceStore = new InMemoryRingNonceStore();
+        $callerConfig = new WireHeaderConfig(
+            prefix: 'FlexCrm',
+            localCell: 'central',
+            cells: ['central', 'crm', 'files', 'messenger', 'feed', 'ai'],
+            controlPlaneCell: 'central',
+        );
+        $receiverConfig = new WireHeaderConfig(
+            prefix: 'FlexCrm',
+            localCell: 'crm',
+            cells: ['central', 'crm', 'files', 'messenger', 'feed', 'ai'],
+            controlPlaneCell: 'central',
+        );
+        $wireCaller = new WireProtocol($callerConfig, $keyRing, unixMs: static fn (): int => $fixedUnixMs, nonceStore: $nonceStore);
+        $wireReceiver = new WireProtocol($receiverConfig, $keyRing, unixMs: static fn (): int => $fixedUnixMs, nonceStore: $nonceStore);
         $projector = new ProblemProjector();
 
-        $rawRequest = new WireRequest(
+        $accountId = KernelUuidV7::generate();
+        $companyId = KernelUuidV7::generate();
+        $actorId = KernelUuidV7::generate();
+        $roleId = KernelUuidV7::generate();
+        $operationId = KernelUuidV7::generate();
+        $traceId = '4bf92f3577b34da6a3ce929d0e0e4736';
+        $traceparent = '00-'.$traceId.'-00f067aa0ba902b7-01';
+
+        $wireContext = WireContext::fromClaims([
+            'account_id' => $accountId,
+            'incarnation' => 'acc_1',
+            'scope_id' => $companyId,
+            'scope_mode' => 'scoped',
+            'actor_id' => $actorId,
+            'active_role_id' => $roleId,
+            'active_role_slug' => 'account_owner',
+            'role_revision' => 1,
+            'policy_epoch' => 1,
+            'access_epoch' => 1,
+            'org_epoch' => 1,
+            'issuer_cell' => 'central',
+            'audience_cell' => 'crm',
+            'issued_at_unix_ms' => $fixedUnixMs,
+            'nonce' => bin2hex(random_bytes(16)),
+            'hop_count' => 0,
+        ], $callerConfig);
+
+        $wireOp = new WireOperation(
+            name: 'access.evaluate_batch',
             method: 'POST',
             path: '/internal/v1/crm/access/evaluate-batch',
-            headers: [
-                'FlexCrm-Deadline-Remaining-Ms' => '100',
-                'FlexCrm-Operation-Id' => $lowDeadlineCtx->operationId->value,
-                'FlexCrm-Signature' => 'invalid-signature',
-            ],
-            body: '{"checks":[{"permissionKey":"access.roles.view"}]}',
+            mutation: false,
+        );
+        $requestJson = '{"checks":[{"permissionKey":"access.roles.view"}]}';
+
+        // 1a. Low Wire deadline (< 151ms receiver floor) rejected by real WireProtocol::verifyRequest()
+        $lowDeadlineRequest = $wireCaller->request(
+            operation: $wireOp,
+            context: $wireContext,
+            operationId: $operationId,
+            idempotencyKey: null,
+            json: $requestJson,
+            deadlineMs: 100,
+            traceparent: $traceparent,
         );
 
-        $signed504 = $projector->toSignedWireRejection($deadlineProblem, $wire, $rawRequest, 'trace-e66-504');
+        $wireDeadlineError = null;
+        try {
+            $wireReceiver->verifyRequest($lowDeadlineRequest, $wireOp);
+            self::fail('Expected WireProtocol::verifyRequest() to reject 100ms < 151ms Wire budget.');
+        } catch (WireError $e) {
+            $wireDeadlineError = $e;
+        }
+        self::assertSame(504, $wireDeadlineError->status);
+        self::assertSame('deadline_exceeded', $wireDeadlineError->errorCode);
+
+        // Signed 504 rejection verified by caller via WireProtocol::verifyResponse()
+        $wire504Response = $wireReceiver->rejectRequest($lowDeadlineRequest, $wireDeadlineError, 100);
+        self::assertSame(504, $wire504Response->status);
+        $wire504Receipt = $wireCaller->verifyResponse($lowDeadlineRequest, 'crm', $wire504Response);
+        self::assertSame(504, $wire504Receipt->result->status);
+        self::assertSame(WireOutcome::NotApplied, $wire504Receipt->result->outcome);
+
+        // 1b. Real OperationPipeline::execute() on OperationChannel::WIRE with 100ms budget -> 504 protocol.deadline_exceeded
+        $nowNs = 10_000_000_000_000;
+        $handlerCalls = 0;
+        $db = $this->createPipelineFakeConnection();
+        $pipeline = $this->createTestOperationPipeline(
+            db: $db,
+            nowNs: $nowNs,
+            handlerCalls: $handlerCalls,
+            accountId: $accountId,
+            companyId: $companyId,
+            actorId: $actorId,
+            roleId: $roleId,
+        );
+
+        $deadlineProblem = null;
+        try {
+            $_ = $pipeline->execute(
+                $batchSpec,
+                new OperationRequestEnvelope(
+                    channel: OperationChannel::WIRE,
+                    rawJsonBody: $lowDeadlineRequest->body,
+                    routeParams: [],
+                    queryParams: [],
+                    headers: $lowDeadlineRequest->headers,
+                    traceId: $traceId,
+                    deadlineMonotonicNs: $nowNs + (100 * 1_000_000),
+                    callerCell: 'central',
+                ),
+            );
+            self::fail('Expected OperationPipeline::execute() to throw DomainProblem(protocol.deadline_exceeded) on 100ms Wire budget.');
+        } catch (DomainProblem $e) {
+            $deadlineProblem = $e;
+        }
+        self::assertSame('protocol.deadline_exceeded', $deadlineProblem->errorCode);
+        self::assertSame(504, $deadlineProblem->httpStatus());
+        self::assertSame(0, $db->begins);
+        self::assertSame(0, $handlerCalls);
+
+        $signed504 = $projector->toSignedWireRejection($deadlineProblem, $wireReceiver, $lowDeadlineRequest, 'trace-e66-504');
         self::assertSame(504, $signed504['status']);
         self::assertArrayHasKey('FlexCrm-Signature', $signed504['headers']);
         self::assertArrayHasKey('FlexCrm-Content-Digest', $signed504['headers']);
@@ -290,13 +367,55 @@ final class AccessTariffBillingMcpAndWireContractTest extends TestCase
             self::assertStringStartsNotWith('X-Flex', $headerName);
         }
 
-        $badSigProblem = new DomainProblem(
-            category: ProblemCategory::Authentication,
-            errorCode: 'wire.invalid_signature',
-            detail: 'Wire request HMAC signature verification failed.',
-            httpStatusOverride: 401,
+        // 1c. Forged Wire signature rejected by real WireProtocol::verifyRequest() -> HMAC-signed 401
+        $validSignedRequest = $wireCaller->request(
+            operation: $wireOp,
+            context: $wireContext,
+            operationId: KernelUuidV7::generate(),
+            idempotencyKey: null,
+            json: $requestJson,
+            deadlineMs: 500,
+            traceparent: $traceparent,
         );
-        $signed401 = $projector->toSignedWireRejection($badSigProblem, $wire, $rawRequest, 'trace-e66-401');
+        $forgedHeaders = $validSignedRequest->headers;
+        $forgedHeaders['FlexCrm-Signature'] = 'v1;kid=k-e66-test-1;sig='.str_repeat('0', 64);
+        $forgedRequest = new WireRequest(
+            method: $validSignedRequest->method,
+            path: $validSignedRequest->path,
+            headers: $forgedHeaders,
+            body: $validSignedRequest->body,
+        );
+
+        $wireSigError = null;
+        try {
+            $wireReceiver->verifyRequest($forgedRequest, $wireOp);
+            self::fail('Expected WireProtocol::verifyRequest() to reject forged HMAC signature with 401 invalid_signature.');
+        } catch (WireError $e) {
+            $wireSigError = $e;
+        }
+        self::assertSame(401, $wireSigError->status);
+        self::assertSame('invalid_signature', $wireSigError->errorCode);
+
+        $wire401Response = $wireReceiver->rejectRequest($forgedRequest, $wireSigError);
+        self::assertSame(401, $wire401Response->status);
+        self::assertArrayHasKey('FlexCrm-Signature', $wire401Response->headers);
+        self::assertArrayHasKey('FlexCrm-Content-Digest', $wire401Response->headers);
+
+        $wire401Receipt = $wireCaller->verifyResponse($forgedRequest, 'crm', $wire401Response);
+        self::assertSame(401, $wire401Receipt->result->status);
+        self::assertSame(WireOutcome::NotApplied, $wire401Receipt->result->outcome);
+
+        $signed401 = $projector->toSignedWireRejection(
+            new DomainProblem(
+                category: ProblemCategory::Authentication,
+                errorCode: 'wire.'.$wireSigError->errorCode,
+                detail: $wireSigError->getMessage(),
+                httpStatusOverride: $wireSigError->status,
+            ),
+            $wireReceiver,
+            $forgedRequest,
+            'trace-e66-401',
+        );
         self::assertSame(401, $signed401['status']);
         self::assertArrayHasKey('FlexCrm-Signature', $signed401['headers']);
         self::assertArrayHasKey('FlexCrm-Content-Digest', $signed401['headers']);
@@ -306,59 +425,138 @@ final class AccessTariffBillingMcpAndWireContractTest extends TestCase
     {
         $bridge = new SdkManifestBridge();
         $jcs = new JcsCanonicalizer();
+        $projector = new ProblemProjector();
 
         $criticalClasses = [
-            'tariffs_assign_app_seat' => AssignAppSeatAction::class,
-            'access_create_role' => CreateRoleAction::class,
-            'billing_create_amendment_draft' => CreateAmendmentDraftAction::class,
+            'tariffs_assign_app_seat' => [
+                'class' => AssignAppSeatAction::class,
+                'payload' => [
+                    'targetUserId' => KernelUuidV7::generate(),
+                    'slotKey' => 'app:construction',
+                ],
+            ],
+            'access_create_role' => [
+                'class' => CreateRoleAction::class,
+                'payload' => [
+                    'slug' => 'estimator_lead',
+                    'name' => 'Estimator Lead',
+                    'permissionItems' => [
+                        ['permissionKey' => 'sales.deal.view', 'dataScope' => 'company'],
+                    ],
+                ],
+            ],
+            'billing_create_amendment_draft' => [
+                'class' => CreateAmendmentDraftAction::class,
+                'payload' => [
+                    'items' => [
+                        ['slotKey' => 'app:construction', 'quantity' => 3, 'unitPriceMinor' => 120000],
+                    ],
+                    'billingCycle' => 'monthly',
+                    'currency' => 'RUB',
+                ],
+            ],
         ];
 
-        $gateVerifier = static function (string $hitlPolicy, array $payload, ?string $approvalTicket) use ($jcs): void {
-            if ($hitlPolicy !== 'required_confirmation_gate') {
-                return;
-            }
-            $expected = 'at1:'.hash('sha256', $jcs->canonicalizeValue($payload, zeroFloat: true));
-            if ($approvalTicket === null || !hash_equals($expected, $approvalTicket)) {
-                throw new DomainProblem(
-                    category: ProblemCategory::Conflict,
-                    errorCode: 'confirmation.required',
-                    detail: 'Two-phase ConfirmationGate ticket (at1:<jcs_sha256>) is required.',
-                    context: ['expected_prefix' => 'at1:'],
-                    httpStatusOverride: 409,
-                );
-            }
-        };
+        $nowNs = 10_000_000_000_000;
+        $accountId = KernelUuidV7::generate();
+        $companyId = KernelUuidV7::generate();
+        $actorId = KernelUuidV7::generate();
+        $roleId = KernelUuidV7::generate();
 
-        foreach ($criticalClasses as $expectedTool => $actionClass) {
-            $spec = $bridge->reflectOperationClass($actionClass);
-            self::assertSame('required_confirmation_gate', $spec->hitlPolicy);
+        foreach ($criticalClasses as $expectedTool => $cfg) {
+            $spec = $bridge->reflectOperationClass($cfg['class']);
+            self::assertSame(OperationPipeline::HITL_CONFIRMATION_GATE, $spec->hitlPolicy);
             self::assertNotNull($spec->mcp);
             self::assertSame($expectedTool, $spec->mcp['name']);
 
-            $samplePayload = ['operation' => $expectedTool, 'target' => 'u-1'];
+            $handlerCalls = 0;
+            $db = $this->createPipelineFakeConnection();
+            $pipeline = $this->createTestOperationPipeline(
+                db: $db,
+                nowNs: $nowNs,
+                handlerCalls: $handlerCalls,
+                accountId: $accountId,
+                companyId: $companyId,
+                actorId: $actorId,
+                roleId: $roleId,
+            );
 
-            // Bypass attempt without ticket -> 409 confirmation.required
+            $rawBody = json_encode($cfg['payload'], JSON_THROW_ON_ERROR);
+            $validTicket = 'at1:'.hash('sha256', $jcs->canonicalizeValue($cfg['payload'], zeroFloat: true));
+
+            // Bypass attempt without ticket -> OperationPipeline ConfirmationGate@0 rejects with 409 confirmation.required before Tx1
             try {
-                $gateVerifier($spec->hitlPolicy, $samplePayload, null);
+                $_ = $pipeline->execute(
+                    $spec,
+                    new OperationRequestEnvelope(
+                        channel: OperationChannel::MCP,
+                        rawJsonBody: $rawBody,
+                        routeParams: [],
+                        queryParams: [],
+                        headers: [],
+                        traceId: 'trace-e66-hitl-missing',
+                        deadlineMonotonicNs: $nowNs + 5_000_000_000,
+                        idempotencyKey: 'idemp-missing-'.$expectedTool,
+                        approvalTicket: null,
+                    ),
+                );
                 self::fail(sprintf('Expected 409 confirmation.required for "%s" without ticket.', $expectedTool));
             } catch (DomainProblem $problem) {
                 self::assertSame(409, $problem->httpStatus());
                 self::assertSame('confirmation.required', $problem->errorCode);
+                $mcpErr = $projector->toMcpError($problem, 'trace-e66-hitl-missing');
+                self::assertTrue($mcpErr['isError']);
+                self::assertSame(409, $mcpErr['structuredContent']['status']);
+                self::assertSame('confirmation.required', $mcpErr['structuredContent']['error_code']);
             }
+            self::assertSame(0, $db->begins, 'ConfirmationGate failure in Tx0 must never begin Tx1.');
+            self::assertSame(0, $handlerCalls);
 
-            // Tampered ticket -> 409 confirmation.required
+            // Tampered ticket -> OperationPipeline ConfirmationGate@0 rejects with 409 confirmation.required before Tx1
             try {
-                $gateVerifier($spec->hitlPolicy, $samplePayload, 'at1:'.str_repeat('0', 64));
+                $_ = $pipeline->execute(
+                    $spec,
+                    new OperationRequestEnvelope(
+                        channel: OperationChannel::MCP,
+                        rawJsonBody: $rawBody,
+                        routeParams: [],
+                        queryParams: [],
+                        headers: [],
+                        traceId: 'trace-e66-hitl-tampered',
+                        deadlineMonotonicNs: $nowNs + 5_000_000_000,
+                        idempotencyKey: 'idemp-tampered-'.$expectedTool,
+                        approvalTicket: 'at1:'.str_repeat('0', 64),
+                    ),
+                );
                 self::fail(sprintf('Expected 409 confirmation.required for "%s" with wrong hash.', $expectedTool));
             } catch (DomainProblem $problem) {
                 self::assertSame(409, $problem->httpStatus());
                 self::assertSame('confirmation.required', $problem->errorCode);
             }
+            self::assertSame(0, $db->begins);
+            self::assertSame(0, $handlerCalls);
 
-            // Valid JCS-bound at1: ticket -> passes gate
-            $validTicket = 'at1:'.hash('sha256', $jcs->canonicalizeValue($samplePayload, zeroFloat: true));
-            $gateVerifier($spec->hitlPolicy, $samplePayload, $validTicket);
-            self::assertStringStartsWith('at1:', $validTicket);
+            // Valid JCS-bound at1: ticket -> passes ConfirmationGate@0 inside OperationPipeline and commits Tx1
+            $result = $pipeline->execute(
+                $spec,
+                new OperationRequestEnvelope(
+                    channel: OperationChannel::MCP,
+                    rawJsonBody: $rawBody,
+                    routeParams: [],
+                    queryParams: [],
+                    headers: [],
+                    traceId: 'trace-e66-hitl-valid',
+                    deadlineMonotonicNs: $nowNs + 5_000_000_000,
+                    idempotencyKey: 'idemp-valid-'.$expectedTool,
+                    approvalTicket: $validTicket,
+                ),
+            );
+            self::assertSame(200, $result->httpStatus);
+            self::assertNotNull($result->mcpResult);
+            self::assertFalse($result->mcpResult['isError']);
+            self::assertSame(1, $db->begins);
+            self::assertSame(1, $db->commits);
+            self::assertSame(1, $handlerCalls);
         }
     }
 
@@ -462,5 +660,110 @@ final class AccessTariffBillingMcpAndWireContractTest extends TestCase
             deadlineMonotonicNs: hrtime(true) + ($remainingMs * 1_000_000),
             channel: $channel,
         );
+    }
+
+    private function createTestOperationPipeline(
+        ConnectionInterface $db,
+        int $nowNs,
+        int &$handlerCalls,
+        string $accountId,
+        string $companyId,
+        string $actorId,
+        string $roleId,
+    ): OperationPipeline {
+        $jcs = new JcsCanonicalizer();
+        $handler = new class($handlerCalls) {
+            public function __construct(private int &$calls) {}
+
+            /** @return array<string, mixed> */
+            #[\NoDiscard]
+            public function execute(object $input, object $context): array
+            {
+                ++$this->calls;
+
+                return ['accepted' => true, 'operation' => 'executed'];
+            }
+        };
+
+        $hooks = new PipelineHooks(
+            schemaValidatorFn: static function (array $decoded, array $schema): void {},
+            scopeResolverFn: static fn (OperationRequestEnvelope $envelope, CompiledOperationSpec $spec): ScopeContext => new ScopeContext(
+                gucPrefix: 'flexcrm',
+                accountId: $accountId,
+                incarnation: 'acc_1',
+                scopeId: $companyId,
+                scopeMode: ScopeMode::Scoped,
+                visibleScopeIds: [$companyId],
+                actorId: $actorId,
+                activeRoleId: $roleId,
+                searchPath: SchemaSearchPath::from('access,ext'),
+            ),
+            tariffGateFn: static function (ScopeContext $scope, CompiledOperationSpec $spec): void {},
+            permissionGateFn: static function (ScopeContext $scope, CompiledOperationSpec $spec, array $decoded): void {},
+            flsWriteGuardFn: static function (ScopeContext $scope, CompiledOperationSpec $spec, array $decoded): void {},
+            confirmationGateFn: static function (ScopeContext $scope, CompiledOperationSpec $spec, array $decoded, ?string $approvalTicket) use ($jcs): void {
+                $expected = 'at1:'.hash('sha256', $jcs->canonicalizeValue($decoded, zeroFloat: true));
+                if ($approvalTicket === null || !hash_equals($expected, $approvalTicket)) {
+                    throw new DomainProblem(
+                        category: ProblemCategory::Conflict,
+                        errorCode: 'confirmation.required',
+                        detail: 'Two-phase ConfirmationGate ticket (at1:<jcs_sha256>) is required.',
+                        context: ['operation_id' => $spec->operationId, 'expected_prefix' => 'at1:'],
+                        httpStatusOverride: 409,
+                    );
+                }
+            },
+            rateLimiterFn: static function (ScopeContext $scope, CompiledOperationSpec $spec): void {},
+            epochFenceVerifierFn: static function (ConnectionInterface $tx, ScopeContext $scope): void {},
+            idempotencyFenceFn: static function (ConnectionInterface $tx, ScopeContext $scope, CompiledOperationSpec $spec, string $key, string $digest): ?OperationResultEnvelope {
+                return null;
+            },
+            idempotencyStoreFn: static function (ConnectionInterface $tx, ScopeContext $scope, CompiledOperationSpec $spec, string $key, string $digest, OperationResultEnvelope $result): void {},
+            inputHydratorFn: static fn (string $class, array $input): object => (object) $input,
+            handlerResolverFn: static fn (string $class): object => $handler,
+            flsReadProjectorFn: static fn (ScopeContext $scope, CompiledOperationSpec $spec, array $raw): array => $raw,
+            dirtySetSignalerFn: static function (ScopeContext $scope, CompiledOperationSpec $spec): void {},
+            monotonicClockNsFn: static fn (): int => $nowNs,
+        );
+
+        return new OperationPipeline($hooks, $db, jcs: $jcs);
+    }
+
+    private function createPipelineFakeConnection(): ConnectionInterface
+    {
+        return new class implements ConnectionInterface {
+            public int $level = 0;
+            public int $begins = 0;
+            public int $commits = 0;
+            public int $rollbacks = 0;
+
+            public function table($table, $as = null) { throw new RuntimeException('Not supported.'); }
+            public function raw($value) { throw new RuntimeException('Not supported.'); }
+            public function selectOne($query, $bindings = [], $useReadPdo = true)
+            {
+                if ($query === 'pg_try_advisory_xact_lock') {
+                    return ['locked' => true];
+                }
+
+                return ['binding_ok' => true, 'backend_pid' => 4242];
+            }
+            public function scalar($query, $bindings = [], $useReadPdo = true) { return null; }
+            public function select($query, $bindings = [], $useReadPdo = true, array $fetchUsing = []) { return []; }
+            public function cursor($query, $bindings = [], $useReadPdo = true, array $fetchUsing = []) { yield from []; }
+            public function insert($query, $bindings = []) { return true; }
+            public function update($query, $bindings = []) { return 0; }
+            public function delete($query, $bindings = []) { return 0; }
+            public function statement($query, $bindings = []) { return true; }
+            public function affectingStatement($query, $bindings = []) { return 0; }
+            public function unprepared($query) { return true; }
+            public function prepareBindings(array $bindings) { return $bindings; }
+            public function transaction(Closure $callback, $attempts = 1) { throw new RuntimeException('Not supported.'); }
+            public function beginTransaction() { ++$this->level; ++$this->begins; }
+            public function commit() { --$this->level; ++$this->commits; }
+            public function rollBack() { $this->level = max(0, $this->level - 1); ++$this->rollbacks; }
+            public function transactionLevel() { return $this->level; }
+            public function pretend(Closure $callback) { return []; }
+            public function getDatabaseName() { return 'fake'; }
+        };
     }
 }

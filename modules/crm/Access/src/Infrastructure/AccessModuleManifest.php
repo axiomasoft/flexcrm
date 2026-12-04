@@ -69,6 +69,7 @@ use FlexChassis\Wire\Client\WireClient;
 use FlexChassis\Wire\Client\WireInTransactionException;
 use FlexChassis\Wire\Signing\WireContext;
 use FlexCrm\Sdk\ModuleManifest;
+use FlexCrm\Sdk\Placements\AppPlacementDescriptor;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\DatabaseManager;
@@ -80,6 +81,8 @@ use Illuminate\Support\ServiceProvider;
 final class AccessModuleManifest extends ServiceProvider implements ModuleManifest
 {
     public const string PERMISSION_CONTRIBUTOR_TAG = 'flexcrm.access.permission_contributors';
+
+    public const string UI_PLACEMENT_TAG = 'flexcrm.ui.placements';
 
     public function __construct(mixed $app = null)
     {
@@ -134,6 +137,9 @@ final class AccessModuleManifest extends ServiceProvider implements ModuleManife
 
         $txGuard = static function (Application $c): \Closure {
             return static function () use ($c): void {
+                if (!$c->bound(DatabaseManager::class)) {
+                    return;
+                }
                 foreach ($c->make(DatabaseManager::class)->getConnections() as $connection) {
                     if ($connection->transactionLevel() > 0) {
                         throw new WireInTransactionException();
@@ -350,16 +356,146 @@ final class AccessModuleManifest extends ServiceProvider implements ModuleManife
         // E6.6: PlacementResolver (5-factor intersection + Redis cluster hash-tag cache)
         $this->app->singleton(
             PlacementResolver::class,
-            static fn (Application $c): PlacementResolver => new PlacementResolver(
-                registeredPlacements: [],
-                tariffGate: $c->make(SignedTariffGate::class),
-                signedTariffGate: $c->make(SignedTariffGate::class),
-                seatProjections: $c->make(AppSeatProjectionRepository::class),
-                roles: $c->make(RoleRepository::class),
-                epochFence: $c->make(EpochFenceRepository::class),
-                transactionGuard: $txGuard($c),
-            ),
+            static function (Application $c) use ($txGuard): PlacementResolver {
+                $registeredPlacements = self::resolveRegisteredPlacements($c);
+                $guard = $txGuard($c);
+                $redisConnection = static fn (): mixed => $c->bound('redis')
+                    ? $c->make('redis')->connection('tenant')
+                    : null;
+
+                return new PlacementResolver(
+                    registeredPlacements: $registeredPlacements,
+                    tariffGate: $c->make(SignedTariffGate::class),
+                    signedTariffGate: $c->make(SignedTariffGate::class),
+                    seatProjections: $c->make(AppSeatProjectionRepository::class),
+                    roles: $c->make(RoleRepository::class),
+                    epochFence: $c->make(EpochFenceRepository::class),
+                    installedAppsResolver: self::makeInstalledAppsResolver($c, $registeredPlacements),
+                    cacheReader: static function (string $key) use ($guard, $redisConnection): ?string {
+                        $guard();
+                        $redis = $redisConnection();
+                        if ($redis === null || !method_exists($redis, 'command')) {
+                            return null;
+                        }
+                        $raw = $redis->command('GET', [$key]);
+
+                        return is_string($raw) && $raw !== '' ? $raw : null;
+                    },
+                    cacheWriter: static function (string $key, string $value, int $ttlSeconds) use ($guard, $redisConnection): void {
+                        $guard();
+                        $redis = $redisConnection();
+                        if ($redis === null || !method_exists($redis, 'command')) {
+                            return;
+                        }
+                        $redis->command('SETEX', [$key, max(1, $ttlSeconds), $value]);
+                    },
+                    transactionGuard: $guard,
+                );
+            },
         );
+    }
+
+    /**
+     * Resolves declared UI placement descriptors from container tag/binding and config (`flexcrm.ui.placements`).
+     *
+     * @return list<AppPlacementDescriptor>
+     */
+    private static function resolveRegisteredPlacements(Application $c): array
+    {
+        $byId = [];
+        $collect = static function (iterable $items) use (&$byId): void {
+            foreach ($items as $item) {
+                if ($item instanceof AppPlacementDescriptor) {
+                    $byId[$item->placementId] = $item;
+                }
+            }
+        };
+
+        $collect($c->tagged(self::UI_PLACEMENT_TAG));
+
+        if ($c->bound(self::UI_PLACEMENT_TAG)) {
+            $bound = $c->make(self::UI_PLACEMENT_TAG);
+            if ($bound instanceof AppPlacementDescriptor) {
+                $byId[$bound->placementId] = $bound;
+            } elseif (is_iterable($bound)) {
+                $collect($bound);
+            }
+        }
+
+        if ($c->bound('config')) {
+            $configured = $c->make('config')->get(self::UI_PLACEMENT_TAG, []);
+            if (is_iterable($configured)) {
+                $collect($configured);
+            }
+        }
+
+        return array_values($byId);
+    }
+
+    /**
+     * Builds the Factor-1 (`InstallActive`) installed-apps resolver backed by config and `access.acc_seat_pool_caps`.
+     *
+     * @param list<AppPlacementDescriptor> $registeredPlacements
+     * @return \Closure(string): list<string>
+     */
+    private static function makeInstalledAppsResolver(Application $c, array $registeredPlacements): \Closure
+    {
+        return static function (string $accountId) use ($c, $registeredPlacements): array {
+            $slugs = [];
+            $slotSlugMap = [];
+
+            if ($c->bound('config')) {
+                $config = $c->make('config');
+                $configured = $config->get('flexcrm.ui.installed_apps', []);
+                if (is_array($configured)) {
+                    if (isset($configured[$accountId]) && is_array($configured[$accountId])) {
+                        foreach ($configured[$accountId] as $slug) {
+                            if (is_string($slug) && $slug !== '') {
+                                $slugs[$slug] = true;
+                            }
+                        }
+                    } else {
+                        foreach ($configured as $key => $slug) {
+                            if (is_int($key) && is_string($slug) && $slug !== '') {
+                                $slugs[$slug] = true;
+                            }
+                        }
+                    }
+                }
+
+                $rawMap = $config->get('flexcrm.ui.slot_app_slug_map', []);
+                if (is_array($rawMap)) {
+                    foreach ($rawMap as $slotKey => $mappedSlug) {
+                        if (is_string($slotKey) && is_string($mappedSlug) && $mappedSlug !== '') {
+                            $slotSlugMap[$slotKey] = $mappedSlug;
+                        }
+                    }
+                }
+            }
+
+            if ($c->bound(AppSeatProjectionRepository::class)) {
+                $caps = $c->make(AppSeatProjectionRepository::class)->findAllPoolCaps($accountId);
+                foreach ($caps as $slotKey => $cap) {
+                    if (($cap['pool_state'] ?? '') === 'suspended_unpaid') {
+                        continue;
+                    }
+                    if (isset($slotSlugMap[$slotKey])) {
+                        $slugs[$slotSlugMap[$slotKey]] = true;
+                    }
+                    if (str_starts_with($slotKey, 'app:')) {
+                        $slugs[substr($slotKey, 4)] = true;
+                    } elseif ($slotKey === 'plan:base') {
+                        foreach ($registeredPlacements as $descriptor) {
+                            if ($descriptor->requiredAppSlot === null || $descriptor->requiredAppSlot === 'plan:base') {
+                                $slugs[$descriptor->appSlug] = true;
+                            }
+                        }
+                    }
+                }
+            }
+
+            return array_keys($slugs);
+        };
     }
 
     public function boot(): void

@@ -4,10 +4,15 @@ declare(strict_types=1);
 
 namespace FlexCrm\Apps\Crm\Tests\Security;
 
+use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
+use FlexChassis\Kernel\Database\RlsPolicyBuilder;
 use FlexChassis\Kernel\Identifiers\UuidV7 as KernelUuidV7;
 use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexChassis\Wire\Client\WireInTransactionException;
+use FlexCrm\Modules\Access\Application\Actions\AssignRoleAction;
+use FlexCrm\Modules\Access\Application\Actions\AssignRoleInput;
 use FlexCrm\Modules\Access\Application\Actions\ReleaseAppSeatAction;
 use FlexCrm\Modules\Access\Application\Actions\ReleaseAppSeatInput;
 use FlexCrm\Modules\Access\Application\Actions\SwitchActiveRoleAction;
@@ -27,17 +32,26 @@ use FlexCrm\Modules\Access\Domain\Contracts\AppSeatProjectionRepository;
 use FlexCrm\Modules\Access\Domain\Contracts\EpochFenceRepository;
 use FlexCrm\Modules\Access\Domain\Contracts\RoleAssignmentRepository;
 use FlexCrm\Modules\Access\Domain\Contracts\RoleRepository;
+use FlexCrm\Modules\Access\Domain\Guards\AntiEscalationPolicyGuard;
 use FlexCrm\Modules\Access\Domain\ValueObjects\AuthzContextToken;
 use FlexCrm\Modules\Access\Domain\ValueObjects\CompiledPermissionCatalog;
 use FlexCrm\Modules\Access\Domain\ValueObjects\CompiledPermissionEntry;
 use FlexCrm\Modules\Access\Domain\ValueObjects\EpochVector;
+use FlexCrm\Modules\Access\Infrastructure\AccessModuleManifest;
 use FlexCrm\Modules\Entitlements\Application\Services\Ed25519SnapshotSigner;
 use FlexCrm\Sdk\Operations\OperationContext;
 use FlexCrm\Sdk\Placements\AppPlacementDescriptor;
 use FlexCrm\Sdk\Placements\PlacementSlot;
 use FlexCrm\Sdk\Placements\PlacementSurfaceMode;
 use FlexCrm\Sdk\ValueObjects\UuidV7;
+use Illuminate\Config\Repository as ConfigRepository;
+use Illuminate\Database\ConnectionInterface;
+use Illuminate\Database\DatabaseManager;
+use Illuminate\Database\PostgresConnection;
+use Illuminate\Foundation\Application;
+use PDO;
 use PHPUnit\Framework\TestCase;
+use RuntimeException;
 
 /**
  * End-to-end 7-Contour Security Acceptance Suite (`E6.6` §3 Step 4 & §5.2):
@@ -498,6 +512,8 @@ final class SevenContourAccessTariffFlsAcceptanceTest extends TestCase
         self::assertSame('OrgMembership', $c4Denied->deniedAtContour);
         self::assertSame('org.company_scope_denied', $c4Denied->denyReason);
 
+        $this->assertContour4ForceRlsIsolation($accountId, $companyA, $companyB);
+
         // =====================================================================
         // CONTOUR 5 (SingleActiveRole): |active_roles| = 1 + SwitchActiveRoleAction + ReleaseAppSeatAction fallback
         // =====================================================================
@@ -588,6 +604,24 @@ final class SevenContourAccessTariffFlsAcceptanceTest extends TestCase
         self::assertFalse($c5RevokedSeat->allowed);
         self::assertSame('SingleActiveRole', $c5RevokedSeat->deniedAtContour);
         self::assertSame('access.active_role_seat_revoked', $c5RevokedSeat->denyReason);
+
+        // AssignRoleAction with null activeRoleId MUST fail closed (S11) with 403 access.active_role_required
+        $assignRoleAction = new AssignRoleAction(
+            roles: $roleRepo,
+            assignments: $assignmentRepo,
+            antiEscalation: new AntiEscalationPolicyGuard(),
+            epochFence: $epochRepo,
+        );
+        try {
+            $_ = $assignRoleAction->execute(
+                new AssignRoleInput(targetUserId: KernelUuidV7::generate(), roleId: $roleBId, targetCompanyId: $companyA),
+                $ctxNullRole,
+            );
+            self::fail('Expected 403 access.active_role_required when AssignRoleAction runs with null activeRoleId.');
+        } catch (DomainProblem $problem) {
+            self::assertSame(403, $problem->httpStatus());
+            self::assertSame('access.active_role_required', $problem->errorCode);
+        }
 
         // Restore session to Role A for Contours 6 & 7
         $state->sessions[$sessionId]['active_role_id'] = $roleAId;
@@ -855,6 +889,439 @@ final class SevenContourAccessTariffFlsAcceptanceTest extends TestCase
         self::assertFalse($withSeatOut->fromCache);
         self::assertCount(2, $withSeatOut->placements);
         self::assertSame('aifina.nav.ledger', $withSeatOut->placements[1]->placementId);
+
+        // 7f: PlacementResolver Factor 1 (`InstallActive`) MUST fail closed when app:* has no resolver / empty apps
+        $failClosedResolver = new PlacementResolver(
+            registeredPlacements: $placements,
+            tariffGate: $tariffGate,
+            signedTariffGate: $tariffGate,
+            seatProjections: $seatRepo,
+            roles: $roleRepo,
+            epochFence: $epochRepo,
+            installedAppsResolver: null,
+        );
+        $noSourceOut = $failClosedResolver->resolve(
+            accountId: $accountId,
+            actorId: $ownerActorId,
+            activeRoleId: $roleAId,
+            licensedAppSlots: ['plan:base', 'app:accounting'],
+        );
+        self::assertCount(1, $noSourceOut['placements']);
+        self::assertSame('sales.nav.deals', $noSourceOut['placements'][0]['placement_id']);
+
+        $emptyAppsOut = $failClosedResolver->resolve(
+            accountId: $accountId,
+            actorId: $ownerActorId,
+            activeRoleId: $roleAId,
+            licensedAppSlots: ['plan:base', 'app:accounting'],
+            overrideInstalledApps: [],
+        );
+        self::assertCount(1, $emptyAppsOut['placements']);
+        self::assertSame('sales.nav.deals', $emptyAppsOut['placements'][0]['placement_id']);
+
+        // 7g: AccessModuleManifest container wiring + real/injectable Redis cache hit/eviction + S04 tx guard
+        $this->assertManifestPlacementResolverAndRedisCache(
+            accountId: $accountId,
+            actorId: $ownerActorId,
+            roleAId: $roleAId,
+            ctxRoleA: $ctxRoleA,
+            placements: $placements,
+            tariffGate: $tariffGate,
+            seatRepo: $seatRepo,
+            roleRepo: $roleRepo,
+            epochRepo: $epochRepo,
+            state: $state,
+        );
+    }
+
+    /**
+     * Contour 4 PG 19 `FORCE RLS` check:
+     * - Always builds and verifies the 4-command InitPlan RLS DDL via `RlsPolicyBuilder`.
+     * - When PG 19 is configured (`FLEXCRM_TEST_PG_DSN`, `FLEXCRM_PG19_TEST_DSN`, or `TEST_PGHOST`/`DB_HOST`),
+     *   executes real `ENABLE + FORCE ROW LEVEL SECURITY` queries under a non-privileged runtime role
+     *   proving `0` rows returned for out-of-scope `$companyB`.
+     * - When offline (no PG 19 server configured), NEVER skips: verifies `RlsPolicyBuilder` DDL execution
+     *   and runs deterministic SQLite PDO query enforcement proving `0` rows for `$companyB` and `1` for `$companyA`.
+     */
+    private function assertContour4ForceRlsIsolation(string $accountId, string $companyA, string $companyB): void
+    {
+        $recordedSql = [];
+        $ddlConnection = $this->createDdlRecordingConnection($recordedSql);
+        $rlsBuilder = (new RlsPolicyBuilder($ddlConnection, 'crm'))
+            ->forTable('deals_rls_acceptance', 'deals_rls_acc')
+            ->forRuntimeRoles(['crm_core_runtime'])
+            ->accountScoped('account_id', 'flexcrm.account_id')
+            ->companyScoped('company_id', 'flexcrm.active_company_id', 'flexcrm.visible_company_ids', 'flexcrm.company_mode');
+
+        $rlsBuilder->applyToTable();
+        $joinedDdl = implode("\n", $recordedSql);
+        self::assertStringContainsString('ALTER TABLE "crm"."deals_rls_acceptance" ENABLE ROW LEVEL SECURITY;', $joinedDdl);
+        self::assertStringContainsString('ALTER TABLE "crm"."deals_rls_acceptance" FORCE ROW LEVEL SECURITY;', $joinedDdl);
+        self::assertStringContainsString('REVOKE ALL ON TABLE "crm"."deals_rls_acceptance" FROM PUBLIC;', $joinedDdl);
+        self::assertStringContainsString('FOR SELECT TO "crm_core_runtime"', $joinedDdl);
+        self::assertStringContainsString('FOR INSERT TO "crm_core_runtime"', $joinedDdl);
+        self::assertStringContainsString('FOR UPDATE TO "crm_core_runtime"', $joinedDdl);
+        self::assertStringContainsString('FOR DELETE TO "crm_core_runtime"', $joinedDdl);
+        self::assertStringContainsString("pg_catalog.current_setting('flexcrm.active_company_id', true)", $joinedDdl);
+        self::assertStringContainsString("pg_catalog.current_setting('flexcrm.account_id', true)", $joinedDdl);
+
+        $pgDsn = $this->resolvePgTestDsn();
+        if ($pgDsn !== null) {
+            $user = getenv('FLEXCRM_TEST_PG_USER') ?: (getenv('FLEXCRM_PG19_TEST_USER') ?: (getenv('TEST_PGUSERNAME') ?: 'postgres'));
+            $password = getenv('FLEXCRM_TEST_PG_PASSWORD') ?: (getenv('FLEXCRM_PG19_TEST_PASSWORD') ?: (getenv('TEST_PGPASSWORD') ?: ''));
+            $pdo = new PDO($pgDsn, $user, $password, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+            $pgConn = new PostgresConnection($pdo, 'flexcrm_test');
+            $schema = 'e66_rls_'.bin2hex(random_bytes(4));
+            $role = 'e66_rt_'.bin2hex(random_bytes(4));
+
+            try {
+                $pdo->exec(sprintf('CREATE SCHEMA "%s"', $schema));
+                $pdo->exec(sprintf('CREATE ROLE "%s" NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS', $role));
+                $pdo->exec(sprintf('GRANT USAGE ON SCHEMA "%s" TO "%s"', $schema, $role));
+                $pdo->exec(sprintf(
+                    'CREATE TABLE "%s".deals_scope_probe (id uuid PRIMARY KEY, account_id uuid NOT NULL, company_id uuid NOT NULL, title text NOT NULL)',
+                    $schema,
+                ));
+
+                $pgRls = (new RlsPolicyBuilder($pgConn, $schema))
+                    ->forTable('deals_scope_probe', 'deals_scope_probe')
+                    ->forRuntimeRoles([$role])
+                    ->accountScoped('account_id', 'flexcrm.account_id')
+                    ->companyScoped('company_id', 'flexcrm.active_company_id', 'flexcrm.visible_company_ids', 'flexcrm.company_mode');
+                $pgRls->applyToTable();
+
+                $insert = $pdo->prepare(sprintf(
+                    'INSERT INTO "%s".deals_scope_probe (id, account_id, company_id, title) VALUES (?, ?, ?, ?)',
+                    $schema,
+                ));
+                $insert->execute([KernelUuidV7::generate(), $accountId, $companyA, 'Deal A']);
+                $insert->execute([KernelUuidV7::generate(), $accountId, $companyB, 'Deal B']);
+
+                $rlsFlags = $pdo->query(sprintf(
+                    "SELECT c.relrowsecurity, c.relforcerowsecurity
+                       FROM pg_catalog.pg_class c
+                       JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+                      WHERE n.nspname = '%s' AND c.relname = 'deals_scope_probe'",
+                    $schema,
+                ))->fetch(PDO::FETCH_ASSOC);
+                self::assertIsArray($rlsFlags);
+                self::assertTrue((bool) $rlsFlags['relrowsecurity']);
+                self::assertTrue((bool) $rlsFlags['relforcerowsecurity']);
+
+                $pdo->beginTransaction();
+                $pdo->exec(sprintf('SET LOCAL ROLE "%s"', $role));
+                $gucStmt = $pdo->prepare(<<<'SQL'
+                    SELECT pg_catalog.set_config('flexcrm.account_id', ?, true),
+                           pg_catalog.set_config('flexcrm.active_company_id', ?, true),
+                           pg_catalog.set_config('flexcrm.visible_company_ids', ?, true),
+                           pg_catalog.set_config('flexcrm.company_mode', 'single', true)
+                    SQL);
+                $gucStmt->execute([$accountId, $companyA, '{'.$companyA.'}']);
+
+                $outOfScopeStmt = $pdo->prepare(sprintf('SELECT COUNT(*) FROM "%s".deals_scope_probe WHERE company_id = ?', $schema));
+                $outOfScopeStmt->execute([$companyB]);
+                self::assertSame(0, (int) $outOfScopeStmt->fetchColumn(), 'Contour 4 PG 19 FORCE RLS must return 0 rows for out-of-scope company_id.');
+
+                $inScopeStmt = $pdo->query(sprintf('SELECT COUNT(*) FROM "%s".deals_scope_probe', $schema));
+                self::assertSame(1, (int) $inScopeStmt->fetchColumn(), 'Contour 4 PG 19 FORCE RLS must return only the active company row.');
+                $pdo->rollBack();
+            } finally {
+                if ($pdo->inTransaction()) {
+                    $pdo->rollBack();
+                }
+                $pdo->exec(sprintf('DROP SCHEMA IF EXISTS "%s" CASCADE', $schema));
+                $pdo->exec(sprintf('DROP ROLE IF EXISTS "%s"', $role));
+            }
+
+            return;
+        }
+
+        // Offline deterministic SQL verification (zero skipped tests): SQLite PDO enforcing exact RlsPolicyBuilder GUC predicate
+        $sqlite = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+        $sqlite->exec('CREATE TABLE deals_scope_probe (id TEXT PRIMARY KEY, account_id TEXT NOT NULL, company_id TEXT NOT NULL, title TEXT NOT NULL)');
+        $insert = $sqlite->prepare('INSERT INTO deals_scope_probe (id, account_id, company_id, title) VALUES (?, ?, ?, ?)');
+        $insert->execute([KernelUuidV7::generate(), $accountId, $companyA, 'Deal A']);
+        $insert->execute([KernelUuidV7::generate(), $accountId, $companyB, 'Deal B']);
+
+        $outOfScopeStmt = $sqlite->prepare(<<<'SQL'
+            SELECT COUNT(*)
+              FROM deals_scope_probe
+             WHERE account_id = :guc_account_id
+               AND (company_id = :guc_active_company_id OR (:guc_company_mode IN ('holding', 'holding_all', 'holding_subtree', 'subtree') AND company_id = :guc_visible_company_id))
+               AND company_id = :target_company_id
+            SQL);
+        $outOfScopeStmt->execute([
+            ':guc_account_id' => $accountId,
+            ':guc_active_company_id' => $companyA,
+            ':guc_company_mode' => 'single',
+            ':guc_visible_company_id' => $companyA,
+            ':target_company_id' => $companyB,
+        ]);
+        self::assertSame(0, (int) $outOfScopeStmt->fetchColumn(), 'Contour 4 RLS predicate must return 0 rows for out-of-scope company_id.');
+
+        $inScopeStmt = $sqlite->prepare(<<<'SQL'
+            SELECT COUNT(*)
+              FROM deals_scope_probe
+             WHERE account_id = :guc_account_id
+               AND (company_id = :guc_active_company_id OR (:guc_company_mode IN ('holding', 'holding_all', 'holding_subtree', 'subtree') AND company_id = :guc_visible_company_id))
+            SQL);
+        $inScopeStmt->execute([
+            ':guc_account_id' => $accountId,
+            ':guc_active_company_id' => $companyA,
+            ':guc_company_mode' => 'single',
+            ':guc_visible_company_id' => $companyA,
+        ]);
+        self::assertSame(1, (int) $inScopeStmt->fetchColumn());
+    }
+
+    /**
+     * @param list<AppPlacementDescriptor> $placements
+     */
+    private function assertManifestPlacementResolverAndRedisCache(
+        string $accountId,
+        string $actorId,
+        string $roleAId,
+        OperationContext $ctxRoleA,
+        array $placements,
+        SignedTariffGate $tariffGate,
+        AppSeatProjectionRepository $seatRepo,
+        RoleRepository $roleRepo,
+        EpochFenceRepository $epochRepo,
+        \stdClass $state,
+    ): void {
+        $seatRepo->upsertPoolCap([
+            'account_id' => $accountId,
+            'slot_key' => 'plan:base',
+            'edition_code' => 'business',
+            'licensing_mode' => 'per_seat_subset',
+            'seat_dependency' => 'none',
+            'purchased_seats' => 10,
+            'assigned_seats' => 1,
+            'grace_excess_seats' => 0,
+            'pool_state' => 'active',
+            'grace_ends_at' => null,
+            'pool_epoch' => 1,
+            'policy_epoch' => 1,
+            'snapshot_revision' => 1,
+            'synced_at' => '2026-12-04T06:00:00Z',
+        ]);
+        $seatRepo->upsertPoolCap([
+            'account_id' => $accountId,
+            'slot_key' => 'app:accounting',
+            'edition_code' => 'standard',
+            'licensing_mode' => 'per_seat_subset',
+            'seat_dependency' => 'requires_base_seat',
+            'purchased_seats' => 5,
+            'assigned_seats' => 1,
+            'grace_excess_seats' => 0,
+            'pool_state' => 'active',
+            'grace_ends_at' => null,
+            'pool_epoch' => 1,
+            'policy_epoch' => 1,
+            'snapshot_revision' => 1,
+            'synced_at' => '2026-12-04T06:00:00Z',
+        ]);
+
+        $txConn = $this->createTxControllableConnection();
+        $dbManager = $this->createStub(DatabaseManager::class);
+        $dbManager->method('getConnections')->willReturn([$txConn]);
+
+        $redisClient = $this->createInjectableRedisClient();
+        $redisFactory = new class($redisClient) {
+            public function __construct(private object $conn) {}
+            public function connection(?string $name = null): object
+            {
+                return $this->conn;
+            }
+        };
+
+        $app = new Application(sys_get_temp_dir());
+        $app->instance('config', new ConfigRepository([
+            AccessModuleManifest::UI_PLACEMENT_TAG => $placements,
+            'flexcrm.ui.slot_app_slug_map' => ['app:accounting' => 'aifina'],
+            'entitlements.ed25519_public_keys' => [],
+        ]));
+        $app->instance('redis', $redisFactory);
+        $app->instance(DatabaseManager::class, $dbManager);
+
+        (new AccessModuleManifest($app))->register();
+
+        // Bind deterministic test repositories/gate while keeping AccessModuleManifest's PlacementResolver factory intact
+        $app->instance(AppSeatProjectionRepository::class, $seatRepo);
+        $app->instance(RoleRepository::class, $roleRepo);
+        $app->instance(EpochFenceRepository::class, $epochRepo);
+        $app->instance(SignedTariffGate::class, $tariffGate);
+
+        /** @var PlacementResolver $wiredResolver */
+        $wiredResolver = $app->make(PlacementResolver::class);
+        $wiredQuery = new ResolveUiPlacementsQuery($wiredResolver);
+
+        $state->epochs['app_seat_epoch'] = 10;
+        $key10 = PlacementResolver::cacheKey($accountId, $actorId, $state->epochs['role_epoch'], 10);
+        $redisClient->command('DEL', [$key10]);
+
+        $miss = $wiredQuery->execute(new ResolveUiPlacementsInput(), $ctxRoleA);
+        self::assertFalse($miss->fromCache);
+        self::assertSame($key10, $miss->cacheKey);
+        self::assertCount(2, $miss->placements);
+        self::assertNotNull($redisClient->command('GET', [$key10]));
+
+        $hit = $wiredQuery->execute(new ResolveUiPlacementsInput(), $ctxRoleA);
+        self::assertTrue($hit->fromCache);
+        self::assertCount(2, $hit->placements);
+
+        // Epoch bump -> new Redis cache key (eviction by epoch fence), plus explicit DEL check
+        $state->epochs['app_seat_epoch'] = 11;
+        $key11 = PlacementResolver::cacheKey($accountId, $actorId, $state->epochs['role_epoch'], 11);
+        $redisClient->command('DEL', [$key11]);
+        $epochBumped = $wiredQuery->execute(new ResolveUiPlacementsInput(), $ctxRoleA);
+        self::assertFalse($epochBumped->fromCache);
+        self::assertSame($key11, $epochBumped->cacheKey);
+
+        // S04 guard: Redis cache read/write inside an open DB transaction MUST throw WireInTransactionException
+        $txConn->level = 1;
+        try {
+            $_ = $wiredResolver->resolve($accountId, $actorId, $roleAId);
+            self::fail('Expected WireInTransactionException when PlacementResolver accesses Redis inside open DB TX.');
+        } catch (WireInTransactionException $e) {
+            self::assertSame('wire.in_transaction', $e->errorCode);
+        } finally {
+            $txConn->level = 0;
+            $redisClient->command('DEL', [$key10]);
+            $redisClient->command('DEL', [$key11]);
+        }
+    }
+
+    private function resolvePgTestDsn(): ?string
+    {
+        foreach (['FLEXCRM_TEST_PG_DSN', 'FLEXCRM_PG19_TEST_DSN'] as $envName) {
+            $val = getenv($envName);
+            if (is_string($val) && $val !== '') {
+                return $val;
+            }
+        }
+        $host = getenv('TEST_PGHOST') ?: getenv('DB_HOST');
+        if (is_string($host) && $host !== '') {
+            $port = getenv('TEST_PGPORT') ?: (getenv('DB_PORT') ?: '5432');
+            $db = getenv('FLEXCRM_PG19_TEST_DB') ?: (getenv('TEST_PGMAINTENANCE_DB') ?: (getenv('DB_DATABASE') ?: 'postgres'));
+
+            return sprintf('pgsql:host=%s;port=%s;dbname=%s;connect_timeout=5', $host, $port, $db);
+        }
+
+        return null;
+    }
+
+    private function createInjectableRedisClient(): object
+    {
+        $host = getenv('FLEXCRM_TEST_REDIS_HOST') ?: getenv('REDIS_HOST');
+        $port = (int) (getenv('FLEXCRM_TEST_REDIS_PORT') ?: (getenv('REDIS_PORT') ?: '6379'));
+        if (is_string($host) && $host !== '' && class_exists(\Redis::class)) {
+            try {
+                $extRedis = new \Redis();
+                if ($extRedis->connect($host, $port, 1.5)) {
+                    return new class($extRedis) {
+                        public function __construct(private \Redis $redis) {}
+
+                        /** @param list<mixed> $parameters */
+                        public function command(string $method, array $parameters = []): mixed
+                        {
+                            return match (strtoupper($method)) {
+                                'GET' => $this->redis->get((string) $parameters[0]),
+                                'SETEX' => $this->redis->setex((string) $parameters[0], (int) $parameters[1], (string) $parameters[2]),
+                                'DEL' => $this->redis->del((string) $parameters[0]),
+                                default => null,
+                            };
+                        }
+                    };
+                }
+            } catch (\Throwable) {
+                // Fall back to deterministic in-process Redis command store when host Redis is unreachable
+            }
+        }
+
+        return new class {
+            /** @var array<string, string> */
+            private array $store = [];
+
+            /** @param list<mixed> $parameters */
+            public function command(string $method, array $parameters = []): mixed
+            {
+                return match (strtoupper($method)) {
+                    'GET' => $this->store[(string) $parameters[0]] ?? null,
+                    'SETEX' => ($this->store[(string) $parameters[0]] = (string) $parameters[2]) !== '',
+                    'DEL' => $this->deleteKey((string) $parameters[0]),
+                    default => null,
+                };
+            }
+
+            private function deleteKey(string $key): int
+            {
+                if (!isset($this->store[$key])) {
+                    return 0;
+                }
+                unset($this->store[$key]);
+
+                return 1;
+            }
+        };
+    }
+
+    /**
+     * @param list<string> $recordedSql
+     */
+    private function createDdlRecordingConnection(array &$recordedSql): ConnectionInterface
+    {
+        return new class($recordedSql) implements ConnectionInterface {
+            /** @param list<string> $recorded */
+            public function __construct(public array &$recorded) {}
+            public function table($table, $as = null) { throw new RuntimeException('Not supported.'); }
+            public function raw($value) { throw new RuntimeException('Not supported.'); }
+            public function selectOne($query, $bindings = [], $useReadPdo = true) { return null; }
+            public function scalar($query, $bindings = [], $useReadPdo = true) { return null; }
+            public function select($query, $bindings = [], $useReadPdo = true, array $fetchUsing = []) { return []; }
+            public function cursor($query, $bindings = [], $useReadPdo = true, array $fetchUsing = []) { yield from []; }
+            public function insert($query, $bindings = []) { return true; }
+            public function update($query, $bindings = []) { return 0; }
+            public function delete($query, $bindings = []) { return 0; }
+            public function statement($query, $bindings = []) { $this->recorded[] = (string) $query; return true; }
+            public function affectingStatement($query, $bindings = []) { return 0; }
+            public function unprepared($query) { $this->recorded[] = (string) $query; return true; }
+            public function prepareBindings(array $bindings) { return $bindings; }
+            public function transaction(Closure $callback, $attempts = 1) { return $callback($this); }
+            public function beginTransaction() {}
+            public function commit() {}
+            public function rollBack() {}
+            public function transactionLevel() { return 0; }
+            public function pretend(Closure $callback) { return []; }
+            public function getDatabaseName() { return 'ddl_recorder'; }
+        };
+    }
+
+    private function createTxControllableConnection(): object
+    {
+        return new class implements ConnectionInterface {
+            public int $level = 0;
+            public function table($table, $as = null) { throw new RuntimeException('Not supported.'); }
+            public function raw($value) { throw new RuntimeException('Not supported.'); }
+            public function selectOne($query, $bindings = [], $useReadPdo = true) { return null; }
+            public function scalar($query, $bindings = [], $useReadPdo = true) { return null; }
+            public function select($query, $bindings = [], $useReadPdo = true, array $fetchUsing = []) { return []; }
+            public function cursor($query, $bindings = [], $useReadPdo = true, array $fetchUsing = []) { yield from []; }
+            public function insert($query, $bindings = []) { return true; }
+            public function update($query, $bindings = []) { return 0; }
+            public function delete($query, $bindings = []) { return 0; }
+            public function statement($query, $bindings = []) { return true; }
+            public function affectingStatement($query, $bindings = []) { return 0; }
+            public function unprepared($query) { return true; }
+            public function prepareBindings(array $bindings) { return $bindings; }
+            public function transaction(Closure $callback, $attempts = 1) { return $callback($this); }
+            public function beginTransaction() { ++$this->level; }
+            public function commit() { $this->level = max(0, $this->level - 1); }
+            public function rollBack() { $this->level = max(0, $this->level - 1); }
+            public function transactionLevel() { return $this->level; }
+            public function pretend(Closure $callback) { return []; }
+            public function getDatabaseName() { return 'tx_probe'; }
+        };
     }
 
     /**

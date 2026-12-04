@@ -97,19 +97,27 @@ final readonly class AssignRoleAction
         }
 
         $actorRoleId = $ctx->activeRoleId?->value ?? '';
-        $actorMatrix = $actorRoleId !== '' ? $this->roles->permissionsForRole($accountId, $actorRoleId) : [];
-        $targetMatrix = $this->roles->permissionsForRole($accountId, $targetRole['id']);
-
-        if ($actorRoleId !== '' && $actorRoleId !== $targetRole['id']) {
-            $actorGuard = self::toGuardMatrix($actorMatrix);
-            $targetGuard = self::toGuardMatrix($targetMatrix);
-            $this->antiEscalation->assertCanMutateRole(
-                actorActiveRoleId: $actorRoleId,
-                targetRoleId: $targetRole['id'],
-                actorPermissions: $actorGuard,
-                targetPermissions: $targetGuard,
+        if ($actorRoleId === '') {
+            throw new DomainProblem(
+                category: ProblemCategory::Authorization,
+                errorCode: 'access.active_role_required',
+                detail: 'Actor must hold an active role before assigning roles (S11 fail-closed).',
+                context: ['target_role_id' => $targetRole['id']],
+                httpStatusOverride: 403,
             );
         }
+
+        $actorMatrix = $this->roles->permissionsForRole($accountId, $actorRoleId);
+        $targetMatrix = $this->roles->permissionsForRole($accountId, $targetRole['id']);
+
+        $actorGuard = self::toGuardMatrix($actorMatrix);
+        $targetGuard = self::toGuardMatrix($targetMatrix);
+        $this->antiEscalation->assertCanMutateRole(
+            actorActiveRoleId: $actorRoleId,
+            targetRoleId: $targetRole['id'],
+            actorPermissions: $actorGuard,
+            targetPermissions: $targetGuard,
+        );
 
         $assignmentId = UuidV7::generate();
         $nowIso = (new DateTimeImmutable('now', new DateTimeZone('UTC')))->format('Y-m-d\TH:i:s.u\Z');

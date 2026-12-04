@@ -131,6 +131,7 @@ final readonly class PlacementResolver
         }
 
         if ($allVisible === null) {
+            $hasInstalledAppsSource = $overrideInstalledApps !== null || $this->installedAppsResolver !== null;
             $installedApps = $overrideInstalledApps ?? $this->resolveInstalledApps($accountId);
             $installedSet = array_fill_keys($installedApps, true);
             $rolePermissions = $overrideRolePermissions ?? $this->resolveActiveRolePermissions($accountId, $activeRoleId);
@@ -138,8 +139,8 @@ final readonly class PlacementResolver
 
             $evaluated = [];
             foreach ($this->registeredPlacements as $descriptor) {
-                // Factor 1: InstallActive
-                if ($installedApps !== [] && !isset($installedSet[$descriptor->appSlug])) {
+                // Factor 1: InstallActive (S11 fail-closed on app:* slots)
+                if (!$this->isInstallActive($descriptor, $installedApps, $installedSet, $hasInstalledAppsSource)) {
                     continue;
                 }
 
@@ -231,6 +232,34 @@ final readonly class PlacementResolver
             'role_epoch' => (int) $vector['role_epoch'],
             'app_seat_epoch' => (int) $vector['app_seat_epoch'],
         ];
+    }
+
+    /**
+     * Factor 1 (`InstallActive`, `S11`):
+     * App-scoped placements (`app:*`) always fail closed unless an installed-apps source
+     * (`installedAppsResolver` or `$overrideInstalledApps`) is present, non-empty, and includes `$descriptor->appSlug`.
+     *
+     * @param list<string> $installedApps
+     * @param array<string, true> $installedSet
+     */
+    private function isInstallActive(
+        AppPlacementDescriptor $descriptor,
+        array $installedApps,
+        array $installedSet,
+        bool $hasInstalledAppsSource,
+    ): bool {
+        $isAppScoped = $descriptor->requiredAppSlot !== null && str_starts_with($descriptor->requiredAppSlot, 'app:');
+        if ($isAppScoped) {
+            return $hasInstalledAppsSource
+                && $installedApps !== []
+                && isset($installedSet[$descriptor->appSlug]);
+        }
+
+        if ($installedApps !== [] && !isset($installedSet[$descriptor->appSlug])) {
+            return false;
+        }
+
+        return true;
     }
 
     /**
