@@ -6,9 +6,11 @@ namespace FlexCrm\Modules\VerticalHost;
 
 use FlexCrm\Modules\VerticalHost\Application\Actions\DisableAppAction;
 use FlexCrm\Modules\VerticalHost\Application\Actions\InstallAppAction;
+use FlexCrm\Modules\VerticalHost\Application\Actions\IssuePartnerOAuthTokenAction;
 use FlexCrm\Modules\VerticalHost\Application\Actions\IssueSiblingLaunchTokenAction;
 use FlexCrm\Modules\VerticalHost\Application\Actions\RedeemSiblingLaunchTokenAction;
 use FlexCrm\Modules\VerticalHost\Application\Actions\RevokeSiblingSessionsAction;
+use FlexCrm\Modules\VerticalHost\Application\Actions\RotateExternalWebhookSecretAction;
 use FlexCrm\Modules\VerticalHost\Application\Actions\StartOffboardExportAction;
 use FlexCrm\Modules\VerticalHost\Application\Actions\UpgradeAppAction;
 use FlexCrm\Modules\VerticalHost\Application\Queries\ListInstalledAppsQuery;
@@ -146,5 +148,18 @@ final readonly class VerticalHostModule implements ModuleManifest
     public function rolePresetGrants(): array
     {
         return [];
+    }
+
+    /**
+     * External app Tier 3B operations (`E9.5`).
+     *
+     * @return list<class-string>
+     */
+    public function externalAppOperations(): array
+    {
+        return [
+            IssuePartnerOAuthTokenAction::class,
+            RotateExternalWebhookSecretAction::class,
+        ];
     }
 }

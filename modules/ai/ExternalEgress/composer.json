@@ -5,14 +5,22 @@
     "license": "proprietary",
     "require": {
         "php": "^8.6",
+        "axiomasoft/flex-kernel": "^1.0",
+        "axiomasoft/flex-sdk": "^1.0",
         "axiomasoft/flex-wire": "^1.0",
         "axiomasoft/proxyma-core": "0.1.0",
         "ext-curl": "*",
-        "ext-hash": "*"
+        "ext-hash": "*",
+        "ext-sodium": "*"
     },
     "autoload": {
         "psr-4": {
             "FlexCrm\\Modules\\ExternalEgress\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "FlexCrm\\Modules\\ExternalEgress\\Tests\\": "tests/"
         }
     }
 }

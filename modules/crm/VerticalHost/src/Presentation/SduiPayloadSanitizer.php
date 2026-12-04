@@ -10,13 +10,16 @@ use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer;
 use FlexCrm\Modules\Access\Contracts\ResolvedFieldPolicy;
+use FlexCrm\Modules\VerticalHost\Application\Services\ExternalPayloadFlsProjector;
 use JsonException;
 
 /**
  * Sanitizes declarative SDUI payloads returned by verticals and external apps:
  * - Rejects duplicate JSON keys and floating-point numbers via RFC 8785 JCS (S02).
- * - Strips executable event handlers and dangerous URI schemes (`javascript:`, `data:`, `vbscript:`).
- * - Enforces field-level security (FLS) projection via `FieldPolicyEnforcer::projectRead()`.
+ * - Strips executable event handlers, forbidden SDUI component types (`iframe`, `script`, `raw_html`, `embed`),
+ *   and dangerous URI schemes (`javascript:`, `data:`, `vbscript:`).
+ * - Enforces 4-contour field-level security (FLS) projection via `FieldPolicyEnforcer::projectRead()`
+ *   and 152-ФЗ PII redaction via `ExternalPayloadFlsProjector` for untrusted partners.
  */
 final readonly class SduiPayloadSanitizer
 {
@@ -27,17 +30,99 @@ final readonly class SduiPayloadSanitizer
         'script',
     ];
 
+    private const array FORBIDDEN_COMPONENT_TYPES = [
+        'iframe',
+        'script',
+        'html',
+        'raw_html',
+        'custom_html',
+        'embed',
+        'object',
+        'webview',
+    ];
+
+    private const array ALLOWED_COMPONENT_TYPES = [
+        'card',
+        'balance_card',
+        'text',
+        'heading',
+        'badge',
+        'metric',
+        'stat',
+        'row',
+        'column',
+        'stack',
+        'list',
+        'table',
+        'button',
+        'link',
+        'divider',
+        'kv',
+        'alert',
+        'progress',
+        'tabs',
+        'tab',
+    ];
+
     public function __construct(
         private FieldPolicyEnforcer $fieldPolicyEnforcer,
         private JcsCanonicalizer $canonicalizer = new JcsCanonicalizer(),
     ) {}
 
     /**
+     * Strict SDUI sanitization (throws `vertical_host.unsafe_sdui_uri` on dangerous URI schemes).
+     *
      * @param array<string, mixed>|string $rawPayload
      */
     #[\NoDiscard]
     public function sanitize(array|string $rawPayload, ?ResolvedFieldPolicy $fieldPolicy = null): string
     {
+        return $this->sanitizeInternal(
+            rawPayload: $rawPayload,
+            fieldPolicy: $fieldPolicy,
+            stripUnsafeUrisInsteadOfThrowing: false,
+            apply152FzPiiPolicy: null,
+            piiAnnotatedFields: [],
+        );
+    }
+
+    /**
+     * Partner SDUI sanitization: strips disallowed SDUI component types, dangerous URIs (`javascript:`, `data:`, `vbscript:`),
+     * `Hidden` FLS fields (recursively), masks `Masked` fields, and redacts 152-ФЗ PII when `pii_policy !== certified_ru_processor_dpa`.
+     *
+     * @param array<string, mixed>|string $rawPayload
+     * @param list<string> $piiAnnotatedFields
+     */
+    #[\NoDiscard]
+    public function sanitizePartnerPayload(
+        array|string $rawPayload,
+        ?ResolvedFieldPolicy $fieldPolicy = null,
+        string $piiPolicy = 'mask_strict_152fz',
+        array $piiAnnotatedFields = [],
+        string $trustTier = 'verified_partner',
+    ): string {
+        return $this->sanitizeInternal(
+            rawPayload: $rawPayload,
+            fieldPolicy: $fieldPolicy,
+            stripUnsafeUrisInsteadOfThrowing: true,
+            apply152FzPiiPolicy: $piiPolicy,
+            piiAnnotatedFields: $piiAnnotatedFields,
+            trustTier: $trustTier,
+        );
+    }
+
+    /**
+     * @param array<string, mixed>|string $rawPayload
+     * @param list<string> $piiAnnotatedFields
+     */
+    private function sanitizeInternal(
+        array|string $rawPayload,
+        ?ResolvedFieldPolicy $fieldPolicy,
+        bool $stripUnsafeUrisInsteadOfThrowing,
+        ?string $apply152FzPiiPolicy,
+        array $piiAnnotatedFields,
+        string $trustTier = 'verified_partner',
+    ): string {
         try {
             $canonical = is_string($rawPayload)
                 ? $this->canonicalizer->canonicalize($rawPayload, true)
@@ -61,30 +146,84 @@ final readonly class SduiPayloadSanitizer
             );
         }
 
-        /** @var array<string, mixed> $scrubbed */
-        $scrubbed = $this->scrubNode($decoded);
+        $scrubbed = $this->scrubNode($decoded, $stripUnsafeUrisInsteadOfThrowing);
+        if (! is_array($scrubbed)) {
+            $scrubbed = [];
+        }
 
         if ($fieldPolicy !== null) {
-            if (isset($scrubbed['data']) && is_array($scrubbed['data']) && ! array_is_list($scrubbed['data'])) {
-                /** @var array<string, mixed> $dataMap */
-                $dataMap = $scrubbed['data'];
-                $scrubbed['data'] = $this->fieldPolicyEnforcer->projectRead($fieldPolicy, $dataMap);
-            } elseif (! array_is_list($scrubbed)) {
-                $scrubbed = $this->fieldPolicyEnforcer->projectRead($fieldPolicy, $scrubbed);
-            }
+            $scrubbed = $this->applyFlsProjection($scrubbed, $fieldPolicy);
+        }
+
+        if ($apply152FzPiiPolicy !== null && ! array_is_list($scrubbed)) {
+            $projector = new ExternalPayloadFlsProjector($this->fieldPolicyEnforcer);
+            /** @var array<string, mixed> $scrubbedMap */
+            $scrubbedMap = $scrubbed;
+            $scrubbed = $projector->project(
+                payload: $scrubbedMap,
+                fieldPolicy: null,
+                piiPolicy: $apply152FzPiiPolicy,
+                piiAnnotatedFields: $piiAnnotatedFields,
+                trustTier: $trustTier,
+            );
         }
 
         return $this->canonicalizer->canonicalizeValue($scrubbed, true);
     }
 
-    private function scrubNode(mixed $node): mixed
+    /**
+     * @param array<array-key, mixed> $node
+     * @return array<array-key, mixed>
+     */
+    private function applyFlsProjection(array $node, ResolvedFieldPolicy $fieldPolicy): array
+    {
+        if (isset($node['data']) && is_array($node['data']) && ! array_is_list($node['data'])) {
+            /** @var array<string, mixed> $dataMap */
+            $dataMap = $node['data'];
+            $node['data'] = $this->fieldPolicyEnforcer->projectRead($fieldPolicy, $dataMap);
+        } elseif (! array_is_list($node)) {
+            /** @var array<string, mixed> $rootMap */
+            $rootMap = $node;
+            $node = $this->fieldPolicyEnforcer->projectRead($fieldPolicy, $rootMap);
+        }
+
+        foreach (['components', 'children', 'items'] as $nestedListKey) {
+            if (isset($node[$nestedListKey]) && is_array($node[$nestedListKey])) {
+                $projectedList = [];
+                foreach ($node[$nestedListKey] as $item) {
+                    if (is_array($item)) {
+                        $projectedList[] = $this->applyFlsProjection($item, $fieldPolicy);
+                    } else {
+                        $projectedList[] = $item;
+                    }
+                }
+                $node[$nestedListKey] = array_is_list($node[$nestedListKey]) ? array_values($projectedList) : $projectedList;
+            }
+        }
+
+        return $node;
+    }
+
+    private function scrubNode(mixed $node, bool $stripUnsafeUris): mixed
     {
         if (! is_array($node)) {
             return $node;
         }
 
         if (array_is_list($node)) {
-            return array_map(fn (mixed $item): mixed => $this->scrubNode($item), $node);
+            $items = [];
+            foreach ($node as $item) {
+                if (is_array($item) && $this->isDisallowedSduiComponent($item)) {
+                    continue;
+                }
+                $items[] = $this->scrubNode($item, $stripUnsafeUris);
+            }
+
+            return $items;
+        }
+
+        if ($this->isDisallowedSduiComponent($node)) {
+            return [];
         }
 
         $out = [];
@@ -98,6 +237,10 @@ final readonly class SduiPayloadSanitizer
             }
 
             if (is_string($val) && preg_match('/\A\s*(?:javascript|vbscript|data):/i', $val) === 1) {
+                if ($stripUnsafeUris) {
+                    continue;
+                }
+
                 throw new DomainProblem(
                     category: ProblemCategory::Validation,
                     errorCode: 'vertical_host.unsafe_sdui_uri',
@@ -105,9 +248,41 @@ final readonly class SduiPayloadSanitizer
                 );
             }
 
-            $out[$strKey] = $this->scrubNode($val);
+            if (is_array($val) && $this->isDisallowedSduiComponent($val)) {
+                continue;
+            }
+
+            $out[$strKey] = $this->scrubNode($val, $stripUnsafeUris);
         }
 
         return $out;
+    }
+
+    /**
+     * @param array<array-key, mixed> $node
+     */
+    private function isDisallowedSduiComponent(array $node): bool
+    {
+        $component = $node['component'] ?? null;
+        if (is_string($component)) {
+            $normalized = strtolower(trim($component));
+
+            return ! in_array($normalized, self::ALLOWED_COMPONENT_TYPES, true);
+        }
+
+        $type = $node['type'] ?? null;
+        if (is_string($type)) {
+            $normalized = strtolower(trim($type));
+            if (in_array($normalized, self::FORBIDDEN_COMPONENT_TYPES, true)) {
+                return true;
+            }
+
+            $hasUiStructure = isset($node['children']) || isset($node['props']) || isset($node['href']) || isset($node['url']);
+            if ($hasUiStructure && ! in_array($normalized, self::ALLOWED_COMPONENT_TYPES, true)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }
