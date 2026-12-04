@@ -1,0 +1,250 @@
+<?php
+
+declare(strict_types=1);
+
+namespace FlexCrm\Modules\ExternalEgress\Tests\Feature;
+
+use Composer\Autoload\ClassLoader;
+use FlexChassis\Kernel\Identifiers\UuidV7;
+use FlexChassis\Kernel\Json\JcsCanonicalizer;
+use FlexChassis\Wire\Client\WireTransportInterface;
+use FlexChassis\Wire\Server\WireCall;
+use FlexChassis\Wire\Signing\WireContext;
+use FlexChassis\Wire\{WireOperation, WireOutcome, WireProtocol, WireRequest, WireResponse};
+use FlexCrm\Modules\Access\Contracts\{AccessPipeline, PreparedAuthorization, ResolvedFieldPolicy};
+use FlexCrm\Modules\ExternalEgress\Contracts\{GovernedEgress, SubmissionReconciler, UkepSignatureVerifier};
+use FlexCrm\Modules\ExternalEgress\Infrastructure\ExternalEgressServiceProvider;
+use FlexCrm\Modules\Organization\Infrastructure\OrgStructureBindings;
+use FlexCrm\Verticals\Construction\Application\SubmitExternalPackageHandler;
+use FlexCrm\Verticals\Construction\Infrastructure\Egress\AiGatewayProxymaClient;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Config\Repository;
+use Illuminate\Container\Container;
+use Illuminate\Database\{Connection, DatabaseManager};
+use Illuminate\Filesystem\Filesystem;
+use Illuminate\Foundation\Application;
+use Illuminate\Http\Request;
+use Illuminate\Redis\Connections\PhpRedisConnection;
+use Illuminate\Redis\RedisManager;
+use Illuminate\Routing\Router;
+use PHPUnit\Framework\TestCase;
+
+final class ConstructionProxymaWireTest extends TestCase
+{
+    private Container $previousContainer;
+    private ClassLoader $crmLoader;
+    private string $keyDirectory;
+    private Application $ai;
+    private WireProtocol $sender;
+    private WireContext $context;
+    private DatabaseManager $database;
+    private RoutedConstructionWireTransport $transport;
+    private AiGatewayProxymaClient $client;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $root = dirname(__DIR__, 5);
+        $this->previousContainer = Container::getInstance();
+        $this->crmLoader = new ClassLoader();
+        foreach ([
+            'FlexCrm\\Verticals\\Construction\\' => 'modules/verticals/Construction/src',
+            'FlexCrm\\Modules\\Access\\' => 'modules/crm/Access/src',
+            'FlexCrm\\Modules\\Organization\\' => 'modules/crm/Organization/src',
+        ] as $namespace => $directory) {
+            $this->crmLoader->addPsr4($namespace, $root.'/'.$directory);
+        }
+        $this->crmLoader->register();
+        $this->keyDirectory = sys_get_temp_dir().'/construction-proxyma-'.bin2hex(random_bytes(6));
+        mkdir($this->keyDirectory, 0700);
+        foreach (['crm', 'ai'] as $cell) {
+            file_put_contents($this->keyDirectory.'/'.$cell.'.json', json_encode([
+                'active' => 'test', 'keys' => ['test' => base64_encode(random_bytes(32))],
+            ], JSON_THROW_ON_ERROR));
+        }
+
+        $crm = new Application($root.'/apps/crm');
+        $crm->instance('config', new Repository(['org_structure' => ['wire_key_directory' => $this->keyDirectory]]));
+        OrgStructureBindings::register($crm);
+        $this->sender = $crm->make(WireProtocol::class);
+        $this->context = WireContext::fromClaims([
+            'account_id' => UuidV7::generate(), 'incarnation' => 'fixture', 'scope_id' => UuidV7::generate(), 'scope_mode' => 'scoped',
+            'actor_id' => UuidV7::generate(), 'active_role_id' => UuidV7::generate(), 'active_role_slug' => 'engineer',
+            'role_revision' => 1, 'policy_epoch' => 1, 'access_epoch' => 1, 'org_epoch' => 1,
+            'issuer_cell' => 'crm', 'audience_cell' => 'ai', 'issued_at_unix_ms' => (int) floor(microtime(true) * 1000),
+            'nonce' => bin2hex(random_bytes(16)), 'hop_count' => 0,
+        ], $this->sender->headers);
+        $this->database = $this->createStub(DatabaseManager::class);
+        $this->database->method('getConnections')->willReturn([]);
+
+        $this->ai = new Application($root.'/apps/ai');
+        $this->ai->instance('files', new Filesystem());
+        $config = new Repository(['proxyma' => require $root.'/apps/ai/config/proxyma.php', 'packman' => ['schema' => ['auto_load_migrations' => false]]]);
+        $config->set('proxyma.policy.project_defaults.tenant_account_id', $this->context->accountId);
+        $config->set('proxyma.policy.project_defaults.tenant_incarnation', $this->context->incarnation);
+        $config->set('proxyma.policy.project_defaults.wire_key_directory', $this->keyDirectory);
+        $this->ai->instance('config', $config);
+        $provider = new ExternalEgressServiceProvider($this->ai);
+        $provider->register();
+        $this->ai->instance(DatabaseManager::class, $this->database);
+        $this->ai->instance(SubmissionReconciler::class, $this->createStub(SubmissionReconciler::class));
+        $router = $this->ai->make('router');
+        $provider->boot($router);
+
+        $this->transport = new RoutedConstructionWireTransport($this->ai, $router);
+        $this->client = new AiGatewayProxymaClient($this->sender, new JcsCanonicalizer(), $this->database, $this->transport);
+    }
+
+    protected function tearDown(): void
+    {
+        foreach (glob($this->keyDirectory.'/*.json') ?: [] as $file) {
+            unlink($file);
+        }
+        rmdir($this->keyDirectory);
+        $this->crmLoader->unregister();
+        Container::setInstance($this->previousContainer);
+        parent::tearDown();
+    }
+
+    public function testSignedExecuteReachesTheAuthorizedEgressBoundaryForTheExactCompany(): void
+    {
+        $id = UuidV7::generate();
+        $permit = UuidV7::generate();
+        $key = 'at1:'.hash('sha256', 'approved submission');
+        $payload = 'approved package';
+        $signature = 'detached signature';
+        $thumbprint = hash('sha256', 'signer');
+        $verification = $this->createMock(UkepSignatureVerifier::class);
+        $verification->expects(self::once())->method('verify')->with($payload, $signature, hash('sha256', $payload))->willReturn($thumbprint);
+        $egress = $this->createMock(GovernedEgress::class);
+        $egress->expects(self::once())->method('send')->with(self::callback(function (WireCall $call) use ($id, $key): bool {
+            self::assertSame($this->context->scopeId, $call->context->scopeId);
+            self::assertSame($this->context->actorId, $call->context->actorId);
+            self::assertSame($id, $call->operationId);
+            self::assertSame($key, $call->idempotencyKey);
+            return $call->operation->name === 'ai.proxyma.execute_submission';
+        }), $permit, $payload, $signature, $thumbprint)->willReturn(['status' => 'sent']);
+        $this->ai->instance(UkepSignatureVerifier::class, $verification);
+        $this->ai->instance(GovernedEgress::class, $egress);
+        $nonce = $this->createMock(PhpRedisConnection::class);
+        $nonce->expects(self::once())->method('set')->with(self::stringStartsWith('proxyma:construction:nonce:'), '1', 'EX', 310, 'NX')->willReturn(true);
+        $this->useNonceConnection($nonce);
+
+        self::assertSame('sent', $this->client->execute($this->context, $id, $key, $permit, $payload, $signature));
+    }
+
+    public function testAiReturnsASignedDenialForACrmHoldingScopeBeforeUsingRedisOrEgress(): void
+    {
+        $redis = $this->createMock(RedisManager::class);
+        $redis->expects(self::never())->method('connection');
+        $this->ai->instance(RedisManager::class, $redis);
+        $verifier = $this->createMock(UkepSignatureVerifier::class);
+        $verifier->expects(self::never())->method('verify');
+        $this->ai->instance(UkepSignatureVerifier::class, $verifier);
+        $this->ai->instance(GovernedEgress::class, $this->createStub(GovernedEgress::class));
+        $context = WireContext::fromClaims(array_replace($this->context->claims(), ['scope_mode' => 'holding_all']), $this->sender->headers);
+        $operation = new WireOperation('ai.proxyma.verify_submission', 'POST', '/internal/v1/proxyma/verify-submission', mutation: false);
+        $request = $this->sender->request($operation, $context, UuidV7::generate(), null, '{}', 2000, '00-'.bin2hex(random_bytes(16)).'-'.bin2hex(random_bytes(8)).'-01');
+        $receipt = $this->sender->verifyResponse($request, 'ai', $this->transport->send($request, 'ai', 2000));
+        self::assertSame(WireOutcome::NotApplied, $receipt->result->outcome);
+        self::assertSame(403, $receipt->result->status);
+        self::assertSame('forbidden_issuer', $receipt->result->problem->error_code);
+    }
+
+    public function testSignedSignatureVerificationConsumesTheNonceOnce(): void
+    {
+        $digest = hash('sha256', 'package');
+        $thumbprint = hash('sha256', 'signer');
+        $verification = $this->createMock(UkepSignatureVerifier::class);
+        $verification->expects(self::once())->method('verify')->with('package', 'signature', $digest)->willReturn($thumbprint);
+        $this->ai->instance(UkepSignatureVerifier::class, $verification);
+        $this->ai->instance(GovernedEgress::class, $this->createStub(GovernedEgress::class));
+        $nonce = $this->createMock(PhpRedisConnection::class);
+        $claimed = null;
+        $nonce->expects(self::exactly(2))->method('set')->with(self::stringStartsWith('proxyma:construction:nonce:'), '1', 'EX', 310, 'NX')
+            ->willReturnCallback(static function (string $key) use (&$claimed): bool {
+                if ($claimed === null) {
+                    $claimed = $key;
+                    return true;
+                }
+                self::assertSame($claimed, $key);
+                return false;
+            });
+        $this->useNonceConnection($nonce);
+        self::assertSame($thumbprint, $this->client->verify($this->context, UuidV7::generate(), 'package', 'signature'));
+        $request = $this->transport->lastRequest;
+        self::assertNotNull($request);
+        $repeat = $this->sender->verifyResponse($request, 'ai', $this->transport->send($request, 'ai', 2000));
+        self::assertSame(WireOutcome::NotApplied, $repeat->result->outcome);
+        self::assertSame(409, $repeat->result->status);
+        self::assertSame('wire_replay_detected', $repeat->result->problem?->error_code);
+    }
+
+    public function testReconcileUsesTheOriginalKeyAndSignsARefusalWhenItIsMissing(): void
+    {
+        $id = UuidV7::generate();
+        $permit = UuidV7::generate();
+        $key = 'at1:'.hash('sha256', 'approved submission');
+        $reconciler = $this->createMock(SubmissionReconciler::class);
+        $reconciler->expects(self::once())->method('reconcile')->with(self::callback(
+            static fn (WireCall $call): bool => $call->idempotencyKey === $key && $call->operationId === $id,
+        ), $permit)->willReturn('reconciled_confirmed');
+        $this->ai->instance(SubmissionReconciler::class, $reconciler);
+        $this->ai->instance(GovernedEgress::class, $this->createStub(GovernedEgress::class));
+        $this->ai->instance(UkepSignatureVerifier::class, $this->createStub(UkepSignatureVerifier::class));
+        $nonce = $this->createMock(PhpRedisConnection::class);
+        $nonce->expects(self::once())->method('set')->willReturn(true);
+        $this->useNonceConnection($nonce);
+        self::assertSame('reconciled_confirmed', $this->client->reconcile($this->context, $id, $key, $permit));
+
+        $operation = new WireOperation('ai.proxyma.reconcile_submission', 'POST', '/internal/v1/proxyma/reconcile-submission', mutation: false);
+        $request = $this->sender->request($operation, $this->context, $id, null, json_encode(['permit_id' => $permit], JSON_THROW_ON_ERROR),
+            2000, '00-'.bin2hex(random_bytes(16)).'-'.bin2hex(random_bytes(8)).'-01');
+        $refusal = $this->sender->verifyResponse($request, 'ai', $this->transport->send($request, 'ai', 2000));
+        self::assertSame(WireOutcome::NotApplied, $refusal->result->outcome);
+        self::assertSame(400, $refusal->result->status);
+        self::assertSame('invalid_idempotency_key', $refusal->result->problem?->error_code);
+    }
+
+    public function testCrmDeniesARequestForAnotherCompanyBeforeEnteringTheSubmissionTransaction(): void
+    {
+        $foreign = WireContext::fromClaims(array_replace($this->context->claims(), ['scope_id' => UuidV7::generate()]), $this->sender->headers);
+        $authorization = new PreparedAuthorization(
+            $this->createStub(Connection::class), $this->context->accountId, $this->context->scopeId, $this->context->actorId,
+            'user', $this->context->actorId, $this->context->activeRoleId, $this->context->activeRoleSlug,
+            UuidV7::generate(), UuidV7::generate(), 1, 1, 1, 1, 1, 1, 'cns.external.submit', ResolvedFieldPolicy::fromRules([]),
+            dataScope: 'company', companyScopeIds: [$this->context->scopeId], mutation: true,
+        );
+        $access = $this->createMock(AccessPipeline::class);
+        $access->expects(self::once())->method('prepare')->with('cns.external.submit', [], 'vert.construction.external_submit', [])->willReturn($authorization);
+        $access->expects(self::never())->method('execute');
+        $this->expectException(AuthorizationException::class);
+        (new SubmitExternalPackageHandler($access, $this->client))->prepare($foreign, UuidV7::generate(), 'blob', 'package', 'signature');
+    }
+
+    private function useNonceConnection(PhpRedisConnection $nonce): void
+    {
+        $redis = $this->createStub(RedisManager::class);
+        $redis->method('connection')->willReturn($nonce);
+        $this->ai->instance(RedisManager::class, $redis);
+    }
+}
+
+final class RoutedConstructionWireTransport implements WireTransportInterface
+{
+    public ?WireRequest $lastRequest = null;
+
+    public function __construct(private readonly Application $app, private readonly Router $router) {}
+
+    public function send(WireRequest $request, string $audienceCell, int $timeoutMs): WireResponse
+    {
+        $this->lastRequest = $request;
+        TestCase::assertSame('ai', $audienceCell);
+        TestCase::assertNotNull($request->header('FlexCrm-Context-Sig'));
+        $http = Request::create($request->path, $request->method, content: $request->body);
+        $http->headers->add($request->headers);
+        $this->app->instance('request', $http);
+        $response = $this->router->dispatch($http);
+        return new WireResponse($response->getStatusCode(), $response->headers->all(), (string) $response->getContent());
+    }
+}

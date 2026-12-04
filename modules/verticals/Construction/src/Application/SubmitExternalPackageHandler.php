@@ -6,6 +6,8 @@ namespace FlexCrm\Verticals\Construction\Application;
 
 use Closure;
 use FlexChassis\Kernel\Database\TransactionState;
+use FlexChassis\Kernel\Identifiers\UuidV7;
+use FlexChassis\Kernel\Scope\ScopeMode;
 use FlexChassis\Wire\Signing\WireContext;
 use FlexChassis\Wire\WireError;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
@@ -103,9 +105,13 @@ final readonly class SubmitExternalPackageHandler
 
     private function authorized(WireContext $context, bool $submit, Closure $work): mixed
     {
+        if ($context->issuerCell !== 'crm' || $context->audienceCell !== 'ai'
+            || $context->scopeMode !== ScopeMode::Scoped || $context->scopeId === null) {
+            throw new AuthorizationException();
+        }
         $authorization = $this->access->prepare($submit ? 'cns.external.submit' : 'cns.external.view', [],
             'vert.construction.external_submit', $submit ? [] : null);
-        if ($authorization->accountId !== $context->accountId || $authorization->companyId !== $context->companyId
+        if ($authorization->accountId !== $context->accountId || $authorization->companyId !== $context->scopeId
             || $authorization->actorId !== $context->actorId || $authorization->activeRoleId !== $context->activeRoleId
             || $authorization->activeRoleSlug !== $context->activeRoleSlug || $authorization->roleRevision !== $context->roleRevision
             || $authorization->policyEpoch !== $context->policyEpoch || $authorization->accessEpoch !== $context->accessEpoch
@@ -131,9 +137,9 @@ final readonly class SubmitExternalPackageHandler
 
     private function row(Connection $db, WireContext $context, string $id): Builder
     {
-        if (preg_match(WireContext::UUID_V7, $id) !== 1) {
+        if (!UuidV7::isValid($id) || $context->scopeId === null) {
             throw new NotFoundHttpException();
         }
-        return ConstructionRepository::table($db, 'external_submissions', $context->companyId)->where('id', $id);
+        return ConstructionRepository::table($db, 'external_submissions', $context->scopeId)->where('id', $id);
     }
 }

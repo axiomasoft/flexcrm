@@ -9,6 +9,7 @@ use FlexChassis\Kernel\Database\TenantSqlTransaction;
 use FlexChassis\Kernel\Database\TransactionState;
 use FlexChassis\Kernel\Scope\SchemaSearchPath;
 use FlexChassis\Kernel\Scope\ScopeContext;
+use FlexChassis\Kernel\Scope\ScopeMode;
 use FlexChassis\Kernel\Scope\TenantBindingExpectation;
 use FlexChassis\Runtime\PostgresIdentity;
 use FlexChassis\Wire\Server\WireCall;
@@ -60,6 +61,11 @@ final readonly class ConstructionOwnerAuthority implements OwnerAuthority, SqlCo
     /** AI continuation of the CRM joint claim, under the same tenant binding and its own runtime role. */
     public function run(WireCall $call, callable $work, bool $readOnly = false): mixed
     {
+        $principal = $call->context;
+        if ($principal->scopeId === null || $principal->scopeMode !== ScopeMode::Scoped) {
+            throw new WireError('tenant_scope_mismatch', 403, 'Company scope is required.');
+        }
+        $company = $principal->scopeId;
         foreach ($this->connections->getConnections() as $connection) {
             if (TransactionState::isOpen($connection)) {
                 throw new LogicException('Construction egress requires an outermost transaction.');
@@ -76,11 +82,9 @@ final readonly class ConstructionOwnerAuthority implements OwnerAuthority, SqlCo
         if ($db->scalar("SELECT current_setting('server_version_num')::int / 10000", [], false) !== 19) {
             throw new LogicException('Construction egress requires PostgreSQL 19.');
         }
-        $principal = $call->context;
-        $company = $principal->companyId ?? throw new WireError('tenant_scope_mismatch', 403, 'Company scope is required.');
         $prefix = 'proxyma.policy.project_defaults.';
         $scope = new ScopeContext('flexcrm', $principal->accountId, $principal->incarnation, $company,
-            $principal->companyMode, [$company], $principal->actorId, $principal->activeRoleId,
+            $principal->scopeMode, [$company], $principal->actorId, $principal->activeRoleId,
             SchemaSearchPath::from(['ai', 'ai_agt', 'ai_pxm', 'ext', 'pg_temp']),
             activeRoleSlug: $principal->activeRoleSlug, scopeGucNoun: 'company',
             binding: new TenantBindingExpectation((string) config($prefix.'tenant_resource_ref'), $principal->incarnation,
@@ -123,7 +127,7 @@ final readonly class ConstructionOwnerAuthority implements OwnerAuthority, SqlCo
                 AND a.approver_actor_id = ? AND a.approver_active_role_id = ? AND a.approver_policy_epoch = ?
                 AND a.expires_at > clock_timestamp() AND cp.expires_at > clock_timestamp()
             FOR SHARE OF a NOWAIT
-            SQL, [$principal->companyId, $owner->token(), $owner->ownerId, $principal->actorId,
+            SQL, [$principal->scopeId, $owner->token(), $owner->ownerId, $principal->actorId,
                 $principal->activeRoleId, $principal->policyEpoch], false);
         if ($approval === null) {
             throw new WireError('submission_approval_required', 403, 'The consumed HITL approval is required.');

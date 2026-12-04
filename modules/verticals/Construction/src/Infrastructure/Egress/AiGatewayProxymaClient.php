@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Verticals\Construction\Infrastructure\Egress;
 
-use FlexChassis\Wire\Client\{CurlWireTransport, WireClient, WireDeadlineClass};
+use FlexChassis\Kernel\Scope\ScopeMode;
+use FlexChassis\Wire\Client\{CurlWireTransport, WireClient, WireDeadlineClass, WireTransportInterface};
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
 use FlexChassis\Wire\Signing\WireContext;
 use FlexChassis\Wire\{WireError, WireOperation, WireOutcome, WireProtocol};
@@ -14,10 +15,11 @@ final readonly class AiGatewayProxymaClient
 {
     private WireClient $wire;
 
-    public function __construct(private WireProtocol $protocol, private JcsCanonicalizer $json, DatabaseManager $connections)
+    public function __construct(WireProtocol $protocol, private JcsCanonicalizer $json, DatabaseManager $connections,
+        ?WireTransportInterface $transport = null)
     {
         $this->wire = new WireClient($protocol,
-            new CurlWireTransport(['ai' => (string) config('verticals.ai_wire_origin')], curl_init(...), curl_exec(...)),
+            $transport ?? new CurlWireTransport(['ai' => (string) config('verticals.ai_wire_origin')]),
             $connections->getConnections(...));
     }
 
@@ -49,20 +51,20 @@ final readonly class AiGatewayProxymaClient
 
     private function call(WireContext $context, string $id, string $path, array $payload, ?string $key = null): array
     {
-        if ($context->issuerCell !== 'crm' || $context->audienceCell !== 'ai' || $context->companyId === null
-            || $context->companyMode->isSystem()) {
+        if ($context->issuerCell !== 'crm' || $context->audienceCell !== 'ai' || $context->scopeId === null
+            || $context->scopeMode !== ScopeMode::Scoped) {
             throw new WireError('tenant_scope_mismatch', 403, 'A CRM company Wire context is required.');
         }
         $body = $this->json->canonicalize(json_encode($payload, JSON_THROW_ON_ERROR), true);
-        $fresh = WireContext::fromClaims(array_replace($context->claims(), [
-            'issued_at_unix_ms' => (int) floor(microtime(true) * 1000),
-            'nonce' => bin2hex(random_bytes(16)),
-        ]), $this->protocol->headers);
         $operation = new WireOperation('ai.proxyma.'.str_replace('-', '_', $path), 'POST', '/internal/v1/proxyma/'.$path,
-            mutation: $path === 'execute-submission');
-        $result = $this->wire->call($operation, $fresh, $id, $key, $body, class: WireDeadlineClass::Sensitive)->result;
+            mutation: $path === 'execute-submission' || $path === 'reconcile-submission');
+        $result = $this->wire->call($operation, $context, $id, $key, $body, class: WireDeadlineClass::Sensitive)->result;
         if ($result->outcome !== WireOutcome::Applied || $result->status !== 200 || $result->data === null) {
-            throw new WireError('construction_proxyma_unconfirmed', $result->outcome === WireOutcome::Unknown ? 503 : $result->status,
+            throw new WireError('construction_proxyma_unconfirmed', match ($result->outcome) {
+                WireOutcome::Unknown => 503,
+                WireOutcome::Applied => 502,
+                WireOutcome::NotApplied => $result->status,
+            },
                 'The AI gateway could not confirm the Construction operation.');
         }
         return (array) $result->data;
