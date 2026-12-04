@@ -1,0 +1,129 @@
+# E11.2 Isolated FPM Poison Replacement Qualification Stack (ADR-N36, CF-20, S18).
+# NEVER used in production deployments (production uses root compose.prod.yaml ONLY).
+# Both Stage A (pm.max_requests=1) and Stage B (candidate reuse 950..1050) inherit
+# the EXACT same candidate cell-slim image digest and pin pm.max_children=1 so child
+# survival cannot be masked by worker rotation or load balancing.
+
+services:
+  postgres-qual:
+    image: postgres:19-bookworm
+    environment:
+      POSTGRES_DB: flexcrm_qual
+      POSTGRES_USER: qual_runtime
+      POSTGRES_PASSWORD: qual_local_only_password
+    tmpfs:
+      - /var/lib/postgresql/data:rw,size=256m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U qual_runtime -d flexcrm_qual"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+    networks:
+      - qual-net
+
+  fpm-qual-stage-a:
+    build:
+      context: ../..
+      dockerfile: docker/qualification/fpm-qualification.Dockerfile
+      args:
+        CELL_SLIM_IMAGE: ${CELL_SLIM_IMAGE:-flexcrm/crm-slim:latest}
+    depends_on:
+      postgres-qual:
+        condition: service_healthy
+    user: "10001:10001"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=128m
+      - /run/php-fpm:rw,nosuid,nodev,size=16m
+      - /run/nginx:rw,nosuid,nodev,size=16m
+    environment:
+      FPM_POOL_PROFILE: strict-1
+      FPM_MAX_CHILDREN: "1"
+      FPM_START_SERVERS: "1"
+      FPM_MIN_SPARE_SERVERS: "1"
+      FPM_MAX_SPARE_SERVERS: "1"
+      FPM_EFFECTIVE_MAX_REQUESTS: "1"
+      QUAL_STATE_DIR: /tmp/qual-state
+      QUAL_PG_DSN: pgsql:host=postgres-qual;port=5432;dbname=flexcrm_qual
+      QUAL_PG_USER: qual_runtime
+      QUAL_PG_PASSWORD: qual_local_only_password
+    ports:
+      - "127.0.0.1:18081:8080"
+    stop_signal: SIGQUIT
+    networks:
+      - qual-net
+
+  fpm-qual-stage-b:
+    build:
+      context: ../..
+      dockerfile: docker/qualification/fpm-qualification.Dockerfile
+      args:
+        CELL_SLIM_IMAGE: ${CELL_SLIM_IMAGE:-flexcrm/crm-slim:latest}
+    depends_on:
+      postgres-qual:
+        condition: service_healthy
+    user: "10001:10001"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=128m
+      - /run/php-fpm:rw,nosuid,nodev,size=16m
+      - /run/nginx:rw,nosuid,nodev,size=16m
+    environment:
+      FPM_MAX_CHILDREN: "1"
+      FPM_START_SERVERS: "1"
+      FPM_MIN_SPARE_SERVERS: "1"
+      FPM_MAX_SPARE_SERVERS: "1"
+      QUAL_STATE_DIR: /tmp/qual-state
+      QUAL_PG_DSN: pgsql:host=postgres-qual;port=5432;dbname=flexcrm_qual
+      QUAL_PG_USER: qual_runtime
+      QUAL_PG_PASSWORD: qual_local_only_password
+    # Qualification-only Stage B candidate pool: generates a jittered pm.max_requests in [950..1050]
+    # from the exact production fpm-pool.conf.tmpl before producing fpm-qualification.json.
+    # Production fpm-entrypoint.sh remains strictly fail-closed without any bypass env var.
+    command:
+      - bash
+      - -euo
+      - pipefail
+      - -c
+      - |
+        mkdir -p /run/php-fpm /run/nginx /tmp/nginx/client_body /tmp/nginx/proxy /tmp/nginx/fastcgi /tmp/nginx/uwsgi /tmp/nginx/scgi /tmp/qual-state
+        export FPM_PID_FILE=/run/php-fpm/php-fpm.pid
+        export FPM_ERROR_LOG=/proc/self/fd/2
+        export FPM_LISTEN=/run/php-fpm/www.sock
+        export FPM_EFFECTIVE_MAX_REQUESTS="$$(php -r 'echo random_int(950, 1050);')"
+        sed -E 's/\$$\{([A-Z0-9_]+):-[^}]*\}/$${\1}/g' /usr/local/etc/php-fpm.d/fpm-pool.conf.tmpl \
+          | envsubst '$${FPM_PID_FILE} $${FPM_ERROR_LOG} $${FPM_LISTEN} $${FPM_MAX_CHILDREN} $${FPM_START_SERVERS} $${FPM_MIN_SPARE_SERVERS} $${FPM_MAX_SPARE_SERVERS} $${FPM_EFFECTIVE_MAX_REQUESTS}' \
+          > /tmp/fpm-pool-effective.conf
+        php-fpm -y /tmp/fpm-pool-effective.conf -tt
+        php-fpm -F -y /tmp/fpm-pool-effective.conf &
+        FPM_PID=$$!
+        nginx -g "daemon off;" &
+        NGX_PID=$$!
+        graceful_quit() {
+          kill -QUIT "$$NGX_PID" 2>/dev/null || true
+          kill -QUIT "$$FPM_PID" 2>/dev/null || true
+          wait "$$NGX_PID" 2>/dev/null || true
+          wait "$$FPM_PID" 2>/dev/null || true
+          exit 0
+        }
+        trap graceful_quit SIGQUIT SIGTERM
+        wait -n "$$FPM_PID" "$$NGX_PID"
+        graceful_quit
+    ports:
+      - "127.0.0.1:18082:8080"
+    stop_signal: SIGQUIT
+    networks:
+      - qual-net
+
+networks:
+  qual-net:
+    driver: bridge
+    internal: false

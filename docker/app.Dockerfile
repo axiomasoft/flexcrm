@@ -17,6 +17,8 @@ RUN set -eu; \
     apt-get update; \
     apt-get install -y --no-install-recommends \
         ca-certificates \
+        gettext-base \
+        jq \
         libfreetype6 \
         libicu72 \
         libjpeg62-turbo \
@@ -57,42 +59,24 @@ RUN groupadd --gid 10001 appuser \
 
 COPY docker/php/opcache.ini /usr/local/etc/php/conf.d/opcache.ini
 COPY docker/php/runtime.ini /usr/local/etc/php/conf.d/runtime.ini
-COPY docker/php/fpm-pool.conf.tmpl /usr/local/etc/php-fpm.d/www.conf.tmpl
+COPY docker/php/fpm-pool.conf.tmpl /usr/local/etc/php-fpm.d/fpm-pool.conf.tmpl
+COPY --chmod=0755 docker/php/fpm-entrypoint.sh /usr/local/bin/fpm-entrypoint.sh
 COPY docker/nginx/nginx.conf /etc/nginx/nginx.conf
 COPY docker/nginx/default.conf /etc/nginx/conf.d/default.conf
 COPY docker/scripts/init-storage.php /usr/local/bin/init-storage.php
 
+# Default strict-1 profile enforces pm.max_requests = 1 and process_control_timeout = 25s via fpm-pool.conf.tmpl (CF-20 / ADR-N36)
 RUN <<'SH'
 set -eu
 chmod 0755 /usr/local/bin/init-storage.php
-printf '%s\n' \
-    '[global]' \
-    'pid = /run/php-fpm/php-fpm.pid' \
-    'error_log = /proc/self/fd/2' \
-    'daemonize = no' \
-    'process_control_timeout = 25s' \
-    'include=/run/php-fpm/*.conf' \
-    > /usr/local/etc/php-fpm.conf
-rm -f /usr/local/etc/php-fpm.d/www.conf.default /usr/local/etc/php-fpm.d/zz-docker.conf
-php -r '
-    $tmpl = (string) file_get_contents("/usr/local/etc/php-fpm.d/www.conf.tmpl");
-    $rendered = preg_replace_callback(
-        "/\\$\\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\\}/",
-        static function (array $m): string {
-            $val = getenv($m[1]);
-            return ($val !== false && $val !== "") ? $val : ($m[2] ?? "");
-        },
-        $tmpl
-    );
-    if (!is_string($rendered) || preg_match("/\\$\\{[A-Za-z_]/", $rendered) === 1) {
-        fwrite(STDERR, "Unexpanded variable in php-fpm pool config\n");
-        exit(1);
-    }
-    file_put_contents("/run/php-fpm/www.conf", $rendered);
-'
-cp /run/php-fpm/www.conf /usr/local/etc/php-fpm.d/www.conf
-php-fpm -tt
-rm -f /run/php-fpm/www.conf
+ln -sf /usr/local/etc/php-fpm.d/fpm-pool.conf.tmpl /usr/local/etc/php-fpm.d/www.conf.tmpl
+rm -f /usr/local/etc/php-fpm.d/www.conf.default /usr/local/etc/php-fpm.d/zz-docker.conf /usr/local/etc/php-fpm.d/www.conf
+FPM_POOL_PROFILE=strict-1 \
+    FPM_ENTRYPOINT_RENDER_ONLY=1 \
+    FPM_EFFECTIVE_CONF=/tmp/fpm-pool-effective.conf \
+    /usr/local/bin/fpm-entrypoint.sh
+cp /tmp/fpm-pool-effective.conf /usr/local/etc/php-fpm.conf
+rm -f /tmp/fpm-pool-effective.conf
 SH
 
 RUN <<'ENTRYPOINT'
@@ -101,29 +85,8 @@ cat >/usr/local/bin/flexcrm-http-entrypoint <<'SH'
 #!/usr/bin/env bash
 set -euo pipefail
 mkdir -p /run/php-fpm /run/nginx /tmp/nginx/client_body /tmp/nginx/proxy /tmp/nginx/fastcgi /tmp/nginx/uwsgi /tmp/nginx/scgi
-export FPM_MAX_CHILDREN="${FPM_MAX_CHILDREN:-${FLEXCRM_FPM_MAX_CHILDREN:-16}}"
-export FPM_START_SERVERS="${FPM_START_SERVERS:-4}"
-export FPM_MIN_SPARE_SERVERS="${FPM_MIN_SPARE_SERVERS:-2}"
-export FPM_MAX_SPARE_SERVERS="${FPM_MAX_SPARE_SERVERS:-8}"
-export FPM_EFFECTIVE_MAX_REQUESTS="${FPM_EFFECTIVE_MAX_REQUESTS:-1}"
-php -r '
-    $tmpl = (string) file_get_contents("/usr/local/etc/php-fpm.d/www.conf.tmpl");
-    $rendered = preg_replace_callback(
-        "/\\$\\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\\}/",
-        static function (array $m): string {
-            $val = getenv($m[1]);
-            return ($val !== false && $val !== "") ? $val : ($m[2] ?? "");
-        },
-        $tmpl
-    );
-    if (!is_string($rendered) || preg_match("/\\$\\{[A-Za-z_]/", $rendered) === 1) {
-        fwrite(STDERR, "Unexpanded variable in php-fpm pool config\n");
-        exit(1);
-    }
-    file_put_contents("/run/php-fpm/www.conf", $rendered);
-'
-php-fpm -tt
-php-fpm -F &
+export FPM_POOL_PROFILE="${FPM_POOL_PROFILE:-strict-1}"
+/usr/local/bin/fpm-entrypoint.sh &
 FPM_PID=$!
 nginx -g "daemon off;" &
 NGX_PID=$!
@@ -278,7 +241,8 @@ FROM base-php AS cell-slim
 ARG CELL=crm
 ENV FLEXCRM_CELL=${CELL} \
     FLEXCRM_PHP_MEMORY_LIMIT=160M \
-    FLEXCRM_FPM_MAX_CHILDREN=8
+    FLEXCRM_FPM_MAX_CHILDREN=8 \
+    FPM_POOL_PROFILE=strict-1
 
 COPY --from=composer-prod --chown=10001:10001 /opt/flexcrm /opt/flexcrm
 COPY --from=composer-prod --chown=10001:10001 /var/cache/opcache /var/cache/opcache

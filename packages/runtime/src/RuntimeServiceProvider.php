@@ -6,11 +6,13 @@ namespace FlexChassis\Runtime;
 
 use FlexChassis\Kernel\Database\StateMachineSqlGuard;
 use FlexChassis\Outbox\DirtySet\RuntimePoisonedException;
+use FlexChassis\Runtime\Fpm\FpmChildHygieneGuard;
 use FlexChassis\Runtime\Http\ContextRequestBoundaryMiddleware;
 use FlexChassis\Runtime\Http\ProblemExceptionHandler;
 use FlexChassis\Runtime\Http\ProblemProjector;
 use FlexChassis\Runtime\Http\ProblemProjectorConfig;
 use FlexChassis\Runtime\Json\StrictJsonLexicalGuard;
+use FlexChassis\Runtime\Observability\OtelPiiRedactor;
 use FlexChassis\Runtime\Operations\OperationPipeline;
 use FlexChassis\Runtime\Operations\PipelineHooks;
 use FlexChassis\Wire\WireProtocol;
@@ -64,6 +66,49 @@ final class RuntimeServiceProvider extends ServiceProvider
         });
         $this->app->singleton(QueueRegistry::class, static fn (Application $app) =>
             new QueueRegistry($app->make(FileSecrets::class), $app->make(ConnectionHygiene::class)));
+        $this->app->scoped(FpmChildHygieneGuard::class, static function (Application $app): FpmChildHygieneGuard {
+            $tmpDir = $app->bound(ConfigRepository::class)
+                ? $app->make(ConfigRepository::class)->get('runtime.fpm_request_tmp_dir')
+                : null;
+
+            return new FpmChildHygieneGuard(is_string($tmpDir) && $tmpDir !== '' ? $tmpDir : null);
+        });
+        $this->app->singleton(OtelPiiRedactor::class, static function (Application $app): OtelPiiRedactor {
+            if (! $app->bound(ConfigRepository::class)) {
+                return new OtelPiiRedactor();
+            }
+
+            $config = $app->make(ConfigRepository::class);
+            $rawExtraKeys = $config->get('runtime.otel_pii.extra_sensitive_key_patterns', []);
+            /** @var list<string> $extraKeys */
+            $extraKeys = is_array($rawExtraKeys)
+                ? array_values(array_filter($rawExtraKeys, static fn (mixed $v): bool => is_string($v) && $v !== ''))
+                : [];
+
+            $rawExtraDetectors = $config->get('runtime.otel_pii.extra_value_detectors', []);
+            /** @var array<string, string> $extraDetectors */
+            $extraDetectors = [];
+            if (is_array($rawExtraDetectors)) {
+                foreach ($rawExtraDetectors as $kind => $pattern) {
+                    if (is_string($kind) && $kind !== '' && is_string($pattern) && $pattern !== '') {
+                        $extraDetectors[$kind] = $pattern;
+                    }
+                }
+            }
+
+            $rawPreserve = $config->get('runtime.otel_pii.preserve_keys');
+            /** @var list<string> $preserveKeys */
+            $preserveKeys = is_array($rawPreserve)
+                ? array_values(array_filter($rawPreserve, static fn (mixed $v): bool => is_string($v) && $v !== ''))
+                : OtelPiiRedactor::DEFAULT_PRESERVE_KEYS;
+
+            return new OtelPiiRedactor(
+                extraSensitiveKeyPatterns: $extraKeys,
+                extraValueDetectors: $extraDetectors,
+                preserveKeys: $preserveKeys,
+                redactTenDigitTaxId: (bool) $config->get('runtime.otel_pii.redact_ten_digit_tax_id', false),
+            );
+        });
         $this->registerOperationRuntime();
     }
 

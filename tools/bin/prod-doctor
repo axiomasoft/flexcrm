@@ -4,7 +4,7 @@
 declare(strict_types=1);
 
 /**
- * Production hardening & runtime readiness diagnostics (S10, FM-21..FM-24, ADR-N36, E11.1).
+ * Production hardening & runtime readiness diagnostics (S10, FM-21..FM-24, ADR-N36, CF-20, E11.1, E11.2).
  */
 
 $repoRoot = dirname(__DIR__, 2);
@@ -19,6 +19,13 @@ $liveCheck = false;
 $strictCompose = false;
 $composeFileOverride = null;
 $configJsonOverride = null;
+$verifyFpmQualification = null;
+$fpmConfOverride = null;
+$fpmMaxRequestsOverride = null;
+$expectedPlatformOverride = null;
+$expectedImageDigestOverride = null;
+$expectedTenantRefOverride = null;
+$expectedHostPrimitiveOverride = null;
 
 foreach (array_slice($argv, 1) as $arg) {
     if ($arg === '--verify-secret-rotation') {
@@ -29,6 +36,20 @@ foreach (array_slice($argv, 1) as $arg) {
         $composeFileOverride = substr($arg, strlen('--file='));
     } elseif (str_starts_with($arg, '--config-json=')) {
         $configJsonOverride = substr($arg, strlen('--config-json='));
+    } elseif (str_starts_with($arg, '--verify-fpm-qualification=')) {
+        $verifyFpmQualification = substr($arg, strlen('--verify-fpm-qualification='));
+    } elseif (str_starts_with($arg, '--fpm-conf=')) {
+        $fpmConfOverride = substr($arg, strlen('--fpm-conf='));
+    } elseif (str_starts_with($arg, '--fpm-max-requests=')) {
+        $fpmMaxRequestsOverride = substr($arg, strlen('--fpm-max-requests='));
+    } elseif (str_starts_with($arg, '--expected-platform=')) {
+        $expectedPlatformOverride = substr($arg, strlen('--expected-platform='));
+    } elseif (str_starts_with($arg, '--expected-image-digest=')) {
+        $expectedImageDigestOverride = substr($arg, strlen('--expected-image-digest='));
+    } elseif (str_starts_with($arg, '--expected-tenant-ref=')) {
+        $expectedTenantRefOverride = substr($arg, strlen('--expected-tenant-ref='));
+    } elseif (str_starts_with($arg, '--expected-host-primitive=')) {
+        $expectedHostPrimitiveOverride = substr($arg, strlen('--expected-host-primitive='));
     } elseif ($arg === '--json') {
         $jsonOutput = true;
     } elseif ($arg === '--live') {
@@ -36,7 +57,13 @@ foreach (array_slice($argv, 1) as $arg) {
     } elseif ($arg === '--strict-compose') {
         $strictCompose = true;
     } elseif ($arg === '--help' || $arg === '-h') {
-        fwrite(STDOUT, "Usage: prod-doctor [--strict-compose] [--file=PATH] [--verify-secret-rotation] [--secrets-dir=PATH] [--live] [--json]\n");
+        fwrite(
+            STDOUT,
+            "Usage: prod-doctor [--strict-compose] [--file=PATH] [--verify-secret-rotation] [--secrets-dir=PATH] "
+            ."[--verify-fpm-qualification=PATH] [--fpm-conf=PATH] [--fpm-max-requests=N] "
+            ."[--expected-platform=P] [--expected-image-digest=D] [--expected-tenant-ref=R] [--expected-host-primitive=H] "
+            ."[--live] [--json]\n",
+        );
         exit(0);
     } else {
         fwrite(STDERR, "Unknown argument: {$arg}\n");
@@ -47,21 +74,29 @@ foreach (array_slice($argv, 1) as $arg) {
 $errors = [];
 $checks = [];
 
-// 1. Run canonical compose-prod --check
-$composeArgs = [PHP_BINARY, $repoRoot.'/tools/bin/compose-prod', '--check'];
-if ($composeFileOverride !== null) {
-    $composeArgs[] = '--file='.$composeFileOverride;
-}
-if ($configJsonOverride !== null) {
-    $composeArgs[] = '--config-json='.$configJsonOverride;
-}
-$composeCheck = runCmd($composeArgs, $repoRoot);
-$checks['compose_prod'] = $composeCheck['code'] === 0;
-if ($composeCheck['code'] !== 0) {
-    $errors[] = 'compose-prod --check failed: '.trim($composeCheck['stderr'] ?: $composeCheck['stdout']);
+$fpmOnlyMode = (
+    $verifyFpmQualification !== null
+    || $fpmConfOverride !== null
+    || $fpmMaxRequestsOverride !== null
+) && !$strictCompose && !$liveCheck && $composeFileOverride === null && $configJsonOverride === null;
+
+// 1. Run canonical compose-prod --check (unless running targeted FPM qualification admission check)
+if (!$fpmOnlyMode) {
+    $composeArgs = [PHP_BINARY, $repoRoot.'/tools/bin/compose-prod', '--check'];
+    if ($composeFileOverride !== null) {
+        $composeArgs[] = '--file='.$composeFileOverride;
+    }
+    if ($configJsonOverride !== null) {
+        $composeArgs[] = '--config-json='.$configJsonOverride;
+    }
+    $composeCheck = runCmd($composeArgs, $repoRoot);
+    $checks['compose_prod'] = $composeCheck['code'] === 0;
+    if ($composeCheck['code'] !== 0) {
+        $errors[] = 'compose-prod --check failed: '.trim($composeCheck['stderr'] ?: $composeCheck['stdout']);
+    }
 }
 
-// 2. Verify Dockerfiles, 7 canonical stages, PHP ini, FPM template, Nginx internal location, init-storage, SeaweedFS
+// 2. Verify Dockerfiles, 7 canonical stages, PHP ini, FPM template & entrypoint, Nginx internal location, init-storage, SeaweedFS
 $checks['sidecar_dockerfiles'] = true;
 foreach ([
     'docker/sidecars/vaulter-collab-hub.Dockerfile',
@@ -92,6 +127,8 @@ foreach ([
     'AS cell-files-heavy',
     'AS dev-tools',
     'fetch-verified-artifact.sh',
+    'fpm-entrypoint.sh',
+    'FPM_POOL_PROFILE=strict-1',
     '--classmap-authoritative',
     'opcache.file_cache_read_only=0',
     'process_control_timeout = 25s',
@@ -108,6 +145,10 @@ foreach ([
         $errors[] = "docker/app.Dockerfile missing required directive/stage: {$needle}";
     }
 }
+if (str_contains($appDockerfile, 'PoisonQualificationController') || str_contains($appDockerfile, 'docker/qualification')) {
+    $appDockerfileOk = false;
+    $errors[] = 'docker/app.Dockerfile must NEVER include qualification overlay or PoisonQualificationController (E11.2).';
+}
 preg_match_all('/^FROM\s+/m', $appDockerfile, $fromMatches);
 $checks['app_dockerfile_stages'] = count($fromMatches[0] ?? []);
 if (count($fromMatches[0] ?? []) !== 7) {
@@ -115,7 +156,47 @@ if (count($fromMatches[0] ?? []) !== 7) {
     $errors[] = sprintf('docker/app.Dockerfile must define exactly 7 stages, found %d.', count($fromMatches[0] ?? []));
 }
 
-// Two-stage CF-20 pm.max_requests check: allow 1 (pre-FpmPoisonReplacementTest) or [950..1050] (post-qualification)
+$fpmEntrypointPath = $repoRoot.'/docker/php/fpm-entrypoint.sh';
+$fpmEntrypointRaw = is_file($fpmEntrypointPath) ? (string) file_get_contents($fpmEntrypointPath) : '';
+$fpmEntrypointOk = is_file($fpmEntrypointPath)
+    && is_executable($fpmEntrypointPath)
+    && str_contains($fpmEntrypointRaw, 'strict-1')
+    && str_contains($fpmEntrypointRaw, 'qualified-reuse')
+    && str_contains($fpmEntrypointRaw, 'random_int(950, 1050)')
+    && str_contains($fpmEntrypointRaw, 'php-fpm -y');
+$checks['fpm_entrypoint'] = $fpmEntrypointOk;
+if (!$fpmEntrypointOk) {
+    $appDockerfileOk = false;
+    $errors[] = 'docker/php/fpm-entrypoint.sh must exist, be executable, enforce strict-1/qualified-reuse, jitter [950..1050], and run php-fpm -tt.';
+}
+
+// Strict two-stage CF-20 / ADR-N36 / E11.2 pm.max_requests & qualification admission gate
+$expectedTuple = resolveExpectedFpmQualificationTuple(
+    $repoRoot,
+    $expectedPlatformOverride,
+    $expectedImageDigestOverride,
+    $expectedTenantRefOverride,
+    $expectedHostPrimitiveOverride,
+);
+$fpmGate = evaluateFpmMaxRequestsAdmission(
+    $repoRoot,
+    $expectedTuple,
+    $verifyFpmQualification,
+    $fpmConfOverride,
+    $fpmMaxRequestsOverride,
+);
+$checks['pm_max_requests'] = $fpmGate['pm_max_requests'];
+$checks['fpm_tt_verified'] = $fpmGate['fpm_tt_verified'];
+$checks['fpm_admission_mode'] = $fpmGate['mode'];
+$checks['fpm_qualification'] = $fpmGate['qualification'];
+if (!$fpmGate['ok']) {
+    $appDockerfileOk = false;
+    foreach ($fpmGate['errors'] as $fpmErr) {
+        $errors[] = $fpmErr;
+    }
+}
+$checks['app_dockerfile'] = $appDockerfileOk;
+
 $fpmPoolSources = $appDockerfile;
 foreach (array_merge(
     glob($repoRoot.'/docker/php/*.conf') ?: [],
@@ -123,20 +204,6 @@ foreach (array_merge(
 ) as $confPath) {
     $fpmPoolSources .= "\n".(string) @file_get_contents($confPath);
 }
-if (preg_match('/pm\.max_requests\s*=\s*(?:\$\{FPM_EFFECTIVE_MAX_REQUESTS:-(\d+)\}|(\d+))/', $fpmPoolSources, $pmMatch) === 1) {
-    $pmMaxRequests = (int) ($pmMatch[1] !== '' ? $pmMatch[1] : $pmMatch[2]);
-    $pmValid = $pmMaxRequests === 1 || ($pmMaxRequests >= 950 && $pmMaxRequests <= 1050);
-    $checks['pm_max_requests'] = $pmMaxRequests;
-    if (!$pmValid) {
-        $appDockerfileOk = false;
-        $errors[] = "pm.max_requests={$pmMaxRequests} must be 1 (stage-1 CF-20) or in [950..1050] (stage-2 CF-20).";
-    }
-} else {
-    $checks['pm_max_requests'] = null;
-    $appDockerfileOk = false;
-    $errors[] = 'Missing pm.max_requests directive in docker/app.Dockerfile or docker/php/*.conf* (CF-20).';
-}
-$checks['app_dockerfile'] = $appDockerfileOk;
 
 $dockerfileTargetsPhp86 = preg_match('/php:8\.6|php@sha256:[0-9a-f]{64}/i', $appDockerfile) === 1;
 $phpVersionOk = PHP_VERSION_ID >= 80600 && $dockerfileTargetsPhp86;
@@ -173,18 +240,24 @@ if ($strictCompose && !$uploadProgressDisabled) {
 }
 
 $hygieneClassExists = is_file($repoRoot.'/packages/runtime/src/ConnectionHygiene.php')
-    || is_file($repoRoot.'/packages/runtime/src/Http/ConnectionHygieneMiddleware.php');
+    && is_file($repoRoot.'/packages/runtime/src/Fpm/FpmChildHygieneGuard.php')
+    && is_file($repoRoot.'/packages/runtime/src/Observability/OtelPiiRedactor.php');
 $runtimeProviderSource = (string) @file_get_contents($repoRoot.'/packages/runtime/src/RuntimeServiceProvider.php');
 $hygieneWired = $hygieneClassExists
-    && (str_contains($runtimeProviderSource, 'ConnectionHygiene') || str_contains($runtimeProviderSource, 'ConnectionHygieneMiddleware'));
+    && str_contains($runtimeProviderSource, 'ConnectionHygiene')
+    && str_contains($runtimeProviderSource, 'FpmChildHygieneGuard')
+    && str_contains($runtimeProviderSource, 'OtelPiiRedactor');
 $checks['connection_hygiene'] = $hygieneWired;
 if (!$hygieneWired) {
-    $errors[] = 'ConnectionHygiene / ConnectionHygieneMiddleware must be present and registered in packages/runtime.';
+    $errors[] = 'ConnectionHygiene, FpmChildHygieneGuard, and OtelPiiRedactor must be present and registered in packages/runtime.';
 }
 
 $nginxDefault = (string) @file_get_contents($repoRoot.'/docker/nginx/default.conf');
 if (preg_match('/location\s+\^~\s+\/_internal_files\/\s*\{[^}]*internal;[^}]*Cache-Control\s+"private,\s*no-store"\s+always;[^}]*disable_symlinks\s+on;/s', $nginxDefault) !== 1) {
     $errors[] = 'docker/nginx/default.conf missing hardened location ^~ /_internal_files/ block (S12).';
+}
+if (str_contains($nginxDefault, '/__qual/fpm-probe')) {
+    $errors[] = 'docker/nginx/default.conf must NEVER expose qualification route /__qual/fpm-probe in production.';
 }
 
 $initStorage = (string) @file_get_contents($repoRoot.'/docker/scripts/init-storage.php');
@@ -371,9 +444,9 @@ if ($verifySecretRotation) {
     }
 }
 
-// 6. Optional live Compose checks
+// 6. Optional live Compose checks (including live FPM master php-fpm -tt & pm.max_requests admission)
 if ($liveCheck) {
-    $liveChecks = runLiveComposeChecks($repoRoot);
+    $liveChecks = runLiveComposeChecks($repoRoot, $expectedTuple, $verifyFpmQualification);
     $checks['live'] = $liveChecks;
     foreach ($liveChecks['errors'] as $liveErr) {
         $errors[] = $liveErr;
@@ -394,6 +467,423 @@ if ($jsonOutput) {
 }
 
 exit($ok ? 0 : 1);
+
+/**
+ * Resolves the canonical 5-tuple binding for FPM Stage B qualification receipts:
+ * (platform, image_digest, axiomasoft_tenant_ref, pool_template_sha256, host_primitive).
+ *
+ * @return array{
+ *   platform: string,
+ *   image_digest: string,
+ *   axiomasoft_tenant_ref: string,
+ *   pool_template_sha256: string,
+ *   host_primitive: string
+ * }
+ */
+function resolveExpectedFpmQualificationTuple(
+    string $repoRoot,
+    ?string $platformOverride,
+    ?string $imageDigestOverride,
+    ?string $tenantRefOverride,
+    ?string $hostPrimitiveOverride,
+): array {
+    $arch = match (php_uname('m')) {
+        'x86_64', 'amd64' => 'amd64',
+        'aarch64', 'arm64' => 'arm64',
+        default => php_uname('m'),
+    };
+    $detectedPlatform = strtolower(PHP_OS_FAMILY === 'Linux' ? 'linux' : PHP_OS_FAMILY).'/'.$arch;
+    $envPlatform = getenv('FPM_EXPECTED_PLATFORM');
+    $platform = $platformOverride
+        ?? (is_string($envPlatform) && $envPlatform !== '' ? $envPlatform : $detectedPlatform);
+
+    $envDigest = getenv('FPM_EXPECTED_IMAGE_DIGEST');
+    $envCellDigest = getenv('CELL_SLIM_IMAGE_DIGEST');
+    $imageDigest = $imageDigestOverride
+        ?? (is_string($envDigest) && $envDigest !== '' ? $envDigest : null)
+        ?? (is_string($envCellDigest) && $envCellDigest !== '' ? $envCellDigest : null)
+        ?? '';
+    if ($imageDigest === '') {
+        $lockRaw = @file_get_contents($repoRoot.'/docker/artifacts.lock');
+        $lock = is_string($lockRaw) ? json_decode($lockRaw, true) : null;
+        if (is_array($lock)) {
+            $platDigest = $lock['images']['php_fpm_base']['platform_digests'][$platform]
+                ?? $lock['images']['php_fpm_base']['index_digest']
+                ?? '';
+            if (is_string($platDigest)) {
+                $imageDigest = $platDigest;
+            }
+        }
+    }
+
+    $envTenantRef = getenv('FPM_EXPECTED_TENANT_REF');
+    $tenantRef = $tenantRefOverride
+        ?? (is_string($envTenantRef) && $envTenantRef !== '' ? $envTenantRef : null)
+        ?? resolveLockedTenantRef($repoRoot);
+
+    $templatePath = $repoRoot.'/docker/php/fpm-pool.conf.tmpl';
+    $poolTemplateSha = is_file($templatePath) ? (hash_file('sha256', $templatePath) ?: '') : '';
+
+    $envPrimitive = getenv('FPM_EXPECTED_HOST_PRIMITIVE');
+    $hostPrimitive = $hostPrimitiveOverride
+        ?? (is_string($envPrimitive) && $envPrimitive !== '' ? $envPrimitive : 'fpm-fcgi:posix_kill(SIGKILL)');
+
+    return [
+        'platform' => $platform,
+        'image_digest' => $imageDigest,
+        'axiomasoft_tenant_ref' => $tenantRef,
+        'pool_template_sha256' => $poolTemplateSha,
+        'host_primitive' => $hostPrimitive,
+    ];
+}
+
+function resolveLockedTenantRef(string $repoRoot): string
+{
+    $lockPath = $repoRoot.'/apps/crm/composer.lock';
+    if (!is_file($lockPath)) {
+        return '';
+    }
+    $decoded = json_decode((string) file_get_contents($lockPath), true);
+    if (!is_array($decoded) || !is_array($decoded['packages'] ?? null)) {
+        return '';
+    }
+
+    $core = null;
+    $laravel = null;
+    foreach ($decoded['packages'] as $pkg) {
+        if (!is_array($pkg)) {
+            continue;
+        }
+        $name = $pkg['name'] ?? null;
+        $ver = is_string($pkg['version'] ?? null) ? $pkg['version'] : '';
+        $ref = is_string($pkg['dist']['reference'] ?? null)
+            ? $pkg['dist']['reference']
+            : (is_string($pkg['source']['reference'] ?? null) ? $pkg['source']['reference'] : '');
+        if ($name === 'axiomasoft/tenant') {
+            $core = "axiomasoft/tenant@{$ver}:{$ref}";
+        } elseif ($name === 'axiomasoft/tenant-laravel') {
+            $laravel = "tenant-laravel@{$ver}:{$ref}";
+        }
+    }
+
+    if ($core === null || $laravel === null) {
+        return '';
+    }
+
+    return $core.'+'.$laravel;
+}
+
+/**
+ * Evaluates the strict two-state CF-20 / E11.2 pm.max_requests admission gate.
+ *
+ * @param array{platform: string, image_digest: string, axiomasoft_tenant_ref: string, pool_template_sha256: string, host_primitive: string} $expectedTuple
+ * @return array{ok: bool, mode: string, pm_max_requests: ?int, fpm_tt_verified: bool, qualification: array<string, mixed>, errors: list<string>}
+ */
+function evaluateFpmMaxRequestsAdmission(
+    string $repoRoot,
+    array $expectedTuple,
+    ?string $receiptPath,
+    ?string $fpmConfOverride,
+    ?string $fpmMaxRequestsOverride,
+): array {
+    $errors = [];
+    $qualificationMeta = ['receipt_checked' => false, 'valid' => false];
+    $fpmTtVerified = false;
+    $effectiveMaxRequests = null;
+
+    // 1. Validate receipt if explicitly provided (or configured via FPM_QUALIFICATION_RECEIPT)
+    $envReceipt = getenv('FPM_QUALIFICATION_RECEIPT');
+    $effectiveReceiptPath = $receiptPath ?? (is_string($envReceipt) && $envReceipt !== '' ? $envReceipt : null);
+    $receiptResult = null;
+    if ($effectiveReceiptPath !== null) {
+        $receiptResult = validateFpmQualificationReceipt($effectiveReceiptPath, $expectedTuple);
+        $qualificationMeta = [
+            'receipt_checked' => true,
+            'receipt_path' => $effectiveReceiptPath,
+            'valid' => $receiptResult['ok'],
+            'expected_tuple' => $expectedTuple,
+        ];
+        if (!$receiptResult['ok'] && $receiptPath !== null) {
+            foreach ($receiptResult['errors'] as $rErr) {
+                $errors[] = $rErr;
+            }
+        }
+    }
+
+    // 2. Determine real pm.max_requests from php-fpm -tt, explicit override, receipt, or rendered pool template
+    if ($fpmConfOverride !== null) {
+        if (!is_file($fpmConfOverride)) {
+            $errors[] = "FPM config file not found: {$fpmConfOverride}";
+        } else {
+            $tt = readPmMaxRequestsFromFpmTt($fpmConfOverride, $repoRoot);
+            $fpmTtVerified = $tt['ok'];
+            $effectiveMaxRequests = $tt['pm_max_requests'];
+            if (!$tt['ok'] || $effectiveMaxRequests === null) {
+                $errors[] = 'php-fpm -tt failed to validate effective FPM pool config: '.trim($tt['output']);
+            }
+        }
+    } elseif ($fpmMaxRequestsOverride !== null) {
+        if (preg_match('/\A\d+\z/', trim($fpmMaxRequestsOverride)) !== 1) {
+            $errors[] = "Invalid --fpm-max-requests value: {$fpmMaxRequestsOverride}";
+        } else {
+            $effectiveMaxRequests = (int) trim($fpmMaxRequestsOverride);
+            $renderedCheck = verifyRenderedTemplateWithFpmTt($repoRoot, $effectiveMaxRequests);
+            $fpmTtVerified = $renderedCheck['verified'];
+            if ($renderedCheck['ran'] && !$renderedCheck['verified']) {
+                $errors[] = 'php-fpm -tt rejected rendered FPM pool config: '.trim($renderedCheck['output']);
+            }
+        }
+    } elseif ($receiptPath !== null && $receiptResult !== null && $receiptResult['effective_pm_max_requests'] !== null) {
+        $effectiveMaxRequests = $receiptResult['effective_pm_max_requests'];
+        $renderedCheck = verifyRenderedTemplateWithFpmTt($repoRoot, $effectiveMaxRequests);
+        $fpmTtVerified = $renderedCheck['verified'];
+        if ($renderedCheck['ran'] && !$renderedCheck['verified']) {
+            $errors[] = 'php-fpm -tt rejected rendered FPM pool config for qualified reuse: '.trim($renderedCheck['output']);
+        }
+    } else {
+        $templatePath = $repoRoot.'/docker/php/fpm-pool.conf.tmpl';
+        $templateRaw = is_file($templatePath) ? (string) file_get_contents($templatePath) : '';
+        $envMax = getenv('FPM_EFFECTIVE_MAX_REQUESTS');
+        if (is_string($envMax) && $envMax !== '' && preg_match('/\A\d+\z/', trim($envMax)) === 1) {
+            $effectiveMaxRequests = (int) trim($envMax);
+        } elseif (preg_match('/pm\.max_requests\s*=\s*(?:\$\{FPM_EFFECTIVE_MAX_REQUESTS:-(\d+)\}|(\d+))/', $templateRaw, $m) === 1) {
+            $effectiveMaxRequests = (int) ($m[1] !== '' ? $m[1] : $m[2]);
+        }
+
+        if ($effectiveMaxRequests === null) {
+            $errors[] = 'Missing pm.max_requests directive in docker/php/fpm-pool.conf.tmpl (CF-20).';
+        } else {
+            $renderedCheck = verifyRenderedTemplateWithFpmTt($repoRoot, $effectiveMaxRequests);
+            $fpmTtVerified = $renderedCheck['verified'];
+            if ($renderedCheck['ran'] && !$renderedCheck['verified']) {
+                $errors[] = 'php-fpm -tt rejected rendered FPM pool template: '.trim($renderedCheck['output']);
+            } elseif ($renderedCheck['pm_max_requests'] !== null) {
+                $effectiveMaxRequests = $renderedCheck['pm_max_requests'];
+            }
+        }
+    }
+
+    // 3. Enforce strict two-state admission policy
+    $mode = 'rejected';
+    if ($effectiveMaxRequests === 1) {
+        $mode = 'strict-1';
+    } elseif ($effectiveMaxRequests !== null && $effectiveMaxRequests >= 950 && $effectiveMaxRequests <= 1050) {
+        if ($receiptResult === null) {
+            $errors[] = sprintf(
+                'pm.max_requests=%d (reuse range 950..1050) DENIED without a valid Stage B fpm-qualification.json receipt (CF-20 / ADR-N36).',
+                $effectiveMaxRequests,
+            );
+        } elseif (!$receiptResult['ok']) {
+            if ($receiptPath === null) {
+                foreach ($receiptResult['errors'] as $rErr) {
+                    $errors[] = $rErr;
+                }
+            }
+            $errors[] = sprintf(
+                'pm.max_requests=%d DENIED: Stage B fpm-qualification.json failed cryptographic 5-tuple admission.',
+                $effectiveMaxRequests,
+            );
+        } else {
+            $mode = 'qualified-reuse';
+        }
+    } elseif ($effectiveMaxRequests !== null) {
+        $errors[] = sprintf(
+            'pm.max_requests=%d DENIED: only 1 (strict-1) or [950..1050] with valid Stage B qualification receipt are permitted (CF-20).',
+            $effectiveMaxRequests,
+        );
+    }
+
+    return [
+        'ok' => $errors === [],
+        'mode' => $errors === [] ? $mode : 'rejected',
+        'pm_max_requests' => $effectiveMaxRequests,
+        'fpm_tt_verified' => $fpmTtVerified,
+        'qualification' => $qualificationMeta,
+        'errors' => $errors,
+    ];
+}
+
+/**
+ * Validates fpm-qualification.json against Stage A/B proofs, A/B benchmarks, and exact 5-tuple binding.
+ *
+ * @param array{platform: string, image_digest: string, axiomasoft_tenant_ref: string, pool_template_sha256: string, host_primitive: string} $expectedTuple
+ * @return array{ok: bool, errors: list<string>, effective_pm_max_requests: ?int}
+ */
+function validateFpmQualificationReceipt(string $receiptPath, array $expectedTuple): array
+{
+    $errors = [];
+    if (!is_file($receiptPath)) {
+        return ['ok' => false, 'errors' => ["FPM qualification receipt not found: {$receiptPath}"], 'effective_pm_max_requests' => null];
+    }
+
+    $raw = file_get_contents($receiptPath);
+    $doc = is_string($raw) ? json_decode($raw, true) : null;
+    if (!is_array($doc)) {
+        return ['ok' => false, 'errors' => ["FPM qualification receipt is not valid JSON: {$receiptPath}"], 'effective_pm_max_requests' => null];
+    }
+
+    $stageA = $doc['stage_a'] ?? null;
+    if (!is_array($stageA) || ($stageA['passed'] ?? false) !== true) {
+        $errors[] = 'Qualification receipt stage_a.passed must be true.';
+    }
+
+    $stageB = $doc['stage_b'] ?? null;
+    $effectiveMax = null;
+    if (!is_array($stageB)) {
+        $errors[] = 'Qualification receipt missing stage_b evidence object.';
+    } else {
+        if (($stageB['passed'] ?? false) !== true) {
+            $errors[] = 'Qualification receipt stage_b.passed must be true.';
+        }
+        if (($stageB['poisoned_pid_terminated'] ?? false) !== true) {
+            $errors[] = 'Qualification receipt stage_b.poisoned_pid_terminated must be true.';
+        }
+        if (($stageB['master_pid_preserved'] ?? false) !== true) {
+            $errors[] = 'Qualification receipt stage_b.master_pid_preserved must be true.';
+        }
+        if (($stageB['post_poison_effect_count'] ?? -1) !== 0) {
+            $errors[] = 'Qualification receipt stage_b.post_poison_effect_count must be 0.';
+        }
+        if (($stageB['pm_max_children'] ?? 0) !== 1) {
+            $errors[] = 'Qualification receipt stage_b.pm_max_children must be 1.';
+        }
+        $stageBMax = $stageB['effective_pm_max_requests'] ?? null;
+        if (!is_int($stageBMax) || $stageBMax < 950 || $stageBMax > 1050) {
+            $errors[] = 'Qualification receipt stage_b.effective_pm_max_requests must be an integer in [950..1050].';
+        } else {
+            $effectiveMax = $stageBMax;
+        }
+    }
+
+    $bench = $doc['benchmarks'] ?? null;
+    if (
+        !is_array($bench)
+        || !is_array($bench['stage_a'] ?? null)
+        || !is_array($bench['stage_b'] ?? null)
+        || !is_numeric($bench['stage_a']['p95_ms'] ?? null)
+        || (float) $bench['stage_a']['p95_ms'] <= 0.0
+        || !is_numeric($bench['stage_b']['p95_ms'] ?? null)
+        || (float) $bench['stage_b']['p95_ms'] <= 0.0
+    ) {
+        $errors[] = 'Qualification receipt must include positive measured benchmarks for stage_a and stage_b (S18).';
+    }
+
+    $zeroDigest = 'sha256:'.str_repeat('0', 64);
+    $receiptDigest = $doc['image_digest'] ?? null;
+    if (!is_string($receiptDigest) || preg_match('/\Asha256:[0-9a-f]{64}\z/', $receiptDigest) !== 1 || hash_equals($zeroDigest, $receiptDigest)) {
+        $errors[] = 'Qualification receipt image_digest is missing, malformed, or zero-filled.';
+    }
+
+    foreach (['platform', 'image_digest', 'axiomasoft_tenant_ref', 'pool_template_sha256', 'host_primitive'] as $field) {
+        $actual = $doc[$field] ?? null;
+        $expected = $expectedTuple[$field];
+        if (!is_string($actual) || trim($actual) === '') {
+            $errors[] = "Qualification receipt missing required binding field '{$field}'.";
+            continue;
+        }
+        if ($expected === '') {
+            $errors[] = "Unable to resolve expected '{$field}' for cryptographic qualification admission (fail-closed).";
+            continue;
+        }
+        if (!hash_equals($expected, $actual)) {
+            $errors[] = sprintf(
+                "Qualification receipt binding mismatch for '%s': expected '%s', got '%s'.",
+                $field,
+                $expected,
+                $actual,
+            );
+        }
+    }
+
+    return [
+        'ok' => $errors === [],
+        'errors' => $errors,
+        'effective_pm_max_requests' => $effectiveMax,
+    ];
+}
+
+function findPhpFpmBinary(): ?string
+{
+    foreach (['/usr/local/sbin/php-fpm', '/usr/sbin/php-fpm', '/usr/bin/php-fpm'] as $candidate) {
+        if (is_file($candidate) && is_executable($candidate)) {
+            return $candidate;
+        }
+    }
+
+    return null;
+}
+
+/**
+ * @return array{ok: bool, pm_max_requests: ?int, pm_max_children: ?int, output: string}
+ */
+function readPmMaxRequestsFromFpmTt(string $fpmConfPath, string $repoRoot): array
+{
+    $bin = findPhpFpmBinary();
+    if ($bin === null) {
+        return ['ok' => false, 'pm_max_requests' => null, 'pm_max_children' => null, 'output' => 'php-fpm binary not found'];
+    }
+
+    $res = runCmd([$bin, '-y', $fpmConfPath, '-tt'], $repoRoot);
+    $combined = $res['stdout']."\n".$res['stderr'];
+    $maxReq = preg_match('/\bpm\.max_requests\s*=\s*(\d+)/', $combined, $m1) === 1 ? (int) $m1[1] : null;
+    $maxChild = preg_match('/\bpm\.max_children\s*=\s*(\d+)/', $combined, $m2) === 1 ? (int) $m2[1] : null;
+
+    return [
+        'ok' => $res['code'] === 0 && $maxReq !== null,
+        'pm_max_requests' => $maxReq,
+        'pm_max_children' => $maxChild,
+        'output' => $combined,
+    ];
+}
+
+/**
+ * Renders docker/php/fpm-pool.conf.tmpl into a temp config and validates it with real `php-fpm -tt` when available.
+ *
+ * @return array{ran: bool, verified: bool, pm_max_requests: ?int, output: string}
+ */
+function verifyRenderedTemplateWithFpmTt(string $repoRoot, int $maxRequests): array
+{
+    $bin = findPhpFpmBinary();
+    $templatePath = $repoRoot.'/docker/php/fpm-pool.conf.tmpl';
+    if ($bin === null || !is_file($templatePath)) {
+        return ['ran' => false, 'verified' => false, 'pm_max_requests' => null, 'output' => ''];
+    }
+
+    $tmpDir = sys_get_temp_dir().'/prod-doctor-fpm-'.bin2hex(random_bytes(6));
+    mkdir($tmpDir, 0700, true);
+    $tmpConf = $tmpDir.'/fpm-effective.conf';
+    try {
+        $raw = (string) file_get_contents($templatePath);
+        $vars = [
+            'FPM_PID_FILE' => $tmpDir.'/php-fpm.pid',
+            'FPM_ERROR_LOG' => $tmpDir.'/php-fpm.log',
+            'FPM_LISTEN' => $tmpDir.'/www.sock',
+            'FPM_MAX_CHILDREN' => '1',
+            'FPM_START_SERVERS' => '1',
+            'FPM_MIN_SPARE_SERVERS' => '1',
+            'FPM_MAX_SPARE_SERVERS' => '1',
+            'FPM_EFFECTIVE_MAX_REQUESTS' => (string) $maxRequests,
+        ];
+        $rendered = (string) preg_replace_callback(
+            '/\$\{([A-Z0-9_]+)(?::-[^}]*)?\}/',
+            static fn (array $m): string => $vars[$m[1]] ?? $m[0],
+            $raw,
+        );
+        file_put_contents($tmpConf, $rendered);
+
+        $tt = readPmMaxRequestsFromFpmTt($tmpConf, $repoRoot);
+
+        return [
+            'ran' => true,
+            'verified' => $tt['ok'] && $tt['pm_max_requests'] === $maxRequests,
+            'pm_max_requests' => $tt['pm_max_requests'],
+            'output' => $tt['output'],
+        ];
+    } finally {
+        @unlink($tmpConf);
+        @rmdir($tmpDir);
+    }
+}
 
 /**
  * @return array{ok: bool, before_ino?: int, after_ino?: int, error?: string}
@@ -442,9 +932,10 @@ function verifyDirectorySecretRotation(): array
 }
 
 /**
- * @return array{errors: list<string>}
+ * @param array{platform: string, image_digest: string, axiomasoft_tenant_ref: string, pool_template_sha256: string, host_primitive: string} $expectedTuple
+ * @return array{errors: list<string>, live_pm_max_requests?: ?int}
  */
-function runLiveComposeChecks(string $repoRoot): array
+function runLiveComposeChecks(string $repoRoot, array $expectedTuple, ?string $receiptPath): array
 {
     $errs = [];
     $compose = ['docker', 'compose', '-f', $repoRoot.'/compose.prod.yaml', 'exec', '-T'];
@@ -457,10 +948,35 @@ function runLiveComposeChecks(string $repoRoot): array
     }
     $fpmTt = runCmd([
         ...$compose, 'crm-http', 'sh', '-ec',
-        'php-fpm -tt 2>&1 && php -r "exit(ini_get(\"serialize_precision\") === \"-1\" ? 0 : 1);"',
+        'conf=/tmp/fpm-pool-effective.conf; test -f "$conf" || conf=/usr/local/etc/php-fpm.conf; php-fpm -y "$conf" -tt 2>&1 && php -r "exit(ini_get(\"serialize_precision\") === \"-1\" ? 0 : 1);"',
     ], $repoRoot);
+    $liveMaxRequests = null;
     if ($fpmTt['code'] !== 0) {
         $errs[] = 'Live crm-http failed php-fpm -tt or serialize_precision=-1 check.';
+    } else {
+        $combined = $fpmTt['stdout']."\n".$fpmTt['stderr'];
+        if (preg_match('/\bpm\.max_requests\s*=\s*(\d+)/', $combined, $lm) === 1) {
+            $liveMaxRequests = (int) $lm[1];
+            if ($liveMaxRequests !== 1) {
+                if ($liveMaxRequests < 950 || $liveMaxRequests > 1050) {
+                    $errs[] = "Live crm-http pm.max_requests={$liveMaxRequests} is outside permitted {1} U [950..1050] (CF-20).";
+                } else {
+                    $liveReceiptPath = $receiptPath ?? (is_string(getenv('FPM_QUALIFICATION_RECEIPT')) ? getenv('FPM_QUALIFICATION_RECEIPT') : null);
+                    if ($liveReceiptPath === null || $liveReceiptPath === '') {
+                        $errs[] = "Live crm-http pm.max_requests={$liveMaxRequests} requires a verified Stage B fpm-qualification.json receipt.";
+                    } else {
+                        $ver = validateFpmQualificationReceipt($liveReceiptPath, $expectedTuple);
+                        if (!$ver['ok']) {
+                            foreach ($ver['errors'] as $ve) {
+                                $errs[] = 'Live crm-http qualification admission failed: '.$ve;
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            $errs[] = 'Could not read effective pm.max_requests from live crm-http php-fpm -tt output.';
+        }
     }
     $redis = runCmd([
         ...$compose, 'redis', 'redis-cli', '--raw', 'CONFIG', 'GET', 'maxmemory-policy', 'appendonly', 'appendfsync',
@@ -483,7 +999,7 @@ SH,
     if ($clam['code'] !== 0) {
         $errs[] = 'Live ClamAV failed its daemon configuration, certificate, or disk-backed storage checks.';
     }
-    return ['errors' => $errs];
+    return ['errors' => $errs, 'live_pm_max_requests' => $liveMaxRequests];
 }
 
 /**
