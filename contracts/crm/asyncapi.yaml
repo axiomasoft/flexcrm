@@ -1,0 +1,25 @@
+asyncapi: "2.6.0"
+info:
+  title: "Cell crm Event Contracts"
+  version: "1.0.0"
+  x-cell: "crm"
+  x-manifest-hash: "jcs-sha256-v1:9f6be927fe918e56f516889f2197fdbfda928d37afa5a7e73fc2c5acc0efb8bc"
+channels:
+  "commerce.quote.synced.v1":
+    subscribe:
+      operationId: "consume_commerce_quote_synced_v1"
+      x-consumers:
+        - consumer_name: "sales.quote_snapshot_sync"
+          module_slug: "sales"
+          handler_class: "FlexCrm\\Modules\\Sales\\Application\\Actions\\SyncDealQuoteSnapshotAction"
+          max_batch_size: 50
+          ordered_by_aggregate: true
+  "workflows.execution.completed.v1":
+    subscribe:
+      operationId: "consume_workflows_execution_completed_v1"
+      x-consumers:
+        - consumer_name: "sales.deal_won_finalize"
+          module_slug: "sales"
+          handler_class: "FlexCrm\\Modules\\Sales\\Application\\Actions\\FinalizeDealWonAction"
+          max_batch_size: 50
+          ordered_by_aggregate: true

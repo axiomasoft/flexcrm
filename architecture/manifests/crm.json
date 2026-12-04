@@ -1,0 +1,878 @@
+{
+    "$schema": "../schemas/service.schema.json",
+    "schema_version": 1,
+    "id": "crm",
+    "name": "FlexCRM Core Business & Verticals Cell",
+    "kind": "owner",
+    "runtime": {
+        "php": "^8.6",
+        "laravel": "^13.44",
+        "dont_discover": [
+            "*"
+        ],
+        "discover_events": false,
+        "packman_auto_load_migrations": false,
+        "fpm_pm_max_requests": 1,
+        "octane_forbidden": true,
+        "tenant_runtime_profile": "laravel-pg-database",
+        "redis_stores": {
+            "tenant_default": "redis-tenant",
+            "central": "redis-central",
+            "session": "redis-session"
+        }
+    },
+    "db": {
+        "plane": "tenant",
+        "database_pattern": "acc_<32hex>",
+        "template": "template_flexcrm_vN",
+        "postgres_version": 19,
+        "schemas": [
+            "org",
+            "access",
+            "crm",
+            "sales",
+            "tasks",
+            "smart_process",
+            "workflows",
+            "office_ops",
+            "calendar",
+            "attendance",
+            "commerce",
+            "mod",
+            "vert_construction"
+        ],
+        "search_path": "org,access,sales,crm,tasks,smart_process,workflows,calendar,attendance,office_ops,commerce,mod,vert_construction,ext,pg_temp",
+        "role_prefix": "crm_core",
+        "roles": {
+            "owner": "crm_core_owner",
+            "migrator": "crm_core_migrator",
+            "maintenance": "crm_core_maintenance",
+            "runtime": "crm_core_runtime",
+            "worker": "crm_core_worker"
+        },
+        "rls_posture": {
+            "default": "enable_and_force",
+            "session_gucs": [
+                "flexcrm.account_id",
+                "flexcrm.company_id",
+                "flexcrm.company_mode",
+                "flexcrm.visible_company_ids",
+                "flexcrm.actor_id",
+                "flexcrm.active_role_id"
+            ],
+            "schema_overrides": {
+                "commerce": {
+                    "host_tables": "tcom_*",
+                    "host_rls_mode": "enable_and_force",
+                    "vendor_tables": "cmz_*",
+                    "vendor_isolation": "host_join_tcom_company_stores"
+                },
+                "vert_construction": {
+                    "rls_mode": "enable_and_force",
+                    "additional_policies": [
+                        "restrictive_subcontractor_access"
+                    ]
+                }
+            }
+        }
+    },
+    "modules": [
+        "Organization",
+        "Access",
+        "Sales",
+        "Tasks",
+        "SmartProcesses",
+        "Workflows",
+        "Calendar",
+        "Attendance",
+        "Commerce",
+        "VerticalHost"
+    ],
+    "vertical_modules": [
+        "Construction"
+    ],
+    "processes": {
+        "http": {
+            "stack": "php-8.6-fpm-nginx",
+            "stop_signal": "SIGQUIT",
+            "stop_grace_period": "30s",
+            "process_control_timeout": "25s",
+            "health": {
+                "liveness": "/up",
+                "readiness": "/ready"
+            },
+            "read_only": true,
+            "cap_drop": [
+                "ALL"
+            ]
+        },
+        "worker": {
+            "stack": "php-8.6-cli",
+            "stop_signal": "SIGTERM",
+            "stop_grace_period": "35s",
+            "poison_respawn_exit_code": 75,
+            "queues": [
+                "crm",
+                "crm-timeline-backfill",
+                "tasks-wakeups",
+                "processes-runtime",
+                "calendar-sync",
+                "attendance-exports",
+                "vertical-construction",
+                "crm-outbox"
+            ],
+            "read_only": true,
+            "cap_drop": [
+                "ALL"
+            ]
+        },
+        "scheduler": {
+            "stack": "php-8.6-cli",
+            "stop_signal": "SIGTERM",
+            "stop_grace_period": "30s",
+            "commands": [
+                "tasks:wakeups:dispatch",
+                "crm:partitions:ensure",
+                "access:quotas:reconcile",
+                "outbox:reconcile"
+            ]
+        },
+        "console": {
+            "stack": "php-8.6-cli",
+            "stop_signal": "SIGTERM",
+            "commands": [
+                "crm:lead-mode:drain",
+                "org:seats:reconcile",
+                "verticals:verify-registry"
+            ]
+        }
+    },
+    "rest_prefixes": [
+        "/api/v1/auth/switch-role",
+        "/api/v1/org",
+        "/api/v1/access",
+        "/api/v1/crm",
+        "/api/v1/tasks",
+        "/api/v1/processes",
+        "/api/v1/smart-processes",
+        "/api/v1/views",
+        "/api/v1/commerce",
+        "/api/v1/calendars",
+        "/api/v1/calendar",
+        "/api/v1/public/booking",
+        "/caldav",
+        "/.well-known/caldav",
+        "/api/v1/attendance",
+        "/api/v1/verticals",
+        "/api/v1/exports",
+        "/api/v1/apps/construction",
+        "/api/v1/sales"
+    ],
+    "wire_prefixes": [
+        "/internal/v1/org",
+        "/internal/v1/access",
+        "/internal/v1/crm",
+        "/internal/v1/tasks",
+        "/internal/v1/processes",
+        "/internal/v1/entities",
+        "/internal/v1/sales"
+    ],
+    "provides": {
+        "http": [
+            "crm.access.evaluate",
+            "crm.access.check_batch",
+            "crm.access.fetch_entity_snapshot",
+            "crm.org.get_company_tree",
+            "crm.org.get_user_org_context",
+            "crm.crm.search_entities",
+            "crm.crm.get_entity_summary",
+            "crm.crm.get_timeline",
+            "crm.crm.check_duplicates",
+            "crm.crm.get_analytics",
+            "crm.crm.create_request",
+            "crm.crm.append_timeline_entry",
+            "crm.crm.create_activity",
+            "crm.crm.convert_request",
+            "crm.crm.convert_lead",
+            "crm.crm.move_deal_stage",
+            "crm.crm.update_deal_items",
+            "crm.crm.attach_quote_items",
+            "crm.crm.merge_entities",
+            "crm.crm.claim_conversation",
+            "crm.crm.resolve_inbound_conversation",
+            "crm.tasks.create_from_template",
+            "crm.tasks.trigger_approval_chain",
+            "crm.processes.signal_instance",
+            "crm.entities.exists_batch",
+            "sales.activities.log",
+            "sales.analytics.get_pipeline",
+            "sales.companies.upsert",
+            "sales.contacts.upsert",
+            "sales.conversations.ingest_wire",
+            "sales.counterparties.find_duplicates",
+            "sales.counterparties.search",
+            "sales.deal.move_stage",
+            "sales.deals.create",
+            "sales.deals.search",
+            "sales.deals.update",
+            "sales.entities.get_card",
+            "sales.entities.link",
+            "sales.entities.merge",
+            "sales.leads.convert",
+            "sales.leads.create",
+            "sales.leads.search",
+            "sales.marketing.record_consent",
+            "sales.pipelines.list",
+            "sales.requests.create",
+            "sales.requests.qualify",
+            "sales.requests.search",
+            "sales.timeline.list"
+        ],
+        "events": [
+            "org.company.created",
+            "org.company.updated",
+            "org.company.archived",
+            "org.department.created",
+            "org.department.moved",
+            "org.department.archived",
+            "org.department_member.added",
+            "org.department_member.role_changed",
+            "org.department_member.removed",
+            "org.user.activated",
+            "org.user.deactivated",
+            "access.active_role.switched",
+            "access.role.created",
+            "access.role.updated",
+            "access.role.archived",
+            "access.assignment.granted",
+            "access.assignment.revoked",
+            "access.acl.changed",
+            "crm.company.created",
+            "crm.company.updated",
+            "crm.company.archived",
+            "crm.company.merged",
+            "crm.contact.created",
+            "crm.contact.updated",
+            "crm.contact.archived",
+            "crm.contact.merged",
+            "crm.request.created",
+            "crm.request.updated",
+            "crm.request.archived",
+            "crm.request.converted",
+            "crm.lead.created",
+            "crm.lead.updated",
+            "crm.lead.archived",
+            "crm.lead.converted",
+            "crm.deal.created",
+            "crm.deal.updated",
+            "crm.deal.archived",
+            "crm.deal.stage_changed",
+            "crm.deal.won",
+            "crm.deal.lost",
+            "crm.deal.acl_changed",
+            "crm.deal.owner_changed",
+            "crm.activity.created",
+            "crm.activity.completed",
+            "crm.record.deleted",
+            "crm.timeline.backfill_requested",
+            "crm.lead_mode.batch_convert_requested",
+            "tsk.task.created",
+            "tsk.task.assigned",
+            "tsk.task.status_changed",
+            "tsk.task.submitted_for_review",
+            "tsk.task.accepted",
+            "tsk.task.rejected",
+            "tsk.task.completed",
+            "tsk.task.overdue",
+            "tsk.task.deleted",
+            "tsk.timelog.added",
+            "tsk.timelog.updated",
+            "tsk.timelog.deleted",
+            "tsk.coassignee.added",
+            "tsk.coassignee.removed",
+            "tsk.dependency.linked",
+            "tsk.dependency.unlinked",
+            "tsk.recurrence.instance_created",
+            "proc.draft.saved",
+            "proc.version.published",
+            "proc.instance.started",
+            "proc.instance.completed",
+            "proc.instance.cancelled",
+            "proc.approval.assigned",
+            "proc.approval.decided",
+            "proc.approval.rerouted",
+            "proc.incident.opened",
+            "sp.record.created",
+            "sp.record.updated",
+            "sp.record.stage_changed",
+            "sp.record.deleted",
+            "core.saved_view.created",
+            "core.saved_view.updated",
+            "core.saved_view.deleted",
+            "commerce.quote.requested",
+            "commerce.quote.staged",
+            "commerce.quote.approved",
+            "commerce.quote.converted",
+            "commerce.order.placed",
+            "commerce.order.paid",
+            "commerce.order.fulfilled",
+            "commerce.order.changed",
+            "cal.event.created",
+            "cal.event.updated",
+            "cal.event.cancelled",
+            "cal.attendee.invited",
+            "cal.attendee.responded",
+            "cal.resource.booked",
+            "cal.resource.booking_released",
+            "cal.reminder.fired",
+            "cal.sync.completed",
+            "cal.sync.failed",
+            "att.day.started",
+            "att.day.paused",
+            "att.day.resumed",
+            "att.day.stopped",
+            "att.day.auto_closed",
+            "att.day.confirmed",
+            "att.day.rejected",
+            "att.correction.requested",
+            "att.correction.approved",
+            "att.correction.rejected",
+            "att.absence.requested",
+            "att.absence.approved",
+            "att.absence.rejected",
+            "att.timesheet.locked",
+            "vert.module.enabled",
+            "vert.module.disabled",
+            "vert.module.upgraded",
+            "vert.module.purged",
+            "cns.object.created",
+            "cns.object.status_changed",
+            "cns.object.acl_changed",
+            "cns.request.submitted",
+            "cns.request.approved",
+            "cns.request.rejected",
+            "cns.work_order.issued",
+            "cns.work_order.accepted",
+            "cns.estimate.validated",
+            "cns.estimate.approved",
+            "cns.ks_act.generated",
+            "cns.ks_act.signed",
+            "cns.external_submission.authorized",
+            "cns.external_submission.accepted",
+            "cns.external_submission.rejected",
+            "cns.external_submission.unknown_reconcile"
+        ],
+        "mcp_modules": [
+            "org",
+            "access",
+            "crm",
+            "tasks",
+            "proc",
+            "sp",
+            "commerce",
+            "cal",
+            "att",
+            "construction",
+            "sales"
+        ]
+    },
+    "consumes": {
+        "http": [
+            "cp.entitlements.get_signed_snapshot",
+            "cp.entitlements.sync_snapshot",
+            "cp.entitlements.assign_vertical_slot",
+            "cp.quotas.acquire_seat",
+            "cp.quotas.release_seat",
+            "cp.quotas.acquire_capacity",
+            "cp.quotas.release_capacity",
+            "cp.identity.fetch_profile",
+            "cp.identity.revoke_membership",
+            "cp.identity.issue_invitation",
+            "files.drives.ensure_entity_drive",
+            "files.acl.bump_permission_version",
+            "files.templates.render_from_snapshot",
+            "files.legal_hold.place",
+            "files.legal_hold.evaluate_batch",
+            "files.entities.exists_batch",
+            "comms.comms.ensure_entity_channel",
+            "comms.comms.revoke_entity_channel_access",
+            "comms.comms.append_audit_record",
+            "comms.comms.dispatch_notification_batch",
+            "comms.comms.erase_subject_data",
+            "comms.comms.entities_exists_batch",
+            "ai.construction_ai.analyze_smeta_421pr",
+            "ai.construction_ai.propose_smeta_repair",
+            "ai.proxyma.execute_submission",
+            "ai.proxyma.reconcile_submission"
+        ],
+        "events": [
+            "tenancy.account.suspended",
+            "identity.membership.revoked",
+            "identity.profile.synced",
+            "entitlements.policy_epoch.bumped",
+            "entitlements.slot.activated",
+            "entitlements.slot.suspended",
+            "vaulter.sheets.projection_ready",
+            "files.render.completed",
+            "files.render.failed",
+            "comms.message.pinned_to_timeline"
+        ]
+    },
+    "axioma_packages": [
+        "axiomasoft/packman",
+        "axiomasoft/packman-modules",
+        "axiomasoft/packman-panels",
+        "axiomasoft/packman-plugins",
+        "axiomasoft/packman-schema",
+        "axiomasoft/tenant",
+        "axiomasoft/tenant-laravel",
+        "axiomasoft/azguard",
+        "axiomasoft/azguard-audit",
+        "axiomasoft/azguard-scopes",
+        "axiomasoft/commerz",
+        "axiomasoft/commerz-b2b",
+        "axiomasoft/commerz-catalog",
+        "axiomasoft/commerz-inventory",
+        "axiomasoft/commerz-pricing",
+        "axiomasoft/commerz-promotions",
+        "axiomasoft/commerz-sales",
+        "axiomasoft/commerz-shipping",
+        "axiomasoft/commerz-stored-value",
+        "axiomasoft/commerz-subscriptions"
+    ],
+    "forbidden_packages": [
+        "axiomasoft/corex",
+        "axiomasoft/tenant-postgres"
+    ],
+    "security_invariants": {
+        "zero_io_in_db_transaction": true,
+        "azguard_authorize_tx0_only": true,
+        "jcs_rfc8785_input_hash": "varchar(96)",
+        "advisory_lock_contention_http": 409,
+        "zero_runtime_ddl_strategy_c": true,
+        "local_port_transaction_guard": true,
+        "vertical_in_tx_allowlist_forbidden": true,
+        "fls_anti_oracle_status": 400
+    },
+    "compiled_manifest": {
+        "manifest_hash": "jcs-sha256-v1:9f6be927fe918e56f516889f2197fdbfda928d37afa5a7e73fc2c5acc0efb8bc",
+        "operations_count": 23,
+        "mcp_tools_count": 22,
+        "modules": {
+            "sales": {
+                "module_slug": "sales",
+                "cell_id": "crm",
+                "composer_package": "flexcrm/mod-sales",
+                "owned_schemas": [
+                    "sales"
+                ],
+                "operation_ids": [
+                    "sales.activities.log",
+                    "sales.analytics.get_pipeline",
+                    "sales.companies.upsert",
+                    "sales.contacts.upsert",
+                    "sales.conversations.ingest_wire",
+                    "sales.counterparties.find_duplicates",
+                    "sales.counterparties.search",
+                    "sales.deal.move_stage",
+                    "sales.deals.create",
+                    "sales.deals.search",
+                    "sales.deals.update",
+                    "sales.entities.get_card",
+                    "sales.entities.link",
+                    "sales.entities.merge",
+                    "sales.leads.convert",
+                    "sales.leads.create",
+                    "sales.leads.search",
+                    "sales.marketing.record_consent",
+                    "sales.pipelines.list",
+                    "sales.requests.create",
+                    "sales.requests.qualify",
+                    "sales.requests.search",
+                    "sales.timeline.list"
+                ],
+                "permission_keys": [
+                    "sales.analytics.view",
+                    "sales.company.edit",
+                    "sales.consent.manage",
+                    "sales.contact.edit",
+                    "sales.deal.create",
+                    "sales.deal.edit",
+                    "sales.deal.move_stage",
+                    "sales.deal.view",
+                    "sales.entity.edit",
+                    "sales.entity.merge",
+                    "sales.entity.view",
+                    "sales.lead.convert",
+                    "sales.lead.create",
+                    "sales.lead.view",
+                    "sales.pipeline.view",
+                    "sales.request.create",
+                    "sales.request.edit",
+                    "sales.request.view"
+                ],
+                "event_consumers": [
+                    {
+                        "consumerName": "sales.deal_won_finalize",
+                        "eventType": "workflows.execution.completed.v1",
+                        "handlerClass": "FlexCrm\\Modules\\Sales\\Application\\Actions\\FinalizeDealWonAction",
+                        "maxBatchSize": 50,
+                        "orderedByAggregate": true
+                    },
+                    {
+                        "consumerName": "sales.quote_snapshot_sync",
+                        "eventType": "commerce.quote.synced.v1",
+                        "handlerClass": "FlexCrm\\Modules\\Sales\\Application\\Actions\\SyncDealQuoteSnapshotAction",
+                        "maxBatchSize": 50,
+                        "orderedByAggregate": true
+                    }
+                ],
+                "placements": []
+            }
+        },
+        "routes": {
+            "rest": {
+                "GET /api/v1/sales/analytics/pipelines": {
+                    "operation_id": "sales.analytics.get_pipeline",
+                    "method": "GET",
+                    "path": "/api/v1/sales/analytics/pipelines"
+                },
+                "GET /api/v1/sales/counterparties": {
+                    "operation_id": "sales.counterparties.search",
+                    "method": "GET",
+                    "path": "/api/v1/sales/counterparties"
+                },
+                "GET /api/v1/sales/deals": {
+                    "operation_id": "sales.deals.search",
+                    "method": "GET",
+                    "path": "/api/v1/sales/deals"
+                },
+                "GET /api/v1/sales/entities/{entityType}/{entityId}": {
+                    "operation_id": "sales.entities.get_card",
+                    "method": "GET",
+                    "path": "/api/v1/sales/entities/{entityType}/{entityId}"
+                },
+                "GET /api/v1/sales/entities/{entityType}/{entityId}/timeline": {
+                    "operation_id": "sales.timeline.list",
+                    "method": "GET",
+                    "path": "/api/v1/sales/entities/{entityType}/{entityId}/timeline"
+                },
+                "GET /api/v1/sales/leads": {
+                    "operation_id": "sales.leads.search",
+                    "method": "GET",
+                    "path": "/api/v1/sales/leads"
+                },
+                "GET /api/v1/sales/pipelines": {
+                    "operation_id": "sales.pipelines.list",
+                    "method": "GET",
+                    "path": "/api/v1/sales/pipelines"
+                },
+                "GET /api/v1/sales/requests": {
+                    "operation_id": "sales.requests.search",
+                    "method": "GET",
+                    "path": "/api/v1/sales/requests"
+                },
+                "PATCH /api/v1/sales/deals/{dealId}": {
+                    "operation_id": "sales.deals.update",
+                    "method": "PATCH",
+                    "path": "/api/v1/sales/deals/{dealId}"
+                },
+                "POST /api/v1/sales/activities": {
+                    "operation_id": "sales.activities.log",
+                    "method": "POST",
+                    "path": "/api/v1/sales/activities"
+                },
+                "POST /api/v1/sales/companies/upsert": {
+                    "operation_id": "sales.companies.upsert",
+                    "method": "POST",
+                    "path": "/api/v1/sales/companies/upsert"
+                },
+                "POST /api/v1/sales/contacts/upsert": {
+                    "operation_id": "sales.contacts.upsert",
+                    "method": "POST",
+                    "path": "/api/v1/sales/contacts/upsert"
+                },
+                "POST /api/v1/sales/counterparties/find-duplicates": {
+                    "operation_id": "sales.counterparties.find_duplicates",
+                    "method": "POST",
+                    "path": "/api/v1/sales/counterparties/find-duplicates"
+                },
+                "POST /api/v1/sales/deals": {
+                    "operation_id": "sales.deals.create",
+                    "method": "POST",
+                    "path": "/api/v1/sales/deals"
+                },
+                "POST /api/v1/sales/deals/{dealId}/move-stage": {
+                    "operation_id": "sales.deal.move_stage",
+                    "method": "POST",
+                    "path": "/api/v1/sales/deals/{dealId}/move-stage"
+                },
+                "POST /api/v1/sales/entities/link": {
+                    "operation_id": "sales.entities.link",
+                    "method": "POST",
+                    "path": "/api/v1/sales/entities/link"
+                },
+                "POST /api/v1/sales/entities/merge": {
+                    "operation_id": "sales.entities.merge",
+                    "method": "POST",
+                    "path": "/api/v1/sales/entities/merge"
+                },
+                "POST /api/v1/sales/leads": {
+                    "operation_id": "sales.leads.create",
+                    "method": "POST",
+                    "path": "/api/v1/sales/leads"
+                },
+                "POST /api/v1/sales/leads/{leadId}/convert": {
+                    "operation_id": "sales.leads.convert",
+                    "method": "POST",
+                    "path": "/api/v1/sales/leads/{leadId}/convert"
+                },
+                "POST /api/v1/sales/marketing-consents": {
+                    "operation_id": "sales.marketing.record_consent",
+                    "method": "POST",
+                    "path": "/api/v1/sales/marketing-consents"
+                },
+                "POST /api/v1/sales/requests": {
+                    "operation_id": "sales.requests.create",
+                    "method": "POST",
+                    "path": "/api/v1/sales/requests"
+                },
+                "POST /api/v1/sales/requests/{requestId}/qualify": {
+                    "operation_id": "sales.requests.qualify",
+                    "method": "POST",
+                    "path": "/api/v1/sales/requests/{requestId}/qualify"
+                }
+            },
+            "wire": {
+                "POST /internal/v1/sales/activities/log": {
+                    "operation_id": "sales.activities.log",
+                    "method": "POST",
+                    "path": "/internal/v1/sales/activities/log"
+                },
+                "POST /internal/v1/sales/analytics/get-pipeline": {
+                    "operation_id": "sales.analytics.get_pipeline",
+                    "method": "POST",
+                    "path": "/internal/v1/sales/analytics/get-pipeline"
+                },
+                "POST /internal/v1/sales/companies/upsert": {
+                    "operation_id": "sales.companies.upsert",
+                    "method": "POST",
+                    "path": "/internal/v1/sales/companies/upsert"
+                },
+                "POST /internal/v1/sales/contacts/upsert": {
+                    "operation_id": "sales.contacts.upsert",
+                    "method": "POST",
+                    "path": "/internal/v1/sales/contacts/upsert"
+                },
+                "POST /internal/v1/sales/conversations/ingest": {
+                    "operation_id": "sales.conversations.ingest_wire",
+                    "method": "POST",
+                    "path": "/internal/v1/sales/conversations/ingest"
+                },
+                "POST /internal/v1/sales/counterparties/find-duplicates": {
+                    "operation_id": "sales.counterparties.find_duplicates",
+                    "method": "POST",
+                    "path": "/internal/v1/sales/counterparties/find-duplicates"
+                },
+                "POST /internal/v1/sales/counterparties/search": {
+                    "operation_id": "sales.counterparties.search",
+                    "method": "POST",
+                    "path": "/internal/v1/sales/counterparties/search"
+                },
+                "POST /internal/v1/sales/deals/create": {
+                    "operation_id": "sales.deals.create",
+                    "method": "POST",
+                    "path": "/internal/v1/sales/deals/create"
+                },
+                "POST /internal/v1/sales/deals/move-stage": {
+                    "operation_id": "sales.deal.move_stage",
+                    "method": "POST",
+                    "path": "/internal/v1/sales/deals/move-stage"
+                },
+                "POST /internal/v1/sales/deals/search": {
+                    "operation_id": "sales.deals.search",
+                    "method": "POST",
+                    "path": "/internal/v1/sales/deals/search"
+                },
+                "POST /internal/v1/sales/deals/update": {
+                    "operation_id": "sales.deals.update",
+                    "method": "POST",
+                    "path": "/internal/v1/sales/deals/update"
+                },
+                "POST /internal/v1/sales/entities/get-card": {
+                    "operation_id": "sales.entities.get_card",
+                    "method": "POST",
+                    "path": "/internal/v1/sales/entities/get-card"
+                },
+                "POST /internal/v1/sales/entities/link": {
+                    "operation_id": "sales.entities.link",
+                    "method": "POST",
+                    "path": "/internal/v1/sales/entities/link"
+                },
+                "POST /internal/v1/sales/entities/merge": {
+                    "operation_id": "sales.entities.merge",
+                    "method": "POST",
+                    "path": "/internal/v1/sales/entities/merge"
+                },
+                "POST /internal/v1/sales/leads/convert": {
+                    "operation_id": "sales.leads.convert",
+                    "method": "POST",
+                    "path": "/internal/v1/sales/leads/convert"
+                },
+                "POST /internal/v1/sales/leads/create": {
+                    "operation_id": "sales.leads.create",
+                    "method": "POST",
+                    "path": "/internal/v1/sales/leads/create"
+                },
+                "POST /internal/v1/sales/leads/search": {
+                    "operation_id": "sales.leads.search",
+                    "method": "POST",
+                    "path": "/internal/v1/sales/leads/search"
+                },
+                "POST /internal/v1/sales/marketing/record-consent": {
+                    "operation_id": "sales.marketing.record_consent",
+                    "method": "POST",
+                    "path": "/internal/v1/sales/marketing/record-consent"
+                },
+                "POST /internal/v1/sales/pipelines/list": {
+                    "operation_id": "sales.pipelines.list",
+                    "method": "POST",
+                    "path": "/internal/v1/sales/pipelines/list"
+                },
+                "POST /internal/v1/sales/requests/create": {
+                    "operation_id": "sales.requests.create",
+                    "method": "POST",
+                    "path": "/internal/v1/sales/requests/create"
+                },
+                "POST /internal/v1/sales/requests/qualify": {
+                    "operation_id": "sales.requests.qualify",
+                    "method": "POST",
+                    "path": "/internal/v1/sales/requests/qualify"
+                },
+                "POST /internal/v1/sales/requests/search": {
+                    "operation_id": "sales.requests.search",
+                    "method": "POST",
+                    "path": "/internal/v1/sales/requests/search"
+                },
+                "POST /internal/v1/sales/timeline/list": {
+                    "operation_id": "sales.timeline.list",
+                    "method": "POST",
+                    "path": "/internal/v1/sales/timeline/list"
+                }
+            },
+            "mcp": {
+                "sales_convert_lead": {
+                    "operation_id": "sales.leads.convert",
+                    "name": "sales_convert_lead"
+                },
+                "sales_create_deal": {
+                    "operation_id": "sales.deals.create",
+                    "name": "sales_create_deal"
+                },
+                "sales_create_lead": {
+                    "operation_id": "sales.leads.create",
+                    "name": "sales_create_lead"
+                },
+                "sales_create_request": {
+                    "operation_id": "sales.requests.create",
+                    "name": "sales_create_request"
+                },
+                "sales_find_duplicates": {
+                    "operation_id": "sales.counterparties.find_duplicates",
+                    "name": "sales_find_duplicates"
+                },
+                "sales_get_entity_card": {
+                    "operation_id": "sales.entities.get_card",
+                    "name": "sales_get_entity_card"
+                },
+                "sales_get_pipeline_analytics": {
+                    "operation_id": "sales.analytics.get_pipeline",
+                    "name": "sales_get_pipeline_analytics"
+                },
+                "sales_link_entities": {
+                    "operation_id": "sales.entities.link",
+                    "name": "sales_link_entities"
+                },
+                "sales_list_pipelines": {
+                    "operation_id": "sales.pipelines.list",
+                    "name": "sales_list_pipelines"
+                },
+                "sales_list_timeline": {
+                    "operation_id": "sales.timeline.list",
+                    "name": "sales_list_timeline"
+                },
+                "sales_log_activity": {
+                    "operation_id": "sales.activities.log",
+                    "name": "sales_log_activity"
+                },
+                "sales_merge_entities": {
+                    "operation_id": "sales.entities.merge",
+                    "name": "sales_merge_entities"
+                },
+                "sales_move_deal_stage": {
+                    "operation_id": "sales.deal.move_stage",
+                    "name": "sales_move_deal_stage"
+                },
+                "sales_qualify_request": {
+                    "operation_id": "sales.requests.qualify",
+                    "name": "sales_qualify_request"
+                },
+                "sales_record_marketing_consent": {
+                    "operation_id": "sales.marketing.record_consent",
+                    "name": "sales_record_marketing_consent"
+                },
+                "sales_search_counterparties": {
+                    "operation_id": "sales.counterparties.search",
+                    "name": "sales_search_counterparties"
+                },
+                "sales_search_deals": {
+                    "operation_id": "sales.deals.search",
+                    "name": "sales_search_deals"
+                },
+                "sales_search_leads": {
+                    "operation_id": "sales.leads.search",
+                    "name": "sales_search_leads"
+                },
+                "sales_search_requests": {
+                    "operation_id": "sales.requests.search",
+                    "name": "sales_search_requests"
+                },
+                "sales_update_deal": {
+                    "operation_id": "sales.deals.update",
+                    "name": "sales_update_deal"
+                },
+                "sales_upsert_company": {
+                    "operation_id": "sales.companies.upsert",
+                    "name": "sales_upsert_company"
+                },
+                "sales_upsert_contact": {
+                    "operation_id": "sales.contacts.upsert",
+                    "name": "sales_upsert_contact"
+                }
+            }
+        },
+        "wire_n_minus_1_aliases": {
+            "/internal/v1/crm/resolve-inbound-conversation": "sales.conversations.ingest_wire"
+        },
+        "permissions": [
+            "sales.analytics.view",
+            "sales.company.edit",
+            "sales.consent.manage",
+            "sales.contact.edit",
+            "sales.deal.create",
+            "sales.deal.edit",
+            "sales.deal.move_stage",
+            "sales.deal.view",
+            "sales.entity.edit",
+            "sales.entity.merge",
+            "sales.entity.view",
+            "sales.lead.convert",
+            "sales.lead.create",
+            "sales.lead.view",
+            "sales.pipeline.view",
+            "sales.request.create",
+            "sales.request.edit",
+            "sales.request.view"
+        ]
+    }
+}

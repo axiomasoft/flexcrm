@@ -32,11 +32,12 @@ final readonly class PgTimelineRepository implements TimelineRepository
         $row = $db->selectOne(
             <<<'SQL'
             INSERT INTO sales.timeline_entries (
-                id, company_id, entity_type, entity_id, actor_id, entry_kind, payload_json, occurred_at
+                id, company_id, entity_type, entity_id, actor_id, entry_kind,
+                visibility_scope, dept_path, payload_json, occurred_at
             )
             VALUES (
-                CAST(? AS uuid), CAST(? AS uuid), ?, CAST(? AS uuid), CAST(? AS uuid),
-                ?, CAST(? AS jsonb), COALESCE(CAST(? AS timestamptz), pg_catalog.clock_timestamp())
+                CAST(? AS uuid), CAST(? AS uuid), ?, CAST(? AS uuid), CAST(? AS uuid), ?,
+                ?, CAST(? AS ext.ltree), CAST(? AS jsonb), COALESCE(CAST(? AS timestamptz), pg_catalog.clock_timestamp())
             )
             RETURNING *
             SQL,
@@ -47,6 +48,8 @@ final readonly class PgTimelineRepository implements TimelineRepository
                 $entry['entity_id'],
                 $entry['actor_id'] ?? null,
                 $entry['entry_kind'],
+                (string) ($entry['visibility_scope'] ?? 'internal_team'),
+                (string) ($entry['dept_path'] ?? 'root'),
                 json_encode($entry['payload_json'] ?? (object) [], JSON_THROW_ON_ERROR),
                 $entry['occurred_at'] ?? null,
             ],

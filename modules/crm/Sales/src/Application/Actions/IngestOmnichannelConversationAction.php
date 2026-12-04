@@ -87,45 +87,33 @@ final readonly class IngestOmnichannelConversationAction
     public static function assertWireBoundaryHeaders(array $headers): void
     {
         $canonicalLower = [];
+        $legacyLower = [];
         $legacyPrefix = 'x-'.'flexcrm-';
 
         foreach ($headers as $rawName => $rawValue) {
             $lower = strtolower((string) $rawName);
-            $val = is_array($rawValue) ? ($rawValue[0] ?? '') : $rawValue;
+            $val = is_array($rawValue) ? ($rawValue[0] ?? '') : (string) $rawValue;
             if (str_starts_with($lower, 'flexcrm-')) {
-                $canonicalLower[$lower] = (string) $val;
+                $canonicalLower[$lower] = $val;
             } elseif (str_starts_with($lower, $legacyPrefix)) {
-                $mapped = substr($lower, 2);
-                if (isset($canonicalLower[$mapped]) && $canonicalLower[$mapped] !== (string) $val) {
-                    throw new DomainProblem(
-                        category: ProblemCategory::Validation,
-                        errorCode: 'wire.header_conflict',
-                        detail: sprintf('Conflicting Wire headers "%s" and "%s".', $mapped, $lower),
-                        httpStatusOverride: 400,
-                    );
-                }
+                $legacyLower[substr($lower, 2)] = $val;
             }
         }
 
-        // Check reverse order (legacy encountered before canonical)
-        foreach ($headers as $rawName => $rawValue) {
-            $lower = strtolower((string) $rawName);
-            if (! str_starts_with($lower, $legacyPrefix)) {
-                continue;
-            }
-            $mapped = substr($lower, 2);
-            $val = is_array($rawValue) ? ($rawValue[0] ?? '') : $rawValue;
-            if (isset($canonicalLower[$mapped]) && $canonicalLower[$mapped] !== (string) $val) {
+        foreach ($legacyLower as $mapped => $legacyVal) {
+            if (isset($canonicalLower[$mapped]) && $canonicalLower[$mapped] !== $legacyVal) {
                 throw new DomainProblem(
                     category: ProblemCategory::Validation,
                     errorCode: 'wire.header_conflict',
-                    detail: sprintf('Conflicting Wire headers "%s" and "%s".', $mapped, $lower),
+                    detail: sprintf('Conflicting Wire headers "%s" and "%s".', $mapped, $legacyPrefix.$mapped),
                     httpStatusOverride: 400,
                 );
             }
         }
 
-        $deadlineRaw = $canonicalLower['flexcrm-deadline-remaining-ms'] ?? null;
+        $deadlineRaw = $canonicalLower['flexcrm-deadline-remaining-ms']
+            ?? $legacyLower['flexcrm-deadline-remaining-ms']
+            ?? null;
         if ($deadlineRaw !== null && (int) $deadlineRaw < self::MIN_RECEIVER_BUDGET_MS) {
             throw new DomainProblem(
                 category: ProblemCategory::Timeout,
@@ -184,7 +172,7 @@ final readonly class IngestOmnichannelConversationAction
         $stageId = $openStage !== null ? (string) $openStage['id'] : $pipelineId;
 
         $requestId = UuidV7::generate();
-        $this->requests->create([
+        $createdRequest = $this->requests->create([
             'id' => $requestId,
             'company_id' => $companyId,
             'pipeline_id' => $pipelineId,
@@ -197,13 +185,14 @@ final readonly class IngestOmnichannelConversationAction
                 ? [$conversation->identityType => $conversation->normalizedIdentity]
                 : [],
         ], $ctx);
+        $persistedRequestId = (string) ($createdRequest['id'] ?? $requestId);
 
         $activityId = UuidV7::generate();
-        $this->timeline->recordActivity([
+        $createdActivity = $this->timeline->recordActivity([
             'id' => $activityId,
             'company_id' => $companyId,
             'entity_type' => 'sales.request',
-            'entity_id' => $requestId,
+            'entity_id' => $persistedRequestId,
             'actor_id' => $ctx->actorUserId->value,
             'activity_kind' => 'inbound_'.$conversation->channel->value,
             'subject' => trim($input->subject) !== '' ? trim($input->subject) : 'Inbound message',
@@ -214,10 +203,11 @@ final readonly class IngestOmnichannelConversationAction
             ],
             'created_at' => $receivedAt->format('Y-m-d\TH:i:s\Z'),
         ]);
+        $persistedActivityId = (string) ($createdActivity['id'] ?? $activityId);
 
         return new IngestOmnichannelConversationOutput(
-            requestId: $requestId,
-            activityId: $activityId,
+            requestId: $persistedRequestId,
+            activityId: $persistedActivityId,
             channel: $conversation->channel->value,
             threadKey: $conversation->threadKey,
             status: 'ingested',

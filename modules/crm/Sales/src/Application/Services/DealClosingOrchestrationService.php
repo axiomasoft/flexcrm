@@ -243,7 +243,14 @@ final readonly class DealClosingOrchestrationService
             DealClosingStatus::Won->value => [DealClosingStatus::Open->value],
             DealClosingStatus::Lost->value => [DealClosingStatus::Open->value],
         ]);
-        $machine = new StateMachine($graph, $this->sqlGuard, null, 'flexcrm.fsm_guard_token');
+        $machine = new StateMachine(
+            graph: $graph,
+            sqlGuard: $this->sqlGuard,
+            allowedTablesOrConnection: ['sales.deals'],
+            connectionOrStateReader: null,
+            stateReaderOrGucName: static fn (object $entity): string => (string) ($entity->status ?? ''),
+            gucName: 'flexcrm.fsm_guard_token',
+        );
 
         try {
             return $machine->fire((object) ['status' => $fromStatus], $toStatus, $callback);

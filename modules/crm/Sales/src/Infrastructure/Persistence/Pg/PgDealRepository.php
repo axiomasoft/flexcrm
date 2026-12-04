@@ -187,19 +187,24 @@ final readonly class PgDealRepository implements DealRepository
         $row = $db->selectOne(
             <<<'SQL'
             INSERT INTO sales.deal_quote_snapshots (
-                id, company_id, deal_id, commerce_quote_id, total_net_minor, total_vat_minor,
-                total_gross_minor, currency, snapshot_json, synced_at
+                id, company_id, deal_id, commerce_quote_id, quote_version,
+                total_net_minor, total_vat_minor, total_gross_minor,
+                currency, snapshot_json, synced_at
             )
             VALUES (
-                CAST(? AS uuid), CAST(? AS uuid), CAST(? AS uuid), CAST(? AS uuid),
-                ?, ?, ?, ?, CAST(? AS jsonb), COALESCE(CAST(? AS timestamptz), pg_catalog.clock_timestamp())
+                CAST(? AS uuid), CAST(? AS uuid), CAST(? AS uuid), CAST(? AS uuid), ?,
+                ?, ?, ?,
+                ?, CAST(? AS jsonb), COALESCE(CAST(? AS timestamptz), pg_catalog.clock_timestamp())
             )
-            ON CONFLICT (id) DO UPDATE
-            SET total_net_minor = EXCLUDED.total_net_minor,
+            ON CONFLICT (company_id, deal_id, commerce_quote_id) DO UPDATE
+            SET quote_version = EXCLUDED.quote_version,
+                total_net_minor = EXCLUDED.total_net_minor,
                 total_vat_minor = EXCLUDED.total_vat_minor,
                 total_gross_minor = EXCLUDED.total_gross_minor,
+                currency = EXCLUDED.currency,
                 snapshot_json = EXCLUDED.snapshot_json,
                 synced_at = EXCLUDED.synced_at
+            WHERE EXCLUDED.quote_version >= sales.deal_quote_snapshots.quote_version
             RETURNING *
             SQL,
             [
@@ -207,6 +212,7 @@ final readonly class PgDealRepository implements DealRepository
                 $snapshot['company_id'],
                 $snapshot['deal_id'],
                 $snapshot['commerce_quote_id'],
+                (int) ($snapshot['quote_version'] ?? 1),
                 $snapshot['total_net_minor'],
                 $snapshot['total_vat_minor'],
                 $snapshot['total_gross_minor'],

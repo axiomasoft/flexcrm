@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Sales\Application\Queries;
 
+use Closure;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Sales\Domain\Contracts\CompanyRepository;
@@ -26,17 +27,11 @@ use FlexCrm\Sdk\Operations\OperationContext;
 
 final readonly class GetSalesEntityCardInput
 {
-    /**
-     * @param list<string> $hiddenFields
-     * @param list<string> $maskedFields
-     */
     public function __construct(
         #[FromRoute]
         public string $entityType,
         #[FromRoute]
         public string $entityId,
-        public array $hiddenFields = [],
-        public array $maskedFields = [],
     ) {}
 }
 
@@ -79,12 +74,16 @@ final readonly class GetSalesEntityCardOutput
 #[RequiresEntitlement(featureKey: 'sales.core.enabled', appSlot: 'plan:base')]
 final readonly class GetSalesEntityCardQuery
 {
+    /**
+     * @param (Closure(string, OperationContext): array{hidden?: list<string>, masked?: list<string>})|null $flsPolicyResolver
+     */
     public function __construct(
         private CompanyRepository $companies,
         private ContactRepository $contacts,
         private LeadRequestRepository $requests,
         private LeadRepository $leads,
         private DealRepository $deals,
+        private ?Closure $flsPolicyResolver = null,
     ) {}
 
     #[\NoDiscard]
@@ -120,8 +119,11 @@ final readonly class GetSalesEntityCardQuery
             throw SalesProblems::fromCode('entity_not_found', 404, 'Sales entity does not exist or is not visible.');
         }
 
-        $hidden = array_fill_keys($input->hiddenFields, true);
-        $masked = array_fill_keys($input->maskedFields, true);
+        $serverPolicy = $this->flsPolicyResolver !== null
+            ? ($this->flsPolicyResolver)('sales.'.$normalized, $ctx)
+            : [];
+        $hidden = array_fill_keys($serverPolicy['hidden'] ?? [], true);
+        $masked = array_fill_keys($serverPolicy['masked'] ?? [], true);
         if ($ctx->channel === 'mcp' && isset($record['inn']) && ! isset($hidden['inn'])) {
             $masked['inn'] = true;
         }

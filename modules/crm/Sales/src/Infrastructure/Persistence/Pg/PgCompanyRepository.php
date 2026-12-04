@@ -87,10 +87,10 @@ final readonly class PgCompanyRepository implements CompanyRepository
             $inserted = $db->selectOne(
                 <<<'SQL'
                 INSERT INTO sales.companies (
-                    id, company_id, owner_user_id, dept_path, title, inn, kpp, custom_fields, version
+                    id, company_id, owner_user_id, dept_path, title, inn, kpp, ogrn, custom_fields, version
                 )
                 VALUES (
-                    CAST(? AS uuid), CAST(? AS uuid), CAST(? AS uuid), CAST(? AS ext.ltree), ?, ?, ?, CAST(? AS jsonb), 1
+                    CAST(? AS uuid), CAST(? AS uuid), CAST(? AS uuid), CAST(? AS ext.ltree), ?, ?, ?, ?, CAST(? AS jsonb), 1
                 )
                 ON CONFLICT (id) DO SELECT FOR UPDATE RETURNING *
                 SQL,
@@ -102,6 +102,7 @@ final readonly class PgCompanyRepository implements CompanyRepository
                     (string) ($attributes['title'] ?? 'Company'),
                     $attributes['inn'] ?? null,
                     $attributes['kpp'] ?? null,
+                    $attributes['ogrn'] ?? null,
                     json_encode($attributes['custom_fields'] ?? (object) [], JSON_THROW_ON_ERROR),
                 ],
                 false,
@@ -127,7 +128,7 @@ final readonly class PgCompanyRepository implements CompanyRepository
         $setClauses = [];
         $bindings = [];
 
-        foreach (['title', 'inn', 'kpp'] as $column) {
+        foreach (['title', 'inn', 'kpp', 'ogrn'] as $column) {
             if (array_key_exists($column, $changes)) {
                 $setClauses[] = "{$column} = ?";
                 $bindings[] = $changes[$column];

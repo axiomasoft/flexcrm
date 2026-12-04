@@ -107,6 +107,7 @@ final readonly class LogActivityAction
             'actor_id' => $ctx->actorUserId->value,
             'entry_kind' => 'activity.'.trim($input->activityKind),
             'visibility_scope' => $input->visibilityScope,
+            'dept_path' => $ctx->orgScopeLtree ?? 'root',
             'payload_json' => [
                 'activity_id' => (string) $activityRow['id'],
                 'subject' => trim($input->subject),

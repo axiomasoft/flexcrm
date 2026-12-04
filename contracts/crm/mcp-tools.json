@@ -1,1860 +1,2269 @@
-[
-    {
-        "cache_scope": "principal",
-        "confirmation_ttl_seconds": null,
-        "contract_hash": "sha-256:0a0ebd8d0d3b044634bdfb04c611f7bab074cf5ddc65703ab49d61db3c10eabd",
-        "description": "Search CRM records with per-type view permission, field projection and PII masking.",
-        "idempotency_required": false,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "after": {
-                    "maxLength": 512,
-                    "minLength": 1,
-                    "type": "string"
-                },
-                "entity_type": {
-                    "enum": [
-                        "company",
-                        "contact",
-                        "request",
-                        "lead",
-                        "deal"
-                    ],
-                    "type": "string"
-                },
-                "limit": {
-                    "maximum": 50,
-                    "minimum": 1,
-                    "type": "integer"
-                },
-                "query": {
-                    "maxLength": 255,
-                    "minLength": 1,
-                    "type": "string"
-                }
-            },
-            "required": [
-                "entity_type",
-                "query"
-            ],
-            "type": "object"
-        },
-        "name": "sales_search_entities",
-        "pii_redaction_mode": "mask_152fz",
-        "pinned": false,
-        "required_capability": "sales.entity.view",
-        "requires_confirmation": false,
-        "risk_class": "read",
-        "tariff_feature": null,
-        "wire_name": "sales_search_entities",
-        "x-flexcrm-logical-tool": "crm.search_entities"
-    },
-    {
-        "cache_scope": "principal",
-        "confirmation_ttl_seconds": null,
-        "contract_hash": "sha-256:c4f1cce7a5ba1abe28b12a4c9f60795fdf8fdf69ba96c5300bed37085a7602ac",
-        "description": "Read the projected summary of one CRM record with its per-type view permission.",
-        "idempotency_required": false,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "entity_id": {
-                    "format": "uuid",
-                    "type": "string"
-                },
-                "entity_type": {
-                    "enum": [
-                        "company",
-                        "contact",
-                        "request",
-                        "lead",
-                        "deal"
-                    ],
-                    "type": "string"
-                }
-            },
-            "required": [
-                "entity_type",
-                "entity_id"
-            ],
-            "type": "object"
-        },
-        "name": "sales_get_entity_summary",
-        "pii_redaction_mode": "mask_152fz",
-        "pinned": false,
-        "required_capability": "sales.entity.view",
-        "requires_confirmation": false,
-        "risk_class": "read",
-        "tariff_feature": null,
-        "wire_name": "sales_get_entity_summary",
-        "x-flexcrm-logical-tool": "crm.get_entity_summary"
-    },
-    {
-        "cache_scope": "principal",
-        "confirmation_ttl_seconds": null,
-        "contract_hash": "sha-256:e21720dfbf24b3d2fc873448a36b6622e0c01e10686cf1155bad5cc5c66d3163",
-        "description": "Read a CRM timeline with the target view permission and timeline visibility rules.",
-        "idempotency_required": false,
-        "input_schema": {
-            "additionalProperties": false,
-            "dependentRequired": {
-                "after_at": [
-                    "after_id"
-                ],
-                "after_id": [
-                    "after_at"
-                ]
-            },
-            "properties": {
-                "after_at": {
-                    "format": "date-time",
-                    "type": "string"
-                },
-                "after_id": {
-                    "format": "uuid",
-                    "type": "string"
-                },
-                "entity_id": {
-                    "format": "uuid",
-                    "type": "string"
-                },
-                "entity_type": {
-                    "enum": [
-                        "company",
-                        "contact",
-                        "request",
-                        "lead",
-                        "deal"
-                    ],
-                    "type": "string"
-                },
-                "include_related": {
-                    "items": {
-                        "enum": [
-                            "contacts",
-                            "company"
-                        ],
+{
+    "cell": "crm",
+    "protocol_version": "2026-03-26",
+    "manifest_hash": "jcs-sha256-v1:9f6be927fe918e56f516889f2197fdbfda928d37afa5a7e73fc2c5acc0efb8bc",
+    "tools": [
+        {
+            "name": "sales_convert_lead",
+            "operation_id": "sales.leads.convert",
+            "description": "Convert an open Sales lead into a deal (requires HITL ConfirmationGate).",
+            "inputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "amountCurrency": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "amountMinor": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ]
+                    },
+                    "dealTitle": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "expectedVersion": {
+                        "type": "integer"
+                    },
+                    "leadId": {
                         "type": "string"
                     },
-                    "maxItems": 2,
-                    "minItems": 0,
-                    "type": "array"
-                }
-            },
-            "required": [
-                "entity_type",
-                "entity_id"
-            ],
-            "type": "object"
-        },
-        "name": "sales_get_timeline",
-        "pii_redaction_mode": "mask_152fz",
-        "pinned": false,
-        "required_capability": "sales.entity.view",
-        "requires_confirmation": false,
-        "risk_class": "read",
-        "tariff_feature": null,
-        "wire_name": "sales_get_timeline",
-        "x-flexcrm-logical-tool": "crm.get_timeline"
-    },
-    {
-        "cache_scope": "principal",
-        "confirmation_ttl_seconds": null,
-        "contract_hash": "sha-256:b2330838dfcec40932feb67c89b39849b24377ec3a191684ed27fb6093c6bdcc",
-        "description": "Check company or contact duplicates and keep inaccessible matches opaque.",
-        "idempotency_required": false,
-        "input_schema": {
-            "additionalProperties": false,
-            "minProperties": 2,
-            "properties": {
-                "domain_root": {
-                    "maxLength": 253,
-                    "minLength": 1,
-                    "type": "string"
-                },
-                "entity_type": {
-                    "enum": [
-                        "company",
-                        "contact"
-                    ],
-                    "type": "string"
-                },
-                "full_name": {
-                    "maxLength": 380,
-                    "minLength": 1,
-                    "type": "string"
-                },
-                "inn": {
-                    "maxLength": 12,
-                    "minLength": 1,
-                    "type": "string"
-                },
-                "kpp": {
-                    "maxLength": 9,
-                    "minLength": 1,
-                    "type": "string"
-                },
-                "name": {
-                    "maxLength": 380,
-                    "minLength": 1,
-                    "type": "string"
-                },
-                "ogrn": {
-                    "maxLength": 15,
-                    "minLength": 1,
-                    "type": "string"
-                },
-                "primary_email": {
-                    "maxLength": 320,
-                    "minLength": 1,
-                    "type": "string"
-                },
-                "primary_phone": {
-                    "maxLength": 40,
-                    "minLength": 1,
-                    "type": "string"
-                }
-            },
-            "required": [
-                "entity_type"
-            ],
-            "type": "object"
-        },
-        "name": "sales_check_duplicates",
-        "pii_redaction_mode": "mask_152fz",
-        "pinned": false,
-        "required_capability": "sales.entity.view",
-        "requires_confirmation": false,
-        "risk_class": "read",
-        "tariff_feature": null,
-        "wire_name": "sales_check_duplicates",
-        "x-flexcrm-logical-tool": "crm.check_duplicates"
-    },
-    {
-        "cache_scope": "principal",
-        "confirmation_ttl_seconds": null,
-        "contract_hash": "sha-256:6886bf1d01c6b1843bf9b7a9b8aae1180c7a58a12faf035a3d7fb6c6d275e219",
-        "description": "Read forecast, rotten, funnel or licensed account health analytics.",
-        "idempotency_required": false,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "crm_company_id": {
-                    "format": "uuid",
-                    "type": "string"
-                },
-                "date": {
-                    "format": "date",
-                    "type": "string"
-                },
-                "report": {
-                    "enum": [
-                        "forecast",
-                        "rotten",
-                        "funnel",
-                        "health"
-                    ],
-                    "type": "string"
-                }
-            },
-            "required": [
-                "report"
-            ],
-            "type": "object"
-        },
-        "name": "sales_get_analytics",
-        "pii_redaction_mode": "mask_152fz",
-        "pinned": false,
-        "required_capability": "sales.deal.view",
-        "requires_confirmation": false,
-        "risk_class": "read",
-        "tariff_feature": null,
-        "wire_name": "sales_get_analytics",
-        "x-flexcrm-logical-tool": "crm.get_analytics"
-    },
-    {
-        "cache_scope": "principal",
-        "confirmation_ttl_seconds": 300,
-        "contract_hash": "sha-256:e5dd0cd9122311fb3446fb11179e1d4c71c9bf46b057922e616682f63e10a662",
-        "description": "Create a CRM request and attribute it to the admitted AI agent.",
-        "idempotency_required": true,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "currency": {
-                    "pattern": "^[A-Z]{3}$",
-                    "type": "string"
-                },
-                "description": {
-                    "maxLength": 12000,
-                    "minLength": 1,
-                    "type": "string"
-                },
-                "estimated_amount_minor": {
-                    "oneOf": [
-                        {
-                            "maximum": 9007199254740991,
-                            "minimum": 0,
-                            "type": "integer"
-                        },
-                        {
-                            "pattern": "^(?:0|[1-9][0-9]{0,18})$",
-                            "type": "string"
-                        }
-                    ]
-                },
-                "external_ref": {
-                    "maxLength": 255,
-                    "minLength": 1,
-                    "type": "string"
-                },
-                "intake_channel": {
-                    "maxLength": 32,
-                    "minLength": 1,
-                    "type": "string"
-                },
-                "pipeline_id": {
-                    "format": "uuid",
-                    "type": "string"
-                },
-                "requester_company_name": {
-                    "maxLength": 255,
-                    "minLength": 1,
-                    "type": "string"
-                },
-                "requester_name": {
-                    "maxLength": 380,
-                    "minLength": 1,
-                    "type": "string"
-                },
-                "subject": {
-                    "maxLength": 255,
-                    "minLength": 1,
-                    "type": "string"
-                }
-            },
-            "required": [
-                "subject",
-                "intake_channel"
-            ],
-            "type": "object"
-        },
-        "name": "sales_create_request",
-        "pii_redaction_mode": "mask_152fz",
-        "pinned": false,
-        "required_capability": "sales.request.create",
-        "requires_confirmation": true,
-        "risk_class": "mutate_reversible",
-        "tariff_feature": "mcp.write.enabled",
-        "wire_name": "sales_create_request",
-        "x-flexcrm-logical-tool": "crm.create_request"
-    },
-    {
-        "cache_scope": "principal",
-        "confirmation_ttl_seconds": 300,
-        "contract_hash": "sha-256:5ce6765394b801527ba08aae5b6c70909e8c91f013fb1358bd531b7b4cf3ec14",
-        "description": "Append a note with the target record edit permission and the requested visibility.",
-        "idempotency_required": true,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "body": {
-                    "maxLength": 12000,
-                    "minLength": 1,
-                    "type": "string"
-                },
-                "entity_id": {
-                    "format": "uuid",
-                    "type": "string"
-                },
-                "entity_type": {
-                    "enum": [
-                        "company",
-                        "contact",
-                        "request",
-                        "lead",
-                        "deal"
-                    ],
-                    "type": "string"
-                },
-                "visibility_scope": {
-                    "enum": [
-                        "public_to_record",
-                        "internal_team",
-                        "finance_restricted",
-                        "private_author"
-                    ],
-                    "type": "string"
-                }
-            },
-            "required": [
-                "entity_type",
-                "entity_id",
-                "body"
-            ],
-            "type": "object"
-        },
-        "name": "sales_append_timeline_note",
-        "pii_redaction_mode": "mask_152fz",
-        "pinned": false,
-        "required_capability": "sales.entity.edit",
-        "requires_confirmation": true,
-        "risk_class": "mutate_reversible",
-        "tariff_feature": "mcp.write.enabled",
-        "wire_name": "sales_append_timeline_note",
-        "x-flexcrm-logical-tool": "crm.append_timeline_note"
-    },
-    {
-        "cache_scope": "principal",
-        "confirmation_ttl_seconds": 300,
-        "contract_hash": "sha-256:720234d5f488b1dd3ed9adf0c36590c19944debbdaf591d2099fbfd38b6c35f4",
-        "description": "Record a customer activity with edit permission on all targets.",
-        "idempotency_required": true,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "activity_type": {
-                    "enum": [
-                        "email",
-                        "call",
-                        "meeting"
-                    ],
-                    "type": "string"
-                },
-                "calendar_event_id": {
-                    "format": "uuid",
-                    "type": "string"
-                },
-                "completed_at": {
-                    "format": "date-time",
-                    "type": "string"
-                },
-                "description": {
-                    "maxLength": 12000,
-                    "minLength": 1,
-                    "type": "string"
-                },
-                "direction": {
-                    "enum": [
-                        "in",
-                        "out"
-                    ],
-                    "type": "string"
-                },
-                "due_at": {
-                    "format": "date-time",
-                    "type": "string"
-                },
-                "duration_sec": {
-                    "maximum": 2147483647,
-                    "minimum": 0,
-                    "type": "integer"
-                },
-                "email_meta": {
-                    "additionalProperties": false,
-                    "properties": {
-                        "message_id": {
-                            "maxLength": 998,
-                            "minLength": 1,
-                            "type": "string"
-                        }
+                    "pipelineId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
                     },
-                    "required": [
-                        "message_id"
-                    ],
-                    "type": "object"
+                    "targetStageId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
                 },
-                "is_private": {
-                    "type": "boolean"
+                "required": [
+                    "leadId",
+                    "expectedVersion"
+                ],
+                "type": "object"
+            },
+            "outputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "dealId": {
+                        "type": "string"
+                    },
+                    "dealVersion": {
+                        "type": "integer"
+                    },
+                    "leadId": {
+                        "type": "string"
+                    },
+                    "leadVersion": {
+                        "type": "integer"
+                    },
+                    "pipelineId": {
+                        "type": "string"
+                    },
+                    "stageId": {
+                        "type": "string"
+                    }
                 },
-                "scheduled_at": {
-                    "format": "date-time",
-                    "type": "string"
+                "required": [
+                    "leadId",
+                    "dealId",
+                    "pipelineId",
+                    "stageId",
+                    "leadVersion",
+                    "dealVersion"
+                ],
+                "type": "object"
+            },
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false
+            },
+            "pinned_discovery": false,
+            "hitl_policy": "required_confirmation_gate",
+            "idempotency_policy": "required_jcs_24h",
+            "permissions": [
+                "sales.lead.convert"
+            ],
+            "entitlements": [
+                {
+                    "appSlot": "plan:base",
+                    "featureKey": "sales.core.enabled",
+                    "minRemaining": 1,
+                    "quotaKey": null,
+                    "requiresUserSeat": false
+                }
+            ],
+            "contract_hash": "jcs-sha256-v1:4f989dc50d44a54c5b12d212968c0538b42237c8e976f41ca0a5339bb656a35f"
+        },
+        {
+            "name": "sales_create_deal",
+            "operation_id": "sales.deals.create",
+            "description": "Create a new Sales deal (enforces sales.pipeline.lead_mode).",
+            "inputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "amountCurrency": {
+                        "type": "string"
+                    },
+                    "amountMinor": {
+                        "type": "integer"
+                    },
+                    "clientCompanyId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "pipelineId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "sourceLeadId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "stageId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "title": {
+                        "type": "string"
+                    }
                 },
-                "status": {
-                    "enum": [
-                        "planned",
-                        "done",
-                        "canceled",
-                        "missed"
-                    ],
-                    "type": "string"
+                "required": [
+                    "title"
+                ],
+                "type": "object"
+            },
+            "outputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "amountCurrency": {
+                        "type": "string"
+                    },
+                    "amountMinor": {
+                        "type": "integer"
+                    },
+                    "dealId": {
+                        "type": "string"
+                    },
+                    "pipelineId": {
+                        "type": "string"
+                    },
+                    "stageId": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string"
+                    },
+                    "version": {
+                        "type": "integer"
+                    }
                 },
-                "subject": {
-                    "maxLength": 255,
-                    "minLength": 1,
-                    "type": "string"
+                "required": [
+                    "dealId",
+                    "pipelineId",
+                    "stageId",
+                    "status",
+                    "amountMinor",
+                    "amountCurrency",
+                    "version"
+                ],
+                "type": "object"
+            },
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false
+            },
+            "pinned_discovery": false,
+            "hitl_policy": "optional_elicitation",
+            "idempotency_policy": "required_jcs_24h",
+            "permissions": [
+                "sales.deal.create"
+            ],
+            "entitlements": [
+                {
+                    "appSlot": "plan:base",
+                    "featureKey": "sales.core.enabled",
+                    "minRemaining": 1,
+                    "quotaKey": null,
+                    "requiresUserSeat": false
+                }
+            ],
+            "contract_hash": "jcs-sha256-v1:ab0faa41f2f278d8aa6cedae42854fc1658d6ffdaa3160a124dad8fb6d821cf2"
+        },
+        {
+            "name": "sales_create_lead",
+            "operation_id": "sales.leads.create",
+            "description": "Create a new Sales lead.",
+            "inputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "clientCompanyId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "contactId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "currency": {
+                        "type": "string"
+                    },
+                    "estimatedAmountMinor": {
+                        "type": "integer"
+                    },
+                    "pipelineId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "stageId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "title": {
+                        "type": "string"
+                    }
                 },
-                "targets": {
-                    "items": {
+                "required": [
+                    "title"
+                ],
+                "type": "object"
+            },
+            "outputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "leadId": {
+                        "type": "string"
+                    },
+                    "pipelineId": {
+                        "type": "string"
+                    },
+                    "stageId": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string"
+                    },
+                    "version": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "leadId",
+                    "pipelineId",
+                    "stageId",
+                    "status",
+                    "version"
+                ],
+                "type": "object"
+            },
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false
+            },
+            "pinned_discovery": false,
+            "hitl_policy": "optional_elicitation",
+            "idempotency_policy": "required_jcs_24h",
+            "permissions": [
+                "sales.lead.create"
+            ],
+            "entitlements": [
+                {
+                    "appSlot": "plan:base",
+                    "featureKey": "sales.core.enabled",
+                    "minRemaining": 1,
+                    "quotaKey": null,
+                    "requiresUserSeat": false
+                }
+            ],
+            "contract_hash": "jcs-sha256-v1:eca8c57a29612f6df0bde5d6aca911d1f3e059c204af60e98cb06f1a39a308e6"
+        },
+        {
+            "name": "sales_create_request",
+            "operation_id": "sales.requests.create",
+            "description": "Create an inbound triage request in Sales.",
+            "inputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "companyInn": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "companyTitle": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "contactEmail": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "contactName": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "contactPhone": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "pipelineId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "sourceChannel": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "title": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "title"
+                ],
+                "type": "object"
+            },
+            "outputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "pipelineId": {
+                        "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "stageId": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string"
+                    },
+                    "version": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "requestId",
+                    "pipelineId",
+                    "stageId",
+                    "status",
+                    "version"
+                ],
+                "type": "object"
+            },
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false
+            },
+            "pinned_discovery": false,
+            "hitl_policy": "optional_elicitation",
+            "idempotency_policy": "required_jcs_24h",
+            "permissions": [
+                "sales.request.create"
+            ],
+            "entitlements": [
+                {
+                    "appSlot": "plan:base",
+                    "featureKey": "sales.core.enabled",
+                    "minRemaining": 1,
+                    "quotaKey": null,
+                    "requiresUserSeat": false
+                }
+            ],
+            "contract_hash": "jcs-sha256-v1:eb3e26dfb7bce87868b140395eb52bab0f92f5d593ebfb6495f8f3cc4c0954f9"
+        },
+        {
+            "name": "sales_find_duplicates",
+            "operation_id": "sales.counterparties.find_duplicates",
+            "description": "Find duplicate Sales companies or contacts for safe deduplication.",
+            "inputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "email": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "entityKind": {
+                        "type": "string"
+                    },
+                    "inn": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "limit": {
+                        "type": "integer"
+                    },
+                    "phone": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "query": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "entityKind"
+                ],
+                "type": "object"
+            },
+            "outputSchema": {
+                "$defs": {
+                    "DuplicateCounterpartyCandidate": {
                         "additionalProperties": false,
                         "properties": {
-                            "entity_id": {
-                                "format": "uuid",
+                            "entityKind": {
                                 "type": "string"
                             },
-                            "entity_type": {
-                                "enum": [
-                                    "company",
-                                    "contact",
-                                    "request",
-                                    "lead",
-                                    "deal"
-                                ],
+                            "id": {
                                 "type": "string"
                             },
-                            "is_primary": {
-                                "type": "boolean"
+                            "matchedBy": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "title": {
+                                "type": "string"
                             }
                         },
                         "required": [
-                            "entity_type",
-                            "entity_id"
+                            "id",
+                            "entityKind",
+                            "title"
                         ],
                         "type": "object"
-                    },
-                    "maxItems": 50,
-                    "minItems": 1,
-                    "type": "array"
-                }
-            },
-            "required": [
-                "activity_type",
-                "status",
-                "direction",
-                "subject",
-                "targets"
-            ],
-            "type": "object"
-        },
-        "name": "sales_create_activity",
-        "pii_redaction_mode": "mask_152fz",
-        "pinned": false,
-        "required_capability": "sales.entity.edit",
-        "requires_confirmation": true,
-        "risk_class": "mutate_reversible",
-        "tariff_feature": "mcp.write.enabled",
-        "wire_name": "sales_create_activity",
-        "x-flexcrm-logical-tool": "crm.create_activity"
-    },
-    {
-        "cache_scope": "principal",
-        "confirmation_ttl_seconds": 300,
-        "contract_hash": "sha-256:3445fbac43c5f17cece29025b4a5abf53fe23affe0456cd58ff68ddfcdd355b8",
-        "description": "Convert a request atomically with CRM deal creation permission.",
-        "idempotency_required": true,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "company_name": {
-                    "maxLength": 255,
-                    "minLength": 1,
-                    "type": "string"
+                    }
                 },
-                "contact_id": {
-                    "format": "uuid",
-                    "type": "string"
-                },
-                "contact_name": {
-                    "maxLength": 380,
-                    "minLength": 1,
-                    "type": "string"
-                },
-                "crm_company_id": {
-                    "format": "uuid",
-                    "type": "string"
-                },
-                "pipeline_id": {
-                    "format": "uuid",
-                    "type": "string"
-                },
-                "request_id": {
-                    "format": "uuid",
-                    "type": "string"
-                },
-                "title": {
-                    "maxLength": 255,
-                    "minLength": 1,
-                    "type": "string"
-                },
-                "version": {
-                    "maximum": 2147483647,
-                    "minimum": 1,
-                    "type": "integer"
-                }
-            },
-            "required": [
-                "request_id",
-                "version"
-            ],
-            "type": "object"
-        },
-        "name": "sales_convert_request",
-        "pii_redaction_mode": "mask_152fz",
-        "pinned": false,
-        "required_capability": "sales.request.edit",
-        "requires_confirmation": true,
-        "risk_class": "mutate_irreversible",
-        "tariff_feature": "mcp.write.enabled",
-        "wire_name": "sales_convert_request",
-        "x-flexcrm-logical-tool": "crm.convert_request"
-    },
-    {
-        "cache_scope": "principal",
-        "confirmation_ttl_seconds": 300,
-        "contract_hash": "sha-256:35331caf2a5dff46b6418c0f34600ca686f447031db40776fd17129c7bdfdc36",
-        "description": "Convert a lead atomically with CRM deal creation permission.",
-        "idempotency_required": true,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "company_name": {
-                    "maxLength": 255,
-                    "minLength": 1,
-                    "type": "string"
-                },
-                "contact_id": {
-                    "format": "uuid",
-                    "type": "string"
-                },
-                "contact_name": {
-                    "maxLength": 380,
-                    "minLength": 1,
-                    "type": "string"
-                },
-                "crm_company_id": {
-                    "format": "uuid",
-                    "type": "string"
-                },
-                "lead_id": {
-                    "format": "uuid",
-                    "type": "string"
-                },
-                "pipeline_id": {
-                    "format": "uuid",
-                    "type": "string"
-                },
-                "title": {
-                    "maxLength": 255,
-                    "minLength": 1,
-                    "type": "string"
-                },
-                "version": {
-                    "maximum": 2147483647,
-                    "minimum": 1,
-                    "type": "integer"
-                }
-            },
-            "required": [
-                "lead_id",
-                "version"
-            ],
-            "type": "object"
-        },
-        "name": "sales_convert_lead",
-        "pii_redaction_mode": "mask_152fz",
-        "pinned": false,
-        "required_capability": "sales.lead.edit",
-        "requires_confirmation": true,
-        "risk_class": "mutate_irreversible",
-        "tariff_feature": "mcp.write.enabled",
-        "wire_name": "sales_convert_lead",
-        "x-flexcrm-logical-tool": "crm.convert_lead"
-    },
-    {
-        "cache_scope": "principal",
-        "confirmation_ttl_seconds": 300,
-        "contract_hash": "sha-256:06e1f11aad66c543bccdbba795ef84975355e8760f003d6889663a11f1fe4e11",
-        "description": "Move a deal through its configured stage graph and require the reopen permission when reopening.",
-        "idempotency_required": true,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "deal_id": {
-                    "format": "uuid",
-                    "type": "string"
-                },
-                "lost_reason_id": {
-                    "format": "uuid",
-                    "type": "string"
-                },
-                "reopen_reason": {
-                    "maxLength": 2000,
-                    "minLength": 1,
-                    "type": "string"
-                },
-                "stage_id": {
-                    "format": "uuid",
-                    "type": "string"
-                },
-                "status": {
-                    "enum": [
-                        "open",
-                        "won",
-                        "lost"
-                    ],
-                    "type": "string"
-                },
-                "version": {
-                    "maximum": 2147483647,
-                    "minimum": 1,
-                    "type": "integer"
-                }
-            },
-            "required": [
-                "deal_id",
-                "stage_id",
-                "version"
-            ],
-            "type": "object"
-        },
-        "name": "sales_move_deal_stage",
-        "pii_redaction_mode": "mask_152fz",
-        "pinned": false,
-        "required_capability": "sales.deal.move_stage",
-        "requires_confirmation": true,
-        "risk_class": "mutate_irreversible",
-        "tariff_feature": "mcp.write.enabled",
-        "wire_name": "sales_move_deal_stage",
-        "x-flexcrm-logical-tool": "crm.move_deal_stage"
-    },
-    {
-        "cache_scope": "principal",
-        "confirmation_ttl_seconds": 300,
-        "contract_hash": "sha-256:25b910623a116dde595eb2e78e2e9a90851663a54ed751221ff2e2e8955d8904",
-        "description": "Replace deal items and totals using exact minor units.",
-        "idempotency_required": true,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "deal_id": {
-                    "format": "uuid",
-                    "type": "string"
-                },
-                "doc_discount_bps": {
-                    "maximum": 10000,
-                    "minimum": 0,
-                    "type": "integer"
-                },
-                "doc_discount_minor": {
-                    "oneOf": [
-                        {
-                            "maximum": 9007199254740991,
-                            "minimum": 0,
-                            "type": "integer"
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "candidates": {
+                        "items": {
+                            "$ref": "#/$defs/DuplicateCounterpartyCandidate"
                         },
-                        {
-                            "pattern": "^(?:0|[1-9][0-9]{0,18})$",
+                        "type": "array"
+                    }
+                },
+                "required": [
+                    "candidates"
+                ],
+                "type": "object"
+            },
+            "annotations": {
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "pinned_discovery": false,
+            "hitl_policy": "none",
+            "idempotency_policy": "none",
+            "permissions": [
+                "sales.entity.view"
+            ],
+            "entitlements": [
+                {
+                    "appSlot": "plan:base",
+                    "featureKey": "sales.core.enabled",
+                    "minRemaining": 1,
+                    "quotaKey": null,
+                    "requiresUserSeat": false
+                }
+            ],
+            "contract_hash": "jcs-sha256-v1:a58506ea02031b150184a5896077e0c1a63c315361034c84df90667ae9f534d5"
+        },
+        {
+            "name": "sales_get_entity_card",
+            "operation_id": "sales.entities.get_card",
+            "description": "Read a projected Sales entity card (company, contact, request, lead, or deal) with FLS masking.",
+            "inputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "entityId": {
+                        "type": "string"
+                    },
+                    "entityType": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "entityType",
+                    "entityId"
+                ],
+                "type": "object"
+            },
+            "outputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "_fls_masked_fields": {
+                        "items": {
                             "type": "string"
-                        }
-                    ]
+                        },
+                        "type": "array"
+                    },
+                    "entityId": {
+                        "type": "string"
+                    },
+                    "entityType": {
+                        "type": "string"
+                    },
+                    "fields": {
+                        "additionalProperties": {
+                            "anyOf": [
+                                {
+                                    "type": "string"
+                                },
+                                {
+                                    "type": "integer"
+                                },
+                                {
+                                    "type": "boolean"
+                                },
+                                {
+                                    "type": "null"
+                                }
+                            ]
+                        },
+                        "type": "object"
+                    },
+                    "version": {
+                        "type": "integer"
+                    }
                 },
-                "doc_discount_type": {
-                    "enum": [
-                        "none",
-                        "percent",
-                        "fixed"
-                    ],
-                    "type": "string"
+                "required": [
+                    "entityType",
+                    "entityId",
+                    "fields"
+                ],
+                "type": "object"
+            },
+            "annotations": {
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "pinned_discovery": false,
+            "hitl_policy": "none",
+            "idempotency_policy": "none",
+            "permissions": [
+                "sales.entity.view"
+            ],
+            "entitlements": [
+                {
+                    "appSlot": "plan:base",
+                    "featureKey": "sales.core.enabled",
+                    "minRemaining": 1,
+                    "quotaKey": null,
+                    "requiresUserSeat": false
+                }
+            ],
+            "contract_hash": "jcs-sha256-v1:d35caa1e8286d49f93570ebd7e97110846695d233125669d79b92d1f9e735649"
+        },
+        {
+            "name": "sales_get_pipeline_analytics",
+            "operation_id": "sales.analytics.get_pipeline",
+            "description": "Read Sales pipeline funnel analytics and integer minor-unit totals.",
+            "inputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "pipelineId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
                 },
-                "items": {
-                    "items": {
+                "type": "object"
+            },
+            "outputSchema": {
+                "$defs": {
+                    "StageAnalyticsBucket": {
                         "additionalProperties": false,
                         "properties": {
                             "currency": {
-                                "pattern": "^[A-Z]{3}$",
                                 "type": "string"
                             },
-                            "discount_bps": {
-                                "maximum": 10000,
-                                "minimum": 0,
+                            "dealCount": {
                                 "type": "integer"
                             },
-                            "discount_minor": {
-                                "oneOf": [
-                                    {
-                                        "maximum": 9007199254740991,
-                                        "minimum": 0,
-                                        "type": "integer"
-                                    },
-                                    {
-                                        "pattern": "^(?:0|[1-9][0-9]{0,18})$",
-                                        "type": "string"
-                                    }
-                                ]
-                            },
-                            "discount_type": {
-                                "enum": [
-                                    "none",
-                                    "percent",
-                                    "fixed"
-                                ],
+                            "stageId": {
                                 "type": "string"
                             },
-                            "name": {
-                                "maxLength": 255,
-                                "minLength": 1,
+                            "totalAmountMinor": {
+                                "type": "integer"
+                            }
+                        },
+                        "required": [
+                            "stageId",
+                            "dealCount",
+                            "totalAmountMinor",
+                            "currency"
+                        ],
+                        "type": "object"
+                    }
+                },
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "currency": {
+                        "type": "string"
+                    },
+                    "stages": {
+                        "items": {
+                            "$ref": "#/$defs/StageAnalyticsBucket"
+                        },
+                        "type": "array"
+                    },
+                    "totalAmountMinor": {
+                        "type": "integer"
+                    },
+                    "totalDeals": {
+                        "type": "integer"
+                    },
+                    "wonDeals": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "totalDeals",
+                    "wonDeals",
+                    "totalAmountMinor",
+                    "currency"
+                ],
+                "type": "object"
+            },
+            "annotations": {
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "pinned_discovery": false,
+            "hitl_policy": "none",
+            "idempotency_policy": "none",
+            "permissions": [
+                "sales.analytics.view"
+            ],
+            "entitlements": [
+                {
+                    "appSlot": "plan:base",
+                    "featureKey": "sales.analytics.enabled",
+                    "minRemaining": 1,
+                    "quotaKey": null,
+                    "requiresUserSeat": false
+                }
+            ],
+            "contract_hash": "jcs-sha256-v1:0a0ca85b6a0b75fdfd8060045239f3d29534101e5d87bbb55b0933e519a0610a"
+        },
+        {
+            "name": "sales_link_entities",
+            "operation_id": "sales.entities.link",
+            "description": "Link two Sales entities via EntityDirectory relation graph.",
+            "inputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "metadataJson": {
+                        "type": "string"
+                    },
+                    "relationKind": {
+                        "type": "string"
+                    },
+                    "sourceId": {
+                        "type": "string"
+                    },
+                    "sourceType": {
+                        "type": "string"
+                    },
+                    "targetId": {
+                        "type": "string"
+                    },
+                    "targetType": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "sourceType",
+                    "sourceId",
+                    "targetType",
+                    "targetId"
+                ],
+                "type": "object"
+            },
+            "outputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "changed": {
+                        "type": "boolean"
+                    },
+                    "dispatchedVia": {
+                        "type": "string"
+                    },
+                    "relationKind": {
+                        "type": "string"
+                    },
+                    "sourceId": {
+                        "type": "string"
+                    },
+                    "sourceType": {
+                        "type": "string"
+                    },
+                    "targetId": {
+                        "type": "string"
+                    },
+                    "targetType": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "sourceType",
+                    "sourceId",
+                    "targetType",
+                    "targetId",
+                    "relationKind",
+                    "dispatchedVia",
+                    "changed"
+                ],
+                "type": "object"
+            },
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "pinned_discovery": false,
+            "hitl_policy": "optional_elicitation",
+            "idempotency_policy": "required_jcs_24h",
+            "permissions": [
+                "sales.entity.edit"
+            ],
+            "entitlements": [
+                {
+                    "appSlot": "plan:base",
+                    "featureKey": "sales.core.enabled",
+                    "minRemaining": 1,
+                    "quotaKey": null,
+                    "requiresUserSeat": false
+                }
+            ],
+            "contract_hash": "jcs-sha256-v1:78add4be2483c08c864483165bddffcea25344cbabe2e5598430103a9a26b6b0"
+        },
+        {
+            "name": "sales_list_pipelines",
+            "operation_id": "sales.pipelines.list",
+            "description": "List Sales pipelines, ordered stages, and configured lead_mode.",
+            "inputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "includeStages": {
+                        "type": "boolean"
+                    }
+                },
+                "type": "object"
+            },
+            "outputSchema": {
+                "$defs": {
+                    "PipelineStageSummary": {
+                        "additionalProperties": false,
+                        "properties": {
+                            "code": {
                                 "type": "string"
                             },
-                            "product_ref": {
-                                "maxLength": 255,
-                                "minLength": 1,
+                            "id": {
                                 "type": "string"
                             },
-                            "quantity": {
-                                "oneOf": [
-                                    {
-                                        "maximum": 9007199254740991,
-                                        "minimum": 1,
-                                        "type": "integer"
-                                    },
-                                    {
-                                        "pattern": "^[0-9]+(?:[.][0-9]{1,4})?$",
-                                        "type": "string"
-                                    }
-                                ]
-                            },
-                            "sku": {
-                                "maxLength": 255,
-                                "minLength": 1,
+                            "semantics": {
                                 "type": "string"
                             },
-                            "sort_order": {
+                            "sortOrder": {
                                 "type": "integer"
                             },
-                            "tax_mode": {
-                                "enum": [
-                                    "none",
-                                    "included",
-                                    "excluded"
-                                ],
+                            "title": {
                                 "type": "string"
-                            },
-                            "tax_rate_code": {
-                                "enum": [
-                                    "vat_22",
-                                    "vat_10",
-                                    "vat_7",
-                                    "vat_5",
-                                    "vat_0",
-                                    "no_vat"
-                                ],
-                                "type": "string"
-                            },
-                            "unit_code": {
-                                "maxLength": 64,
-                                "minLength": 1,
-                                "type": "string"
-                            },
-                            "unit_price_minor": {
-                                "oneOf": [
-                                    {
-                                        "maximum": 9007199254740991,
-                                        "minimum": 0,
-                                        "type": "integer"
-                                    },
-                                    {
-                                        "pattern": "^(?:0|[1-9][0-9]{0,18})$",
-                                        "type": "string"
-                                    }
-                                ]
                             }
                         },
                         "required": [
-                            "name",
-                            "quantity",
-                            "unit_price_minor"
+                            "id",
+                            "code",
+                            "title",
+                            "semantics",
+                            "sortOrder"
                         ],
                         "type": "object"
                     },
-                    "maxItems": 500,
-                    "minItems": 0,
-                    "type": "array"
-                },
-                "version": {
-                    "maximum": 2147483647,
-                    "minimum": 1,
-                    "type": "integer"
-                }
-            },
-            "required": [
-                "deal_id",
-                "version",
-                "items"
-            ],
-            "type": "object"
-        },
-        "name": "sales_update_deal_items",
-        "pii_redaction_mode": "mask_152fz",
-        "pinned": false,
-        "required_capability": "sales.deal.edit",
-        "requires_confirmation": true,
-        "risk_class": "mutate_irreversible",
-        "tariff_feature": "mcp.write.enabled",
-        "wire_name": "sales_update_deal_items",
-        "x-flexcrm-logical-tool": "crm.update_deal_items"
-    },
-    {
-        "cache_scope": "principal",
-        "confirmation_ttl_seconds": 300,
-        "contract_hash": "sha-256:b451d334aa9acb6cd342fb11308df9389f62b13a46f5960a450070b068e7ba8d",
-        "description": "Attach an authorized commerce quote with commerce.quote.view.",
-        "idempotency_required": true,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "deal_id": {
-                    "format": "uuid",
-                    "type": "string"
-                },
-                "quote_id": {
-                    "format": "uuid",
-                    "type": "string"
-                }
-            },
-            "required": [
-                "deal_id",
-                "quote_id"
-            ],
-            "type": "object"
-        },
-        "name": "sales_attach_quote_items",
-        "pii_redaction_mode": "mask_152fz",
-        "pinned": false,
-        "required_capability": "sales.deal.edit",
-        "requires_confirmation": true,
-        "risk_class": "mutate_irreversible",
-        "tariff_feature": "mcp.write.enabled",
-        "wire_name": "sales_attach_quote_items",
-        "x-flexcrm-logical-tool": "crm.attach_quote_items"
-    },
-    {
-        "cache_scope": "principal",
-        "confirmation_ttl_seconds": 300,
-        "contract_hash": "sha-256:6ff197836d1b2e2dba4ec7d92b6de412ac0e2ef42031a2c33b84e522f6db3d27",
-        "description": "Merge two CRM counterparties with both edit and delete permissions on the selected type.",
-        "idempotency_required": true,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "entity_type": {
-                    "enum": [
-                        "company",
-                        "contact"
-                    ],
-                    "type": "string"
-                },
-                "survivor_id": {
-                    "format": "uuid",
-                    "type": "string"
-                },
-                "victim_id": {
-                    "format": "uuid",
-                    "type": "string"
-                }
-            },
-            "required": [
-                "entity_type",
-                "survivor_id",
-                "victim_id"
-            ],
-            "type": "object"
-        },
-        "name": "sales_merge_entities",
-        "pii_redaction_mode": "mask_152fz",
-        "pinned": false,
-        "required_capability": "sales.entity.delete",
-        "requires_confirmation": true,
-        "risk_class": "mutate_irreversible",
-        "tariff_feature": "mcp.write.enabled",
-        "wire_name": "sales_merge_entities",
-        "x-flexcrm-logical-tool": "crm.merge_entities"
-    },
-    {
-        "cache_scope": "principal",
-        "confirmation_ttl_seconds": 300,
-        "contract_hash": "sha-256:a8e9c9ae1e2819a6ec45b81a5a1e13b58f1fcb02495d2bd8d040c0b45aa40572",
-        "description": "Claim a conversation using optimistic version checking.",
-        "idempotency_required": true,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "conversation_id": {
-                    "format": "uuid",
-                    "type": "string"
-                },
-                "version": {
-                    "maximum": 2147483647,
-                    "minimum": 1,
-                    "type": "integer"
-                }
-            },
-            "required": [
-                "conversation_id",
-                "version"
-            ],
-            "type": "object"
-        },
-        "name": "sales_claim_conversation",
-        "pii_redaction_mode": "mask_152fz",
-        "pinned": false,
-        "required_capability": "sales.conversation.edit",
-        "requires_confirmation": true,
-        "risk_class": "mutate_reversible",
-        "tariff_feature": "mcp.write.enabled",
-        "wire_name": "sales_claim_conversation",
-        "x-flexcrm-logical-tool": "crm.claim_conversation"
-    },
-    {
-        "cache_scope": "principal",
-        "confirmation_ttl_seconds": null,
-        "contract_hash": "sha-256:85cfe0a3fccefa364986b9b03f183bd557b40026f8e633ee28c2b0ab6770a52f",
-        "description": "Search tasks visible to the active role and group membership.",
-        "idempotency_required": false,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "after": {
-                    "maxLength": 512,
-                    "minLength": 1,
-                    "type": "string"
-                },
-                "limit": {
-                    "maximum": 50,
-                    "minimum": 1,
-                    "type": "integer"
-                },
-                "project_id": {
-                    "format": "uuid",
-                    "type": "string"
-                },
-                "query": {
-                    "maxLength": 255,
-                    "minLength": 1,
-                    "type": "string"
-                }
-            },
-            "required": [
-                "query"
-            ],
-            "type": "object"
-        },
-        "name": "tasks_search_tasks",
-        "pii_redaction_mode": "mask_152fz",
-        "pinned": false,
-        "required_capability": "tasks.task.view",
-        "requires_confirmation": false,
-        "risk_class": "read",
-        "tariff_feature": null,
-        "wire_name": "tasks_search_tasks",
-        "x-flexcrm-logical-tool": "tasks.search_tasks"
-    },
-    {
-        "cache_scope": "principal",
-        "confirmation_ttl_seconds": null,
-        "contract_hash": "sha-256:e4a2f9d6133626b24ee8ddd26dbf77ff2a344c2239385c1ef355edfd563d2490",
-        "description": "Read an authorized task with PII-masked text and custom data.",
-        "idempotency_required": false,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "task_id": {
-                    "format": "uuid",
-                    "type": "string"
-                }
-            },
-            "required": [
-                "task_id"
-            ],
-            "type": "object"
-        },
-        "name": "tasks_get_task",
-        "pii_redaction_mode": "mask_152fz",
-        "pinned": false,
-        "required_capability": "tasks.task.view",
-        "requires_confirmation": false,
-        "risk_class": "read",
-        "tariff_feature": null,
-        "wire_name": "tasks_get_task",
-        "x-flexcrm-logical-tool": "tasks.get_task"
-    },
-    {
-        "cache_scope": "principal",
-        "confirmation_ttl_seconds": 300,
-        "contract_hash": "sha-256:fa17c286fe4d4d50cf2e80df6d3c1e39accd5fd32f0961b48c920af684a59066",
-        "description": "Create an open task and validate its custom fields.",
-        "idempotency_required": true,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "assignee_id": {
-                    "format": "uuid",
-                    "type": "string"
-                },
-                "custom_fields": {
-                    "items": {
+                    "PipelineSummaryItem": {
                         "additionalProperties": false,
                         "properties": {
-                            "key": {
-                                "pattern": "^[a-z][a-z0-9_]{0,62}$",
+                            "code": {
                                 "type": "string"
                             },
-                            "value": {
-                                "oneOf": [
-                                    {
-                                        "maxLength": 12000,
-                                        "minLength": 1,
-                                        "type": "string"
-                                    },
-                                    {
-                                        "maximum": 9007199254740991,
-                                        "minimum": -9007199254740991,
-                                        "type": "integer"
-                                    },
-                                    {
-                                        "type": "boolean"
-                                    },
-                                    {
-                                        "type": "null"
-                                    },
-                                    {
-                                        "items": {
-                                            "maxLength": 255,
-                                            "minLength": 1,
-                                            "type": "string"
-                                        },
-                                        "maxItems": 20,
-                                        "minItems": 0,
-                                        "type": "array"
-                                    },
-                                    {
-                                        "additionalProperties": false,
-                                        "properties": {
-                                            "amount_minor": {
-                                                "oneOf": [
-                                                    {
-                                                        "maximum": 9007199254740991,
-                                                        "minimum": 0,
-                                                        "type": "integer"
-                                                    },
-                                                    {
-                                                        "pattern": "^(?:0|[1-9][0-9]{0,18})$",
-                                                        "type": "string"
-                                                    }
-                                                ]
-                                            },
-                                            "currency": {
-                                                "pattern": "^[A-Z]{3}$",
-                                                "type": "string"
-                                            }
-                                        },
-                                        "required": [
-                                            "amount_minor",
-                                            "currency"
-                                        ],
-                                        "type": "object"
-                                    },
-                                    {
-                                        "additionalProperties": false,
-                                        "properties": {
-                                            "entity_id": {
-                                                "format": "uuid",
-                                                "type": "string"
-                                            },
-                                            "entity_type": {
-                                                "enum": [
-                                                    "company",
-                                                    "contact",
-                                                    "request",
-                                                    "lead",
-                                                    "deal"
-                                                ],
-                                                "type": "string"
-                                            }
-                                        },
-                                        "required": [
-                                            "entity_type",
-                                            "entity_id"
-                                        ],
-                                        "type": "object"
-                                    }
-                                ]
+                            "id": {
+                                "type": "string"
+                            },
+                            "leadMode": {
+                                "type": "string"
+                            },
+                            "stages": {
+                                "items": {
+                                    "$ref": "#/$defs/PipelineStageSummary"
+                                },
+                                "type": "array"
+                            },
+                            "title": {
+                                "type": "string"
                             }
                         },
                         "required": [
-                            "key",
-                            "value"
+                            "id",
+                            "code",
+                            "title",
+                            "leadMode"
                         ],
                         "type": "object"
+                    }
+                },
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "pipelines": {
+                        "items": {
+                            "$ref": "#/$defs/PipelineSummaryItem"
+                        },
+                        "type": "array"
+                    }
+                },
+                "required": [
+                    "pipelines"
+                ],
+                "type": "object"
+            },
+            "annotations": {
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "pinned_discovery": false,
+            "hitl_policy": "none",
+            "idempotency_policy": "none",
+            "permissions": [
+                "sales.pipeline.view"
+            ],
+            "entitlements": [
+                {
+                    "appSlot": "plan:base",
+                    "featureKey": "sales.core.enabled",
+                    "minRemaining": 1,
+                    "quotaKey": null,
+                    "requiresUserSeat": false
+                }
+            ],
+            "contract_hash": "jcs-sha256-v1:55dd0155c80185566180e8d588a5293003a50772584fb4ef54d3e2fa96fe36a2"
+        },
+        {
+            "name": "sales_list_timeline",
+            "operation_id": "sales.timeline.list",
+            "description": "List chronological timeline entries for a Sales entity.",
+            "inputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "beforeOccurredAt": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
                     },
-                    "maxItems": 100,
-                    "minItems": 0,
-                    "type": "array"
+                    "entityId": {
+                        "type": "string"
+                    },
+                    "entityType": {
+                        "type": "string"
+                    },
+                    "limit": {
+                        "type": "integer"
+                    }
                 },
-                "description": {
-                    "maxLength": 12000,
-                    "minLength": 1,
-                    "type": "string"
-                },
-                "due_at": {
-                    "format": "date-time",
-                    "type": "string"
-                },
-                "project_id": {
-                    "format": "uuid",
-                    "type": "string"
-                },
-                "requires_acceptance": {
-                    "type": "boolean"
-                },
-                "stage_id": {
-                    "format": "uuid",
-                    "type": "string"
-                },
-                "task_type_id": {
-                    "format": "uuid",
-                    "type": "string"
-                },
-                "title": {
-                    "maxLength": 255,
-                    "minLength": 1,
-                    "type": "string"
-                }
+                "required": [
+                    "entityType",
+                    "entityId"
+                ],
+                "type": "object"
             },
-            "required": [
-                "title"
-            ],
-            "type": "object"
-        },
-        "name": "tasks_create_task",
-        "pii_redaction_mode": "mask_152fz",
-        "pinned": false,
-        "required_capability": "tasks.task.create",
-        "requires_confirmation": true,
-        "risk_class": "mutate_reversible",
-        "tariff_feature": "mcp.write.enabled",
-        "wire_name": "tasks_create_task",
-        "x-flexcrm-logical-tool": "tasks.create_task"
-    },
-    {
-        "cache_scope": "principal",
-        "confirmation_ttl_seconds": 300,
-        "contract_hash": "sha-256:b8dccbd1b30867a83c0f3ce01b2a8ef912ba24ea5065f819e24444ae76846ac2",
-        "description": "Instantiate a bounded task template tree and its dependencies.",
-        "idempotency_required": true,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "anchor_at": {
-                    "format": "date-time",
-                    "type": "string"
-                },
-                "project_id": {
-                    "format": "uuid",
-                    "type": "string"
-                },
-                "template_id": {
-                    "format": "uuid",
-                    "type": "string"
-                }
-            },
-            "required": [
-                "template_id",
-                "project_id",
-                "anchor_at"
-            ],
-            "type": "object"
-        },
-        "name": "tasks_create_from_template",
-        "pii_redaction_mode": "mask_152fz",
-        "pinned": false,
-        "required_capability": "tasks.task.create",
-        "requires_confirmation": true,
-        "risk_class": "mutate_reversible",
-        "tariff_feature": "mcp.write.enabled",
-        "wire_name": "tasks_create_from_template",
-        "x-flexcrm-logical-tool": "tasks.create_from_template"
-    },
-    {
-        "cache_scope": "principal",
-        "confirmation_ttl_seconds": 300,
-        "contract_hash": "sha-256:b0c8dff4ceb4e156847d6998077ab216edcd582198a9502cc5bce4bdae8aae9a",
-        "description": "Toggle a checklist item as an eligible task participant.",
-        "idempotency_required": true,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "checked": {
-                    "type": "boolean"
-                },
-                "item_id": {
-                    "format": "uuid",
-                    "type": "string"
-                },
-                "task_id": {
-                    "format": "uuid",
-                    "type": "string"
-                }
-            },
-            "required": [
-                "task_id",
-                "item_id",
-                "checked"
-            ],
-            "type": "object"
-        },
-        "name": "tasks_toggle_checklist_item",
-        "pii_redaction_mode": "mask_152fz",
-        "pinned": false,
-        "required_capability": "tasks.task.edit",
-        "requires_confirmation": true,
-        "risk_class": "mutate_reversible",
-        "tariff_feature": "mcp.write.enabled",
-        "wire_name": "tasks_toggle_checklist_item",
-        "x-flexcrm-logical-tool": "tasks.toggle_checklist_item"
-    },
-    {
-        "cache_scope": "principal",
-        "confirmation_ttl_seconds": 300,
-        "contract_hash": "sha-256:eaabbdc0814bf17d64e00bb9850fd797f79f092c25b2cc21517fc5e2fc1508db",
-        "description": "Submit the task for review as its assignee.",
-        "idempotency_required": true,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "task_id": {
-                    "format": "uuid",
-                    "type": "string"
-                },
-                "version": {
-                    "maximum": 2147483647,
-                    "minimum": 1,
-                    "type": "integer"
-                }
-            },
-            "required": [
-                "task_id",
-                "version"
-            ],
-            "type": "object"
-        },
-        "name": "tasks_submit_task",
-        "pii_redaction_mode": "mask_152fz",
-        "pinned": false,
-        "required_capability": "tasks.task.edit",
-        "requires_confirmation": true,
-        "risk_class": "mutate_irreversible",
-        "tariff_feature": "mcp.write.enabled",
-        "wire_name": "tasks_submit_task",
-        "x-flexcrm-logical-tool": "tasks.submit_task"
-    },
-    {
-        "cache_scope": "principal",
-        "confirmation_ttl_seconds": 300,
-        "contract_hash": "sha-256:033a4c97ad2b8bd4fe2a444d2cec0e5ccf7cedc59a8653e8e91e60421bd72b16",
-        "description": "Accept submitted work as the author or an authorized reviewer.",
-        "idempotency_required": true,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "task_id": {
-                    "format": "uuid",
-                    "type": "string"
-                },
-                "version": {
-                    "maximum": 2147483647,
-                    "minimum": 1,
-                    "type": "integer"
-                }
-            },
-            "required": [
-                "task_id",
-                "version"
-            ],
-            "type": "object"
-        },
-        "name": "tasks_accept_task",
-        "pii_redaction_mode": "mask_152fz",
-        "pinned": false,
-        "required_capability": "tasks.task.accept",
-        "requires_confirmation": true,
-        "risk_class": "mutate_irreversible",
-        "tariff_feature": "mcp.write.enabled",
-        "wire_name": "tasks_accept_task",
-        "x-flexcrm-logical-tool": "tasks.accept_task"
-    },
-    {
-        "cache_scope": "principal",
-        "confirmation_ttl_seconds": 300,
-        "contract_hash": "sha-256:caba8c51d3b0ff8176573f8332d19875ca0b4268f8525c3a1cf53f9ca982ea6c",
-        "description": "Reject submitted work as the author or an authorized reviewer and record the reason.",
-        "idempotency_required": true,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "reject_reason": {
-                    "maxLength": 2000,
-                    "minLength": 1,
-                    "type": "string"
-                },
-                "task_id": {
-                    "format": "uuid",
-                    "type": "string"
-                },
-                "version": {
-                    "maximum": 2147483647,
-                    "minimum": 1,
-                    "type": "integer"
-                }
-            },
-            "required": [
-                "task_id",
-                "version",
-                "reject_reason"
-            ],
-            "type": "object"
-        },
-        "name": "tasks_reject_task",
-        "pii_redaction_mode": "mask_152fz",
-        "pinned": false,
-        "required_capability": "tasks.task.accept",
-        "requires_confirmation": true,
-        "risk_class": "mutate_irreversible",
-        "tariff_feature": "mcp.write.enabled",
-        "wire_name": "tasks_reject_task",
-        "x-flexcrm-logical-tool": "tasks.reject_task"
-    },
-    {
-        "cache_scope": "principal",
-        "confirmation_ttl_seconds": 300,
-        "contract_hash": "sha-256:5ebc563b2bf0053963220decf7f956a1f0172a59585f1ecb1d53a26f07e6f8de",
-        "description": "Link two tasks in an eligible project while enforcing the DAG and edge cap.",
-        "idempotency_required": true,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "dependency_type": {
-                    "enum": [
-                        "FS",
-                        "SS",
-                        "FF",
-                        "SF"
-                    ],
-                    "type": "string"
-                },
-                "lag_minutes": {
-                    "maximum": 2147483647,
-                    "minimum": -2147483648,
-                    "type": "integer"
-                },
-                "predecessor_task_id": {
-                    "format": "uuid",
-                    "type": "string"
-                },
-                "successor_task_id": {
-                    "format": "uuid",
-                    "type": "string"
-                }
-            },
-            "required": [
-                "predecessor_task_id",
-                "successor_task_id"
-            ],
-            "type": "object"
-        },
-        "name": "tasks_link_dependency",
-        "pii_redaction_mode": "mask_152fz",
-        "pinned": false,
-        "required_capability": "tasks.task.edit",
-        "requires_confirmation": true,
-        "risk_class": "mutate_reversible",
-        "tariff_feature": "tasks.recurrence_dependencies_kpi",
-        "wire_name": "tasks_link_dependency",
-        "x-flexcrm-logical-tool": "tasks.link_dependency"
-    },
-    {
-        "cache_scope": "principal",
-        "confirmation_ttl_seconds": null,
-        "contract_hash": "sha-256:72b235b6fa4f32c5d7db8c4a87c8c5647493d9113ccef61ec811aafc5d9ae268",
-        "description": "List pending assignments for the acting approver.",
-        "idempotency_required": false,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "after": {
-                    "maxLength": 512,
-                    "minLength": 1,
-                    "type": "string"
-                },
-                "limit": {
-                    "maximum": 50,
-                    "minimum": 1,
-                    "type": "integer"
-                }
-            },
-            "type": "object"
-        },
-        "name": "workflows_list_pending_approvals",
-        "pii_redaction_mode": "mask_152fz",
-        "pinned": false,
-        "required_capability": "workflows.approval.view",
-        "requires_confirmation": false,
-        "risk_class": "read",
-        "tariff_feature": "tasks.approvals",
-        "wire_name": "workflows_list_pending_approvals",
-        "x-flexcrm-logical-tool": "proc.list_pending_approvals"
-    },
-    {
-        "cache_scope": "principal",
-        "confirmation_ttl_seconds": null,
-        "contract_hash": "sha-256:c1e5a36928248ea375b872dca60d17b3ea82b713616987bd0792414cb4cb5e57",
-        "description": "Save an isolated, unexecuted AI prompt draft for human review.",
-        "idempotency_required": true,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "definition_id": {
-                    "format": "uuid",
-                    "type": "string"
-                },
-                "prompt": {
-                    "maxLength": 12000,
-                    "minLength": 1,
-                    "type": "string"
-                },
-                "revision": {
-                    "maximum": 2147483647,
-                    "minimum": 0,
-                    "type": "integer"
-                }
-            },
-            "required": [
-                "definition_id",
-                "prompt",
-                "revision"
-            ],
-            "type": "object"
-        },
-        "name": "workflows_create_draft_from_prompt",
-        "pii_redaction_mode": "mask_152fz",
-        "pinned": false,
-        "required_capability": "workflows.definition.edit",
-        "requires_confirmation": false,
-        "risk_class": "mutate_reversible",
-        "tariff_feature": "tasks.dynamic_workflows",
-        "wire_name": "workflows_create_draft_from_prompt",
-        "x-flexcrm-logical-tool": "proc.create_draft_from_prompt"
-    },
-    {
-        "cache_scope": "principal",
-        "confirmation_ttl_seconds": 300,
-        "contract_hash": "sha-256:69349e970599b0ca5e23d7a13ad13c8e57c7351e2af68f7c8f255abfa2f52946",
-        "description": "Record a decision on an approval assignment under separation of duties.",
-        "idempotency_required": true,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "assignment_id": {
-                    "format": "uuid",
-                    "type": "string"
-                },
-                "decision": {
-                    "enum": [
-                        "approve",
-                        "reject"
-                    ],
-                    "type": "string"
-                },
-                "step_id": {
-                    "format": "uuid",
-                    "type": "string"
-                }
-            },
-            "required": [
-                "step_id",
-                "assignment_id",
-                "decision"
-            ],
-            "type": "object"
-        },
-        "name": "workflows_submit_approval_decision",
-        "pii_redaction_mode": "mask_152fz",
-        "pinned": false,
-        "required_capability": "workflows.approval.decide",
-        "requires_confirmation": true,
-        "risk_class": "mutate_irreversible",
-        "tariff_feature": "tasks.approvals",
-        "wire_name": "workflows_submit_approval_decision",
-        "x-flexcrm-logical-tool": "proc.submit_approval_decision"
-    },
-    {
-        "cache_scope": "principal",
-        "confirmation_ttl_seconds": 300,
-        "contract_hash": "sha-256:b9e1a30122a4c570f504615c859354b74de1e10e05512aa03981fe1eea7dc5ab",
-        "description": "Delegate an approval assignment under cycle and delegation-depth limits.",
-        "idempotency_required": true,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "assignment_id": {
-                    "format": "uuid",
-                    "type": "string"
-                },
-                "step_id": {
-                    "format": "uuid",
-                    "type": "string"
-                },
-                "target_user_id": {
-                    "format": "uuid",
-                    "type": "string"
-                },
-                "version": {
-                    "maximum": 2147483647,
-                    "minimum": 1,
-                    "type": "integer"
-                }
-            },
-            "required": [
-                "step_id",
-                "assignment_id",
-                "target_user_id",
-                "version"
-            ],
-            "type": "object"
-        },
-        "name": "workflows_delegate_approval",
-        "pii_redaction_mode": "mask_152fz",
-        "pinned": false,
-        "required_capability": "workflows.approval.delegate",
-        "requires_confirmation": true,
-        "risk_class": "mutate_irreversible",
-        "tariff_feature": "tasks.approvals",
-        "wire_name": "workflows_delegate_approval",
-        "x-flexcrm-logical-tool": "proc.delegate_approval"
-    },
-    {
-        "cache_scope": "principal",
-        "confirmation_ttl_seconds": null,
-        "contract_hash": "sha-256:7d72f11318712191854762a58a09249601c9c14dadf7451361c8f6fdacc66d16",
-        "description": "Search visible records with the slug-specific view permission and ready projections.",
-        "idempotency_required": false,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "after": {
-                    "maxLength": 512,
-                    "minLength": 1,
-                    "type": "string"
-                },
-                "limit": {
-                    "maximum": 50,
-                    "minimum": 1,
-                    "type": "integer"
-                },
-                "query": {
-                    "maxLength": 255,
-                    "minLength": 1,
-                    "type": "string"
-                },
-                "slug": {
-                    "pattern": "^[a-z][a-z0-9_]{0,62}$",
-                    "type": "string"
-                }
-            },
-            "required": [
-                "slug"
-            ],
-            "type": "object"
-        },
-        "name": "smart_process_search_records",
-        "pii_redaction_mode": "mask_152fz",
-        "pinned": false,
-        "required_capability": "smart_process.record.view",
-        "requires_confirmation": false,
-        "risk_class": "read",
-        "tariff_feature": "attributes.entities.custom_create",
-        "wire_name": "smart_process_search_records",
-        "x-flexcrm-logical-tool": "sp.search_records"
-    },
-    {
-        "cache_scope": "principal",
-        "confirmation_ttl_seconds": 300,
-        "contract_hash": "sha-256:a9edb6403d6b2e3bc7c01b3f06c5c9b60850be14666132f2c495bffb48dea144",
-        "description": "Create a record with the slug-specific create permission and synchronize its typed projections.",
-        "idempotency_required": true,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "fields": {
-                    "items": {
+            "outputSchema": {
+                "$defs": {
+                    "TimelineEntryItem": {
                         "additionalProperties": false,
                         "properties": {
-                            "key": {
-                                "pattern": "^[a-z][a-z0-9_]{0,62}$",
+                            "authorUserId": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "entityId": {
                                 "type": "string"
                             },
-                            "value": {
-                                "oneOf": [
-                                    {
-                                        "maxLength": 12000,
-                                        "minLength": 1,
-                                        "type": "string"
-                                    },
-                                    {
-                                        "maximum": 9007199254740991,
-                                        "minimum": -9007199254740991,
-                                        "type": "integer"
-                                    },
-                                    {
-                                        "type": "boolean"
-                                    },
-                                    {
-                                        "type": "null"
-                                    },
-                                    {
-                                        "items": {
-                                            "maxLength": 255,
-                                            "minLength": 1,
-                                            "type": "string"
-                                        },
-                                        "maxItems": 20,
-                                        "minItems": 0,
-                                        "type": "array"
-                                    },
-                                    {
-                                        "additionalProperties": false,
-                                        "properties": {
-                                            "amount_minor": {
-                                                "oneOf": [
-                                                    {
-                                                        "maximum": 9007199254740991,
-                                                        "minimum": 0,
-                                                        "type": "integer"
-                                                    },
-                                                    {
-                                                        "pattern": "^(?:0|[1-9][0-9]{0,18})$",
-                                                        "type": "string"
-                                                    }
-                                                ]
-                                            },
-                                            "currency": {
-                                                "pattern": "^[A-Z]{3}$",
-                                                "type": "string"
-                                            }
-                                        },
-                                        "required": [
-                                            "amount_minor",
-                                            "currency"
-                                        ],
-                                        "type": "object"
-                                    },
-                                    {
-                                        "additionalProperties": false,
-                                        "properties": {
-                                            "entity_id": {
-                                                "format": "uuid",
-                                                "type": "string"
-                                            },
-                                            "entity_type": {
-                                                "enum": [
-                                                    "company",
-                                                    "contact",
-                                                    "request",
-                                                    "lead",
-                                                    "deal"
-                                                ],
-                                                "type": "string"
-                                            }
-                                        },
-                                        "required": [
-                                            "entity_type",
-                                            "entity_id"
-                                        ],
-                                        "type": "object"
-                                    }
+                            "entityType": {
+                                "type": "string"
+                            },
+                            "entryKind": {
+                                "type": "string"
+                            },
+                            "id": {
+                                "type": "string"
+                            },
+                            "occurredAt": {
+                                "type": [
+                                    "string",
+                                    "null"
                                 ]
+                            },
+                            "payloadJson": {
+                                "type": "string"
+                            },
+                            "visibilityScope": {
+                                "type": "string"
                             }
                         },
                         "required": [
-                            "key",
-                            "value"
+                            "id",
+                            "entityType",
+                            "entityId",
+                            "entryKind",
+                            "visibilityScope",
+                            "payloadJson"
                         ],
                         "type": "object"
+                    }
+                },
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "entries": {
+                        "items": {
+                            "$ref": "#/$defs/TimelineEntryItem"
+                        },
+                        "type": "array"
+                    }
+                },
+                "required": [
+                    "entries"
+                ],
+                "type": "object"
+            },
+            "annotations": {
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "pinned_discovery": false,
+            "hitl_policy": "none",
+            "idempotency_policy": "none",
+            "permissions": [
+                "sales.entity.view"
+            ],
+            "entitlements": [
+                {
+                    "appSlot": "plan:base",
+                    "featureKey": "sales.core.enabled",
+                    "minRemaining": 1,
+                    "quotaKey": null,
+                    "requiresUserSeat": false
+                }
+            ],
+            "contract_hash": "jcs-sha256-v1:4aa6022b6845d0d6e6bc3ad66ffc6453589ddf9d2d897d0d6d7b17736a18e2f8"
+        },
+        {
+            "name": "sales_log_activity",
+            "operation_id": "sales.activities.log",
+            "description": "Log a Sales activity (call, meeting, note, task) and record a timeline entry.",
+            "inputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "activityKind": {
+                        "type": "string"
                     },
-                    "maxItems": 100,
-                    "minItems": 0,
-                    "type": "array"
+                    "dueAt": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "entityId": {
+                        "type": "string"
+                    },
+                    "entityType": {
+                        "type": "string"
+                    },
+                    "payloadJson": {
+                        "type": "string"
+                    },
+                    "subject": {
+                        "type": "string"
+                    },
+                    "visibilityScope": {
+                        "type": "string"
+                    }
                 },
-                "slug": {
-                    "pattern": "^[a-z][a-z0-9_]{0,62}$",
-                    "type": "string"
-                },
-                "title": {
-                    "maxLength": 255,
-                    "minLength": 1,
-                    "type": "string"
-                }
+                "required": [
+                    "entityType",
+                    "entityId",
+                    "activityKind",
+                    "subject"
+                ],
+                "type": "object"
             },
-            "required": [
-                "slug",
-                "title"
-            ],
-            "type": "object"
-        },
-        "name": "smart_process_create_record",
-        "pii_redaction_mode": "mask_152fz",
-        "pinned": false,
-        "required_capability": "smart_process.record.create",
-        "requires_confirmation": true,
-        "risk_class": "mutate_reversible",
-        "tariff_feature": "attributes.entities.custom_create",
-        "wire_name": "smart_process_create_record",
-        "x-flexcrm-logical-tool": "sp.create_record"
-    },
-    {
-        "cache_scope": "principal",
-        "confirmation_ttl_seconds": 300,
-        "contract_hash": "sha-256:d16bfe95664b0d346205c52517148f7ea9b9d72c1f4f2349ec4cdffe743899d1",
-        "description": "Move a record with the slug-specific stage permission and enforce its configured graph.",
-        "idempotency_required": true,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "record_id": {
-                    "format": "uuid",
-                    "type": "string"
+            "outputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "activityId": {
+                        "type": "string"
+                    },
+                    "entityId": {
+                        "type": "string"
+                    },
+                    "entityType": {
+                        "type": "string"
+                    },
+                    "occurredAt": {
+                        "type": "string"
+                    },
+                    "timelineEntryId": {
+                        "type": "string"
+                    }
                 },
-                "slug": {
-                    "pattern": "^[a-z][a-z0-9_]{0,62}$",
-                    "type": "string"
-                },
-                "stage_id": {
-                    "format": "uuid",
-                    "type": "string"
-                },
-                "version": {
-                    "maximum": 2147483647,
-                    "minimum": 1,
-                    "type": "integer"
-                }
+                "required": [
+                    "activityId",
+                    "timelineEntryId",
+                    "entityType",
+                    "entityId",
+                    "occurredAt"
+                ],
+                "type": "object"
             },
-            "required": [
-                "slug",
-                "record_id",
-                "stage_id",
-                "version"
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false
+            },
+            "pinned_discovery": false,
+            "hitl_policy": "optional_elicitation",
+            "idempotency_policy": "required_jcs_24h",
+            "permissions": [
+                "sales.entity.edit"
             ],
-            "type": "object"
+            "entitlements": [
+                {
+                    "appSlot": "plan:base",
+                    "featureKey": "sales.core.enabled",
+                    "minRemaining": 1,
+                    "quotaKey": null,
+                    "requiresUserSeat": false
+                }
+            ],
+            "contract_hash": "jcs-sha256-v1:426a2907122cddce86c434c0ef6de0a045ca3072e5aefc01224850e8e556e9f6"
         },
-        "name": "smart_process_move_record_stage",
-        "pii_redaction_mode": "mask_152fz",
-        "pinned": false,
-        "required_capability": "smart_process.record.move_stage",
-        "requires_confirmation": true,
-        "risk_class": "mutate_irreversible",
-        "tariff_feature": "attributes.entities.custom_create",
-        "wire_name": "smart_process_move_record_stage",
-        "x-flexcrm-logical-tool": "sp.move_record_stage"
-    }
-]
+        {
+            "name": "sales_merge_entities",
+            "operation_id": "sales.entities.merge",
+            "description": "Merge duplicate Sales companies or contacts (requires dry_run plan + HITL ConfirmationGate).",
+            "inputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "dryRun": {
+                        "type": "boolean"
+                    },
+                    "dryRunPlanDigest": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "entityKind": {
+                        "type": "string"
+                    },
+                    "sourceId": {
+                        "type": "string"
+                    },
+                    "targetId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "entityKind",
+                    "sourceId",
+                    "targetId"
+                ],
+                "type": "object"
+            },
+            "outputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "dryRun": {
+                        "type": "boolean"
+                    },
+                    "dryRunPlanDigest": {
+                        "type": "string"
+                    },
+                    "emittedEvents": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array"
+                    },
+                    "entityKind": {
+                        "type": "string"
+                    },
+                    "lockOrderUuids": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array"
+                    },
+                    "redirectId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "sourceId": {
+                        "type": "string"
+                    },
+                    "survivingVersion": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ]
+                    },
+                    "targetId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "dryRun",
+                    "entityKind",
+                    "sourceId",
+                    "targetId",
+                    "lockOrderUuids",
+                    "dryRunPlanDigest"
+                ],
+                "type": "object"
+            },
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": true,
+                "idempotentHint": false,
+                "openWorldHint": false
+            },
+            "pinned_discovery": false,
+            "hitl_policy": "required_confirmation_gate",
+            "idempotency_policy": "required_jcs_24h",
+            "permissions": [
+                "sales.entity.merge"
+            ],
+            "entitlements": [
+                {
+                    "appSlot": "plan:base",
+                    "featureKey": "sales.core.enabled",
+                    "minRemaining": 1,
+                    "quotaKey": null,
+                    "requiresUserSeat": false
+                }
+            ],
+            "contract_hash": "jcs-sha256-v1:f197c1ec0fbd71d10ed1569eeb4e9c7a170f0534a2296700704b0c5a31aea103"
+        },
+        {
+            "name": "sales_move_deal_stage",
+            "operation_id": "sales.deal.move_stage",
+            "description": "Transition a Sales deal to a target stage (won initiates closing_approval_pending via Workflows).",
+            "inputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "dealId": {
+                        "type": "string"
+                    },
+                    "expectedVersion": {
+                        "type": "integer"
+                    },
+                    "lostReasonCode": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "targetStageId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "dealId",
+                    "targetStageId",
+                    "expectedVersion"
+                ],
+                "type": "object"
+            },
+            "outputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "amountCurrency": {
+                        "type": "string"
+                    },
+                    "amountMinor": {
+                        "type": "integer"
+                    },
+                    "closingApprovalPending": {
+                        "type": "boolean"
+                    },
+                    "currentStageId": {
+                        "type": "string"
+                    },
+                    "dealId": {
+                        "type": "string"
+                    },
+                    "newVersion": {
+                        "type": "integer"
+                    },
+                    "previousStageId": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "dealId",
+                    "previousStageId",
+                    "currentStageId",
+                    "status",
+                    "closingApprovalPending",
+                    "newVersion",
+                    "amountMinor",
+                    "amountCurrency"
+                ],
+                "type": "object"
+            },
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "pinned_discovery": false,
+            "hitl_policy": "required_confirmation_gate",
+            "idempotency_policy": "required_jcs_24h",
+            "permissions": [
+                "sales.deal.move_stage"
+            ],
+            "entitlements": [
+                {
+                    "appSlot": "plan:base",
+                    "featureKey": "sales.pipelines.enabled",
+                    "minRemaining": 1,
+                    "quotaKey": null,
+                    "requiresUserSeat": false
+                }
+            ],
+            "contract_hash": "jcs-sha256-v1:3318e420ca7f3ff068ba2ecddb81180a121f10a7f04f70687fe0543cdbb25115"
+        },
+        {
+            "name": "sales_qualify_request",
+            "operation_id": "sales.requests.qualify",
+            "description": "Qualify a Sales request into a lead or directly into a deal according to pipeline lead_mode.",
+            "inputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "amountCurrency": {
+                        "type": "string"
+                    },
+                    "amountMinor": {
+                        "type": "integer"
+                    },
+                    "directToDeal": {
+                        "type": "boolean"
+                    },
+                    "expectedVersion": {
+                        "type": "integer"
+                    },
+                    "pipelineId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "targetStageId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "requestId",
+                    "expectedVersion"
+                ],
+                "type": "object"
+            },
+            "outputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "companyRecordId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "contactRecordId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "qualifiedEntityId": {
+                        "type": "string"
+                    },
+                    "qualifiedKind": {
+                        "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "requestVersion": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "requestId",
+                    "qualifiedKind",
+                    "qualifiedEntityId"
+                ],
+                "type": "object"
+            },
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false
+            },
+            "pinned_discovery": false,
+            "hitl_policy": "optional_elicitation",
+            "idempotency_policy": "required_jcs_24h",
+            "permissions": [
+                "sales.request.edit"
+            ],
+            "entitlements": [
+                {
+                    "appSlot": "plan:base",
+                    "featureKey": "sales.core.enabled",
+                    "minRemaining": 1,
+                    "quotaKey": null,
+                    "requiresUserSeat": false
+                }
+            ],
+            "contract_hash": "jcs-sha256-v1:ad2f7d2b8faf829ca4a191ed0ffd63ba178b239b3d3d43488c0bcc0f488c9054"
+        },
+        {
+            "name": "sales_record_marketing_consent",
+            "operation_id": "sales.marketing.record_consent",
+            "description": "Grant or revoke contact marketing consent (152-FZ, requires HITL ConfirmationGate).",
+            "inputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "channel": {
+                        "type": "string"
+                    },
+                    "contactId": {
+                        "type": "string"
+                    },
+                    "legalBasis": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "contactId",
+                    "channel",
+                    "status",
+                    "legalBasis"
+                ],
+                "type": "object"
+            },
+            "outputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "channel": {
+                        "type": "string"
+                    },
+                    "consentId": {
+                        "type": "string"
+                    },
+                    "contactId": {
+                        "type": "string"
+                    },
+                    "legalBasis": {
+                        "type": "string"
+                    },
+                    "recordedAt": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "consentId",
+                    "contactId",
+                    "channel",
+                    "status",
+                    "legalBasis",
+                    "recordedAt"
+                ],
+                "type": "object"
+            },
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false
+            },
+            "pinned_discovery": false,
+            "hitl_policy": "required_confirmation_gate",
+            "idempotency_policy": "required_jcs_24h",
+            "permissions": [
+                "sales.consent.manage"
+            ],
+            "entitlements": [
+                {
+                    "appSlot": "plan:base",
+                    "featureKey": "sales.marketing.enabled",
+                    "minRemaining": 1,
+                    "quotaKey": null,
+                    "requiresUserSeat": false
+                }
+            ],
+            "contract_hash": "jcs-sha256-v1:6e7a72120c2ed6ea6646e369cab2260322729f6986c300fba0f774daeb24a3cd"
+        },
+        {
+            "name": "sales_search_counterparties",
+            "operation_id": "sales.counterparties.search",
+            "description": "Search Sales companies and contacts in active scope.",
+            "inputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "after": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "entityKind": {
+                        "type": "string"
+                    },
+                    "limit": {
+                        "type": "integer"
+                    },
+                    "query": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "outputSchema": {
+                "$defs": {
+                    "CounterpartySummaryItem": {
+                        "additionalProperties": false,
+                        "properties": {
+                            "emailNorm": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "entityKind": {
+                                "type": "string"
+                            },
+                            "id": {
+                                "type": "string"
+                            },
+                            "inn": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "phoneE164": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "title": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "entityKind",
+                            "id",
+                            "title"
+                        ],
+                        "type": "object"
+                    }
+                },
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "items": {
+                        "items": {
+                            "$ref": "#/$defs/CounterpartySummaryItem"
+                        },
+                        "type": "array"
+                    }
+                },
+                "required": [
+                    "items"
+                ],
+                "type": "object"
+            },
+            "annotations": {
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "pinned_discovery": false,
+            "hitl_policy": "none",
+            "idempotency_policy": "none",
+            "permissions": [
+                "sales.entity.view"
+            ],
+            "entitlements": [
+                {
+                    "appSlot": "plan:base",
+                    "featureKey": "sales.core.enabled",
+                    "minRemaining": 1,
+                    "quotaKey": null,
+                    "requiresUserSeat": false
+                }
+            ],
+            "contract_hash": "jcs-sha256-v1:381b055c38dc8385041a7ee4e95138ec00f705be4d45e64eaa22a0a8349fb4fd"
+        },
+        {
+            "name": "sales_search_deals",
+            "operation_id": "sales.deals.search",
+            "description": "Search Sales deals in active scope with FLS anti-oracle guarantees.",
+            "inputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "after": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "limit": {
+                        "type": "integer"
+                    },
+                    "pipelineId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "query": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "stageId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "type": "object"
+            },
+            "outputSchema": {
+                "$defs": {
+                    "DealSummaryItem": {
+                        "additionalProperties": false,
+                        "properties": {
+                            "amountCurrency": {
+                                "type": "string"
+                            },
+                            "amountMinor": {
+                                "type": "integer"
+                            },
+                            "id": {
+                                "type": "string"
+                            },
+                            "pipelineId": {
+                                "type": "string"
+                            },
+                            "stageId": {
+                                "type": "string"
+                            },
+                            "status": {
+                                "type": "string"
+                            },
+                            "title": {
+                                "type": "string"
+                            },
+                            "version": {
+                                "type": "integer"
+                            }
+                        },
+                        "required": [
+                            "id",
+                            "pipelineId",
+                            "stageId",
+                            "title",
+                            "status",
+                            "amountMinor",
+                            "amountCurrency"
+                        ],
+                        "type": "object"
+                    }
+                },
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "items": {
+                        "items": {
+                            "$ref": "#/$defs/DealSummaryItem"
+                        },
+                        "type": "array"
+                    }
+                },
+                "required": [
+                    "items"
+                ],
+                "type": "object"
+            },
+            "annotations": {
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "pinned_discovery": false,
+            "hitl_policy": "none",
+            "idempotency_policy": "none",
+            "permissions": [
+                "sales.deal.view"
+            ],
+            "entitlements": [
+                {
+                    "appSlot": "plan:base",
+                    "featureKey": "sales.core.enabled",
+                    "minRemaining": 1,
+                    "quotaKey": null,
+                    "requiresUserSeat": false
+                }
+            ],
+            "contract_hash": "jcs-sha256-v1:93acc723550d4d0f02d24f2ff3ee47ec7a988ca8086189b649ef6ea39800a812"
+        },
+        {
+            "name": "sales_search_leads",
+            "operation_id": "sales.leads.search",
+            "description": "Search Sales leads in active scope.",
+            "inputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "after": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "limit": {
+                        "type": "integer"
+                    },
+                    "query": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "status": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "type": "object"
+            },
+            "outputSchema": {
+                "$defs": {
+                    "LeadSummaryItem": {
+                        "additionalProperties": false,
+                        "properties": {
+                            "currency": {
+                                "type": "string"
+                            },
+                            "estimatedAmountMinor": {
+                                "type": "integer"
+                            },
+                            "id": {
+                                "type": "string"
+                            },
+                            "pipelineId": {
+                                "type": "string"
+                            },
+                            "stageId": {
+                                "type": "string"
+                            },
+                            "status": {
+                                "type": "string"
+                            },
+                            "title": {
+                                "type": "string"
+                            },
+                            "version": {
+                                "type": "integer"
+                            }
+                        },
+                        "required": [
+                            "id",
+                            "pipelineId",
+                            "stageId",
+                            "title",
+                            "status",
+                            "estimatedAmountMinor",
+                            "currency"
+                        ],
+                        "type": "object"
+                    }
+                },
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "items": {
+                        "items": {
+                            "$ref": "#/$defs/LeadSummaryItem"
+                        },
+                        "type": "array"
+                    }
+                },
+                "required": [
+                    "items"
+                ],
+                "type": "object"
+            },
+            "annotations": {
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "pinned_discovery": false,
+            "hitl_policy": "none",
+            "idempotency_policy": "none",
+            "permissions": [
+                "sales.lead.view"
+            ],
+            "entitlements": [
+                {
+                    "appSlot": "plan:base",
+                    "featureKey": "sales.core.enabled",
+                    "minRemaining": 1,
+                    "quotaKey": null,
+                    "requiresUserSeat": false
+                }
+            ],
+            "contract_hash": "jcs-sha256-v1:41ca7f7c1304de2c76002b138d4537af3cbd505a63f8f6c3744fa21eac4a446c"
+        },
+        {
+            "name": "sales_search_requests",
+            "operation_id": "sales.requests.search",
+            "description": "Search inbound triage requests in Sales.",
+            "inputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "after": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "limit": {
+                        "type": "integer"
+                    },
+                    "query": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "status": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "type": "object"
+            },
+            "outputSchema": {
+                "$defs": {
+                    "LeadRequestSummaryItem": {
+                        "additionalProperties": false,
+                        "properties": {
+                            "id": {
+                                "type": "string"
+                            },
+                            "pipelineId": {
+                                "type": "string"
+                            },
+                            "sourceChannel": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "stageId": {
+                                "type": "string"
+                            },
+                            "status": {
+                                "type": "string"
+                            },
+                            "title": {
+                                "type": "string"
+                            },
+                            "version": {
+                                "type": "integer"
+                            }
+                        },
+                        "required": [
+                            "id",
+                            "pipelineId",
+                            "stageId",
+                            "title",
+                            "status"
+                        ],
+                        "type": "object"
+                    }
+                },
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "items": {
+                        "items": {
+                            "$ref": "#/$defs/LeadRequestSummaryItem"
+                        },
+                        "type": "array"
+                    }
+                },
+                "required": [
+                    "items"
+                ],
+                "type": "object"
+            },
+            "annotations": {
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "pinned_discovery": false,
+            "hitl_policy": "none",
+            "idempotency_policy": "none",
+            "permissions": [
+                "sales.request.view"
+            ],
+            "entitlements": [
+                {
+                    "appSlot": "plan:base",
+                    "featureKey": "sales.core.enabled",
+                    "minRemaining": 1,
+                    "quotaKey": null,
+                    "requiresUserSeat": false
+                }
+            ],
+            "contract_hash": "jcs-sha256-v1:3d0e476a5b5eb0166e96c40c8ac321abaacf6c6e90d3554926f9a8fe81b83101"
+        },
+        {
+            "name": "sales_update_deal",
+            "operation_id": "sales.deals.update",
+            "description": "Update Sales deal title, amount, or client company with OCC version check.",
+            "inputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "amountCurrency": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "amountMinor": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ]
+                    },
+                    "clientCompanyId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "dealId": {
+                        "type": "string"
+                    },
+                    "expectedVersion": {
+                        "type": "integer"
+                    },
+                    "title": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "dealId",
+                    "expectedVersion"
+                ],
+                "type": "object"
+            },
+            "outputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "amountCurrency": {
+                        "type": "string"
+                    },
+                    "amountMinor": {
+                        "type": "integer"
+                    },
+                    "dealId": {
+                        "type": "string"
+                    },
+                    "title": {
+                        "type": "string"
+                    },
+                    "version": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "dealId",
+                    "title",
+                    "amountMinor",
+                    "amountCurrency",
+                    "version"
+                ],
+                "type": "object"
+            },
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false
+            },
+            "pinned_discovery": false,
+            "hitl_policy": "optional_elicitation",
+            "idempotency_policy": "required_jcs_24h",
+            "permissions": [
+                "sales.deal.edit"
+            ],
+            "entitlements": [
+                {
+                    "appSlot": "plan:base",
+                    "featureKey": "sales.core.enabled",
+                    "minRemaining": 1,
+                    "quotaKey": null,
+                    "requiresUserSeat": false
+                }
+            ],
+            "contract_hash": "jcs-sha256-v1:888376bffd7e01d8b3e94785fe4f892a0ce129032ee8a8ef4c2fd3d29a8acc97"
+        },
+        {
+            "name": "sales_upsert_company",
+            "operation_id": "sales.companies.upsert",
+            "description": "Idempotently upsert a counterparty company by INN without XID burn.",
+            "inputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "inn": {
+                        "type": "string"
+                    },
+                    "kpp": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "ogrn": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "title": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "title",
+                    "inn"
+                ],
+                "type": "object"
+            },
+            "outputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "companyRecordId": {
+                        "type": "string"
+                    },
+                    "created": {
+                        "type": "boolean"
+                    },
+                    "inn": {
+                        "type": "string"
+                    },
+                    "title": {
+                        "type": "string"
+                    },
+                    "version": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "companyRecordId",
+                    "title",
+                    "inn",
+                    "created",
+                    "version"
+                ],
+                "type": "object"
+            },
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "pinned_discovery": false,
+            "hitl_policy": "optional_elicitation",
+            "idempotency_policy": "required_jcs_24h",
+            "permissions": [
+                "sales.company.edit"
+            ],
+            "entitlements": [
+                {
+                    "appSlot": "plan:base",
+                    "featureKey": "sales.core.enabled",
+                    "minRemaining": 1,
+                    "quotaKey": null,
+                    "requiresUserSeat": false
+                }
+            ],
+            "contract_hash": "jcs-sha256-v1:8b982303684134503015c5f63a5450a52c49a12f69504e471a7b164c8ca0b5c9"
+        },
+        {
+            "name": "sales_upsert_contact",
+            "operation_id": "sales.contacts.upsert",
+            "description": "Idempotently upsert a contact by email or phone and record former_employee on company change.",
+            "inputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "clientCompanyId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "email": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "fullName": {
+                        "type": "string"
+                    },
+                    "phone": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "fullName"
+                ],
+                "type": "object"
+            },
+            "outputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "clientCompanyId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "companyTransferred": {
+                        "type": "boolean"
+                    },
+                    "contactId": {
+                        "type": "string"
+                    },
+                    "created": {
+                        "type": "boolean"
+                    },
+                    "emailNorm": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "fullName": {
+                        "type": "string"
+                    },
+                    "phoneE164": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "version": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "contactId",
+                    "fullName",
+                    "created",
+                    "companyTransferred",
+                    "version"
+                ],
+                "type": "object"
+            },
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "pinned_discovery": false,
+            "hitl_policy": "optional_elicitation",
+            "idempotency_policy": "required_jcs_24h",
+            "permissions": [
+                "sales.contact.edit"
+            ],
+            "entitlements": [
+                {
+                    "appSlot": "plan:base",
+                    "featureKey": "sales.core.enabled",
+                    "minRemaining": 1,
+                    "quotaKey": null,
+                    "requiresUserSeat": false
+                }
+            ],
+            "contract_hash": "jcs-sha256-v1:64019d338197994c8f02e072f706c66fbfee3a777505456fc816b31a03e9ac1d"
+        }
+    ]
+}

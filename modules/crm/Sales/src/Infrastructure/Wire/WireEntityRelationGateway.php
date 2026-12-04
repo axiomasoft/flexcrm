@@ -85,7 +85,16 @@ final readonly class WireEntityRelationGateway implements EntityRelationGateway
             );
         }
 
-        $remainingMs = max(201, intdiv($ctx->deadlineMonotonicNs - hrtime(true), 1_000_000));
+        $remainingMs = intdiv($ctx->deadlineMonotonicNs - hrtime(true), 1_000_000);
+        if ($remainingMs < WireDeadlineBudget::CALLER_MIN_MS) {
+            throw new DomainProblem(
+                category: ProblemCategory::Timeout,
+                errorCode: 'wire.deadline_exceeded',
+                detail: 'Caller monotonic deadline budget is below 201ms minimum threshold for Wire entities.relations.link.',
+                context: ['remaining_ms' => $remainingMs],
+                httpStatusOverride: 408,
+            );
+        }
         $budget = WireDeadlineBudget::start(min($remainingMs, WireDeadlineBudget::MAX_MS));
         $operation = new WireOperation(
             name: 'entities.relations.link',

@@ -68,7 +68,7 @@ final class SalesMergeOrderingTest extends TestCase
         $capturedSql = '';
         $capturedBindings = [];
         $conn = $this->createStub(ConnectionInterface::class);
-        $conn->method('select')->willReturnCallback(function (string $sql, array $bindings) use (&$capturedSql, &$capturedBindings): array {
+        $conn->method('select')->willReturnCallback(function (string $sql, array $bindings) use (&$capturedSql, &$capturedBindings, $lowUuid, $highUuid): array {
             $capturedSql = $sql;
             $capturedBindings = $bindings;
 
@@ -79,7 +79,8 @@ final class SalesMergeOrderingTest extends TestCase
         });
 
         $pgFinder = new PgDuplicateFinder($conn);
-        $pgFinder->lockPairForMerge((string) $ctx->activeCompanyId?->value, 'company', $highUuid, $lowUuid);
+        $locked = $pgFinder->lockPairForMerge((string) $ctx->activeCompanyId?->value, 'company', $highUuid, $lowUuid);
+        self::assertSame([$lowUuid, $highUuid], array_keys($locked));
         self::assertStringContainsString('ORDER BY id ASC', $capturedSql);
         self::assertStringContainsString('FOR NO KEY UPDATE', $capturedSql);
         self::assertSame([$ctx->activeCompanyId?->value, $lowUuid, $highUuid], $capturedBindings);
@@ -91,7 +92,7 @@ final class SalesMergeOrderingTest extends TestCase
         $action = new MergeSalesEntitiesAction(new DeduplicationMergeService(new SpyDuplicateFinder([])));
 
         try {
-            $action->execute(new MergeSalesEntitiesInput(
+            $_res = $action->execute(new MergeSalesEntitiesInput(
                 entityKind: 'contact',
                 sourceId: UuidV7::generate(),
                 targetId: UuidV7::generate(),

@@ -9,14 +9,13 @@ use FlexChassis\Kernel\Events\DomainEvent;
 use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Outbox\Contracts\OutboxPublishReceipt;
 use FlexChassis\Outbox\Writer\OutboxWriter;
-use FlexCrm\Modules\Sales\Application\Stage\Ports\SalesEventPublisher;
 use FlexCrm\Sdk\Operations\OperationContext;
 use Illuminate\Database\ConnectionInterface;
 
 /**
  * Transactional Outbox publisher for Sales domain events (`integration.events` via `OutboxWriter`).
  */
-final readonly class SalesOutboxPublisher implements SalesEventPublisher
+final readonly class SalesOutboxPublisher
 {
     /** @var Closure(): ConnectionInterface */
     private Closure $connection;
@@ -102,6 +101,6 @@ final readonly class SalesOutboxPublisher implements SalesEventPublisher
             payload: $payload,
         );
 
-        $this->outbox->write($db, $envelope);
+        $_receipt = $this->outbox->write($db, $envelope);
     }
 }

@@ -61,6 +61,11 @@ return new class extends FlexTenantMigration
                         CHECK (semantics IN ('open', 'closing_approval_pending', 'won', 'lost'));
                 END IF;
 
+                IF pg_catalog.to_regclass('sales.companies') IS NOT NULL THEN
+                    ALTER TABLE sales.companies
+                        ADD COLUMN IF NOT EXISTS ogrn text NULL;
+                END IF;
+
                 IF pg_catalog.to_regclass('sales.deals') IS NOT NULL THEN
                     ALTER TABLE sales.deals
                         ADD COLUMN IF NOT EXISTS source_lead_id uuid NULL,
@@ -129,7 +134,8 @@ return new class extends FlexTenantMigration
                 total_gross_minor bigint NOT NULL CHECK (total_gross_minor = total_net_minor + total_vat_minor),
                 currency char(3) NOT NULL DEFAULT 'RUB',
                 snapshot_json jsonb COMPRESSION lz4 NOT NULL DEFAULT '{}'::jsonb,
-                synced_at timestamptz NOT NULL DEFAULT pg_catalog.clock_timestamp()
+                synced_at timestamptz NOT NULL DEFAULT pg_catalog.clock_timestamp(),
+                UNIQUE (company_id, deal_id, commerce_quote_id)
             );
 
             CREATE TABLE IF NOT EXISTS sales.inbox_bindings (
@@ -148,7 +154,7 @@ return new class extends FlexTenantMigration
             );
 
             CREATE TABLE IF NOT EXISTS sales.marketing_consents (
-                id uuid NOT NULL DEFAULT pg_catalog.uuidv7(),
+                id uuid PRIMARY KEY DEFAULT pg_catalog.uuidv7(),
                 company_id uuid NOT NULL,
                 contact_id uuid NOT NULL,
                 channel text NOT NULL CHECK (channel IN ('email', 'sms', 'messenger', 'voice')),

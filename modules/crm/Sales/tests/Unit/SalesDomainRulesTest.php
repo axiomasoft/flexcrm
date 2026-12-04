@@ -92,7 +92,7 @@ final class SalesDomainRulesTest extends TestCase
         // Negative: lead_mode=mandatory blocks direct CreateDealAction without sourceLeadId
         $createDeal = new CreateDealAction($deals, $pipelines);
         try {
-            $createDeal->execute(new CreateDealInput(title: 'Direct deal', pipelineId: $pipelineMandatoryId, amountMinor: 100_000), $ctx);
+            $_res = $createDeal->execute(new CreateDealInput(title: 'Direct deal', pipelineId: $pipelineMandatoryId, amountMinor: 100_000), $ctx);
             self::fail('Expected DomainProblem sales.lead_conversion_required.');
         } catch (DomainProblem $problem) {
             self::assertSame('sales.lead_conversion_required', $problem->errorCode);
