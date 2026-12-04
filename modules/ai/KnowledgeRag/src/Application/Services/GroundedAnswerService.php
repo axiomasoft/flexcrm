@@ -18,6 +18,7 @@ use FlexCrm\Modules\AgentRuntime\Infrastructure\Security\UntrustedContentSanitiz
 final readonly class GroundedAnswerService
 {
     public const string TAINT_INTERNAL_TEXT = 'UNTRUSTED_INTERNAL_TEXT';
+    public const string TAINT_EXTERNAL_UNTRUSTED = 'U_EXTERNAL_UNTRUSTED';
 
     /**
      * @param Closure(string, string): string $piiMasker
@@ -75,6 +76,7 @@ final readonly class GroundedAnswerService
         $authorized = [];
         $groundedBlocks = [];
         $excludedCount = 0;
+        $highestTaint = null;
 
         foreach ($candidates as $candidate) {
             $chunkId = (string) ($candidate['chunk_id'] ?? '');
@@ -92,7 +94,13 @@ final readonly class GroundedAnswerService
             $cleaned = $this->sanitizer->clean($rawText);
             $masked = ($this->piiMasker)($companyId, $cleaned);
 
-            $taint = self::TAINT_INTERNAL_TEXT;
+            $taint = ($candidate['taint_level'] ?? null) === self::TAINT_EXTERNAL_UNTRUSTED
+                ? self::TAINT_EXTERNAL_UNTRUSTED
+                : self::TAINT_INTERNAL_TEXT;
+            if ($highestTaint === null || $taint === self::TAINT_EXTERNAL_UNTRUSTED) {
+                $highestTaint = $taint;
+            }
+
             $authorized[] = [
                 'chunk_id' => $chunkId,
                 'document_id' => (string) ($candidate['document_id'] ?? ''),
@@ -122,7 +130,7 @@ final readonly class GroundedAnswerService
             'authorized_chunks' => $authorized,
             'grounded_blocks' => $groundedBlocks,
             'excluded_count' => $excludedCount,
-            'taint_level' => $authorized !== [] ? self::TAINT_INTERNAL_TEXT : null,
+            'taint_level' => $highestTaint,
         ];
     }
 }

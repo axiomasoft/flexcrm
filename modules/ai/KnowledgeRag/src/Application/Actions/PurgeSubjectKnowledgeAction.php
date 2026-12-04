@@ -85,7 +85,7 @@ final readonly class PurgeSubjectKnowledgeAction
      * @param Closure(string, string, string, string): bool $confirmationGateVerifier
      * @param Closure(string, string, string): bool $replayDeduplicator
      *        Atomically claims `(companyId, operationId, payloadJcsHash)` BEFORE executing destructive purge (`S01`).
-     * @param Closure(string, string, string): array{
+     * @param Closure(string, string, string, string): array{
      *   purged_bindings: int,
      *   purged_knk_chunks: int,
      *   purged_agt_rows: int,

@@ -265,6 +265,52 @@ final class ZeroLagWireAclAndSilentExclusionTest extends TestCase
         }
     }
 
+    #[Test]
+    public function groundedAnswerPreservesMonotonicExternalUntrustedTaintAndReturnsNullWhenEmpty(): void
+    {
+        $grounded = new GroundedAnswerService(
+            new UntrustedContentSanitizer(),
+            static fn (string $companyId, string $text): string => $text,
+        );
+
+        $empty = $grounded->buildGroundedContext(self::COMPANY_ID, [], [], 5);
+        self::assertNull($empty['taint_level']);
+        self::assertSame([], $empty['authorized_chunks']);
+
+        $result = $grounded->buildGroundedContext(
+            self::COMPANY_ID,
+            [
+                [
+                    'chunk_id' => 'c_ext',
+                    'document_id' => 'd1',
+                    'binding_id' => 'b1',
+                    'source_system' => 'crm',
+                    'source_entity_id' => self::CRM_ENTITY_ALLOWED,
+                    'acl_epoch' => 1,
+                    'content_text' => 'External email body',
+                    'taint_level' => GroundedAnswerService::TAINT_EXTERNAL_UNTRUSTED,
+                ],
+                [
+                    'chunk_id' => 'c_int',
+                    'document_id' => 'd2',
+                    'binding_id' => 'b2',
+                    'source_system' => 'vaulter',
+                    'source_entity_id' => self::FILE_NODE_ALLOWED,
+                    'acl_epoch' => 1,
+                    'content_text' => 'Internal file snippet',
+                    'taint_level' => GroundedAnswerService::TAINT_INTERNAL_TEXT,
+                ],
+            ],
+            ['c_ext' => true, 'c_int' => true],
+            5,
+        );
+
+        self::assertSame(GroundedAnswerService::TAINT_EXTERNAL_UNTRUSTED, $result['taint_level']);
+        self::assertSame(GroundedAnswerService::TAINT_EXTERNAL_UNTRUSTED, $result['authorized_chunks'][0]['taint_level']);
+        self::assertSame(GroundedAnswerService::TAINT_INTERNAL_TEXT, $result['authorized_chunks'][1]['taint_level']);
+        self::assertSame(GroundedAnswerService::TAINT_EXTERNAL_UNTRUSTED, $result['grounded_blocks'][0]['taint_level']);
+    }
+
     private function makeContext(int $deadlineNs): OperationContext
     {
         return new OperationContext(

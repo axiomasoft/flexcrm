@@ -120,7 +120,7 @@ final readonly class WireAclBatchEvaluator
             if (is_array($allowedIds)) {
                 $allowedLookup = array_fill_keys(array_map('strtolower', array_filter($allowedIds, 'is_string')), true);
                 foreach ($fileGroups as $nodeId => $chunkIds) {
-                    $granted = isset($allowedLookup[strtolower($nodeId)]);
+                    $granted = isset($allowedLookup[strtolower((string) $nodeId)]);
                     foreach ($chunkIds as $chunkId) {
                         $decisions[$chunkId] = $granted;
                     }

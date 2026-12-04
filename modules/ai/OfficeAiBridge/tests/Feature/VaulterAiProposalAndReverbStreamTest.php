@@ -282,7 +282,52 @@ final class VaulterAiProposalAndReverbStreamTest extends TestCase
             self::assertSame('office_ai.transaction_active_during_wire_io', $e->errorCode);
         }
 
-        // 4. Fail-loud PG 19 check when FLEXCRM_TEST_PG_DSN is provided (never markTestSkipped!)
+        // 4. Fail-closed VaulterAiWireClient pv & apply-proposal response checks
+        $badPvClient = new VaulterAiWireClient(
+            wireRpcTransport: static fn (): array => [
+                'read_token' => 'tok',
+                'expires_at' => '2026-12-04T12:30:00Z',
+                'ttl_seconds' => 300,
+                'pv' => [0 => true, 'read' => true, 'comment' => true, 'suggest' => true, 'edit' => false],
+            ],
+            transactionLevelProbe: static fn (): int => 0,
+            monotonicClockNs: static fn (): int => 1_000_000_000_000,
+        );
+        try {
+            $_ = $badPvClient->getReadSnapshot($this->makeContext(1_005_000_000_000), self::DOC_ID);
+            self::fail('Expected 503 office_ai.missing_permission_vector for non-string pv key.');
+        } catch (DomainProblem $e) {
+            self::assertSame('office_ai.missing_permission_vector', $e->errorCode);
+            self::assertSame(503, $e->httpStatus());
+        }
+
+        $omittedTargetClient = new VaulterAiWireClient(
+            wireRpcTransport: static fn (): array => [
+                'proposal_id' => self::PROPOSAL_ID,
+                'revision_id' => 'r1',
+                'y_doc_mutated' => false,
+            ],
+            transactionLevelProbe: static fn (): int => 0,
+            monotonicClockNs: static fn (): int => 1_000_000_000_000,
+        );
+        try {
+            $_ = $omittedTargetClient->applyProposal(
+                $this->makeContext(1_005_000_000_000),
+                self::DOC_ID,
+                self::PROPOSAL_ID,
+                str_repeat('a', 64),
+                1,
+                'at1:'.str_repeat('b', 64),
+                'aead_tok',
+                ['ops' => []],
+            );
+            self::fail('Expected 409 office_ai.unsafe_proposal_target when target_table/strict_profile omitted.');
+        } catch (DomainProblem $e) {
+            self::assertSame('office_ai.unsafe_proposal_target', $e->errorCode);
+            self::assertSame(409, $e->httpStatus());
+        }
+
+        // 5. Fail-loud PG 19 check when FLEXCRM_TEST_PG_DSN is provided (never markTestSkipped!)
         $dsn = getenv('FLEXCRM_TEST_PG_DSN');
         if (is_string($dsn) && $dsn !== '') {
             $pgUser = getenv('FLEXCRM_TEST_PG_USER');

@@ -144,7 +144,7 @@ final class HalfvecSearchCatalogAndPurgeSubjectTest extends TestCase
 
                 return true;
             },
-            subjectPurger: static function (string $acc, string $cmp, string $subjectId) use (&$purgeCalls): array {
+            subjectPurger: static function (string $acc, string $cmp, string $subjectId, string $reason) use (&$purgeCalls): array {
                 ++$purgeCalls;
 
                 return [
@@ -252,7 +252,7 @@ final class HalfvecSearchCatalogAndPurgeSubjectTest extends TestCase
             if ($file->isFile()) {
                 $lower = strtolower($file->getFilename());
                 self::assertStringNotContainsString('knowkit', $lower);
-                self::assertStringNotContainsString('rag', $lower);
+                self::assertDoesNotMatchRegularExpression('/(?:^|[\/_-])rag(?:[_.-]|$)/i', $lower);
             }
         }
 

@@ -34,7 +34,7 @@ final readonly class ProjectOfficeStream
      *        Loads unprojected outbox intents `(string $companyId, string $sessionId, int $afterCursorSeq, int $limit)`.
      * @param Closure(string, string, int, string): void $outboxCursorCommitter
      *        Atomically marks outbox intent projected with fenced cursor `(string $companyId, string $sessionId, int $cursorSeq, string $streamId)`.
-     * @param Closure(string, string, string, ?string): ?string $piiTokenResolver
+     * @param Closure(string, string, ?string): ?string $piiTokenResolver
      *        Resolves `(string $category, string $tokenShortId, ?string $inflection): ?string` for `StreamingPiiDemasker`.
      * @param Closure(): int $transactionLevelProbe
      * @param Closure(): int $monotonicClockNs

@@ -99,14 +99,39 @@ final readonly class VaulterAiWireClient
             );
         }
 
-        $pv = $response['pv'] ?? null;
-        if (! is_array($pv)) {
+        $rawPv = $response['pv'] ?? null;
+        if (! is_array($rawPv)) {
             throw new DomainProblem(
                 category: ProblemCategory::Unavailable,
                 errorCode: 'office_ai.missing_permission_vector',
                 detail: 'get-read-snapshot must return the 4-vector pv ACL/FLS stamp.',
                 httpStatusOverride: 503,
             );
+        }
+
+        /** @var array<string, mixed> $pv */
+        $pv = [];
+        foreach ($rawPv as $key => $value) {
+            if (! is_string($key) || $key === '') {
+                throw new DomainProblem(
+                    category: ProblemCategory::Unavailable,
+                    errorCode: 'office_ai.missing_permission_vector',
+                    detail: 'get-read-snapshot pv stamp must use non-empty string keys.',
+                    httpStatusOverride: 503,
+                );
+            }
+            $pv[$key] = $value;
+        }
+
+        foreach (['read', 'comment', 'suggest', 'edit'] as $requiredFlag) {
+            if (! array_key_exists($requiredFlag, $pv) || ! is_bool($pv[$requiredFlag])) {
+                throw new DomainProblem(
+                    category: ProblemCategory::Unavailable,
+                    errorCode: 'office_ai.missing_permission_vector',
+                    detail: 'get-read-snapshot must return all 4 boolean permission vector flags (read, comment, suggest, edit).',
+                    httpStatusOverride: 503,
+                );
+            }
         }
 
         $knkDocId = $response['knk_document_id'] ?? null;
@@ -202,11 +227,11 @@ final readonly class VaulterAiWireClient
             $ctx,
         );
 
-        $targetTable = (string) ($response['target_table'] ?? 'v_document_suggestions');
+        $targetTable = $response['target_table'] ?? null;
         $yDocMutated = ($response['y_doc_mutated'] ?? false) === true;
-        $strictProfile = ($response['strict_profile'] ?? true) === true;
+        $strictProfile = $response['strict_profile'] ?? null;
 
-        if ($targetTable !== 'v_document_suggestions' || $yDocMutated || ! $strictProfile) {
+        if ($targetTable !== 'v_document_suggestions' || $yDocMutated || $strictProfile !== true) {
             throw new DomainProblem(
                 category: ProblemCategory::Conflict,
                 errorCode: 'office_ai.unsafe_proposal_target',
