@@ -85,7 +85,7 @@ final readonly class CollabHubAuthenticator
 
         $ability = strtolower((string) ($claims['ability'] ?? 'read'));
         $legalHoldActive = (bool) ($claims['legal_hold_active'] ?? false);
-        $readOnly = $legalHoldActive || $ability === 'read';
+        $readOnly = $legalHoldActive || ! in_array($ability, ['write', 'edit', 'admin'], true);
 
         return new CollabAuthenticatedSession(
             roomName: $roomName,

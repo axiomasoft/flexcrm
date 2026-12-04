@@ -53,12 +53,14 @@ final readonly class CommitDocumentProposalAction
      * @param Closure(array<string, mixed>): array{revision_id: string, journal_id: string} $commitExecutor
      * @param ?Closure(): int $serverClientSeq
      * @param ?Closure(): bool $isTransactionOpen
+     * @param ?Closure(array{account_id: string, company_id: string, actor_user_id: string, proposal_id: string, digest: ?string, confirmation_token: string}, OperationContext): bool $approvalVerifier
      */
     public function __construct(
         private Closure $proposalReader,
         private Closure $commitExecutor,
         private ?Closure $serverClientSeq = null,
         private ?Closure $isTransactionOpen = null,
+        private ?Closure $approvalVerifier = null,
     ) {}
 
     #[\NoDiscard]
@@ -68,15 +70,12 @@ final readonly class CommitDocumentProposalAction
             throw CollabProblems::fromCode('transaction_active_during_io', 503, retryable: true, detail: 'S04 violation: commit proposal hub RPC requires zero open DB transactions.');
         }
 
-        if (! self::hasValidConfirmation($ctx, $input->confirmationToken)) {
-            throw CollabProblems::fromCode('confirmation_required', 428, detail: 'HITL confirmation gate (at1:) is required to commit a proposal.');
-        }
-
         if (! PermissionScope::isUuid($input->proposalId)) {
             throw CollabProblems::validation('Valid proposalId UUID is required.');
         }
 
         $companyId = $ctx->activeCompanyId?->value ?? throw CollabProblems::fromCode('scope_required', 403);
+        $this->assertHitlApproved($input, $ctx, $companyId);
         $proposal = ($this->proposalReader)($ctx->accountId->value, $companyId, strtolower($input->proposalId));
 
         if ($proposal === null) {
@@ -109,13 +108,37 @@ final readonly class CommitDocumentProposalAction
         );
     }
 
-    private static function hasValidConfirmation(OperationContext $ctx, ?string $token): bool
+    private function assertHitlApproved(CommitDocumentProposalInput $input, OperationContext $ctx, string $companyId): void
     {
-        if ($ctx->idempotencyKey !== null && preg_match(self::AT1_PATTERN, $ctx->idempotencyKey) === 1) {
-            return true;
+        $token = $input->confirmationToken ?? $ctx->idempotencyKey;
+        if ($token === null || preg_match(self::AT1_PATTERN, $token) !== 1) {
+            throw CollabProblems::fromCode('confirmation_required', 428, detail: 'HITL confirmation gate (at1:) is required to commit a proposal.');
         }
 
-        return $token !== null && preg_match(self::AT1_PATTERN, $token) === 1;
+        if ($this->approvalVerifier === null) {
+            throw CollabProblems::fromCode(
+                'confirmation_required',
+                428,
+                detail: 'ApprovedCommandContextResolver approval verifier is required to commit a proposal.',
+            );
+        }
+
+        $verified = ($this->approvalVerifier)([
+            'account_id' => $ctx->accountId->value,
+            'company_id' => $companyId,
+            'actor_user_id' => $ctx->actorUserId->value,
+            'proposal_id' => strtolower($input->proposalId),
+            'digest' => $input->digest,
+            'confirmation_token' => $token,
+        ], $ctx);
+
+        if (! $verified) {
+            throw CollabProblems::fromCode(
+                'confirmation_required',
+                428,
+                detail: 'HITL confirmation token failed ApprovedCommandContextResolver verification.',
+            );
+        }
     }
 }
 

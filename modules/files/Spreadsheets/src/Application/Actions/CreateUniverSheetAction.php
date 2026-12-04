@@ -72,7 +72,11 @@ final readonly class CreateUniverSheetAction
             'idempotency_key' => $ctx->idempotencyKey,
         ]));
 
-        $unitId = $input->unitId ?? self::uuidV5(self::UNIT_NS, $jcsDigest);
+        if ($input->unitId !== null && preg_match(self::UUID_PATTERN, $input->unitId) !== 1) {
+            throw SpreadsheetsProblems::fromCode('validation_failed', 422, detail: 'unit_id must be a valid UUID.');
+        }
+
+        $unitId = $input->unitId !== null ? strtolower($input->unitId) : self::uuidV5(self::UNIT_NS, $jcsDigest);
         $created = ($this->workbookCreator)([
             'account_id' => $ctx->accountId->value,
             'company_id' => $companyId,

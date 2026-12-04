@@ -166,26 +166,29 @@ final class FourVectorPvAndHocuspocusStrictProfileTest extends TestCase
     {
         $auth = new CollabHubAuthenticator();
 
-        $readSession = $auth->onAuthenticate([
-            'room_name' => 'collab-room-01950000000070008000',
-            'company_id' => self::COMPANY_ID,
-            'drive_id' => self::DRIVE_ID,
-            'node_id' => self::NODE_ID,
-            'client_kind' => 'browser',
-            'client_id' => 42,
-            'ability' => 'read',
-            'legal_hold_active' => false,
-            'pv' => ['drive' => 1, 'node' => 1, 'subject' => 1, 'global' => 1],
-        ]);
-        self::assertTrue($readSession->readOnly);
-        self::assertFalse($readSession->canCompact);
-        self::assertFalse($readSession->canDeleteVersions);
+        foreach (['read', 'view', 'comment', 'none', ''] as $nonWriteAbility) {
+            $readSession = $auth->onAuthenticate([
+                'room_name' => 'collab-room-01950000000070008000',
+                'company_id' => self::COMPANY_ID,
+                'drive_id' => self::DRIVE_ID,
+                'node_id' => self::NODE_ID,
+                'client_kind' => 'browser',
+                'client_id' => 42,
+                'ability' => $nonWriteAbility,
+                'legal_hold_active' => false,
+                'pv' => ['drive' => 1, 'node' => 1, 'subject' => 1, 'global' => 1],
+            ]);
+            self::assertTrue($readSession->readOnly, "Ability '$nonWriteAbility' must fail closed to readOnly.");
+            self::assertFalse($readSession->canCompact);
+            self::assertFalse($readSession->canDeleteVersions);
 
-        try {
-            $auth->assertMutationAllowed($readSession, 'compact');
-            self::fail('Read-only session must forbid compaction.');
-        } catch (DomainProblem $problem) {
-            self::assertSame(403, $problem->httpStatus());
+            try {
+                $auth->assertMutationAllowed($readSession, 'compact');
+                self::fail("Read-only session for ability '$nonWriteAbility' must forbid compaction.");
+            } catch (DomainProblem $problem) {
+                self::assertSame('collab.read_only_session', $problem->errorCode);
+                self::assertSame(403, $problem->httpStatus());
+            }
         }
 
         $holdSession = $auth->onAuthenticate([

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Spreadsheets\Application\Actions;
 
 use Closure;
+use FlexChassis\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\Spreadsheets\Application\Queries\ReadSheetRangeQuery;
 use FlexCrm\Modules\Spreadsheets\Application\Services\GuardedWorkbookRuntime;
 use FlexCrm\Modules\Spreadsheets\Domain\Problems\SpreadsheetsProblems;
@@ -52,28 +53,38 @@ final readonly class ApplySheetProposalAction
     /**
      * @param ?Closure(string, string, string): ?array<string, mixed> $stateReader
      * @param ?Closure(): int $clockSeconds
+     * @param ?Closure(array{account_id: string, company_id: string, actor_user_id: string, node_id: string, sheet_id: string, proposal_digest: string, confirmation_token: string}, OperationContext): bool $approvalVerifier
+     * @param ?Closure(OperationContext, string): array{can_write_formulas?: bool, strict_reject_formulas?: bool} $formulaPermissionResolver
      */
     public function __construct(
         private GuardedWorkbookRuntime $runtime,
         private ?Closure $stateReader = null,
         private string $aeadKey = '',
         private ?Closure $clockSeconds = null,
+        private ?Closure $approvalVerifier = null,
+        private ?Closure $formulaPermissionResolver = null,
+        private JcsCanonicalizer $jcs = new JcsCanonicalizer(),
     ) {}
 
     #[\NoDiscard]
     public function execute(ApplySheetProposalInput $input, OperationContext $ctx): ApplySheetProposalOutput
     {
-        $hasConfirmation = ($ctx->idempotencyKey !== null && preg_match(self::AT1_PATTERN, $ctx->idempotencyKey) === 1)
-            || ($input->confirmationToken !== null && preg_match(self::AT1_PATTERN, $input->confirmationToken) === 1);
-        if (! $hasConfirmation) {
-            throw SpreadsheetsProblems::fromCode('confirmation_required', 428, detail: 'HITL confirmation gate (at1:) is required.');
-        }
-
         if (preg_match(self::UUID_PATTERN, $input->nodeId) !== 1 || trim($input->sheetId) === '' || $input->cells === []) {
             throw SpreadsheetsProblems::fromCode('validation_failed', 422, detail: 'Valid nodeId, sheetId, and non-empty cells are required.');
         }
 
         $companyId = $ctx->activeCompanyId?->value ?? throw SpreadsheetsProblems::fromCode('scope_required', 403);
+        $proposalDigest = hash('sha256', $this->jcs->canonicalizeValue([
+            'node_id' => strtolower($input->nodeId),
+            'sheet_id' => $input->sheetId,
+            'cells' => $input->cells,
+        ]));
+        $this->assertHitlApproved($input, $ctx, $companyId, $proposalDigest);
+
+        if (trim($input->readToken) === '') {
+            throw SpreadsheetsProblems::fromCode('invalid_read_token', 401, detail: 'AEAD read_token is required.');
+        }
+
         $now = $this->clockSeconds !== null ? ($this->clockSeconds)() : time();
         $claims = ReadSheetRangeQuery::verifyReadToken($input->readToken, $this->aeadKey, $ctx, strtolower($input->nodeId), $now);
 
@@ -87,6 +98,15 @@ final readonly class ApplySheetProposalAction
             throw SpreadsheetsProblems::fromCode('version_conflict', 409, detail: 'Workbook revision changed since read_token was issued.');
         }
 
+        $resolverPerms = $this->formulaPermissionResolver !== null
+            ? ($this->formulaPermissionResolver)($ctx, strtolower($input->nodeId))
+            : null;
+        $canWriteFormulas = ($resolverPerms === null || ($resolverPerms['can_write_formulas'] ?? false) === true)
+            && (! isset($state['can_write_formulas']) || $state['can_write_formulas'] === true)
+            && ($resolverPerms !== null || isset($state['can_write_formulas']));
+        $strictReject = (($resolverPerms['strict_reject_formulas'] ?? false) === true)
+            || (($state['strict_reject_formulas'] ?? false) === true);
+
         $reply = $this->runtime->exchange(
             (object) [
                 'node_id' => strtolower($input->nodeId),
@@ -94,8 +114,8 @@ final readonly class ApplySheetProposalAction
                 'workbook_rev' => $currentRev,
                 'cells' => $input->cells,
             ],
-            canWriteFormulas: $input->canWriteFormulas,
-            strictReject: $input->strictRejectFormulas,
+            canWriteFormulas: $canWriteFormulas,
+            strictReject: $strictReject,
         );
 
         /** @var list<array<string, mixed>> $appliedCells */
@@ -109,6 +129,44 @@ final readonly class ApplySheetProposalAction
             outboxEvents: ['files.sheets.projection_ready.v1', 'files.revision.committed.v1'],
         );
     }
+
+    private function assertHitlApproved(
+        ApplySheetProposalInput $input,
+        OperationContext $ctx,
+        string $companyId,
+        string $proposalDigest,
+    ): void {
+        $token = $input->confirmationToken ?? $ctx->idempotencyKey;
+        if ($token === null || preg_match(self::AT1_PATTERN, $token) !== 1) {
+            throw SpreadsheetsProblems::fromCode('confirmation_required', 428, detail: 'HITL confirmation gate (at1:) is required.');
+        }
+
+        if ($this->approvalVerifier === null) {
+            throw SpreadsheetsProblems::fromCode(
+                'confirmation_required',
+                428,
+                detail: 'ApprovedCommandContextResolver approval verifier is required to apply workbook proposals.',
+            );
+        }
+
+        $verified = ($this->approvalVerifier)([
+            'account_id' => $ctx->accountId->value,
+            'company_id' => $companyId,
+            'actor_user_id' => $ctx->actorUserId->value,
+            'node_id' => strtolower($input->nodeId),
+            'sheet_id' => $input->sheetId,
+            'proposal_digest' => $proposalDigest,
+            'confirmation_token' => $token,
+        ], $ctx);
+
+        if (! $verified) {
+            throw SpreadsheetsProblems::fromCode(
+                'confirmation_required',
+                428,
+                detail: 'HITL confirmation token failed ApprovedCommandContextResolver verification.',
+            );
+        }
+    }
 }
 
 final readonly class ApplySheetProposalInput
@@ -119,8 +177,6 @@ final readonly class ApplySheetProposalInput
         public string $sheetId,
         public string $readToken,
         public array $cells,
-        public bool $canWriteFormulas = false,
-        public bool $strictRejectFormulas = false,
         public ?string $confirmationToken = null,
     ) {}
 }

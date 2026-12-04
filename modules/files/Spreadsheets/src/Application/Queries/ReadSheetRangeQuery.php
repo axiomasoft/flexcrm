@@ -165,6 +165,7 @@ final readonly class ReadSheetRangeQuery
         string $nodeId,
         int $now,
     ): array {
+        $resolvedKey = self::resolveKey($key);
         $companyId = $ctx->activeCompanyId?->value ?? throw SpreadsheetsProblems::fromCode('scope_required', 403);
         $raw = base64_decode(strtr($token, '-_', '+/'), true);
         $nonceLen = SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_NPUBBYTES;
@@ -175,7 +176,7 @@ final readonly class ReadSheetRangeQuery
         $nonce = substr($raw, 0, $nonceLen);
         $cipher = substr($raw, $nonceLen);
         $aad = strtolower($ctx->accountId->value).'|'.strtolower($companyId).'|'.strtolower($nodeId);
-        $plain = sodium_crypto_aead_xchacha20poly1305_ietf_decrypt($cipher, $aad, $nonce, self::resolveKey($key));
+        $plain = sodium_crypto_aead_xchacha20poly1305_ietf_decrypt($cipher, $aad, $nonce, $resolvedKey);
         if ($plain === false) {
             throw SpreadsheetsProblems::fromCode('invalid_read_token', 401, detail: 'AEAD read_token decryption failed.');
         }
@@ -205,11 +206,15 @@ final readonly class ReadSheetRangeQuery
 
     private static function resolveKey(string $key): string
     {
+        if (trim($key) === '') {
+            throw SpreadsheetsProblems::fromCode('aead_key_missing', 503, detail: 'AEAD read_token encryption key is not configured.');
+        }
+
         if (strlen($key) === SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_KEYBYTES) {
             return $key;
         }
 
-        return hash('sha256', $key !== '' ? $key : 'flexcrm-sheets-read-token-key-v1', true);
+        return hash('sha256', $key, true);
     }
 }
 

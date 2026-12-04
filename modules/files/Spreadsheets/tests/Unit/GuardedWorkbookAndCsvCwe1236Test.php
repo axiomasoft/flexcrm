@@ -131,54 +131,123 @@ final class GuardedWorkbookAndCsvCwe1236Test extends TestCase
         );
         $token = $read->execute(new ReadSheetRangeInput(self::NODE_ID, 's1', 'A1:B2'), $ctx)->readToken;
 
+        // 0. Missing AEAD key fails closed with 503
+        $missingKeyRead = new ReadSheetRangeQuery(
+            rangeReader: static fn (): array => ['workbook_rev' => 5, 'cells' => []],
+            idle: $idle,
+            clockSeconds: static fn (): int => $now,
+        );
+        try {
+            $_ = $missingKeyRead->execute(new ReadSheetRangeInput(self::NODE_ID, 's1', 'A1:B2'), $ctx);
+            self::fail('Expected 503 when AEAD key is missing.');
+        } catch (DomainProblem $problem) {
+            self::assertSame('sheets.aead_key_missing', $problem->errorCode);
+            self::assertSame(503, $problem->httpStatus());
+        }
+
+        $verifier = static fn (array $approval): bool => $approval['account_id'] === self::ACCOUNT_ID
+            && $approval['actor_user_id'] === self::USER_ID
+            && $approval['node_id'] === self::NODE_ID
+            && $approval['confirmation_token'] === 'at1:human-approved-1';
+
         $apply = new ApplySheetProposalAction(
             runtime: $runtime,
-            stateReader: static fn (): array => ['workbook_rev' => 5, 'legal_hold_active' => false],
+            stateReader: static fn (): array => [
+                'workbook_rev' => 5,
+                'legal_hold_active' => false,
+                'can_write_formulas' => false,
+                'strict_reject_formulas' => false,
+            ],
             aeadKey: 'test-sheets-aead-key',
             clockSeconds: static fn (): int => $now + 300,
+            approvalVerifier: $verifier,
         );
 
-        // 1. Force text (t = 4) when formula permission is disabled
+        // 1. Force text (t = 4) when server-side formula permission is disabled
         $forced = $apply->execute(new ApplySheetProposalInput(
             nodeId: self::NODE_ID,
             sheetId: 's1',
             readToken: $token,
             cells: [['r' => 0, 'c' => 0, 'f' => '=SUM(B1:B10)', 't' => 2]],
-            canWriteFormulas: false,
-            strictRejectFormulas: false,
             confirmationToken: 'at1:human-approved-1',
         ), $ctx);
         self::assertSame(4, $forced->appliedCells[0]['t']);
         self::assertSame('=SUM(B1:B10)', $forced->appliedCells[0]['v']);
         self::assertArrayNotHasKey('f', $forced->appliedCells[0]);
+        self::assertFalse(property_exists(ApplySheetProposalInput::class, 'canWriteFormulas'));
 
-        // 2. Strict 403 rejection when formula permission is disabled and strictRejectFormulas=true
+        // 1b. Preserves formula only when server-side permission grants can_write_formulas=true
+        $formulaAllowedApply = new ApplySheetProposalAction(
+            runtime: $runtime,
+            stateReader: static fn (): array => [
+                'workbook_rev' => 5,
+                'legal_hold_active' => false,
+                'can_write_formulas' => true,
+            ],
+            aeadKey: 'test-sheets-aead-key',
+            clockSeconds: static fn (): int => $now + 300,
+            approvalVerifier: $verifier,
+        );
+        $allowed = $formulaAllowedApply->execute(new ApplySheetProposalInput(
+            nodeId: self::NODE_ID,
+            sheetId: 's1',
+            readToken: $token,
+            cells: [['r' => 0, 'c' => 0, 'f' => '=SUM(B1:B10)', 't' => 2]],
+            confirmationToken: 'at1:human-approved-1',
+        ), $ctx);
+        self::assertSame('=SUM(B1:B10)', $allowed->appliedCells[0]['f']);
+        self::assertSame(2, $allowed->appliedCells[0]['t']);
+
+        // 2. Strict 403 rejection when server-side state enforces strict_reject_formulas=true
+        $strictApply = new ApplySheetProposalAction(
+            runtime: $runtime,
+            stateReader: static fn (): array => [
+                'workbook_rev' => 5,
+                'legal_hold_active' => false,
+                'can_write_formulas' => false,
+                'strict_reject_formulas' => true,
+            ],
+            aeadKey: 'test-sheets-aead-key',
+            clockSeconds: static fn (): int => $now + 300,
+            approvalVerifier: $verifier,
+        );
         try {
-            $_ = $apply->execute(new ApplySheetProposalInput(
+            $_ = $strictApply->execute(new ApplySheetProposalInput(
                 nodeId: self::NODE_ID,
                 sheetId: 's1',
                 readToken: $token,
                 cells: [['r' => 0, 'c' => 0, 'v' => '=CMD("calc")']],
-                canWriteFormulas: false,
-                strictRejectFormulas: true,
                 confirmationToken: 'at1:human-approved-1',
             ), $ctx);
-            self::fail('Expected 403 when strictRejectFormulas=true.');
+            self::fail('Expected 403 when strict_reject_formulas=true.');
         } catch (DomainProblem $problem) {
             self::assertSame('sheets.formula_write_forbidden', $problem->errorCode);
             self::assertSame(403, $problem->httpStatus());
         }
 
-        // 3. Missing HITL gate -> 428
+        // 3. Missing HITL gate or forged at1: token -> 428
         try {
             $_ = $apply->execute(new ApplySheetProposalInput(
                 nodeId: self::NODE_ID,
                 sheetId: 's1',
                 readToken: $token,
                 cells: [['r' => 0, 'c' => 0, 'v' => 'ok']],
-                canWriteFormulas: false,
             ), $ctx);
             self::fail('Expected 428 without HITL confirmation.');
+        } catch (DomainProblem $problem) {
+            self::assertSame('sheets.confirmation_required', $problem->errorCode);
+            self::assertSame(428, $problem->httpStatus());
+        }
+
+        try {
+            $_ = $apply->execute(new ApplySheetProposalInput(
+                nodeId: self::NODE_ID,
+                sheetId: 's1',
+                readToken: $token,
+                cells: [['r' => 0, 'c' => 0, 'v' => 'ok']],
+                confirmationToken: 'at1:forged-unverified',
+            ), $ctx);
+            self::fail('Expected 428 for unverified at1: confirmation token.');
         } catch (DomainProblem $problem) {
             self::assertSame('sheets.confirmation_required', $problem->errorCode);
             self::assertSame(428, $problem->httpStatus());
@@ -190,6 +259,7 @@ final class GuardedWorkbookAndCsvCwe1236Test extends TestCase
             stateReader: static fn (): array => ['workbook_rev' => 5],
             aeadKey: 'test-sheets-aead-key',
             clockSeconds: static fn (): int => $now + 901,
+            approvalVerifier: $verifier,
         );
         try {
             $_ = $expiredApply->execute(new ApplySheetProposalInput(

@@ -49,6 +49,7 @@ final readonly class ApplyDocumentProposalAction
      * @param ?Closure(): bool $isTransactionOpen
      * @param ?Closure(): int $clockSeconds
      * @param ?Closure(): int $serverClientIdSeq
+     * @param ?Closure(array{account_id: string, company_id: string, actor_user_id: string, node_id: string, proposal_id: string, digest: string, confirmation_token: string, approved_by_user_id: ?string}, OperationContext): bool $approvalVerifier
      */
     public function __construct(
         private Closure $proposalLoader,
@@ -59,6 +60,7 @@ final readonly class ApplyDocumentProposalAction
         private ?Closure $clockSeconds = null,
         private ?Closure $serverClientIdSeq = null,
         private JcsCanonicalizer $jcs = new JcsCanonicalizer(),
+        private ?Closure $approvalVerifier = null,
     ) {}
 
     #[\NoDiscard]
@@ -77,18 +79,20 @@ final readonly class ApplyDocumentProposalAction
         $companyId = $ctx->activeCompanyId?->value ?? throw CollabProblems::fromCode('scope_required', 403);
         $now = $this->clockSeconds !== null ? ($this->clockSeconds)() : time();
 
-        if ($input->readToken !== null) {
-            $_ = GetDocumentReadSnapshotQuery::verifyReadToken(
-                $input->readToken,
-                $this->aeadKey,
-                $ctx,
-                strtolower($input->nodeId),
-                $now,
-            );
+        if ($input->readToken === null || trim($input->readToken) === '') {
+            throw CollabProblems::fromCode('invalid_read_token', 401, detail: 'AEAD read_token is required.');
         }
 
-        if ($input->commit && ! self::hasValidConfirmation($ctx, $input->confirmationToken, $input->approvedByUserId)) {
-            throw CollabProblems::fromCode('confirmation_required', 428, detail: 'HITL confirmation gate (at1:) is required to commit a proposal.');
+        $claims = GetDocumentReadSnapshotQuery::verifyReadToken(
+            $input->readToken,
+            $this->aeadKey,
+            $ctx,
+            strtolower($input->nodeId),
+            $now,
+        );
+
+        if ($input->commit) {
+            $this->assertHitlApproved($input, $ctx, $companyId);
         }
 
         $jcsKey = 'jcs-sha256-v1:'.hash('sha256', $this->jcs->canonicalizeValue([
@@ -106,8 +110,14 @@ final readonly class ApplyDocumentProposalAction
             throw CollabProblems::fromCode('blocked_by_legal_hold', 423, detail: 'Active LegalHold blocks applying document proposals.');
         }
 
+        $statePvDigest = isset($state['pv_digest']) ? (string) $state['pv_digest'] : null;
+        if ($statePvDigest !== null && $statePvDigest !== '' && ! hash_equals($statePvDigest, $claims['pvd'])) {
+            throw CollabProblems::fromCode('stale_permission_version', 409, detail: '4-vector pv_digest drifted since read_token was issued.');
+        }
+
         $currentRevision = (string) ($state['current_revision_id'] ?? '');
-        if ($input->expectedRevisionId !== null && $currentRevision !== '' && $input->expectedRevisionId !== $currentRevision) {
+        $expectedRevision = $input->expectedRevisionId ?? $claims['rev'];
+        if ($currentRevision !== '' && ($expectedRevision !== $currentRevision || $claims['rev'] !== $currentRevision)) {
             throw CollabProblems::fromCode('occ_revision_conflict', 409, detail: 'OCC revision conflict: document changed since snapshot.');
         }
 
@@ -156,16 +166,43 @@ final readonly class ApplyDocumentProposalAction
         );
     }
 
-    private static function hasValidConfirmation(OperationContext $ctx, ?string $token, ?string $approverId): bool
+    private function assertHitlApproved(ApplyDocumentProposalInput $input, OperationContext $ctx, string $companyId): void
     {
-        if ($approverId !== null && ! PermissionScope::isUuid($approverId)) {
-            return false;
-        }
-        if ($ctx->idempotencyKey !== null && preg_match(self::AT1_PATTERN, $ctx->idempotencyKey) === 1) {
-            return true;
+        if ($input->approvedByUserId !== null && ! PermissionScope::isUuid($input->approvedByUserId)) {
+            throw CollabProblems::fromCode('confirmation_required', 428, detail: 'HITL approver user ID must be a valid UUID.');
         }
 
-        return $token !== null && preg_match(self::AT1_PATTERN, $token) === 1;
+        $token = $input->confirmationToken ?? $ctx->idempotencyKey;
+        if ($token === null || preg_match(self::AT1_PATTERN, $token) !== 1) {
+            throw CollabProblems::fromCode('confirmation_required', 428, detail: 'HITL confirmation gate (at1:) is required to commit a proposal.');
+        }
+
+        if ($this->approvalVerifier === null) {
+            throw CollabProblems::fromCode(
+                'confirmation_required',
+                428,
+                detail: 'ApprovedCommandContextResolver approval verifier is required to commit a proposal.',
+            );
+        }
+
+        $verified = ($this->approvalVerifier)([
+            'account_id' => $ctx->accountId->value,
+            'company_id' => $companyId,
+            'actor_user_id' => $ctx->actorUserId->value,
+            'node_id' => strtolower($input->nodeId),
+            'proposal_id' => strtolower($input->proposalId),
+            'digest' => $input->digest,
+            'confirmation_token' => $token,
+            'approved_by_user_id' => $input->approvedByUserId !== null ? strtolower($input->approvedByUserId) : null,
+        ], $ctx);
+
+        if (! $verified) {
+            throw CollabProblems::fromCode(
+                'confirmation_required',
+                428,
+                detail: 'HITL confirmation token failed ApprovedCommandContextResolver verification.',
+            );
+        }
     }
 }
 

@@ -99,6 +99,8 @@ final class HybridAclSyncAndCollabWireTest extends TestCase
         );
 
         $projectUrn = 'urn:flex:project:'.self::DRIVE_ID.':member';
+        $deptWildcardUrn = 'urn:flex:org:dept:dept-42:*';
+        $deptLtreeUrn = 'urn:flex:org:dept:1.2.3';
         $entityConsumer->handle($this->makeDelivery('core.entity.acl_changed.v1', [
             'account_id' => self::ACCOUNT_ID,
             'company_id' => self::COMPANY_ID,
@@ -106,19 +108,37 @@ final class HybridAclSyncAndCollabWireTest extends TestCase
             'entity_id' => self::DRIVE_ID,
             'previous_acl_version' => 0,
             'new_acl_version' => 1,
-            'principal_urns' => [$projectUrn],
+            'principal_urns' => [$projectUrn, $deptWildcardUrn, $deptLtreeUrn],
             'added_actor_ids' => [self::USER_ID],
             'revoked_actor_ids' => [self::REVOKED_USER_ID],
         ]));
 
         self::assertSame(1, $mirrors['projects.project:'.self::DRIVE_ID]['acl_version']);
+        self::assertSame([$projectUrn, $deptWildcardUrn, $deptLtreeUrn], $mirrors['projects.project:'.self::DRIVE_ID]['principal_urns']);
         self::assertTrue($memberships[$projectUrn][self::USER_ID] ?? false);
         self::assertArrayNotHasKey(self::REVOKED_USER_ID, $memberships[$projectUrn]);
         self::assertCount(1, $redisDeltas);
         self::assertSame(FourVectorPermissionVersionService::PRINCIPAL_SYNC_CHANNEL, $redisDeltas[0]['channel']);
         self::assertSame([self::REVOKED_USER_ID], $disconnected[0]['users']);
 
-        // Principal sync consumer also processes access.assignment.revoked.v1
+        // Reject malformed 36-hyphen non-UUID project URN
+        try {
+            $entityConsumer->handle($this->makeDelivery('core.entity.acl_changed.v1', [
+                'account_id' => self::ACCOUNT_ID,
+                'company_id' => self::COMPANY_ID,
+                'entity_type' => 'projects.project',
+                'entity_id' => self::DRIVE_ID,
+                'previous_acl_version' => 1,
+                'new_acl_version' => 2,
+                'principal_urns' => ['urn:flex:project:'.str_repeat('-', 36).':member'],
+            ]));
+            self::fail('Expected 36-hyphen project URN to be rejected.');
+        } catch (DomainProblem $problem) {
+            self::assertSame('files.invalid_principal_urn', $problem->errorCode);
+            self::assertSame(422, $problem->httpStatus());
+        }
+
+        // Principal sync consumer also processes access.assignment.revoked.v1 and org:dept:{id}:*
         $principalConsumer = new FilesAclPrincipalSyncConsumer(
             principalUpdater: static fn (): array => [
                 'applied' => true,
@@ -130,7 +150,7 @@ final class HybridAclSyncAndCollabWireTest extends TestCase
         $principalConsumer->handle($this->makeDelivery('access.assignment.revoked.v1', [
             'account_id' => self::ACCOUNT_ID,
             'company_id' => self::COMPANY_ID,
-            'principal_urn' => $projectUrn,
+            'principal_urns' => [$projectUrn, $deptWildcardUrn],
             'actor_user_id' => self::REVOKED_USER_ID,
             'acl_epoch' => 3,
         ]));
@@ -204,11 +224,28 @@ final class HybridAclSyncAndCollabWireTest extends TestCase
 
                 return ['revision_id' => '01950000-0000-7000-8000-000000000044', 'journal_id' => '01950000-0000-7000-8000-000000000055'];
             },
+            approvalVerifier: static fn (array $approval): bool => $approval['account_id'] === self::ACCOUNT_ID
+                && $approval['actor_user_id'] === self::USER_ID
+                && $approval['proposal_id'] === self::PROPOSAL_ID
+                && $approval['confirmation_token'] === 'at1:hitl-approved-1',
         );
         $committed = $commitAction->execute(new CommitDocumentProposalInput(self::PROPOSAL_ID), $ctx);
         self::assertTrue($yDocMutated);
         self::assertGreaterThanOrEqual(1 << 33, $committed->serverClientId);
         self::assertSame('files.revision.committed.v1', $committed->outboxEvent);
+
+        // Negative HITL test: unverified at1: token fails closed with 428
+        $unverifiedCommit = new CommitDocumentProposalAction(
+            proposalReader: static fn (): array => ['node_id' => self::NODE_ID, 'legal_hold_active' => false],
+            commitExecutor: static fn (): array => ['revision_id' => 'r', 'journal_id' => 'j'],
+        );
+        try {
+            $_ = $unverifiedCommit->execute(new CommitDocumentProposalInput(self::PROPOSAL_ID), $ctx);
+            self::fail('Expected commit without approvalVerifier to fail closed with 428.');
+        } catch (DomainProblem $problem) {
+            self::assertSame('collab.confirmation_required', $problem->errorCode);
+            self::assertSame(428, $problem->httpStatus());
+        }
 
         // 5. Additional MCP queries & comments
         $search = new SearchDocumentContentQuery(static fn (): array => [['block_id' => 'blk_1', 'text' => 'Updated clause text']]);
@@ -228,31 +265,107 @@ final class HybridAclSyncAndCollabWireTest extends TestCase
 
             return $row;
         });
-        $addComment->execute(new AddMcpDocumentCommentInput(self::NODE_ID, 'blk_1', 'Updated clause', 'Looks good', 'relpos:comment:1'), $ctx);
+        $commentOut = $addComment->execute(new AddMcpDocumentCommentInput(self::NODE_ID, 'blk_1', 'Updated clause', 'Looks good', 'relpos:comment:1'), $ctx);
+        self::assertSame(201, $commentOut->statusCode);
         self::assertCount(1, $comments);
 
         $listComments = new ListDocumentCommentsQuery(commentsProvider: static fn (): array => ['data' => $comments, 'next_cursor' => null]);
         self::assertSame('active', $listComments->execute(new ListDocumentCommentsInput(self::NODE_ID), $ctx)->payload['data'][0]['anchor_status']);
 
-        // 6. Negative cases for files.documents.apply_proposal
+        // 5b. Positive files.documents.apply_proposal with verified HITL approval and token OCC revision
+        $applyOk = new ApplyDocumentProposalAction(
+            proposalLoader: static fn (): array => [
+                'current_revision_id' => '01950000-0000-7000-8000-000000000033',
+                'pv_digest' => 'v1',
+                'legal_hold_active' => false,
+                'expected_anchor_text' => 'Original clause text',
+                'live_anchor_text' => 'Original clause text',
+            ],
+            hubApplier: static fn (): array => ['revision_id' => '01950000-0000-7000-8000-000000000066'],
+            aeadKey: 'collab-secret-key',
+            clockSeconds: static fn (): int => $now + 10,
+            approvalVerifier: static fn (array $approval): bool => $approval['account_id'] === self::ACCOUNT_ID
+                && $approval['actor_user_id'] === self::USER_ID
+                && $approval['node_id'] === self::NODE_ID
+                && $approval['proposal_id'] === self::PROPOSAL_ID
+                && $approval['digest'] === str_repeat('a', 64)
+                && $approval['confirmation_token'] === 'at1:hitl-approved-1',
+        );
+        $appliedOk = $applyOk->execute(new ApplyDocumentProposalInput(
+            nodeId: self::NODE_ID,
+            proposalId: self::PROPOSAL_ID,
+            digest: str_repeat('a', 64),
+            readToken: $snap->readToken,
+            commit: true,
+        ), $ctx);
+        self::assertSame('01950000-0000-7000-8000-000000000066', $appliedOk->revisionId);
+        self::assertSame('files.revision.committed.v1', $appliedOk->outboxEvent);
+
+        // 6. Negative cases for missing AEAD key and files.documents.apply_proposal
+        $missingKeySnapshot = new GetDocumentReadSnapshotQuery(
+            hubSnapshotFetcher: static fn (): array => ['excerpt' => 'text', 'revision_id' => 'rev-1'],
+            clockSeconds: static fn (): int => $now,
+        );
+        try {
+            $_ = $missingKeySnapshot->execute(new GetDocumentReadSnapshotInput(self::NODE_ID), $ctx);
+            self::fail('Expected missing AEAD key to fail closed with 503.');
+        } catch (DomainProblem $problem) {
+            self::assertSame('collab.aead_key_missing', $problem->errorCode);
+            self::assertSame(503, $problem->httpStatus());
+        }
+
+        $this->assertApplyProposalFails(401, 'collab.invalid_read_token', null, $now + 10, [], $ctx);
         $this->assertApplyProposalFails(401, 'collab.read_token_expired', $snap->readToken, $now + 901, [], $ctx);
         $this->assertApplyProposalFails(409, 'collab.occ_revision_conflict', $snap->readToken, $now + 10, ['current_revision_id' => 'rev-new'], $ctx, expectedRev: 'rev-old');
+        $this->assertApplyProposalFails(409, 'collab.occ_revision_conflict', $snap->readToken, $now + 10, ['current_revision_id' => 'rev-drifted'], $ctx);
+        $this->assertApplyProposalFails(409, 'collab.stale_permission_version', $snap->readToken, $now + 10, ['pv_digest' => 'drifted-pv'], $ctx);
         $this->assertApplyProposalFails(409, 'collab.anchor_text_drifted', $snap->readToken, $now + 10, ['expected_anchor_text' => 'A', 'live_anchor_text' => 'B'], $ctx);
         $this->assertApplyProposalFails(423, 'collab.blocked_by_legal_hold', $snap->readToken, $now + 10, ['legal_hold_active' => true], $ctx);
+        $this->assertApplyProposalFails(428, 'collab.confirmation_required', $snap->readToken, $now + 10, [], $ctx, commit: true);
     }
 
     public function testEvaluateFilesAclBatchRejectsOverLimitAndTenantMismatch(): void
     {
+        $nodeB = '01950000-0000-7000-8000-000000000012';
+        $nodeC = '01950000-0000-7000-8000-000000000013';
+        $nodeD = '01950000-0000-7000-8000-000000000014';
+        $nodeE = '01950000-0000-7000-8000-000000000015';
+
         $repo = $this->createStub(NodeRepository::class);
         $repo->method('findManyByIds')->willReturn([
             ['id' => self::NODE_ID, 'account_id' => self::ACCOUNT_ID, 'company_id' => self::COMPANY_ID, 'drive_profile' => 'project_drive'],
+            ['id' => $nodeB, 'account_id' => self::ACCOUNT_ID, 'company_id' => self::COMPANY_ID, 'drive_profile' => 'project_drive'],
+            ['id' => $nodeC, 'account_id' => self::ACCOUNT_ID, 'company_id' => self::COMPANY_ID, 'drive_profile' => 'company_drive'],
+            ['id' => $nodeD, 'account_id' => self::ACCOUNT_ID, 'company_id' => self::COMPANY_ID, 'drive_profile' => 'company_drive'],
+            ['id' => $nodeE, 'account_id' => self::ACCOUNT_ID, 'company_id' => self::COMPANY_ID, 'drive_profile' => 'company_drive'],
         ]);
 
-        $query = new EvaluateFilesAclBatchQuery($repo);
+        $projectMemberUrn = 'urn:flex:project:'.self::DRIVE_ID.':member';
+        $otherProjectUrn = 'urn:flex:project:01950000-0000-7000-8000-0000000000aa:owner';
+
+        $query = new EvaluateFilesAclBatchQuery(
+            nodes: $repo,
+            mirrorUrnLookup: static fn (): array => [
+                self::NODE_ID => [$projectMemberUrn],
+                $nodeB => [$otherProjectUrn],
+                $nodeC => ['urn:flex:org:dept:1:*'],
+                $nodeD => ['urn:flex:org:dept:9.9:*'],
+                $nodeE => ['urn:flex:org:dept:dept-42:*'],
+            ],
+            actorMembershipUrnResolver: static fn (): array => [$projectMemberUrn, 'urn:flex:org:dept:dept-42:member'],
+        );
         $ctx = $this->makeContext('wire', 'ai', null);
 
-        $ok = $query->execute(new EvaluateFilesAclBatchInput([self::NODE_ID], 'view'), $ctx);
-        self::assertSame([self::NODE_ID], $ok->allowedIds);
+        $ok = $query->execute(new EvaluateFilesAclBatchInput([self::NODE_ID, $nodeB, $nodeC, $nodeD, $nodeE], 'view'), $ctx);
+        self::assertSame([self::NODE_ID, $nodeC, $nodeE], $ok->allowedIds);
+
+        // Negative: without membership resolver, project-mirrored node is denied
+        $noMembershipsQuery = new EvaluateFilesAclBatchQuery(
+            nodes: $repo,
+            mirrorUrnLookup: static fn (): array => [self::NODE_ID => [$projectMemberUrn]],
+        );
+        $denied = $noMembershipsQuery->execute(new EvaluateFilesAclBatchInput([self::NODE_ID], 'view'), $ctx);
+        self::assertSame([], $denied->allowedIds);
 
         try {
             $tooMany = array_map(
@@ -318,14 +431,15 @@ final class HybridAclSyncAndCollabWireTest extends TestCase
     private function assertApplyProposalFails(
         int $expectedStatus,
         string $expectedCode,
-        string $readToken,
+        ?string $readToken,
         int $clock,
         array $state,
         OperationContext $ctx,
         ?string $expectedRev = null,
+        bool $commit = false,
     ): void {
         $action = new ApplyDocumentProposalAction(
-            proposalLoader: static fn (): array => $state + ['current_revision_id' => 'rev-1'],
+            proposalLoader: static fn (): array => $state + ['current_revision_id' => '01950000-0000-7000-8000-000000000033'],
             hubApplier: static fn (): array => ['revision_id' => 'rev-2'],
             aeadKey: 'collab-secret-key',
             clockSeconds: static fn (): int => $clock,
@@ -338,6 +452,7 @@ final class HybridAclSyncAndCollabWireTest extends TestCase
                 digest: str_repeat('a', 64),
                 readToken: $readToken,
                 expectedRevisionId: $expectedRev,
+                commit: $commit,
             ), $ctx);
             self::fail("Expected $expectedCode ($expectedStatus).");
         } catch (DomainProblem $problem) {

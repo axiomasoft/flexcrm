@@ -20,7 +20,7 @@ final readonly class FilesAclPrincipalSyncConsumer implements ConsumerHandlerInt
 {
     public const string CONSUMER_NAME = 'files.acl_principal_sync';
 
-    private const string URN_PATTERN = '/\Aurn:flex:(?:project:[0-9a-f-]{36}:(?:owner|moderator|member|guest)|org:dept:[A-Za-z0-9_.*-]+)\z/i';
+    private const string URN_PATTERN = '/\Aurn:flex:(?:project:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:(?:owner|moderator|member|guest)|org:dept:[A-Za-z0-9_.-]+(?::[A-Za-z0-9_.*-]+)?)\z/i';
     private const string UUID_PATTERN = '/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/i';
 
     /**

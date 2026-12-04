@@ -158,6 +158,7 @@ final readonly class GetDocumentReadSnapshotQuery
         string $nodeId,
         int $now,
     ): array {
+        $resolvedKey = self::resolveAeadKey($key);
         $companyId = $ctx->activeCompanyId?->value ?? throw CollabProblems::fromCode('scope_required', 403);
         $raw = base64_decode(strtr($token, '-_', '+/'), true);
         $nonceLen = SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_NPUBBYTES;
@@ -168,7 +169,7 @@ final readonly class GetDocumentReadSnapshotQuery
         $nonce = substr($raw, 0, $nonceLen);
         $cipher = substr($raw, $nonceLen);
         $aad = strtolower($ctx->accountId->value).'|'.strtolower($companyId).'|'.strtolower($nodeId);
-        $plain = sodium_crypto_aead_xchacha20poly1305_ietf_decrypt($cipher, $aad, $nonce, self::resolveAeadKey($key));
+        $plain = sodium_crypto_aead_xchacha20poly1305_ietf_decrypt($cipher, $aad, $nonce, $resolvedKey);
         if ($plain === false) {
             throw CollabProblems::fromCode('invalid_read_token', 401, detail: 'AEAD read_token authentication failed.');
         }
@@ -198,11 +199,15 @@ final readonly class GetDocumentReadSnapshotQuery
 
     public static function resolveAeadKey(string $key): string
     {
+        if (trim($key) === '') {
+            throw CollabProblems::fromCode('aead_key_missing', 503, detail: 'AEAD read_token encryption key is not configured.');
+        }
+
         if (strlen($key) === SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_KEYBYTES) {
             return $key;
         }
 
-        return hash('sha256', $key !== '' ? $key : 'flexcrm-collab-read-token-key-v1', true);
+        return hash('sha256', $key, true);
     }
 }
 

@@ -44,12 +44,14 @@ final readonly class EvaluateFilesAclBatchQuery
     /**
      * @param ?Closure(): string $aclLsnResolver
      * @param ?Closure(string, string, list<string>, OperationContext): array<string, list<string>> $mirrorUrnLookup
+     * @param ?Closure(string, string, string, OperationContext): list<string> $actorMembershipUrnResolver
      */
     public function __construct(
         private NodeRepository $nodes,
         private FlexCrmDrivePermissionGuard $guard = new FlexCrmDrivePermissionGuard(),
         private ?Closure $aclLsnResolver = null,
         private ?Closure $mirrorUrnLookup = null,
+        private ?Closure $actorMembershipUrnResolver = null,
     ) {}
 
     #[\NoDiscard]
@@ -109,11 +111,11 @@ final readonly class EvaluateFilesAclBatchQuery
 
         // Optional Principal-Group URN mirror intersection for entity-bound nodes
         if ($this->mirrorUrnLookup !== null && $allowedById !== []) {
-            $actorPrincipalUrns = $this->actorPrincipalUrns($ctx);
+            $actorPrincipalUrns = $this->actorPrincipalUrns($ctx, $companyId);
             $nodeMirrors = ($this->mirrorUrnLookup)($ctx->accountId->value, $companyId, array_keys($allowedById), $ctx);
             foreach ($nodeMirrors as $nodeId => $requiredUrns) {
                 $lowerId = strtolower($nodeId);
-                if ($requiredUrns !== [] && array_intersect($actorPrincipalUrns, $requiredUrns) === []) {
+                if ($requiredUrns !== [] && ! self::matchesMirrorUrns($actorPrincipalUrns, $requiredUrns)) {
                     unset($allowedById[$lowerId]);
                 }
             }
@@ -137,17 +139,64 @@ final readonly class EvaluateFilesAclBatchQuery
     /**
      * @return list<string>
      */
-    private function actorPrincipalUrns(OperationContext $ctx): array
+    private function actorPrincipalUrns(OperationContext $ctx, string $companyId): array
     {
         $urns = ['urn:flex:org:user:'.strtolower($ctx->actorUserId->value)];
         if ($ctx->orgScopeLtree !== null) {
-            $urns[] = 'urn:flex:org:dept:'.$ctx->orgScopeLtree;
+            $ltree = strtolower($ctx->orgScopeLtree);
+            $urns[] = 'urn:flex:org:dept:'.$ltree;
+            $urns[] = 'urn:flex:org:dept:'.$ltree.':*';
         }
         if ($ctx->activeRoleId !== null) {
             $urns[] = 'urn:flex:acc:role:'.strtolower($ctx->activeRoleId->value);
         }
+        if ($this->actorMembershipUrnResolver !== null) {
+            foreach (($this->actorMembershipUrnResolver)($ctx->accountId->value, $companyId, $ctx->actorUserId->value, $ctx) as $urn) {
+                $normalized = strtolower(trim((string) $urn));
+                if ($normalized !== '') {
+                    $urns[] = $normalized;
+                }
+            }
+        }
 
-        return $urns;
+        return array_values(array_unique($urns));
+    }
+
+    /**
+     * @param list<string> $actorUrns
+     * @param list<string> $requiredUrns
+     */
+    private static function matchesMirrorUrns(array $actorUrns, array $requiredUrns): bool
+    {
+        foreach ($requiredUrns as $rawRequired) {
+            $required = strtolower(trim((string) $rawRequired));
+            if ($required === '') {
+                continue;
+            }
+            if (in_array($required, $actorUrns, true)) {
+                return true;
+            }
+            if (str_ends_with($required, ':*')) {
+                $prefix = substr($required, 0, -2);
+                foreach ($actorUrns as $actorUrn) {
+                    if ($actorUrn === $prefix
+                        || str_starts_with($actorUrn, $prefix.':')
+                        || (str_starts_with($prefix, 'urn:flex:org:dept:') && str_starts_with($actorUrn, $prefix.'.'))) {
+                        return true;
+                    }
+                }
+            }
+            foreach ($actorUrns as $actorUrn) {
+                if (str_ends_with($actorUrn, ':*')) {
+                    $actorPrefix = substr($actorUrn, 0, -2);
+                    if ($required === $actorPrefix || str_starts_with($required, $actorPrefix.':')) {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
     }
 }
 
