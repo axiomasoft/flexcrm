@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Workflows\Application\Actions;
 
 use Closure;
-use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Workflows\Domain\Contracts\WorkflowDefinitionRepository;
@@ -114,7 +113,7 @@ final readonly class StartWorkflowAction
             version: $version,
             entityType: $input->entityType,
             entityId: $input->entityId,
-            envelope: $envelope->nextHop(UuidV7::generate()),
+            envelope: $envelope,
             ctx: $ctx,
             context: $context,
         );

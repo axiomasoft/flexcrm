@@ -11,6 +11,7 @@ use FlexCrm\Modules\Workflows\Domain\Entities\AutomationStepLog;
 use FlexCrm\Modules\Workflows\Domain\Enums\AutomationRunStatus;
 use FlexCrm\Modules\Workflows\Domain\Enums\StepOutcomeState;
 use Illuminate\Database\ConnectionInterface;
+use Throwable;
 
 /**
  * PostgreSQL 19 repository for `workflows.automation_runs` and `workflows.automation_step_logs`
@@ -34,7 +35,7 @@ final readonly class PgAutomationRunRepository implements AutomationRunRepositor
     public function findById(string $companyId, string $runId, ?string $replicaCommitLsn = null): ?AutomationRun
     {
         $row = ($this->connection)()->selectOne(
-            'SELECT * FROM workflows.automation_runs WHERE company_id = ?::uuid AND id = ?::uuid LIMIT 1',
+            "SELECT *, encode(callback_secret_hash, 'hex') AS callback_secret_hex FROM workflows.automation_runs WHERE company_id = ?::uuid AND id = ?::uuid LIMIT 1",
             [$companyId, $runId],
             false,
         );
@@ -45,6 +46,29 @@ final readonly class PgAutomationRunRepository implements AutomationRunRepositor
     public function reserveRun(AutomationRun $candidate): array
     {
         $db = ($this->connection)();
+
+        // Barrier 2A: check/lock idempotency unique index (uq_auto_runs_idempotency)
+        $existingIdem = $this->findConflictingByIdempotency($db, $candidate);
+        if ($existingIdem !== null) {
+            return [
+                'run' => $existingIdem,
+                'created' => false,
+                'conflict_reason' => 'idempotency',
+            ];
+        }
+
+        // Barrier 2B: check/lock stage transition unique index (uq_auto_runs_stage_transition)
+        if ($candidate->stageTransitionId !== null) {
+            $existingStage = $this->findConflictingByStageTransition($db, $candidate);
+            if ($existingStage !== null) {
+                return [
+                    'run' => $existingStage,
+                    'created' => false,
+                    'conflict_reason' => 'stage_transition',
+                ];
+            }
+        }
+
         $insertParams = [
             $candidate->id,
             $candidate->accountId,
@@ -64,25 +88,45 @@ final readonly class PgAutomationRunRepository implements AutomationRunRepositor
             json_encode($candidate->stepOutputs === [] ? (object) [] : $candidate->stepOutputs, JSON_THROW_ON_ERROR),
         ];
 
-        // Barrier 2A: idempotency check via PG 19 ON CONFLICT DO SELECT FOR SHARE
-        $row = $db->selectOne(
-            <<<'SQL'
-            INSERT INTO workflows.automation_runs (
-                id, account_id, company_id, rule_id, entity_ref, board_id, stage_id_at_start,
-                stage_transition_id, correlation_id, causation_id, causation_depth, idempotency_key,
-                status, current_step_idx, trigger_snapshot, step_outputs
-            ) VALUES (
-                ?::uuid, ?::uuid, ?::uuid, ?::uuid, ?, ?::uuid, ?::uuid,
-                ?::uuid, ?::uuid, ?::uuid, ?, ?,
-                ?, ?, ?::jsonb, ?::jsonb
-            )
-            ON CONFLICT (account_id, rule_id, entity_ref, idempotency_key)
-                DO SELECT FOR SHARE
-            RETURNING id, status
-            SQL,
-            $insertParams,
-            false,
-        );
+        // Barrier 2C: atomic PG 19 ON CONFLICT (correlation_antiloop) DO SELECT FOR SHARE
+        $useSavepoint = method_exists($db, 'transactionLevel') && $db->transactionLevel() > 0;
+        if ($useSavepoint) {
+            $db->statement('SAVEPOINT wf_auto_reserve');
+        }
+
+        try {
+            $row = $db->selectOne(
+                <<<'SQL'
+                INSERT INTO workflows.automation_runs (
+                    id, account_id, company_id, rule_id, entity_ref, board_id, stage_id_at_start,
+                    stage_transition_id, correlation_id, causation_id, causation_depth, idempotency_key,
+                    status, current_step_idx, trigger_snapshot, step_outputs
+                ) VALUES (
+                    ?::uuid, ?::uuid, ?::uuid, ?::uuid, ?, ?::uuid, ?::uuid,
+                    ?::uuid, ?::uuid, ?::uuid, ?, ?,
+                    ?, ?, ?::jsonb, ?::jsonb
+                )
+                ON CONFLICT (account_id, correlation_id, rule_id, entity_ref)
+                    DO SELECT FOR SHARE
+                RETURNING id, status, idempotency_key
+                SQL,
+                $insertParams,
+                false,
+            );
+            if ($useSavepoint) {
+                $db->statement('RELEASE SAVEPOINT wf_auto_reserve');
+            }
+        } catch (Throwable $e) {
+            if ($useSavepoint) {
+                $db->statement('ROLLBACK TO SAVEPOINT wf_auto_reserve');
+                $db->statement('RELEASE SAVEPOINT wf_auto_reserve');
+            }
+            if (! $this->isUniqueViolation($e)) {
+                throw $e;
+            }
+
+            return $this->resolveConcurrentUniqueConflict($db, $candidate, $e);
+        }
 
         $data = $row !== null ? (array) $row : [];
         if (($data['id'] ?? null) === $candidate->id) {
@@ -93,12 +137,38 @@ final readonly class PgAutomationRunRepository implements AutomationRunRepositor
             ];
         }
 
-        $existing = $this->findById($candidate->companyId, (string) ($data['id'] ?? $candidate->id)) ?? $candidate;
+        $existingId = (string) ($data['id'] ?? '');
+        $existing = $existingId !== '' ? $this->findById($candidate->companyId, $existingId) : null;
+        $returnedIdemKey = isset($data['idempotency_key']) && is_string($data['idempotency_key'])
+            ? $data['idempotency_key']
+            : ($existing?->idempotencyKey ?? '');
+
+        $conflictReason = ($returnedIdemKey !== '' && $returnedIdemKey === $candidate->idempotencyKey)
+            ? 'idempotency'
+            : 'correlation_antiloop';
+
+        if ($existing === null) {
+            $existing = new AutomationRun(
+                id: $existingId !== '' ? $existingId : $candidate->id,
+                accountId: $candidate->accountId,
+                companyId: $candidate->companyId,
+                ruleId: $candidate->ruleId,
+                entityRef: $candidate->entityRef,
+                boardId: $candidate->boardId,
+                stageIdAtStart: $candidate->stageIdAtStart,
+                stageTransitionId: $candidate->stageTransitionId,
+                correlationId: $candidate->correlationId,
+                causationId: $candidate->causationId,
+                causationDepth: $candidate->causationDepth,
+                idempotencyKey: $returnedIdemKey !== '' ? $returnedIdemKey : $candidate->idempotencyKey,
+                status: AutomationRunStatus::tryFrom((string) ($data['status'] ?? '')) ?? $candidate->status,
+            );
+        }
 
         return [
             'run' => $existing,
             'created' => false,
-            'conflict_reason' => 'idempotency',
+            'conflict_reason' => $conflictReason,
         ];
     }
 
@@ -111,6 +181,7 @@ final readonly class PgAutomationRunRepository implements AutomationRunRepositor
         ?string $hitlTokenId = null,
         ?array $stepOutputs = null,
         ?string $finishedAtIso = null,
+        ?string $callbackSecretHash = null,
     ): void {
         $sets = ['status = ?'];
         $bindings = [$status->value];
@@ -134,6 +205,13 @@ final readonly class PgAutomationRunRepository implements AutomationRunRepositor
         if ($finishedAtIso !== null) {
             $sets[] = 'finished_at = ?::timestamptz';
             $bindings[] = $finishedAtIso;
+        }
+        if ($callbackSecretHash !== null) {
+            $hexHash = (strlen($callbackSecretHash) === 64 && ctype_xdigit($callbackSecretHash))
+                ? strtolower($callbackSecretHash)
+                : bin2hex($callbackSecretHash);
+            $sets[] = "callback_secret_hash = decode(?, 'hex')";
+            $bindings[] = $hexHash;
         }
 
         $bindings[] = $companyId;
@@ -219,7 +297,7 @@ final readonly class PgAutomationRunRepository implements AutomationRunRepositor
             currentStepIdx: (int) ($d['current_step_idx'] ?? 0),
             wakeupId: isset($d['wakeup_id']) && is_string($d['wakeup_id']) ? $d['wakeup_id'] : null,
             hitlTokenId: isset($d['hitl_token_id']) && is_string($d['hitl_token_id']) ? $d['hitl_token_id'] : null,
-            callbackSecretHash: isset($d['callback_secret_hash']) && is_string($d['callback_secret_hash']) ? $d['callback_secret_hash'] : null,
+            callbackSecretHash: $this->decodeCallbackSecretHash($d),
             aiCreditsReserved: (int) ($d['ai_credits_reserved'] ?? 0),
             aiCreditsConsumed: (int) ($d['ai_credits_consumed'] ?? 0),
             triggerSnapshot: $trigger,
@@ -252,5 +330,98 @@ final readonly class PgAutomationRunRepository implements AutomationRunRepositor
             errorDetail: isset($d['error_detail']) && is_string($d['error_detail']) ? $d['error_detail'] : null,
             createdAtIso: isset($d['created_at']) && is_string($d['created_at']) ? $d['created_at'] : null,
         );
+    }
+
+    private function findConflictingByIdempotency(ConnectionInterface $db, AutomationRun $candidate): ?AutomationRun
+    {
+        $row = $db->selectOne(
+            "SELECT *, encode(callback_secret_hash, 'hex') AS callback_secret_hex FROM workflows.automation_runs WHERE account_id = ?::uuid AND rule_id = ?::uuid AND entity_ref = ? AND idempotency_key = ? LIMIT 1 FOR SHARE",
+            [$candidate->accountId, $candidate->ruleId, $candidate->entityRef, $candidate->idempotencyKey],
+            false,
+        );
+
+        return $row !== null ? $this->hydrateRun((array) $row) : null;
+    }
+
+    private function findConflictingByStageTransition(ConnectionInterface $db, AutomationRun $candidate): ?AutomationRun
+    {
+        if ($candidate->stageTransitionId === null) {
+            return null;
+        }
+
+        $row = $db->selectOne(
+            "SELECT *, encode(callback_secret_hash, 'hex') AS callback_secret_hex FROM workflows.automation_runs WHERE account_id = ?::uuid AND rule_id = ?::uuid AND entity_ref = ? AND stage_transition_id = ?::uuid LIMIT 1 FOR SHARE",
+            [$candidate->accountId, $candidate->ruleId, $candidate->entityRef, $candidate->stageTransitionId],
+            false,
+        );
+
+        return $row !== null ? $this->hydrateRun((array) $row) : null;
+    }
+
+    /**
+     * @return array{run: AutomationRun, created: bool, conflict_reason: ?string}
+     */
+    private function resolveConcurrentUniqueConflict(ConnectionInterface $db, AutomationRun $candidate, Throwable $e): array
+    {
+        $existingIdem = $this->findConflictingByIdempotency($db, $candidate);
+        if ($existingIdem !== null) {
+            return ['run' => $existingIdem, 'created' => false, 'conflict_reason' => 'idempotency'];
+        }
+
+        $existingStage = $this->findConflictingByStageTransition($db, $candidate);
+        if ($existingStage !== null) {
+            return ['run' => $existingStage, 'created' => false, 'conflict_reason' => 'stage_transition'];
+        }
+
+        $row = $db->selectOne(
+            "SELECT *, encode(callback_secret_hash, 'hex') AS callback_secret_hex FROM workflows.automation_runs WHERE account_id = ?::uuid AND correlation_id = ?::uuid AND rule_id = ?::uuid AND entity_ref = ? LIMIT 1 FOR SHARE",
+            [$candidate->accountId, $candidate->correlationId, $candidate->ruleId, $candidate->entityRef],
+            false,
+        );
+        if ($row !== null) {
+            return ['run' => $this->hydrateRun((array) $row), 'created' => false, 'conflict_reason' => 'correlation_antiloop'];
+        }
+
+        $msg = $e->getMessage();
+        $reason = str_contains($msg, 'uq_auto_runs_stage_transition')
+            ? 'stage_transition'
+            : (str_contains($msg, 'uq_auto_runs_correlation_antiloop') ? 'correlation_antiloop' : 'idempotency');
+
+        return ['run' => $candidate, 'created' => false, 'conflict_reason' => $reason];
+    }
+
+    private function isUniqueViolation(Throwable $e): bool
+    {
+        if ((string) $e->getCode() === '23505') {
+            return true;
+        }
+        $msg = $e->getMessage();
+
+        return str_contains($msg, '23505') || str_contains($msg, 'unique constraint');
+    }
+
+    /**
+     * @param array<string, mixed> $d
+     */
+    private function decodeCallbackSecretHash(array $d): ?string
+    {
+        $hex = $d['callback_secret_hex'] ?? null;
+        if (is_string($hex) && $hex !== '') {
+            return strtolower($hex);
+        }
+
+        $raw = $d['callback_secret_hash'] ?? null;
+        if (is_resource($raw)) {
+            $contents = stream_get_contents($raw);
+            $raw = is_string($contents) ? $contents : null;
+        }
+        if (! is_string($raw) || $raw === '') {
+            return null;
+        }
+        if (str_starts_with($raw, '\\x')) {
+            return strtolower(substr($raw, 2));
+        }
+
+        return strlen($raw) === 32 ? bin2hex($raw) : $raw;
     }
 }

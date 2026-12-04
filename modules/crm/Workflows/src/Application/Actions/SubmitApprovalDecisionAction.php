@@ -9,7 +9,9 @@ use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Workflows\Application\Services\SodConflictEvaluator;
 use FlexCrm\Modules\Workflows\Domain\Contracts\ApprovalBallotRepository;
+use FlexCrm\Modules\Workflows\Domain\Contracts\WorkflowDefinitionRepository;
 use FlexCrm\Modules\Workflows\Domain\Contracts\WorkflowExecutionRepository;
+use FlexCrm\Modules\Workflows\Domain\Entities\ApprovalBallot;
 use FlexCrm\Modules\Workflows\Domain\Entities\WorkflowExecution;
 use FlexCrm\Modules\Workflows\Domain\Problems\WorkflowsProblems;
 use FlexCrm\Sdk\Attributes\ExposeMcp;
@@ -31,7 +33,6 @@ final readonly class SubmitApprovalDecisionInput
         public string $tokenId,
         public string $decision,
         public ?string $comment = null,
-        public int $quorumWeight = 1,
     ) {}
 }
 
@@ -75,6 +76,7 @@ final readonly class SubmitApprovalDecisionAction
         private WorkflowExecutionRepository $executions,
         private SodConflictEvaluator $sodEvaluator,
         private ?Closure $onExecutionCompleted = null,
+        private ?WorkflowDefinitionRepository $definitions = null,
     ) {}
 
     #[\NoDiscard]
@@ -105,11 +107,12 @@ final readonly class SubmitApprovalDecisionAction
         $ballot->decide($input->decision, $input->comment, $nowIso);
         $this->ballots->save($ballot);
 
-        $stepBallots = $this->ballots->listByExecutionStep($companyId, $ballot->executionId, $ballot->stepKey);
-        $quorumOutcome = $this->sodEvaluator->evaluateWeightedQuorum($stepBallots, max(1, $input->quorumWeight));
-
         $execution = $this->executions->findById($companyId, $ballot->executionId)
             ?? throw WorkflowsProblems::fromCode('execution_not_found', 404, 'Workflow execution not found.');
+
+        $stepBallots = $this->ballots->listByExecutionStep($companyId, $ballot->executionId, $ballot->stepKey);
+        $requiredQuorumWeight = $this->resolveRequiredQuorumWeight($companyId, $execution, $ballot->stepKey, $stepBallots);
+        $quorumOutcome = $this->sodEvaluator->evaluateWeightedQuorum($stepBallots, $requiredQuorumWeight);
 
         $completedEventEmitted = false;
         if ($quorumOutcome === 'approved') {
@@ -130,5 +133,45 @@ final readonly class SubmitApprovalDecisionAction
             executionState: $execution->state,
             completedEventEmitted: $completedEventEmitted,
         );
+    }
+
+    /**
+     * Resolves required step quorum exclusively from authoritative server-side execution
+     * context or published workflow definition graph (never from client input).
+     *
+     * @param list<ApprovalBallot> $stepBallots
+     */
+    private function resolveRequiredQuorumWeight(
+        string $companyId,
+        WorkflowExecution $execution,
+        string $stepKey,
+        array $stepBallots,
+    ): int {
+        $stepQuorums = $execution->context['step_quorums'] ?? null;
+        if (is_array($stepQuorums) && isset($stepQuorums[$stepKey]) && is_numeric($stepQuorums[$stepKey])) {
+            return max(1, (int) $stepQuorums[$stepKey]);
+        }
+
+        if (isset($execution->context['quorum_weight']) && is_numeric($execution->context['quorum_weight'])) {
+            return max(1, (int) $execution->context['quorum_weight']);
+        }
+
+        if ($this->definitions !== null) {
+            $version = $this->definitions->findActiveVersion($companyId, $execution->definitionId);
+            if ($version !== null) {
+                foreach ($version->graphJson['nodes'] as $node) {
+                    if ((string) ($node['id'] ?? '') === $stepKey && (isset($node['quorum_weight']) || isset($node['quorum']))) {
+                        return max(1, (int) ($node['quorum_weight'] ?? $node['quorum']));
+                    }
+                }
+            }
+        }
+
+        $totalWeight = 0;
+        foreach ($stepBallots as $b) {
+            $totalWeight += $b->weight;
+        }
+
+        return max(1, $totalWeight);
     }
 }

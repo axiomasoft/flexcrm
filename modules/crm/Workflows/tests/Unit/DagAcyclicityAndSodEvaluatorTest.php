@@ -157,12 +157,24 @@ final class DagAcyclicityAndSodEvaluatorTest extends TestCase
 
         $execId = UuidV7::generate();
         $ballotId = UuidV7::generate();
+        $lowWeightBallotId = UuidV7::generate();
+        $lowWeightApprover = UuidV7::generate();
         $ballots = new InMemoryBallotRepo([
             new ApprovalBallot($ballotId, $companyId, $execId, 'step_1', $requesterId, $approverC, weight: 3),
-            new ApprovalBallot(UuidV7::generate(), $companyId, $execId, 'step_1', $requesterId, UuidV7::generate(), weight: 1),
+            new ApprovalBallot($lowWeightBallotId, $companyId, $execId, 'step_1', $requesterId, $lowWeightApprover, weight: 1),
         ]);
         $executions = new InMemoryExecutionRepo([
-            new WorkflowExecution($execId, $companyId, UuidV7::generate(), 1, 'sales.deal', UuidV7::generate(), $requesterId, state: 'waiting_approval'),
+            new WorkflowExecution(
+                $execId,
+                $companyId,
+                UuidV7::generate(),
+                1,
+                'sales.deal',
+                UuidV7::generate(),
+                $requesterId,
+                state: 'waiting_approval',
+                context: ['step_quorums' => ['step_1' => 3]],
+            ),
         ]);
 
         $completedEmitted = false;
@@ -175,8 +187,19 @@ final class DagAcyclicityAndSodEvaluatorTest extends TestCase
             },
         );
 
+        // Negative: weight-1 approver cannot unilaterally finalize a step with server-side quorum 3
+        $lowOut = $action->execute(
+            new SubmitApprovalDecisionInput($lowWeightBallotId, 'approved', 'Partial vote'),
+            $this->makeContext($companyId, $lowWeightApprover),
+        );
+        self::assertSame('pending', $lowOut->quorumOutcome);
+        self::assertSame('waiting_approval', $lowOut->executionState);
+        self::assertFalse($lowOut->completedEventEmitted);
+        self::assertFalse($completedEmitted);
+
+        // Positive: weight-3 OOO deputy vote reaches authoritative server-side quorum 3 -> completed
         $ctx = $this->makeContext($companyId, $deputyD);
-        $out = $action->execute(new SubmitApprovalDecisionInput($ballotId, 'approved', 'LGTM', quorumWeight: 3), $ctx);
+        $out = $action->execute(new SubmitApprovalDecisionInput($ballotId, 'approved', 'LGTM'), $ctx);
 
         self::assertSame('approved', $out->quorumOutcome);
         self::assertSame('completed', $out->executionState);

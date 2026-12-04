@@ -1,7 +1,7 @@
 {
     "cell": "crm",
     "protocol_version": "2026-03-26",
-    "manifest_hash": "jcs-sha256-v1:49857e2c6013788c4de3252ac7f84f6d641be109effb7f6ee69976b9cdb75d04",
+    "manifest_hash": "jcs-sha256-v1:d7386661d476f8c2ef60b2ce54c41b2e7d96f395233d3e5c6e05f7daf5f5e513",
     "tools": [
         {
             "name": "access_assign_role",
@@ -14930,9 +14930,6 @@
                     "decision": {
                         "type": "string"
                     },
-                    "quorumWeight": {
-                        "type": "integer"
-                    },
                     "tokenId": {
                         "type": "string"
                     }
@@ -14997,7 +14994,7 @@
                     "requiresUserSeat": false
                 }
             ],
-            "contract_hash": "jcs-sha256-v1:818533c7df47d62da83168ba81153e9bde8fde3de4a489559e5d4c79c3e57628"
+            "contract_hash": "jcs-sha256-v1:5a1c235446ea6331fdf3e833c02c94c6e36117af84383d24e73c862787b4444f"
         }
     ]
 }

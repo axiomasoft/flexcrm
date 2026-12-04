@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Workflows\Application\Queries;
 
 use Closure;
-use FlexChassis\Kernel\Identifiers\UuidV7;
+use FlexChassis\Kernel\Json\DuplicateJsonKeyException;
+use FlexChassis\Kernel\Json\JcsCanonicalizer;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Workflows\Application\Services\TwoPhaseConditionEvaluator;
@@ -21,6 +22,7 @@ use FlexCrm\Sdk\Attributes\Operation;
 use FlexCrm\Sdk\Attributes\RequiresEntitlement;
 use FlexCrm\Sdk\Attributes\RequiresPermission;
 use FlexCrm\Sdk\Operations\OperationContext;
+use JsonException;
 
 final readonly class DryRunAutomationRuleInput
 {
@@ -135,7 +137,15 @@ final readonly class DryRunAutomationRuleQuery
 
         $now = $this->clockEpoch !== null ? ($this->clockEpoch)() : time();
         $expiresAt = $now + self::RECEIPT_TTL_SECONDS;
-        $specHash = hash('sha256', $companyId.'|'.$input->name.'|'.$input->entityType.'|'.$input->ruleKind.'|'.$input->triggerEvent);
+        $specHash = self::computeSpecHash(
+            companyId: $companyId,
+            name: $input->name,
+            entityType: $input->entityType,
+            ruleKind: $input->ruleKind,
+            triggerEvent: $input->triggerEvent,
+            conditionsAstJson: $input->conditionsAstJson,
+            actionsSpecJson: $input->actionsSpecJson,
+        );
         $receiptId = self::mintSignedReceipt($companyId, $specHash, $expiresAt, $this->hmacSecret);
 
         if ($this->receiptRecorder !== null) {
@@ -153,13 +163,47 @@ final readonly class DryRunAutomationRuleQuery
     }
 
     #[\NoDiscard]
+    public static function computeSpecHash(
+        string $companyId,
+        string $name,
+        string $entityType,
+        string $ruleKind,
+        string $triggerEvent,
+        string $conditionsAstJson = '{"op":"always_true"}',
+        string $actionsSpecJson = '[]',
+    ): string {
+        $jcs = new JcsCanonicalizer();
+        try {
+            $canonicalConditions = $jcs->canonicalize($conditionsAstJson);
+            $canonicalActions = $jcs->canonicalize($actionsSpecJson);
+        } catch (JsonException|DuplicateJsonKeyException $e) {
+            throw new DomainProblem(
+                category: ProblemCategory::Validation,
+                errorCode: 'automation.invalid_spec_json',
+                detail: 'conditionsAstJson and actionsSpecJson must be valid canonical JSON without duplicate keys.',
+                previous: $e,
+            );
+        }
+
+        return hash('sha256', implode('|', [
+            $companyId,
+            $name,
+            $entityType,
+            $ruleKind,
+            $triggerEvent,
+            $canonicalConditions,
+            $canonicalActions,
+        ]));
+    }
+
+    #[\NoDiscard]
     public static function mintSignedReceipt(string $companyId, string $specHash, int $expiresAtEpoch, string $secret): string
     {
-        $nonce = UuidV7::generate();
+        $nonce = bin2hex(random_bytes(16));
         $payload = $companyId.'|'.$specHash.'|'.$expiresAtEpoch.'|'.$nonce;
-        $sig = substr(hash_hmac('sha256', $payload, $secret), 0, 24);
+        $sig = hash_hmac('sha256', $payload, $secret);
 
-        return 'dry_'.$expiresAtEpoch.'_'.substr($specHash, 0, 12).'_'.$sig;
+        return 'dry_'.$expiresAtEpoch.'_'.substr($specHash, 0, 12).'_'.$nonce.'_'.$sig;
     }
 
     #[\NoDiscard]
@@ -170,15 +214,35 @@ final readonly class DryRunAutomationRuleQuery
         int $nowEpoch,
         string $secret,
     ): bool {
-        $parts = explode('_', $receiptId);
-        if (count($parts) !== 4 || $parts[0] !== 'dry' || ! ctype_digit($parts[1])) {
-            return false;
-        }
-        $expiresAt = (int) $parts[1];
-        if ($expiresAt < $nowEpoch) {
+        if ($secret === '') {
             return false;
         }
 
-        return hash_equals(substr($specHash, 0, 12), $parts[2]) && strlen($parts[3]) === 24;
+        $parts = explode('_', $receiptId);
+        if (count($parts) !== 5 || $parts[0] !== 'dry' || ! ctype_digit($parts[1])) {
+            return false;
+        }
+
+        $expiresAt = (int) $parts[1];
+        if ((string) $expiresAt !== $parts[1] || $expiresAt < $nowEpoch) {
+            return false;
+        }
+
+        $specPrefix = $parts[2];
+        $nonce = $parts[3];
+        $providedSig = $parts[4];
+        if (
+            $nonce === ''
+            || $providedSig === ''
+            || strlen($specPrefix) !== 12
+            || ! hash_equals(substr($specHash, 0, 12), $specPrefix)
+        ) {
+            return false;
+        }
+
+        $payload = $companyId.'|'.$specHash.'|'.$expiresAt.'|'.$nonce;
+        $expectedSig = hash_hmac('sha256', $payload, $secret);
+
+        return hash_equals($expectedSig, $providedSig);
     }
 }

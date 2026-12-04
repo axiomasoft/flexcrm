@@ -145,6 +145,12 @@ final readonly class PgDagWorkflowRuntime implements WorkflowRuntime
                 $this->executions->saveToken($token);
                 $this->seedApprovalBallots($execution, $token->nodeId, $node);
 
+                $stepQuorums = is_array($execution->context['step_quorums'] ?? null)
+                    ? $execution->context['step_quorums']
+                    : [];
+                $stepQuorums[$token->nodeId] = $this->resolveStepQuorumWeight($node);
+                $execution->context['step_quorums'] = $stepQuorums;
+
                 return $this->executions->updateState($execution, 'waiting_approval');
             }
 
@@ -219,5 +225,25 @@ final readonly class PgDagWorkflowRuntime implements WorkflowRuntime
                 weight: max(1, (int) ($entry['weight'] ?? 1)),
             ));
         }
+    }
+
+    /**
+     * @param array<string, mixed> $node
+     */
+    private function resolveStepQuorumWeight(array $node): int
+    {
+        if (isset($node['quorum_weight']) || isset($node['quorum'])) {
+            return max(1, (int) ($node['quorum_weight'] ?? $node['quorum']));
+        }
+
+        $totalWeight = 0;
+        $approvers = is_array($node['approvers'] ?? null) ? $node['approvers'] : [];
+        foreach ($approvers as $entry) {
+            if (is_array($entry) && is_string($entry['user_id'] ?? null)) {
+                $totalWeight += max(1, (int) ($entry['weight'] ?? 1));
+            }
+        }
+
+        return max(1, $totalWeight);
     }
 }

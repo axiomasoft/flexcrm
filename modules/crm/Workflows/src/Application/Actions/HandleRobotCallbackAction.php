@@ -77,11 +77,18 @@ final readonly class HandleRobotCallbackAction
             );
         }
 
-        if ($run->wakeupId !== null && ! hash_equals($run->wakeupId, $input->callbackToken)) {
+        $expectedHash = $run->callbackSecretHash;
+        $providedHash = $input->callbackToken !== '' ? hash('sha256', $input->callbackToken) : '';
+        if (
+            $expectedHash === null
+            || $expectedHash === ''
+            || $providedHash === ''
+            || ! hash_equals(strtolower($expectedHash), $providedHash)
+        ) {
             throw new DomainProblem(
                 category: ProblemCategory::Authorization,
                 errorCode: 'automation.callback_token_mismatch',
-                detail: 'Invalid partner robot callback token.',
+                detail: 'Invalid or missing partner robot callback token.',
             );
         }
 

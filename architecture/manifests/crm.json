@@ -550,7 +550,7 @@
         "fls_anti_oracle_status": 400
     },
     "compiled_manifest": {
-        "manifest_hash": "jcs-sha256-v1:49857e2c6013788c4de3252ac7f84f6d641be109effb7f6ee69976b9cdb75d04",
+        "manifest_hash": "jcs-sha256-v1:d7386661d476f8c2ef60b2ce54c41b2e7d96f395233d3e5c6e05f7daf5f5e513",
         "operations_count": 158,
         "mcp_tools_count": 140,
         "modules": {

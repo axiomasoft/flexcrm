@@ -6,6 +6,7 @@ namespace FlexCrm\Modules\Workflows\Tests\Integration;
 
 use DateTimeImmutable;
 use FlexChassis\Kernel\Identifiers\UuidV7;
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Workflows\Application\Actions\DispatchAutomationEventAction;
 use FlexCrm\Modules\Workflows\Application\Actions\DispatchAutomationEventInput;
 use FlexCrm\Modules\Workflows\Application\Actions\HandleRobotCallbackAction;
@@ -184,8 +185,39 @@ final class AutomationRobotsAndMcpPipelineTest extends TestCase
         $hitlOut = $resumeHitl->execute(new ResumeAutomationHitlInput($runId, (string) $pausedRun?->hitlTokenId, approved: true), $ctx);
         self::assertSame('waiting_callback', $hitlOut->status);
 
-        // Handle partner robot callback -> finishes succeeded
+        $waitingCbRun = $runs->findById($companyId, $runId);
+        self::assertNotSame('cb-tok-123', $waitingCbRun?->wakeupId);
+        self::assertMatchesRegularExpression('/^[0-9a-f-]{36}$/', (string) $waitingCbRun?->wakeupId);
+        self::assertSame(hash('sha256', 'cb-tok-123'), $waitingCbRun?->callbackSecretHash);
+
+        // Negative: callback fails closed when callbackToken is wrong (403 automation.callback_token_mismatch)
         $callback = new HandleRobotCallbackAction($runs, $rules, $antiLoop, $registry, $stageCtrl);
+        try {
+            $_res = $callback->execute(new HandleRobotCallbackInput($runId, 'wrong-token', succeeded: true), $ctx);
+            self::fail('Expected 403 automation.callback_token_mismatch for wrong token.');
+        } catch (DomainProblem $problem) {
+            self::assertSame(403, $problem->httpStatus());
+            self::assertSame('automation.callback_token_mismatch', $problem->errorCode);
+        }
+
+        // Negative: callback fails closed when callbackSecretHash is null (S11 fail-closed)
+        $savedHash = $waitingCbRun?->callbackSecretHash;
+        if ($waitingCbRun !== null) {
+            $waitingCbRun->callbackSecretHash = null;
+        }
+        try {
+            $_res = $callback->execute(new HandleRobotCallbackInput($runId, 'cb-tok-123', succeeded: true), $ctx);
+            self::fail('Expected 403 automation.callback_token_mismatch when callbackSecretHash is null.');
+        } catch (DomainProblem $problem) {
+            self::assertSame(403, $problem->httpStatus());
+            self::assertSame('automation.callback_token_mismatch', $problem->errorCode);
+        } finally {
+            if ($waitingCbRun !== null) {
+                $waitingCbRun->callbackSecretHash = $savedHash;
+            }
+        }
+
+        // Handle partner robot callback with valid token -> finishes succeeded
         $cbOut = $callback->execute(new HandleRobotCallbackInput($runId, 'cb-tok-123', succeeded: true, outputPayload: ['signed' => true]), $ctx);
         self::assertSame('succeeded', $cbOut->status);
     }
@@ -272,7 +304,7 @@ final class PipelineRunRepo implements AutomationRunRepository
 
     public function findById(string $companyId, string $runId, ?string $replicaCommitLsn = null): ?AutomationRun { return $this->byId[$runId] ?? null; }
     public function reserveRun(AutomationRun $candidate): array { $this->byId[$candidate->id] = $candidate; return ['run' => $candidate, 'created' => true, 'conflict_reason' => null]; }
-    public function updateStatus(string $companyId, string $runId, AutomationRunStatus $status, ?int $currentStepIdx = null, ?string $wakeupId = null, ?string $hitlTokenId = null, ?array $stepOutputs = null, ?string $finishedAtIso = null): void
+    public function updateStatus(string $companyId, string $runId, AutomationRunStatus $status, ?int $currentStepIdx = null, ?string $wakeupId = null, ?string $hitlTokenId = null, ?array $stepOutputs = null, ?string $finishedAtIso = null, ?string $callbackSecretHash = null): void
     {
         $run = $this->byId[$runId];
         $run->status = $status;
@@ -280,6 +312,7 @@ final class PipelineRunRepo implements AutomationRunRepository
         if ($wakeupId !== null) { $run->wakeupId = $wakeupId; }
         if ($hitlTokenId !== null) { $run->hitlTokenId = $hitlTokenId; }
         if ($stepOutputs !== null) { $run->stepOutputs = $stepOutputs; }
+        if ($callbackSecretHash !== null) { $run->callbackSecretHash = $callbackSecretHash; }
         $run->finishedAtIso = $finishedAtIso;
     }
     public function appendStepLog(AutomationStepLog $log): void { $this->logs[$log->runId][] = $log; }

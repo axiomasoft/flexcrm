@@ -33,6 +33,7 @@ interface AutomationRunRepository
         ?string $hitlTokenId = null,
         ?array $stepOutputs = null,
         ?string $finishedAtIso = null,
+        ?string $callbackSecretHash = null,
     ): void;
 
     public function appendStepLog(AutomationStepLog $log): void;

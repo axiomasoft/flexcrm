@@ -153,13 +153,22 @@ final class RobotRegistryService
             }
 
             if ($result->state === StepOutcomeState::WaitingCallback) {
+                $rawToken = $result->waitTokenId ?? '';
+                if ($rawToken === '') {
+                    throw WorkflowsProblems::fromCode(
+                        'missing_callback_token',
+                        500,
+                        'Partner robot entered waiting_callback without a callback token.',
+                    );
+                }
+
                 $runs->updateStatus(
                     companyId: $run->companyId,
                     runId: $run->id,
                     status: AutomationRunStatus::WaitingCallback,
                     currentStepIdx: $idx,
-                    wakeupId: $result->waitTokenId,
                     stepOutputs: $outputs,
+                    callbackSecretHash: hash('sha256', $rawToken),
                 );
 
                 return AutomationRunStatus::WaitingCallback;

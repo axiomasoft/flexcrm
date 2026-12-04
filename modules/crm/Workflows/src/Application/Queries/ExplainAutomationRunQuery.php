@@ -7,6 +7,7 @@ namespace FlexCrm\Modules\Workflows\Application\Queries;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Workflows\Domain\Contracts\AutomationRunRepository;
+use FlexCrm\Modules\Workflows\Infrastructure\Persistence\Pg\PgAutomationRunRepository;
 use FlexCrm\Sdk\Attributes\ExposeMcp;
 use FlexCrm\Sdk\Attributes\ExposeRest;
 use FlexCrm\Sdk\Attributes\ExposeWire;
@@ -102,22 +103,28 @@ final readonly class ExplainAutomationRunQuery
         $readSource = 'primary';
         $lsnSynced = true;
         $run = null;
+        $primaryRepo = $this->primaryDb !== null ? new PgAutomationRunRepository($this->primaryDb) : $this->runs;
+        $activeRepo = $primaryRepo;
 
         if ($this->replicaDb !== null && $input->minLsn !== null && $input->minLsn !== '') {
             $lsnSynced = $this->waitForReplicaLsn($this->replicaDb, $input->minLsn);
             if ($lsnSynced) {
-                $readSource = 'replica';
-                $run = $this->runs->findById($companyId, $input->runId, $input->minLsn);
+                $replicaRepo = new PgAutomationRunRepository($this->replicaDb);
+                $run = $replicaRepo->findById($companyId, $input->runId, $input->minLsn);
+                if ($run !== null) {
+                    $readSource = 'replica';
+                    $activeRepo = $replicaRepo;
+                } else {
+                    $readSource = 'primary_fallback';
+                }
+            } else {
+                $readSource = 'primary_fallback';
             }
         }
 
         if ($run === null) {
-            if ($this->primaryDb !== null && $readSource === 'replica') {
-                $readSource = 'primary_fallback';
-            } elseif ($this->replicaDb !== null && ! $lsnSynced) {
-                $readSource = 'primary_fallback';
-            }
-            $run = $this->runs->findById($companyId, $input->runId);
+            $activeRepo = $primaryRepo;
+            $run = $primaryRepo->findById($companyId, $input->runId);
         }
 
         if ($run === null) {
@@ -128,7 +135,7 @@ final readonly class ExplainAutomationRunQuery
             );
         }
 
-        $logs = $this->runs->listStepLogs($companyId, $run->id);
+        $logs = $activeRepo->listStepLogs($companyId, $run->id);
         $steps = array_map(
             static fn ($l): ExplainStepLogOutput => new ExplainStepLogOutput(
                 stepIdx: $l->stepIdx,

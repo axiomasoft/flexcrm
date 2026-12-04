@@ -99,7 +99,15 @@ final readonly class CreateAutomationRuleAction
             detail: 'Active company context is required.',
         );
 
-        $specHash = hash('sha256', $companyId.'|'.$input->name.'|'.$input->entityType.'|'.$input->ruleKind.'|'.$input->triggerEvent);
+        $specHash = DryRunAutomationRuleQuery::computeSpecHash(
+            companyId: $companyId,
+            name: $input->name,
+            entityType: $input->entityType,
+            ruleKind: $input->ruleKind,
+            triggerEvent: $input->triggerEvent,
+            conditionsAstJson: $input->conditionsAstJson,
+            actionsSpecJson: $input->actionsSpecJson,
+        );
         $now = $this->clockEpoch !== null ? ($this->clockEpoch)() : time();
 
         if (

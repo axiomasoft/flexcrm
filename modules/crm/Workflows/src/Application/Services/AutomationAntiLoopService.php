@@ -67,27 +67,8 @@ final readonly class AutomationAntiLoopService
             ];
         }
 
-        // Barrier 3: Redis per-entity sliding window (>20 / 60s)
-        if (! $this->slidingWindow->allow($candidate->accountId, $candidate->entityRef, $nowEpochSeconds)) {
-            return [
-                'admitted' => false,
-                'status' => AutomationRunStatus::HaltedLoop,
-                'run' => null,
-                'reason' => 'sliding_window_exceeded',
-            ];
-        }
-
-        // Barrier 4: Tariffler token-bucket quota pacer (bursts -> IntentWorker jitter)
-        if (! $this->quotaPacer->consumeOrPace($candidate->accountId, $candidate->id, $rule->id, $candidate->entityRef)) {
-            return [
-                'admitted' => false,
-                'status' => AutomationRunStatus::ThrottledQuota,
-                'run' => null,
-                'reason' => 'throttled_quota',
-            ];
-        }
-
-        // Barrier 2: PG 19 unique indexes (uq_auto_runs_stage_transition, uq_auto_runs_idempotency, uq_auto_runs_correlation_antiloop)
+        // Barrier 2: PG 19 unique indexes (uq_auto_runs_idempotency, uq_auto_runs_stage_transition, uq_auto_runs_correlation_antiloop)
+        // Must execute BEFORE Barrier 3/4 so idempotent retries and duplicate correlation events do not consume window/quota capacity.
         $reserved = $this->runs->reserveRun($candidate);
         if (! $reserved['created']) {
             $conflictReason = $reserved['conflict_reason'] ?? 'idempotency';
@@ -100,6 +81,41 @@ final readonly class AutomationAntiLoopService
                 'status' => $status,
                 'run' => $reserved['run'],
                 'reason' => $conflictReason,
+            ];
+        }
+
+        // Barrier 3: Redis per-entity sliding window (>20 / 60s)
+        if (! $this->slidingWindow->allow($candidate->accountId, $candidate->entityRef, $nowEpochSeconds)) {
+            $this->runs->updateStatus(
+                companyId: $candidate->companyId,
+                runId: $reserved['run']->id,
+                status: AutomationRunStatus::HaltedLoop,
+                finishedAtIso: gmdate('Y-m-d\TH:i:s\Z'),
+            );
+            $reserved['run']->status = AutomationRunStatus::HaltedLoop;
+
+            return [
+                'admitted' => false,
+                'status' => AutomationRunStatus::HaltedLoop,
+                'run' => $reserved['run'],
+                'reason' => 'sliding_window_exceeded',
+            ];
+        }
+
+        // Barrier 4: Tariffler token-bucket quota pacer (bursts -> IntentWorker jitter)
+        if (! $this->quotaPacer->consumeOrPace($candidate->accountId, $reserved['run']->id, $rule->id, $candidate->entityRef, $nowEpochSeconds)) {
+            $this->runs->updateStatus(
+                companyId: $candidate->companyId,
+                runId: $reserved['run']->id,
+                status: AutomationRunStatus::ThrottledQuota,
+            );
+            $reserved['run']->status = AutomationRunStatus::ThrottledQuota;
+
+            return [
+                'admitted' => false,
+                'status' => AutomationRunStatus::ThrottledQuota,
+                'run' => $reserved['run'],
+                'reason' => 'throttled_quota',
             ];
         }
 
