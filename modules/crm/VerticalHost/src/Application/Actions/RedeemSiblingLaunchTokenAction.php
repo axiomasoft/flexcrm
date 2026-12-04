@@ -11,6 +11,7 @@ use FlexCrm\Sdk\Attributes\ExposeWire;
 use FlexCrm\Sdk\Attributes\HitlPolicy;
 use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
 use FlexCrm\Sdk\Attributes\Operation;
+use FlexCrm\Sdk\Attributes\SystemInternalOnly;
 use FlexCrm\Sdk\Operations\OperationContext;
 
 #[Operation(
@@ -23,6 +24,7 @@ use FlexCrm\Sdk\Operations\OperationContext;
     summary: 'Atomically redeem a single-use sibling launch_token for a 900s RFC 8707 + RFC 8693 OBO access_token.',
 )]
 #[ExposeWire(path: '/internal/v1/crm/sibling/redeem-token', allowedCallers: ['ai', 'crm', 'central'], mutation: true)]
+#[SystemInternalOnly]
 final readonly class RedeemSiblingLaunchTokenAction
 {
     public function __construct(

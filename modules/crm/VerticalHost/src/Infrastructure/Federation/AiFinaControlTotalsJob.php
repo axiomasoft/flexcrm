@@ -14,8 +14,8 @@ use Illuminate\Database\ConnectionInterface;
  * Daily zero-kopek Control Totals reconciliation job (`domains/08` §3.5):
  * - Fetches remote `iFina` totals outside any DB transaction (`S04`) via `ProxymaSiblingGateway`.
  * - Compares `COUNT(operation_id)`, `SUM(total_net_minor)`, `SUM(total_vat_minor)`, `SUM(total_gross_minor)`
- *   against `integration.aifina_sync_intents` for `(account_id, company_id, accounting_account_code, period)`.
- * - Persists the run in `integration.aifina_reconciliation_runs` (`diff_gross_minor = crm_gross_minor - aifina_gross_minor`)
+ *   via `integration.aifina_list_period_sync_intents_v1` for `(account_id, company_id, accounting_account_code, period)`.
+ * - Persists the run via `integration.aifina_record_reconciliation_run_v1` (`diff_gross_minor = crm_gross_minor - aifina_gross_minor`)
  *   and automatically spawns an accountant task in `Tasks` whenever `diff_gross_minor !== 0` or operations are missing.
  */
 final readonly class AiFinaControlTotalsJob
@@ -69,23 +69,9 @@ final readonly class AiFinaControlTotalsJob
             nowMonotonicNs: $nowMonotonicNs,
         );
 
-        // 2. Read local CRM sync intents for the period & account code
+        // 2. Read local CRM sync intents for the period & account code via SECURITY DEFINER routine
         $localRows = $this->db->select(
-            <<<'SQL'
-                SELECT
-                    operation_id,
-                    total_net_minor,
-                    total_vat_minor,
-                    total_gross_minor
-                FROM integration.aifina_sync_intents
-                WHERE account_id = ?
-                  AND company_id = ?
-                  AND accounting_account_code = ?
-                  AND delivery_state IN ('delivered_awaiting_posting', 'posted_confirmed', 'discrepancy_flagged')
-                  AND created_at >= (?::date)::timestamptz
-                  AND created_at < ((?::date + 1))::timestamptz
-                ORDER BY cursor_seq ASC
-                SQL,
+            'SELECT * FROM integration.aifina_list_period_sync_intents_v1(?::uuid, ?::uuid, ?, ?::date, ?::date)',
             [$accountId, $companyId, $accountingAccountCode, $periodStart, $periodEnd],
         );
 
@@ -145,28 +131,28 @@ final readonly class AiFinaControlTotalsJob
         $executedAtIso = $this->nowUtc()->format('Y-m-d\TH:i:s.u\Z');
         $pgUuidArrayLiteral = '{'.implode(',', $missingOpIds).'}';
 
-        $this->db->statement(
+        $_ = $this->db->select(
             <<<'SQL'
-                INSERT INTO integration.aifina_reconciliation_runs (
-                    id,
-                    account_id,
-                    company_id,
-                    period_start,
-                    period_end,
-                    accounting_account_code,
-                    crm_operation_count,
-                    aifina_operation_count,
-                    crm_net_minor,
-                    aifina_net_minor,
-                    crm_vat_minor,
-                    aifina_vat_minor,
-                    crm_gross_minor,
-                    aifina_gross_minor,
-                    status,
-                    missing_operation_ids,
-                    discrepancy_task_id,
-                    executed_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::uuid[], ?, ?)
+                SELECT * FROM integration.aifina_record_reconciliation_run_v1(
+                    ?::uuid,
+                    ?::uuid,
+                    ?::uuid,
+                    ?::date,
+                    ?::date,
+                    ?,
+                    ?,
+                    ?,
+                    ?,
+                    ?,
+                    ?,
+                    ?,
+                    ?,
+                    ?,
+                    ?,
+                    ?::uuid[],
+                    ?::uuid,
+                    ?::timestamptz
+                )
                 SQL,
             [
                 $runId,

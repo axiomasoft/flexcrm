@@ -11,6 +11,7 @@ use FlexCrm\Sdk\Attributes\HitlPolicy;
 use FlexCrm\Sdk\Attributes\HttpMethod;
 use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
 use FlexCrm\Sdk\Attributes\Operation;
+use FlexCrm\Sdk\Attributes\RequiresEntitlement;
 use FlexCrm\Sdk\Attributes\RequiresPermission;
 use FlexCrm\Sdk\Operations\OperationContext;
 
@@ -26,6 +27,7 @@ use FlexCrm\Sdk\Operations\OperationContext;
 #[ExposeRest(method: HttpMethod::POST, path: '/api/v1/vertical-host/sibling/revoke-sessions', successStatus: 200)]
 #[ExposeWire(path: '/internal/v1/crm/sibling/revoke-sessions', allowedCallers: ['crm', 'central'], mutation: true)]
 #[RequiresPermission(permissionKey: 'entitlements.apps.manage')]
+#[RequiresEntitlement(featureKey: 'comms.webhooks.enabled')]
 final readonly class RevokeSiblingSessionsAction
 {
     public function __construct(

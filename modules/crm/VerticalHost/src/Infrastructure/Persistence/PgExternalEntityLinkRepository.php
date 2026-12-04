@@ -19,39 +19,27 @@ final readonly class PgExternalEntityLinkRepository implements ExternalEntityLin
     #[\NoDiscard]
     public function upsert(ExternalEntityLink $link): ExternalEntityLink
     {
-        $this->db->statement(
+        $_ = $this->db->select(
             <<<'SQL'
-                INSERT INTO integration.aifina_entity_links (
-                    id,
-                    account_id,
-                    company_id,
-                    external_entity_type,
-                    external_entity_id,
-                    external_doc_number,
-                    external_doc_date,
-                    external_status,
-                    local_entity_ref,
-                    link_role,
-                    accounting_account_code,
-                    total_net_minor,
-                    total_vat_minor,
-                    total_gross_minor,
-                    currency,
-                    last_operation_id,
-                    last_synced_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                ON CONFLICT (account_id, company_id, external_entity_type, external_entity_id, local_entity_ref, link_role)
-                DO UPDATE SET
-                    external_doc_number = EXCLUDED.external_doc_number,
-                    external_doc_date = EXCLUDED.external_doc_date,
-                    external_status = EXCLUDED.external_status,
-                    accounting_account_code = EXCLUDED.accounting_account_code,
-                    total_net_minor = EXCLUDED.total_net_minor,
-                    total_vat_minor = EXCLUDED.total_vat_minor,
-                    total_gross_minor = EXCLUDED.total_gross_minor,
-                    currency = EXCLUDED.currency,
-                    last_operation_id = EXCLUDED.last_operation_id,
-                    last_synced_at = EXCLUDED.last_synced_at
+                SELECT * FROM integration.aifina_upsert_entity_link_v1(
+                    ?::uuid,
+                    ?::uuid,
+                    ?::uuid,
+                    ?,
+                    ?::uuid,
+                    ?,
+                    ?::date,
+                    ?,
+                    ?,
+                    ?,
+                    ?,
+                    ?,
+                    ?,
+                    ?,
+                    ?,
+                    ?::uuid,
+                    ?::timestamptz
+                )
                 SQL,
             [
                 $link->id,
@@ -81,31 +69,7 @@ final readonly class PgExternalEntityLinkRepository implements ExternalEntityLin
     public function findByLocalEntityRef(string $accountId, string $companyId, string $localEntityRef): array
     {
         $rows = $this->db->select(
-            <<<'SQL'
-                SELECT
-                    id,
-                    account_id,
-                    company_id,
-                    external_entity_type,
-                    external_entity_id,
-                    external_doc_number,
-                    external_doc_date,
-                    external_status,
-                    local_entity_ref,
-                    link_role,
-                    accounting_account_code,
-                    total_net_minor,
-                    total_vat_minor,
-                    total_gross_minor,
-                    currency,
-                    last_operation_id,
-                    last_synced_at
-                FROM integration.aifina_entity_links
-                WHERE account_id = ?
-                  AND company_id = ?
-                  AND local_entity_ref = ?
-                ORDER BY external_doc_date DESC, id ASC
-                SQL,
+            'SELECT * FROM integration.aifina_find_entity_links_by_local_ref_v1(?::uuid, ?::uuid, ?)',
             [$accountId, $companyId, $localEntityRef],
         );
 
@@ -131,40 +95,12 @@ final readonly class PgExternalEntityLinkRepository implements ExternalEntityLin
             $externalEntityRefs,
         )));
 
-        $companyPlaceholders = implode(', ', array_fill(0, count($visibleCompanyIds), '?'));
-        $refPlaceholders = implode(', ', array_fill(0, count($normalizedRefs), '?'));
+        $companiesJson = json_encode(array_values($visibleCompanyIds), JSON_THROW_ON_ERROR);
+        $refsJson = json_encode($normalizedRefs, JSON_THROW_ON_ERROR);
 
         $rows = $this->db->select(
-            sprintf(
-                <<<'SQL'
-                    SELECT
-                        id,
-                        account_id,
-                        company_id,
-                        external_entity_type,
-                        external_entity_id,
-                        external_doc_number,
-                        external_doc_date,
-                        external_status,
-                        local_entity_ref,
-                        link_role,
-                        accounting_account_code,
-                        total_net_minor,
-                        total_vat_minor,
-                        total_gross_minor,
-                        currency,
-                        last_operation_id,
-                        last_synced_at
-                    FROM integration.aifina_entity_links
-                    WHERE account_id = ?
-                      AND company_id IN (%s)
-                      AND external_entity_ref IN (%s)
-                    ORDER BY last_synced_at DESC, id ASC
-                    SQL,
-                $companyPlaceholders,
-                $refPlaceholders,
-            ),
-            [$accountId, ...array_values($visibleCompanyIds), ...$normalizedRefs],
+            'SELECT * FROM integration.aifina_find_entity_links_by_ext_refs_v1(?::uuid, ?::jsonb, ?::jsonb)',
+            [$accountId, $companiesJson, $refsJson],
         );
 
         $byRef = [];

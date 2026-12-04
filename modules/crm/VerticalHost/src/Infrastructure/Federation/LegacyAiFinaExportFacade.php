@@ -13,8 +13,8 @@ use FlexChassis\Kernel\Problem\ProblemCategory;
 use Illuminate\Database\ConnectionInterface;
 
 /**
- * N-1 preserved Account 62 pull/ack facade (`CF-22`, `ADR-N24`) reading from the EXACT SAME
- * `integration.aifina_sync_intents` + `integration.aifina_export_cursors` tables as `AiFinaOutboxDispatcher`.
+ * N-1 preserved Account 62 pull/ack facade (`CF-22`, `ADR-N24`) invoking pinned `SECURITY DEFINER`
+ * `integration.aifina_*_v1` routines over the shared sync intent and export cursor tables.
  *
  * Ensures concurrent push + N-1 pull of the same primary document share a single `operation_id`
  * and `idempotency_key`, yielding strictly 1 general ledger posting and 0 kopeks drift.
@@ -43,33 +43,7 @@ final readonly class LegacyAiFinaExportFacade extends AiFinaExportPort
         $effectiveAfter = $afterCursorSeq ?? $this->readCurrentAckedSeq($accountId, $companyId, self::STREAM_ACCOUNT_62);
 
         $rows = $this->db->select(
-            <<<'SQL'
-                SELECT
-                    id,
-                    account_id,
-                    company_id,
-                    operation_id,
-                    idempotency_key,
-                    source_event_type,
-                    source_entity_ref,
-                    document_revision,
-                    accounting_account_code,
-                    total_net_minor,
-                    total_vat_minor,
-                    total_gross_minor,
-                    payload_jcs,
-                    payload_jcs_sha256,
-                    delivery_state,
-                    aifina_journal_entry_id,
-                    cursor_seq
-                FROM integration.aifina_sync_intents
-                WHERE account_id = ?
-                  AND company_id = ?
-                  AND accounting_account_code LIKE '62%'
-                  AND cursor_seq > ?
-                ORDER BY cursor_seq ASC
-                LIMIT ?
-                SQL,
+            'SELECT * FROM integration.aifina_pull_account62_batch_v1(?::uuid, ?::uuid, ?, ?)',
             [$accountId, $companyId, $effectiveAfter, $boundedLimit],
         );
 
@@ -153,13 +127,8 @@ final readonly class LegacyAiFinaExportFacade extends AiFinaExportPort
             $batchReceiptSha256,
         ): AiFinaCursorAckResult {
             $cursorRows = $this->db->select(
-                <<<'SQL'
-                    SELECT acked_cursor_seq, last_ack_operation_id, last_ack_receipt_sha256
-                    FROM integration.aifina_export_cursors
-                    WHERE account_id = ? AND company_id = ? AND stream_code = ?
-                    FOR UPDATE
-                    SQL,
-                [$accountId, $companyId, self::STREAM_ACCOUNT_62],
+                'SELECT * FROM integration.aifina_get_export_cursor_v1(?::uuid, ?::uuid, ?, ?)',
+                [$accountId, $companyId, self::STREAM_ACCOUNT_62, true],
             );
 
             $currentAcked = 0;
@@ -219,23 +188,7 @@ final readonly class LegacyAiFinaExportFacade extends AiFinaExportPort
             }
 
             $windowRows = $this->db->select(
-                <<<'SQL'
-                    SELECT
-                        cursor_seq,
-                        operation_id,
-                        idempotency_key,
-                        document_revision,
-                        accounting_account_code,
-                        total_gross_minor,
-                        payload_jcs_sha256
-                    FROM integration.aifina_sync_intents
-                    WHERE account_id = ?
-                      AND company_id = ?
-                      AND accounting_account_code LIKE '62%'
-                      AND cursor_seq > ?
-                      AND cursor_seq <= ?
-                    ORDER BY cursor_seq ASC
-                    SQL,
+                'SELECT * FROM integration.aifina_list_account62_cursor_window_v1(?::uuid, ?::uuid, ?, ?)',
                 [$accountId, $companyId, $currentAcked, $upToCursorSeq],
             );
 
@@ -257,59 +210,38 @@ final readonly class LegacyAiFinaExportFacade extends AiFinaExportPort
             }
 
             $nowIso = $this->nowUtc()->format('Y-m-d\TH:i:s.u\Z');
+            $newAckedSeq = max($currentAcked, $upToCursorSeq);
 
             // Transition only non-terminal rows: NEVER overwrite `posted_confirmed` or `discrepancy_flagged`,
             // and bump `fence_token = fence_token + 1, locked_until = NULL` (`S06`) to fence out delayed in-flight workers!
-            $transitioned = $this->db->affectingStatement(
+            $commitRows = $this->db->select(
                 <<<'SQL'
-                    UPDATE integration.aifina_sync_intents
-                    SET delivery_state = 'delivered_awaiting_posting',
-                        fence_token = fence_token + 1,
-                        locked_until = NULL,
-                        updated_at = ?
-                    WHERE account_id = ?
-                      AND company_id = ?
-                      AND accounting_account_code LIKE '62%'
-                      AND cursor_seq > ?
-                      AND cursor_seq <= ?
-                      AND delivery_state IN ('pending', 'in_flight')
-                    SQL,
-                [$nowIso, $accountId, $companyId, $currentAcked, $upToCursorSeq],
-            );
-
-            $newAckedSeq = max($currentAcked, $upToCursorSeq);
-
-            $this->db->statement(
-                <<<'SQL'
-                    INSERT INTO integration.aifina_export_cursors (
-                        account_id,
-                        company_id,
-                        stream_code,
-                        acked_cursor_seq,
-                        last_ack_operation_id,
-                        last_ack_receipt_sha256,
-                        acked_at,
-                        updated_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                    ON CONFLICT (account_id, company_id, stream_code)
-                    DO UPDATE SET
-                        acked_cursor_seq = GREATEST(integration.aifina_export_cursors.acked_cursor_seq, EXCLUDED.acked_cursor_seq),
-                        last_ack_operation_id = EXCLUDED.last_ack_operation_id,
-                        last_ack_receipt_sha256 = EXCLUDED.last_ack_receipt_sha256,
-                        acked_at = EXCLUDED.acked_at,
-                        updated_at = EXCLUDED.updated_at
+                    SELECT * FROM integration.aifina_commit_account62_cursor_ack_v1(
+                        ?::uuid,
+                        ?::uuid,
+                        ?,
+                        ?,
+                        ?,
+                        ?,
+                        ?::uuid,
+                        ?,
+                        ?::timestamptz
+                    )
                     SQL,
                 [
                     $accountId,
                     $companyId,
                     self::STREAM_ACCOUNT_62,
+                    $currentAcked,
+                    $upToCursorSeq,
                     $newAckedSeq,
                     $ackOperationId,
                     $batchReceiptSha256,
                     $nowIso,
-                    $nowIso,
                 ],
             );
+            $commitFirst = $commitRows !== [] ? (array) $commitRows[0] : [];
+            $transitioned = (int) ($commitFirst['transitioned_count'] ?? 0);
 
             return new AiFinaCursorAckResult(
                 accountId: $accountId,
@@ -355,12 +287,8 @@ final readonly class LegacyAiFinaExportFacade extends AiFinaExportPort
     private function readCurrentAckedSeq(string $accountId, string $companyId, string $streamCode): int
     {
         $rows = $this->db->select(
-            <<<'SQL'
-                SELECT acked_cursor_seq
-                FROM integration.aifina_export_cursors
-                WHERE account_id = ? AND company_id = ? AND stream_code = ?
-                SQL,
-            [$accountId, $companyId, $streamCode],
+            'SELECT * FROM integration.aifina_get_export_cursor_v1(?::uuid, ?::uuid, ?, ?)',
+            [$accountId, $companyId, $streamCode, false],
         );
 
         if ($rows === []) {

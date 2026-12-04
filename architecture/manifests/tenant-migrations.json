@@ -1430,11 +1430,11 @@
         },
         {
             "seq": 73,
-            "migration_id": "crm:2026_09_04_000100_create_integration_aifina_tables_and_rls",
-            "cell": "crm",
+            "migration_id": "feed:2026_09_04_000100_create_integration_aifina_tables_and_rls",
+            "cell": "feed",
             "phase": "core_cells",
             "path": "apps/crm/database/migrations/integration/2026_09_04_000100_create_integration_aifina_tables_and_rls.php",
-            "checksum_sha256": "49096847474fccd1f77eddc343ebb12f1aacbb1616a7cac0302e5a15ca404441",
+            "checksum_sha256": "2853c9bda3f6d32e79bd0da9ef32b7ba0113954a537ec142f958cfdc288634fe",
             "target_schemas": [
                 "integration"
             ],

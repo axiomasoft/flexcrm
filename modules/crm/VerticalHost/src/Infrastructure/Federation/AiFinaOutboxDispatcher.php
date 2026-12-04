@@ -21,8 +21,8 @@ use Illuminate\Database\ConnectionInterface;
 /**
  * Transactional Outbox Sync Dispatcher for `iFina` (`S01`, `S04`, `S05`, `S06`, `ADR-N24`, `CF-22`):
  *
- * 1. Persists `core.finance.document_ready.v1` and `billing.subledger.journal_ready.v1` intents into
- *    `integration.aifina_sync_intents` BEFORE remote effects (`S05`) using deterministic
+ * 1. Persists `core.finance.document_ready.v1` and `billing.subledger.journal_ready.v1` intents via
+ *    `integration.aifina_record_sync_intent_v1` BEFORE remote effects (`S05`) using deterministic
  *    `idempotency_key = SHA-256(account_id | company_id | source_entity_ref | document_revision | document_kind)`.
  * 2. Claims work via `FOR UPDATE SKIP LOCKED` with monotonic `fence_token = fence_token + 1` (`S06`) and
  *    commits the claim transaction BEFORE invoking `ProxymaSiblingGateway` (`S04`).
@@ -71,7 +71,7 @@ final readonly class AiFinaOutboxDispatcher
     }
 
     /**
-     * Records a `FinanceDocumentReadyV1` intent inside `integration.aifina_sync_intents` (`S05`).
+     * Records a `FinanceDocumentReadyV1` intent via `integration.aifina_record_sync_intent_v1` (`S05`).
      * Idempotent on `(account_id, company_id, idempotency_key)`: duplicate ingest returns the existing row.
      *
      * @return array<string, mixed>
@@ -399,29 +399,21 @@ final readonly class AiFinaOutboxDispatcher
     ): bool {
         $nowIso = $this->nowUtc()->format('Y-m-d\TH:i:s.u\Z');
 
-        $affected = $this->db->affectingStatement(
-            <<<'SQL'
-                UPDATE integration.aifina_sync_intents
-                SET delivery_state = ?,
-                    aifina_journal_entry_id = COALESCE(?, aifina_journal_entry_id),
-                    last_error_code = ?,
-                    locked_until = NULL,
-                    updated_at = ?
-                WHERE id = ?
-                  AND fence_token = ?
-                  AND delivery_state <> 'posted_confirmed'
-                SQL,
+        $rows = $this->db->select(
+            'SELECT * FROM integration.aifina_apply_fenced_outcome_v1(?::uuid, ?, ?, ?::uuid, ?, ?::timestamptz)',
             [
+                $intentId,
+                $expectedFenceToken,
                 $nextDeliveryState,
                 $journalEntryId,
                 $errorCode,
                 $nowIso,
-                $intentId,
-                $expectedFenceToken,
             ],
         );
 
-        return $affected > 0;
+        $first = $rows !== [] ? (array) $rows[0] : [];
+
+        return ((int) ($first['affected_rows'] ?? 0)) > 0;
     }
 
     /**
@@ -438,73 +430,23 @@ final readonly class AiFinaOutboxDispatcher
             $leaseIso = $now->modify(sprintf('+%d seconds', self::LEASE_SECONDS))->format('Y-m-d\TH:i:s.u\Z');
 
             $rows = $this->db->select(
-                <<<'SQL'
-                    SELECT
-                        id,
-                        account_id,
-                        company_id,
-                        operation_id,
-                        idempotency_key,
-                        source_event_type,
-                        source_entity_ref,
-                        document_revision,
-                        accounting_account_code,
-                        total_net_minor,
-                        total_vat_minor,
-                        total_gross_minor,
-                        payload_jcs,
-                        payload_jcs_sha256,
-                        delivery_state,
-                        fence_token,
-                        attempt_count,
-                        cursor_seq
-                    FROM integration.aifina_sync_intents
-                    WHERE account_id = ?
-                      AND (
-                          delivery_state = 'pending'
-                          OR (delivery_state IN ('in_flight', 'uncertain') AND (locked_until IS NULL OR locked_until <= ?))
-                      )
-                    ORDER BY cursor_seq ASC
-                    LIMIT ?
-                    FOR UPDATE SKIP LOCKED
-                    SQL,
-                [$accountId, $nowIso, $boundedLimit],
+                'SELECT * FROM integration.aifina_claim_sync_intents_v1(?::uuid, ?::timestamptz, ?::timestamptz, ?)',
+                [$accountId, $nowIso, $leaseIso, $boundedLimit],
             );
 
             $claimed = [];
             foreach ($rows as $row) {
                 $arr = (array) $row;
-                $id = (string) ($arr['id'] ?? '');
-                $priorState = (string) ($arr['delivery_state'] ?? 'pending');
-                $nextFence = ((int) ($arr['fence_token'] ?? 0)) + 1;
-                $nextAttempt = ((int) ($arr['attempt_count'] ?? 0)) + 1;
-
-                // Keep `uncertain` visible in `prior_delivery_state` while setting `in_flight` lease in DB
-                $dbClaimState = $priorState === 'uncertain' ? 'uncertain' : 'in_flight';
-
-                $this->db->statement(
-                    <<<'SQL'
-                        UPDATE integration.aifina_sync_intents
-                        SET delivery_state = ?,
-                            fence_token = ?,
-                            locked_until = ?,
-                            attempt_count = ?,
-                            updated_at = ?
-                        WHERE id = ?
-                        SQL,
-                    [$dbClaimState, $nextFence, $leaseIso, $nextAttempt, $nowIso, $id],
-                );
-
                 $rawJson = $arr['payload_jcs'] ?? '{}';
                 /** @var mixed $decoded */
                 $decoded = is_string($rawJson)
                     ? json_decode($rawJson, true, 64, JSON_THROW_ON_ERROR)
                     : (is_array($rawJson) ? $rawJson : []);
 
-                $arr['prior_delivery_state'] = $priorState;
-                $arr['delivery_state'] = $dbClaimState;
-                $arr['fence_token'] = $nextFence;
-                $arr['attempt_count'] = $nextAttempt;
+                $arr['prior_delivery_state'] = (string) ($arr['prior_delivery_state'] ?? 'pending');
+                $arr['delivery_state'] = (string) ($arr['delivery_state'] ?? 'in_flight');
+                $arr['fence_token'] = (int) ($arr['fence_token'] ?? 1);
+                $arr['attempt_count'] = (int) ($arr['attempt_count'] ?? 1);
                 $arr['payload'] = is_array($decoded) ? $decoded : [];
                 $claimed[] = $arr;
             }
@@ -557,30 +499,25 @@ final readonly class AiFinaOutboxDispatcher
             $newId = UuidV7::generate();
             $nowIso = $this->nowUtc()->format('Y-m-d\TH:i:s.u\Z');
 
-            $this->db->statement(
+            $rows = $this->db->select(
                 <<<'SQL'
-                    INSERT INTO integration.aifina_sync_intents (
-                        id,
-                        account_id,
-                        company_id,
-                        operation_id,
-                        idempotency_key,
-                        source_event_type,
-                        source_entity_ref,
-                        document_revision,
-                        accounting_account_code,
-                        total_net_minor,
-                        total_vat_minor,
-                        total_gross_minor,
-                        payload_jcs,
-                        payload_jcs_sha256,
-                        delivery_state,
-                        fence_token,
-                        attempt_count,
-                        created_at,
-                        updated_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, 'pending', 0, 0, ?, ?)
-                    ON CONFLICT (account_id, company_id, idempotency_key) DO NOTHING
+                    SELECT * FROM integration.aifina_record_sync_intent_v1(
+                        ?::uuid,
+                        ?::uuid,
+                        ?::uuid,
+                        ?::uuid,
+                        ?,
+                        ?,
+                        ?,
+                        ?,
+                        ?,
+                        ?,
+                        ?,
+                        ?,
+                        ?::jsonb,
+                        ?,
+                        ?::timestamptz
+                    )
                     SQL,
                 [
                     $newId,
@@ -598,41 +535,14 @@ final readonly class AiFinaOutboxDispatcher
                     $canonicalPayloadJson,
                     $payloadSha256,
                     $nowIso,
-                    $nowIso,
                 ],
-            );
-
-            $rows = $this->db->select(
-                <<<'SQL'
-                    SELECT
-                        id,
-                        account_id,
-                        company_id,
-                        operation_id,
-                        idempotency_key,
-                        source_event_type,
-                        source_entity_ref,
-                        document_revision,
-                        accounting_account_code,
-                        total_net_minor,
-                        total_vat_minor,
-                        total_gross_minor,
-                        payload_jcs_sha256,
-                        delivery_state,
-                        fence_token,
-                        aifina_journal_entry_id,
-                        cursor_seq
-                    FROM integration.aifina_sync_intents
-                    WHERE account_id = ? AND company_id = ? AND idempotency_key = ?
-                    SQL,
-                [$accountId, $companyId, $idempotencyKey],
             );
 
             if ($rows === []) {
                 throw new DomainProblem(
                     category: ProblemCategory::Internal,
                     errorCode: 'aifina.intent_persist_failed',
-                    detail: 'Failed to persist or locate integration.aifina_sync_intents row.',
+                    detail: 'Failed to persist or locate iFina sync intent via integration.aifina_record_sync_intent_v1.',
                 );
             }
 

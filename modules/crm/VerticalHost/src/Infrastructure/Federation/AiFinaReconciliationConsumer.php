@@ -20,8 +20,8 @@ use SensitiveParameter;
 
 /**
  * Inbound Standard Webhooks 1.0 / Wire reconciliation consumer for `iFina` (`domains/08` §3.5):
- * - `aifina.posting.confirmed.v1`: marks `aifina_sync_intents.delivery_state = 'posted_confirmed'`
- *   and upserts `aifina.posting_journal:<uuid>` in `integration.aifina_entity_links`.
+ * - `aifina.posting.confirmed.v1`: marks sync intent `delivery_state = 'posted_confirmed'` via
+ *   `integration.aifina_confirm_sync_intent_posting_v1` and upserts `aifina.posting_journal:<uuid>`.
  * - `aifina.payment.reconciled.v1`: updates `aifina.invoice:<uuid>` status (`partially_paid` / `paid`)
  *   and dispatches `stage_trigger: payment_received` for `Sales` deal automation.
  * - `aifina.reconciliation.discrepancy.v1`: flags `discrepancy_flagged` and spawns an accountant follow-up task.
@@ -222,33 +222,16 @@ final readonly class AiFinaReconciliationConsumer
             $nowIso,
             $payload,
         ): array {
-            $updated = $this->db->affectingStatement(
-                <<<'SQL'
-                    UPDATE integration.aifina_sync_intents
-                    SET delivery_state = 'posted_confirmed',
-                        fence_token = fence_token + 1,
-                        aifina_journal_entry_id = ?,
-                        locked_until = NULL,
-                        last_error_code = NULL,
-                        updated_at = ?
-                    WHERE account_id = ?
-                      AND company_id = ?
-                      AND operation_id = ?
-                    SQL,
-                [$journalEntryId, $nowIso, $accountId, $companyId, $operationId],
+            $confirmRows = $this->db->select(
+                'SELECT * FROM integration.aifina_confirm_sync_intent_posting_v1(?::uuid, ?::uuid, ?::uuid, ?::uuid, ?::timestamptz)',
+                [$accountId, $companyId, $operationId, $journalEntryId, $nowIso],
             );
+            $confirmFirst = $confirmRows !== [] ? (array) $confirmRows[0] : [];
+            $updated = (int) ($confirmFirst['updated_count'] ?? 0);
 
-            $resolvedLocalRef = $localEntityRef;
-            if ($resolvedLocalRef === '') {
-                $intentRows = $this->db->select(
-                    'SELECT source_entity_ref FROM integration.aifina_sync_intents WHERE account_id = ? AND company_id = ? AND operation_id = ?',
-                    [$accountId, $companyId, $operationId],
-                );
-                if ($intentRows !== []) {
-                    $first = (array) $intentRows[0];
-                    $resolvedLocalRef = (string) ($first['source_entity_ref'] ?? '');
-                }
-            }
+            $resolvedLocalRef = $localEntityRef !== ''
+                ? $localEntityRef
+                : (string) ($confirmFirst['source_entity_ref'] ?? '');
 
             if ($resolvedLocalRef !== '' && $journalEntryId !== '') {
                 $_saved = $this->entityLinks->upsert(new ExternalEntityLink(
@@ -384,19 +367,9 @@ final readonly class AiFinaReconciliationConsumer
         $reasonCode = (string) ($payload['reason_code'] ?? 'aifina.reconciliation_discrepancy');
         $nowIso = $this->nowUtc()->format('Y-m-d\TH:i:s.u\Z');
 
-        $this->db->affectingStatement(
-            <<<'SQL'
-                UPDATE integration.aifina_sync_intents
-                SET delivery_state = 'discrepancy_flagged',
-                    fence_token = fence_token + 1,
-                    locked_until = NULL,
-                    last_error_code = ?,
-                    updated_at = ?
-                WHERE account_id = ?
-                  AND company_id = ?
-                  AND operation_id = ?
-                SQL,
-            [$reasonCode, $nowIso, $accountId, $companyId, $operationId],
+        $_ = $this->db->select(
+            'SELECT * FROM integration.aifina_flag_sync_intent_discrepancy_v1(?::uuid, ?::uuid, ?::uuid, ?, ?::timestamptz)',
+            [$accountId, $companyId, $operationId, $reasonCode, $nowIso],
         );
 
         $spawnedTaskId = null;

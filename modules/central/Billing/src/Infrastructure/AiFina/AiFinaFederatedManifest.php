@@ -28,9 +28,7 @@ use RuntimeException;
  * - Sole commercial owner of `tariff_slot = 'app:accounting'` (`hybrid_base_plus_seats`, `owner_bypass_forbidden = true`).
  * - Billed inside `OrderGroup #1` alongside FlexCRM core and native verticals (`revenue_share_bps = 0`,
  *   co-termed on account `anchor_at`, zero marketplace commission).
- * - Hydrates permissions, role presets (`aifina.chief_accountant`, `aifina.accountant`, `aifina.finance_auditor`),
- *   federated entity types, unified-shell placements (`native_packman_panel` + `declarative_sdui`), and pinned MCP tool
- *   digests directly from the single canonical `modules/crm/VerticalHost/manifests/aifina/app-manifest.v2.json`.
+ * - Self-contained inside `CELL=central` (`S10` cell isolation: zero cross-cell filesystem reads).
  */
 final readonly class AiFinaFederatedManifest implements FederatedModule
 {
@@ -83,17 +81,339 @@ final readonly class AiFinaFederatedManifest implements FederatedModule
         'aifina.posting_journal' => 'Бухгалтерская проводка iFina',
     ];
 
+    private const string CANONICAL_APP_MANIFEST_JSON = <<<'JSON'
+{
+  "manifest_schema_version": "2.0",
+  "app_code": "axiomasoft.aifina",
+  "slug": "aifina",
+  "version": "2.4.0",
+  "delivery_tier": "external_app",
+  "trust_tier": "first_party_sibling",
+  "tariff_slot": "app:accounting",
+  "companion_external_slot": null,
+  "rest_prefix": null,
+  "display": {
+    "title_i18n_key": "apps.aifina.title",
+    "description_i18n_key": "apps.aifina.description",
+    "category": "finance_accounting",
+    "icon": "landmark-ledger"
+  },
+  "licensing": {
+    "mode": "hybrid_base_plus_seats",
+    "min_seats": 1,
+    "max_seats": null,
+    "grace_period_days": 14,
+    "owner_bypass_forbidden": true
+  },
+  "database": null,
+  "php_entrypoints": null,
+  "permissions": {
+    "requires_app_seat": true,
+    "catalog": [
+      {
+        "key": "aifina.ledger.read",
+        "scope_support": ["company", "holding_subtree", "holding_all"],
+        "fls_fields": ["balance_minor", "overdue_minor", "journal_entries"]
+      },
+      {
+        "key": "aifina.reconciliation.read",
+        "scope_support": ["company", "holding_subtree", "holding_all"],
+        "fls_fields": ["reconciliation_diff_minor", "act_pdf_ref"]
+      },
+      {
+        "key": "aifina.reconciliation.manage",
+        "scope_support": ["company", "holding_subtree"],
+        "fls_fields": [],
+        "risk_class": "sensitive"
+      },
+      {
+        "key": "aifina.payments.draft",
+        "scope_support": ["company"],
+        "fls_fields": ["payment_amount_minor", "recipient_account"],
+        "risk_class": "critical"
+      },
+      {
+        "key": "aifina.settings.manage",
+        "scope_support": ["company", "holding_all"],
+        "fls_fields": [],
+        "risk_class": "sensitive"
+      }
+    ],
+    "role_presets": [
+      {
+        "key": "aifina.chief_accountant",
+        "seat_kind": "internal_crm_user",
+        "grants": [
+          "aifina.ledger.read",
+          "aifina.reconciliation.read",
+          "aifina.reconciliation.manage",
+          "aifina.payments.draft",
+          "aifina.settings.manage"
+        ]
+      },
+      {
+        "key": "aifina.accountant",
+        "seat_kind": "internal_crm_user",
+        "grants": [
+          "aifina.ledger.read",
+          "aifina.reconciliation.read",
+          "aifina.reconciliation.manage",
+          "aifina.payments.draft"
+        ]
+      },
+      {
+        "key": "aifina.finance_auditor",
+        "seat_kind": "internal_crm_user",
+        "grants": [
+          "aifina.ledger.read",
+          "aifina.reconciliation.read"
+        ]
+      }
+    ]
+  },
+  "entity_types": [
+    {
+      "type_key": "aifina.invoice",
+      "acl_authority_permission": "aifina.reconciliation.read",
+      "searchable": true,
+      "auditable": true,
+      "supports_saved_views": false,
+      "supports_approvals": false,
+      "drive_profile": null,
+      "discussion_profile": {
+        "allow_redacted_badge_without_seat": true
+      },
+      "privacy_retention": {
+        "erasure_strategy": "immutable_statutory_hold",
+        "statutory_retention_days": 1825
+      }
+    },
+    {
+      "type_key": "aifina.act_reconciliation",
+      "acl_authority_permission": "aifina.reconciliation.read",
+      "searchable": true,
+      "auditable": true,
+      "supports_saved_views": false,
+      "supports_approvals": true,
+      "drive_profile": null,
+      "discussion_profile": {
+        "allow_redacted_badge_without_seat": true
+      },
+      "privacy_retention": {
+        "erasure_strategy": "immutable_statutory_hold",
+        "statutory_retention_days": 1825
+      }
+    },
+    {
+      "type_key": "aifina.posting_journal",
+      "acl_authority_permission": "aifina.ledger.read",
+      "searchable": false,
+      "auditable": true,
+      "supports_saved_views": false,
+      "supports_approvals": false,
+      "drive_profile": null,
+      "discussion_profile": null,
+      "privacy_retention": {
+        "erasure_strategy": "immutable_statutory_hold",
+        "statutory_retention_days": 1825
+      }
+    }
+  ],
+  "operations": {
+    "mcp_protocol_revision": "2026-03-26",
+    "mcp_tools": [
+      {
+        "name": "aifina_get_counterparty_balance",
+        "required_permission": "aifina.ledger.read",
+        "read_only": true,
+        "destructive": false,
+        "idempotent": true,
+        "boundary_free_w9": true,
+        "ui_resource_uri": null
+      },
+      {
+        "name": "aifina_list_ledger_entries",
+        "required_permission": "aifina.ledger.read",
+        "read_only": true,
+        "destructive": false,
+        "idempotent": true,
+        "boundary_free_w9": true,
+        "ui_resource_uri": null
+      },
+      {
+        "name": "aifina_reconcile_invoice_status",
+        "required_permission": "aifina.reconciliation.read",
+        "read_only": true,
+        "destructive": false,
+        "idempotent": true,
+        "boundary_free_w9": true,
+        "ui_resource_uri": null
+      },
+      {
+        "name": "aifina_create_payment_order_draft",
+        "required_permission": "aifina.payments.draft",
+        "read_only": false,
+        "destructive": false,
+        "idempotent": true,
+        "boundary_free_w9": true,
+        "ui_resource_uri": null
+      }
+    ]
+  },
+  "placements": [
+    {
+      "placement_code": "aifina_main_nav",
+      "slot": "navigation.sidebar.item",
+      "i18n_title_key": "apps.aifina.nav.accounting",
+      "icon": "landmark-ledger",
+      "priority": 40,
+      "access_gate": {
+        "require_app_seat": true,
+        "required_capabilities": ["aifina.ledger.read"],
+        "min_tariff_feature": "accounting.aifina_federation.enabled"
+      },
+      "render_mode": "native_packman_panel"
+    },
+    {
+      "placement_code": "aifina_counterparty_balance_widget",
+      "slot": "entity.card.sidebar",
+      "i18n_title_key": "apps.aifina.widget.counterparty_balance",
+      "icon": "scale",
+      "priority": 20,
+      "target_filter": {
+        "entity_types": ["sales.company"]
+      },
+      "access_gate": {
+        "require_app_seat": true,
+        "required_capabilities": ["aifina.ledger.read"],
+        "min_tariff_feature": "accounting.aifina_federation.enabled"
+      },
+      "render_mode": "declarative_sdui",
+      "sdui_source": {
+        "proxyma_profile": "aifina_mtls_sibling",
+        "endpoint_path": "/federated/v1/sdui/counterparty-balance",
+        "timeout_ms": 1500
+      }
+    },
+    {
+      "placement_code": "aifina_company_reconciliation_tab",
+      "slot": "entity.card.tab",
+      "i18n_title_key": "apps.aifina.tab.reconciliation",
+      "icon": "file-check-2",
+      "priority": 50,
+      "target_filter": {
+        "entity_types": ["sales.company"]
+      },
+      "access_gate": {
+        "require_app_seat": true,
+        "required_capabilities": ["aifina.reconciliation.read"],
+        "min_tariff_feature": "accounting.aifina_federation.enabled"
+      },
+      "render_mode": "native_packman_panel"
+    },
+    {
+      "placement_code": "aifina_deal_postings_tab",
+      "slot": "entity.card.tab",
+      "i18n_title_key": "apps.aifina.tab.deal_postings",
+      "icon": "receipt-russian-ruble",
+      "priority": 55,
+      "target_filter": {
+        "entity_types": ["sales.deal"]
+      },
+      "access_gate": {
+        "require_app_seat": true,
+        "required_capabilities": ["aifina.ledger.read"],
+        "min_tariff_feature": "accounting.aifina_federation.enabled"
+      },
+      "render_mode": "native_packman_panel"
+    },
+    {
+      "placement_code": "aifina_ks2_accounting_tab",
+      "slot": "entity.card.tab",
+      "i18n_title_key": "apps.aifina.tab.ks2_accounting",
+      "icon": "building-2",
+      "priority": 60,
+      "target_filter": {
+        "entity_types": ["construction.ks2_act"]
+      },
+      "access_gate": {
+        "require_app_seat": true,
+        "required_capabilities": ["aifina.ledger.read"],
+        "min_tariff_feature": "accounting.aifina_federation.enabled"
+      },
+      "render_mode": "native_packman_panel"
+    },
+    {
+      "placement_code": "aifina_settings_panel",
+      "slot": "settings.module.panel",
+      "i18n_title_key": "apps.aifina.settings.title",
+      "icon": "sliders-horizontal",
+      "priority": 30,
+      "access_gate": {
+        "require_app_seat": true,
+        "required_capabilities": ["aifina.settings.manage"],
+        "min_tariff_feature": "accounting.aifina_federation.enabled"
+      },
+      "render_mode": "native_packman_panel"
+    }
+  ],
+  "event_wiring": {
+    "publishes_core_contracts": [
+      "aifina.posting.confirmed.v1",
+      "aifina.payment.reconciled.v1",
+      "aifina.reconciliation.discrepancy.v1"
+    ],
+    "subscribes_core_contracts": [
+      "core.finance.document_ready.v1",
+      "billing.subledger.journal_ready.v1"
+    ]
+  },
+  "blueprint_pack": null,
+  "external_runtime": {
+    "auth_strategy": "mtls_hmac_proxyma",
+    "webhook_endpoint_profile": "aifina_mtls_sibling",
+    "pii_policy": "certified_ru_processor_dpa",
+    "external_mcp": {
+      "transport": "streamable_http",
+      "endpoint_url": "https://aifina.internal.flex1.ru/mcp",
+      "resource_indicator": "https://aifina.internal.flex1.ru/mcp",
+      "namespace_prefix": "aifina",
+      "max_call_timeout_ms": 10000,
+      "pinned_tools": [
+        {
+          "name": "aifina_get_counterparty_balance",
+          "schema_sha256": "dcbb7dbc0f15ff946f34d50959d517db560edb1f2783cd674082d02d7e0421a5",
+          "declared_read_only": true,
+          "effective_hitl_policy": "auto_read_only_verified"
+        },
+        {
+          "name": "aifina_list_ledger_entries",
+          "schema_sha256": "0698787955f04098b6d90c6c8ca5f42d4a871b22dab905fb51877fde5f693f42",
+          "declared_read_only": true,
+          "effective_hitl_policy": "auto_read_only_verified"
+        },
+        {
+          "name": "aifina_reconcile_invoice_status",
+          "schema_sha256": "1a5b03cf062605a79e27305a9849ab549d11d7675c524c00bc748578e4c1aef8",
+          "declared_read_only": true,
+          "effective_hitl_policy": "auto_read_only_verified"
+        },
+        {
+          "name": "aifina_create_payment_order_draft",
+          "schema_sha256": "24a3fea754a329be9336de605daaccfcd116df0a56f3579ecd12fc20e9765523",
+          "declared_read_only": false,
+          "effective_hitl_policy": "confirm_on_write"
+        }
+      ]
+    }
+  }
+}
+JSON;
+
     public function __construct(
-        private ?string $manifestJsonPath = null,
+        private ?string $manifestJsonOverride = null,
         private JcsCanonicalizer $canonicalizer = new JcsCanonicalizer(),
     ) {}
-
-    #[\NoDiscard]
-    public function manifestPath(): string
-    {
-        return $this->manifestJsonPath
-            ?? dirname(__DIR__, 5).'/crm/VerticalHost/manifests/aifina/app-manifest.v2.json';
-    }
 
     /**
      * @return array<string, mixed>
@@ -101,15 +421,7 @@ final readonly class AiFinaFederatedManifest implements FederatedModule
     #[\NoDiscard]
     public function readManifestJson(): array
     {
-        $path = $this->manifestPath();
-        if (! is_file($path)) {
-            throw new RuntimeException(sprintf('iFina app-manifest.v2.json not found at "%s".', $path));
-        }
-        $raw = file_get_contents($path);
-        if (! is_string($raw) || trim($raw) === '') {
-            throw new RuntimeException(sprintf('Unable to read iFina app-manifest.v2.json at "%s".', $path));
-        }
-
+        $raw = $this->manifestJsonOverride ?? self::CANONICAL_APP_MANIFEST_JSON;
         $canonical = $this->canonicalizer->canonicalize($raw, true);
         /** @var mixed $decoded */
         $decoded = json_decode($canonical, true, 64, JSON_THROW_ON_ERROR);
@@ -153,7 +465,7 @@ final readonly class AiFinaFederatedManifest implements FederatedModule
 
     /**
      * Canonical dot-notation role preset metadata (`aifina.chief_accountant`, `aifina.accountant`, `aifina.finance_auditor`)
-     * hydrated from `app-manifest.v2.json`.
+     * hydrated from the inlined `app-manifest.v2.json`.
      *
      * @return array<string, array{preset_key: string, seat_kind: string, tariff_slot: string, requires_app_seat: bool, scope_ceiling: string, grants: list<string>}>
      */

@@ -25,6 +25,17 @@ use FlexCrm\Tools\Manifest\SdkManifestBridge;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
+$repoRoot = dirname(__DIR__, 5);
+if (! class_exists(\FlexCrm\Modules\Billing\Infrastructure\AiFina\AiFinaFederatedManifest::class) && is_file($repoRoot.'/modules/central/Billing/src/Infrastructure/AiFina/AiFinaFederatedManifest.php')) {
+    require_once $repoRoot.'/modules/central/Billing/src/Infrastructure/AiFina/AiFinaFederatedManifest.php';
+}
+if (! class_exists(BillingModuleManifest::class) && is_file($repoRoot.'/modules/central/Billing/src/BillingModuleManifest.php')) {
+    require_once $repoRoot.'/modules/central/Billing/src/BillingModuleManifest.php';
+}
+if (! class_exists(SdkManifestBridge::class) && is_file($repoRoot.'/tools/src/Manifest/SdkManifestBridge.php')) {
+    require_once $repoRoot.'/tools/src/Manifest/SdkManifestBridge.php';
+}
+
 final class AiFinaFederatedManifestDescriptorTest extends TestCase
 {
     #[Test]
@@ -74,6 +85,7 @@ final class AiFinaFederatedManifestDescriptorTest extends TestCase
         // Dot-notation role presets harmonized across JSON manifest, VerticalHost, and Billing manifests
         $modulePresets = $federatedModule->presetMetadata();
         $billingManifest = (new BillingModuleManifest())->aiFinaSiblingManifest();
+        self::assertSame($federatedModule->readManifestJson(), $billingManifest->readManifestJson());
         self::assertSame($modulePresets, $billingManifest->presetMetadata());
         self::assertSame('aifina.chief_accountant', $modulePresets['aifina_chief_accountant']['preset_key']);
         self::assertSame('aifina.accountant', $modulePresets['aifina_accountant']['preset_key']);

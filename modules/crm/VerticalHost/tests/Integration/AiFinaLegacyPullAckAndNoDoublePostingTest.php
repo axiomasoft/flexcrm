@@ -101,6 +101,7 @@ final class AiFinaLegacyPullAckAndNoDoublePostingTest extends TestCase
         $upMethod->invoke($migration, $ddlRecorder, new RlsPolicyBuilder($ddlRecorder, 'integration'));
         $ddl = implode("\n", $ddlRecorder->statements);
 
+        self::assertSame('feed', $migration->cell());
         foreach ([
             'aifina_entity_links',
             'aifina_sync_intents',
@@ -115,6 +116,10 @@ final class AiFinaLegacyPullAckAndNoDoublePostingTest extends TestCase
             self::assertStringContainsString('p_int_'.$tbl.'_upd', $ddl);
             self::assertStringContainsString('p_int_'.$tbl.'_del', $ddl);
         }
+        self::assertStringContainsString('TO feed_owner, feed_maintenance', $ddl);
+        self::assertStringContainsString('SECURITY DEFINER', $ddl);
+        self::assertStringContainsString('SET search_path = pg_catalog, integration, pg_temp', $ddl);
+        self::assertStringNotContainsString('GRANT SELECT, INSERT, UPDATE, DELETE', $ddl);
         self::assertStringNotContainsString('REFERENCES ', $ddl, 'Zero cross-schema foreign keys allowed.');
         self::assertDoesNotMatchRegularExpression('/\b(float4|float8|double\s+precision|real)\b/i', $ddl);
 
@@ -1078,13 +1083,23 @@ final class InMemoryIntegrationConnection implements ConnectionInterface
 
     public function statement($query, $bindings = []): bool
     {
+        return true;
+    }
+
+    public function affectingStatement($query, $bindings = []): int
+    {
+        return 0;
+    }
+
+    public function select($query, $bindings = [], $useReadPdo = true, array $fetchUsing = []): array
+    {
         $sql = trim((string) $query);
 
-        if (str_starts_with($sql, 'INSERT INTO integration.aifina_sync_intents')) {
-            [$id, $acc, $comp, $opId, $idemKey, $evType, $srcRef, $rev, $accCode, $net, $vat, $gross, $json, $sha, $created, $updated] = $bindings;
+        if (str_contains($sql, 'integration.aifina_record_sync_intent_v1')) {
+            [$id, $acc, $comp, $opId, $idemKey, $evType, $srcRef, $rev, $accCode, $net, $vat, $gross, $json, $sha, $nowIso] = $bindings;
             foreach ($this->intents as $existing) {
                 if ($existing['account_id'] === $acc && $existing['company_id'] === $comp && $existing['idempotency_key'] === $idemKey) {
-                    return true;
+                    return [$existing];
                 }
             }
             ++$this->cursorIdentity;
@@ -1110,45 +1125,209 @@ final class InMemoryIntegrationConnection implements ConnectionInterface
                 'aifina_journal_entry_id' => null,
                 'cursor_seq' => $this->cursorIdentity,
                 'last_error_code' => null,
-                'created_at' => (string) $created,
-                'updated_at' => (string) $updated,
+                'created_at' => (string) $nowIso,
+                'updated_at' => (string) $nowIso,
             ];
 
-            return true;
+            return [$this->intents[(string) $id]];
         }
 
-        if (str_starts_with($sql, 'UPDATE integration.aifina_sync_intents') && str_contains($sql, 'fence_token = ?') && str_contains($sql, 'locked_until = ?')) {
-            [$state, $fence, $leaseIso, $attempt, $nowIso, $id] = $bindings;
-            if (isset($this->intents[(string) $id])) {
-                $this->intents[(string) $id]['delivery_state'] = (string) $state;
-                $this->intents[(string) $id]['fence_token'] = (int) $fence;
-                $this->intents[(string) $id]['locked_until'] = (string) $leaseIso;
-                $this->intents[(string) $id]['attempt_count'] = (int) $attempt;
-                $this->intents[(string) $id]['updated_at'] = (string) $nowIso;
+        if (str_contains($sql, 'integration.aifina_claim_sync_intents_v1')) {
+            [$acc, $nowIso, $leaseIso, $limit] = $bindings;
+            $candidates = [];
+            foreach ($this->intents as $row) {
+                if ($row['account_id'] !== $acc) {
+                    continue;
+                }
+                $claimable = $row['delivery_state'] === 'pending'
+                    || (in_array($row['delivery_state'], ['in_flight', 'uncertain'], true) && ($row['locked_until'] === null || $row['locked_until'] <= (string) $nowIso));
+                if ($claimable) {
+                    $candidates[] = $row;
+                }
+            }
+            usort($candidates, static fn (array $a, array $b): int => $a['cursor_seq'] <=> $b['cursor_seq']);
+            $candidates = array_slice($candidates, 0, max(1, min(100, (int) $limit)));
+
+            $claimed = [];
+            foreach ($candidates as $row) {
+                $id = (string) $row['id'];
+                $priorState = (string) $row['delivery_state'];
+                $nextState = $priorState === 'uncertain' ? 'uncertain' : 'in_flight';
+                $nextFence = ((int) $row['fence_token']) + 1;
+                $nextAttempt = ((int) $row['attempt_count']) + 1;
+
+                $this->intents[$id]['delivery_state'] = $nextState;
+                $this->intents[$id]['fence_token'] = $nextFence;
+                $this->intents[$id]['locked_until'] = (string) $leaseIso;
+                $this->intents[$id]['attempt_count'] = $nextAttempt;
+                $this->intents[$id]['updated_at'] = (string) $nowIso;
+
+                $outRow = $this->intents[$id];
+                $outRow['prior_delivery_state'] = $priorState;
+                $claimed[] = $outRow;
             }
 
-            return true;
+            return $claimed;
         }
 
-        if (str_starts_with($sql, 'INSERT INTO integration.aifina_export_cursors')) {
-            [$acc, $comp, $stream, $seq, $ackOp, $receipt, $ackedAt, $updatedAt] = $bindings;
+        if (str_contains($sql, 'integration.aifina_apply_fenced_outcome_v1')) {
+            [$id, $expectedFence, $nextState, $journalId, $errCode, $nowIso] = $bindings;
+            $row = $this->intents[(string) $id] ?? null;
+            if ($row === null || (int) $row['fence_token'] !== (int) $expectedFence || $row['delivery_state'] === 'posted_confirmed') {
+                return [['affected_rows' => 0]];
+            }
+            $this->intents[(string) $id]['delivery_state'] = (string) $nextState;
+            if ($journalId !== null) {
+                $this->intents[(string) $id]['aifina_journal_entry_id'] = (string) $journalId;
+            }
+            $this->intents[(string) $id]['last_error_code'] = $errCode;
+            $this->intents[(string) $id]['locked_until'] = null;
+            $this->intents[(string) $id]['updated_at'] = (string) $nowIso;
+
+            return [['affected_rows' => 1]];
+        }
+
+        if (str_contains($sql, 'integration.aifina_get_export_cursor_v1')) {
+            [$acc, $comp, $stream] = $bindings;
+            $key = $acc.'|'.$comp.'|'.$stream;
+
+            return isset($this->cursors[$key]) ? [$this->cursors[$key]] : [];
+        }
+
+        if (str_contains($sql, 'integration.aifina_pull_account62_batch_v1')) {
+            [$acc, $comp, $afterSeq, $limit] = $bindings;
+            $out = [];
+            foreach ($this->intents as $row) {
+                if (
+                    $row['account_id'] === $acc
+                    && $row['company_id'] === $comp
+                    && str_starts_with((string) $row['accounting_account_code'], '62')
+                    && $row['cursor_seq'] > (int) $afterSeq
+                ) {
+                    $out[] = $row;
+                }
+            }
+            usort($out, static fn (array $a, array $b): int => $a['cursor_seq'] <=> $b['cursor_seq']);
+
+            return array_slice($out, 0, max(1, min(500, (int) $limit)));
+        }
+
+        if (str_contains($sql, 'integration.aifina_list_account62_cursor_window_v1')) {
+            [$acc, $comp, $afterSeq, $upToSeq] = $bindings;
+            $out = [];
+            foreach ($this->intents as $row) {
+                if (
+                    $row['account_id'] === $acc
+                    && $row['company_id'] === $comp
+                    && str_starts_with((string) $row['accounting_account_code'], '62')
+                    && $row['cursor_seq'] > (int) $afterSeq
+                    && $row['cursor_seq'] <= (int) $upToSeq
+                ) {
+                    $out[] = $row;
+                }
+            }
+            usort($out, static fn (array $a, array $b): int => $a['cursor_seq'] <=> $b['cursor_seq']);
+
+            return $out;
+        }
+
+        if (str_contains($sql, 'integration.aifina_commit_account62_cursor_ack_v1')) {
+            [$acc, $comp, $stream, $afterSeq, $upToSeq, $newAckedSeq, $ackOp, $receipt, $nowIso] = $bindings;
+            $count = 0;
+            foreach ($this->intents as $id => $row) {
+                if (
+                    $row['account_id'] === $acc
+                    && $row['company_id'] === $comp
+                    && str_starts_with((string) $row['accounting_account_code'], '62')
+                    && $row['cursor_seq'] > (int) $afterSeq
+                    && $row['cursor_seq'] <= (int) $upToSeq
+                    && in_array($row['delivery_state'], ['pending', 'in_flight'], true)
+                ) {
+                    $this->intents[$id]['delivery_state'] = 'delivered_awaiting_posting';
+                    $this->intents[$id]['fence_token'] = ((int) $row['fence_token']) + 1;
+                    $this->intents[$id]['locked_until'] = null;
+                    $this->intents[$id]['updated_at'] = (string) $nowIso;
+                    ++$count;
+                }
+            }
+
             $key = $acc.'|'.$comp.'|'.$stream;
             $prevSeq = $this->cursors[$key]['acked_cursor_seq'] ?? 0;
             $this->cursors[$key] = [
                 'account_id' => (string) $acc,
                 'company_id' => (string) $comp,
                 'stream_code' => (string) $stream,
-                'acked_cursor_seq' => max((int) $prevSeq, (int) $seq),
+                'acked_cursor_seq' => max((int) $prevSeq, (int) $newAckedSeq),
                 'last_ack_operation_id' => (string) $ackOp,
                 'last_ack_receipt_sha256' => (string) $receipt,
-                'acked_at' => (string) $ackedAt,
-                'updated_at' => (string) $updatedAt,
+                'acked_at' => (string) $nowIso,
+                'updated_at' => (string) $nowIso,
             ];
 
-            return true;
+            return [['transitioned_count' => $count]];
         }
 
-        if (str_starts_with($sql, 'INSERT INTO integration.aifina_entity_links')) {
+        if (str_contains($sql, 'integration.aifina_confirm_sync_intent_posting_v1')) {
+            [$acc, $comp, $opId, $journalId, $nowIso] = $bindings;
+            $count = 0;
+            $sourceRef = '';
+            foreach ($this->intents as $id => $row) {
+                if ($row['account_id'] === $acc && $row['company_id'] === $comp && $row['operation_id'] === $opId) {
+                    $this->intents[$id]['delivery_state'] = 'posted_confirmed';
+                    $this->intents[$id]['fence_token'] = ((int) $row['fence_token']) + 1;
+                    $this->intents[$id]['aifina_journal_entry_id'] = (string) $journalId;
+                    $this->intents[$id]['locked_until'] = null;
+                    $this->intents[$id]['last_error_code'] = null;
+                    $this->intents[$id]['updated_at'] = (string) $nowIso;
+                    $sourceRef = (string) $row['source_entity_ref'];
+                    ++$count;
+                }
+            }
+
+            return [['updated_count' => $count, 'source_entity_ref' => $sourceRef]];
+        }
+
+        if (str_contains($sql, 'integration.aifina_flag_sync_intent_discrepancy_v1')) {
+            [$acc, $comp, $opId, $reasonCode, $nowIso] = $bindings;
+            $count = 0;
+            foreach ($this->intents as $id => $row) {
+                if ($row['account_id'] === $acc && $row['company_id'] === $comp && $row['operation_id'] === $opId) {
+                    $this->intents[$id]['delivery_state'] = 'discrepancy_flagged';
+                    $this->intents[$id]['fence_token'] = ((int) $row['fence_token']) + 1;
+                    $this->intents[$id]['locked_until'] = null;
+                    $this->intents[$id]['last_error_code'] = (string) $reasonCode;
+                    $this->intents[$id]['updated_at'] = (string) $nowIso;
+                    ++$count;
+                }
+            }
+
+            return [['updated_count' => $count]];
+        }
+
+        if (str_contains($sql, 'integration.aifina_list_period_sync_intents_v1')) {
+            [$acc, $comp, $accCode] = $bindings;
+            $out = [];
+            foreach ($this->intents as $row) {
+                if (
+                    $row['account_id'] === $acc
+                    && $row['company_id'] === $comp
+                    && $row['accounting_account_code'] === $accCode
+                    && in_array($row['delivery_state'], ['delivered_awaiting_posting', 'posted_confirmed', 'discrepancy_flagged'], true)
+                ) {
+                    $out[] = $row;
+                }
+            }
+
+            return $out;
+        }
+
+        if (str_contains($sql, 'integration.aifina_record_reconciliation_run_v1')) {
+            $this->reconciliationRuns[] = $bindings;
+
+            return [['run_id' => (string) ($bindings[0] ?? '')]];
+        }
+
+        if (str_contains($sql, 'integration.aifina_upsert_entity_link_v1')) {
             [$id, $acc, $comp, $extType, $extId, $docNo, $docDate, $status, $localRef, $role, $accCode, $net, $vat, $gross, $curr, $opId, $syncedAt] = $bindings;
             $uKey = implode('|', [$acc, $comp, $extType, $extId, $localRef, $role]);
             $existingId = $this->links[$uKey]['id'] ?? (string) $id;
@@ -1173,181 +1352,10 @@ final class InMemoryIntegrationConnection implements ConnectionInterface
                 'last_synced_at' => (string) $syncedAt,
             ];
 
-            return true;
+            return [['link_id' => $existingId]];
         }
 
-        if (str_starts_with($sql, 'INSERT INTO integration.aifina_reconciliation_runs')) {
-            $this->reconciliationRuns[] = $bindings;
-
-            return true;
-        }
-
-        return true;
-    }
-
-    public function affectingStatement($query, $bindings = []): int
-    {
-        $sql = trim((string) $query);
-
-        if (str_contains($sql, 'AND fence_token = ?')) {
-            [$nextState, $journalId, $errCode, $nowIso, $id, $expectedFence] = $bindings;
-            $row = $this->intents[(string) $id] ?? null;
-            if ($row === null || (int) $row['fence_token'] !== (int) $expectedFence || $row['delivery_state'] === 'posted_confirmed') {
-                return 0;
-            }
-            $this->intents[(string) $id]['delivery_state'] = (string) $nextState;
-            if ($journalId !== null) {
-                $this->intents[(string) $id]['aifina_journal_entry_id'] = (string) $journalId;
-            }
-            $this->intents[(string) $id]['last_error_code'] = $errCode;
-            $this->intents[(string) $id]['locked_until'] = null;
-            $this->intents[(string) $id]['updated_at'] = (string) $nowIso;
-
-            return 1;
-        }
-
-        if (str_contains($sql, "SET delivery_state = 'delivered_awaiting_posting'")) {
-            [$nowIso, $acc, $comp, $afterSeq, $upToSeq] = $bindings;
-            $count = 0;
-            foreach ($this->intents as $id => $row) {
-                if (
-                    $row['account_id'] === $acc
-                    && $row['company_id'] === $comp
-                    && str_starts_with((string) $row['accounting_account_code'], '62')
-                    && $row['cursor_seq'] > (int) $afterSeq
-                    && $row['cursor_seq'] <= (int) $upToSeq
-                    && in_array($row['delivery_state'], ['pending', 'in_flight'], true)
-                ) {
-                    $this->intents[$id]['delivery_state'] = 'delivered_awaiting_posting';
-                    if (str_contains($sql, 'fence_token')) {
-                        $this->intents[$id]['fence_token'] = ((int) $row['fence_token']) + 1;
-                    }
-                    if (str_contains($sql, 'locked_until')) {
-                        $this->intents[$id]['locked_until'] = null;
-                    }
-                    $this->intents[$id]['updated_at'] = (string) $nowIso;
-                    ++$count;
-                }
-            }
-
-            return $count;
-        }
-
-        if (str_contains($sql, "SET delivery_state = 'posted_confirmed'")) {
-            [$journalId, $nowIso, $acc, $comp, $opId] = $bindings;
-            $count = 0;
-            foreach ($this->intents as $id => $row) {
-                if ($row['account_id'] === $acc && $row['company_id'] === $comp && $row['operation_id'] === $opId) {
-                    $this->intents[$id]['delivery_state'] = 'posted_confirmed';
-                    $this->intents[$id]['aifina_journal_entry_id'] = (string) $journalId;
-                    $this->intents[$id]['locked_until'] = null;
-                    $this->intents[$id]['last_error_code'] = null;
-                    $this->intents[$id]['updated_at'] = (string) $nowIso;
-                    ++$count;
-                }
-            }
-
-            return $count;
-        }
-
-        return 0;
-    }
-
-    public function select($query, $bindings = [], $useReadPdo = true, array $fetchUsing = []): array
-    {
-        $sql = trim((string) $query);
-
-        if (str_contains($sql, 'FROM integration.aifina_sync_intents') && str_contains($sql, 'WHERE account_id = ? AND company_id = ? AND idempotency_key = ?')) {
-            [$acc, $comp, $idem] = $bindings;
-            foreach ($this->intents as $row) {
-                if ($row['account_id'] === $acc && $row['company_id'] === $comp && $row['idempotency_key'] === $idem) {
-                    return [$row];
-                }
-            }
-
-            return [];
-        }
-
-        if (str_contains($sql, 'FROM integration.aifina_sync_intents') && str_contains($sql, 'FOR UPDATE SKIP LOCKED')) {
-            [$acc, $nowIso, $limit] = $bindings;
-            $out = [];
-            foreach ($this->intents as $row) {
-                if ($row['account_id'] !== $acc) {
-                    continue;
-                }
-                $claimable = $row['delivery_state'] === 'pending'
-                    || (in_array($row['delivery_state'], ['in_flight', 'uncertain'], true) && ($row['locked_until'] === null || $row['locked_until'] <= (string) $nowIso));
-                if ($claimable) {
-                    $out[] = $row;
-                }
-            }
-            usort($out, static fn (array $a, array $b): int => $a['cursor_seq'] <=> $b['cursor_seq']);
-
-            return array_slice($out, 0, (int) $limit);
-        }
-
-        if (str_contains($sql, 'FROM integration.aifina_sync_intents') && str_contains($sql, 'AND cursor_seq <= ?')) {
-            [$acc, $comp, $afterSeq, $upToSeq] = $bindings;
-            $out = [];
-            foreach ($this->intents as $row) {
-                if (
-                    $row['account_id'] === $acc
-                    && $row['company_id'] === $comp
-                    && str_starts_with((string) $row['accounting_account_code'], '62')
-                    && $row['cursor_seq'] > (int) $afterSeq
-                    && $row['cursor_seq'] <= (int) $upToSeq
-                ) {
-                    $out[] = $row;
-                }
-            }
-            usort($out, static fn (array $a, array $b): int => $a['cursor_seq'] <=> $b['cursor_seq']);
-
-            return $out;
-        }
-
-        if (str_contains($sql, 'FROM integration.aifina_sync_intents') && str_contains($sql, "accounting_account_code LIKE '62%'")) {
-            [$acc, $comp, $afterSeq, $limit] = $bindings;
-            $out = [];
-            foreach ($this->intents as $row) {
-                if (
-                    $row['account_id'] === $acc
-                    && $row['company_id'] === $comp
-                    && str_starts_with((string) $row['accounting_account_code'], '62')
-                    && $row['cursor_seq'] > (int) $afterSeq
-                ) {
-                    $out[] = $row;
-                }
-            }
-            usort($out, static fn (array $a, array $b): int => $a['cursor_seq'] <=> $b['cursor_seq']);
-
-            return array_slice($out, 0, (int) $limit);
-        }
-
-        if (str_contains($sql, 'FROM integration.aifina_sync_intents') && str_contains($sql, "delivery_state IN ('delivered_awaiting_posting', 'posted_confirmed', 'discrepancy_flagged')")) {
-            [$acc, $comp, $accCode] = $bindings;
-            $out = [];
-            foreach ($this->intents as $row) {
-                if (
-                    $row['account_id'] === $acc
-                    && $row['company_id'] === $comp
-                    && $row['accounting_account_code'] === $accCode
-                    && in_array($row['delivery_state'], ['delivered_awaiting_posting', 'posted_confirmed', 'discrepancy_flagged'], true)
-                ) {
-                    $out[] = $row;
-                }
-            }
-
-            return $out;
-        }
-
-        if (str_contains($sql, 'FROM integration.aifina_export_cursors')) {
-            [$acc, $comp, $stream] = $bindings;
-            $key = $acc.'|'.$comp.'|'.$stream;
-
-            return isset($this->cursors[$key]) ? [$this->cursors[$key]] : [];
-        }
-
-        if (str_contains($sql, 'FROM integration.aifina_entity_links') && str_contains($sql, 'AND local_entity_ref = ?')) {
+        if (str_contains($sql, 'integration.aifina_find_entity_links_by_local_ref_v1')) {
             [$acc, $comp, $localRef] = $bindings;
             $out = [];
             foreach ($this->links as $row) {
@@ -1359,53 +1367,21 @@ final class InMemoryIntegrationConnection implements ConnectionInterface
             return $out;
         }
 
-        if (str_contains($sql, 'FROM integration.aifina_entity_links')) {
-            $acc = (string) ($bindings[0] ?? '');
-            /** @var list<string>|null $allowedCompanies */
-            $allowedCompanies = null;
-            $offset = 1;
-            if (preg_match('/company_id\s+IN\s*\(([^)]+)\)/i', $sql, $matches) === 1) {
-                $companyCount = substr_count($matches[1], '?');
-                $allowedCompanies = array_map('strval', array_slice($bindings, 1, $companyCount));
-                $offset = 1 + $companyCount;
-            } elseif (str_contains($sql, 'company_id = ?')) {
-                $allowedCompanies = [(string) ($bindings[1] ?? '')];
-                $offset = 2;
-            }
-            $rest = array_slice($bindings, $offset);
-
-            /** @var list<string> $targetRefs */
-            $targetRefs = [];
-            $containsColonRefs = false;
-            foreach ($rest as $val) {
-                if (str_contains((string) $val, ':')) {
-                    $containsColonRefs = true;
-                    break;
-                }
-            }
-
-            if ($containsColonRefs) {
-                foreach ($rest as $val) {
-                    $targetRefs[] = (string) $val;
-                }
-            } else {
-                $currentType = null;
-                foreach ($rest as $val) {
-                    $strVal = (string) $val;
-                    if (str_contains($strVal, '.')) {
-                        $currentType = $strVal;
-                    } elseif ($currentType !== null) {
-                        $targetRefs[] = $currentType.':'.$strVal;
-                    }
-                }
-            }
+        if (str_contains($sql, 'integration.aifina_find_entity_links_by_ext_refs_v1')) {
+            [$acc, $companiesJson, $refsJson] = $bindings;
+            /** @var mixed $decodedCompanies */
+            $decodedCompanies = json_decode((string) $companiesJson, true, 16, JSON_THROW_ON_ERROR);
+            /** @var mixed $decodedRefs */
+            $decodedRefs = json_decode((string) $refsJson, true, 16, JSON_THROW_ON_ERROR);
+            $allowedCompanies = is_array($decodedCompanies) ? array_map(strval(...), $decodedCompanies) : [];
+            $targetRefs = is_array($decodedRefs) ? array_map(strval(...), $decodedRefs) : [];
 
             $out = [];
             foreach ($this->links as $row) {
                 if ($row['account_id'] !== $acc) {
                     continue;
                 }
-                if ($allowedCompanies !== null && ! in_array($row['company_id'], $allowedCompanies, true)) {
+                if (! in_array($row['company_id'], $allowedCompanies, true)) {
                     continue;
                 }
                 if (in_array($row['external_entity_ref'], $targetRefs, true)) {

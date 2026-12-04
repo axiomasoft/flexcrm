@@ -941,9 +941,38 @@
                     "owner_role": "feed_owner",
                     "migration_order": 92,
                     "rls_mode": "security_definer_api",
+                    "schema_sets": [
+                        "integration-aifina"
+                    ],
+                    "table_group_rls": [
+                        {
+                            "pattern": "aifina_*",
+                            "table_pattern": "aifina_*",
+                            "rls_mode": "enable_and_force",
+                            "enable_rls": true,
+                            "force_rls": true,
+                            "schema_set_name": "integration-aifina"
+                        }
+                    ],
                     "daily_partitioned_no_default": [
                         "events",
                         "deliveries"
+                    ],
+                    "cross_cell_security_definer_routines": [
+                        "integration.aifina_upsert_entity_link_v1(...)",
+                        "integration.aifina_find_entity_links_by_local_ref_v1(...)",
+                        "integration.aifina_find_entity_links_by_ext_refs_v1(...)",
+                        "integration.aifina_record_sync_intent_v1(...)",
+                        "integration.aifina_claim_sync_intents_v1(...)",
+                        "integration.aifina_apply_fenced_outcome_v1(...)",
+                        "integration.aifina_get_export_cursor_v1(...)",
+                        "integration.aifina_pull_account62_batch_v1(...)",
+                        "integration.aifina_list_account62_cursor_window_v1(...)",
+                        "integration.aifina_commit_account62_cursor_ack_v1(...)",
+                        "integration.aifina_confirm_sync_intent_posting_v1(...)",
+                        "integration.aifina_flag_sync_intent_discrepancy_v1(...)",
+                        "integration.aifina_list_period_sync_intents_v1(...)",
+                        "integration.aifina_record_reconciliation_run_v1(...)"
                     ],
                     "key_tables": [
                         "events",
@@ -952,7 +981,11 @@
                         "carrier_inbox",
                         "carrier_intents",
                         "carrier_audit",
-                        "worker_leases"
+                        "worker_leases",
+                        "aifina_entity_links",
+                        "aifina_sync_intents",
+                        "aifina_export_cursors",
+                        "aifina_reconciliation_runs"
                     ]
                 },
                 {
@@ -1070,36 +1103,6 @@
                         "installed_apps",
                         "seeded_artifacts",
                         "lifecycle_events"
-                    ]
-                },
-                {
-                    "schema": "integration",
-                    "owner_role": "crm_core_owner",
-                    "owner_cell": "crm",
-                    "owner_modules": [
-                        "VerticalHost"
-                    ],
-                    "owner_module_path": "modules/crm/VerticalHost",
-                    "migration_order": 93,
-                    "rls_mode": "enable_and_force",
-                    "schema_sets": [
-                        "integration-aifina"
-                    ],
-                    "table_group_rls": [
-                        {
-                            "table_pattern": "aifina_*",
-                            "rls_mode": "enable_and_force",
-                            "enable_rls": true,
-                            "force_rls": true,
-                            "schema_set_name": "integration-aifina"
-                        }
-                    ],
-                    "key_tables": [
-                        "aifina_entity_links",
-                        "aifina_sync_intents",
-                        "aifina_export_cursors",
-                        "aifina_reconciliation_runs",
-                        "external_entity_links"
                     ]
                 },
                 {
