@@ -334,8 +334,8 @@ fi
 "$PHP_BIN" tools/bin/suite --batch "--verify=$batch" >"$work/suite.json"
 jq -e '.receipt_failures == 0 and .expected_count > 0 and .receipts_verified == .expected_count and .skipped_tests == 0' "$work/suite.json" >/dev/null
 PARATEST_BIN="$(resolve_bin FLEXCRM_PARATEST_BIN tools/vendor/bin/paratest paratest)"
-for suite in integration-packages integration-modules integration-tools feature-apps; do
-  "$PHP_BIN" "$PARATEST_BIN" --testsuite="$suite" --no-coverage
+for suite in integration-packages integration-modules feature-apps; do
+  "$PHP_BIN" tools/bin/suite "--live-suite=$suite" "--runner=$PARATEST_BIN" "--out=$work"
 done
 update --slurpfile suite "$work/suite.json" '. + ($suite[0] | {receipt_failures,receipts_verified,skipped_tests})'
 pass
@@ -346,7 +346,7 @@ tools/bin/compose-prod --check
 if [[ -x tools/tests/mcp/run-m1-security-gate.sh ]]; then
   tools/tests/mcp/run-m1-security-gate.sh
 fi
-"$PHP_BIN" "$PHPUNIT_BIN" --testsuite=integration-tools --do-not-cache-result --fail-on-skipped --fail-on-incomplete
+"$PHP_BIN" tools/bin/suite --live-suite=integration-tools "--runner=$PARATEST_BIN" "--out=$work"
 pass
 
 # ── Step 12: evidence-attest ────────────────────────────────────────────────────────

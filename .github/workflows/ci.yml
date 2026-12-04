@@ -116,6 +116,8 @@ jobs:
             --filter '/::test_(task_duration_defaults_and_explicit_values_survive_updates|template_instantiation_and_idempotent_event_spawn|invalid_template_parent_graph_fails_before_creating_any_tasks)$/' \
             modules/crm/Tasks/tests/Unit/TaskRruleAndDurationSecondsTest.php
           tools/vendor/bin/phpunit --filter testVerifiesRecordedGitTreeForPinnedCommit tools/tests/FetchPrivateTest.php
+      - name: Test acceptance suite ownership and integration settings
+        run: tools/vendor/bin/phpunit --filter '/::testLive(Suite|Environment)/' tools/tests/Gate/GateBehaviorTest.php
       - name: Test tenant transactions against PostgreSQL 19
         env:
           APP_ENV: testing
