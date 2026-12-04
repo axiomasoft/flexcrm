@@ -134,7 +134,7 @@ final readonly class LaravelTenantMigrationExecutor
             $this->assertSessionIdentity($pdo, $database, $migratorRole);
 
             $stepStarted = hrtime(true);
-            $this->executeSingleMigration($pdo, $database, $entry, $fullPath);
+            $this->executeSingleMigration($pdo, $database, $migratorRole, $entry, $fullPath);
             $elapsedMs = max(0, intdiv(hrtime(true) - $stepStarted, 1_000_000));
 
             if (!$entry['transactional']) {
@@ -243,7 +243,7 @@ final readonly class LaravelTenantMigrationExecutor
     /**
      * @param  array<string, mixed>  $entry
      */
-    private function executeSingleMigration(PDO $pdo, string $database, array $entry, string $fullPath): void
+    private function executeSingleMigration(PDO $pdo, string $database, string $migratorRole, array $entry, string $fullPath): void
     {
         $lockMs = (int) $entry['max_lock_timeout_ms'];
         $stmtMs = (int) $entry['max_statement_timeout_ms'];
@@ -257,6 +257,7 @@ final readonly class LaravelTenantMigrationExecutor
             config(['database.connections.tenant_direct' => [
                 'driver' => 'pgsql',
                 'database' => $database,
+                'username' => $migratorRole,
                 'name' => 'tenant_direct',
                 'prefix' => '',
             ]]);
