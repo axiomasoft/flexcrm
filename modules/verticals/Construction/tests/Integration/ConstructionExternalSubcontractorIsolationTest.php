@@ -120,16 +120,28 @@ foreach ([
 
 final class ConstructionExternalSubcontractorIsolationTest extends TestCase
 {
-    private const string ACCOUNT_ID = '0194f3a0-0902-7000-8000-000000002001';
-    private const string COMPANY_ID = '0194f3a0-0902-7000-8000-000000002002';
-    private const string INTERNAL_USER_ID = '0194f3a0-0902-7000-8000-000000002003';
-    private const string EXTERNAL_USER_ID = '0194f3a0-0902-7000-8000-000000002004';
-    private const string CONTRACTOR_COMPANY_ID = '0194f3a0-0902-7000-8000-000000002005';
-    private const string OTHER_CONTRACTOR_COMPANY_ID = '0194f3a0-0902-7000-8000-000000002007';
-    private const string ROLE_ID = '0194f3a0-0902-7000-8000-000000002006';
+    private string $accountId = '';
+    private string $companyId = '';
+    private string $internalUserId = '';
+    private string $externalUserId = '';
+    private string $contractorCompanyId = '';
+    private string $otherContractorCompanyId = '';
+    private string $roleId = '';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->accountId = UuidV7::generate();
+        $this->companyId = UuidV7::generate();
+        $this->internalUserId = UuidV7::generate();
+        $this->externalUserId = UuidV7::generate();
+        $this->contractorCompanyId = UuidV7::generate();
+        $this->otherContractorCompanyId = UuidV7::generate();
+        $this->roleId = UuidV7::generate();
+    }
 
     #[Test]
-    public function allowsStandaloneExternalSeatToReportProgressAndScopesDashboardOnAssignedSiteOnly(): void
+    public function allowsStandaloneExternalSeatToReportProgressOnAssignedSiteOnly(): void
     {
         $conn = $this->createConnection();
         $sites = new PgSiteRepository($conn);
@@ -143,7 +155,7 @@ final class ConstructionExternalSubcontractorIsolationTest extends TestCase
         $clock = static fn (): DateTimeImmutable => $now;
         $runSuffix = substr(UuidV7::generate(), -8);
 
-        $internalCtx = $this->makeContext(self::INTERNAL_USER_ID, ['plan:base', 'app:construction']);
+        $internalCtx = $this->makeContext($this->internalUserId, ['plan:base', 'app:construction']);
         $assignedSite = (new CreateSiteAction($sites, clock: $clock))->execute(new CreateSiteInput(
             code: 'SITE-EXT-1-'.$runSuffix,
             name: 'Assigned Tower',
@@ -171,12 +183,12 @@ final class ConstructionExternalSubcontractorIsolationTest extends TestCase
             estimateId: $estOut->estimateId,
             orderNumber: 'WO-EXT-01-'.$runSuffix,
             title: 'Cladding Section A',
-            assigneeUserId: self::EXTERNAL_USER_ID,
-            supervisorUserId: self::INTERNAL_USER_ID,
+            assigneeUserId: $this->externalUserId,
+            supervisorUserId: $this->internalUserId,
             plannedStartDate: '2026-11-01',
             plannedEndDate: '2026-11-30',
             plannedAmountMinor: 500_000_00,
-            contractorCompanyId: self::CONTRACTOR_COMPANY_ID,
+            contractorCompanyId: $this->contractorCompanyId,
         ), $internalCtx);
 
         // Second work order on same site belonging to another assignee must be excluded from external dashboard & list
@@ -185,12 +197,12 @@ final class ConstructionExternalSubcontractorIsolationTest extends TestCase
             estimateId: $estOut->estimateId,
             orderNumber: 'WO-INT-02-'.$runSuffix,
             title: 'Internal Core Works',
-            assigneeUserId: self::INTERNAL_USER_ID,
-            supervisorUserId: self::INTERNAL_USER_ID,
+            assigneeUserId: $this->internalUserId,
+            supervisorUserId: $this->internalUserId,
             plannedStartDate: '2026-11-01',
             plannedEndDate: '2026-11-30',
             plannedAmountMinor: 900_000_00,
-            contractorCompanyId: self::OTHER_CONTRACTOR_COMPANY_ID,
+            contractorCompanyId: $this->otherContractorCompanyId,
         ), $internalCtx);
 
         // KS-2 acts on same site: one for this contractor, one for another contractor
@@ -198,7 +210,7 @@ final class ConstructionExternalSubcontractorIsolationTest extends TestCase
             siteId: $assignedSite->siteId,
             estimateId: $estOut->estimateId,
             actNumber: 'KS2-EXT-1-'.$runSuffix,
-            counterpartyCompanyId: self::CONTRACTOR_COMPANY_ID,
+            counterpartyCompanyId: $this->contractorCompanyId,
             grossMinor: 122_000_00,
             now: $now,
         ));
@@ -206,7 +218,7 @@ final class ConstructionExternalSubcontractorIsolationTest extends TestCase
             siteId: $assignedSite->siteId,
             estimateId: $estOut->estimateId,
             actNumber: 'KS2-OTH-2-'.$runSuffix,
-            counterpartyCompanyId: self::OTHER_CONTRACTOR_COMPANY_ID,
+            counterpartyCompanyId: $this->otherContractorCompanyId,
             grossMinor: 700_000_00,
             now: $now,
         ));
@@ -214,8 +226,8 @@ final class ConstructionExternalSubcontractorIsolationTest extends TestCase
         // Fail-closed checks on AssignExternalContractorAction: missing or false seat checker -> 403; missing role assigner -> 503
         $assignInput = new AssignExternalContractorInput(
             siteId: $assignedSite->siteId,
-            contractorCompanyId: self::CONTRACTOR_COMPANY_ID,
-            externalUserId: self::EXTERNAL_USER_ID,
+            contractorCompanyId: $this->contractorCompanyId,
+            externalUserId: $this->externalUserId,
             contractorRoleKind: 'subcontractor',
             allowedWbsSubtree: 'tower_1.sec_a',
         );
@@ -247,7 +259,7 @@ final class ConstructionExternalSubcontractorIsolationTest extends TestCase
             $_ = (new AssignExternalContractorAction(
                 sites: $sites,
                 contractors: $contractors,
-                externalSeatChecker: static fn (string $acc, string $extUser): bool => $extUser === self::EXTERNAL_USER_ID,
+                externalSeatChecker: fn (string $acc, string $extUser): bool => $extUser === $this->externalUserId,
                 resourceRoleAssigner: null,
                 clock: $clock,
             ))->execute($assignInput, $internalCtx);
@@ -262,7 +274,7 @@ final class ConstructionExternalSubcontractorIsolationTest extends TestCase
         $assignOut = (new AssignExternalContractorAction(
             sites: $sites,
             contractors: $contractors,
-            externalSeatChecker: static fn (string $acc, string $extUser): bool => $extUser === self::EXTERNAL_USER_ID,
+            externalSeatChecker: fn (string $acc, string $extUser): bool => $extUser === $this->externalUserId,
             resourceRoleAssigner: static function (string $acc, string $comp, string $extUser, string $presetKey, string $resRef) use (&$assignedRoles): void {
                 $assignedRoles[] = [
                     'user' => $extUser,
@@ -278,7 +290,7 @@ final class ConstructionExternalSubcontractorIsolationTest extends TestCase
         self::assertCount(1, $assignedRoles);
 
         // External user holds ONLY app:construction_external (NO plan:base!)
-        $externalCtx = $this->makeContext(self::EXTERNAL_USER_ID, ['app:construction_external']);
+        $externalCtx = $this->makeContext($this->externalUserId, ['app:construction_external']);
 
         $visibleSites = (new ListSitesQuery($sites, $contractors))->execute(new ListSitesInput(), $externalCtx);
         self::assertSame(1, $visibleSites->totalCount);
@@ -306,7 +318,7 @@ final class ConstructionExternalSubcontractorIsolationTest extends TestCase
         self::assertCount(1, $extKsSummary->ks2Acts);
         self::assertSame(122_000_00, $extKsSummary->totalKs2GrossMinor);
 
-        $items = $estimates->listItems(self::ACCOUNT_ID, self::COMPANY_ID, $estOut->estimateId);
+        $items = $estimates->listItems($this->accountId, $this->companyId, $estOut->estimateId);
         $progOut = (new SubmitWorkOrderProgressAction($workOrders, $sites, $estimates, $contractors, clock: $clock))
             ->execute(new SubmitWorkOrderProgressInput(
                 workOrderId: $woOut->workOrderId,
@@ -320,7 +332,7 @@ final class ConstructionExternalSubcontractorIsolationTest extends TestCase
     }
 
     #[Test]
-    public function hidesUnassignedSitesAndBlocksFlsOracleForExternalAndForemanRoles(): void
+    public function hidesUnassignedSitesAndBlocksFlsOracleOnInternalMargin(): void
     {
         $conn = $this->createConnection();
         $sites = new PgSiteRepository($conn);
@@ -333,7 +345,7 @@ final class ConstructionExternalSubcontractorIsolationTest extends TestCase
         $now = new DateTimeImmutable('2026-11-05T10:00:00Z', new DateTimeZone('UTC'));
         $clock = static fn (): DateTimeImmutable => $now;
         $runSuffix = substr(UuidV7::generate(), -8);
-        $internalCtx = $this->makeContext(self::INTERNAL_USER_ID, ['plan:base', 'app:construction']);
+        $internalCtx = $this->makeContext($this->internalUserId, ['plan:base', 'app:construction']);
 
         $assignedSite = (new CreateSiteAction($sites, clock: $clock))->execute(new CreateSiteInput(
             code: 'SITE-ASSIGNED-'.$runSuffix,
@@ -379,8 +391,8 @@ final class ConstructionExternalSubcontractorIsolationTest extends TestCase
             estimateId: $estSecret->estimateId,
             orderNumber: 'WO-SECRET-'.$runSuffix,
             title: 'Secret Work',
-            assigneeUserId: self::INTERNAL_USER_ID,
-            supervisorUserId: self::INTERNAL_USER_ID,
+            assigneeUserId: $this->internalUserId,
+            supervisorUserId: $this->internalUserId,
             plannedStartDate: '2026-11-01',
             plannedEndDate: '2026-11-30',
         ), $internalCtx);
@@ -388,16 +400,16 @@ final class ConstructionExternalSubcontractorIsolationTest extends TestCase
         $_assign = (new AssignExternalContractorAction(
             sites: $sites,
             contractors: $contractors,
-            externalSeatChecker: static fn (string $acc, string $extUser): bool => $extUser === self::EXTERNAL_USER_ID,
+            externalSeatChecker: fn (string $acc, string $extUser): bool => $extUser === $this->externalUserId,
             resourceRoleAssigner: static function (string $acc, string $comp, string $extUser, string $presetKey, string $resRef): void {},
             clock: $clock,
         ))->execute(new AssignExternalContractorInput(
             siteId: $assignedSite->siteId,
-            contractorCompanyId: self::CONTRACTOR_COMPANY_ID,
-            externalUserId: self::EXTERNAL_USER_ID,
+            contractorCompanyId: $this->contractorCompanyId,
+            externalUserId: $this->externalUserId,
         ), $internalCtx);
 
-        $externalCtx = $this->makeContext(self::EXTERNAL_USER_ID, ['app:construction_external']);
+        $externalCtx = $this->makeContext($this->externalUserId, ['app:construction_external']);
 
         // 1. Only assigned site is visible; unassigned site is completely hidden
         $visibleSites = (new ListSitesQuery($sites, $contractors))->execute(new ListSitesInput(), $externalCtx);
@@ -506,13 +518,13 @@ final class ConstructionExternalSubcontractorIsolationTest extends TestCase
         int $grossMinor,
         DateTimeImmutable $now,
     ): Ks2Act {
-        $net = (int) round($grossMinor / 1.22);
+        $net = intdiv($grossMinor * 100, 122);
         $vat = $grossMinor - $net;
 
         return new Ks2Act(
             id: UuidV7::generate(),
-            accountId: self::ACCOUNT_ID,
-            companyId: self::COMPANY_ID,
+            accountId: $this->accountId,
+            companyId: $this->companyId,
             siteId: $siteId,
             estimateId: $estimateId,
             actNumber: $actNumber,
@@ -536,8 +548,8 @@ final class ConstructionExternalSubcontractorIsolationTest extends TestCase
             documentJcsSha256: str_repeat('b', 64),
             financeOperationId: UuidV7::generate(),
             statutoryHoldUntil: $now->modify('+5 years'),
-            createdBy: self::INTERNAL_USER_ID,
-            finalizedBy: self::INTERNAL_USER_ID,
+            createdBy: $this->internalUserId,
+            finalizedBy: $this->internalUserId,
             finalizedAt: $now,
             createdAt: $now,
             updatedAt: $now,
@@ -594,7 +606,7 @@ final class ConstructionExternalSubcontractorIsolationTest extends TestCase
             GRANT EXECUTE ON FUNCTION access.ctx_visible_company_ids() TO crm_core_runtime, crm_core_worker, crm_core_maintenance;
             SQL);
 
-        $conn = new ExternalIsolationPdoConnection($pdo, self::ACCOUNT_ID, self::COMPANY_ID);
+        $conn = new ExternalIsolationPdoConnection($pdo, $this->accountId, $this->companyId);
         $schemaMig = require dirname(__DIR__, 2).'/migrations/vert-construction/2026_01_01_000100_create_vert_construction_schema.php';
         $rlsMig = require dirname(__DIR__, 2).'/migrations/vert-construction/2026_01_01_000200_apply_vert_construction_rls.php';
         (new ReflectionMethod($schemaMig, 'upTenant'))->invoke($schemaMig, $conn, new RlsPolicyBuilder($conn, 'vert_construction'));
@@ -609,12 +621,12 @@ final class ConstructionExternalSubcontractorIsolationTest extends TestCase
     private function makeContext(string $userId, array $slots): OperationContext
     {
         return new OperationContext(
-            accountId: SdkUuidV7::fromString(self::ACCOUNT_ID),
-            activeCompanyId: SdkUuidV7::fromString(self::COMPANY_ID),
+            accountId: SdkUuidV7::fromString($this->accountId),
+            activeCompanyId: SdkUuidV7::fromString($this->companyId),
             companyMode: 'company',
-            visibleCompanyIds: [self::COMPANY_ID],
+            visibleCompanyIds: [$this->companyId],
             actorUserId: SdkUuidV7::fromString($userId),
-            activeRoleId: SdkUuidV7::fromString(self::ROLE_ID),
+            activeRoleId: SdkUuidV7::fromString($this->roleId),
             orgScopeLtree: 'root',
             licensedAppSlots: $slots,
             policyEpoch: 1,
