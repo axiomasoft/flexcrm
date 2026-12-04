@@ -8,6 +8,8 @@
 
    AgenTools `8c3126d9` и KnowKit `1029ac9a` уже закреплены. Для Proxyma в lock-файле AI используется Composer `reference=config`. У кандидата расчёт по `packages/core/composer.json` и параметрам пути даёт то же значение `f95f18839f9cfc5b5357cc5b23480c2faeb966f4`. На PostgreSQL 19 подключение `tenant_ai_pxm` выбрало `ai_pxm` как текущую схему. После загрузки AI список дополнительных путей миграций был пуст.
 
+   За время проверки `main` FlexCRM перешёл на `3a88c9d2`. В нём `apps/ai/config/proxyma.php` потерял `schema`, `proxy_client_certs` и `origin_client_certs`. Конфигурация проходит валидатор опубликованной Proxyma `508ac574` с нулём настроенных клиентских сертификатов, а `GostMtlsTransportConfig::prepare()` требует отпечатки сертификата и ключа. При объединении с этим `main` перенеси закрепление зависимости из коммита FlexCRM `5dde77a9` и восстанови настройки из `candidate/proxyma-mtls`. Их точный diff показывает `git diff 3a88c9d2 5dde77a9 -- apps/ai/config/proxyma.php`. Проверь конфигурацию GOST и загрузку AI. На локальном кандидате штатный `fetch-private --check` подтвердил 18 репозиториев, Composer установил 120 пакетов из lock, а BootTest AI прошёл 203 проверки. [Подготовка маршрута](../../modules/ai/ExternalEgress/src/Infrastructure/Proxyma/GostMtlsTransportConfig.php) · [Тест настроек GOST](../../modules/ai/ExternalEgress/tests/Security/ProxymaSsrfIpPinningAndGostMtlsTest.php)
+
    ```sh
    ai_cache=$(mktemp -d)
    APP_PACKAGES_CACHE="$ai_cache/packages.php" APP_SERVICES_CACHE="$ai_cache/services.php" \
