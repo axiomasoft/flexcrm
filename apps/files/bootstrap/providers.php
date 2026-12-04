@@ -36,6 +36,7 @@ use Vaulter\Sheets\VaulterSheetsServiceProvider;
 use Vaulter\VaulterServiceProvider;
 use Vaulter\Webhooks\VaulterWebhooksServiceProvider;
 
+// Temporary E8.1 compatibility bridge (zero spl_autoload_register); E8.2 relocates these to Spreadsheets.
 if (!class_exists(FilesSheetsScopeServiceProvider::class, false)) {
     final class FilesSheetsScopeServiceProvider extends ServiceProvider
     {

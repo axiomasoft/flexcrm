@@ -815,5 +815,217 @@
         "tariff_feature": null,
         "wire_name": "office_verify_proposal",
         "x-flexcrm-logical-tool": "office.verify_proposal"
+    },
+    {
+        "cache_scope": "principal",
+        "confirmation_ttl_seconds": null,
+        "contract_hash": "sha-256:1638a4a8653de2e6b380ed6d31d7dc84c0c1315b294d7ba0dca1d052312a1643",
+        "description": "List up to 100 entries in an authorized DocumentVault folder (RLS + ACL filtered).",
+        "idempotency_required": false,
+        "input_schema": {
+            "additionalProperties": false,
+            "properties": {
+                "after": {
+                    "format": "uuid",
+                    "type": "string"
+                },
+                "drive_id": {
+                    "format": "uuid",
+                    "type": "string"
+                },
+                "folder_id": {
+                    "format": "uuid",
+                    "type": "string"
+                },
+                "limit": {
+                    "maximum": 100,
+                    "minimum": 1,
+                    "type": "integer"
+                }
+            },
+            "required": [
+                "drive_id"
+            ],
+            "type": "object"
+        },
+        "name": "files_list_folder",
+        "pii_redaction_mode": "mask_152fz",
+        "pinned": false,
+        "required_capability": "files.node.view",
+        "requires_confirmation": false,
+        "risk_class": "read",
+        "tariff_feature": null,
+        "wire_name": "files_list_folder",
+        "x-flexcrm-logical-tool": "vaulter.list_folder"
+    },
+    {
+        "cache_scope": "principal",
+        "confirmation_ttl_seconds": null,
+        "contract_hash": "sha-256:1250bce9541fe69dd97ca1eacc0b20d884d59f96b949de83b1dd5b27340a948e",
+        "description": "Read metadata, SHA-256 digest, and active LegalHold state of one visible Vault node.",
+        "idempotency_required": false,
+        "input_schema": {
+            "additionalProperties": false,
+            "properties": {
+                "node_id": {
+                    "format": "uuid",
+                    "type": "string"
+                }
+            },
+            "required": [
+                "node_id"
+            ],
+            "type": "object"
+        },
+        "name": "files_get_node_meta",
+        "pii_redaction_mode": "mask_152fz",
+        "pinned": false,
+        "required_capability": "files.node.view",
+        "requires_confirmation": false,
+        "risk_class": "read",
+        "tariff_feature": null,
+        "wire_name": "files_get_node_meta",
+        "x-flexcrm-logical-tool": "vaulter.get_node_meta"
+    },
+    {
+        "cache_scope": "principal",
+        "confirmation_ttl_seconds": null,
+        "contract_hash": "sha-256:13503ececcc262f3c4c1bf6e761263532d1dbadc3137d6899072be735ae04834",
+        "description": "Ensure an entity drive exists for Company, Personal, Project, or Entity DriveProfile.",
+        "idempotency_required": true,
+        "input_schema": {
+            "additionalProperties": false,
+            "properties": {
+                "entity_id": {
+                    "format": "uuid",
+                    "type": "string"
+                },
+                "entity_type": {
+                    "maxLength": 96,
+                    "minLength": 3,
+                    "type": "string"
+                },
+                "profile": {
+                    "enum": [
+                        "company_drive",
+                        "personal_drive",
+                        "project_drive",
+                        "entity_drive"
+                    ],
+                    "type": "string"
+                },
+                "seed_folders": {
+                    "items": {
+                        "maxLength": 255,
+                        "minLength": 1,
+                        "type": "string"
+                    },
+                    "maxItems": 100,
+                    "type": "array",
+                    "uniqueItems": true
+                }
+            },
+            "required": [
+                "profile",
+                "entity_type",
+                "entity_id"
+            ],
+            "type": "object"
+        },
+        "name": "files_ensure_entity_drive",
+        "pii_redaction_mode": "mask_152fz",
+        "pinned": false,
+        "required_capability": "files.drive.ensure",
+        "requires_confirmation": false,
+        "risk_class": "mutate_reversible",
+        "tariff_feature": "files.core.enabled",
+        "wire_name": "files_ensure_entity_drive",
+        "x-flexcrm-logical-tool": "vaulter.ensure_entity_drive"
+    },
+    {
+        "cache_scope": "principal",
+        "confirmation_ttl_seconds": 300,
+        "contract_hash": "sha-256:748f693dcbe6ed7ce65f6aa317b64ed95ac06f2658adc778643b1063778f95da",
+        "description": "Move a file or folder node to an authorized target drive/folder following human confirmation.",
+        "idempotency_required": true,
+        "input_schema": {
+            "additionalProperties": false,
+            "properties": {
+                "new_name": {
+                    "maxLength": 255,
+                    "minLength": 1,
+                    "type": "string"
+                },
+                "node_id": {
+                    "format": "uuid",
+                    "type": "string"
+                },
+                "target_drive_id": {
+                    "format": "uuid",
+                    "type": "string"
+                },
+                "target_parent_id": {
+                    "format": "uuid",
+                    "type": "string"
+                }
+            },
+            "required": [
+                "node_id",
+                "target_drive_id"
+            ],
+            "type": "object"
+        },
+        "name": "files_move_node",
+        "pii_redaction_mode": "mask_152fz",
+        "pinned": false,
+        "required_capability": "files.node.move",
+        "requires_confirmation": true,
+        "risk_class": "mutate_irreversible",
+        "tariff_feature": "mcp.write.enabled",
+        "wire_name": "files_move_node",
+        "x-flexcrm-logical-tool": "vaulter.move_node"
+    },
+    {
+        "cache_scope": "principal",
+        "confirmation_ttl_seconds": null,
+        "contract_hash": "sha-256:f3abd69f38cafc6fc4f4fae892066761ae76fcd2c2019b61456ef515d6fc8507",
+        "description": "Promote a file node from PersonalDrive into a ProjectDrive or EntityDrive without copying blobs.",
+        "idempotency_required": true,
+        "input_schema": {
+            "additionalProperties": false,
+            "properties": {
+                "new_name": {
+                    "maxLength": 255,
+                    "minLength": 1,
+                    "type": "string"
+                },
+                "node_id": {
+                    "format": "uuid",
+                    "type": "string"
+                },
+                "target_drive_id": {
+                    "format": "uuid",
+                    "type": "string"
+                },
+                "target_parent_id": {
+                    "format": "uuid",
+                    "type": "string"
+                }
+            },
+            "required": [
+                "node_id",
+                "target_drive_id"
+            ],
+            "type": "object"
+        },
+        "name": "files_promote_from_personal_drive",
+        "pii_redaction_mode": "mask_152fz",
+        "pinned": false,
+        "required_capability": "files.node.create",
+        "requires_confirmation": false,
+        "risk_class": "mutate_reversible",
+        "tariff_feature": "files.core.enabled",
+        "wire_name": "files_promote_from_personal_drive",
+        "x-flexcrm-logical-tool": "vaulter.promote_from_personal_drive"
     }
 ]

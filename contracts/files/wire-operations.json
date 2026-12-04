@@ -7,7 +7,12 @@
       "method": "POST",
       "path": "/internal/v1/files/drives/ensure-entity-drive",
       "callers": [
-        "crm"
+        "central",
+        "crm",
+        "messenger",
+        "feed",
+        "files",
+        "ai"
       ],
       "request": {
         "type": "object",
@@ -16,6 +21,10 @@
           "profile": {
             "type": "string",
             "enum": [
+              "company_drive",
+              "personal_drive",
+              "project_drive",
+              "entity_drive",
               "crm_entity",
               "vertical_object"
             ]
@@ -69,7 +78,11 @@
       "method": "POST",
       "path": "/internal/v1/files/uploads/create-session",
       "callers": [
-        "comms"
+        "messenger",
+        "feed",
+        "crm",
+        "ai",
+        "files"
       ],
       "request": {
         "type": "object",
@@ -144,7 +157,10 @@
       "method": "POST",
       "path": "/internal/v1/files/blobs/bind-pointer",
       "callers": [
-        "comms"
+        "messenger",
+        "feed",
+        "crm",
+        "files"
       ],
       "request": {
         "type": "object",
@@ -248,7 +264,9 @@
       "path": "/internal/v1/files/acl/evaluate-batch",
       "callers": [
         "ai",
-        "comms"
+        "messenger",
+        "feed",
+        "crm"
       ],
       "request": {
         "type": "object",
@@ -710,7 +728,9 @@
       "method": "POST",
       "path": "/internal/v1/files/nodes/request-erasure",
       "callers": [
-        "comms"
+        "messenger",
+        "feed",
+        "central"
       ],
       "request": {
         "type": "object",
@@ -867,7 +887,9 @@
       "method": "GET",
       "path": "/internal/v1/files/nodes/erasure/{erasure_id}",
       "callers": [
-        "comms"
+        "messenger",
+        "feed",
+        "central"
       ],
       "request": {
         "type": "object",
@@ -951,7 +973,11 @@
       "method": "POST",
       "path": "/internal/v1/files/entities/exists-batch",
       "callers": [
-        "crm"
+        "crm",
+        "messenger",
+        "feed",
+        "ai",
+        "central"
       ],
       "request": {
         "type": "object",
@@ -988,6 +1014,918 @@
           },
           "required": [
             "existing_ids"
+          ]
+        }
+      }
+    },
+    "files.entities.resolve_access_batch": {
+      "method": "POST",
+      "path": "/internal/v1/files/entities/resolve-access-batch",
+      "callers": [
+        "crm",
+        "messenger",
+        "feed",
+        "ai"
+      ],
+      "request": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "purpose": {
+            "type": "string",
+            "minLength": 1
+          },
+          "items": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 100,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "minLength": 3
+                },
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "min_acl_version": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "type",
+                "id"
+              ]
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "responses": {
+        "200": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "results": {
+              "type": "array",
+              "maxItems": 100,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "type": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "visible": {
+                    "type": "boolean"
+                  },
+                  "allowed_actions": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "acl_version": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "lifecycle_state": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "principal_group_urn": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "type",
+                  "id",
+                  "visible",
+                  "allowed_actions"
+                ]
+              }
+            }
+          },
+          "required": [
+            "results"
+          ]
+        }
+      }
+    },
+    "files.entities.get_summary_batch": {
+      "method": "POST",
+      "path": "/internal/v1/files/entities/get-summary-batch",
+      "callers": [
+        "crm",
+        "messenger",
+        "feed",
+        "ai"
+      ],
+      "request": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 100,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "minLength": 3
+                },
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "required": [
+                "type",
+                "id"
+              ]
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "responses": {
+        "200": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "items": {
+              "type": "array",
+              "maxItems": 100,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "type": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "subtitle": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "status_badge": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "updated_at_iso": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "acl_version": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "redacted_badge": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "type",
+                  "id",
+                  "title",
+                  "updated_at_iso",
+                  "acl_version",
+                  "redacted_badge"
+                ]
+              }
+            }
+          },
+          "required": [
+            "items"
+          ]
+        }
+      }
+    },
+    "files.nodes.get_meta_batch": {
+      "method": "POST",
+      "path": "/internal/v1/files/nodes/get-meta-batch",
+      "callers": [
+        "messenger",
+        "feed",
+        "crm",
+        "ai"
+      ],
+      "request": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "node_ids": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 100,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        },
+        "required": [
+          "node_ids"
+        ]
+      },
+      "responses": {
+        "200": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "items": {
+              "type": "array",
+              "maxItems": 100,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "node_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "drive_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "mime_type": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "byte_size": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "sha256": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "node_id",
+                  "drive_id",
+                  "name",
+                  "kind"
+                ]
+              }
+            }
+          },
+          "required": [
+            "items"
+          ]
+        }
+      }
+    },
+    "files.nodes.detach_pointers": {
+      "method": "POST",
+      "path": "/internal/v1/files/nodes/detach-pointers",
+      "callers": [
+        "messenger",
+        "feed",
+        "crm"
+      ],
+      "request": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "owner_cell": {
+            "type": "string",
+            "enum": [
+              "messenger",
+              "feed",
+              "crm",
+              "files",
+              "ai"
+            ]
+          },
+          "owner_entity_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "pointer_ids": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 500,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        },
+        "required": [
+          "owner_cell",
+          "owner_entity_id",
+          "pointer_ids"
+        ]
+      },
+      "responses": {
+        "200": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "detached_pointer_ids": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          },
+          "required": [
+            "detached_pointer_ids"
+          ]
+        }
+      }
+    },
+    "files.nodes.copy_to_entity_drive": {
+      "method": "POST",
+      "path": "/internal/v1/files/nodes/copy-to-entity-drive",
+      "callers": [
+        "messenger",
+        "feed",
+        "crm",
+        "ai",
+        "files"
+      ],
+      "request": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "node_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "target_drive_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "target_parent_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "new_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 255
+          }
+        },
+        "required": [
+          "node_id",
+          "target_drive_id"
+        ]
+      },
+      "responses": {
+        "200": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "node_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "target_drive_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "blob_id": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "required": [
+            "node_id",
+            "target_drive_id",
+            "blob_id"
+          ]
+        }
+      }
+    },
+    "files.nodes.promote_from_personal_drive": {
+      "method": "POST",
+      "path": "/internal/v1/files/nodes/promote-from-personal-drive",
+      "callers": [
+        "crm",
+        "files",
+        "ai"
+      ],
+      "request": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "node_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "target_drive_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "target_parent_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "new_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 255
+          }
+        },
+        "required": [
+          "node_id",
+          "target_drive_id"
+        ]
+      },
+      "responses": {
+        "200": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "node_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "target_drive_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "blob_id": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "required": [
+            "node_id",
+            "target_drive_id",
+            "blob_id"
+          ]
+        }
+      }
+    },
+    "files.nodes.search": {
+      "method": "POST",
+      "path": "/internal/v1/files/nodes/search",
+      "callers": [
+        "files",
+        "crm",
+        "ai"
+      ],
+      "request": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "drive_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "after": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          }
+        },
+        "required": [
+          "query"
+        ]
+      },
+      "responses": {
+        "200": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "items": {
+              "type": "array",
+              "maxItems": 50,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "node_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "drive_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "node_id",
+                  "drive_id",
+                  "name",
+                  "kind"
+                ]
+              }
+            }
+          },
+          "required": [
+            "items"
+          ]
+        }
+      }
+    },
+    "files.folders.list": {
+      "method": "POST",
+      "path": "/internal/v1/files/folders/list",
+      "callers": [
+        "files",
+        "crm",
+        "ai"
+      ],
+      "request": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "drive_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "folder_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "after": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "drive_id"
+        ]
+      },
+      "responses": {
+        "200": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "items": {
+              "type": "array",
+              "maxItems": 100,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "node_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "node_id",
+                  "name",
+                  "kind"
+                ]
+              }
+            }
+          },
+          "required": [
+            "items"
+          ]
+        }
+      }
+    },
+    "files.nodes.get_meta": {
+      "method": "POST",
+      "path": "/internal/v1/files/nodes/get-meta",
+      "callers": [
+        "files",
+        "crm",
+        "ai"
+      ],
+      "request": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "node_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "node_id"
+        ]
+      },
+      "responses": {
+        "200": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "node_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "drive_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "name": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string"
+            },
+            "legal_hold_active": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "node_id",
+            "drive_id",
+            "name",
+            "kind",
+            "legal_hold_active"
+          ]
+        }
+      }
+    },
+    "files.folders.create": {
+      "method": "POST",
+      "path": "/internal/v1/files/folders/create",
+      "callers": [
+        "files",
+        "crm",
+        "ai"
+      ],
+      "request": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "drive_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "parent_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          }
+        },
+        "required": [
+          "drive_id",
+          "name"
+        ]
+      },
+      "responses": {
+        "200": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "node_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "drive_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "node_id",
+            "drive_id",
+            "name"
+          ]
+        }
+      }
+    },
+    "files.nodes.move": {
+      "method": "POST",
+      "path": "/internal/v1/files/nodes/move",
+      "callers": [
+        "files",
+        "crm",
+        "ai"
+      ],
+      "request": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "node_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "target_drive_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "target_parent_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "new_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 255
+          }
+        },
+        "required": [
+          "node_id",
+          "target_drive_id"
+        ]
+      },
+      "responses": {
+        "200": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "node_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "target_drive_id": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "required": [
+            "node_id",
+            "target_drive_id"
+          ]
+        }
+      }
+    },
+    "files.nodes.update_grant": {
+      "method": "POST",
+      "path": "/internal/v1/files/nodes/update-grant",
+      "callers": [
+        "files",
+        "crm",
+        "ai"
+      ],
+      "request": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "node_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "subject_kind": {
+            "type": "string",
+            "enum": [
+              "org_user",
+              "acc_role",
+              "org_department",
+              "external_link"
+            ]
+          },
+          "subject_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "grant_role": {
+            "type": "string",
+            "enum": [
+              "viewer",
+              "commenter",
+              "editor",
+              "organizer"
+            ]
+          },
+          "external_share_ttl_iso": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "node_id",
+          "subject_kind",
+          "subject_id",
+          "grant_role"
+        ]
+      },
+      "responses": {
+        "200": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "node_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "grant_role": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "node_id",
+            "grant_role"
           ]
         }
       }
