@@ -4,8 +4,46 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "fa58b11575880a22ad35957703103227",
+    "content-hash": "8c3d88d6ad5ff82547519bb49b16896e",
     "packages": [
+        {
+            "name": "agentools/chatom",
+            "version": "0.1.0",
+            "dist": {
+                "type": "path",
+                "url": "../../.private-vendor/chatom/integrations/agentools-chatom",
+                "reference": "773a0600073704223d106e2edd2180896a2d0a9d"
+            },
+            "require": {
+                "axiomasoft/chatom": "^1.0@RC",
+                "axiomasoft/packman-plugins": "^0.1",
+                "php": "^8.4"
+            },
+            "suggest": {
+                "agentools/platform-postgres": "Optional PostgreSQL inbox, delivery and source fencing adapters; requires the compatible private owner candidate and explicit trusted host mapping."
+            },
+            "type": "library",
+            "extra": {
+                "laravel": {
+                    "providers": [
+                        "AgenTools\\Chatom\\TranscriptServiceProvider"
+                    ]
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "AgenTools\\Chatom\\": "src/"
+                }
+            },
+            "license": [
+                "MIT"
+            ],
+            "description": "Candidate AgenTools–Chatom typed transcript, delivery and lifecycle adapters; no generation runtime.",
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
+        },
         {
             "name": "axiomasoft/chatom",
             "version": "1.0.0",
@@ -2233,9 +2271,10 @@
             "dist": {
                 "type": "path",
                 "url": "../../modules/messenger/Messenger",
-                "reference": "4b407201b740c594234302507a1377f9614b2e28"
+                "reference": "b1c5961d4c3818c68105e78f81168921b1605fec"
             },
             "require": {
+                "agentools/chatom": "0.1.0",
                 "axiomasoft/chatom": "^1.0",
                 "axiomasoft/chatom-attachments": "^1.0",
                 "axiomasoft/chatom-poll": "^1.0",

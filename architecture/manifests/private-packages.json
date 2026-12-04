@@ -855,7 +855,7 @@
       "token_env": "CHATOM_TOKEN",
       "consumers": [
         "messenger",
-        "feed"
+        "ai"
       ],
       "options": {
         "reference": "config",
@@ -877,7 +877,7 @@
           "version": "1.0.0",
           "consumers": [
             "messenger",
-            "feed"
+            "ai"
           ]
         },
         {
@@ -885,8 +885,7 @@
           "subdir": "packages/attachments",
           "version": "1.0.0",
           "consumers": [
-            "messenger",
-            "feed"
+            "messenger"
           ]
         },
         {
@@ -902,8 +901,7 @@
           "subdir": "packages/poll",
           "version": "1.0.0",
           "consumers": [
-            "messenger",
-            "feed"
+            "messenger"
           ]
         },
         {
@@ -911,8 +909,7 @@
           "subdir": "packages/voice-message",
           "version": "1.0.0",
           "consumers": [
-            "messenger",
-            "feed"
+            "messenger"
           ]
         },
         {
@@ -934,7 +931,11 @@
         },
         {
           "name": "agentools/chatom",
-          "subdir": "integrations/agentools-chatom"
+          "subdir": "integrations/agentools-chatom",
+          "version": "0.1.0",
+          "consumers": [
+            "messenger"
+          ]
         }
       ],
       "artifact_kind": "composer",

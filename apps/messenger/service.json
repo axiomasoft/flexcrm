@@ -238,7 +238,8 @@
     "axiomasoft/chatom-forum",
     "axiomasoft/chatom-poll",
     "axiomasoft/chatom-voice-message",
-    "axiomasoft/chatom-webhooks"
+    "axiomasoft/chatom-webhooks",
+    "agentools/chatom"
   ],
   "forbidden_packages": [
     "axiomasoft/corex",

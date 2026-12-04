@@ -74,6 +74,17 @@
         },
         {
             "type": "path",
+            "url": "../../.private-vendor/chatom/integrations/agentools-chatom",
+            "options": {
+                "symlink": true,
+                "reference": "config",
+                "versions": {
+                    "agentools/chatom": "0.1.0"
+                }
+            }
+        },
+        {
+            "type": "path",
             "url": "../../.private-vendor/chatom/packages/core",
             "options": {
                 "symlink": true,
